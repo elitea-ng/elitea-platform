@@ -1,20 +1,17 @@
 /**
  * The Create-vs-Edit split for a pipeline: `pages/pipelines/CreatePipeline.tsx`
  * (`/app/pipelines/create`) and `pages/pipelines/EditPipeline.tsx`
- * (`/app/pipelines/latest/{id}`) are two SEPARATE route components, not one
- * form that toggles sections on and off. `CreatePipeline.tsx` renders only
- * `CreateAgentForm` (name/description/tags-omitted/welcome
- * message/conversation starters/step limit) — it mounts no Flow/YAML editor
- * and no `EditPipelineToolsPanel` at all, so "hidden before the first save"
- * is true by construction, not by a feature flag that could regress
- * independently of the route split itself.
+ * (`/app/pipelines/latest/{id}`) are two SEPARATE route components.
+ * `CreatePipeline.tsx` is canvas-first (exposing Flow/YAML authoring pre-save
+ * alongside the general metadata form) while `EditPipelineToolsPanel`
+ * (`agent-toolkits-section`) stays hidden until the pipeline exists on the
+ * server after the first save.
  *
- * `pipelines.lifecycle.spec.ts`'s own create journey already proves the Flow
- * editor renders immediately after that first save; this file adds what it
- * does not check: the create form's OWN absence of Flow/YAML/Toolkit, the
- * YAML tab and the Toolkit add buttons together on the post-save page, and
- * that a pipeline opened COLD (already saved before this test ever touched
- * it) needs no second save to show any of it.
+ * This file verifies that Flow/YAML are active pre-save on `/pipelines/create`
+ * while Toolkits stay hidden until the first save, that one save transitions
+ * straight to all three active together, and that a pipeline opened COLD
+ * (already saved before this test ever touched it) needs no second save to
+ * show any of it.
  */
 import { expect, test, type Page } from '@playwright/test';
 

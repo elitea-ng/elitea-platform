@@ -431,3 +431,43 @@ describe('EntityEmptyState — device grid', () => {
     }
   });
 });
+
+describe('EntityCard — corner actions guard', () => {
+  it('omits the corner actions overlay when renderCardActions returns null or false', () => {
+    const { container, rerender } = renderWithTheme(
+      <EntityCardList
+        items={[{ id: 'p-1', name: 'Long Pipeline Name That Should Not Reserve Dead Padding' }]}
+        isLoading={false}
+        isError={false}
+        errorMessage=""
+        emptyState={null}
+        renderCardActions={() => null}
+      />,
+    );
+    expect(container.querySelector('[data-entity-card-corner-actions]')).toBeNull();
+
+    rerender(
+      <EntityCardList
+        items={[{ id: 'p-1', name: 'Long Pipeline Name That Should Not Reserve Dead Padding' }]}
+        isLoading={false}
+        isError={false}
+        errorMessage=""
+        emptyState={null}
+        renderCardActions={() => false}
+      />,
+    );
+    expect(container.querySelector('[data-entity-card-corner-actions]')).toBeNull();
+
+    rerender(
+      <EntityCardList
+        items={[{ id: 'p-1', name: 'Long Pipeline Name With Action' }]}
+        isLoading={false}
+        isError={false}
+        errorMessage=""
+        emptyState={null}
+        renderCardActions={() => <button type="button">Pin</button>}
+      />,
+    );
+    expect(container.querySelector('[data-entity-card-corner-actions]')).not.toBeNull();
+  });
+});

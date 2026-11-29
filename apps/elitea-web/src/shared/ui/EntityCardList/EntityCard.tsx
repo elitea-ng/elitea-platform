@@ -56,10 +56,14 @@ export interface EntityCardProps {
   readonly 'data-testid'?: string;
 }
 
+function hasRenderableCornerAction(node: ReactNode): boolean {
+  return node !== undefined && node !== null && node !== false;
+}
+
 export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestId = 'entity-card' }: EntityCardProps): ReactNode {
   const row = useSelectableRow(item.id, item.onClick);
   const rowAction = useEntityRowSlot()?.renderCardAction(item);
-  const hasCornerActions = actions !== undefined || (rowAction !== undefined && rowAction !== null);
+  const hasCornerActions = hasRenderableCornerAction(actions) || hasRenderableCornerAction(rowAction);
 
   return (
     <Box
@@ -76,7 +80,7 @@ export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestI
         />
       )}
       {hasCornerActions && (
-        <Box sx={actionsSx}>
+        <Box data-entity-card-corner-actions="" sx={actionsSx}>
           {actions}
           {rowAction}
         </Box>

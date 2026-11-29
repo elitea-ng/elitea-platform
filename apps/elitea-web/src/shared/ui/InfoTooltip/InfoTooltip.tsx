@@ -60,6 +60,12 @@ const DEFAULT_ICON_SIZE = { width: 16, height: 16 };
  *    real element gets focus/activation/`disabled` semantics for free), or
  *    the already-focusable `<a>` when there is.
  */
+function resolveAccessibleName(ariaLabel: string | undefined, title: ReactNode): string {
+  const trimmed = ariaLabel?.trim();
+  if (trimmed) return trimmed;
+  return typeof title === 'string' ? title : t('shared.ui.infoTooltip.moreInformation', 'More information');
+}
+
 export function InfoTooltip({
   title,
   placement = 'top',
@@ -72,8 +78,7 @@ export function InfoTooltip({
 }: InfoTooltipProps): ReactNode {
   const width = size?.width ?? DEFAULT_ICON_SIZE.width;
   const height = size?.height ?? DEFAULT_ICON_SIZE.height;
-  const accessibleName =
-    ariaLabel ?? (typeof title === 'string' ? title : t('shared.ui.infoTooltip.moreInformation', 'More information'));
+  const accessibleName = resolveAccessibleName(ariaLabel, title);
 
   const iconSx = combineSx(
     {

@@ -39,6 +39,16 @@ describe('InfoTooltip', () => {
     expect(getByRole('button').getAttribute('aria-label')).toBe('More information about Input');
   });
 
+  it('falls back to title when ariaLabel is empty or whitespace-only', () => {
+    const { getByRole } = renderWithTheme(
+      <InfoTooltip
+        title="Fallback tooltip text"
+        ariaLabel="   "
+      />,
+    );
+    expect(getByRole('button').getAttribute('aria-label')).toBe('Fallback tooltip text');
+  });
+
   it('falls back to a generic accessible name for a non-string title', () => {
     const { getByRole } = renderWithTheme(<InfoTooltip title={<strong>rich</strong>} />);
     expect(getByRole('button').getAttribute('aria-label')).toBe('More information');
