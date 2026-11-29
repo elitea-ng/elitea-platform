@@ -112,6 +112,17 @@ function getHitlRoutesSummary(routesValue: unknown): string {
     .join(' · ');
 }
 
+function getHttpSummary(yamlNode: YamlPipelineNode): NodeCardV2SummaryData {
+  const operation = toPreviewText(yamlNode['operation']);
+  const response = readRecord(yamlNode['response']);
+  const mode = toPreviewText(response?.['mode']);
+  const output = joinList(yamlNode['output']);
+  return {
+    primary: operation,
+    secondary: [mode, output].filter(Boolean).join(' → '),
+  };
+}
+
 function getMapSummary(yamlNode: YamlPipelineNode): NodeCardV2SummaryData {
   const source = toPreviewText(yamlNode['source']);
   const worker = toPreviewText(yamlNode['worker']);
@@ -144,6 +155,7 @@ function getAggregateSummary(yamlNode: YamlPipelineNode): NodeCardV2SummaryData 
 }
 
 const EXTENSION_SUMMARY_EXTRACTORS: Readonly<Record<string, (n: YamlPipelineNode) => NodeCardV2SummaryData>> = {
+  [PipelineNodeTypes.Http]: getHttpSummary,
   [PipelineNodeTypes.Map]: getMapSummary,
   [PipelineNodeTypes.Parallel]: getParallelSummary,
   [PipelineNodeTypes.SplitOut]: getSplitOutSummary,
