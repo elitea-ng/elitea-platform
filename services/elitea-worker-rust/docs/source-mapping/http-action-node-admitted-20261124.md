@@ -47,7 +47,7 @@ Inspected `scripts/acceptance/etl/pipelines/etl_job.yaml` (`send_webhook`) and `
 - **Go Main (`services/elitea-main`)**:
   - `internal/domain/pipelinelimits/{limits.go,http_nodes.go,http_nodes_test.go,node_settings.go,node_types_test.go,node_settings_test.go}` (admits `"http"`, save-time HTTP schema validation, `HTTPNodeOperations`, `UnknownHTTPOperationRefusal`, `DisabledHTTPOperationRefusal`, 30s HTTP settings timeout cap, dedicated Parallel/Map fan-out refusal naming the node and 5d-3)
   - `internal/application/httpaction/{contract.go,node.go,service.go,frozen_test.go}` (`Receipt.Retryable` `json:"-"`, optional `input` & `settings` acceptance in `ParseNode` preserving `TemplateDigest` compatibility)
-  - `internal/infra/db/repos/{http_action_effects.go,applications.go,applications_http_action_test.go}`, `internal/api/v2/mcp/internal_applications_version.go` (`rowRetryable`, save-time `CheckHTTPActionOperations` across create/update/stored-instruction/MCP version paths with zero DB queries for non-HTTP pipelines)
+  - `internal/infra/db/repos/{http_action_effects.go,applications.go,applications_http_action_test.go}`, `internal/api/v2/mcp/internal_applications_version.go` (`rowRetryable`, save-time `CheckHTTPActionOperations` across create/update/stored-instruction/MCP version paths with zero DB queries for non-HTTP pipelines, and fail-closed `parseTenantSchemaProjectID` in `d01379468` accepting only canonical `tenantschema.QuoteInt(id)` or unquoted `tenantschema.Name(id)` so quoted REST tenant schemas such as `"p_1"` save cleanly while malformed/injection schemas fail closed with `400 invalid project id` and 0 DB queries)
   - `internal/infra/storage/runtime_http_action.go` (emits `x-elitea-http-action-retryable` gRPC response metadata header)
 - **Web Pipeline Editor (`apps/elitea-web`)**:
   - `src/features/pipelines/lib/flow-editor/constants/{flowEditor.constants.ts,runtimeContract.constants.ts,nodeDefaults.constants.ts,nodeDocs.constants.ts,nodeFieldInfo.constants.ts,runtimeContract.constants.test.ts}`
@@ -126,7 +126,7 @@ Updated in `services/elitea-worker-rust/docs/recovery-guarantees.md`:
   - `cargo deny --all-features check advisories`: **PASS** (`advisories ok`)
 - **Go (`libs/go/faults` & `services/elitea-main`)**:
   - `libs/go/faults`: `go test ./...` & `go vet ./...`: **PASS** (all packages incl. `TestEveryRegisteredCodeIsUsed` & `TestLegacyCodesOnlyShrink`)
-  - `services/elitea-main`: `GOMAXPROCS=4 go test -p 2 -race ./internal/domain/pipelinelimits/... ./internal/application/httpaction/... ./internal/infra/storage/... ./internal/infra/db/repos ./internal/api/v2/mcp/...`: **PASS** (all 9 packages)
+  - `services/elitea-main`: `GOMAXPROCS=4 go test -p 2 -count=1 -race ./internal/domain/pipelinelimits/... ./internal/application/httpaction/... ./internal/infra/storage/... ./internal/infra/db/repos/... ./internal/api/v2/applications/... ./internal/api/v2/mcp/...`: **PASS** (including `TestCheckHTTPActionOperations` and `TestCheckHTTPActionOperationRefsTenantSchemaParsing` in `d01379468`)
   - `go vet ./...`: **PASS**
   - `govulncheck ./...`: **PASS** (`0` called vulnerabilities; 1 pre-existing uncalled module advisory)
 - **Web (`apps/elitea-web`, Node v24.19.0)**:
@@ -137,9 +137,22 @@ Updated in `services/elitea-worker-rust/docs/recovery-guarantees.md`:
   - `check-budgets`, `check-testid-namespace`, `check-layer-cycle`, `check-dead-code`, `i18n-backfill --check`: **ALL PASS**
   - `npm audit --audit-level=high`: **PASS** (0 high/critical; 21 pre-existing moderate dev-dep advisories)
 - **Secret & feature-flag scan**: 0 secret/local-path hits across tracked diff and untracked files; 0 `HTTP_ACTION_INTEGRATION_READY` occurrences.
-- **Skipped / deferred checks (disclosed)**:
-  - Disposable Docker stack build/bring-up, live PostgreSQL save-time integration test execution, and live end-to-end crash-window/browser runs were not started per 5d-2 pre-review instructions and are deferred to post-review / integration verification.
-  - **Expected CI visual baseline update**: Admitting `HTTP Request` increases the Add-node palette from 14 to 15 compiler-admitted node types; Linux CI visual snapshots that capture the Add-node menu or palette may require a CI baseline refresh before merge.
+- **Expected CI visual baseline update**: Admitting `HTTP Request` increases the Add-node palette from 14 to 15 compiler-admitted node types; Linux CI visual snapshots that capture the Add-node menu or palette may require a CI baseline refresh before merge.
+
+## Live disposable-stack & real-browser acceptance receipt (2026-11-29)
+
+Verified end-to-end on a disposable production-profile stack (`p5d2r`) after landing the `parseTenantSchemaProjectID` quoted-schema save fix (`d01379468`) — stack subsequently torn down cleanly (`--volumes`, `0` containers remaining):
+
+- **Stack & profile**: `production-profile.pre-defaults-20261019/stack.sh --name p5d2r --port-base 18540` at `http://p5d2r.localhost:18540/app/`; `verify-profile --name p5d2r`: **50 passed, 0 failed**.
+- **Verified image identities (`binary-check` OK)**:
+  - `ghcr.io/elitea-ng/elitea-main:p5d2-d01379468` (`sha256:38e80f632bc321e029517c9e8617b44f010bca95bd2a2dbc503241c95f3de09f`, `/elitea-main` `PIPELINE_HTTP_NODE_INVALID` count=`1`)
+  - `ghcr.io/elitea-ng/elitea-worker-rust:p5d2-03daeabe8` (`sha256:40d92fb3b635b8cb83f6b6d9ae9061f2620c76e23111dcad9700837a712f8766`, `/usr/local/bin/elitea-worker-rust` `pipeline.http.recoverable_wrapper_required` count=`1`)
+  - `ghcr.io/elitea-ng/elitea-web:p5d2-03daeabe8` (`sha256:498203459201a9979feded8c671ae1079690348463d24bdabd2d4c91faf9e88d`, `/usr/share/nginx/html/spa` `pipelines-http-action-settings` count=`1`)
+- **Real-browser & live execution evidence (`admin@centry.user`, Project `2`, `BROWSER_HOST_FACTS` verified)**:
+  - `Settings > HTTP actions`: created `github.rate_limit` (`id=1`, `rev=1`, `HTTP 201 Created`, `https://api.github.com/rate_limit`).
+  - Pipeline `http5d2-verify` (`Pipeline ID: 1`, `Version ID: 1`, `HTTP_1` `type: http`, `entry_point: HTTP_1`, `json -> http_result`, `200-299`, `1048576`): saved `HTTP 201 Created`, persisted identically across hard-reload (`HTTP 200`).
+  - Live execution (`"run"`): Worker -> Main `ExecuteHttpAction` -> live `https://api.github.com/rate_limit` returned `HTTP 200` JSON (`424 bytes`, `rate: { limit: 60, remaining: 59 }`), `Run is completed` (`SUCCEEDED · 1s · TERMINAL`), restored cleanly via `View run history -> Restore Test` after hard-reload.
+  - Hygiene: `0` console errors, `0` post-login HTTP `>= 400`, `0` `5xx`.
 
 ## Follow-ups
 
