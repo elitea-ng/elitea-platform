@@ -215,7 +215,7 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		return scope.Wire{}, scope.ErrDenied
 	}
 	var result scope.Wire
-	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx sqlExecutor) error {
+	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx sqlExecutor) error {
 		original, err := readSavedChildClaim(ctx, tx, claim)
 		if err != nil {
 			return err
@@ -224,6 +224,13 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		var running bool
 		if tx.QueryRow(ctx, `SELECT state='RUNNING' FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&running) != nil || !running {
 			return scope.ErrDenied
+		}
+		// Serialize same-(execution_id, generation) registrations with a
+		// transaction-scoped advisory lock so concurrent fan-out children keep
+		// linearizable scope/byte caps and idempotent replay without PG SSI
+		// 40001 aborts or execution_jobs write-lock contention.
+		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.saved_child_scope:' || $1 || ':' || ($2::bigint)::text, 0))`, claim.ExecutionID, claim.Generation); err != nil {
+			return scope.ErrUnavailable
 		}
 		parent, err := repo.originalSavedChildRoot(ctx, tx, original, claim)
 		if err != nil {
@@ -329,7 +336,13 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		result = candidate
 		return nil
 	})
-	return result, err
+	if err != nil {
+		if errors.Is(err, scope.ErrDenied) {
+			return scope.Wire{}, scope.ErrDenied
+		}
+		return scope.Wire{}, scope.ErrUnavailable
+	}
+	return result, nil
 }
 func parentScopeID(reference *scope.Reference) any {
 	if reference == nil {

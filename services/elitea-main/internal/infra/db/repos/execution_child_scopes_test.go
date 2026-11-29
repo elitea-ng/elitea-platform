@@ -128,24 +128,35 @@ func TestVerifyCapturedSavedToolFamilyEnforcesFanoutThreadGrammar(t *testing.T) 
 }
 
 type mockScopeStore struct {
-	txAccessMode pgx.TxAccessMode
-	claimOK      bool
-	jobRunning   bool
-	scopeCount   int64
-	scopeBytes   int64
-	claimInput   storage.HTTPActionInput
-	rootSource   scope.SourceWire
-	rootRaw      []byte
-	scopesByID   map[string][]byte
-	defsByKey    map[string][]byte
-	insertedRow  []byte
+	txAccessMode      pgx.TxAccessMode
+	txIsoLevel        pgx.TxIsoLevel
+	txCommitErr       error
+	advisoryLockCount int
+	claimOK           bool
+	jobRunning        bool
+	scopeCount        int64
+	scopeBytes        int64
+	claimInput        storage.HTTPActionInput
+	rootSource        scope.SourceWire
+	rootRaw           []byte
+	scopesByID        map[string][]byte
+	defsByKey         map[string][]byte
+	insertedRow       []byte
 }
 
 func (m *mockScopeStore) WithinTx(ctx context.Context, opts pgx.TxOptions, fn func(sqlExecutor) error) error {
-	prev := m.txAccessMode
+	prevMode := m.txAccessMode
+	prevIso := m.txIsoLevel
 	m.txAccessMode = opts.AccessMode
-	defer func() { m.txAccessMode = prev }()
-	return fn(m)
+	m.txIsoLevel = opts.IsoLevel
+	defer func() {
+		m.txAccessMode = prevMode
+		m.txIsoLevel = prevIso
+	}()
+	if err := fn(m); err != nil {
+		return err
+	}
+	return m.txCommitErr
 }
 
 func (m *mockScopeStore) Query(context.Context, string, ...any) (sqlRows, error) {
@@ -207,6 +218,10 @@ func (m *mockScopeStore) QueryRow(_ context.Context, query string, args ...any) 
 }
 
 func (m *mockScopeStore) Exec(_ context.Context, query string, args ...any) (pgconn.CommandTag, error) {
+	if strings.Contains(query, "pg_advisory_xact_lock") {
+		m.advisoryLockCount++
+		return pgconn.NewCommandTag("SELECT 1"), nil
+	}
 	if strings.Contains(query, "INSERT INTO elitea_runtime.execution_saved_child_scopes") {
 		if raw, ok := args[4].([]byte); ok {
 			m.insertedRow = bytes.Clone(raw)
@@ -389,8 +404,19 @@ nodes:
 	if err != nil {
 		t.Fatalf("valid registration at count=limit-1 failed: %v", err)
 	}
+	if store.advisoryLockCount != 1 {
+		t.Fatalf("expected pg_advisory_xact_lock once during RegisterSavedChild, got %d", store.advisoryLockCount)
+	}
 	if wire.Allows(scope.NestedHTTP) || !wire.Allows(scope.CodeRecovery) {
 		t.Fatalf("child scope widened beyond parent purposes: %+v", wire.Purposes)
+	}
+	// Transient PG 40001 / 40P01 commit errors map to scope.ErrUnavailable (never ErrDenied).
+	for _, sqlState := range []string{"40001", "40P01"} {
+		transientStore := *store
+		transientStore.txCommitErr = &pgconn.PgError{Code: sqlState, Message: "transient serialization/deadlock"}
+		if _, err := newRepo(&transientStore).RegisterSavedChild(t.Context(), validClaim, childReg); !errors.Is(err, scope.ErrUnavailable) {
+			t.Fatalf("SQLSTATE %s mapped to %v, want scope.ErrUnavailable", sqlState, err)
+		}
 	}
 
 	// 2. Per-execution row cap (count == maxSavedChildScopesPerExecution -> denied) (SEC-5D3-03).

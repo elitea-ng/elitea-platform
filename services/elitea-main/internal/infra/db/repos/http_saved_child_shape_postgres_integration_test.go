@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -268,5 +269,208 @@ nodes:
 	settled, found, err := w.repo.Lookup(t.Context(), admitted, inv)
 	if err != nil || !found || settled.State != "completed" || settled.EffectID != intent.EffectID {
 		t.Fatalf("Lookup after Commit failed: found=%v state=%q err=%v", found, settled.State, err)
+	}
+}
+
+// Proves 8 concurrent Map/Parallel fan-out child scope registrations for the
+// same (execution_id, generation) succeed 8/8 on real PostgreSQL 18 with zero
+// SQLSTATE 40001 SSI aborts, and all 8 proceed through ReadRegisteredSavedChildScope
+// -> Begin -> Commit cleanly.
+func TestPostgresSavedChildHTTPScopeConcurrentRegistrations(t *testing.T) {
+	const fanoutHTTPYAML = `entry_point: each
+nodes:
+  - id: each
+    type: map
+    worker: fetch
+    max_items: 8
+  - id: fetch
+    type: http
+    revision: 2
+    operation: tracker.item
+    request:
+      path: {item: {from: k}}
+      idempotency_key: {from: r, optional: true}
+    response: {mode: json}
+    output: [out]
+`
+	w := newHTTPWorld(t, "POST")
+	rawVersion, err := json.Marshal(map[string]any{
+		"agent_type":   "pipeline",
+		"instructions": fanoutHTTPYAML,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozenVersion, err := storage.FreezeHTTPChildVersion(31, 41, rawVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozenDigest := scope.FrozenDefinitionDigest(1, 31, 41, frozenVersion)
+
+	var srcRef scope.SourceReference
+	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
+		var err error
+		srcRef, err = captureMainSourceReference(t.Context(), tx, 1, httpWorldActor, 31, 41, frozenVersion)
+		return err
+	}); err != nil {
+		t.Fatalf("capture root source definition: %v", err)
+	}
+
+	snap, err := app.FreezeSnapshot(31, 41, fanoutHTTPYAML)
+	if err != nil || snap == nil || len(snap.Nodes) != 1 {
+		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
+	}
+	applicationJSON, err := json.Marshal(map[string]any{
+		"id":                31,
+		"version_id":        41,
+		"source_definition": srcRef,
+		"version_details": map[string]any{
+			"instructions":         fanoutHTTPYAML,
+			"http_action_snapshot": snap,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
+		ThreadId:          proto.String("root-thread"),
+		Application:       applicationJSON,
+		ToolkitGuardrails: []byte(`{}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`UPDATE elitea_runtime.input_bundle_entries SET content_bytes=$1, content_size=$2 WHERE input_bundle_id=$3`,
+		payload, len(payload), "bundle-"+httpWorldExecution)
+
+	scopesRepo, err := NewExecutionChildScopesRepository(w.pool, nil, []scope.Purpose{scope.NestedHTTP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := storage.NewRuntimeSavedChildCatalogSource(scopesRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopesRepo = scopesRepo.WithSavedChildCatalog(catalog)
+
+	identity, _ := url.Parse(effectsWorkload)
+	claim := storage.ContentClaim{
+		PeerCertificate: &x509.Certificate{URIs: []*url.URL{identity}},
+		ExecutionID:     httpWorldExecution,
+		Generation:      1,
+		ClaimID:         httpWorldClaim,
+		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
+	}
+	rootThread := app.RootGraphThread("1", 1, 1, "root-thread")
+
+	const concurrency = 8
+	start := make(chan struct{})
+	errs := make([]error, concurrency)
+	refs := make([]scope.Reference, concurrency)
+	var wg sync.WaitGroup
+	for i := range concurrency {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			childThread := fmt.Sprintf("m1:item-%d", idx)
+			reg := scope.Registration{
+				SchemaVersion: scope.Schema,
+				Family: scope.OriginalFamily{
+					Kind:            "map_item",
+					ParentThreadID:  rootThread,
+					ChildThreadID:   childThread,
+					NodeID:          "each",
+					OwnedNodeID:     "fetch",
+					GraphStep:       1,
+					Ordinal:         uint32(idx),
+					ConfigSHA256:    scope.Digest([]byte("map-cfg")),
+					InputSHA256:     scope.Digest([]byte(fmt.Sprintf("item-%d", idx))),
+					WorkerSHA256:    scope.Digest([]byte("fetch-cfg")),
+					SourceSHA256:    scope.Digest([]byte("source")),
+					CatalogSHA256:   scope.Digest([]byte(fmt.Sprintf("catalog-%d", idx))),
+					AdmittedThreads: []string{childThread},
+				},
+				Selected: scope.SavedSelector{
+					ApplicationID:          31,
+					VersionID:              41,
+					FrozenDefinitionSHA256: frozenDigest,
+				},
+				Purposes: []scope.Purpose{scope.NestedHTTP},
+				Members: []scope.RequestedMember{{
+					MemberPath:             "",
+					ThreadID:               childThread,
+					FrozenDefinitionSHA256: frozenDigest,
+				}},
+			}
+			<-start
+			wire, err := scopesRepo.RegisterSavedChild(t.Context(), claim, reg)
+			if err != nil {
+				errs[idx] = fmt.Errorf("ordinal %d RegisterSavedChild: %w", idx, err)
+				return
+			}
+			ref := wire.Reference()
+			refs[idx] = ref
+			owner, err := scopesRepo.ReadRegisteredSavedChildScope(t.Context(), claim, ref, scope.NestedHTTP, childThread)
+			if err != nil {
+				errs[idx] = fmt.Errorf("ordinal %d ReadRegisteredSavedChildScope: %w", idx, err)
+				return
+			}
+			if owner.Reference != ref || owner.ThreadID != childThread || !owner.AllowsNode("fetch") {
+				errs[idx] = fmt.Errorf("ordinal %d unexpected owner: %+v", idx, owner)
+				return
+			}
+			inputs := []byte(fmt.Sprintf(`{"path":{"item":"item-%d"}}`, idx))
+			binding := snap.Nodes[0].BindingDigest
+			inv := app.Invocation{
+				SchemaVersion: app.Schema,
+				NodeID:        "fetch",
+				ThreadID:      childThread,
+				Step:          1,
+				Attempt:       0,
+				BindingDigest: binding,
+				InputsB64:     base64.StdEncoding.EncodeToString(inputs),
+				InputsDigest:  app.Digest(inputs),
+				ScopeRef: &app.ScopeRef{
+					ScopeID:      ref.ScopeID,
+					Revision:     ref.Revision,
+					DigestSHA256: ref.DigestSHA256,
+				},
+			}
+			inv.ActivationID = app.VisitID(inv.ThreadID, inv.NodeID, inv.Step, app.BindingBytes(binding))
+			inv, err = app.ParseInvocation(inv)
+			if err != nil {
+				errs[idx] = fmt.Errorf("ordinal %d ParseInvocation: %w", idx, err)
+				return
+			}
+			admitted := w.admission(httpWorldClaim, 1)
+			admitted.SavedChildScope = inv.ScopeRef
+			admitted.SavedChildThread = childThread
+			intent := w.intent(admitted, inv)
+			begun, dispatch, err := w.repo.Begin(t.Context(), admitted, inv, intent)
+			if err != nil || !dispatch || begun.State != "dispatching" {
+				errs[idx] = fmt.Errorf("ordinal %d Begin: dispatch=%v state=%q err=%w", idx, dispatch, begun.State, err)
+				return
+			}
+			if err := w.repo.Commit(t.Context(), admitted, completedReceipt(begun)); err != nil {
+				errs[idx] = fmt.Errorf("ordinal %d Commit: %w", idx, err)
+				return
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	seen := map[string]bool{}
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent registration %d failed: %v", i, err)
+		}
+		if seen[refs[i].ScopeID] {
+			t.Fatalf("duplicate scope_id %s across distinct ordinals", refs[i].ScopeID)
+		}
+		seen[refs[i].ScopeID] = true
+	}
+	if got := w.effectRows(); got != concurrency {
+		t.Fatalf("persisted effect rows = %d, want %d", got, concurrency)
 	}
 }

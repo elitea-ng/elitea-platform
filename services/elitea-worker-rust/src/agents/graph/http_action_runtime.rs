@@ -197,6 +197,36 @@ impl HttpActionAttempt {
         }
     }
 
+    async fn resolve_scope_ref_with_retry(
+        &self,
+        thread_id: &str,
+        attempt_deadline: tokio::time::Instant,
+    ) -> Result<Option<HttpActionScopeRef>, NodeFailure> {
+        let mut retry = 0_usize;
+        loop {
+            match self.resolve_scope_ref(thread_id).await {
+                Ok(scope_ref) => return Ok(scope_ref),
+                Err(failure)
+                    if failure.class == NodeFailureClass::DependencyUnavailable
+                        && retry < self.max_transport_retries =>
+                {
+                    let backoff_ms = self
+                        .transport_retry_base_ms
+                        .saturating_mul(1_u64 << retry.min(10))
+                        .min(MAX_TRANSPORT_RETRY_BACKOFF_MS);
+                    let remaining =
+                        attempt_deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if remaining <= Duration::from_millis(backoff_ms) {
+                        return Err(failure);
+                    }
+                    tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    retry += 1;
+                }
+                Err(failure) => return Err(failure),
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(crate) const fn with_transport_retry_config(
         mut self,
@@ -476,21 +506,6 @@ impl NodeAttemptBody for HttpActionAttempt {
             &resolved.inputs_digest_hex,
         );
 
-        let scope_ref = self.resolve_scope_ref(&context.config.thread_id).await?;
-
-        let invocation = HttpActionInvocationV3 {
-            schema_version: HTTP_ACTION_INVOCATION_SCHEMA.to_owned(),
-            node_id: self.definition.id().to_owned(),
-            thread_id: context.config.thread_id.clone(),
-            step,
-            attempt: inv_attempt,
-            activation_id: activation_id.clone(),
-            binding_digest: self.binding_digest_hex.clone(),
-            inputs_b64: resolved.inputs_b64,
-            inputs_digest: resolved.inputs_digest_hex,
-            scope_ref,
-        };
-
         let Some(budget) = self.remaining_budget() else {
             let failure = if authority.recovering_started() {
                 // Prior worker crashed mid-attempt; preserve UnknownExternalEffect
@@ -508,6 +523,23 @@ impl NodeAttemptBody for HttpActionAttempt {
             return Err(failure.into());
         };
         let attempt_deadline = tokio::time::Instant::now() + budget;
+
+        let scope_ref = self
+            .resolve_scope_ref_with_retry(&context.config.thread_id, attempt_deadline)
+            .await?;
+
+        let invocation = HttpActionInvocationV3 {
+            schema_version: HTTP_ACTION_INVOCATION_SCHEMA.to_owned(),
+            node_id: self.definition.id().to_owned(),
+            thread_id: context.config.thread_id.clone(),
+            step,
+            attempt: inv_attempt,
+            activation_id: activation_id.clone(),
+            binding_digest: self.binding_digest_hex.clone(),
+            inputs_b64: resolved.inputs_b64,
+            inputs_digest: resolved.inputs_digest_hex,
+            scope_ref,
+        };
 
         self.dispatch_with_transport_retry(
             context,

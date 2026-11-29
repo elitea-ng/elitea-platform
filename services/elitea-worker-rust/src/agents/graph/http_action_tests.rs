@@ -2374,3 +2374,122 @@ async fn unavailable_retry_after_honors_server_backoff_floor() {
     assert_eq!(executor.calls().len(), 2);
     assert_eq!(result.updates["fx"]["data"], json!({"ok": true}));
 }
+
+#[tokio::test]
+async fn scope_registration_retries_transient_unavailable_within_attempt_zero() {
+    // Proves transient DependencyUnavailable from RegisterSavedChildScope retries
+    // pre-dispatch inside attempt 0 without advancing RecoverableNode's attempt
+    // before any Main effect row exists.
+    struct FlakyScopeRegistrar {
+        fail_first: usize,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+    #[async_trait]
+    impl crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar
+        for FlakyScopeRegistrar
+    {
+        async fn register_scope(
+            &self,
+            _registration_json: Vec<u8>,
+        ) -> Result<
+            crate::agents::pipeline::saved_child_http::SavedChildScopeRef,
+            crate::agents::graph::http_action::HttpActionError,
+        > {
+            let prior = self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if prior < self.fail_first {
+                return Err(
+                    crate::agents::graph::http_action::HttpActionError::DependencyUnavailable,
+                );
+            }
+            Ok(
+                crate::agents::pipeline::saved_child_http::SavedChildScopeRef {
+                    scope_id: "aa".repeat(32),
+                    revision: 1,
+                    digest_sha256: "bb".repeat(32),
+                },
+            )
+        }
+    }
+
+    let def = HttpActionNodeDefinition::from_yaml(SIMPLE_GET_NODE).expect("parse");
+    let snapshot = snapshot_for_yaml(SIMPLE_GET_PIPELINE, "fetch_fx", SIMPLE_GET_NODE);
+    let (binding_bytes, binding_hex) = snapshot
+        .binding_digest_for_node(&def)
+        .expect("binding digest");
+    let executor = ScriptedHttpExecutor::new(vec![Box::new(|inv| {
+        assert_eq!(
+            inv.attempt, 0,
+            "ExecuteHTTPAction must dispatch on attempt 0 after pre-dispatch scope retry"
+        );
+        assert!(inv.scope_ref.is_some());
+        Ok(completed_receipt(inv, 200, json!({"scoped": true}), true))
+    })]);
+    let registrar = Arc::new(FlakyScopeRegistrar {
+        fail_first: 2,
+        calls: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let root = SavedChildRootIdentity {
+        application_id: 10,
+        version_id: 20,
+        frozen_definition_sha256: "11".repeat(32),
+    };
+    let provider: Arc<
+        dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+    > = Arc::new(
+        crate::agents::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+            registrar.clone(),
+            None,
+            &root,
+            true,
+            "each",
+            "fetch_fx",
+            1,
+            0,
+            "e1:root",
+            "m1:item0",
+            &def.config_digest(),
+            vec![crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+        ),
+    );
+    let attempt = HttpActionAttempt::new(
+        def.clone(),
+        binding_bytes,
+        binding_hex,
+        BTreeMap::from([("fx".to_owned(), "dict".to_owned())]),
+        executor.clone(),
+        EXEC_ID.to_owned(),
+        GENERATION,
+        Some(10_000),
+        true,
+        None,
+    )
+    .with_saved_child_scope(Some(provider), true)
+    .with_transport_retry_config(3, 1);
+
+    let node = RecoverableNode::new(
+        Arc::new(attempt),
+        def.config_digest(),
+        NodeRecoveryPolicy::default(),
+        scoped(),
+        None,
+    );
+    let mut state = State::new();
+    state.insert("run_id".to_owned(), json!("run-42"));
+    let output = node
+        .execute(&NodeContext::new(
+            state,
+            ExecutionConfig::new("m1:item0"),
+            0,
+        ))
+        .await
+        .expect("scope registration should succeed after 2 transient Unavailable errors");
+    assert_eq!(
+        registrar.calls.load(std::sync::atomic::Ordering::SeqCst),
+        3,
+        "expected 2 transient failures + 1 success"
+    );
+    let calls = executor.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].attempt, 0);
+    assert_eq!(output.updates["fx"]["data"], json!({"scoped": true}));
+}
