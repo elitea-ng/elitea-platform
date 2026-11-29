@@ -128,19 +128,23 @@ func TestVerifyCapturedSavedToolFamilyEnforcesFanoutThreadGrammar(t *testing.T) 
 }
 
 type mockScopeStore struct {
-	claimOK     bool
-	jobRunning  bool
-	scopeCount  int64
-	scopeBytes  int64
-	claimInput  storage.HTTPActionInput
-	rootSource  scope.SourceWire
-	rootRaw     []byte
-	scopesByID  map[string][]byte
-	defsByKey   map[string][]byte
-	insertedRow []byte
+	txAccessMode pgx.TxAccessMode
+	claimOK      bool
+	jobRunning   bool
+	scopeCount   int64
+	scopeBytes   int64
+	claimInput   storage.HTTPActionInput
+	rootSource   scope.SourceWire
+	rootRaw      []byte
+	scopesByID   map[string][]byte
+	defsByKey    map[string][]byte
+	insertedRow  []byte
 }
 
-func (m *mockScopeStore) WithinTx(ctx context.Context, _ pgx.TxOptions, fn func(sqlExecutor) error) error {
+func (m *mockScopeStore) WithinTx(ctx context.Context, opts pgx.TxOptions, fn func(sqlExecutor) error) error {
+	prev := m.txAccessMode
+	m.txAccessMode = opts.AccessMode
+	defer func() { m.txAccessMode = prev }()
 	return fn(m)
 }
 
@@ -149,6 +153,10 @@ func (m *mockScopeStore) Query(context.Context, string, ...any) (sqlRows, error)
 }
 
 func (m *mockScopeStore) QueryRow(_ context.Context, query string, args ...any) sqlRow {
+	upper := strings.ToUpper(query)
+	if m.txAccessMode == pgx.ReadOnly && (strings.Contains(upper, "FOR SHARE") || strings.Contains(upper, "FOR UPDATE")) {
+		return valuesRow{err: &pgconn.PgError{Code: "25006", Message: "cannot execute SELECT FOR SHARE/UPDATE in a read-only transaction"}}
+	}
 	switch {
 	case strings.Contains(query, "FROM elitea_runtime.execution_claims c"):
 		if !m.claimOK {
@@ -427,5 +435,21 @@ nodes:
 	suspendedStore.jobRunning = false
 	if _, err := newRepo(&suspendedStore).RegisterSavedChild(t.Context(), validClaim, childReg); !errors.Is(err, scope.ErrDenied) {
 		t.Fatalf("SUSPENDED job got %v, want ErrDenied", err)
+	}
+
+	// 6. ReadRegisteredSavedChildScope executes SELECT ... FOR SHARE and must
+	// never open a READ ONLY transaction (PostgreSQL rejects with SQLSTATE 25006).
+	owner, err := newRepo(store).ReadRegisteredSavedChildScope(t.Context(), validClaim, parentRef, scope.CodeRecovery, "p1:outer")
+	if err != nil || owner.Reference != parentRef || owner.ThreadID != "p1:outer" {
+		t.Fatalf("ReadRegisteredSavedChildScope failed under ReadOnly FOR SHARE guard: owner=%+v err=%v", owner, err)
+	}
+	// Verify the mock guard itself enforces SQLSTATE 25006 on READ ONLY + FOR SHARE.
+	err = store.WithinTx(t.Context(), pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+		var dummy string
+		return tx.QueryRow(t.Context(), "SELECT canonical_wire FROM elitea_runtime.execution_saved_child_scopes FOR SHARE").Scan(&dummy)
+	})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "25006" {
+		t.Fatalf("mock ReadOnly FOR SHARE guard did not return SQLSTATE 25006: %v", err)
 	}
 }

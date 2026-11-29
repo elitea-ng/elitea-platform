@@ -127,7 +127,11 @@ func (repo *ExecutionChildScopesRepository) ReadRegisteredSavedChildScope(ctx co
 		return scope.OwningDefinition{}, scope.ErrDenied
 	}
 	var owner scope.OwningDefinition
-	err := repo.store.WithinTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+	// Use default read-write TxOptions (matching http_action_effects.go):
+	// ReadRegisteredSavedChild locks the claim, scope, and captured definition
+	// rows with SELECT ... FOR SHARE, which PostgreSQL rejects inside READ ONLY
+	// transactions with SQLSTATE 25006.
+	err := repo.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
 		var err error
 		owner, err = repo.ReadRegisteredSavedChild(ctx, tx, claim, reference, purpose, owningThreadID)
 		return err
