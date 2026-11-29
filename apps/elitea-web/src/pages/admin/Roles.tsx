@@ -58,7 +58,11 @@ import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
-import { RoleDeleteDialog, RoleNameDialog } from './AdminRoleDialogs';
+import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
+import { RoleNameDialog } from './AdminRoleDialogs';
+import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
+import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { useAdminActionControl } from './adminWriteAccess';
 import { PermissionMatrix } from './PermissionMatrix';
 import { useAdminRolesPage, type AdminRolesPageState } from './useAdminRolesPage';
 
@@ -113,26 +117,32 @@ function roleWriteText(message: string | undefined): string | undefined {
 const headerActionSx = { whiteSpace: 'nowrap', flexShrink: 0 } as const;
 
 function RolesActions({ state }: { readonly state: AdminRolesPageState }) {
+  const createControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.roleCreate);
+  const applyControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.rolePermissionsEdit);
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-      {state.onCreateRole && !state.isDirty ? (
+      {state.isDirty ? null : (
         <Button
           variant="secondary"
           size="small"
           sx={headerActionSx}
-          disabled={state.isWritingRole || state.isSaving}
+          disabled={state.isWritingRole || state.isSaving || createControl.disabled}
+          title={createControl.reason}
           onClick={state.onCreateRole}
+          data-testid="admin-roles-new-role"
         >
           {t('pages.admin.roles.action.newRole', 'New role')}
         </Button>
-      ) : null}
+      )}
       {state.onApplyToProjects && !state.isDirty ? (
         <Button
           variant="elitea" color="primary"
           size="small"
           sx={headerActionSx}
-          disabled={state.isSyncing || state.isSaving}
+          disabled={state.isSyncing || state.isSaving || applyControl.disabled}
+          title={applyControl.reason}
           onClick={state.onApplyToProjects}
+          data-testid="admin-roles-apply"
         >
           {t('pages.admin.roles.action.applyToProjects', 'Apply to Projects')}
         </Button>
@@ -181,7 +191,16 @@ function RolesBody({ state }: { readonly state: AdminRolesPageState }) {
   );
 }
 
+/** The page under the read-only wrapper (R3.4b, issue 2613). */
 export function AdminRoles() {
+  return (
+    <AdminWritable itemId={ADMIN_ITEM.access}>
+      <RolesPage />
+    </AdminWritable>
+  );
+}
+
+function RolesPage() {
   const state = useAdminRolesPage();
 
   return (
@@ -208,6 +227,8 @@ export function AdminRoles() {
           <RolesActions state={state} />
         </Box>
       </Box>
+
+      <AdminViewOnlyNotice />
 
       <Tabs value={state.activeTab} onChange={state.onTabChange} sx={{ minHeight: '2.5rem' }}>
         <Tab
@@ -255,14 +276,25 @@ export function AdminRoles() {
         onClose={state.onCloseRoleDialog}
         onSubmit={state.onSubmitRoleDialog}
       />
-      <RoleDeleteDialog
-        open={state.roleToDelete !== null}
-        role={state.roleToDelete ?? ''}
-        isSubmitting={state.isWritingRole}
-        failureReason={roleWriteText(state.roleWriteFailure)}
-        onClose={state.onCloseRoleDialog}
-        onConfirm={state.onConfirmDeleteRole}
-      />
+      {state.roleToDelete !== null ? (
+        <AdminDangerousActionDialog
+          open
+          action="DELETE /api/v2/admin/roles/{scope}/{mode}"
+          title={t('pages.admin.roles.delete.title', 'Delete role')}
+          change={t(
+            'pages.admin.roles.delete.warningBody',
+            'Every permission granted to this role goes with it. A role that is still assigned to anyone is refused, and the response says how many assignments remain.',
+          )}
+          reach={{ count: undefined, unit: 'people' }}
+          target={state.roleToDelete}
+          confirmLabel={t('pages.admin.roles.delete.submit', 'Delete role')}
+          pending={state.isWritingRole}
+          error={roleWriteText(state.roleWriteFailure)}
+          onClose={state.onCloseRoleDialog}
+          onConfirm={state.onConfirmDeleteRole}
+        />
+      ) : null}
+      {state.confirmDialog}
     </DrawerPage>
   );
 }

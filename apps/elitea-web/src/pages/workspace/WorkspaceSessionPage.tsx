@@ -24,6 +24,7 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { SandboxUnavailableOffer } from '@/features/folder-trust';
 import { approval, plan, readThreads, threadsQueryKey, useWorkspaceIpc, type WorkspaceTurn } from '@/features/workspace';
 import { BrowserDownloadCards, useBrowserEvents } from '@/features/workspace-browser';
 import { HooksProposals } from '@/features/workspace-hooks';
@@ -43,7 +44,11 @@ import { ForkNotices } from './forkNotices';
 import { CONVERSATION_COLUMN as COLUMN } from '@/shared/ui/conversation-column';
 
 import { EarlierTurns, Exchanges, ThreadIntro } from './sessionParts';
+import { useSessionAgentModels } from './agentModels';
+import { ParticipantsTab } from './ParticipantsTab';
+import { PendingFirstMessage } from './PendingFirstMessage';
 import { SessionInspector } from './SessionPanel';
+import { requestAddress } from './useComposerMentions';
 import { ThreadComposer } from './ThreadComposer';
 import { ThreadToolbar } from './ThreadToolbar';
 import { UnboundFolder } from './UnboundFolder';
@@ -80,7 +85,14 @@ function useThreadSubject(workspace: Workspace, conversationId: string): string 
 const inspectorMeter = (handoff: ThreadHandoff, turn: WorkspaceTurn, history: ThreadHistory, compacted: IdleCompacted | null) =>
   handoff.status?.executor === 'cloud' ? undefined : withIdleCompaction(threadMeter(turn, history), compacted);
 
+/** A command refused for want of a sandbox (Windows) offers "Trust this folder…" under its row, while the policy allows trust. */
+const sandboxOffer = (workspace: Workspace) => (code: string) =>
+  code === 'sandbox_unavailable' ? <SandboxUnavailableOffer workspaceId={workspace.id} workspaceName={workspace.name} /> : null;
+
 const indexSettingsOpener = (hasIndex: boolean): (() => void) | undefined => (hasIndex ? () => useDesktopLayout.getState().showInspector('index') : undefined);
+
+/** The thread has something to show: a turn, or a first message on screen before its turn (#3127). */
+const hasStarted = ({ turn, first }: ThreadSession): boolean => turn.turnId !== null || turn.earlier.length > 0 || first.message !== null;
 
 function BoundSession(props: ThreadSessionInput): React.JSX.Element {
   const { ipc, workspace, projectId, conversationId } = props;
@@ -96,7 +108,7 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
   const continueRequest = turn.view.approvals.find((approval) => inline(approval.kind));
   const [pendingApproval, ...waiting] = turn.view.approvals.filter((approval) => !inline(approval.kind));
   const busy = turn.busy || session.rebind.isPending;
-  const started = turn.turnId !== null || turn.earlier.length > 0;
+  const started = hasStarted(session);
   // The intro stands in for a thread with nothing to show: new, or its history unreadable.
   const nothingEarlier = session.history.kind === 'none' || session.history.kind === 'unavailable';
   const { scrollRef, contentRef } = useStickToBottom<HTMLDivElement, HTMLDivElement>();
@@ -115,6 +127,9 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
   // ⋯ ▸ Create Agent… and the palette's "Create agent…" (ADR-0037).
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const openCreateAgent = (): void => setCreateAgentOpen(true);
+  // Each agent's model in this thread (#3145), and where the Participants tab shows "Thread settings".
+  const models = useSessionAgentModels(projectId, conversationId, turn, session.history, raw.agentId, session.handedChoices);
+  const [settingsHost, setSettingsHost] = useState<HTMLElement | null>(null);
 
   return (
     // Pinned to the frame's scroll box (which is `position: relative`): the
@@ -140,6 +155,7 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
               {raw.empty && (
                 <NoAgents
                   codingAgent={codingAgent}
+                  folderKind={workspace.kind}
                   busy={busy}
                   onCreate={session.createAgent}
                   otherProjects={session.projects.filter((project) => project.id !== projectId)}
@@ -163,7 +179,8 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
                 onFork={forking.onFork}
                 resume={{ onResume: (turnId) => void turn.resume(turnId), busy, offers: turn.offersResume }}
               />
-              <Exchanges turn={turn} prompts={session.prompts} promptImages={session.promptImages} onFork={forking.onFork} live={{ onRetryTurn: () => session.run('retry'), onContinue: commands.continueTurn }} />
+              <Exchanges turn={turn} prompts={session.prompts} promptImages={session.promptImages} onFork={forking.onFork} live={{ onRetryTurn: () => session.run('retry'), onContinue: commands.continueTurn }} toolOffer={sandboxOffer(workspace)} />
+              {session.prompts.length === 0 && <PendingFirstMessage slot={session.first} />}
               <approval.Dialog request={continueRequest} queued={0} onRespond={session.answer} />
               <plan.Card proposal={turn.view.planProposal} onRespond={session.answer} />
               <BrowserDownloadCards threadId={conversationId} />
@@ -172,7 +189,7 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
           </Box>
         </Box>
         <Box sx={{ ...COLUMN, flexShrink: 0, paddingTop: 1, paddingBottom: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <ThreadComposer ipc={ipc} workspaceId={workspace.id} projectId={projectId} conversationId={conversationId} session={session} turn={turn} handoff={handoff} cloud={cloud} skills={skills} canBranch={workspace.is_git && workspace.parent_id === undefined} />
+          <ThreadComposer ipc={ipc} workspaceId={workspace.id} projectId={projectId} conversationId={conversationId} session={session} turn={turn} handoff={handoff} cloud={cloud} skills={skills} canBranch={workspace.is_git && workspace.parent_id === undefined} models={models} settingsHost={settingsHost} />
         </Box>
       </Box>
       <SessionInspector
@@ -192,6 +209,7 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
         conversationId={conversationId}
         cloudBrowserSession={cloudBrowser}
       />
+      <ParticipantsTab workspaceId={workspace.id} projectId={projectId} conversationId={conversationId} subject={subject} executorLocked={handoff.offLaptop} onAddress={(name) => requestAddress(conversationId, name)} turn={turn} ipc={ipc} selection={session.selection} models={models} settingsRef={setSettingsHost} />
       <HandoffDialogs handoff={handoff} workspaceId={workspace.id} projectId={projectId} title={subject} />
       <CreateAgentDialog
         open={createAgentOpen}
@@ -206,9 +224,14 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
           session.selection.selectAgent(String(result.id));
         }}
       />
-      <approval.Dialog request={pendingApproval} queued={waiting.length} onRespond={session.answer} />
+      <approval.Dialog request={pendingApproval} queued={waiting.length} onRespond={session.answer} agentName={askingAgentName(turn.view)} />
     </Box>
   );
+}
+
+/** The agent whose turn asks for approval, in a message of several agents (ADR-0061 decision 2c). */
+function askingAgentName(view: WorkspaceTurn['view']): string | undefined {
+  return view.agent?.name;
 }
 
 function Session({ ipc, workspaceId, conversationId }: { ipc: WorkspaceIpc; workspaceId: string; conversationId: string }): React.JSX.Element {

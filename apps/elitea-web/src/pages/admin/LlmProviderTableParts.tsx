@@ -27,6 +27,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { useAdminWriteControl } from './adminWriteAccess';
 import { providerTypeLabel } from './llmProviderForm';
 import { configFailureReason } from './api/adminConfigurationApi';
 import type { LlmProvider, LlmProviderCheckResult } from './api/adminLlmProvidersApi';
@@ -162,6 +163,8 @@ export function ProviderTable({
   readonly rowActions: ProviderRowActions;
 }): ReactNode {
   const { onCheck, onRevalidate, onAdopt, checkResults, checkingId, revalidatingId } = rowActions;
+  // View-only mode (R3.4b, issue 2613): every row action is disabled, not hidden.
+  const viewOnly = useAdminWriteControl().disabled;
   return (
     <TableContainer component={Paper} variant="outlined">
       {/* FIXED column widths, so a row's own content can never resize the
@@ -217,13 +220,13 @@ export function ProviderTable({
               </TableCell>
               <TableCell align="right">
                 <Button
-            variant="elitea" color="tertiary" size="small" onClick={() => onEdit(row)}>
+            variant="elitea" color="tertiary" size="small" disabled={viewOnly} onClick={() => onEdit(row)}>
                   {t('pages.admin.llmProviders.edit', 'Edit')}
                 </Button>
                 <Button
                   variant="elitea" color="tertiary" size="small"
                   data-testid={`admin-provider-check-${String(row.id)}`}
-                  disabled={checkingId === row.id}
+                  disabled={viewOnly || checkingId === row.id}
                   onClick={() => onCheck(row)}
                 >
                   {checkingId === row.id
@@ -233,7 +236,7 @@ export function ProviderTable({
                 <Button
                   variant="elitea" color="tertiary" size="small"
                   data-testid={`admin-provider-revalidate-${String(row.id)}`}
-                  disabled={revalidatingId === row.id}
+                  disabled={viewOnly || revalidatingId === row.id}
                   onClick={() => onRevalidate(row)}
                 >
                   {revalidatingId === row.id
@@ -243,12 +246,13 @@ export function ProviderTable({
                 <Button
                   variant="elitea" color="tertiary" size="small"
                   data-testid={`admin-provider-adopt-${String(row.id)}`}
+                  disabled={viewOnly}
                   onClick={() => onAdopt(row)}
                 >
                   {t('pages.admin.llmProviders.adopt', 'Adopt models…')}
                 </Button>
                 <Button
-            variant="elitea" color="alarm" size="small" onClick={() => onDelete(row)}>
+            variant="elitea" color="alarm" size="small" disabled={viewOnly} onClick={() => onDelete(row)}>
                   {t('pages.admin.llmProviders.delete', 'Delete')}
                 </Button>
               </TableCell>
@@ -298,54 +302,5 @@ export function ProviderResults({
         'No platform providers yet. Until one is published, every project must configure its own provider credentials.',
       )}
     </Typography>
-  );
-}
-
-/**
- * The delete confirmation, inline rather than in a dialog.
- *
- * The whole of the warning is one sentence, and that sentence IS the reason the
- * confirmation exists: a platform credential is withdrawn from every project at
- * once. Counting the affected projects is not offered because it cannot be
- * cheaply computed — model rows live in one schema per project — and a number
- * this screen invented would be worse than the sentence.
- */
-export function ConfirmDelete({
-  provider,
-  onCancel,
-  onConfirm,
-}: {
-  readonly provider: LlmProvider | undefined;
-  readonly onCancel: () => void;
-  readonly onConfirm: (provider: LlmProvider) => void;
-}): ReactNode {
-  if (provider === undefined) return null;
-  return (
-    <Alert
-      severity="warning"
-      data-testid="llm-providers-confirm-delete"
-      action={
-        <>
-          <Button
-            variant="elitea" color="tertiary" size="small" onClick={onCancel}>
-            {t('pages.admin.llmProviders.cancel', 'Cancel')}
-          </Button>
-          <Button
-            variant="elitea" color="alarm"
-            size="small"
-                        data-testid="llm-providers-confirm-delete-button"
-            onClick={() => onConfirm(provider)}
-          >
-            {t('pages.admin.llmProviders.delete', 'Delete')}
-          </Button>
-        </>
-      }
-    >
-      {t(
-        'pages.admin.llmProviders.confirmDelete',
-        'Deleting “{{name}}” withdraws it from every project at once, including any whose models name it. Those models stop resolving.',
-        { name: provider.elitea_title },
-      )}
-    </Alert>
   );
 }

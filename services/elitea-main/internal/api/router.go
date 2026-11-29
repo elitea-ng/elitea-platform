@@ -137,6 +137,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
@@ -148,6 +149,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -654,7 +656,13 @@ type RouterConfig struct {
 	// Unassigned, the admin routes answer 503 and nothing is seeded; every
 	// project still reads the platform default through the catalogue.
 	PlatformModelDefaults PlatformModelDefaults
-	AdminUI               *adminui.Config
+	// AgentImportModels is the model catalogue an agent or team import pins
+	// each imported agent's model against (issue 3143): the model the file
+	// names when this install holds it, else the project's default, and the
+	// answer says which. Unassigned, an import stores the file's model
+	// settings as they came. Built from the Configurations runtime in main.go.
+	AgentImportModels v2core.ImportModelCatalog
+	AdminUI           *adminui.Config
 	// ObjectStore is the new S3/Azure/GCS-compatible backend (see
 	// docs/plans/storage-migration-plan.md). S8 reads it for the bucket-plane
 	// DELETE cascade, but only inside newProductionRouter — it is
@@ -864,6 +872,25 @@ type RouterConfig struct {
 	// document names (ADR-0059 R3.1a). Nil reads them from Pool; a test
 	// router with an unconnected pool sets a reader of its own.
 	ConsoleRoles v2adminconsole.RoleReader
+	// PostureInitialGlobalAdmins is the identity.initial_global_admins list
+	// main applies at first sign-in (the document's, or the environment's on
+	// a single-sign-on-only deployment). The access posture warns while it
+	// is configured and a global administrator exists (ADR-0059 R2.14a).
+	PostureInitialGlobalAdmins []string
+	// SealedCredentials reads the sealed credential list of the console
+	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
+	// unconnected pool sets a lister of its own.
+	SealedCredentials v2adminconsole.SealedCredentialLister
+	// ElevationRequests runs the elevation request routes (ADR-0059 R2.2b).
+	// Nil writes to the ledger in Pool; a test router with an unconnected
+	// pool sets a store of its own.
+	ElevationRequests v2adminconsole.ElevationStore
+	// ElevationReviews runs the review routes (ADR-0059 R2.9a). Nil reads
+	// and writes Pool.
+	ElevationReviews v2adminconsole.ReviewStore
+	// BreakGlassSettings reads the break_glass section for the elevation
+	// request routes. Nil reads it from Pool.
+	BreakGlassSettings v2adminconsole.BreakGlassSettingsReader
 	// ConsoleElevations reads the caller's active elevation for the
 	// capability document. Nil answers none until the elevation ledger
 	// ships (story R3.10a).
@@ -1829,6 +1856,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// them. See StripClientIdentityHeaders for the one deliberate exception.
 	// tests/deployedge TestWebRelayCarriesNoClientIdentity holds the order.
 	r.Use(apimw.StripClientIdentityHeaders)
+	// HSTS in front of the browser edge, so the `/` redirect and the web
+	// container's documents carry it too. A no-op unless the public origin is
+	// https (apimw.StrictTransportSecurity).
+	r.Use(apimw.StrictTransportSecurity(cfg.PublicOrigin))
 	// The browser edge goes next, so the web container's answers leave the
 	// API's response middleware untouched (internal/api/webedge). A no-op when
 	// WebUpstream is nil.
@@ -1855,7 +1886,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		AllowedOrigins:   []string{"*"},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"*"},
-		ExposedHeaders:   []string{"Content-Length", "X-Elitea-Support-Ref"},
+		ExposedHeaders:   []string{"Content-Length", "X-Elitea-Support-Ref", adminaccess.ReasonMissingHeader},
 		AllowCredentials: false,
 		MaxAge:           300,
 	}))
@@ -2093,6 +2124,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	r.Get("/api/openapi.yaml", openapiDocsHandler.Spec)
 	r.Get("/api/openapi.json", openapiDocsHandler.SpecJSON)
 	r.Get("/api/docs", openapiDocsHandler.UI)
+	r.Get(v2openapidocs.DocsScriptPath, openapiDocsHandler.Script)
 
 	// Admin UI SPA — serves the admin panel with server-side config injection
 	if cfg.AdminUI != nil {
@@ -2266,6 +2298,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// above the route gates. Marked from the finished router with the routes
 	// above.
 	tokenRule := &tokenCriticalActions{resolver: permissionResolver}
+	// What an elevation cannot do (ADR-0059 R2.8a,
+	// elevation_restrictions.go): below the token rule, in the same place
+	// and for the same reasons, and marked from the same finished router.
+	// A critical action it admits is announced in the transaction of the
+	// change (R2.8b), with the security audit appender of the access events.
+	elevationRule := &elevationRestrictions{resolver: permissionResolver, announcer: &adminaccess.CriticalAnnouncer{
+		Appender: accessevent.DefaultAppender("elitea-main/admin"), Now: time.Now,
+	}}
+	// The reason of a dangerous action (ADR-0059 R3.8a,
+	// middleware/reason.go): below the elevation rule, in the same place and
+	// for the same reasons, and marked from the same finished router.
+	reasonRule := apimw.NewReasonCheck()
 	apiGates := []func(http.Handler) http.Handler{
 		apimw.Maintenance(apimw.MaintenanceConfig{
 			Pool:                cfg.Pool,
@@ -2380,8 +2424,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}
 		runEvidence = v2runevidence.NewHandler(steps, content)
 	}
+	// The run caps (ADR-0041 decision 3), built once: the version save, the
+	// two import routes and the override route below share them.
+	runCaps := newRunCapsServices(cfg.Pool, cfg.RunCapsCache)
 	coreHandler := v2core.NewHandler(
 		cfg.Pool,
+		v2core.WithRunCapsChecker(runCaps.checker),
 		v2core.WithReleases(agentReleases),
 		v2core.WithPublishGovernor(agentLifecycle),
 		v2core.WithListingSuspender(v2core.NewListingSuspender(cfg.SuspensionService)),
@@ -2402,6 +2450,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithConnectorGate(connectorGate),
 		v2core.WithWorkforceManagerCheck(apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, v2agentworkforce.ManagePermission)),
 		v2core.WithDelegationGrants(delegationHook),
+		v2core.WithImportModelCatalog(cfg.AgentImportModels),
 	)
 	agentLifecycle.ComposePublisher(coreHandler)
 	// An approved upgrade or upstream merge is applied by the handler that owns
@@ -2575,6 +2624,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		//     the question an audit trail is most often opened to answer.
 		r.Use(apimw.Audit(auditRecorder))
 		r.Use(tokenRule.middleware)
+		r.Use(elevationRule.middleware)
+		r.Use(reasonRule.Middleware)
 		// A write that can change what a callee agent holds asks for the drift
 		// check of its delegation grants (ADR-0044 amendment 1, A1.2 rule 3).
 		// Below Audit so it sees the final status; it never changes a response.
@@ -2753,10 +2804,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// with nothing produced — which would read as "nobody was due".
 			var patExpiryNotifier *patexpiry.Notifier
 			if cfg.Pool != nil {
-				if store, err := dbrepos.NewPATExpiryNotificationRepository(cfg.Pool); err == nil {
-					if notifier, notifierErr := patexpiry.New(store); notifierErr == nil {
-						patExpiryNotifier = notifier
-					}
+				// Both halves (#940 A3, ADR-0059 R3.15b), as the scheduled sweep.
+				if notifier, err := dbrepos.NewPATNotifier(cfg.Pool); err == nil {
+					patExpiryNotifier = notifier
 				}
 			}
 			adminOptions := []admin.Option{}
@@ -2979,6 +3029,94 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// The tokens with administration access, with their owners
 				// (ADR-0059 R1.3a): no secret, no digest.
 				r.With(requireAccessRolesView).Get("/access/tokens", adminHandler.AccessTokens)
+				// The sealed credential list (ADR-0059 R2.17): metadata only,
+				// never a selector, a verifier or a digest, for a holder of
+				// access.breakglass.manage. The action table refuses it to an
+				// elevation and to any token. Issue and revoke stay operator
+				// commands; there is no route for either.
+				sealedCredentials := cfg.SealedCredentials
+				if sealedCredentials == nil && cfg.Pool != nil {
+					sealedCredentials = v2adminconsole.NewPostgresSealedCredentials(cfg.Pool,
+						accessevent.DefaultAppender("elitea-main/admin"))
+				}
+				v2adminconsole.NewSealedCredentialsHandler(sealedCredentials).
+					Register(r, central(adminaccess.AccessBreakglassManage))
+				// The elevation requests (ADR-0059 R2.2b): request, approve,
+				// deny, the caller's own request, the approval queue and the
+				// history. None starts an elevation (R2.2c). Only a browser
+				// session of the kind session or form reaches the gates: a
+				// token, a native session, a run token and a sealed session
+				// answer 403 before any permission is read. The action table
+				// refuses the writes to an elevation and every route to a
+				// token.
+				elevationRequests := cfg.ElevationRequests
+				breakGlassSettings := cfg.BreakGlassSettings
+				elevationRoles := cfg.ConsoleRoles
+				if cfg.Pool != nil {
+					pool := cfg.Pool
+					if elevationRequests == nil {
+						elevationRequests = v2adminconsole.NewPostgresElevations(pool,
+							accessevent.DefaultAppender("elitea-main/admin"))
+					}
+					if breakGlassSettings == nil {
+						breakGlassSettings = func(ctx context.Context) (platformconfig.BreakGlassSettings, error) {
+							return platformconfig.LoadBreakGlassSettings(ctx, pool)
+						}
+					}
+					if elevationRoles == nil {
+						elevationRoles = v2adminconsole.NewPostgresRoles(pool)
+					}
+				}
+				v2adminconsole.NewElevationsHandler(elevationRequests, breakGlassSettings, elevationRoles).
+					Register(r, v2adminconsole.ElevationGates{
+						Request: central(adminaccess.AccessBreakglassRequest),
+						Approve: central(adminaccess.AccessBreakglassApprove),
+						History: requireAccessRolesView,
+					})
+				// The review after use (ADR-0059 R2.9a): the review and its
+				// attestation behind access.breakglass.review, the revert list
+				// behind access.breakglass.manage. Only a browser session
+				// reaches a gate.
+				reviewStore := cfg.ElevationReviews
+				if reviewStore == nil && cfg.Pool != nil {
+					reviewStore = v2adminconsole.NewPostgresReviews(cfg.Pool, accessevent.DefaultAppender("elitea-main/admin"))
+				}
+				v2adminconsole.NewReviewsHandler(reviewStore).Register(r, v2adminconsole.ReviewGates{
+					Review: central(adminaccess.AccessBreakglassReview),
+					Manage: central(adminaccess.AccessBreakglassManage),
+				})
+				// The acknowledgement of an elevation nobody independent
+				// could review (ADR-0059 R2.9c): a standing global
+				// administrator; the action row's `deny` keeps an elevation
+				// from supplying the permission. A store that writes no
+				// acknowledgement leaves the route answering 503.
+				acknowledgeStore, _ := reviewStore.(v2adminconsole.AcknowledgeStore)
+				v2adminconsole.NewAcknowledgeHandler(acknowledgeStore).
+					Register(r, central(adminaccess.SuperAdminPermission))
+				// The access posture (ADR-0059 R2.14a): what is wrong with the
+				// roles and tokens, and what is only worth knowing, behind the
+				// gate of the other Access reads. A scoped token that holds
+				// access.roles.view reads it.
+				postureSources := adminaccess.PostureSources{
+					InitialGlobalAdmins: append([]string(nil), cfg.PostureInitialGlobalAdmins...),
+				}
+				if cfg.Pool != nil {
+					pool := cfg.Pool
+					postureSources.DB = pool
+					postureSources.GlobalAdministratorExists = func(ctx context.Context) (bool, error) {
+						return identityrepo.GlobalAdministratorExists(ctx, pool)
+					}
+				}
+				v2adminconsole.NewPostureHandler(postureSources).Register(r, requireAccessRolesView)
+				// What each administration role can do, as areas, and whether
+				// the caller may hand it out (ADR-0059 R3.9a): role names only,
+				// behind the gate of the other Access reads.
+				var roleDefinitions v2adminconsole.RoleDefinitionReader
+				if cfg.Pool != nil {
+					roleDefinitions = v2adminconsole.NewPostgresRoles(cfg.Pool)
+				}
+				v2adminconsole.NewRoleDefinitionsHandler(permissionResolver, roleDefinitions).
+					Register(r, requireAccessRolesView)
 				// The MODES registry and the GLOBAL invite (#255). Both are
 				// legacy `AdminAPI`-only surfaces — `mode_handlers` names
 				// `administration` and nothing else — so the segment is STATIC
@@ -3381,9 +3519,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 
 				// The hosts runs reached and were refused (ADR-0044 decision 2,
 				// issue 1490), to seed a worker egress allowlist. The worker
-				// egress settings' own permission. Unconditional: no pool
-				// answers 503.
-				r.With(central(v2workeregress.Permission)).
+				// egress settings' own permission, or either name of the agent
+				// governance pair (ADR-0059 R0.15: the manage half saves the
+				// section these hosts seed, so it reads them too).
+				// Unconditional: no pool answers 503.
+				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage,
+					v2workeregress.Permission)).
 					Get("/worker_egress/hosts", newWorkerEgressHostsHandler(cfg.Pool).Hosts)
 
 				// Agent identity bindings and mandates (ADR-0039, issue 1112).
@@ -3507,19 +3648,25 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 
 				// The cross-project agent registry (ADR-0040 decision 1),
 				// JSON or CSV, behind configuration.governance like the
-				// Agent Lifecycle section.
-				r.With(central(adminaccess.ConfigurationGovernance)).
+				// Agent Lifecycle section, or either name of the agent
+				// governance pair (ADR-0059 R0.15).
+				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage,
+					adminaccess.ConfigurationGovernance)).
 					Get(v2agentlifecycle.AdminRegistryPath, v2agentlifecycle.NewHandler(agentLifecycle, nil).AdminRegistry)
 
 				// The delegations that await review (ADR-0044 Amendment 1,
 				// A1.3; epic 2156 story S6): the queue the migration of
 				// existing compositions left, per project, and the scan that
 				// writes the grants it missed. Behind the permission of the
-				// Delegation section it explains. Mounted unconditionally: a
-				// handler without the grant store answers 503.
-				r.With(central(adminaccess.ConfigurationGovernance)).
+				// Delegation section it explains, or the agent governance pair
+				// (ADR-0059 R0.15): the list reads with either name, the scan
+				// writes with agents.governance.manage only. Mounted
+				// unconditionally: a handler without the grant store answers
+				// 503.
+				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage,
+					adminaccess.ConfigurationGovernance)).
 					Get("/delegation_review", adminHandler.DelegationReviewList)
-				r.With(central(adminaccess.ConfigurationGovernance)).
+				r.With(central(adminaccess.AgentsGovernanceManage, adminaccess.ConfigurationGovernance)).
 					Post("/delegation_review/scan", adminHandler.DelegationReviewScan)
 
 				// The connector approval queue (ADR-0044 decision 1, #1501):
@@ -3555,7 +3702,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if consoleRoles == nil && cfg.Pool != nil {
 					consoleRoles = v2adminconsole.NewPostgresRoles(cfg.Pool)
 				}
+				// The six-area navigation switch (R3.2) rides in the
+				// document, read from centry.platform_config.
+				var consoleAreas v2adminconsole.AreasFlag
+				if cfg.Pool != nil {
+					consoleAreas = v2adminconsole.NewPlatformFlags(cfg.Pool)
+				}
 				v2adminconsole.NewHandler(permissionResolver, consoleRoles, cfg.ConsoleElevations).
+					WithAreasFlag(consoleAreas).
 					Register(r, apimw.MarkAdministrationRoute)
 
 				// The entitlement export (ADR-0044 decision 5, #1501): who
@@ -4129,7 +4283,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// The run caps (ADR-0041 decision 3): an agent save refuses
 				// an author cap above the agent's tier cap, and a holder of
 				// safety.override_cap lets a capped conversation continue.
-				runCaps := newRunCapsServices(cfg.Pool, cfg.RunCapsCache)
+				// runCaps is built beside coreHandler (the import routes
+				// apply the same author-cap check). The editor reads the
+				// caps of the agent's tier with the right to read the agent;
+				// a nil checker stays out of the interface (no typed nil).
+				var tierCaps v2runcaps.TierCapsReader
+				if runCaps.checker != nil {
+					tierCaps = runCaps.checker
+				}
+				r.With(projectPermission("models.applications.application.details")).
+					Get(v2runcaps.TierCapsPath, v2runcaps.NewTierCapsHandler(tierCaps).Read)
 				r.With(projectPermission(overrideCapPermission)).
 					Post(v2runcaps.ProjectPath, runCaps.override.Grant)
 				if cfg.AppsRepo != nil {
@@ -5403,6 +5566,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/marketplace_listing_version/prompt_lib/{projectID}/{listingID}/{versionID}", coreHandler.MarketplaceVersionState)
 				r.With(projectPermission("models.applications.applications.create")).
 					Post("/marketplace_hire/prompt_lib/{projectID}", coreHandler.MarketplaceHire)
+				// Saved teams in the Marketplace (ADR-0051 amendment, issue
+				// 3137; shared 0286). Publishing a team takes the agent publish
+				// permission and the team read; hiring one creates agents AND a
+				// team, so it takes both create permissions.
+				r.With(projectPermission("models.applications.publish.post"), projectPermission(agentteamsdomain.ListPermission)).
+					Post("/marketplace_team_publish/prompt_lib/{projectID}/{teamID}", coreHandler.MarketplaceTeamPublish)
+				r.With(projectPermission("models.applications.applications.create"), projectPermission(agentteamsdomain.CreatePermission)).
+					Post("/marketplace_team_hire/prompt_lib/{projectID}", coreHandler.MarketplaceTeamHire)
 				r.With(requireMarketplaceRead).
 					Get("/marketplace_origin/prompt_lib/{projectID}/{applicationID}", coreHandler.MarketplaceOrigin)
 				// Feedback per listing version (ADR-0051 decision 5, issue
@@ -6476,13 +6647,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// where a project's ai_credentials are created, overwritten and deleted;
 	// without Audit here they left no centry.audit_events row. A fresh slice,
 	// so the append can never write into apiGates' backing array.
-	reviewedGates := make([]func(http.Handler) http.Handler, 0, len(apiGates)+2)
+	reviewedGates := make([]func(http.Handler) http.Handler, 0, len(apiGates)+4)
 	reviewedGates = append(reviewedGates, apiGates...)
-	reviewedGates = append(reviewedGates, apimw.Audit(auditRecorder), tokenRule.middleware)
+	reviewedGates = append(reviewedGates, apimw.Audit(auditRecorder), tokenRule.middleware, elevationRule.middleware,
+		reasonRule.Middleware)
 	mountReviewedProductionRoutes(r, cfg, reviewedGates)
 
 	administrationRoutes.mark(r)
 	tokenRule.mark(r)
+	elevationRule.mark(r)
+	reasonRule.Mark(r)
 	return r
 }
 

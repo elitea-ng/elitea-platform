@@ -21,12 +21,22 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { ADMIN_ITEM } from './adminItemIds';
+import { useAdminWritable } from './adminWriteAccess';
 import { useValidateCel } from './api/adminGovernanceApi';
-import {
-  targetWeightSum,
-  type GovernanceDraft,
-  type RoutingTargetDraft,
-} from './useGatewayGovernancePage';
+import type { GovernanceDraft, RoutingTargetDraft } from './useGatewayGovernancePage';
+
+/**
+ * The inline weight-sum hint. UX ONLY — the server re-verifies the sum on every
+ * write and rejects a rule that fails, whatever this showed
+ * (design-governance-config-authoring §3.1).
+ */
+export function targetWeightSum(targets: readonly RoutingTargetDraft[]): number {
+  return targets.reduce((total, target) => {
+    const weight = Number.parseFloat(target.weight);
+    return Number.isFinite(weight) ? total + weight : total;
+  }, 0);
+}
 
 /** How far a weight sum may sit from 1.0 before the hint calls it wrong. */
 const WEIGHT_EPSILON = 1e-6;
@@ -38,7 +48,10 @@ export function RoutingFields({
   readonly draft: GovernanceDraft;
   readonly onChange: (patch: Partial<GovernanceDraft>) => void;
 }) {
-  const validate = useValidateCel();
+  // Validation writes nothing (the server gates it on llm.policy.view), but
+  // this form is reached only from New entry and Edit, both disabled at read,
+  // so the guard never refuses a check a reader could run.
+  const validate = useAdminWritable(ADMIN_ITEM.llmGovernance).guard(useValidateCel());
   const sum = targetWeightSum(draft.targets);
   const sumIsOne = Math.abs(sum - 1) <= WEIGHT_EPSILON;
 

@@ -30,7 +30,9 @@ import { useActivityFeed, useDesktopLayout } from '@/widgets/desktop-shell';
 import { turnSlots, type TurnSlot } from './chainSlots';
 import type { ChangeSet, DecidedApproval } from './sessionTypes';
 import { useThreadName } from './useThreadName';
-import { useAgentSelection, type AgentSelection } from './useAgentSelection';
+import { useAgentSelection, type AgentSelection, type SelectionSeed } from './useAgentSelection';
+import { peekHanded, useFirstMessageSlot, type FirstMessageSlot, type HandedFirstMessage } from './useFirstSend';
+import type { PreThreadChoices } from './preThreadChoices';
 import { useBindableProjects } from './useBindableProjects';
 import { useSendPrompt, type SendPrompt, type SentImages } from './useSendPrompt';
 import { useSessionCommands, type SessionCommands } from './useSessionCommands';
@@ -167,12 +169,30 @@ export interface ThreadSession extends Pick<SendPrompt, 'canSend' | 'sendError' 
   projects: ReturnType<typeof useBindableProjects>;
   rebind: UseMutationResult<void, Error, number>;
   createAgent: () => void;
+  /** The new thread's first message, on screen before its turn starts (#3127). */
+  first: FirstMessageSlot;
+  /** The modes the folder's new thread chose before handing its first message to this (worktree) thread (#3144). */
+  handedChoices: PreThreadChoices | undefined;
+}
+
+/**
+ * The message (and agents) handed to a new thread of the workspace; none for an existing thread. The choices apply on
+ * the mount that takes the message up only: a later mount (the message `adopted`, shown "Not sent") keeps what the
+ * person set since, so a Bypass or Full auto turned off is not turned back on.
+ */
+function handedTo(workspaceId: string, conversationId: string): { message: HandedFirstMessage | undefined; seed: SelectionSeed | undefined; choices: PreThreadChoices | undefined; planMode: boolean } {
+  const message = conversationId === '' ? peekHanded(workspaceId) : undefined;
+  const choices = message?.adopted === true ? undefined : message?.choices;
+  return { message, seed: message?.seed, choices, planMode: choices?.planMode === true };
 }
 
 export function useThreadSession({ ipc, workspace, projectId, conversationId, onAdopt }: ThreadSessionInput): ThreadSession {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const raw = useAgentSelection(workspace.id, projectId);
+  // A worktree's new thread: the message its folder's thread handed it, and the agents chosen there (#3127, #3128).
+  const [handed] = useState(() => handedTo(workspace.id, conversationId));
+  const raw = useAgentSelection(workspace.id, projectId, handed.seed, workspace.kind);
+  const first = useFirstMessageSlot(handed.message, workspace.id);
   const turn = useWorkspaceTurn(ipc);
   const [prompts, setPrompts] = useState<string[]>([]);
   const [promptImages, setPromptImages] = useState<SentImages['shown'][]>([]);
@@ -231,7 +251,7 @@ export function useThreadSession({ ipc, workspace, projectId, conversationId, on
   const recordedPlans = useMemo(() => recordedPlansOf(localTurns), [localTurns]);
   // `/undo` acts on the last turn, as before: only when it changed files.
   const undoTurnId = done !== undefined && done.changedFiles > 0 ? turn.turnId : null;
-  const commands = useSessionCommands(selection, turn, undoTurnId !== null);
+  const commands = useSessionCommands(selection, turn, undoTurnId !== null, handed.planMode);
 
   const run = (command: WorkspaceCommandId): void => {
     if ((command === 'clear' || command === 'new') && !turn.busy) {
@@ -285,6 +305,8 @@ export function useThreadSession({ ipc, workspace, projectId, conversationId, on
     projects,
     rebind,
     createAgent,
+    first,
+    handedChoices: handed.choices,
     canSend,
     sendError,
     send,

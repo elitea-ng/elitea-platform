@@ -126,11 +126,17 @@ func session(id int64) *auth.User {
 
 func golden(t *testing.T, name string, got []byte) {
 	t.Helper()
+	goldenIn(t, "console", name, got)
+}
+
+// goldenIn compares got with testdata/<dir>/<name>.golden.json.
+func goldenIn(t *testing.T, dir, name string, got []byte) {
+	t.Helper()
 	var indented bytes.Buffer
 	if err := json.Indent(&indented, got, "", "  "); err != nil {
 		t.Fatalf("indent: %v (%s)", err, got)
 	}
-	path := filepath.Join("testdata", "console", name+".golden.json")
+	path := filepath.Join("testdata", dir, name+".golden.json")
 	if os.Getenv("UPDATE_GOLDEN") != "" {
 		if err := os.WriteFile(path, indented.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
@@ -173,6 +179,33 @@ func TestConsoleDocumentPerBuiltInRole(t *testing.T) {
 	}
 }
 
+// TestConsoleDocumentOfTheIdentitySettingsHalf: a custom role that holds
+// only identity.sso.settings.manage opens Identity providers and SCIM at
+// write and nothing else, and not the Identity trust item (R3.6): the web
+// console reads this golden to lock the trust controls.
+func TestConsoleDocumentOfTheIdentitySettingsHalf(t *testing.T) {
+	t.Parallel()
+	d := newDirectory()
+	d.roles["identity_settings"] = []string{registry.IdentitySSOSettingsManage}
+	d.users[300] = []string{"identity_settings"}
+	rec := serve(t, console.NewHandler(d, d, nil), session(300), "/console")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	doc := decode(t, rec)
+	var opened []string
+	for _, area := range doc.Areas {
+		for _, item := range area.Items {
+			opened = append(opened, area.ID+"/"+item.ID+"="+item.Level)
+		}
+	}
+	want := []string{"people_access/identity-providers=write", "people_access/scim=write"}
+	if !slices.Equal(opened, want) {
+		t.Errorf("opened %v, want %v", opened, want)
+	}
+	golden(t, "identity_settings", rec.Body.Bytes())
+}
+
 type document struct {
 	Areas []struct {
 		ID    string `json:"id"`
@@ -184,7 +217,8 @@ type document struct {
 	Roles []struct {
 		Name string `json:"name"`
 	} `json:"roles"`
-	Elevation *json.RawMessage `json:"elevation"`
+	Elevation         *json.RawMessage `json:"elevation"`
+	AdminConsoleAreas *bool            `json:"admin_console_areas"`
 }
 
 func decode(t *testing.T, rec *httptest.ResponseRecorder) document {
@@ -351,6 +385,21 @@ func TestConsoleItemNamesTheGrantingRolesAndNoPerson(t *testing.T) {
 	}
 }
 
+// TestConsoleItemAccessGolden: the roles that open the Access item, which ships
+// in R3.6. The web console's temporary Roles link (R3.4a, issue 2534) shows for
+// a caller holding one of them, and its tests read this golden, so a change in
+// which built-in roles open the item reaches them.
+func TestConsoleItemAccessGolden(t *testing.T) {
+	t.Parallel()
+	d := newDirectory()
+	d.users[16] = nil
+	rec := serve(t, console.NewHandler(d, d, nil), session(16), "/console/items/access")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	golden(t, "item-access", rec.Body.Bytes())
+}
+
 func TestConsoleItemUnknownAndUnavailable(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
@@ -370,5 +419,44 @@ func TestConsoleItemUnknownAndUnavailable(t *testing.T) {
 	}
 	if rec := serve(t, console.NewHandler(d, d, nil), nil, "/console/items/users"); rec.Code != http.StatusUnauthorized {
 		t.Errorf("no principal: status %d, want 401", rec.Code)
+	}
+}
+
+// areasFlag is a fake admin_console_areas store.
+type areasFlag struct {
+	on  bool
+	err error
+}
+
+func (f areasFlag) ConsoleAreas(context.Context) (bool, error) { return f.on, f.err }
+
+// TestConsoleCarriesTheAreasSwitch (R3.2, issue 2532): the document carries
+// the stored switch for every caller, the code default (on) with no store,
+// and the default too when the store cannot be read, since the switch only
+// chooses a navigation.
+func TestConsoleCarriesTheAreasSwitch(t *testing.T) {
+	t.Parallel()
+	d := newDirectory()
+	d.users[21] = []string{registry.RoleAdmin}
+	d.users[22] = nil
+	for name, tc := range map[string]struct {
+		flag console.AreasFlag
+		want bool
+	}{
+		"no store":   {flag: nil, want: true},
+		"stored off": {flag: areasFlag{on: false}, want: false},
+		"stored on":  {flag: areasFlag{on: true}, want: true},
+		"unreadable": {flag: areasFlag{err: errors.New("pool exhausted")}, want: true},
+	} {
+		for _, user := range []int64{21, 22} {
+			rec := serve(t, console.NewHandler(d, d, nil).WithAreasFlag(tc.flag), session(user), "/console")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s, user %d: status %d", name, user, rec.Code)
+			}
+			doc := decode(t, rec)
+			if doc.AdminConsoleAreas == nil || *doc.AdminConsoleAreas != tc.want {
+				t.Errorf("%s, user %d: admin_console_areas = %v, want %v", name, user, doc.AdminConsoleAreas, tc.want)
+			}
+		}
 	}
 }

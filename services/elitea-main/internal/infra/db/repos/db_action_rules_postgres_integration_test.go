@@ -1,6 +1,6 @@
 package repos
 
-// DB action rules (shared/0271) against the migrated corpus: CRUD paths,
+// DB action rules (shared/0287) against the migrated corpus: CRUD paths,
 // per-project 256-rule cap under a concurrent burst, optimistic revision fence,
 // audit row per write, SQL configuration ownership/type/dialect validation,
 // FOR SHARE target-drift binding, start-time snapshot freezing, and claim-time

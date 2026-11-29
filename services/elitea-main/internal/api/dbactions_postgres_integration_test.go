@@ -17,7 +17,7 @@ import (
 )
 
 // The authorization matrix of /dbactions (gate §3a) on a CLEAN database:
-// real router, real legacyrbac resolver, 0271 grants, and real repository.
+// real router, real legacyrbac resolver, 0287 grants, and real repository.
 // Each principal is exercised with both token and session auth shapes across
 // all five routes (list, create, get, update, rule-names).
 

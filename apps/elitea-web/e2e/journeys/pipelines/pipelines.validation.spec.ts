@@ -29,7 +29,12 @@ import { load as loadYaml } from 'js-yaml';
 
 import { BASE_URL } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, clickCreateButton, deleteAgent } from '../../fixtures/api';
-import { parseStoredGraph, readStoredPipelineVersion, resolveLatestPipelineVersionId } from '../../fixtures/pipelines';
+import {
+  createPipelineThroughApi,
+  parseStoredGraph,
+  readStoredPipelineVersion,
+  resolveLatestPipelineVersionId,
+} from '../../fixtures/pipelines';
 
 /**
  * A one-node pipeline the compiler admits: the LLM node's single data output
@@ -133,14 +138,56 @@ async function authorYaml(page: Page, document: string): Promise<void> {
   await expect(page.locator('.react-flow__node[data-id="LLM_1"]')).toBeVisible({ timeout: 15_000 });
 }
 
-/** Click Save and wait for the version PUT to land — the same helper shape `pipelines.lifecycle.spec.ts` uses. */
+/**
+ * Click Save and wait until the editor has taken the saved document back.
+ *
+ * The version PUT is not the end of a save. Once the save settles,
+ * `useRefetchPipelineAfterSave` re-reads the application detail, and
+ * `usePipelineVersionSync` re-initialises the canvas from the CHANGED
+ * `instructions` it carries. That rebuilds the flow nodes without their
+ * selection, so a node panel open at Save time closes.
+ *
+ * Issue 3029 (WebKit): this helper used to return on the PUT alone. The next
+ * `openNodePanel` then saw the panel that was still open, skipped opening it,
+ * and the refetch closed it under the following assertion, which waited its
+ * full 10 s for a panel nothing would reopen. In the passing retry's trace
+ * the refetch (`GET application/prompt_lib/…`) answered about 200 ms after
+ * the version PUT and the panel was already closed when the next step
+ * looked. The failing attempt timed out on `openNodePanel`'s LAST assertion,
+ * not inside its open branch, and its final snapshot shows no panel: the
+ * panel was open when the helper checked and closed afterwards.
+ *
+ * So the helper waits for that refetch (a GET of THIS application that
+ * arrives after the PUT answered) and, when a node panel was open, for the
+ * panel to close: the visible proof that the re-initialisation ran.
+ */
 async function saveAndAwaitPersist(page: Page): Promise<void> {
-  const persisted = page.waitForResponse(
-    (response) => response.request().method() === 'PUT' && response.url().includes(VERSION_PUT) && response.status() < 400,
+  const applicationId = /\/app\/pipelines\/latest\/(\d+)/.exec(page.url())?.[1];
+  expect(applicationId, 'Save is asserted on an existing pipeline only').toBeTruthy();
+  const panel = page.getByTestId('pipeline-node-panel');
+  const panelWasOpen = await panel.first().isVisible();
+  let putAnswered = false;
+  const persisted = page
+    .waitForResponse(
+      (response) => response.request().method() === 'PUT' && response.url().includes(VERSION_PUT) && response.status() < 400,
+      { timeout: 30_000 },
+    )
+    .then(() => {
+      putAnswered = true;
+    });
+  const detailPath = new RegExp(`/application/prompt_lib/${DEFAULT_PROJECT_ID}/${applicationId as string}(?:[?#]|$)`);
+  const reloaded = page.waitForResponse(
+    (response) => putAnswered && response.request().method() === 'GET' && detailPath.test(response.url()) && response.status() === 200,
     { timeout: 30_000 },
   );
   await page.getByTestId('pipeline-save-button').click();
-  await persisted;
+  // Awaited together: a PUT that fails rejects at once, and the refetch
+  // waiter, armed before the click, is never left rejecting with nobody
+  // listening (it would be reported against a later test).
+  await Promise.all([persisted, reloaded]);
+  if (panelWasOpen) {
+    await expect(panel, 'the post-save re-initialisation closes the open node panel').toHaveCount(0, { timeout: 10_000 });
+  }
   await expect(page.getByText('Failed to save your changes.')).toHaveCount(0);
 }
 
@@ -259,8 +306,24 @@ test('J16: an output naming an undeclared state key is named in the panel and ne
 
 /* onetest: Authored static pauses bind to stored node identities and survive save. */
 test('J16: active interrupt controls roundtrip the exact stored node lists', async ({ page }) => {
-  const id = await createPipeline(page, `${AUTOTEST_PREFIX}intr-${Date.now() % 1e9}`);
-  await authorYaml(page, ADMISSIBLE_YAML);
+  // Issue 3052 (WebKit): every failure of this journey on a webkit leg was
+  // Playwright's 30 s TEST budget running out, never a step's own wait. In
+  // the retry trace of the #3045 baseline dispatch (run 45609290925) the
+  // test had spent 16 s in the UI create form and 3 s authoring YAML before
+  // its first switch; both saves and their refetches answered in under 0.6 s
+  // and the panel closed 1.7 s after each refetch, and the budget expired at
+  // the second `openInterruptSwitches`. The first attempt's "panel did not
+  // close" and the retries' "Response has been disposed" / "performing click
+  // action" are the same cut-off landing on whichever step was in flight.
+  // This journey is about the switches, not the create form (the first J16
+  // test drives that), so the pipeline is created over the API already
+  // holding the admissible graph, and the editor is opened on it.
+  const { id } = await createPipelineThroughApi(page.request, `${AUTOTEST_PREFIX}intr-${Date.now() % 1e9}`, {
+    instructions: ADMISSIBLE_YAML,
+  });
+  createdIds.push(id);
+  await page.goto(`${BASE_URL}/app/pipelines/latest/${id}`);
+  await expect(page.locator('.react-flow__node[data-id="LLM_1"]')).toBeVisible({ timeout: 15_000 });
   const { before, after } = await openInterruptSwitches(page, 'LLM_1');
   await expect(before).toBeEnabled();
   await expect(after).toBeEnabled();
@@ -269,8 +332,9 @@ test('J16: active interrupt controls roundtrip the exact stored node lists', asy
   await expect(before).toBeChecked();
   await expect(after).toBeChecked();
   await saveAndAwaitPersist(page);
-  const stored = parseStoredDocument(await readStoredInstructions(page, id));
-  expect(parseStoredGraph(await readStoredInstructions(page, id)).nodes.map((node) => node['id'])).toContain('LLM_1');
+  const storedInstructions = await readStoredInstructions(page, id);
+  const stored = parseStoredDocument(storedInstructions);
+  expect(parseStoredGraph(storedInstructions).nodes.map((node) => node['id'])).toContain('LLM_1');
   expect(stored['interrupt_before']).toEqual(['LLM_1']);
   expect(stored['interrupt_after']).toEqual(['LLM_1']);
 

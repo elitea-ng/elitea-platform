@@ -54,6 +54,9 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AccessPosture,
+  AccessRoleComparison,
+  AccessRoleDefinitions,
   AdminAuthUsersActionRequest,
   AdminAuthUsersActionResult,
   AdminAuthUsersPage,
@@ -61,6 +64,7 @@ import type {
   AdminConsoleItem,
   AdminRoleRefusal,
   AdministrationAccessTokens,
+  AdministrationForbiddenResponse,
   AdministrationRoleHistory,
   AdministrationRoleHolders,
   AdministrationUserDeleteParams,
@@ -80,6 +84,7 @@ import type {
   BulkInviteRequest,
   BulkInviteSummary,
   CancelBackgroundJobParams,
+  CompareAccessRoleDefinitionsParams,
   CompleteCredentialConsentParams,
   ConnectorApprovalOutcome,
   ConnectorDecisionReason,
@@ -108,6 +113,23 @@ import type {
   DelegationGovernedError,
   DelegationReview,
   DelegationScanResult,
+  Elevation,
+  ElevationAcknowledgeInput,
+  ElevationAcknowledged,
+  ElevationAnswerRefusedResponse,
+  ElevationDenial,
+  ElevationList,
+  ElevationNotFoundResponse,
+  ElevationRefusal,
+  ElevationRequestCreate,
+  ElevationRequestDecidedResponse,
+  ElevationRequestExpiredResponse,
+  ElevationRevertHandled,
+  ElevationRevertList,
+  ElevationRevertRefusedResponse,
+  ElevationReview,
+  ElevationReviewInput,
+  ElevationReviewRefusedResponse,
   EntitlementGrantList,
   ErrorResponse,
   ExecutionSuspension,
@@ -119,7 +141,9 @@ import type {
   ExternalAgentIdentityCreate,
   ExternalAgentIdentityDriftResponse,
   ExternalAgentIdentityListResponse,
+  GetElevationReviewParams,
   GetUserProjectPermissionsParams,
+  GlobalUserInviteRefusal,
   GlobalUserInviteRequest,
   GlobalUserInviteResult,
   ImportBrandingPackageBody,
@@ -141,6 +165,8 @@ import type {
   ListCredentialInventoryParams,
   ListCredentialReferencesParams,
   ListCredentialUseGrantsParams,
+  ListElevationRevertsParams,
+  ListElevationsParams,
   ListExecutionSuspensionsParams,
   ListExternalAgentIdentitiesParams,
   ListExternalAgentIdentityDriftFindingsParams,
@@ -181,6 +207,7 @@ import type {
   NativeClientWriteResult,
   NativeOAuthError,
   OkResponse,
+  OwnElevationRequest,
   PermissionTrimmingRemoveRequest,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
@@ -192,6 +219,8 @@ import type {
   ProjectCloudExecutorSwitchUpdate,
   ProjectRequestCreate,
   PublishedAgentsListing,
+  ReasonInvalidResponse,
+  ReasonRefusal,
   RemoveUserModeRoleParams,
   RetentionOverrideUpdate,
   RetentionPolicy,
@@ -199,6 +228,7 @@ import type {
   RetentionPolicyUpdate,
   Role,
   RoleListParams,
+  SealedCredentialList,
   SendBrandingTestEmail200,
   SendBrandingTestEmailBody,
   SystemInfo,
@@ -214,6 +244,7 @@ import type {
   UserProjectPermissionsUpdate,
   UserProjectRoleMap,
   UserRolesUpdateRequest,
+  UserRolesUpdateResult,
   VerifyAuditChainParams,
   WorkerEgressHostsResponse,
 } from "../model";
@@ -2366,7 +2397,7 @@ export function useUserCreate<
 }
 
 export type userUpdateResponse200 = {
-  data: MessageResponse;
+  data: UserRolesUpdateResult;
   status: 200;
 };
 
@@ -3334,7 +3365,7 @@ export type adminAuthUsersActionResponse200 = {
 };
 
 export type adminAuthUsersActionResponse400 = {
-  data: N400Response;
+  data: ReasonInvalidResponse;
   status: 400;
 };
 
@@ -3460,7 +3491,7 @@ export const getAdminAuthUsersActionQueryKey = (
 export const getAdminAuthUsersActionQueryOptions = <
   TData = Awaited<ReturnType<typeof adminAuthUsersAction>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -3509,12 +3540,16 @@ export type AdminAuthUsersActionQueryResult = NonNullable<
   Awaited<ReturnType<typeof adminAuthUsersAction>>
 >;
 export type AdminAuthUsersActionQueryError =
-  N400Response | N401Response | AdminRoleRefusal | N404Response | N500Response;
+  | ReasonInvalidResponse
+  | N401Response
+  | AdminRoleRefusal
+  | N404Response
+  | N500Response;
 
 export function useAdminAuthUsersAction<
   TData = Awaited<ReturnType<typeof adminAuthUsersAction>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -3547,7 +3582,7 @@ export function useAdminAuthUsersAction<
 export function useAdminAuthUsersAction<
   TData = Awaited<ReturnType<typeof adminAuthUsersAction>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -3580,7 +3615,7 @@ export function useAdminAuthUsersAction<
 export function useAdminAuthUsersAction<
   TData = Awaited<ReturnType<typeof adminAuthUsersAction>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -3609,7 +3644,7 @@ export function useAdminAuthUsersAction<
 export function useAdminAuthUsersAction<
   TData = Awaited<ReturnType<typeof adminAuthUsersAction>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -4756,6 +4791,3886 @@ export function useListAdministrationAccessTokens<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type getAccessPostureResponse200 = {
+  data: AccessPosture;
+  status: 200;
+};
+
+export type getAccessPostureResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAccessPostureResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAccessPostureResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getAccessPostureResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getAccessPostureResponseSuccess = getAccessPostureResponse200 & {
+  headers: Headers;
+};
+export type getAccessPostureResponseError = (
+  | getAccessPostureResponse401
+  | getAccessPostureResponse403
+  | getAccessPostureResponse500
+  | getAccessPostureResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAccessPostureResponse =
+  getAccessPostureResponseSuccess | getAccessPostureResponseError;
+
+export const getGetAccessPostureUrl = () => {
+  return `/admin/access/posture`;
+};
+
+/**
+ * What is wrong with the administration roles and tokens, and what is
+ * only worth knowing (ADR-0059 decision 8, R2.14a). Every check has a
+ * severity, `fail`, `warn` or `info`; only a `fail` that does not pass
+ * is a failure. The Access page and the Home posture card read it.
+ *
+ * For a holder of `access.roles.view` (or `admin.auth.users` or
+ * `modes.users`, which it narrows): the facts name the people who hold
+ * `system` and `super_admin`. A scoped personal access token that holds
+ * `access.roles.view` may read it. Computed on every read, no cache.
+ * @summary The access posture checks
+ */
+export const getAccessPosture = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAccessPostureResponse> => {
+  return eliteaFetch<getAccessPostureResponse>(getGetAccessPostureUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAccessPostureQueryKey = () => {
+  return [`/admin/access/posture`] as const;
+};
+
+export const getGetAccessPostureQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAccessPosture>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getAccessPosture>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAccessPostureQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAccessPosture>>
+  > = ({ signal }) => getAccessPosture({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAccessPosture>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAccessPostureQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAccessPosture>>
+>;
+export type GetAccessPostureQueryError =
+  N401Response | N403Response | N500Response | ErrorResponse;
+
+export function useGetAccessPosture<
+  TData = Awaited<ReturnType<typeof getAccessPosture>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAccessPosture>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAccessPosture>>,
+          TError,
+          Awaited<ReturnType<typeof getAccessPosture>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAccessPosture<
+  TData = Awaited<ReturnType<typeof getAccessPosture>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAccessPosture>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAccessPosture>>,
+          TError,
+          Awaited<ReturnType<typeof getAccessPosture>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAccessPosture<
+  TData = Awaited<ReturnType<typeof getAccessPosture>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAccessPosture>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The access posture checks
+ */
+
+export function useGetAccessPosture<
+  TData = Awaited<ReturnType<typeof getAccessPosture>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAccessPosture>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAccessPostureQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAccessRoleDefinitionsResponse200 = {
+  data: AccessRoleDefinitions;
+  status: 200;
+};
+
+export type getAccessRoleDefinitionsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAccessRoleDefinitionsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAccessRoleDefinitionsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getAccessRoleDefinitionsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getAccessRoleDefinitionsResponseSuccess =
+  getAccessRoleDefinitionsResponse200 & {
+    headers: Headers;
+  };
+export type getAccessRoleDefinitionsResponseError = (
+  | getAccessRoleDefinitionsResponse401
+  | getAccessRoleDefinitionsResponse403
+  | getAccessRoleDefinitionsResponse500
+  | getAccessRoleDefinitionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAccessRoleDefinitionsResponse =
+  | getAccessRoleDefinitionsResponseSuccess
+  | getAccessRoleDefinitionsResponseError;
+
+export const getGetAccessRoleDefinitionsUrl = () => {
+  return `/admin/access/role-definitions`;
+};
+
+/**
+ * What each administration role can do (ADR-0059 decision 8, R3.9a):
+ * its set as the console areas and items a holder of that set alone
+ * would open, each item at `read` or `write`, its seed status and its
+ * raw permission count. `assignable_by_caller` and `refusal_code` are
+ * the answer a write giving the role to another person would get from
+ * the role rules; `self_refusal_code` is the answer a write changing
+ * the caller's own holding of it would get. The page never re-implements
+ * the rules: a write still decides for itself.
+ *
+ * For a holder of `access.roles.view` (or `admin.auth.users` or
+ * `modes.users`, which it narrows). Role names only: no person.
+ * @summary Every administration role, as areas, and who may assign it
+ */
+export const getAccessRoleDefinitions = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAccessRoleDefinitionsResponse> => {
+  return eliteaFetch<getAccessRoleDefinitionsResponse>(
+    getGetAccessRoleDefinitionsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAccessRoleDefinitionsQueryKey = () => {
+  return [`/admin/access/role-definitions`] as const;
+};
+
+export const getGetAccessRoleDefinitionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAccessRoleDefinitionsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAccessRoleDefinitions>>
+  > = ({ signal }) => getAccessRoleDefinitions({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAccessRoleDefinitionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAccessRoleDefinitions>>
+>;
+export type GetAccessRoleDefinitionsQueryError =
+  N401Response | N403Response | N500Response | ErrorResponse;
+
+export function useGetAccessRoleDefinitions<
+  TData = Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+          TError,
+          Awaited<ReturnType<typeof getAccessRoleDefinitions>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAccessRoleDefinitions<
+  TData = Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+          TError,
+          Awaited<ReturnType<typeof getAccessRoleDefinitions>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAccessRoleDefinitions<
+  TData = Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Every administration role, as areas, and who may assign it
+ */
+
+export function useGetAccessRoleDefinitions<
+  TData = Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAccessRoleDefinitionsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type compareAccessRoleDefinitionsResponse200 = {
+  data: AccessRoleComparison;
+  status: 200;
+};
+
+export type compareAccessRoleDefinitionsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type compareAccessRoleDefinitionsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type compareAccessRoleDefinitionsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type compareAccessRoleDefinitionsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type compareAccessRoleDefinitionsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type compareAccessRoleDefinitionsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type compareAccessRoleDefinitionsResponseSuccess =
+  compareAccessRoleDefinitionsResponse200 & {
+    headers: Headers;
+  };
+export type compareAccessRoleDefinitionsResponseError = (
+  | compareAccessRoleDefinitionsResponse400
+  | compareAccessRoleDefinitionsResponse401
+  | compareAccessRoleDefinitionsResponse403
+  | compareAccessRoleDefinitionsResponse404
+  | compareAccessRoleDefinitionsResponse500
+  | compareAccessRoleDefinitionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type compareAccessRoleDefinitionsResponse =
+  | compareAccessRoleDefinitionsResponseSuccess
+  | compareAccessRoleDefinitionsResponseError;
+
+export const getCompareAccessRoleDefinitionsUrl = (
+  params: CompareAccessRoleDefinitionsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/access/role-definitions/compare?${stringifiedParams}`
+    : `/admin/access/role-definitions/compare`;
+};
+
+/**
+ * Two administration roles by item and by permission (ADR-0059
+ * decision 8, R3.9a): every available console item either role opens,
+ * with each role's level (empty when it does not open the item), and
+ * the permissions both hold, only `a` holds and only `b` holds. Same
+ * gate as the role definitions. Role names only: no person.
+ * @summary Two administration roles side by side
+ */
+export const compareAccessRoleDefinitions = async (
+  params: CompareAccessRoleDefinitionsParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<compareAccessRoleDefinitionsResponse> => {
+  return eliteaFetch<compareAccessRoleDefinitionsResponse>(
+    getCompareAccessRoleDefinitionsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getCompareAccessRoleDefinitionsQueryKey = (
+  params?: CompareAccessRoleDefinitionsParams,
+) => {
+  return [
+    `/admin/access/role-definitions/compare`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getCompareAccessRoleDefinitionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: CompareAccessRoleDefinitionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getCompareAccessRoleDefinitionsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof compareAccessRoleDefinitions>>
+  > = ({ signal }) =>
+    compareAccessRoleDefinitions(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CompareAccessRoleDefinitionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof compareAccessRoleDefinitions>>
+>;
+export type CompareAccessRoleDefinitionsQueryError =
+  ErrorResponse | N401Response | N403Response | N500Response;
+
+export function useCompareAccessRoleDefinitions<
+  TData = Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: CompareAccessRoleDefinitionsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+          TError,
+          Awaited<ReturnType<typeof compareAccessRoleDefinitions>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCompareAccessRoleDefinitions<
+  TData = Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: CompareAccessRoleDefinitionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+          TError,
+          Awaited<ReturnType<typeof compareAccessRoleDefinitions>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCompareAccessRoleDefinitions<
+  TData = Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: CompareAccessRoleDefinitionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Two administration roles side by side
+ */
+
+export function useCompareAccessRoleDefinitions<
+  TData = Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+  TError = ErrorResponse | N401Response | N403Response | N500Response,
+>(
+  params: CompareAccessRoleDefinitionsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof compareAccessRoleDefinitions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCompareAccessRoleDefinitionsQueryOptions(
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listSealedCredentialsResponse200 = {
+  data: SealedCredentialList;
+  status: 200;
+};
+
+export type listSealedCredentialsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listSealedCredentialsResponse403 = {
+  data: AdminRoleRefusal;
+  status: 403;
+};
+
+export type listSealedCredentialsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listSealedCredentialsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listSealedCredentialsResponseSuccess =
+  listSealedCredentialsResponse200 & {
+    headers: Headers;
+  };
+export type listSealedCredentialsResponseError = (
+  | listSealedCredentialsResponse401
+  | listSealedCredentialsResponse403
+  | listSealedCredentialsResponse500
+  | listSealedCredentialsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listSealedCredentialsResponse =
+  listSealedCredentialsResponseSuccess | listSealedCredentialsResponseError;
+
+export const getListSealedCredentialsUrl = () => {
+  return `/admin/access/sealed_credentials`;
+};
+
+/**
+ * Every sealed break-glass credential (ADR-0059 R2.17), newest first:
+ * its label, level, the person it is bound to (or the reserved
+ * break-glass account for an unbound one), its times, its state and
+ * whether it is split. The Access page reads it.
+ *
+ * METADATA ONLY: never the selector, the verifier or the stored
+ * digest, nor any part of them. Issuing and revoking a credential are
+ * operator commands (`elitea-main break-glass issue|revoke`) and have
+ * no route.
+ *
+ * For a holder of `access.breakglass.manage`. The list names the
+ * people with emergency access, so an elevation never reads it
+ * (`elevation_restricted`) and no personal access token does
+ * (`token_critical_action_refused`). Every read is recorded as a
+ * security audit decision event (`admin.elevation.credential_list`),
+ * so a client fetches it once per page view and never polls it.
+ * @summary List the sealed break-glass credentials, metadata only
+ */
+export const listSealedCredentials = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listSealedCredentialsResponse> => {
+  return eliteaFetch<listSealedCredentialsResponse>(
+    getListSealedCredentialsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListSealedCredentialsQueryKey = () => {
+  return [`/admin/access/sealed_credentials`] as const;
+};
+
+export const getListSealedCredentialsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSealedCredentials>>,
+  TError = N401Response | AdminRoleRefusal | N500Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listSealedCredentials>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListSealedCredentialsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listSealedCredentials>>
+  > = ({ signal }) => listSealedCredentials({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSealedCredentials>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListSealedCredentialsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSealedCredentials>>
+>;
+export type ListSealedCredentialsQueryError =
+  N401Response | AdminRoleRefusal | N500Response | ErrorResponse;
+
+export function useListSealedCredentials<
+  TData = Awaited<ReturnType<typeof listSealedCredentials>>,
+  TError = N401Response | AdminRoleRefusal | N500Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSealedCredentials>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSealedCredentials>>,
+          TError,
+          Awaited<ReturnType<typeof listSealedCredentials>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSealedCredentials<
+  TData = Awaited<ReturnType<typeof listSealedCredentials>>,
+  TError = N401Response | AdminRoleRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSealedCredentials>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSealedCredentials>>,
+          TError,
+          Awaited<ReturnType<typeof listSealedCredentials>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSealedCredentials<
+  TData = Awaited<ReturnType<typeof listSealedCredentials>>,
+  TError = N401Response | AdminRoleRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSealedCredentials>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the sealed break-glass credentials, metadata only
+ */
+
+export function useListSealedCredentials<
+  TData = Awaited<ReturnType<typeof listSealedCredentials>>,
+  TError = N401Response | AdminRoleRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSealedCredentials>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListSealedCredentialsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type createElevationRequestResponse201 = {
+  data: Elevation;
+  status: 201;
+};
+
+export type createElevationRequestResponse400 = {
+  data: ElevationRefusal;
+  status: 400;
+};
+
+export type createElevationRequestResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type createElevationRequestResponse403 = {
+  data: ElevationRefusal;
+  status: 403;
+};
+
+export type createElevationRequestResponse409 = {
+  data: ElevationRefusal;
+  status: 409;
+};
+
+export type createElevationRequestResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type createElevationRequestResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type createElevationRequestResponseSuccess =
+  createElevationRequestResponse201 & {
+    headers: Headers;
+  };
+export type createElevationRequestResponseError = (
+  | createElevationRequestResponse400
+  | createElevationRequestResponse401
+  | createElevationRequestResponse403
+  | createElevationRequestResponse409
+  | createElevationRequestResponse500
+  | createElevationRequestResponse503
+) & {
+  headers: Headers;
+};
+
+export type createElevationRequestResponse =
+  createElevationRequestResponseSuccess | createElevationRequestResponseError;
+
+export const getCreateElevationRequestUrl = () => {
+  return `/admin/access/elevations`;
+};
+
+/**
+ * Asks for a time-boxed elevation of the caller's own browser session
+ * (ADR-0059 decision 5, "Path 1", R2.2b). Nothing starts here: an
+ * approved request is started by its requester in a later step.
+ *
+ * For a holder of `access.breakglass.request` through a STANDING role,
+ * in a browser session (`session` or `form`) with a server-side row. A
+ * personal access token, a native session, a run token and a sealed
+ * session answer 403 `elevation_credential_refused` before any
+ * permission is read. An elevation cannot ask for another
+ * (`elevation_restricted`): more time is a new request after the
+ * elevation ends.
+ *
+ * `duration_minutes` defaults to the break_glass section's online
+ * default and may not exceed its online cap (400
+ * `elevation_duration_over_cap`). The request waits for an answer for
+ * the section's request lifetime (30 minutes by default); every holder
+ * of `access.breakglass.approve` other than the requester is told by
+ * e-mail. With approval switched off (and its delay over) the request
+ * is approved at once by the platform, at the `admin` level, on the
+ * path `self`, and nobody is asked.
+ * @summary Ask for a break-glass elevation
+ */
+export const createElevationRequest = async (
+  elevationRequestCreate: ElevationRequestCreate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<createElevationRequestResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<createElevationRequestResponse>(
+    getCreateElevationRequestUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(elevationRequestCreate),
+    },
+  );
+};
+
+export const getCreateElevationRequestQueryKey = (
+  elevationRequestCreate?: ElevationRequestCreate,
+) => {
+  return ["POST", `/admin/access/elevations`, elevationRequestCreate] as const;
+};
+
+export const getCreateElevationRequestQueryOptions = <
+  TData = Awaited<ReturnType<typeof createElevationRequest>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  elevationRequestCreate: ElevationRequestCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCreateElevationRequestQueryKey(elevationRequestCreate);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof createElevationRequest>>
+  > = ({ signal }) =>
+    createElevationRequest(elevationRequestCreate, {
+      signal,
+      ...requestOptions,
+    });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof createElevationRequest>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CreateElevationRequestQueryResult = NonNullable<
+  Awaited<ReturnType<typeof createElevationRequest>>
+>;
+export type CreateElevationRequestQueryError =
+  ElevationRefusal | N401Response | N500Response | ErrorResponse;
+
+export function useCreateElevationRequest<
+  TData = Awaited<ReturnType<typeof createElevationRequest>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  elevationRequestCreate: ElevationRequestCreate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createElevationRequest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createElevationRequest>>,
+          TError,
+          Awaited<ReturnType<typeof createElevationRequest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateElevationRequest<
+  TData = Awaited<ReturnType<typeof createElevationRequest>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  elevationRequestCreate: ElevationRequestCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createElevationRequest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createElevationRequest>>,
+          TError,
+          Awaited<ReturnType<typeof createElevationRequest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateElevationRequest<
+  TData = Awaited<ReturnType<typeof createElevationRequest>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  elevationRequestCreate: ElevationRequestCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Ask for a break-glass elevation
+ */
+
+export function useCreateElevationRequest<
+  TData = Awaited<ReturnType<typeof createElevationRequest>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  elevationRequestCreate: ElevationRequestCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCreateElevationRequestQueryOptions(
+    elevationRequestCreate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listElevationsResponse200 = {
+  data: ElevationList;
+  status: 200;
+};
+
+export type listElevationsResponse400 = {
+  data: ElevationRefusal;
+  status: 400;
+};
+
+export type listElevationsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listElevationsResponse403 = {
+  data: ElevationRefusal;
+  status: 403;
+};
+
+export type listElevationsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listElevationsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listElevationsResponseSuccess = listElevationsResponse200 & {
+  headers: Headers;
+};
+export type listElevationsResponseError = (
+  | listElevationsResponse400
+  | listElevationsResponse401
+  | listElevationsResponse403
+  | listElevationsResponse500
+  | listElevationsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listElevationsResponse =
+  listElevationsResponseSuccess | listElevationsResponseError;
+
+export const getListElevationsUrl = (params?: ListElevationsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/access/elevations?${stringifiedParams}`
+    : `/admin/access/elevations`;
+};
+
+/**
+ * Every request and elevation of the ledger, newest first, paged
+ * (ADR-0059 R2.2b). For a holder of `access.roles.view`, in a browser
+ * session (a token is refused with `elevation_credential_refused`).
+ *
+ * The reason TEXT is returned only to a holder of
+ * `access.breakglass.review` through a standing role, the requester,
+ * the person elevated and the approver; to anyone else `reason` is
+ * null and the reason code is the list's.
+ * @summary The history of elevation requests and elevations
+ */
+export const listElevations = async (
+  params?: ListElevationsParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listElevationsResponse> => {
+  return eliteaFetch<listElevationsResponse>(getListElevationsUrl(params), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListElevationsQueryKey = (params?: ListElevationsParams) => {
+  return [`/admin/access/elevations`, ...(params ? [params] : [])] as const;
+};
+
+export const getListElevationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listElevations>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  params?: ListElevationsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listElevations>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListElevationsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listElevations>>> = ({
+    signal,
+  }) => listElevations(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listElevations>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListElevationsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listElevations>>
+>;
+export type ListElevationsQueryError =
+  ElevationRefusal | N401Response | N500Response | ErrorResponse;
+
+export function useListElevations<
+  TData = Awaited<ReturnType<typeof listElevations>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  params: undefined | ListElevationsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listElevations>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listElevations>>,
+          TError,
+          Awaited<ReturnType<typeof listElevations>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListElevations<
+  TData = Awaited<ReturnType<typeof listElevations>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  params?: ListElevationsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listElevations>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listElevations>>,
+          TError,
+          Awaited<ReturnType<typeof listElevations>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListElevations<
+  TData = Awaited<ReturnType<typeof listElevations>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  params?: ListElevationsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listElevations>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The history of elevation requests and elevations
+ */
+
+export function useListElevations<
+  TData = Awaited<ReturnType<typeof listElevations>>,
+  TError = ElevationRefusal | N401Response | N500Response | ErrorResponse,
+>(
+  params?: ListElevationsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listElevations>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListElevationsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getOwnElevationRequestResponse200 = {
+  data: OwnElevationRequest;
+  status: 200;
+};
+
+export type getOwnElevationRequestResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getOwnElevationRequestResponse403 = {
+  data: ElevationRefusal;
+  status: 403;
+};
+
+export type getOwnElevationRequestResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getOwnElevationRequestResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getOwnElevationRequestResponseSuccess =
+  getOwnElevationRequestResponse200 & {
+    headers: Headers;
+  };
+export type getOwnElevationRequestResponseError = (
+  | getOwnElevationRequestResponse401
+  | getOwnElevationRequestResponse403
+  | getOwnElevationRequestResponse500
+  | getOwnElevationRequestResponse503
+) & {
+  headers: Headers;
+};
+
+export type getOwnElevationRequestResponse =
+  getOwnElevationRequestResponseSuccess | getOwnElevationRequestResponseError;
+
+export const getGetOwnElevationRequestUrl = () => {
+  return `/admin/access/elevations/mine`;
+};
+
+/**
+ * The caller's latest request (Home, ADR-0059 R2.2b), with its state,
+ * the time left (until the request expires while it waits, until the
+ * elevation ends while it is active) and the roles that can approve
+ * it. `request` is null when the caller never asked. A denied request
+ * carries its `denial_reason_code`; a request past its lifetime reads
+ * `request_expired`. For a holder of `access.breakglass.request`, in a
+ * browser session.
+ * @summary The caller's latest elevation request
+ */
+export const getOwnElevationRequest = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getOwnElevationRequestResponse> => {
+  return eliteaFetch<getOwnElevationRequestResponse>(
+    getGetOwnElevationRequestUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetOwnElevationRequestQueryKey = () => {
+  return [`/admin/access/elevations/mine`] as const;
+};
+
+export const getGetOwnElevationRequestQueryOptions = <
+  TData = Awaited<ReturnType<typeof getOwnElevationRequest>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getOwnElevationRequest>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetOwnElevationRequestQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getOwnElevationRequest>>
+  > = ({ signal }) => getOwnElevationRequest({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getOwnElevationRequest>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetOwnElevationRequestQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getOwnElevationRequest>>
+>;
+export type GetOwnElevationRequestQueryError =
+  N401Response | ElevationRefusal | N500Response | ErrorResponse;
+
+export function useGetOwnElevationRequest<
+  TData = Awaited<ReturnType<typeof getOwnElevationRequest>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOwnElevationRequest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOwnElevationRequest>>,
+          TError,
+          Awaited<ReturnType<typeof getOwnElevationRequest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetOwnElevationRequest<
+  TData = Awaited<ReturnType<typeof getOwnElevationRequest>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOwnElevationRequest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getOwnElevationRequest>>,
+          TError,
+          Awaited<ReturnType<typeof getOwnElevationRequest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetOwnElevationRequest<
+  TData = Awaited<ReturnType<typeof getOwnElevationRequest>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOwnElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The caller's latest elevation request
+ */
+
+export function useGetOwnElevationRequest<
+  TData = Awaited<ReturnType<typeof getOwnElevationRequest>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getOwnElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetOwnElevationRequestQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listPendingElevationRequestsResponse200 = {
+  data: ElevationList;
+  status: 200;
+};
+
+export type listPendingElevationRequestsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listPendingElevationRequestsResponse403 = {
+  data: ElevationRefusal;
+  status: 403;
+};
+
+export type listPendingElevationRequestsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listPendingElevationRequestsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listPendingElevationRequestsResponseSuccess =
+  listPendingElevationRequestsResponse200 & {
+    headers: Headers;
+  };
+export type listPendingElevationRequestsResponseError = (
+  | listPendingElevationRequestsResponse401
+  | listPendingElevationRequestsResponse403
+  | listPendingElevationRequestsResponse500
+  | listPendingElevationRequestsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listPendingElevationRequestsResponse =
+  | listPendingElevationRequestsResponseSuccess
+  | listPendingElevationRequestsResponseError;
+
+export const getListPendingElevationRequestsUrl = () => {
+  return `/admin/access/elevations/pending`;
+};
+
+/**
+ * The requests that wait for an answer within their lifetime, oldest
+ * first, with their count (ADR-0059 R2.2b): the approval queue. The
+ * caller's own requests are left out, since nobody answers their own.
+ * The reason text is in every row: the answer depends on it. For a
+ * holder of `access.breakglass.approve`, in a browser session.
+ * @summary The requests waiting for an answer
+ */
+export const listPendingElevationRequests = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listPendingElevationRequestsResponse> => {
+  return eliteaFetch<listPendingElevationRequestsResponse>(
+    getListPendingElevationRequestsUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListPendingElevationRequestsQueryKey = () => {
+  return [`/admin/access/elevations/pending`] as const;
+};
+
+export const getListPendingElevationRequestsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listPendingElevationRequests>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listPendingElevationRequests>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListPendingElevationRequestsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listPendingElevationRequests>>
+  > = ({ signal }) =>
+    listPendingElevationRequests({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listPendingElevationRequests>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListPendingElevationRequestsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listPendingElevationRequests>>
+>;
+export type ListPendingElevationRequestsQueryError =
+  N401Response | ElevationRefusal | N500Response | ErrorResponse;
+
+export function useListPendingElevationRequests<
+  TData = Awaited<ReturnType<typeof listPendingElevationRequests>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listPendingElevationRequests>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPendingElevationRequests>>,
+          TError,
+          Awaited<ReturnType<typeof listPendingElevationRequests>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListPendingElevationRequests<
+  TData = Awaited<ReturnType<typeof listPendingElevationRequests>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listPendingElevationRequests>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPendingElevationRequests>>,
+          TError,
+          Awaited<ReturnType<typeof listPendingElevationRequests>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListPendingElevationRequests<
+  TData = Awaited<ReturnType<typeof listPendingElevationRequests>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listPendingElevationRequests>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The requests waiting for an answer
+ */
+
+export function useListPendingElevationRequests<
+  TData = Awaited<ReturnType<typeof listPendingElevationRequests>>,
+  TError = N401Response | ElevationRefusal | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listPendingElevationRequests>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListPendingElevationRequestsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type approveElevationRequestResponse200 = {
+  data: Elevation;
+  status: 200;
+};
+
+export type approveElevationRequestResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type approveElevationRequestResponse403 = {
+  data: ElevationAnswerRefusedResponse;
+  status: 403;
+};
+
+export type approveElevationRequestResponse404 = {
+  data: ElevationNotFoundResponse;
+  status: 404;
+};
+
+export type approveElevationRequestResponse409 = {
+  data: ElevationRequestDecidedResponse;
+  status: 409;
+};
+
+export type approveElevationRequestResponse410 = {
+  data: ElevationRequestExpiredResponse;
+  status: 410;
+};
+
+export type approveElevationRequestResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type approveElevationRequestResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type approveElevationRequestResponseSuccess =
+  approveElevationRequestResponse200 & {
+    headers: Headers;
+  };
+export type approveElevationRequestResponseError = (
+  | approveElevationRequestResponse401
+  | approveElevationRequestResponse403
+  | approveElevationRequestResponse404
+  | approveElevationRequestResponse409
+  | approveElevationRequestResponse410
+  | approveElevationRequestResponse500
+  | approveElevationRequestResponse503
+) & {
+  headers: Headers;
+};
+
+export type approveElevationRequestResponse =
+  approveElevationRequestResponseSuccess | approveElevationRequestResponseError;
+
+export const getApproveElevationRequestUrl = (elevationID: string) => {
+  return `/admin/access/elevations/${elevationID}/approve`;
+};
+
+/**
+ * Approves a waiting request (ADR-0059 decision 5, "Path 1" step 2,
+ * R2.2b). The level is the approver's: `super_admin` when the approver
+ * holds `admin.auth.users.super_admin` through a standing role,
+ * otherwise `admin`. Nothing starts here.
+ *
+ * For a holder of `access.breakglass.approve` through a standing role,
+ * in a browser session. Nobody answers their own request
+ * (`elevation_own_request`), and a person who holds an active
+ * elevation, in any session, answers none
+ * (`elevation_approver_elevated`). An answer after the request
+ * lifetime answers 410 `elevation_request_expired` and records the
+ * expiry, so the request reads as expired at once. No body.
+ * @summary Approve an elevation request
+ */
+export const approveElevationRequest = async (
+  elevationID: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<approveElevationRequestResponse> => {
+  return eliteaFetch<approveElevationRequestResponse>(
+    getApproveElevationRequestUrl(elevationID),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getApproveElevationRequestQueryKey = (elevationID: string) => {
+  return ["POST", `/admin/access/elevations/${elevationID}/approve`] as const;
+};
+
+export const getApproveElevationRequestQueryOptions = <
+  TData = Awaited<ReturnType<typeof approveElevationRequest>>,
+  TError =
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getApproveElevationRequestQueryKey(elevationID);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof approveElevationRequest>>
+  > = ({ signal }) =>
+    approveElevationRequest(elevationID, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: elevationID !== null && elevationID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof approveElevationRequest>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ApproveElevationRequestQueryResult = NonNullable<
+  Awaited<ReturnType<typeof approveElevationRequest>>
+>;
+export type ApproveElevationRequestQueryError =
+  | N401Response
+  | ElevationAnswerRefusedResponse
+  | ElevationNotFoundResponse
+  | ElevationRequestDecidedResponse
+  | ElevationRequestExpiredResponse
+  | N500Response
+  | ErrorResponse;
+
+export function useApproveElevationRequest<
+  TData = Awaited<ReturnType<typeof approveElevationRequest>>,
+  TError =
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveElevationRequest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof approveElevationRequest>>,
+          TError,
+          Awaited<ReturnType<typeof approveElevationRequest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useApproveElevationRequest<
+  TData = Awaited<ReturnType<typeof approveElevationRequest>>,
+  TError =
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveElevationRequest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof approveElevationRequest>>,
+          TError,
+          Awaited<ReturnType<typeof approveElevationRequest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useApproveElevationRequest<
+  TData = Awaited<ReturnType<typeof approveElevationRequest>>,
+  TError =
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Approve an elevation request
+ */
+
+export function useApproveElevationRequest<
+  TData = Awaited<ReturnType<typeof approveElevationRequest>>,
+  TError =
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof approveElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getApproveElevationRequestQueryOptions(
+    elevationID,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type denyElevationRequestResponse200 = {
+  data: Elevation;
+  status: 200;
+};
+
+export type denyElevationRequestResponse400 = {
+  data: ElevationRefusal;
+  status: 400;
+};
+
+export type denyElevationRequestResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type denyElevationRequestResponse403 = {
+  data: ElevationAnswerRefusedResponse;
+  status: 403;
+};
+
+export type denyElevationRequestResponse404 = {
+  data: ElevationNotFoundResponse;
+  status: 404;
+};
+
+export type denyElevationRequestResponse409 = {
+  data: ElevationRequestDecidedResponse;
+  status: 409;
+};
+
+export type denyElevationRequestResponse410 = {
+  data: ElevationRequestExpiredResponse;
+  status: 410;
+};
+
+export type denyElevationRequestResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type denyElevationRequestResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type denyElevationRequestResponseSuccess =
+  denyElevationRequestResponse200 & {
+    headers: Headers;
+  };
+export type denyElevationRequestResponseError = (
+  | denyElevationRequestResponse400
+  | denyElevationRequestResponse401
+  | denyElevationRequestResponse403
+  | denyElevationRequestResponse404
+  | denyElevationRequestResponse409
+  | denyElevationRequestResponse410
+  | denyElevationRequestResponse500
+  | denyElevationRequestResponse503
+) & {
+  headers: Headers;
+};
+
+export type denyElevationRequestResponse =
+  denyElevationRequestResponseSuccess | denyElevationRequestResponseError;
+
+export const getDenyElevationRequestUrl = (elevationID: string) => {
+  return `/admin/access/elevations/${elevationID}/deny`;
+};
+
+/**
+ * Denies a waiting request with a reason code the requester reads on
+ * Home (ADR-0059 decision 6, R2.2b). The same callers and the same
+ * refusals as the approval; an unknown reason code answers 400
+ * `elevation_request_invalid`.
+ * @summary Deny an elevation request
+ */
+export const denyElevationRequest = async (
+  elevationID: string,
+  elevationDenial: ElevationDenial,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<denyElevationRequestResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<denyElevationRequestResponse>(
+    getDenyElevationRequestUrl(elevationID),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(elevationDenial),
+    },
+  );
+};
+
+export const getDenyElevationRequestQueryKey = (
+  elevationID: string,
+  elevationDenial?: ElevationDenial,
+) => {
+  return [
+    "POST",
+    `/admin/access/elevations/${elevationID}/deny`,
+    elevationDenial,
+  ] as const;
+};
+
+export const getDenyElevationRequestQueryOptions = <
+  TData = Awaited<ReturnType<typeof denyElevationRequest>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationDenial: ElevationDenial,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof denyElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDenyElevationRequestQueryKey(elevationID, elevationDenial);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof denyElevationRequest>>
+  > = ({ signal }) =>
+    denyElevationRequest(elevationID, elevationDenial, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: elevationID !== null && elevationID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof denyElevationRequest>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DenyElevationRequestQueryResult = NonNullable<
+  Awaited<ReturnType<typeof denyElevationRequest>>
+>;
+export type DenyElevationRequestQueryError =
+  | ElevationRefusal
+  | N401Response
+  | ElevationAnswerRefusedResponse
+  | ElevationNotFoundResponse
+  | ElevationRequestDecidedResponse
+  | ElevationRequestExpiredResponse
+  | N500Response
+  | ErrorResponse;
+
+export function useDenyElevationRequest<
+  TData = Awaited<ReturnType<typeof denyElevationRequest>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationDenial: ElevationDenial,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof denyElevationRequest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof denyElevationRequest>>,
+          TError,
+          Awaited<ReturnType<typeof denyElevationRequest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDenyElevationRequest<
+  TData = Awaited<ReturnType<typeof denyElevationRequest>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationDenial: ElevationDenial,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof denyElevationRequest>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof denyElevationRequest>>,
+          TError,
+          Awaited<ReturnType<typeof denyElevationRequest>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDenyElevationRequest<
+  TData = Awaited<ReturnType<typeof denyElevationRequest>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationDenial: ElevationDenial,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof denyElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Deny an elevation request
+ */
+
+export function useDenyElevationRequest<
+  TData = Awaited<ReturnType<typeof denyElevationRequest>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationAnswerRefusedResponse
+    | ElevationNotFoundResponse
+    | ElevationRequestDecidedResponse
+    | ElevationRequestExpiredResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationDenial: ElevationDenial,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof denyElevationRequest>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDenyElevationRequestQueryOptions(
+    elevationID,
+    elevationDenial,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getElevationReviewResponse200 = {
+  data: ElevationReview;
+  status: 200;
+};
+
+export type getElevationReviewResponse400 = {
+  data: ElevationRefusal;
+  status: 400;
+};
+
+export type getElevationReviewResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getElevationReviewResponse403 = {
+  data: ElevationReviewRefusedResponse;
+  status: 403;
+};
+
+export type getElevationReviewResponse404 = {
+  data: ElevationNotFoundResponse;
+  status: 404;
+};
+
+export type getElevationReviewResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getElevationReviewResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getElevationReviewResponseSuccess =
+  getElevationReviewResponse200 & {
+    headers: Headers;
+  };
+export type getElevationReviewResponseError = (
+  | getElevationReviewResponse400
+  | getElevationReviewResponse401
+  | getElevationReviewResponse403
+  | getElevationReviewResponse404
+  | getElevationReviewResponse500
+  | getElevationReviewResponse503
+) & {
+  headers: Headers;
+};
+
+export type getElevationReviewResponse =
+  getElevationReviewResponseSuccess | getElevationReviewResponseError;
+
+export const getGetElevationReviewUrl = (
+  elevationID: string,
+  params?: GetElevationReviewParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/access/elevations/${elevationID}/review?${stringifiedParams}`
+    : `/admin/access/elevations/${elevationID}/review`;
+};
+
+/**
+ * The review after use (ADR-0059 decision 5, R2.9a): the elevation,
+ * the reviewers recorded when it ended, the changes made under it
+ * (its admin audit rows, flagged rows first, then by time, paged), the
+ * changes to a reviewer while the review was pending, the attestation
+ * once it is written, and the revert list an `unauthorized` outcome
+ * opened.
+ *
+ * For a holder of `access.breakglass.review`, in a browser session (a
+ * token, a native session, a run token and a sealed session are
+ * refused with `elevation_credential_refused`). The holder, the
+ * requester and the approver of the elevation are refused with
+ * `elevation_reviewer_involved`. `can_review` is true for a reviewer
+ * recorded at the end while the review is pending: eligibility is
+ * that record, not the current roles.
+ * @summary The review of one elevation
+ */
+export const getElevationReview = async (
+  elevationID: string,
+  params?: GetElevationReviewParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getElevationReviewResponse> => {
+  return eliteaFetch<getElevationReviewResponse>(
+    getGetElevationReviewUrl(elevationID, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetElevationReviewQueryKey = (
+  elevationID: string,
+  params?: GetElevationReviewParams,
+) => {
+  return [
+    `/admin/access/elevations/${elevationID}/review`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getGetElevationReviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof getElevationReview>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  params?: GetElevationReviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getElevationReview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetElevationReviewQueryKey(elevationID, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getElevationReview>>
+  > = ({ signal }) =>
+    getElevationReview(elevationID, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: elevationID !== null && elevationID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getElevationReview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetElevationReviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getElevationReview>>
+>;
+export type GetElevationReviewQueryError =
+  | ElevationRefusal
+  | N401Response
+  | ElevationReviewRefusedResponse
+  | ElevationNotFoundResponse
+  | N500Response
+  | ErrorResponse;
+
+export function useGetElevationReview<
+  TData = Awaited<ReturnType<typeof getElevationReview>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  params: undefined | GetElevationReviewParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getElevationReview>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getElevationReview>>,
+          TError,
+          Awaited<ReturnType<typeof getElevationReview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetElevationReview<
+  TData = Awaited<ReturnType<typeof getElevationReview>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  params?: GetElevationReviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getElevationReview>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getElevationReview>>,
+          TError,
+          Awaited<ReturnType<typeof getElevationReview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetElevationReview<
+  TData = Awaited<ReturnType<typeof getElevationReview>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  params?: GetElevationReviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getElevationReview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The review of one elevation
+ */
+
+export function useGetElevationReview<
+  TData = Awaited<ReturnType<typeof getElevationReview>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  params?: GetElevationReviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getElevationReview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetElevationReviewQueryOptions(
+    elevationID,
+    params,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type reviewElevationResponse200 = {
+  data: ElevationReview;
+  status: 200;
+};
+
+export type reviewElevationResponse400 = {
+  data: ElevationRefusal;
+  status: 400;
+};
+
+export type reviewElevationResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type reviewElevationResponse403 = {
+  data: ElevationReviewRefusedResponse;
+  status: 403;
+};
+
+export type reviewElevationResponse404 = {
+  data: ElevationNotFoundResponse;
+  status: 404;
+};
+
+export type reviewElevationResponse409 = {
+  data: ElevationRefusal;
+  status: 409;
+};
+
+export type reviewElevationResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type reviewElevationResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type reviewElevationResponseSuccess = reviewElevationResponse200 & {
+  headers: Headers;
+};
+export type reviewElevationResponseError = (
+  | reviewElevationResponse400
+  | reviewElevationResponse401
+  | reviewElevationResponse403
+  | reviewElevationResponse404
+  | reviewElevationResponse409
+  | reviewElevationResponse500
+  | reviewElevationResponse503
+) & {
+  headers: Headers;
+};
+
+export type reviewElevationResponse =
+  reviewElevationResponseSuccess | reviewElevationResponseError;
+
+export const getReviewElevationUrl = (elevationID: string) => {
+  return `/admin/access/elevations/${elevationID}/review`;
+};
+
+/**
+ * The attestation (ADR-0059 decision 5, R2.9a): an outcome,
+ * `justified` or `unauthorized`, and a note. It moves the elevation
+ * from `review_pending` to `reviewed` and changes no platform state.
+ * The `reviewed` security event commits with it and carries the
+ * outcome, never the note.
+ *
+ * `unauthorized` opens a revert list of the flagged changes for the
+ * platform administrators (see `listElevationReverts`) and notifies as
+ * an activation does. The review of a sealed elevation says whether a
+ * replacement credential was issued (`replacement_issued`, required
+ * there and refused anywhere else).
+ *
+ * Only a reviewer recorded when the elevation ended writes it
+ * (`elevation_reviewer_not_eligible`), never the holder, the requester
+ * or the approver (`elevation_reviewer_involved`). Under an elevation
+ * the write is refused (`elevation_restricted`). The answer is the
+ * review as `getElevationReview` reads it.
+ *
+ * A justified review confirms the provisional grants it names in
+ * `confirm_grant_ids` (ADR-0059 R2.12): each becomes a standing role
+ * or membership, written by the reviewer with the source `review`.
+ * Any grant it does not confirm, and every grant of an `unauthorized`
+ * review, stays as it is: in effect for no one, since its elevation
+ * has ended.
+ * @summary Record the review of an elevation
+ */
+export const reviewElevation = async (
+  elevationID: string,
+  elevationReviewInput: ElevationReviewInput,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<reviewElevationResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<reviewElevationResponse>(
+    getReviewElevationUrl(elevationID),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(elevationReviewInput),
+    },
+  );
+};
+
+export const getReviewElevationQueryKey = (
+  elevationID: string,
+  elevationReviewInput?: ElevationReviewInput,
+) => {
+  return [
+    "POST",
+    `/admin/access/elevations/${elevationID}/review`,
+    elevationReviewInput,
+  ] as const;
+};
+
+export const getReviewElevationQueryOptions = <
+  TData = Awaited<ReturnType<typeof reviewElevation>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationReviewInput: ElevationReviewInput,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reviewElevation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getReviewElevationQueryKey(elevationID, elevationReviewInput);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof reviewElevation>>> = ({
+    signal,
+  }) =>
+    reviewElevation(elevationID, elevationReviewInput, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: elevationID !== null && elevationID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof reviewElevation>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReviewElevationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof reviewElevation>>
+>;
+export type ReviewElevationQueryError =
+  | ElevationRefusal
+  | N401Response
+  | ElevationReviewRefusedResponse
+  | ElevationNotFoundResponse
+  | N500Response
+  | ErrorResponse;
+
+export function useReviewElevation<
+  TData = Awaited<ReturnType<typeof reviewElevation>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationReviewInput: ElevationReviewInput,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reviewElevation>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reviewElevation>>,
+          TError,
+          Awaited<ReturnType<typeof reviewElevation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReviewElevation<
+  TData = Awaited<ReturnType<typeof reviewElevation>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationReviewInput: ElevationReviewInput,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reviewElevation>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reviewElevation>>,
+          TError,
+          Awaited<ReturnType<typeof reviewElevation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReviewElevation<
+  TData = Awaited<ReturnType<typeof reviewElevation>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationReviewInput: ElevationReviewInput,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reviewElevation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Record the review of an elevation
+ */
+
+export function useReviewElevation<
+  TData = Awaited<ReturnType<typeof reviewElevation>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationReviewRefusedResponse
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  elevationReviewInput: ElevationReviewInput,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reviewElevation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getReviewElevationQueryOptions(
+    elevationID,
+    elevationReviewInput,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type acknowledgeElevationResponse200 = {
+  data: ElevationAcknowledged;
+  status: 200;
+};
+
+export type acknowledgeElevationResponse400 = {
+  data: ElevationRefusal;
+  status: 400;
+};
+
+export type acknowledgeElevationResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type acknowledgeElevationResponse403 = {
+  data: ElevationRefusal;
+  status: 403;
+};
+
+export type acknowledgeElevationResponse404 = {
+  data: ElevationNotFoundResponse;
+  status: 404;
+};
+
+export type acknowledgeElevationResponse409 = {
+  data: ElevationRefusal;
+  status: 409;
+};
+
+export type acknowledgeElevationResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type acknowledgeElevationResponse503 = {
+  data: ElevationRefusal;
+  status: 503;
+};
+
+export type acknowledgeElevationResponseSuccess =
+  acknowledgeElevationResponse200 & {
+    headers: Headers;
+  };
+export type acknowledgeElevationResponseError = (
+  | acknowledgeElevationResponse400
+  | acknowledgeElevationResponse401
+  | acknowledgeElevationResponse403
+  | acknowledgeElevationResponse404
+  | acknowledgeElevationResponse409
+  | acknowledgeElevationResponse500
+  | acknowledgeElevationResponse503
+) & {
+  headers: Headers;
+};
+
+export type acknowledgeElevationResponse =
+  acknowledgeElevationResponseSuccess | acknowledgeElevationResponseError;
+
+export const getAcknowledgeElevationUrl = (elevationID: string) => {
+  return `/admin/access/elevations/${elevationID}/acknowledge`;
+};
+
+/**
+ * ADR-0059 decision 5, "Notes" (R2.9c): a global administrator
+ * acknowledges an elevation whose review reached
+ * `unreviewed_no_reviewer` (nobody independent could review it by its
+ * deadline) with a note, so the access posture stops listing it. The
+ * note is stored as the acknowledgement, once per elevation. The
+ * elevation's state does not change: the record keeps saying that no
+ * independent review happened. The `note_added` security event
+ * carries the note's id and length, never its text.
+ *
+ * For a STANDING holder of `admin.auth.users.super_admin`, in a
+ * browser session: an elevation never supplies the permission
+ * (`elevation_restricted`), and a token, a native session, a run
+ * token and a sealed session are refused
+ * (`elevation_credential_refused`). An operator attaches a note
+ * without acknowledging with `elitea-main break-glass note`.
+ * @summary Acknowledge an elevation nobody could review
+ */
+export const acknowledgeElevation = async (
+  elevationID: string,
+  elevationAcknowledgeInput: ElevationAcknowledgeInput,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<acknowledgeElevationResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<acknowledgeElevationResponse>(
+    getAcknowledgeElevationUrl(elevationID),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(elevationAcknowledgeInput),
+    },
+  );
+};
+
+export const getAcknowledgeElevationQueryKey = (
+  elevationID: string,
+  elevationAcknowledgeInput?: ElevationAcknowledgeInput,
+) => {
+  return [
+    "POST",
+    `/admin/access/elevations/${elevationID}/acknowledge`,
+    elevationAcknowledgeInput,
+  ] as const;
+};
+
+export const getAcknowledgeElevationQueryOptions = <
+  TData = Awaited<ReturnType<typeof acknowledgeElevation>>,
+  TError =
+    ElevationRefusal | N401Response | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  elevationAcknowledgeInput: ElevationAcknowledgeInput,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof acknowledgeElevation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getAcknowledgeElevationQueryKey(elevationID, elevationAcknowledgeInput);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof acknowledgeElevation>>
+  > = ({ signal }) =>
+    acknowledgeElevation(elevationID, elevationAcknowledgeInput, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: elevationID !== null && elevationID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof acknowledgeElevation>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type AcknowledgeElevationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof acknowledgeElevation>>
+>;
+export type AcknowledgeElevationQueryError =
+  ElevationRefusal | N401Response | ElevationNotFoundResponse | N500Response;
+
+export function useAcknowledgeElevation<
+  TData = Awaited<ReturnType<typeof acknowledgeElevation>>,
+  TError =
+    ElevationRefusal | N401Response | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  elevationAcknowledgeInput: ElevationAcknowledgeInput,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof acknowledgeElevation>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof acknowledgeElevation>>,
+          TError,
+          Awaited<ReturnType<typeof acknowledgeElevation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useAcknowledgeElevation<
+  TData = Awaited<ReturnType<typeof acknowledgeElevation>>,
+  TError =
+    ElevationRefusal | N401Response | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  elevationAcknowledgeInput: ElevationAcknowledgeInput,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof acknowledgeElevation>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof acknowledgeElevation>>,
+          TError,
+          Awaited<ReturnType<typeof acknowledgeElevation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useAcknowledgeElevation<
+  TData = Awaited<ReturnType<typeof acknowledgeElevation>>,
+  TError =
+    ElevationRefusal | N401Response | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  elevationAcknowledgeInput: ElevationAcknowledgeInput,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof acknowledgeElevation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Acknowledge an elevation nobody could review
+ */
+
+export function useAcknowledgeElevation<
+  TData = Awaited<ReturnType<typeof acknowledgeElevation>>,
+  TError =
+    ElevationRefusal | N401Response | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  elevationAcknowledgeInput: ElevationAcknowledgeInput,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof acknowledgeElevation>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getAcknowledgeElevationQueryOptions(
+    elevationID,
+    elevationAcknowledgeInput,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listElevationRevertsResponse200 = {
+  data: ElevationRevertList;
+  status: 200;
+};
+
+export type listElevationRevertsResponse400 = {
+  data: ElevationRefusal;
+  status: 400;
+};
+
+export type listElevationRevertsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listElevationRevertsResponse403 = {
+  data: ElevationRevertRefusedResponse;
+  status: 403;
+};
+
+export type listElevationRevertsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listElevationRevertsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listElevationRevertsResponseSuccess =
+  listElevationRevertsResponse200 & {
+    headers: Headers;
+  };
+export type listElevationRevertsResponseError = (
+  | listElevationRevertsResponse400
+  | listElevationRevertsResponse401
+  | listElevationRevertsResponse403
+  | listElevationRevertsResponse500
+  | listElevationRevertsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listElevationRevertsResponse =
+  listElevationRevertsResponseSuccess | listElevationRevertsResponseError;
+
+export const getListElevationRevertsUrl = (
+  params?: ListElevationRevertsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/access/reverts?${stringifiedParams}`
+    : `/admin/access/reverts`;
+};
+
+/**
+ * The changes of elevations reviewed as `unauthorized`, one entry per
+ * flagged change, unhandled entries first, then oldest first (ADR-0059
+ * decision 5, R2.9a). A queue for the platform administrators: the
+ * platform reverts nothing by itself.
+ *
+ * For a holder of `access.breakglass.manage`, in a browser session.
+ * @summary The revert list
+ */
+export const listElevationReverts = async (
+  params?: ListElevationRevertsParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listElevationRevertsResponse> => {
+  return eliteaFetch<listElevationRevertsResponse>(
+    getListElevationRevertsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListElevationRevertsQueryKey = (
+  params?: ListElevationRevertsParams,
+) => {
+  return [`/admin/access/reverts`, ...(params ? [params] : [])] as const;
+};
+
+export const getListElevationRevertsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listElevationReverts>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  params?: ListElevationRevertsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listElevationReverts>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListElevationRevertsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listElevationReverts>>
+  > = ({ signal }) =>
+    listElevationReverts(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listElevationReverts>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListElevationRevertsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listElevationReverts>>
+>;
+export type ListElevationRevertsQueryError =
+  | ElevationRefusal
+  | N401Response
+  | ElevationRevertRefusedResponse
+  | N500Response
+  | ErrorResponse;
+
+export function useListElevationReverts<
+  TData = Awaited<ReturnType<typeof listElevationReverts>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  params: undefined | ListElevationRevertsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listElevationReverts>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listElevationReverts>>,
+          TError,
+          Awaited<ReturnType<typeof listElevationReverts>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListElevationReverts<
+  TData = Awaited<ReturnType<typeof listElevationReverts>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  params?: ListElevationRevertsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listElevationReverts>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listElevationReverts>>,
+          TError,
+          Awaited<ReturnType<typeof listElevationReverts>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListElevationReverts<
+  TData = Awaited<ReturnType<typeof listElevationReverts>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  params?: ListElevationRevertsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listElevationReverts>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The revert list
+ */
+
+export function useListElevationReverts<
+  TData = Awaited<ReturnType<typeof listElevationReverts>>,
+  TError =
+    | ElevationRefusal
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  params?: ListElevationRevertsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listElevationReverts>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListElevationRevertsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type markElevationRevertHandledResponse200 = {
+  data: ElevationRevertHandled;
+  status: 200;
+};
+
+export type markElevationRevertHandledResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type markElevationRevertHandledResponse403 = {
+  data: ElevationRevertRefusedResponse;
+  status: 403;
+};
+
+export type markElevationRevertHandledResponse404 = {
+  data: ElevationRefusal;
+  status: 404;
+};
+
+export type markElevationRevertHandledResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type markElevationRevertHandledResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type markElevationRevertHandledResponseSuccess =
+  markElevationRevertHandledResponse200 & {
+    headers: Headers;
+  };
+export type markElevationRevertHandledResponseError = (
+  | markElevationRevertHandledResponse401
+  | markElevationRevertHandledResponse403
+  | markElevationRevertHandledResponse404
+  | markElevationRevertHandledResponse500
+  | markElevationRevertHandledResponse503
+) & {
+  headers: Headers;
+};
+
+export type markElevationRevertHandledResponse =
+  | markElevationRevertHandledResponseSuccess
+  | markElevationRevertHandledResponseError;
+
+export const getMarkElevationRevertHandledUrl = (itemID: string) => {
+  return `/admin/access/reverts/${itemID}/handled`;
+};
+
+/**
+ * Marks one entry of the revert list handled, once: a second call
+ * changes nothing and answers `changed: false` (ADR-0059 R2.9a). For a
+ * holder of `access.breakglass.manage`, in a browser session; refused
+ * under an elevation (`elevation_restricted`). No body.
+ * @summary Mark a revert entry handled
+ */
+export const markElevationRevertHandled = async (
+  itemID: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<markElevationRevertHandledResponse> => {
+  return eliteaFetch<markElevationRevertHandledResponse>(
+    getMarkElevationRevertHandledUrl(itemID),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getMarkElevationRevertHandledQueryKey = (itemID: string) => {
+  return ["POST", `/admin/access/reverts/${itemID}/handled`] as const;
+};
+
+export const getMarkElevationRevertHandledQueryOptions = <
+  TData = Awaited<ReturnType<typeof markElevationRevertHandled>>,
+  TError =
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | ElevationRefusal
+    | N500Response
+    | ErrorResponse,
+>(
+  itemID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof markElevationRevertHandled>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getMarkElevationRevertHandledQueryKey(itemID);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof markElevationRevertHandled>>
+  > = ({ signal }) =>
+    markElevationRevertHandled(itemID, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: itemID !== null && itemID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof markElevationRevertHandled>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type MarkElevationRevertHandledQueryResult = NonNullable<
+  Awaited<ReturnType<typeof markElevationRevertHandled>>
+>;
+export type MarkElevationRevertHandledQueryError =
+  | N401Response
+  | ElevationRevertRefusedResponse
+  | ElevationRefusal
+  | N500Response
+  | ErrorResponse;
+
+export function useMarkElevationRevertHandled<
+  TData = Awaited<ReturnType<typeof markElevationRevertHandled>>,
+  TError =
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | ElevationRefusal
+    | N500Response
+    | ErrorResponse,
+>(
+  itemID: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof markElevationRevertHandled>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof markElevationRevertHandled>>,
+          TError,
+          Awaited<ReturnType<typeof markElevationRevertHandled>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useMarkElevationRevertHandled<
+  TData = Awaited<ReturnType<typeof markElevationRevertHandled>>,
+  TError =
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | ElevationRefusal
+    | N500Response
+    | ErrorResponse,
+>(
+  itemID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof markElevationRevertHandled>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof markElevationRevertHandled>>,
+          TError,
+          Awaited<ReturnType<typeof markElevationRevertHandled>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useMarkElevationRevertHandled<
+  TData = Awaited<ReturnType<typeof markElevationRevertHandled>>,
+  TError =
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | ElevationRefusal
+    | N500Response
+    | ErrorResponse,
+>(
+  itemID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof markElevationRevertHandled>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Mark a revert entry handled
+ */
+
+export function useMarkElevationRevertHandled<
+  TData = Awaited<ReturnType<typeof markElevationRevertHandled>>,
+  TError =
+    | N401Response
+    | ElevationRevertRefusedResponse
+    | ElevationRefusal
+    | N500Response
+    | ErrorResponse,
+>(
+  itemID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof markElevationRevertHandled>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getMarkElevationRevertHandledQueryOptions(
+    itemID,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type listUserModeRolesResponse200 = {
   data: ModeRoleListing;
   status: 200;
@@ -4960,7 +8875,7 @@ export type assignUserModeRoleResponse200 = {
 };
 
 export type assignUserModeRoleResponse400 = {
-  data: N400Response;
+  data: ReasonInvalidResponse;
   status: 400;
 };
 
@@ -5075,7 +8990,7 @@ export const getAssignUserModeRoleQueryKey = (
 export const getAssignUserModeRoleQueryOptions = <
   TData = Awaited<ReturnType<typeof assignUserModeRole>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -5115,12 +9030,16 @@ export type AssignUserModeRoleQueryResult = NonNullable<
   Awaited<ReturnType<typeof assignUserModeRole>>
 >;
 export type AssignUserModeRoleQueryError =
-  N400Response | N401Response | AdminRoleRefusal | N404Response | N500Response;
+  | ReasonInvalidResponse
+  | N401Response
+  | AdminRoleRefusal
+  | N404Response
+  | N500Response;
 
 export function useAssignUserModeRole<
   TData = Awaited<ReturnType<typeof assignUserModeRole>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -5152,7 +9071,7 @@ export function useAssignUserModeRole<
 export function useAssignUserModeRole<
   TData = Awaited<ReturnType<typeof assignUserModeRole>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -5184,7 +9103,7 @@ export function useAssignUserModeRole<
 export function useAssignUserModeRole<
   TData = Awaited<ReturnType<typeof assignUserModeRole>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -5212,7 +9131,7 @@ export function useAssignUserModeRole<
 export function useAssignUserModeRole<
   TData = Awaited<ReturnType<typeof assignUserModeRole>>,
   TError =
-    | N400Response
+    | ReasonInvalidResponse
     | N401Response
     | AdminRoleRefusal
     | N404Response
@@ -5252,7 +9171,7 @@ export type removeUserModeRoleResponse200 = {
 };
 
 export type removeUserModeRoleResponse400 = {
-  data: N400Response;
+  data: ReasonInvalidResponse;
   status: 400;
 };
 
@@ -5342,7 +9261,11 @@ export const getRemoveUserModeRoleQueryKey = (
 export const getRemoveUserModeRoleQueryOptions = <
   TData = Awaited<ReturnType<typeof removeUserModeRole>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    | ReasonInvalidResponse
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | N500Response,
 >(
   params: RemoveUserModeRoleParams,
   options?: {
@@ -5376,12 +9299,20 @@ export type RemoveUserModeRoleQueryResult = NonNullable<
   Awaited<ReturnType<typeof removeUserModeRole>>
 >;
 export type RemoveUserModeRoleQueryError =
-  N400Response | N401Response | N403Response | ErrorResponse | N500Response;
+  | ReasonInvalidResponse
+  | N401Response
+  | N403Response
+  | ErrorResponse
+  | N500Response;
 
 export function useRemoveUserModeRole<
   TData = Awaited<ReturnType<typeof removeUserModeRole>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    | ReasonInvalidResponse
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | N500Response,
 >(
   params: RemoveUserModeRoleParams,
   options: {
@@ -5409,7 +9340,11 @@ export function useRemoveUserModeRole<
 export function useRemoveUserModeRole<
   TData = Awaited<ReturnType<typeof removeUserModeRole>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    | ReasonInvalidResponse
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | N500Response,
 >(
   params: RemoveUserModeRoleParams,
   options?: {
@@ -5437,7 +9372,11 @@ export function useRemoveUserModeRole<
 export function useRemoveUserModeRole<
   TData = Awaited<ReturnType<typeof removeUserModeRole>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    | ReasonInvalidResponse
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | N500Response,
 >(
   params: RemoveUserModeRoleParams,
   options?: {
@@ -5461,7 +9400,11 @@ export function useRemoveUserModeRole<
 export function useRemoveUserModeRole<
   TData = Awaited<ReturnType<typeof removeUserModeRole>>,
   TError =
-    N400Response | N401Response | N403Response | ErrorResponse | N500Response,
+    | ReasonInvalidResponse
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | N500Response,
 >(
   params: RemoveUserModeRoleParams,
   options?: {
@@ -5494,7 +9437,7 @@ export type inviteUserGloballyResponse200 = {
 };
 
 export type inviteUserGloballyResponse400 = {
-  data: N400Response;
+  data: GlobalUserInviteRefusal;
   status: 400;
 };
 
@@ -5600,7 +9543,7 @@ export const getInviteUserGloballyQueryKey = (
 
 export const getInviteUserGloballyQueryOptions = <
   TData = Awaited<ReturnType<typeof inviteUserGlobally>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = GlobalUserInviteRefusal | N401Response | N403Response | N500Response,
 >(
   globalUserInviteRequest: GlobalUserInviteRequest,
   options?: {
@@ -5636,11 +9579,11 @@ export type InviteUserGloballyQueryResult = NonNullable<
   Awaited<ReturnType<typeof inviteUserGlobally>>
 >;
 export type InviteUserGloballyQueryError =
-  N400Response | N401Response | N403Response | N500Response;
+  GlobalUserInviteRefusal | N401Response | N403Response | N500Response;
 
 export function useInviteUserGlobally<
   TData = Awaited<ReturnType<typeof inviteUserGlobally>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = GlobalUserInviteRefusal | N401Response | N403Response | N500Response,
 >(
   globalUserInviteRequest: GlobalUserInviteRequest,
   options: {
@@ -5667,7 +9610,7 @@ export function useInviteUserGlobally<
 };
 export function useInviteUserGlobally<
   TData = Awaited<ReturnType<typeof inviteUserGlobally>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = GlobalUserInviteRefusal | N401Response | N403Response | N500Response,
 >(
   globalUserInviteRequest: GlobalUserInviteRequest,
   options?: {
@@ -5694,7 +9637,7 @@ export function useInviteUserGlobally<
 };
 export function useInviteUserGlobally<
   TData = Awaited<ReturnType<typeof inviteUserGlobally>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = GlobalUserInviteRefusal | N401Response | N403Response | N500Response,
 >(
   globalUserInviteRequest: GlobalUserInviteRequest,
   options?: {
@@ -5717,7 +9660,7 @@ export function useInviteUserGlobally<
 
 export function useInviteUserGlobally<
   TData = Awaited<ReturnType<typeof inviteUserGlobally>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = GlobalUserInviteRefusal | N401Response | N403Response | N500Response,
 >(
   globalUserInviteRequest: GlobalUserInviteRequest,
   options?: {
@@ -5753,7 +9696,7 @@ export type bulkInviteMembersResponse200 = {
 };
 
 export type bulkInviteMembersResponse400 = {
-  data: N400Response;
+  data: ReasonInvalidResponse;
   status: 400;
 };
 
@@ -5866,7 +9809,7 @@ export const getBulkInviteMembersQueryKey = (
 
 export const getBulkInviteMembersQueryOptions = <
   TData = Awaited<ReturnType<typeof bulkInviteMembers>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   bulkInviteRequest: BulkInviteRequest,
   options?: {
@@ -5901,11 +9844,11 @@ export type BulkInviteMembersQueryResult = NonNullable<
   Awaited<ReturnType<typeof bulkInviteMembers>>
 >;
 export type BulkInviteMembersQueryError =
-  N400Response | N401Response | N403Response | N500Response;
+  ReasonInvalidResponse | N401Response | N403Response | N500Response;
 
 export function useBulkInviteMembers<
   TData = Awaited<ReturnType<typeof bulkInviteMembers>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   bulkInviteRequest: BulkInviteRequest,
   options: {
@@ -5932,7 +9875,7 @@ export function useBulkInviteMembers<
 };
 export function useBulkInviteMembers<
   TData = Awaited<ReturnType<typeof bulkInviteMembers>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   bulkInviteRequest: BulkInviteRequest,
   options?: {
@@ -5959,7 +9902,7 @@ export function useBulkInviteMembers<
 };
 export function useBulkInviteMembers<
   TData = Awaited<ReturnType<typeof bulkInviteMembers>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   bulkInviteRequest: BulkInviteRequest,
   options?: {
@@ -5982,7 +9925,7 @@ export function useBulkInviteMembers<
 
 export function useBulkInviteMembers<
   TData = Awaited<ReturnType<typeof bulkInviteMembers>>,
-  TError = N400Response | N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   bulkInviteRequest: BulkInviteRequest,
   options?: {
@@ -9189,7 +13132,7 @@ export type revokeInventoryCredentialResponse200 = {
 };
 
 export type revokeInventoryCredentialResponse400 = {
-  data: CredentialReviewRefusal;
+  data: CredentialReviewRefusal | ReasonRefusal;
   status: 400;
 };
 
@@ -9296,7 +13239,8 @@ export const getRevokeInventoryCredentialQueryKey = (
 
 export const getRevokeInventoryCredentialQueryOptions = <
   TData = Awaited<ReturnType<typeof revokeInventoryCredential>>,
-  TError = CredentialReviewRefusal | N401Response | N403Response,
+  TError =
+    CredentialReviewRefusal | ReasonRefusal | N401Response | N403Response,
 >(
   credentialRevokeRequest: CredentialRevokeRequest,
   options?: {
@@ -9335,11 +13279,12 @@ export type RevokeInventoryCredentialQueryResult = NonNullable<
   Awaited<ReturnType<typeof revokeInventoryCredential>>
 >;
 export type RevokeInventoryCredentialQueryError =
-  CredentialReviewRefusal | N401Response | N403Response;
+  CredentialReviewRefusal | ReasonRefusal | N401Response | N403Response;
 
 export function useRevokeInventoryCredential<
   TData = Awaited<ReturnType<typeof revokeInventoryCredential>>,
-  TError = CredentialReviewRefusal | N401Response | N403Response,
+  TError =
+    CredentialReviewRefusal | ReasonRefusal | N401Response | N403Response,
 >(
   credentialRevokeRequest: CredentialRevokeRequest,
   options: {
@@ -9366,7 +13311,8 @@ export function useRevokeInventoryCredential<
 };
 export function useRevokeInventoryCredential<
   TData = Awaited<ReturnType<typeof revokeInventoryCredential>>,
-  TError = CredentialReviewRefusal | N401Response | N403Response,
+  TError =
+    CredentialReviewRefusal | ReasonRefusal | N401Response | N403Response,
 >(
   credentialRevokeRequest: CredentialRevokeRequest,
   options?: {
@@ -9393,7 +13339,8 @@ export function useRevokeInventoryCredential<
 };
 export function useRevokeInventoryCredential<
   TData = Awaited<ReturnType<typeof revokeInventoryCredential>>,
-  TError = CredentialReviewRefusal | N401Response | N403Response,
+  TError =
+    CredentialReviewRefusal | ReasonRefusal | N401Response | N403Response,
 >(
   credentialRevokeRequest: CredentialRevokeRequest,
   options?: {
@@ -9416,7 +13363,8 @@ export function useRevokeInventoryCredential<
 
 export function useRevokeInventoryCredential<
   TData = Awaited<ReturnType<typeof revokeInventoryCredential>>,
-  TError = CredentialReviewRefusal | N401Response | N403Response,
+  TError =
+    CredentialReviewRefusal | ReasonRefusal | N401Response | N403Response,
 >(
   credentialRevokeRequest: CredentialRevokeRequest,
   options?: {
@@ -12759,7 +16707,7 @@ export type setPlatformRetentionPolicyResponse401 = {
 };
 
 export type setPlatformRetentionPolicyResponse403 = {
-  data: N403Response;
+  data: AdministrationForbiddenResponse;
   status: 403;
 };
 
@@ -12846,7 +16794,7 @@ export const getSetPlatformRetentionPolicyQueryKey = (
 
 export const getSetPlatformRetentionPolicyQueryOptions = <
   TData = Awaited<ReturnType<typeof setPlatformRetentionPolicy>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   retentionPolicyUpdate: RetentionPolicyUpdate,
@@ -12891,11 +16839,11 @@ export type SetPlatformRetentionPolicyQueryResult = NonNullable<
   Awaited<ReturnType<typeof setPlatformRetentionPolicy>>
 >;
 export type SetPlatformRetentionPolicyQueryError =
-  ErrorResponse | N401Response | N403Response;
+  ErrorResponse | N401Response | AdministrationForbiddenResponse;
 
 export function useSetPlatformRetentionPolicy<
   TData = Awaited<ReturnType<typeof setPlatformRetentionPolicy>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   retentionPolicyUpdate: RetentionPolicyUpdate,
@@ -12923,7 +16871,7 @@ export function useSetPlatformRetentionPolicy<
 };
 export function useSetPlatformRetentionPolicy<
   TData = Awaited<ReturnType<typeof setPlatformRetentionPolicy>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   retentionPolicyUpdate: RetentionPolicyUpdate,
@@ -12951,7 +16899,7 @@ export function useSetPlatformRetentionPolicy<
 };
 export function useSetPlatformRetentionPolicy<
   TData = Awaited<ReturnType<typeof setPlatformRetentionPolicy>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   retentionPolicyUpdate: RetentionPolicyUpdate,
@@ -12975,7 +16923,7 @@ export function useSetPlatformRetentionPolicy<
 
 export function useSetPlatformRetentionPolicy<
   TData = Awaited<ReturnType<typeof setPlatformRetentionPolicy>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   retentionPolicyUpdate: RetentionPolicyUpdate,
@@ -13023,7 +16971,7 @@ export type setProjectRetentionOverrideResponse401 = {
 };
 
 export type setProjectRetentionOverrideResponse403 = {
-  data: N403Response;
+  data: AdministrationForbiddenResponse;
   status: 403;
 };
 
@@ -13121,7 +17069,7 @@ export const getSetProjectRetentionOverrideQueryKey = (
 
 export const getSetProjectRetentionOverrideQueryOptions = <
   TData = Awaited<ReturnType<typeof setProjectRetentionOverride>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13175,11 +17123,11 @@ export type SetProjectRetentionOverrideQueryResult = NonNullable<
   Awaited<ReturnType<typeof setProjectRetentionOverride>>
 >;
 export type SetProjectRetentionOverrideQueryError =
-  ErrorResponse | N401Response | N403Response;
+  ErrorResponse | N401Response | AdministrationForbiddenResponse;
 
 export function useSetProjectRetentionOverride<
   TData = Awaited<ReturnType<typeof setProjectRetentionOverride>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13208,7 +17156,7 @@ export function useSetProjectRetentionOverride<
 };
 export function useSetProjectRetentionOverride<
   TData = Awaited<ReturnType<typeof setProjectRetentionOverride>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13237,7 +17185,7 @@ export function useSetProjectRetentionOverride<
 };
 export function useSetProjectRetentionOverride<
   TData = Awaited<ReturnType<typeof setProjectRetentionOverride>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13262,7 +17210,7 @@ export function useSetProjectRetentionOverride<
 
 export function useSetProjectRetentionOverride<
   TData = Awaited<ReturnType<typeof setProjectRetentionOverride>>,
-  TError = ErrorResponse | N401Response | N403Response,
+  TError = ErrorResponse | N401Response | AdministrationForbiddenResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13301,13 +17249,18 @@ export type deleteProjectRetentionOverrideResponse204 = {
   status: 204;
 };
 
+export type deleteProjectRetentionOverrideResponse400 = {
+  data: ReasonInvalidResponse;
+  status: 400;
+};
+
 export type deleteProjectRetentionOverrideResponse401 = {
   data: N401Response;
   status: 401;
 };
 
 export type deleteProjectRetentionOverrideResponse403 = {
-  data: N403Response;
+  data: AdministrationForbiddenResponse;
   status: 403;
 };
 
@@ -13326,6 +17279,7 @@ export type deleteProjectRetentionOverrideResponseSuccess =
     headers: Headers;
   };
 export type deleteProjectRetentionOverrideResponseError = (
+  | deleteProjectRetentionOverrideResponse400
   | deleteProjectRetentionOverrideResponse401
   | deleteProjectRetentionOverrideResponse403
   | deleteProjectRetentionOverrideResponse404
@@ -13375,7 +17329,11 @@ export const getDeleteProjectRetentionOverrideQueryKey = (
 
 export const getDeleteProjectRetentionOverrideQueryOptions = <
   TData = Awaited<ReturnType<typeof deleteProjectRetentionOverride>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13424,11 +17382,18 @@ export type DeleteProjectRetentionOverrideQueryResult = NonNullable<
   Awaited<ReturnType<typeof deleteProjectRetentionOverride>>
 >;
 export type DeleteProjectRetentionOverrideQueryError =
-  N401Response | N403Response | ErrorResponse;
+  | ReasonInvalidResponse
+  | N401Response
+  | AdministrationForbiddenResponse
+  | ErrorResponse;
 
 export function useDeleteProjectRetentionOverride<
   TData = Awaited<ReturnType<typeof deleteProjectRetentionOverride>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13456,7 +17421,11 @@ export function useDeleteProjectRetentionOverride<
 };
 export function useDeleteProjectRetentionOverride<
   TData = Awaited<ReturnType<typeof deleteProjectRetentionOverride>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13484,7 +17453,11 @@ export function useDeleteProjectRetentionOverride<
 };
 export function useDeleteProjectRetentionOverride<
   TData = Awaited<ReturnType<typeof deleteProjectRetentionOverride>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -13508,7 +17481,11 @@ export function useDeleteProjectRetentionOverride<
 
 export function useDeleteProjectRetentionOverride<
   TData = Awaited<ReturnType<typeof deleteProjectRetentionOverride>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   dataClass: string,
   projectId: number,
@@ -14203,13 +18180,18 @@ export type releaseLegalHoldResponse200 = {
   status: 200;
 };
 
+export type releaseLegalHoldResponse400 = {
+  data: ReasonInvalidResponse;
+  status: 400;
+};
+
 export type releaseLegalHoldResponse401 = {
   data: N401Response;
   status: 401;
 };
 
 export type releaseLegalHoldResponse403 = {
-  data: N403Response;
+  data: AdministrationForbiddenResponse;
   status: 403;
 };
 
@@ -14232,6 +18214,7 @@ export type releaseLegalHoldResponseSuccess = releaseLegalHoldResponse200 & {
   headers: Headers;
 };
 export type releaseLegalHoldResponseError = (
+  | releaseLegalHoldResponse400
   | releaseLegalHoldResponse401
   | releaseLegalHoldResponse403
   | releaseLegalHoldResponse404
@@ -14302,7 +18285,11 @@ export const getReleaseLegalHoldQueryKey = (
 
 export const getReleaseLegalHoldQueryOptions = <
   TData = Awaited<ReturnType<typeof releaseLegalHold>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   id: number,
   legalHoldRelease?: LegalHoldRelease,
@@ -14343,11 +18330,18 @@ export type ReleaseLegalHoldQueryResult = NonNullable<
   Awaited<ReturnType<typeof releaseLegalHold>>
 >;
 export type ReleaseLegalHoldQueryError =
-  N401Response | N403Response | ErrorResponse;
+  | ReasonInvalidResponse
+  | N401Response
+  | AdministrationForbiddenResponse
+  | ErrorResponse;
 
 export function useReleaseLegalHold<
   TData = Awaited<ReturnType<typeof releaseLegalHold>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   id: number,
   legalHoldRelease: undefined | LegalHoldRelease,
@@ -14375,7 +18369,11 @@ export function useReleaseLegalHold<
 };
 export function useReleaseLegalHold<
   TData = Awaited<ReturnType<typeof releaseLegalHold>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   id: number,
   legalHoldRelease?: LegalHoldRelease,
@@ -14403,7 +18401,11 @@ export function useReleaseLegalHold<
 };
 export function useReleaseLegalHold<
   TData = Awaited<ReturnType<typeof releaseLegalHold>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   id: number,
   legalHoldRelease?: LegalHoldRelease,
@@ -14427,7 +18429,11 @@ export function useReleaseLegalHold<
 
 export function useReleaseLegalHold<
   TData = Awaited<ReturnType<typeof releaseLegalHold>>,
-  TError = N401Response | N403Response | ErrorResponse,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdministrationForbiddenResponse
+    | ErrorResponse,
 >(
   id: number,
   legalHoldRelease?: LegalHoldRelease,
@@ -23486,6 +27492,11 @@ export type resetBrandingSettingsResponse200 = {
   status: 200;
 };
 
+export type resetBrandingSettingsResponse400 = {
+  data: ReasonInvalidResponse;
+  status: 400;
+};
+
 export type resetBrandingSettingsResponse401 = {
   data: N401Response;
   status: 401;
@@ -23506,6 +27517,7 @@ export type resetBrandingSettingsResponseSuccess =
     headers: Headers;
   };
 export type resetBrandingSettingsResponseError = (
+  | resetBrandingSettingsResponse400
   | resetBrandingSettingsResponse401
   | resetBrandingSettingsResponse403
   | resetBrandingSettingsResponse500
@@ -23546,7 +27558,7 @@ export const getResetBrandingSettingsQueryKey = () => {
 
 export const getResetBrandingSettingsQueryOptions = <
   TData = Awaited<ReturnType<typeof resetBrandingSettings>>,
-  TError = N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(options?: {
   query?: Partial<
     UseQueryOptions<
@@ -23576,11 +27588,11 @@ export type ResetBrandingSettingsQueryResult = NonNullable<
   Awaited<ReturnType<typeof resetBrandingSettings>>
 >;
 export type ResetBrandingSettingsQueryError =
-  N401Response | N403Response | N500Response;
+  ReasonInvalidResponse | N401Response | N403Response | N500Response;
 
 export function useResetBrandingSettings<
   TData = Awaited<ReturnType<typeof resetBrandingSettings>>,
-  TError = N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   options: {
     query: Partial<
@@ -23606,7 +27618,7 @@ export function useResetBrandingSettings<
 };
 export function useResetBrandingSettings<
   TData = Awaited<ReturnType<typeof resetBrandingSettings>>,
-  TError = N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   options?: {
     query?: Partial<
@@ -23632,7 +27644,7 @@ export function useResetBrandingSettings<
 };
 export function useResetBrandingSettings<
   TData = Awaited<ReturnType<typeof resetBrandingSettings>>,
-  TError = N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   options?: {
     query?: Partial<
@@ -23654,7 +27666,7 @@ export function useResetBrandingSettings<
 
 export function useResetBrandingSettings<
   TData = Awaited<ReturnType<typeof resetBrandingSettings>>,
-  TError = N401Response | N403Response | N500Response,
+  TError = ReasonInvalidResponse | N401Response | N403Response | N500Response,
 >(
   options?: {
     query?: Partial<
@@ -25374,7 +29386,7 @@ export type updateUserProjectPermissionsResponse401 = {
 };
 
 export type updateUserProjectPermissionsResponse403 = {
-  data: N403Response;
+  data: AdministrationForbiddenResponse;
   status: 403;
 };
 
@@ -25503,7 +29515,11 @@ export const getUpdateUserProjectPermissionsQueryKey = (
 
 export const getUpdateUserProjectPermissionsQueryOptions = <
   TData = Awaited<ReturnType<typeof updateUserProjectPermissions>>,
-  TError = AdminRoleRefusal | N401Response | N403Response | N500Response,
+  TError =
+    | AdminRoleRefusal
+    | N401Response
+    | AdministrationForbiddenResponse
+    | N500Response,
 >(
   userProjectPermissionsUpdate: UserProjectPermissionsUpdate,
   params?: UpdateUserProjectPermissionsParams,
@@ -25546,11 +29562,18 @@ export type UpdateUserProjectPermissionsQueryResult = NonNullable<
   Awaited<ReturnType<typeof updateUserProjectPermissions>>
 >;
 export type UpdateUserProjectPermissionsQueryError =
-  AdminRoleRefusal | N401Response | N403Response | N500Response;
+  | AdminRoleRefusal
+  | N401Response
+  | AdministrationForbiddenResponse
+  | N500Response;
 
 export function useUpdateUserProjectPermissions<
   TData = Awaited<ReturnType<typeof updateUserProjectPermissions>>,
-  TError = AdminRoleRefusal | N401Response | N403Response | N500Response,
+  TError =
+    | AdminRoleRefusal
+    | N401Response
+    | AdministrationForbiddenResponse
+    | N500Response,
 >(
   userProjectPermissionsUpdate: UserProjectPermissionsUpdate,
   params: undefined | UpdateUserProjectPermissionsParams,
@@ -25578,7 +29601,11 @@ export function useUpdateUserProjectPermissions<
 };
 export function useUpdateUserProjectPermissions<
   TData = Awaited<ReturnType<typeof updateUserProjectPermissions>>,
-  TError = AdminRoleRefusal | N401Response | N403Response | N500Response,
+  TError =
+    | AdminRoleRefusal
+    | N401Response
+    | AdministrationForbiddenResponse
+    | N500Response,
 >(
   userProjectPermissionsUpdate: UserProjectPermissionsUpdate,
   params?: UpdateUserProjectPermissionsParams,
@@ -25606,7 +29633,11 @@ export function useUpdateUserProjectPermissions<
 };
 export function useUpdateUserProjectPermissions<
   TData = Awaited<ReturnType<typeof updateUserProjectPermissions>>,
-  TError = AdminRoleRefusal | N401Response | N403Response | N500Response,
+  TError =
+    | AdminRoleRefusal
+    | N401Response
+    | AdministrationForbiddenResponse
+    | N500Response,
 >(
   userProjectPermissionsUpdate: UserProjectPermissionsUpdate,
   params?: UpdateUserProjectPermissionsParams,
@@ -25630,7 +29661,11 @@ export function useUpdateUserProjectPermissions<
 
 export function useUpdateUserProjectPermissions<
   TData = Awaited<ReturnType<typeof updateUserProjectPermissions>>,
-  TError = AdminRoleRefusal | N401Response | N403Response | N500Response,
+  TError =
+    | AdminRoleRefusal
+    | N401Response
+    | AdministrationForbiddenResponse
+    | N500Response,
 >(
   userProjectPermissionsUpdate: UserProjectPermissionsUpdate,
   params?: UpdateUserProjectPermissionsParams,

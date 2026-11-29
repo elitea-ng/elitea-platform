@@ -173,7 +173,9 @@ func TestTheRouteGateIsComputedFromTheSections(t *testing.T) {
 			t.Errorf("%+v admits %q on the narrow path, want nothing", incomplete, got)
 		}
 	}
-	for _, refused := range []string{adminaccess.ConfigurationGovernance, adminaccess.EntitlementsExport} {
+	// entitlements.export is admitted since #3026: it is the read half of the
+	// entitlement_export section, whose save takes entitlements.export.manage.
+	for _, refused := range []string{adminaccess.ConfigurationGovernance} {
 		if slices.Contains(admitted, refused) {
 			t.Errorf("the route gate admits %q; its holder alone was refused at the route before", refused)
 		}
@@ -184,13 +186,16 @@ func TestTheRouteGateIsComputedFromTheSections(t *testing.T) {
 // names one.
 func TestSectionPairsFollowDecisionTwo(t *testing.T) {
 	t.Parallel()
+	agentGovernance := 0
 	want := map[string][2]string{
 		"guardrails":      {adminaccess.LLMPolicyView, adminaccess.LLMGuardrailsManage},
 		"circuit_breaker": {adminaccess.LLMPolicyView, adminaccess.LLMPolicyManage},
 		"email":           {adminaccess.PlatformEmailManage, adminaccess.PlatformEmailManage},
 		"maintenance":     {adminaccess.PlatformMaintenanceManage, adminaccess.PlatformMaintenanceManage},
 		"auth":            {adminaccess.IdentitySSOView, adminaccess.IdentitySSOSettingsManage},
-		"analytics":       {adminaccess.PlatformConfigView, adminaccess.PlatformConfigManage},
+		// A write permission saves it, not the export read (#3026).
+		"entitlement_export": {adminaccess.EntitlementsExport, adminaccess.EntitlementsExportManage},
+		"analytics":          {adminaccess.PlatformConfigView, adminaccess.PlatformConfigManage},
 		// The read half is the pointer's page (pointerReadHalves).
 		"llm_proxy":      {adminaccess.LLMCatalogueView, adminaccess.PlatformConfigManage},
 		"branding":       {adminaccess.ConfigurationBranding, adminaccess.ConfigurationBranding},
@@ -206,15 +211,21 @@ func TestSectionPairsFollowDecisionTwo(t *testing.T) {
 			}
 			delete(want, section.id)
 		}
-		// The agent governance sections keep the legacy path only (R0.15
-		// gives them their pair).
-		if section.access.Area == adminaccess.AreaAgentsGovernance &&
-			section.legacyPermission == adminaccess.ConfigurationGovernance && !section.access.LegacyOnly {
-			t.Errorf("agent governance section %s declares a narrow pair before R0.15", section.id)
+		// The agent governance sections declare the pair of R0.15.
+		if section.legacyPermission == adminaccess.ConfigurationGovernance &&
+			section.access.Area == adminaccess.AreaAgentsGovernance {
+			got := [2]string{section.access.Read, section.access.Write}
+			if want := [2]string{adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage}; got != want {
+				t.Errorf("agent governance section %s declares %v, want %v (R0.15)", section.id, got, want)
+			}
+			agentGovernance++
 		}
 	}
 	for id := range want {
 		t.Errorf("section %s is not in the list", id)
+	}
+	if agentGovernance != 15 {
+		t.Errorf("%d agent governance sections declare the pair, want the 15 of R0.15", agentGovernance)
 	}
 }
 

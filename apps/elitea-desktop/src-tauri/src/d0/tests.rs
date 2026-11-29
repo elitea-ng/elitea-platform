@@ -379,6 +379,7 @@ fn request(workspace_id: &str) -> TurnRequest {
         prompt: "Write notes and file a bug".into(),
         plan_mode: false,
         bypass: false,
+        full_auto: false,
         mentions: Vec::new(),
         skills: Vec::new(),
         compact: false,
@@ -390,6 +391,7 @@ fn request(workspace_id: &str) -> TurnRequest {
         addressed_to: Vec::new(),
         participant_id: None,
         floor_turn: None,
+        agent_models: std::collections::BTreeMap::new(),
         cloud: false,
     }
 }
@@ -496,11 +498,25 @@ async fn one_local_turn_runs_end_to_end_and_commits() {
     assert_eq!(started.execution_id, EXECUTION);
     let events = until_done(&h).await;
 
-    // Event sequencing: one turn id, gapless sequence, phases in order.
+    // Event sequencing: one turn id, gapless sequence (the derived
+    // `agent_state` events included), phases in order.
     assert!(events.iter().all(|e| e.turn_id == started.turn_id));
-    for (index, event) in events.iter().enumerate() {
+    for (index, event) in h.emitter.raw().iter().enumerate() {
         assert_eq!(event.seq, index as u64, "{:?}", h.emitter.kinds());
     }
+    // The agent's avatar state follows the turn (ADR-0061 decision 4b).
+    let states: Vec<Value> = h
+        .emitter
+        .states()
+        .iter()
+        .map(|s| s["state"].clone())
+        .collect();
+    assert_eq!(states.first(), Some(&json!("thinking")), "{states:?}");
+    assert!(
+        states.contains(&json!("working")) && states.contains(&json!("waiting")),
+        "{states:?}"
+    );
+    assert_eq!(states.last(), Some(&json!("success")), "{states:?}");
     let compact: Vec<String> = events
         .iter()
         .map(|e| match e.kind {
@@ -2144,6 +2160,7 @@ async fn agents_md_is_applied_after_the_agents_instructions_and_reported() {
         running.payload["project_instructions"],
         json!(["agents.md", "apps/web/AGENTS.md"])
     );
+    assert_eq!(running.payload["project_instructions_applied"], true);
     let llm = seen(&h.server, "/llm/v1/chat/completions");
     let first: Value = serde_json::from_str(&llm[0].body).unwrap();
     let system = first["messages"][0]["content"].as_str().unwrap();
@@ -2168,6 +2185,148 @@ async fn agents_md_is_applied_after_the_agents_instructions_and_reported() {
         .cloned()
         .unwrap();
     assert!(second.payload.get("project_instructions").is_none());
+}
+
+/// A folder without AGENTS.md (a folder of documents, a project that never
+/// adopted the convention): its root README.md is the project instructions,
+/// listed by the Participants section, applied, and named in the commit.
+#[tokio::test]
+async fn without_agents_md_the_root_readme_is_the_project_instructions() {
+    let server = serve(platform(agent_details(), &[])).await;
+    let h = harness(server, allowed(), UiDecision::AllowOnce).await;
+    std::fs::write(h.folder.path().join("README.md"), "Keep the tone formal.").unwrap();
+    std::fs::write(h.folder.path().join("NOTES.md"), "Notes are not read.").unwrap();
+    let status = h
+        .host
+        .instructions_status(&h.workspace_id, None)
+        .await
+        .unwrap();
+    assert_eq!(status.files, ["README.md"]);
+    h.host.start(request(&h.workspace_id)).await.unwrap();
+    let events = until_done(&h).await;
+    let running = events
+        .iter()
+        .find(|e| e.kind == "status" && e.payload["phase"] == "running")
+        .unwrap();
+    assert_eq!(
+        running.payload["project_instructions"],
+        json!(["README.md"])
+    );
+    let llm = seen(&h.server, "/llm/v1/chat/completions");
+    let first: Value = serde_json::from_str(&llm[0].body).unwrap();
+    let system = first["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("Keep the tone formal."), "{system}");
+    assert!(!system.contains("Notes are not read."), "{system}");
+    let commit = &seen(
+        &h.server,
+        &format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"),
+    )[0];
+    let body: Value = serde_json::from_str(&commit.body).unwrap();
+    assert_eq!(
+        body["local_work"]["project_instructions"],
+        json!({"applied": true, "files": ["README.md"]})
+    );
+}
+
+/// Issue 3130: with the thread's "Respect AGENTS.md" off, the next turn's
+/// prompt carries none of the files (nor SOUL.md), the running status and
+/// the commit record that they were found and not applied, and turning it
+/// back on applies them from the turn after.
+#[tokio::test]
+async fn a_thread_that_does_not_respect_agents_md_assembles_none_of_it() {
+    let server = serve(platform(agent_details(), &[])).await;
+    let h = harness(server, allowed(), UiDecision::AllowOnce).await;
+    std::fs::write(h.folder.path().join("AGENTS.md"), "Run task test.").unwrap();
+    let status = h
+        .host
+        .instructions_status(&h.workspace_id, Some("42"))
+        .await
+        .unwrap();
+    assert_eq!(
+        status,
+        super::turn::InstructionsStatus {
+            files: vec!["AGENTS.md".into()],
+            respect: true
+        }
+    );
+    h.host
+        .set_respect_agents_md(&h.workspace_id, "42", false)
+        .await
+        .unwrap();
+    assert!(
+        !h.host
+            .instructions_status(&h.workspace_id, Some("42"))
+            .await
+            .unwrap()
+            .respect
+    );
+    // A thread not created yet reads as the default.
+    assert!(
+        h.host
+            .instructions_status(&h.workspace_id, None)
+            .await
+            .unwrap()
+            .respect
+    );
+
+    h.host.start(request(&h.workspace_id)).await.unwrap();
+    let events = until_done(&h).await;
+    let running = events
+        .iter()
+        .find(|e| e.kind == "status" && e.payload["phase"] == "running")
+        .unwrap();
+    assert_eq!(
+        running.payload["project_instructions"],
+        json!(["AGENTS.md"])
+    );
+    assert_eq!(running.payload["project_instructions_applied"], false);
+    let llm = seen(&h.server, "/llm/v1/chat/completions");
+    let first: Value = serde_json::from_str(&llm[0].body).unwrap();
+    let system = first["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("Be brief."), "{system}");
+    assert!(!system.contains("Run task test."), "{system}");
+    assert!(!system.contains(super::turn::AGENTS_MD_TAG), "{system}");
+    assert!(
+        !system.contains(super::turn::END_OF_PROJECT_INSTRUCTIONS),
+        "{system}"
+    );
+    let commit = &seen(
+        &h.server,
+        &format!("/local_turn_commit/prompt_lib/1/{EXECUTION}"),
+    )[0];
+    let body: Value = serde_json::from_str(&commit.body).unwrap();
+    assert_eq!(
+        body["local_work"]["project_instructions"],
+        json!({"applied": false, "files": ["AGENTS.md"]})
+    );
+
+    // On again: the next turn applies the file.
+    h.host
+        .set_respect_agents_md(&h.workspace_id, "42", true)
+        .await
+        .unwrap();
+    let before = seen(&h.server, "/llm/v1/chat/completions").len();
+    let done_before = h.emitter.all().len();
+    h.host.start(request(&h.workspace_id)).await.unwrap();
+    for _ in 0..3000 {
+        if h.emitter.all()[done_before..]
+            .iter()
+            .any(|e| e.kind == "done")
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let llm = seen(&h.server, "/llm/v1/chat/completions");
+    let next: Value = serde_json::from_str(&llm[before].body).unwrap();
+    let system = next["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("Run task test."), "{system}");
+    let running = h.emitter.all()[done_before..]
+        .iter()
+        .find(|e| e.kind == "status" && e.payload["phase"] == "running")
+        .cloned()
+        .unwrap();
+    assert_eq!(running.payload["project_instructions_applied"], true);
 }
 
 #[tokio::test]
@@ -9233,6 +9392,33 @@ async fn two_worktree_turns_run_concurrently() {
     until_done_of(&h, &second.turn_id).await;
 }
 
+/// #3077: Enter pressed three times sent three `worktree_create` calls for
+/// the same new thread: one worktree, and every call answers it.
+#[tokio::test(flavor = "multi_thread")]
+async fn worktree_create_is_idempotent_on_the_thread_uuid() {
+    let h = harness(answering_platform().await, allowed(), UiDecision::AllowOnce).await;
+    let worktrees = worktree_host(&h);
+    let thread = "44444444-4444-4444-8444-444444444444";
+    let (a, b, c) = tokio::join!(
+        worktrees.create(&h.workspace_id, thread, None),
+        worktrees.create(&h.workspace_id, thread, None),
+        worktrees.create(&h.workspace_id, thread, None),
+    );
+    let (a, b, c) = (a.unwrap(), b.unwrap(), c.unwrap());
+    assert_eq!(a.workspace_id, b.workspace_id);
+    assert_eq!(a.workspace_id, c.workspace_id);
+    assert_eq!(a.path, c.path);
+    let listed = worktrees.list(&h.workspace_id).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    // A retry later answers the same worktree too.
+    let again = worktrees
+        .create(&h.workspace_id, thread, None)
+        .await
+        .unwrap();
+    assert_eq!(again.workspace_id, a.workspace_id);
+    assert_eq!(worktrees.list(&h.workspace_id).await.unwrap().len(), 1);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn worktree_remove_refuses_dirty_without_force() {
     let h = harness(answering_platform().await, allowed(), UiDecision::AllowOnce).await;
@@ -10118,15 +10304,21 @@ async fn a_steering_message_reaches_the_next_model_request_of_the_turn() {
     );
     slow.store(false, Ordering::SeqCst);
     until_done_of(&h, &started.turn_id).await;
+    let raw: Vec<AgentEvent> = h
+        .emitter
+        .raw()
+        .into_iter()
+        .filter(|e| e.turn_id == started.turn_id)
+        .collect();
+    for (index, event) in raw.iter().enumerate() {
+        assert_eq!(event.seq, index as u64, "{:?}", h.emitter.kinds());
+    }
     let events: Vec<AgentEvent> = h
         .emitter
         .all()
         .into_iter()
         .filter(|e| e.turn_id == started.turn_id)
         .collect();
-    for (index, event) in events.iter().enumerate() {
-        assert_eq!(event.seq, index as u64, "{:?}", h.emitter.kinds());
-    }
     let compact: Vec<&str> = events.iter().map(|e| e.kind).collect();
     let at = |name: &str| compact.iter().position(|kind| *kind == name).unwrap();
     assert!(at("steer_queued") < at("tool_call"), "{compact:?}");
@@ -11658,3 +11850,15 @@ async fn revoking_an_app_reaches_every_folder_and_reports_the_one_that_failed() 
 /// Several agents in one thread (ADR-0050 decision 7f, #1806).
 #[path = "floor_tests.rs"]
 mod floor_tests;
+
+/// A local agent hands the floor (ADR-0061 decision 3d, #3064).
+#[path = "hand_floor_tests.rs"]
+mod hand_floor_tests;
+
+/// Local consults (ADR-0061 decision 3e, #3065).
+#[path = "consult_tests.rs"]
+mod consult_tests;
+
+/// Full auto (ADR-0061 amendment of 2026-11-26, #3079).
+#[path = "full_auto_tests.rs"]
+mod full_auto_tests;

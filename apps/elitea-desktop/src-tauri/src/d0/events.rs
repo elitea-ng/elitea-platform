@@ -147,6 +147,9 @@ pub struct TurnEvents {
     clock: Mutex<Clock>,
     context: Mutex<Option<ContextMeter>>,
     usage: Mutex<Ledger>,
+    /// The turn's live avatar state (ADR-0061 decision 4b): every event
+    /// sent passes through it, and a change goes out as `agent_state`.
+    avatar: Mutex<super::agent_state::AvatarTracker>,
 }
 
 /// One model call's token usage as the gateway reported it (#1227).
@@ -309,7 +312,17 @@ impl TurnEvents {
             }),
             context: Mutex::new(None),
             usage: Mutex::new(Ledger::default()),
+            avatar: Mutex::new(super::agent_state::AvatarTracker::default()),
         }
+    }
+
+    /// The participant whose turn this is, as Main routed it: from here on
+    /// the turn's events also report its avatar state (`agent_state`).
+    pub fn set_participant(&self, participant_id: i64) {
+        self.avatar
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .set_participant(participant_id);
     }
 
     /// The occupancy of the model call about to be made; a `compacted`
@@ -457,15 +470,64 @@ impl TurnEvents {
         &self.turn_id
     }
 
-    pub fn send(&self, kind: &'static str, payload: Value) {
+    /// Sends `kind`, then the `agent_state` it causes, if the agent's state
+    /// changed; both in the one critical section, so the state follows its
+    /// cause in sequence order.
+    pub fn send(&self, kind: &'static str, mut payload: Value) {
         let Ok(mut seq) = self.seq.lock() else {
             return;
         };
+        let mut avatar = self
+            .avatar
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // An approval names the agent that asks (ADR-0061 decision 3c: in a
+        // hand-off or a consult the person must see whose command it is).
+        if kind == "approval_request"
+            && let (Some(object), Some(participant_id)) =
+                (payload.as_object_mut(), avatar.participant())
+        {
+            object
+                .entry("participant_id")
+                .or_insert_with(|| Value::from(participant_id));
+        }
+        let state = avatar.observe(kind, &payload);
+        drop(avatar);
         self.emitter.emit(AgentEvent {
             turn_id: self.turn_id.clone(),
             seq: *seq,
             kind,
             payload,
+        });
+        *seq += 1;
+        if let Some(state) = state {
+            self.emit_state(&mut seq, state);
+        }
+    }
+
+    /// The person answered the approval the turn waits on (`allowed`, or
+    /// denied / unanswered): the agent's avatar leaves `waiting` (ADR-0061
+    /// decision 4b) — back to the tool it asked for, or thinking.
+    pub fn approval_answered(&self, allowed: bool) {
+        let Ok(mut seq) = self.seq.lock() else {
+            return;
+        };
+        let state = self
+            .avatar
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .answered(allowed);
+        if let Some(state) = state {
+            self.emit_state(&mut seq, state);
+        }
+    }
+
+    fn emit_state(&self, seq: &mut u64, state: Value) {
+        self.emitter.emit(AgentEvent {
+            turn_id: self.turn_id.clone(),
+            seq: *seq,
+            kind: super::agent_state::KIND,
+            payload: state,
         });
         *seq += 1;
     }
@@ -478,13 +540,18 @@ impl TurnEvents {
         self.send_status(payload);
     }
 
-    /// `status` `running`, naming the AGENTS.md files the turn applies
-    /// (`project_instructions`, only when there are some) and the model it
-    /// runs on (`model`: `{name, reasoning_effort?, chosen, pinned}`, #1228).
-    pub fn running(&self, project_instructions: &[String], model: &Value) {
+    /// `status` `running`, naming the project instruction files the
+    /// folder holds for the turn (`project_instructions`, only when there
+    /// are some) with whether the thread applied them
+    /// (`project_instructions_applied`: false when "Respect AGENTS.md" is
+    /// off, issue 3130; the recorded event is the turn's audit), and the
+    /// model it runs on (`model`: `{name, reasoning_effort?, chosen,
+    /// pinned}`, #1228).
+    pub fn running(&self, project_instructions: &[String], applied: bool, model: &Value) {
         let mut payload = json!({ "phase": Phase::Running.as_str(), "model": model });
         if !project_instructions.is_empty() {
             payload["project_instructions"] = json!(project_instructions);
+            payload["project_instructions_applied"] = json!(applied);
         }
         self.clock().running_since = Some(Instant::now());
         self.send_status(payload);
@@ -655,12 +722,33 @@ pub struct VecEmitter {
 
 #[cfg(test)]
 impl VecEmitter {
+    /// The turn's events, without the `agent_state` events derived from
+    /// them (most tests read a turn's own sequence; [`Self::raw`] has all).
     pub fn all(&self) -> Vec<AgentEvent> {
+        self.raw()
+            .into_iter()
+            .filter(|event| event.kind != super::agent_state::KIND)
+            .collect()
+    }
+
+    /// Every event emitted, `agent_state` included.
+    pub fn raw(&self) -> Vec<AgentEvent> {
         self.events.lock().expect("lock").clone()
     }
 
+    /// The kinds of the turn's events, without the `agent_state` events
+    /// derived from them (see [`Self::states`]).
     pub fn kinds(&self) -> Vec<&'static str> {
         self.all().iter().map(|event| event.kind).collect()
+    }
+
+    /// The `agent_state` payloads, in order.
+    pub fn states(&self) -> Vec<Value> {
+        self.raw()
+            .into_iter()
+            .filter(|event| event.kind == super::agent_state::KIND)
+            .map(|event| event.payload)
+            .collect()
     }
 
     pub fn processes(&self) -> Vec<super::processes::ProcessEvent> {
@@ -761,7 +849,7 @@ mod tests {
         events.timed(Timed::Participant, Duration::from_millis(80));
         events.status(Phase::Starting, None);
         events.status(Phase::Starting, Some("again"));
-        events.running(&[], &Value::Null);
+        events.running(&[], true, &Value::Null);
         // Two overlapping tool calls, then a later one: their union.
         events.tool_began();
         events.tool_began();

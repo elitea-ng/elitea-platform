@@ -987,9 +987,32 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // updateHttpActionRule, listHttpActionRuleNames.
 // 593 -> 594 (issue 3010): importTeam, the Workshop Import of a team zip (all agents and the
 // saved team in one transaction). The import dialog calls it, so MANIFEST_ENTRY_COUNT moves too.
-// 594 -> 599 (5e-2 DB actions): listDbActionRules, createDbActionRule, getDbActionRule,
+// 594 -> 596 (issues 2610/2528, ADR-0059 R2.17/R2.14a, 2026-11-25): listSealedCredentials and
+// getAccessPosture, two Access reads. The Access page that consumes them is R3.9 (issue 2540), so
+// MANIFEST_ENTRY_COUNT is unchanged.
+// 596 -> 598 (issue 2540, ADR-0059 R3.9a, 2026-11-25): getAccessRoleDefinitions and
+// compareAccessRoleDefinitions, what a role can do and two roles side by side.
+// 598 -> 604 (issue 2596, ADR-0059 R2.2b): createElevationRequest, listElevations,
+// getOwnElevationRequest, listPendingElevationRequests, approveElevationRequest and
+// denyElevationRequest, the break-glass request routes. The console pages that call them are
+// R3.10 (issue 2541), so MANIFEST_ENTRY_COUNT is unchanged.
+// 604 -> 606 (issue 3063, ADR-0061 decision 3c, 2026-11-25): handLocalFloor and
+// skipLocalFloorHands, the desktop host's hand-off routes. Only the Rust host calls them, so
+// MANIFEST_ENTRY_COUNT is unchanged.
+// 606 -> 610 (issue 2523, ADR-0059 R2.9a, 2026-11-26): getElevationReview, reviewElevation,
+// listElevationReverts and markElevationRevertHandled, the review after use. The review page is
+// R3.11 (issue 2542), so MANIFEST_ENTRY_COUNT is unchanged.
+// 610 -> 611 (issue 2604, ADR-0059 R2.9c, 2026-11-26): acknowledgeElevation, the
+// acknowledgement of an elevation nobody could review. The review page is R3.11 (issue 2542),
+// so MANIFEST_ENTRY_COUNT is unchanged.
+// 611 -> 613 (issue 3137, ADR-0051 amendment, 2026-11-26): publishMarketplaceTeam and
+// hireMarketplaceTeam, saved teams in the Marketplace. The Teams row and the team hire dialog
+// call them, so MANIFEST_ENTRY_COUNT moves too.
+// 613 -> 614 (issue 3137, 2026-11-26): getAgentRunCaps, the platform's run caps for an agent's
+// risk tier. The agent editor's Run caps section calls it, so MANIFEST_ENTRY_COUNT moves too.
+// 614 -> 619 (5e-2 DB actions): listDbActionRules, createDbActionRule, getDbActionRule,
 // updateDbActionRule, listDbActionRuleNames.
-const GENERATED_OPERATION_COUNT = 599;
+const GENERATED_OPERATION_COUNT = 619;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1337,9 +1360,15 @@ const GENERATED_OPERATION_COUNT = 599;
  *
  * 400 -> 401 (issue 3010): applications.importTeam, the Workshop Import of a team zip. Generated.
  *
- * 401 -> 405 (5e-2 DB actions): the four DB action rule operations for Settings › DB Actions.
+ * 401 -> 403 (issue 3137): marketplace.publishTeam and marketplace.hireTeam, saved teams in the
+ * Marketplace. Both generated.
+ *
+ * 403 -> 404 (issue 3137): applications.getAgentRunCaps, the tier's run caps for the agent
+ * editor's Run caps section. Generated.
+ *
+ * 404 -> 408 (5e-2 DB actions): the four DB action rule operations for Settings › DB Actions.
  */
-const MANIFEST_ENTRY_COUNT = 405;
+const MANIFEST_ENTRY_COUNT = 408;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

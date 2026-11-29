@@ -124,6 +124,7 @@ type Workspace = {
   name: string;             // the folder's name
   project_id: number | null; // the project local turns run in; a turn needs one
   is_git: boolean;          // inside a git work tree (computed when listed)
+  kind: "git" | "code" | "documents" | "mixed"; // what the folder mostly holds (computed when listed, see below)
   parent_id?: string;       // a task worktree's workspace: the folder it was made from (#1235)
   thread_uuid?: string;     // a task worktree's workspace: the thread it was made for
 };
@@ -142,6 +143,19 @@ type Workspace = {
 
 Workspaces are stored in the app data directory (`workspaces.json`), never
 inside the folder.
+
+`kind` is computed with `is_git` by `workspace_list`, `workspace_open` and
+`workspace_bind_project`, from names only (no file is opened): `git` inside a
+git work tree (nothing more is read); otherwise a breadth-first sample of at
+most 400 entries, three levels deep, hidden entries and dependency or build
+folders (`node_modules`, `target`, `dist`, `build`, `vendor`, `__pycache__`,
+`venv`) left out. A project marker (`Cargo.toml`, `go.mod`, `package.json`,
+`pyproject.toml`, `pytest.ini`, `setup.cfg`, `pom.xml`, `build.gradle(.kts)`)
+at the top or one level down, or four in five sampled files being source
+code, makes it `code`; four in five being documents (Office, PDF, Markdown,
+text, CSV) with no marker makes it `documents`; anything else, or an empty
+folder, is `mixed`. The app shows a Code or Documents chip from it and offers
+the Local documents agent first for `documents` and `mixed`.
 
 ## Parallel agents: task worktrees (`src/worktrees.rs`, `src/worktree_commands.rs`, `libs/rust/local-tools/src/{worktree,apply}.rs`, #1235)
 
@@ -182,7 +196,7 @@ other task worktrees are not readable.
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `worktree_create` | `{workspace_id, thread_uuid, base?: "head" \| "checkpoint:<n>"}` | `WorktreeEntry` — `base` is `HEAD` (default) or the folder as its checkpoint `n` holds it. Rejects `workspace_unknown`, `not_a_git_repository` (no repository, or the folder is not its top), `unsafe_repository`, `worktree_exists` (the thread has one, or the branch exists), `invalid_request`. |
+| `worktree_create` | `{workspace_id, thread_uuid, base?: "head" \| "checkpoint:<n>"}` | `WorktreeEntry` — `base` is `HEAD` (default) or the folder as its checkpoint `n` holds it. Idempotent on `thread_uuid` (#3077): a second call for a thread that has its worktree answers that worktree's entry and makes no other; calls are serialised. Rejects `workspace_unknown`, `not_a_git_repository` (no repository, or the folder is not its top), `unsafe_repository`, `worktree_exists` (the branch or directory is in the way), `invalid_request`. |
 | `worktree_list` | `{workspace_id}` | `WorktreeEntry[]`, newest first. |
 | `worktree_diff` | `{workspace_id, thread_uuid}` | `{diff: string, truncated: boolean}` — the worktree as it is now (uncommitted work included) against `base_sha`; denied paths left out. Rejects `worktree_unknown`, `workspace_busy` while a turn runs in it. |
 | `worktree_remove` | `{workspace_id, thread_uuid, force?: boolean}` | `null` — its workspace (session, turns, history, data), folder and admin directory; its branch is kept when commits are on it, or when the worktree cannot be opened to tell (missing, refused). Rejects `worktree_dirty` when it has uncommitted work and `force` is not `true`, `workspace_busy`. |
@@ -362,22 +376,98 @@ workspace#3: …", "error": "forbidden_by_rule", "justification": "…",
 names instead of retrying. A rule imported from a repository leaves the
 `justification` out (it is the repository's text, not the person's).
 
+A task worktree's workspace rules are its folder's file (#3015): the
+worktree's session loads the root folder's `rules.json`, and "Always allow"
+in the worktree appends to it.
+
+Two fields exist for trusted folders (ADR-0061, below): an `allow` rule's
+`sandbox` may be `"host"` (it may run the command on the host in a trusted
+folder, and covers what a rule with no sandbox covers in the sandbox), and
+`requires_trust: true` marks an "Always allow" made in a trusted folder
+(`sandbox: "host"`, no `network`): it allows nothing while the folder is not
+trusted (`rules_explain` says "needs trust"). Neither is valid with
+`credential`, `hosts` or `origin: repository`; an imported proposal drops
+both, with a warning.
+
+## Trusted folders (`src/trust.rs`, `src/trust_commands.rs`, ADR-0061)
+
+A trusted folder's commands run on the host (no OS sandbox), with the
+person's login-shell environment (captured once per app session; the app's
+own variables, proxy credentials and tokens left out) and their output
+redacted of known token formats and the host's own tokens. Grants keep their
+sandbox. Approvals follow the trusted folder's layers
+(`libs/rust/local-tools/src/approvals/trust.rs`): forbidden and ask rules and
+the policy first; an allow rule the person wrote (never a repository's)
+allows; after the turn read outside content (a remote toolkit, MCP, web,
+browser or computer tool, or a later agent's turn of a routed message) every
+other host command is asked with `source: "taint"`, which neither bypass
+mode nor the unattended grant answers (Full auto does, except its hard-deny
+list: **Full auto**); otherwise only routine commands that
+start no known network program run without a question (a best-effort list: a
+build or package script can still reach the network). With "Ask for every
+command" on, every host command is asked, rules and remembered choices
+included; deny rules still deny. A task worktree has its folder's trust and is never granted its own.
+
+| Command | Args | Returns |
+|---------|------|---------|
+| `trust_status` | `{workspace_id}` | `TrustStatus`: `{workspace_id, state: "untrusted"\|"trusted"\|"suspended", suspended_by: "policy"\|"tamper"\|null, tampered_file, allowed_by_policy, policy_blocks: ("local_work"\|"shell"\|"network"\|"ceiling"\|"folder_trust")[], inherited_from, grantable, ask_every_command, env_fallback, platform: "macos"\|"linux"\|"windows", sandbox_available, granted_at, last_host_command_at, confirmation_version}`. Rejects `workspace_unknown` |
+| `trust_grant` | `{workspace_id, confirmation_version, ask_every_command}` | `TrustStatus`. Rejects `trust_not_allowed` (the policy), `trust_refused` (a task worktree, the filesystem root or home folder, a folder holding the app's data, a link to another open folder), `confirmation_outdated` (not `1`) |
+| `trust_revoke` | `{workspace_id}` | `TrustStatus`; the folder's host processes are stopped |
+| `trust_list` | `{}` | `TrustStatus & {name, path}` of every trusted or suspended folder |
+
+`trust://event`: `{kind: "changed", workspace_id: string|null}` after a
+grant, revoke or suspension (`null`: every folder), `{kind: "tamper", file}`
+when a record or the ledger was changed outside the app.
+
+The record is `<app data>/workspaces/<id>/trust.json` (0600): the SHA-256 of
+the folder's canonical path, `granted_at`, `confirmation_version`,
+`ask_every_command`, `suspended`. Every grant, revoke and suspension appends
+to `<app data>/workspaces/trust-ledger.jsonl` (0600), each line chained to
+the previous one by its SHA-256 and naming the digest of the record it
+wrote; paths appear as digests only. The ledger also records the digest of
+the folder's and the person's `rules.json` at the grant and at every write
+the app makes. A broken chain, a record the ledger does not name, or, while a
+folder is trusted, a rules file whose digest is not the last one recorded
+suspends every trusted folder (`suspended_by: "tamper"`, `tampered_file`), and
+the damaged ledger is kept beside the new one. A policy that stops allowing
+trust suspends it (`suspended_by: "policy"`) when it is next read and when a
+session reopens for the new policy. A suspended folder is trusted again only
+by a new grant. A folder whose canonical path changed is untrusted. Before
+the app writes a rules file it checks it, so an outside edit is never folded
+into the app's own write. A policy that is missing or unreadable (none
+received yet) suspends nothing on disk: trust is inert until one arrives.
+
+The ledger is tamper-evident, not tamper-proof: its chain is unkeyed, so it
+catches an edit to a rules or trust file that leaves the ledger alone (a
+script, a stray `>>`, a hand edit), not a process that rewrites the ledger
+too. That is the same trust boundary as the folder itself: a host command
+runs as the person.
+
+A host command's result carries `execution: "host"` (and `env_fallback:
+true` when the login shell could not be read); a background one's start
+answer carries `execution: "host"`. The commit report counts them
+(`host_commands`, `trusted`; the server stamps `ran_outside_sandbox`). A
+failed tool's `tool_result` event carries its `code` (without the
+`local_tools.` prefix), so `sandbox_unavailable` can offer trust.
+
 ## The local agent turn (D0, `src/d0/`)
 
 | Command | Arguments | Result |
 | --- | --- | --- |
-| `agent_turn_start` | `{workspace_id, project_id, conversation_id, application_id, version_id, prompt, plan_mode, mentions?: string[], skills?: (string \| {source: "project", id: number \| string})[], compact?: boolean, model?: {name: string, reasoning_effort?: "auto" \| "off" \| "low" \| "medium" \| "high"}, command?: {name, arguments?: string}, images?: {source: "clipboard" \| "file", token: string}[], bypass_approvals?: boolean, unattended?: UnattendedGrant, addressed_to?: number[], participant_id?: number, cloud_agent?: boolean}` (**Unattended turns**, **Several agents in a thread**, below) (`reasoning_effort` `"none"`, from an older client or a kept choice, is read as `"off"`) | `{turn_id, execution_id}` |
+| `agent_turn_start` | `{workspace_id, project_id, conversation_id, application_id, version_id, prompt, plan_mode, mentions?: string[], skills?: (string \| {source: "project", id: number \| string})[], compact?: boolean, model?: {name: string, reasoning_effort?: "auto" \| "off" \| "low" \| "medium" \| "high"}, command?: {name, arguments?: string}, images?: {source: "clipboard" \| "file", token: string}[], bypass_approvals?: boolean, full_auto?: boolean, unattended?: UnattendedGrant, addressed_to?: number[], participant_id?: number, cloud_agent?: boolean, submit_id?: string, agent_models?: {application_id: number, name: string, reasoning_effort?: "auto" \| "off" \| "low" \| "medium" \| "high"}[]}` (**Unattended turns**, **Several agents in a thread**, **Model per agent**, below; `submit_id`: the message's client id, a UUID kept until the message is sent — a second call with it in the same workspace, while the first runs or after it started, answers the first call's `{turn_id, execution_id}` and starts nothing; a refused start is forgotten so its retry runs, #3077) (`reasoning_effort` `"none"`, from an older client or a kept choice, is read as `"off"`) | `{turn_id, execution_id}` |
 | `attachment_add` | `{workspace_id, path}` | `{token, name, mime, bytes, width, height, thumbnail}` — attaches the image file at the **absolute** `path` (a `files_dropped` path, or a picked file) to the workspace's next turn ("Image input", below). Blocking work runs off the async workers. Rejects `path_denied`, `not_found`, `image_too_large`, `invalid_request` (not PNG/JPEG/WebP/GIF, a relative path, a link, not a regular file), `workspace_unknown`, `local_work_disabled`, `not_signed_in`. |
 | `attachment_add_bytes` | `{workspace_id, mime, data, name?}` | The same answer for a pasted image: `data` is base64, at most 10 MiB decoded; `mime` is what the clipboard said and is ignored (the type is sniffed from the bytes); `name` defaults to `pasted-image`. Rejects `image_too_large`, `invalid_request`, `workspace_unknown`, `local_work_disabled`. |
 | `attachment_remove` | `{workspace_id, token}` | `null`. Forgets an image the person took off the composer (an unknown token is not an error). |
 | `agent_prewarm` | `{project_id, application_id, version_id, conversation_id?}` | `{version: boolean, participant: boolean}` — what a turn to that agent version (and conversation) would find cached now. The UI calls it when the composer gets focus with an agent selected: the host reads the version and the conversation's answering participant ahead (only what it has not cached), starts no execution and never reads the memory recall. Rejects `invalid_request`, `local_work_disabled`, `not_signed_in`; a failed read is only not cached. |
 | `agent_turn_resume` | `{turn_id}` | `{turn_id, execution_id}` — continues a turn that ran when the app stopped (`StoredTurn.resumable`, **Resume after restart** below): the host starts the turn that continues it, as `agent_turn_start` would, and the new turn's events come under the new `turn_id`. Rejects `resume_unknown` (no resume record of the signed-in account for that turn, or it is past its chain's deadline), `resume_invalid` (the record cannot make a turn), or what `agent_turn_start` rejects. Only the platform's refusal of the continuation (409 `chain_limit_reached` or `chain_ended`, 422 `unattended_grant_refused` or `unattended_grants_off`, 404 `chain_not_found`) deletes the record; any other error (a 401, 429 or 5xx, no network, `workspace_busy`) keeps it for another try. |
+| `agent_exchange_stop` | `{turn_id}` (any turn of the exchange) | `null`: the exchange's running turn is cancelled (it commits nothing) and no later agent of the message starts; `floor_stopped` `stopped_by_person` follows once (**Several agents in a thread**, "Watching and stepping in"). A turn in no exchange is cancelled as `agent_turn_cancel` does, with its refusals. |
+| `agent_exchange_skip` | `{turn_id, participant_id, hand_id?}` (`hand_id`: skip that queued hand-off, recorded by Main `skipped_by_person`) | `{remaining: number[]}`: the agents still queued, in order; the exchange's current turn sends `exchange` `{remaining}`. Rejects `exchange_unknown` (the turn is in no exchange) and `exchange_not_queued` (the agent is not queued: it runs, ran, or was skipped). |
 | `agent_turn_cancel` | `{turn_id}` | `null` when the turn was running (or was already cancelled): it stops and commits nothing. Rejects `turn_not_cancellable` once the agent's run has ended (the turn is being committed, or it ended): nothing was stopped. `turn_unknown` / `turn_expired` for a turn the host does not keep. |
 | `agent_turn_status` | `{turn_id}` | `{state: "running" \| "committing" \| "done", done: DonePayload \| null}` — `done` is the `done` event's payload once it was sent, updated when the commit after it settles (`committed`, `commit`). `committing` is the moment between the run's end and `done`. Rejects `turn_unknown` / `turn_expired` for a turn the host does not keep (an app restart forgets every turn). |
 | `agent_turn_steer` | `{turn_id, text}` | `{steer_id}` — queues `text` against the running turn: the agent gets it as a user message of the same turn at the next safe point (**Steering**, below). Rejects `turn_not_running` once the turn is cancelled or its run ended (send the text as the next turn), `steer_invalid` (empty, only whitespace, or more than 16 KiB of UTF-8), `steer_queue_full` (10 messages wait already), `steer_turn_full` (the turn has 10 steering messages already, taken and waiting together: the most its commit carries; the UI shows the message and the person sends the text as the next turn), `turn_unknown` / `turn_expired`. |
 | `agent_turn_steer_update` | `{turn_id, steer_id, text: string \| null}` | `null` — changes a waiting message (`text`), or removes it (`null`). Rejects `steer_not_pending` (the agent has it already, or it was removed), `turn_not_running`, `steer_invalid`, `turn_unknown` / `turn_expired`. |
 | `approval_respond` | `{request_id, decision: "allow_once" \| "allow_always" \| "allow_thread" \| "deny" \| "deny_with_feedback" \| "continue" \| "cancel" \| "accept" \| "decline", feedback?: string}` (`continue` is `allow_once` and `cancel` is `deny`, the MCP sign-in card's answers; `accept` and `decline` answer a `plan_proposed` card, where only `accept` accepts, and on any other card both deny; `deny_with_feedback` denies any card (declines a plan card) and tells the agent why. `feedback`, taken by `decline` and `deny_with_feedback`, is the person's text for the model, kept to 2 KiB of UTF-8 (the UI's box stops there too), control characters other than newlines and tabs dropped; it travels only with a denial, never an approval, and `deny_with_feedback` without any is `deny`) | `null` (rejects `approval_closed` when the question is no longer open, `invalid_request` for another decision) |
-| `turn_changes` | `{turn_id}` | `{files: FileChange[], latest: boolean, undone: boolean}` |
+| `turn_changes` | `{turn_id}` | `{files: FileChange[], latest: boolean, undone: boolean, not_saved: NotSaved \| null, commands_unlisted: boolean}` |
 | `checkpoint_preview` | `{turn_id}` | `{restored: string[], deleted: string[]}` — a dry run of restoring the folder to before the turn |
 | `checkpoint_restore` | `{turn_id, path?: string, confirm_older?: boolean}` | `{restored: string[]}` |
 | `checkpoint_after` | `{turn_id}` | `{turn_id: string \| null}` — the turn whose checkpoint is the folder as `turn_id` left it: the first later turn of the same workspace (any thread) that changed files and was not undone. `null` when no later turn changed the folder (it is already as that turn left it, the person's own edits aside). A fork from a turn offers "Restore files to this point" with it: `checkpoint_preview` of the answered turn, then `checkpoint_restore` with `confirm_older` (Thread history, "Fork point"). Rejects `turn_unknown` / `turn_expired` for a turn the host does not keep. Changes nothing. |
@@ -581,6 +671,35 @@ apply). A sub-agent of the turn in a task worktree runs in bypass mode too. The
 session leaves bypass mode when the turn (or the sub-agent) ends.
 `rules_explain` explains the rules without the mode. The UI
 keeps the choice per folder and asks the person to confirm it once.
+
+**Full auto** (ADR-0061 amendment of 2026-11-26, issue 3079). `full_auto:
+true` (with `bypass_approvals` implied) starts the turn in the `full_auto`
+profile: everything Bypass answers, and also the trusted folder's taint
+gate (`source: "taint"`, the questions asked after the turn read outside
+content). It does not answer its hard-deny list
+(`libs/rust/local-tools/src/approvals/full_auto.rs`): a recursive delete
+whose target is outside the folder, unresolvable (`$`, `~`, a backtick),
+on another drive, or relative after a `cd`; a command naming a credential store, a shell profile or
+the app's own settings; a keychain program; a command that turns an OS
+protection off. These are asked as in Act mode, and declined at once in an
+unattended turn. Everything Bypass leaves to the person (a hook's ask,
+computer use, a browser purchase, an MCP sign-in) stays so. The commit's
+`local_work.full_auto` records `{answered, asks: [{command, reason,
+tainted, held}]}` (at most 50 asks, 300 bytes each); the HITL exchanges of
+answered asks carry `source: "bypass"`. The start is refused with
+`full_auto_forbidden` when the policy's `local_work_full_auto` is false or
+the device's managed `local_work_full_auto` is forced false, and with
+`invalid_request` together with `plan_mode`. A hand-off or a consult never
+runs in Full auto (it starts from another agent's text), and a sub-agent in
+a task worktree runs in Bypass; an agent the person addressed in the same
+message keeps it. A resumed turn runs in Full auto only when unattended,
+otherwise in Bypass. The session leaves the profile when the turn ends. The
+UI never keeps the choice: it is the open thread's, confirmed every time;
+plan mode ends it, and turning it off returns to Act.
+
+| Command | Args | Returns |
+|---------|------|---------|
+| `full_auto_status` | `{}` | `{allowed}`: Local work is allowed and neither the policy nor the device's managed value forbids Full auto. The UI hides the mode when `false` |
 
 **Waits** (ADR-0045 decision 3). No question waits forever. A rule's or a
 hook's ask that nobody answers in 30 minutes is declined; a remote toolkit
@@ -869,6 +988,21 @@ on the agent's model). The model a turn ran on is on its `status`
 `running` event (`model`) and in the commit (`assistant_message.model_name`,
 client contract 1.17).
 
+**Model per agent** (#3145). `agent_models` is the person's model choice
+for each agent of the thread, by its application id (at most 64; each
+checked like `model`). A start without `model` runs its agent on that
+agent's entry, and the host keeps it in that agent's session as it keeps
+`model` (with two or more agents each agent has its own session, so each
+keeps its own choice; with one agent it is the thread's). A later local
+agent of the message, a routed one or a hand-off's receiver, runs on its
+own entry too (`FloorNext.agent_models`); without one it runs on its kept
+choice, else its own model. A cloud agent never takes one (it runs its own
+version's model). The UI sends the entries chosen since the thread's page
+opened with each message, so an agent that only answers through the floor
+gets its choice; a choice an agent already ran on is not sent again (its
+session keeps it, and the host re-checks it there). Choosing the agent's own
+model puts the agent back on it, as with `model`.
+
 **Reasoning** (issue 1228). A model's reasoning streams as `thinking_delta`
 events (a `thinking_end` closes each block) and each model step's reasoning
 is committed as one `thinking_steps` entry in the runtime's shape (`type:
@@ -967,7 +1101,95 @@ so a lead thread's chain stays on its agent.
   session of its own (**Agent session memory**: the key adds the agent's
   participant id), seeded from the server with that agent as the reader.
   Take-back reseeds and thread deletes cover every agent's session.
-- Agent-to-agent hand-off (`hand_floor`) is not offered to a desktop turn.
+- **Watching and stepping in** (ADR-0061 decision 2c, #3058;
+  `src/d0/exchange.rs`). An exchange is one person's message and every agent
+  turn that follows from it. The host keeps its queue; the UI never computes
+  the order. `status` `running`'s `floor` carries `exchange`, the
+  participant ids still queued after this turn (skips removed), the strip's
+  "Next". `agent_exchange_stop` cancels the exchange's running turn and
+  starts no later agent of the message: the turn that ran last says
+  `floor_stopped` with `code: "stopped_by_person"` and `message: "You stopped
+  the exchange."`, once (after its `done`; a Stop too late to cancel the run
+  is honoured at the commit or the next start). `agent_exchange_skip` drops
+  one queued agent: it answers `{remaining}` and sends an `exchange` event
+  `{remaining}` on the exchange's current turn, and the host then starts the
+  next agent not skipped, at its own position (Main admits any later
+  position whose target matches). When every agent left was skipped, the
+  turn says `floor_stopped` `skipped_by_person` with "You skipped the
+  remaining agents." The queue also holds the hand-offs Main queued (below):
+  `status` `running`'s `floor.queue` and the `exchange` event's `queue` list
+  every queued item as `{participant_id, hand_id?}`, and their `hands` only
+  the queued hand-offs, `{participant_id, hand_id}` (`exchange` and
+  `remaining` stay the participant ids). A Stop or a Skip of a queued
+  hand-off is also recorded by Main (`skipLocalFloorHands`, `code`
+  `stopped_by_person` or `skipped_by_person`). An exchange runs at most 30
+  minutes from its first turn: past it no later turn starts, its queued
+  hand-offs are skipped, and the turn that ran last says `floor_stopped`
+  `{code: "exchange_timed_out", message: "The exchange stopped after 30
+  minutes. Send a new message to go on."}`.
+- **Hand-offs** (ADR-0061 decision 3d, #3064; `src/d0/hand_floor.rs`). A
+  LOCAL agent's turn in a thread with another agent is offered `hand_floor`
+  (the cloud worker's tool: the same name, description, schema and argument
+  check, `elitea_agent_runtime::hand_floor`), plan mode included; never a
+  cloud member's turn (cloud members are leaves) nor an unattended run. A
+  checked call goes to `handLocalFloor` with the message's local consult
+  pairs (`consults`); Main's answer is the tool's result, and every failure
+  is a tool result. A successful call sends `floor_handed` `{from,
+  from_name, to: [{participant_id, name, hand_id}], message_excerpt}` (≤ 280
+  characters) on the handing turn, whose closing `agent_state` frame (an
+  event of its own, sent with its `done`, before the receiver's
+  `turn_continued`) is `{state: "waiting", activity: {waiting_on: "agent",
+  peer_participant_id, handoff_to}}`. A loop guard's stop sends `floor_stopped` `{code:
+  "agent_hops" | "consecutive_turns" | "pair_exchanges", message, guard:
+  true}` (Main's stop text) and nothing more starts. After the handing turn's
+  commit lands, and after any routed agent still to answer, the host starts
+  the queued hand-offs one at a time in Main's order: `done.floor_next`
+  carries `hand_id`, and `turn_continued` `{kind: "hand", next_turn_id,
+  execution_id, participant_id, agent_name, executor, hand_id,
+  from_participant_id}`. The receiver's start sends `floor_turn {question_id,
+  hand_id}`; its model reads Main's `hand_off.user_input` verbatim (the host
+  never frames it). A handed turn never runs in Bypass or unattended, keeps
+  the message's plan mode, and starts behind the taint gate (a host command
+  in a trusted folder is asked; Bypass never answers it); its
+  `approval_request` names the asking agent (`participant_id`, on every
+  turn whose agent is known). A cloud receiver gets the conversation's text
+  and the framed message, never the workspace. `status` `running`'s `floor`
+  on a handed turn is `{position: 0, hand_id, from_participant_id,
+  from_name, participant_id, agent_name, executor, exchange, queue, hands}`,
+  beside `continued_automatically: true`, `continuation_kind: "hand"` and
+  `host_prompt` (the handing agent's message): the host started it, so
+  history never shows its model input as the person's prompt. A handing
+  turn that fails, is cancelled, goes to the cloud or is not saved, or a
+  hand-off whose start is refused, starts none of the hand-offs still
+  queued: Main records them `stopped_by_person` and the turn sends an
+  `exchange` event with the emptied queue.
+- **Local consults** (ADR-0061 decisions 3e/3f, #3065; `src/d0/consult.rs`).
+  In a thread with other agents, a local agent's nested-agent
+  (`application`) tool call runs the callee on this computer when the
+  desktop may run it (not a pipeline, no withheld secret, no project MCP
+  server; checked once per turn), whether it is a thread member (its
+  application is a `floor.agents[].application_id`) or another nested agent
+  of the caller's version (a member whose executor is `cloud` is always
+  consulted in the cloud, never with the folder). The callee runs in the caller's session (its
+  folder, sandbox, rules, approvals and checkpoint, on the caller's model,
+  quiet), with the caller's local and index tools and the caller's remote
+  tools its definition also names (toolkit type and tool name); never
+  `hand_floor`, a nested agent, a sub-agent, the browser or the computer.
+  The taint gate closes before it runs, and Bypass never carries into it
+  (the session runs it in Build). Its answer is the tool result, framed as
+  another agent's text (`agent_reply` block under the thread's nonce). A
+  callee the desktop may not run is a cloud child turn as before; its
+  `subagent_started` carries `executor: "cloud"`. A turn runs at most 3
+  consults and a message 8; past them the call is refused as a tool result
+  (`consult_limit`). The caller's turn sends `consult_started` `{caller,
+  callee, callee_name, question_excerpt, local}` and `consult_finished`
+  `{caller, callee, callee_name, reply_excerpt, ok, local}` (excerpts ≤ 280
+  characters; `callee` is `null` for a nested agent that is no thread
+  member), and its avatar waits on the callee (`waiting_on: "agent"`,
+  `peer_participant_id`). A thread member's local consult is recorded in the
+  commit's `consults` (`{participant_id, question ≤ 32 KiB, reply ≤ 16
+  KiB}`, at most 3) and goes with the next `handLocalFloor` as a `{from, to}`
+  pair. A thread of one agent keeps the cloud child turns unchanged.
 
 **Remote tools.** A credentialed toolkit (`remote_toolkit`) and a platform
 MCP server (`platform_mcp`, `mcp_elitea_internal_*`, when the resolved
@@ -1152,13 +1374,37 @@ mention, the `AGENTS.md` of every folder between it and the root, nearest
 first, deduplicated. Reads go through the confined workspace: a symlinked
 file or folder is not read and a `path_deny` match is refused. All files
 together are capped at 32 KiB; a cut file ends with a truncation note and
-files past the cap are skipped. They end the system instructions, after
+files past the cap are skipped. In a folder that is not a git work tree,
+when the root has no `AGENTS.md`, the root's `README.md`, else `README.txt`,
+else `NOTES.md` is read in its place (same matching, confinement and cap); a
+nested folder's README never is, and neither is a git repository's.
+They end the system instructions, after
 the agent's own instructions and the environment section (which outrank
 them, as does any picked skill, as the section's preamble says), as one
-`## Project instructions (AGENTS.md)` section with one
+`## Project instructions` section with one
 `<agents_md nonce="…" path="…">` block per file. The path is escaped as an
 attribute value (`&`, `"`, `<`, `>` and control characters as entities).
 Edits apply from the next turn.
+
+**Respect project instructions** (issue 3130; named "Respect AGENTS.md"
+before the fallback, the stored setting and the command are unchanged).
+Whether a thread applies the project
+instructions (the AGENTS.md files or the root's fallback, and the root `SOUL.md`) is the thread's
+own setting, kept by the host in `threads.sqlite` (`thread_settings`,
+schema 7), on unless the person turned it off (`thread_respect_agents_md_set`).
+The host reads it at every turn start, beside the files (a read that fails
+refuses the turn, `not_signed_in` or `storage`: never a silent fallback to
+on): off, the turn's
+system instructions, its sub-agents' and its local consults' carry none of
+the section, so a change made while a turn runs applies from the next turn.
+Hand-offs and later agents of a message are turns of their own and read it
+too. Either way the `running` status names the files found
+(`project_instructions`) with `project_instructions_applied`, and the commit's
+`local_work.project_instructions` records `{applied, files}` (contract 1.70).
+A local consult's callee gets the section after its own instructions when the
+thread respects it. A choice made before a thread exists is held by the
+shell and set by the send that creates the thread, before its first
+`agent_turn_start`.
 
 **Nonce framing** (AGENTS.md and skills alike, `src/d0/framing.rs`). Every
 thread has a random 128-bit nonce `N` (32 hex digits), drawn when its
@@ -1206,13 +1452,31 @@ type FileChange = {
   added: number;  // lines
   removed: number;
   diff: string;   // unified diff; empty for a binary file
+  binary?: true;        // no line diff: binary, or too large to keep
+  size_before?: number; // bytes before the turn (absent: it did not exist)
+  size_after?: number;  // bytes now (absent: deleted)
+  command?: string;     // the command that changed it first; absent: a file tool did
+};
+
+type NotSaved = {
+  too_large: string[];       // over the checkpoint's per-file limit (at most 50 named)
+  too_large_count: number;
+  placeholders: string[];    // cloud placeholders, never opened (at most 50 named)
+  placeholder_count: number;
 };
 ```
 
 `turn_changes` covers files the turn's file tools (`write_file`,
 `edit_file`, `multi_edit`, `apply_patch`) changed, against what they held before the turn
-first changed them. A file only a shell command changed is not listed (D0),
-but `checkpoint_restore` undoes it with the rest of the turn.
+first changed them, and files a command created, changed or deleted, found
+by comparing the folder before and after the command (`command` names it; a
+file a file tool changed first is listed once, as the tool's). A binary or
+large file has no diff: `binary` with its sizes before and after.
+`checkpoint_restore` undoes both kinds with the rest of the turn.
+`not_saved` names what the turn's checkpoint left out (files over the size
+limit, cloud placeholders): a change to one of those cannot be undone.
+`commands_unlisted` is `true` when a command ran while the folder was too
+large to scan, so its changes may be missing from the list.
 
 **Undo is for the newest turn.** `turn_changes`' `latest` is `true` for the
 newest turn of its workspace that changed files and was not undone; `undone`
@@ -1588,6 +1852,8 @@ audit entry (contract 1.20, #1415).
 | `thread_skills_list` | `{workspace_id, conversation_id}` | `[{project_id, skill_id, available}]` — the project skills pinned to that local thread (ADR-0050 amendment 1, A1.5), oldest first; `available` is `false` when the person can no longer read the skill (deleted, or access lost: a `403` or `404`), so the UI can offer to unpin it; the signed-in account's only. A pin is the skill's id, kept by the host in `threads.sqlite` (`thread_skill_pins`, schema 6); never its text. `[]` without a store. |
 | `thread_skill_pin` | `{workspace_id, conversation_id, project_id, skill_id}` | `null` — pin a project skill to the thread. Every turn there then applies it like a skill the message picked (`ProjectSkillPick`), after the pins and picks fit the usual bound of five skills and 64 KiB together; the host reads the text at each turn under the person's token, and a pinned skill the person can no longer read is skipped. A skill pinned already changes nothing. Pins whose skill is gone are dropped first and never count toward the bound. Rejects `skill_unknown` (the person cannot read it), `thread_skills_full` (five readable ones are pinned), `invalid_request`, `not_signed_in`, `storage`. The host pins project skills only and never reads Marketplace listings: for a listing the UI first runs the fork-only `attach_public_skill` and pins the project's copy. |
 | `thread_skill_unpin` | `{workspace_id, conversation_id, skill_id}` | `boolean` — whether the skill was pinned. |
+| `thread_instructions_status` | `{workspace_id, conversation_id?}` | `{files: string[], respect: boolean}` — the project instruction files at the workspace folder's root (`AGENTS.md`, then `SOUL.md`; a turn also applies the nested `AGENTS.md` of the paths it references, which its `running` status names) and whether the thread respects them (**Respect project instructions**, above). Without `conversation_id` (a thread not created yet) `respect` is `true`. Only reads: it answers while a turn runs. Rejects `invalid_request`, `local_work_disabled`, `workspace_unknown`, `workspace_unavailable` (the folder cannot be opened), `not_signed_in`, `storage`, `internal`. |
+| `thread_respect_agents_md_set` | `{workspace_id, conversation_id, respect}` | `null` — keep the thread's choice under every spelling the thread is known by; the thread's next turn follows it, a running turn keeps what it started with. A fork keeps the source's choice; deleting the thread forgets it. Rejects `invalid_request`, `workspace_unknown`, `not_signed_in`, `storage` (no store, or the write failed), `internal`. |
 
 **Foreign skill text.** A project skill written in another project, whose current text this project has not trusted (`GET skill_trust`, ADR-0051 amendment 1, A1.6), is applied to the turn as quoted data: its text sits in the runtime's `<untrusted source="skill:NAME">` envelope inside its skill block, and the skills section says so. A skill of the project's own, or one it trusts, is applied as written. A trust read that fails is read as untrusted.
 
@@ -1827,7 +2093,9 @@ sent anywhere: there are no embeddings yet.
 ```ts
 type IndexStatus = {
   state: "off" | "building" | "ready" | "stale" | "stale_policy" | "error";
-  files: number;          // documents of the last build
+  files: number;          // files of the last build
+  documents: number;      // of those, PDF/Office/e-mail/e-book files, read as text by the sandboxed extractor
+  documents_unavailable: string | null; // why PDF and Office files are left out (no extractor, or no sandbox that hides the deny list)
   entities: number;
   relations: number;
   vectors: number;        // 0 until embeddings exist
@@ -3091,7 +3359,7 @@ order. Kinds and payloads:
 
 | `kind` | `payload` |
 | --- | --- |
-| `status` | `{phase: "resolving" \| "starting" \| "running" \| "done" \| "cancelled" \| "error", message?: string, project_instructions?: string[], model?: TurnModel, continued?: number, host_prompt?: string, continued_automatically?: true, continuation_index?: number, unattended?: object, note?: string, timings?: Timing[]}` — `timings` (below) are the turn's phases measured since the previous `status`; `project_instructions` (on `running` only, when any) lists the AGENTS.md paths the turn applies, in order; `model` (on the first `running`) is the model the turn runs on, `{name, reasoning_effort?, chosen, pinned}` (`reasoning_effort`: `auto`, `off`, `low`, `medium` or `high`; `off` is no thinking, which a build before ADR-0038 named `none`) (`chosen`: the person's choice over the agent's model; `pinned`: the agent pins its model, so no choice is offered); `continued` and `host_prompt` (on a later `running`) say the run went on past its step limit for the n-th time from the host's own prompt, which is not the person's message; `continued_automatically`, `continuation_index` and `unattended` mark an unattended turn and its place in its chain (**Unattended turns**); `note` (on `done`) is `step_limit_reached` when the turn stopped at its limit |
+| `status` | `{phase: "resolving" \| "starting" \| "running" \| "done" \| "cancelled" \| "error", message?: string, project_instructions?: string[], project_instructions_applied?: boolean, model?: TurnModel, continued?: number, host_prompt?: string, continued_automatically?: true, continuation_index?: number, unattended?: object, note?: string, timings?: Timing[]}` — `timings` (below) are the turn's phases measured since the previous `status`; `project_instructions` (on `running` only, when any) lists the project instruction files the folder holds for the turn, in order (the AGENTS.md paths or the root's README/NOTES fallback, then `SOUL.md`), with `project_instructions_applied` (`false` when the thread does not respect project instructions, issue 3130); `model` (on the first `running`) is the model the turn runs on, `{name, reasoning_effort?, chosen, pinned}` (`reasoning_effort`: `auto`, `off`, `low`, `medium` or `high`; `off` is no thinking, which a build before ADR-0038 named `none`) (`chosen`: the person's choice over the agent's model; `pinned`: the agent pins its model, so no choice is offered); `continued` and `host_prompt` (on a later `running`) say the run went on past its step limit for the n-th time from the host's own prompt, which is not the person's message; `continued_automatically`, `continuation_index` and `unattended` mark an unattended turn and its place in its chain (**Unattended turns**); `note` (on `done`) is `step_limit_reached` when the turn stopped at its limit |
 | `text_delta` | `{text}` — model text as it streams |
 | `thinking_delta` | `{text}` — the model's reasoning as it streams (the gateway's `reasoning_content` / `reasoning` deltas), sent next to `text_delta` as it arrives; the transcript folds it into a collapsed "Thinking" block of the step (issue 1228). Never logged |
 | `thinking_end` | `{chars: number}` — a reasoning block closed (the model moved on to its answer or its tool calls, or its stream ended); `chars` is its length |
@@ -3120,7 +3388,9 @@ order. Kinds and payloads:
 | `done` | `{committed: boolean, commit: "pending" \| "none", execution_id?, conversation_id, message_ids: string[], changed_files: number, continuing?: true, floor_next?: {participant_id, agent_name, position}}` — sent before the turn's commit (below): `committed` is `false` and `commit` `pending` for a turn being saved, `none` for a cancelled one; `continuing` says the host starts the unattended chain's next turn, or the message's next agent (`floor_next`), by itself (**Unattended turns**, **Several agents in a thread**) |
 | `commit_failed` | `{execution_id, code, message}` — after `done`: the turn's commit did not land after its retries; `turn_commit_retry` sends it again |
 | `turn_continued` | `{next_turn_id, execution_id, continuation_index, chain_root_execution_id, kind: "step_limit" \| "tool_call_cap" \| "goal_not_met" \| "resume", resumed_after_restart?: true}` — after `done` and the commit of an unattended turn: the host started the next turn of the chain; with `kind` `resume` (and `resumed_after_restart`), on the turn that ran when the app stopped, after the next start (**Resume after restart**) (**Unattended turns**); its events come under `next_turn_id`. With `kind: "floor"` (no `chain_root_execution_id`; `continuation_index` is the agent's position, and `participant_id`, `agent_name`, `executor`): the host started the message's next agent (**Several agents in a thread**) |
-| `floor_stopped` | `{code, message}` — after `done` of a turn whose `floor_next` does not answer: `floor_turn_superseded`, `floor_turn_refused`, `commit_failed`, or the start's refusal (**Several agents in a thread**) |
+| `floor_stopped` | `{code, message}` — after `done` of a turn whose `floor_next` does not answer: `floor_turn_superseded`, `floor_turn_refused`, `commit_failed`, `stopped_by_person` (the person's Stop exchange), `skipped_by_person` (every agent left skipped), or the start's refusal (**Several agents in a thread**) |
+| `exchange` | `{remaining: number[]}` — the person skipped an agent of the exchange (`agent_exchange_skip`): the participant ids still queued, in order (**Several agents in a thread**, "Watching and stepping in"). Live view only: the thread history does not keep it |
+| `agent_state` | `{participant_id, state: "idle" \| "thinking" \| "speaking" \| "working" \| "waiting" \| "success" \| "error" \| "waking", activity?: {tool?, tool_kind?, program?, waiting_on?: "person" \| "agent", peer_participant_id?, handoff_to?: number[]}}` — the turn's agent's live avatar state (ADR-0061 decisions 4a and 4b, #3057; `src/d0/agent_state.rs`), the shape of the cloud's `agent_state` frame. The host derives it from the turn's own events with the desktop rows of `libs/proto/contracts/agent-state-activity-v1.json` and sends it right after the event that changed the state or the activity, never otherwise, once Main named the turn's participant (from `status` `running` on). `tool` is the tool's name and `program` a command's program name (`run_command`, `process_started`: the basename of its first word that is not a `NAME=value`); both have every character outside `[A-Za-z0-9_.:-]` replaced by `_`, are cut to 64 bytes and are absent when no letter or digit is left: no command text or argument is ever in it. `tool_kind` is the tool's `tool-categories-v1` category when the host knows it. `waiting_on` is `person` on an approval, `agent` while a sub-agent or consult runs. `peer_participant_id` and `handoff_to` come with the local consults and hand-offs (#3064, #3065). A floor `turn_continued` moves nothing: the next agent's own turn reports its state. Live view only: the thread history does not keep it |
 | `chain_ended` | `{outcome: "completed" \| "failed" \| "waiting" \| "limit_reached" \| "cancelled", limit?: "continuations" \| "spend" \| "deadline", message?, goal?: {outcome: "met" \| "not_met" \| "blocked" \| "not_checked", met: number, total: number, reason?}}` — after `done`: the unattended chain ends with this turn; `goal` is the last goal check's summary, when one was made |
 | `run_brief` | `{turn_id, chain_root_execution_id, state: "ready" \| "failed" \| "off" \| "none", brief?}` — on the chain's first turn (possibly after its `done`), when the platform answered the run brief (**Run brief and goal check**, under **Unattended turns**) |
 | `goal_checked` | `{turn_id, outcome: "met" \| "not_met" \| "blocked" \| "not_checked", conditions: {id, text, verdict, reason}[], met, total, reason?}` — after `done` of a turn that would end its chain, before `turn_continued` or `chain_ended` |

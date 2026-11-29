@@ -3,9 +3,8 @@
  * Enter sends, Shift+Enter breaks the line, Send turns into Stop while a
  * turn runs) with two menus of its own.
  *
- * - "@" looks up the workspace's files and folders on the host
- *   (`workspace_files`) and inserts the picked one as an `@path` token; the
- *   picked paths still in the text go to the host as the turn's `mentions`.
+ * - "@" lists the thread's agents first (two or more; `@Name`, ADR-0061 decision 2b), then the folder's files and
+ *   folders (`workspace_files`, an `@path` token); the picked paths still in the text go to the host as `mentions`.
  * - "/" as the first word lists the local commands (`/new`, `/plan`, …);
  *   picking one clears it from the input and hands it to the page. Below
  *   them, in sections of their own, the custom commands (the workspace's,
@@ -41,10 +40,6 @@
  */
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type KeyboardEvent, type ReactNode } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
-
-import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
-import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
@@ -53,7 +48,7 @@ import { NewChatInput } from '@/features/chat-input';
 import { composer, SuggestionMenu, type SuggestionItem, type WorkspaceCommandId } from '@/features/workspace';
 
 import { AttachImagesButton } from './AttachImagesButton';
-import { composerFooter } from './FooterControls';
+import { composerFooter, type FooterSource } from './FooterControls';
 import { RetryUnsent, useRestoredDraft } from './SteeringControls';
 import { SteeringQueue, type SteeringQueueBinding } from './SteeringQueue';
 import type { UnsentSteers } from './useSteering';
@@ -61,8 +56,11 @@ import type { ComposerSkill } from './useAgentSkills';
 import { SkillPinError, skillPinExtras, staleSkillItems, useSkillPinRows, type SkillPinRows } from './skillPinRows';
 import type { SkillPinControls } from './useThreadSkillPins';
 import { threadDraftKey, useCarriedDraft } from './useCarriedDraft';
+import { useComposerSubmit } from './useComposerSubmit';
 import { useImageAttachments } from './useImageAttachments';
 import type { SentImages } from './useSendPrompt';
+import { agentToken, mentionItems, useAddressRequests, useMentionMenu } from './useComposerMentions';
+import type { ThreadAgent } from './useEnsureConversation';
 import { WorkspaceSendControl } from './WorkspaceSendControl';
 import type { CustomCommand, TurnCommand, TurnStartRequest, WorkspaceIpc } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
@@ -70,8 +68,6 @@ import { t } from '@/shared/i18n';
 type ComposerHandle = ComponentRef<typeof NewChatInput>;
 type Token = ReturnType<typeof composer.activeToken>;
 type SlashEntry = ReturnType<typeof composer.slashMenu>[number];
-
-const FILE_LIMIT = 50;
 
 const NO_AGENT_EDITOR = {
   activeParticipant: undefined,
@@ -97,8 +93,9 @@ export interface WorkspaceComposerProps {
   bypass?: boolean;
   /** Offers Bypass in the mode switch (a local thread only): `true` when it is picked, `false` when Act or Plan is. */
   onBypassChange?: ((on: boolean) => void) | undefined;
-  /** The footer's agent·version picker and run-location chip (`ComposerControls`). */
-  agentPicker?: ReactNode;
+  fullAuto?: FooterSource['fullAuto']; // Full auto in the mode switch: a local thread its organisation allows it for (issue 3079).
+  /** The footer's agent chip (`ComposerControls`), or one drawn for the text being typed (who it goes to, #3081). */
+  agentPicker?: ReactNode | ((draft: string) => ReactNode);
   /** A thread in the cloud: the placeholder says who the message goes to. */
   placeholder?: string | undefined;
   /** Act | Plan | Bypass: off for a cloud thread, whose turns have no plan mode. */
@@ -142,6 +139,8 @@ export interface WorkspaceComposerProps {
   unsent?: UnsentSteers | undefined;
   /** The input became non-empty or empty (and again when this callback changes): the idle-compaction hold (`useIdleHold`). */
   onDraftChange?: ((hasDraft: boolean) => void) | undefined;
+  /** The thread's agents, first in the "@" menu with two or more (ADR-0061 decision 2b). */
+  agents?: readonly ThreadAgent[] | undefined;
 }
 
 /** What `/steps <value>` asks for (`composer.stepsCommand`). */
@@ -201,8 +200,9 @@ const takesImages = (accept: boolean | undefined, locked: boolean): boolean => a
 const sameToken = (a: Token, b: Token): boolean => a?.kind === b?.kind && a?.start === b?.start && a?.query === b?.query;
 
 /** The footer row (`composerFooter`) from the composer's props; the + that picks images (`onPick`) when they are taken. */
-function footerOf(props: WorkspaceComposerProps, images: boolean, onPick: (files: readonly File[]) => void): React.JSX.Element {
-  return composerFooter(props, images ? <AttachImagesButton onPick={onPick} /> : null);
+function footerOf(props: WorkspaceComposerProps, images: boolean, onPick: (files: readonly File[]) => void, draft: string): React.JSX.Element {
+  const agentPicker = typeof props.agentPicker === 'function' ? props.agentPicker(draft) : props.agentPicker;
+  return composerFooter({ ...props, agentPicker }, images ? <AttachImagesButton onPick={onPick} /> : null);
 }
 
 export function WorkspaceComposer(props: WorkspaceComposerProps): React.JSX.Element {
@@ -211,7 +211,10 @@ export function WorkspaceComposer(props: WorkspaceComposerProps): React.JSX.Elem
   const locked = props.readOnly === true;
   const steering = steersNow(busy, props.onSteer);
   const [hasDraft, setHasDraft] = useState(false);
+  // The text, for the footer's To chip (`agentPicker`).
+  const [draft, setDraft] = useState('');
   const inputRef = useRef<ComposerHandle>(null);
+  useAddressRequests(props.conversationId, inputRef);
   const [token, setToken] = useState<Token>(null);
   const [dismissed, setDismissed] = useState<Token>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -225,36 +228,38 @@ export function WorkspaceComposer(props: WorkspaceComposerProps): React.JSX.Elem
   useEffect(() => onDraftChange?.(hasDraft), [hasDraft, onDraftChange]);
 
   const open = token !== null && !sameToken(token, dismissed) ? token : null;
-  const files = useQuery({
-    queryKey: ['workspace', 'files', workspaceId, open?.kind === 'file' ? open.query : ''],
-    queryFn: () => ipc.files(workspaceId, open?.query ?? '', FILE_LIMIT),
-    enabled: open?.kind === 'file',
-    staleTime: 5_000,
-    placeholderData: (previous) => previous,
-  });
+  const mentions = useMentionMenu(ipc, workspaceId, open, props.agents);
 
   const { rows: pinRows, error: pinError } = useSkillPinRows(props.skillPins);
   const slash = useMemo(() => (open?.kind === 'command' ? composer.slashMenu(open.query, customCommands, skills) : []), [open, customCommands, skills]);
   const items: SuggestionItem[] = useMemo(() => {
     if (open?.kind === 'command') return [...slash.map((entry) => slashItem(entry, pinRows)), ...(pinRows === undefined ? [] : staleSkillItems(pinRows))];
-    if (open?.kind === 'file') {
-      return (files.data ?? []).map((f) => ({
-        key: `${f.kind}:${f.path}`,
-        label: f.kind === 'dir' ? `${f.path}/` : f.path,
-        icon: f.kind === 'dir' ? <FolderOutlinedIcon fontSize="small" /> : <InsertDriveFileOutlinedIcon fontSize="small" />,
-      }));
-    }
-    return [];
-  }, [open, slash, files.data, pinRows]);
+    return open?.kind === 'file' ? mentionItems(mentions) : [];
+  }, [open, slash, mentions, pinRows]);
   const menuOpen = open !== null && items.length > 0;
   const highlighted = Math.min(activeIndex, Math.max(items.length - 1, 0));
 
   const track = (value: string): void => {
     setHasDraft(value.trim() !== '');
+    setDraft(value);
     const caret = inputRef.current?.getCursorPosition() ?? value.length;
     const next = composer.activeToken(value, caret);
     if (!sameToken(next, token)) setActiveIndex(0);
     setToken(next);
+  };
+
+  // "@": an agent inserts the text Main routes on (`addressedTo`), as typing it would; a file its `@path`.
+  const pickMention = (at: NonNullable<Token>, index: number): void => {
+    const handle = inputRef.current;
+    const agent = mentions.agents[index];
+    const file = mentions.files[index - mentions.agents.length];
+    const text = agent !== undefined || file === undefined ? null : composer.mentionText(file.path, file.kind);
+    if (agent !== undefined) handle?.replaceRange(at.start, at.end, agentToken(agent));
+    if (text !== null) {
+      handle?.replaceRange(at.start, at.end, `${text} `);
+      setPicked((current) => (current.includes(text.slice(1)) ? current : [...current, text.slice(1)]));
+    }
+    setToken(null);
   };
 
   const pick = (index: number): void => {
@@ -277,12 +282,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps): React.JSX.Elem
       onCommand(entry.command.id);
       return;
     }
-    const file = files.data?.[index];
-    if (file === undefined) return;
-    const text = composer.mentionText(file.path, file.kind);
-    handle?.replaceRange(open.start, open.end, `${text} `);
-    setPicked((current) => (current.includes(text.slice(1)) ? current : [...current, text.slice(1)]));
-    setToken(null);
+    pickMention(open, index);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -313,9 +313,12 @@ export function WorkspaceComposer(props: WorkspaceComposerProps): React.JSX.Elem
   const clearInput = (): void => {
     inputRef.current?.reset();
     setHasDraft(false);
+    setDraft('');
     setPicked([]);
     setToken(null);
   };
+
+  const submit = useComposerSubmit(clearInput); // one at a time, #3077
 
   const send = (question: string): void => {
     const steps = props.onStepsCommand === undefined ? null : composer.stepsCommand(question);
@@ -332,24 +335,21 @@ export function WorkspaceComposer(props: WorkspaceComposerProps): React.JSX.Elem
     }
     if (steering) {
       // A steering message is plain text: the images stay for the next turn.
-      void props.onSteer?.(question).then((queued) => queued && clearInput());
+      const { onSteer } = props;
+      if (onSteer !== undefined) void submit(() => onSteer(question));
       return;
     }
     const mentions = composer.referencedPaths(question, picked);
     // The longest name the message starts with; a custom command over a skill of its name.
     const { command, skill } = composer.invokedPick(question, customCommands, skills);
     const images = attachments.sent();
-    const sending = command === null ? onSend(question, mentions, skillPicks(skill), undefined, images) : onSend(question, mentions, [], command, images);
-    void sending.then((sent) => {
-      if (!sent) return;
-      clearInput();
-      attachments.clear();
-    });
+    void submit(() => (command === null ? onSend(question, mentions, skillPicks(skill), undefined, images) : onSend(question, mentions, [], command, images)), attachments.clear);
   };
 
   const retryUnsent = (): void => {
     const text = inputRef.current?.getInputContent() ?? '';
-    if (text.trim() !== '') void props.unsent?.onRetry(text).then((sent) => sent && clearInput());
+    const { unsent } = props;
+    if (text.trim() !== '' && unsent !== undefined) void submit(() => unsent.onRetry(text));
   };
 
   return (
@@ -387,7 +387,7 @@ export function WorkspaceComposer(props: WorkspaceComposerProps): React.JSX.Elem
         agentEditor={NO_AGENT_EDITOR}
         slots={{
           // The whole row goes in the model selector's place: the part of the footer that shrinks.
-          modelSelector: footerOf(props, images, attachments.attachPicked),
+          modelSelector: footerOf(props, images, attachments.attachPicked, draft),
           sendControl: ({ disabledSend, question, onSend: submit }) => (
             <WorkspaceSendControl busy={busy} steering={steering} empty={question.trim() === ''} disabled={disabledSend} onSend={submit} onStop={onStop} />
           ),
