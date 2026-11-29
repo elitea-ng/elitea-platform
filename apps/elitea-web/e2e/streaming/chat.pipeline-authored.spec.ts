@@ -306,6 +306,7 @@ test('a pipeline authored on the canvas runs its graph and answers in the editor
     body.version_details?.agent_type,
     'the pipelines create page must store a PIPELINE row — an agent here means the page dropped `forPipeline`',
   ).toBe('pipeline');
+  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
 
   // ── 2. Author the graph ON THE CANVAS ──────────────────────────────────
   // The editor page, live: `rf__wrapper` and the default `END` node are

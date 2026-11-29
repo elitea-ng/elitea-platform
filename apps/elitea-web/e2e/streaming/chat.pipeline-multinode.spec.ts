@@ -317,6 +317,7 @@ test('a two-node graph connected on the canvas runs BOTH nodes, in the order the
   const versionId = String(body.version_details?.id ?? '');
   expect(versionId, 'the created pipeline must carry a version, or the stored read joins nothing').not.toBe('');
   expect(body.version_details?.agent_type, 'the pipelines create page must store a PIPELINE row').toBe('pipeline');
+  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
 
   // ── 2. Author TWO nodes and the EDGE between them, on the canvas ───────
   await expect(page.getByTestId('rf__wrapper')).toBeVisible({ timeout: 30_000 });
