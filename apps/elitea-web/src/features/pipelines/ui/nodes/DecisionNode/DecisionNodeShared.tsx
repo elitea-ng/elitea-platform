@@ -86,7 +86,15 @@ export function DecisionOutputs(props: DecisionOutputsProps): ReactNode {
     <Box sx={styles.decisionOutputsContainer}>
       <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
         <HeadingChip label={t('pipelines.flowEditor.decisionNode.decisionOutputs', 'Decision outputs')} />
-        {decisionOutputsInfo ? <InfoTooltip title={decisionOutputsInfo} placement="top" /> : null}
+        {decisionOutputsInfo ? (
+          <InfoTooltip
+            title={decisionOutputsInfo}
+            ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', {
+              label: t('pipelines.flowEditor.decisionNode.decisionOutputs', 'Decision outputs'),
+            })}
+            placement="top"
+          />
+        ) : null}
       </Box>
 
       <Box sx={styles.outputsBorderContainer}>

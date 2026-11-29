@@ -7782,5 +7782,6 @@
   "pages.pipelines.createPipeline.saveToTest": "Save the pipeline to test it.",
   "pages.pipelines.list.createFirst": "Create pipeline",
   "pipelines.flowEditor.decisionNode.decisionCriteria": "Decision criteria",
-  "pipelines.inputMapping.addOptionalParameter": "Add optional parameter"
+  "pipelines.inputMapping.addOptionalParameter": "Add optional parameter",
+  "pipelines.nodeConfigPanel.fieldInfoAriaLabel": "More information about {{label}}"
 }

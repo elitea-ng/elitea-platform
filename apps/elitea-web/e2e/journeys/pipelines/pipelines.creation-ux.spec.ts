@@ -42,8 +42,8 @@ async function assertEditorSectionsActive(page: Page): Promise<void> {
   await expect(toolkitsSection.getByRole('button', { name: 'Pipeline', exact: true })).toBeEnabled();
 }
 
-/* onetest: ELITEA-0913, ELITEA-0914, ELITEA-0916, ELITEA-0929 — before the first save the create form shows no Flow/YAML tab and no Toolkit section at all; a single save transitions straight to all three active at once. */
-test('the create form has no Flow/YAML/Toolkit section — one save activates all three together', async ({ page }) => {
+/* onetest: ELITEA-0913, ELITEA-0914, ELITEA-0916, ELITEA-0929 — canvas-first create mounts Flow/YAML pre-save while Toolkit attachment activates after the first save. */
+test('the create form is canvas-first (Flow/YAML active pre-save) and activates Toolkits on first save', async ({ page }) => {
   await page.goto(BASE_URL + '/app/pipelines/my');
   await page.waitForURL('**/pipelines**', { timeout: 15_000 });
   await clickCreateButton(page);
@@ -52,9 +52,9 @@ test('the create form has no Flow/YAML/Toolkit section — one save activates al
   const panel = page.getByTestId('create-pipeline-form-panel');
   await expect(panel.getByTestId('agent-name-input')).toBeVisible({ timeout: 10_000 });
 
-  // Pre-save: none of the three exist on the page at all.
-  await expect(page.getByRole('button', { name: 'Flow', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'YAML', exact: true })).toHaveCount(0);
+  // Pre-save: canvas-first authoring exposes Flow/YAML tabs immediately, while the persisted Toolkits section stays hidden until the first save.
+  await expect(page.getByRole('button', { name: 'Flow', exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'YAML', exact: true })).toBeVisible();
   await expect(page.getByTestId('agent-toolkits-section')).toHaveCount(0);
 
   const name = `${AUTOTEST_PREFIX}cux-${Date.now() % 1e9}`;

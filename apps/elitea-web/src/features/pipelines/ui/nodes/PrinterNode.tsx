@@ -182,6 +182,7 @@ export const PrinterNode = memo(function PrinterNode({ id, data, selected, llmSe
           </Box>
           <InfoTooltip
             title={getNodeFieldInfo(PipelineNodeTypes.Printer, NODE_FIELD_KEYS.finalMessage)}
+            ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', { label: finalMessageLabel })}
             placement="top"
             data-testid="pipeline-node-field-info"
           />

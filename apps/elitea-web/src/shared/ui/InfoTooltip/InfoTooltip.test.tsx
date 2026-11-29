@@ -29,6 +29,16 @@ describe('InfoTooltip', () => {
     expect(getByRole('button').getAttribute('aria-label')).toBe('More info about this field');
   });
 
+  it('uses ariaLabel as accessible name when provided so long tooltip copy does not leak into role name queries', () => {
+    const { getByRole } = renderWithTheme(
+      <InfoTooltip
+        title="Use F-String to include state values."
+        ariaLabel="More information about Input"
+      />,
+    );
+    expect(getByRole('button').getAttribute('aria-label')).toBe('More information about Input');
+  });
+
   it('falls back to a generic accessible name for a non-string title', () => {
     const { getByRole } = renderWithTheme(<InfoTooltip title={<strong>rich</strong>} />);
     expect(getByRole('button').getAttribute('aria-label')).toBe('More information');

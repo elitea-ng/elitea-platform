@@ -80,7 +80,15 @@ export const AddOptionalParameterButton = memo(function AddOptionalParameterButt
         >
           {t('pipelines.inputMapping.addOptionalParameter', 'Add optional parameter')}
         </BaseBtn>
-        {tooltip ? <InfoTooltip title={tooltip} placement="top" /> : null}
+        {tooltip ? (
+          <InfoTooltip
+            title={tooltip}
+            ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', {
+              label: t('pipelines.inputMapping.addOptionalParameter', 'Add optional parameter'),
+            })}
+            placement="top"
+          />
+        ) : null}
       </Box>
       <Menu anchorEl={anchorEl} open={Boolean(anchorEl) && !disabled} onClose={handleClose}>
         {options.map(({ key, label }) => (

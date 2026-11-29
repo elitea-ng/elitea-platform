@@ -168,6 +168,9 @@ export const NormalDecisionNode = memo(function NormalDecisionNode(props: Normal
           </Box>
           <InfoTooltip
             title={getNodeFieldInfo(FlowEditorConstants.PipelineNodeTypes.Decision, NODE_FIELD_KEYS.decisionCriteria)}
+            ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', {
+              label: t('pipelines.flowEditor.decisionNode.decisionCriteria', 'Decision criteria'),
+            })}
             placement="top"
             data-testid="pipeline-node-field-info"
           />

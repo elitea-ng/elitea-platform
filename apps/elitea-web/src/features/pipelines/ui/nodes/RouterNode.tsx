@@ -235,6 +235,9 @@ export const RouterNode = memo(function RouterNode(props: RouterNodeProps): Reac
           </Box>
           <InfoTooltip
             title={getNodeFieldInfo(FlowEditorConstants.PipelineNodeTypes.Router, NODE_FIELD_KEYS.condition)}
+            ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', {
+              label: t('pipelines.flowEditor.routerNode.condition', 'Condition'),
+            })}
             placement="top"
             data-testid="pipeline-node-field-info"
           />
@@ -252,6 +255,9 @@ export const RouterNode = memo(function RouterNode(props: RouterNodeProps): Reac
           </Box>
           <InfoTooltip
             title={getNodeFieldInfo(FlowEditorConstants.PipelineNodeTypes.Router, NODE_FIELD_KEYS.routes)}
+            ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', {
+              label: t('pipelines.flowEditor.routerNode.routes', 'Routes'),
+            })}
             placement="top"
             data-testid="pipeline-node-field-info"
           />

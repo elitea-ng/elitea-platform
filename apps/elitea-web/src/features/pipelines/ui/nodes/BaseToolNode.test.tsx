@@ -396,4 +396,45 @@ describe('BaseToolNode U3 polish (MCP disconnected hint)', () => {
     );
     expect(await findByTestId('pipeline-mcp-node-disconnected-hint')).toBeInTheDocument();
   });
+
+  it('shows the disconnected MCP hint when online status is omitted (not true)', async () => {
+    const mcpTools = [
+      {
+        id: 21,
+        name: 'UnknownStatusMCP',
+        type: 'mcp',
+        toolkit_name: 'UnknownStatusMCP',
+        settings: { selected_tools: ['ping'] },
+      },
+    ];
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'UnknownStatusMCP', tool: 'ping' }],
+    };
+    const { findByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { yamlJsonObject },
+    );
+    expect(await findByTestId('pipeline-mcp-node-disconnected-hint')).toBeInTheDocument();
+  });
+
+  it('hides the disconnected MCP hint when the MCP server is online', () => {
+    const mcpTools = [
+      {
+        id: 22,
+        name: 'OnlineMCP',
+        type: 'mcp',
+        toolkit_name: 'OnlineMCP',
+        online: true,
+        settings: { selected_tools: ['ping'] },
+      },
+    ];
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'OnlineMCP', tool: 'ping' }],
+    };
+    const { queryByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { yamlJsonObject },
+    );
+    expect(queryByTestId('pipeline-mcp-node-disconnected-hint')).toBeNull();
+  });
 });

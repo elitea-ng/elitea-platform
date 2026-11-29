@@ -247,10 +247,12 @@ function SimpleLLMFieldHeading({
   readonly nodeType: string | undefined;
 }): ReactNode {
   const fieldInfo = nodeType ? getNodeFieldInfo(nodeType, variable) : '';
+  const fieldLabel = capitalizeFirstChar(variableName.replaceAll('_', ' '));
+  const fieldAriaLabel = t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', { label: fieldLabel });
   return (
     <Box sx={headingRowSx}>
-      <HeadingChip label={capitalizeFirstChar(variableName.replaceAll('_', ' '))} />
-      {fieldInfo ? <InfoTooltip title={fieldInfo} placement="top" /> : null}
+      <HeadingChip label={fieldLabel} />
+      {fieldInfo ? <InfoTooltip title={fieldInfo} ariaLabel={fieldAriaLabel} placement="top" /> : null}
     </Box>
   );
 }

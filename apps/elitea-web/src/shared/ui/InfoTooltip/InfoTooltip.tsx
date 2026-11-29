@@ -25,6 +25,8 @@ export interface InfoTooltipProps {
   /** When set, the icon is also a link (opens in a new tab). */
   href?: string;
   disableTooltip?: boolean;
+  /** Optional concise accessible name for the trigger button/link; defaults to `title` when `title` is a string. */
+  ariaLabel?: string;
   sx?: SxProps<Theme>;
   'data-testid'?: string;
 }
@@ -64,13 +66,14 @@ export function InfoTooltip({
   size,
   href,
   disableTooltip = false,
+  ariaLabel,
   sx,
   'data-testid': dataTestId,
 }: InfoTooltipProps): ReactNode {
   const width = size?.width ?? DEFAULT_ICON_SIZE.width;
   const height = size?.height ?? DEFAULT_ICON_SIZE.height;
   const accessibleName =
-    typeof title === 'string' ? title : t('shared.ui.infoTooltip.moreInformation', 'More information');
+    ariaLabel ?? (typeof title === 'string' ? title : t('shared.ui.infoTooltip.moreInformation', 'More information'));
 
   const iconSx = combineSx(
     {

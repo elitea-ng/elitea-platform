@@ -140,6 +140,9 @@ export const StateModifierNode = memo(function StateModifierNode(props: StateMod
           </Box>
           <InfoTooltip
             title={getNodeFieldInfo(FlowEditorConstants.PipelineNodeTypes.StateModifier, NODE_FIELD_KEYS.jinjaTemplate)}
+            ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', {
+              label: t('pipelines.flowEditor.stateModifierNode.jinjaTemplate', 'Jinja Template'),
+            })}
             placement="top"
             data-testid="pipeline-node-field-info"
           />

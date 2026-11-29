@@ -58,6 +58,8 @@ export interface EntityCardProps {
 
 export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestId = 'entity-card' }: EntityCardProps): ReactNode {
   const row = useSelectableRow(item.id, item.onClick);
+  const rowAction = useEntityRowSlot()?.renderCardAction(item);
+  const hasCornerActions = actions !== undefined || (rowAction !== undefined && rowAction !== null);
 
   return (
     <Box
@@ -73,11 +75,13 @@ export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestI
           onToggle={row.toggle}
         />
       )}
-      <CardCorner
-        item={item}
-        actions={actions}
-      />
-      <Box sx={topRowSx}>
+      {hasCornerActions && (
+        <Box sx={actionsSx}>
+          {actions}
+          {rowAction}
+        </Box>
+      )}
+      <Box sx={topRowSx(hasCornerActions)}>
         <Box
           data-testid="entity-card-icon"
           sx={iconTileSx}
@@ -198,18 +202,6 @@ export function CardSelectBox({ name, selected, onToggle }: { readonly name: str
   );
 }
 
-/** The card's top-right corner: what the page passed, then what a page-wide row slot adds (the folders' "Move to folder"). */
-function CardCorner({ item, actions }: { readonly item: EntityListItem; readonly actions: ReactNode }): ReactNode {
-  const rowAction = useEntityRowSlot()?.renderCardAction(item);
-  if (actions === undefined && rowAction === undefined) return null;
-  return (
-    <Box sx={actionsSx}>
-      {actions}
-      {rowAction}
-    </Box>
-  );
-}
-
 function cardSx(clickable: boolean, selected: boolean): SxProps<Theme> {
   return (theme: Theme) => ({
     ...cardGradientSx(theme),
@@ -251,17 +243,20 @@ const actionsSx: SxProps<Theme> = (theme: Theme) => ({
   zIndex: 1,
 });
 
-const topRowSx: SxProps<Theme> = (theme: Theme) => ({
-  boxSizing: 'border-box',
-  display: 'flex',
-  flexDirection: 'row',
-  alignItems: 'center',
-  gap: theme.spacing(2),
-  height: '4.5rem',
-  width: '100%',
-  padding: theme.spacing(2.5),
-  minWidth: 0,
-});
+function topRowSx(hasCornerActions: boolean): SxProps<Theme> {
+  return (theme: Theme) => ({
+    boxSizing: 'border-box',
+    display: 'flex',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing(2),
+    height: '4.5rem',
+    width: '100%',
+    padding: theme.spacing(2.5),
+    ...(hasCornerActions ? { paddingRight: theme.spacing(9) } : {}),
+    minWidth: 0,
+  });
+}
 
 /** `components/EntityIcon.jsx`'s round gradient frame — 2.25rem with a 1rem glyph. */
 const iconTileSx: SxProps<Theme> = (theme: Theme) => ({

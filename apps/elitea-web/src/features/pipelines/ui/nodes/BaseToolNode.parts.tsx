@@ -34,7 +34,7 @@ const mcpHintSx: SxProps<Theme> = (theme: Theme) => ({
 });
 
 export function McpDisconnectedHint({ mcp }: { readonly mcp: PickerToolEntry | undefined }): ReactNode {
-  if (!mcp || mcp.online !== false) return null;
+  if (!mcp || mcp.online === true) return null;
   const mcpName = mcp.name || 'MCP';
   return (
     <Box sx={mcpHintSx} data-testid="pipeline-mcp-node-disconnected-hint">
