@@ -9419,6 +9419,45 @@ async fn worktree_create_is_idempotent_on_the_thread_uuid() {
     assert_eq!(worktrees.list(&h.workspace_id).await.unwrap().len(), 1);
 }
 
+/// #1266-style: an image pasted in the folder's new thread travels with the
+/// message to the worktree's thread. The folder's composer unmounts on the
+/// hand-off (its cleanup drops the token), so the image must already be
+/// rebound to the worktree at `worktree_create` time.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pasted_image_travels_with_the_worktree() {
+    let server = serve(vision_platform(Some(true), |_| say("A pixel."))).await;
+    let h = harness(server, allowed(), UiDecision::AllowOnce).await;
+    let worktrees = worktree_host(&h);
+    let pick = pasted(&h);
+
+    let entry = worktrees
+        .create(
+            &h.workspace_id,
+            "55555555-5555-4555-8555-555555555555",
+            None,
+        )
+        .await
+        .unwrap();
+
+    // The folder's composer cleanup drops the token (it does not know the
+    // image is about to travel); the rebind above has moved the entry.
+    h.host.attachment_remove(&h.workspace_id, &pick.token);
+
+    let mut asked = request(&entry.workspace_id);
+    asked.prompt = "what is wrong in this dialog?".into();
+    asked.images = vec![pick];
+    let started = h.host.start(asked).await.unwrap();
+    until_done_of(&h, &started.turn_id).await;
+
+    let bodies = llm_bodies(&h.server);
+    let user = *person_messages(&bodies[0]).first().expect("a user message");
+    assert_eq!(user["content"][1]["type"], "image_url", "{user}");
+    assert_eq!(
+        user["content"][1]["image_url"]["url"],
+        format!("data:image/png;base64,{PIXEL_PNG}")
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn worktree_remove_refuses_dirty_without_force() {
     let h = harness(answering_platform().await, allowed(), UiDecision::AllowOnce).await;

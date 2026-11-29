@@ -498,6 +498,11 @@ impl WorktreeHost {
                         created_at: now_unix(),
                     };
                     this.update(&parent.id, |records| records.push(record.clone()))?;
+                    // Images the parent folder had attached and not sent
+                    // travel with it: the composer that sent the message
+                    // unmounts on the hand-off, which drops the tokens.
+                    this.agents
+                        .rebind_unsent_attachments(&parent.id, &record.workspace_id);
                     Ok(record)
                 });
             match recorded {

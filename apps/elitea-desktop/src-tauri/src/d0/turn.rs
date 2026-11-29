@@ -2347,6 +2347,15 @@ impl AgentHost {
         self.attachments.remove(workspace_id, token);
     }
 
+    /// Rebind the images held for `parent_id` to a workspace `parent_id`
+    /// hands them to (a task worktree, at `worktree_create` time). The tokens
+    /// stay the same; the images keep living under the new workspace.
+    ///
+    /// Returns how many images were moved.
+    pub fn rebind_unsent_attachments(&self, parent_id: &str, new_id: &str) -> usize {
+        self.attachments.rebind(parent_id, new_id)
+    }
+
     fn attachment_workspace(
         &self,
         workspace_id: &str,
