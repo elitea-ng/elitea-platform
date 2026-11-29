@@ -55,7 +55,7 @@
 - **Node cards, node panels, tool pickers, CreatePipeline, PipelineListPanel:** Owned by sibling `ui-u3-node-polish`; zero edits here.
 - **Editor Notes accordion:** Withheld because backend `application_versions` has no `notes` column (preserved documented contract).
 - **Visual snapshot baseline note:** Because the right `TestPanel` is now **closed by default** on the pipeline editor (matching EliteaUI `EL-7378`), and the left configuration pane reorders `Tools` and `Triggers & schedules` ahead of `Advanced`, Linux Playwright visual snapshots covering the Edit Pipeline page will reflect the wider default canvas and `"Test Pipeline"` toolbar button. Linux PNG snapshots were **not** regenerated on macOS per policy and should be refreshed in Linux CI if visual baseline diffs are expected.
-- **Real-browser Chrome proof:** Deferred to integrated Wave U3 stack verification (Web-only worktree; no Docker/Rust/Go stacks started).
+- **Real-browser Chrome proof:** **Verified** on disposable production-profile stack `u3shv` (see §6 below).
 
 ## 4. Verification & Observed Results
 
@@ -99,7 +99,23 @@ Executed in `apps/elitea-web` (Node `v24.19.0`):
 | Sandbox escape and resource isolation | N/A | Pure-Web UI; no sandbox containers, runner envs, or workspace filesystem paths touched. |
 | AuthN, OAuth, PAT, and cryptographic hygiene | N/A | No authentication, OAuth/OIDC, cookie, PAT, or cryptographic code touched. |
 
-## 6. Fixtures & Follow-ups
+## 6. Real-Browser Evidence (`u3shv`, 2026-11-29, Verified & Torn Down)
 
-- **Fixtures:** Unit and component tests use MSW handlers and Testing Library (`EditPipelineConfigurationPanel.test.tsx`, `EditPipeline.test.tsx`, `ConfigurationTab.test.tsx`, `ChatPanel.test.tsx`, `EditorPanel.test.tsx`, `FlowEditor.test.tsx`, `pipelineReadiness.helpers.test.ts`, `useTestPanelWidth.test.ts`).
-- **Follow-ups:** Refresh Linux Playwright visual snapshots for the Edit Pipeline page once Wave U3 PRs land, and perform integrated real-browser verification on a disposable stack.
+- **Built image & `stack.sh binary-check`:**
+  - `ghcr.io/elitea-ng/elitea-web:u3shell-90126d271` (`id=sha256:990a8a1e8106b7497b086fba1483b46153b2df6823729fde28e87af1488a9649`, `/usr/share/nginx/html/spa`, `marker=pipeline-test-panel-resize-handle`, `count=1` OK).
+  - Companion images: `ghcr.io/elitea-ng/elitea-main:main-0a68fcb5e` (`id=sha256:e19f845d9332a513476f26f51a19455d1787816bcf56cc25b13bc75e6335aa36`, `/elitea-migrate`, `marker=0286_marketplace_teams`, `count=2` OK), `ghcr.io/elitea-ng/elitea-worker-rust:p5b2-c4c04d321`, `ghcr.io/elitea-ng/elitea-sandbox-supervisor:pm-778e5beb8`, `ghcr.io/elitea-ng/elitea-code-runner:pm-2d7f7d3e8-{deno,rust}`.
+- **Disposable production-profile stack (`u3shv` at `http://u3shv.localhost:18510/app/`):**
+  - Restored `product-real-models-main-ce2756fad.dump` migrated cleanly to `0286`/`0255`.
+  - `stack.sh verify-profile --name u3shv`: **`50 passed, 0 failed`**.
+- **Real-browser verification (`admin@centry.user`, Project `Private` ID `2`, zero mocks):**
+  1. Created and saved pipeline `u3shv-verify` (Pipeline ID `170`, Version ID `196`, `START -> LLM_1 -> END`, model `gpt-5.4-mini`, system prompt `"Reply with exactly U3SHELL_OK"`).
+  2. Verified `[data-testid="pipeline-test-panel"]` hidden by default (`count=1, visible=false`) and `[data-testid="pipeline-config-collapse-button"]` collapses/expands the left config accordion cleanly.
+  3. Opened `[data-testid="pipeline-test-button"]`, dragged `[data-testid="pipeline-test-panel-resize-handle"]` (`320px -> 370px -> 420px`), and opened `LLM_1` `[data-testid="pipeline-node-panel-drawer"]` (`right=1536`) next to `pipeline-test-panel` (`left=1548`, `12px` resize-handle separation, zero overlap).
+  4. Ran `"hi"` in `[data-testid="chat-message-input"]` -> live model streamed exact reply `U3SHELL_OK`.
+  5. Closed via `[data-testid="pipeline-test-panel-close"]`, hard-reloaded editor (`HTTP 200`): TestPanel reset to closed (`visible=false`), `u3shv-verify` persisted (`LLM_1` + edges intact), **`0` console errors**, and **`0` HTTP `>= 400` responses**.
+- **Teardown:** `stack.sh down --name u3shv --volumes` (`docker ps -a --filter "name=elitea-u3shv"` empty).
+
+## 7. Fixtures & Follow-ups
+
+- **Fixtures:** Unit and component tests use MSW handlers and Testing Library (`EditPipelineConfigurationPanel.test.tsx`, `EditPipeline.test.tsx`, `ConfigurationTab.test.tsx`, `ChatPanel.test.tsx`, `EditorPanel.test.tsx`, `FlowEditor.test.tsx`, `pipelineReadiness.helpers.test.ts`, `useTestPanelWidth.test.ts`). Real-browser verification on `u3shv` created `u3shv-verify` through the UI (`0` database seeding, `0` response mocks).
+- **Follow-ups:** Refresh Linux Playwright visual snapshots for the Edit Pipeline page in Linux CI once Wave U3 PRs land.
