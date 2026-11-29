@@ -29,7 +29,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-// The two permissions of this surface. shared/0287 grants manage to project
+// The two permissions of this surface. shared/0288 grants manage to project
 // admins and list to admin, editor and viewer. Manage does not imply list:
 // the rule-names route asks for list alone.
 const (

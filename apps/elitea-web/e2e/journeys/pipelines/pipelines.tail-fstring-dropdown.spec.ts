@@ -197,10 +197,12 @@ test('the dropdown reflects a newly added state variable without a reload', asyn
   await expect(popper).not.toBeVisible();
 
   // Add `new_result` through the States drawer — no reload anywhere below.
-  // The configuration panel overlaps the drawer's own "Context" button at
-  // default width (the same intercept `pipelines.node-actions.spec.ts`'s
-  // `openCanvas` collapses out of the way), so it is collapsed first.
-  await page.getByRole('button', { name: 'Collapse the configuration panel' }).click();
+  // Selecting a node auto-collapses the configuration panel; if it is still
+  // expanded, collapse it so it cannot intercept the drawer's "Context" button.
+  const collapseConfig = page.getByRole('button', { name: 'Collapse the configuration panel' });
+  if (await collapseConfig.isVisible().catch(() => false)) {
+    await collapseConfig.click();
+  }
   await page.getByRole('button', { name: 'State' }).click();
   await page.getByRole('button', { name: 'Context' }).click();
   const newVarName = page.getByPlaceholder('name');

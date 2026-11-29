@@ -1,6 +1,6 @@
 package migrations_test
 
-// shared/0287's grants against a clean database and its per-project override
+// shared/0288's grants against a clean database and its per-project override
 // block: manage to project admins only, list (redacted rule names) to admin,
 // editor and viewer. Strings come from the production constants.
 
@@ -16,7 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/dbactions"
 )
 
-const dbActionRulesMigration = "0287_db_action_rules.sql"
+const dbActionRulesMigration = "0288_db_action_rules.sql"
 
 func TestCleanDatabaseGrantsDBActionRulePermissions(t *testing.T) {
 	pool := newMigratedPool(t)
@@ -33,7 +33,7 @@ func TestProjectRolesResolveDBActionRulePermissions(t *testing.T) {
 	for i, role := range []string{"admin", "editor", "viewer"} {
 		userID := 17201 + i
 		if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2)
-ON CONFLICT (id) DO NOTHING`, userID, role+"-0287@test.local"); err != nil {
+ON CONFLICT (id) DO NOTHING`, userID, role+"-0288@test.local"); err != nil {
 			t.Fatal(err)
 		}
 		seedRoleMembership(t, pool, 17201+i, role, userID)
@@ -79,7 +79,7 @@ VALUES (1, $1, 'models.chat.messages.create'), (1, $2, 'models.chat.messages.cre
 	grants := grantBlock(t, string(body))
 	for range 2 { // idempotent
 		if _, err := pool.Exec(ctx, grants); err != nil {
-			t.Fatalf("re-run 0287's grant block: %v", err)
+			t.Fatalf("re-run 0288's grant block: %v", err)
 		}
 	}
 
@@ -110,6 +110,6 @@ WHERE project_id = 1 AND role_id = $1 AND permission = $2`, roleID, permission).
 		}
 	}
 	if resolution := resolveDefaultModeFor(t, pool, "1", "1"); !slices.Contains(resolution.Permissions, dbactions.PermissionList) {
-		t.Fatalf("a viewer with a saved matrix does not resolve %s after 0287 (resolved %v)", dbactions.PermissionList, resolution.Permissions)
+		t.Fatalf("a viewer with a saved matrix does not resolve %s after 0288 (resolved %v)", dbactions.PermissionList, resolution.Permissions)
 	}
 }

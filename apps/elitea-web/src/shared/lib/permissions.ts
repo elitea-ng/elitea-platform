@@ -202,7 +202,7 @@ export const PERMISSIONS = {
   /**
    * Project DB action rules (T-5E 5e-2). `manage` (project admins) reads and
    * writes full rules; `list` (admin, editor, viewer) reads redacted names,
-   * dialect, mode and enabled flags only. Granted by migrations/shared/0287.
+   * dialect, mode and enabled flags only. Granted by migrations/shared/0288.
    */
   dbActionRules: {
     manage: 'models.db_action_rules.manage',

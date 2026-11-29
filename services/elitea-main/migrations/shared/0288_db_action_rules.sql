@@ -1,4 +1,4 @@
--- 0287_db_action_rules.sql — DB action rules (project admins, inside the
+-- 0288_db_action_rules.sql — DB action rules (project admins, inside the
 -- operator DB egress allowlist) and write audit (T-5E 5e-2;
 -- handoffs/point5-wave1-20261008/T-5E-db-node.md §3.2, §4).
 --
@@ -56,7 +56,7 @@ DO $$
 BEGIN
 IF to_regclass('public.auth_core__role') IS NULL
    OR to_regclass('public.auth_core__role_permission') IS NULL THEN
-    RAISE NOTICE '0287: auth_core tables absent, nothing to grant';
+    RAISE NOTICE '0288: auth_core tables absent, nothing to grant';
     RETURN;
 END IF;
 
@@ -72,7 +72,7 @@ ON CONFLICT (role_id, permission) DO NOTHING;
 
 IF to_regclass('public.auth_core__project_role') IS NULL
    OR to_regclass('public.auth_core__project_role_permission') IS NULL THEN
-    RAISE NOTICE '0287: no per-project permission tables, the central grant is the whole story here';
+    RAISE NOTICE '0288: no per-project permission tables, the central grant is the whole story here';
     RETURN;
 END IF;
 
