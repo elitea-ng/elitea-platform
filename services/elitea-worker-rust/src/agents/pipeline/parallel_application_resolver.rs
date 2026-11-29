@@ -220,6 +220,57 @@ impl NativePipelineApplicationResolver {
         })
     }
 
+    /// 5d-3: bind a registered saved-child scope provider onto every nested
+    /// saved pipeline and scoped Agent participant beneath this resolver,
+    /// recursively (SEC-5D3-05b).
+    pub(super) fn rebind_saved_child_scope_provider(
+        &self,
+        provider: &Arc<dyn super::saved_child_scope_provider::SavedChildScopeProvider>,
+    ) -> Self {
+        let rebind = |participant: &NativePipelineApplicationParticipant| match participant {
+            NativePipelineApplicationParticipant::Pipeline {
+                definition,
+                runtimes,
+                events,
+                display_name,
+            } => NativePipelineApplicationParticipant::Pipeline {
+                definition: definition.clone(),
+                runtimes: runtimes
+                    .clone()
+                    .with_saved_child_scope_provider(Arc::clone(provider)),
+                events: events.clone(),
+                display_name: display_name.clone(),
+            },
+            NativePipelineApplicationParticipant::ScopedAgent {
+                tool,
+                scope,
+                fingerprint,
+                member,
+            } => NativePipelineApplicationParticipant::ScopedAgent {
+                tool: Arc::clone(tool),
+                scope: Arc::new(scope.with_saved_child_scope(Arc::clone(provider))),
+                fingerprint: *fingerprint,
+                member: member.clone(),
+            },
+            other @ NativePipelineApplicationParticipant::Agent(_) => other.clone(),
+        };
+        Self {
+            call_owners: self.call_owners.clone(),
+            nodes: self
+                .nodes
+                .iter()
+                .map(|(node, (alias, participant))| {
+                    (node.clone(), (alias.clone(), rebind(participant)))
+                })
+                .collect(),
+            participants: self
+                .participants
+                .iter()
+                .map(|(alias, participant)| (alias.clone(), rebind(participant)))
+                .collect(),
+        }
+    }
+
     /// 5d-3: bind Main's registered saved-child scope (`NestedHttp`, 0152) onto
     /// saved pipeline participants and scoped Agents run by a fan-out member.
     #[allow(
@@ -235,6 +286,7 @@ impl NativePipelineApplicationResolver {
     ) -> Option<Self> {
         let ordinal = u32::try_from(execution.branch_ordinal()).ok()?;
         let item_count = u32::try_from(execution.family_size()).ok()?;
+        let graph_step = execution.activation_step();
         if item_count == 0 || ordinal >= item_count {
             return None;
         }
@@ -280,6 +332,7 @@ impl NativePipelineApplicationResolver {
                             execution.is_map_item(),
                             execution.activation_node_id(),
                             node_id,
+                            graph_step,
                             ordinal,
                             execution.activation_root_thread_id(),
                             execution.branch_thread_id(),
@@ -316,6 +369,7 @@ impl NativePipelineApplicationResolver {
                             execution.is_map_item(),
                             execution.activation_node_id(),
                             node_id,
+                            graph_step,
                             ordinal,
                             execution.activation_root_thread_id(),
                             execution.branch_thread_id(),

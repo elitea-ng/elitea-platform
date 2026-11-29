@@ -151,6 +151,22 @@ impl SavedChildHttpOwner {
         self
     }
 
+    pub(crate) fn push_member_spec(&mut self, spec: SavedChildMemberSpec) {
+        self.members.push(spec);
+    }
+
+    pub(crate) fn push_saved_agent_member(
+        &mut self,
+        member_path: String,
+        frozen_definition_sha256: &[u8; 32],
+    ) {
+        self.members.push(SavedChildMemberSpec {
+            member_path,
+            frozen_definition_sha256: hex_digest(frozen_definition_sha256),
+            allowed_node_ids: BTreeSet::new(),
+        });
+    }
+
     pub(crate) fn has_allowed_nodes(&self) -> bool {
         self.members
             .iter()
@@ -256,7 +272,7 @@ impl SavedChildScopeRegistrar for ClaimSavedChildScopeRegistrar {
 
 fn map_registrar_rpc_error(error: HttpActionRpcError) -> HttpActionError {
     match error {
-        HttpActionRpcError::Unavailable => HttpActionError::DependencyUnavailable,
+        HttpActionRpcError::Unavailable { .. } => HttpActionError::DependencyUnavailable,
         HttpActionRpcError::Timeout => HttpActionError::Timeout,
         HttpActionRpcError::InvalidInput => HttpActionError::InvalidInput,
         HttpActionRpcError::ResourceExhausted => HttpActionError::ResourceExhausted,
@@ -312,6 +328,7 @@ impl RegisteredSavedChildScopeProvider {
         is_map_item: bool,
         activation_node_id: &str,
         owned_node_id: &str,
+        graph_step: u64,
         ordinal: u32,
         parent_thread_id: &str,
         child_thread_id: &str,
@@ -369,7 +386,7 @@ impl RegisteredSavedChildScopeProvider {
             child_thread_id: child_thread_id.to_owned(),
             node_id: activation_node_id.to_owned(),
             owned_node_id: owned_node_id.to_owned(),
-            graph_step: 0,
+            graph_step,
             ordinal,
             original_invocation_id: String::new(),
             original_call_id: String::new(),
@@ -428,6 +445,7 @@ impl RegisteredSavedChildScopeProvider {
         is_map_item: bool,
         activation_node_id: &str,
         agent_node_id: &str,
+        graph_step: u64,
         ordinal: u32,
         parent_thread_id: &str,
         branch_thread_id: &str,
@@ -516,7 +534,7 @@ impl RegisteredSavedChildScopeProvider {
             child_thread_id: branch_thread_id.to_owned(),
             node_id: activation_node_id.to_owned(),
             owned_node_id: agent_node_id.to_owned(),
-            graph_step: 0,
+            graph_step,
             ordinal,
             original_invocation_id: String::new(),
             original_call_id: String::new(),
@@ -992,27 +1010,20 @@ mod tests {
             true,
             "enrich_items",
             "send_webhook",
+            3,
             0,
-            "root-thread",
-            "root-thread/m1:item0",
+            "e1:root-thread",
+            "m1:item0",
             &[0x22; 32],
             vec![SavedChildPurpose::NestedHttp],
         );
 
         let scope1 = provider
-            .for_visit(
-                "root-thread/m1:item0",
-                "send_webhook",
-                SavedChildPurpose::NestedHttp,
-            )
+            .for_visit("m1:item0", "send_webhook", SavedChildPurpose::NestedHttp)
             .await
             .expect("admitted NestedHttp visit");
         let scope2 = provider
-            .for_visit(
-                "root-thread/m1:item0",
-                "send_webhook",
-                SavedChildPurpose::NestedHttp,
-            )
+            .for_visit("m1:item0", "send_webhook", SavedChildPurpose::NestedHttp)
             .await
             .expect("cached NestedHttp visit");
         assert_eq!(scope1, scope2);
@@ -1022,37 +1033,28 @@ mod tests {
             1,
             "registration must be cached across visits in the same family"
         );
+        let wire: serde_json::Value =
+            serde_json::from_slice(registrar.last_json.lock().await.as_ref().unwrap()).unwrap();
+        assert_eq!(wire["family"]["graph_step"], 3);
 
         // Wrong purpose -> PolicyDenied (never widens)
         assert!(matches!(
             provider
-                .for_visit(
-                    "root-thread/m1:item0",
-                    "send_webhook",
-                    SavedChildPurpose::CodeRecovery,
-                )
+                .for_visit("m1:item0", "send_webhook", SavedChildPurpose::CodeRecovery)
                 .await,
             Err(HttpActionError::PolicyDenied)
         ));
         // Wrong thread -> PolicyDenied
         assert!(matches!(
             provider
-                .for_visit(
-                    "root-thread/m1:item1",
-                    "send_webhook",
-                    SavedChildPurpose::NestedHttp,
-                )
+                .for_visit("m1:item1", "send_webhook", SavedChildPurpose::NestedHttp)
                 .await,
             Err(HttpActionError::PolicyDenied)
         ));
         // Wrong node -> PolicyDenied
         assert!(matches!(
             provider
-                .for_visit(
-                    "root-thread/m1:item0",
-                    "other_http",
-                    SavedChildPurpose::NestedHttp,
-                )
+                .for_visit("m1:item0", "other_http", SavedChildPurpose::NestedHttp)
                 .await,
             Err(HttpActionError::PolicyDenied)
         ));
@@ -1067,7 +1069,8 @@ mod tests {
             version_id: 20,
             frozen_definition_sha256: "11".repeat(32),
         };
-        let agent_owner = SavedChildHttpOwner::new(30, 40, &[0x33; 32], BTreeSet::new());
+        let mut agent_owner = SavedChildHttpOwner::new(30, 40, &[0x33; 32], BTreeSet::new());
+        agent_owner.push_saved_agent_member("helper_agent".to_owned(), &[0x77; 32]);
         let parent_provider: Arc<dyn SavedChildScopeProvider> = Arc::new(
             RegisteredSavedChildScopeProvider::for_fanout_saved_child_pipeline(
                 parent_reg.clone(),
@@ -1076,9 +1079,10 @@ mod tests {
                 true,
                 "process_items",
                 "worker_agent",
+                7,
                 0,
-                "root-thread",
-                "root-thread/m1:item0",
+                "e1:root-thread",
+                "m1:item0",
                 &agent_owner,
                 vec![SavedChildPurpose::NestedHttp],
             ),
@@ -1094,8 +1098,8 @@ mod tests {
             child_reg.clone(),
             Some(parent_provider),
             "agent_native",
-            "root-thread/m1:item0/worker_agent",
-            "root-thread/m1:item0/worker_agent/pt1:abc",
+            "m1:item0/worker_agent",
+            "m1:item0/worker_agent/pt1:abc",
             "elitea_agent_50_v_60",
             "inv-1",
             "batch-1",
@@ -1110,7 +1114,7 @@ mod tests {
 
         let scope = child_provider
             .for_visit(
-                "root-thread/m1:item0/worker_agent/pt1:abc",
+                "m1:item0/worker_agent/pt1:abc",
                 "enrich_fx",
                 SavedChildPurpose::NestedHttp,
             )
@@ -1120,9 +1124,84 @@ mod tests {
         assert_eq!(parent_reg.calls.load(Ordering::SeqCst), 1);
         assert_eq!(child_reg.calls.load(Ordering::SeqCst), 1);
 
+        let parent_wire: serde_json::Value =
+            serde_json::from_slice(parent_reg.last_json.lock().await.as_ref().unwrap()).unwrap();
+        assert_eq!(parent_wire["family"]["graph_step"], 7);
+        // Saved non-pipeline Agent descendant is included in members closure (SEC-5D3-05c).
+        let members = parent_wire["members"].as_array().unwrap();
+        assert!(
+            members
+                .iter()
+                .any(|m| m["member_path"] == "worker_agent/helper_agent"
+                    && m["thread_id"] == "m1:item0/worker_agent/helper_agent"),
+            "saved non-pipeline Agent missing from registration members: {members:?}"
+        );
+
         let wire: serde_json::Value =
             serde_json::from_slice(child_reg.last_json.lock().await.as_ref().unwrap()).unwrap();
         assert_eq!(wire["parent"]["scope_id"], parent_reg.scope_ref.scope_id);
         assert_eq!(wire["family"]["kind"], "agent_native");
+    }
+
+    #[tokio::test]
+    async fn fanout_loop_revisits_carry_distinct_graph_steps() {
+        let reg1 = Arc::new(RecordingRegistrar::new(0x01));
+        let reg2 = Arc::new(RecordingRegistrar::new(0x02));
+        let root = SavedChildRootIdentity {
+            application_id: 10,
+            version_id: 20,
+            frozen_definition_sha256: "11".repeat(32),
+        };
+        let visit1 = RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+            reg1.clone(),
+            None,
+            &root,
+            false,
+            "publish",
+            "send_webhook",
+            2,
+            0,
+            "e1:root-thread",
+            "p1:step2-branch0",
+            &[0x22; 32],
+            vec![SavedChildPurpose::NestedHttp],
+        );
+        let visit2 = RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+            reg2.clone(),
+            None,
+            &root,
+            false,
+            "publish",
+            "send_webhook",
+            5,
+            0,
+            "e1:root-thread",
+            "p1:step5-branch0",
+            &[0x22; 32],
+            vec![SavedChildPurpose::NestedHttp],
+        );
+        visit1
+            .for_visit(
+                "p1:step2-branch0",
+                "send_webhook",
+                SavedChildPurpose::NestedHttp,
+            )
+            .await
+            .expect("step 2 visit");
+        visit2
+            .for_visit(
+                "p1:step5-branch0",
+                "send_webhook",
+                SavedChildPurpose::NestedHttp,
+            )
+            .await
+            .expect("step 5 visit");
+        let w1: serde_json::Value =
+            serde_json::from_slice(reg1.last_json.lock().await.as_ref().unwrap()).unwrap();
+        let w2: serde_json::Value =
+            serde_json::from_slice(reg2.last_json.lock().await.as_ref().unwrap()).unwrap();
+        assert_eq!(w1["family"]["graph_step"], 2);
+        assert_eq!(w2["family"]["graph_step"], 5);
+        assert_ne!(w1["family"]["graph_step"], w2["family"]["graph_step"]);
     }
 }

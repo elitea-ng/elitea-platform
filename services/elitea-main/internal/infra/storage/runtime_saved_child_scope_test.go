@@ -244,7 +244,7 @@ nodes:
 		Family: scope.OriginalFamily{
 			Kind:            "map_item",
 			ParentThreadID:  "root",
-			ChildThreadID:   "root/m1:1",
+			ChildThreadID:   "m1:item-1",
 			NodeID:          "map_items",
 			OwnedNodeID:     "send_item",
 			Ordinal:         1,
@@ -253,11 +253,11 @@ nodes:
 			WorkerSHA256:    scope.Digest([]byte("w")),
 			SourceSHA256:    scope.Digest([]byte("s")),
 			CatalogSHA256:   scope.Digest([]byte("c")),
-			AdmittedThreads: []string{"root/m1:1"},
+			AdmittedThreads: []string{"m1:item-1"},
 		},
 		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
 		Purposes: []scope.Purpose{scope.NestedHTTP},
-		Members:  []scope.RequestedMember{{ThreadID: "root/m1:1", FrozenDefinitionSHA256: rootFull}},
+		Members:  []scope.RequestedMember{{ThreadID: "m1:item-1", FrozenDefinitionSHA256: rootFull}},
 	}
 	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, mapReq)
 	if err != nil {
@@ -280,7 +280,7 @@ nodes:
 		Family: scope.OriginalFamily{
 			Kind:            "parallel_branch",
 			ParentThreadID:  "root",
-			ChildThreadID:   "root/p1:hook",
+			ChildThreadID:   "p1:hook",
 			NodeID:          "publish",
 			OwnedNodeID:     "send_webhook",
 			Ordinal:         0,
@@ -288,11 +288,11 @@ nodes:
 			InputSHA256:     scope.Digest([]byte("in")),
 			BranchesSHA256:  scope.Digest([]byte("b")),
 			CatalogSHA256:   scope.Digest([]byte("c")),
-			AdmittedThreads: []string{"root/p1:hook"},
+			AdmittedThreads: []string{"p1:hook"},
 		},
 		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
 		Purposes: []scope.Purpose{scope.NestedHTTP},
-		Members:  []scope.RequestedMember{{ThreadID: "root/p1:hook", FrozenDefinitionSHA256: rootFull}},
+		Members:  []scope.RequestedMember{{ThreadID: "p1:hook", FrozenDefinitionSHA256: rootFull}},
 	}
 	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, parReq)
 	if err != nil {
@@ -300,5 +300,49 @@ nodes:
 	}
 	if len(captured.Members) != 1 || len(captured.Members[0].AllowedNodeIDs) != 1 || captured.Members[0].AllowedNodeIDs[0] != "send_webhook" {
 		t.Fatalf("unexpected direct parallel HTTP allowed nodes: %+v", captured.Members)
+	}
+}
+
+func TestSavedChildEdgeRejectsFanoutOwnedAgentUnderAgentGraphAndCapsMapOrdinalWithoutMaxItems(t *testing.T) {
+	const fanoutAgentsYAML = `entry_point: each
+nodes:
+  - id: each
+    type: map
+    worker: map_worker
+  - id: map_worker
+    type: agent
+    tool: child_a
+  - id: gather
+    type: parallel
+    branches:
+      - {id: left, node: par_worker}
+  - id: par_worker
+    type: agent
+    tool: child_b
+  - id: top_agent
+    type: agent
+    tool: child_a
+`
+	raw, _ := childVersionFixture(t, 11, 12, fanoutAgentsYAML, []any{
+		childToolFixture("child_a", 31, 41),
+		childToolFixture("child_b", 32, 42),
+	})
+
+	// Top-level unowned agent node is allowed under agent_graph.
+	if selected, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "agent_graph", NodeID: "top_agent"}, 7); err != nil || selected != [2]uint64{31, 41} {
+		t.Fatalf("unowned agent_graph refused: selected=%v err=%v", selected, err)
+	}
+	// Map-owned and Parallel-owned agent nodes must be refused under agent_graph (SEC-5D3-01).
+	for _, ownedNode := range []string{"map_worker", "par_worker"} {
+		if _, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "agent_graph", NodeID: ownedNode}, 7); err == nil {
+			t.Fatalf("fan-out owned agent %q admitted under agent_graph", ownedNode)
+		}
+	}
+	// Map without max_items still enforces maxFanoutChildren (63 allowed, 64 refused) (SEC-5D3-03).
+	if selected, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "map_item", NodeID: "each", OwnedNodeID: "map_worker", Ordinal: maxFanoutChildren - 1}, 7); err != nil || selected != [2]uint64{31, 41} {
+		t.Fatalf("map_item at maxFanoutChildren-1 refused: selected=%v err=%v", selected, err)
+	}
+	if _, err := SavedChildEdge(raw, scope.OriginalFamily{Kind: "map_item", NodeID: "each", OwnedNodeID: "map_worker", Ordinal: maxFanoutChildren}, 7); err == nil {
+		t.Fatal("map_item at maxFanoutChildren without max_items was admitted")
 	}
 }

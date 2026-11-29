@@ -395,8 +395,9 @@ func TestHTTPActionEgressRefusesDNSRebinding(t *testing.T) {
 
 type captureHeaderStream struct {
 	grpc.ServerTransportStream
-	mu     sync.Mutex
-	header metadata.MD
+	mu      sync.Mutex
+	header  metadata.MD
+	trailer metadata.MD
 }
 
 func (s *captureHeaderStream) Method() string {
@@ -409,9 +410,14 @@ func (s *captureHeaderStream) SetHeader(md metadata.MD) error {
 	return nil
 }
 func (s *captureHeaderStream) SendHeader(md metadata.MD) error { return s.SetHeader(md) }
-func (s *captureHeaderStream) SetTrailer(metadata.MD) error    { return nil }
+func (s *captureHeaderStream) SetTrailer(md metadata.MD) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.trailer = metadata.Join(s.trailer, md)
+	return nil
+}
 
-// 5d-3: Pool cap 8/9 under Map concurrency 8 returns Unavailable (503) + Retry-After header.
+// 5d-3: Pool cap 8/9 under Map concurrency 8 returns Unavailable (503) + Retry-After header and trailer.
 func TestHTTPActionPoolSaturationEmitsRetryAfterHeader(t *testing.T) {
 	source := &blockingHTTPSource{entered: make(chan struct{}, 64), release: make(chan struct{})}
 	server := newPoolServer(t, source)
@@ -437,6 +443,9 @@ func TestHTTPActionPoolSaturationEmitsRetryAfterHeader(t *testing.T) {
 	}
 	if vals := stream.header.Get(HTTPActionRetryAfterHeader); len(vals) != 1 || vals[0] != "1" {
 		t.Fatalf("expected retry-after=1 header on saturation, got %v", vals)
+	}
+	if vals := stream.trailer.Get(HTTPActionRetryAfterHeader); len(vals) != 1 || vals[0] != "1" {
+		t.Fatalf("expected retry-after=1 trailer on saturation, got %v", vals)
 	}
 }
 
@@ -526,6 +535,16 @@ func TestRegisterSavedChildScopeRPC(t *testing.T) {
 	unavailServer := newPoolServer(t, failingHTTPSource{err: errors.New("unused")}).WithSavedChildScopes(fakeSavedChildRegistry{err: scope.ErrUnavailable})
 	if _, err := unavailServer.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: regJSON}); grpcstatus.Code(err) != codes.Unavailable {
 		t.Fatalf("unavailable got %v", err)
+	}
+	// ContentServer concurrency slot saturation must reject RegisterSavedChildScope before DB access (SEC-5D3-03).
+	for i := 0; i < cap(server.requests); i++ {
+		server.requests <- struct{}{}
+	}
+	if _, err := server.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: regJSON}); grpcstatus.Code(err) != codes.Unavailable {
+		t.Fatalf("saturated content slots got %v, want Unavailable", err)
+	}
+	for i := 0; i < cap(server.requests); i++ {
+		<-server.requests
 	}
 }
 

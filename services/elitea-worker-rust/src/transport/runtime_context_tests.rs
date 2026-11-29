@@ -1213,7 +1213,12 @@ async fn execute_http_action_retryable_header_fails_closed_and_maps_grpc_statuse
     }
 
     for (code, expected) in [
-        (Code::Unavailable, HttpActionRpcError::Unavailable),
+        (
+            Code::Unavailable,
+            HttpActionRpcError::Unavailable {
+                retry_after_secs: None,
+            },
+        ),
         (Code::DeadlineExceeded, HttpActionRpcError::Timeout),
         (Code::Aborted, HttpActionRpcError::NondeterministicInputs),
         (Code::InvalidArgument, HttpActionRpcError::InvalidInput),
@@ -1247,6 +1252,52 @@ async fn execute_http_action_retryable_header_fails_closed_and_maps_grpc_statuse
             .await
             .expect_err("status must error");
         assert_eq!(err, expected);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn execute_http_action_parses_bounded_retry_after_on_unavailable() {
+    use super::runtime_context::HttpActionRpcError;
+
+    let inv = sample_http_invocation("e30=".to_owned());
+    // SEC-5D3-07: bounded ASCII-digit retry-after trailer parsing on Unavailable.
+    for (raw_header, expected) in [
+        ("1", Some(1)),
+        ("3", Some(3)),
+        ("99", Some(5)),
+        ("0", None),
+        ("abc", None),
+        ("-1", None),
+    ] {
+        let mut status = Status::new(Code::Unavailable, "busy");
+        status
+            .metadata_mut()
+            .insert("retry-after", raw_header.parse().expect("ascii header"));
+        let client = RuntimeContextClient::with_rpc(
+            FakeHttpActionRpc {
+                calls: Arc::new(Mutex::new(Vec::new())),
+                delay: Duration::ZERO,
+                retryable_header: None,
+                reply: Mutex::new(Some(Err(status))),
+            },
+            config(Duration::from_secs(5), 32 * 1024),
+        )
+        .expect("retry-after status client");
+        let err = client
+            .execute_http_action(
+                &test_runtime_context_authority(),
+                &inv,
+                Duration::from_secs(5),
+            )
+            .await
+            .expect_err("Unavailable must error");
+        assert_eq!(
+            err,
+            HttpActionRpcError::Unavailable {
+                retry_after_secs: expected
+            },
+            "retry-after {raw_header:?} mismatch"
+        );
     }
 }
 

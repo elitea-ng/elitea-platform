@@ -46,11 +46,12 @@ Verified without modifying fixture files:
   - `libs/proto/gen/go/elitea/runtime/v1/{content.pb.go,content_grpc.pb.go}`
   - `libs/proto/gen/python/elitea/runtime/v1/{content_pb2.py,content_pb2.pyi}`
 - **Go Main (`services/elitea-main`)**:
+  - `internal/transport/internal_listener_allowlist.txt` (adds reviewed content-listener entry for `RegisterSavedChildScope`)
   - `internal/domain/pipelinelimits/{limits.go,http_nodes.go,node_settings.go,fanout_families_test.go,http_nodes_test.go}`
   - `internal/application/httpaction/{contract.go,frozen.go,service.go,frozen_test.go}`
   - `internal/infra/storage/{content_server.go,runtime_saved_child_scope.go,runtime_http_action.go,runtime_http_action_test.go,runtime_saved_child_scope_test.go}`
-  - `internal/infra/db/repos/{execution_child_scopes.go,http_action_effects.go,http_action_recovery.go,http_action_recovery_test.go,node_recovery_http_owner_integration_test.go}`
-  - `internal/runtimecomposition/{code_consumers.go,http_actions.go,composition.go}`
+  - `internal/infra/db/repos/{execution_child_scopes.go,execution_child_scopes_test.go,http_action_effects.go,http_action_effects_saved_child_test.go,http_action_recovery.go,http_action_recovery_test.go,node_recovery_http_owner_integration_test.go}`
+  - `internal/runtimecomposition/{code_consumers.go,code_consumers_config_test.go,http_actions.go,composition.go}`
 - **Rust Worker (`services/elitea-worker-rust`)**:
   - `src/transport/{runtime_context.rs,platform_client.rs,content_fake.rs,runtime_context_tests.rs}`
   - `src/agents/pipeline/{saved_child_http.rs,saved_child_scope_provider.rs,parallel_application_resolver.rs,scoped_runtime.rs}`
@@ -81,19 +82,29 @@ Verified without modifying fixture files:
 | 12. AuthN, OAuth, PAT & crypto hygiene | Domain-separated SHA-256 digests (`visit_id`, `effect_id_v3`, `http-child-visit.v1`, `owned-http.v1`, `tool-thread.v1`); strict 64-hex validation on `scope_id`/`digest_sha256` and `revision == 1`. |
 | 13. RCE & infrastructure privilege escalation | No untrusted input (YAML, JSON, `scope_ref`, `registration_json`, or HTTP responses) reaches eval, shell, dynamic loader, or host/cluster privileges; Worker executes zero privileged operations and binds no new container/RBAC capabilities. |
 
+## Review hardening follow-up (`SEC-5D3-01`..`SEC-5D3-07`)
+
+- `SEC-5D3-01`: `savedChildEdge` (`agent_graph`) enforces `savedOwnedNodeIDs` exclusion for fan-out-owned `agent` nodes.
+- `SEC-5D3-02`: `HTTPActionRepository.Begin` `FOR SHARE`-locks the leaf scope, its `execution_saved_child_definitions` binding, and the full active `parent_scope_id` ancestor chain inside the effect transaction, and enforces `rowMatchesSavedChildScope` on retry attempts (`inv.Attempt > 0`).
+- `SEC-5D3-03`: `ContentServer.RegisterSavedChildScope` acquires a content-plane concurrency slot; `RegisterSavedChild` bounds `GraphStep` and per-`(execution_id, generation)` scope row/byte totals; `map_item` enforces `< maxFanoutChildren` even when `max_items` is absent; `map_item`/`parallel_branch` enforce single-segment `m1:`/`p1:` child thread grammar.
+- `SEC-5D3-04`: `httpaction.FreezeSnapshot` and `httpaction.IsFanoutOwnedNode` enforce bounded strict YAML checks rejecting anchors, aliases, merge keys, and malformed fan-out node fields.
+- `SEC-5D3-05`: Rust Worker passes real `activation_step()` as `graph_step`, propagates `SavedChildScopeProvider` recursively into nested `Pipeline` and `ScopedAgent` participants, includes saved non-pipeline Agent members in `SavedChildHttpOwner` closure, and enforces `require_scope_ref` + `/static-v1:` `agent_native` scope binding for root Ordinary Agent pipeline tools.
+- `SEC-5D3-06`: Added Go unit tests covering saved-child HTTP recovery proofs, `RegisterSavedChild` monotonic purpose narrowing, caps, authz matrix, Go↔Rust `durableToolPipelineThread` golden parity, `http_action_effects` saved-child `Lookup`/`Begin`, and `configureCodeSourceCapture`.
+- `SEC-5D3-07`: `ExecuteHTTPAction` emits `retry-after: 1` as both gRPC header and trailer on pool saturation; Rust Worker parses bounded `retry-after` (`1..=5s`) on `Unavailable` and honors it as the backoff floor within `attempt_deadline`.
+
 ## Verification commands & results
 
 - **Shared proto**: `scripts/contract/generate_proto.sh` — exit 0.
 - **Go Main** (`services/elitea-main`):
-  - `GOMAXPROCS=4 go test -p 2 -count=1 -race ./internal/domain/pipelinelimits/... ./internal/application/httpaction/... ./internal/infra/storage/... ./internal/infra/db/repos/... ./internal/runtimecomposition/...` — PASS across all 8 packages (includes pool cap 8/9 + `retry-after: 1`, `RegisterSavedChildScope` RPC, `Admit` scope_ref verification, direct Parallel/Map HTTP capture + `max_items` bounds, and recovery scan tests).
+  - `GOMAXPROCS=4 go test -p 2 -count=1 -race ./internal/domain/pipelinelimits/... ./internal/application/httpaction/... ./internal/infra/storage/... ./internal/infra/db/repos/... ./internal/runtimecomposition/... ./internal/transport/...` — PASS across all 23 packages (includes internal listener allowlist, pool cap 8/9 + `retry-after: 1` header/trailer, `RegisterSavedChildScope` slot cap & RPC, `Admit` scope_ref verification, `Begin` active ancestor chain + cross-scope retry, saved-child HTTP recovery proofs, monotonic purpose narrowing & caps, and Go↔Rust `/pt1:` golden parity).
   - `go vet ./...` — PASS.
   - `govulncheck ./...` — 0 affected vulnerabilities.
   - Note: Real PostgreSQL integration tests (`*_postgres_integration_test.go`) were skipped locally because no local Postgres server is running in this environment (`pg_isready` unavailable); they execute in Draft PR CI (`ci-go.yml`).
 - **Rust Worker** (`services/elitea-worker-rust`, via `slot.sh acquire rust`):
   - `cargo fmt --all -- --check` — PASS.
   - `cargo clippy --offline --locked --all-targets -- -D warnings` — PASS (0 warnings, 0 errors).
-  - `cargo test --offline --locked --lib -- agents::pipeline::saved_child_scope_provider agents::graph::http_action_tests agents::graph::fanout_families_parity_tests agents::graph::map_compiler agents::graph::parallel_compiler agents::graph::node_settings_fanout_tests transport::runtime_context_tests` — 66 passed, 0 failed (proves T-5D cases 17 & 18, fail-closed missing registrar, durable HTTP tool pipeline admission, `etl_job.yaml` `publish.send_webhook`, `silver_batch.yaml` `enrich_fx`, and `register_saved_child_scope` transport bounds).
-  - `cargo deny --all-features check advisories` — `advisories ok`.
+  - `cargo test --offline --locked --lib -- agents::graph::http_action_tests agents::pipeline::saved_child_scope_provider::tests transport::runtime_context_tests::execute_http_action transport::runtime_context_tests::register_saved_child_scope agents::graph::fanout_families_parity_tests agents::graph::node_settings_fanout_tests agents::application_pipeline_tests` — 84 passed, 0 failed (proves T-5D cases 17 & 18, fail-closed missing registrar, depth-2 nested saved pipeline scope propagation, distinct loop `graph_step`, saved non-pipeline Agent member closure, saved-tool `require_scope_ref`, `retry-after` backoff floor, durable HTTP tool pipeline admission, `etl_job.yaml` `publish.send_webhook`, `silver_batch.yaml` `enrich_fx`, and `register_saved_child_scope` transport bounds).
+  - `cargo deny --offline --all-features check advisories` — `advisories ok`.
 - **Web** (`apps/elitea-web`, Node 24):
   - `npx vitest run --config vitest.config.ts --project node src/features/pipelines/` — 280 test files passed (3,055 passed, 1 pre-existing expected fail).
   - `npx oxlint -c .oxlintrc.json --deny-warnings src/features/pipelines/` — 0 warnings, 0 errors across 661 files.

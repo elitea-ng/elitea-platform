@@ -548,6 +548,11 @@ impl PipelineNodeRuntimes {
             dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
         >,
     ) -> Self {
+        if let Some(rebound) = self.application.as_ref().and_then(|application| {
+            application.for_saved_child_scope_provider(Arc::clone(&provider))
+        }) {
+            self.application = Some(rebound);
+        }
         self.saved_child_scope_provider = Some(provider);
         self
     }
@@ -637,6 +642,14 @@ impl PipelineNodeRuntimes {
             (None, Some(code)) => Some(code),
             (None, None) => None,
         };
+        if let Some(provider) = self.saved_child_scope_provider.clone()
+            && let Some(rebound) = self
+                .application
+                .as_ref()
+                .and_then(|application| application.for_saved_child_scope_provider(provider))
+        {
+            self.application = Some(rebound);
+        }
         self
     }
 
@@ -2657,8 +2670,9 @@ impl PipelineDefinition {
         };
         let settings_timeout_ms = admitted_settings.and_then(|s| s.settings.timeout_ms);
         let retries_enabled = admitted_settings.is_some_and(|s| s.settings.retry_on_fail);
-        let require_scope_ref =
-            !runtimes.application_scope_path.is_empty() || runtimes.tool_visit.is_some();
+        let require_scope_ref = !runtimes.application_scope_path.is_empty()
+            || runtimes.tool_visit.is_some()
+            || runtimes.saved_http_owner().is_some();
         let attempt = HttpActionAttempt::new(
             node.clone(),
             binding_digest_bytes,

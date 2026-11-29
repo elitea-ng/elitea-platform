@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
+	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -194,12 +195,8 @@ func (r *HTTPActionRepository) Begin(ctx context.Context, admitted app.Admission
 			if !admitted.SavedChildScope.Valid() || admitted.SavedChildThread == "" || admitted.SavedChildThread != inv.ThreadID {
 				return httpPolicyDenied(nil)
 			}
-			var activeScope string
-			err := tx.QueryRow(ctx, `SELECT scope_id FROM elitea_runtime.execution_saved_child_scopes
- WHERE execution_id=$1 AND generation=$2 AND scope_id=$3 AND revision=$4 AND digest_sha256=$5 AND state='active'
- FOR SHARE`, admitted.ExecutionID, int64(admitted.Generation), admitted.SavedChildScope.ScopeID, int64(admitted.SavedChildScope.Revision), admitted.SavedChildScope.DigestSHA256).Scan(&activeScope)
-			if err != nil || activeScope != admitted.SavedChildScope.ScopeID {
-				return httpPolicyDenied(err)
+			if err := lockActiveSavedChildScopeChain(ctx, tx, admitted); err != nil {
+				return err
 			}
 			savedScopeID = admitted.SavedChildScope.ScopeID
 			savedScopeRev = int64(admitted.SavedChildScope.Revision)
@@ -237,7 +234,7 @@ func (r *HTTPActionRepository) Begin(ctx context.Context, admitted app.Admission
 				}
 				return httpPolicyDenied(nil)
 			}
-			if row.inputsDigest != inv.InputsDigest || row.bindingDigest != inv.BindingDigest || row.requestDigest != intent.RequestDigest {
+			if row.inputsDigest != inv.InputsDigest || row.bindingDigest != inv.BindingDigest || row.requestDigest != intent.RequestDigest || !rowMatchesSavedChildScope(row, admitted) {
 				return &app.Failure{Code: app.CodeNonDetermined}
 			}
 			prevRule, err := app.DecodePolicyWire(row.ruleWire)
@@ -339,6 +336,82 @@ func rowMatchesSavedChildScope(row httpEffectRow, admitted app.Admission) bool {
 		uint64(*row.savedScopeRevision) == admitted.SavedChildScope.Revision &&
 		*row.savedScopeDigest == admitted.SavedChildScope.DigestSHA256 &&
 		*row.savedGraphThread == admitted.SavedChildThread
+}
+
+// lockActiveSavedChildScopeChain locks (FOR SHARE) the leaf saved-child scope,
+// its exact member definition binding, and every active ancestor via
+// parent_scope_id inside Begin's transaction.
+func lockActiveSavedChildScopeChain(ctx context.Context, tx sqlExecutor, admitted app.Admission) error {
+	leafRef := scope.Reference{
+		ScopeID:      admitted.SavedChildScope.ScopeID,
+		Revision:     admitted.SavedChildScope.Revision,
+		DigestSHA256: admitted.SavedChildScope.DigestSHA256,
+	}
+	if leafRef.Validate() != nil {
+		return httpPolicyDenied(nil)
+	}
+	lockRow := func(ref scope.Reference) (scope.Wire, error) {
+		var raw []byte
+		var digest string
+		var dbParent *string
+		err := tx.QueryRow(ctx, `SELECT canonical_wire,digest_sha256,parent_scope_id FROM elitea_runtime.execution_saved_child_scopes
+ WHERE execution_id=$1 AND generation=$2 AND scope_id=$3 AND revision=$4 AND digest_sha256=$5 AND state='active'
+ FOR SHARE`, admitted.ExecutionID, int64(admitted.Generation), ref.ScopeID, int64(ref.Revision), ref.DigestSHA256).Scan(&raw, &digest, &dbParent)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return scope.Wire{}, httpPolicyDenied(nil)
+			}
+			return scope.Wire{}, httpPolicyDenied(err)
+		}
+		wire, err := scope.DecodeWire(raw)
+		if err != nil || wire.Reference() != ref || scope.Digest(raw) != digest ||
+			wire.ExecutionID != admitted.ExecutionID || wire.Generation != admitted.Generation ||
+			wire.ResourceProjectID != admitted.ProjectID || wire.ActorID != admitted.ActorID {
+			return scope.Wire{}, httpPolicyDenied(nil)
+		}
+		if (wire.Parent == nil) != (dbParent == nil) || (wire.Parent != nil && *dbParent != wire.Parent.ScopeID) {
+			return scope.Wire{}, httpPolicyDenied(nil)
+		}
+		return wire, nil
+	}
+	leaf, err := lockRow(leafRef)
+	if err != nil {
+		return err
+	}
+	if !leaf.Allows(scope.NestedHTTP) {
+		return httpPolicyDenied(nil)
+	}
+	member, err := leaf.Member(admitted.SavedChildThread)
+	if err != nil {
+		return httpPolicyDenied(nil)
+	}
+	var boundThread string
+	err = tx.QueryRow(ctx, `SELECT graph_thread_id FROM elitea_runtime.execution_saved_child_definitions
+ WHERE execution_id=$1 AND generation=$2 AND scope_id=$3 AND member_path=$4 AND graph_thread_id=$5 AND definition_sha256=$6 AND resource_project_id=$7
+ FOR SHARE`, admitted.ExecutionID, int64(admitted.Generation), leafRef.ScopeID, member.MemberPath, member.ThreadID, member.FrozenDefinitionSHA256, admitted.ProjectID).Scan(&boundThread)
+	if err != nil || boundThread != admitted.SavedChildThread {
+		return httpPolicyDenied(err)
+	}
+	seen := map[string]bool{leaf.ScopeID: true}
+	current := leaf
+	for depth := 0; current.Parent != nil; depth++ {
+		if depth >= scope.MaxAncestors || seen[current.Parent.ScopeID] {
+			return httpPolicyDenied(nil)
+		}
+		seen[current.Parent.ScopeID] = true
+		parent, err := lockRow(*current.Parent)
+		if err != nil {
+			return err
+		}
+		if !parent.Allows(scope.NestedHTTP) {
+			return httpPolicyDenied(nil)
+		}
+		if _, err := parent.Member(current.Family.ParentThreadID); err != nil {
+			return httpPolicyDenied(nil)
+		}
+		current = parent
+	}
+	return nil
 }
 
 // httpPolicyDenied keeps infrastructure failures retryable (503) and turns

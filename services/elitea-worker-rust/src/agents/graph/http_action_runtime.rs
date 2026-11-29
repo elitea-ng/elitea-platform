@@ -39,6 +39,7 @@ const DEFAULT_HTTP_TIMEOUT_MS: u32 = MAX_HTTP_TIMEOUT_MS;
 const DEFAULT_MAX_TRANSPORT_RETRIES: usize = 3;
 const DEFAULT_TRANSPORT_RETRY_BASE_MS: u64 = 200;
 const MAX_TRANSPORT_RETRY_BACKOFF_MS: u64 = 2_000;
+const MAX_HTTP_ACTION_RETRY_AFTER_MS: u64 = 5_000;
 
 /// Transport boundary for Main's `ExecuteHTTPAction` RPC.
 #[async_trait]
@@ -370,13 +371,18 @@ impl HttpActionAttempt {
 
             match self.executor.execute(invocation, call_timeout).await {
                 Ok(response) => return self.map_receipt(response, activation_id, effect_id),
-                Err(HttpActionRpcError::Unavailable)
+                Err(HttpActionRpcError::Unavailable { retry_after_secs })
                     if transport_try < self.max_transport_retries =>
                 {
-                    let backoff_ms = self
+                    let exp_backoff_ms = self
                         .transport_retry_base_ms
                         .saturating_mul(1_u64 << transport_try.min(10))
                         .min(MAX_TRANSPORT_RETRY_BACKOFF_MS);
+                    let retry_after_ms = retry_after_secs.map_or(0, |secs| {
+                        secs.saturating_mul(1_000)
+                            .min(MAX_HTTP_ACTION_RETRY_AFTER_MS)
+                    });
+                    let backoff_ms = exp_backoff_ms.max(retry_after_ms);
                     let remaining =
                         attempt_deadline.saturating_duration_since(tokio::time::Instant::now());
                     if remaining <= Duration::from_millis(backoff_ms) {
@@ -778,7 +784,7 @@ fn map_rpc_error(
         // A prior RPC carrying `effect_id` may already have crossed `Begin` on
         // Main; never downgrade to `NoExternalEffect` or an un-reconcilable class.
         let class = match error {
-            HttpActionRpcError::Unavailable => NodeFailureClass::DependencyUnavailable,
+            HttpActionRpcError::Unavailable { .. } => NodeFailureClass::DependencyUnavailable,
             HttpActionRpcError::Timeout => NodeFailureClass::AttemptTimeout,
             HttpActionRpcError::PolicyDenied
             | HttpActionRpcError::AuthenticationDenied
@@ -791,7 +797,7 @@ fn map_rpc_error(
         return NodeFailure::new(class, ReplaySafety::UnknownExternalEffect { effect_id });
     }
     match error {
-        HttpActionRpcError::Unavailable => NodeFailure::new(
+        HttpActionRpcError::Unavailable { .. } => NodeFailure::new(
             NodeFailureClass::DependencyUnavailable,
             ReplaySafety::UnknownExternalEffect { effect_id },
         ),

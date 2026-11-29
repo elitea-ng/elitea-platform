@@ -1314,9 +1314,6 @@ impl PipelineNativeAgentAssembler {
                         ),
                     );
                 }
-                if let Some(owner) = saved_http_owner_for_child(child.as_ref()) {
-                    bound.runtimes = bound.runtimes.with_saved_http_owner(owner);
-                }
                 if let Some(child_scopes) = bound.runtimes.application_scopes() {
                     scopes.merge(child_scopes.clone())?;
                 }
@@ -2059,6 +2056,13 @@ impl PipelineApplicationResolver for NativePipelineApplicationResolver {
         journals: Arc<dyn super::graph::node_recovery_runtime::NodeRecoveryFactory>,
     ) -> Option<Arc<dyn PipelineApplicationResolver>> {
         Some(Arc::new(self.rebind_pipeline_tool_journals(&journals)))
+    }
+
+    fn for_saved_child_scope_provider(
+        &self,
+        provider: Arc<dyn saved_child_scope_provider::SavedChildScopeProvider>,
+    ) -> Option<Arc<dyn PipelineApplicationResolver>> {
+        Some(Arc::new(self.rebind_saved_child_scope_provider(&provider)))
     }
 
     fn for_tool_pipelines(
@@ -2950,19 +2954,16 @@ async fn admit_saved_pipeline_child(
     // FU-335: a saved agent one of its graph nodes runs is refused while
     // binding. Offered as a tool, the refusal stays this tool's result, which
     // its call answers, so an uncalled tool never fails its caller's turn.
-    let mut bound =
-        match bind_admitted_saved_pipeline(admitted.as_ref(), runtime, String::new()).await {
-            Ok(bound) => bound,
-            Err(error) => {
-                return match error.delegation_refusal() {
-                    Some(refused) => Ok(Err(refused.clone())),
-                    None => Err(error),
-                };
-            }
-        };
-    if let Some(owner) = saved_http_owner_for_child(admitted.as_ref()) {
-        bound.runtimes = bound.runtimes.with_saved_http_owner(owner);
-    }
+    let bound = match bind_admitted_saved_pipeline(admitted.as_ref(), runtime, String::new()).await
+    {
+        Ok(bound) => bound,
+        Err(error) => {
+            return match error.delegation_refusal() {
+                Some(refused) => Ok(Err(refused.clone())),
+                None => Err(error),
+            };
+        }
+    };
     Ok(Ok((
         admitted.profile.definition().clone(),
         bound,
@@ -3062,6 +3063,15 @@ fn bind_admitted_saved_pipeline<'a>(
         let mut pause_height: Option<usize> = None;
         let mut presentations = ApplicationToolPresentationCatalog::default();
         let mut presented = BTreeSet::new();
+        let mut complete_http_closure = admitted.frozen_definition_sha256.is_some();
+        let mut saved_http_owner = admitted.frozen_definition_sha256.as_ref().map(|digest| {
+            saved_child_scope_provider::SavedChildHttpOwner::new(
+                admitted.revision.application_id,
+                admitted.revision.version_id,
+                digest,
+                admitted.profile.definition().http_node_ids(),
+            )
+        });
         for (node, selection) in admitted.profile.definition().application_nodes() {
             let alias = selection.alias();
             let node_path = if graph_path.is_empty() {
@@ -3075,6 +3085,24 @@ fn bind_admitted_saved_pipeline<'a>(
             }
             let participant = if let Some(child) = admitted.children.get(alias) {
                 let bound = bind_admitted_saved_pipeline(child, runtime, node_path).await?;
+                if let (Some(owner), Some(child_owner)) =
+                    (saved_http_owner.as_mut(), bound.runtimes.saved_http_owner())
+                {
+                    for spec in &child_owner.members {
+                        let member_path = if spec.member_path.is_empty() {
+                            node.to_owned()
+                        } else {
+                            format!("{node}/{}", spec.member_path)
+                        };
+                        owner.push_member_spec(saved_child_scope_provider::SavedChildMemberSpec {
+                            member_path,
+                            frozen_definition_sha256: spec.frozen_definition_sha256.clone(),
+                            allowed_node_ids: spec.allowed_node_ids.clone(),
+                        });
+                    }
+                } else {
+                    complete_http_closure = false;
+                }
                 descendant_guards.extend(bound.guarded_interrupt_kinds);
                 pause_height = pause_height.max(bound.pause_height.map(|height| height + 1));
                 if let Some(child_scopes) = bound.runtimes.application_scopes() {
@@ -3109,6 +3137,14 @@ fn bind_admitted_saved_pipeline<'a>(
                     &node_path,
                 )
                 .await?;
+                // SEC-5D3-05c: Main's catalogCapture descends into every `type: agent`
+                // node (both pipelines and non-pipeline Agents), so include saved
+                // non-pipeline Agent members with empty allowed_node_ids.
+                if let (Some(owner), Some(fp)) = (saved_http_owner.as_mut(), fingerprint.as_ref()) {
+                    owner.push_saved_agent_member(node.to_owned(), &fp.definition_digest());
+                } else {
+                    complete_http_closure = false;
+                }
                 if presented.insert(alias.to_owned()) {
                     presentations = merge_application_presentations(
                         presentations,
@@ -3158,6 +3194,9 @@ fn bind_admitted_saved_pipeline<'a>(
             .with_composition_definitions(composition::composition_definitions(admitted))
             .with_application_scope_path(graph_path)
             .with_application_scopes(Arc::new(scopes));
+        if complete_http_closure && let Some(owner) = saved_http_owner {
+            bound.runtimes = bound.runtimes.with_saved_http_owner(owner);
+        }
         Ok(bound)
     })
 }
@@ -3412,49 +3451,6 @@ async fn bind_saved_pipeline_runtimes(
         presentations: ApplicationToolPresentationCatalog::default(),
         delegation: None,
     })
-}
-
-/// 5d-3: build a Main-frozen saved-child HTTP owner covering `child` and every
-/// nested saved pipeline descendant in its admitted composition.
-fn saved_http_owner_for_child(
-    child: &AdmittedSavedPipeline,
-) -> Option<saved_child_scope_provider::SavedChildHttpOwner> {
-    let digest = child.frozen_definition_sha256.as_ref()?;
-    let mut owner = saved_child_scope_provider::SavedChildHttpOwner::new(
-        child.revision.application_id,
-        child.revision.version_id,
-        digest,
-        child.profile.definition().http_node_ids(),
-    );
-    collect_saved_http_descendants(child, "", &mut owner);
-    owner.has_allowed_nodes().then_some(owner)
-}
-
-fn collect_saved_http_descendants(
-    parent: &AdmittedSavedPipeline,
-    prefix: &str,
-    owner: &mut saved_child_scope_provider::SavedChildHttpOwner,
-) {
-    for (node_id, selection) in parent.profile.definition().application_nodes() {
-        let Some(descendant) = parent.children.get(selection.alias()) else {
-            continue;
-        };
-        let Some(digest) = descendant.frozen_definition_sha256.as_ref() else {
-            continue;
-        };
-        let path = if prefix.is_empty() {
-            node_id.to_owned()
-        } else {
-            format!("{prefix}/{node_id}")
-        };
-        let allowed = descendant.profile.definition().http_node_ids();
-        *owner = std::mem::replace(
-            owner,
-            saved_child_scope_provider::SavedChildHttpOwner::new(0, 0, &[0; 32], BTreeSet::new()),
-        )
-        .with_descendant(path.clone(), digest, allowed);
-        collect_saved_http_descendants(descendant.as_ref(), &path, owner);
-    }
 }
 
 /// The interrupt kinds one nested pipeline can raise.

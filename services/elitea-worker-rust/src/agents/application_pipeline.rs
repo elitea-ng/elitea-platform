@@ -1454,12 +1454,21 @@ impl ApplicationPipelineTool {
         format!("{}/{call_id}", self.conversation_thread_id)
     }
 
+    fn has_http_nodes_in_scope(&self) -> bool {
+        self.definition.has_http_nodes()
+            || self
+                .runtimes
+                .saved_http_owner()
+                .is_some_and(|owner| owner.has_allowed_nodes())
+    }
+
     async fn checkpoint_thread_for_call(
         &self,
         ctx: &dyn ToolContext,
         arguments: &Value,
     ) -> adk_rust::Result<String> {
         let static_tool = self.definition.has_static_interrupts()
+            || self.has_http_nodes_in_scope()
             || self
                 .runtimes
                 .composition_definitions()
@@ -1596,7 +1605,7 @@ impl ApplicationPipelineTool {
             Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
         >,
     ) -> PipelineNodeRuntimes {
-        if !self.definition.has_http_nodes() {
+        if !self.has_http_nodes_in_scope() {
             return runtimes;
         }
         let (Some(registrar), Some(child_owner)) = (
@@ -1948,7 +1957,7 @@ impl ApplicationPipelineTool {
         // FU-358: lend a claim-fenced, call-scoped node-recovery journal so
         // effectful direct toolkit/MCP nodes inside this non-member pipeline
         // tool journal under the run's current claim and visit before dispatch.
-        let runtimes = match &self.tool_journals {
+        let mut runtimes = match &self.tool_journals {
             Some(authority) => {
                 let descendants = self
                     .runtimes
@@ -1965,6 +1974,29 @@ impl ApplicationPipelineTool {
             }
             None => self.runtimes.clone(),
         };
+        // SEC-5D3-05d: bind Main's `agent_native` scope provider on `/static-v1:`
+        // for root Ordinary Agent pipeline tools with HTTP nodes; if lineage or
+        // registrar is absent, `require_scope_ref` in compiler.rs fails closed.
+        if self.has_http_nodes_in_scope()
+            && let Some(coordinator) = &self.resume
+            && let Ok(lineage) = coordinator
+                .pipeline_call_lineage(
+                    ctx.invocation_id(),
+                    ctx.function_call_id(),
+                    &self.name,
+                    &original_arguments,
+                )
+                .await
+        {
+            runtimes = self.bind_durable_http_scope(
+                runtimes,
+                ctx.invocation_id(),
+                &self.conversation_thread_id,
+                &thread_id,
+                &lineage,
+                None,
+            );
+        }
         let graph = self
             .definition
             .compile_with_runtime(

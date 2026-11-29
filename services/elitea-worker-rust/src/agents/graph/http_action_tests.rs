@@ -500,8 +500,16 @@ async fn unavailable_retries_same_invocation_before_effect_row() {
         .binding_digest_for_node(&def)
         .expect("binding digest");
     let executor = ScriptedHttpExecutor::new(vec![
-        Box::new(|_| Err(HttpActionRpcError::Unavailable)),
-        Box::new(|_| Err(HttpActionRpcError::Unavailable)),
+        Box::new(|_| {
+            Err(HttpActionRpcError::Unavailable {
+                retry_after_secs: None,
+            })
+        }),
+        Box::new(|_| {
+            Err(HttpActionRpcError::Unavailable {
+                retry_after_secs: None,
+            })
+        }),
         Box::new(|inv| {
             Ok(completed_receipt(
                 inv,
@@ -1405,7 +1413,11 @@ async fn post_dispatch_auth_denied_after_unavailable_reconciles_with_unknown_ext
         .binding_digest_for_node(&def)
         .expect("binding digest");
     let executor = ScriptedHttpExecutor::new(vec![
-        Box::new(|_| Err(HttpActionRpcError::Unavailable)),
+        Box::new(|_| {
+            Err(HttpActionRpcError::Unavailable {
+                retry_after_secs: None,
+            })
+        }),
         Box::new(|_| Err(HttpActionRpcError::AuthenticationDenied)),
     ]);
     let attempt = HttpActionAttempt::new(
@@ -1654,11 +1666,7 @@ impl ParallelChildCheckpointerFactory for HttpFanoutAuthority {
         hash.update(&ordinal.to_be_bytes());
         hash.update(input_digest);
         hash.update(origin.execution_id.as_bytes());
-        Ok(format!(
-            "{}/{prefix}{}",
-            activation.root_thread_id,
-            URL_SAFE_NO_PAD.encode(hash.finish())
-        ))
+        Ok(format!("{prefix}{}", URL_SAFE_NO_PAD.encode(hash.finish())))
     }
 
     async fn for_branch(
@@ -1888,8 +1896,8 @@ nodes:
         "expected 2 HTTP invocations for 2 Map items"
     );
     assert_ne!(calls[0].thread_id, calls[1].thread_id);
-    assert!(calls[0].thread_id.contains("/m1:"));
-    assert!(calls[1].thread_id.contains("/m1:"));
+    assert!(calls[0].thread_id.starts_with("m1:") && !calls[0].thread_id.contains('/'));
+    assert!(calls[1].thread_id.starts_with("m1:") && !calls[1].thread_id.contains('/'));
     assert_ne!(calls[0].activation_id, calls[1].activation_id);
     assert_ne!(calls[0].scope_ref, calls[1].scope_ref);
     assert!(calls[0].scope_ref.is_some());
@@ -2160,4 +2168,209 @@ nodes:
         code_def.durable_tool_refusal(),
         Some(ToolPipelineCause::Code)
     );
+}
+
+#[tokio::test]
+async fn saved_http_owner_forces_require_scope_ref_fail_closed_even_without_tool_visit() {
+    // SEC-5D3-05d: a saved pipeline tool (carrying `saved_http_owner`) must
+    // require a registered `scope_ref` even when `application_scope_path` is
+    // empty and `tool_visit` is None, never dispatching `scope_ref: None`.
+    let snapshot = snapshot_for_yaml(SIMPLE_GET_PIPELINE, "fetch_fx", SIMPLE_GET_NODE);
+    let executor = DynamicHttpExecutor::new(|_| {
+        panic!("saved pipeline tool must never dispatch HTTP with scope_ref: None")
+    });
+    let owner = crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner::new(
+        31,
+        41,
+        &[0x44; 32],
+        BTreeSet::from(["fetch_fx".to_owned()]),
+    );
+    let runtimes = PipelineNodeRuntimes::default()
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_http_action(executor.clone(), snapshot)
+        .with_direct_tool_recovery(Arc::new(HttpChildJournalFactory::default()))
+        .with_saved_http_owner(owner);
+    let def = PipelineDefinition::from_yaml(SIMPLE_GET_PIPELINE).expect("parse pipeline");
+    let graph = def
+        .compile_with_runtime(
+            "saved_tool_fail_closed",
+            Arc::new(adk_rust::graph::MemoryCheckpointer::new()),
+            None,
+            &runtimes,
+        )
+        .expect("compile saved tool pipeline");
+    let err = graph
+        .invoke(State::new(), ExecutionConfig::new("root/static-v1:test"))
+        .await
+        .expect_err("unbound saved tool pipeline must fail closed");
+    assert!(
+        err.to_string().contains("authorization_denied")
+            || err.to_string().contains("AuthorizationDenied")
+            || err.to_string().contains("failed"),
+        "unexpected error: {err}"
+    );
+    assert_eq!(executor.calls().len(), 0);
+}
+
+#[tokio::test]
+async fn depth_two_nested_saved_pipeline_propagates_scope_provider_and_dispatches_with_scope_ref() {
+    // SEC-5D3-05b: `with_saved_child_scope_provider` must propagate recursively
+    // through `NativePipelineApplicationResolver` into depth-2 saved pipelines.
+    let p2_snapshot = snapshot_for_yaml(SIMPLE_GET_PIPELINE, "fetch_fx", SIMPLE_GET_NODE);
+    let executor =
+        DynamicHttpExecutor::new(|inv| Ok(completed_receipt(inv, 200, json!({"depth": 2}), true)));
+    let p2_def = PipelineDefinition::from_yaml(SIMPLE_GET_PIPELINE).expect("parse P2");
+    let p2_runtimes = PipelineNodeRuntimes::default()
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_http_action(executor.clone(), p2_snapshot)
+        .with_direct_tool_recovery(Arc::new(HttpChildJournalFactory::default()))
+        .with_application_scope_path("outer/inner".to_owned());
+
+    let (events_tx, _events_rx) = crate::agents::graph::node_events::pipeline_node_event_channel();
+    let p1_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
+        vec![(
+            "inner".to_owned(),
+            "inner_alias".to_owned(),
+            p2_def,
+            p2_runtimes,
+        )],
+        &events_tx,
+    );
+
+    const P1_YAML: &str = r"state:
+  run_id: {type: str}
+  fx: {type: dict}
+entry_point: inner
+nodes:
+  - id: inner
+    type: agent
+    tool: inner_alias
+    input: [run_id]
+    input_mapping:
+      task: {type: fixed, value: 'run inner'}
+      run_id: {type: variable, value: run_id}
+    output: [fx]
+    transition: END
+";
+    let p1_def = PipelineDefinition::from_yaml(P1_YAML).expect("parse P1");
+    let registrar = Arc::new(RecordingScopeRegistrar::default());
+    let root_id = SavedChildRootIdentity {
+        application_id: 10,
+        version_id: 20,
+        frozen_definition_sha256: "11".repeat(32),
+    };
+    let child_owner =
+        crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner::new(
+            30,
+            40,
+            &[0x33; 32],
+            BTreeSet::new(),
+        )
+        .with_descendant(
+            "inner".to_owned(),
+            &[0x44; 32],
+            BTreeSet::from(["fetch_fx".to_owned()]),
+        );
+    let provider: Arc<
+        dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+    > = Arc::new(
+        crate::agents::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_fanout_saved_child_pipeline(
+            registrar,
+            None,
+            &root_id,
+            true,
+            "map_node",
+            "outer",
+            1,
+            0,
+            "e1:root",
+            "m1:item0",
+            &child_owner,
+            vec![crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+        ),
+    );
+    let p1_runtimes = PipelineNodeRuntimes::new(None, None, Some(p1_resolver))
+        .with_saved_child_scope_provider(provider)
+        .with_application_scope_path("outer".to_owned());
+
+    let graph = p1_def
+        .compile_with_runtime(
+            "p1_outer",
+            Arc::new(adk_rust::graph::MemoryCheckpointer::new()),
+            None,
+            &p1_runtimes,
+        )
+        .expect("compile P1");
+    let mut initial = State::new();
+    initial.insert("run_id".to_owned(), json!("run-42"));
+    let _final_state = graph
+        .invoke(initial, ExecutionConfig::new("m1:item0/outer"))
+        .await
+        .expect("depth-2 saved pipeline HTTP node must succeed");
+    let calls = executor.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].thread_id, "m1:item0/outer/inner");
+    assert!(
+        calls[0].scope_ref.is_some(),
+        "depth-2 HTTP node must carry propagated scope_ref"
+    );
+}
+
+#[tokio::test]
+async fn unavailable_retry_after_honors_server_backoff_floor() {
+    // SEC-5D3-07: when Main returns Unavailable with retry-after=1 on pool
+    // saturation, dispatch_with_transport_retry waits at least 1s before retry.
+    let def = HttpActionNodeDefinition::from_yaml(SIMPLE_GET_NODE).expect("parse");
+    let snapshot = snapshot_for_yaml(SIMPLE_GET_PIPELINE, "fetch_fx", SIMPLE_GET_NODE);
+    let (binding_bytes, binding_hex) = snapshot
+        .binding_digest_for_node(&def)
+        .expect("binding digest");
+    let executor = ScriptedHttpExecutor::new(vec![
+        Box::new(|_| {
+            Err(HttpActionRpcError::Unavailable {
+                retry_after_secs: Some(1),
+            })
+        }),
+        Box::new(|inv| Ok(completed_receipt(inv, 200, json!({"ok": true}), true))),
+    ]);
+    let attempt = HttpActionAttempt::new(
+        def.clone(),
+        binding_bytes,
+        binding_hex,
+        BTreeMap::from([("fx".to_owned(), "dict".to_owned())]),
+        executor.clone(),
+        EXEC_ID.to_owned(),
+        GENERATION,
+        Some(10_000),
+        false,
+        None,
+    )
+    .with_transport_retry_config(2, 5);
+    let node = RecoverableNode::new(
+        Arc::new(attempt),
+        def.config_digest(),
+        NodeRecoveryPolicy::default(),
+        scoped(),
+        None,
+    );
+    let mut state = State::new();
+    state.insert("run_id".to_owned(), json!("run-42"));
+    let started = tokio::time::Instant::now();
+    let result = node
+        .execute(&NodeContext::new(
+            state,
+            ExecutionConfig::new("root-retry-after"),
+            0,
+        ))
+        .await
+        .expect("retry after 1s should succeed");
+    assert!(
+        started.elapsed() >= Duration::from_millis(950),
+        "expected >= 1s backoff for retry-after=1, elapsed={:?}",
+        started.elapsed()
+    );
+    assert_eq!(executor.calls().len(), 2);
+    assert_eq!(result.updates["fx"]["data"], json!({"ok": true}));
 }

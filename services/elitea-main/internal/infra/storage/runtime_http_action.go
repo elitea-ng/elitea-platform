@@ -306,7 +306,9 @@ func (s *ContentServer) ExecuteHTTPAction(ctx context.Context, request *runtimev
 		return nil, contentStatus(codes.Unauthenticated)
 	}
 	if !actions.acquire(claim.ExecutionID) {
-		_ = grpc.SetHeader(ctx, metadata.Pairs(HTTPActionRetryAfterHeader, "1"))
+		md := metadata.Pairs(HTTPActionRetryAfterHeader, "1")
+		_ = grpc.SetHeader(ctx, md)
+		_ = grpc.SetTrailer(ctx, md)
 		return nil, contentStatus(codes.Unavailable)
 	}
 	defer actions.release(claim.ExecutionID)

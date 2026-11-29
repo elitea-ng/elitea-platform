@@ -1392,6 +1392,7 @@ impl CompilerParallelBranches {
         execution: &ParallelBranchExecution,
         ordinal: u32,
     ) -> Option<Arc<dyn SavedChildScopeProvider>> {
+        let graph_step = execution.activation_step();
         self.saved_child_registrar
             .as_ref()
             .zip(self.root_source_identity.as_ref())
@@ -1403,6 +1404,7 @@ impl CompilerParallelBranches {
                     execution.is_map_item(),
                     execution.activation_node_id(),
                     definition.id(),
+                    graph_step,
                     ordinal,
                     execution.activation_root_thread_id(),
                     execution.branch_thread_id(),

@@ -42,6 +42,11 @@ func (s *ContentServer) RegisterSavedChildScope(ctx context.Context, request *ru
 	if registry == nil {
 		return nil, contentStatus(codes.Unimplemented)
 	}
+	release, err := acquireContentSlot(s.requests)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	claim, err := parseExecutionClaim(ctx, request.GetScope())
 	if err != nil {
 		return nil, contentStatus(codes.Unauthenticated)
@@ -375,7 +380,8 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]
 	}
 	switch family.Kind {
 	case "agent_graph":
-		if scalar(node["type"]) != "agent" {
+		owned, err := savedOwnedNodeIDs(nodes)
+		if err != nil || owned[family.NodeID] || scalar(node["type"]) != "agent" {
 			return [2]uint64{}, scope.ErrDenied
 		}
 		return savedToolSelection(raw, scalar(node["tool"]), project)
@@ -383,14 +389,19 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]
 		if scalar(node["type"]) != "map" || scalar(node["worker"]) != family.OwnedNodeID {
 			return [2]uint64{}, scope.ErrDenied
 		}
+		limit := uint64(maxFanoutChildren)
 		if maxItemsNode := node["max_items"]; maxItemsNode != nil {
 			if maxItemsNode.Kind != yaml.ScalarNode || maxItemsNode.Tag != "!!int" || maxItemsNode.Anchor != "" {
 				return [2]uint64{}, scope.ErrDenied
 			}
-			limit, err := strconv.ParseUint(maxItemsNode.Value, 10, 32)
-			if err != nil || limit == 0 || limit > maxFanoutChildren || uint64(family.Ordinal) >= limit {
+			parsed, err := strconv.ParseUint(maxItemsNode.Value, 10, 32)
+			if err != nil || parsed == 0 || parsed > maxFanoutChildren {
 				return [2]uint64{}, scope.ErrDenied
 			}
+			limit = parsed
+		}
+		if uint64(family.Ordinal) >= limit {
+			return [2]uint64{}, scope.ErrDenied
 		}
 	case "parallel_branch":
 		if scalar(node["type"]) != "parallel" {

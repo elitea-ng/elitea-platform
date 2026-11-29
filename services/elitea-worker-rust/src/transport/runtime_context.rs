@@ -1326,12 +1326,17 @@ pub(crate) struct HttpActionRpcResponse {
 }
 
 /// Data-free transport/protocol errors from Main's `ExecuteHTTPAction` RPC.
+/// Bounded server-advised backoff (`retry-after` trailer/header) on HTTP action
+/// pool saturation (SEC-5D3-07).
+const HTTP_ACTION_RETRY_AFTER_HEADER: &str = "retry-after";
+const MAX_HTTP_ACTION_RETRY_AFTER_SECS: u64 = 5;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HttpActionRpcError {
     /// Main was unreachable, returned `Unavailable` (503 / pool saturated), or
     /// dropped the transport before returning a receipt. Safe to resend the
     /// identical `Invocation` (`Lookup` runs before `Begin`).
-    Unavailable,
+    Unavailable { retry_after_secs: Option<u64> },
     /// Local RPC deadline expired before Main returned a receipt; the remote
     /// effect state is unknown until reconciled or settled via `Lookup`.
     Timeout,
@@ -1351,9 +1356,25 @@ pub(crate) enum HttpActionRpcError {
     Internal,
 }
 
+fn parse_retry_after_secs(status: &Status) -> Option<u64> {
+    let raw = status
+        .metadata()
+        .get(HTTP_ACTION_RETRY_AFTER_HEADER)?
+        .to_str()
+        .ok()?;
+    if raw.is_empty() || raw.len() > 10 || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let secs = raw.parse::<u64>().ok()?;
+    (secs > 0).then(|| secs.min(MAX_HTTP_ACTION_RETRY_AFTER_SECS))
+}
+
 fn http_action_status(status: &Status) -> HttpActionRpcError {
     if is_transport_status(status) || status.code() == Code::Unavailable {
-        return HttpActionRpcError::Unavailable;
+        let retry_after_secs = (status.code() == Code::Unavailable)
+            .then(|| parse_retry_after_secs(status))
+            .flatten();
+        return HttpActionRpcError::Unavailable { retry_after_secs };
     }
     match status.code() {
         Code::DeadlineExceeded => HttpActionRpcError::Timeout,

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"sort"
+	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
@@ -197,8 +198,16 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 	return owner, nil
 }
 
+// Per-(execution_id, generation) caps on registered saved-child scopes to
+// bound database row/byte amplification from a single live claim.
+const (
+	maxSavedChildScopesPerExecution     int64  = 256
+	maxSavedChildScopeBytesPerExecution int64  = 8 * 1024 * 1024
+	maxSavedChildGraphStep              uint64 = 100000
+)
+
 func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Context, claim storage.ContentClaim, request scope.Registration) (scope.Wire, error) {
-	if repo == nil || repo.catalog == nil || request.Validate() != nil {
+	if repo == nil || repo.catalog == nil || request.Validate() != nil || request.Family.GraphStep > maxSavedChildGraphStep {
 		return scope.Wire{}, scope.ErrDenied
 	}
 	var result scope.Wire
@@ -259,6 +268,10 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		if !errors.Is(existingErr, pgx.ErrNoRows) {
 			return scope.ErrUnavailable
 		}
+		var scopeCount, scopeBytes int64
+		if tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(octet_length(canonical_wire)),0) FROM elitea_runtime.execution_saved_child_scopes WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&scopeCount, &scopeBytes) != nil || scopeCount >= maxSavedChildScopesPerExecution || scopeBytes >= maxSavedChildScopeBytesPerExecution {
+			return scope.ErrDenied
+		}
 		captured, err := repo.catalog.CaptureSavedChildCatalog(ctx, claim, original, parent, request)
 		if err != nil {
 			return err
@@ -283,6 +296,9 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		raw := candidate.CanonicalBytes()
 		if _, err = scope.DecodeWire(raw); err != nil {
 			return err
+		}
+		if scopeBytes+int64(len(raw)) > maxSavedChildScopeBytesPerExecution {
+			return scope.ErrDenied
 		}
 		// Recheck expiry after bounded capture; no insert is authorized by an old read.
 		if _, err = readSavedChildClaim(ctx, tx, claim); err != nil {
@@ -339,8 +355,16 @@ func sameSavedChildRegistration(wire scope.Wire, request scope.Registration) boo
 // Only the authenticated registration path admits a capture. Consumers never
 // turn these fields into permission; they read the immutable Main row instead.
 func verifyCapturedSavedToolFamily(root, parent scope.OwningDefinition, family scope.OriginalFamily) error {
-	if family.Kind != "agent_graph" && family.Kind != "agent_native" {
+	if family.Kind == "map_item" || family.Kind == "parallel_branch" {
+		if !storage.FanoutCodeChildThread(family.Kind, family.ChildThreadID, root.ThreadID) ||
+			family.ChildThreadID == parent.ThreadID ||
+			strings.Contains(family.ChildThreadID, "/") {
+			return scope.ErrDenied
+		}
 		return nil
+	}
+	if family.Kind != "agent_graph" && family.Kind != "agent_native" {
+		return scope.ErrDenied
 	}
 	raw, err := base64.StdEncoding.Strict().DecodeString(family.OriginalLineageWireB64)
 	if err != nil || len(raw) == 0 || len(raw) > 12288 || base64.StdEncoding.EncodeToString(raw) != family.OriginalLineageWireB64 {
@@ -414,4 +438,14 @@ func (repo *ExecutionChildScopesRepository) WithSavedChildCatalog(catalog storag
 	copy := *repo
 	copy.catalog = catalog
 	return &copy
+}
+
+// AllowsPurpose reports whether purpose is enabled in this repository's operator policy.
+func (repo *ExecutionChildScopesRepository) AllowsPurpose(purpose scope.Purpose) bool {
+	return repo != nil && purpose.Valid() && repo.purposes[purpose]
+}
+
+// HasCatalog reports whether a Main-owned SavedChildCatalogSource is attached.
+func (repo *ExecutionChildScopesRepository) HasCatalog() bool {
+	return repo != nil && repo.catalog != nil
 }
