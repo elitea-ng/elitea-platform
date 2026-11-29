@@ -194,4 +194,21 @@ describe('AgentNode', () => {
     expect(defaultSplit.basicKeys).toEqual(['task']);
     expect(defaultSplit.advancedKeys).toEqual(['chat_history', 'optional_a']);
   });
+
+  it('renders concise non-empty aria-labels on every AgentNode field info button (never empty or state-colliding)', async () => {
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Node1', type: 'agent', tool: 'Researcher' }],
+    };
+    const versionTools = [
+      { id: '10', name: 'Researcher', type: 'application', settings: { application_id: 10, application_version_id: 1 } },
+    ];
+    const { findAllByTestId } = renderAgentNode({ versionTools }, { yamlJsonObject });
+    const infoButtons = await findAllByTestId('pipeline-node-field-info');
+    expect(infoButtons.length).toBeGreaterThanOrEqual(2);
+    for (const button of infoButtons) {
+      const label = button.getAttribute('aria-label') ?? '';
+      expect(label).toMatch(/^More information about .+/);
+      expect(label.toLowerCase()).not.toContain('state');
+    }
+  });
 });

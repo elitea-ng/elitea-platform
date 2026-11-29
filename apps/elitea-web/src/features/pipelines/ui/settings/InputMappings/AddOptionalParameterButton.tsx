@@ -87,6 +87,7 @@ export const AddOptionalParameterButton = memo(function AddOptionalParameterButt
               label: t('pipelines.inputMapping.addOptionalParameter', 'Add optional parameter'),
             })}
             placement="top"
+            data-testid="pipeline-node-field-info"
           />
         ) : null}
       </Box>

@@ -468,6 +468,9 @@ describe('EntityCard — corner actions guard', () => {
         renderCardActions={() => <button type="button">Pin</button>}
       />,
     );
-    expect(container.querySelector('[data-entity-card-corner-actions]')).not.toBeNull();
+    const cornerActions = container.querySelector('[data-entity-card-corner-actions]');
+    const cardName = container.querySelector('[data-testid="entity-card-name"]');
+    expect(cornerActions).not.toBeNull();
+    expect(cornerActions?.parentElement).toBe(cardName?.parentElement);
   });
 });

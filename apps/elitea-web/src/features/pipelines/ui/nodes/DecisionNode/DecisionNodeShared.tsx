@@ -93,6 +93,7 @@ export function DecisionOutputs(props: DecisionOutputsProps): ReactNode {
               label: t('pipelines.flowEditor.decisionNode.decisionOutputs', 'Decision outputs'),
             })}
             placement="top"
+            data-testid="pipeline-node-field-info"
           />
         ) : null}
       </Box>

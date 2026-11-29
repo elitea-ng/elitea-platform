@@ -437,4 +437,31 @@ describe('BaseToolNode U3 polish (MCP disconnected hint)', () => {
     );
     expect(queryByTestId('pipeline-mcp-node-disconnected-hint')).toBeNull();
   });
+
+  it('renders concise non-empty aria-labels on every MCP node field info button (never empty or state-colliding)', async () => {
+    const mcpTools = [
+      {
+        id: 23,
+        name: 'OnlineMCP',
+        type: 'mcp',
+        toolkit_name: 'OnlineMCP',
+        online: true,
+        settings: { selected_tools: ['ping'] },
+      },
+    ];
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'OnlineMCP', tool: 'ping' }],
+    };
+    const { findAllByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { yamlJsonObject },
+    );
+    const infoButtons = await findAllByTestId('pipeline-node-field-info');
+    expect(infoButtons.length).toBeGreaterThanOrEqual(3);
+    for (const button of infoButtons) {
+      const label = button.getAttribute('aria-label') ?? '';
+      expect(label).toMatch(/^More information about .+/);
+      expect(label.toLowerCase()).not.toContain('state');
+    }
+  });
 });

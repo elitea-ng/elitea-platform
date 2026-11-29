@@ -131,6 +131,7 @@ export function InfoTooltip({
     <Tooltip
       title={typeof title === 'string' ? <TooltipMarkdownContent>{title}</TooltipMarkdownContent> : title}
       placement={placement}
+      describeChild
     >
       {iconElement}
     </Tooltip>

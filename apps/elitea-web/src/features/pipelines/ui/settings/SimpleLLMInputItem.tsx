@@ -252,7 +252,7 @@ function SimpleLLMFieldHeading({
   return (
     <Box sx={headingRowSx}>
       <HeadingChip label={fieldLabel} />
-      {fieldInfo ? <InfoTooltip title={fieldInfo} ariaLabel={fieldAriaLabel} placement="top" /> : null}
+      {fieldInfo ? <InfoTooltip title={fieldInfo} ariaLabel={fieldAriaLabel} placement="top" data-testid="pipeline-node-field-info" /> : null}
     </Box>
   );
 }

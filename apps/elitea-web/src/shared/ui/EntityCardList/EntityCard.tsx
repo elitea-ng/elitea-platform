@@ -79,13 +79,7 @@ export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestI
           onToggle={row.toggle}
         />
       )}
-      {hasCornerActions && (
-        <Box data-entity-card-corner-actions="" sx={actionsSx}>
-          {actions}
-          {rowAction}
-        </Box>
-      )}
-      <Box sx={topRowSx(hasCornerActions)}>
+      <Box sx={topRowSx}>
         <Box
           data-testid="entity-card-icon"
           sx={iconTileSx}
@@ -110,6 +104,12 @@ export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestI
             {item.name}
           </Typography>
         </Tooltip>
+        {hasCornerActions && (
+          <Box data-entity-card-corner-actions="" sx={actionsSx}>
+            {actions}
+            {rowAction}
+          </Box>
+        )}
       </Box>
       <CardBottomRow
         item={item}
@@ -236,31 +236,29 @@ function selectBoxSx(selected: boolean): SxProps<Theme> {
   });
 }
 
-/** `Card.jsx`'s `topRightSection`: `0.75rem` in from the top-right corner. */
+/** Trailing top-right action cluster inside `topRowSx` — stays in flex flow so long titles clamp cleanly before the icons. */
 const actionsSx: SxProps<Theme> = (theme: Theme) => ({
-  position: 'absolute',
-  top: theme.spacing(1.5),
-  right: theme.spacing(1.5),
+  flexShrink: 0,
+  alignSelf: 'flex-start',
+  marginTop: theme.spacing(-1),
+  marginRight: theme.spacing(-1),
   display: 'flex',
   alignItems: 'center',
   gap: theme.spacing(0.25),
   zIndex: 1,
 });
 
-function topRowSx(hasCornerActions: boolean): SxProps<Theme> {
-  return (theme: Theme) => ({
-    boxSizing: 'border-box',
-    display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing(2),
-    height: '4.5rem',
-    width: '100%',
-    padding: theme.spacing(2.5),
-    ...(hasCornerActions ? { paddingRight: theme.spacing(9) } : {}),
-    minWidth: 0,
-  });
-}
+const topRowSx: SxProps<Theme> = (theme: Theme) => ({
+  boxSizing: 'border-box',
+  display: 'flex',
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: theme.spacing(1.5),
+  height: '4.5rem',
+  width: '100%',
+  padding: theme.spacing(2.5),
+  minWidth: 0,
+});
 
 /** `components/EntityIcon.jsx`'s round gradient frame — 2.25rem with a 1rem glyph. */
 const iconTileSx: SxProps<Theme> = (theme: Theme) => ({
@@ -304,6 +302,7 @@ const titleSx: SxProps<Theme> = (theme: Theme) => ({
   cursor: 'inherit',
   '&:focus-visible': { outline: 'none' },
   color: theme.vars.palette.text.secondary,
+  flex: 1,
   minWidth: 0,
   maxHeight: '3rem',
   wordBreak: 'break-word',
