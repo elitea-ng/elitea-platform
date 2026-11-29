@@ -56,8 +56,14 @@ export interface EntityCardProps {
   readonly 'data-testid'?: string;
 }
 
+function hasRenderableCornerAction(node: ReactNode): boolean {
+  return node !== undefined && node !== null && node !== false;
+}
+
 export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestId = 'entity-card' }: EntityCardProps): ReactNode {
   const row = useSelectableRow(item.id, item.onClick);
+  const rowAction = useEntityRowSlot()?.renderCardAction(item);
+  const hasCornerActions = hasRenderableCornerAction(actions) || hasRenderableCornerAction(rowAction);
 
   return (
     <Box
@@ -73,10 +79,6 @@ export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestI
           onToggle={row.toggle}
         />
       )}
-      <CardCorner
-        item={item}
-        actions={actions}
-      />
       <Box sx={topRowSx}>
         <Box
           data-testid="entity-card-icon"
@@ -102,6 +104,12 @@ export function EntityCard({ item, actions, onTagClick, 'data-testid': dataTestI
             {item.name}
           </Typography>
         </Tooltip>
+        {hasCornerActions && (
+          <Box data-entity-card-corner-actions="" sx={actionsSx}>
+            {actions}
+            {rowAction}
+          </Box>
+        )}
       </Box>
       <CardBottomRow
         item={item}
@@ -198,18 +206,6 @@ export function CardSelectBox({ name, selected, onToggle }: { readonly name: str
   );
 }
 
-/** The card's top-right corner: what the page passed, then what a page-wide row slot adds (the folders' "Move to folder"). */
-function CardCorner({ item, actions }: { readonly item: EntityListItem; readonly actions: ReactNode }): ReactNode {
-  const rowAction = useEntityRowSlot()?.renderCardAction(item);
-  if (actions === undefined && rowAction === undefined) return null;
-  return (
-    <Box sx={actionsSx}>
-      {actions}
-      {rowAction}
-    </Box>
-  );
-}
-
 function cardSx(clickable: boolean, selected: boolean): SxProps<Theme> {
   return (theme: Theme) => ({
     ...cardGradientSx(theme),
@@ -240,11 +236,12 @@ function selectBoxSx(selected: boolean): SxProps<Theme> {
   });
 }
 
-/** `Card.jsx`'s `topRightSection`: `0.75rem` in from the top-right corner. */
+/** Trailing top-right action cluster inside `topRowSx` — stays in flex flow so long titles clamp cleanly before the icons. */
 const actionsSx: SxProps<Theme> = (theme: Theme) => ({
-  position: 'absolute',
-  top: theme.spacing(1.5),
-  right: theme.spacing(1.5),
+  flexShrink: 0,
+  alignSelf: 'flex-start',
+  marginTop: theme.spacing(-1),
+  marginRight: theme.spacing(-1),
   display: 'flex',
   alignItems: 'center',
   gap: theme.spacing(0.25),
@@ -256,7 +253,7 @@ const topRowSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
   flexDirection: 'row',
   alignItems: 'center',
-  gap: theme.spacing(2),
+  gap: theme.spacing(1.5),
   height: '4.5rem',
   width: '100%',
   padding: theme.spacing(2.5),
@@ -305,6 +302,7 @@ const titleSx: SxProps<Theme> = (theme: Theme) => ({
   cursor: 'inherit',
   '&:focus-visible': { outline: 'none' },
   color: theme.vars.palette.text.secondary,
+  flex: 1,
   minWidth: 0,
   maxHeight: '3rem',
   wordBreak: 'break-word',
