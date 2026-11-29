@@ -15,12 +15,20 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/oapiserver"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
+	v2configurations "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
+	v2credentialconsent "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialconsent"
+	v2credentialgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialgrants"
+	v2credentialprobe "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialprobe"
 	v2credentialreferences "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialreferences"
 	v2mandateattachments "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/mandateattachments"
 	v2retention "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/retention"
+	v2safety "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/safety"
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -85,6 +93,36 @@ func ComposedRouter() (Composed, error) {
 	if err != nil {
 		return Composed{}, err
 	}
+	suspensionHandler, err := v2safety.NewHandler(refusedSuspensions{})
+	if err != nil {
+		return Composed{}, err
+	}
+	// The reviewed Configurations routes, which shadow the compatibility
+	// routes at the mode-less row patterns wherever cmd/elitea-main composes
+	// them (#3024): Drive reads the gate production serves there. They carry
+	// their own authentication, with this router's credential.
+	configurationAuth := apimw.AuthConfig{Validator: tokenValidator{}, PrincipalValidator: principalValidator{},
+		FormSessions: elevatedFormSessions{}}
+	// The tracing rule over the same refused pool the compatibility handler
+	// reads it through, so both fail closed alike (#3032).
+	catalog, err := configurationapp.LoadPinnedCurrentAvailableCatalog()
+	if err != nil {
+		return Composed{}, err
+	}
+	configurationTracing, err := v2configurations.NewTracingRule(catalog, v2configurations.NewPostgresTracingAccess(pool))
+	if err != nil {
+		return Composed{}, err
+	}
+	configurationRead, err := v2configurations.NewCurrentConfigurationReadRoute(
+		guardedSettingRows{}, 1, configurationAuth, resolver, configurationTracing)
+	if err != nil {
+		return Composed{}, err
+	}
+	configurationMutation, err := v2configurations.NewCurrentConfigurationMutationRoute(
+		acceptedMutations{}, guardedSettingRows{}, configurationAuth, resolver, configurationTracing)
+	if err != nil {
+		return Composed{}, err
+	}
 	router := api.NewRouter(api.RouterConfig{
 		Pool:                   pool,
 		AppsRepo:               dbrepos.NewApplicationsRepo(pool),
@@ -120,9 +158,37 @@ func ComposedRouter() (Composed, error) {
 		CredentialReferencesAdmin:  &v2credentialreferences.Handler{},
 		ConsoleRoles:               noConsoleRoles{},
 
+		// Route groups cmd/elitea-main sets that need no external service
+		// here (ADR-0059 #2985; cmd/elitea-main surface_router_fields_test.go
+		// lists every field production sets and this literal does not, each
+		// with a reason). The credential use grants, the probe and the consent
+		// flow decide in the default mode against {projectID}: set, Drive sees
+		// that they make no administration decision instead of not seeing them.
+		CredentialGrantsAdmin: &v2credentialgrants.Handler{},
+		CredentialProbe:       &v2credentialprobe.Handler{},
+		CredentialConsent:     &v2credentialconsent.Handler{},
+		// The kill switch: the admin routes are mounted either way, but a nil
+		// handler answers 503 where production's reaches its service.
+		ExecutionSuspensions: suspensionHandler,
+		// The gateway status reader: production reads elitea-llm-gateway over
+		// gRPC; this one answers that the gateway is unreachable, which the
+		// status route reports as a result. Set, the budget defaults answer
+		// with cost budgets on, as production does.
+		GatewayStatus: unreachableGateway{},
+		// Production composes these with ELITEA_CONFIGURATIONS_ENABLED (the
+		// read) and ELITEA_CONFIGURATIONS_MUTATION_ENABLED (the writes).
+		CurrentConfigurationRead:     configurationRead,
+		CurrentConfigurationMutation: configurationMutation,
+
 		// The Postgres recorder writes from a goroutine of its own, which
 		// panics on the unconnected pool.
-		AuditRecorder:              discardAudit{},
+		// The Form session of an elevated variant (Variant.Elevation): the
+		// one browser session the driver sends, so the elevation restriction
+		// of the action table (ADR-0059 R2.8a) is driven too. A request with
+		// a bearer credential never reads it.
+		Auth: api.AuthDeps{FormSessions: elevatedFormSessions{}},
+
+		AuditRecorder:              requestAudit{},
 		AuthValidator:              tokenValidator{},
 		PrincipalValidator:         principalValidator{},
 		ProjectAccessQuerier:       memberOfEveryProject{},
@@ -189,6 +255,16 @@ func (c Composed) Options() (Options, error) {
 			}
 		}
 	}
+	// The central settings branch decides on the configuration type a
+	// request names (ADR-0059 R0.6b): the list's `type` filter and the
+	// create's body. A request that names none, or a credential type, is
+	// refused to every grant, so the matrix reads these routes with a guarded
+	// setting type. The row routes read the stored type: guardedSettingRows
+	// answers one for the reviewed routes, and the compatibility {mode} routes
+	// read the database this router does not have.
+	for route, variant := range CentralSettingsVariants() {
+		opts.Variants[route.String()] = append(opts.Variants[route.String()], variant)
+	}
 	// The checks the default request does not reach (ADR-0059 #2925).
 	for route, variants := range SessionAndWindowVariants() {
 		opts.Variants[route.String()] = append(opts.Variants[route.String()], variants...)
@@ -231,7 +307,34 @@ const (
 	VariantNativeSession = "native_session"
 	VariantModeration    = "moderation"
 	VariantMaintenance   = "maintenance_window"
+	// VariantBrowserSession drives a route as a standing Form browser
+	// session: the elevation request routes refuse every other credential
+	// before their gate (ADR-0059 R2.2b).
+	VariantBrowserSession = "browser_session"
 )
+
+// ElevationRequestRoutes are the elevation request routes (ADR-0059 R2.2b)
+// and the review routes (R2.9a).
+// They take a browser session only and refuse the bearer token of the
+// default request before any decision, so the browser session variant is the
+// one that reaches their gates.
+func ElevationRequestRoutes() []Route {
+	return []Route{
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations"},
+		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations"},
+		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/mine"},
+		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/pending"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/approve"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/deny"},
+		// The review after use (R2.9a) takes a browser session only, too.
+		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/{elevationID}/review"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/review"},
+		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/reverts"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/reverts/{itemID}/handled"},
+		// The acknowledgement of an elevation nobody could review (R2.9c).
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/acknowledge"},
+	}
+}
 
 // MarketplaceReadPermission is the default-mode permission of the Marketplace
 // project gate (router.go, requireMarketplaceRead).
@@ -245,7 +348,7 @@ const MarketplaceReadPermission = "models.applications.applications.list"
 // its own.
 func SessionAndWindowVariants() map[Route][]Variant {
 	window := Variant{Name: VariantMaintenance, Maintenance: true}
-	return map[Route][]Variant{
+	variants := map[Route][]Variant{
 		TokenMint: {{Name: VariantNativeSession, Authenticate: AuthenticateNative}},
 		MarketplaceListingUpdate: {{Name: VariantModeration, Body: `{"featured":true}`,
 			OtherModes: []string{MarketplaceReadPermission}}},
@@ -253,6 +356,70 @@ func SessionAndWindowVariants() map[Route][]Variant {
 		MaintenanceUserRoute:           {window},
 		MaintenanceAdministrationRoute: {{}, window},
 	}
+	for _, route := range ElevationRequestRoutes() {
+		variants[route] = []Variant{{Name: VariantBrowserSession, Authenticate: AuthenticateFormSession}}
+	}
+	return variants
+}
+
+// GuardedSettingType is the guarded project setting type the central
+// settings variants name, and the stored type of every row guardedSettingRows
+// answers.
+const GuardedSettingType = "cloud_executor"
+
+// VariantGuardedSetting names the variants of CentralSettingsVariants.
+const VariantGuardedSetting = "type=" + GuardedSettingType
+
+// CentralSettingsVariants are the variants of the configuration list and
+// create routes, with and without the {mode} segment: each names the guarded
+// setting type where the handler reads it.
+func CentralSettingsVariants() map[Route]Variant {
+	list := Variant{Name: VariantGuardedSetting, Query: "type=" + GuardedSettingType}
+	create := Variant{Name: VariantGuardedSetting,
+		Body: `{"elitea_title":"setting","type":"` + GuardedSettingType + `","data":{}}`}
+	variants := map[Route]Variant{}
+	for _, pattern := range []string{
+		"/api/v2/configurations/configurations/{projectID}",
+		"/api/v2/configurations/configurations/{mode}/{projectID}",
+	} {
+		variants[Route{Method: http.MethodGet, Pattern: pattern}] = list
+		variants[Route{Method: http.MethodPost, Pattern: pattern}] = create
+	}
+	return variants
+}
+
+// guardedSettingRows is the reader of the reviewed Configurations routes:
+// every row is a guarded setting, and every list is empty.
+type guardedSettingRows struct{}
+
+func (guardedSettingRows) List(
+	context.Context, configurationapp.CurrentConfigurationListRequest,
+) (configurationapp.CurrentConfigurationListResult, error) {
+	return configurationapp.CurrentConfigurationListResult{}, nil
+}
+
+func (guardedSettingRows) Get(_ context.Context, projectID, id int32) (configurationapp.CurrentConfiguration, error) {
+	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: GuardedSettingType}, nil
+}
+
+// acceptedMutations is the mutator of the reviewed Configurations routes: it
+// accepts every write the route gate and the handler's rules admitted.
+type acceptedMutations struct{}
+
+func (acceptedMutations) Create(
+	_ context.Context, r configurationapp.CurrentConfigurationCreateRequest,
+) (configurationapp.CurrentConfiguration, error) {
+	return configurationapp.CurrentConfiguration{ProjectID: r.ProjectID, Type: r.Type}, nil
+}
+
+func (acceptedMutations) Update(
+	_ context.Context, r configurationapp.CurrentConfigurationUpdateRequest,
+) (configurationapp.CurrentConfiguration, error) {
+	return configurationapp.CurrentConfiguration{ID: r.ConfigurationID, ProjectID: r.ProjectID}, nil
+}
+
+func (acceptedMutations) Delete(context.Context, configurationapp.CurrentConfigurationDeleteRequest) error {
+	return nil
 }
 
 // Section is one Configuration section of the router's schema list.
@@ -301,6 +468,43 @@ func (c Composed) ConfigurationSections() ([]Section, error) {
 
 func authenticate(r *http.Request) { r.Header.Set("Authorization", "Bearer "+Token) }
 
+// ElevatedSessionCookie is the Form session cookie of an elevated variant;
+// ElevatedSessionRef is that session's reference, which an elevation binds to.
+const (
+	ElevatedSessionCookie       = "adminsurface_elevated_session"
+	ElevatedSessionRef    int64 = 7
+)
+
+// AuthenticateElevatedSession adds the Form session cookie of an elevated
+// variant, with the headers of a same-origin browser write.
+func AuthenticateElevatedSession(r *http.Request) {
+	r.AddCookie(&http.Cookie{Name: ElevatedSessionCookie, Value: "1"})
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+}
+
+// AuthenticateFormSession adds the same Form session cookie as a standing
+// browser session: a request whose variant sets no Elevation resolves the
+// grant it is sent with as the standing set, with credential kind form. The
+// audit coverage test (ADR-0059 R1.7) drives with it, since the bearer
+// credential of Token carries no credential kind (production's validator
+// classes a personal token as `token`, which the critical-action gate then
+// refuses).
+func AuthenticateFormSession(r *http.Request) { AuthenticateElevatedSession(r) }
+
+// elevatedFormSessions authenticates the cookie of an elevated variant as the
+// synthetic principal in a Form session, and no other.
+type elevatedFormSessions struct{}
+
+func (elevatedFormSessions) AuthenticateFormSession(r *http.Request) (auth.User, error) {
+	if _, err := r.Cookie(ElevatedSessionCookie); err != nil {
+		return auth.User{}, apimw.ErrFormSessionAbsent
+	}
+	user := Principal()
+	user.AuthType = "session"
+	user.BrowserSessionRef = ElevatedSessionRef
+	return user, nil
+}
+
 // AuthenticateNative adds the native device session credential of the
 // synthetic principal.
 func AuthenticateNative(r *http.Request) { r.Header.Set("Authorization", "Bearer "+NativeToken) }
@@ -317,9 +521,57 @@ func (noConsoleRoles) GrantingRoles(context.Context, []string) ([]v2adminconsole
 	return nil, nil
 }
 
-type discardAudit struct{}
+// errNoService is what the stand-ins for an external service answer.
+var errNoService = errors.New("adminsurface: no such service in the composed router")
 
-func (discardAudit) Record(context.Context, audit.Event) {}
+// refusedSuspensions is the kill switch service with nothing behind it: every
+// call fails, as a store whose database refuses does.
+type refusedSuspensions struct{}
+
+func (refusedSuspensions) Create(context.Context, safetyapp.Actor, safetyapp.CreateRequest) (safetyapp.Suspension, error) {
+	return safetyapp.Suspension{}, errNoService
+}
+
+func (refusedSuspensions) Resume(context.Context, safetyapp.Actor, safetyapp.ResumeRequest) (safetyapp.Suspension, error) {
+	return safetyapp.Suspension{}, errNoService
+}
+
+func (refusedSuspensions) List(context.Context, safetyapp.Actor, safetyapp.ListFilter) ([]safetyapp.Suspension, error) {
+	return nil, errNoService
+}
+
+// unreachableGateway is a gateway status reader whose gateway never answers.
+type unreachableGateway struct{}
+
+func (unreachableGateway) Status(context.Context) (json.RawMessage, error) { return nil, errNoService }
+
+// requestAudit is the AuditRecorder of the composed router. It writes
+// nothing: it keeps each row on the recorder of the request Drive sent
+// (Answer.Audited, Answer.Flagged). A row of a request Drive did not send is
+// dropped.
+type requestAudit struct{}
+
+// RequestAudit answers the AuditRecorder of the composed router, for a
+// fixture router of a test: it keeps each row on the request Drive or Send
+// sent (Answer.Audited).
+func RequestAudit() audit.Recorder { return requestAudit{} }
+
+// DetachedContext answers a context that still answers the recording
+// resolver of the request ctx belongs to, but carries nothing else of it:
+// not the audit slot below the audit middleware. A fixture uses it for a
+// check that resolves without the request's context.
+func DetachedContext(ctx context.Context) context.Context {
+	if rec, ok := ctx.Value(recorderKey{}).(*recorder); ok {
+		return context.WithValue(context.Background(), recorderKey{}, rec)
+	}
+	return context.Background()
+}
+
+func (requestAudit) Record(ctx context.Context, event audit.Event) {
+	if rec, ok := ctx.Value(recorderKey{}).(*recorder); ok {
+		rec.keep(event)
+	}
+}
 
 type tokenValidator struct{}
 

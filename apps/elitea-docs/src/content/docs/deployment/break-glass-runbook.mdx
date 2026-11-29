@@ -1,0 +1,165 @@
+---
+title: "Break-glass runbook"
+description: "How to issue, list and revoke the sealed break-glass credentials that work when single sign-on is down, how to end an elevation from the workload when the console cannot be used, and how to add a note to an elevation."
+---
+
+This runbook is the operator procedure for the sealed break-glass credentials and for ending a break-glass elevation without the console. [Break-glass access](/admin/break-glass) explains what an elevation is and how it runs out by itself. This page says how to prepare the way in for when the identity provider is down, and what to do when an elevation is misused and the console is the thing that was taken, or cannot be reached.
+
+## Who can run it
+
+The control is access to the workload: whoever can run `kubectl exec` in the `elitea-main` Deployment (or a one-off Job from the same image and Secret) can run the commands. They read `DATABASE_URL`, talk to the database directly and exit. They are not reachable over HTTP or gRPC, and no console permission, token or elevation reaches them.
+
+## Sealed credentials
+
+A sealed credential is the governed way in when the identity provider is down. It has the form `bg_<selector>.<verifier>`. The selector finds the credential; the verifier is the secret. Only an Argon2id digest of the verifier is stored: the command prints the credential **once**, and nobody, including the platform, can show it again. A lost credential is revoked and replaced, never recovered.
+
+The sign-in page that takes a credential comes in a later release. This release ships the store and the three commands, so that credentials can be issued, listed and revoked ahead of an outage.
+
+### Levels
+
+The operator is the approver on this path, so the operator chooses the level of the elevation the credential starts:
+
+| `--level` | The elevation gives | Use it for |
+| --- | --- | --- |
+| `admin` (the default) | The permissions of the `admin` role | Most repairs: a broken provider setting, a stuck user, a mis-set role |
+| `super_admin` | The permissions of the `super_admin` role | Repairs that need the global administrator, such as identity trust (identity providers and SCIM clients) |
+
+The level is recorded on the credential and in its issue event. An elevation gives the level's permissions, not the role's name: it does not open project content.
+
+### Custody
+
+- **Issue during the outage when you can.** Running the command needs access to the workload, which is the second control on this path. An operator who can reach the workload issues a credential for the named person at the moment it is needed, and the person uses it at once.
+- **Pre-issue for people without workload access.** Issue one credential per person, bind each to that person (`--user`), print it, and seal it in an envelope that names the label. Keep two credentials for two people, so one lost envelope does not close the path.
+- **Split knowledge** (`--split`) prints the verifier as two halves instead of the whole credential. Give each half to a different custodian; the sign-in page asks for the selector and both halves. It restores two people on a path that has no approver.
+- **Never store a credential** in a Kubernetes Secret, a ConfigMap, a Helm value, a GitOps repository, a ticket or a chat. The chart never creates one and runs no Job that issues one (a chart render test fails if it does).
+- **Lifetime.** A credential lives at most 365 days (the default). Replace a credential before it expires; an expired one does not count as an emergency path. A drill that uses a credential and replaces it also proves the path works.
+- A credential is bound to an active account. A suspended account is refused at issue.
+
+### Envelopes and the reserved account
+
+An envelope in a safe cannot name the person who will open it. For that case, issue an **unbound** credential: `--unbound` binds it to the reserved account `break-glass@centry.user` instead of a named person. It needs `--ticket` (the change or incident the envelope is made under) and `--label` (its custodian, for example `"envelope A, safe 2, held by the security officer"`), and takes no `--user`.
+
+- **Two envelopes, two custodians.** Issue two unbound credentials, each with its own label, and give them to two different people in two places. One lost or opened envelope then never closes the path. Revoke and reissue an envelope that was opened, even in a drill.
+- **The reserved account.** The first `issue --unbound` creates the account, with no role and no project; the output says so. Every later one reuses it. The account holds no role and joins no project (a role assignment, a project invitation and a role change for it are refused with `reserved_account`), creates no token (`token_mint_reserved_account`), and signs in through no identity provider, no SAML or OIDC link and no Form user. The Users page does not list it or count it. The only way in as it is a sealed credential.
+- **The address is reserved.** No person can be invited, provisioned or configured with `break-glass@centry.user`, and the console neither suspends nor deletes the account (`403 reserved_account`): revoke its credentials with `break-glass revoke` instead. An existing account with that address that holds a role or is suspended makes `issue --unbound` refuse; clear it first.
+- A bound issue (`--user`) that names the reserved account is refused: issue its credentials with `--unbound`.
+
+### Issue a credential
+
+```bash
+# Bound to a person (an id or an e-mail address), at the admin level, for 365 days
+kubectl -n <ns> exec deploy/elitea-main -- \
+  /elitea-main break-glass issue --user ops-lead@example.com --label "envelope A, safe 2"
+
+# At the super_admin level, for 90 days, as two halves for two custodians
+kubectl -n <ns> exec deploy/elitea-main -- \
+  /elitea-main break-glass issue --user 42 --level super_admin --expires 90d --split --label "split pair 1"
+
+# Unbound, for an envelope: the reserved account, a ticket and a custodian label
+kubectl -n <ns> exec deploy/elitea-main -- \
+  /elitea-main break-glass issue --unbound --ticket INC-4711 --level super_admin \
+  --label "envelope A, safe 2, security officer"
+```
+
+`--ticket` is an identifier (letters, digits, `.`, `_`, `:` and `-`, at most 64), never free text. `--unbound` without `--ticket` or without `--label`, or beside `--user`, is refused before anything is read (exit 2).
+
+`--expires` takes a lifetime (`90d`, `720h`) or a date (`2027-06-30`, or an RFC 3339 time). More than 365 days, or a time in the past, is refused before anything is read.
+
+The output names the credential id, the person, the level and the expiry, then the credential itself on its own line. With `--split` it prints `selector: bg_<selector>`, `half 1: …` and `half 2: …` instead. Copy it to its envelope or custodians, then clear the terminal: the credential is in no log line, no audit event and no database row.
+
+### List the credentials
+
+```bash
+kubectl -n <ns> exec deploy/elitea-main -- /elitea-main break-glass list
+```
+
+One line per credential, active or not: its id, its state (`active`, `used`, `revoked` or `expired`), its level, its person, whether it is split, its issue and expiry times, its use or revocation time, and its label. The list never shows a credential, its selector or its digest. Reading it is recorded in the security audit.
+
+### Revoke a credential
+
+```bash
+# Several ids may follow; they are revoked together or not at all
+kubectl -n <ns> exec deploy/elitea-main -- \
+  /elitea-main break-glass revoke 0b7f3c1e-2a4d-4f6e-9c8b-1d2e3f4a5b6c
+```
+
+Revoke a credential when its envelope is lost or opened without an incident, when a custodian leaves, and when you replace it. The row is kept with its revocation time, so the list and the review still show it. A revoked credential can never be used.
+
+### What is recorded
+
+| Command | Security audit event |
+| --- | --- |
+| `issue` | `admin.elevation` with the action `credential_issued`, the source `operator`, the credential id, the person and the level; an unbound issue adds the reason codes `credential_unbound` and `ticket:<ticket, lower-cased>` |
+| `list` | a `decision` event with the action `admin.elevation.credential_list`, the source `operator` and the number of credentials listed |
+| `revoke` | `admin.elevation` with the action `credential_revoked`, the source `operator`, the credential id, the person and the level |
+
+Each event is written in the same transaction as the change: if it cannot be written, nothing is issued or revoked, and an issued credential is printed only after its row is committed. See [the audit event schema](/reference/audit-event-schema#adminelevation).
+
+## End an elevation
+
+<Steps>
+<Step title="Find the elevation">
+The elevation id is a UUID. It is on every security audit event of the elevation (`details.elevation.elevation_id` of `admin.elevation`, see [the audit event schema](/reference/audit-event-schema)), and on every admin audit row written under it (`elevation_id`). If you do not know which elevation is misused, end them all (next step).
+</Step>
+<Step title="End it">
+```bash
+# One elevation (several ids may follow)
+kubectl -n <ns> exec deploy/elitea-main -- \
+  /elitea-main break-glass end 3f0c9a52-6f0e-4d5b-9b7e-2a8f1c4d6e10
+
+# Every active elevation
+kubectl -n <ns> exec deploy/elitea-main -- /elitea-main break-glass end --all
+```
+
+The command prints one line per elevation it ended: its id, the person, the browser session and the end time. `--all` with nothing active prints `no active elevation`.
+</Step>
+<Step title="Check that access stopped">
+Access stops with the end: the next request of the elevated session resolves only the person's standing roles. The elevation shows the end reason `operator` and the review state `review_pending`.
+</Step>
+</Steps>
+
+## What an end records
+
+Each end is written through the ledger's end function, like an end from the console:
+
+- the elevation's end reason is `operator`, and it moves to `review_pending`, so it is reviewed like any other elevation;
+- one chained security audit event `admin.elevation` with the action `ended` and the source `operator`, in the same transaction as the end. If the event cannot be written, nothing is ended.
+
+## Add a note to an elevation
+
+When nobody independent could review an elevation (its review state is `unreviewed_no_reviewer`), or whenever the record should carry what you know, attach a note. A note never changes the elevation's state: the record keeps saying that no independent review happened.
+
+<Steps>
+<Step title="Find the elevation">
+```bash
+kubectl -n <ns> exec deploy/elitea-main -- /elitea-main break-glass list --elevations
+```
+
+One line per elevation, newest first: its id, its state, the person, the level, the path and when it was requested. The reason text is never printed.
+</Step>
+<Step title="Write the note">
+The note is read from stdin, or from a file with `--file`, never from an argument, so it lands in no shell history and no process list. At most 4000 characters.
+
+```bash
+kubectl -n <ns> exec -i deploy/elitea-main -- \
+  /elitea-main break-glass note 3f0c9a52-6f0e-4d5b-9b7e-2a8f1c4d6e10 < note.txt
+```
+
+The command prints the note's id and the elevation's state, unchanged.
+</Step>
+</Steps>
+
+The note is stored with the source `operator` and names no platform account. One chained `admin.elevation` event with the action `note_added` is written in the same transaction; it carries the note's id and length, never its text. If it cannot be written, the note is not stored.
+
+The command does not acknowledge the elevation: it cannot name the person acting. A global administrator acknowledges an `unreviewed_no_reviewer` elevation from the console (`POST /api/v2/admin/access/elevations/{elevationID}/acknowledge`, see [Notes and the acknowledgement](/admin/break-glass#notes-and-the-acknowledgement)).
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Done: every id was ended or revoked (or `--all` found nothing active), or the credential was issued. |
+| `1` | Failed: the database could not be reached or a write failed. Nothing changed. |
+| `2` | Invalid invocation: no sub-command, an id that is not a UUID, both ids and `--all`, an `issue` without `--user`, an unknown `--level`, an `--expires` beyond 365 days, or a `note` with no single id or an empty or too long text. Nothing was read. |
+| `3` | Refused: an id is unknown; an elevation is a request that never started, already ended or already ran out; a credential is already revoked or used; or the person of an `issue` is suspended. Nothing changed, the other ids included. |
+
+An elevation that already ran out needs no command: access stopped at its expiry, and the `main.elevation_reconciler` routine records it as `expired` within a minute (see [When an elevation or a request runs out](/admin/break-glass#when-an-elevation-or-a-request-runs-out)).

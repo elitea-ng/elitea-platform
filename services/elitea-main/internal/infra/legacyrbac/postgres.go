@@ -15,6 +15,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/provisionalgrants"
 )
 
 // ErrPermissionDenied is the refusal sentinel of the auth.PermissionResolver
@@ -70,6 +71,12 @@ func (r *PostgresResolver) ResolvePermissions(
 	if mode == auth.PermissionModeAdministration {
 		return r.administrationResolution(ctx, principal, userID, true)
 	}
+	if principal.Credential().Kind == auth.CredentialKindSealed {
+		// A sealed session reaches the administration surface only
+		// (R2.7a): it holds nothing in the developer and default modes,
+		// whatever its person's memberships.
+		return auth.PermissionResolution{UserID: userID, Permissions: []string{}}, nil
+	}
 	var permissions []string
 	switch mode {
 	case auth.PermissionModeDeveloper:
@@ -120,6 +127,12 @@ func (r *PostgresResolver) ResolveMembershipPermissions(
 	if mode == auth.PermissionModeAdministration {
 		return r.administrationResolution(ctx, principal, userID, true)
 	}
+	if principal.Credential().Kind == auth.CredentialKindSealed {
+		// A sealed session reaches the administration surface only
+		// (R2.7a): it holds nothing in the developer and default modes,
+		// whatever its person's memberships.
+		return auth.PermissionResolution{UserID: userID, Permissions: []string{}}, nil
+	}
 	var permissions []string
 	switch mode {
 	case auth.PermissionModeDeveloper:
@@ -169,11 +182,12 @@ func (r *PostgresResolver) ResolveStandingAdministration(
 //     write;
 //   - native: the owner's set intersected with the registry permissions
 //     marked native_client;
-//   - run, system, sealed (its standing set; its elevation is R2.7a) and the
-//     zero kind: empty.
+//   - sealed: no standing set at all; with elevated set, its elevation only
+//     (R2.7a);
+//   - run, system and the zero kind: empty.
 //
-// With elevated set, a browser session (session, form) with a server-side
-// row also gains the elevation union (ADR-0059 decision 5, "Bound to one
+// With elevated set, a browser session (session, form, sealed) with a
+// server-side row also gains the elevation union (ADR-0059 decision 5, "Bound to one
 // session"; story R2.1b): the administration set of the level's role of
 // every ACTIVE elevation of the same person bound to the same session
 // reference (elevationGrants). Every other kind never matches: its
@@ -217,6 +231,21 @@ func (r *PostgresResolver) administrationResolution(
 	var access TokenAdminAccess
 	switch credential.Kind {
 	case auth.CredentialKindSession, auth.CredentialKindForm, auth.CredentialKindNative:
+	case auth.CredentialKindSealed:
+		// A sealed session holds its elevation and nothing else (ADR-0059
+		// decision 7): no standing role, no owner permission, so the
+		// standing-set call answers empty and the elevated call answers the
+		// elevation only (story R2.7a).
+		if !elevated || resolution.ElevationSessionRef <= 0 {
+			return resolution, nil
+		}
+		// Assigned to resolution, not returned directly: the deferred
+		// audit record reads it.
+		var err error
+		if resolution, err = r.withElevation(ctx, resolution, userID); err != nil {
+			return auth.PermissionResolution{}, err
+		}
+		return resolution, nil
 	case auth.CredentialKindToken:
 		var err error
 		access, err = r.tokenAdminAccess(ctx, credential.TokenID, userID)
@@ -228,7 +257,7 @@ func (r *PostgresResolver) administrationResolution(
 			return resolution, nil
 		}
 	default:
-		// run, system, sealed and the zero kind: no query, nothing held.
+		// run, system and the zero kind: no query, nothing held.
 		return resolution, nil
 	}
 	roles, owner, err := r.administrationRoles(ctx, userID)
@@ -245,12 +274,111 @@ func (r *PostgresResolver) administrationResolution(
 	default:
 		return resolution, nil
 	}
-	ids, granted, err := r.elevationGrants(ctx, userID, resolution.ElevationSessionRef)
+	if resolution, err = r.withElevation(ctx, resolution, userID); err != nil {
+		return auth.PermissionResolution{}, err
+	}
+	if resolution, err = r.withProvisionalRoles(ctx, resolution, userID); err != nil {
+		return auth.PermissionResolution{}, err
+	}
+	return resolution, nil
+}
+
+// withProvisionalRoles adds to a browser session's resolution the
+// administration roles other people gave this person under an elevation that
+// is still active (ADR-0059 decision 5, "A role given under an elevation is
+// provisional"; story R2.12a): the rows of provisionalgrants.RoleRows, read at
+// the resolver's clock, so the grant stops the moment its elevation ends with
+// no job running.
+//
+// A provisional permission is resolved as what it is, a permission of
+// someone else's elevation: it is added to ElevatedPermissions (unless the
+// standing set holds it too) and the granting elevation to Elevations. So
+// what an elevation cannot do binds the grantee as it binds the grantor (the
+// restriction rule reads ElevatedPermissions), the grantee's flagged changes
+// carry that elevation's id into its review, and a role the grantee gives on
+// is provisional too. Role names stay the standing ones.
+//
+// Only the full resolution of a browser session calls it (session or form,
+// with a server-side row): the standing-set call never does, so a
+// provisionally granted person is never exempt and never counts as an
+// approver or a reviewer.
+func (r *PostgresResolver) withProvisionalRoles(
+	ctx context.Context,
+	resolution auth.PermissionResolution,
+	userID int64,
+) (auth.PermissionResolution, error) {
+	if !provisionalgrants.Enabled() {
+		return resolution, nil
+	}
+	rows, err := r.store.Query(ctx, `
+SELECT grant_row.elevation_id, grant_row.level, grant_row.path, role_grant.permission
+FROM `+provisionalgrants.RoleRows("$3")+` AS grant_row
+JOIN public.auth_core__role AS role
+  ON role.name = grant_row.role_name AND role.mode = $2
+LEFT JOIN public.auth_core__role_permission AS role_grant ON role_grant.role_id = role.id
+WHERE grant_row.user_id = $1`,
+		userID, auth.PermissionModeAdministration, r.clock().UTC())
+	if err != nil {
+		return auth.PermissionResolution{}, fmt.Errorf("resolve the provisional roles: %w", err)
+	}
+	defer rows.Close()
+	// The person's own elevations stay first, in the resolver's order, so
+	// ElevationID (and the elevation a provisional write of the person binds
+	// to) is the person's own; the grantors' elevations follow, by id.
+	own := resolution.Elevations
+	var grantors []auth.ElevationGrant
+	granted := append([]string(nil), resolution.ElevatedPermissions...)
+	found := false
+	for rows.Next() {
+		var elevation auth.ElevationGrant
+		var permission *string
+		if err := rows.Scan(&elevation.ID, &elevation.Level, &elevation.Path, &permission); err != nil {
+			return auth.PermissionResolution{}, fmt.Errorf("scan a provisional role: %w", err)
+		}
+		found = true
+		if !slices.ContainsFunc(own, func(e auth.ElevationGrant) bool { return e.ID == elevation.ID }) {
+			grantors = append(grantors, elevation)
+		}
+		if permission != nil {
+			granted = append(granted, *permission)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return auth.PermissionResolution{}, fmt.Errorf("read the provisional roles: %w", err)
+	}
+	if !found {
+		return resolution, nil
+	}
+	resolution.Permissions, resolution.ElevatedPermissions = UnionElevation(resolution.StandingPermissions(), granted)
+	slices.SortFunc(grantors, func(a, b auth.ElevationGrant) int { return strings.Compare(a.ID, b.ID) })
+	grantors = slices.CompactFunc(grantors, func(a, b auth.ElevationGrant) bool { return a.ID == b.ID })
+	elevations := append(append([]auth.ElevationGrant(nil), own...), grantors...)
+	ids := make([]string, 0, len(elevations))
+	for _, elevation := range elevations {
+		ids = append(ids, elevation.ID)
+	}
+	resolution.Elevations, resolution.ElevationIDs, resolution.ElevationID = elevations, ids, ids[0]
+	return resolution, nil
+}
+
+// withElevation adds to a resolution the union of the active elevations of
+// the person bound to its session reference (elevationGrants).
+func (r *PostgresResolver) withElevation(
+	ctx context.Context,
+	resolution auth.PermissionResolution,
+	userID int64,
+) (auth.PermissionResolution, error) {
+	elevations, granted, err := r.elevationGrants(ctx, userID, resolution.ElevationSessionRef)
 	if err != nil {
 		return auth.PermissionResolution{}, err
 	}
 	resolution.Permissions, resolution.ElevatedPermissions = UnionElevation(resolution.Permissions, granted)
+	var ids []string
+	for _, elevation := range elevations {
+		ids = append(ids, elevation.ID)
+	}
 	resolution.ElevationIDs = ids
+	resolution.Elevations = elevations
 	if len(ids) > 0 {
 		// The resolver's elevation indicator (R1.3a reads it to refuse
 		// token scopes under an elevation): set whenever an active
@@ -294,11 +422,12 @@ func UnionElevation(standing, granted []string) (union, elevatedOnly []string) {
 //     the ledger allows one open elevation per session, and the resolver
 //     never picks one row of several.
 //
-// The ids are of the rows that matched, sorted, nil for none; a level whose
-// role is missing or empty still names its elevation and grants nothing.
-func (r *PostgresResolver) elevationGrants(ctx context.Context, userID, sessionRef int64) ([]string, []string, error) {
+// The elevations are the rows that matched, with their level and path,
+// sorted by id, nil for none; a level whose role is missing or empty still
+// names its elevation and grants nothing.
+func (r *PostgresResolver) elevationGrants(ctx context.Context, userID, sessionRef int64) ([]auth.ElevationGrant, []string, error) {
 	rows, err := r.store.Query(ctx, `
-SELECT elevation.id::text, role_grant.permission
+SELECT elevation.id::text, elevation.level, elevation.path, role_grant.permission
 FROM elitea_auth.admin_elevations AS elevation
 LEFT JOIN public.auth_core__role AS role
   ON role.name = elevation.level AND role.mode = $3
@@ -315,14 +444,15 @@ WHERE elevation.user_id = $1
 		return nil, nil, fmt.Errorf("resolve the elevations of the session: %w", err)
 	}
 	defer rows.Close()
-	var ids, permissions []string
+	var elevations []auth.ElevationGrant
+	var permissions []string
 	for rows.Next() {
-		var id string
+		var elevation auth.ElevationGrant
 		var permission *string
-		if err := rows.Scan(&id, &permission); err != nil {
+		if err := rows.Scan(&elevation.ID, &elevation.Level, &elevation.Path, &permission); err != nil {
 			return nil, nil, fmt.Errorf("scan an elevation of the session: %w", err)
 		}
-		ids = append(ids, id)
+		elevations = append(elevations, elevation)
 		if permission != nil {
 			permissions = append(permissions, *permission)
 		}
@@ -330,9 +460,10 @@ WHERE elevation.user_id = $1
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("read the elevations of the session: %w", err)
 	}
-	slices.Sort(ids)
+	slices.SortFunc(elevations, func(a, b auth.ElevationGrant) int { return strings.Compare(a.ID, b.ID) })
 	slices.Sort(permissions)
-	return slices.Compact(ids), slices.Compact(permissions), nil
+	return slices.CompactFunc(elevations, func(a, b auth.ElevationGrant) bool { return a.ID == b.ID }),
+		slices.Compact(permissions), nil
 }
 
 func (r *PostgresResolver) clock() time.Time {
@@ -612,6 +743,16 @@ WITH assigned_roles AS (
      AND project_role.project_id = assignment.project_id
     WHERE assignment.project_id = $1
       AND assignment.user_id = $2
+    UNION
+    -- A membership given under an elevation that is still active (ADR-0059
+    -- R2.12b) counts as an assigned role, the default fallback included.
+    SELECT project_role.id, project_role.name
+    FROM `+provisionalgrants.MembershipRows("$3")+` AS provisional
+    JOIN public.auth_core__project_role AS project_role
+      ON project_role.id = provisional.project_role_id
+     AND project_role.project_id = provisional.project_id
+    WHERE provisional.project_id = $1
+      AND provisional.user_id = $2
 ), project_permissions AS (
     SELECT DISTINCT project_grant.permission
     FROM assigned_roles
@@ -633,7 +774,7 @@ WITH assigned_roles AS (
 )
 SELECT DISTINCT permission
 FROM effective_permissions
-ORDER BY permission`, projectID, userID)
+ORDER BY permission`, projectID, userID, r.clock().UTC())
 	if err != nil {
 		return nil, fmt.Errorf("resolve legacy project permissions: %w", err)
 	}
@@ -660,6 +801,18 @@ WITH assigned_roles AS (
       ON project.id = assignment.project_id
      AND project.suspended = false
     WHERE assignment.user_id = $1
+    UNION
+    -- A membership given under an elevation that is still active (ADR-0059
+    -- R2.12b), with the same suspended-project rule.
+    SELECT provisional.project_id, project_role.id, project_role.name
+    FROM `+provisionalgrants.MembershipRows("$2")+` AS provisional
+    JOIN public.auth_core__project_role AS project_role
+      ON project_role.id = provisional.project_role_id
+     AND project_role.project_id = provisional.project_id
+    JOIN centry.project AS project
+      ON project.id = provisional.project_id
+     AND project.suspended = false
+    WHERE provisional.user_id = $1
 ), project_permissions AS (
     SELECT DISTINCT assigned_roles.project_id, project_grant.permission
     FROM assigned_roles
@@ -685,7 +838,7 @@ WITH assigned_roles AS (
 )
 SELECT DISTINCT permission
 FROM effective_permissions
-ORDER BY permission`, userID)
+ORDER BY permission`, userID, r.clock().UTC())
 	if err != nil {
 		return nil, fmt.Errorf("resolve legacy membership permissions: %w", err)
 	}

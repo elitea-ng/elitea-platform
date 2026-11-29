@@ -24,21 +24,21 @@
  * `./adminSchedulesApi.ts`. Nothing else: a different endpoint, a different
  * payload shape, its own query-key namespace.
  */
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type UseMutationResult,
-  type UseQueryResult,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
+import { getGetAdminConsoleDocumentQueryKey } from '@/shared/api/generated/admin/admin';
 import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody } from '@/shared/api/unwrap';
+
+import { reasonFields, type AdminReason, type DangerousActionKey } from '../adminDangerousAction';
 
 /** Only `administration` may read or write configuration, server-side as in the legacy API. */
 const ADMIN_MODE = 'administration';
 
 const SCHEMAS_URL = `/admin/plugin_config_schemas/${ADMIN_MODE}`;
+
+/** The Features section whose `admin_console_areas` the console document carries. */
+const ADMIN_CONSOLE_SECTION = 'admin_console';
 
 function sectionValuesUrl(sectionId: string): string {
   return `/admin/plugin_config_values/${ADMIN_MODE}/${encodeURIComponent(sectionId)}`;
@@ -152,6 +152,10 @@ export interface AdminConfigSection {
    * `service_descriptors` out of the client's section list.
    */
   readonly page?: string;
+  /** The console area of the section (R0.5), which Configuration groups by (R3.7, issue 2538). */
+  readonly access?: { readonly area?: string };
+  /** `read` when the server would refuse the caller's save (R3.7); the PUT refuses either way. */
+  readonly level?: 'read' | 'write';
 }
 
 /** The value of `page` for the sections the Features page owns. */
@@ -283,7 +287,13 @@ export function useAdminConfigValues(
 export interface AdminConfigSave {
   readonly sectionId: string;
   readonly values: Readonly<Record<string, unknown>>;
+  /** The dialog's reason of a save of the Maintenance section (R3.8b, issue 2614). */
+  readonly reason?: AdminReason;
 }
+
+/** The action table key of a Maintenance save: its marked outcome, turning the mode on. */
+export const MAINTENANCE_ON_ACTION: DangerousActionKey =
+  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} maintenance:on';
 
 /**
  * `PUT /admin/plugin_config_values/administration/{section}`.
@@ -296,14 +306,24 @@ export interface AdminConfigSave {
 export function useSaveAdminConfigValues(): UseMutationResult<void, Error, AdminConfigSave> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ sectionId, values }: AdminConfigSave) => {
+    mutationFn: async ({ sectionId, values, reason }: AdminConfigSave) => {
       await eliteaFetch<unknown>(sectionValuesUrl(sectionId), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values }),
+        body: JSON.stringify({
+          values,
+          ...(reason === undefined ? {} : reasonFields(MAINTENANCE_ON_ACTION, reason)),
+        }),
       });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminConfigKeys.all }),
+    onSuccess: async (_, { sectionId }) => {
+      // The console capability document carries the `admin_console` section's
+      // switch (ADR-0059 R3.2), so saving it redraws the navigation at once.
+      if (sectionId === ADMIN_CONSOLE_SECTION) {
+        await queryClient.invalidateQueries({ queryKey: getGetAdminConsoleDocumentQueryKey(), exact: true });
+      }
+      await queryClient.invalidateQueries({ queryKey: adminConfigKeys.all });
+    },
   });
 }
 

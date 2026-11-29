@@ -4,9 +4,14 @@
 //! about to change.
 //!
 //! Before-images cover `write_file`, `edit_file`, `multi_edit` and
-//! `apply_patch`. A file a
-//! shell command changes is in the turn's checkpoint (undo works) but not
-//! in [`Recorder::changes`]: D0 has no checkpoint diff yet.
+//! `apply_patch` (taken before the tool runs), and every file a command
+//! created, changed or deleted ([`Recorder::command_changed`], from a scan
+//! before and after the command, `super::command_changes`). A command's
+//! before-image is the file as the turn's checkpoint holds it, so a file
+//! is listed once, against what it was before the turn, whichever wrote
+//! it first. A file whose content is not kept (binary, over
+//! [`MAX_IMAGE_BYTES`], or known only by its size) is listed with its size
+//! before and after and no line diff.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -18,8 +23,12 @@ use serde_json::{Map, Value, json};
 use similar::{ChangeTag, TextDiff};
 
 /// Largest file a before-image keeps; larger files are reported changed
-/// without a diff.
-const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024;
+/// without a diff, with their sizes.
+pub const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024;
+
+/// The most before-image bytes the turn keeps for files commands changed,
+/// all together; past it a command's file is kept by its size only.
+pub const MAX_COMMAND_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 /// Largest file whose state at the turn's end is hashed (for the per-file
 /// revert of an older turn); a larger one cannot be checked, so is refused.
 const MAX_HASHED_BYTES: u64 = 64 * 1024 * 1024;
@@ -29,6 +38,57 @@ const MAX_HASHED_BYTES: u64 = 64 * 1024 * 1024;
 enum PostState {
     Absent,
     Content([u8; 32]),
+}
+
+/// A file as the turn saw it: before its first change, or now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Image {
+    /// It did not exist.
+    Absent,
+    /// Its content (at most [`MAX_IMAGE_BYTES`]).
+    Bytes(Vec<u8>),
+    /// It existed, but its content is not kept: over [`MAX_IMAGE_BYTES`],
+    /// unreadable, or known only by its stat (a command changed it and no
+    /// checkpoint holds it). `digest` when it could be hashed.
+    Opaque {
+        len: u64,
+        mtime_ns: i128,
+        digest: Option<[u8; 32]>,
+    },
+}
+
+impl Image {
+    fn len(&self) -> Option<u64> {
+        match self {
+            Self::Absent => None,
+            Self::Bytes(bytes) => Some(bytes.len() as u64),
+            Self::Opaque { len, .. } => Some(*len),
+        }
+    }
+
+    /// Whether the two hold the same content, as far as can be told.
+    fn same_as(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Absent, Self::Absent) => true,
+            (Self::Bytes(a), Self::Bytes(b)) => a == b,
+            (
+                Self::Opaque {
+                    len: a_len,
+                    mtime_ns: a_time,
+                    digest: a_digest,
+                },
+                Self::Opaque {
+                    len: b_len,
+                    mtime_ns: b_time,
+                    digest: b_digest,
+                },
+            ) => match (a_digest, b_digest) {
+                (Some(a), Some(b)) => a == b && a_len == b_len,
+                _ => a_len == b_len && a_time == b_time,
+            },
+            _ => false,
+        }
+    }
 }
 /// The commit's bounds (`LocalTurnWorkReport`).
 const MAX_COMMANDS: usize = 500;
@@ -54,6 +114,12 @@ pub const MAX_THINKING_TOTAL_BYTES: usize = 2 * 1024 * 1024;
 /// (`localturn.MaxHITLExchanges` in
 /// `services/elitea-main/internal/application/localturn/localturn.go`).
 pub const MAX_HITL_EXCHANGES: usize = 64;
+/// The most Full auto asks one commit carries: the server keeps 50
+/// (`localturn.MaxReportedCommands`); `answered` keeps the count.
+pub const MAX_FULL_AUTO_ASKS: usize = 50;
+/// The bytes of a Full auto ask's command and reason the server keeps
+/// (`localturn.MaxReportedCommandBytes`).
+const MAX_FULL_AUTO_TEXT: usize = 300;
 /// The `source` of an exchange that bypass mode answered.
 const SOURCE_BYPASS: &str = super::unattended::SOURCE_BYPASS;
 /// The key of a tool step's step record (`computer_step`, contract 1.41).
@@ -99,13 +165,24 @@ impl Serialize for ToolCalls {
 }
 
 /// One changed file, as `turn_changes` answers it.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 pub struct FileChange {
     pub path: String,
     pub status: &'static str,
     pub added: u64,
     pub removed: u64,
     pub diff: String,
+    /// No line diff: the file is binary, or too large to keep.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub binary: bool,
+    /// Its size before the turn and now (absent: it did not exist).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_before: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_after: Option<u64>,
+    /// The command that changed it first; absent: a file tool did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 #[derive(Default)]
@@ -125,13 +202,31 @@ struct State {
     /// committed either (the committed reasoning has no gaps).
     thinking_full: bool,
     commands: Vec<Value>,
+    /// Commands that ran on the host in a trusted folder (ADR-0061).
+    host_commands: u64,
+    /// The folder was trusted when the turn started.
+    trusted: bool,
+    /// The turn ran in Full auto (issue 3079): what it answered, the first
+    /// [`MAX_FULL_AUTO_ASKS`] of them, and how many.
+    full_auto: Option<(Vec<Value>, u64)>,
+    /// The folder's project instructions (issue 3130): the files found and
+    /// whether the thread applied them; `None` when the folder had none.
+    project_instructions: Option<(Vec<String>, bool)>,
     paths: Vec<String>,
     enforcement: Option<String>,
     /// What the weakest enforcement left out (Landlock only: credentials
     /// and the app's data not hidden), from the command's result.
     enforcement_note: Option<String>,
-    /// Path → content before the turn first changed it (`None`: absent).
-    before: BTreeMap<String, Option<Vec<u8>>>,
+    /// Path → the file before the turn first changed it.
+    before: BTreeMap<String, Image>,
+    /// Path → the command that changed it first (a file tools changed
+    /// first is not here).
+    commands_by_path: BTreeMap<String, String>,
+    /// A command's changes could not be listed: the folder is too large
+    /// to scan.
+    commands_unlisted: bool,
+    /// The bytes of command before-images kept ([`MAX_COMMAND_IMAGE_BYTES`]).
+    command_image_bytes: usize,
     /// `(from, to)` of renames a patch made.
     renames: Vec<(String, String)>,
     /// The memories this turn saved and deleted (#1233), in call order.
@@ -151,6 +246,9 @@ struct State {
 
 pub struct Recorder {
     state: Mutex<State>,
+    /// The turn's background commands, whose changes are listed at its
+    /// end (`super::command_changes`).
+    background: super::command_changes::Background,
     /// The key of this turn's typed-text digests (ADR-0047 decision 9): 256
     /// random bits, drawn with the recorder and never stored or sent, so a
     /// digest compares two texts of one turn and cannot be brute-forced
@@ -162,6 +260,7 @@ impl Default for Recorder {
     fn default() -> Self {
         Self {
             state: Mutex::default(),
+            background: super::command_changes::Background::default(),
             text_key: rand::random(),
         }
     }
@@ -449,10 +548,16 @@ impl Recorder {
     /// A command the shell tool ran, from its result.
     pub fn command(&self, command: &str, result: &Value) {
         self.with(|state| {
+            if result.get("execution").and_then(Value::as_str) == Some("host") {
+                state.host_commands += 1;
+            }
             if state.commands.len() < MAX_COMMANDS {
                 let mut entry = json!({ "command": command });
                 if let Some(code) = result.get("exit_code").and_then(Value::as_i64) {
                     entry["exit_code"] = json!(code);
+                }
+                if result.get("execution").and_then(Value::as_str) == Some("host") {
+                    entry["execution"] = json!("host");
                 }
                 // A background process (#1223): its id, and its state as the
                 // turn left it (`process_ended` brings it up to date).
@@ -531,6 +636,76 @@ impl Recorder {
         });
     }
 
+    /// Whether the turn already recorded `path` (workspace-relative,
+    /// resolved) as changed.
+    #[must_use]
+    pub fn knows(&self, path: &str) -> bool {
+        self.with(|state| state.before.contains_key(path))
+            .unwrap_or(true)
+    }
+
+    /// A command created, changed or deleted `path` (workspace-relative,
+    /// resolved) and the turn had not recorded it: `before` is what it
+    /// held before the turn. A file the turn already recorded keeps its
+    /// first before-image and its first writer.
+    pub fn command_changed(&self, path: &str, before: Image, command: &str) {
+        self.with(|state| {
+            if state.before.contains_key(path) {
+                return;
+            }
+            // Within the turn's budget the bytes are kept; past it, the size.
+            let before = match before {
+                Image::Bytes(bytes)
+                    if state.command_image_bytes + bytes.len() > MAX_COMMAND_IMAGE_BYTES =>
+                {
+                    Image::Opaque {
+                        len: bytes.len() as u64,
+                        mtime_ns: 0,
+                        digest: None,
+                    }
+                }
+                Image::Bytes(bytes) => {
+                    state.command_image_bytes += bytes.len();
+                    Image::Bytes(bytes)
+                }
+                other => other,
+            };
+            state.before.insert(path.to_owned(), before);
+            state
+                .commands_by_path
+                .insert(path.to_owned(), truncate(command, 300));
+            if state.paths.len() < MAX_PATHS && !state.paths.iter().any(|known| known == path) {
+                state.paths.push(path.to_owned());
+            }
+        });
+    }
+
+    /// The turn's background commands.
+    #[must_use]
+    pub fn background(&self) -> &super::command_changes::Background {
+        &self.background
+    }
+
+    /// A command ran that may have changed files the turn cannot list (the
+    /// folder is too large to scan).
+    pub fn commands_unlisted(&self) {
+        self.with(|state| state.commands_unlisted = true);
+    }
+
+    /// The turn kept as many command before-images as it may
+    /// ([`MAX_COMMAND_IMAGE_BYTES`]): no more are read.
+    #[must_use]
+    pub fn command_images_full(&self) -> bool {
+        self.with(|state| state.command_image_bytes >= MAX_COMMAND_IMAGE_BYTES)
+            .unwrap_or(true)
+    }
+
+    /// Whether some command's changes could not be listed.
+    #[must_use]
+    pub fn has_unlisted_commands(&self) -> bool {
+        self.with(|state| state.commands_unlisted).unwrap_or(false)
+    }
+
     /// Before the first change of `paths` (workspace-relative, as the model
     /// named them) in this turn, keep what they hold now.
     pub fn before_change(&self, workspace: &Workspace, paths: &[String]) {
@@ -594,8 +769,56 @@ impl Recorder {
         self.with(|state| state.memories_deleted.push(id));
     }
 
+    /// The folder is trusted for this turn (ADR-0061): the report says so.
+    pub fn set_trusted(&self, trusted: bool) {
+        let _ = self.with(|state| state.trusted = trusted);
+    }
+
+    /// The folder's project instructions this turn found (issue 3130) and
+    /// whether the thread applied them: the report carries
+    /// `project_instructions` when there were some.
+    pub fn set_project_instructions(&self, files: &[String], applied: bool) {
+        let _ = self.with(|state| {
+            state.project_instructions = (!files.is_empty()).then(|| (files.to_vec(), applied));
+        });
+    }
+
+    /// The turn runs in Full auto (issue 3079): the report carries
+    /// `full_auto`, even when it answered nothing.
+    pub fn set_full_auto(&self, on: bool) {
+        let _ = self.with(|state| state.full_auto = on.then(|| (Vec::new(), 0)));
+    }
+
+    /// A question Full auto answered (`held`: one on its hard-deny list it
+    /// left to the person, or declined unattended). `tainted`: the taint
+    /// gate asked it. Only in a Full auto turn.
+    pub fn full_auto_ask(&self, command: &str, reason: &str, tainted: bool, held: bool) {
+        let _ = self.with(|state| {
+            if let Some((asks, answered)) = state.full_auto.as_mut() {
+                if !held {
+                    *answered += 1;
+                }
+                if asks.len() < MAX_FULL_AUTO_ASKS {
+                    asks.push(json!({
+                        "command": clip_bytes(command, MAX_FULL_AUTO_TEXT),
+                        "reason": clip_bytes(reason, MAX_FULL_AUTO_TEXT),
+                        "tainted": tainted,
+                        "held": held,
+                    }));
+                }
+            }
+        });
+    }
+
+    /// How many commands ran on the host this turn.
+    #[must_use]
+    pub fn host_commands(&self) -> u64 {
+        self.with(|state| state.host_commands).unwrap_or(0)
+    }
+
     /// The commit's `local_work` report: `memories_saved` and
-    /// `memories_deleted` only when the turn saved or deleted one.
+    /// `memories_deleted` only when the turn saved or deleted one; with
+    /// `host_commands` and `trusted` for a trusted folder (ADR-0061).
     #[must_use]
     pub fn work_report(&self, sandbox_mode: &str) -> Value {
         self.with(|state| {
@@ -609,6 +832,23 @@ impl Recorder {
             }
             if let Some(note) = &state.enforcement_note {
                 report["enforcement_note"] = json!(note);
+            }
+            // ADR-0061: what ran outside the sandbox (the server stamps
+            // `local_work.ran_outside_sandbox` from it).
+            if state.host_commands > 0 {
+                report["host_commands"] = json!(state.host_commands);
+            }
+            if state.trusted || state.host_commands > 0 {
+                report["trusted"] = json!(true);
+            }
+            // Issue 3079: what Full auto answered (contract 1.69).
+            if let Some((asks, answered)) = &state.full_auto {
+                report["full_auto"] = json!({ "answered": answered, "asks": asks });
+            }
+            // Issue 3130: whether the folder's project instructions applied
+            // (contract 1.70).
+            if let Some((files, applied)) = &state.project_instructions {
+                report["project_instructions"] = json!({ "applied": applied, "files": files });
             }
             if !state.memories_saved.is_empty() {
                 report["memories_saved"] = json!(state.memories_saved);
@@ -650,24 +890,31 @@ impl Recorder {
         post_state(workspace, &key).is_some_and(|now| now == then)
     }
 
-    /// The files the turn's file tools changed, against their before-images.
+    /// The files the turn changed (its file tools and its commands),
+    /// against their before-images.
     #[must_use]
     pub fn changes(&self, workspace: &Workspace) -> Vec<FileChange> {
-        let Some((before, renames)) =
-            self.with(|state| (state.before.clone(), state.renames.clone()))
-        else {
+        let Some((before, renames, commands)) = self.with(|state| {
+            (
+                state.before.clone(),
+                state.renames.clone(),
+                state.commands_by_path.clone(),
+            )
+        }) else {
             return Vec::new();
         };
         let mut changes = Vec::new();
         let mut consumed = Vec::new();
         for (from, to) in &renames {
-            let (Some(Some(old)), Some(None)) = (before.get(from), before.get(to)) else {
+            let (Some(old @ (Image::Bytes(_) | Image::Opaque { .. })), Some(Image::Absent)) =
+                (before.get(from), before.get(to))
+            else {
                 continue;
             };
             let now_from = current(workspace, from);
             let now_to = current(workspace, to);
-            if let (None, Some(new)) = (now_from, now_to) {
-                let mut change = diff(to, Some(old), Some(&new));
+            if now_from == Image::Absent && now_to != Image::Absent {
+                let mut change = diff(to, old, &now_to);
                 change.status = "renamed";
                 changes.push(change);
                 consumed.push(from.clone());
@@ -679,25 +926,34 @@ impl Recorder {
                 continue;
             }
             let new = current(workspace, path);
-            if old.as_deref() == new.as_deref() {
+            if old.same_as(&new) {
                 continue;
             }
-            changes.push(diff(path, old.as_deref(), new.as_deref()));
+            let mut change = diff(path, old, &new);
+            change.command = commands.get(path).cloned();
+            changes.push(change);
         }
         changes
     }
 }
 
-fn read_image(
-    workspace: &Workspace,
-    path: &elitea_local_tools::workspace::WsPath,
-) -> Option<Vec<u8>> {
-    match workspace.stat(path) {
-        Ok(Some(_)) => workspace
-            .read(path, MAX_IMAGE_BYTES)
+/// What `path` holds now, as a before-image keeps it.
+pub fn read_image(workspace: &Workspace, path: &elitea_local_tools::workspace::WsPath) -> Image {
+    use elitea_local_tools::workspace::EntryKind;
+    let stamp = match workspace.stamp(path) {
+        Ok(Some(stamp)) if stamp.kind == EntryKind::File => stamp,
+        _ => return Image::Absent,
+    };
+    if let Ok(file) = workspace.read(path, MAX_IMAGE_BYTES) {
+        return Image::Bytes(file.bytes);
+    }
+    Image::Opaque {
+        len: stamp.len,
+        mtime_ns: stamp.mtime_ns,
+        digest: workspace
+            .read(path, MAX_HASHED_BYTES)
             .ok()
-            .map(|file| file.bytes),
-        _ => None,
+            .map(|file| file.stamp.sha256),
     }
 }
 
@@ -715,30 +971,60 @@ fn post_state(workspace: &Workspace, path: &str) -> Option<PostState> {
     }
 }
 
-fn current(workspace: &Workspace, path: &str) -> Option<Vec<u8>> {
-    let resolved = workspace.resolve(path, Intent::Read).ok()?;
-    read_image(workspace, &resolved)
+fn current(workspace: &Workspace, path: &str) -> Image {
+    match workspace.resolve(path, Intent::Read) {
+        Ok(resolved) => read_image(workspace, &resolved),
+        Err(_) => Image::Absent,
+    }
 }
 
-pub(crate) fn diff(path: &str, old: Option<&[u8]>, new: Option<&[u8]>) -> FileChange {
+/// The bytes of an image whose content is kept (`Some(empty)` for an
+/// absent file), `None` for one whose content is not.
+fn kept(image: &Image) -> Option<&[u8]> {
+    match image {
+        Image::Absent => Some(&[]),
+        Image::Bytes(bytes) => Some(bytes),
+        Image::Opaque { .. } => None,
+    }
+}
+
+/// [`diff`] of two contents (`None`: absent).
+pub(crate) fn diff_bytes(path: &str, old: Option<&[u8]>, new: Option<&[u8]>) -> FileChange {
+    let image =
+        |bytes: Option<&[u8]>| bytes.map_or(Image::Absent, |bytes| Image::Bytes(bytes.to_vec()));
+    diff(path, &image(old), &image(new))
+}
+
+pub(crate) fn diff(path: &str, old: &Image, new: &Image) -> FileChange {
     let status = match (old, new) {
-        (None, _) => "added",
-        (_, None) => "deleted",
+        (Image::Absent, _) => "added",
+        (_, Image::Absent) => "deleted",
         _ => "modified",
     };
-    let (Ok(old_text), Ok(new_text)) = (
-        std::str::from_utf8(old.unwrap_or_default()),
-        std::str::from_utf8(new.unwrap_or_default()),
-    ) else {
-        // Binary: changed, no line diff.
+    let sized = FileChange {
+        path: path.to_owned(),
+        status,
+        size_before: old.len(),
+        size_after: new.len(),
+        ..FileChange::default()
+    };
+    let texts = kept(old).zip(kept(new)).and_then(|(old, new)| {
+        Some((
+            std::str::from_utf8(old).ok()?,
+            std::str::from_utf8(new).ok()?,
+        ))
+    });
+    let Some((old_text, new_text)) = texts else {
+        // Binary, or not kept: changed, with its sizes, no line diff.
         return FileChange {
-            path: path.to_owned(),
-            status,
-            added: 0,
-            removed: 0,
-            diff: String::new(),
+            binary: true,
+            ..sized
         };
     };
+    let (old, new) = (
+        (*old != Image::Absent).then_some(()),
+        (*new != Image::Absent).then_some(()),
+    );
     let text_diff = TextDiff::from_lines(old_text, new_text);
     let (mut added, mut removed) = (0, 0);
     for change in text_diff.iter_all_changes() {
@@ -765,11 +1051,10 @@ pub(crate) fn diff(path: &str, old: Option<&[u8]>, new: Option<&[u8]>) -> FileCh
         )
         .to_string();
     FileChange {
-        path: path.to_owned(),
-        status,
         added,
         removed,
         diff: unified,
+        ..sized
     }
 }
 

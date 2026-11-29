@@ -18,13 +18,21 @@
  * fixture disables `color-contrast` wholesale — nothing else in this repo would
  * notice an unreadable label in one of the two schemes.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  getGetAdminConsoleDocumentMockHandler,
+  getGetAdminConsoleDocumentResponseMock,
+} from '@/shared/api/generated/admin/admin.msw';
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { parseColor } from '@/shared/brand/color';
 import { remToPx } from '@/shared/ui/lib/testTheme';
@@ -35,6 +43,7 @@ import {
   adminNavGroups,
   visibleAdminNavGroups,
 } from './adminNavItems';
+import { adminConsoleNavAreas, adminConsoleNavItems, type AdminConsoleNavItem } from './adminConsoleAreas';
 import { readPersistedAdminNavCollapsed, useAdminNavCollapsedStore } from './adminNavCollapsed';
 import { adminApiBaseUrl } from './adminUiConfig';
 import registry from './adminPermissionRegistry.json';
@@ -43,6 +52,7 @@ import {
   COLLAPSED_SIDE_BAR_WIDTH_REM,
   SIDE_BAR_WIDTH_REM,
 } from '@/shared/ui/layout/sidebarWidth';
+import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
 
 installWebStorageShim();
@@ -97,17 +107,41 @@ function navItem(id: string): HTMLElement {
 }
 
 beforeEach(() => {
+  configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   setPermissions(ALL_PERMISSIONS);
   useAdminNavCollapsedStore.setState({ collapsed: false });
+  // Most of this file is the two-group navigation, which renders while the
+  // capability document's `admin_console_areas` switch is off (ADR-0059
+  // R3.2). The last section turns the switch on for the six areas.
+  server.use(
+    getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), admin_console_areas: false }),
+  );
 });
 
 afterEach(() => {
+  resetGeneratedClient();
   window.localStorage.clear();
   window.sessionStorage.clear();
   delete (window as unknown as AdminUiConfigWindow).admin_ui_config;
 });
 
 /* ── the drift gate ────────────────────────────────────────────────────── */
+
+/**
+ * The Models and spend pages of R3.5a (issue 2535). The two-group navigation
+ * renders while the `admin_console_areas` switch is off, and then the
+ * Configuration page still mounts the gateway editor whose tabs these pages
+ * are, so the old navigation reaches each of them through Configuration.
+ */
+const SIX_AREA_ONLY_ROUTES = new Set([
+  '/models/providers',
+  '/models/pricing',
+  '/models/tool-prices',
+  '/models/usage',
+  '/models/status',
+  '/models/logs',
+  '/budgets/alerts',
+]);
 
 describe('every nav target is a real route', () => {
   it('points only at paths the admin router actually declares', () => {
@@ -139,7 +173,7 @@ describe('every nav target is a real route', () => {
     // Descriptors is the one this caught — the reference has it in no nav group
     // at all.
     const routed = Object.keys(createAdminRouter().routesById).filter(
-      (id) => id !== '__root__' && id !== '/',
+      (id) => id !== '__root__' && id !== '/' && !SIX_AREA_ONLY_ROUTES.has(id),
     );
     const targets = new Set(adminNavGroups().flatMap((group) => group.items.map((item) => item.path)));
     for (const route of routed) {
@@ -240,9 +274,28 @@ const PLATFORM_ISSUED_PERMISSIONS = new Set([
   'platform.email.manage',
   'platform.maintenance.manage',
   'platform.operations.view',
+  // The break_glass Configuration section's gate (ADR-0059 R2.2a), from the
+  // same 0261 grant.
+  'access.breakglass.manage',
   // 001_initial.sql grants the next two in the administration mode.
   'configuration.native_clients',
   'configuration.microsoft_apps',
+  // The entitlement_export Configuration section (#3026): its read half from
+  // 001_initial.sql and migrations/shared/0209_entitlement_export.sql, its
+  // write half from migrations/shared/0274_entitlement_export_manage.sql,
+  // administration mode, super_admin and admin.
+  'entitlements.export',
+  'entitlements.export.manage',
+  // migrations/shared/0261_narrow_admin_permissions.sql and 0263 (ADR-0059
+  // R0.16, R1.1): the Access and identity trust names, which the Access,
+  // Identity providers and SCIM pages of R3.6 ask for.
+  'access.roles.view',
+  'identity.sso.trust.manage',
+  // The agent governance pair (ADR-0059 R0.15):
+  // migrations/shared/0279_agent_governance_permissions.sql, administration
+  // mode, super_admin and admin.
+  'agents.governance.manage',
+  'agents.governance.view',
 ]);
 
 /**
@@ -801,4 +854,210 @@ describe('user footer', () => {
     expect(window.sessionStorage.getItem('el.something')).toBeNull();
     expect(window.localStorage.getItem('unrelated')).toBe('keep');
   });
+});
+
+/* ── the six labelled areas (ADR-0059 decision 6, R3.2, issue 2532) ───── */
+
+/**
+ * The server's golden capability document of each built-in role held alone
+ * (`internal/api/v2/adminaccess` TestConsoleDocumentPerBuiltInRole). Read from
+ * the Go tree, so the documents these tests render are the ones the server
+ * test pins, not a copy that can drift.
+ */
+const GOLDEN_DIR = join(process.cwd(), '../../services/elitea-main/internal/api/v2/adminaccess/testdata/console');
+
+type ConsoleDocument = ReturnType<typeof getGetAdminConsoleDocumentResponseMock>;
+
+function goldenDocument(role: string): ConsoleDocument {
+  return JSON.parse(readFileSync(join(GOLDEN_DIR, `${role}.golden.json`), 'utf8')) as ConsoleDocument;
+}
+
+function serveDocument(document: ConsoleDocument): void {
+  server.use(getGetAdminConsoleDocumentMockHandler(document));
+}
+
+const EVERYTHING = {
+  people_access: ['users', 'access', 'identity-providers', 'scim'],
+  projects: ['projects', 'app-requests'],
+  models_spend: [
+    'providers-models',
+    'models-pricing',
+    'tool-prices',
+    'usage',
+    'logs',
+    'llm-governance',
+    'budgets-alerts',
+  ],
+  agents_governance: [
+    'agent-registry',
+    'connector-requests',
+    'delegation-review',
+    'toolkits',
+    'credential-inventory',
+    'permission-trimming',
+    'kill-switch',
+  ],
+  security: ['audit-trail', 'data-retention'],
+  platform: [
+    'configuration',
+    'features',
+    'branding',
+    'email',
+    'schedules-tasks',
+    'service-descriptors',
+    'secrets',
+    'client-applications',
+  ],
+};
+
+/** What each built-in role sees: its areas, in console order, and the items of each. */
+const EXPECTED_AREAS: Record<string, Partial<Record<string, readonly string[]>>> = {
+  super_admin: EVERYTHING,
+  admin: EVERYTHING,
+  // The gateway tabs are pages of Models and spend since R3.5a (issue 2535).
+  llm_manager: { projects: ['projects'], models_spend: EVERYTHING.models_spend },
+  // SCIM is a page of its own since R3.6 (issue 2537).
+  project_administrator: {
+    people_access: ['scim'],
+    projects: ['projects', 'app-requests'],
+    models_spend: ['budgets-alerts'],
+  },
+  // access.roles.view opens Access, at read (R3.6, R3.9a).
+  security_auditor: { people_access: ['access'], security: ['audit-trail'] },
+};
+
+function renderedAreas(): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const section of screen.queryAllByTestId(/^admin-nav-area-/)) {
+    const id = section.getAttribute('data-testid')!.replace('admin-nav-area-', '');
+    out[id] = within(section)
+      .queryAllByTestId(/^admin-nav-item-/)
+      .map((link) => link.getAttribute('data-testid')!.replace('admin-nav-item-', ''));
+  }
+  return out;
+}
+
+/** Items whose path, or any further path, no route declares. */
+function unroutedItems(items: readonly AdminConsoleNavItem[]): string[] {
+  const declared = new Set(Object.keys(createAdminRouter().routesById));
+  return items
+    .filter((entry) => [entry.path, ...(entry.alsoOn ?? [])].some((path) => !declared.has(path)))
+    .map((entry) => entry.id);
+}
+
+describe('the six labelled areas', () => {
+  beforeEach(() => {
+    serveDocument(goldenDocument('super_admin'));
+  });
+
+  it('point only at paths the admin router declares, and the check catches one that does not', () => {
+    expect(unroutedItems(adminConsoleNavItems())).toEqual([]);
+    const [first] = adminConsoleNavItems();
+    expect(unroutedItems([{ ...first!, id: 'litellm', path: '/litellm' }])).toEqual(['litellm']);
+  });
+
+  it('offers every page the router serves', () => {
+    const covered = new Set(adminConsoleNavItems().flatMap((entry) => [entry.path, ...(entry.alsoOn ?? [])]));
+    const routed = Object.keys(createAdminRouter().routesById).filter((id) => id !== '__root__' && id !== '/');
+    for (const route of routed) expect([...covered], `route "${route}" belongs to no item`).toContain(route);
+  });
+
+  it('hold no more than eight items in any area, and six areas in console order', () => {
+    const areas = adminConsoleNavAreas();
+    expect(areas.map((area) => area.id)).toEqual([
+      'people_access',
+      'projects',
+      'models_spend',
+      'agents_governance',
+      'security',
+      'platform',
+    ]);
+    for (const area of areas) expect(area.items.length, area.id).toBeLessThanOrEqual(8);
+  });
+
+  it('name only items of the server table, and leave none of its items without a place', () => {
+    // super_admin opens every available item of the server table.
+    const served = goldenDocument('super_admin').areas.flatMap((area) => area.items.map((entry) => entry.id));
+    const placed = adminConsoleNavItems()
+      .filter((entry) => entry.available)
+      .flatMap((entry) => [entry.id, ...(entry.standsFor ?? [])]);
+    expect([...placed].sort()).toEqual([...served].sort());
+  });
+
+  for (const role of Object.keys(EXPECTED_AREAS)) {
+    it(`shows the ${role} persona exactly its areas, from its capability document`, async () => {
+      serveDocument(goldenDocument(role));
+      await mountAdmin('/projects');
+      await vi.waitFor(() => expect(renderedAreas()).toEqual(EXPECTED_AREAS[role]));
+    }, testTimeout(30_000));
+  }
+
+  // Its one name opens Break-glass, whose page has not shipped: the document
+  // opens no area, and the console shows no navigation at all (issue 2533).
+  it('shows the emergency_access persona no navigation', async () => {
+    serveDocument(goldenDocument('emergency_access'));
+    window.history.replaceState(null, '', '/admin/app/projects');
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+          <RouterProvider router={createAdminRouter()} />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'projects');
+    expect(screen.queryByTestId('admin-nav')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('labels each area', async () => {
+    await mountAdmin('/users');
+    const area = screen.getByTestId('admin-nav-area-models_spend');
+    expect(within(area).getByRole('heading', { name: 'Models and spend' })).toBeInTheDocument();
+    expect(area).toHaveAccessibleName('Models and spend');
+  });
+
+  it('shows one item, active, for both /schedules and /tasks', async () => {
+    await mountAdmin('/tasks');
+    expect(navItem('schedules-tasks')).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByTestId('admin-nav-item-tasks')).toBeNull();
+    expect(screen.queryByTestId('admin-nav-item-schedules')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('shows the access-denied page for a typed URL whose item the document does not open', async () => {
+    serveDocument(goldenDocument('llm_manager'));
+    await mountAdmin('/kill-switch');
+    const denied = await screen.findByTestId('admin-item-denied');
+    expect(denied).toHaveAttribute('data-item-id', 'kill-switch');
+    expect(within(denied).getByRole('heading', { level: 1 })).toHaveTextContent('Kill switch');
+  }, testTimeout(30_000));
+
+  // The index is Home (R3.3a, issue 2533), not Users: a caller the document
+  // does not open Users to is neither refused nor sent away.
+  it('renders Home at the index for a caller the document does not open Users to', async () => {
+    serveDocument(goldenDocument('security_auditor'));
+    await mountAdmin('/');
+    expect(await screen.findByTestId('admin-home')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/admin/app/');
+    expect(screen.queryByTestId('admin-item-denied')).toBeNull();
+  }, testTimeout(30_000));
+
+  // The permission matrix is reached from Access, whose item it belongs to.
+  it('keeps Access active on the permission matrix page', async () => {
+    await mountAdmin('/roles');
+    expect(screen.queryByTestId('admin-item-denied')).toBeNull();
+    expect(await screen.findByTestId('admin-nav-item-access')).toHaveAttribute('aria-current', 'page');
+  }, testTimeout(30_000));
+
+  it('shows the access-denied page for a moved page the document does not open', async () => {
+    serveDocument(goldenDocument('llm_manager'));
+    await mountAdmin('/identity-providers');
+    expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'identity-providers');
+  }, testTimeout(30_000));
+
+  it('keeps the two unlabelled groups when the switch is off', async () => {
+    serveDocument({ ...goldenDocument('super_admin'), admin_console_areas: false });
+    await mountAdmin('/users');
+    expect(screen.queryAllByTestId(/^admin-nav-area-/)).toHaveLength(0);
+    expect(navItem('tasks')).toBeInTheDocument();
+    expect(navItem('schedules')).toBeInTheDocument();
+  }, testTimeout(30_000));
 });

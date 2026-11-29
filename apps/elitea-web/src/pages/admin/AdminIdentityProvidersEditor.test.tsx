@@ -21,6 +21,9 @@
  *
  * No fixture value here is or resembles a real credential.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -36,7 +39,9 @@ import {
   resolveProviderSecretForSave,
   splitLoginDomains,
 } from './adminIdentityProviderForm';
+import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 const PROVIDERS = [
   {
@@ -167,6 +172,7 @@ describe('Admin › Authentication › identity providers', () => {
     await user.clear(redirect);
     await user.type(redirect, 'https://elitea.example.com/new/callback');
     await user.click(screen.getByTestId('identity-provider-save'));
+    await confirmDangerousAction(user, 'corporate');
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -175,6 +181,8 @@ describe('Admin › Authentication › identity providers', () => {
     const oidc = body['oidc'] as Record<string, unknown>;
     expect(oidc['redirect_uri']).toBe('https://elitea.example.com/new/callback');
     expect(Object.hasOwn(body, 'secret')).toBe(false);
+    // Every provider save carries the reason (ADR-0059 R3.8b).
+    expect(body['reason_code']).toBe('incident');
   });
 
   it('sends exactly the document its kind names, and not the other', async () => {
@@ -183,6 +191,7 @@ describe('Admin › Authentication › identity providers', () => {
     await openEditFor('Corporate SSO');
 
     await user.click(screen.getByTestId('identity-provider-save'));
+    await confirmDangerousAction(user, 'corporate');
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -206,6 +215,7 @@ describe('Admin › Authentication › identity providers', () => {
     await openEditFor('Corporate SSO');
 
     await user.click(screen.getByTestId('identity-provider-save'));
+    await confirmDangerousAction(user, 'corporate');
 
     // The server's own sentence, not "Failed to save": it is the only text that
     // says which value to fix.
@@ -228,6 +238,7 @@ describe('Admin › Authentication › identity providers', () => {
     await openEditFor('Corporate SSO');
 
     await user.click(screen.getByTestId('identity-provider-save'));
+    await confirmDangerousAction(user, 'corporate');
 
     expect(
       await screen.findByText(
@@ -261,7 +272,7 @@ describe('Admin › Authentication › identity providers', () => {
     );
     if (!remove) throw new Error('no remove button for Corporate SSO');
     await user.click(remove);
-    await user.click(await screen.findByTestId('admin-identity-provider-delete-confirm'));
+    await confirmDangerousAction(user, 'corporate');
 
     expect(await screen.findByTestId('admin-identity-providers-action-error')).toHaveTextContent(
       'Only a super admin can create or delete an identity provider, turn it on or off, replace its secret, or change its issuer, metadata, certificates or identity attributes. Changed: deleted.',
@@ -285,6 +296,7 @@ describe('Admin › Authentication › identity providers', () => {
     await openEditFor('Corporate SSO');
 
     await user.click(screen.getByTestId('identity-provider-save'));
+    await confirmDangerousAction(user, 'corporate');
 
     expect(await screen.findByTestId('admin-identity-providers-rebind-note')).toHaveTextContent(
       'https://old-idp.example.com',
@@ -299,6 +311,7 @@ describe('Admin › Authentication › identity providers', () => {
     const domains = await screen.findByTestId('identity-provider-login-domains');
     await user.type(domains, 'Corp.example.com, @example.org');
     await user.click(screen.getByTestId('identity-provider-save'));
+    await confirmDangerousAction(user, 'corporate');
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -320,6 +333,7 @@ describe('Admin › Authentication › identity providers', () => {
     expect(adopt).toHaveAccessibleDescription(/paired with your SCIM client/);
     await user.click(adopt);
     await user.click(screen.getByTestId('identity-provider-save'));
+    await confirmDangerousAction(user, 'corporate');
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -397,5 +411,102 @@ describe('identity provider form rules', () => {
     expect(isLoginDomain('localhost')).toBe(false);
     expect(isLoginDomain('-bad.example.com')).toBe(false);
     expect(isLoginDomain('a..example.com')).toBe(false);
+  });
+});
+
+/*
+ * Read-only mode (R3.4b, issue 2613). The tab and its SCIM half are two
+ * console items, each with its own level: at `read` every write is disabled,
+ * not hidden, and the listings stay.
+ */
+describe('view only', () => {
+  it('disables every write at read and keeps the listing', async () => {
+    serveConsoleLevel('read', 'identity-providers');
+    renderAdminRoute(<AdminIdentityProvidersEditor />);
+
+    expect(await screen.findByText('Corporate SSO')).toBeInTheDocument();
+    await findViewOnlyNotice();
+    await waitFor(() => expect(screen.getByTestId('admin-identity-providers-add')).toBeDisabled());
+    expect(enabledWriteControls()).toEqual([]);
+    expect(writes()).toEqual([]);
+  });
+});
+
+/**
+ * The trust split (ADR-0059 decision 6, R3.6): a holder of
+ * `identity.sso.settings.manage` alone, and the admin, edit a provider's
+ * settings but not its trust, which the `identity-trust` item at write opens.
+ * The document is the server's own golden for that holder.
+ */
+describe('the trust fields', () => {
+  function serveGolden(holder: string): void {
+    const document = JSON.parse(
+      readFileSync(
+        join(process.cwd(), `../../services/elitea-main/internal/api/v2/adminaccess/testdata/console/${holder}.golden.json`),
+        'utf8',
+      ),
+    ) as Record<string, unknown>;
+    server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
+  }
+
+  function serveSettingsHalf(): void {
+    serveGolden('identity_settings');
+  }
+
+  it('locks the trust fields of the platform administrator too, with the notice', async () => {
+    serveGolden('admin');
+    renderAdminRoute(<AdminIdentityProvidersEditor />);
+
+    expect(await screen.findByTestId('admin-identity-trust-notice')).toHaveTextContent(/global administrator/i);
+    expect(screen.getByTestId('admin-identity-providers-add')).toBeDisabled();
+    await openEditFor('Corporate SSO');
+    expect(await screen.findByLabelText(/Issuer/)).toBeDisabled();
+    expect(screen.getByLabelText(/Display name/)).toBeEnabled();
+  });
+
+  it('locks the trust fields and actions of a settings-only holder, with the notice', async () => {
+    serveSettingsHalf();
+    renderAdminRoute(<AdminIdentityProvidersEditor />);
+
+    expect(await screen.findByTestId('admin-identity-trust-notice')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-view-only')).toBeNull();
+    expect(screen.getByTestId('admin-identity-providers-add')).toBeDisabled();
+    await openEditFor('Corporate SSO');
+
+    expect(await screen.findByLabelText(/Issuer/)).toBeDisabled();
+    expect(screen.getByLabelText(/Client ID/)).toBeDisabled();
+    expect(screen.getByLabelText(/Redirect URI/)).toBeDisabled();
+    // Settings stay editable, and so does the save that carries them.
+    expect(screen.getByLabelText(/Display name/)).toBeEnabled();
+    expect(screen.getByTestId('identity-provider-save')).toBeEnabled();
+  });
+
+  it('keeps every field open to a holder of the trust item', async () => {
+    serveConsoleLevel('write', 'identity-providers', 'identity-trust');
+    renderAdminRoute(<AdminIdentityProvidersEditor />);
+    await openEditFor('Corporate SSO');
+
+    expect(await screen.findByLabelText(/Issuer/)).toBeEnabled();
+    expect(screen.queryByTestId('admin-identity-trust-notice')).toBeNull();
+  });
+
+  it('still explains the server refusal when a trust change reaches it', async () => {
+    serveSettingsHalf();
+    useProviderHandlers({
+      saveStatus: 403,
+      saveBody: {
+        error: 'only a super admin can change the trust of an identity provider',
+        code: 'identity_provider_trust_super_admin_required',
+        fields: ['enabled'],
+      },
+    });
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminIdentityProvidersEditor />);
+    await openEditFor('Corporate SSO');
+
+    await user.click(await screen.findByTestId('identity-provider-save'));
+    await confirmDangerousAction(user, 'corporate');
+
+    expect(await screen.findByText(/Only a super admin can create or delete an identity provider/)).toBeInTheDocument();
   });
 });

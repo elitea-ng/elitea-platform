@@ -27,6 +27,12 @@ COPY scripts/brand/ /build/scripts/brand/
 COPY brand/elitea/ /build/brand/elitea/
 COPY brand/sample/ /build/brand/sample/
 COPY apps/elitea-web/scripts/brand-web.mjs ./scripts/
+# The blueprint gallery's files (issue 3137): vite.config.ts's elitea-blueprints
+# plugin (scripts/vite-blueprints.mjs) builds blueprints/ with
+# scripts/blueprints/build.mjs and emits the result under dist/app/blueprints/.
+COPY blueprints/ /build/blueprints/
+COPY scripts/blueprints/ /build/scripts/blueprints/
+COPY apps/elitea-web/scripts/vite-blueprints.mjs ./scripts/
 ARG ELITEA_BRAND=""
 ENV ELITEA_BRAND=${ELITEA_BRAND}
 # Vite's default publicDir — copied verbatim into dist/app. Holds the brand
@@ -55,6 +61,10 @@ COPY apps/elitea-docs/package.json apps/elitea-docs/package-lock.json ./
 RUN npm ci
 COPY libs/ts/client-core/src/brand/tokens.json /build/libs/ts/client-core/src/brand/tokens.json
 COPY apps/elitea-docs/ ./
+# The blueprint downloads (issue 3137): src/plugins/blueprints.ts builds them
+# from the repository's blueprints/ tree with scripts/blueprints/build.mjs.
+COPY blueprints/ /build/blueprints/
+COPY scripts/blueprints/ /build/scripts/blueprints/
 ENV ASTRO_TELEMETRY_DISABLED=1 DOCS_BASE=/docs/
 RUN npm run build
 
@@ -138,8 +148,17 @@ COPY apps/elitea-web/nginx/docs-security-headers.conf /etc/nginx/snippets/docs-s
 COPY apps/elitea-web/nginx/opener-isolation.conf /etc/nginx/snippets/opener-isolation.conf
 COPY apps/elitea-web/docker-entrypoint.sh /docker-entrypoint-config.sh
 RUN chmod +x /docker-entrypoint-config.sh
+# Non-root on a read-only root filesystem (#2954): nginx.conf keeps the pid
+# file and the temp paths in /tmp and has no `user` directive, spa.conf listens
+# on 8080, and config.js, which the entrypoint writes at every start, is a
+# link into /tmp. /tmp is the one path that must be writable (an emptyDir in
+# the chart).
+COPY apps/elitea-web/nginx/nginx.conf /etc/nginx/nginx.conf
+RUN ln -sf /tmp/config.js /usr/share/nginx/html/config.js
+# 101 is the image's `nginx` user.
+USER 101
 
-EXPOSE 80
+EXPOSE 8080
 CMD ["/docker-entrypoint-config.sh"]
 
 # The release image: the SPA plus the docs site, served by spa.conf's `/docs/`

@@ -4,7 +4,7 @@
  * (`/?harness`: the fake host and canned API, no stack, no Tauri).
  *
  * What it proves, end to end in the UI:
- *  - the composer adds a second agent to the thread as a cloud agent;
+ *  - the thread's Participants tab (opened from the composer's chip, #3081) adds a second agent as a cloud agent;
  *  - the first send adds both agents to the conversation, the cloud one with
  *    `entity_settings.executor: cloud`;
  *  - a message naming both ("@Coder … @Reviewer") starts on the first one
@@ -15,7 +15,9 @@
  *    no prompt of its own;
  *  - in a thread with a lead (#1917), a message that names no agent carries
  *    no `addressed_to` (a composer pick is not an address) and starts on the
- *    lead; a message naming an agent starts on that agent.
+ *    lead; a message naming an agent starts on that agent;
+ *  - a thread run by a saved team (#3053), added from the Participants tab
+ *    (#3081) and listed there, writes the team's lead and starts on it.
  *
  * The host's side — following the floor, the cloud relay with text only — is
  * D0's `floor_tests.rs`; Main's routing is `localturn/floor_test.go`.
@@ -30,9 +32,12 @@ interface ParticipantRow {
 
 interface HarnessWindow {
   __harness: {
-    ipc: { calls: { started: Record<string, unknown>[] } };
+    ipc: { calls: { started: Record<string, unknown>[]; exchangeStops: string[] } };
     participantPosts: ParticipantRow[][];
+    metaWrites: unknown[];
     playFloor: () => void;
+    playExchange: () => void;
+    stopExchange: () => void;
     setLead: (participantId: number) => void;
     playTurn: () => void;
   };
@@ -41,7 +46,11 @@ interface HarnessWindow {
 const harness = (page: Page) => ({
   started: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.ipc.calls.started),
   posts: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.participantPosts),
+  metaWrites: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.metaWrites),
   playFloor: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.playFloor()),
+  playExchange: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.playExchange()),
+  stopExchange: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.stopExchange()),
+  exchangeStops: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.ipc.calls.exchangeStops),
   setLead: (id: number) => page.evaluate((lead) => (window as unknown as HarnessWindow).__harness.setLead(lead), id),
   playTurn: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.playTurn()),
 });
@@ -56,10 +65,13 @@ test('a thread with a local and a cloud agent answers one message in turn', asyn
   // Coder (local) is the composer's agent; add Reviewer as a cloud agent.
   const chip = page.getByTestId('agent-chip');
   await expect(chip).toContainText('Coder', { timeout: 150_000 });
+  // The chip opens the thread's Participants tab, where agents are added (#3081).
   await chip.click();
-  await page.getByTestId('agent-add-cloud').click();
-  await page.getByTestId('agent-add-cloud-6').click();
-  await expect(chip).toContainText('Reviewer');
+  await page.getByTestId('thread-add-cloud-agent').click();
+  await page.getByTestId('thread-add-cloud-agent-option-6').click();
+  await expect(page.getByTestId('thread-pending-agent')).toHaveCount(2);
+  await expect(page.locator('[data-testid="thread-pending-agent"][data-agent-id="6"]')).toContainText('Cloud');
+  await expect(chip).toContainText('To: Coder');
 
   await page.getByRole('textbox').fill('@Coder fix the flaky test, then @Reviewer check it');
   await page.getByTestId('workspace-send-button').click();
@@ -107,10 +119,13 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
 
   const chip = page.getByTestId('agent-chip');
   await expect(chip).toContainText('Coder', { timeout: 150_000 });
+  // The chip opens the thread's Participants tab, where agents are added (#3081).
   await chip.click();
-  await page.getByTestId('agent-add-cloud').click();
-  await page.getByTestId('agent-add-cloud-6').click();
-  await expect(chip).toContainText('Reviewer');
+  await page.getByTestId('thread-add-cloud-agent').click();
+  await page.getByTestId('thread-add-cloud-agent-option-6').click();
+  await expect(page.getByTestId('thread-pending-agent')).toHaveCount(2);
+  await expect(page.locator('[data-testid="thread-pending-agent"][data-agent-id="6"]')).toContainText('Cloud');
+  await expect(chip).toContainText('To: Coder');
 
   // The first message creates the thread with both agents.
   await page.getByRole('textbox').fill('@Coder look at the flaky test');
@@ -122,8 +137,7 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   // The thread gets a lead: Reviewer.
   await h.setLead(88);
 
-  // Names no agent: the lead answers it, though the composer still shows Coder.
-  await expect(chip).toContainText('Coder');
+  // Names no agent: the lead answers it, whichever agent the composer picked.
   await page.getByRole('textbox').fill('fix the flaky test');
   await page.getByTestId('workspace-send-button').click();
   await expect.poll(async () => (await h.started()).length).toBe(2);
@@ -143,5 +157,114 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   expect(addressed?.['addressed_to']).toEqual([77]);
   expect(addressed?.['application_id']).toBe(5);
   expect(addressed).not.toHaveProperty('cloud_agent');
+});
+
+/**
+ * A thread run by a saved team (#3053): "Run as a team ›" lists the project's teams; one with an agent of another
+ * project is disabled and says why. Picking "Review crew" (Coder and Reviewer, Reviewer leads) makes Reviewer the
+ * composer's agent on the team's version and Coder the thread's other agent, both on this computer. The first send adds
+ * both as Teams → Start adds them, writes Reviewer as the thread's lead (`meta.floor`), and starts on the lead.
+ */
+test('a thread run by a team writes its lead and starts on it', async ({ page }) => {
+  const h = harness(page);
+  await page.goto('/?harness&at=/workspaces/w1');
+
+  const chip = page.getByTestId('agent-chip');
+  await expect(chip).toContainText('Coder', { timeout: 150_000 });
+  // The chip opens the thread's Participants tab; Add team lists the teams (#3081).
+  await chip.click();
+  await page.getByTestId('thread-add-team').click();
+  await expect(page.getByTestId('thread-add-team-option-4')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('thread-add-team-option-4')).toContainText('Agents of another project');
+  await page.getByTestId('thread-add-team-option-3').click();
+  // The team's agents are listed in the tab, the lead first and marked.
+  const members = page.getByTestId('thread-pending-agent');
+  await expect(members).toHaveCount(2);
+  await expect(members.nth(0)).toHaveAttribute('data-agent-id', '6');
+  await expect(members.nth(0).getByTestId('thread-pending-lead')).toBeVisible();
+  await expect(members.nth(1)).toHaveAttribute('data-agent-id', '5');
+  await expect(page.getByTestId('thread-team-name')).toContainText('Review crew');
+  await expect(chip).toContainText('Review crew · To: Reviewer (lead)');
+  const notice = page.getByTestId('workspace-team-notice');
+  await expect(notice).toContainText('goes to Reviewer (lead)');
+  // One line (#3145): where the members run is behind "Learn more".
+  await notice.getByTestId('workspace-team-notice-more').click();
+  await expect(notice).toContainText('Only an agent that cannot run on this computer runs in the cloud without the folder');
+
+  await page.getByRole('textbox').fill('fix the flaky test');
+  await page.getByTestId('workspace-send-button').click();
+
+  // The turn starts on the lead, on this computer, with no address (a message that names no agent).
+  await expect.poll(async () => (await h.started()).length).toBe(1);
+  const [request] = await h.started();
+  expect(request?.['application_id']).toBe(6);
+  expect(request?.['version_id']).toBe(10);
+  expect(request?.['participant_id']).toBe(88);
+  expect(request).not.toHaveProperty('addressed_to');
+  expect(request).not.toHaveProperty('cloud_agent');
+
+  // Both members joined on the team's versions, neither in the cloud; the lead was written once.
+  const agents = (await h.posts()).flat().filter((row) => row.entity_name === 'application');
+  expect(agents.map((row) => row.entity_meta?.id)).toEqual([6, 5]);
+  expect(agents.every((row) => row.entity_settings?.executor === undefined)).toBe(true);
+  const writes = await h.metaWrites();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ floor: { policy: 'lead', lead_participant_id: 88 } });
+
+  await h.playTurn();
+  await expect(page.getByTestId('workspace-send-button')).toBeVisible();
+});
+
+/**
+ * ADR-0061 decisions 2b and 2c (#3056, #3058), in a thread run by a team (Coder and Reviewer, Reviewer leads): "@" lists
+ * the thread's agents first, and picking one addresses the message to it; while a message's agents answer in turn, the
+ * exchange strip shows who answers now and next, and Stop exchange tells the host to stop (no later agent starts).
+ */
+test('the @ menu addresses an agent, and Stop exchange starts no later agent', async ({ page }) => {
+  const h = harness(page);
+  await page.goto('/?harness&at=/workspaces/w1');
+
+  const chip = page.getByTestId('agent-chip');
+  await expect(chip).toContainText('Coder', { timeout: 150_000 });
+  await chip.click();
+  await page.getByTestId('thread-add-team').click();
+  await page.getByTestId('thread-add-team-option-3').click();
+  await expect(chip).toContainText('Review crew');
+  await page.getByRole('textbox').fill('look at the flaky test');
+  await page.getByTestId('workspace-send-button').click();
+  await expect.poll(async () => (await h.started()).length).toBe(1);
+  await h.playTurn();
+  await expect(page.getByTestId('workspace-send-button')).toBeVisible();
+
+  // "@Rev": Reviewer leads the menu; picking it puts "@Reviewer " into the message.
+  const input = page.getByRole('textbox');
+  await input.click();
+  await input.pressSequentially('@Rev');
+  const menu = page.getByTestId('workspace-file-menu');
+  await expect(menu.getByRole('option').first()).toHaveAccessibleName('@Reviewer');
+  await menu.getByRole('option', { name: '@Reviewer' }).click();
+  await input.pressSequentially('check the fix');
+  await expect(chip).toContainText('To: Reviewer');
+  await page.getByTestId('workspace-send-button').click();
+  await expect.poll(async () => (await h.started()).length).toBe(2);
+  expect((await h.started())[1]?.['addressed_to']).toEqual([88]);
+  await h.playTurn();
+  await expect(page.getByTestId('workspace-send-button')).toBeVisible();
+
+  // Two agents answer in turn: the strip names them, and Stop exchange stops the rest.
+  await input.fill('@Coder run the tests, then @Reviewer check them');
+  await page.getByTestId('workspace-send-button').click();
+  await expect.poll(async () => (await h.started()).length).toBe(3);
+  await h.playExchange();
+  const strip = page.getByTestId('workspace-exchange-strip').first();
+  await expect(strip).toBeVisible();
+  await expect(strip.getByTestId('workspace-exchange-now')).toContainText('Coder');
+  await expect(strip.getByTestId('workspace-exchange-next')).toContainText('Reviewer');
+  await strip.getByTestId('workspace-exchange-stop').click();
+  await expect.poll(async () => (await h.exchangeStops()).length).toBe(1);
+  await h.stopExchange();
+  await expect(page.getByTestId('turn-floor-stopped')).toContainText('You stopped the exchange.');
+  await expect(page.getByTestId('workspace-exchange-strip')).toHaveCount(0);
+  expect(await h.started()).toHaveLength(3);
 });
 

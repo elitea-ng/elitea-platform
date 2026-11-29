@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.65
+ * client contract:    1.70
  * operations sha256:  a836121d14038ae2f1db1dde8f4300b624195ee490ebe669220b1372ba3cd2fb
  */
 export interface paths {
@@ -3857,6 +3857,11 @@ export interface components {
         };
         /** @description NOTE(W2): read key by key from a free JSON body by internal/api/v2/conversations/handler.go:653 (`Create`). Unknown keys are ignored. */
         ConversationCreateRequest: {
+            /**
+             * Format: uuid
+             * @description Optional idempotency key (issue 3077): the sending message's client id, a UUID generated once per message and sent again on every retry. A create whose id already made a conversation of the caller in this project answers that conversation (201, with its participants) and makes no second one. Kept as `meta.client_request_id`; a `meta.client_request_id` in the body is ignored. A value that is not a UUID is a 400.
+             */
+            client_request_id?: string;
             instructions?: string;
             /** @description Defaults to private when absent. A non-boolean value is a 400. */
             is_private?: boolean;
@@ -4695,6 +4700,16 @@ export interface components {
             computer_use_apps_allow?: string[];
             /** @description Client contract 1.36. Applications computer use never reads or acts on, by bundle id or prefix, whatever the allow list says. The app always adds its own platform list (itself, password managers, terminals, Screen Time, the login window and the security panes of System Settings), which no policy removes. Same bounds. */
             computer_use_apps_deny?: string[];
+            /**
+             * @description Client contract 1.67 (ADR-0061 decision 5b). A person may mark one desktop folder trusted ("no sandbox"): its commands then run as the person's own processes, still under approvals, the person's rules and `command_deny`. Default true, but effective only while `max_sandbox_mode` is `full-access` and `network` and `shell` are true. When the policy stops allowing it, the desktop suspends every trusted folder until the person confirms again. Absent reads as false on the desktop.
+             * @example true
+             */
+            folder_trust?: boolean;
+            /**
+             * @description Client contract 1.69 (ADR-0061 amendment of 2026-11-26). A person may run a desktop thread in Full auto: it answers every approval question Bypass answers, and also those the trusted folder's "read untrusted, then act" gate asks, except a built-in hard-deny list. Default true. False hides the mode, the desktop refuses a turn in it and decides as Bypass. Absent reads as false on the desktop.
+             * @example true
+             */
+            full_auto?: boolean;
             /** @description Client contract 1.22. Local turns may use the host_intel toolkit (internet host search and lookup through Shodan). Absent or false is off (the default); the server refuses a remote host_intel call while it is false. */
             host_intel?: boolean;
             /** @description Client contract 1.9. The user may add vectors to a local index with an embedding model that runs on the device (nothing leaves it). Default true. Embeddings stay off per workspace until the user turns them on and picks a model. */
@@ -8336,7 +8351,7 @@ export interface operations {
                 featured?: boolean;
                 /** @description Keep only listings the project has hired or added. */
                 hired_here?: boolean;
-                /** @description `agent` or `skill`. Absent keeps both. */
+                /** @description `agent`, `skill` or `team`. Absent keeps all three. */
                 kind?: string;
                 /** @description Maximum number of items to return */
                 limit?: components["parameters"]["Limit"];

@@ -1268,6 +1268,7 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
         prompt: prompt.to_owned(),
         plan_mode: false,
         bypass: false,
+        full_auto: false,
         mentions: Vec::new(),
         skills: Vec::new(),
         compact: false,
@@ -1279,6 +1280,7 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
         addressed_to: Vec::new(),
         participant_id: None,
         floor_turn: None,
+        agent_models: std::collections::BTreeMap::new(),
         cloud: false,
     };
     let emitter = h.emitter.clone();
@@ -2271,6 +2273,7 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
         prompt: prompt.to_owned(),
         plan_mode: false,
         bypass: false,
+        full_auto: false,
         mentions: Vec::new(),
         skills: Vec::new(),
         compact: false,
@@ -2282,6 +2285,7 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
         addressed_to: Vec::new(),
         participant_id: None,
         floor_turn: None,
+        agent_models: std::collections::BTreeMap::new(),
         cloud: false,
     };
     let emitter = h.emitter.clone();
@@ -2454,6 +2458,7 @@ async fn a_partial_take_back_never_seeds_the_later_cloud_turns() {
         prompt: "what did the cloud do?".to_owned(),
         plan_mode: false,
         bypass: false,
+        full_auto: false,
         mentions: Vec::new(),
         skills: Vec::new(),
         compact: false,
@@ -2465,6 +2470,7 @@ async fn a_partial_take_back_never_seeds_the_later_cloud_turns() {
         addressed_to: Vec::new(),
         participant_id: None,
         floor_turn: None,
+        agent_models: std::collections::BTreeMap::new(),
         cloud: false,
     };
     h.host
@@ -2704,6 +2710,7 @@ async fn running_turn_in(
             prompt: "keep going until it is done".into(),
             plan_mode,
             bypass: false,
+            full_auto: false,
             mentions: Vec::new(),
             skills: Vec::new(),
             compact: false,
@@ -2715,6 +2722,7 @@ async fn running_turn_in(
             addressed_to: Vec::new(),
             participant_id: None,
             floor_turn: None,
+            agent_models: std::collections::BTreeMap::new(),
             cloud: false,
         })
         .await

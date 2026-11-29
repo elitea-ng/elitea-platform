@@ -34,7 +34,7 @@ import { endsRetry, withoutRetry, type RetryingView } from './modelRetry';
 import { NO_RESUMES, resumedHere, watchResumes, withResume, type ResumeState } from './resumeEvents';
 import { applySubAgentEvent, isSubAgentEvent, type SubAgentLane } from './subAgentEvents';
 import type { SteerView } from './steeringEvents';
-import { toolResult, type TranscriptItem } from './transcriptItem';
+import { toolResult, withCode, type TranscriptItem } from './transcriptItem';
 import { applySideEvent, isSideEvent } from './turnSideEvents';
 import type { TurnUsage } from './turnUsage';
 
@@ -60,8 +60,8 @@ export interface TurnView extends SteerView, ChainView {
   approvals: ApprovalRequestPayload[];
   error?: { code: string; message: string };
   done?: TurnDone;
-  /** The AGENTS.md files the host applied to this turn (from `status` `running`). */
-  projectInstructions?: string[];
+  /** The project instruction files the folder held for this turn and whether it applied them (`status` `running`, issue 3130). */
+  projectInstructions?: { files: string[]; applied: boolean };
   /** The turn's commit (after `done`) did not land: "Retry" sends it again. */
   commitFailed?: { executionId: string; code: string; message: string; seq: number };
   /** The latest model call's context occupancy (the composer's meter). */
@@ -148,7 +148,7 @@ function onStatus(view: TurnView, event: EventOf<'status'>): TurnView {
   let next: TurnView = { ...view, phase: event.payload.phase };
   if (event.payload.message !== undefined) next.message = event.payload.message;
   else delete next.message;
-  if (event.payload.project_instructions !== undefined) next.projectInstructions = event.payload.project_instructions;
+  if (event.payload.project_instructions !== undefined) next.projectInstructions = { files: event.payload.project_instructions, applied: event.payload.project_instructions_applied !== false };
   if (event.payload.model !== undefined) next.model = event.payload.model;
   if (event.payload.note !== undefined) next.note = event.payload.note;
   next = withChainStatus(next, event.payload);
@@ -192,8 +192,8 @@ function onToolResult(view: TurnView, event: EventOf<'tool_result'>): TurnView {
 }
 
 function withToolResult(view: TurnView, event: EventOf<'tool_result'>): TurnView {
-  const { call_id: callId, ok, summary, truncated, thumbnail } = event.payload;
-  const result = toolResult(ok, summary, truncated, thumbnail);
+  const { call_id: callId, ok, summary, truncated, thumbnail, code } = event.payload;
+  const result = withCode(toolResult(ok, summary, truncated, thumbnail), code);
   const index = view.items.findIndex((item) => item.type === 'tool' && item.callId === callId);
   if (index === -1) {
     // A result with no call (the call was lost): still show it, honestly unnamed.

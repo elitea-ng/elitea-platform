@@ -9,9 +9,10 @@ import type { UnattendedGrant } from './unattendedIpc';
 
 /**
  * How a turn's tool calls are approved: as the rules say (Act), read-only until the plan is accepted (Plan), or
- * without questions (Bypass).
+ * without questions (Bypass), or without questions including those after reading outside content (Full auto, issue
+ * 3079; chosen per thread, never a default).
  */
-export type TurnMode = 'act' | 'plan' | 'bypass';
+export type TurnMode = 'act' | 'plan' | 'bypass' | 'full_auto';
 
 /**
  * What a send starts a turn in: a mode, or a mode with the "Run to completion" grant (ADR-0045; checked, without a
@@ -29,6 +30,8 @@ export interface TurnStartRequest {
   plan_mode: boolean;
   /** Bypass mode (IPC.md "Bypass mode"): every local tool call that would be asked runs without the question. Never with `plan_mode`. */
   bypass_approvals?: boolean;
+  /** Full auto (IPC.md "Full auto"): Bypass that also answers the trusted folder's taint gate, except a hard-deny list. Implies bypass; never with `plan_mode`; refused with `full_auto_forbidden` when the policy forbids it. */
+  full_auto?: boolean;
   /** Run to completion (ADR-0045): the grant, with a new `grant_id` per chain. It does not imply bypass; never with `plan_mode`. */
   unattended?: UnattendedGrant;
   /** Workspace-relative paths the person referenced with "@" (a folder ends with `/`); the host checks them and lists them under the prompt. */
@@ -42,6 +45,11 @@ export interface TurnStartRequest {
   compact?: boolean;
   /** Another chat model of the project for this turn and the thread's next ones (IPC.md "Model per turn"). */
   model?: TurnModelChoice | undefined;
+  /**
+   * The model the person chose for each agent of the thread (IPC.md "Model per agent", #3145), by application id: the
+   * started agent runs on its entry when `model` is absent, and so does a later local agent of the message.
+   */
+  agent_models?: { application_id: number; name: string; reasoning_effort?: TurnModelChoice['reasoning_effort'] }[] | undefined;
   /** A custom command the person picked with "/": the host reads and expands its file itself, and records the prompt as `/<name> <arguments>`. */
   command?: TurnCommand | undefined;
   /** Images attached to the message (IPC.md "Image input"), by the tokens `attachment_add` / `attachment_add_bytes` answered; at most five. */
@@ -59,6 +67,11 @@ export interface TurnStartRequest {
   participant_id?: number | undefined;
   /** The answering agent is a cloud agent of the thread (participant `executor: cloud`): text only, never the workspace. */
   cloud_agent?: boolean | undefined;
+  /**
+   * The message's client id (#3077, a UUID kept until the message is sent): the host starts one turn per id in the
+   * workspace, so a second call with it (Enter pressed again, a double IPC call) answers the first call's turn.
+   */
+  submit_id?: string | undefined;
 }
 
 /** `agent_turn_start.images[]`: where the image came from, and its token. */

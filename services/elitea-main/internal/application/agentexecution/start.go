@@ -29,6 +29,12 @@ var (
 	ErrInvalidCurrentAgentStart                = errors.New("invalid current agent start")
 	ErrUnsupportedCurrentAgentStart            = errors.New("current agent start is not supported by the admitted parity slice")
 	ErrCurrentAgentRegenerationStillFinalizing = errors.New("current agent response is still being finalized")
+	// ErrConversationTurnInFlight refuses a regeneration while ANOTHER turn of
+	// the conversation is still being written, for example the automatic
+	// continuation of Run to completion (ADR-0045). It is a wait, not a
+	// refusal: the route answers the retryable 409 `agent_regeneration_pending`
+	// (#3137), not a 422.
+	ErrConversationTurnInFlight = errors.New("another turn of the conversation is still being written")
 	// ErrLocalWorkThread refuses a server-side send, regenerate or continue in
 	// a conversation the desktop's Local work owns (source `local_work`): its
 	// turns run against a folder on the person's computer, which a cloud run
@@ -42,8 +48,9 @@ var (
 	// participant in a conversation holding more than one agent (ADR-0050
 	// phase 0, issue 1602). Without it the start resolved to the
 	// conversation's plain model and the agents never saw the message. The
-	// route answers 422 `agent_target_required`.
-	ErrAgentTargetRequired = errors.New("conversation holds several agents and the start names none")
+	// route answers 422 `agent_target_required`. It is turntaking's, shared
+	// with the desktop Local work start (localturn.ErrAgentTargetRequired).
+	ErrAgentTargetRequired = turntaking.ErrAgentTargetRequired
 	// ErrCloudTurnRunning refuses a send in a handed-off thread while a
 	// cloud turn runs in it (CLOUD_RUNNING): one turn at a time owns the
 	// workspace. The route answers 409 `cloud_turn_running` (retryable).

@@ -14,7 +14,9 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { AdminRetention } from './Retention';
+import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 interface RecordedRequest {
   readonly method: string;
@@ -75,7 +77,7 @@ beforeEach(() => {
       return HttpResponse.json(POLICIES[3]);
     }),
     http.delete('*/admin/retention/policies/:dataClass/projects/:projectId', ({ request }) => {
-      recorded.push({ method: 'DELETE', url: request.url, body: null });
+      recorded.push({ method: 'DELETE', url: request.url, body: { reasonCode: request.headers.get('Elitea-Reason-Code') } });
       return new HttpResponse(null, { status: 204 });
     }),
     http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [HOLD] })),
@@ -92,6 +94,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
+  delete window.admin_ui_config;
 });
 
 describe('AdminRetention - policies', () => {
@@ -115,16 +118,32 @@ describe('AdminRetention - policies', () => {
     await user.type(max, '365');
     const row = screen.getByTestId('admin-retention-row-conversation');
     await user.click(within(row).getByRole('button', { name: 'Save' }));
+    // Shortening is critical and only the server can tell: every save asks (ADR-0059 R3.8b).
+    expect(recorded).toHaveLength(0);
+    await confirmDangerousAction(user, 'Conversations', { code: 'request' });
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/conversation$/);
-    expect(recorded[0]!.body).toEqual({ min_age_days: 0, max_age_days: 365, allow_project_override: true });
+    expect(recorded[0]!.body).toEqual({
+      min_age_days: 0,
+      max_age_days: 365,
+      allow_project_override: true,
+      reason_code: 'request',
+      reason: 'ticket 42',
+    });
 
     const gatewayMax = screen.getByLabelText('Maximum (days): LLM gateway request log');
     await user.clear(gatewayMax);
     const gatewayRow = screen.getByTestId('admin-retention-row-gateway_request_log');
     await user.click(within(gatewayRow).getByRole('button', { name: 'Save' }));
+    await confirmDangerousAction(user, 'LLM gateway request log', { text: '' });
     await waitFor(() => expect(recorded).toHaveLength(2));
-    expect(recorded[1]!.body).toEqual({ min_age_days: 1, max_age_days: null, allow_project_override: false });
+    expect(recorded[1]!.body).toEqual({
+      min_age_days: 1,
+      max_age_days: null,
+      allow_project_override: false,
+      reason_code: 'incident',
+      reason: '',
+    });
   });
 
   it('removes a project override', async () => {
@@ -132,8 +151,10 @@ describe('AdminRetention - policies', () => {
     renderAdminRoute(<AdminRetention />);
     const overrides = await screen.findByRole('table', { name: 'Project overrides' });
     await user.click(within(overrides).getByRole('button', { name: 'Remove' }));
+    await confirmDangerousAction(user, 'Conversations');
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('DELETE');
+    expect(recorded[0]!.body).toEqual({ reasonCode: 'incident' });
     expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/conversation\/projects\/4$/);
   });
 });
@@ -165,10 +186,55 @@ describe('AdminRetention - legal holds', () => {
     await user.click(within(row).getByRole('button', { name: 'Release' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/resumes on the next retention sweep/)).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText('Release reason (optional)'), 'matter closed');
-    await user.click(within(dialog).getByRole('button', { name: 'Release' }));
+    await confirmDangerousAction(user, 'User 42', { code: 'request', text: 'matter closed' });
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.url).toMatch(/\/admin\/legal_holds\/11\/release$/);
-    expect(recorded[0]!.body).toEqual({ reason: 'matter closed' });
+    expect(recorded[0]!.body).toEqual({ reason_code: 'request', reason: 'matter closed' });
+  });
+});
+
+// Read-only mode (R3.4b, issue 2613): at the read level of `data-retention`
+// every field and action of both tabs is disabled, not hidden; the tabs and
+// the active-only filter still read.
+describe('AdminRetention - view only', () => {
+  it('disables the policy and hold writes at the read level', async () => {
+    serveConsoleLevel('read', 'data-retention');
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminRetention />);
+
+    const row = await screen.findByTestId('admin-retention-row-gateway_request_log');
+    await findViewOnlyNotice();
+    await waitFor(() => expect(within(row).getByRole('button', { name: 'Save' })).toBeDisabled());
+    expect(within(row).getByRole('textbox', { name: /Maximum/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Set override' })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Remove' })[0]).toBeDisabled();
+    expect(enabledWriteControls()).toEqual([]);
+
+    await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
+    const hold = await screen.findByTestId('admin-legal-hold-11');
+    expect(screen.getByRole('button', { name: 'Place a legal hold' })).toBeDisabled();
+    expect(within(hold).getByRole('button', { name: 'Release' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: 'Active holds only' })).toBeEnabled();
+    expect(recorded).toEqual([]);
+  });
+});
+
+// An action narrower than its item (R3.4b review): data-retention is `write`
+// for either of its permissions, so each tab checks its own.
+describe('AdminRetention - one permission of two', () => {
+  it('lets a legal-hold manager place holds while the retention policy stays disabled', async () => {
+    serveConsoleLevel('write', 'data-retention');
+    window.admin_ui_config = { permissions: ['legal_hold.manage'], vite_server_url: '/api/v2' };
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminRetention />);
+
+    const row = await screen.findByTestId('admin-retention-row-gateway_request_log');
+    await waitFor(() => expect(within(row).getByRole('button', { name: 'Save' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Set override' })).toBeDisabled();
+
+    await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
+    const hold = await screen.findByTestId('admin-legal-hold-11');
+    expect(screen.getByRole('button', { name: 'Place a legal hold' })).toBeEnabled();
+    expect(within(hold).getByRole('button', { name: 'Release' })).toBeEnabled();
   });
 });

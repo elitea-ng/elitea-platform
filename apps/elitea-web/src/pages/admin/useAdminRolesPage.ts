@@ -27,9 +27,13 @@
  * `serverRows` already carries the new column. Bumping first would re-seed from
  * the matrix that still lacks it, and the effect would not fire a second time.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { t } from '@/shared/i18n';
+
+import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
 import { adminUiShowsControlFor } from './adminUiConfig';
+import { useAdminWritable } from './adminWriteAccess';
 import { deprecatedGrants, type DeprecatedGrants } from './deprecatedGrants';
 import {
   permissionMatrixFailureReason,
@@ -39,6 +43,7 @@ import {
   type PermissionMatrixRow,
   type PermissionMatrixTarget,
 } from './api/adminRolesApi';
+import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 import { useAdminRoleDefinitions, type AdminRoleDefinitionsState } from './useAdminRoleDefinitions';
 
 /** The four tabs, in render order, with the endpoint each addresses. */
@@ -57,9 +62,6 @@ type RoleTabKey = (typeof ROLE_TABS)[number]['key'];
  * rather than hidden — an invisible role column is an invisible privilege.
  */
 const ROLE_ORDER: readonly string[] = ['system', 'super_admin', 'admin', 'editor', 'viewer'];
-
-/** The permission the (hardcoded) admin-panel config advertises for editing. */
-const PERMISSION_ROLES_EDIT = 'configuration.roles.permissions.edit';
 
 interface AdminRolesMatrixState {
   readonly activeTab: number;
@@ -81,7 +83,10 @@ interface AdminRolesMatrixState {
   readonly errorMessage: string;
   readonly savedMessage: string;
 
-  /** Presentation only — the server authorises every write on its own. */
+  /**
+   * False at the `read` level of the page's console item (R3.4b, issue
+   * 2613). Presentation only: the server authorises every write on its own.
+   */
   readonly canEdit: boolean;
 
   readonly onTabChange: (event: unknown, next: number) => void;
@@ -93,6 +98,8 @@ interface AdminRolesMatrixState {
   readonly onSave: () => void;
   /** `undefined` ⇒ "Apply to Projects" is not offered on this tab. */
   readonly onApplyToProjects: (() => void) | undefined;
+  /** The confirmation of a matrix save or apply (ADR-0059 R3.8b: both are critical). */
+  readonly confirmDialog: ReactNode;
 
 }
 
@@ -162,8 +169,11 @@ export function useAdminRolesPage(): AdminRolesPageState {
   );
 
   const matrixQuery = usePermissionMatrix(target);
-  const saveMatrix = useSavePermissionMatrix();
-  const syncMatrix = useSyncPermissionMatrix();
+  const access = useAdminWritable(ADMIN_ITEM.access);
+  const saveMatrix = access.guard(useSavePermissionMatrix());
+  const syncMatrix = access.guard(useSyncPermissionMatrix());
+  const confirm = useAdminDangerousConfirm();
+  const { ask } = confirm;
 
   const serverRows = matrixQuery.data?.rows;
   const deprecatedList = matrixQuery.data?.deprecated;
@@ -208,25 +218,51 @@ export function useAdminRolesPage(): AdminRolesPageState {
 
   const onSave = useCallback(() => {
     if (!rows) return;
-    setErrorMessage('');
-    setSavedMessage('');
-    saveMatrix.mutate(
-      { target, rows },
-      {
-        onSuccess: () => setSavedMessage('saved'),
-        onError: (error) => reportFailure('save', error),
+    ask({
+      action: 'PUT /api/v2/admin/permissions/{scope}/{mode}',
+      title: t('pages.admin.roles.confirm.saveTitle', 'Save the permission matrix'),
+      change: t(
+        'pages.admin.roles.confirm.saveBody',
+        'Every role of this tab holds exactly the permissions ticked here, from the next request of everyone who holds it.',
+      ),
+      reach: { count: undefined, unit: tab.scope === 'administration' ? 'people' : 'projects' },
+      target: tab.key,
+      confirmLabel: t('pages.admin.roles.action.save', 'Save'),
+      run: (reason) => {
+        setErrorMessage('');
+        setSavedMessage('');
+        saveMatrix.mutate(
+          { target, rows, reason },
+          {
+            onSuccess: () => setSavedMessage('saved'),
+            onError: (error) => reportFailure('save', error),
+          },
+        );
       },
-    );
-  }, [rows, target, saveMatrix, reportFailure]);
+    });
+  }, [rows, target, tab.key, tab.scope, ask, saveMatrix, reportFailure]);
 
   const onApply = useCallback(() => {
-    setErrorMessage('');
-    setSavedMessage('');
-    syncMatrix.mutate(undefined, {
-      onSuccess: () => setSavedMessage('synced'),
-      onError: (error) => reportFailure('sync', error),
+    ask({
+      action: 'POST /api/v2/admin/permissions/{scope}/{mode}',
+      title: t('pages.admin.roles.confirm.applyTitle', 'Apply the matrix to every project'),
+      change: t(
+        'pages.admin.roles.confirm.applyBody',
+        'The standard matrix replaces the role permissions of every shared project.',
+      ),
+      reach: { count: undefined, unit: 'projects' },
+      target: tab.key,
+      confirmLabel: t('pages.admin.roles.action.applyToProjects', 'Apply to Projects'),
+      run: (reason) => {
+        setErrorMessage('');
+        setSavedMessage('');
+        syncMatrix.mutate(reason, {
+          onSuccess: () => setSavedMessage('synced'),
+          onError: (error) => reportFailure('sync', error),
+        });
+      },
     });
-  }, [syncMatrix, reportFailure]);
+  }, [tab.key, ask, syncMatrix, reportFailure]);
 
   // The seed token moves ONLY here, and only after a role write has settled —
   // which, because the three mutations return their invalidation promise from
@@ -236,7 +272,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
     setSeedToken((previous) => previous + 1);
     setSavedMessage(message);
   }, []);
-  const definitions = useAdminRoleDefinitions(target, onRoleWritten);
+  const definitions = useAdminRoleDefinitions(target, onRoleWritten, access);
   const { onCloseRoleDialog } = definitions;
 
   const onTabChange = useCallback(
@@ -252,7 +288,8 @@ export function useAdminRolesPage(): AdminRolesPageState {
     [onCloseRoleDialog],
   );
 
-  const canEdit = adminUiShowsControlFor(PERMISSION_ROLES_EDIT);
+  // The matrix writes under permissions.edit, narrower than the item (R3.4b).
+  const canEdit = access.writable && adminUiShowsControlFor(ADMIN_ACTION_PERMISSION.rolePermissionsEdit);
 
   return {
     activeTab,
@@ -278,6 +315,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
     onChange,
     onDiscard,
     onSave,
+    confirmDialog: confirm.dialog,
     // "Apply to Projects" pushes the STANDARD matrix onto shared projects. The
     // server defines it for `administration/default` alone, so offering it on
     // any other tab would be a control with nothing behind it.
@@ -287,7 +325,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
     // default-mode role into every in-scope project, so a create followed by
     // this button is the whole propagation path (gap G9). No second control
     // was invented for it.
-    onApplyToProjects: canEdit && tab.key === 'standard' ? onApply : undefined,
+    onApplyToProjects: tab.key === 'standard' ? onApply : undefined,
 
     ...definitions,
   };

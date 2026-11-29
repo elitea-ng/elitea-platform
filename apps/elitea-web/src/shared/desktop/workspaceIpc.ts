@@ -13,8 +13,10 @@ import type { HostInvoke } from './hostBridge';
 import type { PlanProposalPayload, PlanView } from './planIpc';
 import type { ProcessTurnEvent } from './processTypes';
 import type { SubAgentFinishedPayload, SubAgentInnerEvent, SubAgentStartedPayload } from './subAgentIpc';
+import type { ProjectInstructionsFields } from './threadInstructionsIpc';
+import type { ChangedFile, TurnChanges } from './turnChanges';
 import type { ThinkingDeltaPayload, ThinkingEndPayload, TurnModel } from './turnModel';
-import { steeringCommands, type SteeringCommands, type SteeringEvent } from './steeringIpc';
+import { exchangeCommands, steeringCommands, type ExchangeCommands, type SteeringCommands, type SteeringEvent } from './steeringIpc';
 import { threadForkCommands, threadSkillCommands, type ThreadForkCommands, type ThreadSkillCommands } from './threadForkIpc';
 import type { FloorDoneFields, UnattendedEvent, UnattendedStatusFields } from './unattendedIpc';
 import type { UsagePayload, UsageTotalPayload } from './turnUsage';
@@ -58,24 +60,7 @@ export interface TurnStarted {
  * `continue` / `cancel` answer an `mcp_authorization` request; `accept` / `decline` a `plan_proposed` card; the rest a tool's
  * approval (`continue` takes `allow_once` too; `allow_thread` answers a `computer` ask with `can_remember_thread`). `deny_with_feedback` denies any card with the person's text (IPC.md "Decline with feedback"). */
 export type ApprovalDecision = 'allow_once' | 'allow_always' | 'allow_thread' | 'deny' | 'deny_with_feedback' | 'continue' | 'cancel' | 'accept' | 'decline';
-type ChangeStatus = 'added' | 'modified' | 'deleted' | 'renamed';
-
-export interface ChangedFile {
-  path: string;
-  status: ChangeStatus;
-  added: number;
-  removed: number;
-  /** Unified diff text; may be empty for binary or very large files. */
-  diff: string;
-}
-
-export interface TurnChanges {
-  files: ChangedFile[];
-  /** The newest turn of its folder whose changes stand: "Undo turn" is for it only; an older turn offers "Restore folder to before this turn". */
-  latest: boolean;
-  /** Its changes were undone (its own undo, or the folder restored to before an earlier turn): nothing to undo. */
-  undone: boolean;
-}
+export type { ChangedFile, NotSaved, TurnChanges } from './turnChanges';
 
 /** `checkpoint_preview`: what restoring the folder to before a turn would do now (later turns and the person's own edits included). */
 export interface RestorePreview {
@@ -168,10 +153,9 @@ export interface ModelRetryPayload {
 export type AgentEvent =
   | (EventBase & {
       kind: 'status';
-      payload: UnattendedStatusFields & {
+      payload: UnattendedStatusFields & ProjectInstructionsFields & {
         phase: TurnPhase;
         message?: string;
-        project_instructions?: string[];
         /** On the first `running`: the model the turn runs on. */
         model?: TurnModel;
         /** On `running` again: the run went on past its step limit, for the n-th time, from the host's own `host_prompt` (never the person's message). */
@@ -187,7 +171,7 @@ export type AgentEvent =
   | (EventBase & { kind: 'thinking_delta'; payload: ThinkingDeltaPayload })
   | (EventBase & { kind: 'thinking_end'; payload: ThinkingEndPayload })
   | (EventBase & { kind: 'tool_call'; payload: { call_id: string; tool: string; args_summary: string; remote: boolean } })
-  | (EventBase & { kind: 'tool_result'; payload: { call_id: string; ok: boolean; summary: string; truncated: boolean; /** A computer screenshot's `data:image/jpeg` URL (ADR-0047). */ thumbnail?: string } })
+  | (EventBase & { kind: 'tool_result'; payload: { call_id: string; ok: boolean; summary: string; truncated: boolean; /** A computer screenshot's `data:image/jpeg` URL (ADR-0047). */ thumbnail?: string; /** A failed call's error code (`sandbox_unavailable`). */ code?: string } })
   /** One of the turn's model calls (`turnUsage.ts`): `prompt_tokens` is what it sent (the context in use); `context` its request occupancy (the composer's meter). Absent when the gateway reports no usage. */
   | (EventBase & { kind: 'usage'; payload: UsagePayload })
   | (EventBase & { kind: 'usage_total'; payload: UsageTotalPayload })
@@ -270,7 +254,7 @@ export function toWorkspaceIpcError(error: unknown): WorkspaceIpcError {
   return new WorkspaceIpcError('unknown', error instanceof Error ? error.message : 'Something went wrong.');
 }
 
-export interface WorkspaceIpc extends ThreadForkCommands, ThreadSkillCommands, SteeringCommands {
+export interface WorkspaceIpc extends ThreadForkCommands, ThreadSkillCommands, SteeringCommands, ExchangeCommands {
   open(): Promise<Workspace | null>;
   list(): Promise<Workspace[]>;
   remove(id: string): Promise<void>;
@@ -360,7 +344,7 @@ export function createWorkspaceIpc(hostInvoke: HostInvoke, listen: ListenFn): Wo
     deleteThreadHistory: async (workspaceId, conversationId) =>
       (await invoke<{ deleted: number }>('thread_history_delete', { workspace_id: workspaceId, conversation_id: conversationId })).deleted,
     ...threadForkCommands(invoke), ...threadSkillCommands(invoke),
-    ...steeringCommands(invoke),
+    ...steeringCommands(invoke), ...exchangeCommands(invoke),
     onEvent: (handler) => listen(AGENT_EVENT_CHANNEL, (payload) => handler(payload as AgentEvent)),
   };
 }

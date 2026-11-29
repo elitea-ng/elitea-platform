@@ -54,7 +54,7 @@ type membershipChange struct {
 	invited []string
 }
 
-// checkMembershipChange returns the refusal of a change, or nil. A super_admin
+// checkMembershipChange returns the caller and the refusal of a change, or nil. A super_admin
 // caller is answered before any query.
 //
 // `q` is a transaction that holds adminaccess.LockRoleWrites: the write's own
@@ -63,25 +63,37 @@ type membershipChange struct {
 // the lock, so the check and the write see the same state.
 func (h *Handler) checkMembershipChange(
 	r *http.Request, q adminaccess.Querier, change membershipChange,
-) *adminaccess.Refusal {
+) (adminaccess.Caller, *adminaccess.Refusal) {
+	if refusal := reservedMembershipRefusal(r, q, change); refusal != nil {
+		return adminaccess.Caller{}, refusal
+	}
 	caller, refusal := adminaccess.ResolveCaller(r, h.permissionResolver)
 	if refusal != nil {
-		return refusal
+		return adminaccess.Caller{}, refusal
 	}
 	if refusal := h.membershipRefusal(r, q, caller, change); refusal != nil {
-		return refusal
+		return adminaccess.Caller{}, refusal
 	}
 	if change.asMember {
-		return nil
+		return caller, nil
 	}
 	member, err := adminaccess.IsProjectMember(r.Context(), q, caller.UserID, int64(change.projectID))
 	if err != nil {
-		return adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
+		return adminaccess.Caller{}, adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 	}
 	if !member {
 		adminaccess.MarkCentralOverride(r.Context())
 	}
-	return nil
+	return caller, nil
+}
+
+// provisionalMembership reports whether a membership write is provisional
+// (ADR-0059 decision 5; story R2.12b): written through a CENTRAL permission
+// (the administration routes) by a caller under an elevation. A member of the
+// project who is elevated and writes through the project permission (the
+// `{mode}` routes) is not intercepted: the rule is about central writes.
+func provisionalMembership(caller adminaccess.Caller, change membershipChange) bool {
+	return !change.asMember && caller.Elevated
 }
 
 // membershipRefusal is the rule itself, for a resolved caller.
@@ -155,4 +167,32 @@ func callerIsAmong(r *http.Request, q adminaccess.Querier, callerID int64, chang
 		`SELECT EXISTS (SELECT 1 FROM auth_core__user WHERE id = $1 AND lower(email) = ANY($2::text[]))`,
 		callerID, normalized).Scan(&self)
 	return self, err
+}
+
+// reservedMembershipRefusal refuses a write that would make the reserved
+// break-glass account a member of a project (ADR-0059 R2.6b): an invite of its
+// address, or a role given to it. Removing it (no role assigned) is not
+// refused. It binds a global administrator too, so it runs before the caller
+// is read.
+func reservedMembershipRefusal(r *http.Request, q adminaccess.Querier, change membershipChange) *adminaccess.Refusal {
+	for _, email := range change.invited {
+		if adminaccess.IsReservedBreakGlassEmail(email) {
+			return adminaccess.ReservedAccountRefusal()
+		}
+	}
+	if len(change.assigned) == 0 || len(change.targets) == 0 {
+		return nil
+	}
+	targets := make([]int64, len(change.targets))
+	for i, id := range change.targets {
+		targets[i] = int64(id)
+	}
+	reserved, err := adminaccess.AnyReservedAccount(r.Context(), q, targets)
+	if err != nil {
+		return adminaccess.Unresolved("the project members could not be read, so the role change was refused")
+	}
+	if reserved {
+		return adminaccess.ReservedAccountRefusal()
+	}
+	return nil
 }

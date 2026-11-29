@@ -179,6 +179,36 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.70
+
+| Area | What |
+|---|---|
+| Project instructions (issue 3130) | The commit's `local_work.project_instructions` record (`applied`, `files`) is desktop-only: the app never runs or commits a local turn, and has no "Respect AGENTS.md" switch. A viewed Local work turn whose folder held project instruction files shows a read-only marker, "AGENTS.md applied" or "AGENTS.md ignored", read from the answer meta's `local_work.project_instructions` object. A server before 1.70 stores no record, and the marker never shows. |
+
+## Client contract 1.69
+
+| Area | What |
+|---|---|
+| Full auto (ADR-0061 amendment, issue 3079) | `local_work.full_auto` in the client policy and the commit's `local_work.full_auto` record are desktop-only: the app never runs or commits a local turn. A viewed Local work turn that ran in Full auto shows a read-only "Full auto" marker, read from the answer meta's `local_work.full_auto` object. A server before 1.69 stores no record, and the marker never shows. |
+
+## Client contract 1.68
+
+| Area | What |
+|---|---|
+| Local hand-offs and consults (ADR-0061, #3063 #3065) | `handLocalFloor`, `skipLocalFloorHands`, `floor_turn.hand_id`, the start's `hand_off`, `LocalTurnFloorAgent.application_id` and the commit's `consults` are desktop-only: the app never runs a local turn. A viewed Local work thread shows the stored hand-off (cause `agent_mention`) and consult (cause `delegation`) messages as side talk with the existing classes (issue 3069). A server before 1.68 stores neither. |
+
+## Client contract 1.67
+
+| Area | What |
+|---|---|
+| Trusted folders (ADR-0061, #3059 #3060) | `local_work.folder_trust` in the client policy and `host_commands`, `trusted` and `execution: host` in the local turn commit report are desktop-only. The app needs nothing new: it never commits a local turn. The "Ran outside the sandbox" marker on a viewed Local work turn reads the answer meta's `local_work.ran_outside_sandbox` (issue 3069). A server before 1.67 sends neither. |
+
+## Client contract 1.66
+
+| Area | What |
+|---|---|
+| Agent activity (ADR-0061 decision 4a, #3068) | An `agent_state` frame may carry `activity`: `tool` (a sanitised tool name, at most 64 characters, never arguments) and `tool_kind` with `working`, `waiting_on` (`person` or `agent`) with `waiting`, and later `peer_participant_id` and `handoff_to`. A sub-agent's frames now move the caller to `waiting` on an agent instead of `working`, and a change of activity alone writes a frame. The app reads it through client-core; a build that does not shows the state alone. A server before 1.66 sends no `activity`. |
+
 ## Client contract 1.65
 
 | Area | What |

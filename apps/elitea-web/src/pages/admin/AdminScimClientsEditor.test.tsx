@@ -12,6 +12,9 @@
  *
  * No fixture value here is or resembles a real credential.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -25,6 +28,7 @@ import { server } from "@/test/setup";
 
 import { daysUntil, expiryInstant } from "./AdminScimClientExpiry";
 import { AdminScimClientsEditor } from "./AdminScimClientsEditor";
+import { confirmDangerousAction } from "./__tests__/dangerousDialog";
 import { renderAdminRoute } from "./__tests__/testRouter";
 
 const BEARER_CLIENT = {
@@ -64,6 +68,11 @@ interface RecordedRequest {
 let recorded: RecordedRequest[] = [];
 
 const BASE = "*/admin/scim_clients/administration";
+
+/** The reason of a bodiless dangerous action travels in its header (ADR-0059 R3.8b). */
+function reasonCode(request: Request): { reasonCode: string | null } {
+  return { reasonCode: request.headers.get("Elitea-Reason-Code") };
+}
 
 function useClientHandlers(
   options: { createStatus?: number; createBody?: Record<string, string> } = {},
@@ -108,17 +117,17 @@ function useClientHandlers(
       );
     }),
     http.post(`${BASE}/:id/rotate`, ({ request }) => {
-      recorded.push({ method: "POST", url: request.url, body: null });
+      recorded.push({ method: "POST", url: request.url, body: reasonCode(request) });
       return HttpResponse.json({ client: BEARER_CLIENT, secret: BEARER_SECRET });
     }),
     http.post(`${BASE}/:id/revoke`, ({ request }) => {
-      recorded.push({ method: "POST", url: request.url, body: null });
+      recorded.push({ method: "POST", url: request.url, body: reasonCode(request) });
       return HttpResponse.json({
         client: { ...BEARER_CLIENT, status: "revoked" },
       });
     }),
     http.delete(`${BASE}/:id`, ({ request }) => {
-      recorded.push({ method: "DELETE", url: request.url, body: null });
+      recorded.push({ method: "DELETE", url: request.url, body: reasonCode(request) });
       return new HttpResponse(null, { status: 204 });
     }),
   );
@@ -194,11 +203,17 @@ describe("Admin › Authentication › SCIM clients", () => {
     await user.click(screen.getByTestId("admin-scim-clients-add"));
     await user.type(screen.getByTestId("admin-scim-client-name"), "Okta");
     await user.click(screen.getByTestId("admin-scim-client-create-submit"));
+    await confirmDangerousAction(user, "Okta");
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
     });
-    expect(writes()[0]?.body).toEqual({ name: "Okta", auth_method: "bearer" });
+    expect(writes()[0]?.body).toEqual({
+      name: "Okta",
+      auth_method: "bearer",
+      reason_code: "incident",
+      reason: "ticket 42",
+    });
 
     const reveal = await screen.findByTestId("admin-scim-client-secret-dialog");
     expect(reveal).toHaveTextContent("It is shown only once");
@@ -228,6 +243,7 @@ describe("Admin › Authentication › SCIM clients", () => {
     await user.click(screen.getByTestId("admin-scim-clients-add"));
     await user.type(screen.getByTestId("admin-scim-client-name"), "Okta");
     await user.click(screen.getByTestId("admin-scim-client-create-submit"));
+    await confirmDangerousAction(user, "Okta");
     await screen.findByTestId("admin-scim-client-secret-dialog");
 
     await user.keyboard("{Escape}");
@@ -259,11 +275,14 @@ describe("Admin › Authentication › SCIM clients", () => {
       ).getByRole("radio"),
     );
     await user.click(screen.getByTestId("admin-scim-client-create-submit"));
+    await confirmDangerousAction(user, "Entra CC");
 
     await screen.findByTestId("admin-scim-client-secret-dialog");
     expect(writes()[0]?.body).toEqual({
       name: "Entra CC",
       auth_method: "client_credentials",
+      reason_code: "incident",
+      reason: "ticket 42",
     });
     expect(
       screen.getByTestId("admin-scim-client-reveal-client-id"),
@@ -288,6 +307,7 @@ describe("Admin › Authentication › SCIM clients", () => {
     await user.click(screen.getByTestId("admin-scim-clients-add"));
     await user.type(screen.getByTestId("admin-scim-client-name"), "Okta");
     await user.click(screen.getByTestId("admin-scim-client-create-submit"));
+    await confirmDangerousAction(user, "Okta");
 
     expect(
       await screen.findByTestId("admin-scim-client-create-error"),
@@ -313,6 +333,7 @@ describe("Admin › Authentication › SCIM clients", () => {
     await user.click(screen.getByTestId("admin-scim-clients-add"));
     await user.type(screen.getByTestId("admin-scim-client-name"), "Okta");
     await user.click(screen.getByTestId("admin-scim-client-create-submit"));
+    await confirmDangerousAction(user, "Okta");
 
     expect(
       await screen.findByTestId("admin-scim-client-create-error"),
@@ -330,19 +351,19 @@ describe("Admin › Authentication › SCIM clients", () => {
     await screen.findByText("Entra production");
 
     await user.click(screen.getByTestId("admin-scim-client-rotate-c1"));
-    const confirm = await screen.findByTestId(
-      "admin-scim-client-confirm-dialog",
-    );
+    const confirm = await screen.findByTestId("admin-dangerous-dialog");
     expect(confirm).toHaveTextContent("stops working immediately");
+    expect(confirm).toHaveTextContent("Critical action");
     expect(writes()).toHaveLength(0);
 
-    await user.click(screen.getByTestId("admin-scim-client-confirm"));
+    await confirmDangerousAction(user, "Entra production");
     expect(
       await screen.findByTestId("admin-scim-client-reveal-secret"),
     ).toHaveValue(BEARER_SECRET);
     expect(writes()[0]?.url).toContain(
       "/admin/scim_clients/administration/c1/rotate",
     );
+    expect(writes()[0]?.body).toEqual({ reasonCode: "incident" });
   });
 
   it("confirms a revoke and posts to the revoke endpoint", async () => {
@@ -352,9 +373,9 @@ describe("Admin › Authentication › SCIM clients", () => {
 
     await user.click(screen.getByTestId("admin-scim-client-revoke-c2"));
     expect(
-      await screen.findByTestId("admin-scim-client-confirm-dialog"),
+      await screen.findByTestId("admin-dangerous-dialog"),
     ).toHaveTextContent("can no longer provision");
-    await user.click(screen.getByTestId("admin-scim-client-confirm"));
+    await confirmDangerousAction(user, "Entra staging", { code: "offboarding" });
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -363,6 +384,7 @@ describe("Admin › Authentication › SCIM clients", () => {
     expect(writes()[0]?.url).toContain(
       "/admin/scim_clients/administration/c2/revoke",
     );
+    expect(writes()[0]?.body).toEqual({ reasonCode: "offboarding" });
   });
 
   it("confirms a delete and deletes by id", async () => {
@@ -371,13 +393,14 @@ describe("Admin › Authentication › SCIM clients", () => {
     await screen.findByText("Entra production");
 
     await user.click(screen.getByTestId("admin-scim-client-delete-c1"));
-    await user.click(await screen.findByTestId("admin-scim-client-confirm"));
+    await confirmDangerousAction(user, "Entra production");
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
     });
     expect(writes()[0]?.method).toBe("DELETE");
     expect(writes()[0]?.url).toContain("/admin/scim_clients/administration/c1");
+    expect(writes()[0]?.body).toEqual({ reasonCode: "incident" });
   });
 
   it("names the missing permission on a 403", async () => {
@@ -424,6 +447,7 @@ describe("Admin › Authentication › SCIM clients", () => {
     await user.clear(dateInput);
     await user.type(dateInput, value);
     await user.click(screen.getByTestId("admin-scim-client-create-submit"));
+    await confirmDangerousAction(user, "Okta");
 
     await waitFor(() => {
       expect(writes()).toHaveLength(1);
@@ -432,6 +456,8 @@ describe("Admin › Authentication › SCIM clients", () => {
       name: "Okta",
       auth_method: "bearer",
       expires_at: expiryInstant(value),
+      reason_code: "incident",
+      reason: "ticket 42",
     });
   });
 
@@ -447,5 +473,49 @@ describe("Admin › Authentication › SCIM clients", () => {
     await user.type(dateInput, "2020-01-01");
     expect(screen.getByTestId("admin-scim-client-create-submit")).toBeDisabled();
     expect(daysUntil("2020-01-01T00:00:00Z")).toBeLessThan(0);
+  });
+});
+
+/**
+ * The trust split (ADR-0059 decision 6, R3.6): creating, rotating and
+ * deleting a SCIM client are trust actions, open only through the
+ * identity-trust item. The documents are the server's own goldens, for a
+ * holder of identity.sso.settings.manage alone and for admin.
+ */
+describe("the SCIM client trust actions", () => {
+  const GOLDEN_DIR = join(
+    process.cwd(),
+    "../../services/elitea-main/internal/api/v2/adminaccess/testdata/console",
+  );
+
+  for (const holder of ["identity_settings", "admin"]) {
+    it(`are read-only for ${holder}, with the notice, while revoke stays open`, async () => {
+      const document = JSON.parse(
+        readFileSync(join(GOLDEN_DIR, `${holder}.golden.json`), "utf8"),
+      ) as Record<string, unknown>;
+      server.use(http.get("*/admin/console", () => HttpResponse.json(document)));
+      renderAdminRoute(<AdminScimClientsEditor />);
+
+      expect(await screen.findByTestId("admin-identity-trust-notice")).toHaveTextContent(
+        /global administrator/i,
+      );
+      await waitFor(() => expect(screen.getByTestId("admin-scim-clients-add")).toBeDisabled());
+      expect(await screen.findByTestId("admin-scim-client-rotate-c1")).toBeDisabled();
+      expect(screen.getByTestId("admin-scim-client-delete-c1")).toBeDisabled();
+      expect(screen.getByTestId("admin-scim-client-revoke-c1")).toBeEnabled();
+      expect(writes()).toEqual([]);
+    });
+  }
+
+  it("are open to the global administrator", async () => {
+    const document = JSON.parse(
+      readFileSync(join(GOLDEN_DIR, "super_admin.golden.json"), "utf8"),
+    ) as Record<string, unknown>;
+    server.use(http.get("*/admin/console", () => HttpResponse.json(document)));
+    renderAdminRoute(<AdminScimClientsEditor />);
+
+    expect(await screen.findByTestId("admin-scim-client-rotate-c1")).toBeEnabled();
+    expect(screen.getByTestId("admin-scim-clients-add")).toBeEnabled();
+    expect(screen.queryByTestId("admin-identity-trust-notice")).toBeNull();
   });
 });

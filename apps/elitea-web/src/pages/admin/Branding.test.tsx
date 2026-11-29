@@ -32,6 +32,8 @@ import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/sh
 import { server } from '@/test/setup';
 
 import { AdminBranding } from './Branding';
+import { confirmDangerousAction } from './__tests__/dangerousDialog';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 import { useBrandingDirtyStore } from './brandingDirty.store';
 import { BRANDING_KEYS, emptyBrandingValues } from './brandingValues';
 
@@ -63,6 +65,7 @@ const STORED: BrandingSettings = {
 
 let savedBodies: Array<Record<string, unknown>> = [];
 let resets = 0;
+let resetReasonCodes: Array<string | null> = [];
 let uploads: Array<{ kind: string; contentType: string }> = [];
 
 function useBrandingHandlers(): void {
@@ -77,8 +80,9 @@ function useBrandingHandlers(): void {
       savedBodies.push(body.values);
       return { ...STORED, values: body.values, saved: true };
     }),
-    getResetBrandingSettingsMockHandler(() => {
+    getResetBrandingSettingsMockHandler(({ request }) => {
       resets += 1;
+      resetReasonCodes.push(request.headers.get('Elitea-Reason-Code'));
       return { ...STORED, values: emptyBrandingValues(), layers: { file: false, database: false }, effective: null, saved: true };
     }),
     getUploadBrandingAssetMockHandler(({ params, request }) => {
@@ -128,6 +132,7 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   savedBodies = [];
   resets = 0;
+  resetReasonCodes = [];
   uploads = [];
   useBrandingHandlers();
 });
@@ -252,8 +257,11 @@ describe('AdminBranding', () => {
     renderBranding();
     await productName();
     await userEvent.click(screen.getByTestId('branding-reset'));
-    await userEvent.click(await screen.findByTestId('branding-reset-confirm'));
+    await confirmDangerousAction(userEvent.setup(), 'branding', { code: 'maintenance' });
     await waitFor(() => expect(resets).toBe(1));
+    // The reason of the dangerous action (ADR-0059 R3.8b): a DELETE has no
+    // body, so the code travels in its header.
+    expect(resetReasonCodes).toEqual(['maintenance']);
     // The server deletes every row of the section (issue 1057): the client no
     // longer has to know each key — `scheme_tokens` included — to clear it.
     expect(savedBodies).toHaveLength(0);
@@ -284,5 +292,26 @@ describe('AdminBranding', () => {
     await userEvent.click(screen.getByTestId('branding-save'));
     await waitFor(() => expect(savedBodies).toHaveLength(1));
     expect(savedBodies[0]).not.toHaveProperty('scheme_tokens');
+  });
+});
+
+// Read-only mode (R3.4b, issue 2613): at the read level of `branding` every
+// field, upload, Save, Reset, Import and Restore is disabled; the download, a
+// read, stays on, and the preview and the layers still read.
+describe('AdminBranding - view only', () => {
+  it('disables every branding write at the read level', async () => {
+    serveConsoleLevel('read', 'branding');
+    renderBranding();
+    const name = await productName();
+    await findViewOnlyNotice();
+    await waitFor(() => expect(name).toBeDisabled());
+    expect(screen.getByTestId('branding-save')).toBeDisabled();
+    expect(screen.getByTestId('branding-reset')).toBeDisabled();
+    expect(screen.getByTestId('branding-package-import')).toBeDisabled();
+    expect(screen.getByTestId('branding-package-download')).toBeEnabled();
+    expect(screen.getByTestId('branding-layers')).toBeInTheDocument();
+    expect(enabledWriteControls()).toEqual([]);
+    expect(savedBodies).toEqual([]);
+    expect(uploads).toEqual([]);
   });
 });

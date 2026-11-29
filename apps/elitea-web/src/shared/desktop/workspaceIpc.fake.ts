@@ -45,6 +45,7 @@ type FailableCommand =
   | 'restorePointAfter'
   | 'pinThreadSkill'
   | 'threadSkills'
+  | 'setThreadRespectAgentsMd'
   | 'steerTurn'
   | 'updateSteer'
   | 'retryCommit';
@@ -52,6 +53,8 @@ type FailableCommand =
 export interface FakeWorkspaceIpc extends WorkspaceIpc {
   /** Deliver an event to every subscriber. */
   emit(event: AgentEvent): void;
+  /** Lists `workspace` from now on, as the host does for a task worktree it made. */
+  addWorkspace(workspace: Workspace): void;
   readonly calls: {
     started: TurnStartRequest[];
     prewarmed: TurnPrewarmRequest[];
@@ -65,6 +68,8 @@ export interface FakeWorkspaceIpc extends WorkspaceIpc {
     forks: ThreadForkRequest[];
     /** `thread_skill_pin` and `thread_skill_unpin` calls, in order. */
     pins: { workspaceId: string; conversationId: string; skillId: number; pinned: boolean }[];
+    /** `thread_respect_agents_md_set` calls, in order (issue 3130). */
+    respects: { workspaceId: string; conversationId: string; respect: boolean }[];
     /** `attachFile` paths, and `attachBytes` calls (mime, base64 length), in order. */
     attachedFiles: { workspaceId: string; path: string }[];
     attachedBytes: { workspaceId: string; mime: string; length: number; name?: string }[];
@@ -72,6 +77,9 @@ export interface FakeWorkspaceIpc extends WorkspaceIpc {
     /** `agent_turn_steer` calls, then `agent_turn_steer_update` calls (`text` `null`: removed), in order. */
     steers: { turnId: string; text: string }[];
     steerUpdates: { turnId: string; steerId: string; text: string | null }[];
+    /** `agent_exchange_stop` turn ids and `agent_exchange_skip` calls, in order (ADR-0061 decision 2c). */
+    exchangeStops: string[];
+    exchangeSkips: { turnId: string; participantId: number; handId?: string }[];
   };
   /** What `turn_changes` answers; `latest` defaults to true, `undone` to false. */
   setChanges(turnId: string, changes: Pick<TurnChanges, 'files'> & Partial<TurnChanges>): void;
@@ -81,6 +89,8 @@ export interface FakeWorkspaceIpc extends WorkspaceIpc {
   setRestorePoint(turnId: string, next: string | null): void;
   /** Make a pinned skill unreadable (`thread_skills_list` then says `available: false`). */
   setPinAvailable(workspaceId: string, conversationId: string, skillId: number, available: boolean): void;
+  /** The project instruction files `thread_instructions_status` finds in a workspace's folder (default: none). */
+  setInstructionFiles(workspaceId: string, files: string[]): void;
   /** What `thread_history` answers for one thread (default: nothing recorded). */
   setHistory(workspaceId: string, conversationId: string, turns: StoredTurn[]): void;
   /** What `agent_turn_status` answers for `turnId` (default: running). */
@@ -119,8 +129,10 @@ export function createFakeWorkspaceIpc(options: FakeOptions = {}): FakeWorkspace
   const statuses = new Map<string, TurnStatus>();
   const history = new Map<string, StoredTurn[]>();
   const threadPins = new Map<string, ListedThreadSkill[]>();
+  const instructionFiles = new Map<string, string[]>();
+  const respects = new Map<string, boolean>();
   const historyKey = (workspaceId: string, conversationId: string): string => `${workspaceId}\u0000${conversationId}`;
-  const calls: FakeWorkspaceIpc['calls'] = { started: [], prewarmed: [], commitRetries: [], resumed: [], cancelled: [], approvals: [], restores: [], fileQueries: [], forks: [], pins: [], attachedFiles: [], attachedBytes: [], removedAttachments: [], steers: [], steerUpdates: [] };
+  const calls: FakeWorkspaceIpc['calls'] = { started: [], prewarmed: [], commitRetries: [], resumed: [], cancelled: [], approvals: [], restores: [], fileQueries: [], forks: [], pins: [], respects: [], attachedFiles: [], attachedBytes: [], removedAttachments: [], steers: [], steerUpdates: [], exchangeStops: [], exchangeSkips: [] };
   let attachments = 0;
   const attached = (name: string, mime: string): AttachedImage => {
     attachments += 1;
@@ -138,6 +150,9 @@ export function createFakeWorkspaceIpc(options: FakeOptions = {}): FakeWorkspace
 
   return {
     calls,
+    addWorkspace(workspace) {
+      workspaces = [...workspaces.filter((w) => w.id !== workspace.id), workspace];
+    },
     open() {
       const picked = options.nextOpen ?? null;
       if (picked !== null && !workspaces.some((w) => w.id === picked.id)) workspaces = [...workspaces, picked];
@@ -221,6 +236,14 @@ export function createFakeWorkspaceIpc(options: FakeOptions = {}): FakeWorkspace
       calls.steerUpdates.push({ turnId, steerId, text });
       return failure('updateSteer') ?? Promise.resolve();
     },
+    stopExchange(turnId) {
+      calls.exchangeStops.push(turnId);
+      return Promise.resolve();
+    },
+    skipInExchange(turnId, participantId, handId) {
+      calls.exchangeSkips.push({ turnId, participantId, ...(handId === undefined ? {} : { handId }) });
+      return Promise.resolve([]);
+    },
     turnStatus(turnId) {
       const failed = failure('turnStatus');
       if (failed !== undefined) return failed;
@@ -291,6 +314,17 @@ export function createFakeWorkspaceIpc(options: FakeOptions = {}): FakeWorkspace
       if (failed !== undefined) return failed;
       return Promise.resolve([...(threadPins.get(historyKey(workspaceId, conversationId)) ?? [])]);
     },
+    threadInstructionsStatus(workspaceId, conversationId) {
+      const respect = conversationId === undefined ? true : respects.get(historyKey(workspaceId, conversationId)) ?? true;
+      return Promise.resolve({ files: [...(instructionFiles.get(workspaceId) ?? [])], respect });
+    },
+    setThreadRespectAgentsMd(workspaceId, conversationId, respect) {
+      calls.respects.push({ workspaceId, conversationId, respect });
+      const failed = failure('setThreadRespectAgentsMd');
+      if (failed !== undefined) return failed;
+      respects.set(historyKey(workspaceId, conversationId), respect);
+      return Promise.resolve();
+    },
     pinThreadSkill(workspaceId, conversationId, pin) {
       calls.pins.push({ workspaceId, conversationId, skillId: pin.skillId, pinned: true });
       const failed = failure('pinThreadSkill');
@@ -331,6 +365,9 @@ export function createFakeWorkspaceIpc(options: FakeOptions = {}): FakeWorkspace
     },
     setRestorePoint(turnId, next) {
       restorePoints.set(turnId, next);
+    },
+    setInstructionFiles(workspaceId, files) {
+      instructionFiles.set(workspaceId, [...files]);
     },
     setPinAvailable(workspaceId, conversationId, skillId, available) {
       const key = historyKey(workspaceId, conversationId);
