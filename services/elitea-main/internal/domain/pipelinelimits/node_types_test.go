@@ -14,6 +14,10 @@ func pipelineWithNode(id, nodeType string) string {
 		return "entry_point: " + id + "\nstate:\n  records: dict\nnodes:\n" +
 			"  - id: " + id + "\n    type: http\n    revision: 2\n    operation: sample.get\n    request: {}\n    response: {mode: json}\n    output: [records]\n    transition: END\n"
 	}
+	if nodeType == "db" {
+		return "entry_point: " + id + "\nstate:\n  records: dict\nnodes:\n" +
+			"  - id: " + id + "\n    type: db\n    operation: sample.read\n    mode: read\n    statements:\n      - sql: SELECT 1\n    result: {mode: rows}\n    output: [records]\n    transition: END\n"
+	}
 	return "entry_point: " + id + "\nstate:\n  records: list\nnodes:\n" +
 		"  - id: " + id + "\n    type: " + nodeType + "\n    transition: END\n"
 }
@@ -29,7 +33,7 @@ func refusal(t *testing.T, doc string) *apierr.APIError {
 
 func TestCheckAdmitsEveryNodeTypeTheCompilerAdmits(t *testing.T) {
 	for _, nodeType := range []string{
-		"code", "decision", "map", "parallel", "agent", "toolkit", "mcp",
+		"code", "db", "decision", "map", "parallel", "agent", "toolkit", "mcp",
 		"hitl", "http", "llm", "printer", "router", "state_modifier", "split_out", "aggregate",
 	} {
 		if err := pipelinelimits.Check(pipelineWithNode("n1", nodeType)); err != nil {

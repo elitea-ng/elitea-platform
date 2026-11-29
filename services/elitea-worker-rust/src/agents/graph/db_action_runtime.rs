@@ -1,0 +1,1169 @@
+//! Native DB Action pipeline node (`type: db`, T-5E step 5e-3).
+//!
+//! Runs PostgreSQL and MySQL statements strictly through typed sqlx `.bind()`
+//! over `elitea-egress-guard` + verified TLS (`VerifyFull` / `VerifyIdentity`),
+//! bounded by per-execution (`<= 4`) and per-Worker (`<= 32`) connection
+//! semaphores. Read nodes execute inside `BEGIN READ ONLY` /
+//! `START TRANSACTION READ ONLY` (Class I). Write nodes execute `1..=16`
+//! statements plus an atomic `<marker_table>` insert inside one transaction,
+//! persist the backend session id before statement 1, and reconcile unknown
+//! outcomes via bounded (`<= 60s`) session-gone wait + marker lookup (R / I / C).
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use adk_rust::graph::{Checkpoint, GraphError, Node, NodeContext, NodeOutput, State};
+use async_trait::async_trait;
+use elitea_agent_runtime::canonical;
+use elitea_agent_runtime::egress::RunEgress;
+use elitea_agent_runtime::graph::db_action::{
+    BoundDbParam, DB_RECONCILE_SESSION_WAIT_MS, DB_STATEMENT_TIMEOUT_MS,
+    DB_WRITE_TRANSACTION_TIMEOUT_MS, DbActionError, DbActionFrozenRuleV1, DbActionLogFields,
+    DbActionMode, DbActionNodeDefinition, DbResultContract, db_activation_id, db_effect_id,
+    db_effect_id_hex, params_digest,
+};
+use elitea_agent_runtime::toolkits::{
+    DbActionSqlClient, DbConnectionLimits, DbEgressPermitSet, DbReadOutcome, DbReconcileOutcome,
+    DbWriteOutcome,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::node_recovery::{NodeFailure, NodeFailureClass, ReplaySafety};
+use super::node_recovery_owner::{
+    DB_RECEIPT_AUDIENCE, NodeRecoveryOwnerProof, NodeRecoveryOwnerProofKind,
+};
+use super::node_recovery_runtime::{
+    NodeAttemptAuthority, NodeAttemptBody, NodeAttemptReportedFailure, NodeResultRecovery,
+};
+use super::parallel::ParallelCheckpointAppender;
+use crate::state::StateWriterLease;
+
+const DB_SESSION_SCHEMA: &str = "elitea.pipeline.db-session.v1";
+const DB_SESSION_KEY: &str = "elitea.pipeline.db-session.v1";
+const DB_RECEIPT_SCHEMA: &str = "elitea.runtime.db-action-receipt.v1";
+
+/// Deterministic key identifying one DB write attempt's durable session record.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct DbSessionKey {
+    pub(crate) thread_id: String,
+    pub(crate) activation_id: String,
+    pub(crate) attempt: u16,
+    pub(crate) effect_id_hex: String,
+}
+
+impl DbSessionKey {
+    fn checkpoint_thread(&self) -> String {
+        format!(
+            "db-session:{}:{}:{}",
+            self.thread_id, self.activation_id, self.attempt
+        )
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct StoredDbSession {
+    schema: String,
+    effect_id: String,
+    session_id: u64,
+}
+
+/// Durable, claim-fenced journal storing the target database backend session id
+/// (`pg_backend_pid()` / `CONNECTION_ID()`) before write statement 1 executes.
+#[async_trait]
+pub(crate) trait DbSessionJournal: Send + Sync {
+    async fn record_session(
+        &self,
+        key: &DbSessionKey,
+        session_id: u64,
+    ) -> Result<(), DbActionError>;
+    async fn load_session(&self, key: &DbSessionKey) -> Result<Option<u64>, DbActionError>;
+}
+
+/// Production [`DbSessionJournal`] backed by the claim-fenced checkpoint store.
+pub(crate) struct CheckpointDbSessionJournal {
+    checkpoints: Arc<dyn ParallelCheckpointAppender>,
+    lease: Arc<dyn StateWriterLease>,
+    fixed_thread: Option<String>,
+}
+
+impl CheckpointDbSessionJournal {
+    pub(crate) fn with_thread(
+        checkpoints: Arc<dyn ParallelCheckpointAppender>,
+        lease: Arc<dyn StateWriterLease>,
+        thread_id: String,
+    ) -> Self {
+        Self {
+            checkpoints,
+            lease,
+            fixed_thread: Some(thread_id),
+        }
+    }
+
+    fn target_thread(&self, key: &DbSessionKey) -> String {
+        self.fixed_thread
+            .clone()
+            .unwrap_or_else(|| key.checkpoint_thread())
+    }
+}
+
+#[async_trait]
+impl DbSessionJournal for CheckpointDbSessionJournal {
+    async fn record_session(
+        &self,
+        key: &DbSessionKey,
+        session_id: u64,
+    ) -> Result<(), DbActionError> {
+        self.lease
+            .ensure_current()
+            .map_err(|_| DbActionError::Cancelled)?;
+        let thread = self.target_thread(key);
+        let existing = self
+            .checkpoints
+            .load(&thread)
+            .await
+            .map_err(|_| DbActionError::DependencyUnavailable)?;
+        let next_step = existing.as_ref().map_or(1, |cp| cp.step.saturating_add(1));
+        let mut cp = Checkpoint::new(&thread, State::new(), next_step, Vec::new());
+        let record = StoredDbSession {
+            schema: DB_SESSION_SCHEMA.to_owned(),
+            effect_id: key.effect_id_hex.clone(),
+            session_id,
+        };
+        cp.metadata.insert(
+            DB_SESSION_KEY.to_owned(),
+            serde_json::to_value(record).map_err(|_| DbActionError::InvalidResponse)?,
+        );
+        self.checkpoints
+            .append_after(existing.as_ref(), &cp)
+            .await
+            .map_err(|_| DbActionError::DependencyUnavailable)?;
+        self.lease
+            .ensure_current()
+            .map_err(|_| DbActionError::Cancelled)?;
+        Ok(())
+    }
+
+    async fn load_session(&self, key: &DbSessionKey) -> Result<Option<u64>, DbActionError> {
+        self.lease
+            .ensure_current()
+            .map_err(|_| DbActionError::Cancelled)?;
+        let thread = self.target_thread(key);
+        let Some(cp) = self
+            .checkpoints
+            .load(&thread)
+            .await
+            .map_err(|_| DbActionError::DependencyUnavailable)?
+        else {
+            return Ok(None);
+        };
+        let Some(raw) = cp.metadata.get(DB_SESSION_KEY) else {
+            return Ok(None);
+        };
+        let stored: StoredDbSession =
+            serde_json::from_value(raw.clone()).map_err(|_| DbActionError::InvalidResponse)?;
+        if stored.schema != DB_SESSION_SCHEMA || stored.effect_id != key.effect_id_hex {
+            return Err(DbActionError::InvalidResponse);
+        }
+        Ok(Some(stored.session_id))
+    }
+}
+
+/// Execution boundary for DB Action nodes so Worker runtime tests can inject
+/// deterministic PG/MySQL/crash doubles while production uses [`LiveDbActionExecutor`].
+#[async_trait]
+pub(crate) trait PipelineDbActionExecutor: Send + Sync {
+    async fn execute_read(
+        &self,
+        rule: &DbActionFrozenRuleV1,
+        sql: &str,
+        params: &[BoundDbParam],
+        result: &DbResultContract,
+        timeout: Duration,
+    ) -> Result<DbReadOutcome, DbActionError>;
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Explicitly separate rule, statements, marker, effect id, budget, and session journal."
+    )]
+    async fn execute_write(
+        &self,
+        rule: &DbActionFrozenRuleV1,
+        statements: &[(&str, &[BoundDbParam])],
+        marker_table: &str,
+        effect_id_hex: &str,
+        tx_timeout: Duration,
+        session_journal: &dyn DbSessionJournal,
+        session_key: &DbSessionKey,
+    ) -> Result<DbWriteOutcome, DbActionError>;
+
+    async fn reconcile_write(
+        &self,
+        rule: &DbActionFrozenRuleV1,
+        marker_table: &str,
+        effect_id_hex: &str,
+        session_id: Option<u64>,
+        max_wait: Duration,
+    ) -> Result<DbReconcileOutcome, DbActionError>;
+
+    async fn store_artifact_jsonl(
+        &self,
+        _filename: &str,
+        _bytes: &[u8],
+    ) -> Result<Value, DbActionError> {
+        Err(DbActionError::InvalidConfiguration)
+    }
+}
+
+/// Live DB Action executor backed by [`DbActionSqlClient`] + [`DbConnectionLimits`]
+/// + `elitea-egress-guard` (`DbEgressPermitSet` + `RunEgress`).
+pub(crate) struct LiveDbActionExecutor {
+    limits: DbConnectionLimits,
+    private_permits: Arc<DbEgressPermitSet>,
+    egress: Arc<RunEgress>,
+    artifact_writer: Option<(
+        Arc<crate::transport::platform_client::PlatformClient>,
+        Arc<crate::protocol::control::ClaimBoundRuntimeContextAuthority>,
+    )>,
+}
+
+impl LiveDbActionExecutor {
+    pub(crate) fn new(
+        limits: DbConnectionLimits,
+        private_permits: Arc<DbEgressPermitSet>,
+        egress: Arc<RunEgress>,
+    ) -> Self {
+        Self {
+            limits,
+            private_permits,
+            egress,
+            artifact_writer: None,
+        }
+    }
+
+    pub(crate) fn with_artifact_writer(
+        mut self,
+        platform: Arc<crate::transport::platform_client::PlatformClient>,
+        authority: Arc<crate::protocol::control::ClaimBoundRuntimeContextAuthority>,
+    ) -> Self {
+        self.artifact_writer = Some((platform, authority));
+        self
+    }
+}
+
+#[async_trait]
+impl PipelineDbActionExecutor for LiveDbActionExecutor {
+    async fn execute_read(
+        &self,
+        rule: &DbActionFrozenRuleV1,
+        sql: &str,
+        params: &[BoundDbParam],
+        result: &DbResultContract,
+        timeout: Duration,
+    ) -> Result<DbReadOutcome, DbActionError> {
+        let client = DbActionSqlClient::from_frozen_rule(
+            rule,
+            Arc::clone(&self.private_permits),
+            Arc::clone(&self.egress),
+        )?;
+        client
+            .execute_read(sql, params, result, timeout, &self.limits)
+            .await
+    }
+
+    async fn execute_write(
+        &self,
+        rule: &DbActionFrozenRuleV1,
+        statements: &[(&str, &[BoundDbParam])],
+        marker_table: &str,
+        effect_id_hex: &str,
+        tx_timeout: Duration,
+        session_journal: &dyn DbSessionJournal,
+        session_key: &DbSessionKey,
+    ) -> Result<DbWriteOutcome, DbActionError> {
+        let client = DbActionSqlClient::from_frozen_rule(
+            rule,
+            Arc::clone(&self.private_permits),
+            Arc::clone(&self.egress),
+        )?;
+        client
+            .execute_write(
+                statements,
+                marker_table,
+                effect_id_hex,
+                tx_timeout,
+                &self.limits,
+                |session_id| async move {
+                    session_journal
+                        .record_session(session_key, session_id)
+                        .await
+                },
+            )
+            .await
+    }
+
+    async fn reconcile_write(
+        &self,
+        rule: &DbActionFrozenRuleV1,
+        marker_table: &str,
+        effect_id_hex: &str,
+        session_id: Option<u64>,
+        max_wait: Duration,
+    ) -> Result<DbReconcileOutcome, DbActionError> {
+        let client = DbActionSqlClient::from_frozen_rule(
+            rule,
+            Arc::clone(&self.private_permits),
+            Arc::clone(&self.egress),
+        )?;
+        client
+            .reconcile_write(
+                marker_table,
+                effect_id_hex,
+                session_id,
+                max_wait,
+                &self.limits,
+            )
+            .await
+    }
+
+    async fn store_artifact_jsonl(
+        &self,
+        filename: &str,
+        bytes: &[u8],
+    ) -> Result<Value, DbActionError> {
+        let Some((platform, authority)) = &self.artifact_writer else {
+            return Err(DbActionError::InvalidConfiguration);
+        };
+        let content = std::str::from_utf8(bytes)
+            .map_err(|_| DbActionError::InvalidResponse)?
+            .to_owned();
+        let request = crate::transport::runtime_context::ArtifactWriteRequest {
+            bucket: "db-results".to_owned(),
+            name: filename.to_owned(),
+            content,
+        };
+        platform
+            .write_artifact(authority, &request)
+            .await
+            .map_err(|_| DbActionError::DependencyUnavailable)?;
+        Ok(json!({
+            "bucket": "db-results",
+            "name": filename,
+            "byte_length": bytes.len(),
+        }))
+    }
+}
+
+/// Single-attempt DB node body executed exclusively behind [`RecoverableNode`].
+pub(crate) struct DbActionAttempt {
+    definition: Arc<DbActionNodeDefinition>,
+    rule: Arc<DbActionFrozenRuleV1>,
+    binding_digest_bytes: [u8; 32],
+    state_types: Arc<BTreeMap<String, String>>,
+    executor: Arc<dyn PipelineDbActionExecutor>,
+    session_journal: Arc<dyn DbSessionJournal>,
+    execution_id: String,
+    generation: u64,
+    settings_timeout_ms: Option<u64>,
+    execution_deadline: Option<tokio::time::Instant>,
+}
+
+impl DbActionAttempt {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Explicitly separate node contract, frozen rule, executor, session journal, and deadline."
+    )]
+    pub(crate) fn new(
+        definition: DbActionNodeDefinition,
+        rule: DbActionFrozenRuleV1,
+        binding_digest_bytes: [u8; 32],
+        state_types: BTreeMap<String, String>,
+        executor: Arc<dyn PipelineDbActionExecutor>,
+        session_journal: Arc<dyn DbSessionJournal>,
+        execution_id: String,
+        generation: u64,
+        settings_timeout_ms: Option<u64>,
+        execution_deadline: Option<tokio::time::Instant>,
+    ) -> Self {
+        Self {
+            definition: Arc::new(definition),
+            rule: Arc::new(rule),
+            binding_digest_bytes,
+            state_types: Arc::new(state_types),
+            executor,
+            session_journal,
+            execution_id,
+            generation,
+            settings_timeout_ms,
+            execution_deadline,
+        }
+    }
+
+    fn remaining_budget(&self, max_ms: u64) -> Option<Duration> {
+        let configured = self
+            .settings_timeout_ms
+            .map_or(max_ms, |ms| ms.min(max_ms))
+            .max(1);
+        let limit = Duration::from_millis(configured);
+        match self.execution_deadline {
+            Some(deadline) => {
+                let remaining = deadline.checked_duration_since(tokio::time::Instant::now())?;
+                if remaining.is_zero() {
+                    None
+                } else {
+                    Some(limit.min(remaining))
+                }
+            }
+            None => Some(limit),
+        }
+    }
+
+    fn reconcile_budget(&self) -> Duration {
+        let cap = Duration::from_millis(DB_RECONCILE_SESSION_WAIT_MS);
+        match self.execution_deadline {
+            Some(deadline) => deadline
+                .checked_duration_since(tokio::time::Instant::now())
+                .map_or(Duration::ZERO, |rem| cap.min(rem)),
+            None => cap,
+        }
+    }
+
+    fn emit_safe_log(&self, rows: u64, bytes: u64, started: Instant, digest_hex: &str) {
+        let fields = DbActionLogFields {
+            rule: self.rule.name(),
+            rows,
+            bytes,
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            digest: digest_hex,
+        };
+        tracing::info!(
+            event = "pipeline_db_action_completed",
+            rule = fields.rule,
+            rows = fields.rows,
+            bytes = fields.bytes,
+            duration_ms = fields.duration_ms,
+            digest = fields.digest,
+        );
+    }
+
+    async fn run_read(
+        &self,
+        bound: &[Vec<BoundDbParam>],
+        started: Instant,
+    ) -> Result<NodeOutput, NodeAttemptReportedFailure> {
+        let Some(budget) = self.remaining_budget(DB_STATEMENT_TIMEOUT_MS) else {
+            return Err(NodeFailure::new(
+                NodeFailureClass::DeadlineInsufficient,
+                ReplaySafety::NoExternalEffect,
+            )
+            .into());
+        };
+        let Some(stmt) = self.definition.statements().first() else {
+            return Err(NodeFailure::new(
+                NodeFailureClass::InvalidConfiguration,
+                ReplaySafety::NoExternalEffect,
+            )
+            .into());
+        };
+        let params = bound.first().map_or(&[][..], Vec::as_slice);
+        let outcome = self
+            .executor
+            .execute_read(
+                &self.rule,
+                &stmt.sql,
+                params,
+                self.definition.result(),
+                budget,
+            )
+            .await
+            .map_err(map_read_error)?;
+
+        let (projected, row_count, byte_length) = match outcome {
+            DbReadOutcome::Rows { rows, byte_length } => {
+                let count = rows.len();
+                (
+                    json!({ "rows": rows, "row_count": count }),
+                    count as u64,
+                    byte_length as u64,
+                )
+            }
+            DbReadOutcome::FirstRow { row, byte_length } => {
+                let count = u64::from(row.is_some());
+                (
+                    row.map_or(Value::Null, Value::Object),
+                    count,
+                    byte_length as u64,
+                )
+            }
+            DbReadOutcome::Scalar { value, byte_length } => {
+                let count = u64::from(!value.is_null());
+                (value, count, byte_length as u64)
+            }
+            DbReadOutcome::ArtifactJsonl { bytes, row_count } => {
+                let byte_len = bytes.len() as u64;
+                let filename = format!("{}-rows.jsonl", self.definition.id());
+                let artifact = self
+                    .executor
+                    .store_artifact_jsonl(&filename, &bytes)
+                    .await
+                    .map_err(map_read_error)?;
+                (
+                    json!({
+                        "artifact": artifact,
+                        "row_count": row_count,
+                        "byte_length": byte_len,
+                        "format": "jsonl"
+                    }),
+                    row_count as u64,
+                    byte_len,
+                )
+            }
+        };
+        let digest_hex = db_effect_id_hex(&self.definition.statements_digest());
+        self.emit_safe_log(row_count, byte_length, started, &digest_hex);
+        project_db_output(&self.definition, &self.state_types, projected).map_err(Into::into)
+    }
+
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep crash reconciliation, write execution, and post-dispatch fallback in one linear flow."
+    )]
+    async fn run_write(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+        bound: &[Vec<BoundDbParam>],
+        started: Instant,
+    ) -> Result<NodeOutput, NodeAttemptReportedFailure> {
+        let Some(marker_table) = self.rule.marker_table() else {
+            return Err(NodeAttemptReportedFailure {
+                failure: NodeFailure::new(
+                    NodeFailureClass::InvalidConfiguration,
+                    ReplaySafety::NoExternalEffect,
+                ),
+                terminal_code: Some("db.marker_table_missing"),
+                failure_detail: None,
+                retry_after_ms: None,
+            });
+        };
+        let step = u64::try_from(context.step).map_err(|_| {
+            NodeFailure::new(
+                NodeFailureClass::InvalidInput,
+                ReplaySafety::NoExternalEffect,
+            )
+        })?;
+        let activation_id = db_activation_id(
+            &context.config.thread_id,
+            self.definition.id(),
+            step,
+            &self.binding_digest_bytes,
+        );
+        let stmt_digest = self.definition.statements_digest();
+        let p_digest = params_digest(bound);
+        let effect_id = db_effect_id(
+            &self.execution_id,
+            self.generation,
+            &activation_id,
+            &stmt_digest,
+            &p_digest,
+        );
+        let effect_id_hex = db_effect_id_hex(&effect_id);
+        let session_key = DbSessionKey {
+            thread_id: context.config.thread_id.clone(),
+            activation_id,
+            attempt: authority.attempt(),
+            effect_id_hex: effect_id_hex.clone(),
+        };
+
+        // Crash-recovery path: a prior worker appended Started and may have
+        // recorded a backend session id before dying. Reconcile before ever
+        // considering execution.
+        if authority.recovering_started() {
+            let recorded_session = self
+                .session_journal
+                .load_session(&session_key)
+                .await
+                .map_err(|_| {
+                    NodeFailure::new(
+                        NodeFailureClass::Unknown,
+                        ReplaySafety::UnknownExternalEffect { effect_id },
+                    )
+                })?;
+            let wait = self.reconcile_budget();
+            if wait.is_zero() {
+                return Err(NodeFailure::new(
+                    NodeFailureClass::AttemptTimeout,
+                    ReplaySafety::UnknownExternalEffect { effect_id },
+                )
+                .into());
+            }
+            match self
+                .executor
+                .reconcile_write(
+                    &self.rule,
+                    marker_table,
+                    &effect_id_hex,
+                    recorded_session,
+                    wait,
+                )
+                .await
+            {
+                Ok(DbReconcileOutcome::Committed) => {
+                    self.emit_safe_log(0, 0, started, &effect_id_hex);
+                    return project_db_output(
+                        &self.definition,
+                        &self.state_types,
+                        json!({ "committed": true, "affected_counts": Value::Null }),
+                    )
+                    .map_err(Into::into);
+                }
+                Ok(DbReconcileOutcome::VerifiedNoEffect) => {
+                    // Marker absent and prior session gone: safe to execute once.
+                }
+                Ok(DbReconcileOutcome::MarkerTableMissing) => {
+                    return Err(NodeAttemptReportedFailure {
+                        failure: NodeFailure::new(
+                            NodeFailureClass::InvalidConfiguration,
+                            ReplaySafety::NoExternalEffect,
+                        ),
+                        terminal_code: Some("db.marker_table_missing"),
+                        failure_detail: None,
+                        retry_after_ms: None,
+                    });
+                }
+                Ok(DbReconcileOutcome::Undecidable) | Err(_) => {
+                    return Err(NodeFailure::new(
+                        NodeFailureClass::Unknown,
+                        ReplaySafety::UnknownExternalEffect { effect_id },
+                    )
+                    .into());
+                }
+            }
+        }
+
+        let Some(budget) = self.remaining_budget(DB_WRITE_TRANSACTION_TIMEOUT_MS) else {
+            return Err(NodeFailure::new(
+                NodeFailureClass::DeadlineInsufficient,
+                ReplaySafety::NoExternalEffect,
+            )
+            .into());
+        };
+
+        let stmt_pairs: Vec<(&str, &[BoundDbParam])> = self
+            .definition
+            .statements()
+            .iter()
+            .zip(bound.iter())
+            .map(|(stmt, params)| (stmt.sql.as_str(), params.as_slice()))
+            .collect();
+
+        match self
+            .executor
+            .execute_write(
+                &self.rule,
+                &stmt_pairs,
+                marker_table,
+                &effect_id_hex,
+                budget,
+                self.session_journal.as_ref(),
+                &session_key,
+            )
+            .await
+        {
+            Ok(outcome) => {
+                let total_rows: u64 = outcome
+                    .affected_counts
+                    .iter()
+                    .copied()
+                    .fold(0_u64, u64::saturating_add);
+                self.emit_safe_log(total_rows, 0, started, &effect_id_hex);
+                project_db_output(
+                    &self.definition,
+                    &self.state_types,
+                    json!({ "committed": true, "affected_counts": outcome.affected_counts }),
+                )
+                .map_err(Into::into)
+            }
+            Err(DbActionError::UnknownOutcome) => {
+                // Connection dropped / timed out after session started: run
+                // bounded reconciliation immediately before deciding R / I / C.
+                let recorded_session = self
+                    .session_journal
+                    .load_session(&session_key)
+                    .await
+                    .ok()
+                    .flatten();
+                let wait = self.reconcile_budget();
+                if !wait.is_zero()
+                    && let Ok(outcome) = self
+                        .executor
+                        .reconcile_write(
+                            &self.rule,
+                            marker_table,
+                            &effect_id_hex,
+                            recorded_session,
+                            wait,
+                        )
+                        .await
+                {
+                    match outcome {
+                        DbReconcileOutcome::Committed => {
+                            self.emit_safe_log(0, 0, started, &effect_id_hex);
+                            return project_db_output(
+                                &self.definition,
+                                &self.state_types,
+                                json!({ "committed": true, "affected_counts": Value::Null }),
+                            )
+                            .map_err(Into::into);
+                        }
+                        DbReconcileOutcome::VerifiedNoEffect => {
+                            return Err(NodeFailure::new(
+                                NodeFailureClass::DependencyUnavailable,
+                                ReplaySafety::IdempotentEffectNotCommitted { effect_id },
+                            )
+                            .into());
+                        }
+                        DbReconcileOutcome::MarkerTableMissing => {
+                            return Err(NodeAttemptReportedFailure {
+                                failure: NodeFailure::new(
+                                    NodeFailureClass::InvalidConfiguration,
+                                    ReplaySafety::NoExternalEffect,
+                                ),
+                                terminal_code: Some("db.marker_table_missing"),
+                                failure_detail: None,
+                                retry_after_ms: None,
+                            });
+                        }
+                        DbReconcileOutcome::Undecidable => {}
+                    }
+                }
+                Err(NodeFailure::new(
+                    NodeFailureClass::Unknown,
+                    ReplaySafety::UnknownExternalEffect { effect_id },
+                )
+                .into())
+            }
+            Err(err) => Err(map_write_precommit_error(err)),
+        }
+    }
+}
+
+#[async_trait]
+impl Node for DbActionAttempt {
+    fn name(&self) -> &str {
+        self.definition.id()
+    }
+
+    async fn execute(&self, _: &NodeContext) -> Result<NodeOutput, GraphError> {
+        Err(GraphError::Other(
+            "pipeline.db.recoverable_wrapper_required".to_owned(),
+        ))
+    }
+}
+
+#[async_trait]
+impl NodeAttemptBody for DbActionAttempt {
+    async fn execute_attempt(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+    ) -> Result<NodeOutput, NodeFailure> {
+        self.execute_attempt_reported(context, authority)
+            .await
+            .map_err(|reported| reported.failure)
+    }
+
+    async fn execute_attempt_reported(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+    ) -> Result<NodeOutput, NodeAttemptReportedFailure> {
+        if !authority.matches(
+            self.definition.id(),
+            self.definition.config_digest(),
+            context.step,
+        ) {
+            return Err(NodeFailure::new(
+                NodeFailureClass::InvalidInput,
+                ReplaySafety::NoExternalEffect,
+            )
+            .into());
+        }
+        if context
+            .config
+            .parent_context
+            .as_ref()
+            .is_some_and(|parent| parent.is_cancelled())
+        {
+            return Err(NodeFailure::new(
+                NodeFailureClass::Cancelled,
+                ReplaySafety::NoExternalEffect,
+            )
+            .into());
+        }
+
+        let started = Instant::now();
+        let state_map = state_to_btree(&context.state);
+        let bound = self
+            .definition
+            .resolve_bound_params(&state_map)
+            .map_err(|_| {
+                NodeFailure::new(
+                    NodeFailureClass::InvalidInput,
+                    ReplaySafety::NoExternalEffect,
+                )
+            })?;
+
+        match self.definition.mode() {
+            DbActionMode::Read => self.run_read(&bound, started).await,
+            DbActionMode::Write => self.run_write(context, authority, &bound, started).await,
+        }
+    }
+
+    fn retry_deadline_budget(&self) -> Option<(u64, u64)> {
+        let deadline = self.execution_deadline?;
+        let remaining_ms = deadline
+            .checked_duration_since(tokio::time::Instant::now())
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        Some((remaining_ms, 1))
+    }
+}
+
+/// Read-only owning projector for DB Action recovery receipts
+/// (`DB_RECEIPT_AUDIENCE`). Never dispatches any database query.
+pub(crate) struct DbActionCommittedProjector {
+    definition: DbActionNodeDefinition,
+    state_types: BTreeMap<String, String>,
+    execution_id: String,
+    generation: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DbActionReceiptV1 {
+    schema_version: String,
+    effect_id: String,
+    activation_id: String,
+    binding_digest: String,
+    state: String,
+    #[serde(default)]
+    output: Option<Value>,
+}
+
+impl DbActionCommittedProjector {
+    pub(crate) fn new(
+        definition: DbActionNodeDefinition,
+        state_types: BTreeMap<String, String>,
+        execution_id: String,
+        generation: u64,
+    ) -> Result<Self, &'static str> {
+        if definition.output_keys().len() != 1 {
+            return Err("DB node requires exactly one output key");
+        }
+        Ok(Self {
+            definition,
+            state_types,
+            execution_id,
+            generation,
+        })
+    }
+
+    fn verify_receipt(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+        proof: &NodeRecoveryOwnerProof,
+        receipt_wire: &[u8],
+        expected_state: &str,
+    ) -> Result<DbActionReceiptV1, NodeFailure> {
+        let deny = || {
+            NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            )
+        };
+        if proof.execution_id != self.execution_id
+            || proof.generation != self.generation
+            || !authority.matches(
+                self.definition.id(),
+                self.definition.config_digest(),
+                context.step,
+            )
+        {
+            return Err(deny());
+        }
+        let receipt: DbActionReceiptV1 =
+            serde_json::from_slice(receipt_wire).map_err(|_| deny())?;
+        if receipt.schema_version != DB_RECEIPT_SCHEMA
+            || receipt.state != expected_state
+            || receipt.effect_id != proof.effect_id
+        {
+            return Err(deny());
+        }
+        let binding_bytes = decode_hex_32(&receipt.binding_digest).ok_or_else(deny)?;
+        let step = u64::try_from(context.step).map_err(|_| deny())?;
+        let state_map = state_to_btree(&context.state);
+        let bound = self
+            .definition
+            .resolve_bound_params(&state_map)
+            .map_err(|_| deny())?;
+        let expected_activation = db_activation_id(
+            &context.config.thread_id,
+            self.definition.id(),
+            step,
+            &binding_bytes,
+        );
+        let expected_effect = db_effect_id_hex(&db_effect_id(
+            &self.execution_id,
+            self.generation,
+            &expected_activation,
+            &self.definition.statements_digest(),
+            &params_digest(&bound),
+        ));
+        if receipt.activation_id != expected_activation || receipt.effect_id != expected_effect {
+            return Err(deny());
+        }
+        Ok(receipt)
+    }
+}
+
+#[async_trait]
+impl Node for DbActionCommittedProjector {
+    fn name(&self) -> &str {
+        self.definition.id()
+    }
+
+    async fn execute(&self, _: &NodeContext) -> Result<NodeOutput, GraphError> {
+        Err(GraphError::Other(
+            "pipeline.db.committed_projector_read_only".to_owned(),
+        ))
+    }
+}
+
+impl NodeResultRecovery for DbActionCommittedProjector {
+    fn verify_no_effect_receipt(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+        proof: &NodeRecoveryOwnerProof,
+        owner_wire: &[u8],
+    ) -> Result<(), NodeFailure> {
+        let deny = || {
+            NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            )
+        };
+        if proof.kind != NodeRecoveryOwnerProofKind::VerifiedNoEffect
+            || !proof.matches_owner_receipt_bytes(owner_wire)
+            || proof
+                .owner_receipt_ref
+                .as_ref()
+                .is_none_or(|r| r.required_grant_audience != DB_RECEIPT_AUDIENCE)
+        {
+            return Err(deny());
+        }
+        let _ = self.verify_receipt(context, authority, proof, owner_wire, "verified_no_effect")?;
+        Ok(())
+    }
+
+    fn project_committed_result(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+        proof: &NodeRecoveryOwnerProof,
+        receipt_wire: &[u8],
+    ) -> Result<NodeOutput, NodeFailure> {
+        let deny = || {
+            NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            )
+        };
+        if proof.kind != NodeRecoveryOwnerProofKind::CommittedResult
+            || !proof.matches_result_bytes(receipt_wire)
+            || proof
+                .result_ref
+                .as_ref()
+                .is_none_or(|r| r.required_grant_audience != DB_RECEIPT_AUDIENCE)
+        {
+            return Err(deny());
+        }
+        let receipt = self.verify_receipt(context, authority, proof, receipt_wire, "committed")?;
+        let output = receipt
+            .output
+            .unwrap_or_else(|| json!({ "committed": true, "affected_counts": Value::Null }));
+        project_db_output(&self.definition, &self.state_types, output)
+    }
+}
+
+fn state_to_btree(state: &State) -> BTreeMap<String, Value> {
+    state.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+fn project_db_output(
+    definition: &DbActionNodeDefinition,
+    state_types: &BTreeMap<String, String>,
+    projected: Value,
+) -> Result<NodeOutput, NodeFailure> {
+    let Some(output_key) = definition.output_keys().first() else {
+        return Err(NodeFailure::new(
+            NodeFailureClass::InvalidResult,
+            ReplaySafety::NoExternalEffect,
+        ));
+    };
+    let declared = state_types.get(output_key).map_or("any", String::as_str);
+    let value = match declared {
+        "str" => match projected {
+            Value::String(s) => Value::String(s),
+            other => {
+                let bytes = canonical::to_vec(&other).map_err(|_| {
+                    NodeFailure::new(
+                        NodeFailureClass::InvalidResult,
+                        ReplaySafety::NoExternalEffect,
+                    )
+                })?;
+                let text = String::from_utf8(bytes).map_err(|_| {
+                    NodeFailure::new(
+                        NodeFailureClass::InvalidResult,
+                        ReplaySafety::NoExternalEffect,
+                    )
+                })?;
+                Value::String(text)
+            }
+        },
+        "dict" => match projected {
+            Value::Object(_) | Value::Null => projected,
+            _ => {
+                return Err(NodeFailure::new(
+                    NodeFailureClass::InvalidResult,
+                    ReplaySafety::NoExternalEffect,
+                ));
+            }
+        },
+        "list" => match projected {
+            Value::Array(_) | Value::Null => projected,
+            _ => {
+                return Err(NodeFailure::new(
+                    NodeFailureClass::InvalidResult,
+                    ReplaySafety::NoExternalEffect,
+                ));
+            }
+        },
+        "int" => match projected {
+            Value::Number(ref n) if n.is_i64() => projected,
+            Value::Null => Value::Null,
+            _ => {
+                return Err(NodeFailure::new(
+                    NodeFailureClass::InvalidResult,
+                    ReplaySafety::NoExternalEffect,
+                ));
+            }
+        },
+        "bool" => match projected {
+            Value::Bool(_) | Value::Null => projected,
+            _ => {
+                return Err(NodeFailure::new(
+                    NodeFailureClass::InvalidResult,
+                    ReplaySafety::NoExternalEffect,
+                ));
+            }
+        },
+        _ => projected,
+    };
+    Ok(NodeOutput::new().with_update(output_key, value))
+}
+
+fn map_read_error(error: DbActionError) -> NodeAttemptReportedFailure {
+    match error {
+        DbActionError::PolicyDenied
+        | DbActionError::EgressRefused
+        | DbActionError::Authorization => NodeFailure::new(
+            NodeFailureClass::AuthorizationDenied,
+            ReplaySafety::NoExternalEffect,
+        )
+        .into(),
+        DbActionError::Authentication => NodeFailure::new(
+            NodeFailureClass::AuthenticationDenied,
+            ReplaySafety::NoExternalEffect,
+        )
+        .into(),
+        DbActionError::InvalidConfiguration
+        | DbActionError::NotFound
+        | DbActionError::MarkerTableMissing => NodeFailure::new(
+            NodeFailureClass::InvalidConfiguration,
+            ReplaySafety::NoExternalEffect,
+        )
+        .into(),
+        DbActionError::InvalidInput | DbActionError::UnsupportedType => NodeFailure::new(
+            NodeFailureClass::InvalidInput,
+            ReplaySafety::NoExternalEffect,
+        )
+        .into(),
+        DbActionError::ResultTooLarge => NodeAttemptReportedFailure {
+            failure: NodeFailure::new(
+                NodeFailureClass::InvalidResult,
+                ReplaySafety::NoExternalEffect,
+            ),
+            terminal_code: Some("db.result_too_large"),
+            failure_detail: None,
+            retry_after_ms: None,
+        },
+        DbActionError::StatementTimeout => NodeFailure::new(
+            NodeFailureClass::AttemptTimeout,
+            ReplaySafety::NoExternalEffect,
+        )
+        .into(),
+        DbActionError::DependencyUnavailable => NodeFailure::new(
+            NodeFailureClass::DependencyUnavailable,
+            ReplaySafety::NoExternalEffect,
+        )
+        .into(),
+        DbActionError::Cancelled => {
+            NodeFailure::new(NodeFailureClass::Cancelled, ReplaySafety::NoExternalEffect).into()
+        }
+        DbActionError::InvalidResponse | DbActionError::UnknownOutcome => NodeFailure::new(
+            NodeFailureClass::InvalidResult,
+            ReplaySafety::NoExternalEffect,
+        )
+        .into(),
+    }
+}
+
+fn map_write_precommit_error(error: DbActionError) -> NodeAttemptReportedFailure {
+    match error {
+        DbActionError::MarkerTableMissing => NodeAttemptReportedFailure {
+            failure: NodeFailure::new(
+                NodeFailureClass::InvalidConfiguration,
+                ReplaySafety::NoExternalEffect,
+            ),
+            terminal_code: Some("db.marker_table_missing"),
+            failure_detail: None,
+            retry_after_ms: None,
+        },
+        other => map_read_error(other),
+    }
+}
+
+fn decode_hex_32(value: &str) -> Option<[u8; 32]> {
+    if value.len() != 64 {
+        return None;
+    }
+    let mut out = [0_u8; 32];
+    for (index, byte) in out.iter_mut().enumerate() {
+        let pair = value.get(index * 2..index * 2 + 2)?;
+        if pair
+            .bytes()
+            .any(|digit| !matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return None;
+        }
+        *byte = u8::from_str_radix(pair, 16).ok()?;
+    }
+    if out.iter().all(|byte| *byte == 0) {
+        return None;
+    }
+    Some(out)
+}

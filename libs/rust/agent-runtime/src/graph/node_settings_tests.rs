@@ -179,6 +179,7 @@ fn the_constants_tables_and_texts_are_the_contracts() {
         ("min_node_timeout_ms", MIN_NODE_TIMEOUT_MS),
         ("max_node_timeout_ms", MAX_NODE_TIMEOUT_MS),
         ("max_http_timeout_ms", MAX_HTTP_TIMEOUT_MS),
+        ("max_db_timeout_ms", MAX_DB_TIMEOUT_MS),
         ("max_node_errors", MAX_NODE_ERRORS as u64),
         (
             "max_node_error_entry_bytes",
@@ -214,7 +215,7 @@ fn the_constants_tables_and_texts_are_the_contracts() {
         .iter()
         .map(|family| family.node_type())
         .collect();
-    expected_families.extend(["code", "http", "llm", "toolkit", "mcp"]);
+    expected_families.extend(["code", "db", "http", "llm", "toolkit", "mcp"]);
     assert_eq!(
         families.keys().map(String::as_str).collect::<BTreeSet<_>>(),
         expected_families
@@ -224,6 +225,7 @@ fn the_constants_tables_and_texts_are_the_contracts() {
         .map(|family| (family.node_type(), SettingsFamily::Deterministic(*family)))
         .chain([
             ("code", SettingsFamily::Code),
+            ("db", SettingsFamily::Db),
             ("http", SettingsFamily::Http),
             ("llm", SettingsFamily::Llm),
             ("toolkit", SettingsFamily::Toolkit),
@@ -270,6 +272,18 @@ fn http_family_enforces_30s_timeout_cap() {
     assert_eq!(
         over_cap.check_family(SettingsFamily::Http),
         Err(NodeSettingsRefusal::HttpTimeoutRange)
+    );
+    assert_eq!(over_cap.check_family(SettingsFamily::Code), Ok(()));
+}
+
+#[test]
+fn db_family_enforces_120s_timeout_cap() {
+    let at_cap = parse("{timeout_ms: 120000, retry_on_fail: true, max_tries: 3}").expect("120000");
+    assert_eq!(at_cap.check_family(SettingsFamily::Db), Ok(()));
+    let over_cap = parse("{timeout_ms: 120001}").expect("120001");
+    assert_eq!(
+        over_cap.check_family(SettingsFamily::Db),
+        Err(NodeSettingsRefusal::DbTimeoutRange)
     );
     assert_eq!(over_cap.check_family(SettingsFamily::Code), Ok(()));
 }

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
@@ -358,6 +359,9 @@ type CurrentApplicationStartService struct {
 	pipelineChildren PipelineChildVersionSource
 	// unattended admits unattended grants (WithUnattendedGrants, ADR-0045).
 	unattended *UnattendedGrantPolicy
+	// dbActionRules freezes project DB action rules and sealed SQL credential
+	// references at pipeline start (WithDBActionRules, 5e-3).
+	dbActionRules dbaction.RuleLoader
 	// runBriefs writes the run brief of a new chain (WithRunBriefs,
 	// ADR-0045 decision 11).
 	runBriefs RunBriefStarter
@@ -514,6 +518,12 @@ func (service *CurrentApplicationStartService) StartCurrentApplication(
 		joinRecallText(memoryRecall.Text, agentMemory.Text), projectContextText,
 	)
 	if err != nil {
+		return CurrentApplicationStartOutcome{}, err
+	}
+	if err := service.attachFrozenDBActionSnapshot(
+		ctx, request.ProjectID, request.ActorUserID,
+		target.ApplicationID, target.ApplicationVersionID, input,
+	); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
 	input.ContextSettings = contextSettings

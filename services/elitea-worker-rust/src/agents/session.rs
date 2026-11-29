@@ -1762,6 +1762,7 @@ impl NativePipelineStateBackend {
                     parallel_authority: None,
                     node_recovery_authority: None,
                     pipeline_tool_journals: None,
+                    db_session_journal: None,
                     fanout_decisions: None,
                     model_scopes: plan.model_scope_sessions(
                         super::model_scope::ModelScopeBackend::Local(sessions.clone()),
@@ -1908,6 +1909,8 @@ pub(super) struct PipelineStateServices {
     /// tools of non-member agents beneath this pipeline root.
     pipeline_tool_journals:
         Option<Arc<dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority>>,
+    /// 5e-3: claim-fenced DB write backend-session journal.
+    db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
     /// This claim's fenced decision source, when the deployment lends the
     /// content client. The fan-out composition plugs it into Parallel.
     fanout_decisions: Option<Arc<crate::execution::fanout_decisions::FanoutDecisionClient>>,
@@ -1925,6 +1928,7 @@ impl PipelineStateServices {
         H: super::graph::ParallelCheckpointAuthority
             + super::graph::node_recovery_runtime::NodeRecoveryFactory
             + super::graph::node_recovery_runtime::PipelineToolJournalAuthority
+            + super::graph::db_action_runtime::DbSessionJournal
             + 'static,
     {
         let node_recovery_authority: Arc<
@@ -1933,6 +1937,8 @@ impl PipelineStateServices {
         let pipeline_tool_journals: Arc<
             dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority,
         > = holder.clone();
+        let db_session_journal: Arc<dyn super::graph::db_action_runtime::DbSessionJournal> =
+            holder.clone();
         let authority: Arc<dyn super::graph::ParallelCheckpointAuthority> = holder;
         let checkpointer: Arc<dyn Checkpointer> = authority.clone();
         Self {
@@ -1942,6 +1948,7 @@ impl PipelineStateServices {
             parallel_authority: Some(authority),
             node_recovery_authority: Some(node_recovery_authority),
             pipeline_tool_journals: Some(pipeline_tool_journals),
+            db_session_journal: Some(db_session_journal),
             fanout_decisions,
             model_scopes,
         }
@@ -2024,6 +2031,12 @@ impl PipelineStateServices {
         &self,
     ) -> Option<Arc<dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority>> {
         self.pipeline_tool_journals.clone()
+    }
+
+    pub(super) fn db_session_journal(
+        &self,
+    ) -> Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>> {
+        self.db_session_journal.clone()
     }
     /// This claim's decision source for the fan-out runner.
     pub(super) fn fanout_decisions(
@@ -6147,6 +6160,7 @@ mod fanout_start_tests {
             parallel_authority: None,
             node_recovery_authority: None,
             pipeline_tool_journals: None,
+            db_session_journal: None,
             fanout_decisions: None,
             model_scopes: plan.model_scope_sessions(
                 super::super::model_scope::ModelScopeBackend::Local(sessions),

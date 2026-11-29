@@ -81,6 +81,16 @@ pub(crate) const fn http_failure_fault(class: NodeFailureClass) -> Code {
     }
 }
 
+/// The registered failure code of a settled DB node failure (5e-3).
+/// Driven strictly by `NodeFailureClass` so live and restored entries are
+/// byte-identical and never carry SQL, parameters, rows, hosts, or credentials.
+pub(crate) const fn db_failure_fault(class: NodeFailureClass) -> Code {
+    match class {
+        NodeFailureClass::AttemptTimeout => codes::PIPELINE_DB_TIMEOUT,
+        _ => codes::PIPELINE_DB_FAILED,
+    }
+}
+
 /// The registered failure code of any admitted node family's settled failure.
 pub(crate) const fn settled_failure_fault(
     family: AdmittedNodeFamily,
@@ -89,6 +99,7 @@ pub(crate) const fn settled_failure_fault(
     match family {
         AdmittedNodeFamily::Deterministic(family) => family_failure(family),
         AdmittedNodeFamily::Code => code_failure_fault(class),
+        AdmittedNodeFamily::Db => db_failure_fault(class),
         AdmittedNodeFamily::Llm => llm_failure_fault(class),
         AdmittedNodeFamily::Toolkit | AdmittedNodeFamily::Mcp => {
             direct_tool_failure_fault(family, class)

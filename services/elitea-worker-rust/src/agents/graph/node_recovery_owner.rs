@@ -5,6 +5,7 @@ use super::node_recovery_receipt::NodeRecoveryRequiredReceipt;
 use serde::{Deserialize, Serialize};
 
 pub(crate) const HTTP_RECEIPT_AUDIENCE: &str = "elitea.runtime.http-action-receipt.v2";
+pub(crate) const DB_RECEIPT_AUDIENCE: &str = "elitea.runtime.db-action-receipt.v1";
 pub(crate) const DIRECT_TOOL_RECEIPT_AUDIENCE: &str = "elitea.runtime.direct-tool-receipt.v1";
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -75,6 +76,7 @@ impl NodeRecoveryOwnerProof {
                         && matches!(
                             reference.required_grant_audience.as_str(),
                             crate::sandbox::code_recovery::CODE_RESULT_AUDIENCE
+                                | DB_RECEIPT_AUDIENCE
                                 | DIRECT_TOOL_RECEIPT_AUDIENCE
                         )
                 })
@@ -85,6 +87,7 @@ impl NodeRecoveryOwnerProof {
                     && matches!(
                         reference.required_grant_audience.as_str(),
                         HTTP_RECEIPT_AUDIENCE
+                            | DB_RECEIPT_AUDIENCE
                             | crate::sandbox::code_recovery::CODE_RESULT_AUDIENCE
                             | DIRECT_TOOL_RECEIPT_AUDIENCE
                     )
@@ -116,6 +119,7 @@ impl NodeRecoveryOwnerProof {
                     && matches!(
                         reference.required_grant_audience.as_str(),
                         crate::sandbox::code_recovery::CODE_RESULT_AUDIENCE
+                            | DB_RECEIPT_AUDIENCE
                             | DIRECT_TOOL_RECEIPT_AUDIENCE
                     )
                     && reference.byte_length == bytes.len() as u64

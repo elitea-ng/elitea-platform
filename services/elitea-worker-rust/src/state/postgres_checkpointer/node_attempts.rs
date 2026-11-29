@@ -14,6 +14,10 @@ use super::{
     CheckpointIoCounters, CheckpointLimits, CheckpointWriterAuthority, JournalRootFence,
     MAX_THREAD_BYTES, PostgresCheckpointer,
 };
+use crate::agents::graph::db_action::DbActionError;
+use crate::agents::graph::db_action_runtime::{
+    CheckpointDbSessionJournal, DbSessionJournal, DbSessionKey,
+};
 use crate::agents::graph::node_recovery::NodeRecoveryPolicy;
 use crate::agents::graph::node_recovery_runtime::{
     NodeAttemptActivation, NodeAttemptJournal, NodeRecoveryFactory, PipelineToolJournalAuthority,
@@ -29,6 +33,118 @@ pub(crate) const MAX_PIPELINE_TOOL_JOURNALS_PER_CALL: usize = 64;
 
 const ROOT_JOURNAL_DOMAIN: &[u8] = b"elitea.pipeline.node-attempt-journal.v1\0";
 const PIPELINE_TOOL_JOURNAL_DOMAIN: &[u8] = b"elitea.pipeline.tool-node-attempt-journal.v1\0";
+const DB_SESSION_JOURNAL_DOMAIN: &[u8] = b"elitea.pipeline.db-session-journal.v1\0";
+
+fn db_session_journal_thread_id(
+    authority: &CheckpointWriterAuthority,
+    key: &DbSessionKey,
+) -> Result<String, DbActionError> {
+    let mut hash = digest::Context::new(&digest::SHA256);
+    hash.update(DB_SESSION_JOURNAL_DOMAIN);
+    for field in [
+        authority.tenant_id.as_bytes(),
+        &authority.resource_project_id.to_be_bytes(),
+        &authority.projection_project_id.to_be_bytes(),
+        authority.capability_id.as_bytes(),
+        &authority.definition_digest,
+        authority.execution_id.as_bytes(),
+        &authority.generation.to_be_bytes(),
+        key.thread_id.as_bytes(),
+        key.activation_id.as_bytes(),
+        &key.attempt.to_be_bytes(),
+        key.effect_id_hex.as_bytes(),
+    ] {
+        let len = u64::try_from(field.len()).map_err(|_| DbActionError::InvalidConfiguration)?;
+        hash.update(&len.to_be_bytes());
+        hash.update(field);
+    }
+    let digest = hash.finish();
+    Ok(format!("d1:{}", URL_SAFE_NO_PAD.encode(digest.as_ref())))
+}
+
+#[async_trait]
+impl DbSessionJournal for PostgresCheckpointer {
+    async fn record_session(
+        &self,
+        key: &DbSessionKey,
+        session_id: u64,
+    ) -> Result<(), DbActionError> {
+        self.state_writer_lease
+            .ensure_current()
+            .map_err(|_| DbActionError::Cancelled)?;
+        let thread_id = db_session_journal_thread_id(&self.scope.authority, key)?;
+        let child_authority = self
+            .scope
+            .authority
+            .for_thread(thread_id.clone())
+            .map_err(|_| DbActionError::InvalidConfiguration)?;
+        let child = Self::activate_under_root(
+            self.pool.clone(),
+            child_authority,
+            &self.run_root_thread_id,
+            self.limits,
+            Arc::clone(&self.state_writer_lease),
+            &self.io,
+        )
+        .await
+        .map_err(|_| DbActionError::DependencyUnavailable)?;
+        let journal = CheckpointDbSessionJournal::with_thread(
+            Arc::new(child),
+            Arc::clone(&self.state_writer_lease),
+            thread_id,
+        );
+        journal.record_session(key, session_id).await
+    }
+
+    async fn load_session(&self, key: &DbSessionKey) -> Result<Option<u64>, DbActionError> {
+        self.state_writer_lease
+            .ensure_current()
+            .map_err(|_| DbActionError::Cancelled)?;
+        let thread_id = db_session_journal_thread_id(&self.scope.authority, key)?;
+        let child_authority = self
+            .scope
+            .authority
+            .for_thread(thread_id.clone())
+            .map_err(|_| DbActionError::InvalidConfiguration)?;
+        let child = Self::activate_under_root(
+            self.pool.clone(),
+            child_authority,
+            &self.run_root_thread_id,
+            self.limits,
+            Arc::clone(&self.state_writer_lease),
+            &self.io,
+        )
+        .await
+        .map_err(|_| DbActionError::DependencyUnavailable)?;
+        let journal = CheckpointDbSessionJournal::with_thread(
+            Arc::new(child),
+            Arc::clone(&self.state_writer_lease),
+            thread_id,
+        );
+        journal.load_session(key).await
+    }
+}
+
+#[async_trait]
+impl DbSessionJournal for ApplicationCheckpointers {
+    async fn record_session(
+        &self,
+        key: &DbSessionKey,
+        session_id: u64,
+    ) -> Result<(), DbActionError> {
+        let root = self
+            .root_writer()
+            .map_err(|_| DbActionError::DependencyUnavailable)?;
+        root.record_session(key, session_id).await
+    }
+
+    async fn load_session(&self, key: &DbSessionKey) -> Result<Option<u64>, DbActionError> {
+        let root = self
+            .root_writer()
+            .map_err(|_| DbActionError::DependencyUnavailable)?;
+        root.load_session(key).await
+    }
+}
 
 #[async_trait]
 impl NodeRecoveryFactory for PostgresCheckpointer {

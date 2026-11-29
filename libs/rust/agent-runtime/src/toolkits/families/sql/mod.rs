@@ -9,6 +9,7 @@
 
 pub(in crate::toolkits) mod client;
 pub(in crate::toolkits) mod config;
+pub(in crate::toolkits) mod db_action_driver;
 pub(in crate::toolkits) mod lexer;
 pub(in crate::toolkits) mod project;
 pub(in crate::toolkits) mod tools;

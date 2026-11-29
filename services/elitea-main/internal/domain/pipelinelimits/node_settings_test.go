@@ -50,6 +50,7 @@ func TestNodeSettingsMatchTheSharedContract(t *testing.T) {
 		"min_node_timeout_ms":           pipelinelimits.MinNodeTimeoutMs,
 		"max_node_timeout_ms":           pipelinelimits.MaxNodeTimeoutMs,
 		"max_http_timeout_ms":           pipelinelimits.MaxHTTPTimeoutMs,
+		"max_db_timeout_ms":             pipelinelimits.MaxDBTimeoutMs,
 		"max_node_errors":               pipelinelimits.MaxNodeErrors,
 		"max_node_error_entry_bytes":    pipelinelimits.MaxNodeErrorEntryBytes,
 		"max_node_error_object_bytes":   pipelinelimits.MaxNodeErrorObjectBytes,

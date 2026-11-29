@@ -101,6 +101,12 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 				}
 				return internalApplicationExecution{}, fmt.Errorf("check http action operations: %w", err)
 			}
+			if err := repos.CheckDBActionOperations(ctx, tx, projectID, state.instructions); err != nil {
+				if refusal := pipelinelimits.Refusal(err); refusal != nil {
+					return internalApplicationBadRequest(refusal.Message)
+				}
+				return internalApplicationExecution{}, fmt.Errorf("check db action operations: %w", err)
+			}
 		}
 		if refused, err := refuseInternalComposition(ctx, tx, schema, applicationID, versionID, agentType, state.instructions, false); refused != nil || err != nil {
 			return *refused, err
@@ -215,6 +221,12 @@ func (executor *postgresInternalApplicationExecutor) patchInstructions(
 				return internalApplicationBadRequest(refusal.Message)
 			}
 			return internalApplicationExecution{}, fmt.Errorf("check http action operations: %w", err)
+		}
+		if err := repos.CheckDBActionOperations(ctx, tx, projectID, updatedInstructions); err != nil {
+			if refusal := pipelinelimits.Refusal(err); refusal != nil {
+				return internalApplicationBadRequest(refusal.Message)
+			}
+			return internalApplicationExecution{}, fmt.Errorf("check db action operations: %w", err)
 		}
 		// FU-244: and the same composition check as the REST write.
 		if refused, err := refuseInternalComposition(ctx, tx, schema, applicationID, versionID, "", updatedInstructions, true); refused != nil || err != nil {

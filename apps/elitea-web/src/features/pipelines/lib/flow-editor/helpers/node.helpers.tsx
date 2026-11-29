@@ -34,6 +34,7 @@
 import LanguageIcon from '@mui/icons-material/Language';
 import RepeatIcon from '@mui/icons-material/Repeat';
 import RepeatOneIcon from '@mui/icons-material/RepeatOne';
+import StorageIcon from '@mui/icons-material/Storage';
 import type { Theme } from '@mui/material/styles';
 import type { ComponentType, CSSProperties, ReactElement } from 'react';
 
@@ -95,6 +96,7 @@ const ICON_BY_NODE_TYPE: Readonly<Record<string, ComponentType<IconProps>>> = {
   [PipelineNodeTypes.Printer]: PrinterIcon,
   [PipelineNodeTypes.Hitl]: HumanIcon,
   [PipelineNodeTypes.Http]: LanguageIcon,
+  [PipelineNodeTypes.Db]: StorageIcon,
   [PipelineNodeTypes.Custom]: JsonIcon,
   [PipelineNodeTypes.End]: FlagIcon,
 };

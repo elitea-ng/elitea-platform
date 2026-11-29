@@ -763,6 +763,14 @@ fn reject_nested_parallel(
                     refusal: FanoutChildRefusal::Http,
                 });
             }
+            if definitions.iter().any(|(key, definition)| {
+                (key == &path || key.starts_with(&descendants)) && definition.has_db_nodes()
+            }) {
+                return Err(PipelineConfigurationError::FanoutChildUnsupported {
+                    node: node.id().to_owned(),
+                    refusal: FanoutChildRefusal::Db,
+                });
+            }
         }
     }
     Ok(())
@@ -817,6 +825,12 @@ pub(super) fn validate_parallel_ownership(
                     return Err(PipelineConfigurationError::FanoutChildUnsupported {
                         node: node.id().to_owned(),
                         refusal: FanoutChildRefusal::Http,
+                    });
+                }
+                Some(PipelineNodeDefinition::Db(node)) => {
+                    return Err(PipelineConfigurationError::FanoutChildUnsupported {
+                        node: node.id().to_owned(),
+                        refusal: FanoutChildRefusal::Db,
                     });
                 }
                 Some(other) => {

@@ -52,10 +52,10 @@ export const BUILTIN_STATE_KEYS: ReadonlySet<string> = new Set([
  * `input_keys()` is a resolved list, not `raw.input`. See
  * `decisionInputKeys` below.
  */
-const READS_INPUT: ReadonlySet<string> = new Set(['agent', 'toolkit', 'mcp', 'hitl', 'http', 'llm', 'router', 'state_modifier']);
+const READS_INPUT: ReadonlySet<string> = new Set(['agent', 'db', 'toolkit', 'mcp', 'hitl', 'http', 'llm', 'router', 'state_modifier']);
 
 /** Families whose `output:` list the compiler reads — `compiler.rs:384-392`. */
-const READS_OUTPUT: ReadonlySet<string> = new Set(['agent', 'toolkit', 'mcp', 'http', 'llm', 'state_modifier']);
+const READS_OUTPUT: ReadonlySet<string> = new Set(['agent', 'db', 'toolkit', 'mcp', 'http', 'llm', 'state_modifier']);
 
 /** Families whose `input_mapping:` values can name a state variable — `compiler.rs:1302-1338`. */
 const READS_INPUT_MAPPING: ReadonlySet<string> = new Set(['agent', 'toolkit', 'mcp', 'llm', 'printer']);
@@ -219,6 +219,23 @@ function httpRequestStateRefs(raw: YamlPipelineNode): readonly RouteTargetRef[] 
   ];
 }
 
+function dbStatementStateRefs(raw: YamlPipelineNode): readonly RouteTargetRef[] {
+  const statements = raw['statements'];
+  if (!Array.isArray(statements)) return [];
+  return statements.flatMap((entry, sIndex) => {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return [];
+    const params = (entry as Readonly<Record<string, unknown>>)['params'];
+    if (!Array.isArray(params)) return [];
+    return params.flatMap((param, pIndex) => {
+      if (param === null || typeof param !== 'object' || Array.isArray(param)) return [];
+      const from = (param as Readonly<Record<string, unknown>>)['from'];
+      return typeof from === 'string' && from.length > 0
+        ? [{ field: `statements[${String(sIndex)}].params[${String(pIndex)}].from`, target: from }]
+        : [];
+    });
+  });
+}
+
 /** State keys `node` names through `input`/`output`/`variables_to_clean`, each tagged with its field. */
 export function declaredStateReferences(node: AdmissionNode): readonly RouteTargetRef[] {
   const raw = node.raw;
@@ -227,7 +244,8 @@ export function declaredStateReferences(node: AdmissionNode): readonly RouteTarg
   const cleaned = node.type === 'state_modifier' ? listTargets('variables_to_clean', raw.variables_to_clean) : [];
   const mapped = READS_INPUT_MAPPING.has(node.type) ? mappedVariables(raw) : [];
   const httpRefs = node.type === 'http' ? httpRequestStateRefs(raw) : [];
-  return [...input, ...output, ...cleaned, ...mapped, ...httpRefs];
+  const dbRefs = node.type === 'db' ? dbStatementStateRefs(raw) : [];
+  return [...input, ...output, ...cleaned, ...mapped, ...httpRefs, ...dbRefs];
 }
 
 /** Non-`messages` outputs — the compiler's own filter at `llm.rs:174` / `direct_tool.rs:182`. */

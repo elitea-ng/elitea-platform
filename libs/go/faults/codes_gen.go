@@ -62,6 +62,10 @@ const (
 	PipelineCodeSupervisorBusy Code = "pipeline.code.supervisor_busy"
 	// The Code node exceeded its execution timeout.
 	PipelineCodeTimeout Code = "pipeline.code.timeout"
+	// The DB node could not complete this database operation.
+	PipelineDbFailed Code = "pipeline.db.failed"
+	// The DB node exceeded its execution timeout.
+	PipelineDbTimeout Code = "pipeline.db.timeout"
 	// The HTTP Request node could not complete this call.
 	PipelineHttpFailed Code = "pipeline.http.failed"
 	// The HTTP Request node exceeded its execution timeout.

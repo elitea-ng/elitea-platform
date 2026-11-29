@@ -41,6 +41,7 @@ pub(super) struct RawSettingsCatalog {
 pub(crate) enum AdmittedNodeFamily {
     Deterministic(DeterministicFamily),
     Code,
+    Db,
     Llm,
     Toolkit,
     Mcp,
@@ -53,6 +54,7 @@ impl AdmittedNodeFamily {
         match self {
             Self::Deterministic(family) => family.node_type(),
             Self::Code => "code",
+            Self::Db => "db",
             Self::Llm => "llm",
             Self::Toolkit => "toolkit",
             Self::Mcp => "mcp",
@@ -255,6 +257,7 @@ impl RawSettingsCatalog {
             let admitted_family = match family {
                 SettingsFamily::Deterministic(family) => AdmittedNodeFamily::Deterministic(family),
                 SettingsFamily::Code => AdmittedNodeFamily::Code,
+                SettingsFamily::Db => AdmittedNodeFamily::Db,
                 SettingsFamily::Llm => AdmittedNodeFamily::Llm,
                 SettingsFamily::Toolkit => AdmittedNodeFamily::Toolkit,
                 SettingsFamily::Mcp => AdmittedNodeFamily::Mcp,

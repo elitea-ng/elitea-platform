@@ -79,7 +79,7 @@ func Refusal(err error) *apierr.APIError {
 		return nil
 	}
 	switch api.Code {
-	case CodeNodeTypeUnsupported, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, outputcontract.Code:
+	case CodeNodeTypeUnsupported, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, CodeDBNodeInvalid, outputcontract.Code:
 		return api
 	}
 	if errors.Is(err, ErrInstructionsTooLarge) || errors.Is(err, ErrTooManyNodes) || errors.Is(err, ErrExpansionTooLarge) {
@@ -175,6 +175,9 @@ func check(instructions string, attached *[]string) error {
 		if err := checkHTTPNodes(nodes.Content); err != nil {
 			return err
 		}
+		if err := checkDBNodes(nodes.Content); err != nil {
+			return err
+		}
 		if err := checkNodeSettings(declared, state); err != nil {
 			return err
 		}
@@ -241,6 +244,14 @@ func checkParallelBranches(declared []map[string]*yaml.Node) error {
 					Status: http.StatusBadRequest,
 					Code:   CodeParallelBranchUnsupported,
 					Message: fmt.Sprintf("%s runs node %s, an %s node, as a Parallel branch, but HTTP nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5d-3). Move the HTTP node outside Parallel before saving.",
+						nodeLabel(owner["id"]), quoted(target), quoted(nodeType)),
+				}
+			}
+			if nodeType == "db" {
+				return &apierr.APIError{
+					Status: http.StatusBadRequest,
+					Code:   CodeParallelBranchUnsupported,
+					Message: fmt.Sprintf("%s runs node %s, a %s node, as a Parallel branch, but DB nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5e-4). Move the DB node outside Parallel before saving.",
 						nodeLabel(owner["id"]), quoted(target), quoted(nodeType)),
 				}
 			}
@@ -342,6 +353,14 @@ func checkMapForms(declared []map[string]*yaml.Node) error {
 						Status: http.StatusBadRequest,
 						Code:   CodeMapFormUnsupported,
 						Message: fmt.Sprintf("%s runs node %s, an %s node, as its worker, but HTTP nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5d-3). Move the HTTP node outside Map before saving.",
+							nodeLabel(owner["id"]), quoted(worker), quoted(workerType)),
+					}
+				}
+				if workerType == "db" {
+					return &apierr.APIError{
+						Status: http.StatusBadRequest,
+						Code:   CodeMapFormUnsupported,
+						Message: fmt.Sprintf("%s runs node %s, a %s node, as its worker, but DB nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5e-4). Move the DB node outside Map before saving.",
 							nodeLabel(owner["id"]), quoted(worker), quoted(workerType)),
 					}
 				}
@@ -486,7 +505,7 @@ func ascii(value string) bool {
 // Worker's and the Web editor's. `map` and `parallel` are listed there as
 // pending Wave 2a drift.
 var admittedNodeTypes = map[string]struct{}{
-	"aggregate": {}, "agent": {}, "code": {}, "decision": {}, "hitl": {}, "http": {}, "llm": {},
+	"aggregate": {}, "agent": {}, "code": {}, "db": {}, "decision": {}, "hitl": {}, "http": {}, "llm": {},
 	"map": {}, "mcp": {}, "parallel": {}, "printer": {}, "router": {},
 	"split_out": {}, "state_modifier": {}, "toolkit": {},
 }
