@@ -571,6 +571,21 @@ test('@visual pipeline-editor-interrupts-enabled', async ({ page }) => {
     await card.click();
   }
   await expect(panel).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Expand the configuration panel' })).toBeVisible({ timeout: 10_000 });
+  await page.getByTestId('pipeline-canvas-fit-view').click();
+  await page.mouse.move(0, 0);
+  let previousTransform: string | null = null;
+  await expect
+    .poll(
+      async () => {
+        const current = await page.locator('.react-flow__viewport').evaluate((el) => (el as HTMLElement).style.transform);
+        const settled = Boolean(current) && current === previousTransform;
+        previousTransform = current;
+        return settled;
+      },
+      { intervals: [200], timeout: 10_000, message: 'canvas viewport transform did not settle after fitView' },
+    )
+    .toBe(true);
 
   const basicSection = panel.getByTestId('pipeline-node-panel-basic-section');
   const basicToggle = basicSection.getByRole('button', { name: 'Basic', exact: true });
