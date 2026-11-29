@@ -1338,7 +1338,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (execution_id, generation, graph_thread) and adds
 	// node_recovery_latest_visit_by_thread so operator recovery pending visits
 	// isolate per fan-out child thread (FU-071, 5b-5). No permission.
-	require.EqualValues(t, 287, Head(shared))
+	//
+	// 288: shared/0288_db_action_rules.sql, the project DB action rules and
+	// their write audit (elitea_runtime.db_action_rules,
+	// db_action_rule_audit), plus the grants models.db_action_rules.manage
+	// (admin) and models.db_action_rules.list (admin, editor, viewer),
+	// including the per-project override rows. No foreign key to
+	// centry.project.
+	require.EqualValues(t, 288, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
