@@ -77,6 +77,7 @@ export function CreatePipeline(): ReactNode {
   const [isCanvasYamlDirty, setIsCanvasYamlDirty] = useState(false);
   const isCanvasYamlDirtyRef = useRef(false);
   isCanvasYamlDirtyRef.current = isCanvasYamlDirty;
+  const didSaveRef = useRef(false);
   const readGraphDraft = usePipelineGraphDraft();
 
   const form = useForm<ApplicationCreationInput>({
@@ -105,7 +106,9 @@ export function CreatePipeline(): ReactNode {
   useUnsavedChangesNavBlocker(isDraftDirty);
 
   useEffect(() => () => {
-    resetPipelineDraft();
+    if (!didSaveRef.current) {
+      resetPipelineDraft();
+    }
   }, []);
 
   const syncVersionDetails = useMemo(
@@ -225,7 +228,7 @@ export function CreatePipeline(): ReactNode {
         setCreateError(new Error('createFailed'));
         return;
       }
-      resetPipelineDraft();
+      didSaveRef.current = true;
       disarmUnsavedChangesNavBlocker();
       void navigate({
         to: '/pipelines/$tab/$agentId',
