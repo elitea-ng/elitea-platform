@@ -1466,11 +1466,36 @@ func checkHTTPActionOperationsForSchema(ctx context.Context, q querier, schema, 
 }
 
 func checkHTTPActionOperationRefs(ctx context.Context, q querier, schema string, ops []pipelinelimits.HTTPNodeOperation) error {
-	projectID, err := strconv.ParseInt(strings.TrimPrefix(schema, "p_"), 10, 64)
-	if err != nil || projectID <= 0 {
+	projectID, ok := parseTenantSchemaProjectID(schema)
+	if !ok {
 		return apierr.BadRequest("invalid project id")
 	}
 	return checkHTTPActionOperationRefsForProject(ctx, q, projectID, ops)
+}
+
+// parseTenantSchemaProjectID extracts a positive project ID only from a
+// canonical tenant schema string: either quoted (`tenantschema.QuoteInt(id)`)
+// or unquoted (`tenantschema.Name(strconv.FormatInt(id, 10))`).
+func parseTenantSchemaProjectID(schema string) (int64, bool) {
+	raw := schema
+	quoted := len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"'
+	if quoted {
+		raw = raw[1 : len(raw)-1]
+	}
+	idText, ok := strings.CutPrefix(raw, tenantschema.Prefix)
+	if !ok || !tenantschema.Valid(idText) {
+		return 0, false
+	}
+	projectID, err := strconv.ParseInt(idText, 10, 64)
+	if err != nil || projectID <= 0 {
+		return 0, false
+	}
+	if quoted {
+		canonical, err := tenantschema.QuoteInt(projectID)
+		return projectID, err == nil && schema == canonical
+	}
+	canonical, err := tenantschema.Name(strconv.FormatInt(projectID, 10))
+	return projectID, err == nil && schema == canonical
 }
 
 func checkHTTPActionOperationRefsForProject(ctx context.Context, q querier, projectID int64, ops []pipelinelimits.HTTPNodeOperation) error {

@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 type stubRow struct {
@@ -121,6 +123,83 @@ nodes:
 		err := CheckHTTPActionOperations(t.Context(), q, 42, httpPipeline)
 		if !errors.Is(err, boom) {
 			t.Fatalf("got %v, want wrapped boom", err)
+		}
+	})
+}
+
+func TestCheckHTTPActionOperationRefsTenantSchemaParsing(t *testing.T) {
+	ops := []pipelinelimits.HTTPNodeOperation{{NodeID: "fetch", Operation: "billing.list_invoices"}}
+
+	quoted1, err := tenantschema.Quote("1")
+	if err != nil {
+		t.Fatalf("tenantschema.Quote(1): %v", err)
+	}
+	quoted7, err := tenantschema.Quote("7")
+	if err != nil {
+		t.Fatalf("tenantschema.Quote(7): %v", err)
+	}
+
+	t.Run("accepts canonical quoted and unquoted tenant schemas", func(t *testing.T) {
+		cases := []struct {
+			name      string
+			schema    string
+			projectID int64
+		}{
+			{name: "quoted p_1", schema: quoted1, projectID: 1},
+			{name: "quoted p_7", schema: quoted7, projectID: 7},
+			{name: "unquoted p_7", schema: "p_7", projectID: 7},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				q := &stubHTTPRuleQuerier{
+					rules: map[projectRuleKey]stubRow{
+						{projectID: tc.projectID, name: "billing.list_invoices"}: {enabled: true},
+					},
+				}
+				if err := checkHTTPActionOperationRefs(t.Context(), q, tc.schema, ops); err != nil {
+					t.Fatalf("schema %q refused: %v", tc.schema, err)
+				}
+				if q.queries != 1 {
+					t.Fatalf("schema %q queries = %d, want 1", tc.schema, q.queries)
+				}
+			})
+		}
+	})
+
+	t.Run("rejects malformed, zero, leading-zero, and injection schemas fail-closed", func(t *testing.T) {
+		badSchemas := []string{
+			"",
+			"\"\"",
+			"\"p_1\"\"x\"",
+			"\"p_1\"; DROP TABLE x;--\"",
+			"p_0",
+			"\"p_0\"",
+			"p_01",
+			"\"p_01\"",
+			"p_-1",
+			"\"p_-1\"",
+			"p_1\"",
+			"\"p_1",
+			" p_1 ",
+			"\" p_1 \"",
+			"promptlib_public",
+			"\"promptlib_public\"",
+			"p_99999999999999999999",
+		}
+		for _, bad := range badSchemas {
+			q := &stubHTTPRuleQuerier{
+				rules: map[projectRuleKey]stubRow{
+					{projectID: 1, name: "billing.list_invoices"}: {enabled: true},
+				},
+			}
+			err := checkHTTPActionOperationRefs(t.Context(), q, bad, ops)
+			var apiErr *apierr.APIError
+			if !errors.As(err, &apiErr) || apiErr.Status != 400 || apiErr.Message != "invalid project id" {
+				t.Fatalf("schema %q: got %v, want 400 invalid project id", bad, err)
+			}
+			if q.queries != 0 {
+				t.Fatalf("schema %q queried DB %d times, want 0", bad, q.queries)
+			}
 		}
 	})
 }
