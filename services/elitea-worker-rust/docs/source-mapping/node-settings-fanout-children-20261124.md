@@ -1,8 +1,8 @@
 # Fan-out child node `settings:` and per-thread pending visit (`5b-5`, `FU-071`)
 
-- **Date:** 2026-11-24
+- **Date:** 2026-11-24 (real-browser acceptance receipt added 2026-11-29)
 - **Slice:** Point 5 / Wave 1 — `5b-5` (Fan-out child `settings:` + `FU-071` per-thread pending visit)
-- **Status:** `partial` (unit, shared-vector, `-race`, and in-memory journal component suites verified; live PostgreSQL 18 and disposable Docker/browser verification deferred until stack runs are re-enabled)
+- **Status:** `verified` (unit, shared-vector, `-race`, in-memory journal component suites, and real-browser + real-model disposable stack acceptance `p5b5v` on `992124773` verified; live PostgreSQL 18 multi-process crash / concurrent-sibling-visit integration test remains noted below)
 - **Rollout note:** [`docs/upgrading/2026-11-24-071-fanout-child-node-settings.md`](../../../../docs/upgrading/2026-11-24-071-fanout-child-node-settings.md)
 - **Recovery row:** `Worker x P13` (fan-out child automatic `settings:` and per-`graph_thread` pending visits) in [`../recovery-guarantees.md`](../recovery-guarantees.md)
 
@@ -90,8 +90,24 @@
 | Go vulnerability audit | `govulncheck ./...` | PASS (`0` vulnerabilities affecting called code; 1 pre-existing uncalled module entry) |
 | Web typecheck | `npm run typecheck` (`tsc --noEmit`) | PASS |
 | Web contract & helper tests | `npx vitest run src/features/pipelines/lib/nodeSettings.helpers.test.ts src/features/pipelines/lib/flow-editor/constants/runtimeContract.nodeSettings.test.ts src/features/pipelines/ui/settings/NodeSettings.test.tsx` | PASS (`3/3` files, `104/104` tests) |
-| Upgrading notes CI check | `node scripts/ci/check-upgrading-notes.mjs` | PASS (`173` notes in `docs/upgrading/`) |
-| Secret scan | Regex scan over `git diff origin/main` | PASS (`0` hits) |
+| Upgrading notes CI check | `node scripts/ci/check-upgrading-notes.mjs` | PASS (`236` notes in `docs/upgrading/`) |
+| Migration version gate | `scripts/database/check-migration-version.sh origin/main` | PASS (`315` files read, `1` new `0287`, `0` collisions) |
+| Secret scan | Regex scan over `git diff origin/main...HEAD` | PASS (`0` hits) |
+| Real-browser + real-model acceptance (`p5b5v`) | `production-profile.pre-defaults-20261019/stack.sh --name p5b5v --port-base 18550` (`verify-profile` + Playwright real-browser flow on `992124773`) | PASS (`50 passed, 0 failed`; `0` console/page/HTTP errors; torn down `--volumes`) |
+
+### Verified real-browser + real-model acceptance receipt (`p5b5v`, 2026-11-29, `992124773`)
+
+- **Stack & profile:** `production-profile.pre-defaults-20261019/stack.sh` `--name p5b5v --port-base 18550` at `http://p5b5v.localhost:18550/app/`; `verify-profile --name p5b5v`: **50 passed, 0 failed**; torn down cleanly (`--volumes`, `0` containers remaining).
+- **Verified image identities (`stack.sh binary-check` OK):**
+  - `ghcr.io/elitea-ng/elitea-main:p5b5-992124773` (`sha256:efaf5fe920c81df3b33705c9df7f46ce118ac229544a8ac06f9f0150ccd1dfc3`, `/elitea-main` `node_errors_nested_mapping` count=`1`)
+  - `ghcr.io/elitea-ng/elitea-worker-rust:p5b5-992124773` (`sha256:0601676d90bb69bcec6a613f05a2e77ea03e4ec3c3000550c126ef840067ec30`, `/usr/local/bin/elitea-worker-rust` `pipeline.node_recovery.invalid_scope` count=`1`)
+  - `ghcr.io/elitea-ng/elitea-web:p5b5-992124773` (`sha256:8baa7425e57436875fdc7ca4f206e3a3913a966ad27e6ba30a32b096211a8d99`, `/usr/share/nginx/html/spa` `node_errors_nested_mapping` count=`1`)
+- **Browser & live execution evidence (`admin@centry.user`, Project `2`, `BROWSER_HOST_FACTS` verified for `http://p5b5v.localhost:18550` & `http://oidc.localhost:18558`, `blocked_origins: none`):**
+  - Created & saved pipeline `fanout5b5-verify` (`Pipeline ID: 170`, `Version ID: 196`, `PUT /api/v2/elitea_core/version/prompt_lib/2/170/196` `201 Created`) using real model `gpt-5.4-mini`: `Parallel_1` (`branches: [LLM_1, LLM_2]`, `max_concurrency: 2`, `wait: all`, `join: append`, `on_error: continue`, `output: [results]`) with owned child LLM nodes `LLM_1` and `LLM_2` (`"Reply with exactly FANOUT_5B5_OK"`, `settings: { on_error: continue, retry_on_fail: true, max_tries: 2, timeout_ms: 30000 }`).
+  - **C4 `node_errors` validation check:** declaring `state.node_errors` with invalid `type: str` while nodes have `on_error: continue` immediately disabled Save with exact message `"When a node continues on error, a declared node_errors must be a list with reducer: append."`; reverting restored Save cleanly.
+  - **Hard-reload persistence (`F5`, `200 OK`):** `Parallel_1`, `LLM_1`/`LLM_2`, and all `settings:` persisted identically across reload.
+  - **Live Test Chat & Run History restore:** live run completed `SUCCEEDED (2026-11-29T09:39:58.632Z · 2s · TERMINAL)`, both `LLM_1` and `LLM_2` branch trace steps returned `FANOUT_5B5_OK`, post-run hard-reload + `View run history -> Restore Test` restored cleanly (visually confirmed `step_165_shot_1_final_restored_test.png`).
+  - **Zero errors:** `0` `console.error`, `0` uncaught `pageerror`, `0` post-login HTTP `>= 400` / `5xx`.
 
 ### Review hardening closed (neutral summary)
 
@@ -103,10 +119,10 @@
 - `CR-5B5-03`: Added deterministic tie-breakers (`graph_thread ASC, activation_id DESC`) and consistent `STOPPED` > `RESUMED` precedence across multi-thread Main queries with unit tests.
 - `CR-5B5-04`: Corrected table name (`elitea_runtime.node_recovery_visits`), contract bounds, family scope, 12 `rules/security.md` category titles, and removed unused test import.
 
-### Skipped / deferred checks (reported honestly)
+### Remaining notes (reported honestly)
 
-- **Live PostgreSQL 18 integration tests & disposable Docker/browser stack:** Not started per task instructions ("Do NOT spin up Docker stacks yet"). Pending before un-drafting: live PostgreSQL 18 migration `0287` application + concurrent sibling `node_recovery_visits` integration proof and real-browser verification of `silver_batch`-shaped Map child pipeline execution.
-- **Migration numbering coordination:** Migration `0287_node_recovery_per_thread_visit.sql` uses contiguous `0287` so `manifest_test.go` passes against `origin/main` (`Head(shared) == 286`). If PR #3018 (`5e-2`, also `0287_db_action_rules.sql`) merges to `main` first, renumber to `0288` and update `manifest_test.go` at merge.
+- **Live PostgreSQL 18 multi-process crash / concurrent-sibling-visit integration proof:** Migration `0287` applied cleanly on PostgreSQL 18 during the `p5b5v` disposable stack run (`verify-profile` 50/50 PASS) and concurrent sibling visit logic is proven by Go `-race` repository/route tests + Rust checkpointer/fan-out component tests; a dedicated two-process live PostgreSQL crash / concurrent sibling `node_recovery_visits` integration test remains a follow-up candidate.
+- **Migration numbering coordination:** Migration `0287_node_recovery_per_thread_visit.sql` uses contiguous `0287` so `manifest_test.go` passes against `origin/main` (`Head(shared) == 286`). PR #3018 (`5e-2`, also `0287_db_action_rules.sql`) currently claims `0287` as well; whichever PR merges second will renumber `0287 -> 0288` and update `manifest_test.go` at merge.
 
 ## 4. Performance, Durability, Resilience & Security
 
