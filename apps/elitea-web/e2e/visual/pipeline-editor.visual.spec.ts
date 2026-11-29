@@ -337,13 +337,7 @@ async function pinScrollToTop(page: Page): Promise<void> {
 
 /**
  * The editor's first open: the empty-state canvas with `END` hidden until the first node is added, the configuration
- * column with the model picker, and the test-chat pane LIVE.
- *
- * The chat assertion is not decoration. `ChatPanel` computes
- * `disableChat = settings.disableChat || isPipelineDirty`, so a live pane
- * proves BOTH that an application id reached it and that the editor considers
- * the loaded document clean — the state in which the pane can actually run a
- * turn. Its other state is pinned by the two authored-graph shots below.
+ * column with the model picker, and the on-demand TestPanel closed by default with the `"Test Pipeline"` button visible.
  */
 test('@visual pipeline-editor-empty', async ({ page }) => {
   await openEditor(page, EMPTY_GRAPH);
@@ -446,14 +440,9 @@ test('@visual pipeline-editor-empty-light', async ({ page }) => {
  * it would be indistinguishable from the intended one by looking at a green
  * run.
  *
- * The chat pane is in its "Save the pipeline to test it" state here, and that
- * is correct rather than incidental: adding a node writes a new document
- * through `EditorPanel`'s `setYamlJsonObject`, which re-dumps `yamlCode`, and
- * `computeIsPipelineYamlCodeDirty` reports dirty because the document really
- * did change (a mere re-dump of the SAME document does not — that function
- * compares against a re-dumped baseline for exactly this reason). The pane
- * runs the version stored on the server, so it closes while the editor holds
- * an unsaved graph.
+ * The on-demand TestPanel remains closed by default while authoring on the
+ * canvas, leaving the full workspace width for the graph and showing the
+ * `"Test Pipeline"` toolbar button.
  */
 test('@visual pipeline-editor-authored-graph', async ({ page }) => {
   await openEditor(page, EMPTY_GRAPH);
