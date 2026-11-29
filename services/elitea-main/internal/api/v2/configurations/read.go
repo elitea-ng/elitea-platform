@@ -49,32 +49,33 @@ func NewCurrentConfigurationReadRoute(
 	publicProjectID int32,
 	authConfig apimw.AuthConfig,
 	permissions auth.PermissionResolver,
+	tracing TracingRule,
 ) (*CurrentConfigurationReadRoute, error) {
 	if reader == nil || publicProjectID <= 0 ||
-		!authConfig.CredentialPlaneComposed() || permissions == nil {
+		!authConfig.CredentialPlaneComposed() || permissions == nil || !tracing.composed() {
 		return nil, ErrInvalidCurrentConfigurationReadRoute
 	}
 
 	handler := &currentConfigurationReadHandler{
 		reader:          reader,
 		publicProjectID: publicProjectID,
+		tracing:         tracing,
 	}
 
+	// The same gate as the compatibility routes at these patterns, central
+	// branch included (ADR-0059 R0.6b): where this route is composed it
+	// shadows them, so it is what serves these paths (#3024).
+	override := currentSettingsOverride(reader, permissions)
+
 	list := http.Handler(http.HandlerFunc(handler.list))
-	list = apimw.RequireResolvedPermissionsForProject(
-		permissions,
-		CurrentConfigurationReadMode,
-		currentConfigurationProjectID,
-		CurrentConfigurationListPermission,
+	list = currentConfigurationGate(
+		permissions, override, CurrentConfigurationListPath, CurrentConfigurationListPermission,
 	)(list)
 	list = apimw.Auth(authConfig)(list)
 
 	details := http.Handler(http.HandlerFunc(handler.get))
-	details = apimw.RequireResolvedPermissionsForProject(
-		permissions,
-		CurrentConfigurationReadMode,
-		currentConfigurationProjectID,
-		CurrentConfigurationGetPermission,
+	details = currentConfigurationGate(
+		permissions, override, CurrentConfigurationDetailsPath, CurrentConfigurationGetPermission,
 	)(details)
 	details = apimw.Auth(authConfig)(details)
 
@@ -95,6 +96,10 @@ func (route *CurrentConfigurationReadRoute) ServeHTTP(w http.ResponseWriter, r *
 type currentConfigurationReadHandler struct {
 	reader          CurrentConfigurationReader
 	publicProjectID int32
+	// tracing hides a tracing row from a caller who does not manage tracing,
+	// with the answer an absent row gets, as the compatibility read by id
+	// does (#3032).
+	tracing TracingRule
 }
 
 func (h *currentConfigurationReadHandler) list(w http.ResponseWriter, r *http.Request) {
@@ -158,6 +163,10 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
 		return
 	}
+	if h.tracing.forbidden(r.Context(), int64(projectID), configuration.Type) {
+		writeCurrentConfigurationServiceErrorContext(r.Context(), w, configurationapp.ErrCurrentConfigurationNotFound)
+		return
+	}
 	writeJSON(w, http.StatusOK, newCurrentConfigurationDTO(configuration))
 }
 
@@ -167,7 +176,16 @@ func (h *currentConfigurationReadHandler) get(w http.ResponseWriter, r *http.Req
 // (mutation.go's currentConfigurationMutationAuthorID), which is the column
 // the visibility predicate compares against — the two must agree or a user
 // would be hidden from their own rows.
+//
+// A request the gate admitted through the central override (ADR-0059 R0.6b)
+// reads every row of the guarded types it reached, as the compatibility route
+// does: the operator manages the project's settings, and the same operator
+// may update or delete any of those rows (the gate reads the stored type
+// unfiltered), so withholding one from the read would hide what it can change.
 func currentConfigurationViewerID(ctx context.Context) *int32 {
+	if admittedCentrally(ctx) {
+		return nil
+	}
 	principal, ok := auth.UserFromContext(ctx)
 	if !ok {
 		return nil
@@ -191,6 +209,50 @@ func currentConfigurationVisibleToViewer(configuration configurationapp.CurrentC
 		return true
 	default:
 		return *configuration.AuthorID == *viewerID
+	}
+}
+
+// currentConfigurationGate is the route gate of one reviewed Configurations
+// route: the permission in the project, or the central branch of the guarded
+// project settings for an allowlisted (route, configuration type) pair.
+func currentConfigurationGate(
+	permissions auth.PermissionResolver, override settingsOverrideGate, pattern, permission string,
+) func(http.Handler) http.Handler {
+	return apimw.RequireResolvedPermissionsForProjectOrCentral(
+		permissions,
+		CurrentConfigurationReadMode,
+		currentConfigurationProjectID,
+		override.fallback(pattern),
+		permission,
+	)
+}
+
+// currentSettingsOverride is the central branch of the reviewed routes. The
+// stored type of a `{configID}` row is read through the reader, which reads it
+// whoever wrote it (the visibility rule of #922 is the handler's, after the
+// gate).
+func currentSettingsOverride(reader CurrentConfigurationReader, permissions auth.PermissionResolver) settingsOverrideGate {
+	return settingsOverrideGate{resolver: permissions, storedType: currentStoredType(reader)}
+}
+
+// currentStoredType answers the stored type of the request's `{configID}`
+// row through reader, "" for an absent row or an id that is not one.
+func currentStoredType(reader CurrentConfigurationReader) func(*http.Request) (string, error) {
+	return func(r *http.Request) (string, error) {
+		projectID, projectOK := currentConfigurationID(chi.URLParam(r, "projectID"))
+		configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
+		if reader == nil || !projectOK || !configurationOK {
+			return "", nil
+		}
+		configuration, err := reader.Get(r.Context(), projectID, configurationID)
+		switch {
+		case errors.Is(err, configurationapp.ErrCurrentConfigurationNotFound),
+			errors.Is(err, configurationapp.ErrInvalidCurrentConfigurationRequest):
+			return "", nil
+		case err != nil:
+			return "", err
+		}
+		return configuration.Type, nil
 	}
 }
 

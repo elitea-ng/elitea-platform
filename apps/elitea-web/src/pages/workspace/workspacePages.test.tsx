@@ -22,7 +22,7 @@ import type { AgentEvent, StoredTurn, Workspace } from '@/shared/desktop/workspa
 import { createFakeWorkspaceIpc, type FakeWorkspaceIpc } from '@/shared/desktop/workspaceIpc.fake';
 import { createFakeIndexIpc, type FakeIndexIpc } from '@/shared/desktop/indexIpc.fake';
 import { createFakeAppIpc, type FakeAppIpc } from '@/shared/desktop/appEvents.fake';
-import { AppIpcProvider, InspectorScope } from '@/widgets/desktop-shell';
+import { AppIpcProvider, InspectorScope, useDesktopLayout } from '@/widgets/desktop-shell';
 
 import { server } from '../../test/setup';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
@@ -145,10 +145,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Picks the "Coder" agent in the composer footer's picker. */
-async function pickCoder(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  await user.click(await screen.findByTestId('agent-chip'));
-  await user.click(await screen.findByRole('menuitem', { name: 'Coder' }));
+/** Waits for "Coder", the project's only agent, on its base version: the composer's agent (#3081: the chip has no menu). */
+async function pickCoder(_user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await waitFor(() => expect(screen.getByTestId('agent-chip')).toHaveTextContent('Coder · base'));
 }
 
@@ -194,7 +192,7 @@ describe('WorkspacesPage', () => {
     await waitFor(() => expect(screen.queryByTestId('workspaces-page')).toBeNull());
   });
 
-  it('shows each folder\'s code index on its row', async () => {
+  it('shows each folder\'s index on its row', async () => {
     const ipc = createFakeWorkspaceIpc({ workspaces: [FOLDER, { ...FOLDER, id: 'w2', name: 'notes' }] });
     mount(ipc, '/workspaces', createFakeIndexIpc({ statuses: { w1: { state: 'ready', entities: 42 } } }));
     const rows = await screen.findAllByTestId('workspace-row');
@@ -310,7 +308,7 @@ describe('WorkspaceSessionPage', () => {
     );
   }
 
-  it('shows the folder\'s code index in the inspector, opened from the toolbar menu', async () => {
+  it('shows the folder\'s index in the inspector, opened from the toolbar menu', async () => {
     serveProject();
     const indexIpc = createFakeIndexIpc({ statuses: { w1: { state: 'stale' } } });
     mount(createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] }), '/workspaces/w1', indexIpc);
@@ -359,7 +357,10 @@ describe('WorkspaceSessionPage', () => {
       plan_mode: true,
       mentions: [],
       skills: [],
+      submit_id: expect.stringMatching(/^[0-9a-f-]{36}$/u) as string,
     });
+    // One client id for the message (#3077): the conversation's create and the turn's start are idempotent on it.
+    expect(createdConversations[0]).toEqual(expect.objectContaining({ client_request_id: (ipc.calls.started[0] as { submit_id: string }).submit_id }));
 
     const at = (seq: number) => ({ turn_id: 'turn-1', seq });
     ipc.emit({ ...at(1), kind: 'status', payload: { phase: 'running' } });
@@ -759,7 +760,7 @@ describe('WorkspaceSessionPage', () => {
     expect(await screen.findByText(/Earlier messages of this thread are in the conversation/)).toBeInTheDocument();
   });
 
-  it('keeps the prompt when the host refuses the start', async () => {
+  it('keeps the first message on screen, "Not sent" with Retry, when the host refuses the start (#3127)', async () => {
     serveProject();
     const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
     ipc.failNext('startTurn', 'local_work_disabled', 'Local work is turned off by your organisation’s policy.');
@@ -772,8 +773,89 @@ describe('WorkspaceSessionPage', () => {
 
     expect(await screen.findByText('Local work is turned off by your organisation’s policy.')).toBeInTheDocument();
     expect(ipc.calls.started).toHaveLength(1);
-    expect(screen.getByTestId('chat-message-input')).toHaveValue('fix the build');
-    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+    const pending = screen.getByTestId('pending-first-message');
+    expect(pending).toHaveAttribute('data-state', 'failed');
+    expect(within(pending).getByTestId('your-prompt')).toHaveTextContent('fix the build');
+    expect(within(pending).getByText('Not sent')).toBeInTheDocument();
+    expect(within(pending).getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
+  describe('a new thread\'s first message shows at once (#3127)', () => {
+    /** The conversation's create, held until the test lets it answer. */
+    function holdCreate(): { release: () => void; created: () => number } {
+      let created = 0;
+      let release: () => void = () => undefined;
+      const answered = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      server.use(
+        http.post(`${BASE}/elitea_core/conversations/prompt_lib/42`, async () => {
+          created += 1;
+          await answered;
+          return HttpResponse.json({ id: 77, name: 'fix the build' });
+        }),
+      );
+      return { release: () => release(), created: () => created };
+    }
+
+    it('shows the message "Preparing workspace…" while the thread is prepared, with the composer free to write', async () => {
+      serveProject();
+      const create = holdCreate();
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const user = userEvent.setup();
+      mount(ipc, '/workspaces/w1');
+
+      await pickCoder(user);
+      await user.type(screen.getByTestId('chat-message-input'), 'fix the build');
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+
+      // On screen before the conversation exists and before any turn: the composer is cleared and takes text.
+      const pending = await screen.findByTestId('pending-first-message');
+      expect(within(pending).getByTestId('your-prompt')).toHaveTextContent('fix the build');
+      expect(within(pending).getByText('Preparing workspace…')).toBeInTheDocument();
+      await waitFor(() => expect(create.created()).toBe(1));
+      expect(ipc.calls.started).toHaveLength(0);
+      const input = screen.getByTestId('chat-message-input');
+      expect(input).toHaveValue('');
+      await user.type(input, 'and the docs');
+      expect(input).toHaveValue('and the docs');
+
+      create.release();
+      await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByTestId('pending-first-message')).toBeNull());
+      // The turn's own prompt stands in its place: the message shows once.
+      expect(screen.getAllByTestId('your-prompt')).toHaveLength(1);
+      expect(screen.getByTestId('your-prompt')).toHaveTextContent('fix the build');
+      expect(input).toHaveValue('and the docs');
+    });
+
+    it('repeated Enter while it is prepared makes one conversation and one turn (#3077)', async () => {
+      serveProject();
+      const create = holdCreate();
+      const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
+      const user = userEvent.setup();
+      mount(ipc, '/workspaces/w1');
+
+      await pickCoder(user);
+      const input = screen.getByTestId('chat-message-input');
+      await user.type(input, 'fix the build');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await screen.findByTestId('pending-first-message');
+      await user.type(input, 'again');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      create.release();
+      await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByTestId('pending-first-message')).toBeNull());
+      expect(create.created()).toBe(1);
+      expect(ipc.calls.started[0]?.prompt).toBe('fix the build');
+      expect(screen.getAllByTestId('your-prompt')).toHaveLength(1);
+      // What was written meanwhile stays in the composer, unsent.
+      expect(input).toHaveValue('again');
+    });
   });
 
   describe('a pipeline runs in the cloud (#1239 A3)', () => {
@@ -860,9 +942,11 @@ describe('WorkspaceSessionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText(/An agent is still working in this folder/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    // The message stayed on screen, "Not sent": its Retry sends it again with the same client id.
+    await user.click(await screen.findByTestId('pending-first-message-retry'));
     await waitFor(() => expect(ipc.calls.started).toHaveLength(2));
     expect(ipc.calls.started.map((r) => r.conversation_id)).toEqual(['77', '77']);
+    expect(ipc.calls.started[1]?.submit_id).toBe(ipc.calls.started[0]?.submit_id);
     expect(created).toBe(1);
   });
 
@@ -888,10 +972,10 @@ describe('WorkspaceSessionPage', () => {
     await user.type(screen.getByTestId('chat-message-input'), 'fix the build');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(adds).toBe(1));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+    const retry = await screen.findByTestId('pending-first-message-retry');
     expect(ipc.calls.started).toHaveLength(0);
 
-    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await user.click(retry);
     await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
     expect(ipc.calls.started[0]?.conversation_id).toBe('77');
     expect(created).toBe(1);
@@ -1449,9 +1533,11 @@ describe('WorkspaceSessionPage', () => {
       await user.type(input, '/help{Enter}');
       expect(within(await screen.findByTestId('workspace-help')).getByText('/undo')).toBeInTheDocument();
 
+      // `/agent` presses the agent chip, which opens the thread's Participants tab (#3081).
+      const chipPressed = vi.fn();
+      screen.getByTestId('agent-chip').addEventListener('click', chipPressed);
       await user.type(input, '/agent{Enter}');
-      expect(await screen.findByRole('menu')).toBeInTheDocument();
-      await user.keyboard('{Escape}');
+      await waitFor(() => expect(chipPressed).toHaveBeenCalledTimes(1));
 
       // Nothing to undo yet.
       await user.click(input);
@@ -1512,16 +1598,28 @@ describe('WorkspaceSessionPage', () => {
       expect(ipc.calls.started[1]?.compact).toBeUndefined();
     }, testTimeout(30_000));
 
-    it('chooses the turn\'s model and effort from the chip, or with /model, and sends it with the turn', async () => {
+    it('chooses each agent\'s model in Thread settings, or with /model, and sends it with the turn (#3145)', async () => {
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
       const user = await ready(ipc);
+      // The thread once it exists: Coder is its agent.
+      server.use(
+        http.get(`${BASE}/elitea_core/conversation/prompt_lib/42/77`, () =>
+          HttpResponse.json({ id: 77, name: 'fix the build', participants: [{ id: 11, entity_name: 'application', entity_meta: { id: 5, name: 'Coder' }, entity_settings: { version_id: 9 } }] }),
+        ),
+      );
       const input = screen.getByTestId('chat-message-input');
-      const chip = await screen.findByTestId('model-chip');
+      // No model chip in the composer: each agent's model is under the Participants tab's Thread settings.
+      expect(within(screen.getByTestId('workspace-composer')).queryByTestId('model-chip')).toBeNull();
+      act(() => useDesktopLayout.getState().showInspector('participants'));
+      const row = await screen.findByTestId('thread-settings-model');
+      expect(row).toHaveAttribute('data-agent-id', '5');
+      const chip = await within(row).findByTestId('model-chip');
       await waitFor(() => expect(chip).toHaveTextContent('gpt-4o'));
 
       await user.click(chip);
       await user.click(await screen.findByRole('menuitem', { name: /gpt-5/ }));
       await waitFor(() => expect(chip).toHaveTextContent('gpt-5'));
+      expect(row).toHaveAttribute('data-overridden', 'true');
       // gpt-5 supports reasoning: its effort is offered too.
       await user.click(chip);
       await user.click(await screen.findByTestId('model-effort-high'));
@@ -1529,21 +1627,25 @@ describe('WorkspaceSessionPage', () => {
 
       await user.type(input, 'go{Enter}');
       await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
-      expect(ipc.calls.started[0]?.model).toEqual({ name: 'gpt-5', reasoning_effort: 'high' });
+      // The agent's choice, by agent; no thread-wide model.
+      expect(ipc.calls.started[0]?.agent_models).toEqual([{ application_id: 5, name: 'gpt-5', reasoning_effort: 'high' }]);
+      expect(ipc.calls.started[0]?.model).toBeUndefined();
       ipc.emit({ turn_id: 'turn-1', seq: 1, kind: 'status', payload: { phase: 'running', model: { name: 'gpt-5', reasoning_effort: 'high', chosen: true, pinned: false } } });
       ipc.emit({ turn_id: 'turn-1', seq: 2, kind: 'done', payload: { committed: false, conversation_id: '77', message_ids: [], changed_files: 0 } });
       await waitFor(() => expect(screen.getByTestId('workspace-send-button')).toBeInTheDocument());
 
-      // `/model <name>` as the whole message sets it; nothing goes to the agent.
+      // `/model <name>` as the whole message sets it for the thread's agent; nothing goes to the agent.
       await user.type(input, '/model gpt-4o{Enter}');
-      await waitFor(() => expect(chip).toHaveTextContent('gpt-4o'));
-      expect(chip).not.toHaveTextContent('High');
+      await waitFor(() => expect(within(screen.getByTestId('thread-settings-model')).getByTestId('model-chip')).toHaveTextContent('gpt-4o'));
+      expect(within(screen.getByTestId('thread-settings-model')).getByTestId('model-chip')).not.toHaveTextContent('High');
       await waitFor(() => expect(input).toHaveValue(''));
       expect(ipc.calls.started).toHaveLength(1);
 
-      // `/model` alone opens the chip's menu.
+      // `/model` alone opens the agent's chip menu, with its own model first.
       await user.type(input, '/mod{Enter}');
       expect(await screen.findByRole('menuitem', { name: /gpt-5/ })).toBeInTheDocument();
+      await user.click(await screen.findByTestId('model-own'));
+      await waitFor(() => expect(screen.getByTestId('thread-settings-model')).toHaveAttribute('data-overridden', 'false'));
     });
 
     it('offers no model choice when the agent pins its model, and /model says why', async () => {
@@ -1558,6 +1660,7 @@ describe('WorkspaceSessionPage', () => {
       await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
       // Without a chip the text is a message like any other, sent without a model.
       expect(ipc.calls.started[0]?.model).toBeUndefined();
+      expect(ipc.calls.started[0]?.agent_models).toBeUndefined();
     });
 
     it('lists the agent\'s skills after the commands, filtered, and sends the one the message starts with', async () => {
@@ -1732,15 +1835,15 @@ describe('WorkspaceSessionPage', () => {
       expect(screen.queryByTestId('workspace-command-menu')).toBeNull();
     });
 
-    it('shows when the turn applied AGENTS.md', async () => {
+    it('puts no AGENTS.md notice under the message: the Participants tab states it once (issue 3130)', async () => {
       const ipc = createFakeWorkspaceIpc({ workspaces: [{ ...FOLDER, project_id: 42 }] });
       const user = await ready(ipc);
       await user.type(screen.getByTestId('chat-message-input'), 'go{Enter}');
       await waitFor(() => expect(ipc.calls.started).toHaveLength(1));
-      ipc.emit({ turn_id: 'turn-1', seq: 1, kind: 'status', payload: { phase: 'running', project_instructions: ['AGENTS.md', 'apps/web/AGENTS.md'] } });
-      const chip = await screen.findByTestId('agents-md-applied');
-      expect(chip).toHaveTextContent('AGENTS.md applied');
-      expect(chip).toHaveAttribute('aria-description', 'AGENTS.md, apps/web/AGENTS.md');
+      ipc.emit({ turn_id: 'turn-1', seq: 1, kind: 'status', payload: { phase: 'running', project_instructions: ['AGENTS.md', 'apps/web/AGENTS.md'], project_instructions_applied: true } });
+      await screen.findByTestId('turn-status');
+      expect(screen.queryByTestId('agents-md-applied')).toBeNull();
+      expect(screen.queryByText('Project instructions applied')).toBeNull();
     });
   });
 });

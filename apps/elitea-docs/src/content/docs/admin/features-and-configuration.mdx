@@ -32,6 +32,12 @@ description: "Feature toggles and the platform configuration sections not covere
 
 Configuration holds the sections Features does not: some editable directly here, some pointing to a dedicated page.
 
+The section list shows only the sections your roles can open, grouped under the console area each one belongs to (**People and access**, **Models and spend**, **Agents and governance**, **Platform**, and so on, in the order of the sidebar). A section you cannot open is not listed at all. A section that is listed but cannot be served on this deployment is marked **Not available here** and explains why when you open it.
+
+Above the list, a search box filters it as you type. It matches a section's title and the labels of its fields, ignoring case, so searching for a setting finds the section that holds it. When nothing matches, the list says so.
+
+A section you can view but not change opens with a **View only** notice: its fields and **Save** are disabled. The server refuses the save on its own account either way.
+
 <Accordion title="Guardrails (editable here)">
 Blocked toolkit types (a blocked type cannot be listed or created, and is stripped from every agent before it runs — existing toolkits of that type stay visible so an administrator can review and delete them, but stop working); blocked individual tools within an otherwise-allowed toolkit; tools that require the user to authorize each call ("sensitive action" tools, matched per toolkit or with `*` for every toolkit); the company name and message template shown in that authorization dialog.
 
@@ -72,8 +78,8 @@ Web push also needs these items. When one is missing, web push is off and the sw
 Main sends the notification ids and the outcome only, never a message text. Each send is encrypted for one browser (RFC 8291) and signed with the install's key (RFC 8292). A push service that answers 404 or 410 removes that subscription. A push service that refuses the key (401 or 403) drops that send; three refusals in a row remove the subscription. Main tries other failures again with a longer wait each time, for at most 24 hours. A person keeps at most 10 browsers.
 </Accordion>
 
-<Accordion title="Microsoft apps (editable here)">
-The Default app registry for Outlook, Teams, Microsoft Graph, Dataverse and SharePoint credentials: the Microsoft Entra apps people sign in with, each with a write-only client secret, the permissions it may ask for and the projects that may use it. The section also prints the Entra setup (the one redirect URI, the permissions, the admin consent URL) and holds the **Allow Custom app** switch. It needs the `configuration.microsoft_apps` permission. See [Microsoft apps](/admin/microsoft-apps).
+<Accordion title="Microsoft apps (on Client applications)">
+The section links to the **Microsoft apps** tab of **Platform › Client applications**, where the registry is edited. The Default app registry for Outlook, Teams, Microsoft Graph, Dataverse and SharePoint credentials: the Microsoft Entra apps people sign in with, each with a write-only client secret, the permissions it may ask for and the projects that may use it. The section also prints the Entra setup (the one redirect URI, the permissions, the admin consent URL) and holds the **Allow Custom app** switch. It needs the `configuration.microsoft_apps` permission. See [Microsoft apps](/admin/microsoft-apps).
 </Accordion>
 
 <Accordion title="Native client policy (editable here)">
@@ -91,11 +97,13 @@ The device and data-control keys: `require_device_lock`, `idle_lock_seconds`, `a
 | `local_work_shell` | On | Local turns may run shell commands. |
 | `local_work_max_sandbox_mode` | `workspace-write` | The least confined sandbox a command may use: `read-only`, `workspace-write` or `full-access`. |
 | `local_work_network` | Off | Sandboxed commands may reach the network. A desktop approval rule that grants a login or named hosts also needs it ([approval rules](/how-tos/chat-conversations/desktop-approval-rules/)). |
+| `local_work_folder_trust` | On | A person may mark a desktop folder **trusted (no sandbox)**: its commands then run as the person's own processes, with their login-shell environment, CLI logins and the network, still under approvals, their rules and `local_work_command_deny`. It takes effect only while `local_work_max_sandbox_mode` is `full-access` and `local_work_shell` and `local_work_network` are on, so a deployment on the default `workspace-write` ceiling has no trusted folders. Turn it off to allow full access with a question per command but no trust. When the policy stops allowing trust, every trusted folder is suspended on the device's next policy refresh, until the person confirms again. |
 | `local_work_command_allow`, `local_work_command_deny`, `local_work_path_deny` | Empty | Command and path patterns, at most 200 of 512 bytes each. A deny wins. |
 | `local_work_local_mcp` | Off | People may add MCP servers that run on their machine. |
-| `local_work_local_index` | On | The app may index a workspace folder on the device. |
+| `local_work_local_index` | On | The app may index a workspace folder on the device: its code, and the text of its PDF and Office documents (read by the sandboxed document extractor). |
 | `local_work_cloud_sync` | Off | A workspace folder may be synced to an artifact bucket. |
 | `local_work_memory_write` | On | A local turn may save to the user's cloud memory. |
+| `local_work_full_auto` | On | People may turn on **Full auto** for a desktop Local work thread: the agent answers every approval, including the questions asked after it read outside content in a trusted folder, except a hard-deny list (recursive deletes outside the folder, credential stores, shell profiles, turning a protection off). Each thread asks for confirmation every time; it is never a default. Turn it off to hide the mode; a Mac can also forbid it through device management ([Managed devices](/admin/managed-devices#full-auto)). |
 | `local_work_cloud_handoff` | Off | A Local work thread may be sent to the cloud executor. |
 | `local_work_index_local_embeddings`, `local_work_index_remote_embeddings`, `local_work_index_model_mirror_url` | On, Off, empty | How a local index may be embedded. See [Desktop local index](/how-tos/indexing/desktop-local-index). |
 | `local_work_web`, `local_work_host_intel` | Off | A local turn may use the Web Search toolkit and the Tavily toolkit (`local_work_web`) or the Host Intelligence toolkit (`local_work_host_intel`). |
@@ -149,7 +157,7 @@ A request for a section passes on one of two paths:
 - **Narrow path.** The section's read permission opens it; its write permission opens and saves it.
 - **Legacy path.** `runtime.plugins` together with the section's legacy permission (the last column) opens and saves it, as in earlier releases.
 
-The Configuration and Features pages list only the sections the caller can open, and the field suggestions answer only for those sections. A caller who holds neither path for any section gets 403. A holder of only `configuration.governance` is refused, as before.
+The Configuration and Features pages list only the sections the caller can open, and the field suggestions answer only for those sections. Each listed section carries its `level` for the caller: `write` when a save would pass, `read` otherwise. A caller who holds neither path for any section gets 403. A holder of only `configuration.governance` is refused, as before.
 
 | Section | Area | Read permission | Write permission | Legacy permission |
 | --- | --- | --- | --- | --- |
@@ -165,7 +173,7 @@ The Configuration and Features pages list only the sections the caller can open,
 | Skill Publishing (`skill_publishing`) | Agents and governance | `platform.config.view` | `platform.config.manage` | none |
 | Web Search (`web_search`) | Agents and governance | `platform.config.view` | `platform.config.manage` | none |
 | Worker Egress, Cloud Browser, Remote Agents, Connector Catalogue, Run Caps, Delegation, Agent tools, Proactive agents, Approvals, Notifications, Approval Policy, AI Disclosure, Platform Preamble, Agent Lifecycle, Credential Review | Agents and governance | legacy path only | legacy path only | `configuration.governance` |
-| Entitlement Export (`entitlement_export`) | Security | legacy path only | legacy path only | `entitlements.export` |
+| Entitlement Export (`entitlement_export`) | Security | `entitlements.export` | `entitlements.export.manage` | `entitlements.export` |
 | Default Secrets (`default_secrets`) | Platform | `platform.config.view` | `platform.config.manage` | none |
 | Help Center (`resources`), Banner (`dedicated_banner`), Support Assistant (`support_assistant`), Voice Features (`voice_features`), Analytics (`analytics`) | Platform | `platform.config.view` | `platform.config.manage` | none |
 | Native clients (`native_clients`), Native client policy (`native_client_policy`), Cloud executor (`cloud_executor`) | Platform | `configuration.native_clients` | `configuration.native_clients` | `configuration.native_clients` |
@@ -175,7 +183,7 @@ The Configuration and Features pages list only the sections the caller can open,
 | Maintenance (`maintenance`) | Platform | `platform.maintenance.manage` | `platform.maintenance.manage` | `runtime.plugins` |
 | E-mail (`email`) | Platform | `platform.email.manage` | `platform.email.manage` | `runtime.plugins` |
 
-"None" in the last column means `runtime.plugins` alone is the legacy path. The Service Descriptors section has no fields and only points at the Service Descriptors page, so the permission that opens that page also reads the section. The agent governance sections and Entitlement Export have no narrow permission yet. The schema list carries each section's area and pair as `access`.
+"None" in the last column means `runtime.plugins` alone is the legacy path. The Service Descriptors section has no fields and only points at the Service Descriptors page, so the permission that opens that page also reads the section. The agent governance sections have no narrow permission yet. The Entitlement Export section is read with `entitlements.export`, the permission of the export itself, and saved with `entitlements.export.manage`: the list decides which tools read the entitlement tree, so the read permission does not save it. The schema list carries each section's area and pair as `access`.
 
 <Note>
 Configuration's "Advanced", "Observability", "Runtime", and "Admin Panel" sections from the legacy admin UI have no counterpart here — their fields addressed process environment variables and mounted files that no form could ever write, so they were removed rather than kept as permanently unavailable placeholders.

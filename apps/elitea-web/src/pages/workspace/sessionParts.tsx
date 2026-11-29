@@ -25,7 +25,7 @@ import { conversationBubbleSx } from '@/shared/ui/conversation-column';
 import { copyText, modKey, selectInspectorShown, useContextMenu, useDesktopLayout } from '@/widgets/desktop-shell';
 
 import { turnSlots } from './chainSlots';
-import { ProfileAvatar } from './subAgentAvatars';
+import { ProfileAvatar, TurnSideTalk } from './subAgentAvatars';
 import { CompactNotices } from './CompactNotices';
 import { InterruptedNote, type ResumeAction } from './InterruptedNote';
 import type { ForkMode, ForkPoint } from './useForkThread';
@@ -245,7 +245,7 @@ function RecordedTurn({ stored, onFork, resume }: { stored: StoredTurn; onFork: 
   return (
     <Box data-testid="history-turn" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       {view.continuation === undefined && (view.agent?.position ?? 0) === 0 && <YourPrompt text={stored.prompt} fork={fork} images={stored.images} />}
-      <TurnTranscript view={view} busy={false} continuation={view.continuation} onTextContextMenu={(text, event) => copyMenu(text, event, fork)} subAgentAvatar={ProfileAvatar} />
+      <TurnTranscript view={view} busy={false} continuation={view.continuation} onTextContextMenu={(text, event) => copyMenu(text, event, fork)} subAgentAvatar={ProfileAvatar} sideTalk={TurnSideTalk} />
       {stored.state === 'interrupted' && view.done === undefined && (
         <InterruptedNote turnId={stored.turn_id} resumable={stored.resumable === true} resume={resume} />
       )}
@@ -318,8 +318,8 @@ export function EarlierTurns({
   }
 }
 
-/** Each turn started here, under the prompt that started it; the last one is live. ("Open in chat" is in the header.) */
-export function Exchanges({ turn, prompts, promptImages, onFork, live }: {
+/** Each turn started here, under the prompt that started it; the last one is live. ("Open in chat" is in the header.) `toolOffer`: a failed tool call's offer by error code ("Trust this folder…" on `sandbox_unavailable`). */
+export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer }: {
   turn: WorkspaceTurn;
   prompts: readonly string[];
   /** The thumbnails of each prompt's images, by the same index. */
@@ -328,6 +328,7 @@ export function Exchanges({ turn, prompts, promptImages, onFork, live }: {
   onFork?: OnFork;
   /** The live turn's "Retry" (its error) and "Continue" (its tool-call stop). */
   live?: { onRetryTurn: () => void; onContinue: () => void };
+  toolOffer?: (code: string) => React.ReactNode;
 }): React.JSX.Element {
   const copyMenu = useCopyMenu();
   const turns = [...turn.earlier, ...(turn.turnId === null ? [] : [{ turnId: turn.turnId, view: turn.view }])];
@@ -355,7 +356,7 @@ export function Exchanges({ turn, prompts, promptImages, onFork, live }: {
             continuation={exchange.continuation}
             onRetryCommit={(executionId) => turn.retryCommit(exchange.key, executionId)}
             onTextContextMenu={(text, event) => copyMenu(text, event, fork)}
-            subAgentAvatar={ProfileAvatar}
+            subAgentAvatar={ProfileAvatar} toolOffer={toolOffer} sideTalk={TurnSideTalk}
             {...(exchange.live ? live : {})}
           />
         </Box>

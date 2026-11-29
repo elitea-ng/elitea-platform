@@ -142,14 +142,14 @@ const ADMIN_SCREENSHOT_STYLE = fileURLToPath(new URL('./admin-screenshot.css', i
  * `admin-nav` proves the SPA mounted (the Go handler serves the same
  * `index.html` for every path under the basepath, so a 200 alone proves
  * nothing about the router). The expanded-rail assertion is the load-bearing
- * half: `SchedulesTasks`' nav label is rendered only when the rail is expanded,
+ * half: the "Schedules and tasks" nav label is rendered only when the rail is expanded,
  * so its visibility is the inverse of the collapsed state, read off the real
  * DOM rather than off `localStorage`.
  */
 async function adminShellSettled(page: Page): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
   await expect(
-    page.getByRole('navigation', { name: 'Admin navigation' }).getByText('Schedules & Tasks'),
+    page.getByRole('navigation', { name: 'Admin navigation' }).getByText('Schedules and tasks'),
   ).toBeVisible({ timeout: 20_000 });
 }
 
@@ -180,6 +180,12 @@ interface AdminVisualRoute {
   readonly landmark: (page: Page) => Locator;
   /** Also capture a light-scheme variant. */
   readonly light?: boolean;
+  /** Regions of this page only that move between two runs of the same code. */
+  readonly mask?: (page: Page) => Locator[];
+}
+
+function routeMask(page: Page, route: AdminVisualRoute): Locator[] {
+  return [...adminVolatileRegions(page), ...(route.mask?.(page) ?? [])];
 }
 
 /*
@@ -190,6 +196,16 @@ interface AdminVisualRoute {
  * and laundered the gap it existed to expose.
  */
 const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
+  {
+    // @covers /admin/app/
+    // Home (ADR-0059 R3.3a, issue 2533): the area cards and the queues. The
+    // counts follow the rows other specs leave behind, so they are hidden
+    // (`admin-screenshot.css`); the cards and their layout are compared.
+    name: 'admin-home',
+    path: '/admin/app/',
+    landmark: (page) => page.getByTestId('admin-home-area-platform'),
+    light: true,
+  },
   {
     // @covers /admin/app/users
     name: 'admin-users',
@@ -217,6 +233,40 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // Measured: loaded YES, stalled no (`Loading permissions…` is the inverse:
     // loaded no, stalled YES).
     landmark: (page) => page.getByRole('table', { name: 'Permission matrix' }),
+  },
+  {
+    // @covers /admin/app/access
+    name: 'admin-access',
+    path: '/admin/app/access',
+    // A role row: the table mounts only once the role definitions resolved
+    // (the loading branch is a progress bar), and super_admin is always there.
+    landmark: (page) => page.getByTestId('admin-access-role-super_admin'),
+  },
+  {
+    // @covers /admin/app/identity-providers
+    name: 'admin-identity-providers',
+    path: '/admin/app/identity-providers',
+    // The empty state or the table: both render only after the provider read
+    // resolved (`!listQuery.isLoading`). This stack authors no provider.
+    landmark: (page) =>
+      page.getByTestId('admin-identity-providers-empty').or(page.getByTestId('admin-identity-providers-table')),
+  },
+  {
+    // @covers /admin/app/scim
+    name: 'admin-scim',
+    path: '/admin/app/scim',
+    // The bindings' empty state renders only after their read resolved, and
+    // this stack binds no group; the client list's progress bar is waited out
+    // by `noProgressBar`.
+    landmark: (page) => page.getByTestId('admin-scim-group-bindings-empty'),
+  },
+  {
+    // @covers /admin/app/client-applications
+    name: 'admin-client-applications',
+    path: '/admin/app/client-applications',
+    // The native registry's table or its empty state, both after the read.
+    landmark: (page) =>
+      page.getByTestId('admin-native-clients-table').or(page.getByTestId('admin-native-clients-empty')),
   },
   {
     // @covers /admin/app/projects
@@ -395,6 +445,70 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // the table is the honest default state of this shot, not an edge case.
     landmark: (page) => page.getByRole('tab', { name: /^Team \(\d+\)$/ }),
   },
+  /*
+   * Models and spend (ADR-0059 R3.5a, issue 2535; baselines R3.5b, issue
+   * 2536): the seven tabs of the LLM gateway editor as pages, in both
+   * schemes. Each landmark renders only once its panel's read resolved,
+   * with either answer a fresh stack can give (a table or its empty text).
+   */
+  {
+    // @covers /admin/app/models/providers
+    name: 'admin-llm-providers',
+    path: '/admin/app/models/providers',
+    landmark: (page) => page.getByTestId('llm-providers-table').or(page.getByTestId('llm-providers-empty')),
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/pricing
+    name: 'admin-llm-models-pricing',
+    path: '/admin/app/models/pricing',
+    landmark: (page) => page.getByTestId('llm-proxy-models-table').or(page.getByTestId('llm-proxy-models-empty')),
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/tool-prices
+    name: 'admin-llm-tool-prices',
+    path: '/admin/app/models/tool-prices',
+    landmark: (page) => page.getByTestId('metered-prices').or(page.getByTestId('metered-prices-empty')),
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/usage
+    name: 'admin-llm-usage',
+    path: '/admin/app/models/usage',
+    landmark: (page) => page.getByTestId('llm-proxy-usage-totals'),
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/status
+    name: 'admin-llm-status',
+    path: '/admin/app/models/status',
+    // The loaded snapshot, or the gateway's own answer that it is not there.
+    // The snapshot's times are masked (`mask`).
+    landmark: (page) =>
+      page
+        .getByRole('main')
+        .getByText(/^Snapshot loaded /)
+        .or(page.getByTestId('llm-proxy-status-unreachable'))
+        .or(page.getByTestId('llm-proxy-status-disabled')),
+    mask: (page) => [page.getByRole('main').getByText(/^Snapshot loaded /), page.getByTestId('llm-proxy-status-stale')],
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/logs
+    name: 'admin-llm-logs',
+    path: '/admin/app/models/logs',
+    landmark: (page) => page.getByTestId('llm-logs-table').or(page.getByTestId('llm-logs-empty')),
+    light: true,
+  },
+  {
+    // @covers /admin/app/budgets/alerts
+    name: 'admin-budget-alerts',
+    path: '/admin/app/budgets/alerts',
+    // The save control renders with the loaded settings only.
+    landmark: (page) => page.getByTestId('llm-proxy-alerts-save'),
+    light: true,
+  },
   {
     // @covers /admin/app/service-descriptors
     name: 'admin-service-descriptors',
@@ -495,7 +609,7 @@ for (const route of ADMIN_ROUTES) {
 
     await expect(page).toHaveScreenshot(`${route.name}.png`, {
       fullPage: false,
-      mask: adminVolatileRegions(page),
+      mask: routeMask(page, route),
       stylePath: ADMIN_SCREENSHOT_STYLE,
       ...SNAPSHOT_TOLERANCE,
     });
@@ -566,7 +680,7 @@ for (const route of ADMIN_ROUTES.filter((r) => r.light)) {
 
     await expect(page).toHaveScreenshot(`${route.name}-light.png`, {
       fullPage: false,
-      mask: adminVolatileRegions(page),
+      mask: routeMask(page, route),
       stylePath: ADMIN_SCREENSHOT_STYLE,
       ...SNAPSHOT_TOLERANCE,
     });

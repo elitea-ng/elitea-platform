@@ -2,10 +2,10 @@
  * The thread's toolbar, a native unified title bar: sidebar toggle, the title
  * (folder ▸ thread, a button that opens the folder's path card), an optional
  * centre slot (the activity island), and at the trailing edge the inspector
- * toggle and a ⋯ menu (its Rename Thread turns the title into a field). Everything else that used to sit here lives where a
- * native app keeps it: the agent, mode and run location in the composer's
- * footer; the index in the inspector (its state as an icon in the composer's footer, `IndexStatusIcon`); the rest
- * in the Thread and Folder menus. The centre island shows only what runs now, never a resting state.
+ * toggle and a ⋯ menu (its Rename Thread turns the title into a field). Nothing else (#3145): the mode, the agents
+ * and "To completion" are the composer's; the folder's sandbox, where the thread works, its models and the rest of its
+ * settings are the Participants tab's "Thread settings"; each agent's live state is its row's avatar there. The centre
+ * island is the one run status: it shows only what runs now, never a resting state.
  */
 import { useState } from 'react';
 

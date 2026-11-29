@@ -16,6 +16,35 @@ const ConfigurationValuesPattern = adminPrefix + "/plugin_config_values/administ
 // `action` of the body (AuthUsersAction in internal/api/v2/admin/users.go).
 const AuthUsersActionPattern = adminPrefix + "/auth_users/{mode}"
 
+// The Access reads with an action entry (actions.go, "A GET or HEAD changes
+// nothing"): the sealed credential list (ADR-0059 R2.17) and the access
+// posture (R2.14a).
+const (
+	SealedCredentialsPattern = adminPrefix + "/access/sealed_credentials"
+	AccessPosturePattern     = adminPrefix + "/access/posture"
+)
+
+// The elevation request routes (ADR-0059 R2.2b): the request, its answers,
+// the caller's own request, the approval queue and the history.
+const (
+	ElevationsPattern        = adminPrefix + "/access/elevations"
+	ElevationsMinePattern    = adminPrefix + "/access/elevations/mine"
+	ElevationsPendingPattern = adminPrefix + "/access/elevations/pending"
+	ElevationApprovePattern  = adminPrefix + "/access/elevations/{elevationID}/approve"
+	ElevationDenyPattern     = adminPrefix + "/access/elevations/{elevationID}/deny"
+)
+
+// The review after use (ADR-0059 R2.9a): the review of one elevation, its
+// attestation, and the revert list of the platform administrators.
+const (
+	ElevationReviewPattern = adminPrefix + "/access/elevations/{elevationID}/review"
+	RevertsPattern         = adminPrefix + "/access/reverts"
+	RevertHandledPattern   = adminPrefix + "/access/reverts/{itemID}/handled"
+	// ElevationAcknowledgePattern acknowledges an elevation nobody
+	// independent could review (R2.9c).
+	ElevationAcknowledgePattern = adminPrefix + "/access/elevations/{elevationID}/acknowledge"
+)
+
 // IdentityProviderSavePattern is the identity provider save, whose handler
 // classifies the save and applies the token rule itself (TokenRuleInHandler).
 const IdentityProviderSavePattern = adminPrefix + "/identity_providers/administration/{key}"
@@ -38,6 +67,10 @@ func write(method, pattern, permission string) Action {
 	return Action{Method: method, Pattern: pattern, Permission: permission}
 }
 
+// read is the entry of a GET the ADR restricts beyond its gate (actions.go,
+// "A GET or HEAD changes nothing").
+func read(pattern, permission string) Action { return write(http.MethodGet, pattern, permission) }
+
 func post(pattern, permission string) Action  { return write(http.MethodPost, pattern, permission) }
 func put(pattern, permission string) Action   { return write(http.MethodPut, pattern, permission) }
 func del(pattern, permission string) Action   { return write(http.MethodDelete, pattern, permission) }
@@ -47,6 +80,7 @@ func (a Action) dangerous() Action            { a.Danger = DangerDangerous; retu
 func (a Action) elevation(e Elevation) Action { a.Elevation = e; return a }
 func (a Action) critical(e Elevation) Action  { a.Danger = DangerCritical; a.Elevation = e; return a }
 func (a Action) selected(s Selector) Action   { a.Selector = s; a.Name = s.Value; return a }
+func (a Action) tokenNever() Action           { a.Token = TokenNever; return a }
 
 // tokenAllowed lets a token call a critical action, with the written reason
 // ADR-0059 decision 7 requires. The token rule (token_rule.go) still admits
@@ -120,6 +154,41 @@ func actionRows() []Action {
 		"global administrator (ADR-0059 decision 5)"
 
 	rows := []Action{
+		// The two Access reads the ADR restricts beyond their gate. The
+		// sealed credential list (R2.17) names who holds emergency access:
+		// an elevation cannot read it (decision 5) and a token never does.
+		// The access posture (R2.14a) is an ordinary read, and its entry
+		// says so: a scoped token that holds access.roles.view reads it.
+		read(SealedCredentialsPattern, AccessBreakglassManage).elevation(deny).tokenNever(),
+		read(AccessPosturePattern, AccessRolesView),
+
+		// The elevation requests (R2.2b). No token calls an elevation
+		// route (decision 5, "Tokens"; decision 7, the credentials table),
+		// whatever its scopes: every entry says `token: never`, and the
+		// routes refuse every credential but a browser session before
+		// their gate. The ledger's writes are `deny` under an elevation
+		// (R2.8, "the elevation ledger (approve, deny, review)"): the
+		// request, too, since more time is a new request from a standing
+		// holder. The reads change nothing an elevation could misuse.
+		post(ElevationsPattern, AccessBreakglassRequest).elevation(deny).tokenNever(),
+		post(ElevationApprovePattern, AccessBreakglassApprove).elevation(deny).tokenNever(),
+		post(ElevationDenyPattern, AccessBreakglassApprove).elevation(deny).tokenNever(),
+		read(ElevationsMinePattern, AccessBreakglassRequest).tokenNever(),
+		read(ElevationsPendingPattern, AccessBreakglassApprove).tokenNever(),
+		read(ElevationsPattern, AccessRolesView).tokenNever(),
+		// The review after use (R2.9a): an attestation and the revert
+		// list. The review is the elevation ledger's, so `deny` under an
+		// elevation; marking a revert entry handled too, since the revert
+		// list is the record of what an elevation did. No token.
+		read(ElevationReviewPattern, AccessBreakglassReview).tokenNever(),
+		post(ElevationReviewPattern, AccessBreakglassReview).elevation(deny).tokenNever(),
+		read(RevertsPattern, AccessBreakglassManage).tokenNever(),
+		post(RevertHandledPattern, AccessBreakglassManage).elevation(deny).tokenNever(),
+		// The acknowledgement of an elevation nobody independent could
+		// review (R2.9c): a standing global administrator only, so `deny`
+		// under an elevation (which can supply super_admin), and no token.
+		post(ElevationAcknowledgePattern, SuperAdminPermission).elevation(deny).tokenNever(),
+
 		// People and access: users.
 		userAction("delete").dangerous().elevation(flag),
 		// Assigns or removes an administrator role. Provisional under an
@@ -262,7 +331,8 @@ func actionRows() []Action {
 		post(admin("/connector_requests/{requestID}/reject"), ConnectorApprove),
 		post(admin("/credential_inventory/revoke"), CredentialsInventoryManage).dangerous(),
 		post(admin("/permission_trimming/remove"), CredentialsInventoryManage),
-		post(admin("/delegation_review/scan"), ConfigurationGovernance),
+		// The scan writes the delegation grants a migration missed (R0.15).
+		post(admin("/delegation_review/scan"), AgentsGovernanceManage),
 		post(admin("/toolkit_types/administration/bulk"), ToolkitCatalogueTypeManage),
 		put(admin("/toolkit_types/administration/{type}"), ToolkitCatalogueTypeManage),
 		put(admin("/toolkit_types/administration/{type}/projects/{projectID}"), ToolkitCatalogueTypeManage),
@@ -348,28 +418,33 @@ func actionRows() []Action {
 	rows = append(rows, governanceRow(http.MethodPut, GovernanceRowPattern)...)
 	rows = append(rows, governanceRow(http.MethodDelete, GovernanceRowPattern)...)
 
-	// The Configuration sections.
+	// The Configuration sections. The agent governance sections are saved
+	// with agents.governance.manage (R0.15) or on the legacy path.
 	maintenance := section("maintenance", RuntimePlugins)
 	rows = append(rows,
-		section("agent_lifecycle", ConfigurationGovernance),
+		section("admin_console", RuntimePlugins),
+		section("agent_lifecycle", AgentsGovernanceManage),
 		section("agent_publishing", RuntimePlugins),
-		section("agents", ConfigurationGovernance),
-		section("ai_disclosure", ConfigurationGovernance),
+		section("agents", AgentsGovernanceManage),
+		section("ai_disclosure", AgentsGovernanceManage),
 		section("analytics", RuntimePlugins),
-		section("approval_policy", ConfigurationGovernance),
-		section("approvals", ConfigurationGovernance),
+		section("approval_policy", AgentsGovernanceManage),
+		section("approvals", AgentsGovernanceManage),
 		section("auth", RuntimePlugins),
+		// The break-glass policy (ADR-0059 R2.2a): durations, caps and the
+		// approval switch. An elevation never changes its own controls.
+		section("break_glass", AccessBreakglassManage).critical(deny),
 		section("branding", ConfigurationBranding),
-		section("browser", ConfigurationGovernance),
-		section("catalogue", ConfigurationGovernance),
+		section("browser", AgentsGovernanceManage),
+		section("catalogue", AgentsGovernanceManage),
 		section("circuit_breaker", ConfigurationGovernance),
 		section("cloud_executor", ConfigurationNativeClients),
-		section("credential_review", ConfigurationGovernance),
+		section("credential_review", AgentsGovernanceManage),
 		section("dedicated_banner", RuntimePlugins),
 		section("default_secrets", RuntimePlugins),
-		section("delegation", ConfigurationGovernance),
+		section("delegation", AgentsGovernanceManage),
 		section("email", RuntimePlugins).elevation(deny),
-		section("entitlement_export", EntitlementsExport),
+		section("entitlement_export", EntitlementsExportManage),
 		section("governance", ConfigurationGovernance),
 		section("guardrails", RuntimePlugins),
 		section("llm_proxy", RuntimePlugins),
@@ -380,19 +455,19 @@ func actionRows() []Action {
 		section("microsoft_apps", ConfigurationMicrosoftApps),
 		section("native_client_policy", ConfigurationNativeClients),
 		section("native_clients", ConfigurationNativeClients),
-		section("notifications", ConfigurationGovernance),
-		section("platform_preamble", ConfigurationGovernance),
-		section("proactivity", ConfigurationGovernance),
-		section("remote_agents", ConfigurationGovernance),
+		section("notifications", AgentsGovernanceManage),
+		section("platform_preamble", AgentsGovernanceManage),
+		section("proactivity", AgentsGovernanceManage),
+		section("remote_agents", AgentsGovernanceManage),
 		section("resources", RuntimePlugins),
-		section("run_caps", ConfigurationGovernance),
+		section("run_caps", AgentsGovernanceManage),
 		section("service_descriptors", ConfigurationServiceDescriptors),
 		section("session_policy", RuntimePlugins),
 		section("skill_publishing", RuntimePlugins),
 		section("support_assistant", RuntimePlugins),
 		section("voice_features", RuntimePlugins),
 		section("web_search", RuntimePlugins),
-		section("worker_egress", ConfigurationGovernance),
+		section("worker_egress", AgentsGovernanceManage),
 	)
 	return rows
 }

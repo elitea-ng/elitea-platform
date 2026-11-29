@@ -163,6 +163,7 @@ site | internal/infra/storage/content_server.go:ContentServer.Register | Registe
 helper | internal/llmproxy/llmproxytest | a fake elitea.gateway.v1 GatewayService for elitea-main's tests
 helper | internal/llmproxy/gatewaytest | builds on llmproxytest for elitea-main's tests
 helper | internal/providerhost/proxy/providertest | a fake elitea.subapp.v1 ProviderService for elitea-main's tests
+helper | internal/auditexport/exporttest | in-process test receivers for the export stories; no binary links them
 
 # --- files that may name the administration permission mode --------------------------
 # The administration-mode scan reads internal/transport, the package of every
@@ -180,3 +181,7 @@ mode | internal/infra/identityrepo/global_administrator.go | the bootstrap rule 
 mode | internal/adminaccess/policy.go | the role policy (R0.8a, #2497) names the mode of the central roles it rules on; it resolves nothing
 mode | internal/adminaccess/store.go | the role policy resolves the caller of a public /admin role write (ResolveCaller, Caller.Reload, CentralSet) for the request's authenticated principal; only internal/api/v2 handlers call it
 mode | internal/adminaccess/elevation.go | the elevation ledger (R2.1a, #2515) checks that the approver of a super_admin-level elevation holds the super_admin permission through a standing administration-mode role; it resolves nothing for a principal
+mode | internal/adminaccess/administration_surface.go | the run-time administration surface (R2.7a, #2521): a {mode} route is on it in the administration mode only, so the sealed session cookie is read there; it resolves nothing for a principal
+mode | internal/adminaccess/posture.go | the access posture checks (R2.14a, #2528) read the administration-mode roles, their grants and their holders to report on them; it resolves nothing for a principal
+mode | internal/adminaccess/elevation_people.go | the protected people of an elevation (R2.8b, #2602): whether a target holds access.breakglass.approve or .review through a standing administration-mode role; it resolves nothing for a principal
+mode | internal/adminaccess/provisional.go | the provisional grants (R2.12a, #2526): an elevated person's gift of an administration-mode role is recorded against the elevation, and a review's confirmation writes the standing administration-mode role; it resolves nothing for a principal

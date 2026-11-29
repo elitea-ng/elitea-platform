@@ -1,5 +1,7 @@
 /**
- * Admin › Configuration › Authentication — the identity provider editor.
+ * Admin › People and access › Identity providers — the identity provider
+ * editor, on its own page (`./IdentityProviders.tsx`) since R3.6 (issue
+ * 2537). The Configuration page's Authentication section links there.
  *
  * This is the section that used to render only a refusal about the Arbiter bus.
  * The refusal was accurate about the plugin-config VALUE endpoints, which still
@@ -7,8 +9,9 @@
  * being the whole truth when federation acquired a store and a reader
  * (`./api/adminIdentityProvidersApi`, `elitea_auth.identity_providers`).
  *
- * The page reaches this component through a server-declared `managed_surface`,
- * never through a hardcoded section id — see `./Configuration.tsx`.
+ * A holder of the settings half alone (`identity.sso.settings.manage`, or
+ * `admin`) sees the trust controls read-only, with the notice that a global
+ * administrator changes them (`./AdminIdentityTrustNotice.tsx`).
  *
  * ## What an operator can and cannot see
  *
@@ -36,20 +39,20 @@ import { useMemo, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import Divider from "@mui/material/Divider";
 import LinearProgress from "@mui/material/LinearProgress";
 import Typography from "@mui/material/Typography";
 
 import { t } from "@/shared/i18n";
 
+import { AdminDangerousActionDialog } from "./AdminDangerousActionDialog";
+import type { AdminReason } from "./adminDangerousAction";
+import { confirmLocked, providerDialog, type PendingProviderAction } from "./adminIdentityProviderDangerous";
 import { AdminIdentityProviderDialog } from "./AdminIdentityProviderDialog";
-import { AdminScimClientsEditor } from "./AdminScimClientsEditor";
-import { AdminScimGroupBindingsEditor } from "./AdminScimGroupBindingsEditor";
+import { AdminIdentityTrustNotice, useIdentityTrustLocked } from "./AdminIdentityTrustNotice";
 import { ProviderTable } from "./AdminIdentityProviderTable";
+import { AdminViewOnlyNotice, AdminWritable } from "./AdminWritable";
+import { ADMIN_ITEM } from "./adminItemIds";
+import { useAdminWritable } from "./adminWriteAccess";
 import { configFailureReason } from "./api/adminConfigurationApi";
 import { identityTrustFailureReason } from "./api/identityTrustRefusal";
 import {
@@ -128,34 +131,29 @@ function ProviderAlerts({
   );
 }
 
-/**
- * The delete confirmation's wording.
- *
- * Interpolated through `t`'s own options rather than by `String.replace` on the
- * fallback: the fallback is only used when the bundle has no entry, so a
- * `replace` would silently stop substituting the moment the string was
- * translated.
- */
-function deleteWarning(name: string): string {
-  return t(
-    "pages.admin.identityProviders.delete.body",
-    "This removes “{{name}}” and deletes its stored secret, which cannot be recovered. To stop using it while keeping the secret, edit it and clear “Use this provider for logins” instead.",
-    { name },
+/** The editor under the read-only wrapper of its own item (R3.4b, issue 2613). */
+export function AdminIdentityProvidersEditor() {
+  return (
+    <AdminWritable itemId={ADMIN_ITEM.identityProviders}>
+      <IdentityProvidersEditor />
+    </AdminWritable>
   );
 }
 
-export function AdminIdentityProvidersEditor() {
+function IdentityProvidersEditor() {
+  const access = useAdminWritable(ADMIN_ITEM.identityProviders);
+  const trustLocked = useIdentityTrustLocked();
   const listQuery = useAdminIdentityProviders();
-  const saveMutation = useSaveAdminIdentityProvider();
-  const deleteMutation = useDeleteAdminIdentityProvider();
+  const saveMutation = access.guard(useSaveAdminIdentityProvider());
+  const deleteMutation = access.guard(useDeleteAdminIdentityProvider());
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AdminIdentityProvider | undefined>(
     undefined,
   );
-  const [pendingDelete, setPendingDelete] = useState<
-    AdminIdentityProvider | undefined
-  >(undefined);
+  const [pending, setPending] = useState<PendingProviderAction | undefined>(
+    undefined,
+  );
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
   const [rebindIssuer, setRebindIssuer] = useState<string | undefined>(
@@ -183,9 +181,9 @@ export function AdminIdentityProvidersEditor() {
     setDialogOpen(true);
   };
 
-  const handleSubmit = (draft: AdminIdentityProviderDraft): void => {
+  const handleSubmit = (draft: AdminIdentityProviderDraft, reason: AdminReason): void => {
     setSaveError(undefined);
-    saveMutation.mutate(draft, {
+    saveMutation.mutate({ draft, reason }, {
       onSuccess: (result) => {
         setDialogOpen(false);
         setEditing(undefined);
@@ -201,24 +199,31 @@ export function AdminIdentityProvidersEditor() {
     });
   };
 
-  const handleDelete = (): void => {
-    if (pendingDelete === undefined) return;
+  const handleConfirm = (reason: AdminReason): void => {
+    if (pending === undefined) return;
+    if (pending.kind === "save") {
+      setPending(undefined);
+      handleSubmit(pending.draft, reason);
+      return;
+    }
     setActionError(undefined);
-    deleteMutation.mutate(pendingDelete.key, {
+    deleteMutation.mutate({ key: pending.provider.key, reason }, {
       onSuccess: () => {
-        setPendingDelete(undefined);
+        setPending(undefined);
       },
       onError: (error: unknown) => {
         // Deleting a provider is a trust action (ADR-0059 R0.4c): an
         // `admin` gets the translated super admin refusal.
         setActionError(identityTrustFailureReason(error) ?? "delete");
-        setPendingDelete(undefined);
+        setPending(undefined);
       },
     });
   };
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <AdminViewOnlyNotice />
+      <AdminIdentityTrustNotice subject="providers" />
       <Typography variant="bodySmall" color="text.secondary">
         {t(
           "pages.admin.identityProviders.description",
@@ -260,6 +265,8 @@ export function AdminIdentityProvidersEditor() {
           size="small"
           variant="elitea" color="primary"
           onClick={openCreate}
+          // Adding a provider is a trust action (ADR-0059 R0.4c).
+          disabled={!access.writable || trustLocked}
           sx={{ textTransform: "none" }}
           data-testid="admin-identity-providers-add"
         >
@@ -286,26 +293,18 @@ export function AdminIdentityProvidersEditor() {
         <ProviderTable
           providers={providers}
           onEdit={openEdit}
-          onRemove={setPendingDelete}
+          onRemove={(provider) => {
+            setPending({ kind: "delete", provider });
+          }}
         />
       ) : null}
-
-      {/* SCIM group provisioning renders in the SAME section, under a divider,
-          because it is the other half of one story: a provider federates the
-          login, and SCIM pushes the directory. A section of its own would put
-          two halves of the same configuration on two screens. */}
-      <Divider sx={{ mt: "0.5rem" }} />
-      {/* The SCIM credential comes first: an identity provider needs one
-          before any group it pushes can be bound. */}
-      <AdminScimClientsEditor />
-      <Divider sx={{ mt: "0.5rem" }} />
-      <AdminScimGroupBindingsEditor />
 
       <AdminIdentityProviderDialog
         open={dialogOpen}
         editing={editing}
         existingKeys={existingKeys}
         isSaving={saveMutation.isPending}
+        trustLocked={trustLocked}
         serverError={
           saveError === "save"
             ? t(
@@ -318,50 +317,24 @@ export function AdminIdentityProvidersEditor() {
           setDialogOpen(false);
           setEditing(undefined);
         }}
-        onSubmit={handleSubmit}
+        onSubmit={(draft) => {
+          setPending({ kind: "save", draft });
+        }}
       />
 
-      <Dialog
-        open={pendingDelete !== undefined}
-        onClose={() => {
-          setPendingDelete(undefined);
-        }}
-        maxWidth="xs"
-        fullWidth
-        data-testid="admin-identity-provider-delete-dialog"
-      >
-        <DialogTitle>
-          {t(
-            "pages.admin.identityProviders.delete.title",
-            "Remove identity provider",
-          )}
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="bodyMedium">
-            {deleteWarning(pendingDelete?.display_name ?? "")}
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button
-            onClick={() => {
-              setPendingDelete(undefined);
-            }}
-            disabled={deleteMutation.isPending}
-            sx={{ textTransform: "none" }}
-          >
-            {t("pages.admin.identityProviders.delete.cancel", "Cancel")}
-          </Button>
-          <Button
-            variant="elitea" color="alarm"
-            onClick={handleDelete}
-            disabled={deleteMutation.isPending}
-            sx={{ textTransform: "none" }}
-            data-testid="admin-identity-provider-delete-confirm"
-          >
-            {t("pages.admin.identityProviders.delete.confirm", "Remove")}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {pending !== undefined ? (
+        <AdminDangerousActionDialog
+          open
+          {...providerDialog(pending)}
+          pending={saveMutation.isPending || deleteMutation.isPending}
+          locked={confirmLocked(pending, !access.writable || trustLocked)}
+          onClose={() => {
+            setPending(undefined);
+          }}
+          onConfirm={handleConfirm}
+        />
+      ) : null}
+
     </Box>
   );
 }

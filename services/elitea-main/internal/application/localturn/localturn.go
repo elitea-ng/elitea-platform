@@ -78,6 +78,12 @@ const (
 	MaxReportedCommandBytes = 300
 	MaxReportedPaths        = 200
 	MaxReportedPathBytes    = 400
+	// MaxFullAutoAnswered bounds the Full auto count a commit may report: a
+	// turn answering more questions than this is refused, not stored.
+	MaxFullAutoAnswered = 10_000
+	// MaxReportedInstructionFiles bounds the project instruction files a
+	// commit's record keeps (issue 3130).
+	MaxReportedInstructionFiles = 20
 	// MaxReportedMemoryIDs bounds each of the report's memory id lists
 	// (memories_saved, memories_deleted); further ids are counted only.
 	MaxReportedMemoryIDs = 200
@@ -192,6 +198,9 @@ type StartOutcome struct {
 	// Floor is the message's routed order in a conversation with several
 	// agents; nil otherwise.
 	Floor *FloorStarted
+	// HandOff is the hand-off a handed turn starts (ADR-0061 decision 3c);
+	// nil otherwise.
+	HandOff *HandOffStarted
 }
 
 // StartRecord is what the store writes for a start.
@@ -303,6 +312,8 @@ type StartedTurn struct {
 	// Executor is where the answering participant runs: ExecutorLocal or
 	// ExecutorCloud (its mapping's entity_settings.executor).
 	Executor string
+	// HandOff is the queued hand-off the start admitted; nil otherwise.
+	HandOff *HandOff
 }
 
 // HITLExchange is one approval or question the desktop resolved during the
@@ -327,7 +338,15 @@ type HITLExchange struct {
 type CommandRecord struct {
 	Command  string `json:"command"`
 	ExitCode *int   `json:"exit_code,omitempty"`
+	// Execution is ExecutionHost when the command ran outside the OS sandbox
+	// in a trusted folder (ADR-0061 decision 5i, client contract 1.67); ""
+	// for a sandboxed one. omitempty keeps older digests unchanged.
+	Execution string `json:"execution,omitempty"`
 }
+
+// ExecutionHost is the one CommandRecord.Execution value stored: the command
+// ran on the host, outside the sandbox (ADR-0061 decision 5c).
+const ExecutionHost = "host"
 
 // LocalWorkReport is what the client reports it did on the device.
 type LocalWorkReport struct {
@@ -340,6 +359,45 @@ type LocalWorkReport struct {
 	// omitempty keeps the commit digest of a report without them unchanged.
 	MemoriesSaved   []int64 `json:"memories_saved,omitempty"`
 	MemoriesDeleted []int64 `json:"memories_deleted,omitempty"`
+	// HostCommands is how many commands ran outside the OS sandbox in a
+	// trusted folder, and Trusted whether the folder was trusted when the
+	// turn ran (ADR-0061 decision 5i, client contract 1.67). omitempty keeps
+	// the commit digest of a report without them unchanged.
+	HostCommands int  `json:"host_commands,omitempty"`
+	Trusted      bool `json:"trusted,omitempty"`
+	// FullAuto is present when the turn ran in Full auto (ADR-0061 amendment
+	// of 2026-11-26, client contract 1.69): the questions it answered. A
+	// pointer with omitempty keeps the commit digest of a report without it
+	// unchanged.
+	FullAuto *FullAutoReport `json:"full_auto,omitempty"`
+	// ProjectInstructions is present when the turn's folder held project
+	// instruction files (AGENTS.md, SOUL.md; issue 3130, client contract
+	// 1.70): whether the thread applied them. A pointer with omitempty keeps
+	// the commit digest of a report without it unchanged.
+	ProjectInstructions *ProjectInstructionsReport `json:"project_instructions,omitempty"`
+}
+
+// ProjectInstructionsReport says whether a turn applied the project
+// instruction files its folder held ("Respect AGENTS.md"), and which.
+type ProjectInstructionsReport struct {
+	Applied bool     `json:"applied"`
+	Files   []string `json:"files"`
+}
+
+// FullAutoReport is what Full auto answered in a turn: how many questions,
+// and the first of them.
+type FullAutoReport struct {
+	Answered int           `json:"answered"`
+	Asks     []FullAutoAsk `json:"asks"`
+}
+
+// FullAutoAsk is one question Full auto answered, or one on its hard-deny
+// list that it left to the person (Held).
+type FullAutoAsk struct {
+	Command string `json:"command"`
+	Reason  string `json:"reason"`
+	Tainted bool   `json:"tainted"`
+	Held    bool   `json:"held"`
 }
 
 // Credential names the credential family a caller authenticated with: the
@@ -382,6 +440,9 @@ type CommitRequest struct {
 	// ChainOutcome is the chain's end state, sent only on the commit of the
 	// chain's last turn (ADR-0045); "" otherwise.
 	ChainOutcome string
+	// Consults are the consults of thread members the turn ran locally
+	// (ADR-0061 decision 3e, consult.go), in call order.
+	Consults []Consult
 }
 
 // CommitRecord is what the store writes for a commit.
@@ -403,6 +464,8 @@ type CommitRecord struct {
 	Exchanges []HITLExchange
 	// ChainOutcome ends the turn's chain; "" leaves it open.
 	ChainOutcome string
+	// Consults are written as side messages before the answer.
+	Consults []Consult
 }
 
 // CommittedTurn answers a commit.
@@ -562,6 +625,17 @@ func (s *Service) Start(ctx context.Context, request StartRequest) (StartOutcome
 		}
 	}
 	outcome.Floor = plan.started(turn)
+	if hand := turn.HandOff; hand != nil {
+		agents := plan.agents
+		if agents == nil {
+			agents = []FloorAgent{}
+		}
+		outcome.HandOff = &HandOffStarted{
+			HandID: hand.HandID, FromParticipantID: hand.FromParticipantID, FromName: hand.FromName,
+			Message: hand.Message, UserInput: agentexecutionapp.FloorPeerUserInput(hand.FromName, hand.Message),
+			Agents: agents,
+		}
+	}
 	return outcome, nil
 }
 
@@ -628,7 +702,7 @@ func (s *Service) Commit(ctx context.Context, request CommitRequest) (CommittedT
 		SteeringMessages: request.SteeringMessages, AssistantMessage: request.AssistantMessage,
 		QuestionMeta: questionMeta, ResponseMeta: responseMeta,
 		ToolCalls: request.ToolCalls, ThinkingSteps: request.ThinkingSteps, Digest: digest,
-		Exchanges: exchanges, ChainOutcome: request.ChainOutcome,
+		Exchanges: exchanges, ChainOutcome: request.ChainOutcome, Consults: request.Consults,
 	})
 	if err != nil {
 		return CommittedTurn{}, err
@@ -698,7 +772,7 @@ func validCommit(request CommitRequest) bool {
 		!validText(request.ModelName, MaxModelNameBytes, true) ||
 		len(request.ThinkingSteps) > MaxThinkingSteps ||
 		len(request.HITLExchanges) > MaxHITLExchanges ||
-		!validSteeringMessages(request.SteeringMessages) {
+		!validSteeringMessages(request.SteeringMessages) || !validConsults(request.Consults) {
 		return false
 	}
 	if !request.AssistantIsError && request.AssistantError != "" {
@@ -719,6 +793,14 @@ func validCommit(request CommitRequest) bool {
 		return false
 	}
 	if len(request.Report.Commands) > 10*MaxReportedCommands || len(request.Report.Paths) > 10*MaxReportedPaths {
+		return false
+	}
+	if instructions := request.Report.ProjectInstructions; instructions != nil &&
+		len(instructions.Files) > 10*MaxReportedInstructionFiles {
+		return false
+	}
+	if fullAuto := request.Report.FullAuto; fullAuto != nil &&
+		(len(fullAuto.Asks) > 10*MaxReportedCommands || fullAuto.Answered < 0 || fullAuto.Answered > MaxFullAutoAnswered) {
 		return false
 	}
 	for _, exchange := range request.HITLExchanges {
@@ -810,6 +892,72 @@ type boundedReport struct {
 	MemoriesDeleted      []int64 `json:"memories_deleted"`
 	MemoriesDeletedTotal int     `json:"memories_deleted_total"`
 	Reported             string  `json:"reported_by"`
+	// HostCommands and Trusted as the client reported them, and
+	// RanOutsideSandbox when HostCommands is above 0: the "Ran outside the
+	// sandbox" marker web and mobile show on the turn (ADR-0061, issue 3069).
+	HostCommands      int  `json:"host_commands,omitempty"`
+	Trusted           bool `json:"trusted,omitempty"`
+	RanOutsideSandbox bool `json:"ran_outside_sandbox,omitempty"`
+	// FullAuto: the turn ran in Full auto, with at most MaxReportedCommands
+	// asks cut to MaxReportedCommandBytes; Answered is at least the kept asks
+	// that were not Held.
+	// Its presence is the "Full auto" marker web and mobile show.
+	FullAuto *FullAutoReport `json:"full_auto,omitempty"`
+	// ProjectInstructions: whether the turn applied its folder's project
+	// instruction files, with at most MaxReportedInstructionFiles of them cut
+	// to MaxReportedPathBytes. Web and mobile show it read-only.
+	ProjectInstructions *ProjectInstructionsReport `json:"project_instructions,omitempty"`
+}
+
+// boundProjectInstructions bounds a project instructions record: the first
+// MaxReportedInstructionFiles non-empty files, each cut. A record with no
+// file left is dropped (nothing was found to apply).
+func boundProjectInstructions(report *ProjectInstructionsReport) *ProjectInstructionsReport {
+	if report == nil {
+		return nil
+	}
+	out := &ProjectInstructionsReport{Applied: report.Applied, Files: []string{}}
+	for _, file := range report.Files {
+		if len(out.Files) == MaxReportedInstructionFiles {
+			break
+		}
+		if text := cleanReported(file, MaxReportedPathBytes); text != "" {
+			out.Files = append(out.Files, text)
+		}
+	}
+	if len(out.Files) == 0 {
+		return nil
+	}
+	return out
+}
+
+// boundFullAuto bounds a Full auto record: the first MaxReportedCommands asks
+// with a command, each cut, and a count no lower than the kept answered asks.
+func boundFullAuto(report *FullAutoReport) *FullAutoReport {
+	if report == nil {
+		return nil
+	}
+	out := &FullAutoReport{Asks: []FullAutoAsk{}}
+	answered := 0
+	for _, ask := range report.Asks {
+		if len(out.Asks) == MaxReportedCommands {
+			break
+		}
+		command := cleanReported(ask.Command, MaxReportedCommandBytes)
+		if command == "" {
+			continue
+		}
+		out.Asks = append(out.Asks, FullAutoAsk{
+			Command: command, Reason: cleanReported(ask.Reason, MaxReportedCommandBytes),
+			Tainted: ask.Tainted, Held: ask.Held,
+		})
+		if !ask.Held {
+			answered++
+		}
+	}
+	// A held ask was not answered: only the kept answered ones floor the count.
+	out.Answered = max(report.Answered, answered)
+	return out
 }
 
 func boundReport(report LocalWorkReport) boundedReport {
@@ -819,7 +967,11 @@ func boundReport(report LocalWorkReport) boundedReport {
 		CommandsTotal: len(report.Commands), PathsTotal: len(report.Paths),
 		MemoriesSaved: boundMemoryIDs(report.MemoriesSaved), MemoriesSavedTotal: len(report.MemoriesSaved),
 		MemoriesDeleted: boundMemoryIDs(report.MemoriesDeleted), MemoriesDeletedTotal: len(report.MemoriesDeleted),
+		HostCommands: max(report.HostCommands, 0), Trusted: report.Trusted,
+		FullAuto:            boundFullAuto(report.FullAuto),
+		ProjectInstructions: boundProjectInstructions(report.ProjectInstructions),
 	}
+	out.RanOutsideSandbox = out.HostCommands > 0
 	for _, command := range report.Commands {
 		if len(out.Commands) == MaxReportedCommands {
 			break
@@ -828,7 +980,11 @@ func boundReport(report LocalWorkReport) boundedReport {
 		if text == "" {
 			continue
 		}
-		out.Commands = append(out.Commands, CommandRecord{Command: text, ExitCode: command.ExitCode})
+		record := CommandRecord{Command: text, ExitCode: command.ExitCode}
+		if command.Execution == ExecutionHost {
+			record.Execution = ExecutionHost
+		}
+		out.Commands = append(out.Commands, record)
 	}
 	for _, path := range report.Paths {
 		if len(out.Paths) == MaxReportedPaths {
@@ -974,10 +1130,12 @@ func commitDigest(request CommitRequest) ([32]byte, error) {
 		HITLExchanges    []HITLExchange    `json:"hitl_exchanges"`
 		Report           LocalWorkReport   `json:"local_work"`
 		ChainOutcome     string            `json:"chain_outcome,omitempty"`
+		Consults         []Consult         `json:"consults,omitempty"`
 	}{
 		request.ExecutionID, request.UserMessage, request.SteeringMessages, request.AssistantMessage,
 		request.AssistantIsError, request.AssistantError, request.ModelName,
 		contextSummary(request.ContextSummary), toolCalls, steps, exchanges, report, request.ChainOutcome,
+		request.Consults,
 	})
 	if err != nil {
 		return [32]byte{}, err

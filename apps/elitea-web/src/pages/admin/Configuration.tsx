@@ -33,7 +33,9 @@
  *     never "the path looks like a plugin's": it is "does anything here read
  *     the values". Four things now do.
  *   - **Native clients** (ADR-0025) — a dedicated surface too, the registry
- *     editor in `./AdminNativeClientsEditor`. It keeps its `unavailable_reason`
+ *     editor in `./AdminNativeClientsEditor`, on the Client applications page
+ *     since R3.6 (issue 2537) with Microsoft apps; Authentication went to the
+ *     Identity providers page (`./ConfigurationMovedSection.tsx`). It keeps its `unavailable_reason`
  *     for the shape reason: a typed list with per-URI validation and a save
  *     that revokes devices is nothing a flat value form can express.
  *   - **MCP Servers** and **Authentication** — available through DEDICATED
@@ -122,35 +124,38 @@
  * section opens on its narrow read or write permission alone, or on
  * `runtime.plugins` with its `required_permission`. The schema list it serves
  * names only the sections the caller can open, so this page renders that list
- * as given and a narrow holder sees only its own sections.
+ * as given and a narrow holder sees only its own sections. R3.7 (issue 2538)
+ * groups them under their console area, adds a search over titles and field
+ * labels (`./ConfigurationSectionNav`), and disables the save of a section the
+ * list gives at `level: read`.
  */
 import type { ComponentType } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
-import List from '@mui/material/List';
-import ListItemButton from '@mui/material/ListItemButton';
-import ListItemText from '@mui/material/ListItemText';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminEmailEditor } from './AdminEmailEditor';
-import { AdminIdentityProvidersEditor } from './AdminIdentityProvidersEditor';
+import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
+import { ADMIN_ITEM } from './adminItemIds';
 import { AdminLlmProxyEditor } from './AdminLlmProxyEditor';
 import { AdminMcpServersEditor } from './AdminMcpServersEditor';
-import { AdminMicrosoftAppsEditor } from './AdminMicrosoftAppsEditor';
-import { AdminNativeClientsEditor } from './AdminNativeClientsEditor';
 import { BrandingSectionCard } from './BrandingSectionCard';
 import { EMAIL_MANAGED_SURFACE } from './api/adminEmailApi';
-import { IDENTITY_PROVIDERS_MANAGED_SURFACE } from './api/adminIdentityProvidersApi';
 import { LLM_PROXY_MANAGED_SURFACE } from './api/adminLlmProxyApi';
 import { MCP_SERVERS_MANAGED_SURFACE } from './api/adminMcpServersApi';
-import { MICROSOFT_APPS_MANAGED_SURFACE } from './api/adminMicrosoftAppsApi';
-import { NATIVE_CLIENTS_MANAGED_SURFACE } from './api/adminNativeClientsApi';
+import {
+  ConfigurationMovedSection,
+  movedSectionRow,
+  useMovedSectionPath,
+  useMovedSectionReach,
+} from './ConfigurationMovedSection';
 import { ConfigurationSectionActions } from './ConfigurationSectionActions';
+import { ConfigurationSectionNav } from './ConfigurationSectionNav';
 import { ConfigurationDelegationStatus } from './ConfigurationDelegationStatus';
 import { ConfigurationSectionForm } from './ConfigurationSectionForm';
 import { WorkerEgressHostsPanel } from './WorkerEgressHostsPanel';
@@ -172,14 +177,10 @@ import { useAdminConfigurationPage, type AdminConfigurationPageState } from './u
  */
 const MANAGED_SECTION_EDITORS: Readonly<Record<string, ComponentType>> = {
   [MCP_SERVERS_MANAGED_SURFACE]: AdminMcpServersEditor,
-  [IDENTITY_PROVIDERS_MANAGED_SURFACE]: AdminIdentityProvidersEditor,
   [LLM_PROXY_MANAGED_SURFACE]: AdminLlmProxyEditor,
   [EMAIL_MANAGED_SURFACE]: AdminEmailEditor,
-  [NATIVE_CLIENTS_MANAGED_SURFACE]: AdminNativeClientsEditor,
-  [MICROSOFT_APPS_MANAGED_SURFACE]: AdminMicrosoftAppsEditor,
 };
 
-/** The dedicated editor for a section, when this build has one. */
 /**
  * Sections whose dedicated page lives in THIS SPA, keyed on the section id.
  *
@@ -214,7 +215,9 @@ function managedEditorFor(
   return surface === undefined ? undefined : MANAGED_SECTION_EDITORS[surface];
 }
 
-function SectionBody({ state }: { readonly state: AdminConfigurationPageState }) {
+type MovedPathOf = ReturnType<typeof useMovedSectionPath>;
+
+function SectionBody({ state, movedPath }: { readonly state: AdminConfigurationPageState; readonly movedPath: MovedPathOf }) {
   if (state.activeSection === undefined) {
     return (
       <Typography variant="bodyMedium" color="text.secondary">
@@ -227,6 +230,9 @@ function SectionBody({ state }: { readonly state: AdminConfigurationPageState })
   // check. The section keeps its `unavailable_reason` — it is still true of the
   // plugin-config value endpoints, which cannot serve this data — so a build
   // that does not recognise the surface still explains itself.
+  // The identity and client editors have pages of their own (R3.6).
+  const moved = movedPath(state.activeSection);
+  if (moved !== undefined) return <ConfigurationMovedSection path={moved} />;
   const ManagedEditor = managedEditorFor(state.activeSection);
   if (ManagedEditor !== undefined) {
     return <ManagedEditor />;
@@ -280,9 +286,23 @@ function SectionExtra({ id }: { readonly id: string | undefined }) {
  * as one function, and the gate was right: the branching was the part that had
  * grown, not the markup.
  */
+/** A section at `level: read` on a page the caller may write (R3.7). */
+function SectionViewOnly({ shown }: { readonly shown: boolean }) {
+  if (!shown) return null;
+  return (
+    <Alert severity="info" data-testid="admin-configuration-section-view-only">
+      {t('pages.admin.configuration.sectionViewOnly', 'View only. Your roles can see this section but not change it.')}
+    </Alert>
+  );
+}
+
 function SectionForm({ state }: { readonly state: AdminConfigurationPageState }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* The Configuration item's notice sits with its own form: a section
+          with a dedicated editor is its own item and brings its own (R3.4b). */}
+      <AdminViewOnlyNotice />
+      <SectionViewOnly shown={state.sectionReadOnly} />
       {state.activeSection?.description !== undefined && state.activeSection.description !== '' ? (
         <Typography variant="bodySmall" color="text.secondary">
           {state.activeSection.description}
@@ -297,7 +317,7 @@ function SectionForm({ state }: { readonly state: AdminConfigurationPageState })
       <ConfigurationSectionForm
         fields={state.activeSection?.fields ?? []}
         values={state.values}
-        disabled={state.isSaving}
+        disabled={state.readOnly || state.isSaving}
         onChange={state.onFieldChange}
       />
       <ConfigurationSectionActions state={state} />
@@ -306,7 +326,17 @@ function SectionForm({ state }: { readonly state: AdminConfigurationPageState })
 }
 
 export function AdminConfiguration() {
+  return (
+    <AdminWritable itemId={ADMIN_ITEM.configuration}>
+      <ConfigurationPage />
+    </AdminWritable>
+  );
+}
+
+function ConfigurationPage() {
   const state = useAdminConfigurationPage();
+  const reaches = useMovedSectionReach();
+  const movedPath = useMovedSectionPath();
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
@@ -339,44 +369,23 @@ export function AdminConfiguration() {
       ) : null}
 
       <Box sx={{ display: 'flex', gap: '1.5rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <List
-          // `component="nav"`, not the default `<ul>`: `ListItemButton`
-          // renders a `<div>`, and a `<ul>` whose children are divs is an axe
-          // `list` violation (serious) — caught by journey 34's a11y check.
-          component="nav"
-          dense
-          aria-label={t('pages.admin.configuration.sections', 'Configuration sections')}
-          sx={{ width: '14rem', flex: '0 0 auto' }}
-        >
-          {state.sections.map((section) => (
-            <ListItemButton
-              key={section.id}
-              selected={section.id === state.activeSection?.id}
-              onClick={() => {
-                state.onSelectSection(section.id);
-              }}
-            >
-              <ListItemText
-                primary={section.title}
-                // The sidebar says which sections this deployment can serve
-                // BEFORE the operator clicks one. Discovering it only on arrival
-                // makes the page feel broken rather than scoped.
-                // A section with a dedicated editor is NOT "not available
-                // here": it is available, through its own surface. Labelling it
-                // otherwise would send an operator away from the one page that
-                // can edit it.
-                secondary={
-                  section.unavailable_reason === undefined ||
-                  managedEditorFor(section) !== undefined
-                    ? undefined
-                    : t('pages.admin.configuration.sectionUnavailable', 'Not available here')
-                }
-              />
-            </ListItemButton>
-          ))}
-        </List>
+        <ConfigurationSectionNav
+          sections={state.sections}
+          activeId={state.activeSection?.id}
+          // A moved section's row is the old anchor: it opens the page (R3.6).
+          rowProps={(section) => movedSectionRow(movedPath(section), () => state.onSelectSection(section.id), reaches)}
+          // Which sections this deployment serves, before a click. A section
+          // with its own editor or page is available, not marked.
+          secondary={(section) =>
+            section.unavailable_reason === undefined ||
+            managedEditorFor(section) !== undefined ||
+            movedPath(section) !== undefined
+              ? undefined
+              : t('pages.admin.configuration.sectionUnavailable', 'Not available here')
+          }
+        />
         <Box sx={{ flex: '1 1 24rem', minWidth: '18rem' }}>
-          <SectionBody state={state} />
+          <SectionBody state={state} movedPath={movedPath} />
         </Box>
       </Box>
     </DrawerPage>

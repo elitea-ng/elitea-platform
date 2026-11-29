@@ -1248,12 +1248,97 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// models.http_action_rules.list (admin, editor, viewer), including the
 	// per-project override rows. No foreign key to centry.project.
 	//
-	// 271: shared/0271_node_recovery_per_thread_visit.sql, replaces
+	// 271: shared/0271_sealed_credentials.sql, the sealed break-glass
+	// credentials (elitea_auth.sealed_credentials): selector and Argon2id
+	// digest of the verifier only, never deleted (issue 2520, ADR-0059
+	// R2.6a). No permission.
+	//
+	// 272: shared/0272_sealed_browser_sessions.sql, the provider CHECK of
+	// elitea_auth.browser_sessions widened by `sealed`, the session kind of a
+	// sealed break-glass sign-in (issue 2521, ADR-0059 R2.7a). No permission.
+	//
+	// 273: shared/0273_admin_console_areas_default.sql, the switch
+	// admin_console.admin_console_areas written off in centry.platform_config
+	// on a database that already holds an administration role assignment, so
+	// an upgrade keeps the two-group navigation for one release (issue 2532,
+	// ADR-0059 R3.2). No permission.
+	//
+	// 274: shared/0274_entitlement_export_manage.sql, the grant
+	// entitlements.export.manage (super_admin, admin): the write permission of
+	// the entitlement_export Configuration section (issue 3026). No table.
+	//
+	// 275: shared/0275_admin_audit_elevation_flag.sql, the nullable
+	// elevation_flagged column of centry.audit_events, the review mark of an
+	// action the action table flags under an elevation, outside the chain
+	// hash (issue 2522, ADR-0059 R2.8a). No permission.
+	//
+	// 276: shared/0276_audit_events_chain_form_v2.sql, the versioned canonical
+	// form of the centry.audit_events chain: the cut-over table
+	// elitea_runtime.audit_events_chain_forms, form v2 hashing the role-use
+	// columns and the elevation mark, the dispatcher by chain position and
+	// the append-only guard by the row's own form (issue 2576, ADR-0059
+	// R1.4b). No permission.
+	//
+	// 277: shared/0277_admin_access_notices.sql, the outbox of the
+	// break-glass access notices and of the inherit token notice
+	// (elitea_auth.admin_access_notices): one row per recipient and channel,
+	// written with the event, sent_at NULL while pending (issue 2519,
+	// ADR-0059 R2.5a). No permission.
+	//
+	// 278: shared/0278_token_lifecycle_inherit_notice.sql, the nullable
+	// inherit_notice_delivered_at of elitea_identity.token_lifecycle: when
+	// the notice to the owner of an inherit token was delivered, which its
+	// end date counts from (issue 2619, ADR-0059 R3.15b). No permission.
+	//
+	// 279: shared/0279_agent_governance_permissions.sql, the grants
+	// agents.governance.view and agents.governance.manage (super_admin, admin):
+	// the agent governance pair of ADR-0059 decision 2 (issue 2552, R0.15). No
+	// table.
+	//
+	// 280: shared/0280_admin_elevation_requests.sql, the duration and the
+	// denial reason code of an elevation request, the pending and requester
+	// indexes, and 0269's trigger function with the reason code in its
+	// decision group (issue 2596, ADR-0059 R2.2b). No permission.
+	//
+	// 281: shared/0281_admin_access_notice_webhook.sql, the `webhook` channel
+	// of the access notice outbox: a row with no recipient person, for the
+	// five events the webhook reports (issue 2598, ADR-0059 R2.5b). No
+	// permission.
+	//
+	// 282: shared/0282_local_floor_hands.sql, the hand-offs a local turn's
+	// hand_floor call queues (elitea_runtime.local_floor_hands) and the guard
+	// that stopped a routed message (local_turn_executions.floor_stopped)
+	// (issue 3063, ADR-0061 decision 3c). No permission.
+	//
+	// 283: shared/0283_admin_elevation_items.sql, the items of an elevation's
+	// review (elitea_auth.admin_elevation_items): the reviewers recorded at
+	// the end, the attestation, the revert list and the notes; append-only
+	// but for marking a revert entry handled (issue 2523, ADR-0059 R2.9a). No
+	// permission.
+	//
+	// 284: shared/0284_admin_provisional_grants.sql, the roles and project
+	// memberships an elevated person gave to someone else
+	// (elitea_auth.admin_provisional_grants): in effect while the elevation
+	// is active, standing only when its review confirms them; append-only but
+	// for the confirmation (issues 2526 and 2606, ADR-0059 R2.12a/b). No
+	// permission.
+	//
+	// 285: shared/0285_admin_elevation_notes.sql, the operator notes and the
+	// acknowledgement of an elevation nobody independent could review
+	// (admin_elevation_items.note_source and .acknowledgement, one
+	// acknowledgement per elevation) (issue 2604, ADR-0059 R2.9c). No
+	// permission.
+	//
+	// 286: shared/0286_marketplace_teams.sql, saved teams in the Marketplace:
+	// listings.kind and installs.entity_kind accept `team` (issue 3137,
+	// ADR-0051 amendment). No permission.
+	//
+	// 287: shared/0287_node_recovery_per_thread_visit.sql, replaces
 	// node_recovery_one_pending_visit (execution_id, generation) with
 	// (execution_id, generation, graph_thread) and adds
 	// node_recovery_latest_visit_by_thread so operator recovery pending visits
 	// isolate per fan-out child thread (FU-071, 5b-5). No permission.
-	require.EqualValues(t, 271, Head(shared))
+	require.EqualValues(t, 287, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -1595,7 +1680,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// record that the one-time migration of existing compositions to pending
 	// legacy grants ran for the project, and the queue index (delegation epic
 	// 2156 story S6). No permission.
-	require.EqualValues(t, 254, Head(tenant))
+	//
+	// 255: tenant/0255_chat_conversation_client_request_id_index.sql, a
+	// partial index on chat_conversations (author_id,
+	// meta->>'client_request_id') for the idempotent create (#3077). No
+	// permission.
+	require.EqualValues(t, 255, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
