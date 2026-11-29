@@ -419,19 +419,21 @@ export async function deletePipeline(
 }
 
 /**
- * Opens the pipeline editor's test-chat pane if it is folded.
+ * Opens the pipeline editor's on-demand TestPanel if it is closed.
  *
- * The editor folds the pane while the canvas would be narrower than 480px
- * (`useEditorPaneRoom`) — at the default 1280px viewport it starts folded —
- * and a save re-renders it, so every journey that talks to the pane opens it
- * first, as a person on a laptop would.
+ * The TestPanel starts closed by default (`ConfigurationTab` Wave U3) and is
+ * toggled open via the `"Test Pipeline"` toolbar button (`pipeline-test-button`)
+ * and closed via `pipeline-test-panel-close`.
  */
 export async function ensureChatPanelExpanded(page: Page): Promise<void> {
-  const expand = page.getByRole('button', { name: 'Expand the chat panel' });
-  const collapse = page.getByRole('button', { name: 'Collapse the chat panel' });
-  await expect(expand.or(collapse), 'the editor must render its chat panel').toBeVisible({ timeout: 60_000 });
-  if ((await expand.count()) > 0) await expand.click();
-  await expect(collapse).toBeVisible({ timeout: 10_000 });
+  const testButton = page.getByTestId('pipeline-test-button');
+  const closeButton = page.getByTestId('pipeline-test-panel-close');
+  await expect(testButton.or(closeButton), 'the editor must render its Test Pipeline control or open TestPanel').toBeVisible({ timeout: 60_000 });
+  if (await testButton.isVisible()) {
+    await expect(testButton, 'Test Pipeline button must be enabled to open the TestPanel').toBeEnabled({ timeout: 15_000 });
+    await testButton.click();
+  }
+  await expect(closeButton).toBeVisible({ timeout: 10_000 });
 }
 
 /** Every node on the canvas except END, which the editor places itself. */
@@ -507,16 +509,19 @@ async function settledNodeCount(page: Page): Promise<number> {
 }
 
 /**
- * Folds both editor panes so the canvas has the page's width, whichever of
- * them the editor already folded on its own (`useEditorPaneRoom` folds the
- * chat pane at the default 1280px viewport).
+ * Folds the left configuration pane and closes the on-demand right TestPanel
+ * (if open) so the canvas has the page's full width.
  */
 export async function foldEditorPanes(page: Page): Promise<void> {
-  for (const pane of ['configuration', 'chat'] as const) {
-    const collapse = page.getByRole('button', { name: `Collapse the ${pane} panel` });
-    const expand = page.getByRole('button', { name: `Expand the ${pane} panel` });
-    await expect(expand.or(collapse), `the editor must render its ${pane} panel`).toBeVisible({ timeout: 30_000 });
-    if ((await collapse.count()) > 0) await collapse.click();
-    await expect(expand).toBeVisible({ timeout: 10_000 });
+  const collapseConfig = page.getByRole('button', { name: 'Collapse the configuration panel' });
+  const expandConfig = page.getByRole('button', { name: 'Expand the configuration panel' });
+  await expect(expandConfig.or(collapseConfig), 'the editor must render its configuration panel').toBeVisible({ timeout: 30_000 });
+  if (await collapseConfig.isVisible()) await collapseConfig.click();
+  await expect(expandConfig).toBeVisible({ timeout: 10_000 });
+
+  const closeTestPanel = page.getByTestId('pipeline-test-panel-close');
+  if (await closeTestPanel.isVisible().catch(() => false)) {
+    await closeTestPanel.click();
   }
+  await expect(page.getByTestId('pipeline-test-panel')).toBeHidden({ timeout: 10_000 });
 }

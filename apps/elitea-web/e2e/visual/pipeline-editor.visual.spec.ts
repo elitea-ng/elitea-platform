@@ -349,7 +349,8 @@ test('@visual pipeline-editor-empty', async ({ page }) => {
   await openEditor(page, EMPTY_GRAPH);
   await expect(page.getByTestId('pipeline-empty-state')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.react-flow__node[data-id="END"]')).toHaveCount(0);
-  await expect(page.getByTestId('edit-pipeline-test-chat')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('pipeline-test-button')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('pipeline-test-panel')).toBeHidden();
   await settle(page);
 
   await expect(page).toHaveScreenshot('pipeline-editor-empty.png', {
@@ -360,10 +361,8 @@ test('@visual pipeline-editor-empty', async ({ page }) => {
 });
 
 /**
- * The same document at 1280x800 (PR 1553): the editor folds its test-chat pane
- * so the canvas keeps at least 480px (`useEditorPaneRoom`), and the General
- * pane stays open. Pinned because the default 1602px shots above have room for
- * both panes and would never show the folded state.
+ * The same document at 1280x800: the on-demand TestPanel starts closed by
+ * default so the canvas keeps at least 480px while the General pane stays open.
  */
 test.describe('at 1280', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -372,7 +371,8 @@ test.describe('at 1280', () => {
     await openEditor(page, EMPTY_GRAPH);
     await expect(page.getByTestId('pipeline-empty-state')).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.react-flow__node[data-id="END"]')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Expand the chat panel' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('pipeline-test-button')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('pipeline-test-panel')).toBeHidden();
     await expect(page.getByRole('button', { name: 'Collapse the configuration panel' })).toBeVisible();
     const canvas = await page.getByTestId('rf__wrapper').boundingBox();
     expect(canvas?.width ?? 0).toBeGreaterThanOrEqual(480);
@@ -418,7 +418,8 @@ test('@visual pipeline-editor-empty-light', async ({ page }) => {
   await openEditor(page, EMPTY_GRAPH);
   await expect(page.getByTestId('pipeline-empty-state')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.react-flow__node[data-id="END"]')).toHaveCount(0);
-  await expect(page.getByTestId('edit-pipeline-test-chat')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('pipeline-test-button')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('pipeline-test-panel')).toBeHidden();
   // Re-asserted on the route under test: a navigation that reset the scheme
   // would otherwise produce a second dark baseline under a light name, and it
   // would look correct.
@@ -478,7 +479,8 @@ test('@visual pipeline-editor-authored-graph', async ({ page }) => {
   // `pipeline-editor-node-admission` below.
   await expect(page.getByTestId('node-admission-issues')).toHaveCount(0);
   await expect(page.getByTestId('graph-admission-gate')).toHaveCount(0);
-  await expect(page.getByTestId('edit-pipeline-test-chat-disabled')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('pipeline-test-button')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('pipeline-test-panel')).toBeHidden();
   const closePanel = page.getByTestId('pipeline-node-panel-close');
   await expect(async () => {
     if ((await page.getByTestId('pipeline-node-panel').count()) === 0) return;
@@ -548,6 +550,12 @@ test('@visual pipeline-editor-node-admission', async ({ page }) => {
   // thing worth pinning — an alert reading "invalid node" would satisfy a
   // toBeVisible() and would be a regression.
   await expect(issues).toContainText('an Agent node must name the agent it runs');
+  // Adding the first node auto-collapses the left configuration panel; expand
+  // it so `GraphAdmissionGate`'s document-level summary is visible in the shot.
+  const expandConfig = page.getByRole('button', { name: 'Expand the configuration panel' });
+  if (await expandConfig.isVisible().catch(() => false)) {
+    await expandConfig.click();
+  }
   const gate = page.getByTestId('graph-admission-gate');
   await expect(gate).toBeVisible({ timeout: 15_000 });
   await expect(gate).toContainText('Agent_1');
