@@ -67,11 +67,19 @@ const GENERATION: u64 = 9;
 #[derive(Default)]
 struct MemorySessionJournal {
     sessions: Mutex<BTreeMap<String, u64>>,
+    load_error: Mutex<Option<DbActionError>>,
 }
 
 impl MemorySessionJournal {
     fn new() -> Arc<Self> {
         Arc::new(Self::default())
+    }
+
+    fn with_load_error(error: DbActionError) -> Arc<Self> {
+        Arc::new(Self {
+            sessions: Mutex::new(BTreeMap::new()),
+            load_error: Mutex::new(Some(error)),
+        })
     }
 
     fn key_id(key: &DbSessionKey) -> String {
@@ -101,6 +109,9 @@ impl DbSessionJournal for MemorySessionJournal {
     }
 
     async fn load_session(&self, key: &DbSessionKey) -> Result<Option<u64>, DbActionError> {
+        if let Some(error) = *self.load_error.lock().expect("load_error") {
+            return Err(error);
+        }
         Ok(self
             .sessions
             .lock()
@@ -131,7 +142,6 @@ struct ScriptedDbExecutor {
     read_calls: Mutex<Vec<String>>,
     write_calls: Mutex<Vec<(String, usize)>>,
     reconcile_calls: Mutex<Vec<(String, Option<u64>)>>,
-    artifact_calls: Mutex<Vec<(String, Vec<u8>)>>,
     reads: Mutex<VecDeque<ReadHandler>>,
     writes: Mutex<VecDeque<WriteHandler>>,
     reconciles: Mutex<VecDeque<ReconcileHandler>>,
@@ -143,7 +153,6 @@ impl ScriptedDbExecutor {
             read_calls: Mutex::new(Vec::new()),
             write_calls: Mutex::new(Vec::new()),
             reconcile_calls: Mutex::new(Vec::new()),
-            artifact_calls: Mutex::new(Vec::new()),
             reads: Mutex::new(VecDeque::new()),
             writes: Mutex::new(VecDeque::new()),
             reconciles: Mutex::new(VecDeque::new()),
@@ -175,10 +184,6 @@ impl ScriptedDbExecutor {
 
     fn reconcile_calls(&self) -> Vec<(String, Option<u64>)> {
         self.reconcile_calls.lock().expect("reconciles").clone()
-    }
-
-    fn artifact_calls(&self) -> Vec<(String, Vec<u8>)> {
-        self.artifact_calls.lock().expect("artifacts").clone()
     }
 }
 
@@ -249,22 +254,6 @@ impl PipelineDbActionExecutor for ScriptedDbExecutor {
             .expect("scripted reconcile handler missing");
         handler(marker_table, effect_id_hex, session_id)
     }
-
-    async fn store_artifact_jsonl(
-        &self,
-        filename: &str,
-        bytes: &[u8],
-    ) -> Result<Value, DbActionError> {
-        self.artifact_calls
-            .lock()
-            .expect("artifacts")
-            .push((filename.to_owned(), bytes.to_vec()));
-        Ok(json!({
-            "bucket": "db-results",
-            "name": filename,
-            "byte_length": bytes.len(),
-        }))
-    }
 }
 
 fn test_snapshot(
@@ -329,7 +318,7 @@ fn compile_subgraph(
 }
 
 #[tokio::test]
-async fn db_read_modes_rows_first_row_scalar_and_artifact_project_correctly() {
+async fn db_read_modes_rows_first_row_and_scalar_project_correctly_and_artifact_is_refused() {
     let yaml = r#"
 state:
   batch_id:
@@ -340,8 +329,6 @@ state:
     type: dict
   scalar_out:
     type: int
-  artifact_out:
-    type: dict
 entry_point: read_rows
 nodes:
   - id: read_rows
@@ -386,20 +373,6 @@ nodes:
       mode: scalar
     input: [batch_id]
     output: [scalar_out]
-    transition: read_artifact
-  - id: read_artifact
-    type: db
-    operation: wh.read
-    mode: read
-    statements:
-      - sql: "SELECT id FROM orders WHERE batch_id = $1"
-        params:
-          - from: batch_id
-            type: text
-    result:
-      mode: artifact
-    input: [batch_id]
-    output: [artifact_out]
     transition: END
 "#;
     let executor = ScriptedDbExecutor::new();
@@ -423,12 +396,6 @@ nodes:
         Ok(DbReadOutcome::Scalar {
             value: json!(2),
             byte_length: 1,
-        })
-    }));
-    executor.push_read(Box::new(|_, _, _| {
-        Ok(DbReadOutcome::ArtifactJsonl {
-            row_count: 2,
-            bytes: b"{\"id\":\"ord-1\"}\n{\"id\":\"ord-2\"}\n".to_vec(),
         })
     }));
 
@@ -461,11 +428,26 @@ nodes:
     );
     assert_eq!(out.get("first_out"), Some(&json!({"total_cents": 1975})));
     assert_eq!(out.get("scalar_out"), Some(&json!(2)));
-    let artifact = out.get("artifact_out").expect("artifact_out");
-    assert_eq!(artifact["row_count"], json!(2));
-    assert_eq!(artifact["artifact"]["bucket"], json!("db-results"));
-    assert_eq!(executor.artifact_calls().len(), 1);
-    assert_eq!(executor.read_count(), 4);
+    assert_eq!(executor.read_count(), 3);
+
+    let artifact_yaml = r#"
+state:
+  artifact_out:
+    type: dict
+entry_point: read_artifact
+nodes:
+  - id: read_artifact
+    type: db
+    operation: wh.read
+    mode: read
+    statements:
+      - sql: "SELECT 1"
+    result:
+      mode: artifact
+    output: [artifact_out]
+    transition: END
+"#;
+    assert!(PipelineDefinition::from_yaml(artifact_yaml).is_err());
 }
 
 #[tokio::test]
@@ -1605,6 +1587,74 @@ nodes:
         !logs.contains(sentinel_sql),
         "SQL text leaked into logs: {logs}"
     );
+}
+
+#[tokio::test]
+async fn db_write_unknown_outcome_fails_closed_to_class_c_when_session_journal_read_errors() {
+    let yaml = r#"
+state:
+  batch_id:
+    type: str
+  res:
+    type: dict
+entry_point: load
+nodes:
+  - id: load
+    type: db
+    operation: wh.write
+    mode: write
+    statements:
+      - sql: "INSERT INTO fact(batch_id) VALUES ($1)"
+        params:
+          - from: batch_id
+            type: text
+    result:
+      mode: affected_counts
+    input: [batch_id]
+    output: [res]
+    transition: END
+"#;
+    for journal_error in [
+        DbActionError::Cancelled,
+        DbActionError::DependencyUnavailable,
+    ] {
+        let executor = ScriptedDbExecutor::new();
+        executor.push_write(Box::new(|_, _, _| {
+            (Some(4242), Err(DbActionError::UnknownOutcome))
+        }));
+        let journal = MemorySessionJournal::with_load_error(journal_error);
+        let snapshot = test_snapshot(
+            "wh.write",
+            DbActionDialect::Postgres,
+            DbActionMode::Write,
+            Some("etl.elitea_effects"),
+            "pw",
+        );
+        let graph = compile_subgraph(yaml, executor.clone(), journal, snapshot, scoped());
+        let mut state = State::new();
+        state.insert("batch_id".to_owned(), json!("b-journal-err"));
+        let err = graph
+            .invoke(state, ExecutionConfig::new("thread-journal-err"))
+            .await
+            .expect_err("must fail closed to Class C reconcile interrupt");
+        let adk_rust::graph::GraphError::Interrupted(interrupted) = err else {
+            panic!("expected Class C interrupt, got: {err:?}");
+        };
+        assert!(
+            matches!(interrupted.interrupt, Interrupt::Dynamic { .. }),
+            "expected dynamic Class C reconcile interrupt"
+        );
+        assert_eq!(
+            executor.reconcile_calls().len(),
+            0,
+            "reconcile_write must NOT be called with session_id=None when journal read fails"
+        );
+        assert_eq!(
+            executor.write_count(),
+            1,
+            "write must NOT be blindly re-executed after journal read error"
+        );
+    }
 }
 
 #[test]

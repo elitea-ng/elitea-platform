@@ -207,14 +207,6 @@ pub(crate) trait PipelineDbActionExecutor: Send + Sync {
         session_id: Option<u64>,
         max_wait: Duration,
     ) -> Result<DbReconcileOutcome, DbActionError>;
-
-    async fn store_artifact_jsonl(
-        &self,
-        _filename: &str,
-        _bytes: &[u8],
-    ) -> Result<Value, DbActionError> {
-        Err(DbActionError::InvalidConfiguration)
-    }
 }
 
 /// Live DB Action executor backed by [`DbActionSqlClient`] + [`DbConnectionLimits`]
@@ -223,10 +215,6 @@ pub(crate) struct LiveDbActionExecutor {
     limits: DbConnectionLimits,
     private_permits: Arc<DbEgressPermitSet>,
     egress: Arc<RunEgress>,
-    artifact_writer: Option<(
-        Arc<crate::transport::platform_client::PlatformClient>,
-        Arc<crate::protocol::control::ClaimBoundRuntimeContextAuthority>,
-    )>,
 }
 
 impl LiveDbActionExecutor {
@@ -239,17 +227,7 @@ impl LiveDbActionExecutor {
             limits,
             private_permits,
             egress,
-            artifact_writer: None,
         }
-    }
-
-    pub(crate) fn with_artifact_writer(
-        mut self,
-        platform: Arc<crate::transport::platform_client::PlatformClient>,
-        authority: Arc<crate::protocol::control::ClaimBoundRuntimeContextAuthority>,
-    ) -> Self {
-        self.artifact_writer = Some((platform, authority));
-        self
     }
 }
 
@@ -326,33 +304,6 @@ impl PipelineDbActionExecutor for LiveDbActionExecutor {
                 &self.limits,
             )
             .await
-    }
-
-    async fn store_artifact_jsonl(
-        &self,
-        filename: &str,
-        bytes: &[u8],
-    ) -> Result<Value, DbActionError> {
-        let Some((platform, authority)) = &self.artifact_writer else {
-            return Err(DbActionError::InvalidConfiguration);
-        };
-        let content = std::str::from_utf8(bytes)
-            .map_err(|_| DbActionError::InvalidResponse)?
-            .to_owned();
-        let request = crate::transport::runtime_context::ArtifactWriteRequest {
-            bucket: "db-results".to_owned(),
-            name: filename.to_owned(),
-            content,
-        };
-        platform
-            .write_artifact(authority, &request)
-            .await
-            .map_err(|_| DbActionError::DependencyUnavailable)?;
-        Ok(json!({
-            "bucket": "db-results",
-            "name": filename,
-            "byte_length": bytes.len(),
-        }))
     }
 }
 
@@ -501,24 +452,8 @@ impl DbActionAttempt {
                 let count = u64::from(!value.is_null());
                 (value, count, byte_length as u64)
             }
-            DbReadOutcome::ArtifactJsonl { bytes, row_count } => {
-                let byte_len = bytes.len() as u64;
-                let filename = format!("{}-rows.jsonl", self.definition.id());
-                let artifact = self
-                    .executor
-                    .store_artifact_jsonl(&filename, &bytes)
-                    .await
-                    .map_err(map_read_error)?;
-                (
-                    json!({
-                        "artifact": artifact,
-                        "row_count": row_count,
-                        "byte_length": byte_len,
-                        "format": "jsonl"
-                    }),
-                    row_count as u64,
-                    byte_len,
-                )
+            DbReadOutcome::ArtifactJsonl { .. } => {
+                return Err(map_read_error(DbActionError::InvalidConfiguration));
             }
         };
         let digest_hex = db_effect_id_hex(&self.definition.statements_digest());
@@ -689,12 +624,18 @@ impl DbActionAttempt {
             Err(DbActionError::UnknownOutcome) => {
                 // Connection dropped / timed out after session started: run
                 // bounded reconciliation immediately before deciding R / I / C.
+                // Never treat a journal read failure as "no recorded session":
+                // fail closed to Class C so we never skip session-gone waiting.
                 let recorded_session = self
                     .session_journal
                     .load_session(&session_key)
                     .await
-                    .ok()
-                    .flatten();
+                    .map_err(|_| {
+                        NodeFailure::new(
+                            NodeFailureClass::Unknown,
+                            ReplaySafety::UnknownExternalEffect { effect_id },
+                        )
+                    })?;
                 let wait = self.reconcile_budget();
                 if !wait.is_zero()
                     && let Ok(outcome) = self

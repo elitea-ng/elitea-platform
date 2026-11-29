@@ -142,6 +142,9 @@ impl CompositionAdmission<'_> {
                     };
                 let mut profile =
                     PipelineExecutionProfile::from_nested_version(&version, fallback)?;
+                let project_id =
+                    i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?;
+                profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
                 let frozen = FrozenToolSnapshot::from_version_details(&version)
                     .map_err(|_| invalid_pipeline_tool_scope())?;
                 profile.validate_tool_snapshot(&frozen, self.policy)?;

@@ -356,7 +356,7 @@ func validateDBNodeFields(id *yaml.Node, fields map[string]*yaml.Node) error {
 		return dbNodeRefusal(id, "operation must name a valid project DB action rule.")
 	}
 	mode := "read"
-	if modeNode := fields["mode"]; present(modeNode) {
+	if modeNode, exists := fields["mode"]; exists {
 		var modeOK bool
 		mode, modeOK = stringScalar(modeNode)
 		if !modeOK || (mode != "read" && mode != "write") {
@@ -369,8 +369,8 @@ func validateDBNodeFields(id *yaml.Node, fields map[string]*yaml.Node) error {
 	if err := validateDBResult(id, mode, fields["result"]); err != nil {
 		return err
 	}
-	if inputNode := fields["input"]; present(inputNode) {
-		if inputNode.Kind != yaml.SequenceNode || len(inputNode.Content) > dbMaxInputKeys {
+	if inputNode, exists := fields["input"]; exists {
+		if inputNode == nil || inputNode.Kind != yaml.SequenceNode || len(inputNode.Content) > dbMaxInputKeys {
 			return dbNodeRefusal(id, fmt.Sprintf("input must be a list of at most %d state variable names.", dbMaxInputKeys))
 		}
 		seen := make(map[string]bool, len(inputNode.Content))
@@ -443,7 +443,7 @@ func validateDBStatements(id *yaml.Node, mode string, stmtsNode *yaml.Node) erro
 				return dbNodeRefusal(id, "statement sql contains disallowed control characters.")
 			}
 		}
-		if present(paramsNode) {
+		if paramsNode != nil {
 			if paramsNode.Kind != yaml.SequenceNode || len(paramsNode.Content) > dbMaxParams {
 				return dbNodeRefusal(id, fmt.Sprintf("params must be a list of at most %d parameter bindings.", dbMaxParams))
 			}
@@ -526,16 +526,14 @@ func validateDBResult(id *yaml.Node, mode string, resNode *yaml.Node) error {
 		if maxRows != nil && (*maxRows < 1 || *maxRows > dbMaxInlineRows) {
 			return dbNodeRefusal(id, fmt.Sprintf("result.max_rows for rows mode must be between 1 and %d.", dbMaxInlineRows))
 		}
-	case "artifact":
-		if maxRows != nil && (*maxRows < 1 || *maxRows > dbMaxArtifactRows) {
-			return dbNodeRefusal(id, fmt.Sprintf("result.max_rows for artifact mode must be between 1 and %d.", dbMaxArtifactRows))
-		}
 	case "first_row", "scalar":
 		if maxRows != nil {
-			return dbNodeRefusal(id, "result.max_rows is only allowed for 'rows' or 'artifact' modes.")
+			return dbNodeRefusal(id, "result.max_rows is only allowed for 'rows' mode.")
 		}
+	case "artifact":
+		return dbNodeRefusal(id, "read-mode result.mode 'artifact' is not supported yet; use rows, first_row, or scalar.")
 	default:
-		return dbNodeRefusal(id, "read-mode result.mode must be rows, first_row, scalar, or artifact.")
+		return dbNodeRefusal(id, "read-mode result.mode must be rows, first_row, or scalar.")
 	}
 	return nil
 }
@@ -588,10 +586,18 @@ func validateDBSQL(sql, dialect, mode string, paramCount int) string {
 	pgIndices := make(map[int]struct{})
 	mysqlPlaceholders := 0
 	readOnlyViolation := false
+	writeForbiddenViolation := false
+
+	for i := 0; i < n; i++ {
+		ch := sql[i]
+		if ch == 0 || (ch < 0x20 && ch != '\t' && ch != '\n' && ch != '\r') || ch == 0x7f {
+			return "statement SQL contains disallowed control characters."
+		}
+	}
 
 	for cursor < n {
 		b := sql[cursor]
-		if b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f' || b == '\v' {
+		if b == ' ' || b == '\t' || b == '\n' || b == '\r' {
 			cursor++
 			continue
 		}
@@ -643,7 +649,7 @@ func validateDBSQL(sql, dialect, mode string, paramCount int) string {
 			continue
 		}
 		if isPG && (b == 'u' || b == 'U') && cursor+2 < n && sql[cursor+1] == '&' && sql[cursor+2] == '"' {
-			next, ok := skipDBQuoted(sql, cursor+3, '"', true)
+			next, ok := skipDBQuoted(sql, cursor+3, '"', false)
 			if !ok {
 				return "unterminated quoted identifier."
 			}
@@ -665,7 +671,7 @@ func validateDBSQL(sql, dialect, mode string, paramCount int) string {
 			continue
 		}
 		if isMySQL && b == '`' {
-			next, ok := skipDBQuoted(sql, cursor+1, '`', true)
+			next, ok := skipDBQuoted(sql, cursor+1, '`', false)
 			if !ok {
 				return "unterminated backtick identifier."
 			}
@@ -728,15 +734,20 @@ func validateDBSQL(sql, dialect, mode string, paramCount int) string {
 			if firstKeyword == "" {
 				firstKeyword = lower
 			}
-			if mode == "read" && !prevWasDot {
-				if isDBDMLOrDDL(lower) && (lower == "call" || !nextNonWSIs(sql, cursor, '(')) {
-					readOnlyViolation = true
-				}
-				if prevKeyword == "for" && (lower == "update" || lower == "share" || lower == "no" || lower == "key") {
-					readOnlyViolation = true
-				}
+			if !prevWasDot {
 				if prevKeyword == "into" && (lower == "outfile" || lower == "dumpfile") {
 					readOnlyViolation = true
+					writeForbiddenViolation = true
+				}
+				if mode == "read" {
+					if isDBDMLOrDDL(lower) && (lower == "call" || !nextNonWSIs(sql, cursor, '(')) {
+						readOnlyViolation = true
+					}
+					if prevKeyword == "for" && (lower == "update" || lower == "share" || lower == "no" || lower == "key") {
+						readOnlyViolation = true
+					}
+				} else if isDBWriteForbiddenKeyword(lower) && (lower == "call" || !nextNonWSIs(sql, cursor, '(')) {
+					writeForbiddenViolation = true
 				}
 			}
 			prevKeyword = lower
@@ -761,6 +772,10 @@ func validateDBSQL(sql, dialect, mode string, paramCount int) string {
 	if mode == "read" {
 		if readOnlyViolation || (firstKeyword != "select" && firstKeyword != "with" && firstKeyword != "values" && firstKeyword != "table") {
 			return "read-mode statements cannot perform DML or DDL."
+		}
+	} else {
+		if writeForbiddenViolation || !isDBWriteAllowedFirstKeyword(firstKeyword) {
+			return "write-mode statements must be transactional DML (INSERT, UPDATE, DELETE, MERGE, REPLACE, or WITH) without DDL or server commands."
 		}
 	}
 	if isPG {
@@ -880,7 +895,27 @@ func nextNonWSIs(sql string, cursor int, want byte) bool {
 func isDBTxOrSessionControl(kw string) bool {
 	switch kw {
 	case "begin", "commit", "rollback", "savepoint", "release", "start",
-		"set", "reset", "use", "lock", "unlock", "prepare", "deallocate":
+		"set", "reset", "use", "lock", "unlock", "prepare", "deallocate", "discard", "xa":
+		return true
+	default:
+		return false
+	}
+}
+
+func isDBWriteAllowedFirstKeyword(kw string) bool {
+	switch kw {
+	case "insert", "update", "delete", "merge", "replace", "with":
+		return true
+	default:
+		return false
+	}
+}
+
+func isDBWriteForbiddenKeyword(kw string) bool {
+	switch kw {
+	case "create", "alter", "drop", "truncate", "rename", "grant", "revoke",
+		"vacuum", "reindex", "cluster", "refresh",
+		"copy", "load", "call", "execute", "xa", "shutdown", "install", "uninstall", "flush":
 		return true
 	default:
 		return false
@@ -891,7 +926,7 @@ func isDBDMLOrDDL(kw string) bool {
 	switch kw {
 	case "insert", "update", "delete", "merge", "replace", "create", "alter", "drop",
 		"truncate", "grant", "revoke", "copy", "call", "do", "vacuum", "reindex",
-		"cluster", "refresh", "rename", "load":
+		"cluster", "refresh", "rename", "load", "execute", "xa", "shutdown", "install", "uninstall", "flush":
 		return true
 	default:
 		return false

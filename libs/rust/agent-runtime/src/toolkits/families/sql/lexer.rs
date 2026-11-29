@@ -14,6 +14,7 @@ pub(crate) enum SqlLexError {
     TransactionControl,
     PlaceholderMismatch,
     ReadOnlyViolation,
+    DisallowedStatement,
 }
 
 /// Dialect-aware single-statement admission with placeholder count and
@@ -44,6 +45,7 @@ pub(crate) fn admit_db_node_statement(
         DbSqlLexError::TransactionControl => SqlLexError::TransactionControl,
         DbSqlLexError::PlaceholderMismatch => SqlLexError::PlaceholderMismatch,
         DbSqlLexError::ReadOnlyViolation => SqlLexError::ReadOnlyViolation,
+        DbSqlLexError::DisallowedStatement => SqlLexError::DisallowedStatement,
     })
 }
 
@@ -134,7 +136,7 @@ pub(crate) fn admit_one_statement(
             && bytes.get(cursor + 1) == Some(&b'&')
             && bytes.get(cursor + 2) == Some(&b'"')
         {
-            cursor = skip_quoted(bytes, cursor + 3, b'"', BackslashMode::Escape)?;
+            cursor = skip_quoted(bytes, cursor + 3, b'"', BackslashMode::Literal)?;
             has_token = true;
             continue;
         }
@@ -159,7 +161,7 @@ pub(crate) fn admit_one_statement(
             continue;
         }
         if dialect == SqlDialect::MySql && byte == b'`' {
-            cursor = skip_quoted(bytes, cursor + 1, b'`', BackslashMode::Escape)?;
+            cursor = skip_quoted(bytes, cursor + 1, b'`', BackslashMode::Literal)?;
             has_token = true;
             continue;
         }

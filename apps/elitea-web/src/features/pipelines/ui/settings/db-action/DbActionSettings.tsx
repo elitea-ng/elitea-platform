@@ -40,7 +40,6 @@ const READ_RESULT_MODE_OPTIONS: readonly SingleSelectOption[] = [
   { value: 'rows', label: 'Rows (inline list)' },
   { value: 'first_row', label: 'First row' },
   { value: 'scalar', label: 'Scalar' },
-  { value: 'artifact', label: 'Artifact (JSONL)' },
 ];
 
 const WRITE_RESULT_MODE_OPTIONS: readonly SingleSelectOption[] = [

@@ -52,8 +52,8 @@ Legacy `elitea_sdk/tools/sql/api_wrapper.py` executed raw `text(sql)` with no pa
 ### Performance
 
 - **Named bounds (`libs/rust/agent-runtime/src/graph/db_action.rs`, `services/elitea-main/internal/domain/pipelinelimits/db_nodes.go`)**:
-  - Max raw node YAML: `64 KiB`; max SQL per statement: `16 KiB`; max statements per write tx: `16` (read: `1`); max params per statement: `100`; max scalar param: `64 KiB`; max `json` param: `4 MiB`, `10,000` elements, depth `32`.
-  - Result bounds: inline rows `<= 1,000`, inline payload `<= 512 KiB` (overflow returns typed `db.result_too_large`), artifact JSONL `<= 100,000` rows / `<= 16 MiB`.
+  - Max raw node YAML: `64 KiB`; max SQL per statement: `64 KiB`; max statements per write tx: `16` (read: `1`); max params per statement: `100`; max scalar param: `64 KiB`; max `numeric` param: `1,024 B` and exponent `<= 16,383`; max `json` param: `4 MiB`, `10,000` elements, depth `32`.
+  - Result bounds: inline rows `<= 1,000`, inline payload `<= 512 KiB` (overflow returns typed `db.result_too_large`); `result.mode: artifact` is explicitly refused across Rust, Go, and Web until a dedicated large-artifact upload path is wired.
   - Timeouts: read statement `<= 30 s`, write transaction `<= 120 s` (5b `settings.timeout_ms` cap `120,000 ms`), lock wait `5 s` (`SET LOCAL lock_timeout = '5000ms'` / `SET SESSION innodb_lock_wait_timeout = 5`), reconcile session-gone wait `<= 60 s`.
   - Concurrency: `DbConnectionLimits` bounds connections to `<= 4` per execution and `<= 32` per Worker across runs (`PipelineNativeAgentAssembler.db_worker_semaphore`); 5th concurrent request queues cleanly until a permit releases or its timeout expires.
 - **Zero extra DB queries on non-DB saves**: `CheckDBActionOperations` returns immediately with 0 queries when a pipeline contains no `type: db` nodes (`repos/applications.go`).
@@ -63,9 +63,9 @@ Legacy `elitea_sdk/tools/sql/api_wrapper.py` executed raw `text(sql)` with no pa
 - **Read nodes**: Class **I** (idempotent retry inside 5b `settings:` budget; crash after `Started` re-runs cleanly).
 - **Write nodes**:
   1. `RecoverableNode` appends a durable, claim-fenced `Started` journal entry before dispatch.
-  2. `DbActionSqlClient::execute_write` starts the transaction, queries the backend session id (`pg_backend_pid()` / `CONNECTION_ID()`), and persists it to the claim-fenced `DbSessionJournal` (`d1:` checkpoint thread on `PostgresCheckpointer`) **before** statement 1 executes.
-  3. Statements `1..=16` and `INSERT INTO <marker_table>(effect_id, execution_id, activation_id, created_at) VALUES (...)` commit atomically in one transaction.
-  4. On crash recovery (`authority.recovering_started()`) or uncertain commit (`DbActionError::UnknownOutcome`), `reconcile_write` loads any recorded session id, polls `pg_stat_activity` / `information_schema.processlist` bounded by `<= 60 s` until the backend session exits, then reads `<marker_table>` by `effect_id`:
+  2. `DbActionSqlClient::execute_write` starts the transaction, queries the backend session id (`pg_backend_pid()` / `CONNECTION_ID()`), preflights `SELECT effect_id FROM <marker_table> WHERE 1 = 0`, and persists the session id to the claim-fenced `DbSessionJournal` (`d1:` checkpoint thread on `PostgresCheckpointer`) **before** statement 1 executes.
+  3. Statements `1..=16` (restricted to transactional DML: `INSERT`/`UPDATE`/`DELETE`/`MERGE`/`REPLACE`/`WITH`, refusing DDL and server/file/procedural commands) and `INSERT INTO <marker_table> (effect_id) VALUES (...)` commit atomically in one transaction.
+  4. On crash recovery (`authority.recovering_started()`) or uncertain commit (`DbActionError::UnknownOutcome`), `reconcile_write` loads any recorded session id (failing closed to Class **C** if the session journal cannot be read), polls `pg_stat_activity` / `information_schema.processlist` bounded by `<= 60 s` until the backend session exits, then reads `<marker_table>` by `effect_id`:
      - Marker present -> **R** (`{committed: true, affected_counts: null}`, 0 re-runs).
      - Session gone & marker absent -> **I** (`VerifiedNoEffect`, runs write once).
      - Session alive past 60 s or unreadable -> **C** (`Interrupt::Dynamic` Reconcile card with exact `effect_id`, 0 blind repeats).
@@ -136,6 +136,17 @@ Legacy `elitea_sdk/tools/sql/api_wrapper.py` executed raw `text(sql)` with no pa
 - **Fixtures honesty & skips**:
   - Unit tests use scripted `PipelineDbActionExecutor` / `MemorySessionJournal` doubles in Worker and fake `RuleLoader` in Main; live PostgreSQL/MySQL wire execution (including read-only bypass DB rejection, injection matrix against real PG/MySQL engines, and real-browser acceptance against `warehouse-pg` / `warehouse-mysql`) runs in Draft PR CI and coordinator's disposable stack after XHigh security review.
 
+## Review hardening items closed
+
+- **SEC-01**: Static continuation (`continue_static.go`) and fan-out wake admission (`fanout_wake_admitter.go`) re-freeze and re-authorize `db_action_snapshot` on every resume/wake, and `freezeDBActionSnapshotOnInput` strips any pre-existing `db_action_snapshot` before validation.
+- **SEC-02**: `DbActionAttempt::run_write` fails closed to Class **C** (`UnknownExternalEffect`) when `session_journal.load_session` returns an error on uncertain write outcomes, without skipping session-gone wait.
+- **SEC-03**: Worker binds `DbActionFrozenSnapshotV1` against claimed `(project_id, application_id, version_id)` at profile validation, runtime binding (`ClaimBoundRuntimeContextAuthority`), and nested composition; `public_application_details` strips `db_action_snapshot` so claim-materialized credentials never enter public event metadata.
+- **SEC-04**: SQL lexers treat PostgreSQL `U&"..."` and MySQL backtick identifiers with literal backslashes, MySQL session validation refuses `ANSI_QUOTES` alongside `NO_BACKSLASH_ESCAPES`, and `mode: write` restricts statements to transactional DML (`INSERT`/`UPDATE`/`DELETE`/`MERGE`/`REPLACE`/`WITH`), refusing DDL, `INTO OUTFILE`/`DUMPFILE`, and server/file/procedural commands.
+- **SEC-05**: Missing user tables map to `InvalidInput` (reserving `MarkerTableMissing` strictly for marker preflight/insert/reconcile), write preflight validates `SELECT effect_id FROM <marker_table> WHERE 1 = 0` and pre-validates all `numeric` parameters before dispatch, and exact decimal inputs are bounded to `1,024` bytes and exponent magnitude `<= 16,383`.
+- **SEC-06**: `result.mode: artifact` is explicitly refused across Rust, Go, and Web until a dedicated large-artifact upload transport is wired.
+- **SEC-07**: Cross-layer parity tightened for explicit YAML `null` fields, control characters in SQL, required `result.mode`, `result.max_rows` scope, and documentation accuracy.
+
 ## Follow-ups
 
 - **5e-4**: Admit `type: db` inside `Parallel` and `Map` fan-out children (`scope_ref`, child-scoped `effect_id`, per-execution connection semaphore vs Map concurrency).
+- **Large-result artifact upload**: Wire streaming artifact upload for `result.mode: artifact` once a >64 KiB upload path exists.

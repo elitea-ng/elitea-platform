@@ -1110,6 +1110,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, fmt.Errorf("construct DB action credential resolver: %w", dbCredsErr)
 		}
 		agentStart = agentStart.WithDBActionRules(dbActionCreds)
+		if fanoutWakes != nil {
+			fanoutWakes = fanoutWakes.WithDBActionRules(dbActionCreds)
+		}
 		agentStart = agentStart.WithMemories(repos.NewMemoriesRepo(dependencies.AdmissionPool))
 		// #1607: the agent's own memory, recalled after the person's.
 		var memoryErr error

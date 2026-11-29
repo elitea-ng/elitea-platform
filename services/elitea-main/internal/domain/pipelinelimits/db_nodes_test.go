@@ -190,4 +190,86 @@ func TestValidateDBNodeAgainstRuleDialectAndReadOnly(t *testing.T) {
 	if err := pipelinelimits.ValidateDBNodeAgainstRule(dmlOp, "postgres", "read"); err == nil {
 		t.Fatalf("expected DML in read mode to be refused")
 	}
+
+	// SEC-04: write mode admits transactional DML (incl. PG ON CONFLICT DO UPDATE SET)
+	// and refuses DDL, server/file/procedural commands, and quoting desync payloads.
+	upsertOp := pipelinelimits.DBNodeOperation{
+		NodeID:    "w_upsert",
+		Operation: "warehouse.write",
+		Mode:      "write",
+		Statements: []pipelinelimits.DBNodeStatement{{
+			SQL:        "INSERT INTO t(id, v) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET v = EXCLUDED.v",
+			ParamCount: 2,
+		}},
+	}
+	if err := pipelinelimits.ValidateDBNodeAgainstRule(upsertOp, "postgres", "write"); err != nil {
+		t.Fatalf("expected PG upsert in write mode to pass, got %v", err)
+	}
+
+	forbiddenWrites := []struct {
+		name    string
+		dialect string
+		sql     string
+	}{
+		{"pg_copy_program", "postgres", "COPY t FROM PROGRAM 'id'"},
+		{"pg_drop", "postgres", "DROP TABLE orders"},
+		{"pg_truncate", "postgres", "TRUNCATE TABLE orders"},
+		{"pg_create", "postgres", "CREATE TABLE x(id int)"},
+		{"pg_alter", "postgres", "ALTER TABLE orders ADD COLUMN z int"},
+		{"pg_grant", "postgres", "GRANT ALL ON orders TO public"},
+		{"pg_do_block", "postgres", "DO $$ BEGIN PERFORM 1; END $$"},
+		{"pg_call", "postgres", "CALL dangerous_proc()"},
+		{"mysql_load_data", "mysql", "LOAD DATA INFILE '/etc/passwd' INTO TABLE t"},
+		{"mysql_into_outfile", "mysql", "WITH cte AS (SELECT 1) SELECT * INTO OUTFILE '/tmp/x' FROM cte"},
+		{"mysql_drop", "mysql", "DROP TABLE orders"},
+		{"mysql_truncate", "mysql", "TRUNCATE TABLE orders"},
+		{"mysql_call", "mysql", "CALL proc()"},
+		{"mysql_backtick_desync", "mysql", "SELECT `a\\`; DROP TABLE x; -- ` FROM t"},
+		{"pg_unicode_ident_desync", "postgres", `SELECT U&"a\" UESCAPE '!'; DROP TABLE x; -- "`},
+		{"control_char_ff", "postgres", "SELECT\f1"},
+	}
+	for _, tc := range forbiddenWrites {
+		mode := "write"
+		if tc.name == "mysql_backtick_desync" || tc.name == "pg_unicode_ident_desync" || tc.name == "control_char_ff" {
+			mode = "read"
+		}
+		op := pipelinelimits.DBNodeOperation{
+			NodeID:     tc.name,
+			Operation:  "warehouse.op",
+			Mode:       mode,
+			Statements: []pipelinelimits.DBNodeStatement{{SQL: tc.sql, ParamCount: 0}},
+		}
+		if err := pipelinelimits.ValidateDBNodeAgainstRule(op, tc.dialect, "write"); err == nil {
+			t.Fatalf("case %s: expected refusal for %q", tc.name, tc.sql)
+		}
+	}
+}
+
+func TestDBNodeRefusesExplicitNullFieldsAndArtifactMode(t *testing.T) {
+	cases := []struct {
+		name string
+		yaml string
+	}{
+		{
+			name: "mode_null",
+			yaml: "state:\n  out: {type: dict}\nentry_point: q\nnodes:\n  - id: q\n    type: db\n    operation: wh.read\n    mode: null\n    statements:\n      - sql: \"SELECT 1\"\n    output: [out]\n    transition: END\n",
+		},
+		{
+			name: "input_null",
+			yaml: "state:\n  out: {type: dict}\nentry_point: q\nnodes:\n  - id: q\n    type: db\n    operation: wh.read\n    input: null\n    statements:\n      - sql: \"SELECT 1\"\n    output: [out]\n    transition: END\n",
+		},
+		{
+			name: "params_null",
+			yaml: "state:\n  out: {type: dict}\nentry_point: q\nnodes:\n  - id: q\n    type: db\n    operation: wh.read\n    statements:\n      - sql: \"SELECT 1\"\n        params: null\n    output: [out]\n    transition: END\n",
+		},
+		{
+			name: "result_artifact_deferred",
+			yaml: "state:\n  out: {type: dict}\nentry_point: q\nnodes:\n  - id: q\n    type: db\n    operation: wh.read\n    statements:\n      - sql: \"SELECT 1\"\n    result:\n      mode: artifact\n    output: [out]\n    transition: END\n",
+		},
+	}
+	for _, tc := range cases {
+		if err := pipelinelimits.Check(tc.yaml); err == nil {
+			t.Fatalf("case %s: expected pipelinelimits.Check refusal", tc.name)
+		}
+	}
 }

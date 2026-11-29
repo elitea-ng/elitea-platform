@@ -302,6 +302,12 @@ func (service *CurrentApplicationStartService) authorizeStaticFrozenInput(ctx co
 	input.Application = application
 	input.Llm = llm
 	input.ToolkitGuardrails = bytes.Clone(guards)
+	if err := service.attachFrozenDBActionSnapshot(
+		ctx, request.ProjectID, request.ActorUserID,
+		applicationID, applicationVersionID, input,
+	); err != nil {
+		return nil, err
+	}
 	return input, nil
 }
 

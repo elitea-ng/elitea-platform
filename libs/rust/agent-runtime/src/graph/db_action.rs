@@ -35,6 +35,8 @@ pub const MAX_DB_STATEMENTS: usize = 16;
 pub const MAX_DB_STATEMENT_BYTES: usize = 64 * 1_024;
 pub const MAX_DB_PARAMS_PER_STATEMENT: usize = 100;
 pub const MAX_DB_SCALAR_PARAM_BYTES: usize = 64 * 1_024;
+pub const MAX_DB_NUMERIC_BYTES: usize = 1_024;
+pub const MAX_DB_NUMERIC_EXPONENT: i32 = 16_383;
 pub const MAX_DB_JSON_PARAM_BYTES: usize = 4 * 1_024 * 1_024;
 pub const MAX_DB_JSON_PARAM_ELEMENTS: usize = 10_000;
 pub const MAX_DB_JSON_PARAM_DEPTH: usize = 32;
@@ -274,6 +276,7 @@ pub enum DbSqlLexError {
     TransactionControl,
     PlaceholderMismatch,
     ReadOnlyViolation,
+    DisallowedStatement,
 }
 
 /// One typed parameter binding: `{from: state_key, type: DbParamType}`.
@@ -540,7 +543,9 @@ impl DbActionNodeDefinition {
         for stmt in &self.statements {
             admit_db_statement(&stmt.sql, dialect, self.mode, stmt.params.len()).map_err(
                 |error| match error {
-                    DbSqlLexError::ReadOnlyViolation => DbActionError::PolicyDenied,
+                    DbSqlLexError::ReadOnlyViolation | DbSqlLexError::DisallowedStatement => {
+                        DbActionError::PolicyDenied
+                    }
                     DbSqlLexError::ResourceExhausted
                     | DbSqlLexError::Invalid
                     | DbSqlLexError::MultipleStatements
@@ -811,9 +816,10 @@ pub fn bind_param_value(
 }
 
 /// Exact decimal grammar: `[+-]?(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?` (bounded to
-/// `MAX_DB_SCALAR_PARAM_BYTES`, no whitespace, no NaN/Inf).
+/// `MAX_DB_NUMERIC_BYTES` and exponent magnitude `<= MAX_DB_NUMERIC_EXPONENT`,
+/// no whitespace, no NaN/Inf).
 fn validate_exact_decimal(text: &str) -> Result<(), DbActionError> {
-    if text.is_empty() || text.len() > MAX_DB_SCALAR_PARAM_BYTES {
+    if text.is_empty() || text.len() > MAX_DB_NUMERIC_BYTES {
         return Err(DbActionError::InvalidInput);
     }
     let bytes = text.as_bytes();
@@ -847,7 +853,15 @@ fn validate_exact_decimal(text: &str) -> Result<(), DbActionError> {
             i += 1;
         }
         let exp_start = i;
-        while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+        let mut exp_magnitude = 0_i32;
+        while let Some(&digit) = bytes.get(i).filter(|b| b.is_ascii_digit()) {
+            exp_magnitude = exp_magnitude
+                .checked_mul(10)
+                .and_then(|v| v.checked_add(i32::from(digit - b'0')))
+                .ok_or(DbActionError::InvalidInput)?;
+            if exp_magnitude > MAX_DB_NUMERIC_EXPONENT {
+                return Err(DbActionError::InvalidInput);
+            }
             i += 1;
         }
         if i == exp_start {
@@ -956,6 +970,7 @@ pub fn admit_db_statement_with_options(
     let mut pg_indices: BTreeSet<usize> = BTreeSet::new();
     let mut mysql_placeholders = 0usize;
     let mut read_only_violation = false;
+    let mut write_forbidden_violation = false;
 
     while cursor < bytes.len() {
         let byte = bytes[cursor];
@@ -1007,7 +1022,7 @@ pub fn admit_db_statement_with_options(
             && bytes.get(cursor + 1) == Some(&b'&')
             && bytes.get(cursor + 2) == Some(&b'"')
         {
-            cursor = skip_quoted(bytes, cursor + 3, b'"', BackslashMode::Escape)?;
+            cursor = skip_quoted(bytes, cursor + 3, b'"', BackslashMode::Literal)?;
             has_token = true;
             prev_was_dot = false;
             prev_keyword = None;
@@ -1038,7 +1053,7 @@ pub fn admit_db_statement_with_options(
             continue;
         }
         if dialect == DbActionDialect::MySql && byte == b'`' {
-            cursor = skip_quoted(bytes, cursor + 1, b'`', BackslashMode::Escape)?;
+            cursor = skip_quoted(bytes, cursor + 1, b'`', BackslashMode::Literal)?;
             has_token = true;
             prev_was_dot = false;
             prev_keyword = None;
@@ -1095,21 +1110,34 @@ pub fn admit_db_statement_with_options(
             if first_keyword.is_none() {
                 first_keyword = Some(lower.clone());
             }
-            if mode == DbActionMode::Read && enforce_read_only_lex && !prev_was_dot {
-                if is_dml_or_ddl_keyword(&lower)
-                    && (lower == "call" || !next_non_ws_is(bytes, cursor, b'('))
-                {
-                    read_only_violation = true;
-                }
-                if prev_keyword.as_deref() == Some("for")
-                    && matches!(lower.as_str(), "update" | "share" | "no" | "key")
-                {
-                    read_only_violation = true;
-                }
-                if prev_keyword.as_deref() == Some("into")
-                    && matches!(lower.as_str(), "outfile" | "dumpfile")
-                {
-                    read_only_violation = true;
+            if !prev_was_dot {
+                if mode == DbActionMode::Read && enforce_read_only_lex {
+                    if is_dml_or_ddl_keyword(&lower)
+                        && (lower == "call" || !next_non_ws_is(bytes, cursor, b'('))
+                    {
+                        read_only_violation = true;
+                    }
+                    if prev_keyword.as_deref() == Some("for")
+                        && matches!(lower.as_str(), "update" | "share" | "no" | "key")
+                    {
+                        read_only_violation = true;
+                    }
+                    if prev_keyword.as_deref() == Some("into")
+                        && matches!(lower.as_str(), "outfile" | "dumpfile")
+                    {
+                        read_only_violation = true;
+                    }
+                } else if mode == DbActionMode::Write {
+                    if is_write_forbidden_keyword(&lower)
+                        && (lower == "call" || !next_non_ws_is(bytes, cursor, b'('))
+                    {
+                        write_forbidden_violation = true;
+                    }
+                    if prev_keyword.as_deref() == Some("into")
+                        && matches!(lower.as_str(), "outfile" | "dumpfile")
+                    {
+                        write_forbidden_violation = true;
+                    }
                 }
             }
             prev_keyword = Some(lower);
@@ -1140,6 +1168,15 @@ pub fn admit_db_statement_with_options(
         && (read_only_violation || !matches!(first, "select" | "with" | "values" | "table"))
     {
         return Err(DbSqlLexError::ReadOnlyViolation);
+    }
+    if mode == DbActionMode::Write
+        && (write_forbidden_violation
+            || !matches!(
+                first,
+                "insert" | "update" | "delete" | "merge" | "replace" | "with"
+            ))
+    {
+        return Err(DbSqlLexError::DisallowedStatement);
     }
     match dialect {
         DbActionDialect::Postgres => {
@@ -1464,6 +1501,23 @@ impl DbActionFrozenSnapshotV1 {
         self.rules.get(name)
     }
 
+    /// Verify that this frozen snapshot matches the claimed execution scope
+    /// (`project_id`, `application_id`, `version_id`).
+    pub fn verify_scope(
+        &self,
+        project_id: i64,
+        application_id: &str,
+        version_id: &str,
+    ) -> Result<(), DbActionError> {
+        if self.project_id != project_id
+            || self.application_id != application_id
+            || self.version_id != version_id
+        {
+            return Err(DbActionError::PolicyDenied);
+        }
+        Ok(())
+    }
+
     /// Verify a DB node against its frozen rule (existence, mode ceiling,
     /// dialect SQL admission).
     pub fn resolve_for_node(
@@ -1695,17 +1749,14 @@ fn parse_result_contract(
             }
         }
         (DbActionMode::Read, DbResultMode::Artifact) => {
-            if contract
-                .max_rows
-                .is_some_and(|n| n == 0 || n > MAX_DB_ARTIFACT_ROWS)
-            {
-                return Err(DbActionConfigurationError::ResourceExhausted);
-            }
+            return Err(DbActionConfigurationError::Invalid(
+                "read-mode result.mode 'artifact' is not supported yet; use rows, first_row, or scalar",
+            ));
         }
         (DbActionMode::Read, DbResultMode::FirstRow | DbResultMode::Scalar) => {
             if contract.max_rows.is_some() {
                 return Err(DbActionConfigurationError::Invalid(
-                    "result.max_rows is only permitted for 'rows' or 'artifact' result modes",
+                    "result.max_rows is only permitted for 'rows' result mode",
                 ));
             }
         }
@@ -2074,6 +2125,8 @@ fn is_transaction_or_session_control(value: &str) -> bool {
             | "start"
             | "set"
             | "reset"
+            | "discard"
+            | "xa"
             | "use"
             | "lock"
             | "unlock"
@@ -2099,12 +2152,44 @@ fn is_dml_or_ddl_keyword(value: &str) -> bool {
             | "copy"
             | "call"
             | "do"
+            | "execute"
+            | "xa"
+            | "shutdown"
+            | "install"
+            | "uninstall"
+            | "flush"
             | "vacuum"
             | "reindex"
             | "cluster"
             | "refresh"
             | "rename"
             | "load"
+    )
+}
+
+fn is_write_forbidden_keyword(value: &str) -> bool {
+    matches!(
+        value,
+        "create"
+            | "alter"
+            | "drop"
+            | "truncate"
+            | "rename"
+            | "grant"
+            | "revoke"
+            | "vacuum"
+            | "reindex"
+            | "cluster"
+            | "refresh"
+            | "copy"
+            | "load"
+            | "call"
+            | "execute"
+            | "xa"
+            | "shutdown"
+            | "install"
+            | "uninstall"
+            | "flush"
     )
 }
 

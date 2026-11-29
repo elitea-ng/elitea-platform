@@ -76,4 +76,61 @@ describe('dbRequiredFields', () => {
     );
     expect(badParam.some((i) => i.field === 'statements[0].params[0].type')).toBe(true);
   });
+
+  it('refuses missing result.mode, deferred artifact mode, and max_rows outside read/rows', () => {
+    const emptyResult = dbRequiredFields(
+      makeNode({
+        operation: 'wh.read',
+        mode: 'read',
+        statements: [{ sql: 'SELECT 1' }],
+        result: {},
+        output: ['out'],
+      }),
+    );
+    expect(emptyResult.some((i) => i.field === 'result.mode')).toBe(true);
+
+    const artifactMode = dbRequiredFields(
+      makeNode({
+        operation: 'wh.read',
+        mode: 'read',
+        statements: [{ sql: 'SELECT 1' }],
+        result: { mode: 'artifact' },
+        output: ['out'],
+      }),
+    );
+    expect(artifactMode.some((i) => i.field === 'result.mode')).toBe(true);
+
+    const maxRowsOnScalar = dbRequiredFields(
+      makeNode({
+        operation: 'wh.read',
+        mode: 'read',
+        statements: [{ sql: 'SELECT 1' }],
+        result: { mode: 'scalar', max_rows: 10 },
+        output: ['out'],
+      }),
+    );
+    expect(maxRowsOnScalar.some((i) => i.field === 'result.max_rows')).toBe(true);
+
+    const maxRowsOnWrite = dbRequiredFields(
+      makeNode({
+        operation: 'wh.write',
+        mode: 'write',
+        statements: [{ sql: 'INSERT INTO t VALUES (1)' }],
+        result: { mode: 'affected_counts', max_rows: 10 },
+        output: ['out'],
+      }),
+    );
+    expect(maxRowsOnWrite.some((i) => i.field === 'result.max_rows')).toBe(true);
+
+    const maxRowsOver = dbRequiredFields(
+      makeNode({
+        operation: 'wh.read',
+        mode: 'read',
+        statements: [{ sql: 'SELECT 1' }],
+        result: { mode: 'rows', max_rows: 1001 },
+        output: ['out'],
+      }),
+    );
+    expect(maxRowsOver.some((i) => i.field === 'result.max_rows')).toBe(true);
+  });
 });

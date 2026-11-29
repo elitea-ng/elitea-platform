@@ -3,7 +3,7 @@ import { admissionIssue, toStringList } from './graphAdmission.types';
 
 const DB_OPERATION_PATTERN = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
 const DB_MODES = new Set(['read', 'write']);
-const DB_READ_RESULT_MODES = new Set(['rows', 'first_row', 'scalar', 'artifact']);
+const DB_READ_RESULT_MODES = new Set(['rows', 'first_row', 'scalar']);
 const DB_PARAM_TYPES = new Set(['text', 'int8', 'numeric', 'bool', 'timestamptz', 'date', 'uuid', 'json']);
 const MAX_DB_STATEMENTS = 16;
 const MAX_DB_PARAMS_PER_STATEMENT = 100;
@@ -135,7 +135,9 @@ function dbStatementIssues(node: AdmissionNode, mode: string): readonly GraphAdm
 }
 
 function dbResultModeIssue(node: AdmissionNode, mode: string, resultMode: unknown): GraphAdmissionIssue | null {
-  if (resultMode === undefined) return null;
+  if (resultMode === undefined || resultMode === null) {
+    return admissionIssue('node.required-field', 'db_action.rs', node.id, 'result.mode', '', 'result.mode: required when result is specified.');
+  }
   if (mode === 'write') {
     return resultMode === 'affected_counts'
       ? null
@@ -143,11 +145,26 @@ function dbResultModeIssue(node: AdmissionNode, mode: string, resultMode: unknow
   }
   return typeof resultMode === 'string' && DB_READ_RESULT_MODES.has(resultMode)
     ? null
-    : admissionIssue('node.required-field', 'db_action.rs', node.id, 'result.mode', scalarPreview(resultMode), 'result.mode: read-mode DB nodes support rows, first_row, scalar, or artifact.');
+    : admissionIssue('node.required-field', 'db_action.rs', node.id, 'result.mode', scalarPreview(resultMode), 'result.mode: read-mode DB nodes support rows, first_row, or scalar.');
 }
 
-function dbMaxRowsIssue(node: AdmissionNode, maxRows: unknown): GraphAdmissionIssue | null {
+function dbMaxRowsIssue(
+  node: AdmissionNode,
+  mode: string,
+  resultMode: unknown,
+  maxRows: unknown,
+): GraphAdmissionIssue | null {
   if (maxRows === undefined || maxRows === null) return null;
+  if (mode !== 'read' || resultMode !== 'rows') {
+    return admissionIssue(
+      'node.required-field',
+      'db_action.rs',
+      node.id,
+      'result.max_rows',
+      scalarPreview(maxRows),
+      'result.max_rows: only permitted for read-mode rows result.',
+    );
+  }
   const valid = typeof maxRows === 'number' && Number.isSafeInteger(maxRows) && maxRows >= 1 && maxRows <= MAX_DB_INLINE_ROWS;
   return valid
     ? null
@@ -161,9 +178,10 @@ function dbResultIssues(node: AdmissionNode, mode: string): readonly GraphAdmiss
     return [admissionIssue('node.required-field', 'db_action.rs', node.id, 'result', '', 'result: must be a mapping with mode.')];
   }
   const rec = raw as Readonly<Record<string, unknown>>;
-  return [dbResultModeIssue(node, mode, rec['mode']), dbMaxRowsIssue(node, rec['max_rows'])].filter(
-    (issue): issue is GraphAdmissionIssue => issue !== null,
-  );
+  return [
+    dbResultModeIssue(node, mode, rec['mode']),
+    dbMaxRowsIssue(node, mode, rec['mode'], rec['max_rows']),
+  ].filter((issue): issue is GraphAdmissionIssue => issue !== null);
 }
 
 /** `db_action.rs`: operation rule name, mode, parameterized statements, result contract, single output key, no connection/credentials. */
@@ -183,6 +201,12 @@ export function dbRequiredFields(node: AdmissionNode): readonly GraphAdmissionIs
     );
   }
   const effectiveMode = mode === 'write' ? 'write' : 'read';
+  const rawInput = node.raw['input'];
+  if (rawInput !== undefined && !Array.isArray(rawInput)) {
+    issues.push(
+      admissionIssue('node.required-field', 'db_action.rs', node.id, 'input', scalarPreview(rawInput), 'input: must be a list of state variable names.'),
+    );
+  }
   issues.push(...dbStatementIssues(node, effectiveMode));
   issues.push(...dbResultIssues(node, effectiveMode));
 

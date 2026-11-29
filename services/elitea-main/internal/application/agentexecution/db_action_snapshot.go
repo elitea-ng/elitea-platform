@@ -4,10 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
+)
+
+var (
+	errDBActionWakeGoverned  = errors.New("fanout wake DB action rule or credential authorization refused")
+	errDBActionWakeAdmission = errors.New("fanout wake DB action pipeline admission refused")
 )
 
 // WithDBActionRules attaches the start-time DB action rule freezer (5e-2/5e-3)
@@ -22,13 +28,31 @@ func (service *CurrentApplicationStartService) WithDBActionRules(
 }
 
 // attachFrozenDBActionSnapshot extracts every `type: db` node from a pipeline
-// execution input, freezes its referenced DB action rules (including live actor
-// RBAC and sealed `sql` configuration references via dbaction.FreezeSnapshot),
-// validates each node's mode & dialect-aware SQL against the frozen rule, and
-// writes `version_details["db_action_snapshot"]`. Pipelines without DB nodes
-// perform zero queries and leave `input` unchanged.
+// execution input, strips any pre-existing `db_action_snapshot`, freezes its
+// referenced DB action rules (including live actor RBAC and sealed `sql`
+// configuration references via dbaction.FreezeSnapshot), validates each node's
+// mode & dialect-aware SQL against the frozen rule, and writes
+// `version_details["db_action_snapshot"]`. Pipelines without DB nodes perform
+// zero DB rule queries and strip any stale snapshot.
 func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 	ctx context.Context,
+	projectID, actorID, applicationID, versionID int64,
+	input *runtimev1.AgentExecutionInputV1,
+) error {
+	return freezeDBActionSnapshotOnInput(
+		ctx,
+		service.dbActionRules,
+		projectID,
+		actorID,
+		applicationID,
+		versionID,
+		input,
+	)
+}
+
+func freezeDBActionSnapshotOnInput(
+	ctx context.Context,
+	loader dbaction.RuleLoader,
 	projectID, actorID, applicationID, versionID int64,
 	input *runtimev1.AgentExecutionInputV1,
 ) error {
@@ -47,9 +71,29 @@ func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 	if json.Unmarshal(rawVersionDetails, &versionFields) != nil || versionFields == nil {
 		return nil
 	}
+	_, hadPreExisting := versionFields["db_action_snapshot"]
+	delete(versionFields, "db_action_snapshot")
+
+	writeBackStripped := func() error {
+		if !hadPreExisting {
+			return nil
+		}
+		encodedVersion, err := json.Marshal(versionFields)
+		if err != nil {
+			return ErrUnsupportedCurrentAgentStart
+		}
+		appFields["version_details"] = encodedVersion
+		encodedApp, err := json.Marshal(appFields)
+		if err != nil {
+			return ErrUnsupportedCurrentAgentStart
+		}
+		input.Application = encodedApp
+		return nil
+	}
+
 	var kind string
 	if json.Unmarshal(versionFields["agent_type"], &kind) != nil || kind != "pipeline" {
-		return nil
+		return writeBackStripped()
 	}
 	var instructions string
 	if json.Unmarshal(versionFields["instructions"], &instructions) != nil {
@@ -63,9 +107,9 @@ func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 		return ErrUnsupportedCurrentAgentStart
 	}
 	if len(ops) == 0 {
-		return nil
+		return writeBackStripped()
 	}
-	if service.dbActionRules == nil {
+	if loader == nil {
 		return ErrUnsupportedCurrentAgentStart
 	}
 	ruleNames := make([]string, 0, len(ops))
@@ -79,7 +123,7 @@ func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 		applicationID,
 		versionID,
 		ruleNames,
-		service.dbActionRules,
+		loader,
 	)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
@@ -119,4 +163,66 @@ func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 	}
 	input.Application = encodedApp
 	return nil
+}
+
+// refreshFanoutWakeDBActionSnapshot strips any pre-pause db_action_snapshot
+// from a fan-out wake input and re-freezes/re-authorizes DB rules against live
+// project state and actor RBAC before submitting the wake continuation (SEC-01).
+func refreshFanoutWakeDBActionSnapshot(
+	ctx context.Context,
+	loader dbaction.RuleLoader,
+	target FanoutWakeTarget,
+	input *runtimev1.AgentExecutionInputV1,
+) error {
+	if input == nil || len(input.Application) == 0 {
+		return nil
+	}
+	var appFields map[string]json.RawMessage
+	if json.Unmarshal(input.Application, &appFields) != nil || appFields == nil {
+		return nil
+	}
+	appID, appOK := parsePositiveJSONInt64(appFields["id"])
+	versionID, verOK := parsePositiveJSONInt64(appFields["version_id"])
+	if !appOK || !verOK {
+		// Non-DB or malformed non-pipeline inputs still strip any stale snapshot.
+		appID = 0
+		versionID = 0
+	}
+	err := freezeDBActionSnapshotOnInput(
+		ctx,
+		loader,
+		target.Turn.ProjectID,
+		target.Turn.ActorUserID,
+		appID,
+		versionID,
+		input,
+	)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if pipelinelimits.Refusal(err) != nil {
+		return errDBActionWakeAdmission
+	}
+	return errDBActionWakeGoverned
+}
+
+func parsePositiveJSONInt64(raw json.RawMessage) (int64, bool) {
+	if len(raw) == 0 {
+		return 0, false
+	}
+	var n int64
+	if json.Unmarshal(raw, &n) == nil && n > 0 {
+		return n, true
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		parsed, err := strconv.ParseInt(s, 10, 64)
+		if err == nil && parsed > 0 {
+			return parsed, true
+		}
+	}
+	return 0, false
 }

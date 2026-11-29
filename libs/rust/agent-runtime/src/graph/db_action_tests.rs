@@ -165,7 +165,7 @@ output: [res]
         Err(DbActionConfigurationError::ResourceExhausted)
     ));
 
-    // Inline max_rows 1000 ok, 1001 refused; artifact 100000 ok, 100001 refused.
+    // Inline max_rows 1000 ok, 1001 refused; artifact mode explicitly refused until upload transport is wired.
     let rows_at = "id: r1\ntype: db\noperation: warehouse.read\nstatements:\n  - sql: SELECT 1\nresult: {mode: rows, max_rows: 1000}\noutput: [res]\n";
     let rows_over = "id: r1\ntype: db\noperation: warehouse.read\nstatements:\n  - sql: SELECT 1\nresult: {mode: rows, max_rows: 1001}\noutput: [res]\n";
     assert!(DbActionNodeDefinition::from_yaml(rows_at).is_ok());
@@ -175,11 +175,9 @@ output: [res]
     ));
 
     let art_at = "id: r1\ntype: db\noperation: warehouse.read\nstatements:\n  - sql: SELECT 1\nresult: {mode: artifact, max_rows: 100000}\noutput: [res]\n";
-    let art_over = "id: r1\ntype: db\noperation: warehouse.read\nstatements:\n  - sql: SELECT 1\nresult: {mode: artifact, max_rows: 100001}\noutput: [res]\n";
-    assert!(DbActionNodeDefinition::from_yaml(art_at).is_ok());
     assert!(matches!(
-        DbActionNodeDefinition::from_yaml(art_over),
-        Err(DbActionConfigurationError::ResourceExhausted)
+        DbActionNodeDefinition::from_yaml(art_at),
+        Err(DbActionConfigurationError::Invalid(_))
     ));
 
     // Raw YAML > 64 KiB refused.
@@ -385,6 +383,10 @@ fn typed_param_binding_enforces_exact_types_bounds_and_injection_safety() {
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "Tests digest verification, redaction, tampering, effect IDs, and scope checks together."
+)]
 fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
     let policy_digest = compute_rule_policy_digest(
         7,
@@ -482,4 +484,127 @@ fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
         &params_digest(&b2),
     );
     assert_ne!(e1, e2);
+
+    // Scope verification matches exact (project_id, application_id, version_id) and refuses mismatches.
+    assert_eq!(snap.verify_scope(42, "100", "200"), Ok(()));
+    assert_eq!(
+        snap.verify_scope(43, "100", "200"),
+        Err(DbActionError::PolicyDenied)
+    );
+    assert_eq!(
+        snap.verify_scope(42, "101", "200"),
+        Err(DbActionError::PolicyDenied)
+    );
+    assert_eq!(
+        snap.verify_scope(42, "100", "201"),
+        Err(DbActionError::PolicyDenied)
+    );
+}
+
+#[test]
+fn lexer_and_write_mode_refuse_quote_desync_ddl_and_server_commands() {
+    // Backslash inside MySQL backtick or PG U&"..." does not escape the closing quote.
+    assert_eq!(
+        admit_db_statement(
+            "SELECT `a\\`; DROP TABLE users -- `",
+            DbActionDialect::MySql,
+            DbActionMode::Read,
+            0,
+        ),
+        Err(DbSqlLexError::MultipleStatements)
+    );
+    assert_eq!(
+        admit_db_statement(
+            "SELECT U&\"a\\\"; DROP TABLE users -- \"",
+            DbActionDialect::Postgres,
+            DbActionMode::Read,
+            0,
+        ),
+        Err(DbSqlLexError::MultipleStatements)
+    );
+
+    // Write mode refuses DDL, file/server/procedural commands, and INTO OUTFILE/DUMPFILE.
+    for (dialect, sql) in [
+        (DbActionDialect::Postgres, "DROP TABLE users"),
+        (DbActionDialect::Postgres, "TRUNCATE TABLE users"),
+        (DbActionDialect::Postgres, "CREATE TABLE x (id int)"),
+        (
+            DbActionDialect::Postgres,
+            "ALTER TABLE users ADD COLUMN x int",
+        ),
+        (DbActionDialect::Postgres, "GRANT ALL ON users TO public"),
+        (DbActionDialect::Postgres, "COPY users TO PROGRAM 'id'"),
+        (DbActionDialect::Postgres, "DO $$ BEGIN PERFORM 1; END $$"),
+        (DbActionDialect::Postgres, "CALL my_proc()"),
+        (DbActionDialect::Postgres, "EXECUTE my_plan"),
+        (
+            DbActionDialect::MySql,
+            "LOAD DATA INFILE '/etc/passwd' INTO TABLE t",
+        ),
+        (
+            DbActionDialect::MySql,
+            "WITH x AS (SELECT 1) SELECT * FROM x INTO OUTFILE '/tmp/pwn'",
+        ),
+        (
+            DbActionDialect::MySql,
+            "WITH x AS (SELECT 1) SELECT * FROM x INTO DUMPFILE '/tmp/pwn'",
+        ),
+        (DbActionDialect::MySql, "FLUSH PRIVILEGES"),
+        (DbActionDialect::MySql, "SHUTDOWN"),
+    ] {
+        assert_eq!(
+            admit_db_statement(sql, dialect, DbActionMode::Write, 0),
+            Err(DbSqlLexError::DisallowedStatement),
+            "expected write-mode refusal for: {sql}"
+        );
+    }
+
+    // PG upsert ON CONFLICT DO UPDATE SET / DO NOTHING remains admitted in write mode.
+    assert_eq!(
+        admit_db_statement(
+            "INSERT INTO t (id, v) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET v = EXCLUDED.v",
+            DbActionDialect::Postgres,
+            DbActionMode::Write,
+            2,
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        admit_db_statement(
+            "INSERT INTO t (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
+            DbActionDialect::Postgres,
+            DbActionMode::Write,
+            1,
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn numeric_bounds_and_artifact_result_mode_refusal_are_enforced() {
+    // Numeric length and exponent bounds.
+    let ok_len = "1".repeat(MAX_DB_NUMERIC_BYTES);
+    let over_len = "1".repeat(MAX_DB_NUMERIC_BYTES + 1);
+    assert!(bind_param_value(DbParamType::Numeric, &json!(ok_len)).is_ok());
+    assert_eq!(
+        bind_param_value(DbParamType::Numeric, &json!(over_len)),
+        Err(DbActionError::InvalidInput)
+    );
+    assert!(bind_param_value(DbParamType::Numeric, &json!("1e16383")).is_ok());
+    assert!(bind_param_value(DbParamType::Numeric, &json!("1e-16383")).is_ok());
+    assert_eq!(
+        bind_param_value(DbParamType::Numeric, &json!("1e16384")),
+        Err(DbActionError::InvalidInput)
+    );
+    assert_eq!(
+        bind_param_value(DbParamType::Numeric, &json!("1e999999999999999999999")),
+        Err(DbActionError::InvalidInput)
+    );
+
+    // result.mode: artifact is explicitly refused until a large-artifact upload path exists.
+    let artifact_yaml = "id: r_art\ntype: db\noperation: warehouse.read\nmode: read\nstatements:\n  - sql: SELECT 1\nresult: {mode: artifact, max_rows: 100}\noutput: [out]\n";
+    assert!(matches!(
+        DbActionNodeDefinition::from_yaml(artifact_yaml),
+        Err(DbActionConfigurationError::Invalid(_))
+    ));
 }

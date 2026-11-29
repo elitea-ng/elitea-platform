@@ -311,7 +311,8 @@ fn map_lex_error(error: SqlLexError) -> AdkError {
         | SqlLexError::MultipleStatements
         | SqlLexError::TransactionControl
         | SqlLexError::PlaceholderMismatch
-        | SqlLexError::ReadOnlyViolation => invalid_arguments(),
+        | SqlLexError::ReadOnlyViolation
+        | SqlLexError::DisallowedStatement => invalid_arguments(),
     }
 }
 

@@ -597,11 +597,10 @@ fn validate_mysql_session_mode(mode: &str) -> Result<(), SqlClientError> {
     if mode.len() > MAX_MYSQL_SESSION_MODE_BYTES || mode.chars().any(char::is_control) {
         return Err(invalid_configuration());
     }
-    if mode
-        .split(',')
-        .map(str::trim)
-        .any(|value| value.eq_ignore_ascii_case("NO_BACKSLASH_ESCAPES"))
-    {
+    if mode.split(',').map(str::trim).any(|value| {
+        value.eq_ignore_ascii_case("NO_BACKSLASH_ESCAPES")
+            || value.eq_ignore_ascii_case("ANSI_QUOTES")
+    }) {
         return Err(invalid_configuration());
     }
     Ok(())

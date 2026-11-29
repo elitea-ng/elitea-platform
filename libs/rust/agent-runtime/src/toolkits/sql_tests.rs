@@ -317,6 +317,16 @@ fn lexical_admission_is_single_statement_and_dialect_aware() {
             SqlLexError::Invalid,
         ),
         (
+            SqlDialect::MySql,
+            "SELECT `a\\`; DROP TABLE users -- `",
+            SqlLexError::MultipleStatements,
+        ),
+        (
+            SqlDialect::Postgres,
+            "SELECT U&\"a\\\"; DROP TABLE users -- \"",
+            SqlLexError::MultipleStatements,
+        ),
+        (
             SqlDialect::Postgres,
             "COMMIT",
             SqlLexError::TransactionControl,
@@ -409,6 +419,9 @@ fn mysql_session_mode_is_preserved_and_lexer_assumptions_are_verified() {
         "NO_BACKSLASH_ESCAPES",
         "STRICT_TRANS_TABLES, NO_BACKSLASH_ESCAPES,ONLY_FULL_GROUP_BY",
         "no_backslash_escapes",
+        "ANSI_QUOTES",
+        "STRICT_TRANS_TABLES, ANSI_QUOTES,ONLY_FULL_GROUP_BY",
+        "ansi_quotes",
     ] {
         let Err(error) = test_validate_mysql_session_mode(mode) else {
             panic!("incompatible MySQL mode must fail before user SQL dispatch");

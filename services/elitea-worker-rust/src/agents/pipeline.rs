@@ -231,14 +231,38 @@ fn parse_http_action_snapshot(
     Ok(Some(Arc::new(snapshot)))
 }
 
+fn positive_decimal_identity(value: Option<&Value>) -> Option<String> {
+    match value {
+        Some(Value::Number(n)) => n
+            .as_u64()
+            .filter(|v| *v > 0 && *v <= i64::MAX.cast_unsigned())
+            .map(|v| v.to_string()),
+        Some(Value::String(s)) => s
+            .parse::<i64>()
+            .ok()
+            .filter(|v| *v > 0)
+            .map(|v| v.to_string()),
+        _ => None,
+    }
+}
+
+fn db_action_snapshot_invalid_error() -> NativeAgentAssemblyError {
+    NativeAgentAssemblyError::new(
+        NativeAgentAssemblyErrorCode::InvalidConfiguration,
+        "pipeline db_action_snapshot is malformed or bound to a different scope",
+    )
+    .with_cause("graph.pipeline.db_action_snapshot_invalid", None)
+}
+
 fn parse_db_action_snapshot(
     definition: &PipelineDefinition,
-    version_details: Option<&Value>,
+    application: &Map<String, Value>,
 ) -> Result<Option<Arc<super::graph::db_action::DbActionFrozenSnapshotV1>>, NativeAgentAssemblyError>
 {
     if !definition.has_db_nodes() {
         return Ok(None);
     }
+    let version_details = application.get("version_details");
     let raw = version_details
         .and_then(|details| details.get("db_action_snapshot"))
         .ok_or_else(|| {
@@ -248,14 +272,24 @@ fn parse_db_action_snapshot(
             )
             .with_cause("graph.pipeline.db_action_snapshot_missing", None)
         })?;
-    let snapshot =
-        super::graph::db_action::DbActionFrozenSnapshotV1::from_value(raw).map_err(|_| {
-            NativeAgentAssemblyError::new(
-                NativeAgentAssemblyErrorCode::InvalidConfiguration,
-                "pipeline db_action_snapshot is malformed",
-            )
-            .with_cause("graph.pipeline.db_action_snapshot_invalid", None)
-        })?;
+    let snapshot = super::graph::db_action::DbActionFrozenSnapshotV1::from_value(raw)
+        .map_err(|_| db_action_snapshot_invalid_error())?;
+    let expected_app_id = positive_decimal_identity(application.get("id"))
+        .ok_or_else(db_action_snapshot_invalid_error)?;
+    let expected_version_id = positive_decimal_identity(application.get("version_id"))
+        .or_else(|| {
+            positive_decimal_identity(version_details.and_then(|details| details.get("id")))
+        })
+        .ok_or_else(db_action_snapshot_invalid_error)?;
+    let expected_project_id = match application.get("project_id") {
+        None | Some(Value::Null) => snapshot.project_id(),
+        Some(raw_proj) => positive_decimal_identity(Some(raw_proj))
+            .and_then(|s| s.parse::<i64>().ok())
+            .ok_or_else(db_action_snapshot_invalid_error)?,
+    };
+    snapshot
+        .verify_scope(expected_project_id, &expected_app_id, &expected_version_id)
+        .map_err(|_| db_action_snapshot_invalid_error())?;
     Ok(Some(Arc::new(snapshot)))
 }
 
@@ -272,10 +306,8 @@ impl PipelineExecutionProfile {
             &definition,
             request.payload.application.get("version_details"),
         )?;
-        let db_action_snapshot = parse_db_action_snapshot(
-            &definition,
-            request.payload.application.get("version_details"),
-        )?;
+        let db_action_snapshot =
+            parse_db_action_snapshot(&definition, &request.payload.application)?;
         Ok(Self {
             shell,
             definition,
@@ -296,10 +328,8 @@ impl PipelineExecutionProfile {
             &definition,
             request.payload.application.get("version_details"),
         )?;
-        let db_action_snapshot = parse_db_action_snapshot(
-            &definition,
-            request.payload.application.get("version_details"),
-        )?;
+        let db_action_snapshot =
+            parse_db_action_snapshot(&definition, &request.payload.application)?;
         Ok(Self {
             shell,
             definition,
@@ -321,10 +351,8 @@ impl PipelineExecutionProfile {
             &definition,
             request.payload.application.get("version_details"),
         )?;
-        let db_action_snapshot = parse_db_action_snapshot(
-            &definition,
-            request.payload.application.get("version_details"),
-        )?;
+        let db_action_snapshot =
+            parse_db_action_snapshot(&definition, &request.payload.application)?;
         Ok(Self {
             shell,
             definition,
@@ -349,11 +377,17 @@ impl PipelineExecutionProfile {
                 super::graph::http_action::HttpActionFrozenSnapshotV2::from_value(raw).ok()
             })
             .map(Arc::new);
-        let db_action_snapshot = version
-            .get("db_action_snapshot")
-            .filter(|_| definition.has_db_nodes())
-            .and_then(|raw| super::graph::db_action::DbActionFrozenSnapshotV1::from_value(raw).ok())
-            .map(Arc::new);
+        let db_action_snapshot = if definition.has_db_nodes() {
+            match version.get("db_action_snapshot") {
+                Some(raw) => Some(Arc::new(
+                    super::graph::db_action::DbActionFrozenSnapshotV1::from_value(raw)
+                        .map_err(|_| db_action_snapshot_invalid_error())?,
+                )),
+                None => None,
+            }
+        } else {
+            None
+        };
         Ok(Self {
             shell,
             definition,
@@ -362,6 +396,24 @@ impl PipelineExecutionProfile {
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
         })
+    }
+
+    pub(super) fn verify_db_action_snapshot_scope(
+        &self,
+        project_id: i64,
+        application_id: u64,
+        version_id: u64,
+    ) -> Result<(), NativeAgentAssemblyError> {
+        if let Some(snapshot) = self.db_action_snapshot.as_ref() {
+            snapshot
+                .verify_scope(
+                    project_id,
+                    &application_id.to_string(),
+                    &version_id.to_string(),
+                )
+                .map_err(|_| db_action_snapshot_invalid_error())?;
+        }
+        Ok(())
     }
 
     #[must_use]
@@ -832,18 +884,26 @@ impl PipelineNativeAgentAssembler {
                 )
                 .with_cause("graph.pipeline.db_action_snapshot_missing", None)
             })?;
+            let claimed_project_id = runtime_context
+                .redemption_binding()
+                .resource_project_id
+                .parse::<i64>()
+                .map_err(|_| db_action_snapshot_invalid_error())?;
+            snapshot
+                .verify_scope(
+                    claimed_project_id,
+                    snapshot.application_id(),
+                    snapshot.version_id(),
+                )
+                .map_err(|_| db_action_snapshot_invalid_error())?;
             let session_journal = db_session_journal.ok_or_else(unsupported_pipeline_runtime)?;
-            let mut live_executor = super::graph::db_action_runtime::LiveDbActionExecutor::new(
+            let live_executor = super::graph::db_action_runtime::LiveDbActionExecutor::new(
                 elitea_agent_runtime::toolkits::DbConnectionLimits::for_execution(Arc::clone(
                     &self.db_worker_semaphore,
                 )),
                 Arc::clone(tool_policy.db_egress_permits()),
                 Arc::clone(&run_egress),
             );
-            if let Some(platform) = self.platform.as_ref() {
-                live_executor = live_executor
-                    .with_artifact_writer(Arc::clone(platform), Arc::clone(runtime_context));
-            }
             let executor: Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor> =
                 Arc::new(live_executor);
             Some((executor, session_journal, snapshot))
@@ -3676,4 +3736,108 @@ const fn unsupported_pipeline_runtime() -> NativeAgentAssemblyError {
         NativeAgentAssemblyErrorCode::UnsupportedCapability,
         "the native pipeline LLM runtime is not available",
     )
+}
+
+#[cfg(test)]
+mod db_snapshot_scope_tests {
+    use super::*;
+    use elitea_agent_runtime::graph::db_action::{
+        DB_ACTION_SNAPSHOT_SCHEMA, DbActionDialect, DbActionFrozenSnapshotV1, DbActionMode,
+    };
+
+    fn signed_snapshot_json(project_id: i64, application_id: &str, version_id: &str) -> Value {
+        let snap = DbActionFrozenSnapshotV1::from_test_rule(
+            project_id,
+            application_id,
+            version_id,
+            "wh.read",
+            DbActionDialect::Postgres,
+            "warehouse",
+            DbActionMode::Read,
+            None,
+            "db.example.com",
+            5432,
+            "etl_reader",
+            "test-secret",
+        );
+        let rule = snap.rule("wh.read").expect("rule");
+        serde_json::json!({
+            "schema_version": DB_ACTION_SNAPSHOT_SCHEMA,
+            "project_id": project_id,
+            "application_id": application_id,
+            "version_id": version_id,
+            "rules": [{
+                "name": rule.name(),
+                "rule_id": rule.rule_id(),
+                "revision": rule.revision(),
+                "dialect": "postgres",
+                "database_name": rule.database_name(),
+                "mode": "read",
+                "configuration_id": rule.configuration_id(),
+                "sql_configuration": {
+                    "host": rule.host(),
+                    "port": rule.port(),
+                    "username": rule.username(),
+                    "password": rule.password(),
+                },
+                "policy_digest": rule.policy_digest(),
+                "binding_digest": rule.binding_digest(),
+            }]
+        })
+    }
+
+    #[test]
+    fn parse_db_action_snapshot_verifies_application_version_and_project_scope() {
+        let yaml = r#"
+state:
+  res:
+    type: dict
+entry_point: q
+nodes:
+  - id: q
+    type: db
+    operation: wh.read
+    mode: read
+    statements:
+      - sql: "SELECT 1"
+    result:
+      mode: rows
+    output: [res]
+    transition: END
+"#;
+        let def = PipelineDefinition::from_yaml(yaml).expect("valid pipeline");
+        let snapshot_val = signed_snapshot_json(7, "31", "41");
+
+        let mut matching_app = Map::new();
+        matching_app.insert("id".to_owned(), serde_json::json!(31));
+        matching_app.insert("version_id".to_owned(), serde_json::json!(41));
+        matching_app.insert("project_id".to_owned(), serde_json::json!(7));
+        matching_app.insert(
+            "version_details".to_owned(),
+            serde_json::json!({ "id": 41, "db_action_snapshot": snapshot_val }),
+        );
+        let parsed = parse_db_action_snapshot(&def, &matching_app)
+            .expect("matching scope snapshot must be admitted")
+            .expect("snapshot present");
+        assert_eq!(parsed.project_id(), 7);
+        assert_eq!(parsed.application_id(), "31");
+        assert_eq!(parsed.version_id(), "41");
+
+        // Mismatched application_id, version_id, or project_id fails closed.
+        for (field, bad_val) in [
+            ("id", serde_json::json!(999)),
+            ("version_id", serde_json::json!(888)),
+            ("project_id", serde_json::json!(777)),
+        ] {
+            let mut bad_app = matching_app.clone();
+            bad_app.insert(field.to_owned(), bad_val);
+            let err = parse_db_action_snapshot(&def, &bad_app)
+                .expect_err("scope mismatch must fail closed");
+            assert_eq!(
+                err.cause()
+                    .map(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::code),
+                Some("graph.pipeline.db_action_snapshot_invalid")
+            );
+        }
+    }
 }

@@ -5727,6 +5727,7 @@ fn public_application_details(
     if let Some(Value::Object(version)) = application.get_mut("version_details") {
         version.remove("instructions");
         version.remove("project_context");
+        version.remove("db_action_snapshot");
         // A toolkit's settings hold its resolved credentials (a token, a
         // password, a private key), and these details are published on the
         // final `full_message` to the browser and the replay log.
@@ -6015,6 +6016,43 @@ mod public_application_metadata_tests {
         assert_eq!(
             original["version_details"]["tools"][0]["settings"]["jira_configuration"]["token"],
             "canary-token"
+        );
+    }
+
+    #[test]
+    fn db_action_snapshot_credentials_never_reach_public_event_metadata() {
+        let application = serde_json::json!({
+            "id": 83,
+            "version_details": {
+                "id": 90,
+                "db_action_snapshot": {
+                    "schema_version": "elitea.runtime.db-action-snapshot.v1",
+                    "project_id": 7,
+                    "application_id": "83",
+                    "version_id": "90",
+                    "rules": [{
+                        "name": "wh.write",
+                        "sql_configuration": {
+                            "host": "db.internal",
+                            "username": "etl",
+                            "password": "CANARY_DB_PASSWORD_SECRET"
+                        }
+                    }]
+                }
+            }
+        });
+        let original = application.as_object().expect("application");
+        let projected = public_application_details(original).expect("bounded public metadata");
+        assert!(
+            projected["version_details"]
+                .get("db_action_snapshot")
+                .is_none()
+        );
+        assert!(!projected.to_string().contains("CANARY_DB_PASSWORD_SECRET"));
+        assert!(
+            original["version_details"]
+                .get("db_action_snapshot")
+                .is_some()
         );
     }
 }

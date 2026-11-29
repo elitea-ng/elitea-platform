@@ -30,9 +30,9 @@ use crate::egress::RunEgress;
 use crate::graph::db_action::{
     BoundDbParam, DB_CONNECT_TIMEOUT_MS, DB_RECONCILE_SESSION_WAIT_MS, DB_STATEMENT_TIMEOUT_MS,
     DB_WRITE_TRANSACTION_TIMEOUT_MS, DbActionDialect, DbActionError, DbActionFrozenRuleV1,
-    DbActionMode, DbResultContract, DbResultMode, MAX_DB_ARTIFACT_BYTES, MAX_DB_ARTIFACT_ROWS,
-    MAX_DB_CONNECTIONS_PER_EXECUTION, MAX_DB_CONNECTIONS_PER_WORKER, MAX_DB_INLINE_OUTPUT_BYTES,
-    MAX_DB_INLINE_ROWS, MAX_DB_STATEMENTS, quote_marker_table,
+    DbActionMode, DbResultContract, DbResultMode, MAX_DB_CONNECTIONS_PER_EXECUTION,
+    MAX_DB_CONNECTIONS_PER_WORKER, MAX_DB_INLINE_OUTPUT_BYTES, MAX_DB_INLINE_ROWS,
+    MAX_DB_STATEMENTS, quote_marker_table,
 };
 
 use super::client::{
@@ -537,36 +537,24 @@ where
             }
             Ok(DbReadOutcome::Scalar { value, byte_length })
         }
-        DbResultMode::Artifact => {
-            let max_rows = contract
-                .max_rows
-                .unwrap_or(MAX_DB_ARTIFACT_ROWS)
-                .min(MAX_DB_ARTIFACT_ROWS);
-            let mut bytes = Vec::new();
-            let mut row_count = 0usize;
-            while let Some(item) = stream.next().await {
-                let row = item.map_err(|err| map_pg_or_mysql_error(&err, true))?;
-                if row_count >= max_rows {
-                    return Err(DbActionError::ResultTooLarge);
-                }
-                let projected = Value::Object(project(&row)?);
-                let line =
-                    serde_json::to_vec(&projected).map_err(|_| DbActionError::InvalidResponse)?;
-                let next_len = bytes
-                    .len()
-                    .checked_add(line.len() + 1)
-                    .ok_or(DbActionError::ResultTooLarge)?;
-                if next_len > MAX_DB_ARTIFACT_BYTES {
-                    return Err(DbActionError::ResultTooLarge);
-                }
-                bytes.extend_from_slice(&line);
-                bytes.push(b'\n');
-                row_count += 1;
-            }
-            Ok(DbReadOutcome::ArtifactJsonl { bytes, row_count })
-        }
+        DbResultMode::Artifact => Err(DbActionError::InvalidConfiguration),
         DbResultMode::AffectedCounts => Err(DbActionError::InvalidInput),
     }
+}
+
+fn validate_write_params(statements: &[(&str, &[BoundDbParam])]) -> Result<(), DbActionError> {
+    for (_, params) in statements {
+        for param in *params {
+            if let BoundDbParam::Numeric(Some(text)) = param {
+                BigDecimal::from_str(text).map_err(|_| DbActionError::InvalidInput)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn marker_preflight_sql(quoted_marker: &str) -> String {
+    format!("SELECT effect_id FROM {quoted_marker} WHERE 1 = 0")
 }
 
 async fn execute_pg_write<F, Fut>(
@@ -581,6 +569,7 @@ where
     F: FnOnce(u64) -> Fut + Send,
     Fut: Future<Output = Result<(), DbActionError>> + Send,
 {
+    validate_write_params(statements)?;
     let deadline = Instant::now() + budget;
     let mut tx = begin_transaction(connection)
         .await
@@ -598,7 +587,7 @@ where
     .map_err(|err| map_pg_or_mysql_error(&err, false))?;
     let session_id = u64::try_from(pid).map_err(|_| DbActionError::InvalidResponse)?;
 
-    let preflight_sql = format!("SELECT 1 FROM {quoted_marker} WHERE 1 = 0");
+    let preflight_sql = marker_preflight_sql(quoted_marker);
     if let Err(err) = tokio::time::timeout(
         PREPARE_TIMEOUT.min(deadline.saturating_duration_since(Instant::now())),
         sqlx::query(sqlx::AssertSqlSafe(preflight_sql))
@@ -608,7 +597,11 @@ where
     .await
     .map_err(|_| DbActionError::StatementTimeout)?
     {
-        let mapped = map_pg_or_mysql_error(&err, false);
+        let mapped = if is_marker_table_missing(&err) {
+            DbActionError::MarkerTableMissing
+        } else {
+            map_pg_or_mysql_error(&err, false)
+        };
         let _ = tokio::time::timeout(PREPARE_TIMEOUT, tx.rollback()).await;
         return Err(mapped);
     }
@@ -630,10 +623,6 @@ where
         match tokio::time::timeout(step_timeout, query.execute(&mut *tx)).await {
             Ok(Ok(done)) => affected_counts.push(done.rows_affected()),
             Ok(Err(err)) => {
-                if is_marker_table_missing(&err) {
-                    let _ = tokio::time::timeout(PREPARE_TIMEOUT, tx.rollback()).await;
-                    return Err(DbActionError::MarkerTableMissing);
-                }
                 if err.as_database_error().is_some()
                     && tokio::time::timeout(PREPARE_TIMEOUT, tx.rollback())
                         .await
@@ -695,6 +684,7 @@ where
     F: FnOnce(u64) -> Fut + Send,
     Fut: Future<Output = Result<(), DbActionError>> + Send,
 {
+    validate_write_params(statements)?;
     let deadline = Instant::now() + budget;
     let mut tx = begin_transaction(connection)
         .await
@@ -710,7 +700,7 @@ where
     .map_err(|_| DbActionError::StatementTimeout)?
     .map_err(|err| map_pg_or_mysql_error(&err, false))?;
 
-    let preflight_sql = format!("SELECT 1 FROM {quoted_marker} WHERE 1 = 0");
+    let preflight_sql = marker_preflight_sql(quoted_marker);
     if let Err(err) = tokio::time::timeout(
         PREPARE_TIMEOUT.min(deadline.saturating_duration_since(Instant::now())),
         sqlx::query(sqlx::AssertSqlSafe(preflight_sql))
@@ -720,7 +710,11 @@ where
     .await
     .map_err(|_| DbActionError::StatementTimeout)?
     {
-        let mapped = map_pg_or_mysql_error(&err, false);
+        let mapped = if is_marker_table_missing(&err) {
+            DbActionError::MarkerTableMissing
+        } else {
+            map_pg_or_mysql_error(&err, false)
+        };
         let _ = tokio::time::timeout(PREPARE_TIMEOUT, tx.rollback()).await;
         return Err(mapped);
     }
@@ -741,10 +735,6 @@ where
         match tokio::time::timeout(step_timeout, query.execute(&mut *tx)).await {
             Ok(Ok(done)) => affected_counts.push(done.rows_affected()),
             Ok(Err(err)) => {
-                if is_marker_table_missing(&err) {
-                    let _ = tokio::time::timeout(PREPARE_TIMEOUT, tx.rollback()).await;
-                    return Err(DbActionError::MarkerTableMissing);
-                }
                 if err.as_database_error().is_some()
                     && tokio::time::timeout(PREPARE_TIMEOUT, tx.rollback())
                         .await
@@ -982,9 +972,6 @@ fn is_marker_table_missing(error: &sqlx::Error) -> bool {
 }
 
 fn map_pg_or_mysql_error(error: &sqlx::Error, is_read: bool) -> DbActionError {
-    if is_marker_table_missing(error) {
-        return DbActionError::MarkerTableMissing;
-    }
     if let Some(db) = error.as_database_error() {
         return match db.code().as_deref() {
             Some("25006" | "1792" | "1290") => DbActionError::PolicyDenied,
@@ -1013,7 +1000,9 @@ fn map_pg_or_mysql_error(error: &sqlx::Error, is_read: bool) -> DbActionError {
 
 const fn map_lex_error(error: SqlLexError) -> DbActionError {
     match error {
-        SqlLexError::ReadOnlyViolation => DbActionError::PolicyDenied,
+        SqlLexError::ReadOnlyViolation | SqlLexError::DisallowedStatement => {
+            DbActionError::PolicyDenied
+        }
         SqlLexError::Invalid
         | SqlLexError::ResourceExhausted
         | SqlLexError::MultipleStatements
@@ -1109,5 +1098,82 @@ mod tests {
         assert!(prod.contains("build_mysql_query"));
         assert!(!prod.contains("statement.query().fetch"));
         assert!(!prod.contains("statement.query().execute"));
+    }
+
+    #[derive(Debug)]
+    struct FakeDbError {
+        code: &'static str,
+    }
+
+    impl std::fmt::Display for FakeDbError {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("fake db error")
+        }
+    }
+
+    impl std::error::Error for FakeDbError {}
+
+    impl sqlx::error::DatabaseError for FakeDbError {
+        #[allow(
+            clippy::unnecessary_literal_bound,
+            reason = "Trait signature sqlx::error::DatabaseError::message requires &str."
+        )]
+        fn message(&self) -> &str {
+            "fake db error"
+        }
+
+        fn code(&self) -> Option<std::borrow::Cow<'_, str>> {
+            Some(std::borrow::Cow::Borrowed(self.code))
+        }
+
+        fn as_error(&self) -> &(dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+
+        fn as_error_mut(&mut self) -> &mut (dyn std::error::Error + Send + Sync + 'static) {
+            self
+        }
+
+        fn into_error(self: Box<Self>) -> Box<dyn std::error::Error + Send + Sync + 'static> {
+            self
+        }
+
+        fn kind(&self) -> sqlx::error::ErrorKind {
+            sqlx::error::ErrorKind::Other
+        }
+    }
+
+    #[test]
+    fn missing_user_table_maps_to_invalid_input_not_marker_table_missing() {
+        for code in ["42P01", "1146", "42S02"] {
+            let err = sqlx::Error::Database(Box::new(FakeDbError { code }));
+            assert!(is_marker_table_missing(&err));
+            assert_eq!(
+                map_pg_or_mysql_error(&err, true),
+                DbActionError::InvalidInput
+            );
+            assert_eq!(
+                map_pg_or_mysql_error(&err, false),
+                DbActionError::InvalidInput
+            );
+        }
+        assert_eq!(
+            marker_preflight_sql("\"etl\".\"elitea_effects\""),
+            "SELECT effect_id FROM \"etl\".\"elitea_effects\" WHERE 1 = 0"
+        );
+    }
+
+    #[test]
+    fn write_param_preflight_validates_all_numeric_values_before_dispatch() {
+        let ok_params = [BoundDbParam::Numeric(Some("123.45".to_owned()))];
+        let bad_params = [BoundDbParam::Numeric(Some("not-a-number".to_owned()))];
+        assert!(validate_write_params(&[("INSERT INTO t VALUES ($1)", &ok_params)]).is_ok());
+        assert_eq!(
+            validate_write_params(&[
+                ("INSERT INTO t VALUES ($1)", &ok_params),
+                ("INSERT INTO t2 VALUES ($1)", &bad_params),
+            ]),
+            Err(DbActionError::InvalidInput)
+        );
     }
 }
