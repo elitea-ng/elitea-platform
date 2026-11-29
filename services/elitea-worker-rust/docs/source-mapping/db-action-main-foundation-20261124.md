@@ -2,8 +2,9 @@
 
 | Item | Value |
 | --- | --- |
-| Date | 2026-11-24 |
-| Branch | `feat/5e2-db-action-rules-main` (based on `origin/main` `2df0a49cf`) |
+| Date | 2026-11-24 (live stack verified 2026-11-29) |
+| Status | Verified (CI + disposable stack `p5e2v` real-browser acceptance complete) |
+| Branch | `feat/5e2-db-action-rules-main` (synced with `origin/main` `0a68fcb5e`) |
 | Migration | `services/elitea-main/migrations/shared/0287_db_action_rules.sql` (contiguous `0287`, renumbered from `0271` on `origin/main` sync) |
 | Spec | `handoffs/point5-wave1-20261008/T-5E-db-node.md` (§3.2, §4 `5e-2`, §5, §9) |
 | Pattern reference | `http-action-main-foundation-20261123.md` (5d-1) |
@@ -113,27 +114,40 @@ There is no current-platform DB pipeline node reference. Legacy `elitea_sdk/tool
   - `internal/application/agentexecution`: **PASS** (incl. `TestFreezeCurrentHTTPActionRequestsStripsPreExistingDBActionSnapshot`)
   - `internal/infra/storage`: **PASS** (`TestCurrentConfigurationsMaterializerUnsecretsDBActionSnapshot` + 13 negative cases + `TestFreezeHTTPChildVersionStripsPreExistingDBActionSnapshot`)
   - `internal/infra/db/repos` (unit): **PASS** (`TestDBActionCredentialsMaterializeJSONRoundTripAndHardening` incl. `float64`/`json.Number` round-trip, canceled/deadline ctx, password-only unsecret, 5 hardening refusals)
-  - `internal/domain/entitlements`, `internal/api` (`TestProductionRouterMatchesMainComposedRouteSurface`, `TestEveryGatedPermissionHasAGrant`, `TestEntitlementsCapabilityCoverage`, `TestNoAdministrationPermissionLiteralOutsideTheRegistry`, `TestAuditedSurfaces`, `TestRolesCatalogueIsUnchangedForTheExistingNames`), `internal/api/oapiserver`, `internal/adminaccess/...`, `internal/api/middleware`: **PASS**
-  - `go vet ./...`: **PASS** (`0` issues)
+  - `internal/domain/entitlements`, `internal/api` (`TestProductionRouterMatchesMainComposedRouteSurface`, `TestEveryGatedPermissionHasAGrant`, `TestEntitlementsCapabilityCoverage`, `TestNoAdministrationPermissionLiteralOutsideTheRegistry`, `TestAuditedSurfaces`, `TestRolesCatalogueIsUnchangedForTheExistingNames`, `TestAdministrationSurface*`), `cmd/elitea-main` (`TestTheSurfaceRouterSetsEveryRouteGroupMainSets`), `internal/api/oapiserver`, `internal/adminaccess/...`, `internal/api/middleware`: **PASS**
+  - `golangci-lint@v2.9.0 run --config ../../.golangci.yml ./...` & `go vet ./...`: **PASS** (`0` issues)
   - Compilation checks (`go test -c` / `go build` for `migrations`, `repos`, `projectprovisioning`, `api`, `cmd/elitea-main`): **ALL PASS**
 - **Helm (`deploy/helm/tests/render-worker.sh`, offline temp chart copy without external `dependencies:`)**:
   - **14 ran, 14 passed, 0 failed** (proves `worker.dbEgressAllowlist` renders to both Worker `ELITEA_DB_EGRESS_ALLOWLIST` and Main `elitea-main-config` `ELITEA_DB_EGRESS_ALLOWLIST` when unset)
 - **Web (`apps/elitea-web`, Node `v24.19.0`)**:
-  - `node scripts/check-generated-client.mjs`: **PASS** (`1278` files compared)
-  - `node scripts/check-endpoint-manifest.mjs`: **PASS** (`404` entries)
+  - `node scripts/check-generated-client.mjs`: **PASS** (`1375` files compared)
+  - `node scripts/check-endpoint-manifest.mjs`: **PASS** (`408` entries)
   - `npx vitest run --maxWorkers=2`: **9/9 files, 67/67 tests PASS** (`DbActions.test.tsx` 8, `HttpActions.test.tsx` 8, `settingsSections.test.ts` 12, `check-endpoint-manifest.test.mjs` 14, `src/shared/i18n/` 25)
   - `npm run typecheck` (`tsc --noEmit`): **PASS** (`0` errors)
   - `npx oxlint -c .oxlintrc.json --deny-warnings`: **PASS** (`0` warnings, `0` errors)
   - `node scripts/theme-gate.mjs`: **PASS** (all 9 checks + 5 `brandPack.contract.test.ts` tests)
-  - Static checks (`check-budgets`, `check-testid-namespace`, `check-layer-cycle`, `check-dead-code`, `i18n-backfill --check`, `check-handlers`, `check-parity-manifest`, `check-upgrading-notes`): **ALL PASS**
+  - Static checks (`check-budgets`, `check-testid-namespace`, `check-layer-cycle`, `check-dead-code`, `i18n-backfill --check`, `check-handlers`, `check-parity-manifest`, `check-upgrading-notes`, `scripts/database/check-migration-version.sh origin/main`): **ALL PASS**
 - **Scanners**:
   - `govulncheck ./...`: **0 called vulnerabilities** (`1` pre-existing uncalled module advisory)
   - `npm audit`: **21 pre-existing moderate dev-dep advisories** (`0` high, `0` critical, `0` new)
   - Diff secret scan: **0 hits**
-- **Skipped / deferred (stated explicitly)**:
-  - Live PostgreSQL 18 integration execution (`migrations/db_action_rules_grant_postgres_integration_test.go`, `repos/db_action_rules_postgres_integration_test.go`, `api/dbactions_postgres_integration_test.go`, `projectprovisioning/deprovision_owned_rows_postgres_integration_test.go`) and real-browser disposable Docker stack verification were not run locally (no Docker stacks spun up); all PG integration packages compile cleanly (`go test -c`) and execute in CI / stack verification.
-  - Linux visual regression PNG baselines (`apps/elitea-web/e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-*-visual-linux.png`) will need a Linux CI refresh for the new `DB actions` nav item in the Settings sidebar (never generated on macOS).
-- **Fixtures honesty**: Go unit tests and Web component tests (`DbActions.test.tsx`) use in-process fakes/doubles and MSW handlers against the real generated Orval client. Live PG tests use ledgered migrations against Postgres.
+- **Live disposable stack & real-browser acceptance receipt (`p5e2v`, 2026-11-29, torn down `--volumes`)**:
+  - **Images & `stack.sh binary-check` (`ecf84d03e` / `e94c069d8`)**:
+    - `ghcr.io/elitea-ng/elitea-main:p5e2-ecf84d03e` (`id=sha256:6fc9dbcb6f388d8e35783ddcd2f2ed2fbc88c34151634af69fdd0810afe431ea`, `/elitea-migrate` `marker=0287_db_action_rules` `count=2` OK; `/elitea-main` `marker=dbactions/prompt_lib` `count=4` OK).
+    - `ghcr.io/elitea-ng/elitea-web:p5e2-e94c069d8` (`id=sha256:acbf2bf8f6c6d19e97540e83a1959cd0243977187a3a541b60154b6a2ab1b6ac`, `/usr/share/nginx/html/spa`, `marker=db-action-rule-form-marker-table` `count=1` OK).
+    - Companion images: `elitea-worker-rust:p5b2-c4c04d321`, `elitea-sandbox-supervisor:pm-778e5beb8`, `elitea-code-runner:pm-2d7f7d3e8-{deno,rust}`.
+  - **`stack.sh verify-profile --name p5e2v`**: **`50 passed, 0 failed`** (`http://p5e2v.localhost:18530/app/`, restored `product-real-models-main-ce2756fad.dump`, cleanly migrated shared `0287_db_action_rules.sql` and all tenant/agentstate heads).
+  - **Real-browser verification (`admin@centry.user`, zero mocks)**:
+    1. **Project `Private` (ID `2`) scoping**: `Settings > DB actions` issued `GET /api/v2/dbactions/prompt_lib/2/rule-names` -> `200 OK` (`{"items":[]}`), read-only view (Add button count `0`).
+    2. **Project `promptlib_public` (ID `1`) SQL credentials (`Account > Credentials > SQL`)**: created `pg_public_example` (`id=27`, `host=example.com`, `port=5432`) and `pg_loopback_deny` (`id=28`, `host=127.0.0.1`, `port=5432`) -> both `201 Created`.
+    3. **Empty state & loopback refusal (`Settings > DB actions`)**: `GET .../1/rules` -> `200 OK`, `[data-testid="db-action-rules-empty"]` rendered. Submitting `test.loopback_deny` against `pg_loopback_deny (28)` returned **`400 Bad Request`** (`"DB action rule destination does not resolve to a permitted destination"`) with inline error banner and created no rule.
+    4. **Rule creation & hard reload #1**: Created `analytics.daily_summary` against `pg_public_example (27)` (`database_name=analytics`, `dialect=postgres`, `mode=read`, `enabled=true`) -> **`201 Created`** (`id=1`, `revision=1`, `schema_version="elitea.runtime.db-action-rule.v1"`). Hard-reload (`HTTP 200`) preserved `[data-testid="db-action-rule-row-1"]` with `enabled: true`.
+    5. **Disable, no hard-delete, hard reload #2, & `rule-names` redaction**: Toggled `[data-testid="db-action-rule-enabled-toggle-1"]` off -> **`200 OK`** (`revision=2`, `enabled=false`); verified zero delete buttons on table row or `[data-testid="db-action-rule-edit-1"]` dialog; second hard-reload (`HTTP 200`) preserved `enabled: false`; `GET /api/v2/dbactions/prompt_lib/1/rule-names` returned `200 OK` with `{"items":[{"name":"analytics.daily_summary","dialect":"postgres","mode":"read","enabled":false}]}` and zero host/credentials/password/database/configuration_id fields.
+    6. **Telemetry**: `0` console errors / `pageerror`; `0` unexpected `4xx`/`5xx` (only the intentional loopback `400`).
+  - **Teardown**: `stack.sh down --name p5e2v --volumes` (`docker ps -a --filter "name=elitea-p5e2v"` empty).
+- **Remaining CI items**:
+  - Linux visual regression PNG baselines (`apps/elitea-web/e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-*-visual-linux.png`) will need a Linux CI refresh for the new `DB actions` nav item in the Settings sidebar if flagged by visual CI (never generated on macOS).
+- **Fixtures honesty**: Go unit tests and Web component tests (`DbActions.test.tsx`) use in-process fakes/doubles and MSW handlers against the real generated Orval client; CI PG suites run real PostgreSQL 18 against ledgered migrations; `p5e2v` verified the full real stack and browser with zero mocks.
 
 ## Follow-ups
 
