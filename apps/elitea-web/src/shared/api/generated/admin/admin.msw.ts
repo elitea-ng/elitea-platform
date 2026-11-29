@@ -47,6 +47,9 @@ import type { RequestHandlerOptions } from "msw";
 
 import { CredentialKind, PermissionTrimmingItemKind } from "../model";
 import type {
+  AccessPosture,
+  AccessRoleComparison,
+  AccessRoleDefinitions,
   AdminAuthUsersActionResult,
   AdminAuthUsersPage,
   AdminConsoleDocument,
@@ -81,6 +84,12 @@ import type {
   CredentialUseGrantListResponse,
   DelegationReview,
   DelegationScanResult,
+  Elevation,
+  ElevationAcknowledged,
+  ElevationList,
+  ElevationRevertHandled,
+  ElevationRevertList,
+  ElevationReview,
   EntitlementGrantList,
   ExecutionSuspension,
   ExecutionSuspensionList,
@@ -108,6 +117,7 @@ import type {
   NativeClientList,
   NativeClientWriteResult,
   OkResponse,
+  OwnElevationRequest,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
   PlatformRoutine,
@@ -118,12 +128,14 @@ import type {
   RetentionPolicy,
   RetentionPolicyListResponse,
   Role,
+  SealedCredentialList,
   SendBrandingTestEmail200,
   SystemInfo,
   UserInviteResult,
   UserListResponse,
   UserProjectPermissionsResult,
   UserProjectRoleMap,
+  UserRolesUpdateResult,
   WorkerEgressHostsResponse,
 } from "../model";
 
@@ -240,6 +252,24 @@ export const getUserListResponseMock = (
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
   })),
   total: faker.number.int(),
+  provisional: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      email: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      roles: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      elevation_id: faker.string.uuid(),
+      granted_by: faker.number.int(),
+      provisional: faker.datatype.boolean(),
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 
@@ -268,13 +298,15 @@ export const getUserCreateResponseMock = (): UserInviteResult[] =>
       ] as const),
       undefined,
     ]),
+    provisional: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
   }));
 
-export const getUserUpdateResponseMock = (
-  overrideResponse: Partial<Extract<MessageResponse, object>> = {},
-): MessageResponse => ({
-  msg: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  ...overrideResponse,
+export const getUserUpdateResponseMock = (): UserRolesUpdateResult => ({
+  msg: "roles updated",
+  provisional: false,
 });
 
 export const getUserDeleteResponseMock = (
@@ -336,8 +368,18 @@ export const getGetAdminConsoleDocumentResponseMock =
             level: "write",
           },
           {
+            id: "access",
+            label_key: "pages.admin.console.item.access",
+            level: "write",
+          },
+          {
             id: "identity-providers",
             label_key: "pages.admin.console.item.identity-providers",
+            level: "write",
+          },
+          {
+            id: "identity-trust",
+            label_key: "pages.admin.console.item.identity-trust",
             level: "write",
           },
           {
@@ -516,6 +558,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       },
     ],
     elevation: null,
+    admin_console_areas: true,
   });
 
 export const getGetAdminConsoleItemResponseMock = (): AdminConsoleItem => ({
@@ -648,6 +691,545 @@ export const getListAdministrationAccessTokensResponseMock =
     ],
   });
 
+export const getGetAccessPostureResponseMock = (): AccessPosture => ({
+  checks: [
+    {
+      id: "builtin_name_collision",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.builtin_name_collision",
+      text: "Every role with a built-in name is recorded as built-in.",
+      facts: { count: 0, roles: [], people: [] },
+    },
+    {
+      id: "builtin_set_drift",
+      severity: "fail",
+      state: "attention",
+      text_key: "admin.access.posture.builtin_set_drift",
+      text: "These built-in roles hold a set that differs from the one Elitea defines: admin. A built-in set is locked in the console; put it back from the main workload with `elitea-main admin-role reset admin`.",
+      facts: { count: 1, roles: ["admin"], people: [] },
+    },
+    {
+      id: "inherit_tokens",
+      severity: "warn",
+      state: "attention",
+      text_key: "admin.access.posture.inherit_tokens",
+      text: "2 personal access tokens have inherit administration access: they act with their owner's whole administration set. Give each the scopes it needs, or none.",
+      facts: { count: 2, roles: [], people: [] },
+    },
+    {
+      id: "custom_role_legacy_permission",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.custom_role_legacy_permission",
+      text: "No custom role holds a legacy permission.",
+      facts: { count: 0, roles: [], people: [] },
+    },
+    {
+      id: "legacy_system_role_held",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.legacy_system_role_held",
+      text: "Nobody holds the legacy role system.",
+      facts: { count: 0, roles: [], people: [] },
+    },
+    {
+      id: "initial_global_admins_configured",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.initial_global_admins_configured",
+      text: "identity.initial_global_admins is not configured.",
+      facts: { count: 0, roles: [], people: [] },
+    },
+    {
+      id: "super_admin_holders",
+      severity: "info",
+      state: "attention",
+      text_key: "admin.access.posture.super_admin_holders",
+      text: "1 person holds super_admin as a standing role. The role reaches every project by its name.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [{ id: 11, name: "Ada Admin", email: "ada@example.com" }],
+      },
+    },
+    {
+      id: "legacy_system_role_exists",
+      severity: "info",
+      state: "pass",
+      text_key: "admin.access.posture.legacy_system_role_exists",
+      text: "The legacy role system does not exist.",
+      facts: { count: 0, roles: [], people: [] },
+    },
+  ],
+  failures: 1,
+  warnings: 1,
+  notices: 1,
+  checked_at: "2026-11-25T12:00:00Z",
+});
+
+export const getGetAccessRoleDefinitionsResponseMock =
+  (): AccessRoleDefinitions => ({
+    roles: [
+      {
+        name: "super_admin",
+        display_name: "Global administrator",
+        built_in: true,
+        status: "built_in",
+        locked: true,
+        permission_count: 79,
+        areas: [
+          {
+            id: "people_access",
+            label_key: "pages.admin.console.area.people_access",
+            items: [
+              {
+                id: "users",
+                label_key: "pages.admin.console.item.users",
+                level: "write",
+              },
+            ],
+          },
+        ],
+        held_by_caller: false,
+        assignable_by_caller: false,
+        refusal_code: "role_super_admin_required",
+        self_refusal_code: "role_super_admin_required",
+      },
+      {
+        name: "admin",
+        display_name: "Platform administrator",
+        built_in: true,
+        status: "built_in",
+        locked: true,
+        permission_count: 77,
+        areas: [
+          {
+            id: "people_access",
+            label_key: "pages.admin.console.area.people_access",
+            items: [
+              {
+                id: "users",
+                label_key: "pages.admin.console.item.users",
+                level: "write",
+              },
+            ],
+          },
+        ],
+        held_by_caller: true,
+        assignable_by_caller: true,
+        self_refusal_code: "role_self_assignment",
+      },
+      {
+        name: "release_auditors",
+        built_in: false,
+        status: "custom",
+        locked: false,
+        permission_count: 1,
+        areas: [
+          {
+            id: "security",
+            label_key: "pages.admin.console.area.security",
+            items: [
+              {
+                id: "audit-trail",
+                label_key: "pages.admin.console.item.audit-trail",
+                level: "read",
+              },
+            ],
+          },
+        ],
+        held_by_caller: false,
+        assignable_by_caller: true,
+        self_refusal_code: "role_self_assignment",
+      },
+    ],
+  });
+
+export const getCompareAccessRoleDefinitionsResponseMock =
+  (): AccessRoleComparison => ({
+    a: {
+      name: "admin",
+      display_name: "Platform administrator",
+      built_in: true,
+      status: "built_in",
+      permission_count: 77,
+    },
+    b: {
+      name: "llm_manager",
+      display_name: "LLM manager",
+      built_in: true,
+      status: "built_in",
+      permission_count: 9,
+    },
+    items: [
+      {
+        id: "users",
+        area: "people_access",
+        label_key: "pages.admin.console.item.users",
+        level_a: "write",
+        level_b: "",
+      },
+      {
+        id: "llm-governance",
+        area: "models_spend",
+        label_key: "pages.admin.console.item.llm-governance",
+        level_a: "write",
+        level_b: "write",
+      },
+    ],
+    permissions: {
+      both: ["llm.catalogue.view"],
+      only_a: ["admin.auth.users"],
+      only_b: [],
+    },
+  });
+
+export const getListSealedCredentialsResponseMock =
+  (): SealedCredentialList => ({
+    total: 2,
+    rows: [
+      {
+        id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+        label: "safe B, envelope 2",
+        level: "super_admin",
+        state: "active",
+        split: true,
+        unbound: true,
+        bound_user: {
+          id: 77,
+          name: "Break-glass account",
+          email: "break-glass@centry.user",
+        },
+        issued_at: "2026-11-20T09:00:00Z",
+        expires_at: "2027-11-20T09:00:00Z",
+        used_at: null,
+        revoked_at: null,
+      },
+      {
+        id: "0193a1c4-6b2d-7f00-8e44-90ab12cd34ef",
+        label: "on-call laptop",
+        level: "admin",
+        state: "revoked",
+        split: false,
+        unbound: false,
+        bound_user: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+        issued_at: "2026-06-02T08:30:00Z",
+        expires_at: "2027-06-02T08:30:00Z",
+        used_at: null,
+        revoked_at: "2026-10-01T12:00:00Z",
+      },
+    ],
+  });
+
+export const getCreateElevationRequestResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "requested",
+  path: "approved",
+  level: null,
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: null,
+  denial_reason_code: null,
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: "2026-11-25T10:30:00Z",
+  decided_at: null,
+  started_at: null,
+  expires_at: null,
+  ended_at: null,
+  end_reason: null,
+  review_state: null,
+  time_left_seconds: 1800,
+});
+
+export const getListElevationsResponseMock = (): ElevationList => ({
+  total: 1,
+  rows: [
+    {
+      id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+      state: "denied",
+      path: "approved",
+      level: null,
+      reason_code: "incident",
+      reason: null,
+      ticket: "INC-4711",
+      duration_minutes: 60,
+      person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+      denial_reason_code: "standing_access_suffices",
+      requested_at: "2026-11-25T10:00:00Z",
+      request_expires_at: null,
+      decided_at: "2026-11-25T10:05:00Z",
+      started_at: null,
+      expires_at: null,
+      ended_at: null,
+      end_reason: null,
+      review_state: null,
+      time_left_seconds: 0,
+    },
+  ],
+});
+
+export const getGetOwnElevationRequestResponseMock =
+  (): OwnElevationRequest => ({
+    request: {
+      id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+      state: "requested",
+      path: "approved",
+      level: null,
+      reason_code: "incident",
+      reason: "The model provider is down and the routing must be changed now.",
+      ticket: "INC-4711",
+      duration_minutes: 60,
+      person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      approver: null,
+      denial_reason_code: null,
+      requested_at: "2026-11-25T10:00:00Z",
+      request_expires_at: "2026-11-25T10:30:00Z",
+      decided_at: null,
+      started_at: null,
+      expires_at: null,
+      ended_at: null,
+      end_reason: null,
+      review_state: null,
+      time_left_seconds: 1200,
+    },
+    approving_roles: ["admin", "super_admin"],
+  });
+
+export const getListPendingElevationRequestsResponseMock =
+  (): ElevationList => ({
+    total: 1,
+    rows: [
+      {
+        id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+        state: "requested",
+        path: "approved",
+        level: null,
+        reason_code: "incident",
+        reason:
+          "The model provider is down and the routing must be changed now.",
+        ticket: "INC-4711",
+        duration_minutes: 60,
+        person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+        approver: null,
+        denial_reason_code: null,
+        requested_at: "2026-11-25T10:00:00Z",
+        request_expires_at: "2026-11-25T10:30:00Z",
+        decided_at: null,
+        started_at: null,
+        expires_at: null,
+        ended_at: null,
+        end_reason: null,
+        review_state: null,
+        time_left_seconds: 1500,
+      },
+    ],
+  });
+
+export const getApproveElevationRequestResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "approved",
+  path: "approved",
+  level: "admin",
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  denial_reason_code: null,
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: null,
+  decided_at: "2026-11-25T10:05:00Z",
+  started_at: null,
+  expires_at: null,
+  ended_at: null,
+  end_reason: null,
+  review_state: null,
+  time_left_seconds: 0,
+});
+
+export const getDenyElevationRequestResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "denied",
+  path: "approved",
+  level: null,
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  denial_reason_code: "standing_access_suffices",
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: null,
+  decided_at: "2026-11-25T10:05:00Z",
+  started_at: null,
+  expires_at: null,
+  ended_at: null,
+  end_reason: null,
+  review_state: null,
+  time_left_seconds: 0,
+});
+
+export const getGetElevationReviewResponseMock = (): ElevationReview => ({
+  elevation: {
+    id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+    state: "review_pending",
+    path: "approved",
+    level: "admin",
+    reason_code: "incident",
+    reason: "The model provider is down and the routing must be changed now.",
+    ticket: "INC-4711",
+    duration_minutes: 60,
+    person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+    approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+    denial_reason_code: null,
+    requested_at: "2026-11-25T10:00:00Z",
+    request_expires_at: null,
+    decided_at: "2026-11-25T10:05:00Z",
+    started_at: "2026-11-25T10:06:00Z",
+    expires_at: "2026-11-25T11:06:00Z",
+    ended_at: "2026-11-25T10:40:00Z",
+    end_reason: "holder",
+    review_state: "review_pending",
+    time_left_seconds: 0,
+  },
+  reviewers: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+  can_review: true,
+  review: null,
+  reviewer_changes: [],
+  changes: {
+    total: 1,
+    rows: [
+      {
+        id: 90211,
+        at: "2026-11-25T10:12:00Z",
+        user_id: 12,
+        action: "gateway.provider.update",
+        method: "PUT",
+        route: "/api/v2/admin/gateway/providers/administration/{providerID}",
+        status: 200,
+        entity_type: "provider",
+        entity_id: 7,
+        entity_name: "primary",
+        flagged: true,
+      },
+    ],
+  },
+  reverts: [],
+  provisional_grants: [
+    {
+      id: "0193a1c4-9b2e-7d01-8c11-4a5e6f7a8b9c",
+      kind: "role",
+      person: { id: 15, name: "Pat Partner", email: "pat@example.com" },
+      granted_by: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      role: "admin",
+      project_id: null,
+      project_role: null,
+      granted_at: "2026-11-25T10:20:00Z",
+      confirmed_at: null,
+      confirmed_by: null,
+    },
+  ],
+});
+
+export const getReviewElevationResponseMock = (): ElevationReview => ({
+  elevation: {
+    id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+    state: "reviewed",
+    path: "approved",
+    level: "admin",
+    reason_code: "incident",
+    reason: "The model provider is down and the routing must be changed now.",
+    ticket: "INC-4711",
+    duration_minutes: 60,
+    person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+    approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+    denial_reason_code: null,
+    requested_at: "2026-11-25T10:00:00Z",
+    request_expires_at: null,
+    decided_at: "2026-11-25T10:05:00Z",
+    started_at: "2026-11-25T10:06:00Z",
+    expires_at: "2026-11-25T11:06:00Z",
+    ended_at: "2026-11-25T10:40:00Z",
+    end_reason: "holder",
+    review_state: "reviewed",
+    time_left_seconds: 0,
+  },
+  reviewers: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+  can_review: false,
+  review: {
+    outcome: "justified",
+    note: "The routing change matches the incident ticket.",
+    replacement_issued: null,
+    reviewer: { id: 14, name: "Sam Auditor", email: "sam@example.com" },
+    reviewed_at: "2026-11-25T12:00:00Z",
+  },
+  reviewer_changes: [],
+  changes: { total: 0, rows: [] },
+  reverts: [],
+  provisional_grants: [
+    {
+      id: "0193a1c4-9b2e-7d01-8c11-4a5e6f7a8b9c",
+      kind: "role",
+      person: { id: 15, name: "Pat Partner", email: "pat@example.com" },
+      granted_by: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      role: "admin",
+      project_id: null,
+      project_role: null,
+      granted_at: "2026-11-25T10:20:00Z",
+      confirmed_at: "2026-11-25T12:00:00Z",
+      confirmed_by: { id: 14, name: "Sam Auditor", email: "sam@example.com" },
+    },
+  ],
+});
+
+export const getAcknowledgeElevationResponseMock =
+  (): ElevationAcknowledged => ({
+    elevation_id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+    note_id: "0193a1c5-1d2e-7f30-9a41-5b6c7d8e9f01",
+    state: "unreviewed_no_reviewer",
+    acknowledged: true,
+  });
+
+export const getListElevationRevertsResponseMock = (): ElevationRevertList => ({
+  total: 1,
+  rows: [
+    {
+      id: "5f0c2a7e-2f7b-4a8e-9a1d-6d3e2b9c1f00",
+      elevation_id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+      holder: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      change: {
+        id: 90211,
+        at: "2026-11-25T10:12:00Z",
+        user_id: 12,
+        action: "gateway.provider.update",
+        method: "PUT",
+        route: "/api/v2/admin/gateway/providers/administration/{providerID}",
+        status: 200,
+        entity_type: "provider",
+        entity_id: 7,
+        entity_name: "primary",
+        flagged: true,
+      },
+      opened_at: "2026-11-25T12:00:00Z",
+      handled_at: null,
+      handled_by: null,
+    },
+  ],
+});
+
+export const getMarkElevationRevertHandledResponseMock =
+  (): ElevationRevertHandled => ({
+    id: "5f0c2a7e-2f7b-4a8e-9a1d-6d3e2b9c1f00",
+    changed: true,
+  });
+
 export const getListUserModeRolesResponseMock = (
   overrideResponse: Partial<Extract<ModeRoleListing, object>> = {},
 ): ModeRoleListing => ({
@@ -669,6 +1251,7 @@ export const getListUserModeRolesResponseMock = (
 export const getAssignUserModeRoleResponseMock = (): ModeRoleAssignResult => ({
   ok: true,
   id: "11:administration:llm_manager",
+  provisional: false,
 });
 
 export const getRemoveUserModeRoleResponseMock = (
@@ -721,6 +1304,10 @@ export const getBulkInviteMembersResponseMock = (
       "failed",
     ] as const),
     msg: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    provisional: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
   })),
   ...overrideResponse,
 });
@@ -4611,10 +5198,10 @@ export const getUserCreateMockHandler = (
 
 export const getUserUpdateMockHandler = (
   overrideResponse?:
-    | MessageResponse
+    | UserRolesUpdateResult
     | ((
         info: Parameters<Parameters<typeof http.put>[1]>[0],
-      ) => Promise<MessageResponse> | MessageResponse),
+      ) => Promise<UserRolesUpdateResult> | UserRolesUpdateResult),
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
@@ -4862,6 +5449,396 @@ export const getListAdministrationAccessTokensMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getListAdministrationAccessTokensResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetAccessPostureMockHandler = (
+  overrideResponse?:
+    | AccessPosture
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AccessPosture> | AccessPosture),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/posture",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAccessPostureResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetAccessRoleDefinitionsMockHandler = (
+  overrideResponse?:
+    | AccessRoleDefinitions
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AccessRoleDefinitions> | AccessRoleDefinitions),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/role-definitions",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAccessRoleDefinitionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCompareAccessRoleDefinitionsMockHandler = (
+  overrideResponse?:
+    | AccessRoleComparison
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AccessRoleComparison> | AccessRoleComparison),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/role-definitions/compare",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCompareAccessRoleDefinitionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListSealedCredentialsMockHandler = (
+  overrideResponse?:
+    | SealedCredentialList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SealedCredentialList> | SealedCredentialList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/sealed_credentials",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListSealedCredentialsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateElevationRequestMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateElevationRequestResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListElevationsMockHandler = (
+  overrideResponse?:
+    | ElevationList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ElevationList> | ElevationList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/elevations",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListElevationsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetOwnElevationRequestMockHandler = (
+  overrideResponse?:
+    | OwnElevationRequest
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<OwnElevationRequest> | OwnElevationRequest),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/elevations/mine",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetOwnElevationRequestResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListPendingElevationRequestsMockHandler = (
+  overrideResponse?:
+    | ElevationList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ElevationList> | ElevationList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/elevations/pending",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListPendingElevationRequestsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getApproveElevationRequestMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/approve",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getApproveElevationRequestResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDenyElevationRequestMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/deny",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDenyElevationRequestResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetElevationReviewMockHandler = (
+  overrideResponse?:
+    | ElevationReview
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ElevationReview> | ElevationReview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/elevations/:elevationID/review",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetElevationReviewResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReviewElevationMockHandler = (
+  overrideResponse?:
+    | ElevationReview
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ElevationReview> | ElevationReview),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/review",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReviewElevationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getAcknowledgeElevationMockHandler = (
+  overrideResponse?:
+    | ElevationAcknowledged
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ElevationAcknowledged> | ElevationAcknowledged),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/acknowledge",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getAcknowledgeElevationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListElevationRevertsMockHandler = (
+  overrideResponse?:
+    | ElevationRevertList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ElevationRevertList> | ElevationRevertList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/reverts",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListElevationRevertsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getMarkElevationRevertHandledMockHandler = (
+  overrideResponse?:
+    | ElevationRevertHandled
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<ElevationRevertHandled> | ElevationRevertHandled),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/reverts/:itemID/handled",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getMarkElevationRevertHandledResponseMock(),
         { status: 200 },
       );
     },
@@ -7671,6 +8648,21 @@ export const getAdminMock = () => [
   getListAdministrationRoleHoldersMockHandler(),
   getListAdministrationRoleHistoryMockHandler(),
   getListAdministrationAccessTokensMockHandler(),
+  getGetAccessPostureMockHandler(),
+  getGetAccessRoleDefinitionsMockHandler(),
+  getCompareAccessRoleDefinitionsMockHandler(),
+  getListSealedCredentialsMockHandler(),
+  getCreateElevationRequestMockHandler(),
+  getListElevationsMockHandler(),
+  getGetOwnElevationRequestMockHandler(),
+  getListPendingElevationRequestsMockHandler(),
+  getApproveElevationRequestMockHandler(),
+  getDenyElevationRequestMockHandler(),
+  getGetElevationReviewMockHandler(),
+  getReviewElevationMockHandler(),
+  getAcknowledgeElevationMockHandler(),
+  getListElevationRevertsMockHandler(),
+  getMarkElevationRevertHandledMockHandler(),
   getListUserModeRolesMockHandler(),
   getAssignUserModeRoleMockHandler(),
   getRemoveUserModeRoleMockHandler(),

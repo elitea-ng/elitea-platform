@@ -42,6 +42,9 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
+import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
+import { ADMIN_ITEM } from './adminItemIds';
 import { BrandingAssetFields } from './BrandingAssetFields';
 import { BrandingFontFacesEditor } from './BrandingFontFacesEditor';
 import { BrandingIdentityFields } from './BrandingIdentityFields';
@@ -51,10 +54,12 @@ import { BrandingPackageConfirmDialog } from './BrandingPackageConfirmDialog';
 import { BrandingPackageImportDialog } from './BrandingPackageImportDialog';
 import { BrandingPackageVersions } from './BrandingPackageVersions';
 import { BrandingPreview } from './BrandingPreview';
-import { BrandingResetDialog } from './BrandingResetDialog';
 import { BrandingStyleFields } from './BrandingStyleFields';
 import { useAdminBrandingPage, type AdminBrandingPageState } from './useAdminBrandingPage';
 import { useBrandingPackage, type BrandingPackageState } from './useBrandingPackage';
+
+/** What the operator types to reset the branding: the section's name. */
+const BRANDING_RESET_TARGET = 'branding';
 
 interface BrandingActionsProps {
   readonly state: AdminBrandingPageState;
@@ -64,6 +69,8 @@ interface BrandingActionsProps {
 function BrandingActions({ state, pkg }: BrandingActionsProps) {
   const busy = state.isSaving || state.uploadingKind !== undefined;
   const packageBusy = pkg.isDownloading || pkg.restoringDigest !== undefined;
+  // View only: the download still works; every write is disabled (R3.4b).
+  const writeBusy = busy || state.readOnly;
   return (
     <Box sx={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
       <Button
@@ -80,7 +87,7 @@ function BrandingActions({ state, pkg }: BrandingActionsProps) {
       <Button
         size="small"
         variant="secondary"
-        disabled={busy || packageBusy}
+        disabled={writeBusy || packageBusy}
         onClick={pkg.onRequestImport}
         data-testid="branding-package-import"
       >
@@ -90,7 +97,7 @@ function BrandingActions({ state, pkg }: BrandingActionsProps) {
         size="small"
         variant="elitea"
         color="primary"
-        disabled={!state.isDirty || busy}
+        disabled={!state.isDirty || writeBusy}
         onClick={state.onSave}
         data-testid="branding-save"
       >
@@ -110,7 +117,7 @@ function BrandingActions({ state, pkg }: BrandingActionsProps) {
       <Button
         size="small"
         variant="alarm"
-        disabled={busy}
+        disabled={writeBusy}
         onClick={state.onRequestReset}
         data-testid="branding-reset"
       >
@@ -121,7 +128,7 @@ function BrandingActions({ state, pkg }: BrandingActionsProps) {
 }
 
 function BrandingForm({ state }: { readonly state: AdminBrandingPageState }) {
-  const disabled = state.isSaving;
+  const disabled = state.isSaving || state.readOnly;
   const group = {
     values: state.values,
     basePack: state.basePack,
@@ -169,6 +176,14 @@ function BrandingForm({ state }: { readonly state: AdminBrandingPageState }) {
 }
 
 export function AdminBranding() {
+  return (
+    <AdminWritable itemId={ADMIN_ITEM.branding}>
+      <BrandingPage />
+    </AdminWritable>
+  );
+}
+
+function BrandingPage() {
   const state = useAdminBrandingPage();
   const pkg = useBrandingPackage({
     isDirty: state.isDirty,
@@ -191,6 +206,8 @@ export function AdminBranding() {
           'Restyle the platform in your organisation’s name, colours and typography. Changes reach every user on their next page load; no rebuild or restart.',
         )}
       </Typography>
+
+      <AdminViewOnlyNotice />
 
       {state.isLoading ? <LinearProgress aria-label={t('pages.admin.branding.loading', 'Loading branding')} /> : null}
 
@@ -219,16 +236,26 @@ export function AdminBranding() {
               isLoading={pkg.versionsLoading}
               error={pkg.versionsError}
               restoringDigest={pkg.restoringDigest}
-              disabled={state.isSaving || state.uploadingKind !== undefined}
+              disabled={state.readOnly || state.isSaving || state.uploadingKind !== undefined}
               onRestore={pkg.onRequestRestore}
             />
           </Box>
         </Box>
       ) : null}
 
-      <BrandingResetDialog
+      <AdminDangerousActionDialog
         open={state.resetOpen}
-        onCancel={state.onCancelReset}
+        action="DELETE /api/v2/admin/branding/administration"
+        title={t('pages.admin.branding.reset.title', 'Reset branding to defaults?')}
+        change={t(
+          'pages.admin.branding.reset.body',
+          'Every branding field is cleared and inherits from the mounted file pack or the product default — including what a package import set beyond this page: the per-scheme colours and the e-mail sender name and support address. Uploaded assets nothing references any more are removed; kept package versions stay and can be imported again. Users see the change on their next page load.',
+        )}
+        reach={{ count: undefined, unit: 'people' }}
+        target={BRANDING_RESET_TARGET}
+        confirmLabel={t('pages.admin.branding.reset.confirm', 'Reset to defaults')}
+        pending={false}
+        onClose={state.onCancelReset}
         onConfirm={state.onConfirmReset}
       />
       <BrandingPackageImportDialog state={pkg} />

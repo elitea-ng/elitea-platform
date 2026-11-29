@@ -24,9 +24,10 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminConfiguration } from './Configuration';
+import { AdminClientApplications } from './ClientApplications';
 import { AdminNativeClientsEditor } from './AdminNativeClientsEditor';
 import { renderAdminRoute } from './__tests__/testRouter';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 import { testTimeout } from '@/test/timeouts';
 
 const CLIENTS = [
@@ -95,30 +96,15 @@ function rowOf(clientId: string): HTMLElement {
   return screen.getByTestId(`native-client-row-${clientId}`);
 }
 
-describe('AdminConfiguration → Native clients (composition)', () => {
-  it('renders this editor for the server-declared managed surface, not the refusal', async () => {
+describe('Client applications → Native clients (composition)', () => {
+  // The registry left the Configuration page for Platform › Client
+  // applications (ADR-0059 R3.6), where it is the first tab.
+  it('renders this editor as the first tab of Client applications', async () => {
     useHandlers();
-    server.use(
-      http.get('*/admin/plugin_config_schemas/administration', () =>
-        HttpResponse.json({
-          sections: [
-            {
-              id: 'native_clients',
-              title: 'Native clients',
-              managed_surface: 'native_clients',
-              unavailable_reason: 'native clients are registered on their own editor',
-              fields: [],
-            },
-          ],
-        }),
-      ),
-    );
-
-    renderAdminRoute(<AdminConfiguration />);
+    renderAdminRoute(<AdminClientApplications />);
 
     expect(await screen.findByTestId('admin-native-clients-editor')).toBeVisible();
     expect(await screen.findByText('Example Desktop')).toBeVisible();
-    expect(screen.queryByTestId('admin-configuration-unavailable')).not.toBeInTheDocument();
   });
 });
 
@@ -427,5 +413,27 @@ describe('AdminNativeClientsEditor', { timeout: testTimeout(20_000) }, () => {
       'That native client was removed by someone else. The list has been refreshed.',
     );
     expect(recorded).toHaveLength(0);
+  });
+});
+
+// Read-only mode (R3.4b, issue 2613): native clients are the Client
+// applications item. At its read level Register, Edit, Remove and the switch
+// are disabled; the device counts still read.
+describe('AdminNativeClientsEditor - view only', () => {
+  it('disables the client writes at the read level', async () => {
+    useHandlers();
+    serveConsoleLevel('read', 'client-applications');
+    renderAdminRoute(<AdminNativeClientsEditor />);
+
+    await screen.findByText('Example Desktop');
+    await findViewOnlyNotice();
+    const dbRow = rowOf('com.example.desktop');
+    await waitFor(() => expect(within(dbRow).getByRole('button', { name: 'Edit' })).toBeDisabled());
+    expect(within(dbRow).getByRole('button', { name: 'Remove' })).toBeDisabled();
+    expect(within(dbRow).getByRole('switch', { name: 'Enable Example Desktop' })).toBeDisabled();
+    expect(screen.getByTestId('admin-native-clients-add')).toBeDisabled();
+    expect(screen.getByTestId('native-client-devices-com.example.desktop')).toHaveTextContent('3');
+    expect(enabledWriteControls()).toEqual([]);
+    expect(recorded.filter((entry) => entry.method !== 'GET')).toEqual([]);
   });
 });

@@ -26,8 +26,10 @@ package localturn
 // `desktop`: it is a local turn's answer). Every other agent runs on the
 // desktop with the workspace (`executor: local`, the default).
 //
-// The agent-to-agent hand-off (`hand_floor`) is not offered to a desktop
-// turn yet; the guards it needs (turntaking.Hand) stay with the cloud.
+// HAND-OFFS. A local agent may hand the floor to other agents of the thread
+// (`hand_floor`, handLocalFloor, ADR-0061 decision 3c): Main decides with
+// the cloud's guards and queues the handed agents in local_floor_hands; the
+// desktop starts each with `floor_turn.hand_id` (handoff.go).
 
 import (
 	"errors"
@@ -48,10 +50,12 @@ var (
 	// ErrAgentTargetRequired: the conversation holds several agents and the
 	// message names none, has no lead, and no participant. The route
 	// answers 422 `agent_target_required`.
-	ErrAgentTargetRequired = errors.New("conversation holds several agents and the start names none")
+	// It is turntaking's, shared with the cloud start
+	// (agentexecution.ErrAgentTargetRequired).
+	ErrAgentTargetRequired = turntaking.ErrAgentTargetRequired
 	// ErrAddressee: an addressed agent is not an agent of the conversation.
 	// The route answers 422 `addressee_not_in_conversation`.
-	ErrAddressee = errors.New("an addressed agent is not in the conversation")
+	ErrAddressee = turntaking.ErrNotInConversation
 	// ErrFloorTurn: the later turn names no routed message of this caller,
 	// a position the message has no target at, or another agent than the
 	// one at that position. The route answers 409 `floor_turn_refused`.
@@ -66,8 +70,12 @@ var (
 type FloorTurnRef struct {
 	// QuestionID is the person's message: the question id of its first turn.
 	QuestionID string
-	// Position is the target's index in the routed order, from 1.
+	// Position is the target's index in the routed order, from 1; 0 on a
+	// handed turn.
 	Position int
+	// HandID names the queued hand-off this turn starts (ADR-0061 decision
+	// 3c); "" on a routed agent's turn.
+	HandID string
 }
 
 // FloorAgent is one agent participant of a desktop thread.
@@ -77,6 +85,10 @@ type FloorAgent struct {
 	Name string
 	// Executor is ExecutorLocal or ExecutorCloud.
 	Executor string
+	// ApplicationID is the agent's application in the turn's project; 0 for
+	// another project's agent. The host tells by it which nested-agent tool
+	// of an agent is a member of the thread (ADR-0061 decision 3e).
+	ApplicationID int64
 }
 
 // ConversationFloor is a conversation's floor settings and agents.
@@ -144,22 +156,10 @@ func routeFloor(request StartRequest, conversation ConversationFloor) (floorPlan
 		}
 		return plan, nil
 	}
-	participant := request.ParticipantID
-	if len(request.AddressedTo) > 0 && !containsID(request.AddressedTo, participant) {
-		// The composer's sticky target is not one the person addressed:
-		// the address wins.
-		participant = 0
-	}
-	if participant > 0 && !containsID(ids, participant) {
-		participant = 0
-	}
-	targets, err := turntaking.Route(conversation.Settings, participant, request.AddressedTo, ids)
-	switch {
-	case errors.Is(err, turntaking.ErrNoTarget):
-		return floorPlan{}, ErrAgentTargetRequired
-	case errors.Is(err, turntaking.ErrNotInConversation):
-		return floorPlan{}, ErrAddressee
-	case err != nil:
+	// The rule the cloud start uses too (turntaking.RouteMessage); its errors
+	// are ErrAgentTargetRequired and ErrAddressee.
+	targets, err := turntaking.RouteMessage(conversation.Settings, request.ParticipantID, request.AddressedTo, ids)
+	if err != nil {
 		return floorPlan{}, err
 	}
 	plan.participant = targets[0]
@@ -217,8 +217,11 @@ func validFloorTurn(request StartRequest) bool {
 	if turn == nil {
 		return true
 	}
-	return ValidUUID(turn.QuestionID) && turn.QuestionID != request.QuestionID &&
-		turn.Position >= 1 && turn.Position < turntaking.MaxAddressed &&
+	// A routed agent's turn names its position; a handed turn its hand-off
+	// (ADR-0061 decision 3c), never both.
+	placed := (turn.HandID == "" && turn.Position >= 1 && turn.Position < turntaking.MaxAddressed) ||
+		(turn.Position == 0 && ValidUUID(turn.HandID))
+	return ValidUUID(turn.QuestionID) && turn.QuestionID != request.QuestionID && placed &&
 		request.ParticipantID > 0 && len(request.AddressedTo) == 0 && request.Unattended == nil
 }
 

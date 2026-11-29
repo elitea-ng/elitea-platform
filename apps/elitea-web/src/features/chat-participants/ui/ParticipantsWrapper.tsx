@@ -32,7 +32,7 @@ import type { Permission } from '@/shared/api/generated/model';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
 import { useSelectedProjectId } from '../api/useSelectedProjectId';
-import { useAgentContextSlot, type AgentContextRenderer } from '../lib/agentContextSlot';
+import { useAgentContextSlot, useAgentRowSlots, type AgentContextRenderer } from '../lib/agentContextSlot';
 import { getChatParticipantUniqueId } from '../lib/helpers';
 import { ParticipantDetailsProvider } from '../lib/context/ParticipantDetailsContext';
 import { Participants } from './Participants';
@@ -102,15 +102,13 @@ function useIsSmallWindow(): UseIsSmallWindowResult {
 }
 
 export interface ParticipantsWrapperProps {
-  /**
-   * When true, hide the entire participants panel.
-   * Ported from the old-app prop that checked `activeConversation` visibility.
-   */
+  /** When true, hide the entire participants panel (the old-app prop that checked `activeConversation` visibility). */
   readonly hidden?: boolean;
-  /**
-   * When true, show the collapsed (icon-only) row.
-   */
+  /** When true, show the collapsed (icon-only) row. */
   readonly collapsed?: boolean;
+  /** `local_work`: a Local work thread's agents only (ADR-0061 decision 2a); `readOnly`: a viewer, no edits (#3069). */
+  readonly context?: 'chat' | 'local_work';
+  readonly readOnly?: boolean;
   /**
    * Width in pixels for the non-collapsed panel on large screens.
    * Defaults to `320` when not provided.
@@ -162,7 +160,7 @@ export interface ParticipantsWrapperProps {
    */
   readonly renderContextBudget?: ParticipantsProps['renderContextBudget'];
   readonly renderAgentContext?: AgentContextRenderer; // issue 1610
-  readonly renderAgentLead?: AgentContextRenderer; // issue 1612: an agent row's lead badge and menu
+  readonly renderAgentLead?: AgentContextRenderer; readonly renderAgentAvatar?: AgentContextRenderer; // 1612: lead badge and menu; 3131: logo or live avatar
   /**
    * Optional slot to resolve toolkit/MCP icons.
    * @see ParticipantsProps.resolveToolkitIcon
@@ -235,14 +233,14 @@ export const ParticipantsWrapper = memo(
     onUpdateParticipant,
     onEditParticipant,
     onAddParticipants,
-    renderContextBudget, renderAgentContext, renderAgentLead,
+    renderContextBudget, renderAgentContext, renderAgentLead, renderAgentAvatar,
     resolveToolkitIcon,
     isMcpVisible,
     editingToolkit,
     maxVisibleUsers = 5,
     selectedManager,
     newConversationSelectedManager,
-    appearance = 'rail',
+    appearance = 'rail', context, readOnly,
   }: ParticipantsWrapperProps) => {
     const theme = useTheme();
     const { isSmallWindow } = useIsSmallWindow();
@@ -258,13 +256,13 @@ export const ParticipantsWrapper = memo(
     );
 
     const agentSlot = useAgentContextSlot(renderAgentContext, derived._conversationId);
-    const leadSlot = useAgentContextSlot(renderAgentLead, derived._conversationId).renderAgentContext;
+    const rowSlots = useAgentRowSlots(renderAgentLead, renderAgentAvatar, derived._conversationId);
 
     // Fixes adversarial review C5-wrapper #5: old-app `disabledAdd` gates on
     // BOTH playback state and `users.view` permission, not playback alone.
     const disabledAdd = useMemo(
-      () => derived.isPlayback || !checkPermission(PERMISSIONS.users.view),
-      [derived.isPlayback, checkPermission],
+      () => editProps(derived.isPlayback, readOnly).disabledEdit || !checkPermission(PERMISSIONS.users.view),
+      [derived.isPlayback, readOnly, checkPermission],
     );
 
     // Fixes adversarial review C5-wrapper #6: `hidden` was previously
@@ -285,11 +283,10 @@ export const ParticipantsWrapper = memo(
             collapsed={inspector ? false : collapsed}
             onCollapsed={inspector ? undefined : onCollapsed}
             inspector={inspector}
-            disabledEdit={derived.isPlayback}
+            {...editProps(derived.isPlayback, readOnly, onDeleteParticipant)} context={context}
             disabledAdd={disabledAdd}
             activeParticipantId={derived.activeParticipantId}
             onSelectParticipant={onSelectParticipant}
-            onDeleteParticipant={onDeleteParticipant}
             onEditParticipant={onEditParticipant}
             onUpdateParticipant={onUpdateParticipant}
             onAddParticipants={onAddParticipants}
@@ -297,7 +294,7 @@ export const ParticipantsWrapper = memo(
             resolveToolkitIcon={resolveToolkitIcon}
             isMcpVisible={isMcpVisible}
             renderContextBudget={contextSlot}
-            {...agentSlot} {...(leadSlot ? { renderAgentLead: leadSlot } : {})}
+            {...agentSlot} {...rowSlots}
             {...(derived._conversationId !== undefined ? { conversationId: derived._conversationId } : {})}
             maxVisibleUsers={maxVisibleUsers}
             isSmallWindow={isSmallWindow}
@@ -309,6 +306,9 @@ export const ParticipantsWrapper = memo(
     );
   },
 );
+
+/** A viewer (`readOnly`) or a playback edits nothing: no edit, and no delete for a viewer. */
+const editProps = (isPlayback, readOnly, onDelete) => ({ disabledEdit: isPlayback || readOnly === true, onDeleteParticipant: readOnly === true ? undefined : onDelete });
 
 /** The web chat's right column: a grid cell sized by the collapse state and the window. */
 function RailFrame({ theme, responsive, children }) {

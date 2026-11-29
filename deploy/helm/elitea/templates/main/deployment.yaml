@@ -17,6 +17,20 @@
   elitea-main.masterKeyRef). An explicit main.secrets entry is already in
   $secrets and wins; otherwise the shared reference is added here.
 */ -}}
+{{- /*
+  The break-glass notice webhook (ADR-0059 R2.5b): the URL is a credential,
+  so both values come from the operator's existing Secret, never from a
+  chart value.
+*/ -}}
+{{- $noticeWebhook := ((.Values.main.breakGlass | default dict).noticeWebhook | default dict) }}
+{{- if and $noticeWebhook.egressAllowlist (not $noticeWebhook.existingSecret) }}
+{{- fail "main.breakGlass.noticeWebhook.egressAllowlist is set without existingSecret: set the Secret reference of the webhook too, or unset the allowlist" }}
+{{- end }}
+{{- if $noticeWebhook.existingSecret }}
+{{- $secrets = merge (deepCopy $secrets) (dict
+      "ELITEA_BREAK_GLASS_NOTICE_WEBHOOK_URL" (dict "secretName" $noticeWebhook.existingSecret "key" (required "main.breakGlass.noticeWebhook.key is required when existingSecret is set" $noticeWebhook.key))
+      "ELITEA_BREAK_GLASS_NOTICE_WEBHOOK_SECRET" (dict "secretName" $noticeWebhook.existingSecret "key" (required "main.breakGlass.noticeWebhook.signingSecretKey is required when existingSecret is set" $noticeWebhook.signingSecretKey))) }}
+{{- end }}
 {{- $masterKeyRef := include "elitea-main.masterKeyRef" . }}
 {{- if and $masterKeyRef (not (hasKey $secrets "SECRETS_MASTER_KEY")) }}
 {{- $secrets = merge (deepCopy $secrets) (dict "SECRETS_MASTER_KEY" (fromJson $masterKeyRef)) }}
@@ -221,6 +235,10 @@ spec:
                   key: {{ $ref.key }}
                   optional: {{ $ref.optional | default false }}
             {{- end }}
+            {{- if and $noticeWebhook.existingSecret $noticeWebhook.egressAllowlist }}
+            - name: ELITEA_BREAK_GLASS_NOTICE_WEBHOOK_EGRESS_ALLOWLIST
+              value: {{ $noticeWebhook.egressAllowlist | quote }}
+            {{- end }}
             {{- include "elitea-main.microsoftOAuthApps" . | nindent 12 }}
             {{- if .Values.main.fileConfig.authConfig.enabled }}
             # ELITEA_AUTH_CONFIG_FILE has no entry in the ConfigMap above (it
@@ -257,23 +275,16 @@ spec:
               value: {{ . | quote }}
             {{- end }}
           {{- /*
-            With the browser edge on, elitea-main refuses /readyz and /startupz
-            to every caller that is not loopback (their bodies name each
-            dependency's state), and a kubelet httpGet arrives from the node.
-            The startup and readiness probes then run the binary's own
-            `-healthcheck <path>`, which requests the path over loopback inside
-            the container — the compose healthcheck's mechanism. The liveness
-            path, /healthz, is public and stays an httpGet.
+            elitea-main answers /readyz and /startupz only to a probe inside
+            the container (their bodies name each dependency's state; #2955),
+            and a kubelet httpGet arrives from the node. So the startup and
+            readiness probes run the binary's own `-healthcheck <path>`, which
+            requests the path over loopback inside the container (the compose
+            healthcheck's mechanism), with or without the browser edge. The
+            liveness path, /healthz, is public and stays an httpGet.
           */}}
-          {{- $edge := include "elitea-main.webUpstream" . }}
           startupProbe:
-            {{- if $edge }}
             {{- include "elitea-main.healthcheckExec" (list . .Values.main.probes.startup.path) | nindent 12 }}
-            {{- else }}
-            httpGet:
-              path: {{ .Values.main.probes.startup.path }}
-              port: http
-            {{- end }}
             initialDelaySeconds: {{ .Values.main.probes.startup.initialDelaySeconds }}
             periodSeconds: {{ .Values.main.probes.startup.periodSeconds }}
             timeoutSeconds: {{ .Values.main.probes.startup.timeoutSeconds | default 3 }}
@@ -286,13 +297,7 @@ spec:
             timeoutSeconds: {{ .Values.main.probes.liveness.timeoutSeconds | default 1 }}
             failureThreshold: {{ .Values.main.probes.liveness.failureThreshold }}
           readinessProbe:
-            {{- if $edge }}
             {{- include "elitea-main.healthcheckExec" (list . .Values.main.probes.readiness.path) | nindent 12 }}
-            {{- else }}
-            httpGet:
-              path: {{ .Values.main.probes.readiness.path }}
-              port: http
-            {{- end }}
             periodSeconds: {{ .Values.main.probes.readiness.periodSeconds }}
             timeoutSeconds: {{ .Values.main.probes.readiness.timeoutSeconds | default 3 }}
             failureThreshold: {{ .Values.main.probes.readiness.failureThreshold }}

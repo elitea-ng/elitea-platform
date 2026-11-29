@@ -34,6 +34,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -42,7 +43,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -56,6 +57,14 @@ const maxAssignedRoles = 32
 // `.like()` treats `_` as a single-character wildcard just as SQL LIKE does, so
 // this is the same predicate and not a stricter one.
 const systemUserPredicate = `(u.email LIKE 'system_user_%@centry.user' OR u.email = 'system@centry.user')`
+
+// listedUserPredicate is the accounts the Users listing returns at all: every
+// account but the reserved break-glass account (ADR-0059 R2.6b). That account
+// is not a system user either: it must never be shown with suspend, delete
+// and role controls, on either tab, and the Access page (R2.17, R3.9) is the
+// one place that shows it. It is matched without regard to case, as every
+// reserved-account check is.
+const listedUserPredicate = `lower(u.email) IS DISTINCT FROM '` + adminaccess.ReservedBreakGlassEmail + `'`
 
 // sortableUserColumns mirrors `list_users_paginated`'s `allowed_sort`. The
 // value is interpolated into SQL, so this allow-list is also what keeps the
@@ -118,12 +127,14 @@ func (h *Handler) listUsers(ctx context.Context, params userListingParams) (map[
 	var totalUsers, systemUsers int
 	err := h.pool.QueryRow(ctx, `
 SELECT COUNT(*), COUNT(*) FILTER (WHERE `+systemUserPredicate+`)
-FROM public.auth_core__user u`).Scan(&totalUsers, &systemUsers)
+FROM public.auth_core__user u
+WHERE `+listedUserPredicate).Scan(&totalUsers, &systemUsers)
 	if err != nil {
 		return nil, fmt.Errorf("count users: %w", err)
 	}
 
-	conditions := make([]string, 0, 2)
+	conditions := make([]string, 0, 3)
+	conditions = append(conditions, listedUserPredicate)
 	args := make([]any, 0, 3)
 	switch params.userType {
 	case "system":
@@ -297,6 +308,19 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		}
 		ids = append(ids, user.ID)
 	}
+	// The reserved break-glass account is deleted by no console write: the
+	// delete would cascade its sealed credentials away (ADR-0059 R2.6b).
+	reservedIDs := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		reservedIDs = append(reservedIDs, int64(id))
+	}
+	if reserved, err := adminaccess.AnyReservedAccount(r.Context(), h.pool, reservedIDs); err != nil {
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	} else if reserved {
+		adminaccess.Write(w, r, adminaccess.ReservedAccountRefusal())
+		return
+	}
 
 	// One transaction: a partial delete would leave the operator unable to tell
 	// which half of a bulk selection went through, and the journal row for the
@@ -347,6 +371,25 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		// the caller holds every permission of each role taken, and changes
 		// no role of its own. One refused account refuses the whole delete.
 		if ruled {
+			// An elevated caller deletes nobody who can approve or review
+			// break-glass access (ADR-0059 R2.8b).
+			if refusal, err := adminaccess.ElevationProtectedTargets(ctx, tx, caller, int64(id)); err != nil {
+				apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+				return
+			} else if refusal != nil {
+				adminaccess.Write(w, r, refusal)
+				return
+			}
+			// Deleting a reviewer of a pending review needs the standing
+			// super_admin and is listed in the review (ADR-0059 R2.9a).
+			if refusal, err := adminaccess.GuardPendingReviewer(ctx, tx, caller, int64(id),
+				adminaccess.ReviewerChangeDeleted, time.Now()); err != nil {
+				apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+				return
+			} else if refusal != nil {
+				adminaccess.Write(w, r, refusal)
+				return
+			}
 			refusal, err := h.checkAccountDeletion(ctx, tx, caller, id)
 			if err != nil {
 				apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
@@ -367,6 +410,20 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		if err := h.appendRoleAssignment(ctx, tx, r, caller.UserID, id, adminaccess.ModeAdministration,
 			heldBefore, origin.Source); err != nil {
 			slog.ErrorContext(ctx, "could not record the roles of a deleted user", "user_id", id, "err", err)
+			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+			return
+		}
+	}
+	// The deleted people's sessions, elevations and sealed credentials end
+	// before the row goes, in this transaction (ADR-0059 R2.11): the ledger
+	// and the credential store have no foreign key, so nothing cascades to
+	// them.
+	revokedBy := caller.UserID
+	for _, id := range ids {
+		if _, err := adminaccess.RevokePersonAccess(ctx, tx, int64(id), adminaccess.PersonAccessEnd{
+			ElevationEnd: adminaccess.ElevationEndUserDeleted, RevokedBy: &revokedBy,
+		}); err != nil {
+			slog.ErrorContext(ctx, "could not end the access of a deleted user", "user_id", id, "err", err)
 			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 			return
 		}
@@ -436,7 +493,7 @@ func (h *Handler) checkAccountDeletion(
 		return nil, err
 	}
 	return h.checkCentralRoles(ctx, tx, caller, centralChange{
-		mode: adminaccess.ModeAdministration, taken: held, targetID: id, changes: true,
+		mode: adminaccess.ModeAdministration, taken: held, targetID: id, changes: true, deletion: true,
 	})
 }
 
@@ -541,13 +598,20 @@ func (h *Handler) setAdminRole(w http.ResponseWriter, r *http.Request, body auth
 
 	// The difference, as rolegrants applies it (issues 2499 and 2574): each
 	// role taken and each role given writes one history row in this
-	// transaction, and a role in both sets is not touched.
+	// transaction, and a role in both sets is not touched. Under an
+	// elevation the roles given are provisional (ADR-0059 R2.12a,
+	// assignCentralRoles).
 	origin := grantOrigin(r, caller)
-	if _, err := rolegrants.Replace(
-		ctx, transaction, int64(targetID), mode, requested, origin,
-	); err != nil {
+	provisional, err := assignCentralRoles(ctx, transaction, caller, centralAssignment{
+		userID: targetID, mode: mode, given: given, taken: taken, replace: requested,
+	}, origin)
+	if err != nil {
 		if errors.Is(err, rolegrants.ErrRoleNotFound) {
 			apierr.WriteStatus(w, http.StatusBadRequest, "administration role not found")
+			return
+		}
+		if errors.Is(err, rolegrants.ErrReservedAccount) {
+			adminaccess.Write(w, r, adminaccess.ReservedAccountRefusal())
 			return
 		}
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
@@ -569,6 +633,20 @@ func (h *Handler) setAdminRole(w http.ResponseWriter, r *http.Request, body auth
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
 		return
 	}
+	// The roles given provisionally are recorded too, with the source
+	// `provisional`.
+	if err := h.appendProvisionalRoles(ctx, transaction, r, caller, targetID, provisional); err != nil {
+		slog.ErrorContext(ctx, "admin: the provisional roles could not be recorded", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
+		return
+	}
+	// A critical change under an elevation is announced in this
+	// transaction (ADR-0059 R2.8b).
+	if err := securityaudit.RunTransactionHooks(ctx, transaction); err != nil {
+		slog.ErrorContext(ctx, "admin: the critical role change could not be announced", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
+		return
+	}
 
 	if err := transaction.Commit(ctx); err != nil {
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
@@ -577,12 +655,19 @@ func (h *Handler) setAdminRole(w http.ResponseWriter, r *http.Request, body auth
 
 	// `role_name` echoes the single form, as before, and is null in the set
 	// form. `role_names` is the user's administration set after the request.
+	// `provisional_role_names` are the roles of it given under the caller's
+	// elevation: in effect while it is active, standing only once its review
+	// confirms them (ADR-0059 R2.12a).
 	var roleName any
 	if single && len(requested) == 1 {
 		roleName = requested[0]
 	}
+	if provisional == nil {
+		provisional = []string{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "user_id": targetID, "role_name": roleName, "role_names": requested,
+		"provisional": len(provisional) > 0, "provisional_role_names": provisional,
 	})
 }
 
@@ -699,6 +784,21 @@ func (h *Handler) UserSuspend(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusBadRequest, "suspended field is required")
 		return
 	}
+	// The reserved break-glass account (ADR-0059 R2.6b) is suspended by no
+	// console write: a suspension would make every unbound envelope unusable
+	// for the next outage. Its credentials are revoked with the operator
+	// command instead. Lifting a suspension is not refused.
+	if *body.Suspended {
+		reserved, err := adminaccess.IsReservedAccount(r.Context(), h.pool, int64(userID))
+		if err != nil {
+			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update user")
+			return
+		}
+		if reserved {
+			adminaccess.Write(w, r, adminaccess.ReservedAccountRefusal())
+			return
+		}
+	}
 
 	// One transaction: a suspension and the revocation of the account's
 	// native devices and browser sessions (ADR-0025 WP3) commit together or
@@ -715,6 +815,18 @@ func (h *Handler) UserSuspend(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update user")
 		return
+	}
+	// An elevated caller suspends nobody who can approve or review
+	// break-glass access (ADR-0059 R2.8b), read under the role-writes lock
+	// the guard took.
+	if *body.Suspended {
+		if refusal, err := h.checkSuspension(r, tx, int64(userID)); err != nil {
+			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update user")
+			return
+		} else if refusal != nil {
+			adminaccess.Write(w, r, refusal)
+			return
+		}
 	}
 	tag, err := tx.Exec(r.Context(),
 		`UPDATE public.auth_core__user SET suspended = $1 WHERE id = $2`, *body.Suspended, userID)
@@ -740,8 +852,11 @@ func (h *Handler) UserSuspend(w http.ResponseWriter, r *http.Request) {
 				revokedBy = &id
 			}
 		}
-		if _, err := nativeauth.RevokeUserSessions(r.Context(), tx, int64(userID),
-			nativeauth.ReasonUserDeactivated, revokedBy); err != nil {
+		// The person's sessions, elevations and sealed credentials end with
+		// the suspension, in this transaction (ADR-0025 WP3, ADR-0059 R2.11).
+		if _, err := adminaccess.RevokePersonAccess(r.Context(), tx, int64(userID), adminaccess.PersonAccessEnd{
+			ElevationEnd: adminaccess.ElevationEndUserSuspended, RevokedBy: revokedBy,
+		}); err != nil {
 			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update user")
 			return
 		}
@@ -772,6 +887,27 @@ func (h *Handler) UserSuspend(w http.ResponseWriter, r *http.Request) {
 	})
 
 	writeJSON(w, http.StatusOK, map[string]any{"id": userID, "suspended": *body.Suspended})
+}
+
+// checkSuspension applies the rules about people to a suspension of userID:
+// an elevated caller suspends no holder of access.breakglass.approve or
+// access.breakglass.review (ADR-0059 R2.8b), and only a standing super_admin
+// suspends a reviewer of a pending review (R2.9a). A handler built without a
+// permission resolver (unit fixtures only) applies none.
+func (h *Handler) checkSuspension(r *http.Request, tx pgx.Tx, userID int64) (*adminaccess.Refusal, error) {
+	if h.resolver == nil {
+		return nil, nil
+	}
+	caller, refusal := adminaccess.ResolveCaller(r, h.resolver)
+	if refusal != nil {
+		return adminaccess.Unresolved("your own permissions could not be read, so the suspension was refused"), nil
+	}
+	if refusal, err := adminaccess.ElevationProtectedTargets(r.Context(), tx, caller, userID); err != nil || refusal != nil {
+		return refusal, err
+	}
+	// Suspending a reviewer of a pending review needs the standing
+	// super_admin and is listed in the review (ADR-0059 R2.9a).
+	return adminaccess.GuardPendingReviewer(r.Context(), tx, caller, userID, adminaccess.ReviewerChangeSuspended, time.Now())
 }
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
@@ -812,6 +948,9 @@ type centralChange struct {
 	// changes is false when the write would leave the target's roles as they
 	// are; the not-yourself rule refuses only a change.
 	changes bool
+	// deletion is true for the roles an account delete takes: the delete
+	// applies the pending-reviewer rule itself (ADR-0059 R2.9a).
+	deletion bool
 }
 
 // checkCentralRoles is the rule for one central assignment, applied to EACH
@@ -834,11 +973,46 @@ type centralChange struct {
 //     route reads, so clearing a developer-mode row that the legacy runtime
 //     left behind needs no subset.
 func (h *Handler) checkCentralRoles(
-	ctx context.Context, q adminaccess.Querier, caller adminaccess.Caller, change centralChange,
+	ctx context.Context, q adminaccess.ExecQuerier, caller adminaccess.Caller, change centralChange,
 ) (*adminaccess.Refusal, error) {
 	caller, err := caller.Reload(ctx)
 	if err != nil {
 		return adminaccess.Unresolved("your own permissions could not be read, so the role change was refused"), nil
+	}
+	if len(change.taken) > 0 && change.changes {
+		// An elevated caller demotes nobody who can approve or review
+		// break-glass access (ADR-0059 R2.8b).
+		if refusal, err := adminaccess.ElevationProtectedTargets(ctx, q, caller, int64(change.targetID)); err != nil || refusal != nil {
+			return refusal, err
+		}
+		// Taking the review permission from a reviewer of a pending review
+		// needs the standing super_admin, and is listed in the review
+		// (ADR-0059 R2.9a).
+		if !change.deletion {
+			takesReview, err := adminaccess.RolesTakePermission(ctx, q, change.mode, int64(change.targetID),
+				change.taken, change.given, adminaccess.AccessBreakglassReview)
+			if err != nil {
+				return nil, err
+			}
+			if takesReview {
+				if refusal, err := adminaccess.GuardPendingReviewer(ctx, q, caller, int64(change.targetID),
+					adminaccess.ReviewerChangeRoleRemoved, time.Now()); err != nil || refusal != nil {
+					return refusal, err
+				}
+			}
+		}
+	}
+	// The reserved break-glass account holds no role (ADR-0059 R2.6b), for a
+	// global administrator too; rolegrants.Grant refuses it again at the
+	// write.
+	if len(change.given) > 0 {
+		reserved, err := adminaccess.IsReservedAccount(ctx, q, int64(change.targetID))
+		if err != nil {
+			return nil, err
+		}
+		if reserved {
+			return adminaccess.ReservedAccountRefusal(), nil
+		}
 	}
 	mode := change.mode
 	unassignable, err := h.seededRolesMarked(ctx, q, mode, change.given, adminaccess.MarkerUnassignable)
@@ -879,7 +1053,16 @@ func (h *Handler) checkCentralRoles(
 		if err != nil {
 			return adminaccess.Unresolved("the permissions of the role could not be read, so the role change was refused"), nil
 		}
-		if refusal := adminaccess.CheckAssignment(caller.Administration, false, role, required); refusal != nil {
+		// A role given under an elevation is provisional (ADR-0059 R2.12a,
+		// assignCentralRoles), and the elevated person gives only what the
+		// elevation's level holds: the subset is measured against the full
+		// set. A role taken, and every role of a caller who is not
+		// elevated, against the standing set.
+		held := caller.Administration
+		if caller.Elevated && slices.Contains(change.given, role) {
+			held = caller.Effective
+		}
+		if refusal := adminaccess.CheckAssignment(held, false, role, required); refusal != nil {
 			return refusal, nil
 		}
 	}

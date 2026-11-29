@@ -58,13 +58,31 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { GovernanceDialog } from './GovernanceDialog';
 import { GovernanceGuardrailPresetDialog } from './GovernanceGuardrailPresetDialog';
 import { GovernanceTable } from './GovernanceTable';
+import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { useAdminActionControl, useAdminWriteControl } from './adminWriteAccess';
 import { useGatewayGovernancePage } from './useGatewayGovernancePage';
 
 export function AdminGatewayGovernance() {
+  return (
+    <AdminWritable itemId={ADMIN_ITEM.llmGovernance}>
+      <GatewayGovernancePage />
+    </AdminWritable>
+  );
+}
+
+function GatewayGovernancePage() {
   const state = useGatewayGovernancePage();
+  const writeControl = useAdminWriteControl();
+  // A guardrail needs llm.guardrails.manage (or the legacy name): an LLM
+  // manager writes the other kinds but not this one (ADR-0059 decision 3).
+  const guardrailControl = useAdminActionControl(
+    ADMIN_ACTION_PERMISSION.guardrailsManage,
+    ADMIN_ACTION_PERMISSION.governanceLegacy,
+  );
   const [presetOpen, setPresetOpen] = useState(false);
 
   return (
@@ -86,6 +104,8 @@ export function AdminGatewayGovernance() {
             variant="outlined"
             size="small"
             startIcon={<ShieldOutlinedIcon />}
+            disabled={guardrailControl.disabled}
+            title={guardrailControl.reason}
             onClick={() => setPresetOpen(true)}
             data-testid="governance-guardrail-preset"
           >
@@ -95,6 +115,8 @@ export function AdminGatewayGovernance() {
             variant="elitea" color="primary"
             size="small"
             startIcon={<AddIcon />}
+            disabled={writeControl.disabled}
+            title={writeControl.reason}
             onClick={state.onCreate}
             data-testid="governance-create"
           >
@@ -102,6 +124,8 @@ export function AdminGatewayGovernance() {
           </Button>
         </Box>
       </Box>
+
+      <AdminViewOnlyNotice />
 
       <Typography variant="bodySmall" color="text.secondary">
         {t(
@@ -151,6 +175,7 @@ export function AdminGatewayGovernance() {
           onSave={state.onSave}
         />
       )}
+      {state.confirmDialog}
     </DrawerPage>
   );
 }

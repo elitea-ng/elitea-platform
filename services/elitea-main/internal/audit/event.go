@@ -106,9 +106,10 @@ type Event struct {
 	ParentSpanID string
 
 	// The role-use fields of an administration-mode row (ADR-0059 decision
-	// 8, story R1.4a; shared 0268). Each is NULL when not recorded. They are
-	// OUTSIDE the chain hash (centry.audit_event_canonical, shared 0206, does
-	// not name them) and therefore not tamper-evident until R1.4b.
+	// 8, story R1.4a; shared 0268). Each is NULL when not recorded. Every
+	// field but Reason is in the row hash of a row chained in canonical form
+	// v2 (shared 0276, R1.4b); a row chained in v1 does not cover them. The
+	// reason text is never hashed: it stays erasable.
 	//
 	// ActingRoles is the caller's standing administration roles at request
 	// time, by name; nil writes NULL (no administration resolution), an empty
@@ -131,6 +132,10 @@ type Event struct {
 	ReasonCode    string
 	Reason        string
 	ReasonMissing *bool
+	// ElevationFlagged marks the row for the elevation review: an action the
+	// action table flags (or a sealed one under the sealed super_admin
+	// elevation) was done under an elevation (ADR-0059 R2.8a; shared 0275).
+	ElevationFlagged bool
 }
 
 // The credential_kind values of an admin audit row: the credentials table of
@@ -210,6 +215,9 @@ type Annotation struct {
 	ReasonCode    string
 	Reason        string
 	ReasonMissing *bool
+	// ElevationFlagged marks the row for the elevation review (R2.8a). Once
+	// set by any handler or middleware it stays set.
+	ElevationFlagged bool
 }
 
 // Administration is what an administration-mode permission resolution of the
@@ -299,6 +307,9 @@ func Annotate(ctx context.Context, a Annotation) {
 	if a.ReasonMissing != nil {
 		slot.annotation.ReasonMissing = a.ReasonMissing
 	}
+	if a.ElevationFlagged {
+		slot.annotation.ElevationFlagged = true
+	}
 }
 
 // RecordAdministration records an administration-mode resolution of the
@@ -359,3 +370,23 @@ func (s *AnnotationSlot) ElevationID() string {
 
 // ID is a convenience for the pointer fields above.
 func ID(value int64) *int64 { return &value }
+
+type reasonCodeKey struct{}
+
+// ContextWithReasonCode records the reason code the caller gave for a
+// dangerous action (ADR-0059 R3.8a). The reason check sets it; a chained
+// security event built from the request (internal/securityaudit/accessevent)
+// carries it. The reason TEXT never travels this way: it is written to the
+// admin audit row only, through Annotate.
+func ContextWithReasonCode(ctx context.Context, code string) context.Context {
+	if code == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, reasonCodeKey{}, code)
+}
+
+// ReasonCodeFromContext answers the reason code of the request, "" for none.
+func ReasonCodeFromContext(ctx context.Context) string {
+	code, _ := ctx.Value(reasonCodeKey{}).(string)
+	return code
+}

@@ -29,6 +29,12 @@ A second view mode, alongside events, shows execution traces and their individua
 
 From the Users page's row menu, the activity drawer filters this same audit data to one account — useful when investigating a specific person's actions rather than browsing the whole trail. See [Users and roles](/admin/users-and-roles).
 
+## What is recorded
+
+A row is written for every change made on the audited areas of the platform: the administration pages, personal access tokens, SCIM, secrets, configurations, projects, budgets, the agent governance routes, and the Marketplace featuring and delisting of a listing. A request on these areas refused for lack of permission writes a row too, a read included. A change whose request fails on an unexpected error still writes its row, with status 500. A successful read writes none.
+
+A platform test drives every administration change it can list (the routes that check an administration permission, the central project-settings override, and the write paths of the role separation matrix) as an administrator, and fails when one writes no row. A new administration change mounted outside the audited areas therefore fails the build instead of going unrecorded.
+
 ## Role use on administration rows
 
 Every row of a request to the administration surface also records the capacity the person acted in. The page does not show these fields yet; the break-glass review, the reason prompt and the access export will. They are in the `centry.audit_events` table today:
@@ -40,12 +46,28 @@ Every row of a request to the administration surface also records the capacity t
 | `elevation_id` | The break-glass elevation the request was made under, when there was one. |
 | `central_override` | The write went through the central override of a platform administrator. |
 | `reason_code`, `reason`, `reason_missing` | The reason given for a dangerous or critical action, and whether a required reason was missing. |
+| `elevation_flagged` | The action was done under a break-glass elevation, with a permission only the elevation gave, and is one the platform marks for the elevation review. See [what an elevation cannot do](/admin/break-glass#what-an-elevation-cannot-do). |
 
 A request that never checked administration permissions leaves these fields empty.
 
-<Warning>
-These fields are not covered by the audit trail's tamper-evident chain yet. The chain still verifies every other column of every row. A later release adds them to the chain and to the SIEM export.
-</Warning>
+Every row written since the chain's form `elitea.audit_events.v2` was introduced covers these fields in its tamper-evident chain: a change to one of them breaks the chain's verification. The reason text is the exception: it is never part of the chain and never exported, so it can be erased. Rows written before that release keep their older chain form, which does not cover these fields, and still verify. The [SIEM export](/reference/audit-event-schema#details-for-admin_audit) carries the same fields, without the reason text.
+
+## Reasons for dangerous actions
+
+Every dangerous or critical administration action asks why it is made: deleting or suspending a user, changing who is an administrator, editing the role matrix, an identity provider or SCIM trust change, deleting a project, releasing a legal hold, shortening a retention policy, a guardrail or global provider change, the platform-wide stop, maintenance mode, resetting branding, revoking a credential and a bulk invite. The upgrade note of the release that introduced reasons lists every route and action.
+
+A caller gives the reason in two parts:
+
+| Field | Header (a request without a body) | Meaning |
+|---|---|---|
+| `reason_code` | `Elitea-Reason-Code` | One of `incident`, `request`, `maintenance`, `correction`, `offboarding` or `other`. |
+| `reason` | `Elitea-Reason` | Free text. Required with `other`. In a header it is percent-encoded UTF-8 of at most 500 bytes after decoding; in a body at most 2000 bytes. |
+
+A non-empty body field wins over its header. The permission matrix save reads the headers only. A reason the server cannot accept, such as an unknown code, a header over 500 bytes or a text with a control character, is refused with `400` and the code `reason_invalid`.
+
+The admin audit row records `reason_code`, `reason` and `reason_missing`. The reason code is also recorded on the security event of an access change (`admin.access.changed`); the text is not, so it stays erasable.
+
+During the warning period, until the sunset date of the old permission names, an action without a reason code is still served. Its response carries the header `Elitea-Reason-Missing: 1` and its audit row has `reason_missing` set. A request that is refused, for example for a missing permission, is not flagged. After the sunset date such a request will be refused. Personal access tokens are treated like any other caller. Proxy and ingress access logs must not record the `Elitea-Reason` header: see the [hardening checklist](/deployment/hardening-checklist#identity-and-credentials).
 
 ## Export to your SIEM
 
