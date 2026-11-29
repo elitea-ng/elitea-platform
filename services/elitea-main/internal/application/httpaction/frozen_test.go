@@ -136,9 +136,15 @@ func TestParseInvocationBoundsAndIdentity(t *testing.T) {
 		"activation":     {func(i *Invocation) { i.Step++ }, CodeInvalidInput},
 		"attempt 16":     {func(i *Invocation) { i.Attempt = MaxAttempts }, CodeInvalidInput},
 		"base64 padding": {func(i *Invocation) { i.InputsB64 += "=" }, CodeInvalidInput},
-		"scope_ref": {func(i *Invocation) {
-			i.ScopeRef = &ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("b", 64)}
-		}, CodePolicyDenied},
+		"scope_ref bad revision": {func(i *Invocation) {
+			i.ScopeRef = &ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 2, DigestSHA256: strings.Repeat("b", 64)}
+		}, CodeInvalidInput},
+		"scope_ref bad scope_id": {func(i *Invocation) {
+			i.ScopeRef = &ScopeRef{ScopeID: "not-a-digest", Revision: 1, DigestSHA256: strings.Repeat("b", 64)}
+		}, CodeInvalidInput},
+		"scope_ref bad digest": {func(i *Invocation) {
+			i.ScopeRef = &ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("Z", 64)}
+		}, CodeInvalidInput},
 		"oversized b64": {func(i *Invocation) {
 			i.InputsB64 = strings.Repeat("A", base64.StdEncoding.EncodedLen(MaxInputsBytes)+4)
 		}, CodeInputsTooBig},
@@ -153,6 +159,11 @@ func TestParseInvocationBoundsAndIdentity(t *testing.T) {
 	last.Attempt = MaxAttempts - 1
 	if _, err := ParseInvocation(last); err != nil {
 		t.Fatalf("attempt 15 refused: %v", err)
+	}
+	scoped := inv
+	scoped.ScopeRef = &ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("b", 64)}
+	if parsed, err := ParseInvocation(scoped); err != nil || parsed.ScopeRef == nil || !parsed.ScopeRef.Valid() {
+		t.Fatalf("valid scope_ref refused by ParseInvocation: %v", err)
 	}
 }
 

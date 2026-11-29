@@ -104,6 +104,7 @@ type ContentServer struct {
 
 	codePlatformPump    *CodePlatformPump
 	runtimeHTTPActions  *RuntimeHTTPActionService
+	savedChildScopes    SavedChildScopeRegistry
 	codeWorkspaces      *CodeWorkspaceService
 	codeWorkspaceReads  *CodeWorkspaceReadServer
 	codeDebug           *RuntimeCodeDebugArtifactService

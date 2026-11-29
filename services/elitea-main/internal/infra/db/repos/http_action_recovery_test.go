@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -27,7 +28,11 @@ func (row httpProofRow) Scan(dest ...any) error {
 		return row.err
 	}
 	r := row.record
-	values := []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, r.inputs, r.ruleWire, r.inputsDigest, r.attempt}
+	actorText := ""
+	if r.actorID > 0 {
+		actorText = strconv.FormatInt(r.actorID, 10)
+	}
+	values := []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, actorText, r.inputs, r.ruleWire, r.inputsDigest, r.attempt, r.savedScopeID, r.savedScopeRevision, r.savedScopeDigest, r.savedGraphThread}
 	if len(dest) != len(values) {
 		return errors.New("invalid scan")
 	}

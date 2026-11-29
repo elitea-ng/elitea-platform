@@ -431,6 +431,24 @@ pub(crate) trait PipelineApplicationResolver: Send + Sync {
         None
     }
 
+    /// 5d-3: the same frozen resolver whose saved pipelines and scoped Agents
+    /// run inside one fan-out member; their nested HTTP (and later DB) calls
+    /// bind Main's registered saved-child scope (`0152`). `None` keeps this
+    /// resolver.
+    fn for_saved_http_member(
+        &self,
+        _execution: &super::parallel::ParallelBranchExecution,
+        _registrar: &Arc<
+            dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar,
+        >,
+        _root_identity: &crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity,
+        _parent_scope: Option<
+            &Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+        >,
+    ) -> Option<Arc<dyn PipelineApplicationResolver>> {
+        None
+    }
+
     /// Rebind the existing frozen resolver to one exact branch event sender.
     fn for_parallel_events(
         &self,

@@ -110,6 +110,12 @@ pub(super) struct NestedPipelineCapabilities {
     pub(super) agent_memory: Option<super::agent_memory_tools::AgentMemoryAuthority>,
     /// SEC-5B2-03: parent run execution deadline lent to saved child pipelines.
     pub(super) execution_deadline: Option<tokio::time::Instant>,
+    /// 5d-3: claim-scoped HTTP action executor lent to saved child pipelines and tools.
+    pub(super) http_executor:
+        Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    /// 5d-3: claim-scoped saved-child scope registrar lent to saved child pipelines and tools.
+    pub(super) saved_child_registrar:
+        Option<Arc<dyn saved_child_scope_provider::SavedChildScopeRegistrar>>,
 }
 
 impl Default for NestedPipelineCapabilities {
@@ -121,6 +127,8 @@ impl Default for NestedPipelineCapabilities {
             caller_attachments_enabled: false,
             agent_memory: None,
             execution_deadline: None,
+            http_executor: None,
+            saved_child_registrar: None,
         }
     }
 }
@@ -163,6 +171,10 @@ struct PipelineApplicationRuntime<'a> {
     root_reentry: Option<Arc<scoped_runtime::RootAgentReentry>>,
     /// SEC-5B2-03: parent run execution deadline lent to saved child pipelines.
     execution_deadline: Option<tokio::time::Instant>,
+    /// 5d-3: claim-scoped HTTP action executor lent to saved child pipelines and tools.
+    http_executor: Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    /// 5d-3: claim-scoped saved-child scope registrar lent to saved child pipelines and tools.
+    saved_child_registrar: Option<Arc<dyn saved_child_scope_provider::SavedChildScopeRegistrar>>,
 }
 
 impl<'a> PipelineApplicationRuntime<'a> {
@@ -187,6 +199,10 @@ impl<'a> PipelineApplicationRuntime<'a> {
         )
         .with_agent_memory(self.agent_memory.clone())
         .with_execution_deadline(self.execution_deadline)
+        .with_http_action_capabilities(
+            self.http_executor.clone(),
+            self.saved_child_registrar.clone(),
+        )
         .with_materialization(materialization)
     }
 }
@@ -196,13 +212,14 @@ pub(crate) struct PipelineExecutionProfile {
     shell: OrdinaryNoToolProfile,
     definition: PipelineDefinition,
     http_action_snapshot: Option<Arc<super::graph::http_action::HttpActionFrozenSnapshotV2>>,
+    root_source_identity: Option<saved_child_scope_provider::SavedChildRootIdentity>,
     sensitive_direct_tools: BTreeMap<(String, String), SensitiveToolPolicy>,
     sensitive_llm_tools: BTreeMap<(String, String), SensitiveToolPolicy>,
 }
 
 fn parse_http_action_snapshot(
     definition: &PipelineDefinition,
-    version_details: Option<&Value>,
+    raw_snapshot: Option<&Value>,
 ) -> Result<
     Option<Arc<super::graph::http_action::HttpActionFrozenSnapshotV2>>,
     NativeAgentAssemblyError,
@@ -210,15 +227,13 @@ fn parse_http_action_snapshot(
     if !definition.has_http_nodes() {
         return Ok(None);
     }
-    let raw = version_details
-        .and_then(|details| details.get("http_action_snapshot"))
-        .ok_or_else(|| {
-            NativeAgentAssemblyError::new(
-                NativeAgentAssemblyErrorCode::InvalidConfiguration,
-                "pipeline contains HTTP Request nodes without a Main-frozen http_action_snapshot",
-            )
-            .with_cause("graph.pipeline.http_action_snapshot_missing", None)
-        })?;
+    let raw = raw_snapshot.ok_or_else(|| {
+        NativeAgentAssemblyError::new(
+            NativeAgentAssemblyErrorCode::InvalidConfiguration,
+            "pipeline contains HTTP Request nodes without a Main-frozen http_action_snapshot",
+        )
+        .with_cause("graph.pipeline.http_action_snapshot_missing", None)
+    })?;
     let snapshot =
         super::graph::http_action::HttpActionFrozenSnapshotV2::from_value(raw).map_err(|_| {
             NativeAgentAssemblyError::new(
@@ -241,12 +256,21 @@ impl PipelineExecutionProfile {
             .map_err(|error| pipeline_configuration_error(&error))?;
         let http_action_snapshot = parse_http_action_snapshot(
             &definition,
-            request.payload.application.get("version_details"),
+            request
+                .payload
+                .application
+                .get("version_details")
+                .and_then(|details| details.get("http_action_snapshot")),
         )?;
+        let root_source_identity =
+            saved_child_scope_provider::SavedChildRootIdentity::from_source_definition(
+                request.payload.application.get("source_definition"),
+            );
         Ok(Self {
             shell,
             definition,
             http_action_snapshot,
+            root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
         })
@@ -260,12 +284,21 @@ impl PipelineExecutionProfile {
             .map_err(|error| pipeline_configuration_error(&error))?;
         let http_action_snapshot = parse_http_action_snapshot(
             &definition,
-            request.payload.application.get("version_details"),
+            request
+                .payload
+                .application
+                .get("version_details")
+                .and_then(|details| details.get("http_action_snapshot")),
         )?;
+        let root_source_identity =
+            saved_child_scope_provider::SavedChildRootIdentity::from_source_definition(
+                request.payload.application.get("source_definition"),
+            );
         Ok(Self {
             shell,
             definition,
             http_action_snapshot,
+            root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
         })
@@ -280,12 +313,21 @@ impl PipelineExecutionProfile {
             .map_err(|error| pipeline_configuration_error(&error))?;
         let http_action_snapshot = parse_http_action_snapshot(
             &definition,
-            request.payload.application.get("version_details"),
+            request
+                .payload
+                .application
+                .get("version_details")
+                .and_then(|details| details.get("http_action_snapshot")),
         )?;
+        let root_source_identity =
+            saved_child_scope_provider::SavedChildRootIdentity::from_source_definition(
+                request.payload.application.get("source_definition"),
+            );
         Ok(Self {
             shell,
             definition,
             http_action_snapshot,
+            root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
         })
@@ -298,17 +340,13 @@ impl PipelineExecutionProfile {
         let shell = OrdinaryNoToolProfile::from_nested_pipeline_version(version, fallback)?;
         let definition = PipelineDefinition::from_yaml(shell.instructions())
             .map_err(|error| pipeline_configuration_error(&error))?;
-        let http_action_snapshot = version
-            .get("http_action_snapshot")
-            .filter(|_| definition.has_http_nodes())
-            .and_then(|raw| {
-                super::graph::http_action::HttpActionFrozenSnapshotV2::from_value(raw).ok()
-            })
-            .map(Arc::new);
+        let http_action_snapshot =
+            parse_http_action_snapshot(&definition, version.get("http_action_snapshot"))?;
         Ok(Self {
             shell,
             definition,
             http_action_snapshot,
+            root_source_identity: None,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
         })
@@ -743,10 +781,29 @@ impl PipelineNativeAgentAssembler {
         let has_llm_nodes = profile.definition().has_llm_nodes();
         let has_direct_tool_nodes = profile.definition().has_direct_tool_nodes();
         let has_application_nodes = profile.definition().has_application_nodes();
+        let http_executor: Option<
+            Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>,
+        > = self.platform.as_ref().map(|platform| {
+            Arc::new(
+                super::graph::http_action_runtime::ClaimHttpActionExecutor::new(
+                    Arc::clone(platform),
+                    Arc::clone(runtime_context),
+                ),
+            ) as Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>
+        });
+        let saved_child_registrar: Option<
+            Arc<dyn saved_child_scope_provider::SavedChildScopeRegistrar>,
+        > = self.platform.as_ref().map(|platform| {
+            Arc::new(
+                saved_child_scope_provider::ClaimSavedChildScopeRegistrar::new(
+                    Arc::clone(platform),
+                    Arc::clone(runtime_context),
+                ),
+            ) as Arc<dyn saved_child_scope_provider::SavedChildScopeRegistrar>
+        });
         let http_action_binding = if profile.definition().has_http_nodes() {
-            let platform = self
-                .platform
-                .as_ref()
+            let executor = http_executor
+                .clone()
                 .ok_or_else(unsupported_pipeline_runtime)?;
             let snapshot = profile.http_action_snapshot.clone().ok_or_else(|| {
                 NativeAgentAssemblyError::new(
@@ -755,13 +812,6 @@ impl PipelineNativeAgentAssembler {
                 )
                 .with_cause("graph.pipeline.http_action_snapshot_missing", None)
             })?;
-            let executor: Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor> =
-                Arc::new(
-                    super::graph::http_action_runtime::ClaimHttpActionExecutor::new(
-                        Arc::clone(platform),
-                        Arc::clone(runtime_context),
-                    ),
-                );
             Some((executor, snapshot))
         } else {
             None
@@ -771,6 +821,12 @@ impl PipelineNativeAgentAssembler {
             let mut nodes = PipelineNodeRuntimes::default().with_events(node_event_sender);
             if let Some((executor, snapshot)) = http_action_binding {
                 nodes = nodes.with_http_action(executor, snapshot);
+            }
+            if let Some(registrar) = saved_child_registrar {
+                nodes = nodes.with_saved_child_registrar(registrar);
+            }
+            if let Some(identity) = profile.root_source_identity.clone() {
+                nodes = nodes.with_root_source_identity(identity);
             }
             return Ok(PipelineRuntimeBindings {
                 nodes,
@@ -1034,6 +1090,8 @@ impl PipelineNativeAgentAssembler {
                     pipeline_tool_journals: pipeline_tool_journals.clone(),
                     root_reentry: root_reentry.clone(),
                     execution_deadline,
+                    http_executor: http_executor.clone(),
+                    saved_child_registrar: saved_child_registrar.clone(),
                 },
             );
         let (application_resolver, application_runtime, application_scopes) = match continuation {
@@ -1086,6 +1144,12 @@ impl PipelineNativeAgentAssembler {
                 ));
         if let Some((executor, snapshot)) = http_action_binding {
             nodes = nodes.with_http_action(executor, snapshot);
+        }
+        if let Some(registrar) = saved_child_registrar {
+            nodes = nodes.with_saved_child_registrar(registrar);
+        }
+        if let Some(identity) = profile.root_source_identity.clone() {
+            nodes = nodes.with_root_source_identity(identity);
         }
         if let Some(scopes) = application_scopes {
             let catalog = scopes.checkpoint_catalog()?;
@@ -1249,6 +1313,9 @@ impl PipelineNativeAgentAssembler {
                             child.profile.definition().code_node_ids(),
                         ),
                     );
+                }
+                if let Some(owner) = saved_http_owner_for_child(child.as_ref()) {
+                    bound.runtimes = bound.runtimes.with_saved_http_owner(owner);
                 }
                 if let Some(child_scopes) = bound.runtimes.application_scopes() {
                     scopes.merge(child_scopes.clone())?;
@@ -2017,6 +2084,17 @@ impl PipelineApplicationResolver for NativePipelineApplicationResolver {
             .map(|resolver| Arc::new(resolver) as Arc<dyn PipelineApplicationResolver>)
     }
 
+    fn for_saved_http_member(
+        &self,
+        execution: &super::graph::ParallelBranchExecution,
+        registrar: &Arc<dyn saved_child_scope_provider::SavedChildScopeRegistrar>,
+        root_identity: &saved_child_scope_provider::SavedChildRootIdentity,
+        parent_scope: Option<&Arc<dyn saved_child_scope_provider::SavedChildScopeProvider>>,
+    ) -> Option<Arc<dyn PipelineApplicationResolver>> {
+        self.rebind_saved_http_member(execution, registrar, root_identity, parent_scope)
+            .map(|resolver| Arc::new(resolver) as Arc<dyn PipelineApplicationResolver>)
+    }
+
     fn agent_tool_pipeline_refusal(
         &self,
         node: &str,
@@ -2546,6 +2624,8 @@ pub(super) async fn materialize_saved_pipeline_tool(
         pipeline_tool_journals,
         root_reentry: None,
         execution_deadline: capabilities.execution_deadline,
+        http_executor: capabilities.http_executor,
+        saved_child_registrar: capabilities.saved_child_registrar,
     };
     let (definition, bound, definition_sha256) = match admit_saved_pipeline_child(
         platform,
@@ -2870,16 +2950,19 @@ async fn admit_saved_pipeline_child(
     // FU-335: a saved agent one of its graph nodes runs is refused while
     // binding. Offered as a tool, the refusal stays this tool's result, which
     // its call answers, so an uncalled tool never fails its caller's turn.
-    let bound = match bind_admitted_saved_pipeline(admitted.as_ref(), runtime, String::new()).await
-    {
-        Ok(bound) => bound,
-        Err(error) => {
-            return match error.delegation_refusal() {
-                Some(refused) => Ok(Err(refused.clone())),
-                None => Err(error),
-            };
-        }
-    };
+    let mut bound =
+        match bind_admitted_saved_pipeline(admitted.as_ref(), runtime, String::new()).await {
+            Ok(bound) => bound,
+            Err(error) => {
+                return match error.delegation_refusal() {
+                    Some(refused) => Ok(Err(refused.clone())),
+                    None => Err(error),
+                };
+            }
+        };
+    if let Some(owner) = saved_http_owner_for_child(admitted.as_ref()) {
+        bound.runtimes = bound.runtimes.with_saved_http_owner(owner);
+    }
     Ok(Ok((
         admitted.profile.definition().clone(),
         bound,
@@ -3292,12 +3375,30 @@ async fn bind_saved_pipeline_runtimes(
     let mut runtimes = PipelineNodeRuntimes::new(llm_factory, direct_tool_resolver, application)
         .with_delegated_servers(runtime.mcp_tokens)
         .with_events(runtime.node_events.clone())
-        .with_execution_id(runtime.context.execution_id());
+        .with_execution_id(runtime.context.execution_id())
+        .with_execution_generation(runtime.authority.redemption_binding().generation);
     if let Some(deadline) = runtime.execution_deadline {
         runtimes = runtimes.with_execution_deadline(deadline);
     }
     if let Some(code) = &runtime.code {
         runtimes = runtimes.with_code(code.clone());
+    }
+    if let Some(registrar) = &runtime.saved_child_registrar {
+        runtimes = runtimes.with_saved_child_registrar(Arc::clone(registrar));
+    }
+    if profile.definition().has_http_nodes() {
+        let executor = runtime
+            .http_executor
+            .clone()
+            .ok_or_else(unsupported_pipeline_runtime)?;
+        let snapshot = profile.http_action_snapshot.clone().ok_or_else(|| {
+            NativeAgentAssemblyError::new(
+                NativeAgentAssemblyErrorCode::InvalidConfiguration,
+                "pipeline contains HTTP Request nodes without a Main-frozen http_action_snapshot",
+            )
+            .with_cause("graph.pipeline.http_action_snapshot_missing", None)
+        })?;
+        runtimes = runtimes.with_http_action(executor, snapshot);
     }
     // FU-248: an effectful direct node in a saved child runs behind the run's
     // own fenced journal, scoped to the child's visit, like one on the root.
@@ -3311,6 +3412,49 @@ async fn bind_saved_pipeline_runtimes(
         presentations: ApplicationToolPresentationCatalog::default(),
         delegation: None,
     })
+}
+
+/// 5d-3: build a Main-frozen saved-child HTTP owner covering `child` and every
+/// nested saved pipeline descendant in its admitted composition.
+fn saved_http_owner_for_child(
+    child: &AdmittedSavedPipeline,
+) -> Option<saved_child_scope_provider::SavedChildHttpOwner> {
+    let digest = child.frozen_definition_sha256.as_ref()?;
+    let mut owner = saved_child_scope_provider::SavedChildHttpOwner::new(
+        child.revision.application_id,
+        child.revision.version_id,
+        digest,
+        child.profile.definition().http_node_ids(),
+    );
+    collect_saved_http_descendants(child, "", &mut owner);
+    owner.has_allowed_nodes().then_some(owner)
+}
+
+fn collect_saved_http_descendants(
+    parent: &AdmittedSavedPipeline,
+    prefix: &str,
+    owner: &mut saved_child_scope_provider::SavedChildHttpOwner,
+) {
+    for (node_id, selection) in parent.profile.definition().application_nodes() {
+        let Some(descendant) = parent.children.get(selection.alias()) else {
+            continue;
+        };
+        let Some(digest) = descendant.frozen_definition_sha256.as_ref() else {
+            continue;
+        };
+        let path = if prefix.is_empty() {
+            node_id.to_owned()
+        } else {
+            format!("{prefix}/{node_id}")
+        };
+        let allowed = descendant.profile.definition().http_node_ids();
+        *owner = std::mem::replace(
+            owner,
+            saved_child_scope_provider::SavedChildHttpOwner::new(0, 0, &[0; 32], BTreeSet::new()),
+        )
+        .with_descendant(path.clone(), digest, allowed);
+        collect_saved_http_descendants(descendant.as_ref(), &path, owner);
+    }
 }
 
 /// The interrupt kinds one nested pipeline can raise.

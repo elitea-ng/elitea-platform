@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -117,6 +118,25 @@ func (repo *ExecutionChildScopesRepository) ReadRegisteredSavedChild(ctx context
 	return repo.readRegistered(ctx, tx, claim, original, reference, &purpose, owningThreadID)
 }
 
+// ReadRegisteredSavedChildScope implements storage.SavedChildScopeReader by
+// verifying the claim, active scope row, ancestor chain, and captured member
+// inside a single transaction.
+func (repo *ExecutionChildScopesRepository) ReadRegisteredSavedChildScope(ctx context.Context, claim storage.ContentClaim, reference scope.Reference, purpose scope.Purpose, owningThreadID string) (scope.OwningDefinition, error) {
+	if repo == nil || repo.store == nil || !purpose.Valid() || !repo.purposes[purpose] {
+		return scope.OwningDefinition{}, scope.ErrDenied
+	}
+	var owner scope.OwningDefinition
+	err := repo.store.WithinTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx sqlExecutor) error {
+		var err error
+		owner, err = repo.ReadRegisteredSavedChild(ctx, tx, claim, reference, purpose, owningThreadID)
+		return err
+	})
+	if err != nil {
+		return scope.OwningDefinition{}, err
+	}
+	return owner, nil
+}
+
 // This same-package port is called only after the actual Main owner has locked
 // and verified its current access (Worker claim, or signed Supervisor job grant).
 // It consumes that owner's original Main input inside the same transaction;
@@ -210,8 +230,14 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			return scope.ErrDenied
 		}
 		candidate := scope.Wire{SchemaVersion: scope.Schema, Revision: 1, ExecutionID: claim.ExecutionID, Generation: claim.Generation, TenantID: original.TenantID, ResourceProjectID: original.ProjectID, ProjectionProjectID: original.ProjectionProjectID, ActorID: original.ActorID, RootInputSHA256: scope.Digest(original.Payload), Parent: request.Parent, Family: request.Family, Selected: request.Selected, RequestedPurposes: append([]scope.Purpose(nil), request.Purposes...)}
+		parentAllowed := map[scope.Purpose]bool{}
+		if request.Parent != nil {
+			for _, p := range parent.Purposes {
+				parentAllowed[p] = true
+			}
+		}
 		for _, purpose := range request.Purposes {
-			if repo.purposes[purpose] {
+			if repo.purposes[purpose] && (request.Parent == nil || parentAllowed[purpose]) {
 				candidate.Purposes = append(candidate.Purposes, purpose)
 			}
 		}
@@ -238,7 +264,15 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			return err
 		}
 		candidate.Members = captured.Members
+		ownedFanout := request.Family.Kind == "map_item" || request.Family.Kind == "parallel_branch"
 		for i, member := range candidate.Members {
+			if ownedFanout && member.MemberPath == "" && parent.SourceReference != nil &&
+				member.ApplicationID == parent.ApplicationID && member.VersionID == parent.VersionID &&
+				member.FrozenDefinitionSHA256 == parent.FrozenDefinitionSHA256 {
+				refCopy := *parent.SourceReference
+				candidate.Members[i].SourceReference = &refCopy
+				continue
+			}
 			source, err := readCapturedSavedChildSource(ctx, tx, original, claim, member.ApplicationID, member.VersionID, member.FrozenDefinitionSHA256)
 			if err != nil {
 				return err
@@ -339,11 +373,38 @@ func verifyCapturedSavedToolFamily(root, parent scope.OwningDefinition, family s
 	_, _ = hash.Write([]byte("elitea.pipeline.static-tool-thread.v1\x00"))
 	_, _ = hash.Write([]byte(root.ThreadID))
 	_, _ = hash.Write(raw)
-	expected := root.ThreadID + "/static-v1:" + hex.EncodeToString(hash.Sum(nil))
-	if family.ChildThreadID != expected {
-		return scope.ErrDenied
+	expectedStatic := root.ThreadID + "/static-v1:" + hex.EncodeToString(hash.Sum(nil))
+	if family.ChildThreadID == expectedStatic {
+		return nil
 	}
-	return nil
+	// Fan-out member Agent calling a saved pipeline tool runs on a durable
+	// `/pt1:` nested thread derived from the member Agent's thread + lineage.
+	if family.Kind == "agent_native" && parent.ThreadID != root.ThreadID {
+		expectedDurable := durableToolPipelineThread(parent.ThreadID, lineage.Batch, lineage.Ordinal, lineage.Call, lineage.Tool, lineage.Arguments)
+		if family.ChildThreadID == expectedDurable {
+			return nil
+		}
+	}
+	// Graph Agent node running a saved pipeline runs on ADK's `<parent>/<node>` subgraph thread.
+	if family.Kind == "agent_graph" && storage.SavedCodeChildThread(parent.ThreadID, family.NodeID, family.ChildThreadID) {
+		return nil
+	}
+	return scope.ErrDenied
+}
+
+// durableToolPipelineThread mirrors Worker `tool_pipeline_threads.rs::tool_pipeline_thread`.
+func durableToolPipelineThread(agentThread, batch string, ordinal uint32, call, tool, arguments string) string {
+	var ord [8]byte
+	binary.BigEndian.PutUint64(ord[:], uint64(ordinal))
+	hash := sha256.New()
+	_, _ = hash.Write([]byte("elitea.pipeline.tool-thread.v1\x00"))
+	for _, field := range [][]byte{[]byte(agentThread), []byte(batch), ord[:], []byte(call), []byte(tool), []byte(arguments)} {
+		var length [8]byte
+		binary.BigEndian.PutUint64(length[:], uint64(len(field)))
+		_, _ = hash.Write(length[:])
+		_, _ = hash.Write(field)
+	}
+	return agentThread + "/pt1:" + base64.RawURLEncoding.EncodeToString(hash.Sum(nil))
 }
 
 func (repo *ExecutionChildScopesRepository) WithSavedChildCatalog(catalog storage.SavedChildCatalogSource) *ExecutionChildScopesRepository {

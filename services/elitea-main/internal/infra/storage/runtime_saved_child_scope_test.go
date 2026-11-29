@@ -179,3 +179,126 @@ func TestFreezeChildDiscardsEditableReceiptAndNeverCallsCredentialOwner(t *testi
 		t.Fatal("HTTP child lacked exact Main binding")
 	}
 }
+
+func TestCapturedDirectFanoutHTTPChildAdmitsOwnedNodeAndBoundsOrdinal(t *testing.T) {
+	const fanoutYAML = `state:
+  items: list
+  webhook_res: dict
+  results: list
+  other_res: dict
+entry_point: map_items
+nodes:
+  - id: map_items
+    type: map
+    worker: send_item
+    source: items
+    item: item
+    index: idx
+    outputs: [webhook_res]
+    destination: results
+    max_items: 2
+    max_concurrency: 2
+    transition: publish
+  - id: send_item
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [webhook_res]
+  - id: publish
+    type: parallel
+    branches:
+      - {id: hook, node: send_webhook}
+    max_concurrency: 1
+    wait: all
+    output: [results]
+    transition: END
+  - id: send_webhook
+    type: http
+    revision: 2
+    operation: webhooks.notify
+    request: {}
+    response: {mode: json}
+    output: [other_res]
+`
+	rootRaw, rootFull := childVersionFixture(t, 11, 12, fanoutYAML, nil)
+	parent := scope.OwningDefinition{
+		ThreadID:               "root",
+		ResourceProjectID:      7,
+		ActorID:                9,
+		ApplicationID:          11,
+		VersionID:              12,
+		FrozenDefinitionSHA256: rootFull,
+		Instructions:           fanoutYAML,
+		PreRedemptionVersion:   rootRaw,
+	}
+	source, err := NewRuntimeSavedChildCatalogSource(&savedChildScopeCaptureFixture{definitions: map[string]json.RawMessage{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Direct Map HTTP worker (ordinal 1 < max_items 2) -> admitted, only send_item allowed
+	mapReq := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: scope.OriginalFamily{
+			Kind:            "map_item",
+			ParentThreadID:  "root",
+			ChildThreadID:   "root/m1:1",
+			NodeID:          "map_items",
+			OwnedNodeID:     "send_item",
+			Ordinal:         1,
+			ConfigSHA256:    scope.Digest([]byte("cfg")),
+			InputSHA256:     scope.Digest([]byte("in")),
+			WorkerSHA256:    scope.Digest([]byte("w")),
+			SourceSHA256:    scope.Digest([]byte("s")),
+			CatalogSHA256:   scope.Digest([]byte("c")),
+			AdmittedThreads: []string{"root/m1:1"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Purposes: []scope.Purpose{scope.NestedHTTP},
+		Members:  []scope.RequestedMember{{ThreadID: "root/m1:1", FrozenDefinitionSHA256: rootFull}},
+	}
+	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, mapReq)
+	if err != nil {
+		t.Fatalf("direct map HTTP child refused: %v", err)
+	}
+	if len(captured.Members) != 1 || len(captured.Members[0].AllowedNodeIDs) != 1 || captured.Members[0].AllowedNodeIDs[0] != "send_item" {
+		t.Fatalf("unexpected direct map HTTP allowed nodes: %+v", captured.Members)
+	}
+
+	// Ordinal >= max_items (2 >= 2) -> refused!
+	overOrdinal := mapReq
+	overOrdinal.Family.Ordinal = 2
+	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, overOrdinal); err == nil {
+		t.Fatal("map HTTP child with ordinal >= max_items admitted")
+	}
+
+	// Direct Parallel HTTP branch (ordinal 0) -> admitted, only send_webhook allowed
+	parReq := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: scope.OriginalFamily{
+			Kind:            "parallel_branch",
+			ParentThreadID:  "root",
+			ChildThreadID:   "root/p1:hook",
+			NodeID:          "publish",
+			OwnedNodeID:     "send_webhook",
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("cfg")),
+			InputSHA256:     scope.Digest([]byte("in")),
+			BranchesSHA256:  scope.Digest([]byte("b")),
+			CatalogSHA256:   scope.Digest([]byte("c")),
+			AdmittedThreads: []string{"root/p1:hook"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Purposes: []scope.Purpose{scope.NestedHTTP},
+		Members:  []scope.RequestedMember{{ThreadID: "root/p1:hook", FrozenDefinitionSHA256: rootFull}},
+	}
+	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, parReq)
+	if err != nil {
+		t.Fatalf("direct parallel HTTP child refused: %v", err)
+	}
+	if len(captured.Members) != 1 || len(captured.Members[0].AllowedNodeIDs) != 1 || captured.Members[0].AllowedNodeIDs[0] != "send_webhook" {
+		t.Fatalf("unexpected direct parallel HTTP allowed nodes: %+v", captured.Members)
+	}
+}

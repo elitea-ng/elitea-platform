@@ -38,8 +38,9 @@ use crate::protocol::elitea::runtime::v1::{
 use crate::protocol::elitea::runtime::v1::{
     DeleteArtifactRequestV1, ExecuteHttpActionRequestV1, GetApplicationVersionRequestV1,
     GetAttachmentObjectRequestV1, GetEliteaClientTokenRequestV1, ListArtifactsRequestV1,
-    ReadArtifactRequestV1, RuntimeContentScopeV1, WriteArtifactRequestV1,
-    WriteProjectContextRequestV1, WriteSkillRequestV1, get_attachment_object_response_v1::Outcome,
+    ReadArtifactRequestV1, RegisterSavedChildScopeRequestV1, RuntimeContentScopeV1,
+    WriteArtifactRequestV1, WriteProjectContextRequestV1, WriteSkillRequestV1,
+    get_attachment_object_response_v1::Outcome,
 };
 use crate::protocol::elitea::runtime::v1::{
     ForgetAgentMemoryRequestV1, HandFloorRequestV1, MarketplaceWorkforceRequestV1,
@@ -1241,6 +1242,67 @@ impl RuntimeContextClient {
             let receipt = elitea_agent_runtime::graph::http_action::decode_receipt_v2(&body)
                 .map_err(|_| HttpActionRpcError::InvalidReceipt)?;
             Ok(HttpActionRpcResponse { receipt, retryable })
+        };
+        timeout(effective_timeout, operation)
+            .await
+            .map_err(|_| HttpActionRpcError::Timeout)?
+    }
+
+    /// Register one claim-bound saved-child scope (`RegisterSavedChildScope`, 0152)
+    /// and return Main's immutable `scope_ref` (`{scope_id, revision: 1, digest_sha256}`).
+    ///
+    /// Shared by `NestedHttp` (5d-3) and designed for `NestedDb` (5e-4) to reuse
+    /// through the same claim-bound gRPC surface.
+    pub(crate) async fn register_saved_child_scope(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        registration_json: Vec<u8>,
+        call_timeout: Duration,
+    ) -> Result<crate::agents::pipeline::saved_child_http::SavedChildScopeRef, HttpActionRpcError>
+    {
+        const MAX_REGISTRATION_BYTES: usize = 512 * 1024;
+        const MAX_SCOPE_REF_BYTES: usize = 4_096;
+        const MAX_REGISTER_RPC_TIMEOUT: Duration = Duration::from_secs(15);
+
+        let binding = authority.redemption_binding();
+        if validate_binding(&binding).is_err() {
+            return Err(HttpActionRpcError::InvalidInput);
+        }
+        if registration_json.is_empty() {
+            return Err(HttpActionRpcError::InvalidInput);
+        }
+        if registration_json.len() > MAX_REGISTRATION_BYTES {
+            return Err(HttpActionRpcError::ResourceExhausted);
+        }
+        let request = scoped(
+            &binding,
+            RegisterSavedChildScopeRequestV1 {
+                scope: Some(scope(&binding)),
+                registration_json,
+            },
+            "the saved-child scope registration authority is malformed",
+        )
+        .map_err(|_| HttpActionRpcError::InvalidInput)?;
+        let effective_timeout = call_timeout.min(MAX_REGISTER_RPC_TIMEOUT);
+        if effective_timeout.is_zero() {
+            return Err(HttpActionRpcError::Timeout);
+        }
+        let mut rpc = self.rpc();
+        let operation = async {
+            let response = rpc
+                .register_saved_child_scope(request)
+                .await
+                .map_err(|status| http_action_status(&status))?;
+            let body = response.into_inner().scope_ref_json;
+            if body.is_empty() || body.len() > MAX_SCOPE_REF_BYTES {
+                return Err(HttpActionRpcError::InvalidReceipt);
+            }
+            let scope_ref: crate::agents::pipeline::saved_child_http::SavedChildScopeRef =
+                serde_json::from_slice(&body).map_err(|_| HttpActionRpcError::InvalidReceipt)?;
+            if !scope_ref.validate() {
+                return Err(HttpActionRpcError::InvalidReceipt);
+            }
+            Ok(scope_ref)
         };
         timeout(effective_timeout, operation)
             .await

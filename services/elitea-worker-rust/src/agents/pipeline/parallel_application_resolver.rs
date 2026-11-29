@@ -220,6 +220,135 @@ impl NativePipelineApplicationResolver {
         })
     }
 
+    /// 5d-3: bind Main's registered saved-child scope (`NestedHttp`, 0152) onto
+    /// saved pipeline participants and scoped Agents run by a fan-out member.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep Pipeline and ScopedAgent member scope binding side-by-side."
+    )]
+    pub(super) fn rebind_saved_http_member(
+        &self,
+        execution: &crate::agents::graph::ParallelBranchExecution,
+        registrar: &Arc<dyn super::saved_child_scope_provider::SavedChildScopeRegistrar>,
+        root_identity: &super::saved_child_scope_provider::SavedChildRootIdentity,
+        parent_scope: Option<&Arc<dyn super::saved_child_scope_provider::SavedChildScopeProvider>>,
+    ) -> Option<Self> {
+        let ordinal = u32::try_from(execution.branch_ordinal()).ok()?;
+        let item_count = u32::try_from(execution.family_size()).ok()?;
+        if item_count == 0 || ordinal >= item_count {
+            return None;
+        }
+        let has_target = |participant: &NativePipelineApplicationParticipant| match participant {
+            NativePipelineApplicationParticipant::Pipeline { runtimes, .. } => {
+                runtimes.saved_http_owner().is_some()
+            }
+            NativePipelineApplicationParticipant::ScopedAgent {
+                fingerprint: Some(_),
+                ..
+            } => true,
+            _ => false,
+        };
+        if !self
+            .nodes
+            .values()
+            .map(|(_, participant)| participant)
+            .any(has_target)
+        {
+            return None;
+        }
+        let rebind_node = |node_id: &str, participant: &NativePipelineApplicationParticipant| {
+            if execution.owned_node() != node_id {
+                return participant.clone();
+            }
+            match participant {
+                NativePipelineApplicationParticipant::Pipeline {
+                    definition,
+                    runtimes,
+                    events,
+                    display_name,
+                } => {
+                    let Some(child_owner) = runtimes.saved_http_owner() else {
+                        return participant.clone();
+                    };
+                    let provider: Arc<
+                        dyn super::saved_child_scope_provider::SavedChildScopeProvider,
+                    > = Arc::new(
+                        super::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_fanout_saved_child_pipeline(
+                            Arc::clone(registrar),
+                            parent_scope.cloned(),
+                            root_identity,
+                            execution.is_map_item(),
+                            execution.activation_node_id(),
+                            node_id,
+                            ordinal,
+                            execution.activation_root_thread_id(),
+                            execution.branch_thread_id(),
+                            &child_owner,
+                            vec![super::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                        ),
+                    );
+                    NativePipelineApplicationParticipant::Pipeline {
+                        definition: definition.clone(),
+                        runtimes: runtimes.clone().with_saved_child_scope_provider(provider),
+                        events: events.clone(),
+                        display_name: display_name.clone(),
+                    }
+                }
+                NativePipelineApplicationParticipant::ScopedAgent {
+                    tool,
+                    scope,
+                    fingerprint: Some(fingerprint),
+                    member,
+                } => {
+                    let agent_owner = super::saved_child_scope_provider::SavedChildHttpOwner::new(
+                        fingerprint.application_id(),
+                        fingerprint.version_id(),
+                        &fingerprint.definition_digest(),
+                        std::collections::BTreeSet::new(),
+                    );
+                    let provider: Arc<
+                        dyn super::saved_child_scope_provider::SavedChildScopeProvider,
+                    > = Arc::new(
+                        super::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_fanout_saved_child_pipeline(
+                            Arc::clone(registrar),
+                            parent_scope.cloned(),
+                            root_identity,
+                            execution.is_map_item(),
+                            execution.activation_node_id(),
+                            node_id,
+                            ordinal,
+                            execution.activation_root_thread_id(),
+                            execution.branch_thread_id(),
+                            &agent_owner,
+                            vec![super::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                        ),
+                    );
+                    NativePipelineApplicationParticipant::ScopedAgent {
+                        tool: Arc::clone(tool),
+                        scope: Arc::new(scope.with_saved_child_scope(provider)),
+                        fingerprint: Some(*fingerprint),
+                        member: member.clone(),
+                    }
+                }
+                other => other.clone(),
+            }
+        };
+        Some(Self {
+            call_owners: self.call_owners.clone(),
+            nodes: self
+                .nodes
+                .iter()
+                .map(|(node, (alias, participant))| {
+                    (
+                        node.clone(),
+                        (alias.clone(), rebind_node(node, participant)),
+                    )
+                })
+                .collect(),
+            participants: self.participants.clone(),
+        })
+    }
+
     pub(super) fn parallel_participant_digest(
         &self,
         node: &str,

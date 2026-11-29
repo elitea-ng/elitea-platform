@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -22,9 +23,13 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	grpcstatus "google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 // blockingHTTPSource holds every admission until released, so the action
@@ -385,5 +390,323 @@ func TestHTTPActionEgressRefusesDNSRebinding(t *testing.T) {
 			_ = response.Body.Close()
 		}
 		t.Fatalf("rebound dial not refused: %v", err)
+	}
+}
+
+type captureHeaderStream struct {
+	grpc.ServerTransportStream
+	mu     sync.Mutex
+	header metadata.MD
+}
+
+func (s *captureHeaderStream) Method() string {
+	return "/elitea.runtime.v1.RuntimeContentService/ExecuteHTTPAction"
+}
+func (s *captureHeaderStream) SetHeader(md metadata.MD) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.header = metadata.Join(s.header, md)
+	return nil
+}
+func (s *captureHeaderStream) SendHeader(md metadata.MD) error { return s.SetHeader(md) }
+func (s *captureHeaderStream) SetTrailer(metadata.MD) error    { return nil }
+
+// 5d-3: Pool cap 8/9 under Map concurrency 8 returns Unavailable (503) + Retry-After header.
+func TestHTTPActionPoolSaturationEmitsRetryAfterHeader(t *testing.T) {
+	source := &blockingHTTPSource{entered: make(chan struct{}, 64), release: make(chan struct{})}
+	server := newPoolServer(t, source)
+	var wg sync.WaitGroup
+	for range MaxHTTPActionsPerExecution {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = callAction(server, "exec-map", validHTTPInvocationBody())
+		}()
+		<-source.entered
+	}
+	stream := &captureHeaderStream{}
+	ctx := grpc.NewContextWithServerTransportStream(validContentContext(), stream)
+	_, err := server.ExecuteHTTPAction(ctx, &runtimev1.ExecuteHTTPActionRequestV1{
+		Scope:          contentScope("exec-map", 1),
+		InvocationJson: validHTTPInvocationBody(),
+	})
+	close(source.release)
+	wg.Wait()
+	if grpcstatus.Code(err) != codes.Unavailable {
+		t.Fatalf("9th concurrent HTTP action got %v, want Unavailable", err)
+	}
+	if vals := stream.header.Get(HTTPActionRetryAfterHeader); len(vals) != 1 || vals[0] != "1" {
+		t.Fatalf("expected retry-after=1 header on saturation, got %v", vals)
+	}
+}
+
+type fakeSavedChildRegistry struct {
+	wire scope.Wire
+	err  error
+}
+
+func (f fakeSavedChildRegistry) RegisterSavedChild(context.Context, ContentClaim, scope.Registration) (scope.Wire, error) {
+	return f.wire, f.err
+}
+
+type fakeSavedChildReader struct {
+	owner scope.OwningDefinition
+	err   error
+	calls int
+}
+
+func (f *fakeSavedChildReader) ReadRegisteredSavedChildScope(context.Context, ContentClaim, scope.Reference, scope.Purpose, string) (scope.OwningDefinition, error) {
+	f.calls++
+	return f.owner, f.err
+}
+
+type staticHTTPSource struct {
+	input HTTPActionInput
+	err   error
+}
+
+func (s staticHTTPSource) ReadHTTPActionInput(context.Context, ContentClaim) (HTTPActionInput, error) {
+	return s.input, s.err
+}
+
+func TestRegisterSavedChildScopeRPC(t *testing.T) {
+	parent := childParentFixture(t, "nodes: []", []any{childToolFixture("alias", 31, 41)})
+	_, full := childVersionFixture(t, 31, 41, savedChildHTTPYAML, nil)
+	reg := childRegistrationFixture(parent, 31, 41, full)
+	regJSON, err := json.Marshal(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantWire := scope.Wire{
+		SchemaVersion:       scope.Schema,
+		Revision:            1,
+		ExecutionID:         "0123456789abcdef0123456789abcdef",
+		Generation:          1,
+		TenantID:            "tenant-a",
+		ResourceProjectID:   7,
+		ProjectionProjectID: 7,
+		ActorID:             9,
+		RootInputSHA256:     scope.Digest([]byte("input")),
+		Family:              reg.Family,
+		Selected:            reg.Selected,
+		Purposes:            []scope.Purpose{scope.NestedHTTP},
+		RequestedPurposes:   []scope.Purpose{scope.NestedHTTP},
+		Members:             []scope.Member{{ThreadID: "actual/child", ApplicationID: 31, VersionID: 41, FrozenDefinitionSHA256: full, YAMLSHA256: scope.Digest([]byte(savedChildHTTPYAML)), AllowedNodeIDs: []string{"send"}}},
+	}
+	wantWire.ScopeID = wantWire.OccurrenceID()
+	wantWire.Canonicalize()
+
+	server := newPoolServer(t, failingHTTPSource{err: errors.New("unused")}).WithSavedChildScopes(fakeSavedChildRegistry{wire: wantWire})
+	resp, err := server.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{
+		Scope:            contentScope("exec-1", 1),
+		RegistrationJson: regJSON,
+	})
+	if err != nil {
+		t.Fatalf("RegisterSavedChildScope: %v", err)
+	}
+	var gotRef scope.Reference
+	if err := json.Unmarshal(resp.GetScopeRefJson(), &gotRef); err != nil || gotRef != wantWire.Reference() {
+		t.Fatalf("unexpected scope_ref: %+v (err=%v)", gotRef, err)
+	}
+
+	// Unauthenticated, unknown field, oversized, denied, unavailable
+	if _, err := server.RegisterSavedChildScope(context.Background(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: regJSON}); grpcstatus.Code(err) != codes.Unauthenticated {
+		t.Fatalf("unauthenticated got %v", err)
+	}
+	if _, err := server.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: []byte(`{"unknown":1}`)}); grpcstatus.Code(err) != codes.InvalidArgument {
+		t.Fatalf("unknown field got %v", err)
+	}
+	if _, err := server.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: bytes.Repeat([]byte("a"), scope.MaxWireBytes+1)}); grpcstatus.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("oversized got %v", err)
+	}
+	deniedServer := newPoolServer(t, failingHTTPSource{err: errors.New("unused")}).WithSavedChildScopes(fakeSavedChildRegistry{err: scope.ErrDenied})
+	if _, err := deniedServer.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: regJSON}); grpcstatus.Code(err) != codes.PermissionDenied {
+		t.Fatalf("denied got %v", err)
+	}
+	unavailServer := newPoolServer(t, failingHTTPSource{err: errors.New("unused")}).WithSavedChildScopes(fakeSavedChildRegistry{err: scope.ErrUnavailable})
+	if _, err := unavailServer.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: regJSON}); grpcstatus.Code(err) != codes.Unavailable {
+		t.Fatalf("unavailable got %v", err)
+	}
+}
+
+func TestHTTPAdmitterScopeRefVerification(t *testing.T) {
+	const rootParallelYAML = `state:
+  items: list
+  webhook_res: dict
+  results: list
+entry_point: publish
+nodes:
+  - id: publish
+    type: parallel
+    branches:
+      - {id: hook, node: send_webhook}
+    max_concurrency: 2
+    wait: all
+    output: [results]
+    transition: END
+  - id: send_webhook
+    type: http
+    revision: 2
+    operation: webhooks.notify
+    request: {}
+    response: {mode: json}
+    output: [webhook_res]
+`
+	rootSnap, err := app.FreezeSnapshot(11, 12, rootParallelYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootVersionDetails, err := json.Marshal(map[string]any{
+		"agent_type":           "pipeline",
+		"instructions":         rootParallelYAML,
+		"http_action_snapshot": rootSnap,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootAppJSON, err := json.Marshal(map[string]any{
+		"id":              11,
+		"version_id":      12,
+		"version_details": json.RawMessage(rootVersionDetails),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	threadID := "conv-thread"
+	payload, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
+		ThreadId:          &threadID,
+		Application:       rootAppJSON,
+		ToolkitGuardrails: []byte(`{}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := HTTPActionInput{
+		Payload:             payload,
+		ProjectID:           7,
+		ActorID:             9,
+		TenantID:            "tenant-a",
+		ProjectionProjectID: 7,
+		ClaimID:             "claim-1",
+		LeaseEpoch:          1,
+		Deadline:            time.Now().Add(time.Minute),
+	}
+	rootThread := app.RootGraphThread(input.TenantID, input.ProjectID, input.ProjectionProjectID, threadID)
+	childThread := rootThread + "/p1:hook"
+	inputs := []byte(`{}`)
+	nodeSnap := rootSnap.Nodes[0]
+	scopeRef := &app.ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("b", 64)}
+	scopeDomainRef := scope.Reference{ScopeID: scopeRef.ScopeID, Revision: scopeRef.Revision, DigestSHA256: scopeRef.DigestSHA256}
+	claim := ContentClaim{ExecutionID: "exec-1", Generation: 1}
+
+	makeInv := func(threadID, nodeID, binding string, ref *app.ScopeRef) app.Invocation {
+		inv := app.Invocation{
+			SchemaVersion: app.Schema,
+			NodeID:        nodeID,
+			ThreadID:      threadID,
+			Step:          0,
+			Attempt:       0,
+			BindingDigest: binding,
+			InputsB64:     base64.StdEncoding.EncodeToString(inputs),
+			InputsDigest:  app.Digest(inputs),
+			ScopeRef:      ref,
+		}
+		inv.ActivationID = app.VisitID(inv.ThreadID, inv.NodeID, inv.Step, app.BindingBytes(binding))
+		return inv
+	}
+
+	// 1. Direct Parallel/Map HTTP child with valid scope_ref -> admitted!
+	directOwner := scope.OwningDefinition{
+		Reference:            scopeDomainRef,
+		ExecutionID:          claim.ExecutionID,
+		Generation:           claim.Generation,
+		TenantID:             input.TenantID,
+		ProjectionProjectID:  input.ProjectionProjectID,
+		RootInputSHA256:      scope.Digest(input.Payload),
+		ThreadID:             childThread,
+		ResourceProjectID:    7,
+		ActorID:              9,
+		ApplicationID:        11,
+		VersionID:            12,
+		Instructions:         rootParallelYAML,
+		AllowedNodeIDs:       []string{"send_webhook"},
+		PreRedemptionVersion: rootVersionDetails,
+	}
+	reader := &fakeSavedChildReader{owner: directOwner}
+	admitter := httpAdmitter{source: staticHTTPSource{input: input}, scopes: reader, claim: claim}
+	admitted, err := admitter.Admit(context.Background(), makeInv(childThread, "send_webhook", nodeSnap.BindingDigest, scopeRef))
+	if err != nil {
+		t.Fatalf("direct parallel HTTP child refused: %v", err)
+	}
+	if admitted.SavedChildScope == nil || *admitted.SavedChildScope != *scopeRef || admitted.SavedChildThread != childThread {
+		t.Fatalf("unexpected saved child admission: %+v", admitted)
+	}
+
+	// 2. Root thread calling Parallel/Map-owned HTTP node without scope_ref -> policy_denied!
+	if _, err := admitter.Admit(context.Background(), makeInv(rootThread, "send_webhook", nodeSnap.BindingDigest, nil)); err == nil {
+		t.Fatal("root thread admitted Parallel-owned HTTP node without scope_ref")
+	}
+
+	// 3. Child thread without scope_ref -> policy_denied!
+	if _, err := admitter.Admit(context.Background(), makeInv(childThread, "send_webhook", nodeSnap.BindingDigest, nil)); err == nil {
+		t.Fatal("child thread admitted without scope_ref")
+	}
+
+	// 4. Forged/mismatched/retired scope_ref (reader returns ErrDenied) -> policy_denied!
+	deniedAdmitter := httpAdmitter{source: staticHTTPSource{input: input}, scopes: &fakeSavedChildReader{err: scope.ErrDenied}, claim: claim}
+	if _, err := deniedAdmitter.Admit(context.Background(), makeInv(childThread, "send_webhook", nodeSnap.BindingDigest, scopeRef)); err == nil {
+		t.Fatal("forged/revoked scope_ref admitted")
+	}
+
+	// 5. Foreign actor, foreign project, wrong thread, disallowed node -> policy_denied!
+	for name, badOwner := range map[string]scope.OwningDefinition{
+		"foreign actor":   func() scope.OwningDefinition { o := directOwner; o.ActorID = 999; return o }(),
+		"foreign project": func() scope.OwningDefinition { o := directOwner; o.ResourceProjectID = 888; return o }(),
+		"wrong thread":    func() scope.OwningDefinition { o := directOwner; o.ThreadID = rootThread + "/p1:other"; return o }(),
+		"disallowed node": func() scope.OwningDefinition { o := directOwner; o.AllowedNodeIDs = []string{"other_node"}; return o }(),
+		"wrong ref": func() scope.OwningDefinition {
+			o := directOwner
+			o.Reference.ScopeID = strings.Repeat("c", 64)
+			return o
+		}(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			badAdmitter := httpAdmitter{source: staticHTTPSource{input: input}, scopes: &fakeSavedChildReader{owner: badOwner}, claim: claim}
+			if _, err := badAdmitter.Admit(context.Background(), makeInv(childThread, "send_webhook", nodeSnap.BindingDigest, scopeRef)); err == nil {
+				t.Fatalf("%s admitted", name)
+			}
+		})
+	}
+
+	// 6. Saved child pipeline (silver_batch shape) HTTP node with valid scope_ref -> admitted!
+	childRaw, _ := childVersionFixture(t, 31, 41, savedChildHTTPYAML, nil)
+	childSnap, err := app.FreezeSnapshot(31, 41, savedChildHTTPYAML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	savedChildThread := rootThread + "/m1:0/clean_batch"
+	savedOwner := scope.OwningDefinition{
+		Reference:            scopeDomainRef,
+		ExecutionID:          claim.ExecutionID,
+		Generation:           claim.Generation,
+		TenantID:             input.TenantID,
+		ProjectionProjectID:  input.ProjectionProjectID,
+		RootInputSHA256:      scope.Digest(input.Payload),
+		ThreadID:             savedChildThread,
+		ResourceProjectID:    7,
+		ActorID:              9,
+		ApplicationID:        31,
+		VersionID:            41,
+		Instructions:         savedChildHTTPYAML,
+		AllowedNodeIDs:       []string{"send"},
+		PreRedemptionVersion: childRaw,
+	}
+	savedAdmitter := httpAdmitter{source: staticHTTPSource{input: input}, scopes: &fakeSavedChildReader{owner: savedOwner}, claim: claim}
+	savedAdmitted, err := savedAdmitter.Admit(context.Background(), makeInv(savedChildThread, "send", childSnap.Nodes[0].BindingDigest, scopeRef))
+	if err != nil {
+		t.Fatalf("saved child pipeline HTTP node refused: %v", err)
+	}
+	if savedAdmitted.Template.Operation != "items.create" {
+		t.Fatalf("unexpected operation: %s", savedAdmitted.Template.Operation)
 	}
 }

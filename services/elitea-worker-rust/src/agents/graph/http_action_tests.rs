@@ -18,27 +18,34 @@
 //! - Owner-proof recovery (`HTTP_RECEIPT_AUDIENCE`) projection & tamper refusal
 //! - Parallel and Map fan-out child refusal naming the node (until 5d-3)
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use adk_rust::graph::checkpoint::Checkpointer;
 use adk_rust::graph::interrupt::Interrupt;
-use adk_rust::graph::{ExecutionConfig, MemoryCheckpointer, Node, NodeContext, State};
+use adk_rust::graph::{
+    Checkpoint, ExecutionConfig, GraphError, MemoryCheckpointer, Node, NodeContext, State,
+};
 use async_trait::async_trait;
 use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use elitea_agent_runtime::graph::http_action::{
     HTTP_ACTION_INVOCATION_SCHEMA, HTTP_ACTION_RECEIPT_SCHEMA, HTTP_ACTION_SNAPSHOT_SCHEMA,
-    HttpActionData, HttpActionFrozenNodeV2, HttpActionFrozenSnapshotV2, HttpActionInvocationV3,
-    HttpActionNodeDefinition, HttpActionProjection, HttpActionReceiptState, HttpActionReceiptV2,
-    effect_id_v3_hex, frozen_binding_digest,
+    HttpActionData, HttpActionError, HttpActionFrozenNodeV2, HttpActionFrozenSnapshotV2,
+    HttpActionInvocationV3, HttpActionNodeDefinition, HttpActionProjection, HttpActionReceiptState,
+    HttpActionReceiptV2, effect_id_v3_hex, frozen_binding_digest,
 };
 use elitea_agent_runtime::graph::node_recovery::{NodeFailureClass, NodeRecoveryPolicy};
 use elitea_agent_runtime::graph::node_settings::NodeSettingsRefusal;
 use ring::digest;
 use serde_json::{Value, json};
 
+use super::ParallelBranchDefinition;
 use super::compiler::{
-    FanoutChildRefusal, PipelineConfigurationError, PipelineDefinition, PipelineNodeRuntimes,
+    ParallelCompilerBinding, PipelineConfigurationError, PipelineDefinition, PipelineNodeRuntimes,
+    ToolPipelineCause,
 };
 use super::http_action_runtime::{
     HttpActionAttempt, HttpActionCommittedProjector, PipelineHttpActionExecutor,
@@ -49,8 +56,18 @@ use super::node_recovery_owner::{
 };
 use super::node_recovery_runtime::tests::direct_tool_tests::scoped;
 use super::node_recovery_runtime::{
-    NodeAttemptActivation, NodeAttemptAuthority, NodeResultRecovery, RecoverableNode,
+    NodeAttemptActivation, NodeAttemptAuthority, NodeAttemptJournal, NodeRecoveryFactory,
+    NodeResultRecovery, RecoverableNode,
 };
+use super::parallel::{
+    ParallelActivation, ParallelCheckpointAppender, ParallelCheckpointAuthority,
+    ParallelChildCheckpoint, ParallelChildCheckpointerFactory, ParallelChildOrigin,
+};
+use crate::agents::pipeline::saved_child_http::SavedChildScopeRef;
+use crate::agents::pipeline::saved_child_scope_provider::{
+    SavedChildRootIdentity, SavedChildScopeRegistrar,
+};
+use crate::state::TestStateWriterLease;
 use crate::transport::runtime_context::{HttpActionRpcError, HttpActionRpcResponse};
 
 const EXEC_ID: &str = "exec-http-5d2";
@@ -715,7 +732,7 @@ nodes:
 }
 
 #[test]
-fn parallel_and_map_fanout_refuse_http_children_naming_the_node() {
+fn parallel_and_map_fanout_admit_http_children_and_etl_fixtures_compile_cleanly() {
     const PARALLEL_HTTP: &str = r#"state:
   results: {type: list}
   fx: {type: dict}
@@ -747,18 +764,8 @@ nodes:
       task: {type: fixed, value: "hi"}
     output: [other]
 "#;
-    let err = PipelineDefinition::from_yaml(PARALLEL_HTTP)
-        .err()
-        .expect("parallel http must fail");
-    assert!(matches!(
-        err,
-        PipelineConfigurationError::FanoutChildUnsupported {
-            ref node,
-            refusal: FanoutChildRefusal::Http,
-        } if node == "fetch_fx"
-    ));
-    assert!(err.to_string().contains("fetch_fx"));
-    assert!(err.to_string().contains("5d-3"));
+    PipelineDefinition::from_yaml(PARALLEL_HTTP)
+        .expect("5d-3: parallel HTTP branch must be admitted");
 
     const MAP_HTTP: &str = r"state:
   items: {type: list}
@@ -781,21 +788,46 @@ nodes:
     type: http
     revision: 2
     operation: fx_reference.rates
-    request: {}
+    request:
+      query:
+        item: {from: item}
     response: {mode: json}
     output: [fx]
 ";
-    let err = PipelineDefinition::from_yaml(MAP_HTTP)
-        .err()
-        .expect("map http must fail");
-    assert!(matches!(
-        err,
-        PipelineConfigurationError::FanoutChildUnsupported {
-            ref node,
-            refusal: FanoutChildRefusal::Http,
-        } if node == "fetch_fx"
-    ));
-    assert!(err.to_string().contains("fetch_fx"));
+    PipelineDefinition::from_yaml(MAP_HTTP).expect("5d-3: map HTTP worker must be admitted");
+
+    // Verify ETL fixtures: silver_batch.yaml (`enrich_fx`) parses cleanly and
+    // etl_job.yaml's `publish.send_webhook` node parses cleanly as a Parallel branch.
+    let silver_batch_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts/acceptance/etl/pipelines/silver_batch.yaml");
+    let silver_batch_yaml =
+        std::fs::read_to_string(&silver_batch_path).expect("read silver_batch.yaml fixture");
+    let silver_batch_def = PipelineDefinition::from_yaml(&silver_batch_yaml)
+        .expect("silver_batch.yaml with enrich_fx must parse cleanly");
+    assert!(
+        silver_batch_def.http_node_ids().contains("enrich_fx"),
+        "silver_batch.yaml must declare top-level enrich_fx HTTP node"
+    );
+
+    let etl_job_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts/acceptance/etl/pipelines/etl_job.yaml");
+    let etl_job_yaml = std::fs::read_to_string(&etl_job_path).expect("read etl_job.yaml fixture");
+    // Extract the exact `send_webhook` definition from `etl_job.yaml` and verify
+    // it parses cleanly as a direct Parallel branch (the sibling `write_report`
+    // is a `toolkit` node, still outside 5d-3 fan-out admission).
+    let webhook_start = etl_job_yaml
+        .find("  - id: send_webhook\n")
+        .expect("send_webhook node in etl_job.yaml");
+    let webhook_end = etl_job_yaml[webhook_start..]
+        .find("\n  - id: compose_answer\n")
+        .map(|offset| webhook_start + offset)
+        .expect("compose_answer after send_webhook");
+    let send_webhook_yaml = &etl_job_yaml[webhook_start..webhook_end];
+    let parallel_etl_webhook = format!(
+        "state:\n  webhook_payload: {{type: dict}}\n  run_id: {{type: str}}\n  publish_results: {{type: list}}\n  other: {{type: str}}\nentry_point: publish\nnodes:\n  - id: publish\n    type: parallel\n    branches:\n      - id: notify\n        node: send_webhook\n      - id: summary\n        node: keep_other\n    max_concurrency: 2\n    wait: all\n    error_policy: fail_after_drain\n    output: [publish_results]\n    transition: END\n{send_webhook_yaml}\n  - id: keep_other\n    type: llm\n    input_mapping:\n      task: {{type: fixed, value: \"hi\"}}\n    output: [other]\n"
+    );
+    PipelineDefinition::from_yaml(&parallel_etl_webhook)
+        .expect("etl_job.yaml publish.send_webhook Parallel branch must parse cleanly");
 }
 
 #[test]
@@ -1426,5 +1458,706 @@ async fn post_dispatch_auth_denied_after_unavailable_reconciles_with_unknown_ext
         elitea_agent_runtime::graph::node_recovery::ReplaySafety::UnknownExternalEffect {
             effect_id: expected_effect
         }
+    );
+}
+
+#[derive(Default)]
+struct HttpFanoutMemoryAppender(tokio::sync::Mutex<Vec<Checkpoint>>);
+
+fn same_http_checkpoint(left: &Checkpoint, right: &Checkpoint) -> bool {
+    serde_json::to_value(left).ok() == serde_json::to_value(right).ok()
+}
+
+#[async_trait]
+impl Checkpointer for HttpFanoutMemoryAppender {
+    async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+        let mut rows = self.0.lock().await;
+        if let Some(existing) = rows
+            .iter()
+            .find(|row| row.checkpoint_id == checkpoint.checkpoint_id)
+        {
+            return if same_http_checkpoint(existing, checkpoint) {
+                Ok(existing.checkpoint_id.clone())
+            } else {
+                Err(GraphError::CheckpointError("immutable conflict".to_owned()))
+            };
+        }
+        rows.push(checkpoint.clone());
+        Ok(checkpoint.checkpoint_id.clone())
+    }
+    async fn load(&self, thread: &str) -> Result<Option<Checkpoint>, GraphError> {
+        Ok(self
+            .0
+            .lock()
+            .await
+            .iter()
+            .rev()
+            .find(|row| row.thread_id == thread)
+            .cloned())
+    }
+    async fn load_by_id(&self, id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        Ok(self
+            .0
+            .lock()
+            .await
+            .iter()
+            .find(|row| row.checkpoint_id == id)
+            .cloned())
+    }
+    async fn list(&self, thread: &str) -> Result<Vec<Checkpoint>, GraphError> {
+        Ok(self
+            .0
+            .lock()
+            .await
+            .iter()
+            .filter(|row| row.thread_id == thread)
+            .cloned()
+            .collect())
+    }
+    async fn delete(&self, thread: &str) -> Result<(), GraphError> {
+        self.0.lock().await.retain(|row| row.thread_id != thread);
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ParallelCheckpointAppender for HttpFanoutMemoryAppender {
+    async fn append_after(
+        &self,
+        expected: Option<&Checkpoint>,
+        candidate: &Checkpoint,
+    ) -> Result<String, GraphError> {
+        let latest = self.load(&candidate.thread_id).await?;
+        let matches = match (expected, latest.as_ref()) {
+            (Some(expected), Some(latest)) => same_http_checkpoint(expected, latest),
+            (None, None) => true,
+            _ => false,
+        };
+        if !matches
+            && latest.as_ref().map(|row| &row.checkpoint_id) != Some(&candidate.checkpoint_id)
+        {
+            return Err(GraphError::CheckpointError("parent conflict".to_owned()));
+        }
+        self.save(candidate).await
+    }
+}
+
+#[derive(Default)]
+struct HttpChildJournalFactory {
+    stores: tokio::sync::Mutex<HashMap<String, Arc<HttpFanoutMemoryAppender>>>,
+}
+
+#[async_trait]
+impl NodeRecoveryFactory for HttpChildJournalFactory {
+    async fn open(
+        &self,
+        activation: &NodeAttemptActivation,
+        policy: &NodeRecoveryPolicy,
+    ) -> Result<NodeAttemptJournal, GraphError> {
+        let mut hash = digest::Context::new(&digest::SHA256);
+        hash.update(b"test.http-fanout.node-journal.v1\0");
+        hash.update(activation.root_thread_id.as_bytes());
+        hash.update(b"\0");
+        hash.update(activation.node_id.as_bytes());
+        hash.update(&activation.step.to_be_bytes());
+        hash.update(&activation.node_digest);
+        hash.update(&activation.input_digest);
+        if let Some(visit) = &activation.visit {
+            hash.update(visit);
+        }
+        let mut activation_id = [0_u8; 32];
+        activation_id.copy_from_slice(hash.finish().as_ref());
+        let journal_thread = format!("n1:{}", URL_SAFE_NO_PAD.encode(activation_id));
+        let store = Arc::clone(
+            self.stores
+                .lock()
+                .await
+                .entry(journal_thread.clone())
+                .or_insert_with(|| Arc::new(HttpFanoutMemoryAppender::default())),
+        );
+        Ok(NodeAttemptJournal::bound(
+            store,
+            Arc::new(TestStateWriterLease::current()),
+            journal_thread,
+            activation_id,
+            policy.clone(),
+        ))
+    }
+}
+
+#[derive(Default)]
+struct HttpFanoutAuthority {
+    parent: HttpFanoutMemoryAppender,
+    child_stores: tokio::sync::Mutex<HashMap<String, Arc<MemoryCheckpointer>>>,
+    child_journals: Mutex<HashMap<String, Arc<HttpChildJournalFactory>>>,
+}
+
+#[async_trait]
+impl Checkpointer for HttpFanoutAuthority {
+    async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+        self.parent.save(checkpoint).await
+    }
+    async fn load(&self, thread: &str) -> Result<Option<Checkpoint>, GraphError> {
+        self.parent.load(thread).await
+    }
+    async fn load_by_id(&self, id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        self.parent.load_by_id(id).await
+    }
+    async fn list(&self, thread: &str) -> Result<Vec<Checkpoint>, GraphError> {
+        self.parent.list(thread).await
+    }
+    async fn delete(&self, thread: &str) -> Result<(), GraphError> {
+        self.parent.delete(thread).await
+    }
+}
+
+#[async_trait]
+impl ParallelCheckpointAppender for HttpFanoutAuthority {
+    async fn append_after(
+        &self,
+        expected: Option<&Checkpoint>,
+        candidate: &Checkpoint,
+    ) -> Result<String, GraphError> {
+        self.parent.append_after(expected, candidate).await
+    }
+}
+
+#[async_trait]
+impl ParallelChildCheckpointerFactory for HttpFanoutAuthority {
+    fn child_origin(&self, _: &ParallelActivation) -> Result<ParallelChildOrigin, GraphError> {
+        Ok(ParallelChildOrigin {
+            execution_id: EXEC_ID.to_owned(),
+            generation: GENERATION,
+        })
+    }
+
+    fn branch_thread_id(
+        &self,
+        activation: &ParallelActivation,
+        branch: &ParallelBranchDefinition,
+        ordinal: usize,
+        input_digest: &[u8; 32],
+        origin: &ParallelChildOrigin,
+    ) -> Result<String, GraphError> {
+        let prefix = if activation.map.is_some() {
+            "m1:"
+        } else {
+            "p1:"
+        };
+        let mut hash = digest::Context::new(&digest::SHA256);
+        hash.update(prefix.as_bytes());
+        hash.update(activation.root_thread_id.as_bytes());
+        hash.update(activation.node_id.as_bytes());
+        hash.update(&activation.step.to_be_bytes());
+        hash.update(branch.id().as_bytes());
+        hash.update(branch.node().as_bytes());
+        hash.update(&ordinal.to_be_bytes());
+        hash.update(input_digest);
+        hash.update(origin.execution_id.as_bytes());
+        Ok(format!(
+            "{}/{prefix}{}",
+            activation.root_thread_id,
+            URL_SAFE_NO_PAD.encode(hash.finish())
+        ))
+    }
+
+    async fn for_branch(
+        &self,
+        activation: &ParallelActivation,
+        branch: &ParallelBranchDefinition,
+        ordinal: usize,
+        input_digest: &[u8; 32],
+        origin: &ParallelChildOrigin,
+    ) -> Result<ParallelChildCheckpoint, GraphError> {
+        let thread_id = self.branch_thread_id(activation, branch, ordinal, input_digest, origin)?;
+        let store = Arc::clone(
+            self.child_stores
+                .lock()
+                .await
+                .entry(thread_id.clone())
+                .or_insert_with(|| Arc::new(MemoryCheckpointer::new())),
+        );
+        let journals = Arc::clone(
+            self.child_journals
+                .lock()
+                .expect("journals")
+                .entry(thread_id.clone())
+                .or_insert_with(|| Arc::new(HttpChildJournalFactory::default())),
+        );
+        Ok(ParallelChildCheckpoint {
+            admitted_threads: BTreeSet::from([thread_id.clone()]),
+            thread_id,
+            checkpointer: store,
+            node_recovery: Some(journals),
+            tool_pipelines: None,
+        })
+    }
+}
+
+impl ParallelCheckpointAuthority for HttpFanoutAuthority {}
+
+#[derive(Default)]
+struct RecordingScopeRegistrar {
+    registrations: Mutex<Vec<Value>>,
+    next_id: AtomicUsize,
+}
+
+impl RecordingScopeRegistrar {
+    fn registrations(&self) -> Vec<Value> {
+        self.registrations.lock().expect("registrations").clone()
+    }
+}
+
+#[async_trait]
+impl SavedChildScopeRegistrar for RecordingScopeRegistrar {
+    async fn register_scope(
+        &self,
+        registration_json: Vec<u8>,
+    ) -> Result<SavedChildScopeRef, HttpActionError> {
+        let parsed: Value = serde_json::from_slice(&registration_json)
+            .map_err(|_| HttpActionError::InvalidInput)?;
+        self.registrations
+            .lock()
+            .expect("registrations")
+            .push(parsed);
+        let seq = self.next_id.fetch_add(1, Ordering::SeqCst) + 1;
+        let scope_id = sha256_hex(format!("scope-{seq}").as_bytes());
+        let digest_sha256 = sha256_hex(&registration_json);
+        Ok(SavedChildScopeRef {
+            scope_id,
+            revision: 1,
+            digest_sha256,
+        })
+    }
+}
+
+struct DynamicHttpExecutor {
+    calls: Mutex<Vec<HttpActionInvocationV3>>,
+    handler: ScriptedResponse,
+}
+
+impl DynamicHttpExecutor {
+    fn new(
+        handler: impl Fn(&HttpActionInvocationV3) -> Result<HttpActionRpcResponse, HttpActionRpcError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            calls: Mutex::new(Vec::new()),
+            handler: Box::new(handler),
+        })
+    }
+
+    fn calls(&self) -> Vec<HttpActionInvocationV3> {
+        self.calls.lock().expect("calls").clone()
+    }
+}
+
+#[async_trait]
+impl PipelineHttpActionExecutor for DynamicHttpExecutor {
+    async fn execute(
+        &self,
+        invocation: &HttpActionInvocationV3,
+        _call_timeout: Duration,
+    ) -> Result<HttpActionRpcResponse, HttpActionRpcError> {
+        self.calls.lock().expect("calls").push(invocation.clone());
+        (self.handler)(invocation)
+    }
+}
+
+fn snapshot_for_nodes(yaml: &str, nodes: &[(&str, &str)]) -> Arc<HttpActionFrozenSnapshotV2> {
+    let instructions_digest = sha256_hex(yaml.as_bytes());
+    let mut frozen_nodes = Vec::with_capacity(nodes.len());
+    for (node_id, node_yaml) in nodes {
+        let def = HttpActionNodeDefinition::from_yaml(node_yaml).expect("parse http node");
+        let wire = def.template_wire();
+        let template_digest = sha256_hex(&wire);
+        frozen_nodes.push(HttpActionFrozenNodeV2 {
+            node_id: (*node_id).to_owned(),
+            operation: def.operation().to_owned(),
+            template_wire_b64: base64::engine::general_purpose::STANDARD.encode(&wire),
+            template_digest,
+            binding_digest: String::new(),
+            output: def.output_keys().to_vec(),
+            transition: def.transition().map(str::to_owned),
+        });
+    }
+    let mut snapshot = HttpActionFrozenSnapshotV2 {
+        schema_version: HTTP_ACTION_SNAPSHOT_SCHEMA.to_owned(),
+        application_id: "31".to_owned(),
+        version_id: "41".to_owned(),
+        instructions_digest,
+        nodes: frozen_nodes,
+    };
+    for i in 0..snapshot.nodes.len() {
+        let digest = frozen_binding_digest(&snapshot, &snapshot.nodes[i]);
+        snapshot.nodes[i].binding_digest = digest;
+    }
+    Arc::new(snapshot)
+}
+
+/// T-5D Case 17: 2 Map children calling the same HTTP node produce distinct
+/// `thread_id` (`m1:`), distinct `activation_id`, distinct `scope_ref`, and
+/// distinct `effect_id` with zero collision.
+#[tokio::test]
+async fn t5d_case_17_map_two_items_same_http_node_distinct_activation_and_scope_ref_no_collision() {
+    const MAP_HTTP_NODE: &str = r"id: call_api
+type: http
+revision: 2
+operation: fx_reference.rates
+request:
+  query:
+    item: {from: item}
+response: {mode: json}
+output: [fx]
+";
+    const MAP_PIPELINE: &str = r"state:
+  items: {type: list}
+  results: {type: list}
+  fx: {type: dict}
+entry_point: fan
+nodes:
+  - id: fan
+    type: map
+    source: items
+    worker: call_api
+    item: item
+    index: idx
+    outputs: [fx]
+    destination: results
+    max_items: 4
+    max_concurrency: 2
+    transition: END
+  - id: call_api
+    type: http
+    revision: 2
+    operation: fx_reference.rates
+    request:
+      query:
+        item: {from: item}
+    response: {mode: json}
+    output: [fx]
+";
+    let snapshot = snapshot_for_nodes(MAP_PIPELINE, &[("call_api", MAP_HTTP_NODE)]);
+    let registrar = Arc::new(RecordingScopeRegistrar::default());
+    let executor = DynamicHttpExecutor::new(|inv| {
+        let raw_inputs = base64::engine::general_purpose::STANDARD
+            .decode(&inv.inputs_b64)
+            .expect("decode inputs");
+        let parsed: Value = serde_json::from_slice(&raw_inputs).expect("json inputs");
+        let item = parsed["query"]["item"].as_str().unwrap_or("").to_owned();
+        Ok(completed_receipt(inv, 200, json!({"echo": item}), true))
+    });
+    let authority = Arc::new(HttpFanoutAuthority::default());
+    let binding = ParallelCompilerBinding::for_tests(
+        authority.clone(),
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        None,
+    );
+    let root_identity = SavedChildRootIdentity {
+        application_id: 31,
+        version_id: 41,
+        frozen_definition_sha256: "11".repeat(32),
+    };
+    let runtimes = PipelineNodeRuntimes::default()
+        .with_parallel(binding)
+        .with_node_recovery_authority(Arc::new(HttpChildJournalFactory::default()))
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_http_action(executor.clone(), snapshot)
+        .with_saved_child_registrar(registrar.clone())
+        .with_root_source_identity(root_identity);
+
+    let def = PipelineDefinition::from_yaml(MAP_PIPELINE).expect("parse map pipeline");
+    let graph = def
+        .compile_with_runtime("map_http_test", authority, None, &runtimes)
+        .expect("compile map HTTP pipeline");
+
+    let mut initial = State::new();
+    initial.insert("items".to_owned(), json!(["alpha", "beta"]));
+    let final_state = graph
+        .invoke(initial, ExecutionConfig::new("root-map-http"))
+        .await
+        .expect("execute map HTTP pipeline");
+
+    let calls = executor.calls();
+    assert_eq!(
+        calls.len(),
+        2,
+        "expected 2 HTTP invocations for 2 Map items"
+    );
+    assert_ne!(calls[0].thread_id, calls[1].thread_id);
+    assert!(calls[0].thread_id.contains("/m1:"));
+    assert!(calls[1].thread_id.contains("/m1:"));
+    assert_ne!(calls[0].activation_id, calls[1].activation_id);
+    assert_ne!(calls[0].scope_ref, calls[1].scope_ref);
+    assert!(calls[0].scope_ref.is_some());
+    assert!(calls[1].scope_ref.is_some());
+    let effect0 = effect_id_v3_hex(
+        EXEC_ID,
+        GENERATION,
+        &calls[0].activation_id,
+        calls[0].attempt,
+        &calls[0].binding_digest,
+        &calls[0].inputs_digest,
+    );
+    let effect1 = effect_id_v3_hex(
+        EXEC_ID,
+        GENERATION,
+        &calls[1].activation_id,
+        calls[1].attempt,
+        &calls[1].binding_digest,
+        &calls[1].inputs_digest,
+    );
+    assert_ne!(
+        effect0, effect1,
+        "Map children must produce distinct effect_ids"
+    );
+
+    let regs = registrar.registrations();
+    assert_eq!(regs.len(), 2);
+    for reg in &regs {
+        assert_eq!(reg["family"]["kind"], "map_item");
+        assert_eq!(reg["family"]["owned_node_id"], "call_api");
+        assert_eq!(reg["purposes"], json!(["nested_http"]));
+    }
+
+    let results = final_state["results"].as_array().expect("results list");
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0]["status"], "succeeded");
+    assert_eq!(results[0]["outputs"]["fx"]["data"]["echo"], "alpha");
+    assert_eq!(results[1]["status"], "succeeded");
+    assert_eq!(results[1]["outputs"]["fx"]["data"]["echo"], "beta");
+}
+
+/// T-5D Case 18: an uncertain Class C HTTP effect inside a Parallel branch stops
+/// ONLY that child (`graph.node_recovery.child_effect_unknown`, 0 retries) while
+/// its sibling branch completes normally.
+#[tokio::test]
+async fn t5d_case_18_parallel_child_uncertain_class_c_stops_only_that_child_while_sibling_continues()
+ {
+    const WEBHOOK_NODE: &str = r"id: send_webhook
+type: http
+revision: 2
+operation: etl_webhook.complete
+request: {}
+response: {mode: json}
+output: [hook_out]
+";
+    const FX_NODE: &str = r"id: fetch_fx
+type: http
+revision: 2
+operation: fx_reference.rates
+request: {}
+response: {mode: json}
+output: [fx_out]
+";
+    const PARALLEL_PIPELINE: &str = r"state:
+  publish_results: {type: list}
+  hook_out: {type: dict}
+  fx_out: {type: dict}
+entry_point: publish
+nodes:
+  - id: publish
+    type: parallel
+    branches:
+      - id: notify
+        node: send_webhook
+      - id: rates
+        node: fetch_fx
+    max_concurrency: 2
+    wait: all
+    on_error: continue
+    join: append
+    output: [publish_results]
+    transition: END
+  - id: send_webhook
+    type: http
+    revision: 2
+    operation: etl_webhook.complete
+    request: {}
+    response: {mode: json}
+    output: [hook_out]
+  - id: fetch_fx
+    type: http
+    revision: 2
+    operation: fx_reference.rates
+    request: {}
+    response: {mode: json}
+    output: [fx_out]
+";
+    let snapshot = snapshot_for_nodes(
+        PARALLEL_PIPELINE,
+        &[("send_webhook", WEBHOOK_NODE), ("fetch_fx", FX_NODE)],
+    );
+    let registrar = Arc::new(RecordingScopeRegistrar::default());
+    let executor = DynamicHttpExecutor::new(|inv| {
+        if inv.node_id == "send_webhook" {
+            // Class C POST uncertain -> retryable: false, must stop only this child!
+            Ok(uncertain_receipt(inv, false))
+        } else {
+            Ok(completed_receipt(inv, 200, json!({"USD": 1.0}), true))
+        }
+    });
+    let authority = Arc::new(HttpFanoutAuthority::default());
+    let binding = ParallelCompilerBinding::for_tests(
+        authority.clone(),
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        None,
+    );
+    let root_identity = SavedChildRootIdentity {
+        application_id: 31,
+        version_id: 41,
+        frozen_definition_sha256: "22".repeat(32),
+    };
+    let runtimes = PipelineNodeRuntimes::default()
+        .with_parallel(binding)
+        .with_node_recovery_authority(Arc::new(HttpChildJournalFactory::default()))
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_http_action(executor.clone(), snapshot)
+        .with_saved_child_registrar(registrar.clone())
+        .with_root_source_identity(root_identity);
+
+    let def = PipelineDefinition::from_yaml(PARALLEL_PIPELINE).expect("parse parallel pipeline");
+    let graph = def
+        .compile_with_runtime("parallel_http_uncertain", authority, None, &runtimes)
+        .expect("compile parallel HTTP pipeline");
+
+    let final_state = graph
+        .invoke(State::new(), ExecutionConfig::new("root-parallel-http"))
+        .await
+        .expect("root completes with on_error: continue; uncertain child must not pause root");
+
+    let calls = executor.calls();
+    assert_eq!(
+        calls.iter().filter(|c| c.node_id == "send_webhook").count(),
+        1,
+        "Class C uncertain HTTP child must never retry"
+    );
+    assert_eq!(
+        calls.iter().filter(|c| c.node_id == "fetch_fx").count(),
+        1,
+        "sibling HTTP branch must run and complete"
+    );
+    let results = final_state["publish_results"]
+        .as_array()
+        .expect("publish_results list");
+    assert_eq!(results.len(), 2);
+    let failed_entry = results
+        .iter()
+        .find(|entry| entry["branch_id"] == "notify" || entry["status"] == "failed")
+        .expect("uncertain webhook branch must record failed join entry");
+    assert_eq!(failed_entry["status"], "failed");
+    let ok_entry = results
+        .iter()
+        .find(|entry| entry["status"] == "succeeded")
+        .expect("sibling branch must record succeeded join entry");
+    assert_eq!(ok_entry["outputs"]["fx_out"]["data"]["USD"], 1.0);
+}
+
+/// Fail-closed check: a fan-out HTTP child without a `SavedChildScopeRegistrar`
+/// refuses locally (`AuthorizationDenied`) and NEVER dispatches `scope_ref: None`.
+#[tokio::test]
+async fn fanout_http_child_without_scope_registrar_fails_closed_never_falls_back_to_root() {
+    const MAP_HTTP_NODE: &str = r"id: call_api
+type: http
+revision: 2
+operation: fx_reference.rates
+request: {}
+response: {mode: json}
+output: [fx]
+";
+    const MAP_PIPELINE: &str = r"state:
+  items: {type: list}
+  results: {type: list}
+  fx: {type: dict}
+entry_point: fan
+nodes:
+  - id: fan
+    type: map
+    source: items
+    worker: call_api
+    item: item
+    index: idx
+    outputs: [fx]
+    destination: results
+    max_items: 2
+    max_concurrency: 1
+    on_error: continue
+    join: append
+    transition: END
+  - id: call_api
+    type: http
+    revision: 2
+    operation: fx_reference.rates
+    request: {}
+    response: {mode: json}
+    output: [fx]
+";
+    let snapshot = snapshot_for_nodes(MAP_PIPELINE, &[("call_api", MAP_HTTP_NODE)]);
+    let executor = DynamicHttpExecutor::new(|_| {
+        panic!("executor must never be called without a registered scope_ref")
+    });
+    let authority = Arc::new(HttpFanoutAuthority::default());
+    let binding = ParallelCompilerBinding::for_tests(
+        authority.clone(),
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        None,
+    );
+    // Deliberately omit `with_saved_child_registrar` and `with_root_source_identity`!
+    let runtimes = PipelineNodeRuntimes::default()
+        .with_parallel(binding)
+        .with_node_recovery_authority(Arc::new(HttpChildJournalFactory::default()))
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_http_action(executor.clone(), snapshot);
+
+    let def = PipelineDefinition::from_yaml(MAP_PIPELINE).expect("parse map pipeline");
+    let graph = def
+        .compile_with_runtime("map_http_fail_closed", authority, None, &runtimes)
+        .expect("compile map HTTP pipeline");
+
+    let mut initial = State::new();
+    initial.insert("items".to_owned(), json!(["one"]));
+    let err = graph
+        .invoke(initial, ExecutionConfig::new("root-fail-closed"))
+        .await
+        .expect_err("all-failed Map child without scope registrar must fail closed");
+    assert!(
+        err.to_string().contains("graph.map.item_failed"),
+        "expected typed map item failure, got: {err}"
+    );
+    assert_eq!(
+        executor.calls().len(),
+        0,
+        "HTTP child must never dispatch without scope_ref"
+    );
+}
+
+#[test]
+fn durable_tool_pipeline_with_http_nodes_is_admitted_for_fanout_members() {
+    let def = PipelineDefinition::from_yaml(SIMPLE_GET_PIPELINE).expect("parse http pipeline");
+    assert!(
+        def.durable_tool_refusal().is_none(),
+        "5d-3: durable Agent tool pipeline with HTTP nodes must be admitted"
+    );
+
+    const CODE_PIPELINE: &str = r"state:
+  out: {type: str}
+entry_point: c
+nodes:
+  - id: c
+    type: code
+    language: python
+    code: {type: fixed, value: '1'}
+    output: [out]
+    transition: END
+";
+    let code_def = PipelineDefinition::from_yaml(CODE_PIPELINE).expect("parse code pipeline");
+    assert_eq!(
+        code_def.durable_tool_refusal(),
+        Some(ToolPipelineCause::Code)
     );
 }

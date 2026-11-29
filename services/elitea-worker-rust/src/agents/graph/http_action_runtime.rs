@@ -14,9 +14,10 @@ use adk_rust::graph::{GraphError, Node, NodeContext, NodeOutput, State};
 use async_trait::async_trait;
 use elitea_agent_runtime::canonical;
 use elitea_agent_runtime::graph::http_action::{
-    HTTP_ACTION_INVOCATION_SCHEMA, HttpActionData, HttpActionInvocationV3,
-    HttpActionNodeDefinition, HttpActionProjection, HttpActionReceiptState, MAX_HTTP_ATTEMPTS,
-    MAX_HTTP_TIMEOUT_MS, decode_receipt_v2, effect_id_v3, effect_id_v3_hex, visit_id,
+    HTTP_ACTION_INVOCATION_SCHEMA, HttpActionData, HttpActionError, HttpActionInvocationV3,
+    HttpActionNodeDefinition, HttpActionProjection, HttpActionReceiptState, HttpActionScopeRef,
+    MAX_HTTP_ATTEMPTS, MAX_HTTP_TIMEOUT_MS, decode_receipt_v2, effect_id_v3, effect_id_v3_hex,
+    visit_id,
 };
 use serde_json::{Map, Value};
 
@@ -26,6 +27,9 @@ use super::node_recovery_owner::{
 };
 use super::node_recovery_runtime::{
     NodeAttemptAuthority, NodeAttemptBody, NodeAttemptReportedFailure, NodeResultRecovery,
+};
+use crate::agents::pipeline::saved_child_scope_provider::{
+    SavedChildPurpose, SavedChildScopeProvider,
 };
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
 use crate::transport::platform_client::PlatformClient;
@@ -91,6 +95,12 @@ pub(crate) struct HttpActionAttempt {
     execution_deadline: Option<tokio::time::Instant>,
     max_transport_retries: usize,
     transport_retry_base_ms: u64,
+    /// 5d-3: claim-bound saved-child scope provider for `Parallel`/`Map` children,
+    /// saved child pipelines, and Agent pipeline tools (`SavedChildPurpose::NestedHttp`).
+    scope_provider: Option<Arc<dyn SavedChildScopeProvider>>,
+    /// 5d-3: when true, a missing scope provider fails closed (`AuthorizationDenied`)
+    /// rather than ever falling back to root authority (`scope_ref: None`).
+    require_scope_ref: bool,
 }
 
 impl HttpActionAttempt {
@@ -123,6 +133,66 @@ impl HttpActionAttempt {
             execution_deadline,
             max_transport_retries: DEFAULT_MAX_TRANSPORT_RETRIES,
             transport_retry_base_ms: DEFAULT_TRANSPORT_RETRY_BASE_MS,
+            scope_provider: None,
+            require_scope_ref: false,
+        }
+    }
+
+    /// 5d-3: bind the saved-child scope provider for fan-out/nested HTTP execution.
+    /// When `require_scope_ref` is true, absence of a provider fails closed.
+    pub(crate) fn with_saved_child_scope(
+        mut self,
+        provider: Option<Arc<dyn SavedChildScopeProvider>>,
+        require_scope_ref: bool,
+    ) -> Self {
+        self.scope_provider = provider;
+        self.require_scope_ref = require_scope_ref;
+        self
+    }
+
+    async fn resolve_scope_ref(
+        &self,
+        thread_id: &str,
+    ) -> Result<Option<HttpActionScopeRef>, NodeFailure> {
+        match &self.scope_provider {
+            Some(provider) => {
+                let scope = provider
+                    .for_visit(
+                        thread_id,
+                        self.definition.id(),
+                        SavedChildPurpose::NestedHttp,
+                    )
+                    .await
+                    .map_err(|err| {
+                        let class = match err {
+                            HttpActionError::DependencyUnavailable | HttpActionError::Timeout => {
+                                NodeFailureClass::DependencyUnavailable
+                            }
+                            HttpActionError::InvalidInput => NodeFailureClass::InvalidInput,
+                            _ => NodeFailureClass::AuthorizationDenied,
+                        };
+                        NodeFailure::new(class, ReplaySafety::NoExternalEffect)
+                    })?;
+                let registered = scope
+                    .registered_scope_ref()
+                    .filter(|r| r.validate())
+                    .ok_or_else(|| {
+                        NodeFailure::new(
+                            NodeFailureClass::AuthorizationDenied,
+                            ReplaySafety::NoExternalEffect,
+                        )
+                    })?;
+                Ok(Some(HttpActionScopeRef {
+                    scope_id: registered.scope_id.clone(),
+                    revision: registered.revision,
+                    digest_sha256: registered.digest_sha256.clone(),
+                }))
+            }
+            None if self.require_scope_ref => Err(NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            )),
+            None => Ok(None),
         }
     }
 
@@ -400,6 +470,8 @@ impl NodeAttemptBody for HttpActionAttempt {
             &resolved.inputs_digest_hex,
         );
 
+        let scope_ref = self.resolve_scope_ref(&context.config.thread_id).await?;
+
         let invocation = HttpActionInvocationV3 {
             schema_version: HTTP_ACTION_INVOCATION_SCHEMA.to_owned(),
             node_id: self.definition.id().to_owned(),
@@ -410,7 +482,7 @@ impl NodeAttemptBody for HttpActionAttempt {
             binding_digest: self.binding_digest_hex.clone(),
             inputs_b64: resolved.inputs_b64,
             inputs_digest: resolved.inputs_digest_hex,
-            scope_ref: None,
+            scope_ref,
         };
 
         let Some(budget) = self.remaining_budget() else {

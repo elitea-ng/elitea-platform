@@ -332,3 +332,59 @@ func RootGraphThread(tenant string, project, projection int64, thread string) st
 func validFrozenOutput(value string) bool {
 	return len(value) > 0 && len(value) <= 256 && utf8.ValidString(value) && !strings.ContainsAny(value, "\x00\r\n")
 }
+
+// IsFanoutOwnedNode reports whether nodeID is structurally owned by a Parallel
+// or Map node in instructions. Root-thread HTTP invocations (`scope_ref == nil`)
+// refuse fan-out owned HTTP nodes fail closed so they can only run under a
+// registered saved-child scope.
+func IsFanoutOwnedNode(instructions, nodeID string) (bool, error) {
+	if !validFrozenID(nodeID) || len(instructions) > maxHTTPInstructionsBytes {
+		return false, ErrUnauthorized
+	}
+	decoder := yaml.NewDecoder(bytes.NewBufferString(instructions))
+	var document yaml.Node
+	if decoder.Decode(&document) != nil || len(document.Content) != 1 || decoder.Decode(new(yaml.Node)) != io.EOF {
+		return false, ErrUnauthorized
+	}
+	root, err := yamlFields(document.Content[0])
+	if err != nil {
+		return false, ErrUnauthorized
+	}
+	nodes := root["nodes"]
+	if nodes == nil || nodes.Kind != yaml.SequenceNode || len(nodes.Content) > pipelinelimits.MaxNodes {
+		return false, ErrUnauthorized
+	}
+	for _, raw := range nodes.Content {
+		fields, err := yamlFields(raw)
+		if err != nil {
+			return false, ErrUnauthorized
+		}
+		kind := fields["type"]
+		if kind == nil || kind.Kind != yaml.ScalarNode || kind.Tag != "!!str" {
+			continue
+		}
+		switch kind.Value {
+		case "map":
+			worker := fields["worker"]
+			if worker != nil && worker.Kind == yaml.ScalarNode && worker.Tag == "!!str" && worker.Value == nodeID {
+				return true, nil
+			}
+		case "parallel":
+			branches := fields["branches"]
+			if branches == nil || branches.Kind != yaml.SequenceNode {
+				return false, ErrUnauthorized
+			}
+			for _, branchRaw := range branches.Content {
+				branch, err := yamlFields(branchRaw)
+				if err != nil {
+					return false, ErrUnauthorized
+				}
+				target := branch["node"]
+				if target != nil && target.Kind == yaml.ScalarNode && target.Tag == "!!str" && target.Value == nodeID {
+					return true, nil
+				}
+			}
+		}
+	}
+	return false, nil
+}

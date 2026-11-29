@@ -1249,3 +1249,118 @@ async fn execute_http_action_retryable_header_fails_closed_and_maps_grpc_statuse
         assert_eq!(err, expected);
     }
 }
+
+struct FakeRegisterSavedChildScopeRpc {
+    reply: Mutex<Option<Result<Vec<u8>, Status>>>,
+}
+
+#[async_trait::async_trait]
+impl super::input_content::content_fake::ContentFake for FakeRegisterSavedChildScopeRpc {
+    async fn register_saved_child_scope(
+        &self,
+        _request: tonic::Request<
+            crate::protocol::elitea::runtime::v1::RegisterSavedChildScopeRequestV1,
+        >,
+    ) -> Result<
+        tonic::Response<crate::protocol::elitea::runtime::v1::RegisterSavedChildScopeResponseV1>,
+        Status,
+    > {
+        let reply = self
+            .reply
+            .lock()
+            .expect("reply")
+            .take()
+            .expect("scripted reply")?;
+        Ok(tonic::Response::new(
+            crate::protocol::elitea::runtime::v1::RegisterSavedChildScopeResponseV1 {
+                scope_ref_json: reply,
+            },
+        ))
+    }
+}
+
+#[tokio::test]
+async fn register_saved_child_scope_validates_bounds_and_scope_ref_fail_closed() {
+    use super::runtime_context::HttpActionRpcError;
+
+    let valid_ref = serde_json::json!({
+        "scope_id": "a".repeat(64),
+        "revision": 1,
+        "digest_sha256": "b".repeat(64),
+    });
+    let client = RuntimeContextClient::with_rpc(
+        FakeRegisterSavedChildScopeRpc {
+            reply: Mutex::new(Some(Ok(serde_json::to_vec(&valid_ref).unwrap()))),
+        },
+        config(Duration::from_secs(5), 32 * 1024),
+    )
+    .expect("client");
+    let got = client
+        .register_saved_child_scope(
+            &test_runtime_context_authority(),
+            br#"{"schema_version":"v1"}"#.to_vec(),
+            Duration::from_secs(5),
+        )
+        .await
+        .expect("valid scope_ref");
+    assert_eq!(got.scope_id, "a".repeat(64));
+    assert_eq!(got.revision, 1);
+
+    // Malformed revision=2 fails closed as InvalidReceipt
+    let bad_ref = serde_json::json!({
+        "scope_id": "a".repeat(64),
+        "revision": 2,
+        "digest_sha256": "b".repeat(64),
+    });
+    let bad_client = RuntimeContextClient::with_rpc(
+        FakeRegisterSavedChildScopeRpc {
+            reply: Mutex::new(Some(Ok(serde_json::to_vec(&bad_ref).unwrap()))),
+        },
+        config(Duration::from_secs(5), 32 * 1024),
+    )
+    .expect("bad client");
+    assert_eq!(
+        bad_client
+            .register_saved_child_scope(
+                &test_runtime_context_authority(),
+                b"{}".to_vec(),
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_err(),
+        HttpActionRpcError::InvalidReceipt
+    );
+
+    // Oversized registration body fails locally with ResourceExhausted
+    assert_eq!(
+        bad_client
+            .register_saved_child_scope(
+                &test_runtime_context_authority(),
+                vec![b'x'; 512 * 1024 + 1],
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_err(),
+        HttpActionRpcError::ResourceExhausted
+    );
+
+    // PermissionDenied maps to PolicyDenied
+    let denied_client = RuntimeContextClient::with_rpc(
+        FakeRegisterSavedChildScopeRpc {
+            reply: Mutex::new(Some(Err(Status::permission_denied("denied")))),
+        },
+        config(Duration::from_secs(5), 32 * 1024),
+    )
+    .expect("denied client");
+    assert_eq!(
+        denied_client
+            .register_saved_child_scope(
+                &test_runtime_context_authority(),
+                b"{}".to_vec(),
+                Duration::from_secs(5),
+            )
+            .await
+            .unwrap_err(),
+        HttpActionRpcError::PolicyDenied
+    );
+}
