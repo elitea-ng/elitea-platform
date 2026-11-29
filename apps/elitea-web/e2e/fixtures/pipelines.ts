@@ -428,8 +428,8 @@ export async function deletePipeline(
 export async function ensureChatPanelExpanded(page: Page): Promise<void> {
   const testButton = page.getByTestId('pipeline-test-button');
   const closeButton = page.getByTestId('pipeline-test-panel-close');
-  await expect(testButton.or(closeButton), 'the editor must render its Test Pipeline control or open TestPanel').toBeVisible({ timeout: 60_000 });
-  if (await testButton.isVisible()) {
+  await expect(testButton.or(closeButton).first(), 'the editor must render its Test Pipeline control or open TestPanel').toBeVisible({ timeout: 60_000 });
+  if (!(await closeButton.isVisible())) {
     await expect(testButton, 'Test Pipeline button must be enabled to open the TestPanel').toBeEnabled({ timeout: 15_000 });
     await testButton.click();
   }
