@@ -1332,7 +1332,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 286: shared/0286_marketplace_teams.sql, saved teams in the Marketplace:
 	// listings.kind and installs.entity_kind accept `team` (issue 3137,
 	// ADR-0051 amendment). No permission.
-	require.EqualValues(t, 286, Head(shared))
+	//
+	// 287: shared/0287_node_recovery_per_thread_visit.sql, replaces
+	// node_recovery_one_pending_visit (execution_id, generation) with
+	// (execution_id, generation, graph_thread) and adds
+	// node_recovery_latest_visit_by_thread so operator recovery pending visits
+	// isolate per fan-out child thread (FU-071, 5b-5). No permission.
+	require.EqualValues(t, 287, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
