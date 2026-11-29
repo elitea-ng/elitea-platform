@@ -138,3 +138,59 @@ export function composerBlockedReason(thread: LocalWorkThread | null): string | 
     ? 'This thread runs on your laptop. Send it to the cloud from the desktop app to continue here.'
     : `This thread runs on ${thread.folderName} on your laptop. Send it to the cloud from the desktop app to continue here.`;
 }
+
+/**
+ * Where an agent of a team thread runs (ADR-0061 Parity): `cloud` when its mapping says so
+ * (`entity_settings.executor`), else `local` (the desktop's default: the laptop with the folder).
+ */
+export function agentExecutorOf(participant: { entity_settings?: unknown }): 'local' | 'cloud' {
+  const settings = participant.entity_settings;
+  return settings !== null && typeof settings === 'object' && (settings as { executor?: unknown }).executor === 'cloud' ? 'cloud' : 'local';
+}
+
+/**
+ * Whether a committed local answer ran commands outside the OS sandbox (ADR-0061 decision 5i):
+ * Main stamps `meta.local_work.ran_outside_sandbox: true` when the commit reports host commands
+ * (#3060). Anything else, the field absent included, is false.
+ */
+export function ranOutsideSandbox(meta: unknown): boolean {
+  if (meta === null || typeof meta !== 'object') return false;
+  const localWork = (meta as { local_work?: unknown }).local_work;
+  return localWork !== null && typeof localWork === 'object' && (localWork as { ran_outside_sandbox?: unknown }).ran_outside_sandbox === true;
+}
+
+/**
+ * Whether a committed local answer ran in Full auto (ADR-0061 amendment of 2026-11-26, #3079):
+ * Main stores the commit's `meta.local_work.full_auto` record. Its presence is the marker;
+ * anything else is false.
+ */
+export function ranInFullAuto(meta: unknown): boolean {
+  if (meta === null || typeof meta !== 'object') return false;
+  const localWork = (meta as { local_work?: unknown }).local_work;
+  if (localWork === null || typeof localWork !== 'object') return false;
+  const record = (localWork as { full_auto?: unknown }).full_auto;
+  return record !== null && typeof record === 'object' && !Array.isArray(record);
+}
+
+/** What a committed Local work answer recorded about its folder's project instructions (#3130). */
+export interface ProjectInstructionsRecord {
+  /** The turn's prompt carried them: false when the desktop thread's "Respect AGENTS.md" was off. */
+  applied: boolean;
+  files: string[];
+}
+
+/**
+ * Whether a committed local answer applied its folder's project instructions (AGENTS.md, #3130):
+ * Main stores the commit's `meta.local_work.project_instructions` record. Absent (no instruction
+ * files, or a server before contract 1.70) or malformed, null: no marker.
+ */
+export function projectInstructionsOf(meta: unknown): ProjectInstructionsRecord | null {
+  if (meta === null || typeof meta !== 'object') return null;
+  const localWork = (meta as { local_work?: unknown }).local_work;
+  if (localWork === null || typeof localWork !== 'object') return null;
+  const record = (localWork as { project_instructions?: unknown }).project_instructions;
+  if (record === null || typeof record !== 'object') return null;
+  const { applied, files } = record as { applied?: unknown; files?: unknown };
+  if (typeof applied !== 'boolean' || !Array.isArray(files)) return null;
+  return { applied, files: files.filter((file): file is string => typeof file === 'string') };
+}

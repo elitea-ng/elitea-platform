@@ -29,6 +29,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -50,6 +51,8 @@ const (
 	// evidence added later; no mapper produces them yet.
 	SourceApproval   Source = "approval"
 	SourceSuspension Source = "suspension"
+	// SourceSecuritySignal is one row of the security signal ledger (ADR-0058).
+	SourceSecuritySignal Source = "security_signal"
 )
 
 // Outcome values.
@@ -69,7 +72,9 @@ type Event struct {
 	Time        string       `json:"time"`
 	Source      Source       `json:"source"`
 	EventType   string       `json:"event_type"`
+	DeliverySeq *int64       `json:"delivery_seq,omitempty"`
 	OCSF        *OCSF        `json:"ocsf,omitempty"`
+	Signal      *Signal      `json:"signal,omitempty"`
 	Tenant      Tenant       `json:"tenant"`
 	Actor       Actor        `json:"actor"`
 	Action      string       `json:"action"`
@@ -105,21 +110,26 @@ type Actor struct {
 	Email    string   `json:"email,omitempty"`
 	Chain    []string `json:"chain,omitempty"`
 	Fidelity string   `json:"fidelity,omitempty"`
+	// Role is what the actor has to do with the signal: "subject" or
+	// "affected". Only the security_signal stream sets it.
+	Role string `json:"role,omitempty"`
 }
 
 // Target is what the action acted on.
 type Target struct {
-	Type string `json:"type,omitempty"`
-	ID   string `json:"id,omitempty"`
-	Name string `json:"name,omitempty"`
+	Type      string `json:"type,omitempty"`
+	ID        string `json:"id,omitempty"`
+	Name      string `json:"name,omitempty"`
+	ReleaseID string `json:"release_id,omitempty"`
 }
 
 // Correlation ties the event to a trace or request.
 type Correlation struct {
-	TraceID       string `json:"trace_id,omitempty"`
-	SpanID        string `json:"span_id,omitempty"`
-	ParentSpanID  string `json:"parent_span_id,omitempty"`
-	CorrelationID string `json:"correlation_id,omitempty"`
+	TraceID        string `json:"trace_id,omitempty"`
+	SpanID         string `json:"span_id,omitempty"`
+	ParentSpanID   string `json:"parent_span_id,omitempty"`
+	CorrelationID  string `json:"correlation_id,omitempty"`
+	ConversationID string `json:"conversation_id,omitempty"`
 }
 
 // Chain carries the tamper-evident chain fields.
@@ -128,6 +138,77 @@ type Chain struct {
 	Sequence  int64  `json:"sequence"`
 	PrevHash  string `json:"prev_hash"`
 	Hash      string `json:"hash"`
+}
+
+// Signal is one security signal (ADR-0058 decision 1). The fields are
+// optional except type, taxonomy_version, category and severity, matching the
+// schema.
+type Signal struct {
+	Type            string            `json:"type"`
+	TaxonomyVersion string            `json:"taxonomy_version"`
+	Category        string            `json:"category"`
+	Severity        string            `json:"severity"`
+	DefaultSeverity string            `json:"default_severity,omitempty"`
+	Confidence      string            `json:"confidence,omitempty"`
+	Disposition     string            `json:"disposition,omitempty"`
+	Detector        *SignalDetector   `json:"detector,omitempty"`
+	Provenance      *SignalProvenance `json:"provenance,omitempty"`
+	Locator         *SignalLocator    `json:"locator,omitempty"`
+	Attribution     string            `json:"attribution,omitempty"`
+	Labels          []string          `json:"labels,omitempty"`
+	Count           int64             `json:"count,omitempty"`
+	FirstSeen       string            `json:"first_seen,omitempty"`
+	LastSeen        string            `json:"last_seen,omitempty"`
+	Folded          []string          `json:"folded,omitempty"`
+	DedupKey        string            `json:"dedup_key,omitempty"`
+	Origin          string            `json:"origin,omitempty"`
+	Evidence        *SignalEvidence   `json:"evidence,omitempty"`
+}
+
+// SignalDetector is the detector of a signal.
+type SignalDetector struct {
+	Component string `json:"component"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+}
+
+// SignalProvenance is the provenance of the content of a signal.
+type SignalProvenance struct {
+	Kind         string `json:"kind"`
+	Toolkit      string `json:"toolkit,omitempty"`
+	MCPServer    string `json:"mcp_server,omitempty"`
+	DocumentID   string `json:"document_id,omitempty"`
+	URLHost      string `json:"url_host,omitempty"`
+	Author       string `json:"author,omitempty"`
+	SelfSupplied *bool  `json:"self_supplied,omitempty"`
+	Digest       string `json:"digest,omitempty"`
+	Claimed      *bool  `json:"claimed,omitempty"`
+}
+
+// SignalLocator is the content-free locator of the matched span.
+type SignalLocator struct {
+	StepRef   string `json:"step_ref,omitempty"`
+	PartIndex *int   `json:"part_index,omitempty"`
+	ByteStart *int   `json:"byte_start,omitempty"`
+	ByteEnd   *int   `json:"byte_end,omitempty"`
+}
+
+// SignalEvidence is a digest of a whole stored artifact.
+type SignalEvidence struct {
+	Digest string `json:"digest,omitempty"`
+	Ref    string `json:"ref,omitempty"`
+}
+
+// CheckpointDetails is details for a chain.checkpoint event.
+type CheckpointDetails struct {
+	Partition       string `json:"partition"`
+	Epoch           int64  `json:"epoch"`
+	HeadHash        string `json:"head_hash"`
+	Length          int64  `json:"length"`
+	DeliverySeqHigh int64  `json:"delivery_seq_high"`
+	ChainStatus     string `json:"chain_status,omitempty"`
+	KeyID           string `json:"key_id"`
+	Signature       string `json:"signature"`
 }
 
 // SecurityAuditDetails is details for source security_audit.
@@ -201,6 +282,12 @@ type AccessMembershipDetails struct {
 }
 
 // AdminAuditDetails is details for source admin_audit.
+//
+// The role-use fields after is_error (ADR-0059 decision 8, R1.4a, exported
+// by R1.4b) are appended, never reordered: field order is part of the
+// envelope. Each is omitted when its column is NULL (a row written before
+// shared 0268, or a request with no administration resolution). The reason
+// text is never exported: only reason_code leaves the row.
 type AdminAuditDetails struct {
 	RowID      int64    `json:"row_id"`
 	HTTPMethod string   `json:"http_method,omitempty"`
@@ -208,6 +295,15 @@ type AdminAuditDetails struct {
 	StatusCode *int32   `json:"status_code,omitempty"`
 	DurationMS *float64 `json:"duration_ms,omitempty"`
 	IsError    bool     `json:"is_error"`
+	// ActingRoles is nil for NULL and points to an empty slice for {} (a
+	// credential that acts with no administration role): the two differ.
+	ActingRoles      *[]string `json:"acting_roles,omitempty"`
+	ElevationID      string    `json:"elevation_id,omitempty"`
+	CredentialKind   string    `json:"credential_kind,omitempty"`
+	CentralOverride  *bool     `json:"central_override,omitempty"`
+	ReasonCode       string    `json:"reason_code,omitempty"`
+	ReasonMissing    *bool     `json:"reason_missing,omitempty"`
+	ElevationFlagged *bool     `json:"elevation_flagged,omitempty"`
 }
 
 // storedSecurityEvent is the stored CloudEvents form, decoded leniently: the
@@ -365,6 +461,15 @@ type AuditRow struct {
 	PartitionSeq *int64
 	PrevHash     []byte
 	Hash         []byte
+	// The role-use columns (shared 0268 and 0275); nil or "" when NULL. The
+	// reason text is not read: it is never exported.
+	ActingRoles      *[]string
+	ElevationID      string
+	CredentialKind   string
+	CentralOverride  *bool
+	ReasonCode       string
+	ReasonMissing    *bool
+	ElevationFlagged *bool
 }
 
 // auditNamespace derives event ids of audit_events rows. The id is a pure
@@ -420,6 +525,13 @@ func FromAuditRow(row AuditRow) Event {
 			Hash:      hex.EncodeToString(row.Hash),
 		}
 	}
+	// The column is free text; the schema's enum is the closed list of
+	// audit.KnownCredentialKind. A value outside it is not exported rather
+	// than failing a receiver that validates the envelope.
+	credentialKind := row.CredentialKind
+	if !audit.KnownCredentialKind(credentialKind) {
+		credentialKind = ""
+	}
 	return Event{
 		Schema:      SchemaVersion,
 		EventID:     AuditEventID(row.ID),
@@ -437,6 +549,9 @@ func FromAuditRow(row AuditRow) Event {
 		Details: AdminAuditDetails{
 			RowID: row.ID, HTTPMethod: row.HTTPMethod, HTTPRoute: row.HTTPRoute,
 			StatusCode: row.StatusCode, DurationMS: row.DurationMS, IsError: row.IsError,
+			ActingRoles: row.ActingRoles, ElevationID: row.ElevationID, CredentialKind: credentialKind,
+			CentralOverride: row.CentralOverride, ReasonCode: row.ReasonCode, ReasonMissing: row.ReasonMissing,
+			ElevationFlagged: row.ElevationFlagged,
 		},
 		ref: string(SourceAdminAudit) + ":" + strconv.FormatInt(row.ID, 10),
 	}

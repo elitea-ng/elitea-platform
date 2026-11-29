@@ -549,6 +549,7 @@ pub fn continuation(
         prompt,
         plan_mode: false,
         bypass: request.bypass,
+        full_auto: request.full_auto,
         mentions: Vec::new(),
         skills: Vec::new(),
         compact: false,
@@ -569,6 +570,7 @@ pub fn continuation(
         addressed_to: Vec::new(),
         participant_id: None,
         floor_turn: None,
+        agent_models: std::collections::BTreeMap::new(),
         cloud: false,
     }
 }

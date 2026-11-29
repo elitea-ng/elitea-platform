@@ -27,6 +27,7 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
@@ -43,6 +44,7 @@ import (
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
 	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	v2events "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/events"
@@ -164,6 +166,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == adminRoleCommand {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		code := runAdminRole(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
+	// The break-glass operator command (break_glass.go, ADR-0059 R2.13): end
+	// an elevation without the console. It runs and exits.
+	if len(os.Args) > 1 && os.Args[1] == breakGlassCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runBreakGlass(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
@@ -352,6 +363,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer pool.Close()
+	enableProvisionalGrants(ctx, pool, logger)
 
 	// The credential governance profile (ADR-0039, #1111). Resolved before any
 	// admission path exists, so a refused governed boot admits nothing.
@@ -373,7 +385,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The runtime safety metrics (ADR-0041: active suspensions, breaker
 	// trips), served on the main metrics listener with the audit export's.
 	safetyMetrics := breaker.NewMetrics()
-	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool, safetyMetrics, logger)
+	// The break-glass metrics (ADR-0059 R2.10a): the active elevations, read
+	// from the ledger at scrape time, and this replica's activations.
+	var breakGlassMetrics *adminaccess.BreakGlassMetrics
+	if pool != nil {
+		breakGlassMetrics = adminaccess.NewBreakGlassMetrics(pool)
+	}
+	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool,
+		safetyMetrics, breakGlassMetrics, logger)
 	if err != nil {
 		return err
 	}
@@ -472,6 +491,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	if err := startRunSpendCap(ctx, pool, logger); err != nil {
+		return err
+	}
+	// The break-glass elevation reconciler (ADR-0059 R2.16): the
+	// main.elevation_reconciler routine, every minute. It records what ran
+	// out and stops with ctx; access itself never waits for it.
+	if err := startElevationReconciler(ctx, pool, logger); err != nil {
 		return err
 	}
 
@@ -747,6 +772,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	})
 	if err != nil {
 		return fmt.Errorf("compose outbound e-mail: %w", err)
+	}
+	// The access notices (ADR-0059 R2.5a, R3.15b): the
+	// main.access_notice_sender routine delivers the outbox through this
+	// composer. A mailer failure leaves a notice pending; it never reaches
+	// the elevation that wrote it.
+	if err := startAccessNoticeSender(ctx, pool, mailComposer, publicOrigin, logger); err != nil {
+		return err
 	}
 
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
@@ -1365,6 +1397,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// takes and assigned only from a non-nil service, so no typed nil reaches
 	// the router's nil checks.
 	var platformModelDefaults api.PlatformModelDefaults
+	var agentImportModels eliteacore.ImportModelCatalog
 	// The save-time credential gate for the toolkit write path (#613). It is
 	// composed from the same Configurations graph agent-version freezing uses,
 	// so it exists only where that graph does.
@@ -1386,6 +1419,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var toolkitSettingsValidator v2toolkits.ToolkitSettingsValidator
 	var delegatedAuthToolkitSettings *toolkitexecutionapp.CurrentDelegatedAuthToolkitSettings
 	var currentConfigurationRead http.Handler
+	var currentConfigurationTracing configurationapi.TracingRule
 	var currentConfigurationAvailable http.Handler
 	var currentConfigurationTypes http.Handler
 	var currentConfigurationMutation http.Handler
@@ -1481,11 +1515,22 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err != nil {
 			return fmt.Errorf("compose current Configurations available route: %w", err)
 		}
+		// The compatibility routes' tracing rule, over the same pinned
+		// catalogue and the same tracing access query (#3032): the reviewed
+		// read by id and the reviewed writes shadow them.
+		currentConfigurationTracing, err = configurationapi.NewTracingRule(
+			currentConfigurationsRoot.AvailableCatalog(),
+			configurationapi.NewPostgresTracingAccess(pool),
+		)
+		if err != nil {
+			return fmt.Errorf("compose current Configurations tracing rule: %w", err)
+		}
 		currentConfigurationRead, err = configurationapi.NewCurrentConfigurationReadRoute(
 			currentConfigurationsRoot.Reader(),
 			currentConfigurationsConfig.PublicProjectID,
 			currentAuth,
 			currentPermissions,
+			currentConfigurationTracing,
 		)
 		if err != nil {
 			return fmt.Errorf("compose current Configurations read routes: %w", err)
@@ -1530,6 +1575,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		if modelDefaults != nil {
 			platformModelDefaults = modelDefaults
+		}
+		// An import pins each agent's model to this catalogue (issue 3143).
+		// Assigned through the concrete value, never a typed nil.
+		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
+			agentImportModels = catalog
 		}
 		// The status_ok decision for the compatibility write routes (#457).
 		//
@@ -2383,8 +2433,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			}
 			currentConfigurationMutation, mutationErr = configurationapi.NewCurrentConfigurationMutationRoute(
 				mutationService,
+				currentConfigurationsRoot.Reader(),
 				apiGroupAuth,
 				legacyrbac.NewPostgresResolver(pool),
+				currentConfigurationTracing,
 			)
 			if mutationErr != nil {
 				return fmt.Errorf("compose current Configurations mutation routes: %w", mutationErr)
@@ -3138,6 +3190,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	defer stopMonitor()
 	go readinessMonitor.Run(monitorCtx)
 	r := api.NewRouter(api.RouterConfig{
+		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
+		PostureInitialGlobalAdmins:    firstLoginPolicy.InitialGlobalAdmins,
 		RetentionAdmin:                v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
 		AgentIdentityAdmin:            agentIdentity.Admin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
@@ -3287,6 +3341,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ConfigStoredResolver:           configStoredResolver,
 		ObjectStore:                    objectStore,
 		PlatformModelDefaults:          platformModelDefaults,
+		AgentImportModels:              agentImportModels,
 		// Without AppsRepo, internal/api/router.go silently skips registering
 		// every /elitea_core/application(s)/* and /elitea_core/version(s)/*
 		// route, and creating an agent from the UI 404s (#115).

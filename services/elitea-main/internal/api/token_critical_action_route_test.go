@@ -25,6 +25,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2retention "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/retention"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -140,6 +141,32 @@ func TestAScopedTokenIsRefusedCriticalActions(t *testing.T) {
 			t.Errorf("inherit super_admin %s %s = %d %q, refused %v, want %v",
 				tc.method, tc.path, status, code, refused, tc.inheritRefused)
 		}
+	}
+}
+
+// The sealed credential list (ADR-0059 R2.17) says `token: never`: a scoped
+// or inherit token is refused by the token rule, whatever it holds. The
+// access posture (R2.14a) is an ordinary read: a scoped token that holds
+// access.roles.view passes the rule. Without a database the handlers answer
+// what they answer; what is held here is the rule's refusal.
+func TestNoTokenReadsTheSealedCredentialListAndAScopedTokenReadsThePosture(t *testing.T) {
+	const sealed = "/api/v2/admin/access/sealed_credentials"
+	granted := append([]string{adminaccess.AccessBreakglassManage, adminaccess.AccessRolesView}, tokenRuleSuperAdmin...)
+	for _, access := range []string{adminaccess.TokenAccessScoped, adminaccess.TokenAccessInherit} {
+		router := newTokenRuleRouter(t, auth.CredentialKindToken, access, granted)
+		if status, code := tokenRuleAnswer(t, router, http.MethodGet, sealed, ""); status != http.StatusForbidden ||
+			code != adminaccess.CodeTokenCriticalAction {
+			t.Errorf("%s token: %d %q, want 403 %s", access, status, code, adminaccess.CodeTokenCriticalAction)
+		}
+	}
+	session := newTokenRuleRouter(t, auth.CredentialKindNone, "", granted)
+	if status, code := tokenRuleAnswer(t, session, http.MethodGet, sealed, ""); status == http.StatusForbidden {
+		t.Errorf("a session that holds access.breakglass.manage: %d %q, want it past the gates", status, code)
+	}
+	scoped := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessScoped,
+		[]string{adminaccess.AccessRolesView})
+	if status, code := tokenRuleAnswer(t, scoped, http.MethodGet, "/api/v2/admin/access/posture", ""); status == http.StatusForbidden {
+		t.Errorf("a scoped token with access.roles.view on the posture: %d %q, want it past the gates", status, code)
 	}
 }
 
@@ -265,7 +292,7 @@ func TestATokenWhoseAccessCannotBeReadIsRefused(t *testing.T) {
 // an unknown action.
 func TestATokenCannotHideTheActionFromTheRule(t *testing.T) {
 	router := newTokenRuleRouter(t, auth.CredentialKindToken, adminaccess.TokenAccessInherit, tokenRuleSuperAdmin)
-	padded := `{"action":"set_admin_role","user_ids":[2],"role":"admin"}` + strings.Repeat(" ", maxTokenRuleBody+1)
+	padded := `{"action":"set_admin_role","user_ids":[2],"role":"admin"}` + strings.Repeat(" ", apimw.MaxAdminActionBody+1)
 	for name, body := range map[string]string{
 		"another case":   `{"Action":"set_admin_role","user_ids":[2],"role":"admin"}`,
 		"upper case":     `{"ACTION":"set_admin_role","user_ids":[2],"role":"admin"}`,
@@ -283,9 +310,10 @@ func TestATokenCannotHideTheActionFromTheRule(t *testing.T) {
 
 // The body the rule read reaches the handler whole, past the bound too.
 func TestTheRulePutsTheWholeBodyBack(t *testing.T) {
-	for _, body := range []string{`{"action":"delete"}`, `{"action":"delete"}` + strings.Repeat(" ", maxTokenRuleBody+10)} {
+	for _, body := range []string{`{"action":"delete"}`, `{"action":"delete"}` + strings.Repeat(" ", apimw.MaxAdminActionBody+10)} {
 		req := httptest.NewRequest(http.MethodPost, tokenRuleUsersPath, strings.NewReader(body))
-		_, restored := bodyField(req, "action")
+		_, restored := apimw.SelectAdminActions(
+			adminaccess.ActionTable().Route(http.MethodPost, adminaccess.AuthUsersActionPattern), req, chi.NewRouteContext())
 		got, err := io.ReadAll(restored.Body)
 		if err != nil || string(got) != body {
 			t.Fatalf("restored %d bytes (%v), want %d", len(got), err, len(body))

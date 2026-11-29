@@ -33,6 +33,7 @@
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
+import { confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
@@ -236,7 +237,9 @@ adminTest('J28: suspending a user is written to the database and survives a relo
   // users perfectly — a stack that looks working and is not.
   const [suspendResponse] = await Promise.all([
     page.waitForResponse((r) => r.url().includes('/admin/user_suspend/administration/') && r.request().method() === 'PUT'),
-    suspend.click(),
+    // Suspending is a dangerous action, confirmed with a reason and the
+    // account's email (ADR-0059 R3.8b); unsuspending below is not.
+    suspend.click().then(() => confirmDangerousAction(page, subject)),
   ]);
   expect(suspendResponse.status(), 'the suspend write must be authorised server-side').toBe(200);
 
@@ -490,7 +493,10 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
   // covered by the Go integration tests, and a dialog that posts nothing is
   // the #130/#180 defect this suite exists to catch.
   await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByText(SEEDED_ADMIN)).toBeVisible({ timeout: 15_000 });
+  // Scoped to <main>, as in the listing journey above: the nav footer shows
+  // the signed-in operator's own address too, so an unscoped match is a
+  // strict-mode violation once the grid has rendered the row.
+  await expect(page.getByRole('main').getByText(SEEDED_ADMIN)).toBeVisible({ timeout: 15_000 });
   await page.getByTestId('admin-bulk-invite-open').click();
 
   const usersField = page.getByTestId('bulk-invite-users').getByRole('combobox');
@@ -520,7 +526,10 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
       (r) =>
         r.url().includes('/admin/invites_bulk/administration') && r.request().method() === 'POST',
     ),
-    page.getByTestId('bulk-invite-submit').click(),
+    page
+      .getByTestId('bulk-invite-submit')
+      .click()
+      .then(() => confirmDangerousAction(page, 'editor')),
   ]);
   // 200 is the route's answer for a partial batch too, so the status alone
   // proves authorisation and nothing else.

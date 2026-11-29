@@ -19,7 +19,7 @@
 //! extraction stage 7 can replace this module with the runtime's own
 //! assembly without touching the hosts' adapters.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -52,6 +52,7 @@ use elitea_local_index::tools::{IndexToolProvider, NAMES as INDEX_TOOLS};
 use elitea_local_tools::approvals::{
     AnswerSink, JsonFileChoices, PermissionProfile, WorkspaceSettings,
 };
+use elitea_local_tools::checkpoint::CheckpointInfo;
 use elitea_local_tools::find::FoundPath;
 use elitea_local_tools::mcp::{Framed, McpFramer, McpToolProvider, TOOLSET_NAME as MCP_TOOLSET};
 use elitea_local_tools::policy::{LocalWorkPolicy, SandboxMode};
@@ -188,6 +189,9 @@ impl std::fmt::Display for TurnError {
     }
 }
 
+/// The host's refusal of a Full auto turn the policy forbids (issue 3079).
+pub const FULL_AUTO_FORBIDDEN: &str = "full_auto_forbidden";
+
 /// `agent_turn_start`'s arguments.
 #[derive(Clone, Debug)]
 pub struct TurnRequest {
@@ -202,6 +206,11 @@ pub struct TurnRequest {
     /// Bypass mode: every local tool call that would be asked runs without
     /// the question (`PermissionProfile::Bypass`); never with `plan_mode`.
     pub bypass: bool,
+    /// Full auto (ADR-0061 amendment of 2026-11-26, issue 3079): Bypass that
+    /// also answers the taint gate (`PermissionProfile::FullAuto`). Always
+    /// with `bypass`; never with `plan_mode`, on a hand-off or in a consult,
+    /// and only while the policy allows it (`full_auto_forbidden`).
+    pub full_auto: bool,
     /// Workspace-relative paths the person referenced with "@" (checked,
     /// then listed under the prompt; contents are never inlined).
     pub mentions: Vec<String>,
@@ -249,6 +258,13 @@ pub struct TurnRequest {
     /// The agent runs in the cloud (its participant's `executor: cloud`):
     /// the host relays the conversation text to it, never the workspace.
     pub cloud: bool,
+    /// The model the person chose for each agent of the thread (#3145), by
+    /// the agent's application id: a later local agent of the message (a
+    /// routed agent or a hand-off) runs on its own choice, kept in its own
+    /// session as `model` is. The UI sends the choices made since the page
+    /// opened (each with every message); an agent without one runs on its
+    /// kept choice, else its own model. Never applied to a cloud agent.
+    pub agent_models: BTreeMap<i64, ModelChoice>,
 }
 
 /// `LocalTurnStartRequest.floor_turn` (contract 1.47).
@@ -256,8 +272,11 @@ pub struct TurnRequest {
 pub struct FloorTurn {
     /// The person's message (its first turn's `question_id`).
     pub question_id: String,
-    /// The agent's index in the routed order, from 1.
+    /// The agent's index in the routed order, from 1; 0 on a hand-off.
     pub position: usize,
+    /// The hand-off Main queued that this turn runs (contract 1.68,
+    /// #3064); sent instead of `position`.
+    pub hand_id: Option<String>,
     /// The default versions read so far for this message (see
     /// [`DefaultVersions`]); not sent.
     pub defaults: DefaultVersions,
@@ -301,7 +320,22 @@ impl TurnRequest {
     /// for it (`bypass`). An unattended grant does not imply it.
     #[must_use]
     pub const fn bypasses(&self) -> bool {
-        self.bypass
+        self.bypass || self.full_auto
+    }
+
+    /// The turn's permission profile at its start: plan mode wins, then
+    /// Full auto, then Bypass.
+    #[must_use]
+    pub const fn profile(&self) -> PermissionProfile {
+        if self.plan_mode {
+            PermissionProfile::Plan
+        } else if self.full_auto {
+            PermissionProfile::FullAuto
+        } else if self.bypass {
+            PermissionProfile::Bypass
+        } else {
+            PermissionProfile::Build
+        }
     }
 }
 
@@ -612,7 +646,10 @@ struct EndBypass(Arc<LocalSession>);
 impl Drop for EndBypass {
     fn drop(&mut self) {
         self.0.rules().set_unattended(None);
-        if self.0.profile() == PermissionProfile::Bypass {
+        if matches!(
+            self.0.profile(),
+            PermissionProfile::Bypass | PermissionProfile::FullAuto
+        ) {
             self.0.set_profile(PermissionProfile::Build);
         }
     }
@@ -667,7 +704,10 @@ async fn start_turn(
         body["addressed_to"] = json!(addressed);
     }
     if let Some(turn) = &request.floor_turn {
-        body["floor_turn"] = json!({ "question_id": turn.question_id, "position": turn.position });
+        body["floor_turn"] = match &turn.hand_id {
+            Some(hand_id) => json!({ "question_id": turn.question_id, "hand_id": hand_id }),
+            None => json!({ "question_id": turn.question_id, "position": turn.position }),
+        };
     }
     Ok(api
         .start_turn(request.project_id, &answering.conversation_uuid, &body)
@@ -751,6 +791,19 @@ fn check_routed(
             "This message goes to another agent of the thread (its lead, or an agent it names) first. Send it again, or address the agents you want.",
         ));
     }
+    // A hand-off's start answers that hand-off, and only a hand-off's does:
+    // its model input is Main's framed message (#3064).
+    let asked = request
+        .floor_turn
+        .as_ref()
+        .and_then(|turn| turn.hand_id.as_deref());
+    let answered = started.hand_off.as_ref().map(|hand| hand.hand_id.as_str());
+    if asked != answered {
+        return Err(TurnError::new(
+            "floor_turn_refused",
+            "The platform did not start the hand-off this turn runs.",
+        ));
+    }
     if started.runs_in_cloud() != request.cloud {
         return Err(TurnError::new(
             "agent_executor_changed",
@@ -829,6 +882,9 @@ struct TurnEntry {
     recorder: Arc<Recorder>,
     stop: LocalStop,
     checkpoint: Mutex<TurnCheckpoint>,
+    /// What the turn's checkpoint left out (too large, cloud placeholders):
+    /// a change to one of those files cannot be undone (`turn_changes`).
+    not_saved: Mutex<Option<CheckpointInfo>>,
     state: Mutex<RunState>,
     /// The `done` event's payload, once sent (`agent_turn_status`).
     done: Mutex<Option<Value>>,
@@ -990,6 +1046,16 @@ pub struct RestorePreview {
     pub restored: Vec<String>,
     /// Files that would be deleted (they did not exist before the turn).
     pub deleted: Vec<String>,
+}
+
+/// What `turn_changes` says the list and undo leave out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChangesCoverage {
+    /// The turn's checkpoint, when it left files out.
+    pub not_saved: Option<CheckpointInfo>,
+    /// A command's changes could not be listed (the folder is too large to
+    /// scan).
+    pub commands_unlisted: bool,
 }
 
 /// How `turn_changes` offers to undo a turn.
@@ -1183,10 +1249,23 @@ pub struct AgentHost {
     /// yet: the resume loop takes their records although the host still
     /// knows the turn ([`Self::resume_after_send`]).
     resume_after_send: Mutex<std::collections::HashSet<String>>,
+    /// The person's Stop and Skip of routed messages (ADR-0061 decision 2c),
+    /// and the hand-offs Main queued (#3064): the `hand_floor` tool queues
+    /// them.
+    exchanges: Arc<super::exchange::Exchanges>,
     /// Extra toolsets every turn offers (tests: tools that record when they
     /// run).
     #[cfg(test)]
     test_toolsets: Mutex<Vec<Arc<dyn Toolset>>>,
+    /// The trusted folders (ADR-0061, `crate::trust`), set once at
+    /// start-up; unset, no folder is trusted.
+    trust: std::sync::OnceLock<Arc<crate::trust::TrustStore>>,
+    /// The person's login-shell environment for host commands, captured
+    /// once at start-up (`elitea_local_tools::host_env`).
+    host_env: std::sync::OnceLock<Arc<elitea_local_tools::host_env::HostEnvironment>>,
+    /// The tokens this host holds: never in a host command's environment
+    /// or output (refreshed at each turn's start).
+    held_secrets: elitea_local_tools::credentials::HeldSecrets,
 }
 
 /// What an isolated sub-agent's session holds while the child lives: its
@@ -1234,11 +1313,12 @@ pub fn with_project_instructions(
         return instructions.to_owned();
     }
     let mut section = format!(
-        "## Project instructions (AGENTS.md)\n\
-         The workspace's AGENTS.md files follow. {PROJECT_PRECEDENCE} Among \
-         them, a nested AGENTS.md applies to files in its folder and is more \
-         specific than the root one. Each file is one {AGENTS_MD_TAG} block \
-         whose text is the repository's content. {}",
+        "## Project instructions\n\
+         The workspace's instruction files follow: its AGENTS.md files, or, \
+         when its root has none, the root's README or NOTES file. \
+         {PROJECT_PRECEDENCE} Among them, a nested AGENTS.md applies to files \
+         in its folder and is more specific than the root one. Each file is \
+         one {AGENTS_MD_TAG} block whose text is the folder's content. {}",
         framing::ends_only_at(AGENTS_MD_TAG, nonce)
     );
     // The workspace's SOUL.md (ADR-0050 decision 1a): the local persona,
@@ -1287,6 +1367,23 @@ pub fn with_project_instructions(
     }
 }
 
+/// The project instruction files `project` holds, as the person sees them:
+/// the AGENTS.md files in order, then the root SOUL.md (issue 3130).
+#[must_use]
+pub fn instruction_paths(project: &ProjectInstructions) -> Vec<String> {
+    let mut paths = project.paths();
+    // As `with_project_instructions` frames it: a SOUL.md that renders to
+    // nothing adds nothing to the prompt, so it is not listed either.
+    paths.extend(
+        project
+            .soul
+            .as_ref()
+            .filter(|local| !local.soul.render().is_empty())
+            .map(|local| local.path.clone()),
+    );
+    paths
+}
+
 /// A thread's system prompt (#1227), in the order of authority: the
 /// agent's instructions, the stable part of the host's environment section
 /// (trusted: not framed), then the workspace's AGENTS.md (untrusted, framed
@@ -1322,6 +1419,21 @@ pub fn volatile_context(
         &skills::with_invoked_skills(current, invoked, nonce),
         recall,
     )
+}
+
+/// The turn's team (#3080): the other agents of the thread and how to work
+/// with them, for a local agent that has `hand_floor`; empty otherwise.
+fn team_note(request: &TurnRequest, started: &super::api::LocalTurnStarted) -> String {
+    let question = started.message_question(
+        request
+            .floor_turn
+            .as_ref()
+            .map(|turn| turn.question_id.as_str()),
+    );
+    match (started.participant_id, question) {
+        (Some(from), Some(_)) => super::hand_floor::team_note(from, started.thread_agents()),
+        _ => String::new(),
+    }
 }
 
 /// The cloud's memory splice (`appendCurrentInstructionsMemories`,
@@ -1424,9 +1536,80 @@ impl AgentHost {
             resume_wake: tokio::sync::Notify::new(),
             resume_offers: Mutex::new(std::collections::HashSet::new()),
             resume_after_send: Mutex::new(std::collections::HashSet::new()),
+            exchanges: Arc::new(super::exchange::Exchanges::default()),
             #[cfg(test)]
             test_toolsets: Mutex::new(Vec::new()),
+            trust: std::sync::OnceLock::new(),
+            host_env: std::sync::OnceLock::new(),
+            held_secrets: elitea_local_tools::credentials::HeldSecrets::default(),
         })
+    }
+
+    /// Keep the trusted folders in `store` (set once, at start-up).
+    pub fn set_trust_store(&self, store: Arc<crate::trust::TrustStore>) {
+        let _ = self.trust.set(store);
+    }
+
+    /// The trusted folders, if set.
+    #[must_use]
+    pub fn trust_store(&self) -> Option<&Arc<crate::trust::TrustStore>> {
+        self.trust.get()
+    }
+
+    /// Keep the person's captured environment for host commands (set once,
+    /// at start-up; sessions opened later get it).
+    pub fn set_host_environment(&self, env: Arc<elitea_local_tools::host_env::HostEnvironment>) {
+        if let Some(store) = self.trust.get() {
+            store.set_env_fallback(env.fallback());
+        }
+        let _ = self.host_env.set(env);
+    }
+
+    /// `workspace_id`'s trust as the rules engine takes it now.
+    fn folder_trust(
+        &self,
+        workspace_id: &str,
+        policy: &LocalWorkPolicy,
+    ) -> Option<elitea_local_tools::approvals::FolderTrust> {
+        self.trust
+            .get()?
+            .status(workspace_id, policy)
+            .ok()?
+            .folder_trust()
+    }
+
+    /// A folder's trust changed (`None`: every folder's): the open sessions
+    /// take it now, and the ones that lost it stop their host processes.
+    pub async fn trust_changed(&self, workspace_id: Option<&str>) {
+        let open: Vec<(String, Arc<WorkspaceSession>)> = self
+            .sessions
+            .lock()
+            .map(|sessions| {
+                sessions
+                    .iter()
+                    .map(|(id, session)| (id.clone(), session.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (id, workspace) in open {
+            // A worktree's session follows its folder's trust.
+            if let Some(changed) = workspace_id
+                && changed != id
+                && self
+                    .deps
+                    .workspaces
+                    .get(&id)
+                    .ok()
+                    .flatten()
+                    .and_then(|w| w.parent_id)
+                    .as_deref()
+                    != Some(changed)
+            {
+                continue;
+            }
+            let trust = self.folder_trust(&id, &workspace.policy);
+            workspace.session.set_folder_trust(trust).await;
+        }
     }
 
     /// Keep the compaction settings in `store` (set once, at start-up).
@@ -1534,11 +1717,23 @@ impl AgentHost {
 
     /// The `local_work` policy as the server sent it (defaults when none).
     pub fn local_work_policy(&self) -> LocalWorkPolicy {
-        self.deps
+        let received: Option<LocalWorkPolicy> = self
+            .deps
             .policy
             .local_work()
-            .and_then(|section| serde_json::from_value(section).ok())
-            .unwrap_or_default()
+            .and_then(|section| serde_json::from_value(section).ok());
+        // Defaults stand in for a missing policy, but never suspend trust
+        // (ADR-0061 decision 5i: only a policy that says no does).
+        if let Some(store) = self.trust.get() {
+            store.set_policy_known(received.is_some());
+        }
+        let mut policy = received.unwrap_or_default();
+        // The device management can forbid Full auto, never allow it
+        // (issue 3079): a forced `local_work_full_auto = false` wins.
+        if crate::managed::full_auto_forbidden() {
+            policy.full_auto = false;
+        }
+        policy
     }
 
     /// The "always for this app" answers of every workspace (ADR-0047
@@ -1691,6 +1886,14 @@ impl AgentHost {
             PermissionProfile::Build
         });
         workspace.session.rules().set_unattended(unattended);
+        // A task worktree has its folder's trust (#3015); a sub-agent's task
+        // comes from another agent, so its host commands are asked until
+        // the person answers (ADR-0061 decision 5f).
+        workspace
+            .session
+            .rules()
+            .set_folder_trust(self.folder_trust(workspace_id, &policy));
+        workspace.session.rules().reset_untrusted_reads(true);
         Ok((
             workspace.session.clone(),
             ChildHold {
@@ -1735,13 +1938,32 @@ impl AgentHost {
         self.broker.open()
     }
 
+    /// A turn in Full auto (issue 3079) starts only outside plan mode and
+    /// while the policy allows it (`local_work_full_auto`, and the device's
+    /// managed value): otherwise `full_auto_forbidden`. A chain's
+    /// continuation is checked again, so a policy that forbids it ends the
+    /// chain rather than running on.
+    fn admit_full_auto(&self, request: &TurnRequest) -> Result<(), TurnError> {
+        if !request.full_auto {
+            return Ok(());
+        }
+        if request.plan_mode {
+            return Err(TurnError::new(
+                "invalid_request",
+                "A turn cannot run in plan mode and in Full auto.",
+            ));
+        }
+        if !self.local_work_policy().full_auto {
+            return Err(TurnError::new(
+                FULL_AUTO_FORBIDDEN,
+                "Your organisation does not allow Full auto. Choose Act or Bypass.",
+            ));
+        }
+        Ok(())
+    }
+
     fn policy(&self) -> Result<LocalWorkPolicy, TurnError> {
-        let policy: LocalWorkPolicy = self
-            .deps
-            .policy
-            .local_work()
-            .and_then(|section| serde_json::from_value(section).ok())
-            .unwrap_or_default();
+        let policy = self.local_work_policy();
         if !policy.allowed {
             return Err(TurnError::new(
                 "local_work_disabled",
@@ -1771,9 +1993,13 @@ impl AgentHost {
             return Ok(existing.clone());
         }
         // The policy changed: the session it replaces ends, and its
-        // background processes with it (#1223).
+        // background processes with it (#1223). A policy that no longer
+        // allows trust suspends it (ADR-0061 decision 5i).
         if let Some(replaced) = sessions.remove(workspace_id) {
             stop_processes_soon(&replaced.session);
+        }
+        if let Some(store) = self.trust.get() {
+            store.policy_changed(policy);
         }
         let data_dir = self.deps.workspaces.data_dir(workspace_id);
         // Owner-only (0700), the workspaces folder above it too: remembered
@@ -1825,6 +2051,9 @@ impl AgentHost {
                     data_dir.join("tmp").join(workspace_id),
                 );
                 shell.credential_grants = true;
+                // Host commands in a trusted folder (ADR-0061 decision 5c).
+                shell.host_environment = self.host_env.get().cloned();
+                shell.held_secrets = self.held_secrets.clone();
                 shell
             }),
             data_dir,
@@ -2294,6 +2523,7 @@ impl AgentHost {
         self: &Arc<Self>,
         mut request: TurnRequest,
     ) -> Result<TurnStarted, TurnError> {
+        self.admit_full_auto(&request)?;
         // A command's turn is recorded everywhere (history, start, commit)
         // as the person typed it; only the model gets the expansion.
         if let Some(pick) = &request.command {
@@ -2369,6 +2599,7 @@ impl AgentHost {
                     recorder: Arc::new(Recorder::default()),
                     stop,
                     checkpoint: Mutex::new(TurnCheckpoint::None),
+                    not_saved: Mutex::new(None),
                     state: Mutex::new(RunState::Running),
                     done: Mutex::new(None),
                     done_changed: tokio::sync::watch::Sender::new(0),
@@ -2555,8 +2786,12 @@ impl AgentHost {
             request.project_id,
             policy,
             &AnsweringParticipant {
-                // A later agent's commit adds only its answer.
-                answer_only: request.floor_turn.is_some(),
+                // A later agent's commit adds only its answer; a hand-off's
+                // adds the handing agent's message too (Main writes it).
+                answer_only: request
+                    .floor_turn
+                    .as_ref()
+                    .is_some_and(|turn| turn.hand_id.is_none()),
                 ..answering.clone()
             },
             question_id,
@@ -2614,6 +2849,7 @@ impl AgentHost {
             prompt: String::new(),
             plan_mode: false,
             bypass: false,
+            full_auto: false,
             mentions: Vec::new(),
             skills: Vec::new(),
             compact: false,
@@ -2625,6 +2861,7 @@ impl AgentHost {
             addressed_to: Vec::new(),
             participant_id: None,
             floor_turn: None,
+            agent_models: std::collections::BTreeMap::new(),
             cloud: false,
         };
         let need_version = self.caches.version(&version_key).is_none();
@@ -2750,6 +2987,19 @@ impl AgentHost {
             index.prioritise(&request.workspace_id, checked.iter().cloned());
         }
         drop(folder);
+        // The thread's "Respect AGENTS.md" (issue 3130), read at every turn
+        // start: a change made while a turn runs applies from the next one.
+        // Off, the turn (its sub-agents and consults too) is assembled
+        // without any of the files; which were found is still reported.
+        let instructions_found = instruction_paths(&project);
+        let instructions_applied = self
+            .respects_agents_md(&request.workspace_id, &conversation)
+            .await?;
+        let project = if instructions_applied {
+            project
+        } else {
+            ProjectInstructions::default()
+        };
         let command = command.map(|command| CommandTurn {
             mentions: checked.clone(),
             command,
@@ -3066,6 +3316,8 @@ impl AgentHost {
             conversation_uuid: answering.conversation_uuid,
             tap,
             project,
+            instructions_found,
+            instructions_applied,
             invoked,
             command,
             request: request.clone(),
@@ -3099,6 +3351,8 @@ impl AgentHost {
             conversation_uuid,
             tap,
             project,
+            instructions_found,
+            instructions_applied,
             invoked,
             command,
             mut request,
@@ -3120,6 +3374,16 @@ impl AgentHost {
         // off, and the grant only continued at the caps): the turn runs as
         // one with no grant, and the host starts no continuation.
         if started.unattended.is_none() {
+            request.unattended = None;
+        }
+        // A turn another agent handed the floor to (ADR-0061 decision 3c):
+        // the model reads Main's framed hand-off (its untrusted preamble and
+        // the fenced message), never text the host builds; it never runs in
+        // Bypass or unattended (an agent started it, not the person).
+        if let Some(hand) = &started.hand_off {
+            request.prompt.clone_from(&hand.user_input);
+            request.bypass = false;
+            request.full_auto = false;
             request.unattended = None;
         }
         // The grant id Main admitted is the chain's (a retried start used a
@@ -3163,14 +3427,11 @@ impl AgentHost {
         // The turn's permission profile (#1225): plan mode until the person
         // accepts the plan (`exit_plan_mode`), which switches it to Build
         // within this run; bypass mode for the whole run when the person
-        // chose it (an unattended grant does not imply it, ADR-0045).
-        session.set_profile(if request.plan_mode {
-            PermissionProfile::Plan
-        } else if request.bypasses() {
-            PermissionProfile::Bypass
-        } else {
-            PermissionProfile::Build
-        });
+        // chose it (an unattended grant does not imply it, ADR-0045), or
+        // Full auto (issue 3079), which the recorder reports on the commit.
+        session.set_profile(request.profile());
+        recorder.set_full_auto(request.profile() == PermissionProfile::FullAuto);
+        recorder.set_project_instructions(&instructions_found, instructions_applied);
         session.rules().set_unattended(
             request
                 .unattended
@@ -3188,6 +3449,21 @@ impl AgentHost {
         // The edit tools that suit the admitted model (#1214): stable for
         // the thread unless its model or meta.edit_format changes.
         session.set_edit_profile(admitted.edit_profile);
+        // The folder's trust for this turn (ADR-0061): a later agent's turn
+        // of a routed message reads the answers before it, so its host
+        // commands start behind the taint gate (decision 5f).
+        let trust = self.folder_trust(&request.workspace_id, &workspace.policy);
+        session.set_folder_trust(trust).await;
+        session
+            .rules()
+            .reset_untrusted_reads(request.floor_turn.is_some());
+        recorder.set_trusted(trust.is_some());
+        if let Ok(bearer) = self.deps.credentials.bearer().await {
+            self.held_secrets
+                .set(vec![elitea_local_tools::credentials::Secret::held(
+                    &bearer.token,
+                )]);
+        }
         session.begin_turn(&checkpoint_label(&request.prompt));
         // The processes this turn starts show on its tool cards until it ends.
         workspace.processes.bind_turn(Some(events.clone()));
@@ -3196,7 +3472,21 @@ impl AgentHost {
         session
             .lsp()
             .configure(self.lsp_settings(&request.workspace_id));
-        events.running(&project.paths(), &turn_model(&admitted));
+        // Whose turn this is: its events report that agent's avatar state
+        // from `status` `running` on (ADR-0061 decision 4b).
+        if let Some(participant_id) = started.participant_id.or_else(|| {
+            started
+                .floor
+                .as_ref()
+                .and_then(|floor| floor.targets.get(floor.position).copied())
+        }) {
+            events.set_participant(participant_id);
+        }
+        events.running(
+            &instructions_found,
+            instructions_applied,
+            &turn_model(&admitted),
+        );
         if let Some(turn) = &request.unattended {
             events.unattended(&unattended::running_status(
                 turn,
@@ -3205,7 +3495,29 @@ impl AgentHost {
             ));
         }
 
-        if let Some(fields) = floor::status(&started) {
+        if let Some(mut fields) = floor::status(&started, request.floor_turn.as_ref()) {
+            // The turns still queued after this one, as the person left
+            // them (ADR-0061 decision 2c): the UI's "Next".
+            let remaining = if let Some(floor) = &started.floor {
+                Some(
+                    self.exchanges
+                        .begin(events.turn_id(), floor, events.clone()),
+                )
+            } else if let (Some(hand), Some(turn)) = (&started.hand_off, &request.floor_turn) {
+                Some(self.exchanges.begin_hand(
+                    events.turn_id(),
+                    &turn.question_id,
+                    &hand.agents,
+                    events.clone(),
+                ))
+            } else {
+                None
+            };
+            if let Some(remaining) = remaining {
+                fields["floor"]["exchange"] = json!(remaining);
+                fields["floor"]["queue"] = self.exchanges.queue_of(events.turn_id());
+                fields["floor"]["hands"] = self.exchanges.hands_of(events.turn_id());
+            }
             events.unattended(&fields);
         }
 
@@ -3272,12 +3584,26 @@ impl AgentHost {
             .checkpoint
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = TurnCheckpoint::of(&session);
-        // What the turn left in each file it changed: the per-file revert
-        // of this turn, once it is not the newest, checks against it.
-        recorder.seal(session.workspace());
+        *entry
+            .not_saved
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = session
+            .turn_checkpoint_info()
+            .filter(|info| info.too_large_count + info.placeholder_count > 0);
         // The turn's background processes end with it, unless pinned or
         // kept for the session; their exits reach the tool cards first.
         session.end_turn_processes().await;
+        // What its background commands changed since they started, then
+        // what the turn left in each file it changed: the per-file revert
+        // of this turn, once it is not the newest, checks against it.
+        {
+            let (session, recorder) = (session.clone(), recorder.clone());
+            let _ = tokio::task::spawn_blocking(move || {
+                recorder.background().settle(&session, &recorder);
+                recorder.seal(session.workspace());
+            })
+            .await;
+        }
         workspace.processes.bind_turn(None);
         for info in session.processes() {
             recorder.process_ended(&info);
@@ -3311,6 +3637,24 @@ impl AgentHost {
                     "changed_files": changes.len(),
                 }),
             );
+            // A Stop of the exchange cancelled it: the message's other
+            // agents do not answer (ADR-0061 decision 2c).
+            if self.exchanges.take_announcement(events.turn_id()) {
+                floor::stopped(
+                    &events,
+                    super::exchange::STOPPED_BY_PERSON,
+                    super::exchange::STOPPED_MESSAGE,
+                );
+            }
+            // Nor do the hand-offs it queued (#3064).
+            if let Some(question) = started.message_question(
+                request
+                    .floor_turn
+                    .as_ref()
+                    .map(|turn| turn.question_id.as_str()),
+            ) {
+                self.drop_hands(question, request.project_id, None, &events);
+            }
             // A cancelled turn commits nothing: the chain ends here, and
             // nothing is left to resume.
             self.forget_resume(&request.workspace_id, events.turn_id());
@@ -3366,6 +3710,23 @@ impl AgentHost {
             handed_off = true;
             chain_step = Some(ChainStep::Handoff);
         }
+        // The agent handed the floor (#3080): the hand-offs answer next, so
+        // an unattended run's chain ends here instead of continuing. A turn
+        // that failed ends `failed` as before, and starts none of them.
+        let handed_floor = request.unattended.is_some()
+            && failure.is_none()
+            && !handed_off
+            && started
+                .message_question(
+                    request
+                        .floor_turn
+                        .as_ref()
+                        .map(|turn| turn.question_id.as_str()),
+                )
+                .is_some_and(|question| self.exchanges.has_hands(question));
+        if handed_floor {
+            chain_step = Some(ChainStep::End(ChainOutcome::Completed));
+        }
         let continuation = match (&chain_step, &request.unattended) {
             (Some(ChainStep::Continue), Some(turn)) => Some(unattended::continuation(
                 &request,
@@ -3383,6 +3744,8 @@ impl AgentHost {
         // check first (ADR-0045 decision 11), unless the brief is known to
         // have nothing to check.
         let goal_step = match (&chain_step, &request.unattended) {
+            // Handed on: the goal is the handed agents' to reach.
+            _ if handed_floor => None,
             (Some(ChainStep::End(ChainOutcome::Completed)), Some(turn)) => turn
                 .goal()
                 .filter(|goal| goal.may_check())
@@ -3459,6 +3822,11 @@ impl AgentHost {
         recorder
             .settle_uploads(crate::computer_tools::UPLOAD_SETTLE_WAIT)
             .await;
+        if recorder.host_commands() > 0
+            && let Some(store) = self.trust.get()
+        {
+            store.host_command_ran(&request.workspace_id);
+        }
         // Encoded in the commit's job: a goal check may change the chain's
         // outcome after `done`.
         let commit_body = CommitBody {
@@ -3473,6 +3841,7 @@ impl AgentHost {
             local_work: recorder.work_report(sandbox_mode.as_str()),
             context_summary: turn_context.take_summary(),
             chain_outcome: None,
+            consults: turn_context.take_consults(),
         };
         // The workspace stays held by the commit (below) until it settles:
         // a handoff, restore or removal is refused until the last turn is
@@ -3555,11 +3924,55 @@ impl AgentHost {
         // A goal check may continue the chain: the UI stays busy for it too.
         // The message's next agent (ADR-0050 decision 7f): started once this
         // commit lands; the UI stays busy for it as for a chain.
-        let floor_next = if failure.is_none() && !handed_off {
+        // The person may have skipped the next agent, or stopped the
+        // exchange (ADR-0061 decision 2c).
+        let routed_next = if failure.is_none() && !handed_off {
             floor::next(&request, &started, &conversation_uuid)
         } else {
             None
         };
+        let had_next = routed_next.is_some();
+        let mut floor_next = routed_next.and_then(|next| self.exchanges.advance(next));
+        // The message this turn answers: the routed one, or the one a
+        // hand-off continues.
+        let message = started
+            .message_question(
+                request
+                    .floor_turn
+                    .as_ref()
+                    .map(|turn| turn.question_id.as_str()),
+            )
+            .map(str::to_owned);
+        // Then the hand-offs Main queued (#3064), one at a time and in
+        // Main's order, once no routed agent is left.
+        if floor_next.is_none()
+            && failure.is_none()
+            && !handed_off
+            && (request.unattended.is_none() || handed_floor)
+            && let Some(question) = &message
+        {
+            floor_next = self.exchanges.next_hand(FloorNext::template(
+                &request,
+                question,
+                &conversation_uuid,
+            ));
+        }
+        // A turn that failed or went to the cloud starts none of the
+        // hand-offs queued for its message.
+        if floor_next.is_none()
+            && (failure.is_some() || handed_off)
+            && let Some(question) = &message
+        {
+            self.drop_hands(question, request.project_id, None, &events);
+        }
+        let hand_message = message.clone();
+        // The person stopped the exchange before this turn's end.
+        let floor_next_stopped = floor_next.is_none()
+            && message
+                .as_deref()
+                .is_some_and(|question| self.exchanges.stopped(question));
+        // The person skipped every agent that was still to answer.
+        let floor_next_skipped = had_next && floor_next.is_none() && !floor_next_stopped;
         let continuing = matches!(chain_step, Some(ChainStep::Continue))
             || goal_step.is_some()
             || floor_next.is_some();
@@ -3573,6 +3986,9 @@ impl AgentHost {
                 "agent_name": next.name,
                 "position": next.position,
             });
+            if let Some(hand_id) = &next.hand_id {
+                done["floor_next"]["hand_id"] = json!(hand_id);
+            }
         }
         if handed_off {
             done["handed_off"] = json!(true);
@@ -3754,6 +4170,13 @@ impl AgentHost {
                             awake.again(),
                         ));
                     } else {
+                        // Not saved: none of the message's hand-offs start.
+                        host.drop_hands(
+                            &next.question_id,
+                            next.project_id,
+                            next.hand_id.clone(),
+                            &events,
+                        );
                         floor::commit_failed(&events);
                     }
                 }
@@ -3776,6 +4199,9 @@ impl AgentHost {
                 // A `done` that said the run or the message goes on is
                 // answered: the UI stops waiting for a next turn (#1886).
                 if floor_owed && !floor_settled.load(std::sync::atomic::Ordering::SeqCst) {
+                    if let Some(question) = &hand_message {
+                        host.drop_hands(question, project_id, None, &events);
+                    }
                     floor::commit_failed(&events);
                 }
                 if chain_owed
@@ -3805,6 +4231,21 @@ impl AgentHost {
         // commit follows in the conversation's lane, and `commit_failed`
         // reports one that did not land.
         done_entry.finish(&done_events, done);
+        // A Stop that came too late to cancel the run: the message's other
+        // agents do not answer (ADR-0061 decision 2c).
+        if floor_next_stopped && self.exchanges.take_announcement(done_events.turn_id()) {
+            floor::stopped(
+                &done_events,
+                super::exchange::STOPPED_BY_PERSON,
+                super::exchange::STOPPED_MESSAGE,
+            );
+        } else if floor_next_skipped {
+            floor::stopped(
+                &done_events,
+                super::exchange::SKIPPED_BY_PERSON,
+                super::exchange::ALL_SKIPPED_MESSAGE,
+            );
+        }
         let _ = done_sent.send(());
     }
 
@@ -3924,14 +4365,69 @@ impl AgentHost {
     ) -> futures::future::BoxFuture<'static, ()> {
         async move {
             let _awake = awake;
+            // The person's Stop or Skips since the previous turn's `done`
+            // (ADR-0061 decision 2c).
+            let question = next.question_id.clone();
+            let hand_id = next.hand_id.clone();
+            // The exchange's wall clock (ADR-0061 decision 3f): past it, no
+            // later turn starts, and the queued hand-offs are skipped.
+            if self.exchanges.expired(&question) && !self.exchanges.stopped(&question) {
+                let mut hands = self.exchanges.stop_question(&question);
+                hands.extend(hand_id);
+                super::hand_floor::skip_hands(
+                    self.api.clone(),
+                    next.project_id,
+                    question,
+                    hands,
+                    super::exchange::STOPPED_BY_PERSON,
+                );
+                floor::stopped(
+                    &previous,
+                    super::exchange::EXCHANGE_TIMED_OUT,
+                    super::exchange::TIMED_OUT_MESSAGE,
+                );
+                return;
+            }
+            let project_id = next.project_id;
+            let Some(next) = self.exchanges.advance(next) else {
+                // A reserved hand-off that will not start now: Main records
+                // it skipped.
+                if let Some(hand_id) = hand_id {
+                    super::hand_floor::skip_hands(
+                        self.api.clone(),
+                        project_id,
+                        question.clone(),
+                        vec![hand_id],
+                        super::exchange::STOPPED_BY_PERSON,
+                    );
+                }
+                // Said once per Stop (the cancelled turn may have said it).
+                let notice = if !self.exchanges.stopped(&question) {
+                    Some((
+                        super::exchange::SKIPPED_BY_PERSON,
+                        super::exchange::ALL_SKIPPED_MESSAGE,
+                    ))
+                } else if self.exchanges.take_announcement(previous.turn_id()) {
+                    Some((
+                        super::exchange::STOPPED_BY_PERSON,
+                        super::exchange::STOPPED_MESSAGE,
+                    ))
+                } else {
+                    None
+                };
+                if let Some((code, message)) = notice {
+                    floor::stopped(&previous, code, message);
+                }
+                return;
+            };
             let started = match self.floor_request(&next).await {
                 Ok(request) => self.start(request).await,
                 Err(error) => Err(error),
             };
             match started {
-                Ok(started) => previous.send(
-                    "turn_continued",
-                    json!({
+                Ok(started) => {
+                    let stopped = self.exchanges.adopt(&question, &started.turn_id);
+                    let mut continued = json!({
                         "next_turn_id": started.turn_id,
                         "execution_id": started.execution_id,
                         "continuation_index": next.position,
@@ -3939,13 +4435,25 @@ impl AgentHost {
                         "participant_id": next.participant_id,
                         "agent_name": next.name,
                         "executor": if next.cloud { "cloud" } else { "local" },
-                    }),
-                ),
+                    });
+                    if let Some(hand_id) = &next.hand_id {
+                        continued["kind"] = json!(floor::HANDED_KIND);
+                        continued["hand_id"] = json!(hand_id);
+                        continued["from_participant_id"] = json!(next.from);
+                    }
+                    previous.send("turn_continued", continued);
+                    // A Stop raced the start: the new turn ends at once.
+                    if stopped {
+                        let _ = self.cancel(&started.turn_id);
+                    }
+                }
                 Err(error) => {
                     log::info!(
                         "the next agent of a message did not start: {}",
                         log_reason(&error.code, error.status)
                     );
+                    // Nor do the hand-offs queued after it.
+                    self.drop_hands(&question, project_id, next.hand_id.clone(), &previous);
                     floor::stopped(&previous, &error.code, &error.message);
                 }
             }
@@ -3972,15 +4480,31 @@ impl AgentHost {
             conversation_id: next.conversation_id.clone(),
             application_id: target.application_id,
             version_id: target.version_id,
-            prompt: floor::FLOOR_NOTE.to_owned(),
+            // A hand-off's input is Main's (`hand_off.user_input`, read at
+            // the start); the start's own is ignored.
+            prompt: if next.hand_id.is_some() {
+                floor::HAND_NOTE.to_owned()
+            } else {
+                floor::FLOOR_NOTE.to_owned()
+            },
             // The message's plan mode carries to a later local agent: it
             // must not get the workspace's write tools the person withheld.
             plan_mode: next.plan_mode && !target.cloud,
-            bypass: next.bypass && !target.cloud && !next.plan_mode,
+            // Never on a hand-off: an agent asked for it, not the person.
+            bypass: next.bypass && !target.cloud && !next.plan_mode && next.hand_id.is_none(),
+            // Full auto carries like Bypass: to the agents the person
+            // addressed, never to a hand-off (ADR-0061 amendment).
+            full_auto: next.full_auto && !target.cloud && !next.plan_mode && next.hand_id.is_none(),
             mentions: Vec::new(),
             skills: Vec::new(),
             compact: false,
-            model: None,
+            // The person's choice for this agent in the thread (#3145); none
+            // for a cloud agent, which runs on its own version's model.
+            model: if target.cloud {
+                None
+            } else {
+                next.agent_models.get(&target.application_id).cloned()
+            },
             project_skills: Vec::new(),
             command: None,
             images: Vec::new(),
@@ -3990,10 +4514,16 @@ impl AgentHost {
             participant_id: Some(next.participant_id),
             floor_turn: Some(FloorTurn {
                 question_id: next.question_id.clone(),
-                position: next.position,
+                position: if next.hand_id.is_some() {
+                    0
+                } else {
+                    next.position
+                },
+                hand_id: next.hand_id.clone(),
                 defaults: next.defaults.clone(),
             }),
             cloud: target.cloud,
+            agent_models: next.agent_models.clone(),
         })
     }
 
@@ -4040,10 +4570,14 @@ impl AgentHost {
             PollPolicy::for_retry(self.deps.retry),
         );
         let name = started
-            .floor
-            .as_ref()
-            .zip(started.participant_id)
-            .map(|(floor, id)| floor.name_of(id).to_owned())
+            .participant_id
+            .and_then(|id| {
+                started
+                    .thread_agents()
+                    .iter()
+                    .find(|agent| agent.participant_id == id)
+            })
+            .map(|agent| agent.name.clone())
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| "Cloud agent".to_owned());
         let spec = definition::ChildAgentSpec {
@@ -4835,7 +5369,8 @@ impl AgentHost {
                 invoked,
                 &started.memory_recall.text,
                 &nonce,
-            ) + &hook_context,
+            ) + &hook_context
+                + &team_note(request, started),
             anchor: question.anchor(),
         });
         // ModelTransport: /llm with the native token and the execution id.
@@ -5051,6 +5586,48 @@ impl AgentHost {
             planner: Some(planner.clone()),
             child: None,
         };
+        // Local consults (ADR-0061 decision 3e, #3065): in a thread with
+        // other agents, a nested-agent call runs the callee here, with the
+        // folder and the caller's tools; a thread of one agent keeps the
+        // cloud child turns.
+        if let Some(caller) = started.participant_id
+            && let Some(question) = started.message_question(
+                request
+                    .floor_turn
+                    .as_ref()
+                    .map(|turn| turn.question_id.as_str()),
+            )
+            && started
+                .thread_agents()
+                .iter()
+                .any(|agent| agent.participant_id != caller)
+            && !admitted.child_agents.is_empty()
+        {
+            let _ = children_remote.set_consults(Arc::new(
+                super::consult::LocalConsults::new(
+                    api.clone(),
+                    request.project_id,
+                    caller,
+                    question.to_owned(),
+                    started.thread_agents().to_vec(),
+                    self.exchanges.clone(),
+                    events.clone(),
+                    transport.clone(),
+                    child_model.clone(),
+                    toolsets.clone(),
+                    remote_specs.clone(),
+                    remote.clone(),
+                    ToolObserver {
+                        planner: None,
+                        ..observer.clone()
+                    },
+                    workspace.session.clone(),
+                    nonce.clone(),
+                    turn_context.consults(),
+                )
+                .with_project(project.clone()),
+            ));
+        }
         // Sub-agents: the turn's model, quiet, and its local and index tools
         // (never the remote toolkits, nor the person's MCP servers: a child
         // is not asked about, and its tools are only the read-only built-in
@@ -5206,6 +5783,47 @@ impl AgentHost {
             },
             false,
         )) as Arc<dyn Toolset>);
+        // `hand_floor` (ADR-0061 decision 3d, #3064): a local agent of a
+        // thread with another agent may hand it the floor. An unattended
+        // run's turn too (#3080: "Run to completion" is on by default, so a
+        // team's lead never had it): a hand-off ends the chain and the
+        // handed agents answer instead (`handed_floor` below).
+        if let Some(from) = started.participant_id
+            && let Some(question) = started.message_question(
+                request
+                    .floor_turn
+                    .as_ref()
+                    .map(|turn| turn.question_id.as_str()),
+            )
+            && let Some(toolset) = super::hand_floor::toolset(
+                super::hand_floor::HandFloorContext {
+                    api: api.clone(),
+                    project_id: request.project_id,
+                    execution_id: started.execution_id.clone(),
+                    question_id: question.to_owned(),
+                    from,
+                    from_name: started
+                        .thread_agents()
+                        .iter()
+                        .find(|agent| agent.participant_id == from)
+                        .map(|agent| agent.name.clone())
+                        .unwrap_or_default(),
+                    exchanges: self.exchanges.clone(),
+                    events: events.clone(),
+                },
+                started.thread_agents(),
+            )
+        {
+            builder = builder.toolset(Arc::new(ObservedToolset::new(
+                toolset,
+                ToolObserver {
+                    session: None,
+                    planner: None,
+                    ..observer.clone()
+                },
+                false,
+            )) as Arc<dyn Toolset>);
+        }
         #[cfg(test)]
         for toolset in self.test_toolsets.lock().expect("lock").iter() {
             builder = builder.toolset(Arc::new(ObservedToolset::new(
@@ -5351,6 +5969,112 @@ impl AgentHost {
                 }
             }
         }
+    }
+
+    /// Stop the exchange `turn_id` belongs to (ADR-0061 decision 2c): the
+    /// exchange's running turn is cancelled, and the host starts no later
+    /// turn of its message; `floor_stopped` (`stopped_by_person`) says so
+    /// once. A turn in no exchange is just cancelled.
+    ///
+    /// # Errors
+    ///
+    /// `turn_unknown` for a turn in no exchange that the host does not know.
+    pub fn exchange_stop(&self, turn_id: &str) -> Result<(), TurnError> {
+        match self.exchanges.stop(turn_id) {
+            // The turn may be past its run already: its commit or the next
+            // start then honours the Stop.
+            Some(stopped) => {
+                // The hand-offs Main queued will not start: Main records
+                // them stopped by the person (#3064).
+                super::hand_floor::skip_hands(
+                    self.api.clone(),
+                    stopped.project_id,
+                    stopped.question_id.clone(),
+                    stopped.hands.clone(),
+                    super::exchange::STOPPED_BY_PERSON,
+                );
+                let _ = self.cancel(&stopped.turn_id);
+                Ok(())
+            }
+            None => self.cancel(turn_id),
+        }
+    }
+
+    /// Age the exchange of `question` by `by` (tests of its wall clock).
+    #[cfg(test)]
+    pub fn age_exchange(&self, question: &str, by: Duration) {
+        self.exchanges.age(question, by);
+    }
+
+    /// The queued hand-offs of the message `question` will not start (the
+    /// handing turn failed, was cancelled, or a later turn did not start):
+    /// Main records them `stopped_by_person`, with `extra` (a hand-off
+    /// reserved already), and `events` says the queue changed.
+    fn drop_hands(
+        &self,
+        question: &str,
+        project_id: i64,
+        extra: Option<String>,
+        events: &TurnEvents,
+    ) {
+        let mut hands = self.exchanges.drain_hands(question);
+        hands.extend(extra);
+        if hands.is_empty() {
+            return;
+        }
+        super::hand_floor::skip_hands(
+            self.api.clone(),
+            project_id,
+            question.to_owned(),
+            hands,
+            super::exchange::STOPPED_BY_PERSON,
+        );
+        let turn_id = events.turn_id();
+        events.send(
+            "exchange",
+            json!({
+                "remaining": self.exchanges.remaining_of(turn_id),
+                "queue": self.exchanges.queue_of(turn_id),
+                "hands": self.exchanges.hands_of(turn_id),
+            }),
+        );
+    }
+
+    /// Skip `participant_id`, an agent still queued in the exchange of
+    /// `turn_id`: the host starts the one after it instead. The agents
+    /// still queued; the exchange's current turn says so in an `exchange`
+    /// event.
+    ///
+    /// # Errors
+    ///
+    /// `exchange_unknown` or `exchange_not_queued`.
+    pub fn exchange_skip(
+        &self,
+        turn_id: &str,
+        participant_id: i64,
+        hand_id: Option<&str>,
+    ) -> Result<Vec<i64>, TurnError> {
+        let skipped = self.exchanges.skip(turn_id, participant_id, hand_id)?;
+        if let Some((hand_id, question)) = skipped.hand {
+            super::hand_floor::skip_hands(
+                self.api.clone(),
+                skipped.project_id,
+                question,
+                vec![hand_id],
+                super::exchange::SKIPPED_BY_PERSON,
+            );
+        }
+        if let Some(events) = skipped.events {
+            events.send(
+                "exchange",
+                json!({
+                    "remaining": skipped.remaining,
+                    "queue": self.exchanges.queue_of(turn_id),
+                    "hands": self.exchanges.hands_of(turn_id),
+                }),
+            );
+        }
+        Ok(skipped.remaining)
     }
 
     /// `agent_turn_cancel`: stop a running turn; it then commits nothing.
@@ -5928,6 +6652,106 @@ impl AgentHost {
             .map_err(|e| TurnError::new("storage", e.to_string()))
     }
 
+    /// Whether the thread applies the folder's project instructions (issue
+    /// 3130): on without a history store (the default). A setting that
+    /// cannot be read refuses the turn (`not_signed_in`, `storage`), as the
+    /// thread's pinned skills do: a thread turned off never runs with the
+    /// files because of a failed read.
+    async fn respects_agents_md(
+        &self,
+        workspace_id: &str,
+        conversation: &str,
+    ) -> Result<bool, TurnError> {
+        let Some(history) = self.deps.history.clone() else {
+            return Ok(true);
+        };
+        let owner = self.owner(&self.api).await?;
+        history
+            .read_thread_respects_agents_md(owner, workspace_id.to_owned(), conversation.to_owned())
+            .await
+            .map_err(|e| TurnError::new("storage", e.to_string()))
+    }
+
+    /// `thread_instructions_status`: the project instruction files the
+    /// workspace's folder holds at its root (a turn also applies the nested
+    /// AGENTS.md of the paths it references) and whether the thread
+    /// respects them (issue 3130). A thread not created yet
+    /// (`conversation_id` `None`) reads as the default, on. Only reads, so
+    /// it also answers while a turn runs.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_request`, `local_work_disabled`, `workspace_unknown`,
+    /// `workspace_unavailable`, `not_signed_in`, `storage`, `internal`.
+    pub async fn instructions_status(
+        &self,
+        workspace_id: &str,
+        conversation_id: Option<&str>,
+    ) -> Result<InstructionsStatus, TurnError> {
+        let conversation = conversation_id
+            .map(|id| conversation_key(&Value::String(id.to_owned())))
+            .transpose()?;
+        let policy = self.policy()?;
+        let workspace = self
+            .deps
+            .workspaces
+            .get(workspace_id)
+            .map_err(|e| TurnError::new("storage", e.to_string()))?
+            .ok_or_else(|| TurnError::new("workspace_unknown", "That workspace is not open."))?;
+        let path = workspace.path.clone();
+        let deny = policy.path_deny.clone();
+        let project = tokio::task::spawn_blocking(move || {
+            mentions::open(Path::new(&path), &deny)
+                .map(|folder| project_instructions::load(&folder, &[]))
+        })
+        .await
+        .map_err(|_| TurnError::new("internal", "the instructions read stopped unexpectedly"))??;
+        let respect = match &conversation {
+            Some(conversation) => self.respects_agents_md(workspace_id, conversation).await?,
+            None => true,
+        };
+        Ok(InstructionsStatus {
+            files: instruction_paths(&project),
+            respect,
+        })
+    }
+
+    /// `thread_respect_agents_md_set`: keep the thread's "Respect AGENTS.md"
+    /// (issue 3130) in the host's thread store. It applies from the thread's
+    /// next turn; a running turn keeps what it started with.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_request`, `workspace_unknown`, `not_signed_in`, `storage`,
+    /// `internal`.
+    pub async fn set_respect_agents_md(
+        &self,
+        workspace_id: &str,
+        conversation_id: &str,
+        respect: bool,
+    ) -> Result<(), TurnError> {
+        let conversation = conversation_key(&Value::String(conversation_id.to_owned()))?;
+        self.deps
+            .workspaces
+            .get(workspace_id)
+            .map_err(|e| TurnError::new("storage", e.to_string()))?
+            .ok_or_else(|| TurnError::new("workspace_unknown", "That workspace is not open."))?;
+        let history = self.deps.history.clone().ok_or_else(|| {
+            TurnError::new(
+                "storage",
+                "The thread history is not available, so the setting cannot be kept.",
+            )
+        })?;
+        let owner = self.owner(&self.api).await?;
+        let workspace = workspace_id.to_owned();
+        tokio::task::spawn_blocking(move || {
+            history.set_thread_respects_agents_md(&owner, &workspace, &conversation, respect)
+        })
+        .await
+        .map_err(|e| TurnError::new("internal", format!("the settings write stopped: {e}")))?
+        .map_err(|e| TurnError::new("storage", e.to_string()))
+    }
+
     /// The ids of the project skills pinned to the request's thread (the
     /// request's project's only), oldest first; none without a history store.
     async fn pinned_skill_ids(
@@ -6429,6 +7253,26 @@ impl AgentHost {
         Ok(entry.recorder.changes(current.session.workspace()))
     }
 
+    /// What `turn_changes` says undo does not cover: the files the turn's
+    /// checkpoint left out, and whether some command's changes could not
+    /// be listed.
+    ///
+    /// # Errors
+    ///
+    /// An unknown turn.
+    pub fn changes_coverage(&self, turn_id: &str) -> Result<ChangesCoverage, TurnError> {
+        let entry = self.entry(turn_id)?;
+        let not_saved = entry
+            .not_saved
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        Ok(ChangesCoverage {
+            not_saved,
+            commands_unlisted: entry.recorder.has_unlisted_commands(),
+        })
+    }
+
     /// How `turn_changes` offers to undo the turn: whole-turn "Undo" for
     /// the newest turn of its workspace whose changes stand, "Restore the
     /// folder to before this turn" (confirmed) for an older one.
@@ -6718,8 +7562,14 @@ struct Prepared {
     conversation_uuid: String,
     /// The turn's events' recorder (the thread history).
     tap: Arc<TurnTap>,
-    /// The workspace's AGENTS.md files, read at the start.
+    /// The workspace's AGENTS.md files, read at the start; none when the
+    /// thread does not respect them (issue 3130).
     project: ProjectInstructions,
+    /// The project instruction files the folder holds for this turn,
+    /// applied or not.
+    instructions_found: Vec<String>,
+    /// The thread applied them ("Respect AGENTS.md", issue 3130).
+    instructions_applied: bool,
     /// The skills the person picked for this turn, resolved.
     invoked: Vec<InvokedSkill>,
     /// The custom command the person picked, read and expanded.
@@ -6745,6 +7595,16 @@ struct Prepared {
     models: Option<Arc<Catalogue>>,
     /// The images the person attached (#1229); the model sees images.
     images: Vec<Arc<Attachment>>,
+}
+
+/// `thread_instructions_status`'s answer (issue 3130).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct InstructionsStatus {
+    /// The project instruction files at the folder's root (AGENTS.md, then
+    /// SOUL.md), workspace-relative; empty when it holds none.
+    pub files: Vec<String>,
+    /// The thread applies them ("Respect AGENTS.md"; on by default).
+    pub respect: bool,
 }
 
 /// Whether the catalogue says the turn's model sees images.
@@ -6802,6 +7662,11 @@ struct CommitBody {
     /// turn, the one the host does not continue.
     #[serde(skip_serializing_if = "Option::is_none")]
     chain_outcome: Option<ChainOutcome>,
+    /// The turn's local consults of thread members (ADR-0061 decision 3e,
+    /// #3065), at most `consult::MAX_PER_TURN`; part of the commit's digest,
+    /// so a retry sends the same list.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    consults: Vec<Value>,
 }
 
 impl CommitBody {
@@ -7257,9 +8122,7 @@ mod tests {
         };
         let assembled = with_project_instructions("Be brief.", &project, NONCE);
         let agent = assembled.find("Be brief.").unwrap();
-        let header = assembled
-            .find("## Project instructions (AGENTS.md)")
-            .unwrap();
+        let header = assembled.find("## Project instructions\n").unwrap();
         let root = assembled.find("Run task test.").unwrap();
         let nested = assembled.find("Use pnpm.").unwrap();
         assert!(
@@ -7355,7 +8218,7 @@ mod tests {
         let order = [
             at(&system, "Be brief."),
             at(&system, "## Environment\n"),
-            at(&system, "## Project instructions (AGENTS.md)"),
+            at(&system, "## Project instructions\n"),
             at(&system, PROJECT_PRECEDENCE),
             at(&system, "Run task test."),
         ];
@@ -7422,7 +8285,7 @@ mod tests {
         let order = [
             at("Be brief."),
             at("## Environment\n"),
-            at("## Project instructions (AGENTS.md)"),
+            at("## Project instructions\n"),
             at(&format!(
                 "<{SOUL_MD_TAG} nonce=\"{NONCE}\" path=\"SOUL.md\">\n## Persona\n\nYou are Mira.\n\nTerse."
             )),

@@ -30,6 +30,9 @@ import Typography from '@mui/material/Typography';
 import type { LegalHold, LegalHoldCreate } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
+import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
+import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import {
   retentionFailureReason,
   useCreateLegalHold,
@@ -65,7 +68,9 @@ function positiveId(value: string): number | undefined {
 }
 
 function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
-  const create = useCreateLegalHold();
+  const access = useAdminWritable(ADMIN_ITEM.dataRetention);
+  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.legalHoldManage).disabled;
+  const create = access.guard(useCreateLegalHold());
   const [scope, setScope] = useState<HoldScope>('project');
   const [projectId, setProjectId] = useState('');
   const [agentId, setAgentId] = useState('');
@@ -176,7 +181,7 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
       </DialogContent>
       <DialogActions>
         <Button onClick={close}>{t('pages.admin.retention.cancel', 'Cancel')}</Button>
-        <Button variant="contained" disabled={create.isPending} onClick={onSubmit}>
+        <Button variant="contained" disabled={locked || create.isPending} onClick={onSubmit}>
           {t('pages.admin.retention.holds.place', 'Place hold')}
         </Button>
       </DialogActions>
@@ -185,59 +190,49 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
 }
 
 function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null; readonly onClose: () => void }) {
-  const release = useReleaseLegalHold();
-  const [reason, setReason] = useState('');
+  const access = useAdminWritable(ADMIN_ITEM.dataRetention);
+  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.legalHoldManage).disabled;
+  const release = access.guard(useReleaseLegalHold());
   const [error, setError] = useState('');
 
   const close = () => {
-    setReason('');
     setError('');
     onClose();
   };
 
+  if (hold === null) return null;
+  // The one dangerous-action dialog (ADR-0059 R3.8b): its reason text is the
+  // hold's release reason, recorded on the hold and in the audit log.
   return (
-    <Dialog open={hold !== null} onClose={close} fullWidth maxWidth="sm">
-      <DialogTitle>{t('pages.admin.retention.holds.releaseTitle', 'Release the legal hold?')}</DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingTop: '0.5rem' }}>
-        <Typography variant="bodyMedium">{hold ? subject(hold) : ''}</Typography>
-        <Typography variant="bodySmall" color="text.secondary">
-          {t(
-            'pages.admin.retention.holds.releaseHelp',
-            'Deletion of what this hold covers resumes on the next retention sweep. A released hold cannot be placed again; place a new one if you need it.',
-          )}
-        </Typography>
-        {error !== '' ? <Alert severity="error">{error}</Alert> : null}
-        <TextField
-          label={t('pages.admin.retention.holds.releaseReason', 'Release reason (optional)')}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-        />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={close}>{t('pages.admin.retention.cancel', 'Cancel')}</Button>
-        <Button
-          variant="contained"
-          color="error"
-          disabled={release.isPending || hold === null}
-          onClick={() => {
-            if (hold === null) return;
-            release.mutate(
-              { id: hold.id, reason: reason.trim() },
-              {
-                onSuccess: close,
-                onError: (failure) =>
-                  setError(
-                    retentionFailureReason(failure) ??
-                      t('pages.admin.retention.holds.error.release', 'Failed to release the legal hold.'),
-                  ),
-              },
-            );
-          }}
-        >
-          {t('pages.admin.retention.holds.release', 'Release')}
-        </Button>
-      </DialogActions>
-    </Dialog>
+    <AdminDangerousActionDialog
+      open
+      action="POST /api/v2/admin/legal_holds/{id}/release"
+      title={t('pages.admin.retention.holds.releaseTitle', 'Release the legal hold?')}
+      change={t(
+        'pages.admin.retention.holds.releaseHelp',
+        'Deletion of what this hold covers resumes on the next retention sweep. A released hold cannot be placed again; place a new one if you need it.',
+      )}
+      reach={hold.scope === 'user' ? { count: 1, unit: 'people' } : { count: 1, unit: 'projects' }}
+      target={subject(hold)}
+      confirmLabel={t('pages.admin.retention.holds.release', 'Release')}
+      pending={release.isPending}
+      locked={locked}
+      error={error === '' ? null : error}
+      onClose={close}
+      onConfirm={(reason) =>
+        release.mutate(
+          { id: hold.id, reason },
+          {
+            onSuccess: close,
+            onError: (failure) =>
+              setError(
+                retentionFailureReason(failure) ??
+                  t('pages.admin.retention.holds.error.release', 'Failed to release the legal hold.'),
+              ),
+          },
+        )
+      }
+    />
   );
 }
 
@@ -246,6 +241,7 @@ export function RetentionLegalHolds() {
   const [creating, setCreating] = useState(false);
   const [releasing, setReleasing] = useState<LegalHold | null>(null);
   const holds = useLegalHolds(activeOnly);
+  const viewOnly = useAdminActionControl(ADMIN_ACTION_PERMISSION.legalHoldManage).disabled;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -254,7 +250,7 @@ export function RetentionLegalHolds() {
           control={<Switch checked={activeOnly} onChange={(event) => setActiveOnly(event.target.checked)} />}
           label={t('pages.admin.retention.holds.activeOnly', 'Active holds only')}
         />
-        <Button variant="contained" onClick={() => setCreating(true)}>
+        <Button variant="contained" disabled={viewOnly} onClick={() => setCreating(true)}>
           {t('pages.admin.retention.holds.create', 'Place a legal hold')}
         </Button>
       </Box>
@@ -294,7 +290,7 @@ export function RetentionLegalHolds() {
                 </TableCell>
                 <TableCell>
                   {hold.active ? (
-                    <Button size="small" onClick={() => setReleasing(hold)}>
+                    <Button size="small" disabled={viewOnly} onClick={() => setReleasing(hold)}>
                       {t('pages.admin.retention.holds.release', 'Release')}
                     </Button>
                   ) : null}

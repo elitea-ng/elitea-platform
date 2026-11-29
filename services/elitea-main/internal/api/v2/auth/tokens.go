@@ -58,9 +58,10 @@ type Token struct {
 	// sorted; empty for none and inherit. A scope the owner no longer holds
 	// stays listed here and resolves nothing.
 	AdminScopes []string `json:"admin_scopes"`
-	// InheritEndsOn is the date an `inherit` token ends (the registry's
-	// sunset date, decision 2), absent while the date is not set and for
-	// every other access.
+	// InheritEndsOn is the date an `inherit` token ends: the later of the
+	// registry's sunset date and 30 days after its owner's notice was
+	// delivered (decision 2, R3.15b); the sunset date before the delivery.
+	// Absent while the date is not set and for every other access.
 	InheritEndsOn string `json:"inherit_ends_on,omitempty"`
 }
 
@@ -530,6 +531,18 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 		writeTokenMintRefusal(w, r, refusal)
 		return
 	}
+	// The reserved break-glass account creates no token (ADR-0059 R2.6b), by
+	// ACCOUNT, whatever credential is calling. The token row's INSERT refuses
+	// it again (CreatePATForActiveUser), so a principal without its address
+	// cannot slip past this check.
+	if adminaccess.IsReservedBreakGlassEmail(user.Email) {
+		writeTokenMintRefusal(w, r, &tokenMintRefusal{
+			Code:           CodeMintReservedAccount,
+			Message:        "the reserved break-glass account cannot create a personal access token",
+			CredentialKind: credential,
+		})
+		return
+	}
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
@@ -576,6 +589,19 @@ func (h *Handler) TokenCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if admin.granted() && !h.authorizeAdminScopes(w, r, user, admin.Scopes, TokenMintRefusedAuditAction) {
+		return
+	}
+	// An elevation creates no token (ADR-0059 decision 5, "What an elevation
+	// cannot do"; R2.8a): a token would outlive it. A sealed session holds
+	// its elevation and nothing else, so it never mints. After the scope
+	// rules, which refuse scopes under an elevation with their own codes.
+	elevated, err := h.elevatedMintRefusal(r, user, credential)
+	if err != nil {
+		writeTokenMintFault(w, r, credential, err)
+		return
+	}
+	if elevated != nil {
+		writeTokenMintRefusal(w, r, elevated)
 		return
 	}
 	if !request.Name.present {
@@ -709,7 +735,7 @@ func (h *Handler) presentToken(record tokenRecord, reveal bool) (Token, error) {
 		AdminScopes: admin.Scopes,
 	}
 	if admin.Access == adminAccessInherit {
-		token.InheritEndsOn = adminaccess.InheritEndsOn()
+		token.InheritEndsOn = admin.inheritEndsOn()
 	}
 	return token, nil
 }

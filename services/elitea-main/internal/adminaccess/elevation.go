@@ -176,6 +176,12 @@ type ElevationRecord struct {
 	EndedAt           time.Time
 	EndReason         string
 	ReviewState       string
+	// Duration is the duration a request asked for (shared 0280), from which
+	// the start computes the expiry; zero on a row that started at insert.
+	Duration time.Duration
+	// DenialReasonCode is why a request was denied (ElevationDenial*); ""
+	// otherwise.
+	DenialReasonCode string
 }
 
 // ActiveAt reports whether the elevation grants anything at `now`: started,
@@ -324,17 +330,20 @@ func (s ElevationStart) decidedAt() time.Time {
 const elevationColumns = `id, user_id, browser_session_ref, COALESCE(level, ''), path, reason_code, reason,
     COALESCE(ticket, ''), requester_user_id, COALESCE(approver_user_id, 0), requested_at,
     COALESCE(decision, ''), decided_at, started_at, expires_at, ended_at,
-    COALESCE(end_reason, ''), COALESCE(review_state, '')`
+    COALESCE(end_reason, ''), COALESCE(review_state, ''), COALESCE(duration_minutes, 0),
+    COALESCE(denial_reason_code, '')`
 
 func scanElevation(row pgx.Row) (ElevationRecord, error) {
 	var e ElevationRecord
 	var decided, started, expires, ended *time.Time
+	var minutes int64
 	if err := row.Scan(&e.ID, &e.UserID, &e.BrowserSessionRef, &e.Level, &e.Path, &e.ReasonCode, &e.Reason,
 		&e.Ticket, &e.RequesterUserID, &e.ApproverUserID, &e.RequestedAt,
 		&e.Decision, &decided, &started, &expires, &ended,
-		&e.EndReason, &e.ReviewState); err != nil {
+		&e.EndReason, &e.ReviewState, &minutes, &e.DenialReasonCode); err != nil {
 		return ElevationRecord{}, err
 	}
+	e.Duration = time.Duration(minutes) * time.Minute
 	for _, field := range []struct {
 		from *time.Time
 		to   *time.Time
@@ -458,6 +467,9 @@ RETURNING `+elevationColumns,
 	if err != nil {
 		return ElevationRecord{}, err
 	}
+	// elitea_break_glass_activations_total (metrics.go): every start path
+	// goes through here, so none counts on its own.
+	countActivation(elevation.Path)
 	return elevation, nil
 }
 
@@ -507,6 +519,13 @@ type ElevationEnd struct {
 // The end and its `admin.elevation` event (R2.3) are written under one
 // savepoint: `expired` when the stored end reason is `expired`, `ended`
 // otherwise. A failed append leaves the elevation open.
+//
+// The same savepoint records the eligible reviewers of the elevation (R2.9a,
+// elevation_review.go).
+//
+// An elevation on the sealed path also signs out its sealed session (the
+// browser_sessions row of provider `sealed`) in the same savepoint: the
+// session has no life of its own after the elevation (R2.7a).
 func EndElevation(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, end ElevationEnd) (ElevationRecord, bool, error) {
 	if !knownElevationEndReason(end.Reason) {
 		return ElevationRecord{}, false, fmt.Errorf("%w %q", ErrElevationEndReason, end.Reason)
@@ -540,6 +559,27 @@ WHERE id = $1 AND started_at IS NOT NULL AND ended_at IS NULL
 RETURNING `+elevationColumns, end.ID, end.At.UTC(), end.Reason))
 		if err != nil {
 			return err
+		}
+		// The reviewers of THIS elevation are fixed now (R2.9a): nobody can
+		// remove them and wait.
+		if err := recordReviewers(ctx, sp, elevation, elevation.EndedAt); err != nil {
+			return err
+		}
+		if elevation.Path == ElevationPathSealed {
+			// A sealed session lives only as long as its elevation (R2.7a,
+			// browsersession/sealed.go): the session is signed out with it,
+			// in the same savepoint, whoever ended it. The session reader
+			// refuses it without this too; this keeps the row truthful. The
+			// three columns move together, as in PostgresStore.RevokeAllForUser,
+			// so the session lifecycle relay (shared 0200) writes its end
+			// event; a session already ended (idle, absolute) keeps its end.
+			if _, err := sp.Exec(ctx, `
+UPDATE elitea_auth.browser_sessions
+SET revoked_at = $2, ended_at = $2, end_reason = 'revoked'
+WHERE ref = $1 AND provider = 'sealed' AND revoked_at IS NULL AND ended_at IS NULL`,
+				elevation.BrowserSessionRef, elevation.EndedAt.UTC()); err != nil {
+				return fmt.Errorf("sign out the sealed session: %w", err)
+			}
 		}
 		action := securityaudit.ElevationEnded
 		if elevation.EndReason == ElevationEndExpired {

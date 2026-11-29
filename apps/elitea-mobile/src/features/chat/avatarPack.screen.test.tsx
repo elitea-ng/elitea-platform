@@ -6,6 +6,7 @@ import { discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import { queryKeys } from '@/api/queries/keys';
 import ThreadScreen from '@/app/(app)/c/[id]';
+import { ParticipantsSheet } from '@/features/chat/ParticipantsSheet';
 import { clearLiveTurns } from '@/features/chat/turnController';
 import { __setOnlineForTests } from '@/lib/network';
 import { resetPolicy } from '@/security/policy';
@@ -112,5 +113,58 @@ describe('avatar packs in the thread', () => {
     await screen.findByRole('button', { name: 'Answer actions' });
     expect(mediaRequests()).toEqual([]);
     expect(images()).not.toContain(PNG_DATA);
+  });
+});
+
+describe('avatar packs in the participants sheet (#3131)', () => {
+  it("shows an agent's pack still in its row's avatar place", async () => {
+    setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: '1.49' })) });
+    server.on('GET', STILL.replace(/^\/api\/v2/, ''), { status: 200, raw: PNG, headers: { 'Content-Type': 'image/png' } });
+    const { participants } = withPack('avatar_pack_v1') as unknown as { participants: never[] };
+    queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await render(
+      <QueryClientProvider client={queries}>
+        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId="3" participants={participants} selfUserId={null} offline onChanged={() => {}} />
+      </QueryClientProvider>,
+    );
+    // One row has a pack: its still is drawn (from the media cache, which earlier tests may have filled already).
+    await waitFor(() => expect(images().filter((uri) => isStillFile(uri))).toHaveLength(1));
+  });
+});
+
+describe('agent logos in the participants sheet (#3130, the #3135 rule)', () => {
+  it("shows an agent's icon_meta logo when it has no avatar pack, read from the participant as web and desktop do", async () => {
+    setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: '1.49' })) });
+    const icon = `/icons/${P}/0123456789abcdef.png`;
+    server.on('GET', icon, { status: 200, raw: PNG, headers: { 'Content-Type': 'image/png' } });
+    const detail = structuredClone(conversationDetail13) as { participants: { id: number; entity_settings?: Record<string, unknown> | null }[] };
+    const agent = detail.participants.find((p) => p.id === 3)!;
+    agent.entity_settings = { ...agent.entity_settings, icon_meta: { url: icon } };
+    queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await render(
+      <QueryClientProvider client={queries}>
+        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId="3" participants={detail.participants as never[]} selfUserId={null} offline onChanged={() => {}} />
+      </QueryClientProvider>,
+    );
+    // The logo, not the letter: its checked bytes are drawn in the row's avatar place.
+    await waitFor(() => expect(images()).toContain(PNG_DATA));
+    expect(server.requests.filter((r) => r.url.pathname === icon)).toHaveLength(1);
+  });
+
+  it("downloads no logo when the agent has an avatar pack (the pack's still wins)", async () => {
+    setWorkspaceInfo({ origin: FAKE_ORIGIN, discovery: DiscoveryDocumentSchema.parse(discoveryDocument13({ client_contract: '1.49' })) });
+    const icon = `/icons/${P}/fedcba9876543210.png`;
+    server.on('GET', STILL.replace(/^\/api\/v2/, ''), { status: 200, raw: PNG, headers: { 'Content-Type': 'image/png' } });
+    const detail = withPack('avatar_pack_v1') as unknown as { participants: { id: number; entity_settings?: Record<string, unknown> | null }[] };
+    const agent = detail.participants.find((p) => p.id === 3)!;
+    agent.entity_settings = { ...agent.entity_settings, icon_meta: { url: icon } };
+    queries = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await render(
+      <QueryClientProvider client={queries}>
+        <ParticipantsSheet visible onClose={() => {}} projectId={P} conversationId="3" participants={detail.participants as never[]} selfUserId={null} offline onChanged={() => {}} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(images().filter((uri) => isStillFile(uri))).toHaveLength(1));
+    expect(server.requests.filter((r) => r.url.pathname === icon)).toEqual([]);
   });
 });

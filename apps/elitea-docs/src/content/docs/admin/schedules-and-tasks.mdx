@@ -5,6 +5,8 @@ description: "Switch recurring platform routines on or off, change their schedul
 
 Two admin pages cover recurring and running work: **Schedules & Tasks** for the platform's recurring routines, and **Tasks** for a live view of background jobs.
 
+In the console's six labelled areas, both pages are one item, **Platform › Schedules and tasks**. A strip of two tabs, **Schedules** and **Tasks**, at the top of either page opens the other. With the six areas turned off (see [Six labelled areas](/admin/overview#six-labelled-areas)), the two pages are separate items in the sidebar and show no tabs.
+
 ## Manage schedules
 
 Open **Schedules & Tasks**. It lists every recurring routine the platform runs: the scheduled jobs of the main service (index schedule scan, pipeline schedule scan, artifact retention, token expiry notices) and the workers of the scheduler service (price sync and the retention sweeps). Each row shows the schedule in force, whether the routine is on, when it last ran and its outcome, and when it runs next.
@@ -37,9 +39,17 @@ The 30 days are the platform's choice. ADR-0051 says snapshots go "after the ADR
 
 The routine `main.marketplace_signals` runs once a day and pauses in maintenance. For each listing that has a hire it writes the active hires, the 30-day retention, the dismissal rate and the upgrade adoption, for the listing and for each version, and it refreshes the ratings from the visible reviews. The Marketplace page and the admin published agents view read them. The project counter of the published agents view is the number of projects with an active hire. A hire counts as dismissed when its agent is deleted from the project. You can switch the routine off or change its schedule here.
 
+## Break-glass elevation reconciler
+
+The routine `main.elevation_reconciler` runs every minute and keeps running in maintenance. It records each break-glass elevation that ran out as ended with the reason `expired` and moves it to review, and it records each elevation request that nobody answered within the request lifetime as `request_expired`, each with its security audit event. It never decides access: an elevation stops granting at its expiry whether or not the routine has run. You can change its schedule here; switched off, the records and their events wait until it runs again. See [Break-glass access](/admin/break-glass#when-an-elevation-or-a-request-runs-out).
+
+## Access notice sender
+
+The routine `main.access_notice_sender` runs every 30 seconds and keeps running in maintenance. It sends the break-glass notices and the notice to owners of tokens with inherited administration access by e-mail, and retries a notice the mail server refused, after a minute at first and at most every hour. With no outbound e-mail configured it sends nothing and the notices wait. You can change its schedule here; switched off, the notices wait until it runs again. See [Who is told](/admin/break-glass#who-is-told).
+
 ## See what is running
 
-Open the separate **Tasks** page for a live view of background work this platform actually tracks: index runs, agent turns, toolkit tool calls, scheduled occurrences, and evaluation runs.
+Open the **Tasks** tab (or, with the six areas off, the separate **Tasks** page) for a live view of background work this platform actually tracks: index runs, agent turns, toolkit tool calls, scheduled occurrences, and evaluation runs.
 
 <Steps>
   <Step title="Filter by kind">

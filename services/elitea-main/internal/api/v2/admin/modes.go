@@ -51,6 +51,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // modeAssignment is one row of the listing.
@@ -238,14 +239,27 @@ func (h *Handler) ModesAssign(w http.ResponseWriter, r *http.Request) {
 	// One role is given if the user does not hold it yet, with one history
 	// row in this transaction (issue 2499). Every other role of the user
 	// stays: a person holds several administration roles (issue 2574).
+	// Under an elevation the role is provisional (ADR-0059 R2.12a,
+	// assignCentralRoles).
 	origin := grantOrigin(r, caller)
-	if _, err := rolegrants.Grant(ctx, transaction, int64(userID), mode, role, origin); err != nil {
+	var given []string
+	if !alreadyHeld {
+		given = []string{role}
+	}
+	provisional, err := assignCentralRoles(ctx, transaction, caller, centralAssignment{
+		userID: userID, mode: mode, given: given,
+	}, origin)
+	if err != nil {
 		// No matching role means the deployment does not define it in that
 		// mode.
 		if errors.Is(err, rolegrants.ErrRoleNotFound) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": fmt.Sprintf("role %q is not defined in mode %q", role, mode),
 			})
+			return
+		}
+		if errors.Is(err, rolegrants.ErrReservedAccount) {
+			adminaccess.Write(w, r, adminaccess.ReservedAccountRefusal())
 			return
 		}
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to assign role"})
@@ -257,14 +271,30 @@ func (h *Handler) ModesAssign(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to assign role"})
 		return
 	}
+	// A provisional role is recorded too, with the source `provisional`.
+	if err := h.appendProvisionalRoles(ctx, transaction, r, caller, userID, provisional); err != nil {
+		slog.ErrorContext(ctx, "admin: the provisional role could not be recorded", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to assign role"})
+		return
+	}
+	// A critical change under an elevation is announced in this
+	// transaction (ADR-0059 R2.8b).
+	if err := securityaudit.RunTransactionHooks(ctx, transaction); err != nil {
+		slog.ErrorContext(ctx, "admin: the critical role assignment could not be announced", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to assign role"})
+		return
+	}
 
 	if err := transaction.Commit(ctx); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to assign role"})
 		return
 	}
+	// `provisional` says the role was given under the caller's elevation: in
+	// effect while it is active, standing only once its review confirms it.
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true,
-		"id": assignmentID(userID, mode, role),
+		"ok":          true,
+		"id":          assignmentID(userID, mode, role),
+		"provisional": len(provisional) > 0,
 	})
 }
 
@@ -377,6 +407,13 @@ func (h *Handler) ModesRemove(w http.ResponseWriter, r *http.Request) {
 	// The security audit event, in this transaction (ADR-0059 R1.5).
 	if err := h.appendRoleAssignment(ctx, transaction, r, caller.UserID, userID, mode, held, origin.Source); err != nil {
 		slog.ErrorContext(ctx, "admin: the role removal could not be recorded", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to remove role"})
+		return
+	}
+	// A critical change under an elevation is announced in this
+	// transaction (ADR-0059 R2.8b).
+	if err := securityaudit.RunTransactionHooks(ctx, transaction); err != nil {
+		slog.ErrorContext(ctx, "admin: the critical role removal could not be announced", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to remove role"})
 		return
 	}

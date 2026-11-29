@@ -150,6 +150,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use async_trait::async_trait;
 use elitea_agent_runtime::host::{ApprovalChannel, ApprovalOutcome, ApprovalRequest, HostError};
+use elitea_agent_runtime::untrusted::UntrustedReads;
 use globset::{GlobBuilder, GlobMatcher};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -205,6 +206,13 @@ const CONSEQUENTIAL_NEVER_REMEMBERED: &str =
 /// (`{plan}`, Markdown), beside [`PAYLOAD_KEY`].
 pub const PLAN_PAYLOAD_KEY: &str = "plan_proposal";
 
+/// The payload key of the question a turn asks before its first change in
+/// a folder too large to checkpoint (`{reason}`): go on without undo
+/// ("approve") or make no change. It carries no [`PAYLOAD_KEY`], so no rule,
+/// bypass mode or grant answers it: it goes to the person every time, and
+/// an unattended or Full auto turn never asks it (the change is refused).
+pub const NO_UNDO_PAYLOAD_KEY: &str = "no_undo";
+
 /// The answer that accepts a proposed plan (the only one that does).
 pub const ACCEPT: &str = "accept";
 
@@ -228,6 +236,18 @@ pub enum PermissionProfile {
     /// The policy ceiling and every deny (a forbidden rule's included) stay
     /// final, and a `PreToolUse` hook's ask is still asked.
     Bypass,
+    /// Full auto (ADR-0061 amendment of 2026-11-26, issue 3079): Bypass,
+    /// and it also answers a host command the taint gate asked
+    /// ([`Source::FullAutoTaint`]), for long unattended runs. The person
+    /// turns it on per thread, after a warning; it is never a default and
+    /// never carried into a hand-off or a consult. What Bypass leaves to
+    /// the person stays theirs (a `computer` ask, a consequential browser
+    /// action, a browser effect in an unattended turn, a hook's ask), and a
+    /// command on the hard-deny list ([`full_auto::hold`]) is still asked,
+    /// or declined in an unattended turn ([`Source::FullAutoHold`]). Only
+    /// while the policy allows it ([`LocalWorkPolicy::full_auto`]);
+    /// otherwise it decides as Bypass.
+    FullAuto,
 }
 
 /// The local tools, as the rules name them.
@@ -338,6 +358,23 @@ impl ToolKind {
     #[must_use]
     pub const fn is_computer(self) -> bool {
         matches!(self, Self::ComputerRead | Self::ComputerAct)
+    }
+
+    /// Whether its result is content from outside the folder: an MCP
+    /// server's, the web's, the browser pane's or another app's (ADR-0061
+    /// decision 5f).
+    #[must_use]
+    pub const fn reads_untrusted(self) -> bool {
+        matches!(
+            self,
+            Self::McpCall
+                | Self::WebRead
+                | Self::HostIntel
+                | Self::BrowserRead
+                | Self::BrowserNavigate
+                | Self::BrowserAct
+                | Self::ComputerRead
+        )
     }
 
     /// Whether it is one of the browser pane's tools (ADR-0048).
@@ -812,6 +849,14 @@ pub struct ToolCall {
     /// [`ToolKind::BrowserAct`]: the page, control and effect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<BrowserTarget>,
+    /// For [`ToolKind::RunCommand`], [`ToolKind::RunTests`] and
+    /// [`ToolKind::ProcessWrite`]: the command runs on the host because the
+    /// folder is trusted (ADR-0061 decision 5c). Set by the session from the
+    /// folder's trust, never by the model; decided by the trusted folder's
+    /// layers (`approvals::trust`) only while the engine's folder is trusted
+    /// too. Such a call is still [`Self::unconfined`].
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub host: bool,
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if signature
@@ -837,6 +882,7 @@ impl ToolCall {
             argv: None,
             computer: None,
             browser: None,
+            host: false,
         }
     }
 
@@ -881,6 +927,32 @@ pub enum Source {
     Bypass,
     /// An unattended grant answered the question ([`Unattended`]).
     Grant,
+    /// A host command asked after the turn read untrusted content
+    /// (ADR-0061 decision 5f, [`TAINT_REASON`]): neither bypass mode nor an
+    /// unattended grant answers it. Full auto does ([`Self::FullAutoTaint`]).
+    Taint,
+    /// [`PermissionProfile::FullAuto`] allowed a call another layer asked
+    /// (what Bypass would have allowed too). The reason is the one the
+    /// call would have been asked with.
+    FullAuto,
+    /// [`PermissionProfile::FullAuto`] allowed a host command the taint
+    /// gate asked ([`Self::Taint`]). The reason is [`TAINT_REASON`].
+    FullAutoTaint,
+    /// [`PermissionProfile::FullAuto`] did not answer a call on its
+    /// hard-deny list ([`full_auto::hold`]): asked, or declined in an
+    /// unattended turn.
+    FullAutoHold,
+}
+
+impl Source {
+    /// A mode or a grant answered (or, for a Full auto hold, judged) the ask
+    /// without the person: the answer sink records it.
+    const fn reported_to_sink(self) -> bool {
+        matches!(
+            self,
+            Self::Bypass | Self::Grant | Self::FullAuto | Self::FullAutoTaint | Self::FullAutoHold
+        )
+    }
 }
 
 /// The answers an unattended turn's grant gives (ADR-0045 decision 1) that
@@ -1237,6 +1309,8 @@ pub struct RulesEngine {
     plan: AtomicBool,
     /// `true` is [`PermissionProfile::Bypass`].
     bypass: AtomicBool,
+    /// `true` is [`PermissionProfile::FullAuto`].
+    full_auto: AtomicBool,
     /// The unattended grant of the running turn, if any.
     unattended: RwLock<Option<Unattended>>,
     /// Told of the questions answered inline ([`AnswerSink`]).
@@ -1255,6 +1329,11 @@ pub struct RulesEngine {
     /// Whether the host runs a granted command with its grant
     /// ([`Self::set_credential_grants`]); off, no rule grants anything.
     grants: AtomicBool,
+    /// The folder's trust as the host set it ([`Self::set_folder_trust`],
+    /// ADR-0061); `None`: not trusted or suspended.
+    trust: RwLock<Option<FolderTrust>>,
+    /// The running turn's untrusted reads (ADR-0061 decision 5f).
+    reads: RwLock<Arc<UntrustedReads>>,
 }
 
 fn path_glob(glob: &str) -> Option<GlobMatcher> {
@@ -1356,6 +1435,7 @@ impl RulesEngine {
             choices,
             plan: AtomicBool::new(false),
             bypass: AtomicBool::new(false),
+            full_auto: AtomicBool::new(false),
             unattended: RwLock::new(None),
             answers: RwLock::new(None),
             host_intel_session: AtomicBool::new(false),
@@ -1363,6 +1443,8 @@ impl RulesEngine {
             computer_threads: Mutex::default(),
             thread: RwLock::new(None),
             confined: true,
+            trust: RwLock::new(None),
+            reads: RwLock::new(UntrustedReads::new(true)),
         })
     }
 
@@ -1458,6 +1540,8 @@ impl RulesEngine {
             .store(profile == PermissionProfile::Plan, Ordering::SeqCst);
         self.bypass
             .store(profile == PermissionProfile::Bypass, Ordering::SeqCst);
+        self.full_auto
+            .store(profile == PermissionProfile::FullAuto, Ordering::SeqCst);
     }
 
     /// Set the running turn's unattended grant (`None`: the turn is
@@ -1634,6 +1718,8 @@ impl RulesEngine {
     pub fn profile(&self) -> PermissionProfile {
         if self.plan.load(Ordering::SeqCst) {
             PermissionProfile::Plan
+        } else if self.full_auto.load(Ordering::SeqCst) {
+            PermissionProfile::FullAuto
         } else if self.bypass.load(Ordering::SeqCst) {
             PermissionProfile::Bypass
         } else {
@@ -1702,19 +1788,43 @@ impl RulesEngine {
         }
     }
 
+    /// The profile the engine decides by: [`PermissionProfile::FullAuto`]
+    /// decides as [`PermissionProfile::Bypass`] while the policy does not
+    /// allow it ([`LocalWorkPolicy::full_auto`]).
+    fn deciding_profile(&self) -> PermissionProfile {
+        match self.profile() {
+            PermissionProfile::FullAuto if !self.policy.full_auto => PermissionProfile::Bypass,
+            profile => profile,
+        }
+    }
+
     /// Decide one call. In [`PermissionProfile::Bypass`] an ask is an
-    /// allow; a deny stays a deny.
+    /// allow; a deny stays a deny. [`PermissionProfile::FullAuto`] also
+    /// answers the taint gate's ask, except for its hard-deny list.
     #[must_use]
     pub fn decide(&self, call: &ToolCall) -> Decision {
         let decision = self.decide_by_layers(call);
+        let profile = self.deciding_profile();
         // A `computer` ask is the person's (ADR-0047 decisions 4 and 6):
-        // bypass mode does not answer it.
-        if decision.verdict == Verdict::Ask
-            && self.profile() == PermissionProfile::Bypass
-            && !call.tool.is_computer()
-            && !Self::browser_consequential(call)
-            && !self.unattended_browser_effect(call)
+        // neither bypass mode nor Full auto answers it, nor a consequential
+        // or (unattended) effectful browser action.
+        if decision.verdict != Verdict::Ask
+            || !matches!(
+                profile,
+                PermissionProfile::Bypass | PermissionProfile::FullAuto
+            )
+            || call.tool.is_computer()
+            || Self::browser_consequential(call)
+            || self.unattended_browser_effect(call)
         {
+            return decision;
+        }
+        if profile == PermissionProfile::FullAuto {
+            return self.decide_full_auto(call, decision);
+        }
+        // Bypass does not answer a host command asked after an untrusted
+        // read (ADR-0061 decision 5g).
+        if decision.source != Source::Taint {
             return Decision {
                 rule: decision.rule,
                 ..Decision::new(
@@ -1728,6 +1838,24 @@ impl RulesEngine {
             };
         }
         decision
+    }
+
+    /// `exit_plan_mode`: the person's every time (no workspace rule and no
+    /// remembered choice may accept a plan).
+    fn decide_plan_exit(&self) -> Decision {
+        if self.plan_mode() {
+            Decision::new(
+                Verdict::Ask,
+                Source::PlanMode,
+                "the person accepts or declines the plan",
+            )
+        } else {
+            Decision::new(
+                Verdict::Deny,
+                Source::PlanMode,
+                "the session is not in plan mode",
+            )
+        }
     }
 
     /// Decide one call by its layers, without [`PermissionProfile::Bypass`]
@@ -1744,21 +1872,7 @@ impl RulesEngine {
             return decision;
         }
         if call.tool == ToolKind::ExitPlanMode {
-            // The person's every time: no workspace rule and no remembered
-            // choice may accept a plan.
-            return if self.plan_mode() {
-                Decision::new(
-                    Verdict::Ask,
-                    Source::PlanMode,
-                    "the person accepts or declines the plan",
-                )
-            } else {
-                Decision::new(
-                    Verdict::Deny,
-                    Source::PlanMode,
-                    "the session is not in plan mode",
-                )
-            };
+            return self.decide_plan_exit();
         }
         if self.plan_mode() && !call.tool.plan_allows() {
             return Decision::new(
@@ -1768,6 +1882,10 @@ impl RulesEngine {
             );
         }
         let shape = call.shape();
+        if self.on_host(call) {
+            // A trusted folder's command (ADR-0061 decision 5d).
+            return self.decide_host(call, shape.as_ref());
+        }
         let risk = if call.tool.runs_commands() {
             Some(self.command_risk(call))
         } else if call.tool == ToolKind::ProcessWrite {
@@ -1828,7 +1946,7 @@ impl RulesEngine {
             );
         }
         let allow = |reason: &str| Decision::new(Verdict::Allow, Source::Default, reason);
-        match (call.tool, risk) {
+        let decision = match (call.tool, risk) {
             (_, Some(Risk::Destructive(reason))) => {
                 Decision::new(Verdict::Ask, Source::Default, reason)
             }
@@ -1840,7 +1958,35 @@ impl RulesEngine {
             (_, None) => {
                 allow("changes inside the workspace are allowed; the checkpoint undoes them")
             }
+        };
+        self.noting_inert_trust_rule(call, shape.as_ref(), decision)
+    }
+
+    /// `decision`, with a note when an "Always allow" made in a trusted
+    /// folder would have matched but is inert now (the folder is not
+    /// trusted): the rules panel's "needs trust".
+    fn noting_inert_trust_rule(
+        &self,
+        call: &ToolCall,
+        shape: Option<&CommandShape>,
+        mut decision: Decision,
+    ) -> Decision {
+        let Some(shape) = shape else {
+            return decision;
+        };
+        if !self.folder_trusted()
+            && let Some((scope, index, _)) =
+                self.winning_prefix_rule_by(call, shape, &|_, rule, _| {
+                    rule.requires_trust && rule.decision == RuleDecision::Allow
+                })
+        {
+            decision.reason = format!(
+                "{} ({}#{index} needs trust: it applies only while this folder is trusted)",
+                decision.reason,
+                scope.as_str()
+            );
         }
+        decision
     }
 
     /// The default rule's view of a command: asked when it is destructive,
@@ -2079,6 +2225,29 @@ impl RulesEngine {
         call: &ToolCall,
         shape: &CommandShape,
     ) -> Option<(RuleScope, usize, PrefixRule)> {
+        // An allow vouches for exactly one simple command, within its
+        // sandbox and network bounds. A rule that limits the network to
+        // named hosts covers a call that asks for the network only where
+        // its grant applies (the command then runs with those hosts, no
+        // more). An "Always allow" made in a trusted folder
+        // (`requires_trust`) is inert outside trust (ADR-0061 decision 5e).
+        self.winning_prefix_rule_by(call, shape, &|scope, rule, argv| {
+            !rule.requires_trust
+                && (rule.covers(call.sandbox_mode(), call.network)
+                    || (rule.covers(call.sandbox_mode(), false)
+                        && self.grant_applies(call, argv, scope, rule)))
+        })
+    }
+
+    /// [`Self::winning_prefix_rule`] with the allow rules `admits` admits
+    /// (for a matching simple command `argv`); forbidden and prompt rules
+    /// match any segment, whatever their origin.
+    fn winning_prefix_rule_by(
+        &self,
+        call: &ToolCall,
+        shape: &CommandShape,
+        admits: &dyn Fn(RuleScope, &PrefixRule, &[String]) -> bool,
+    ) -> Option<(RuleScope, usize, PrefixRule)> {
         let push = call.tool == ToolKind::GitPush;
         if !(call.tool.runs_commands() || call.tool == ToolKind::McpStart || push) {
             return None;
@@ -2114,16 +2283,8 @@ impl RulesEngine {
                     // a rule naming `git_push`, or by the person.
                     false
                 } else {
-                    // An allow vouches for exactly one simple command,
-                    // within its sandbox and network bounds. A rule that
-                    // limits the network to named hosts covers a call that
-                    // asks for the network only where its grant applies
-                    // (the command then runs with those hosts, no more).
                     matches!(shape, CommandShape::Simple(argv)
-                        if set.matches(rule, argv, Some(resolver))
-                            && (rule.covers(call.sandbox_mode(), call.network)
-                                || (rule.covers(call.sandbox_mode(), false)
-                                    && self.grant_applies(call, argv, scope, rule))))
+                        if set.matches(rule, argv, Some(resolver)) && admits(scope, rule, argv))
                 };
                 if hit
                     && best
@@ -2538,8 +2699,15 @@ impl RulesEngine {
             crate::execpolicy::today()
         ));
         rule.matches = vec![Example::Tokens(example)];
-        rule.sandbox = call.sandbox;
-        rule.network = call.network;
+        if self.on_host(call) {
+            // Made in a trusted folder (ADR-0061 decision 5e): it allows
+            // the host run, and only while the folder is trusted.
+            rule.sandbox = Some(crate::execpolicy::RuleSandbox::Host);
+            rule.requires_trust = true;
+        } else {
+            rule.sandbox = call.sandbox.map(crate::execpolicy::RuleSandbox::from);
+            rule.network = call.network;
+        }
         let workspace = sink.append(rule)?;
         if let Ok(mut rules) = self.commands.write() {
             Arc::make_mut(&mut rules).workspace = workspace;
@@ -2560,7 +2728,7 @@ pub fn choice_as_rule(choice: &RememberedChoice) -> Option<PrefixRule> {
     let mut rule = PrefixRule::from_command_pattern(tokens.clone());
     rule.justification = Some("Allowed from the approval dialog (an earlier version)".to_owned());
     rule.matches = vec![Example::Tokens(tokens)];
-    rule.sandbox = choice.sandbox;
+    rule.sandbox = choice.sandbox.map(crate::execpolicy::RuleSandbox::from);
     rule.network = choice.network;
     Some(rule)
 }
@@ -2686,6 +2854,9 @@ impl RulesEngine {
                 ErrorCode::Denied,
                 "keeping a process past its turn is asked for each process",
             ));
+        }
+        if self.on_host(call) {
+            return self.host_never_remembered(call);
         }
         if self.runs_unconfined(call) {
             return Some(ToolError::new(
@@ -3377,7 +3548,7 @@ impl ApprovalChannel for RuleApprovals {
                 _ => RulesEngine::with_hook_ask(decision, hook),
             };
         }
-        if matches!(decision.source, Source::Bypass | Source::Grant)
+        if decision.source.reported_to_sink()
             && let Some(sink) = self.engine.answer_sink()
         {
             sink.answered(&request.subject, &call, &decision);
@@ -3471,6 +3642,10 @@ mod computer_tests;
 #[cfg(test)]
 mod grant_tests;
 
+pub mod full_auto;
+mod trust;
+pub use trust::{ASK_EVERY_COMMAND_REASON, FolderTrust, TAINT_REASON};
+
 #[cfg(all(test, unix))]
 mod tests {
     use std::sync::{Arc, Mutex};
@@ -3515,6 +3690,8 @@ mod tests {
             browser_deny_domains: Vec::new(),
             browser_http: false,
             browser_private_network: false,
+            folder_trust: false,
+            full_auto: false,
         }
     }
 
@@ -5842,7 +6019,7 @@ mod tests {
         };
         let rule = super::choice_as_rule(&choice).expect("a command choice");
         assert_eq!(rule.display_pattern(), "/usr/bin/make test");
-        assert_eq!(rule.sandbox, Some(SandboxMode::ReadOnly));
+        assert_eq!(rule.sandbox, Some(crate::execpolicy::RuleSandbox::ReadOnly));
         assert!(rule.network);
         let set = crate::execpolicy::RuleSet::default()
             .with_rule("workspace", rule)

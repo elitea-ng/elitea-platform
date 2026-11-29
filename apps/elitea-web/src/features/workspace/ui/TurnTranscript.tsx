@@ -7,7 +7,7 @@
  * first turn (`RunBriefCard`) and the status line, quiet
  * text with a small spinner while the turn runs. Stop is the composer's (its round button, or Esc Esc).
  */
-import { useState, type MouseEvent } from 'react';
+import { useState, type ComponentType, type MouseEvent } from 'react';
 
 import CheckIcon from '@mui/icons-material/Check';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -18,12 +18,10 @@ import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
-import Chip from '@mui/material/Chip';
 import CircularProgress from '@mui/material/CircularProgress';
 import Collapse from '@mui/material/Collapse';
 import Link from '@mui/material/Link';
 import type { Theme } from '@mui/material/styles';
-import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import { RunBriefCard } from '@/entities/run-brief';
@@ -215,6 +213,20 @@ export interface TurnTranscriptProps {
   continuation?: number | undefined;
   /** Each sub-agent lane's avatar (the cloud transcript's temporary participants); absent: none. */
   subAgentAvatar?: SubAgentAvatar | undefined;
+  /** What a failed tool call offers under its row, by error code (a trusted-folder offer on `sandbox_unavailable`); `null`: nothing. */
+  toolOffer?: ((code: string) => React.ReactNode) | undefined;
+  /** The turn's side talk (a hand-off, consults) and a loop guard's stop, drawn as the chat draws them; absent: not shown. */
+  sideTalk?: ComponentType<{ view: TurnView }> | undefined;
+}
+
+function SideTalkSlot({ view, Slot }: { view: TurnView; Slot: TurnTranscriptProps['sideTalk'] }): React.ReactNode {
+  return Slot === undefined ? null : <Slot view={view} />;
+}
+
+/** A failed call's offer, when the row has an error code and the page offers something for it. */
+function ToolOffer({ item, offer }: { item: ToolItem; offer: TurnTranscriptProps['toolOffer'] }): React.ReactNode {
+  const code = item.result?.code;
+  return code === undefined || offer === undefined ? null : offer(code);
 }
 
 /**
@@ -291,7 +303,7 @@ function RetryNotice({ view }: { view: TurnView }): React.JSX.Element | null {
   );
 }
 
-export function TurnTranscript({ view, busy, onRetryCommit, onTextContextMenu, onRetryTurn, onContinue, continuation, subAgentAvatar }: TurnTranscriptProps): React.JSX.Element {
+export function TurnTranscript({ view, busy, onRetryCommit, onTextContextMenu, onRetryTurn, onContinue, continuation, subAgentAvatar, toolOffer, sideTalk }: TurnTranscriptProps): React.JSX.Element {
   const showStatus = view.phase !== null;
   return (
     <Box data-testid="turn-transcript" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -313,27 +325,18 @@ export function TurnTranscript({ view, busy, onRetryCommit, onTextContextMenu, o
         ) : (
           <Box key={item.key}>
             <ToolRow item={item} />
+            <ToolOffer item={item} offer={toolOffer} />
             <SubAgentLanes lanes={lanesOf(view.subAgents, item.callId)} ToolRow={ToolRow} Avatar={subAgentAvatar} />
           </Box>
         ),
       )}
       <DelegationNotices notices={view.delegationNotices} />
+      <SideTalkSlot view={view} Slot={sideTalk} />
       {view.error !== undefined && !delegationRefusalExplainsFailure(view.error.code, view.delegationNotices, view.error.message) && <TurnError error={view.error} onRetry={onRetryTurn} />}
       <RetryNotice view={view} />
       <StopNotices view={view} onContinue={onContinue} />
       {view.commitFailed !== undefined && <CommitFailed key={view.commitFailed.seq} failed={view.commitFailed} {...(onRetryCommit === undefined ? {} : { onRetry: onRetryCommit })} />}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-        {view.projectInstructions !== undefined && view.projectInstructions.length > 0 && (
-          <Tooltip title={view.projectInstructions.join(', ')}>
-            <Chip
-              size="small"
-              variant="outlined"
-              data-testid="agents-md-applied"
-              label={t('workspace.agentsMdApplied', 'AGENTS.md applied')}
-              aria-description={view.projectInstructions.join(', ')}
-            />
-          </Tooltip>
-        )}
         {showStatus && view.phase !== null && (
           <Typography
             variant="bodySmall"

@@ -1759,6 +1759,21 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := routeSet.Patterns()
+	// The break-glass operator commands (ADR-0059 R2.13, R2.6a: end, issue,
+	// list, revoke) run in the workload and are reachable over no route: the
+	// snapshot below is unchanged by them, and no pattern names them. The one
+	// exception is the console's READ of the list, metadata only (R2.17):
+	// issue and revoke never get a route.
+	for _, pattern := range got {
+		if pattern == "GET /api/v2/admin/access/sealed_credentials" {
+			continue
+		}
+		lower := strings.ToLower(pattern)
+		if strings.Contains(lower, "break-glass") || strings.Contains(lower, "break_glass") ||
+			strings.Contains(lower, "sealed_credential") {
+			t.Errorf("%s exposes a break-glass operator command over HTTP", pattern)
+		}
+	}
 
 	want := []string{
 		"DELETE /api/v2/admin/branding/administration",
@@ -1837,10 +1852,20 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /artifacts/s3/{bucket}/*",
 		"GET /.well-known/elitea-client",
 		"GET /api/docs",
+		"GET /api/docs/app.js",
 		"GET /api/openapi.json",
 		"GET /api/openapi.yaml",
+		"GET /api/v2/admin/access/elevations",
+		"GET /api/v2/admin/access/elevations/mine",
+		"GET /api/v2/admin/access/elevations/pending",
+		"GET /api/v2/admin/access/elevations/{elevationID}/review",
 		"GET /api/v2/admin/access/history",
+		"GET /api/v2/admin/access/posture",
+		"GET /api/v2/admin/access/reverts",
+		"GET /api/v2/admin/access/role-definitions",
+		"GET /api/v2/admin/access/role-definitions/compare",
 		"GET /api/v2/admin/access/roles",
+		"GET /api/v2/admin/access/sealed_credentials",
 		"GET /api/v2/admin/access/tokens",
 		"GET /api/v2/admin/agent_registry",
 		"GET /api/v2/admin/auth_users/{mode}",
@@ -2047,6 +2072,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/elitea_core/release_gates/prompt_lib/{projectID}/{applicationID}",
 		"GET /api/v2/elitea_core/release_gates/prompt_lib/{projectID}/{applicationID}/{gateID}",
 		"GET /api/v2/elitea_core/roles/{mode}/{projectID}",
+		"GET /api/v2/elitea_core/run_caps/prompt_lib/{projectID}/{applicationID}",
 		"GET /api/v2/elitea_core/run_steps/prompt_lib/{projectID}/{runID}",
 		"GET /api/v2/elitea_core/run_steps/prompt_lib/{projectID}/{runID}/verify",
 		"GET /api/v2/elitea_core/run_steps/prompt_lib/{projectID}/{runID}/{stepID}/{side}",
@@ -2166,6 +2192,12 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PATCH /api/v2/elitea_core/version/prompt_lib/{projectID}/{applicationID}/{versionID}",
 		"PATCH /api/v2/scim/v2/Groups/{id}",
 		"PATCH /api/v2/scim/v2/Users/{id}",
+		"POST /api/v2/admin/access/elevations",
+		"POST /api/v2/admin/access/elevations/{elevationID}/acknowledge",
+		"POST /api/v2/admin/access/elevations/{elevationID}/approve",
+		"POST /api/v2/admin/access/elevations/{elevationID}/deny",
+		"POST /api/v2/admin/access/elevations/{elevationID}/review",
+		"POST /api/v2/admin/access/reverts/{itemID}/handled",
 		"POST /api/v2/admin/auth_users/{mode}",
 		"POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run",
 		"POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel",
@@ -2306,6 +2338,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/elitea_core/marketplace_feedback_report/prompt_lib/{projectID}/{listingID}",
 		"POST /api/v2/elitea_core/marketplace_hire/prompt_lib/{projectID}",
 		"POST /api/v2/elitea_core/marketplace_listing_version/prompt_lib/{projectID}/{listingID}/{versionID}",
+		"POST /api/v2/elitea_core/marketplace_team_hire/prompt_lib/{projectID}",
+		"POST /api/v2/elitea_core/marketplace_team_publish/prompt_lib/{projectID}/{teamID}",
 		"POST /api/v2/elitea_core/marketplace_upgrade/prompt_lib/{projectID}/{applicationID}",
 		"POST /api/v2/elitea_core/marketplace_upstream/prompt_lib/{projectID}/{applicationID}",
 		"POST /api/v2/elitea_core/mcp_authorization_challenge/prompt_lib/{projectID}/{toolkitID}",
