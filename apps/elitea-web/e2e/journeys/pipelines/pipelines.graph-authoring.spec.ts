@@ -117,6 +117,7 @@ async function createPipeline(page: Page, name: string): Promise<CreatedPipeline
   expect(pipeline.versionId, 'the created pipeline must carry a version, or the stored read joins nothing').not.toBe('');
   expect(body.version_details?.agent_type, 'the create page must store a PIPELINE row').toBe('pipeline');
   created.push(pipeline);
+  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
   return pipeline;
 }
 

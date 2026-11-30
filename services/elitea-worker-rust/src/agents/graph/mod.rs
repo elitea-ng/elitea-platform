@@ -27,6 +27,9 @@ mod code_timing;
 mod code_tool;
 pub(crate) mod code_trace;
 mod code_workspace;
+pub(crate) mod http_action_runtime;
+#[cfg(test)]
+mod http_action_tests;
 pub(crate) use code_remote::CodeRuntimeFactory;
 mod aggregate;
 #[cfg(test)]
@@ -81,6 +84,8 @@ mod node_recovery_compiler_tests;
 pub(crate) mod node_recovery_owner;
 pub(crate) mod node_recovery_receipt;
 pub(crate) mod node_recovery_runtime;
+#[cfg(test)]
+mod node_settings_fanout_tests;
 #[cfg(test)]
 mod node_settings_llm_direct_tool_tests;
 #[cfg(test)]

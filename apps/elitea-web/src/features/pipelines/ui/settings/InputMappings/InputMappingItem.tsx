@@ -321,6 +321,10 @@ export function InputMappingItem({
           <LabelWithTooltip
             tooltip={tooltip}
             title=""
+            ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', {
+              label: variableName,
+            })}
+            data-testid="pipeline-node-field-info"
           />
         )}
       </Box>

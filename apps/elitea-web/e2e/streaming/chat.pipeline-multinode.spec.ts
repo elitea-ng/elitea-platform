@@ -120,11 +120,11 @@ async function renameNodeThroughCard(page: Page, fromId: string, toId: string): 
  * turn's own text and nothing consumes it, so the second node reads it just as
  * the first did.
  *
- * The rows are `system`, `task`, `chat_history` in that order —
- * `getDefaultLLMInputMapping`'s own key order, which `SimpleLLMInputs`
- * iterates. Picking the row by index is what the DOM allows (the heading chip
- * is a sibling of the field row, not an ancestor), so the STORED mapping is
- * asserted after the save rather than trusted.
+ * The Basic section shows `system` and `task` in that order (`chat_history`
+ * lives under the collapsed Advanced section). Picking the row by index is
+ * what the DOM allows (the heading chip is a sibling of the field row, not an
+ * ancestor), so the STORED mapping is asserted after the save rather than
+ * trusted.
  */
 async function mapTaskToTurnInput(page: Page, nodeId: string): Promise<void> {
   const node = page.locator(`.react-flow__node[data-id="${nodeId}"]`);
@@ -134,7 +134,7 @@ async function mapTaskToTurnInput(page: Page, nodeId: string): Promise<void> {
   }
   await expect(panel).toBeVisible({ timeout: 10_000 });
   const typeSelects = panel.getByRole('combobox', { name: 'Type' });
-  await expect(typeSelects).toHaveCount(3, { timeout: 20_000 });
+  await expect(typeSelects).toHaveCount(2, { timeout: 20_000 });
   await openMuiSelect(typeSelects.nth(1));
   await page.getByRole('option', { name: 'Variable', exact: true }).click();
 
@@ -317,6 +317,7 @@ test('a two-node graph connected on the canvas runs BOTH nodes, in the order the
   const versionId = String(body.version_details?.id ?? '');
   expect(versionId, 'the created pipeline must carry a version, or the stored read joins nothing').not.toBe('');
   expect(body.version_details?.agent_type, 'the pipelines create page must store a PIPELINE row').toBe('pipeline');
+  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
 
   // ── 2. Author TWO nodes and the EDGE between them, on the canvas ───────
   await expect(page.getByTestId('rf__wrapper')).toBeVisible({ timeout: 30_000 });

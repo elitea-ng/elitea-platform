@@ -20,6 +20,7 @@ export const NodeSettingsLimits = {
   default_wait_between_tries_ms: 1_000,
   min_node_timeout_ms: 1_000,
   max_node_timeout_ms: 900_000,
+  max_http_timeout_ms: 30_000,
   max_node_errors: 64,
   max_node_error_entry_bytes: 1_024,
   max_node_error_object_bytes: 512,
@@ -39,6 +40,7 @@ const DETERMINISTIC_KEYS = ['on_error', 'error_transition', 'always_output_data'
 export const NodeSettingsFamilies: Readonly<Record<string, readonly string[]>> = {
   aggregate: DETERMINISTIC_KEYS,
   code: NODE_SETTINGS_KEYS,
+  http: NODE_SETTINGS_KEYS,
   llm: NODE_SETTINGS_KEYS,
   mcp: NODE_SETTINGS_KEYS,
   router: DETERMINISTIC_KEYS,
@@ -62,6 +64,7 @@ export const NodeSettingsRefusalTexts = {
   max_tries_range: 'Max tries must be between 2 and 5.',
   wait_range: 'Wait between tries must be between 100 and 300000 ms.',
   timeout_range: 'Timeout must be between 1000 and 900000 ms.',
+  http_timeout_range: 'HTTP timeout must be between 1000 and 30000 ms.',
   retry_fields_need_retry: 'Max tries and wait between tries need Retry on fail.',
   error_transition_required: "On error 'error output' needs an error transition.",
   error_transition_unexpected: "An error transition needs On error 'error output'.",
@@ -234,15 +237,43 @@ const reducerIn = (document: YamlPipelineDocument) => (key: string): string | un
   return reducer === 'overwrite' ? undefined : reducer;
 };
 
+function mappingHasKey(mapping: unknown, key: string): boolean {
+  return isRecord(mapping) && Object.hasOwn(mapping, key);
+}
+
+function mappingReferencesVariable(mapping: unknown, target: string): boolean {
+  if (!isRecord(mapping)) return false;
+  return Object.values(mapping).some(
+    (entry) => isRecord(entry) && entry['type'] === 'variable' && entry['value'] === target,
+  );
+}
+
+function ownedFanoutCrossesNodeErrors(node: YamlPipelineNode): boolean {
+  if (strings(node.input).includes(NODE_ERRORS_KEY) || strings(node.output).includes(NODE_ERRORS_KEY)) {
+    return true;
+  }
+  return node.type === 'llm'
+    && (mappingHasKey(node['input_mapping'], NODE_ERRORS_KEY) || mappingReferencesVariable(node['input_mapping'], NODE_ERRORS_KEY));
+}
+
+function nodeCrossesNodeErrorsBoundary(node: YamlPipelineNode, owned: ReadonlySet<string>): boolean {
+  if (node.type === 'agent' && (mappingHasKey(node['input_mapping'], NODE_ERRORS_KEY) || strings(node.output).includes(NODE_ERRORS_KEY))) {
+    return true;
+  }
+  if (node.type === 'map' && (strings(node['broadcast']).includes(NODE_ERRORS_KEY) || strings(node['outputs']).includes(NODE_ERRORS_KEY))) {
+    return true;
+  }
+  return owned.has(node.id) && ownedFanoutCrossesNodeErrors(node);
+}
+
 /** C3 and C4: only a document whose nodes continue on error owns `node_errors`. */
-function nodeErrorsIssue(document: YamlPipelineDocument): GraphAdmissionIssue | undefined {
+function nodeErrorsIssue(document: YamlPipelineDocument, owned: ReadonlySet<string>): GraphAdmissionIssue | undefined {
   const declared = stateSpec(document, NODE_ERRORS_KEY);
   // Decision 2: a user's own key must say `reducer: append` explicitly.
   if (declared !== undefined && (declared.type !== 'list' || reducerIn(document)(NODE_ERRORS_KEY) !== 'append')) {
     return issue(undefined, 'node_errors_type', `state.${NODE_ERRORS_KEY}`);
   }
-  const mapping = (document.nodes ?? []).find((node) => node.type === 'agent'
-    && ((isRecord(node['input_mapping']) && Object.hasOwn(node['input_mapping'], NODE_ERRORS_KEY)) || strings(node.output).includes(NODE_ERRORS_KEY)));
+  const mapping = (document.nodes ?? []).find((node) => nodeCrossesNodeErrorsBoundary(node, owned));
   return mapping === undefined ? undefined : issue(mapping.id, 'node_errors_nested_mapping', 'input_mapping');
 }
 
@@ -267,11 +298,12 @@ export function graphNodeSettingsIssues(rawDocument: YamlPipelineDocument): read
   const { blocks, refused } = parseBlocks(nodes);
   if (refused !== undefined) return [refused];
   if (blocks.length === 0) return [];
-  const owner = blocks.some((block) => usesNodeErrors(block.settings)) ? nodeErrorsIssue(document) : undefined;
+  const owned = fanoutOwnedNodes(nodes);
+  const owner = blocks.some((block) => usesNodeErrors(block.settings)) ? nodeErrorsIssue(document, owned) : undefined;
   if (owner !== undefined) return [owner];
   const context: NodeContext = {
     ids: new Set(nodes.map((node) => node.id)),
-    owned: fanoutOwnedNodes(nodes),
+    owned,
     failureHandlers: new Set(nodes.filter((node) => node['failure_handler'] !== undefined).map((node) => node.id)),
     reducerOf: reducerIn(document),
   };
@@ -300,7 +332,7 @@ const familyKeys = (node: YamlPipelineNode): readonly string[] | undefined => no
 
 function badErrorTarget({ node, settings }: Block, { ids, owned, failureHandlers }: NodeContext): boolean {
   const target = settings.error_transition;
-  return target !== undefined && target !== 'END' && (target === node.id || owned.has(target) || failureHandlers.has(target) || !ids.has(target));
+  return target !== undefined && target !== 'END' && (owned.has(node.id) || target === node.id || owned.has(target) || failureHandlers.has(target) || !ids.has(target));
 }
 
 /** The per-node admission, in the Worker's order (first match wins). */
@@ -310,7 +342,7 @@ const NODE_CHECKS: readonly (readonly [(block: Block, context: NodeContext) => b
   [({ node }) => familyKeys(node) === undefined, 'family_not_yet'],
   [({ node, settings }) => settings.retry_on_fail && !(familyKeys(node) ?? []).includes('retry_on_fail'), 'retry_not_allowed'],
   [({ node, settings }) => settings.timeout_ms !== undefined && !(familyKeys(node) ?? []).includes('timeout_ms'), 'timeout_not_allowed'],
-  [({ node }, { owned }) => owned.has(node.id), 'fanout_owned'],
+  [({ node, settings }) => node.type === 'http' && settings.timeout_ms !== undefined && settings.timeout_ms > NodeSettingsLimits.max_http_timeout_ms, 'http_timeout_range'],
   [badErrorTarget, 'error_transition_target'],
   // C5: the raw key, never the runtime's END default.
   [({ node, settings }) => node.type === 'router' && settings.on_error === 'continue' && node.default_output === undefined, 'router_continue_needs_default'],

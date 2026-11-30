@@ -52,6 +52,21 @@ export interface ToolMenuDropdownProps {
 const paperSx: SxProps<Theme> = { width: '17.5rem', maxHeight: '23.3rem' };
 const searchBoxSx: SxProps<Theme> = { px: 1.5, pt: 1, pb: 0.5 };
 const statusItemSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.text.secondary });
+const listItemTextSx: SxProps<Theme> = { minWidth: 0 };
+const itemPrimarySx: SxProps<Theme> = {
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+const itemSecondarySx: SxProps<Theme> = {
+  whiteSpace: 'normal',
+  wordBreak: 'break-word',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  display: '-webkit-box',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: '2',
+};
 
 /** Fires `onScrollNearEnd` once the scroller is within 48px of its bottom — the infinite-scroll trigger for callers that supply one (today: only the toolkit-instance dropdowns, which are the only source with a real `limit`/`offset` to page through). */
 function useNearEndScrollHandler(onScrollNearEnd: (() => void) | undefined) {
@@ -128,6 +143,11 @@ export function ToolMenuDropdown({
           <ListItemText
             primary={item.label}
             secondary={item.description}
+            sx={listItemTextSx}
+            slotProps={{
+              primary: { sx: itemPrimarySx },
+              secondary: { sx: itemSecondarySx },
+            }}
           />
         </MenuItem>
       ))}
