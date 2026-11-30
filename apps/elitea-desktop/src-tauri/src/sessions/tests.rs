@@ -1423,3 +1423,136 @@ async fn a_computer_calls_typed_text_is_never_stored() {
     assert!(stored.contains("\"text_chars\":16"), "{stored}");
     assert!(stored.contains("\"value_chars\":16"), "{stored}");
 }
+
+/// A model event's request snapshots are not stored, and rows an earlier
+/// build stored with them are cleaned before a turn reads or trims them.
+#[tokio::test]
+async fn model_request_snapshots_are_never_kept() {
+    const SNAPSHOT: &str = "the-whole-request-0937";
+    const KEY: &str = "gcp.vertex.agent.llm_request";
+    let request = SNAPSHOT.repeat(500);
+    let (dir, state) = open();
+    let me = identity(1, "https://a.example");
+    let key = me.key();
+    state.store().open_session(&me, "fp").await.unwrap();
+    let scope = state.store().begin_turn(&key, "exec-1").unwrap();
+    let mut event = text_event("i1", "agent", "model", &format!("says \"{KEY}\""));
+    event.llm_request = Some(request.clone());
+    event.provider_metadata.insert(KEY.into(), request.clone());
+    event.provider_metadata.insert("kept".into(), "yes".into());
+    state
+        .sessions()
+        .append_event(&key, event.clone())
+        .await
+        .unwrap();
+    state
+        .store()
+        .finish_turn(
+            &key,
+            "exec-1",
+            TurnOutcome::Committed {
+                response_message_id: "resp-1".into(),
+                cursor: None,
+            },
+        )
+        .await
+        .unwrap();
+    drop(scope);
+    let stored = state.store().rows(&key).await.unwrap();
+    let json = serde_json::to_string(&stored[0].event).unwrap();
+    assert!(!json.contains(SNAPSHOT), "{json}");
+    assert_eq!(stored[0].event.provider_metadata["kept"], "yes");
+    drop(state);
+
+    // An earlier build's row, written as it was.
+    let old = serde_json::to_string(&event).unwrap();
+    assert!(old.contains(SNAPSHOT));
+    {
+        let conn = rusqlite::Connection::open(dir.path().join(FILE_NAME)).unwrap();
+        conn.execute(
+            "UPDATE events SET event = ?1, bytes = ?2",
+            rusqlite::params![old, i64::try_from(old.len()).unwrap()],
+        )
+        .unwrap();
+    }
+    let state = DesktopStateStore::open(dir.path()).unwrap();
+    state.store().open_session(&me, "fp").await.unwrap();
+    let rows = state.store().rows(&key).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    let json = serde_json::to_string(&rows[0].event).unwrap();
+    assert!(!json.contains(SNAPSHOT), "{json}");
+    assert_eq!(rows[0].event.provider_metadata["kept"], "yes");
+    // The message that only mentions the key is untouched.
+    assert_eq!(
+        serde_json::to_value(&rows[0].event.llm_response.content).unwrap(),
+        serde_json::to_value(&event.llm_response.content).unwrap()
+    );
+    let info = state
+        .store()
+        .info(&me.deployment, me.user_id, &me.conversation_uuid)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(info.bytes < 4096, "{}", info.bytes);
+}
+
+/// The size sums every append and trim make read the covering index, never
+/// the events themselves.
+#[tokio::test]
+async fn the_size_sums_never_read_the_events() {
+    let (dir, state) = open();
+    let me = identity(1, "https://a.example");
+    // The upkeep runs while the store is idle.
+    state.store().open_session(&me, "fp").await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop(state);
+    let conn = rusqlite::Connection::open(dir.path().join(FILE_NAME)).unwrap();
+    for query in [
+        "SELECT COALESCE(SUM(bytes), 0) FROM events WHERE session_key = ?1",
+        "SELECT COALESCE(NULLIF(invocation_id, ''), 'seq:' || seq) AS inv, SUM(bytes), MIN(seq)
+         FROM events WHERE session_key = ?1 GROUP BY inv ORDER BY MIN(seq)",
+    ] {
+        let plan: Vec<String> = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {query}"))
+            .unwrap()
+            .query_map([me.key()], |row| row.get(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(
+            plan.iter()
+                .any(|step| step.contains("USING COVERING INDEX events_sizes")),
+            "{query}: {plan:?}"
+        );
+    }
+}
+
+/// A file mostly free pages gives them back by itself; one with much live
+/// data, or little free, is left to the Doctor.
+#[test]
+fn a_mostly_empty_store_shrinks_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("big.sqlite");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL;
+         CREATE TABLE t (v BLOB);
+         INSERT INTO t VALUES (zeroblob(4000000)), (zeroblob(10000));
+         DELETE FROM t WHERE length(v) > 10000;
+         PRAGMA wal_checkpoint(TRUNCATE);",
+    )
+    .unwrap();
+    let size = || std::fs::metadata(&path).unwrap().len();
+    let before = size();
+    assert!(before > 4_000_000, "{before}");
+    shrink_if_cheap(&conn, 8_000_000, i64::MAX).unwrap();
+    assert_eq!(size(), before, "too little free space to bother");
+    shrink_if_cheap(&conn, 1_000_000, 1_000).unwrap();
+    assert_eq!(size(), before, "too much to rewrite");
+    shrink_if_cheap(&conn, 1_000_000, i64::MAX).unwrap();
+    assert!(size() < 100_000, "{}", size());
+    let mode: i64 = conn
+        .query_row("PRAGMA auto_vacuum", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(mode, 2);
+}

@@ -146,6 +146,10 @@ pub struct ShellConfig {
     /// The secrets the host holds (its tokens): never in a host command's
     /// environment, removed from its output.
     pub held_secrets: HeldSecrets,
+    /// The session's additional folders (canonical; read only,
+    /// [`crate::read_roots`]): the `path_deny` globs are denied under them
+    /// too. Shared by the clones of these settings; the session sets it.
+    pub read_roots: Arc<std::sync::RwLock<Vec<PathBuf>>>,
 }
 
 impl ShellConfig {
@@ -178,7 +182,16 @@ impl ShellConfig {
             credentials: CredentialCache::default(),
             host_environment: None,
             held_secrets: HeldSecrets::default(),
+            read_roots: Arc::default(),
         }
+    }
+
+    /// The additional folders' roots, as the session set them.
+    #[must_use]
+    pub fn read_roots(&self) -> Vec<PathBuf> {
+        self.read_roots
+            .read()
+            .map_or_else(|_| Vec::new(), |roots| roots.clone())
     }
 
     /// Where a credential profile's empty configuration directory lives:
@@ -704,6 +717,7 @@ pub fn sandbox_request(
         deny_paths,
         deny_globs: workspace.deny_patterns().to_vec(),
         deny_root: Some(workspace.root().to_path_buf()),
+        deny_glob_roots: config.read_roots(),
         readable_roots: Vec::new(),
         allow_listen: config.allow_listen,
         loopback: false,

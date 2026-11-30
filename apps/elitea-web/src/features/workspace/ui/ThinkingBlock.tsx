@@ -3,7 +3,7 @@
  * "Thinking" line with its length, unfolding to the text. The text is the
  * model's, shown as plain text (never Markdown or HTML), and only on demand.
  */
-import { useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -26,7 +26,7 @@ function thinkingLabel(item: ThinkingItem): string {
   return t('workspace.thinking.done', 'Thinking · {{chars}} characters', { chars });
 }
 
-export function ThinkingBlock({ item }: { item: ThinkingItem }): React.JSX.Element {
+export const ThinkingBlock = memo(function ThinkingBlock({ item }: { item: ThinkingItem }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   return (
@@ -74,4 +74,4 @@ export function ThinkingBlock({ item }: { item: ThinkingItem }): React.JSX.Eleme
       </Collapse>
     </Box>
   );
-}
+});

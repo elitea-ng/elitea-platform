@@ -53,7 +53,7 @@ use elitea_llm_wire::tool_calls::{
 use futures::StreamExt as _;
 use serde_json::{Map, Value, json};
 
-use super::api::Credentials;
+use super::api::{ApiError, Bearer, Credentials};
 use super::catalogue::ReasoningReplay;
 use super::events::{CallUsage, TurnEvents, UsageLane};
 use super::recorder::{self, Recorder};
@@ -459,12 +459,8 @@ impl GatewayModel {
         Ok((user_text(&answer), calls, usage))
     }
 
-    /// One call: the request, then its stream fed to `reader` until
-    /// `[DONE]` or its end. A failure says whether another call may mend it.
-    async fn call(&self, body: &Value, reader: &mut StreamReader<'_>) -> Result<(), CallFailure> {
-        let bearer = self.credentials.bearer().await.map_err(|error| {
-            CallFailure::fatal(model_error("model_gateway.unauthorized", &error.message))
-        })?;
+    /// The request, up to the response's head.
+    async fn post(&self, bearer: &Bearer, body: &Value) -> Result<reqwest::Response, CallFailure> {
         // No whole-call timeout: an answer may stream for many minutes. The
         // response head must come within `API_TIMEOUT`, and then each chunk
         // within `STREAM_IDLE_TIMEOUT` of the one before.
@@ -477,15 +473,31 @@ impl GatewayModel {
             .header("Accept", "text/event-stream")
             .json(body)
             .send();
-        let response = match tokio::time::timeout(super::api::API_TIMEOUT, send).await {
-            Ok(Ok(response)) => response,
-            Ok(Err(_)) | Err(_) => {
-                return Err(CallFailure::retry(
-                    UNAVAILABLE,
-                    "could not reach the model gateway",
-                ));
-            }
-        };
+        match tokio::time::timeout(super::api::API_TIMEOUT, send).await {
+            Ok(Ok(response)) => Ok(response),
+            Ok(Err(_)) | Err(_) => Err(CallFailure::retry(
+                UNAVAILABLE,
+                "could not reach the model gateway",
+            )),
+        }
+    }
+
+    /// One call: the request, then its stream fed to `reader` until
+    /// `[DONE]` or its end. A failure says whether another call may mend it.
+    async fn call(&self, body: &Value, reader: &mut StreamReader<'_>) -> Result<(), CallFailure> {
+        let bearer = self.credentials.bearer().await.map_err(sign_in_failure)?;
+        let mut response = self.post(&bearer, body).await?;
+        // A token the gateway refuses (a long turn outlived it, or it was
+        // rotated elsewhere) is renewed once; nothing ran, so the same call
+        // is made again at once.
+        if response.status().as_u16() == 401 {
+            let bearer = self
+                .credentials
+                .refreshed()
+                .await
+                .map_err(sign_in_failure)?;
+            response = self.post(&bearer, body).await?;
+        }
         let status = response.status().as_u16();
         if !(200..300).contains(&status) {
             let wait = retry_after(response.headers());
@@ -635,6 +647,20 @@ impl CallFailure {
             retry: Some(code),
             wait: None,
         }
+    }
+}
+
+/// A call with no token to make it with. A renewal the platform could not
+/// answer (`network`: offline, an outage) leaves the sign-in standing, so the
+/// call is made again; anything else ends the turn.
+fn sign_in_failure(error: ApiError) -> CallFailure {
+    if error.code == "network" {
+        CallFailure::retry(
+            UNAVAILABLE,
+            "could not reach the platform to renew the sign-in",
+        )
+    } else {
+        CallFailure::fatal(model_error("model_gateway.unauthorized", &error.message))
     }
 }
 

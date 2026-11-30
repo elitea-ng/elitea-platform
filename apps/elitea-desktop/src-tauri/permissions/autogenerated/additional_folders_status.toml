@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-additional-folders-status"
+description = "Enables the additional_folders_status command without any pre-configured scope."
+commands.allow = ["additional_folders_status"]
+
+[[permission]]
+identifier = "deny-additional-folders-status"
+description = "Denies the additional_folders_status command without any pre-configured scope."
+commands.deny = ["additional_folders_status"]

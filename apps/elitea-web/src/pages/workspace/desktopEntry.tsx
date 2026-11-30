@@ -27,6 +27,7 @@ const McpPage = /* @__PURE__ */ lazy(() => import('./McpPage'));
 const HooksPage = /* @__PURE__ */ lazy(() => import('./HooksPage'));
 const ComputerUsePage = /* @__PURE__ */ lazy(() => import('./ComputerUsePage'));
 const TrustedFoldersPage = /* @__PURE__ */ lazy(() => import('./TrustedFoldersPage'));
+const AdditionalFoldersPage = /* @__PURE__ */ lazy(() => import('./AdditionalFoldersPage'));
 
 function NotAvailable(): React.JSX.Element {
   return <Navigate to="/chat" replace />;
@@ -110,12 +111,23 @@ function TrustedFoldersEntry(): React.JSX.Element | null {
   );
 }
 
+/** Settings › Additional folders; nothing outside `desktop`. */
+function AdditionalFoldersEntry(): React.JSX.Element | null {
+  if (import.meta.env.MODE !== 'desktop') return null;
+  return (
+    <Suspense fallback={null}>
+      <AdditionalFoldersPage />
+    </Suspense>
+  );
+}
+
 const DESKTOP_SETTINGS_ENTRIES: Record<DesktopSettingsTab, () => React.JSX.Element | null> = {
   'approval-rules': RulesEntry,
   'mcp-servers': McpEntry,
   hooks: HooksEntry,
   'computer-use': ComputerUseEntry,
   'trusted-folders': TrustedFoldersEntry,
+  'additional-folders': AdditionalFoldersEntry,
   troubleshoot: TroubleshootEntry,
 };
 

@@ -7,7 +7,7 @@
  * first turn (`RunBriefCard`) and the status line, quiet
  * text with a small spinner while the turn runs. Stop is the composer's (its round button, or Esc Esc).
  */
-import { useState, type ComponentType, type MouseEvent } from 'react';
+import { memo, useState, type ComponentType, type MouseEvent } from 'react';
 
 import CheckIcon from '@mui/icons-material/Check';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -29,6 +29,7 @@ import { t } from '@/shared/i18n';
 import { classifyRuntimeFailure, delegationRefusalExplainsFailure, refusalCategoryTitle, refusalFallbackMessage } from '@/shared/lib/runtimeFailure';
 import { Markdown } from '@/shared/ui/Markdown';
 import { conversationBubbleSx } from '@/shared/ui/conversation-column';
+import { ShowEarlier, useTail } from '@/shared/ui/transcript-tail';
 
 import { lanesOf } from '../model/subAgentEvents';
 import { isTerminalPhase, type TranscriptItem, type TurnView } from '../model/turnReducer';
@@ -40,6 +41,10 @@ import { ThinkingBlock } from './ThinkingBlock';
 import { ToolProcessOutput } from './ToolProcessOutput';
 
 type ToolItem = Extract<TranscriptItem, { type: 'tool' }>;
+
+/** The newest entries of a turn that stay mounted, and how many more one "Show earlier steps" adds. */
+const STEPS_SHOWN = 50;
+const STEP_CHUNK = 50;
 
 function phaseLabel(phase: NonNullable<TurnView['phase']>): string {
   switch (phase) {
@@ -90,8 +95,8 @@ function ToolStatus({ result }: { result: ToolItem['result'] }): React.JSX.Eleme
   );
 }
 
-/** One tool call as a single line ("▸ tool  args  ✓"); the result unfolds under it. */
-function ToolRow({ item }: { item: ToolItem }): React.JSX.Element {
+/** One tool call as a single line ("▸ tool  args  ✓"); the result unfolds under it. Memoized: a streamed word renders the turn again, not every row. */
+const ToolRow = memo(function ToolRow({ item }: { item: ToolItem }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const { result } = item;
   const resultId = `tool-result-${item.callId}`;
@@ -195,6 +200,22 @@ function ToolRow({ item }: { item: ToolItem }): React.JSX.Element {
       {item.process !== undefined && <ToolProcessOutput process={item.process} />}
     </Box>
   );
+});
+
+/** A step's text, parsed once: the chat's own renderer; raw HTML from the model is dropped, not rendered. */
+const TurnText = memo(function TurnText({ text }: { text: string }): React.JSX.Element {
+  return (
+    <Markdown renderHtml={false} data-testid="turn-text">
+      {text}
+    </Markdown>
+  );
+});
+
+/** The turn's mounted entries: its end, plus any call still running above it, and how many are left out. */
+function useShownItems(items: readonly TranscriptItem[], busy: boolean): { shown: readonly TranscriptItem[]; hidden: number; showEarlier: () => void } {
+  const { start, showEarlier } = useTail(items.length, STEPS_SHOWN, STEP_CHUNK);
+  const shown = start === 0 ? items : items.filter((item, index) => index >= start || (busy && item.type === 'tool' && item.result === undefined));
+  return { shown, hidden: items.length - shown.length, showEarlier };
 }
 
 export interface TurnTranscriptProps {
@@ -305,18 +326,17 @@ function RetryNotice({ view }: { view: TurnView }): React.JSX.Element | null {
 
 export function TurnTranscript({ view, busy, onRetryCommit, onTextContextMenu, onRetryTurn, onContinue, continuation, subAgentAvatar, toolOffer, sideTalk }: TurnTranscriptProps): React.JSX.Element {
   const showStatus = view.phase !== null;
+  const { shown, hidden, showEarlier } = useShownItems(view.items, busy);
   return (
     <Box data-testid="turn-transcript" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       <ContinuedMarker index={continuation} resumed={view.resumed === true} />
       <AnsweringAgent agent={view.agent} />
       <RunBriefCard value={view.runBrief} />
-      {view.items.map((item) =>
+      {hidden > 0 && <ShowEarlier testId="turn-show-earlier" onClick={showEarlier} label={t('workspace.transcript.showEarlierSteps', 'Show earlier steps ({{hidden}} hidden)', { hidden: String(hidden) })} />}
+      {shown.map((item) =>
         item.type === 'text' ? (
-          // The chat's own renderer; raw HTML from the model is dropped, not rendered.
           <Box key={item.key} sx={conversationBubbleSx(false)} onContextMenu={onTextContextMenu === undefined ? undefined : (event: MouseEvent) => onTextContextMenu(item.text, event)}>
-            <Markdown renderHtml={false} data-testid="turn-text">
-              {item.text}
-            </Markdown>
+            <TurnText text={item.text} />
           </Box>
         ) : item.type === 'thinking' ? (
           <ThinkingBlock key={item.key} item={item} />

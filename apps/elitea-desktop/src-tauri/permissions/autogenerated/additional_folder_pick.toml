@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-additional-folder-pick"
+description = "Enables the additional_folder_pick command without any pre-configured scope."
+commands.allow = ["additional_folder_pick"]
+
+[[permission]]
+identifier = "deny-additional-folder-pick"
+description = "Denies the additional_folder_pick command without any pre-configured scope."
+commands.deny = ["additional_folder_pick"]

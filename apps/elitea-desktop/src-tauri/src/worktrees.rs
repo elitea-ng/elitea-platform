@@ -431,6 +431,39 @@ impl WorktreeHost {
         thread_uuid: &str,
         base: Option<&str>,
     ) -> Result<Entry, TurnError> {
+        Ok(self.make(parent_id, thread_uuid, base).await?.0)
+    }
+
+    /// [`Self::create`] for the person's first message, which the folder's
+    /// composer hands to the worktree's thread (`worktree_create`): the images
+    /// it holds unsent travel with it, or that composer, unmounting, would
+    /// drop them. A worktree an agent makes for a sub-agent takes none, and
+    /// neither does a repeat for a worktree already there.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::create`].
+    pub async fn create_for_message(
+        self: &Arc<Self>,
+        parent_id: &str,
+        thread_uuid: &str,
+        base: Option<&str>,
+    ) -> Result<Entry, TurnError> {
+        let (entry, made) = self.make(parent_id, thread_uuid, base).await?;
+        if made {
+            self.agents
+                .rebind_unsent_attachments(parent_id, &entry.workspace_id);
+        }
+        Ok(entry)
+    }
+
+    /// The thread's worktree, and whether this call made it.
+    async fn make(
+        self: &Arc<Self>,
+        parent_id: &str,
+        thread_uuid: &str,
+        base: Option<&str>,
+    ) -> Result<(Entry, bool), TurnError> {
         let (thread, name) = thread_id(thread_uuid)?;
         let parent = self.parent(parent_id)?;
         let base = match base.unwrap_or("head") {
@@ -455,18 +488,21 @@ impl WorktreeHost {
             .into_iter()
             .find(|r| r.thread_uuid == thread)
         {
-            return Ok(Entry {
-                missing: !Path::new(&made.path).is_dir(),
-                workspace_id: made.workspace_id,
-                thread_uuid: made.thread_uuid,
-                path: made.path,
-                branch: made.branch,
-                base_sha: made.base_sha,
-                created_at: made.created_at,
-                ahead: 0,
-                dirty: 0,
-                last_turn_at: None,
-            });
+            return Ok((
+                Entry {
+                    missing: !Path::new(&made.path).is_dir(),
+                    workspace_id: made.workspace_id,
+                    thread_uuid: made.thread_uuid,
+                    path: made.path,
+                    branch: made.branch,
+                    base_sha: made.base_sha,
+                    created_at: made.created_at,
+                    ahead: 0,
+                    dirty: 0,
+                    last_turn_at: None,
+                },
+                false,
+            ));
         }
         let this = Arc::clone(self);
         blocking(move || {
@@ -501,18 +537,21 @@ impl WorktreeHost {
                     Ok(record)
                 });
             match recorded {
-                Ok(record) => Ok(Entry {
-                    workspace_id: record.workspace_id,
-                    thread_uuid: record.thread_uuid,
-                    path: record.path,
-                    branch: record.branch,
-                    base_sha: record.base_sha,
-                    created_at: record.created_at,
-                    ahead: 0,
-                    dirty: 0,
-                    last_turn_at: None,
-                    missing: false,
-                }),
+                Ok(record) => Ok((
+                    Entry {
+                        workspace_id: record.workspace_id,
+                        thread_uuid: record.thread_uuid,
+                        path: record.path,
+                        branch: record.branch,
+                        base_sha: record.base_sha,
+                        created_at: record.created_at,
+                        ahead: 0,
+                        dirty: 0,
+                        last_turn_at: None,
+                        missing: false,
+                    },
+                    true,
+                )),
                 Err(error) => {
                     let _ = worktree::remove(&repo, &created.entry, false);
                     Err(error)

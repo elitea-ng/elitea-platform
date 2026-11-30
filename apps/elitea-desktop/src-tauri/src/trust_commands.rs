@@ -1,11 +1,16 @@
 //! IPC for trusted folders (ADR-0061 decision 5i; `IPC.md`, "Trusted
-//! folders"): `trust_status`, `trust_grant`, `trust_revoke`, `trust_list`.
-//! Changes are announced on `trust://event`.
+//! folders"): `trust_status`, `trust_grant`, `trust_revoke`, `trust_list`;
+//! and for additional folders (`IPC.md`, "Additional folders"):
+//! `additional_folders_status`, `additional_folder_pick`,
+//! `additional_folder_add`, `additional_folder_remove`,
+//! `additional_folders_list`. Changes are announced on `trust://event`.
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::local_commands::{IpcError, LocalState};
-use crate::trust::{Refusal, TrustEntry, TrustStatus, TrustStore};
+use crate::trust::{
+    AdditionalFolders, FolderPick, FoldersEntry, Refusal, TrustEntry, TrustStatus, TrustStore,
+};
 
 impl From<Refusal> for IpcError {
     fn from(refusal: Refusal) -> Self {
@@ -85,4 +90,79 @@ pub async fn trust_revoke(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn trust_list(state: State<'_, LocalState>) -> Result<Vec<TrustEntry>, IpcError> {
     blocking(&state, |store, policy| store.list(policy)).await
+}
+
+/// `additional_folders_status`: a folder's additional folders (a task
+/// worktree: its folder's, read only).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn additional_folders_status(
+    state: State<'_, LocalState>,
+    workspace_id: String,
+) -> Result<AdditionalFolders, IpcError> {
+    blocking(&state, move |store, policy| {
+        store.folders(&workspace_id, policy)
+    })
+    .await
+}
+
+/// `additional_folder_pick`: the native folder picker, opened by the host
+/// (the webview never names the path); `null` when the person cancelled.
+/// The answer's token is what `additional_folder_add` takes after the
+/// person confirmed the folder.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn additional_folder_pick(
+    app: AppHandle,
+    state: State<'_, LocalState>,
+    workspace_id: String,
+) -> Result<Option<FolderPick>, IpcError> {
+    let id = workspace_id.clone();
+    blocking(&state, move |store, policy| {
+        store.can_add_folder(&id, policy)
+    })
+    .await?;
+    let Some(picked) = crate::local_commands::pick_folder(&app).await else {
+        return Ok(None);
+    };
+    blocking(&state, move |store, policy| {
+        store.folder_picked(&workspace_id, policy, &picked)
+    })
+    .await
+    .map(Some)
+}
+
+/// `additional_folder_add`: add the picked folder, after the person
+/// confirmed the text of `confirmation_version`.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn additional_folder_add(
+    state: State<'_, LocalState>,
+    workspace_id: String,
+    token: String,
+    confirmation_version: u32,
+) -> Result<AdditionalFolders, IpcError> {
+    blocking(&state, move |store, policy| {
+        store.folder_add(&workspace_id, policy, &token, confirmation_version)
+    })
+    .await
+}
+
+/// `additional_folder_remove`: stop letting the agent read a folder.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn additional_folder_remove(
+    state: State<'_, LocalState>,
+    workspace_id: String,
+    path: String,
+) -> Result<AdditionalFolders, IpcError> {
+    blocking(&state, move |store, policy| {
+        store.folder_remove(&workspace_id, policy, &path)
+    })
+    .await
+}
+
+/// `additional_folders_list`: every folder's additional folders (Settings ›
+/// Additional folders).
+#[tauri::command(rename_all = "snake_case")]
+pub async fn additional_folders_list(
+    state: State<'_, LocalState>,
+) -> Result<Vec<FoldersEntry>, IpcError> {
+    blocking(&state, |store, policy| store.folders_list(policy)).await
 }

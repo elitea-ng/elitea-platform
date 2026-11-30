@@ -1334,6 +1334,9 @@ pub struct RulesEngine {
     trust: RwLock<Option<FolderTrust>>,
     /// The running turn's untrusted reads (ADR-0061 decision 5f).
     reads: RwLock<Arc<UntrustedReads>>,
+    /// The additional folders the host gave the session (read only,
+    /// `approvals::outside`).
+    read_roots: RwLock<Arc<crate::read_roots::ReadRoots>>,
 }
 
 fn path_glob(glob: &str) -> Option<GlobMatcher> {
@@ -1445,6 +1448,7 @@ impl RulesEngine {
             confined: true,
             trust: RwLock::new(None),
             reads: RwLock::new(UntrustedReads::new(true)),
+            read_roots: RwLock::new(Arc::default()),
         })
     }
 
@@ -1859,9 +1863,15 @@ impl RulesEngine {
     }
 
     /// Decide one call by its layers, without [`PermissionProfile::Bypass`]
-    /// (what the rules say: a rules panel's explanation).
+    /// (what the rules say: a rules panel's explanation). A command the
+    /// layers allow that names a path outside the workspace and its
+    /// additional folders is asked (`approvals::outside`).
     #[must_use]
     pub fn decide_by_layers(&self, call: &ToolCall) -> Decision {
+        self.gate_outside(call, self.layered(call))
+    }
+
+    fn layered(&self, call: &ToolCall) -> Decision {
         if let Some(decision) = self.policy_ceiling(call) {
             return decision;
         }
@@ -2048,15 +2058,8 @@ impl RulesEngine {
         if !self.policy.allowed {
             return deny("local work is disabled by policy".to_owned());
         }
-        for path in &call.paths {
-            let denied = self
-                .policy_paths
-                .resolve(path, Intent::Read)
-                .err()
-                .filter(|error| error.code() != ErrorCode::InvalidArgument);
-            if let Some(error) = denied {
-                return deny(error.message().to_owned());
-            }
+        if let Some(reason) = self.paths_ceiling(call) {
+            return deny(reason);
         }
         if call.tool.is_web() || call.tool.is_computer() || call.tool.is_browser() {
             return self.service_ceiling(call);
@@ -2773,6 +2776,12 @@ impl RulesEngine {
     /// compound command, or a command that would run unconfined. The one precondition [`Self::can_remember`] and
     /// [`Self::remember`] share.
     fn never_remembered(&self, call: &ToolCall) -> Option<ToolError> {
+        self.outside_never_remembered(call)
+            .or_else(|| self.never_remembered_by_kind(call))
+    }
+
+    /// [`Self::never_remembered`] by what the call is.
+    fn never_remembered_by_kind(&self, call: &ToolCall) -> Option<ToolError> {
         if call.tool.is_browser() {
             return Self::browser_never_remembered(call);
         }
@@ -3643,6 +3652,7 @@ mod computer_tests;
 mod grant_tests;
 
 pub mod full_auto;
+mod outside;
 mod trust;
 pub use trust::{ASK_EVERY_COMMAND_REASON, FolderTrust, TAINT_REASON};
 

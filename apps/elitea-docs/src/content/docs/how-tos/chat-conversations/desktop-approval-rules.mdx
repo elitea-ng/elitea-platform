@@ -27,6 +27,8 @@ Your organization's policy comes first, then plan mode, then the rules. A **Forb
 
 An Allow rule covers one plain command. A command line with pipes, `&&` or `;` is never allowed by a rule; a Forbidden or Ask rule still matches any part of it.
 
+A command that names a path outside the folder and its [additional folders](/how-tos/chat-conversations/desktop-additional-folders) is asked, also when an Allow rule covers it.
+
 ## Rules in a trusted folder
 
 In a [trusted folder](/how-tos/chat-conversations/desktop-trusted-folders), commands run without a sandbox, and the rules work like this:

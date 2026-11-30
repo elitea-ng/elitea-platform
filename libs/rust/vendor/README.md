@@ -157,6 +157,16 @@ paused call in that request to replay it exactly; `replay_history` closes
 abandoned calls itself at the provider boundary. Its default is false;
 `NativeAgentInvocation::start` enables it for every worker run.
 
+`adk-agent/src/llm_agent.rs` puts the request and response snapshots (`llm_request`, the
+`gcp.vertex.agent.llm_request` / `llm_response` metadata) on model events only when
+`RunConfig::record_payloads` is set; upstream 2.3.0 always does. Each snapshot repeats the
+history before it, so a stored run grew with the square of its length (a desktop session
+store reached 2 GB, over 95% of it these copies). The tracing span's request payload is
+serialized only when the span is enabled. Elitea leaves recording off; the regression is
+`step_limit::tests::the_step_limit_end_is_adks_own_and_a_continue_resumes_the_session`.
+Upstream's `tests/streaming_test.rs` expects the snapshot on the terminal chunk and needs
+`record_payloads` to be run against this copy.
+
 These extensions do not replace the ADK execution loop or implement another summarizer.
 The initial session snapshot remains allocated by the native mutable session.
 The retention tests do not prove a process RSS bound.

@@ -17,6 +17,10 @@
 //! again, under the policy of the day. A folder moved or replaced (its
 //! canonical path's digest differs) is untrusted. A task worktree is never
 //! trusted on its own: it inherits its folder's trust (#3015).
+//!
+//! The same ledger vouches for each folder's additional folders
+//! (`additional-folders.json`, [`folders`]): a list the ledger does not
+//! name is tampering too.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -27,6 +31,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::workspaces::{Workspace, WorkspaceStore};
+
+mod folders;
+pub use folders::{AdditionalFolders, FolderPick, FoldersEntry};
 
 /// The confirmation text's version the dialog shows; a grant made under
 /// another is refused (`confirmation_outdated`).
@@ -194,6 +201,9 @@ pub struct TrustStore {
     /// get the fallback environment).
     env_fallback: std::sync::atomic::AtomicBool,
     listeners: Mutex<Vec<Listener>>,
+    /// The folders the native picker returned, by one-time token, until
+    /// the person confirms one ([`folders`]).
+    picks: Mutex<HashMap<String, folders::Pick>>,
 }
 
 fn now() -> String {
@@ -243,6 +253,7 @@ impl TrustStore {
             last_host_command: Mutex::new(HashMap::new()),
             env_fallback: std::sync::atomic::AtomicBool::new(false),
             listeners: Mutex::new(Vec::new()),
+            picks: Mutex::new(HashMap::new()),
         })
     }
 
@@ -694,6 +705,7 @@ impl TrustStore {
         let mut prev = String::new();
         let mut latest: HashMap<String, Option<String>> = HashMap::new();
         let mut rules: HashMap<String, Option<String>> = HashMap::new();
+        let mut lists: HashMap<String, Option<String>> = HashMap::new();
         for line in text.lines() {
             let entry: Entry = serde_json::from_str(line).map_err(|_| ledger_name(&ledger))?;
             if entry.prev != prev {
@@ -702,11 +714,14 @@ impl TrustStore {
             prev = sha256_hex(line.as_bytes());
             if entry.event == RULES_EVENT {
                 rules.insert(entry.workspace_id, entry.record_sha256);
+            } else if entry.event == folders::FOLDERS_EVENT {
+                lists.insert(entry.workspace_id, entry.record_sha256);
             } else {
                 latest.insert(entry.workspace_id.clone(), entry.record_sha256);
             }
         }
         let all = self.workspaces.list().map_err(|_| ledger_name(&ledger))?;
+        self.verify_folders(&all, &lists)?;
         let mut trusted = Vec::new();
         for workspace in all {
             let path = self.record_path(&workspace.id);
@@ -763,6 +778,9 @@ impl TrustStore {
         let Ok(all) = self.workspaces.list() else {
             return;
         };
+        // Every list of additional folders is emptied (the person adds the
+        // folders again).
+        self.clear_all_folders(&all, file);
         for workspace in all {
             let path = self.record_path(&workspace.id);
             let Ok(Some(bytes)) = crate::rules::read_private(&path).or_else(|_| {
