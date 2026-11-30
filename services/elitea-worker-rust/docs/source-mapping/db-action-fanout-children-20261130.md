@@ -45,8 +45,9 @@ Verified without modifying any fixture file (`db_action_tests::etl_acceptance_fi
 
 ## Changed paths
 
-- **Shared contract**:
+- **Shared contract & faults gate**:
   - `libs/proto/contracts/pipeline-fanout-child-families-v1.json`
+  - `libs/go/faults/legacy-codes.txt` (shrank by 5 non-fault `SavedChildPurpose` wire-name entries after renaming `as_str` -> `wire_name`)
 - **Go Main (`services/elitea-main`)**:
   - `internal/domain/executionchildscope/{contract.go,contract_test.go}`
   - `internal/domain/pipelinelimits/{db_nodes.go,db_nodes_test.go,fanout_families_test.go,limits.go,node_settings.go}`

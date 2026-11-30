@@ -36,7 +36,8 @@ pub(crate) enum SavedChildPurpose {
     PlatformBroker,
 }
 impl SavedChildPurpose {
-    pub(crate) fn as_str(self) -> &'static str {
+    #[cfg(test)]
+    pub(crate) fn wire_name(self) -> &'static str {
         match self {
             Self::NestedHttp => "nested_http",
             Self::NestedDb => "nested_db",
@@ -983,13 +984,14 @@ mod tests {
     fn purposes_have_exact_main_registered_names() {
         for purpose in [
             SavedChildPurpose::NestedHttp,
+            SavedChildPurpose::NestedDb,
             SavedChildPurpose::CodeRecovery,
             SavedChildPurpose::CodeDebug,
             SavedChildPurpose::CodeWorkspace,
             SavedChildPurpose::PlatformBroker,
         ] {
             let bytes = serde_json::to_vec(&purpose).unwrap();
-            assert_eq!(bytes, format!("\"{}\"", purpose.as_str()).as_bytes());
+            assert_eq!(bytes, format!("\"{}\"", purpose.wire_name()).as_bytes());
             assert_eq!(
                 serde_json::from_slice::<SavedChildPurpose>(&bytes).unwrap(),
                 purpose

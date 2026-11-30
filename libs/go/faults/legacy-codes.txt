@@ -88,10 +88,7 @@ claim_lease_invalid_configuration
 claim_lease_lost
 claim_lease_monitor_closed
 cleanup_unconfirmed
-code_debug
 code_execution
-code_recovery
-code_workspace
 command_bus.authentication_failed
 command_bus.authorization_failed
 command_bus.dependency_unavailable
@@ -282,7 +279,6 @@ nats_jetstream.timeout
 nats_jetstream.unavailable
 navigation_failed
 needs_dispatch
-nested_http
 no_forge_credential
 no_person
 node_count
@@ -309,7 +305,6 @@ pipeline_hitl.invalid_input
 pipeline_hitl.may_have_started
 pipeline_hitl.stale_decision
 pipeline_hitl.unsupported_capability
-platform_broker
 platform_not_supported
 provider_bad_request
 provider_error
