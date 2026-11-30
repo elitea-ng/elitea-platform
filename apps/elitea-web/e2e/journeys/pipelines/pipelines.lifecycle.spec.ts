@@ -53,8 +53,10 @@ const ADMITTED_NODE_LABELS = [
   'Agent',
   'Aggregate',
   'Code',
+  'DB',
   'Decision',
   'Human-in-the-loop',
+  'HTTP Request',
   'LLM',
   'MCP',
   'Map',
@@ -87,14 +89,17 @@ const ADMITTED_NODE_LABELS = [
  */
 // Split Out and Aggregate (#1262) are left out too until their seeded
 // defaults are shown to save unconfigured; Parallel needs its declared branches
-// (Agent nodes) first, and Map needs its owned worker. The id-minting test
-// still adds them.
+// (Agent nodes) first, Map needs its owned worker, and HTTP Request requires a
+// configured rule operation name before saving (same as Agent/Toolkit/MCP/Code).
+// The id-minting test still adds them.
 const SAVEABLE_NODE_LABELS = ADMITTED_NODE_LABELS.filter(
   label =>
     label !== 'Agent' &&
     label !== 'Toolkit' &&
     label !== 'MCP' &&
     label !== 'Code' &&
+    label !== 'DB' &&
+    label !== 'HTTP Request' &&
     label !== 'Aggregate' &&
     label !== 'SplitOut' &&
     label !== 'Parallel' &&

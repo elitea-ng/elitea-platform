@@ -37,7 +37,7 @@ describe('InputMappingItem', () => {
         mappingInfo={{}}
       />,
     );
-    expect(getByRole('button', { name: 'Helpful description' })).toBeInTheDocument();
+    expect(getByRole('button', { name: 'More information about My Variable' })).toBeInTheDocument();
   });
 
   it('renders a boolean checkbox for a fixed boolean mapping and reports the toggle', async () => {

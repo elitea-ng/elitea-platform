@@ -1868,6 +1868,7 @@ mod durable_member_calls {
             MemberToolPipelines {
                 admission: Some(admission.clone()),
                 agent_thread: AGENT_THREAD.to_owned(),
+                parent_scope: None,
             },
             harness.tool.execute(context(), json!({"task": "ship it"})),
         )
@@ -2166,6 +2167,7 @@ mod durable_member_calls {
             MemberToolPipelines {
                 admission: None,
                 agent_thread: AGENT_THREAD.to_owned(),
+                parent_scope: None,
             },
             harness.tool.execute(context(), json!({"task": "ship it"})),
         )
@@ -2321,6 +2323,7 @@ mod durable_member_calls {
                     MemberToolPipelines {
                         admission: Some(admission),
                         agent_thread: AGENT_THREAD.to_owned(),
+                        parent_scope: None,
                     },
                     harness
                         .tool

@@ -133,12 +133,12 @@ async function renameNodeThroughCard(page: Page, fromId: string, toId: string): 
  * `is_error` row with no content. `input` is the builtin the turn's text is
  * seeded into.
  *
- * The rows are `system`, `task`, `chat_history` in that order —
- * `getDefaultLLMInputMapping`'s own key order, which `SimpleLLMInputs`
- * iterates. Picking the row by index is what the DOM allows (the heading chip
- * is a sibling of the field row, not an ancestor), so the STORED mapping is
- * asserted after the save: a wrong row would otherwise leave `task` empty and
- * fail later, at the run, saying nothing about the click.
+ * The Basic section shows `system` and `task` in that order (`chat_history`
+ * lives under the collapsed Advanced section). Picking the row by index is
+ * what the DOM allows (the heading chip is a sibling of the field row, not an
+ * ancestor), so the STORED mapping is asserted after the save: a wrong row
+ * would otherwise leave `task` empty and fail later, at the run, saying
+ * nothing about the click.
  */
 async function mapTaskToTurnInput(page: Page, nodeId: string): Promise<void> {
   const node = page.locator(`.react-flow__node[data-id="${nodeId}"]`);
@@ -148,7 +148,7 @@ async function mapTaskToTurnInput(page: Page, nodeId: string): Promise<void> {
   }
   await expect(panel).toBeVisible({ timeout: 10_000 });
   const typeSelects = panel.getByRole('combobox', { name: 'Type' });
-  await expect(typeSelects).toHaveCount(3, { timeout: 15_000 });
+  await expect(typeSelects).toHaveCount(2, { timeout: 15_000 });
   await openSelect(typeSelects.nth(1));
   await page.getByRole('option', { name: 'Variable', exact: true }).click();
 
@@ -306,6 +306,7 @@ test('a pipeline authored on the canvas runs its graph and answers in the editor
     body.version_details?.agent_type,
     'the pipelines create page must store a PIPELINE row — an agent here means the page dropped `forPipeline`',
   ).toBe('pipeline');
+  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
 
   // ── 2. Author the graph ON THE CANVAS ──────────────────────────────────
   // The editor page, live: `rf__wrapper` and the default `END` node are

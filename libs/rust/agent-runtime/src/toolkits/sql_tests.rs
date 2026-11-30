@@ -317,6 +317,16 @@ fn lexical_admission_is_single_statement_and_dialect_aware() {
             SqlLexError::Invalid,
         ),
         (
+            SqlDialect::MySql,
+            "SELECT `a\\`; DROP TABLE users -- `",
+            SqlLexError::MultipleStatements,
+        ),
+        (
+            SqlDialect::Postgres,
+            "SELECT U&\"a\\\"; DROP TABLE users -- \"",
+            SqlLexError::MultipleStatements,
+        ),
+        (
             SqlDialect::Postgres,
             "COMMIT",
             SqlLexError::TransactionControl,
@@ -409,6 +419,9 @@ fn mysql_session_mode_is_preserved_and_lexer_assumptions_are_verified() {
         "NO_BACKSLASH_ESCAPES",
         "STRICT_TRANS_TABLES, NO_BACKSLASH_ESCAPES,ONLY_FULL_GROUP_BY",
         "no_backslash_escapes",
+        "ANSI_QUOTES",
+        "STRICT_TRANS_TABLES, ANSI_QUOTES,ONLY_FULL_GROUP_BY",
+        "ansi_quotes",
     ] {
         let Err(error) = test_validate_mysql_session_mode(mode) else {
             panic!("incompatible MySQL mode must fail before user SQL dispatch");
@@ -1767,4 +1780,246 @@ async fn sql_egress_ledger_records_private_refusals_and_reached_connections() {
     assert_eq!(summary.reached[0].host, "reached.pg.example.test");
     assert_eq!(summary.reached[0].port, port);
     assert_eq!(summary.reached[0].count, 1);
+}
+
+fn build_tls_acceptor_signed_by(
+    issuer: &rcgen::CertifiedIssuer<'_, rcgen::KeyPair>,
+    server_dns_name: &str,
+) -> tokio_rustls::TlsAcceptor {
+    use rcgen::{CertificateParams, ExtendedKeyUsagePurpose, KeyPair};
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
+
+    let leaf_key = KeyPair::generate().expect("leaf key");
+    let mut leaf_params =
+        CertificateParams::new(vec![server_dns_name.to_owned()]).expect("leaf params");
+    leaf_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+    let leaf_cert = leaf_params
+        .signed_by(&leaf_key, issuer)
+        .expect("signed leaf");
+    let cert_chain = vec![CertificateDer::from(leaf_cert.der().to_vec())];
+    let key_der = PrivateKeyDer::from_pem_slice(leaf_key.serialize_pem().as_bytes())
+        .expect("leaf private key der");
+    let server_config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("tls protocol versions")
+    .with_no_client_auth()
+    .with_single_cert(cert_chain, key_der)
+    .expect("server tls config");
+    tokio_rustls::TlsAcceptor::from(Arc::new(server_config))
+}
+
+async fn run_pg_ssl_cert_file_case(
+    host: &'static str,
+    acceptor: tokio_rustls::TlsAcceptor,
+    expect_tls_ok: bool,
+) {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind fake PG TLS listener");
+    let port = listener.local_addr().expect("PG addr").port();
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = timeout(FAKE_SERVER_TIMEOUT, listener.accept())
+            .await
+            .expect("accept timeout")
+            .expect("accept");
+        let mut ssl_req = [0_u8; 8];
+        stream
+            .read_exact(&mut ssl_req)
+            .await
+            .expect("PG SSLRequest");
+        stream.write_all(b"S").await.expect("PG SSL accept byte");
+        if expect_tls_ok {
+            let mut tls = acceptor.accept(stream).await.expect("PG TLS handshake");
+            let mut len_buf = [0_u8; 4];
+            tls.read_exact(&mut len_buf)
+                .await
+                .expect("PG Startup length");
+            let len = usize::try_from(u32::from_be_bytes(len_buf)).expect("startup len");
+            let mut startup = vec![0_u8; len.saturating_sub(4)];
+            tls.read_exact(&mut startup).await.expect("PG Startup body");
+            tls.write_all(&pg_auth_denied_message())
+                .await
+                .expect("PG auth error");
+            tls.flush().await.expect("flush");
+            true
+        } else {
+            match acceptor.accept(stream).await {
+                Err(_) => true,
+                Ok(mut tls) => {
+                    let mut byte = [0_u8; 1];
+                    tls.read(&mut byte).await.is_err() || matches!(tls.read(&mut byte).await, Ok(0))
+                }
+            }
+        }
+    });
+
+    let lookup = Arc::new(FakeLookup::new([(
+        host,
+        vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
+    )]));
+    let permits = Arc::new(
+        Allowlist::parse_csv(&format!("127.0.0.1:{port}"))
+            .expect("permit")
+            .private_permits(),
+    );
+    // Deliberately NO `.with_test_root_cert_pem(...)`: trust must come from SSL_CERT_FILE.
+    let client = SqlClient::new(
+        config_for_host_port(SqlDialect::Postgres, host, port),
+        permits,
+        RunEgress::open(),
+    )
+    .with_lookup(lookup);
+
+    let err = timeout(FAKE_SERVER_TIMEOUT, client.list_tables_and_columns())
+        .await
+        .expect("PG client finishes")
+        .expect_err("PG call completes with auth denied or TLS refusal");
+    if expect_tls_ok {
+        assert_eq!(err.code(), SqlClientErrorCode::Authentication);
+    } else {
+        assert_refused_without_leaking(&err);
+    }
+    let server_ok = timeout(FAKE_SERVER_TIMEOUT, server)
+        .await
+        .expect("PG server finishes")
+        .expect("PG server task");
+    assert!(server_ok);
+}
+
+async fn run_mysql_ssl_cert_file_case(
+    host: &'static str,
+    acceptor: tokio_rustls::TlsAcceptor,
+    expect_tls_ok: bool,
+) {
+    let (listener, port) = fake_mysql_listener().await;
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = timeout(FAKE_SERVER_TIMEOUT, listener.accept())
+            .await
+            .expect("accept timeout")
+            .expect("accept");
+        stream
+            .write_all(&mysql_tls_handshake_packet())
+            .await
+            .expect("MySQL TLS handshake");
+        let _ = read_client_packet(&mut stream).await;
+        if expect_tls_ok {
+            let mut tls = acceptor.accept(stream).await.expect("MySQL TLS handshake");
+            let mut header = [0_u8; 4];
+            tls.read_exact(&mut header)
+                .await
+                .expect("MySQL response header");
+            let len =
+                usize::from(header[0]) | usize::from(header[1]) << 8 | usize::from(header[2]) << 16;
+            let mut body = vec![0_u8; len];
+            tls.read_exact(&mut body)
+                .await
+                .expect("MySQL response body");
+            tls.write_all(&mysql_auth_denied_packet(header[3].wrapping_add(1)))
+                .await
+                .expect("MySQL auth error");
+            tls.flush().await.expect("flush");
+            true
+        } else {
+            match acceptor.accept(stream).await {
+                Err(_) => true,
+                Ok(mut tls) => {
+                    let mut byte = [0_u8; 1];
+                    tls.read(&mut byte).await.is_err() || matches!(tls.read(&mut byte).await, Ok(0))
+                }
+            }
+        }
+    });
+
+    let lookup = Arc::new(FakeLookup::new([(
+        host,
+        vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
+    )]));
+    let permits = Arc::new(
+        Allowlist::parse_csv(&format!("127.0.0.1:{port}"))
+            .expect("permit")
+            .private_permits(),
+    );
+    // Deliberately NO `.with_test_root_cert_pem(...)`: trust must come from SSL_CERT_FILE.
+    let client = SqlClient::new(
+        config_for_host_port(SqlDialect::MySql, host, port),
+        permits,
+        RunEgress::open(),
+    )
+    .with_lookup(lookup);
+
+    let err = timeout(FAKE_SERVER_TIMEOUT, client.list_tables_and_columns())
+        .await
+        .expect("MySQL client finishes")
+        .expect_err("MySQL call completes with auth denied or TLS refusal");
+    if expect_tls_ok {
+        assert_eq!(err.code(), SqlClientErrorCode::Authentication);
+    } else {
+        assert_refused_without_leaking(&err);
+    }
+    let server_ok = timeout(FAKE_SERVER_TIMEOUT, server)
+        .await
+        .expect("MySQL server finishes")
+        .expect("MySQL server task");
+    assert!(server_ok);
+}
+
+#[tokio::test]
+async fn sql_client_honors_ssl_cert_file_native_roots_for_pg_and_mysql() {
+    use rcgen::{
+        BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair, KeyUsagePurpose,
+    };
+
+    const CHILD_MARKER: &str = "ELITEA_TEST_SQL_SSL_CERT_FILE_CHILD";
+    if std::env::var_os(CHILD_MARKER).is_none() {
+        let ca_file = tempfile::NamedTempFile::new().expect("temp SSL_CERT_FILE");
+        let exe = std::env::current_exe().expect("test executable path");
+        let output = std::process::Command::new(exe)
+            .args([
+                "--exact",
+                "toolkits::sql_tests::sql_client_honors_ssl_cert_file_native_roots_for_pg_and_mysql",
+                "--nocapture",
+            ])
+            .env(CHILD_MARKER, "1")
+            .env("SSL_CERT_FILE", ca_file.path())
+            .output()
+            .expect("spawn child test process");
+        assert!(
+            output.status.success(),
+            "child test failed: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    let ca_path = std::env::var_os("SSL_CERT_FILE").expect("SSL_CERT_FILE set by parent");
+    let mut ca_params = CertificateParams::new(Vec::<String>::new()).expect("ca params");
+    ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    ca_params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+    let ca_key = KeyPair::generate().expect("ca key");
+    let trusted_ca = CertifiedIssuer::self_signed(ca_params, ca_key).expect("trusted ca");
+    std::fs::write(&ca_path, trusted_ca.pem().as_bytes()).expect("write ephemeral CA PEM");
+
+    // 1. Trusted CA via SSL_CERT_FILE succeeds for PG VerifyFull and MySQL VerifyIdentity.
+    let pg_trusted = build_tls_acceptor_signed_by(&trusted_ca, "sslfile.pg.example.test");
+    run_pg_ssl_cert_file_case("sslfile.pg.example.test", pg_trusted, true).await;
+
+    let mysql_trusted = build_tls_acceptor_signed_by(&trusted_ca, "sslfile.mysql.example.test");
+    run_mysql_ssl_cert_file_case("sslfile.mysql.example.test", mysql_trusted, true).await;
+
+    // 2. Untrusted CA is still refused for both PG VerifyFull and MySQL VerifyIdentity.
+    let (_, pg_untrusted) = build_tls_fixture("sslfile.pg.example.test");
+    run_pg_ssl_cert_file_case("sslfile.pg.example.test", pg_untrusted, false).await;
+
+    let (_, mysql_untrusted) = build_tls_fixture("sslfile.mysql.example.test");
+    run_mysql_ssl_cert_file_case("sslfile.mysql.example.test", mysql_untrusted, false).await;
+
+    // 3. Wrong hostname signed by the trusted SSL_CERT_FILE CA is still refused.
+    let pg_wrong_host = build_tls_acceptor_signed_by(&trusted_ca, "wrong-host.example.test");
+    run_pg_ssl_cert_file_case("sslfile.pg.example.test", pg_wrong_host, false).await;
+
+    let mysql_wrong_host = build_tls_acceptor_signed_by(&trusted_ca, "wrong-host.example.test");
+    run_mysql_ssl_cert_file_case("sslfile.mysql.example.test", mysql_wrong_host, false).await;
 }

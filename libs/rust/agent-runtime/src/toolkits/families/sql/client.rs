@@ -20,16 +20,16 @@ use super::project::{
     validate_pg_columns,
 };
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const PREPARE_TIMEOUT: Duration = Duration::from_secs(10);
-const STATEMENT_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const PREPARE_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const STATEMENT_TIMEOUT: Duration = Duration::from_secs(30);
 const INTROSPECTION_TIMEOUT: Duration = Duration::from_secs(15);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ROWS: usize = 1_000;
 const MAX_TABLES: usize = 512;
 const MAX_SCHEMA_COLUMNS: usize = 4_096;
 const MAX_METADATA_BYTES: usize = 256;
-const MAX_OUTPUT_BYTES: usize = 512 * 1_024;
+pub(super) const MAX_OUTPUT_BYTES: usize = 512 * 1_024;
 const MAX_MYSQL_SESSION_MODE_BYTES: usize = 8 * 1_024;
 
 /// The `MySQL` session must be TLS with verified identity before authentication.
@@ -88,6 +88,11 @@ pub(crate) struct SqlClientError {
 }
 
 impl SqlClientError {
+    #[must_use]
+    pub(super) const fn code_internal(&self) -> SqlClientErrorCode {
+        self.code
+    }
+
     #[cfg(test)]
     #[must_use]
     pub(crate) const fn code(&self) -> SqlClientErrorCode {
@@ -342,7 +347,11 @@ impl SqlClient {
         })
     }
 
-    async fn connect_postgres(&self) -> Result<PgConnection, SqlClientError> {
+    pub(super) fn config(&self) -> &SqlToolkitConfig {
+        &self.config
+    }
+
+    pub(super) async fn connect_postgres(&self) -> Result<PgConnection, SqlClientError> {
         let admitted = self.resolve_dial_targets().await?;
         let dial = async {
             let mut last_error = dependency_unavailable(true);
@@ -369,7 +378,7 @@ impl SqlClient {
             .map_err(|_| timeout(true))?
     }
 
-    async fn connect_mysql(&self) -> Result<MySqlConnection, SqlClientError> {
+    pub(super) async fn connect_mysql(&self) -> Result<MySqlConnection, SqlClientError> {
         let admitted = self.resolve_dial_targets().await?;
         let dial = async {
             let mut last_error = dependency_unavailable(true);
@@ -521,7 +530,7 @@ async fn execute_mysql(
         .map_err(|_| unknown_outcome())?
 }
 
-async fn begin_transaction<'a, C>(
+pub(super) async fn begin_transaction<'a, C>(
     connection: &'a mut C,
 ) -> Result<sqlx::Transaction<'a, C::Database>, SqlClientError>
 where
@@ -535,7 +544,7 @@ where
     }
 }
 
-async fn prepare_statement<DB>(
+pub(super) async fn prepare_statement<DB>(
     transaction: &mut sqlx::Transaction<'_, DB>,
     sql: &str,
 ) -> Result<DB::Statement, SqlClientError>
@@ -554,12 +563,14 @@ where
     }
 }
 
-async fn configure_mysql_session(connection: &mut MySqlConnection) -> Result<(), SqlClientError> {
+pub(super) async fn configure_mysql_session(
+    connection: &mut MySqlConnection,
+) -> Result<(), SqlClientError> {
     let mode = match tokio::time::timeout(
         PREPARE_TIMEOUT,
         sqlx::query_scalar::<MySql, String>(MYSQL_SESSION_MODE_QUERY)
             .persistent(false)
-            .fetch_one(connection),
+            .fetch_one(&mut *connection),
     )
     .await
     {
@@ -567,18 +578,29 @@ async fn configure_mysql_session(connection: &mut MySqlConnection) -> Result<(),
         Ok(Err(error)) => return Err(map_pre_dispatch_error(&error)),
         Err(_) => return Err(timeout(true)),
     };
-    validate_mysql_session_mode(&mode)
+    validate_mysql_session_mode(&mode)?;
+    match tokio::time::timeout(
+        PREPARE_TIMEOUT,
+        sqlx::query("SET SESSION innodb_lock_wait_timeout = 5")
+            .persistent(false)
+            .execute(connection),
+    )
+    .await
+    {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(error)) => Err(map_pre_dispatch_error(&error)),
+        Err(_) => Err(timeout(true)),
+    }
 }
 
 fn validate_mysql_session_mode(mode: &str) -> Result<(), SqlClientError> {
     if mode.len() > MAX_MYSQL_SESSION_MODE_BYTES || mode.chars().any(char::is_control) {
         return Err(invalid_configuration());
     }
-    if mode
-        .split(',')
-        .map(str::trim)
-        .any(|value| value.eq_ignore_ascii_case("NO_BACKSLASH_ESCAPES"))
-    {
+    if mode.split(',').map(str::trim).any(|value| {
+        value.eq_ignore_ascii_case("NO_BACKSLASH_ESCAPES")
+            || value.eq_ignore_ascii_case("ANSI_QUOTES")
+    }) {
         return Err(invalid_configuration());
     }
     Ok(())
@@ -834,7 +856,7 @@ fn map_project_read_error(error: ProjectErrorCode) -> SqlClientError {
     }
 }
 
-async fn close_connection<C: Connection>(connection: C) {
+pub(super) async fn close_connection<C: Connection>(connection: C) {
     let _ = tokio::time::timeout(CLOSE_TIMEOUT, connection.close()).await;
 }
 

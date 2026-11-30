@@ -15,7 +15,7 @@ import (
 // ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST; effects, rules and credentials live on
 // the admission database; response artifacts use the object store when one is
 // composed (without it, artifact responses are refused before any dispatch).
-func newRuntimeHTTPActions(config Config, dependencies Dependencies) (*storage.RuntimeHTTPActionService, error) {
+func newRuntimeHTTPActions(config Config, dependencies Dependencies, scopes storage.SavedChildScopeReader) (*storage.RuntimeHTTPActionService, error) {
 	guard, err := egress.NewHTTPActionGuard(config.HTTPActionEgressAllowlist)
 	if err != nil {
 		return nil, err
@@ -45,6 +45,9 @@ func newRuntimeHTTPActions(config Config, dependencies Dependencies) (*storage.R
 	service, err := storage.NewRuntimeHTTPActionService(actions, actions, actions, credentials, httpActionArtifacts(artifacts), transport, dependencies.Logger)
 	if err != nil {
 		return nil, fmt.Errorf("construct HTTP actions: %w", err)
+	}
+	if scopes != nil {
+		service.WithSavedChildScopes(scopes)
 	}
 	return service, nil
 }

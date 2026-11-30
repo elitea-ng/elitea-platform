@@ -31,6 +31,16 @@ pub(crate) enum CodeVisitScope {
     SavedChild(super::saved_code_child::SavedCodeChildScope),
 }
 
+impl CodeVisitScope {
+    #[must_use]
+    pub(crate) const fn registered_scope_ref(&self) -> Option<&SavedChildScopeRef> {
+        match self {
+            Self::Registered(scope_ref) => Some(scope_ref),
+            Self::FanoutChild(_) | Self::SavedChild(_) => None,
+        }
+    }
+}
+
 /// The wire schema of [`FanoutCodeChildScope`].
 pub(crate) const FANOUT_CODE_CHILD_SCOPE_SCHEMA: &str = "elitea.runtime.fanout-code-child-scope.v1";
 

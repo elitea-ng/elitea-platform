@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -66,11 +67,19 @@ type FanoutWakeSubmitter interface {
 // job, under the row lock, behind the idempotency key
 // continue-interrupt/{response}/{revision}.
 type FanoutWakeAdmitter struct {
-	store    FanoutWakeStore
-	submit   FanoutWakeSubmitter
-	logger   *slog.Logger
-	interval time.Duration
-	kick     chan struct{}
+	store         FanoutWakeStore
+	submit        FanoutWakeSubmitter
+	dbActionRules dbaction.RuleLoader
+	logger        *slog.Logger
+	interval      time.Duration
+	kick          chan struct{}
+}
+
+// WithDBActionRules attaches the live DB action rule freezer so fan-out wake
+// continuations re-verify DB rules and actor RBAC before dispatch (SEC-01).
+func (a *FanoutWakeAdmitter) WithDBActionRules(loader dbaction.RuleLoader) *FanoutWakeAdmitter {
+	a.dbActionRules = loader
+	return a
 }
 
 func NewFanoutWakeAdmitter(store FanoutWakeStore, submit FanoutWakeSubmitter, logger *slog.Logger) (*FanoutWakeAdmitter, error) {
@@ -149,12 +158,12 @@ func (a *FanoutWakeAdmitter) Sweep(ctx context.Context) (int, error) {
 			a.fail(ctx, target.Turn, FanoutWakeFailureResponseNotParked)
 		case errors.Is(err, errInvalidFanoutWake):
 			a.fail(ctx, target.Turn, FanoutWakeFailureParkedInput)
-		case governedRefusal(err):
+		case governedRefusal(err), errors.Is(err, errDBActionWakeGoverned):
 			// A grant revoked or a reference rotated while the run waited.
 			a.fail(ctx, target.Turn, FanoutWakeFailureGovernedCredential)
 		case errors.Is(err, ErrInvalidAgentAdmission), errors.Is(err, executionapp.ErrInvalidAdmission),
 			errors.Is(err, executionapp.ErrIdempotencyConflict), errors.Is(err, ErrProjectSkillUnknown),
-			admissionRefusal(err):
+			errors.Is(err, errDBActionWakeAdmission), admissionRefusal(err):
 			a.fail(ctx, target.Turn, FanoutWakeFailureAdmission)
 		case errors.Is(err, executionapp.ErrAdmissionCapacityExhausted):
 			// Stays QUEUED and gives its attempt back; the next pass after
@@ -176,6 +185,9 @@ func (a *FanoutWakeAdmitter) Sweep(ctx context.Context) (int, error) {
 func (a *FanoutWakeAdmitter) admit(ctx context.Context, target FanoutWakeTarget) (executionapp.AdmissionOutcome, error) {
 	input, err := FanoutWakeInput(target)
 	if err != nil {
+		return executionapp.AdmissionOutcome{}, err
+	}
+	if err := refreshFanoutWakeDBActionSnapshot(ctx, a.dbActionRules, target, input); err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
 	turn := target.Turn

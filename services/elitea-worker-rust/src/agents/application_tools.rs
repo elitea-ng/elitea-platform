@@ -341,6 +341,11 @@ pub(crate) struct MemberToolPipelines {
         Option<Arc<dyn crate::agents::graph::tool_pipeline_threads::ToolPipelineAdmission>>,
     /// The member Agent node's thread: `A` of every nested thread it admits.
     pub(crate) agent_thread: String,
+    /// 5d-3: enclosing member's saved-child scope provider (parent for durable
+    /// `agent_native` pipeline tools containing HTTP/DB nodes).
+    pub(crate) parent_scope: Option<
+        Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+    >,
 }
 
 tokio::task_local! {
@@ -3004,6 +3009,15 @@ pub(crate) struct ApplicationToolDependencies<'a> {
     agent_memory: Option<super::agent_memory_tools::AgentMemoryAuthority>,
     /// SEC-5B2-03: parent run execution deadline lent to saved child pipelines.
     execution_deadline: Option<tokio::time::Instant>,
+    /// 5d-3: claim-scoped HTTP action executor lent to saved child pipelines and tools.
+    http_executor: Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    /// 5e-4: shared per-execution DB action executor lent to saved child pipelines and tools.
+    db_executor: Option<Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>>,
+    /// 5e-4: claim-fenced DB session journal lent to saved child pipelines and tools.
+    db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
+    /// 5d-3: claim-scoped saved-child scope registrar lent to saved child pipelines and tools.
+    saved_child_registrar:
+        Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
     materialization: ApplicationMaterializationPath,
 }
 
@@ -3032,6 +3046,10 @@ impl<'a> ApplicationToolDependencies<'a> {
             caller_attachments_enabled: false,
             agent_memory: None,
             execution_deadline: None,
+            http_executor: None,
+            db_executor: None,
+            db_session_journal: None,
+            saved_child_registrar: None,
             materialization: ApplicationMaterializationPath::default(),
         }
     }
@@ -3106,6 +3124,36 @@ impl<'a> ApplicationToolDependencies<'a> {
         self
     }
 
+    /// 5d-3: lend the claim-scoped HTTP action executor and saved-child scope registrar
+    /// into saved pipeline children and durable pipeline tools.
+    #[must_use]
+    pub(super) fn with_http_action_capabilities(
+        mut self,
+        http_executor: Option<
+            Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>,
+        >,
+        saved_child_registrar: Option<
+            Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>,
+        >,
+    ) -> Self {
+        self.http_executor = http_executor;
+        self.saved_child_registrar = saved_child_registrar;
+        self
+    }
+
+    /// 5e-4: lend the shared per-execution DB action executor and claim-fenced
+    /// session journal into saved pipeline children and durable pipeline tools.
+    #[must_use]
+    pub(super) fn with_db_action_capabilities(
+        mut self,
+        db_executor: Option<Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>>,
+        db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
+    ) -> Self {
+        self.db_executor = db_executor;
+        self.db_session_journal = db_session_journal;
+        self
+    }
+
     fn pipeline_capabilities(&self) -> NestedPipelineCapabilities {
         NestedPipelineCapabilities {
             artifacts: self.artifacts.clone(),
@@ -3114,6 +3162,10 @@ impl<'a> ApplicationToolDependencies<'a> {
             caller_attachments_enabled: self.caller_attachments_enabled,
             agent_memory: self.agent_memory.clone(),
             execution_deadline: self.execution_deadline,
+            http_executor: self.http_executor.clone(),
+            db_executor: self.db_executor.clone(),
+            db_session_journal: self.db_session_journal.clone(),
+            saved_child_registrar: self.saved_child_registrar.clone(),
         }
     }
 
@@ -3174,6 +3226,9 @@ pub(crate) struct MaterializedApplicationTool {
     pub(crate) member: Option<ScopedAgentMember>,
     /// FU-291: why a fan-out member cannot run this pipeline child durably.
     tool_pipeline_refusal: Option<crate::agents::graph::compiler::ToolPipelineCause>,
+    /// SEC-5E4-01: whether this child (or its descendants) actually uses HTTP/DB nodes.
+    has_http_nodes: bool,
+    has_db_nodes: bool,
 }
 
 impl MaterializedApplicationTool {
@@ -3236,6 +3291,9 @@ struct BuiltApplication {
     internal_tools: InternalToolCatalog,
     /// The delegation's evidence (ADR-0044 decision 3).
     delegation: DelegationEvidence,
+    /// SEC-5E4-01: whether any nested pipeline tool of this agent uses HTTP/DB nodes.
+    has_http_nodes: bool,
+    has_db_nodes: bool,
 }
 
 /// One root toolset plus its frozen browser-presentation join.
@@ -3414,6 +3472,10 @@ fn push_skipped_pipeline(skipped: &mut Vec<SkippedApplicationChild>, alias: &str
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep saved pipeline child admission, refusal handling, and action-kind propagation together."
+)]
 async fn materialize_pipeline_children(
     snapshot: &AdmittedToolSnapshot<'_>,
     platform: &PlatformClient,
@@ -3508,6 +3570,12 @@ async fn materialize_pipeline_children(
         };
         // FU-291 D-7: what a fan-out member's durable nested thread cannot carry.
         let tool_pipeline_refusal = definition.durable_tool_refusal();
+        let has_http_nodes = runtimes
+            .saved_http_owner()
+            .map_or_else(|| definition.has_http_nodes(), |o| o.has_http_nodes);
+        let has_db_nodes = runtimes
+            .saved_http_owner()
+            .map_or_else(|| definition.has_db_nodes(), |o| o.has_db_nodes);
         let name = application_tool_name(reference.identity);
         let tool = Arc::new(ApplicationPipelineTool::new(
             name,
@@ -3538,6 +3606,8 @@ async fn materialize_pipeline_children(
             tool,
             member: None,
             tool_pipeline_refusal,
+            has_http_nodes,
+            has_db_nodes,
         });
     }
     Ok(MaterializedPipelineChildren { tools, skipped })
@@ -3595,6 +3665,10 @@ pub(crate) async fn materialize_application_tools(
         caller_attachments_enabled: dependencies.caller_attachments_enabled,
         agent_memory: dependencies.agent_memory,
         execution_deadline: dependencies.execution_deadline,
+        http_executor: dependencies.http_executor,
+        db_executor: dependencies.db_executor,
+        db_session_journal: dependencies.db_session_journal,
+        saved_child_registrar: dependencies.saved_child_registrar,
         materialization: dependencies.materialization,
         skipped: Vec::new(),
     };
@@ -3636,6 +3710,8 @@ pub(crate) async fn materialize_application_tools(
             delegation: Some(application.delegation.clone()),
             member: Some(ScopedAgentMember(Arc::clone(&application), identity)),
             tool_pipeline_refusal: None,
+            has_http_nodes: application.has_http_nodes,
+            has_db_nodes: application.has_db_nodes,
             tool: Arc::new(ApplicationAgentTool::new(
                 application,
                 identity,
@@ -3675,6 +3751,11 @@ struct ApplicationAssemblyState<'a> {
     caller_attachments_enabled: bool,
     agent_memory: Option<super::agent_memory_tools::AgentMemoryAuthority>,
     execution_deadline: Option<tokio::time::Instant>,
+    http_executor: Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    db_executor: Option<Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>>,
+    db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
+    saved_child_registrar:
+        Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
     materialization: ApplicationMaterializationPath,
     /// Nested pipeline attachments this Worker could not build, named on the
     /// root's skipped notice (#990).
@@ -3843,7 +3924,7 @@ impl ApplicationAssemblyState<'_> {
         }
         .await;
         self.caller_attachments_enabled = parent_attachments_enabled;
-        let (nested_toolset, child_tools) = children_result?;
+        let (nested_toolset, child_tools, has_http_nodes, has_db_nodes) = children_result?;
         let mut reserved_toolsets = BTreeSet::from([
             ASK_USER_TOOLSET_NAME.to_owned(),
             super::attachment_tools::TOOLSET_NAME.to_owned(),
@@ -3927,6 +4008,8 @@ impl ApplicationAssemblyState<'_> {
             delegated_authorization,
             internal_tools,
             delegation,
+            has_http_nodes,
+            has_db_nodes,
         })))
     }
 
@@ -3994,6 +4077,10 @@ impl ApplicationAssemblyState<'_> {
             caller_attachments_enabled: self.caller_attachments_enabled,
             agent_memory: self.agent_memory.clone(),
             execution_deadline: self.execution_deadline,
+            http_executor: self.http_executor.clone(),
+            db_executor: self.db_executor.clone(),
+            db_session_journal: self.db_session_journal.clone(),
+            saved_child_registrar: self.saved_child_registrar.clone(),
             materialization: self.materialization.clone(),
         };
         let built = materialize_pipeline_children(
@@ -4029,15 +4116,27 @@ impl ApplicationAssemblyState<'_> {
         parent_identity: ApplicationIdentity,
         tier: usize,
     ) -> Result<
-        (Option<Arc<dyn Toolset>>, ApplicationToolPresentationCatalog),
+        (
+            Option<Arc<dyn Toolset>>,
+            ApplicationToolPresentationCatalog,
+            bool,
+            bool,
+        ),
         NativeAgentAssemblyError,
     > {
         if references.is_empty() && pipeline_children.is_empty() {
-            return Ok((None, ApplicationToolPresentationCatalog::default()));
+            return Ok((
+                None,
+                ApplicationToolPresentationCatalog::default(),
+                false,
+                false,
+            ));
         }
         let mut tools: Vec<Arc<dyn Tool>> =
             Vec::with_capacity(references.len() + pipeline_children.len());
         let mut presentations = ApplicationToolPresentationCatalog::default();
+        let mut has_http_nodes = false;
+        let mut has_db_nodes = false;
         for reference in references {
             let identity = reference.identity;
             let alias = reference.name.clone();
@@ -4060,6 +4159,8 @@ impl ApplicationAssemblyState<'_> {
                     continue;
                 }
             };
+            has_http_nodes |= application.has_http_nodes;
+            has_db_nodes |= application.has_db_nodes;
             let tool = Arc::new(ApplicationAgentTool::new(
                 application.clone(),
                 identity,
@@ -4084,6 +4185,8 @@ impl ApplicationAssemblyState<'_> {
             tools.push(tool);
         }
         for entry in pipeline_children {
+            has_http_nodes |= entry.has_http_nodes;
+            has_db_nodes |= entry.has_db_nodes;
             let guards = entry.guards();
             presentations
                 .insert_runtime(
@@ -4101,6 +4204,8 @@ impl ApplicationAssemblyState<'_> {
         Ok((
             Some(Arc::new(BasicToolset::new(name, tools))),
             presentations,
+            has_http_nodes,
+            has_db_nodes,
         ))
     }
 
@@ -4348,6 +4453,8 @@ fn refused_application_tool(
         delegation: Some(refused.evidence.clone()),
         member: None,
         tool_pipeline_refusal: None,
+        has_http_nodes: false,
+        has_db_nodes: false,
         tool: Arc::new(DelegationRefusedTool::new(
             refused.name.clone(),
             refused.description.clone(),
@@ -4381,6 +4488,8 @@ fn refused_pipeline_tool(
         delegation: Some(refused.evidence),
         member: None,
         tool_pipeline_refusal: None,
+        has_http_nodes: false,
+        has_db_nodes: false,
         tool: Arc::new(DelegationRefusedTool::new(
             application_tool_name(reference.identity),
             pipeline_tool_description(&reference.alias, reference.description.as_deref()),
@@ -5037,6 +5146,14 @@ struct ApplicationAgentTool {
 pub(crate) struct ScopedAgentMember(Arc<BuiltApplication>, ApplicationIdentity);
 
 impl ScopedAgentMember {
+    pub(crate) fn has_http_nodes(&self) -> bool {
+        self.0.has_http_nodes
+    }
+
+    pub(crate) fn has_db_nodes(&self) -> bool {
+        self.0.has_db_nodes
+    }
+
     /// A fresh tool and runtime projection for one member's invocation. The
     /// channel keeps the bound every Agent channel has.
     pub(super) fn bind(

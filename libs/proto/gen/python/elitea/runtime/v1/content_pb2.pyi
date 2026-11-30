@@ -141,6 +141,20 @@ class ExecuteHTTPActionResponseV1(_message.Message):
     receipt_json: bytes
     def __init__(self, receipt_json: _Optional[bytes] = ...) -> None: ...
 
+class RegisterSavedChildScopeRequestV1(_message.Message):
+    __slots__ = ("scope", "registration_json")
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    REGISTRATION_JSON_FIELD_NUMBER: _ClassVar[int]
+    scope: RuntimeContentScopeV1
+    registration_json: bytes
+    def __init__(self, scope: _Optional[_Union[RuntimeContentScopeV1, _Mapping]] = ..., registration_json: _Optional[bytes] = ...) -> None: ...
+
+class RegisterSavedChildScopeResponseV1(_message.Message):
+    __slots__ = ("scope_ref_json",)
+    SCOPE_REF_JSON_FIELD_NUMBER: _ClassVar[int]
+    scope_ref_json: bytes
+    def __init__(self, scope_ref_json: _Optional[bytes] = ...) -> None: ...
+
 class WriteSkillRequestV1(_message.Message):
     __slots__ = ("scope", "request_json")
     SCOPE_FIELD_NUMBER: _ClassVar[int]

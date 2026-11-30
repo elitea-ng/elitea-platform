@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/security/securefile"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func codeConsumerEnvironment(t *testing.T) map[string]string {
@@ -175,5 +177,57 @@ func TestConfiguredCodeConsumersRefuseAbsentDependencies(t *testing.T) {
 	}
 	if err := validateCodeConsumerDependencies(Config{}, Dependencies{CodePlatform: &CodePlatformConfig{Enabled: true}}); err == nil {
 		t.Fatal("Code consumers enabled without object storage")
+	}
+}
+
+func TestConfigureCodeSourceCaptureEnablesNestedHTTPWithoutCodeOwnerRecovery(t *testing.T) {
+	// With CodeOwnerRecovery == nil and HTTP actions enabled (dispatch +
+	// current configurations + admission pool), configureCodeSourceCapture must
+	// construct a SavedChildScopes registry with NestedHTTP and a non-nil catalog,
+	// without enabling Code purposes or overriding OriginalCodeDefinitions (SEC-5D3-06).
+	stubPool := &pgxpool.Pool{}
+	registry, sources, err := configureCodeSourceCapture(
+		Config{AgentExecutionDispatchEnabled: true},
+		Dependencies{
+			AdmissionPool:         stubPool,
+			CurrentConfigurations: &CurrentConfigurationsRuntime{},
+		},
+	)
+	if err != nil {
+		t.Fatalf("configureCodeSourceCapture failed: %v", err)
+	}
+	if registry == nil || !registry.HasCatalog() {
+		t.Fatal("expected non-nil ExecutionChildScopesRepository with attached catalog when HTTP actions are enabled without CodeOwnerRecovery")
+	}
+	if !registry.AllowsPurpose(executionchildscope.NestedHTTP) {
+		t.Fatal("expected NestedHTTP purpose enabled")
+	}
+	if !registry.AllowsPurpose(executionchildscope.NestedDB) {
+		t.Fatal("expected NestedDB purpose enabled")
+	}
+	for _, codePurpose := range []executionchildscope.Purpose{
+		executionchildscope.CodeRecovery,
+		executionchildscope.CodeDebug,
+		executionchildscope.CodeWorkspace,
+		executionchildscope.PlatformBroker,
+	} {
+		if registry.AllowsPurpose(codePurpose) {
+			t.Fatalf("unexpected Code purpose %q enabled without CodeOwnerRecovery", codePurpose)
+		}
+	}
+	if sources != nil {
+		t.Fatal("expected OriginalCodeDefinitions to remain nil when CodeOwnerRecovery is disabled")
+	}
+
+	// When dispatch is disabled, no saved-child scope registry is created.
+	noRegistry, _, err := configureCodeSourceCapture(
+		Config{AgentExecutionDispatchEnabled: false},
+		Dependencies{
+			AdmissionPool:         stubPool,
+			CurrentConfigurations: &CurrentConfigurationsRuntime{},
+		},
+	)
+	if err != nil || noRegistry != nil {
+		t.Fatalf("expected nil registry when dispatch disabled, got registry=%v err=%v", noRegistry, err)
 	}
 }

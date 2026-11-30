@@ -6,12 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
+	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	recovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/proto"
@@ -27,7 +30,11 @@ func (row httpProofRow) Scan(dest ...any) error {
 		return row.err
 	}
 	r := row.record
-	values := []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, r.inputs, r.ruleWire, r.inputsDigest, r.attempt}
+	actorText := ""
+	if r.actorID > 0 {
+		actorText = strconv.FormatInt(r.actorID, 10)
+	}
+	values := []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, actorText, r.inputs, r.ruleWire, r.inputsDigest, r.attempt, r.savedScopeID, r.savedScopeRevision, r.savedScopeDigest, r.savedGraphThread}
 	if len(dest) != len(values) {
 		return errors.New("invalid scan")
 	}
@@ -221,5 +228,262 @@ func TestHTTPRecoveryProofRedemptionRequiresByteIdenticalAuthorizedProof(t *test
 		if _, err := owner.ReadNodeRecoveryHTTPResult(t.Context(), tx, execution, generation, journal, changed); err == nil {
 			t.Fatal("unauthorized proof replacement redeemed result")
 		}
+	}
+}
+
+type savedChildRecoveryTX struct {
+	record      httpRecoveryRecord
+	rootSource  scope.SourceWire
+	rootRaw     []byte
+	childSource scope.SourceWire
+	childRaw    []byte
+	scopeWire   []byte
+	scopeActive bool
+}
+
+func (tx *savedChildRecoveryTX) QueryRow(_ context.Context, query string, args ...any) sqlRow {
+	switch {
+	case strings.Contains(query, "FROM elitea_runtime.execution_http_effects h"):
+		return httpProofRow{record: tx.record}
+	case strings.Contains(query, "FROM elitea_runtime.execution_definition_source_refs r"):
+		sourceID, _ := args[0].(string)
+		if sourceID == tx.rootSource.SourceID {
+			return valuesRow{values: []any{tx.rootSource.CanonicalBytes(), tx.rootRaw}}
+		}
+		if sourceID == tx.childSource.SourceID {
+			return valuesRow{values: []any{tx.childSource.CanonicalBytes(), tx.childRaw}}
+		}
+		return valuesRow{err: pgx.ErrNoRows}
+	case strings.Contains(query, "FROM elitea_runtime.execution_saved_child_scopes"):
+		if !tx.scopeActive {
+			return valuesRow{err: pgx.ErrNoRows}
+		}
+		return valuesRow{values: []any{tx.scopeWire, scope.Digest(tx.scopeWire)}}
+	case strings.Contains(query, "FROM elitea_runtime.execution_saved_child_definitions"):
+		return valuesRow{values: []any{tx.childRaw}}
+	default:
+		return valuesRow{err: errors.New("unexpected query: " + query)}
+	}
+}
+func (*savedChildRecoveryTX) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	panic("proof issuer mutated state")
+}
+func (*savedChildRecoveryTX) Query(context.Context, string, ...any) (sqlRows, error) {
+	panic("proof issuer expanded scope")
+}
+
+func TestHTTPRecoveryProofSavedChildScopeEnforcement(t *testing.T) {
+	// Proves saved-child HTTP recovery verifies active scope, exact thread,
+	// allowed node, and child frozen snapshot inside the recovery transaction (SEC-5D3-06).
+	execution, generation := "0123456789abcdef0123456789abcdef", uint64(2)
+	const rootYAML = `entry_point: each
+nodes:
+  - id: each
+    type: map
+    worker: worker
+  - id: worker
+    type: agent
+    tool: child_pipe
+`
+	rootRaw, _ := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": rootYAML})
+	rootRaw, err := storage.FreezeHTTPChildVersion(11, 12, rootRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootSrc, err := scope.NewSourceWire(7, 9, 11, 12, rootRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootSrcRef := rootSrc.Reference()
+
+	childRaw, _ := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": httpProofPipeline})
+	childRaw, err = storage.FreezeHTTPChildVersion(31, 41, childRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	childFull := scope.FrozenDefinitionDigest(7, 31, 41, childRaw)
+	childSrc, err := scope.NewSourceWire(7, 9, 31, 41, childRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	childSrcRef := childSrc.Reference()
+
+	application, _ := json.Marshal(map[string]any{
+		"id":                11,
+		"version_id":        12,
+		"source_definition": rootSrcRef,
+		"version_details":   map[string]any{"instructions": rootYAML},
+	})
+	input, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{ThreadId: proto.String("root-thread"), Application: application})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootThread := app.RootGraphThread("tenant", 7, 7, "root-thread")
+	childThread := "m1:item-0/worker"
+
+	rootFull := scope.FrozenDefinitionDigest(7, 11, 12, rootRaw)
+	wire := scope.Wire{
+		SchemaVersion:       scope.Schema,
+		Revision:            1,
+		ExecutionID:         execution,
+		Generation:          generation,
+		TenantID:            "tenant",
+		ResourceProjectID:   7,
+		ProjectionProjectID: 7,
+		ActorID:             9,
+		RootInputSHA256:     scope.Digest(input),
+		Family: scope.OriginalFamily{
+			Kind:            "map_item",
+			ParentThreadID:  rootThread,
+			ChildThreadID:   "m1:item-0",
+			NodeID:          "each",
+			OwnedNodeID:     "worker",
+			GraphStep:       1,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("cfg")),
+			InputSHA256:     scope.Digest([]byte("in")),
+			WorkerSHA256:    scope.Digest([]byte("w")),
+			SourceSHA256:    scope.Digest([]byte("s")),
+			CatalogSHA256:   scope.Digest([]byte("c")),
+			AdmittedThreads: []string{"m1:item-0", childThread},
+		},
+		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Members: []scope.Member{
+			{MemberPath: "", ThreadID: "m1:item-0", ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull, YAMLSHA256: scope.Digest([]byte(rootYAML)), AllowedNodeIDs: []string{"worker"}, SourceReference: &rootSrcRef},
+			{MemberPath: "worker", ThreadID: childThread, ApplicationID: 31, VersionID: 41, FrozenDefinitionSHA256: childFull, YAMLSHA256: scope.Digest([]byte(httpProofPipeline)), AllowedNodeIDs: []string{"fetch"}, SourceReference: &childSrcRef},
+		},
+		RequestedPurposes: []scope.Purpose{scope.NestedHTTP},
+		Purposes:          []scope.Purpose{scope.NestedHTTP},
+	}
+	wire.Canonicalize()
+	scopeRef := wire.Reference()
+	scopeWireBytes := wire.CanonicalBytes()
+
+	childSnap, err := app.FreezeSnapshot(31, 41, httpProofPipeline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := app.Rule{ID: 5, ProjectID: 7, Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: 9, Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
+	rule.Normalize()
+	inputs := []byte(`{"path":{"item":"i-1"}}`)
+	node := childSnap.Nodes[0]
+	inv := app.Invocation{
+		SchemaVersion: app.Schema,
+		NodeID:        "fetch",
+		ThreadID:      childThread,
+		Step:          3,
+		Attempt:       1,
+		BindingDigest: node.BindingDigest,
+		InputsB64:     base64.StdEncoding.EncodeToString(inputs),
+		InputsDigest:  app.Digest(inputs),
+		ScopeRef:      &app.ScopeRef{ScopeID: scopeRef.ScopeID, Revision: scopeRef.Revision, DigestSHA256: scopeRef.DigestSHA256},
+	}
+	inv.ActivationID = app.VisitID(childThread, "fetch", 3, app.BindingBytes(node.BindingDigest))
+	inv, err = app.ParseInvocation(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl, err := childSnap.Verify(31, 41, httpProofPipeline, inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rendered, err := app.Render(rule, tpl, inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	effect := app.EffectID(execution, generation, inv)
+	projection, failure := app.Project(rendered.Request, 200, "application/json", []byte(`null`), nil)
+	if failure != "" {
+		t.Fatal(failure)
+	}
+	receipt := app.Receipt{SchemaVersion: app.ReceiptSchema, ActivationID: inv.ActivationID, RequestDigest: rendered.Digest, BindingDigest: node.BindingDigest, EffectID: effect, State: "completed", Result: projection}
+	receiptWire, _ := json.Marshal(receipt)
+	receiptSHA := app.Digest(receiptWire)
+	inputsDigest := app.Digest(inputs)
+	scopeID := scopeRef.ScopeID
+	scopeRev := int64(1)
+	scopeDigest := scopeRef.DigestSHA256
+	record := httpRecoveryRecord{
+		state:              "completed",
+		activation:         inv.ActivationID,
+		effect:             effect,
+		requestDigest:      rendered.Digest,
+		bindingDigest:      node.BindingDigest,
+		policyDigest:       rule.PolicyDigest(),
+		outputBucket:       "outputs",
+		request:            rendered.Wire,
+		receiptWire:        receiptWire,
+		receiptSHA:         &receiptSHA,
+		input:              input,
+		tenant:             "tenant",
+		project:            7,
+		projection:         7,
+		actorID:            9,
+		inputs:             inputs,
+		ruleWire:           rule.PolicyWire(),
+		inputsDigest:       &inputsDigest,
+		attempt:            1,
+		savedScopeID:       &scopeID,
+		savedScopeRevision: &scopeRev,
+		savedScopeDigest:   &scopeDigest,
+		savedGraphThread:   &childThread,
+	}
+	journal := recovery.Receipt{
+		Schema:          recovery.Schema,
+		ActivationID:    strings.Repeat("c", 64),
+		JournalRevision: 4,
+		NodeID:          "fetch",
+		GraphThread:     childThread,
+		Step:            3,
+		Attempt:         1,
+		FailureClass:    "invalid_result",
+		StopReason:      "effect_reconciliation_required",
+		ReplaySafety:    recovery.ReplaySafety{Kind: "completed_external_effect", ReceiptID: effect},
+		AllowedActions:  []string{"resume_result"},
+	}
+
+	scopesRepo := &ExecutionChildScopesRepository{purposes: map[scope.Purpose]bool{scope.NestedHTTP: true}}
+	provider := NewHTTPActionRecoveryProofProvider().WithSavedChildScopes(scopesRepo)
+	tx := &savedChildRecoveryTX{
+		record:      record,
+		rootSource:  rootSrc,
+		rootRaw:     rootRaw,
+		childSource: childSrc,
+		childRaw:    childRaw,
+		scopeWire:   scopeWireBytes,
+		scopeActive: true,
+	}
+
+	// Positive proof & receipt redemption for saved-child HTTP effect.
+	rawProof, err := provider.VerifyNodeRecoveryEffect(t.Context(), tx, execution, generation, journal, "resume_result")
+	if err != nil {
+		t.Fatalf("saved-child recovery proof failed: %v", err)
+	}
+	redeemed, err := provider.ReadNodeRecoveryHTTPResult(t.Context(), tx, execution, generation, journal, rawProof)
+	if err != nil || string(redeemed) != string(receiptWire) {
+		t.Fatalf("saved-child receipt redemption failed: err=%v", err)
+	}
+
+	// Negative 1: missing p.scopes refuses saved-child recovery fail closed.
+	if _, err := NewHTTPActionRecoveryProofProvider().VerifyNodeRecoveryEffect(t.Context(), tx, execution, generation, journal, "resume_result"); err == nil {
+		t.Fatal("missing scopes repository issued saved-child recovery proof")
+	}
+	// Negative 2: revoked/inactive scope refuses recovery.
+	revokedTX := *tx
+	revokedTX.scopeActive = false
+	if _, err := provider.VerifyNodeRecoveryEffect(t.Context(), &revokedTX, execution, generation, journal, "resume_result"); err == nil {
+		t.Fatal("revoked saved-child scope issued recovery proof")
+	}
+	// Negative 3: wrong thread on journal refuses recovery.
+	wrongThread := journal
+	wrongThread.GraphThread = "m1:item-1/worker"
+	if _, err := provider.VerifyNodeRecoveryEffect(t.Context(), tx, execution, generation, wrongThread, "resume_result"); err == nil {
+		t.Fatal("mismatched thread issued saved-child recovery proof")
+	}
+	// Negative 4: disallowed node refuses recovery.
+	wrongNode := journal
+	wrongNode.NodeID = "other_node"
+	if _, err := provider.VerifyNodeRecoveryEffect(t.Context(), tx, execution, generation, wrongNode, "resume_result"); err == nil {
+		t.Fatal("disallowed node issued saved-child recovery proof")
 	}
 }

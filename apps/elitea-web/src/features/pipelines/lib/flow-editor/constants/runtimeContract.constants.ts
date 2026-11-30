@@ -77,11 +77,13 @@ export const CompilerAdmittedNodeTypes: readonly PipelineNodeType[] = [
   PipelineNodeTypes.Parallel, // compiler.rs:2342 "parallel"; execution binding remains independently gated
   PipelineNodeTypes.Map, // map_compiler.rs + parallel_compiler.rs bind_map_node: the shared fan-out adapter (T-2A3)
   PipelineNodeTypes.Code, // compiler.rs:2328 "code"; admitted sandbox runtime required
+  PipelineNodeTypes.Db, // compiler.rs "db" (5e-3)
   PipelineNodeTypes.Decision, // compiler.rs:2331 "decision"
   PipelineNodeTypes.Agent, // compiler.rs:2350 "agent"
   PipelineNodeTypes.Toolkit, // compiler.rs:2358 "toolkit"
   PipelineNodeTypes.Mcp, // compiler.rs:2358 "mcp"
   PipelineNodeTypes.Hitl, // compiler.rs:2366 "hitl"
+  PipelineNodeTypes.Http, // compiler.rs "http" (revision: 2, 5d-2)
   PipelineNodeTypes.LLM, // compiler.rs:2372 "llm"
   PipelineNodeTypes.Printer, // compiler.rs:2378 "printer"
   PipelineNodeTypes.Router, // compiler.rs:2386 "router"

@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
+import { t } from '@/shared/i18n';
 import { combineSx } from '@/shared/ui/lib/combineSx';
 import { InfoTooltip } from '@/shared/ui/InfoTooltip';
 
@@ -24,6 +25,9 @@ export interface LabelWithTooltipProps {
    * `undefined` argument even though omitting the prop entirely is fine.
    */
   readonly title?: string | undefined;
+  /** Concise accessible name for the info-icon trigger so long tooltip sentences do not leak into button role queries. */
+  readonly ariaLabel?: string | undefined;
+  readonly 'data-testid'?: string | undefined;
   readonly sx?: SxProps<Theme> | undefined;
 }
 
@@ -67,7 +71,19 @@ const iconWrapperSx: SxProps<Theme> = {
  *    site (see `TextInputField` below) rather than simplified away, so the
  *    rendered output stays byte-for-byte identical to the baseline's.
  */
-export function LabelWithTooltip({ tooltip, title = 'Value', sx }: LabelWithTooltipProps): ReactNode {
+export function LabelWithTooltip({
+  tooltip,
+  title = 'Value',
+  ariaLabel,
+  'data-testid': dataTestId,
+  sx,
+}: LabelWithTooltipProps): ReactNode {
+  const resolvedAriaLabel =
+    ariaLabel?.trim() ||
+    (title
+      ? t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', { label: title })
+      : t('shared.ui.infoTooltip.moreInformation', 'More information'));
+
   return (
     <Box
       component="span"
@@ -77,6 +93,8 @@ export function LabelWithTooltip({ tooltip, title = 'Value', sx }: LabelWithTool
       {tooltip && (
         <InfoTooltip
           title={tooltip}
+          ariaLabel={resolvedAriaLabel}
+          {...(dataTestId ? { 'data-testid': dataTestId } : {})}
           sx={iconWrapperSx}
         />
       )}

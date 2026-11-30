@@ -23,6 +23,9 @@ func ownerWireFixture(t *testing.T) (Wire, []byte) {
 }
 
 func TestOriginalOccurrenceSlotAndImmutableIntentAreSeparate(t *testing.T) {
+	if !NestedDB.Valid() || NestedDB != "nested_db" {
+		t.Fatal("NestedDB purpose invalid")
+	}
 	wire, _ := ownerWireFixture(t)
 	for _, mutate := range []func(*Wire){
 		func(w *Wire) { w.Family.InputSHA256 = Digest([]byte("changed input")) },
@@ -129,6 +132,9 @@ func TestDefinitionFrameNeverEquatesNumbersOrKeyOrder(t *testing.T) {
 }
 
 func TestRequestedPurposesNeverConferMissingAdmission(t *testing.T) {
+	if !NestedDB.Valid() || NestedDB != "nested_db" {
+		t.Fatal("NestedDB purpose invalid")
+	}
 	wire, _ := ownerWireFixture(t)
 	if wire.Allows(CodeDebug) || !wire.Allows(NestedHTTP) {
 		t.Fatal("requested purpose became grant")

@@ -619,6 +619,10 @@ impl ParallelBranchExecution {
     pub(crate) fn activation_node_id(&self) -> &str {
         &self.activation.node_id
     }
+
+    pub(crate) const fn activation_step(&self) -> u64 {
+        self.activation.step
+    }
     /// Whether this child is a Map item (else a Parallel branch).
     pub(crate) const fn is_map_item(&self) -> bool {
         self.activation.map.is_some()
