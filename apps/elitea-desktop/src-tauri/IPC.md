@@ -467,11 +467,17 @@ comes on `trust://event`). It does the same in sandbox and no-sandbox mode:
 - Commands: the sandbox already reads outside the workspace (deny list and
   `path_deny` hidden; `path_deny` now also under each added folder), and
   writes stay confined. A command that the rules allow and that names a path
-  outside the workspace in no added folder (an operand, an option value, an
-  input redirect; system directories and the session's temporary and cache
-  directories excepted) is asked first, and "always allow" is not offered.
-  The scan reads the command line only: a script or a variable can still
-  read elsewhere.
+  outside the workspace in no added folder (an operand; an option's value,
+  attached or after `=`; a `name=value` value; an input redirect; `~`,
+  `$HOME` and `${HOME}` expanded, links resolved before `..`; system
+  directories and the session's temporary and cache directories excepted)
+  is asked first, and "always allow" is not offered. The scan reads the
+  command line only: a script or another variable can still read
+  elsewhere. On Linux, each added folder has its own sandbox walk of 20,000
+  directories; one that grew past it is hidden from sandboxed commands.
+- Each path has one root's rules: a folder that holds this folder, or one
+  inside or around another added folder, is refused when it is added, and
+  is `refused` in the list (only the first of overlapping folders is used).
 - Any call that reads outside the workspace (an added folder, or a path a
   command names) records an untrusted read for the turn. In a trusted
   folder, the rest of the turn's host commands are then asked with
@@ -488,7 +494,7 @@ after the confirmation dialog. No tool calls either command.
 | Command | Args | Returns |
 |---------|------|---------|
 | `additional_folders_status` | `{workspace_id}` | `AdditionalFolders`: `{workspace_id, folders: {path, added_at, active, inactive_reason: "missing"\|"moved"\|"refused"\|null}[], inherited_from, editable, allowed_by_policy, cleared_by: "tamper"\|null, confirmation_version, max_folders}`. `active` is false for every folder while the policy turns local work off. Rejects `workspace_unknown` |
-| `additional_folder_pick` | `{workspace_id}` | `{token, path, confirmation_version}`, or `null` when the person cancelled. Rejects `folders_not_allowed` (the policy turns local work off), `folder_refused` (a task worktree; the filesystem root or the home folder itself; a folder holding the app's data or inside it; the folder itself or a folder inside it; a credential folder; not a folder), `too_many_folders` |
+| `additional_folder_pick` | `{workspace_id}` | `{token, path, confirmation_version}`, or `null` when the person cancelled. Rejects `folders_not_allowed` (the policy turns local work off), `folder_refused` (a task worktree; the filesystem root or the home folder itself; a folder holding the app's data or inside it; the folder itself, a folder inside it or one holding it; a folder inside or around one already added; a credential folder; on Linux, more than 20,000 directories; not a folder), `too_many_folders`. Paths compare without macOS's `/System/Volumes/Data` prefix; `path` is the plain one |
 | `additional_folder_add` | `{workspace_id, token, confirmation_version}` | `AdditionalFolders`. Rejects `pick_expired` (unknown, used, another folder's or older than 10 minutes), `confirmation_outdated` (not `1`), `folders_not_allowed`, `folder_refused` (the folder moved since the pick, or is refused now), `too_many_folders` |
 | `additional_folder_remove` | `{workspace_id, path}` | `AdditionalFolders`; allowed under every policy. Rejects `folder_refused` (a task worktree) |
 | `additional_folders_list` | `{}` | `{workspace_id, name, path, folders, allowed_by_policy}[]` of every root folder with at least one added folder |

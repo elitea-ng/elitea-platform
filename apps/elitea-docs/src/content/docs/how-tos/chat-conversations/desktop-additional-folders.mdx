@@ -42,7 +42,7 @@ A task worktree uses the list of the folder that it was made from. In a worktree
 
 ## Commands that name a path outside the folder
 
-The app looks at each command for paths outside the workspace folder.
+The app looks at each command for paths outside the workspace folder. It reads each word of the command, the value of an option (`-C/path`, `--file=/path`) and the value of `name=value` (`if=/path`). It knows `~`, `$HOME` and `${HOME}`, and it follows links as the system does.
 
 | The command names | What happens |
 | --- | --- |
@@ -69,10 +69,15 @@ The app refuses these folders:
 - your home folder itself (you can add a folder inside it);
 - the folders where the app keeps its own data, and a folder that holds one of them;
 - a folder of credentials, such as `~/.ssh` or a folder inside it;
-- the workspace folder itself, or a folder inside it, because the agent can already read it.
+- the workspace folder itself, or a folder inside it, because the agent can already read it;
+- a folder that holds the workspace folder, because the files of the workspace folder would then have the rules of that folder;
+- a folder inside or around an additional folder that you already added. To use the larger folder, remove the smaller one first;
+- on Linux, a folder that holds more than 20,000 folders. The sandbox must look through each additional folder for denied files, and it cannot look through a larger one.
+
+If an additional folder on Linux grows past this limit later, sandboxed commands cannot see it. The file tools can still read it.
 
 ## When the list is not in use
 
-- **A folder shows "Not in use".** The folder is missing, it was moved or replaced, or the app does not allow it any more. The agent cannot read it. Remove it. Add it again if you still need it.
+- **A folder shows "Not in use".** The folder is missing, it was moved or replaced, it is inside or around a folder higher in the list, or the app does not allow it any more. The agent cannot read it. Remove it. Add it again if you still need it.
 - **Your organization turned Local work off.** The additional folders are not in use, and you cannot change the list.
 - **The list was cleared.** A settings file of the app changed outside the app, so the app removed the additional folders. The row says so. Add the folders again if you still want them.
