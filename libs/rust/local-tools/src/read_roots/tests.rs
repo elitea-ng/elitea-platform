@@ -88,6 +88,7 @@ fn a_symlink_out_of_a_folder_is_not_followed() {
     assert!(!scan.granted);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_scan_sorts_what_a_command_names() {
     let d = dirs();

@@ -7,10 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::super::{
-    MemoryChoices, PermissionProfile, RulesEngine, Source, ToolCall, ToolKind, Verdict,
-    WorkspaceSettings,
+    MemoryChoices, RulesEngine, Source, ToolCall, ToolKind, Verdict, WorkspaceSettings,
 };
-use crate::approvals::FolderTrust;
 use crate::policy::{LocalWorkPolicy, SandboxMode};
 use crate::read_roots::ReadRoots;
 use crate::workspace::Workspace;
@@ -114,6 +112,8 @@ fn an_additional_folder_admits_reads_but_not_writes_or_denied_files() {
     assert_eq!(f.engine.decide(&read(&notes)).verdict, Verdict::Deny);
 }
 
+// Commands are split POSIX-style: a Windows path's backslashes do not survive.
+#[cfg(unix)]
 #[test]
 fn a_command_naming_an_ungranted_outside_path_is_asked_and_never_remembered() {
     let f = fixture();
@@ -142,6 +142,8 @@ fn a_command_naming_an_ungranted_outside_path_is_asked_and_never_remembered() {
     }
 }
 
+// Commands are split POSIX-style: a Windows path's backslashes do not survive.
+#[cfg(unix)]
 #[test]
 fn a_command_inside_the_workspace_or_a_granted_folder_is_not_asked_for_it() {
     let f = fixture();
@@ -167,6 +169,8 @@ fn a_command_inside_the_workspace_or_a_granted_folder_is_not_asked_for_it() {
     assert!(!f.engine.reads_outside(&command("ls -la")));
 }
 
+// Commands are split POSIX-style: a Windows path's backslashes do not survive.
+#[cfg(unix)]
 #[test]
 fn a_parent_directory_and_the_home_folder_are_outside() {
     let f = fixture();
@@ -194,10 +198,13 @@ fn a_deny_stays_a_deny() {
     assert_eq!(engine.decide(&command("cat ../x")).verdict, Verdict::Deny);
 }
 
+// Commands are split POSIX-style: a Windows path's backslashes do not survive.
+#[cfg(unix)]
 #[test]
 fn bypass_answers_the_question_but_a_trusted_folder_stays_tainted() {
     let f = fixture();
-    f.engine.set_profile(PermissionProfile::Bypass);
+    f.engine
+        .set_profile(super::super::PermissionProfile::Bypass);
     let other = f.other.join("x.txt").display().to_string();
     let decision = f.engine.decide(&command(&format!("cat {other}")));
     assert_eq!(decision.verdict, Verdict::Allow);
@@ -205,7 +212,8 @@ fn bypass_answers_the_question_but_a_trusted_folder_stays_tainted() {
 
     // In a trusted folder, once a read outside is recorded, the next host
     // command is asked behind the taint gate, which bypass does not answer.
-    f.engine.set_folder_trust(Some(FolderTrust::default()));
+    f.engine
+        .set_folder_trust(Some(crate::approvals::FolderTrust::default()));
     f.engine.reset_untrusted_reads(false);
     let host = ToolCall {
         command: Some("ls".to_owned()),
@@ -221,10 +229,13 @@ fn bypass_answers_the_question_but_a_trusted_folder_stays_tainted() {
     assert_eq!(tainted.source, Source::Taint);
 }
 
+// Commands are split POSIX-style: a Windows path's backslashes do not survive.
+#[cfg(unix)]
 #[test]
 fn a_host_command_naming_an_ungranted_path_is_asked_in_a_trusted_folder() {
     let f = fixture();
-    f.engine.set_folder_trust(Some(FolderTrust::default()));
+    f.engine
+        .set_folder_trust(Some(crate::approvals::FolderTrust::default()));
     let call = ToolCall {
         command: Some(format!("cat {}", f.other.join("x.txt").display())),
         sandbox: Some(SandboxMode::WorkspaceWrite),
