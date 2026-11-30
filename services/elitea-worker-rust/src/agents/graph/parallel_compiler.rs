@@ -4,8 +4,8 @@ use async_trait::async_trait;
 
 use super::{
     AdmittedNodeSettings, FanoutChildRefusal, PipelineConfigurationError, PipelineDefinition,
-    PipelineGraphBuilder, PipelineNodeDefinition, PipelineNodeRuntimes, StateReducer,
-    state_value_matches,
+    PipelineGraphBuilder, PipelineHttpActionBinding, PipelineNodeDefinition, PipelineNodeRuntimes,
+    StateReducer, state_value_matches,
 };
 use crate::agents::graph::application::{
     APPLICATION_MESSAGES_STATE_KEY, APPLICATION_RESULT_STATE_KEY, APPLICATION_TASK_STATE_KEY,
@@ -17,6 +17,8 @@ use crate::agents::graph::direct_tool::DIRECT_TOOL_RESUME_STATE_KEY;
 use crate::agents::graph::fanout_control::FanoutCancellation;
 use crate::agents::graph::fanout_source::{FanoutSource, MapSource};
 use crate::agents::graph::hitl::HITL_RESUME_STATE_KEY;
+use crate::agents::graph::http_action::HttpActionNodeDefinition;
+use crate::agents::graph::http_action_runtime::HttpActionAttempt;
 use crate::agents::graph::llm::{
     LLM_TOOL_RESUME_STATE_KEY, LlmNode, LlmNodeDefinition, PARALLEL_LLM_INPUTS_STATE_KEY,
     PipelineLlmAgentFactory,
@@ -34,6 +36,10 @@ use crate::agents::graph::parallel::{
 };
 use crate::agents::graph::state_modifier::{StateModifierNode, StateModifierNodeDefinition};
 use crate::agents::graph::yaml::ParallelNodeDefinition;
+use crate::agents::pipeline::saved_child_scope_provider::{
+    RegisteredSavedChildScopeProvider, SavedChildPurpose, SavedChildRootIdentity,
+    SavedChildScopeProvider, SavedChildScopeRegistrar,
+};
 use adk_rust::graph::{
     Channel, Checkpoint, Checkpointer, CompiledGraph, END, GraphError, Node, NodeContext,
     NodeOutput, START, State, StateGraph, StateSchema,
@@ -390,6 +396,10 @@ impl PipelineDefinition {
                             branch.id().to_owned(),
                             OwnedBranch::Code(Box::new(self.code_child(node, None))),
                         )),
+                        PipelineNodeDefinition::Http(node) if node.id() == branch.node() => Some((
+                            branch.id().to_owned(),
+                            OwnedBranch::Http(Box::new(self.http_child(node, None))),
+                        )),
                         _ => None,
                     })
                     .ok_or(PipelineConfigurationError::Invalid(
@@ -420,6 +430,7 @@ impl PipelineDefinition {
             ));
         }
         require_code_runtime(owned.values(), runtimes)?;
+        require_http_runtime(owned.values(), runtimes)?;
         // The member tier shows the participant an Agent branch selects, and
         // the node id of an LLM branch (contract §3.3).
         let member_names = definition
@@ -430,6 +441,7 @@ impl PipelineDefinition {
                 Some(OwnedBranch::Llm(node)) => node.id().to_owned(),
                 Some(OwnedBranch::StateModifier(node)) => node.id().to_owned(),
                 Some(OwnedBranch::Code(child)) => child.node.id().to_owned(),
+                Some(OwnedBranch::Http(child)) => child.node.id().to_owned(),
                 None => branch.node().to_owned(),
             })
             .collect();
@@ -467,7 +479,9 @@ impl PipelineDefinition {
         let mut node_settings = BTreeMap::new();
         for branch in owned.values() {
             if let Some(admitted) = self.settings.get(branch.id()) {
-                if runtimes.node_recovery.is_none() && matches!(branch, OwnedBranch::Code(_)) {
+                if runtimes.node_recovery.is_none()
+                    && matches!(branch, OwnedBranch::Code(_) | OwnedBranch::Http(_))
+                {
                     return Err(PipelineConfigurationError::Unsupported(
                         "node recovery requires a current fenced durable writer",
                     ));
@@ -485,6 +499,11 @@ impl PipelineDefinition {
             code: runtimes.code.clone(),
             code_recovery: runtimes.node_recovery.is_some(),
             saved_code,
+            http_action: runtimes.http_action_binding(),
+            execution_generation: runtimes.execution_generation(),
+            saved_child_registrar: runtimes.saved_child_registrar(),
+            root_source_identity: runtimes.root_source_identity(),
+            parent_scope_provider: runtimes.saved_child_scope_provider().cloned(),
             events: runtimes.events.clone(),
             root_session: binding.root_session.clone(),
             // M1: a Map item's delegated sign-in pause meets the same
@@ -521,6 +540,9 @@ impl PipelineDefinition {
             Some(PipelineNodeDefinition::Code(node)) => {
                 OwnedBranch::Code(Box::new(self.code_child(node, Some(map))))
             }
+            Some(PipelineNodeDefinition::Http(node)) => {
+                OwnedBranch::Http(Box::new(self.http_child(node, Some(map))))
+            }
             Some(other) => {
                 return Err(PipelineConfigurationError::FanoutChildUnsupported {
                     node: other.id().to_owned(),
@@ -555,6 +577,7 @@ impl PipelineDefinition {
             ));
         }
         require_code_runtime([&worker], runtimes)?;
+        require_http_runtime([&worker], runtimes)?;
         let member_name = match &worker {
             OwnedBranch::Agent(node) => node.selection().alias().to_owned(),
             other => other.id().to_owned(),
@@ -685,6 +708,56 @@ fn require_code_runtime<'a>(
     Ok(())
 }
 
+/// 5d-3: an HTTP Request child needs the run's claim-scoped HTTP action runtime,
+/// a current fenced durable writer, execution id + generation, and a matching
+/// frozen snapshot entry.
+fn require_http_runtime<'a>(
+    owned: impl IntoIterator<Item = &'a OwnedBranch>,
+    runtimes: &PipelineNodeRuntimes,
+) -> Result<(), PipelineConfigurationError> {
+    let http_children: Vec<&HttpChild> = owned
+        .into_iter()
+        .filter_map(|branch| match branch {
+            OwnedBranch::Http(child) => Some(child.as_ref()),
+            _ => None,
+        })
+        .collect();
+    if http_children.is_empty() {
+        return Ok(());
+    }
+    let binding = runtimes
+        .http_action_binding()
+        .ok_or(PipelineConfigurationError::Unsupported(
+            "HTTP Request execution requires a claim-scoped HTTP action runtime",
+        ))?;
+    if runtimes.node_recovery.is_none() {
+        return Err(PipelineConfigurationError::Unsupported(
+            "HTTP Request execution requires a current fenced durable writer",
+        ));
+    }
+    if runtimes.execution_id().is_none() {
+        return Err(PipelineConfigurationError::Unsupported(
+            "HTTP Request execution requires an execution identifier",
+        ));
+    }
+    if runtimes.execution_generation().is_none() {
+        return Err(PipelineConfigurationError::Unsupported(
+            "HTTP Request execution requires an execution generation",
+        ));
+    }
+    for child in http_children {
+        binding
+            .snapshot
+            .binding_digest_for_node(&child.node)
+            .map_err(|_| {
+                PipelineConfigurationError::Invalid(
+                    "the HTTP Request node does not match the frozen snapshot",
+                )
+            })?;
+    }
+    Ok(())
+}
+
 impl PipelineDefinition {
     /// A Code child: its definition pinned to this compiled definition as a
     /// root Code node is (`bind_code_node`), and the state types it reads. A
@@ -710,6 +783,32 @@ impl PipelineDefinition {
             types.insert(map.index.clone(), "int".to_owned());
         }
         CodeChild { node: bound, types }
+    }
+
+    /// 5d-3: an HTTP Request child and the state types it reads/writes (including
+    /// a Map worker's item and index channels).
+    fn http_child(
+        &self,
+        node: &HttpActionNodeDefinition,
+        map: Option<&crate::agents::graph::map_reduce::MapDefinition>,
+    ) -> HttpChild {
+        let mut types: BTreeMap<String, String> = self
+            .state
+            .iter()
+            .filter(|(key, _)| !self.settings.owns_key(key))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        if let Some(map) = map {
+            types.insert(
+                map.item.clone(),
+                super::super::code_state::MAP_ITEM_INPUT_KIND.to_owned(),
+            );
+            types.insert(map.index.clone(), "int".to_owned());
+        }
+        HttpChild {
+            node: node.clone(),
+            types,
+        }
     }
 }
 
@@ -737,11 +836,14 @@ fn reject_nested_parallel(
         .iter()
         .filter_map(|(key, branch)| match branch {
             OwnedBranch::Agent(node) => Some((key.clone(), node)),
-            OwnedBranch::Llm(_) | OwnedBranch::StateModifier(_) | OwnedBranch::Code(_) => None,
+            OwnedBranch::Llm(_)
+            | OwnedBranch::StateModifier(_)
+            | OwnedBranch::Code(_)
+            | OwnedBranch::Http(_) => None,
         })
         .collect::<BTreeMap<_, _>>();
-    // W3-2b: a saved pipeline with Code runs as a member; its Code names the
-    // member in its owner scope, and Main proves it from the run root.
+    // W3-2b + 5d-3: a saved pipeline with Code or HTTP runs as a member; its
+    // HTTP nodes bind Main's registered saved-child scope (`NestedHttp`, 0152).
     if let Some(definitions) = runtimes.composition_definitions() {
         for node in owned.values() {
             // Keyed relative to the pipeline these runtimes compile (PM-2).
@@ -756,11 +858,11 @@ fn reject_nested_parallel(
                 });
             }
             if definitions.iter().any(|(key, definition)| {
-                (key == &path || key.starts_with(&descendants)) && definition.has_http_nodes()
+                (key == &path || key.starts_with(&descendants)) && definition.has_db_nodes()
             }) {
                 return Err(PipelineConfigurationError::FanoutChildUnsupported {
                     node: node.id().to_owned(),
-                    refusal: FanoutChildRefusal::Http,
+                    refusal: FanoutChildRefusal::Db,
                 });
             }
         }
@@ -806,6 +908,8 @@ pub(super) fn validate_parallel_ownership(
                 Some(PipelineNodeDefinition::Llm(node)) => (node.id(), node.transition()),
                 // A Code node runs as a branch on its own (W3-2).
                 Some(PipelineNodeDefinition::Code(node)) => (node.id(), node.transition()),
+                // An HTTP Request node runs as a branch on its own (5d-3).
+                Some(PipelineNodeDefinition::Http(node)) => (node.id(), node.transition()),
                 Some(PipelineNodeDefinition::Router(node)) => {
                     return Err(PipelineConfigurationError::FanoutChildUnsupported {
                         node: node.id().to_owned(),
@@ -813,10 +917,10 @@ pub(super) fn validate_parallel_ownership(
                     });
                 }
                 // Other kinds run as branches once Wave 3 admits them one by one.
-                Some(PipelineNodeDefinition::Http(node)) => {
+                Some(PipelineNodeDefinition::Db(node)) => {
                     return Err(PipelineConfigurationError::FanoutChildUnsupported {
                         node: node.id().to_owned(),
-                        refusal: FanoutChildRefusal::Http,
+                        refusal: FanoutChildRefusal::Db,
                     });
                 }
                 Some(other) => {
@@ -864,6 +968,15 @@ enum OwnedBranch {
     StateModifier(StateModifierNodeDefinition),
     /// A Code node run on its own as a Map item or Parallel branch (W3-2).
     Code(Box<CodeChild>),
+    /// An HTTP Request node run on its own as a Map item or Parallel branch (5d-3).
+    Http(Box<HttpChild>),
+}
+
+/// An HTTP Request child's definition and the state types it reads/writes.
+#[derive(Clone)]
+struct HttpChild {
+    node: HttpActionNodeDefinition,
+    types: BTreeMap<String, String>,
 }
 
 /// A Code child's pinned definition and the state types it reads.
@@ -903,6 +1016,7 @@ impl OwnedBranch {
             Self::Llm(node) => node.id(),
             Self::StateModifier(node) => node.id(),
             Self::Code(child) => child.node.id(),
+            Self::Http(child) => child.node.id(),
         }
     }
 
@@ -912,6 +1026,7 @@ impl OwnedBranch {
             Self::Llm(node) => node.output_keys(),
             Self::StateModifier(node) => node.output_keys(),
             Self::Code(child) => child.node.output_keys(),
+            Self::Http(child) => child.node.output_keys(),
         }
     }
 }
@@ -932,6 +1047,16 @@ struct CompilerParallelBranches {
     /// Q2 (W3-2b): the Code nodes of the saved pipeline each Agent child
     /// runs, by the Agent node's id (language, platform client; each once).
     saved_code: BTreeMap<String, Vec<(CodeLanguage, bool)>>,
+    /// 5d-3: claim-scoped HTTP action binding (present whenever an HTTP child exists).
+    http_action: Option<Arc<PipelineHttpActionBinding>>,
+    /// 5d-3: Main claim generation for HTTP `effect_id` v3.
+    execution_generation: Option<u64>,
+    /// 5d-3: claim-scoped registrar for Main's `RegisterSavedChildScope` RPC (0152).
+    saved_child_registrar: Option<Arc<dyn SavedChildScopeRegistrar>>,
+    /// 5d-3: captured root `source_definition` identity for direct/member scope registration.
+    root_source_identity: Option<Arc<SavedChildRootIdentity>>,
+    /// 5d-3: enclosing registered scope provider when this fan-out runs below a parent scope.
+    parent_scope_provider: Option<Arc<dyn SavedChildScopeProvider>>,
     events: Option<PipelineNodeEventSender>,
     root_session: Option<Arc<dyn RootSessionSource>>,
     /// FU-250: the servers the run holds a resolved token for.
@@ -1275,6 +1400,148 @@ impl CompilerParallelBranches {
             })
     }
 
+    fn http_child_scope_provider(
+        &self,
+        definition: &HttpActionNodeDefinition,
+        execution: &ParallelBranchExecution,
+        ordinal: u32,
+    ) -> Option<Arc<dyn SavedChildScopeProvider>> {
+        let graph_step = execution.activation_step();
+        self.saved_child_registrar
+            .as_ref()
+            .zip(self.root_source_identity.as_ref())
+            .map(|(registrar, root_identity)| {
+                Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+                    Arc::clone(registrar),
+                    self.parent_scope_provider.clone(),
+                    root_identity,
+                    execution.is_map_item(),
+                    execution.activation_node_id(),
+                    definition.id(),
+                    graph_step,
+                    ordinal,
+                    execution.activation_root_thread_id(),
+                    execution.branch_thread_id(),
+                    &definition.config_digest(),
+                    vec![SavedChildPurpose::NestedHttp],
+                )) as Arc<dyn SavedChildScopeProvider>
+            })
+    }
+
+    fn http_child_schema(
+        child: &HttpChild,
+        admitted: Option<&AdmittedNodeSettings>,
+    ) -> StateSchema {
+        let mut channels = BTreeSet::from([
+            "messages".to_owned(),
+            "_pipeline_blocked".to_owned(),
+            PIPELINE_NODE_EVENT_SCOPE_STATE_KEY.to_owned(),
+            crate::agents::graph::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
+        ]);
+        channels.extend(child.node.input_keys().iter().cloned());
+        channels.extend(child.node.output_keys().iter().cloned());
+        let mut schema = StateSchema::new();
+        for key in channels {
+            let default = child
+                .types
+                .get(&key)
+                .map_or(serde_json::Value::Null, |kind| typed_default(kind));
+            schema
+                .channels
+                .insert(key.clone(), Channel::new(&key).with_default(default));
+        }
+        add_child_settings_channels(&mut schema, admitted);
+        schema
+    }
+
+    /// 5d-3: a direct HTTP Request child (`Parallel` branch or `Map` worker).
+    ///
+    /// Every attempt runs behind [`RecoverableNode`] on the child's own thread
+    /// (`p1:` / `m1:`), scoped to the child's visit, and binds a registered
+    /// `scope_ref` (`SavedChildPurpose::NestedHttp`, 0152). An uncertain Class C
+    /// effect ends as `CHILD_EFFECT_UNKNOWN_CODE` inside [`HttpBranchNode`],
+    /// stopping ONLY this child while siblings continue.
+    fn compile_http_branch(
+        &self,
+        child: &HttpChild,
+        execution: &ParallelBranchExecution,
+    ) -> Result<CompiledGraph, GraphError> {
+        let definition = &child.node;
+        let admitted = self.node_settings.get(definition.id());
+        let unavailable =
+            |message: &str| GraphError::InvalidGraph(format!("graph.fanout.http_child: {message}"));
+        let binding = self
+            .http_action
+            .as_ref()
+            .ok_or_else(|| unavailable("the HTTP action runtime is unavailable"))?;
+        let execution_id = self
+            .execution_id
+            .as_ref()
+            .ok_or_else(|| unavailable("the execution identifier is unavailable"))?;
+        let generation = self
+            .execution_generation
+            .ok_or_else(|| unavailable("the execution generation is unavailable"))?;
+        let journals = execution
+            .node_recovery()
+            .ok_or_else(|| unavailable("the branch's node journal is unavailable"))?;
+        let (binding_digest_bytes, binding_digest_hex) = binding
+            .snapshot
+            .binding_digest_for_node(definition)
+            .map_err(|_| unavailable("the HTTP Request node does not match the frozen snapshot"))?;
+        let ordinal = u32::try_from(execution.branch_ordinal())
+            .map_err(|_| unavailable("the HTTP child ordinal is out of bounds"))?;
+        let item_count = u32::try_from(execution.family_size())
+            .map_err(|_| unavailable("the HTTP child family size is out of bounds"))?;
+        if item_count == 0 || ordinal >= item_count || execution.owned_node() != definition.id() {
+            return Err(unavailable("the HTTP child scope is unproved"));
+        }
+        let scope_provider = self.http_child_scope_provider(definition, execution, ordinal);
+        let policy = match admitted {
+            Some(admitted) => admitted.settings.to_recovery_policy().map_err(|_| {
+                unavailable("HTTP Request node settings could not compile to a recovery policy")
+            })?,
+            None => super::super::node_recovery::NodeRecoveryPolicy::default(),
+        };
+        let attempt = HttpActionAttempt::new(
+            definition.clone(),
+            binding_digest_bytes,
+            binding_digest_hex,
+            child.types.clone(),
+            Arc::clone(&binding.executor),
+            (**execution_id).clone(),
+            generation,
+            admitted.and_then(|s| s.settings.timeout_ms),
+            admitted.is_some_and(|s| s.settings.retry_on_fail),
+            self.execution_deadline,
+        )
+        // Always fail closed if scope_provider is None — never fall back to root!
+        .with_saved_child_scope(scope_provider, true);
+        let mut wrapper = super::super::node_recovery_runtime::RecoverableNode::new(
+            Arc::new(attempt),
+            definition.config_digest(),
+            policy,
+            journals,
+            None,
+        );
+        if let Some(admitted) = admitted {
+            wrapper = wrapper.with_settings(admitted.clone(), Some(Arc::clone(execution_id)));
+        }
+        let schema = Self::http_child_schema(child, admitted);
+        StateGraph::new(schema)
+            .add_node(execution.wrap_node(HttpBranchNode {
+                inner: Box::new(wrapper),
+            }))
+            .add_edge(START, definition.id())
+            .add_edge(definition.id(), END)
+            .compile()
+            .map(|graph| {
+                graph
+                    .with_checkpointer_arc(execution.checkpointer())
+                    .with_max_concurrency(1)
+                    .with_strict_channels()
+            })
+    }
+
     fn definition(
         &self,
         branch: &crate::agents::graph::ParallelBranchDefinition,
@@ -1304,7 +1571,7 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
     }
 
     /// R3: an Agent or inline LLM child has an admitted family; a State
-    /// Modifier or Code child has none. An unknown branch is treated as
+    /// Modifier, Code, or HTTP child has none. An unknown branch is treated as
     /// owning one, so its missing family is refused.
     fn requires_application_family(
         &self,
@@ -1312,7 +1579,7 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
     ) -> bool {
         !matches!(
             self.definition(branch),
-            Ok(OwnedBranch::StateModifier(_) | OwnedBranch::Code(_))
+            Ok(OwnedBranch::StateModifier(_) | OwnedBranch::Code(_) | OwnedBranch::Http(_))
         )
     }
 
@@ -1379,6 +1646,14 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
                 let mut digest = digest::Context::new(&digest::SHA256);
                 digest.update(b"elitea.graph.fanout.owned-code.v1\0");
                 digest.update(&child.node.validated_digest());
+                let mut result = [0; 32];
+                result.copy_from_slice(digest.finish().as_ref());
+                return Ok(fold_settings(child.node.id(), result));
+            }
+            OwnedBranch::Http(child) => {
+                let mut digest = digest::Context::new(&digest::SHA256);
+                digest.update(b"elitea.graph.fanout.owned-http.v1\0");
+                digest.update(&child.node.config_digest());
                 let mut result = [0; 32];
                 result.copy_from_slice(digest.finish().as_ref());
                 return Ok(fold_settings(child.node.id(), result));
@@ -1481,9 +1756,31 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
                 );
                 Ok(input)
             }
+            // 5d-3: an HTTP child reads its referenced state keys from `parent_view`
+            // (with `node_errors` stripped for C4 isolation) and carries its own
+            // visit-scoped journal identity so per-child recovery stays isolated.
+            OwnedBranch::Http(child) => {
+                let node = &child.node;
+                let mut input = State::new();
+                for key in node.input_keys() {
+                    if let Some(value) = parent_view.get(key) {
+                        input.insert(key.clone(), value.clone());
+                    }
+                }
+                let visit = http_child_visit(branch.id(), node.id(), &input)?;
+                input.insert(
+                    crate::agents::graph::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
+                    serde_json::Value::String(visit),
+                );
+                Ok(input)
+            }
         }
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep branch dispatch, event/scope rebinding, checkpointer setup, and strict channel schema together."
+    )]
     fn compile_branch(
         &self,
         branch: &crate::agents::graph::ParallelBranchDefinition,
@@ -1494,6 +1791,7 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             OwnedBranch::Llm(node) => return self.compile_llm_branch(node, &execution),
             OwnedBranch::StateModifier(node) => return self.compile_item(node, &execution),
             OwnedBranch::Code(child) => return self.compile_code_branch(child, &execution),
+            OwnedBranch::Http(child) => return self.compile_http_branch(child, &execution),
         };
         let mut failure_events = None;
         let resolver = match self.events.as_ref() {
@@ -1523,7 +1821,13 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             }
             None => Arc::clone(self.resolver()?),
         };
-        let resolver = branch_journal_resolver(&execution, resolver);
+        let resolver = branch_journal_resolver(
+            &execution,
+            resolver,
+            self.saved_child_registrar.as_ref(),
+            self.root_source_identity.as_ref(),
+            self.parent_scope_provider.as_ref(),
+        );
         // A continued authored `after` pause re-arms only its proven checkpoint.
         let checkpointer = if execution.static_after_checkpoints().is_empty() {
             execution.checkpointer()
@@ -1635,11 +1939,14 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
         branch: &crate::agents::graph::ParallelBranchDefinition,
         pause: &ParallelBranchPause,
     ) -> Result<Vec<ParallelPauseCard>, GraphError> {
-        if matches!(self.definition(branch)?, OwnedBranch::Code(_)) {
-            // A Code child never pauses: an attempt that needs an operator
-            // ends typed in its visit-scoped journal (W3-2).
+        if matches!(
+            self.definition(branch)?,
+            OwnedBranch::Code(_) | OwnedBranch::Http(_)
+        ) {
+            // A Code or HTTP child never pauses: an attempt that needs an operator
+            // ends typed in its visit-scoped journal (W3-2, 5d-3).
             return Err(GraphError::InvalidGraph(
-                "a Code child has no pause card".to_owned(),
+                "a Code or HTTP child has no pause card".to_owned(),
             ));
         }
         Ok(vec![super::super::parallel_cards::child_card(pause)?.card])
@@ -1653,9 +1960,9 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
     ) -> Result<State, GraphError> {
         let definition = match self.definition(branch)? {
             OwnedBranch::Agent(definition) => definition,
-            OwnedBranch::Code(_) => {
+            OwnedBranch::Code(_) | OwnedBranch::Http(_) => {
                 return Err(GraphError::InvalidGraph(
-                    "a Code child has no pause to resume".to_owned(),
+                    "a Code or HTTP child has no pause to resume".to_owned(),
                 ));
             }
             // An LLM branch's pause is its own node's card: no authored catalog.
@@ -1729,11 +2036,14 @@ fn typed_default(kind: &str) -> serde_json::Value {
 /// FU-248: an Agent member's child threads belong to its branch's family, so
 /// the saved pipeline it runs journals its effectful direct nodes through it.
 ///
-/// W3-2b: the saved pipeline the member runs also names the member in its
-/// Code owner scope. An unproved family names none and is refused by Main.
+/// W3-2b + 5d-3: the saved pipeline or scoped Agent the member runs also binds
+/// its owner scope for Code (`SavedCodeFanoutMember`) and HTTP (`NestedHttp`, 0152).
 fn branch_journal_resolver(
     execution: &ParallelBranchExecution,
     resolver: Arc<dyn PipelineApplicationResolver>,
+    registrar: Option<&Arc<dyn SavedChildScopeRegistrar>>,
+    root_identity: Option<&Arc<SavedChildRootIdentity>>,
+    parent_scope: Option<&Arc<dyn SavedChildScopeProvider>>,
 ) -> Arc<dyn PipelineApplicationResolver> {
     let resolver = execution
         .node_recovery()
@@ -1743,9 +2053,89 @@ fn branch_journal_resolver(
         .tool_pipelines()
         .and_then(|admission| resolver.for_tool_pipelines(admission))
         .unwrap_or(resolver);
-    crate::agents::pipeline::saved_code_child::SavedCodeFanoutMember::of(execution)
+    let resolver = crate::agents::pipeline::saved_code_child::SavedCodeFanoutMember::of(execution)
         .and_then(|member| resolver.for_saved_code_member(&member))
-        .unwrap_or(resolver)
+        .unwrap_or(resolver);
+    match (registrar, root_identity) {
+        (Some(registrar), Some(root_identity)) => resolver
+            .for_saved_http_member(execution, registrar, root_identity, parent_scope)
+            .unwrap_or(resolver),
+        _ => resolver,
+    }
+}
+
+/// 5d-3: the journal visit of an HTTP child: its branch key, its node, and its
+/// frozen input, so every item of a Map and every branch of a Parallel has its
+/// own visit-scoped recovery identity.
+fn http_child_visit(branch_id: &str, node_id: &str, input: &State) -> Result<String, GraphError> {
+    let ordered = input.iter().collect::<BTreeMap<_, _>>();
+    let bytes = serde_json::to_vec(&ordered).map_err(|_| {
+        GraphError::SerializationError("an HTTP child input is not serializable".to_owned())
+    })?;
+    let mut hash = digest::Context::new(&digest::SHA256);
+    hash.update(b"elitea.graph.fanout.http-child-visit.v1\0");
+    for field in [branch_id.as_bytes(), node_id.as_bytes(), &bytes] {
+        hash.update(&u64::try_from(field.len()).unwrap_or(u64::MAX).to_be_bytes());
+        hash.update(field);
+    }
+    Ok(crate::sandbox::code_recovery::hex(hash.finish().as_ref()))
+}
+
+const HTTP_CHILD_EFFECT_UNKNOWN_MESSAGE: &str = "The HTTP Request child was interrupted after it may have started, and its effect could not be proven. It was not run again.";
+
+/// 5d-3: isolates an uncertain HTTP Request child effect (`CHILD_EFFECT_UNKNOWN_CODE`)
+/// as a typed child `NodeExecutionFailed` with its `support_ref`, stopping ONLY
+/// this child while siblings continue.
+pub(super) struct HttpBranchNode {
+    pub(super) inner: Box<dyn Node>,
+}
+
+#[async_trait]
+impl Node for HttpBranchNode {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn description(&self) -> &str {
+        self.inner.description()
+    }
+
+    fn capabilities(&self) -> adk_rust::AgentCapabilities {
+        self.inner.capabilities()
+    }
+
+    fn validate(&self) -> Result<(), GraphError> {
+        self.inner.validate()
+    }
+
+    fn validate_against(&self, parent: &StateSchema) -> Result<(), GraphError> {
+        self.inner.validate_against(parent)
+    }
+
+    async fn execute(&self, context: &NodeContext) -> Result<NodeOutput, GraphError> {
+        let result = self.inner.execute(context).await;
+        if matches!(&result, Err(GraphError::Other(code))
+            if code == super::super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE)
+        {
+            elitea_faults::fault!(
+                tracing::Level::WARN,
+                code = elitea_faults::codes::PIPELINE_NODE_RECOVERY_CHILD_EFFECT_UNKNOWN,
+                event = "http_child_effect_unknown",
+                node_id = self.inner.name(),
+                support_ref = elitea_agent_runtime::graph::fanout::plan::support_ref_for(
+                    &context.config.thread_id
+                )
+            );
+            return Err(GraphError::NodeExecutionFailed {
+                node: self.inner.name().to_owned(),
+                message: format!(
+                    "{}: {HTTP_CHILD_EFFECT_UNKNOWN_MESSAGE}",
+                    super::super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE
+                ),
+            });
+        }
+        result
+    }
 }
 
 /// A scoped Agent call proves itself against its own thread's frontier (the

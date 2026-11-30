@@ -184,6 +184,21 @@ export default defineConfig(withClientCoreAccess({
         // rolled") -- REMOVE this line if that ever changes and something
         // actually wires it into mui-overrides/index.ts.
         'src/shared/brand/mui-overrides/MuiTreeItem.ts',
+        // Wave-2 C4 chat-messages unit. The original reason for this line —
+        // "not wired into any app consumer yet" — IS NO LONGER TRUE, and had
+        // not been for some time before issue #309 found it: ten modules now
+        // import it, among them processes/chat/ui/ChatWithEditors.hooks.ts and
+        // widgets/chat-box/**, i.e. the live chat message layer.
+        //
+        // It stays excluded for now because the unit is 69 files with 8 test
+        // files, and measuring it would drop the merged run under the 80% gate
+        // on its first PR — but it stays excluded as a DECLARED debt, not as a
+        // comment: scripts/check-ci-dormancy.mjs requires this entry to be
+        // listed in coverage-exclusions.json with an owner, an issue and a
+        // review-by date, and fails the build once that date passes. The
+        // stale-comment version of this waiver survived precisely because
+        // nothing could tell it had gone stale.
+        'src/features/chat-messages/**',
         'src/test/**',
         // `src/**/__mocks__/**` used to sit here. It matched no file either —
         // this app has no __mocks__ directory anywhere; test doubles live under

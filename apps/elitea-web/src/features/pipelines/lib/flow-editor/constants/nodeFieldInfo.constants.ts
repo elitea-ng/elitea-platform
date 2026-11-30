@@ -81,6 +81,12 @@ export const NODE_FIELD_KEYS = {
   acceptedStatuses: 'accepted_statuses',
   maxBytes: 'max_bytes',
   idempotencyKey: 'idempotency_key',
+  // DB Action node (5e-3)
+  mode: 'mode',
+  statements: 'statements',
+  result: 'result',
+  resultMode: 'result_mode',
+  maxRows: 'max_rows',
   // Per-node resilience settings (5b-1)
   onError: 'on_error',
   alwaysOutputData: 'always_output_data',
@@ -309,6 +315,20 @@ export const NODE_FIELD_INFO: Readonly<Partial<Record<PipelineNodeType, Readonly
     [K.idempotencyKey]: 'Optional state variable or literal value sent as the rule-configured idempotency key.',
     [K.output]: 'Single state variable (dict or str) where {status, content_type, byte_length, data} is saved.',
     [K.timeoutMs]: 'Per-attempt HTTP request timeout in milliseconds (1000 to 30000 ms).',
+  },
+  [PipelineNodeTypes.Db]: {
+    [K.operation]:
+      'Name of the project DB action rule configured under Settings → DB actions. Connection host, database, dialect, and credentials are managed by the rule.',
+    [K.mode]:
+      'Execution mode: read (read-only transaction, 1 statement) or write (atomic transaction with 1 to 16 statements and marker reconciliation). Must not exceed the rule mode.',
+    [K.statements]:
+      'Parameterized SQL statements using $1..$n (PostgreSQL) or ? (MySQL) placeholders bound strictly to typed pipeline state values.',
+    [K.result]:
+      'Result contract: rows, first_row, scalar, or artifact for read mode; affected_counts for write mode.',
+    [K.resultMode]: 'How query results are shaped into the output state variable.',
+    [K.maxRows]: 'Maximum inline rows returned in rows mode (1 to 1000).',
+    [K.output]: 'Single state variable where the query or transaction result is saved.',
+    [K.timeoutMs]: 'Statement or transaction timeout in milliseconds (1000 to 120000 ms).',
   },
   [PipelineNodeTypes.Custom]: CUSTOM_FIELD_INFO,
   // Custom nodes are rendered as the Default node type

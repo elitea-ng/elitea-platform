@@ -9,13 +9,18 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"strconv"
 	"strings"
 	"testing"
 )
 
 // The HTTP owner fixture is actual frozen request/receipt input, pinned externally.
 func owningHTTPRecordRow(r httpRecoveryRecord) scriptedRow {
-	return scriptedRow{values: []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, r.inputs, r.ruleWire, r.inputsDigest, r.attempt}}
+	actorText := ""
+	if r.actorID > 0 {
+		actorText = strconv.FormatInt(r.actorID, 10)
+	}
+	return scriptedRow{values: []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, actorText, r.inputs, r.ruleWire, r.inputsDigest, r.attempt, r.savedScopeID, r.savedScopeRevision, r.savedScopeDigest, r.savedGraphThread}}
 }
 func TestNodeRecoveryMainTransactionUsesActualHTTPCommittedProof(t *testing.T) {
 	execution, generation, journal, record := productionHTTPRecoveryFixture(t)

@@ -53,6 +53,7 @@ const ADMITTED_NODE_LABELS = [
   'Agent',
   'Aggregate',
   'Code',
+  'DB',
   'Decision',
   'Human-in-the-loop',
   'HTTP Request',
@@ -97,6 +98,7 @@ const SAVEABLE_NODE_LABELS = ADMITTED_NODE_LABELS.filter(
     label !== 'Toolkit' &&
     label !== 'MCP' &&
     label !== 'Code' &&
+    label !== 'DB' &&
     label !== 'HTTP Request' &&
     label !== 'Aggregate' &&
     label !== 'SplitOut' &&

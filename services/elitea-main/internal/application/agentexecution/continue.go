@@ -844,6 +844,12 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 		if err != nil {
 			return nil, nil, "", err
 		}
+		if err := service.attachFrozenDBActionSnapshot(
+			ctx, request.ProjectID, request.ActorUserID,
+			resolved.ApplicationID, resolved.ApplicationVersionID, input,
+		); err != nil {
+			return nil, nil, "", err
+		}
 		input.RecalledMemory, input.RecalledMemoryTag = recalledMemoryInput(agentMemory, input.GetApplication())
 		turn.ApplicationID = resolved.ApplicationID
 		turn.ApplicationVersionID = resolved.ApplicationVersionID

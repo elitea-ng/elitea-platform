@@ -652,6 +652,7 @@ fn the_admitted_families_are_the_contracts() {
                         | SettingsFamily::Toolkit
                         | SettingsFamily::Mcp
                         | SettingsFamily::Http
+                        | SettingsFamily::Db
                 ),
                 "{node_type}"
             );

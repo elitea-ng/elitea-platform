@@ -31,6 +31,7 @@ fn yaml_type(variant: &str) -> String {
         "Llm" => "llm".to_owned(),
         "StateModifier" => "state_modifier".to_owned(),
         "Code" => "code".to_owned(),
+        "Http" => "http".to_owned(),
         other => panic!("no YAML type mapped for {other}"),
     }
 }

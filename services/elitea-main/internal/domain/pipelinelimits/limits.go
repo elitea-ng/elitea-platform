@@ -79,7 +79,7 @@ func Refusal(err error) *apierr.APIError {
 		return nil
 	}
 	switch api.Code {
-	case CodeNodeTypeUnsupported, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, outputcontract.Code:
+	case CodeNodeTypeUnsupported, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, CodeDBNodeInvalid, outputcontract.Code:
 		return api
 	}
 	if errors.Is(err, ErrInstructionsTooLarge) || errors.Is(err, ErrTooManyNodes) || errors.Is(err, ErrExpansionTooLarge) {
@@ -175,6 +175,9 @@ func check(instructions string, attached *[]string) error {
 		if err := checkHTTPNodes(nodes.Content); err != nil {
 			return err
 		}
+		if err := checkDBNodes(nodes.Content); err != nil {
+			return err
+		}
 		if err := checkNodeSettings(declared, state); err != nil {
 			return err
 		}
@@ -190,8 +193,9 @@ func check(instructions string, attached *[]string) error {
 
 // parallelBranchTypes are the node types a fixed Parallel branch can run
 // (libs/proto/contracts/pipeline-fanout-child-families-v1.json): a saved
-// Agent or pipeline, an inline LLM node, or a Code node (W3-2).
-var parallelBranchTypes = map[string]struct{}{"agent": {}, "llm": {}, "code": {}}
+// Agent or pipeline, an inline LLM node, a Code node (W3-2), or an HTTP
+// Request node (5d-3).
+var parallelBranchTypes = map[string]struct{}{"agent": {}, "llm": {}, "code": {}, "http": {}}
 
 // routerChildText is the readable reason a direct Router child is refused;
 // the Worker compiler and the Web editor say the same.
@@ -236,11 +240,11 @@ func checkParallelBranches(declared []map[string]*yaml.Node) error {
 						nodeLabel(owner["id"]), quoted(target), quoted(nodeType), routerChildText),
 				}
 			}
-			if nodeType == "http" {
+			if nodeType == "db" {
 				return &apierr.APIError{
 					Status: http.StatusBadRequest,
 					Code:   CodeParallelBranchUnsupported,
-					Message: fmt.Sprintf("%s runs node %s, an %s node, as a Parallel branch, but HTTP nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5d-3). Move the HTTP node outside Parallel before saving.",
+					Message: fmt.Sprintf("%s runs node %s, a %s node, as a Parallel branch, but DB nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5e-4). Move the DB node outside Parallel before saving.",
 						nodeLabel(owner["id"]), quoted(target), quoted(nodeType)),
 				}
 			}
@@ -248,7 +252,7 @@ func checkParallelBranches(declared []map[string]*yaml.Node) error {
 				Status: http.StatusBadRequest,
 				Code:   CodeParallelBranchUnsupported,
 				// The Web editor mirrors this text exactly (graphParallelAdmission.helpers.ts).
-				Message: fmt.Sprintf("%s runs node %s as a Parallel branch, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node or a Code node. Put the %s node in a saved pipeline and run that pipeline from an Agent node.",
+				Message: fmt.Sprintf("%s runs node %s as a Parallel branch, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node or an HTTP Request node. Put the %s node in a saved pipeline and run that pipeline from an Agent node.",
 					nodeLabel(owner["id"]), quoted(target), quoted(nodeType)),
 			}
 		}
@@ -257,9 +261,9 @@ func checkParallelBranches(declared []map[string]*yaml.Node) error {
 }
 
 // mapWorkerTypes are the node types a Map item can run: the Worker's
-// shared fan-out branch families (State Modifier, saved Agent, LLM, Code;
+// shared fan-out branch families (State Modifier, saved Agent, LLM, Code, HTTP;
 // libs/proto/contracts/pipeline-fanout-child-families-v1.json).
-var mapWorkerTypes = map[string]struct{}{"state_modifier": {}, "agent": {}, "llm": {}, "code": {}}
+var mapWorkerTypes = map[string]struct{}{"state_modifier": {}, "agent": {}, "llm": {}, "code": {}, "http": {}}
 
 // ParallelBranchTypes returns the node types a fixed Parallel branch can run,
 // sorted (the shared families contract pins them).
@@ -337,18 +341,18 @@ func checkMapForms(declared []map[string]*yaml.Node) error {
 							nodeLabel(owner["id"]), quoted(worker), quoted(workerType), routerChildText),
 					}
 				}
-				if workerType == "http" {
+				if workerType == "db" {
 					return &apierr.APIError{
 						Status: http.StatusBadRequest,
 						Code:   CodeMapFormUnsupported,
-						Message: fmt.Sprintf("%s runs node %s, an %s node, as its worker, but HTTP nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5d-3). Move the HTTP node outside Map before saving.",
+						Message: fmt.Sprintf("%s runs node %s, a %s node, as its worker, but DB nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5e-4). Move the DB node outside Map before saving.",
 							nodeLabel(owner["id"]), quoted(worker), quoted(workerType)),
 					}
 				}
 				return &apierr.APIError{
 					Status: http.StatusBadRequest,
 					Code:   CodeMapFormUnsupported,
-					Message: fmt.Sprintf("%s runs node %s as its worker, but a Map worker can only be a State Modifier, an Agent node (a saved agent or pipeline), an LLM node or a Code node, not a %s node. Choose another worker before saving.",
+					Message: fmt.Sprintf("%s runs node %s as its worker, but a Map worker can only be a State Modifier, an Agent node (a saved agent or pipeline), an LLM node, a Code node or an HTTP Request node, not a %s node. Choose another worker before saving.",
 						nodeLabel(owner["id"]), quoted(worker), quoted(workerType)),
 				}
 			}
@@ -386,8 +390,8 @@ func nodeFields(node *yaml.Node) map[string]*yaml.Node {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		switch key := aliased(node.Content[i]).Value; key {
 		case "id", "type", "toolkit_name", "branches", "worker", "reduction", "join", "on_error",
-			// Node settings (5b-1/5b-5): the block and the raw facts it is checked against.
-			settingsKey, "default_output", "recovery", "failure_handler", "input", "output", "outputs", "broadcast", "input_mapping":
+			// Node settings (5b-1/5b-5/5d-3): the block and the raw facts it is checked against.
+			settingsKey, "default_output", "recovery", "failure_handler", "input", "output", "outputs", "broadcast", "input_mapping", "request":
 			fields[key] = aliased(node.Content[i+1])
 		}
 	}
@@ -486,7 +490,7 @@ func ascii(value string) bool {
 // Worker's and the Web editor's. `map` and `parallel` are listed there as
 // pending Wave 2a drift.
 var admittedNodeTypes = map[string]struct{}{
-	"aggregate": {}, "agent": {}, "code": {}, "decision": {}, "hitl": {}, "http": {}, "llm": {},
+	"aggregate": {}, "agent": {}, "code": {}, "db": {}, "decision": {}, "hitl": {}, "http": {}, "llm": {},
 	"map": {}, "mcp": {}, "parallel": {}, "printer": {}, "router": {},
 	"split_out": {}, "state_modifier": {}, "toolkit": {},
 }

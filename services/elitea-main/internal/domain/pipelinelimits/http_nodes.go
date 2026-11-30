@@ -663,3 +663,54 @@ func isRestrictedHTTPHeader(lower string) bool {
 	}
 	return false
 }
+
+// httpRequestReferencesStateKey reports whether an HTTP Request node's
+// `request:` bindings (`path`, `query`, `headers`, `body`, `idempotency_key`)
+// reference target via a `from:` state key. Used by C4 fan-out boundary checks.
+func httpRequestReferencesStateKey(req *yaml.Node, target string) bool {
+	if req == nil || req.Kind != yaml.MappingNode {
+		return false
+	}
+	fromMatches := func(m *yaml.Node) bool {
+		if m == nil || m.Kind != yaml.MappingNode {
+			return false
+		}
+		for i := 0; i+1 < len(m.Content); i += 2 {
+			if aliased(m.Content[i]).Value == "from" {
+				if v, ok := stringScalar(aliased(m.Content[i+1])); ok && v == target {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for i := 0; i+1 < len(req.Content); i += 2 {
+		key := aliased(req.Content[i]).Value
+		val := aliased(req.Content[i+1])
+		switch key {
+		case "path", "query":
+			if val.Kind != yaml.MappingNode {
+				continue
+			}
+			for j := 0; j+1 < len(val.Content); j += 2 {
+				if fromMatches(aliased(val.Content[j+1])) {
+					return true
+				}
+			}
+		case "headers":
+			if val.Kind != yaml.SequenceNode {
+				continue
+			}
+			for _, item := range val.Content {
+				if fromMatches(aliased(item)) {
+					return true
+				}
+			}
+		case "body", "idempotency_key":
+			if fromMatches(val) {
+				return true
+			}
+		}
+	}
+	return false
+}

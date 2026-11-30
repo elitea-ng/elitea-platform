@@ -477,6 +477,7 @@ content_fake! {
     get_application_version(GetApplicationVersionRequestV1) -> GetApplicationVersionResponseV1;
     get_attachment_object(GetAttachmentObjectRequestV1) -> GetAttachmentObjectResponseV1;
     execute_http_action(ExecuteHttpActionRequestV1) -> ExecuteHttpActionResponseV1;
+    register_saved_child_scope(RegisterSavedChildScopeRequestV1) -> RegisterSavedChildScopeResponseV1;
     write_skill(WriteSkillRequestV1) -> WriteSkillResponseV1;
     write_project_context(WriteProjectContextRequestV1) -> WriteProjectContextResponseV1;
     remember_agent_memory(RememberAgentMemoryRequestV1) -> RememberAgentMemoryResponseV1;

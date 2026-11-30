@@ -29,6 +29,10 @@ impl PipelineDefinition {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep Map fan-out child ownership and typed refusal arms in one pass."
+)]
 pub(super) fn validate_map_ownership(
     nodes: &[PipelineNodeDefinition],
     state: &BTreeMap<String, String>,
@@ -67,7 +71,8 @@ pub(super) fn validate_map_ownership(
             PipelineNodeDefinition::StateModifier(_)
             | PipelineNodeDefinition::Application(_)
             | PipelineNodeDefinition::Llm(_)
-            | PipelineNodeDefinition::Code(_) => {}
+            | PipelineNodeDefinition::Code(_)
+            | PipelineNodeDefinition::Http(_) => {}
             // Readable and typed so Wave 3 can admit each kind on its own.
             PipelineNodeDefinition::Router(_) => {
                 return Err(PipelineConfigurationError::FanoutChildUnsupported {
@@ -75,10 +80,10 @@ pub(super) fn validate_map_ownership(
                     refusal: FanoutChildRefusal::Router,
                 });
             }
-            PipelineNodeDefinition::Http(_) => {
+            PipelineNodeDefinition::Db(_) => {
                 return Err(PipelineConfigurationError::FanoutChildUnsupported {
                     node: worker.id().to_owned(),
-                    refusal: FanoutChildRefusal::Http,
+                    refusal: FanoutChildRefusal::Db,
                 });
             }
             _ => {

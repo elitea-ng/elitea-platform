@@ -14,9 +14,10 @@ use adk_rust::graph::{GraphError, Node, NodeContext, NodeOutput, State};
 use async_trait::async_trait;
 use elitea_agent_runtime::canonical;
 use elitea_agent_runtime::graph::http_action::{
-    HTTP_ACTION_INVOCATION_SCHEMA, HttpActionData, HttpActionInvocationV3,
-    HttpActionNodeDefinition, HttpActionProjection, HttpActionReceiptState, MAX_HTTP_ATTEMPTS,
-    MAX_HTTP_TIMEOUT_MS, decode_receipt_v2, effect_id_v3, effect_id_v3_hex, visit_id,
+    HTTP_ACTION_INVOCATION_SCHEMA, HttpActionData, HttpActionError, HttpActionInvocationV3,
+    HttpActionNodeDefinition, HttpActionProjection, HttpActionReceiptState, HttpActionScopeRef,
+    MAX_HTTP_ATTEMPTS, MAX_HTTP_TIMEOUT_MS, decode_receipt_v2, effect_id_v3, effect_id_v3_hex,
+    visit_id,
 };
 use serde_json::{Map, Value};
 
@@ -27,6 +28,9 @@ use super::node_recovery_owner::{
 use super::node_recovery_runtime::{
     NodeAttemptAuthority, NodeAttemptBody, NodeAttemptReportedFailure, NodeResultRecovery,
 };
+use crate::agents::pipeline::saved_child_scope_provider::{
+    SavedChildPurpose, SavedChildScopeProvider,
+};
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
 use crate::transport::platform_client::PlatformClient;
 use crate::transport::runtime_context::{HttpActionRpcError, HttpActionRpcResponse};
@@ -35,6 +39,7 @@ const DEFAULT_HTTP_TIMEOUT_MS: u32 = MAX_HTTP_TIMEOUT_MS;
 const DEFAULT_MAX_TRANSPORT_RETRIES: usize = 3;
 const DEFAULT_TRANSPORT_RETRY_BASE_MS: u64 = 200;
 const MAX_TRANSPORT_RETRY_BACKOFF_MS: u64 = 2_000;
+const MAX_HTTP_ACTION_RETRY_AFTER_MS: u64 = 5_000;
 
 /// Transport boundary for Main's `ExecuteHTTPAction` RPC.
 #[async_trait]
@@ -91,6 +96,12 @@ pub(crate) struct HttpActionAttempt {
     execution_deadline: Option<tokio::time::Instant>,
     max_transport_retries: usize,
     transport_retry_base_ms: u64,
+    /// 5d-3: claim-bound saved-child scope provider for `Parallel`/`Map` children,
+    /// saved child pipelines, and Agent pipeline tools (`SavedChildPurpose::NestedHttp`).
+    scope_provider: Option<Arc<dyn SavedChildScopeProvider>>,
+    /// 5d-3: when true, a missing scope provider fails closed (`AuthorizationDenied`)
+    /// rather than ever falling back to root authority (`scope_ref: None`).
+    require_scope_ref: bool,
 }
 
 impl HttpActionAttempt {
@@ -123,6 +134,96 @@ impl HttpActionAttempt {
             execution_deadline,
             max_transport_retries: DEFAULT_MAX_TRANSPORT_RETRIES,
             transport_retry_base_ms: DEFAULT_TRANSPORT_RETRY_BASE_MS,
+            scope_provider: None,
+            require_scope_ref: false,
+        }
+    }
+
+    /// 5d-3: bind the saved-child scope provider for fan-out/nested HTTP execution.
+    /// When `require_scope_ref` is true, absence of a provider fails closed.
+    pub(crate) fn with_saved_child_scope(
+        mut self,
+        provider: Option<Arc<dyn SavedChildScopeProvider>>,
+        require_scope_ref: bool,
+    ) -> Self {
+        self.scope_provider = provider;
+        self.require_scope_ref = require_scope_ref;
+        self
+    }
+
+    async fn resolve_scope_ref(
+        &self,
+        thread_id: &str,
+    ) -> Result<Option<HttpActionScopeRef>, NodeFailure> {
+        match &self.scope_provider {
+            Some(provider) => {
+                let scope = provider
+                    .for_visit(
+                        thread_id,
+                        self.definition.id(),
+                        SavedChildPurpose::NestedHttp,
+                    )
+                    .await
+                    .map_err(|err| {
+                        let class = match err {
+                            HttpActionError::DependencyUnavailable | HttpActionError::Timeout => {
+                                NodeFailureClass::DependencyUnavailable
+                            }
+                            HttpActionError::InvalidInput => NodeFailureClass::InvalidInput,
+                            _ => NodeFailureClass::AuthorizationDenied,
+                        };
+                        NodeFailure::new(class, ReplaySafety::NoExternalEffect)
+                    })?;
+                let registered = scope
+                    .registered_scope_ref()
+                    .filter(|r| r.validate())
+                    .ok_or_else(|| {
+                        NodeFailure::new(
+                            NodeFailureClass::AuthorizationDenied,
+                            ReplaySafety::NoExternalEffect,
+                        )
+                    })?;
+                Ok(Some(HttpActionScopeRef {
+                    scope_id: registered.scope_id.clone(),
+                    revision: registered.revision,
+                    digest_sha256: registered.digest_sha256.clone(),
+                }))
+            }
+            None if self.require_scope_ref => Err(NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            )),
+            None => Ok(None),
+        }
+    }
+
+    async fn resolve_scope_ref_with_retry(
+        &self,
+        thread_id: &str,
+        attempt_deadline: tokio::time::Instant,
+    ) -> Result<Option<HttpActionScopeRef>, NodeFailure> {
+        let mut retry = 0_usize;
+        loop {
+            match self.resolve_scope_ref(thread_id).await {
+                Ok(scope_ref) => return Ok(scope_ref),
+                Err(failure)
+                    if failure.class == NodeFailureClass::DependencyUnavailable
+                        && retry < self.max_transport_retries =>
+                {
+                    let backoff_ms = self
+                        .transport_retry_base_ms
+                        .saturating_mul(1_u64 << retry.min(10))
+                        .min(MAX_TRANSPORT_RETRY_BACKOFF_MS);
+                    let remaining =
+                        attempt_deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if remaining <= Duration::from_millis(backoff_ms) {
+                        return Err(failure);
+                    }
+                    tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    retry += 1;
+                }
+                Err(failure) => return Err(failure),
+            }
         }
     }
 
@@ -300,13 +401,18 @@ impl HttpActionAttempt {
 
             match self.executor.execute(invocation, call_timeout).await {
                 Ok(response) => return self.map_receipt(response, activation_id, effect_id),
-                Err(HttpActionRpcError::Unavailable)
+                Err(HttpActionRpcError::Unavailable { retry_after_secs })
                     if transport_try < self.max_transport_retries =>
                 {
-                    let backoff_ms = self
+                    let exp_backoff_ms = self
                         .transport_retry_base_ms
                         .saturating_mul(1_u64 << transport_try.min(10))
                         .min(MAX_TRANSPORT_RETRY_BACKOFF_MS);
+                    let retry_after_ms = retry_after_secs.map_or(0, |secs| {
+                        secs.saturating_mul(1_000)
+                            .min(MAX_HTTP_ACTION_RETRY_AFTER_MS)
+                    });
+                    let backoff_ms = exp_backoff_ms.max(retry_after_ms);
                     let remaining =
                         attempt_deadline.saturating_duration_since(tokio::time::Instant::now());
                     if remaining <= Duration::from_millis(backoff_ms) {
@@ -400,19 +506,6 @@ impl NodeAttemptBody for HttpActionAttempt {
             &resolved.inputs_digest_hex,
         );
 
-        let invocation = HttpActionInvocationV3 {
-            schema_version: HTTP_ACTION_INVOCATION_SCHEMA.to_owned(),
-            node_id: self.definition.id().to_owned(),
-            thread_id: context.config.thread_id.clone(),
-            step,
-            attempt: inv_attempt,
-            activation_id: activation_id.clone(),
-            binding_digest: self.binding_digest_hex.clone(),
-            inputs_b64: resolved.inputs_b64,
-            inputs_digest: resolved.inputs_digest_hex,
-            scope_ref: None,
-        };
-
         let Some(budget) = self.remaining_budget() else {
             let failure = if authority.recovering_started() {
                 // Prior worker crashed mid-attempt; preserve UnknownExternalEffect
@@ -430,6 +523,23 @@ impl NodeAttemptBody for HttpActionAttempt {
             return Err(failure.into());
         };
         let attempt_deadline = tokio::time::Instant::now() + budget;
+
+        let scope_ref = self
+            .resolve_scope_ref_with_retry(&context.config.thread_id, attempt_deadline)
+            .await?;
+
+        let invocation = HttpActionInvocationV3 {
+            schema_version: HTTP_ACTION_INVOCATION_SCHEMA.to_owned(),
+            node_id: self.definition.id().to_owned(),
+            thread_id: context.config.thread_id.clone(),
+            step,
+            attempt: inv_attempt,
+            activation_id: activation_id.clone(),
+            binding_digest: self.binding_digest_hex.clone(),
+            inputs_b64: resolved.inputs_b64,
+            inputs_digest: resolved.inputs_digest_hex,
+            scope_ref,
+        };
 
         self.dispatch_with_transport_retry(
             context,
@@ -706,7 +816,7 @@ fn map_rpc_error(
         // A prior RPC carrying `effect_id` may already have crossed `Begin` on
         // Main; never downgrade to `NoExternalEffect` or an un-reconcilable class.
         let class = match error {
-            HttpActionRpcError::Unavailable => NodeFailureClass::DependencyUnavailable,
+            HttpActionRpcError::Unavailable { .. } => NodeFailureClass::DependencyUnavailable,
             HttpActionRpcError::Timeout => NodeFailureClass::AttemptTimeout,
             HttpActionRpcError::PolicyDenied
             | HttpActionRpcError::AuthenticationDenied
@@ -719,7 +829,7 @@ fn map_rpc_error(
         return NodeFailure::new(class, ReplaySafety::UnknownExternalEffect { effect_id });
     }
     match error {
-        HttpActionRpcError::Unavailable => NodeFailure::new(
+        HttpActionRpcError::Unavailable { .. } => NodeFailure::new(
             NodeFailureClass::DependencyUnavailable,
             ReplaySafety::UnknownExternalEffect { effect_id },
         ),

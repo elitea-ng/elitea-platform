@@ -32,6 +32,11 @@ type Admission struct {
 	// credential resolution so a private configuration is admitted only when
 	// its author is both the executing actor and the rule's last writer.
 	RuleUpdatedBy int64
+	// SavedChildScope and SavedChildThread are populated by Admit when the
+	// invocation runs under a verified execution_saved_child_scopes row (5d-3);
+	// both are empty on the root graph thread.
+	SavedChildScope  *ScopeRef
+	SavedChildThread string
 }
 
 // ToolPolicy is the frozen toolkit guardrail policy of the execution.
@@ -143,6 +148,15 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 	}
 	if admitted.ExecutionID == "" || admitted.Generation == 0 || admitted.ProjectID <= 0 || admitted.ActorID <= 0 || admitted.Tools == nil || !admitted.Deadline.After(time.Now()) {
 		return Receipt{}, ErrUnauthorized
+	}
+	if inv.ScopeRef == nil {
+		if admitted.SavedChildScope != nil || admitted.SavedChildThread != "" {
+			return Receipt{}, ErrUnauthorized
+		}
+	} else {
+		if admitted.SavedChildScope == nil || !admitted.SavedChildScope.Valid() || *admitted.SavedChildScope != *inv.ScopeRef || admitted.SavedChildThread != inv.ThreadID {
+			return Receipt{}, ErrUnauthorized
+		}
 	}
 	if existing, found, err := s.effects.Lookup(ctx, admitted, inv); err != nil {
 		return Receipt{}, err

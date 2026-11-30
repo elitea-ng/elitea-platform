@@ -137,6 +137,55 @@ describe('node settings helpers', () => {
     const issues = graphNodeSettingsIssues(overDoc);
     expect(issues).toHaveLength(1);
     expect(issues[0]?.message).toBe(`Node fetch: ${NodeSettingsRefusalTexts['http_timeout_range']}`);
+
+    const c4Doc: YamlPipelineDocument = {
+      entry_point: 'map_items',
+      state: { items: { type: 'list', value: [] }, mapped: { type: 'list', value: [] }, fx: 'dict', node_errors: { type: 'list', reducer: 'append' } },
+      nodes: [
+        { id: 'map_items', type: 'map', worker: 'fetch', source: 'items', item: 'item', index: 'idx', outputs: ['fx'], destination: 'mapped', max_items: 8, max_concurrency: 2, transition: 'END' },
+        {
+          id: 'fetch',
+          type: 'http',
+          revision: 2,
+          operation: 'fx_reference.rates',
+          request: { headers: [{ name: 'X-Err', from: 'node_errors' }] },
+          response: { mode: 'json' },
+          settings: { on_error: 'continue' },
+          output: ['fx'],
+        },
+      ],
+    };
+    const c4Issues = graphNodeSettingsIssues(c4Doc);
+    expect(c4Issues).toHaveLength(1);
+    expect(c4Issues[0]?.message).toBe(`Node fetch: ${NodeSettingsRefusalTexts['node_errors_nested_mapping']}`);
+  });
+
+  it('admits DB node settings up to 120000 ms and refuses 120001 ms (5e-3)', () => {
+    const okDoc: YamlPipelineDocument = {
+      entry_point: 'query_orders',
+      state: { rows: { type: 'dict', value: {} } },
+      nodes: [{
+        id: 'query_orders',
+        type: 'db',
+        operation: 'wh.read',
+        mode: 'read',
+        statements: [{ sql: 'SELECT 1' }],
+        settings: { retry_on_fail: true, max_tries: 3, timeout_ms: 120_000 },
+        output: ['rows'],
+        transition: 'END',
+      }],
+    };
+    expect(graphNodeSettingsIssues(okDoc)).toEqual([]);
+    const overDoc: YamlPipelineDocument = {
+      ...okDoc,
+      nodes: [{
+        ...(okDoc.nodes?.[0] as YamlPipelineNode),
+        settings: { timeout_ms: 120_001 },
+      }],
+    };
+    const issues = graphNodeSettingsIssues(overDoc);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toBe(`Node query_orders: ${NodeSettingsRefusalTexts['db_timeout_range']}`);
   });
 
   it('admits fan-out child automatic settings and refuses escaping error_transition (5b-5)', () => {

@@ -118,10 +118,17 @@ interface ExecutionTimingControlsProps {
 function ExecutionTimingControls({ nodeType, settings, supportsRetry, supportsTimeout, disabled, onChange }: ExecutionTimingControlsProps): ReactNode {
   if (!supportsRetry && !supportsTimeout) return null;
   const isHttp = nodeType === 'http';
-  const maxTimeoutMs = isHttp ? NodeSettingsLimits.max_http_timeout_ms : NodeSettingsLimits.max_node_timeout_ms;
+  const isDb = nodeType === 'db';
+  const maxTimeoutMs = isHttp
+    ? NodeSettingsLimits.max_http_timeout_ms
+    : isDb
+      ? NodeSettingsLimits.max_db_timeout_ms
+      : NodeSettingsLimits.max_node_timeout_ms;
   const timeoutHelp = isHttp
     ? t('pipelines.nodeSettings.httpTimeoutMsHelp', '1000 to 30000 ms')
-    : t('pipelines.nodeSettings.timeoutMsHelp', '1000 to 900000 ms (clamped to sandbox profile limit)');
+    : isDb
+      ? t('pipelines.nodeSettings.dbTimeoutMsHelp', '1000 to 120000 ms')
+      : t('pipelines.nodeSettings.timeoutMsHelp', '1000 to 900000 ms (clamped to sandbox profile limit)');
   return (
     <>
       {supportsRetry && (
