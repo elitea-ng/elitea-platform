@@ -127,6 +127,11 @@ fn a_command_naming_an_ungranted_outside_path_is_asked_and_never_remembered() {
             "cargo metadata --manifest-path={}/Cargo.toml",
             f.other.display()
         ),
+        format!("make SRC={other}"),
+        format!("java -Dconfig={other} -jar app.jar"),
+        format!("grep -f{other} src"),
+        format!("git -C{} log", f.other.display()),
+        format!("{{ cat {other}; }}"),
     ] {
         let call = command(&text);
         let decision = f.engine.decide(&call);
@@ -177,9 +182,45 @@ fn a_parent_directory_and_the_home_folder_are_outside() {
     let decision = f.engine.decide(&command("ls .."));
     assert_eq!(decision.verdict, Verdict::Ask, "{}", decision.reason);
     if crate::sys::home_dir().is_some() {
-        let decision = f.engine.decide(&command("cat ~/.profile"));
-        assert_eq!(decision.verdict, Verdict::Ask, "{}", decision.reason);
+        for text in [
+            "cat ~/.profile",
+            "cat $HOME/.profile",
+            "cat \"$HOME\"/.profile",
+            "cat \"$HOME/.profile\"",
+            "cat ${HOME}/.profile",
+            "cat \"${HOME}/.profile\"",
+        ] {
+            let decision = f.engine.decide(&command(text));
+            assert_eq!(
+                decision.verdict,
+                Verdict::Ask,
+                "{text}: {}",
+                decision.reason
+            );
+            assert!(f.engine.reads_outside(&command(text)), "{text}");
+        }
     }
+}
+
+// Commands are split POSIX-style: a Windows path's backslashes do not survive.
+#[cfg(unix)]
+#[test]
+fn a_host_that_never_gives_folders_asks_nothing_about_paths_outside() {
+    // The cloud runner: no `set_read_roots`, so no question to defer.
+    let root = tempfile::tempdir().expect("root");
+    let other = tempfile::tempdir().expect("other");
+    let workspace = Workspace::open(root.path(), &[]).expect("workspace");
+    let engine = RulesEngine::new(
+        policy(),
+        &workspace,
+        WorkspaceSettings::default(),
+        Arc::new(MemoryChoices::default()),
+    )
+    .expect("engine");
+    let call = command(&format!("ls {}", other.path().display()));
+    assert_eq!(engine.decide(&call).verdict, Verdict::Allow);
+    assert!(!engine.reads_outside(&call));
+    assert!(engine.can_remember(&call));
 }
 
 #[test]

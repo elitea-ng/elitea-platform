@@ -812,6 +812,19 @@ fn unstage_denied(
     ))
 }
 
+/// The session's own directories outside the workspace, as given and
+/// canonical: its temporary directory and the build tools' cache. A
+/// command names them without a question ([`ReadRoots`]).
+fn session_dirs(shell: &ShellConfig) -> Vec<PathBuf> {
+    let mut dirs = vec![shell.temp_dir.clone(), shell.cache_root()];
+    let canonical: Vec<PathBuf> = dirs
+        .iter()
+        .filter_map(|dir| crate::sys::canonicalize(dir).ok())
+        .collect();
+    dirs.extend(canonical);
+    dirs
+}
+
 /// A read tool's `path` argument (`.` when it names none).
 fn path_of(args: &Value) -> &str {
     args.get("path").and_then(Value::as_str).unwrap_or(".")
@@ -888,6 +901,10 @@ impl LocalSession {
         // A rule's hosts and login answer a network call only where the
         // shell runs it with them (#3005-#3008).
         engine.set_credential_grants(shell.credential_grants);
+        // No additional folders, and no question about paths outside,
+        // until the host gives them ([`Self::set_read_roots`]); the
+        // session's own directories are exempt from the start.
+        engine.set_read_roots(Arc::new(ReadRoots::ungated(session_dirs(&shell))));
         let approvals: Arc<dyn ApprovalChannel> =
             Arc::new(RuleApprovals::new(engine.clone(), config.prompt));
         let checkpoints = Checkpoints::open_with(
@@ -1653,8 +1670,10 @@ impl LocalSession {
             }
             Err(error) if error.code() == ErrorCode::OutsideWorkspace => {
                 match self.engine.read_roots().resolve(path) {
-                    Some(Ok(_)) => {
-                        call.paths = vec![path.to_owned()];
+                    // The rules see the path as the folder resolved it
+                    // (no `//`, `.` or `..` to slip past a glob).
+                    Some(Ok((folder, resolved))) => {
+                        call.paths = vec![folder.absolute(&resolved).display().to_string()];
                         true
                     }
                     Some(Err(denied)) => return Err(denied),
@@ -1746,19 +1765,18 @@ impl LocalSession {
     /// Use `paths` (canonical directories the person granted) as this
     /// session's additional folders: read only, with the workspace's deny
     /// rules (`crate::read_roots`). An empty list removes them.
+    ///
+    /// From the first call on, a command that names a path outside the
+    /// workspace and these folders is asked (a host that never calls it,
+    /// such as the cloud runner, keeps its commands as its rules decide).
     pub fn set_read_roots(&self, paths: &[PathBuf]) {
-        let mut exempt = vec![self.shell.temp_dir.clone(), self.shell.cache_root()];
-        exempt.extend(
-            exempt
-                .clone()
-                .iter()
-                .filter_map(|dir| crate::sys::canonicalize(dir).ok()),
-        );
-        let roots = ReadRoots::open(paths, &self.workspace, exempt);
+        let roots = ReadRoots::open(paths, &self.workspace, session_dirs(&self.shell));
         if let Ok(mut shared) = self.shell.read_roots.write() {
             *shared = roots.roots();
         }
         self.engine.set_read_roots(Arc::new(roots));
+        // The sandbox's masks hold the folders' `path_deny` matches.
+        self.shell.sandbox.masks.invalidate();
     }
 
     /// The canonical roots of the session's additional folders.

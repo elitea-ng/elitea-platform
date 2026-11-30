@@ -8,6 +8,10 @@
 //! | A write on a path outside the workspace | denied by the ceiling, as before: additional folders are read only |
 //! | A command (`run_command`, `run_tests`, `process_write`) that the layers allow and that names a path outside the workspace in no additional folder | asked ([`OUTSIDE_REASON`], [`Source::Default`]); a deny or an ask of the layers stays as it is; "always allow" is not offered |
 //!
+//! The question is on once the host gave the engine its folders
+//! ([`ReadRoots::open`]); a host that never does (the cloud runner) is
+//! not asked about paths outside.
+//!
 //! Whichever way such a call runs, the session records an untrusted read
 //! for the turn ([`RulesEngine::reads_outside`]): in a trusted folder, the
 //! turn's later host commands are then asked behind the taint gate (ADR-0061

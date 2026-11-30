@@ -3,7 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{OutsideScan, ReadRoots, input_redirects};
+use super::words::words;
+use super::{Named, OutsideScan, ReadRoots, candidate};
 use crate::error::ErrorCode;
 use crate::workspace::Workspace;
 
@@ -120,13 +121,169 @@ fn a_scan_sorts_what_a_command_names() {
     assert_eq!(scan("ls ~nobody/x").ungranted.as_deref(), Some("~nobody/x"));
 }
 
+fn strings(list: &[&str]) -> Vec<String> {
+    list.iter().map(|word| (*word).to_owned()).collect()
+}
+
 #[test]
-fn input_redirects_are_read_and_heredocs_are_not() {
-    assert_eq!(input_redirects("wc -l < a.txt"), vec!["a.txt".to_owned()]);
-    assert_eq!(input_redirects("sort <'b.txt'"), vec!["b.txt".to_owned()]);
-    assert_eq!(input_redirects("cat 0<c"), vec!["c".to_owned()]);
-    assert_eq!(input_redirects("cat <<EOF"), Vec::<String>::new());
-    assert_eq!(input_redirects("diff <(ls) x"), Vec::<String>::new());
+fn words_keep_variables_braces_and_redirect_targets() {
+    assert_eq!(
+        words(r#"cat $HOME/a "$HOME"/b ${HOME}/c "${HOME}/d""#),
+        strings(&["$HOME/a", "$HOME/b", "${HOME}/c", "${HOME}/d"])
+    );
+    // Programs are not words; every command's operands are.
+    assert_eq!(
+        words("{ cat /a; } && (ls /b) | wc -l"),
+        strings(&["/a", "/b", "-l"])
+    );
+    assert_eq!(words("echo $(cat /a) `cat /b`"), strings(&["/a", "/b"]));
+    assert_eq!(words("FOO=/a make all"), strings(&["FOO=/a", "all"]));
+    // Input redirects are read; outputs, descriptors and here-documents
+    // are not.
+    assert_eq!(words("wc -l < a.txt"), strings(&["-l", "a.txt"]));
+    assert_eq!(words("sort <'b.txt'"), strings(&["b.txt"]));
+    assert_eq!(words("cat 0<c"), strings(&["c"]));
+    assert_eq!(words("cat <<EOF"), Vec::<String>::new());
+    assert_eq!(words("cat <<< /a"), Vec::<String>::new());
+    assert_eq!(words("make > /a 2>&1 2>>/b"), Vec::<String>::new());
+    assert_eq!(words("diff <(ls /a) x"), strings(&["/a", "x"]));
+    assert_eq!(words("cat $(true) /b `true` /c"), strings(&["/b", "/c"]));
+    // A quoted command line is read too.
+    assert_eq!(words("sh -c 'cat /a'"), strings(&["-c", "/a", "cat /a"]));
+    assert_eq!(
+        words(r#"bash -lc "cat ${HOME}/x""#),
+        strings(&["-lc", "${HOME}/x", "cat ${HOME}/x"])
+    );
+}
+
+#[test]
+fn home_is_expanded_in_every_spelling() {
+    let d = dirs();
+    std::fs::write(d.other.join("x.txt"), "x").expect("x");
+    let expected = d.other.join("x.txt");
+    for word in ["~/x.txt", "$HOME/x.txt", "${HOME}/x.txt"] {
+        match candidate(word, &d.root, Some(&d.other)) {
+            Named::Path(path) => assert_eq!(path, expected, "{word}"),
+            _ => panic!("{word}: not a path"),
+        }
+    }
+    // Another variable is unknown.
+    assert!(matches!(
+        candidate("$TMPDIR/x.txt", &d.root, Some(&d.other)),
+        Named::Nothing
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn option_values_and_assignments_are_read() {
+    let d = dirs();
+    std::fs::write(d.other.join("x.txt"), "x").expect("x");
+    let workspace = Workspace::open(&d.root, &[]).expect("workspace");
+    let roots = ReadRoots::open(std::slice::from_ref(&d.added), &workspace, Vec::new());
+    let other = d.other.display();
+    for text in [
+        format!("dd if={other}/x.txt of=out.bin"),
+        format!("grep -f{other}/x.txt src"),
+        format!("git -C{other} status"),
+        format!("tar -xf{other}/x.txt"),
+        format!("cc -I{other} main.c"),
+        format!("SRC={other}/x.txt make"),
+    ] {
+        let scan = roots.scan(&text, &d.root, &d.root);
+        assert!(scan.ungranted.is_some(), "{text}");
+    }
+    let granted = roots.scan(
+        &format!("rg --ignore-file={}/docs/a.md x", d.added.display()),
+        &d.root,
+        &d.root,
+    );
+    assert!(granted.granted && granted.ungranted.is_none());
+    // A flag alone names nothing.
+    assert_eq!(
+        roots.scan("ls -la", &d.root, &d.root),
+        OutsideScan::default()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn parent_steps_after_a_link_are_resolved_where_the_link_points() {
+    let d = dirs();
+    std::fs::create_dir(d.other.join("sub")).expect("sub");
+    std::fs::write(d.other.join("private.txt"), "p").expect("private");
+    std::os::unix::fs::symlink(d.other.join("sub"), d.root.join("docs")).expect("link");
+    let workspace = Workspace::open(&d.root, &[]).expect("workspace");
+    let roots = ReadRoots::open(std::slice::from_ref(&d.added), &workspace, Vec::new());
+    // Lexically `private.txt` in the workspace; the kernel opens the one
+    // beside `sub`.
+    let scan = roots.scan("cat docs/../private.txt", &d.root, &d.root);
+    assert_eq!(scan.ungranted.as_deref(), Some("docs/../private.txt"));
+    // A missing tail is still taken as written.
+    let scan = roots.scan("cat docs/../new/../x", &d.root, &d.root);
+    assert_eq!(scan.ungranted.as_deref(), Some("docs/../new/../x"));
+}
+
+#[test]
+fn a_folder_around_the_workspace_or_another_folder_is_left_out() {
+    let d = dirs();
+    let inner = d.root.join("ws");
+    std::fs::create_dir(&inner).expect("ws");
+    let workspace = Workspace::open(&inner, &[]).expect("workspace");
+    let nested = d.added.join("docs");
+    let roots = ReadRoots::open(
+        &[
+            d.root.clone(),
+            d.added.clone(),
+            nested.clone(),
+            d.other.clone(),
+        ],
+        &workspace,
+        Vec::new(),
+    );
+    assert_eq!(roots.roots(), vec![d.added.clone(), d.other.clone()]);
+    // The nested one alone is a folder of its own.
+    let roots = ReadRoots::open(std::slice::from_ref(&nested), &workspace, Vec::new());
+    assert_eq!(roots.roots(), vec![nested]);
+}
+
+#[test]
+fn without_the_question_a_scan_names_nothing() {
+    let d = dirs();
+    let text = format!("cat {}/x.txt", d.other.display());
+    std::fs::write(d.other.join("x.txt"), "x").expect("x");
+    assert_eq!(
+        ReadRoots::default().scan(&text, &d.root, &d.root),
+        OutsideScan::default()
+    );
+    assert_eq!(
+        ReadRoots::ungated(Vec::new()).scan(&text, &d.root, &d.root),
+        OutsideScan::default()
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_data_volume_spelling_is_the_same_path() {
+    let d = dirs();
+    std::fs::write(d.other.join("x.txt"), "x").expect("x");
+    let workspace = Workspace::open(&d.root, &[]).expect("workspace");
+    let roots = ReadRoots::open(std::slice::from_ref(&d.added), &workspace, Vec::new());
+    let data = |path: &Path| format!("/System/Volumes/Data{}", path.display());
+    let other = roots.scan(
+        &format!("cat {}", data(&d.other.join("x.txt"))),
+        &d.root,
+        &d.root,
+    );
+    assert!(other.ungranted.is_some(), "exempt as /System");
+    let added = roots.scan(
+        &format!("cat {}", data(&d.added.join("docs/a.md"))),
+        &d.root,
+        &d.root,
+    );
+    assert!(added.granted && added.ungranted.is_none(), "{added:?}");
+    let inside = roots.scan(&format!("ls {}", data(&d.root)), &d.root, &d.root);
+    assert_eq!(inside, OutsideScan::default());
 }
 
 #[test]

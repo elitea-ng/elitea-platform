@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use elitea_agent_runtime::host::{ApprovalChannel, ApprovalOutcome, ApprovalRequest, HostError};
-use elitea_local_tools::approvals::{MemoryChoices, WorkspaceSettings};
+use elitea_local_tools::approvals::{
+    MemoryChoices, ToolKind, Verdict, WorkspaceRule, WorkspaceSettings,
+};
 use elitea_local_tools::policy::{LocalWorkPolicy, SandboxMode};
 use elitea_local_tools::session::{LocalSession, SessionConfig};
 use elitea_local_tools::shell::ShellConfig;
@@ -40,6 +42,10 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(WorkspaceSettings::default())
+}
+
+fn fixture_with(settings: WorkspaceSettings) -> Fixture {
     let (dir, added, other) = (
         tempfile::tempdir().expect("dir"),
         tempfile::tempdir().expect("added"),
@@ -67,7 +73,7 @@ fn fixture() -> Fixture {
             path_deny: vec!["*.pem".to_owned()],
             ..LocalWorkPolicy::default()
         },
-        settings: WorkspaceSettings::default(),
+        settings,
         choices: Arc::new(MemoryChoices::default()),
         prompt: prompt.clone(),
         data_dir: dir.path().join("data"),
@@ -186,6 +192,28 @@ async fn deny_rules_apply_inside_and_writes_stay_in_the_workspace() {
         "{refused}"
     );
     assert!(refused.to_string().contains("Thread settings"), "{refused}");
+}
+
+/// The rules see a read in a folder by its resolved path: `..` or `//`
+/// does not slip past a glob.
+#[tokio::test]
+async fn rules_match_the_resolved_path_of_a_read_in_a_folder() {
+    let f = fixture_with(WorkspaceSettings {
+        rules: vec![WorkspaceRule {
+            tools: vec![ToolKind::ReadFile],
+            command: None,
+            path: Some("**/docs/notes.md".to_owned()),
+            verdict: Verdict::Deny,
+        }],
+    });
+    for spelling in ["docs/notes.md", "docs/../docs/notes.md", "docs//notes.md"] {
+        let path = format!("{}/{spelling}", f.added.display());
+        let read = f
+            .session
+            .call("read_file", "r1", json!({ "path": path }))
+            .await;
+        assert_eq!(read["code"], "local_tools.rejected", "{spelling}: {read}");
+    }
 }
 
 #[tokio::test]
