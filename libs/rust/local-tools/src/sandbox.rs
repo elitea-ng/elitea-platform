@@ -134,6 +134,11 @@ pub struct SandboxRequest {
     pub deny_globs: Vec<String>,
     /// The canonical workspace root the globs are relative to.
     pub deny_root: Option<PathBuf>,
+    /// More canonical roots the globs are denied under, each relative to
+    /// itself: the session's additional folders ([`crate::read_roots`]),
+    /// readable like the rest of the file system but for what `path_deny`
+    /// names.
+    pub deny_glob_roots: Vec<PathBuf>,
     /// Canonical directories inside a denied one whose contents stay
     /// readable (not writable unless also a writable root): host git's view
     /// of a task worktree, which lives in the host's data directory.
@@ -935,6 +940,18 @@ pub mod seatbelt {
                 }
             }
         }
+        // The additional folders: the same globs, relative to each.
+        for (folder, root) in request.deny_glob_roots.iter().enumerate() {
+            for (index, pattern) in request.deny_globs.iter().enumerate() {
+                if let Some(regex) =
+                    deny_glob_regex(root, pattern, crate::workspace::CASE_INSENSITIVE_FS)
+                {
+                    let name = format!("DENY_GLOB_ROOT_{folder}_{index}");
+                    denied.push((format!("(regex (param \"{name}\"))"), None));
+                    params.push((name, regex));
+                }
+            }
+        }
         if !denied.is_empty() {
             text.push_str("\n; credentials and path_deny: contents neither read nor written\n(deny file-read-data file-write*");
             for (filter, _) in &denied {
@@ -1381,6 +1398,16 @@ pub mod bubblewrap {
             {
                 roots.push(root);
             }
+            // The additional folders are walked only for the globs (they
+            // hold no writable `.git`).
+            if deny.is_some() && !request.deny_globs.is_empty() {
+                roots.extend(
+                    request
+                        .deny_glob_roots
+                        .iter()
+                        .filter(|root| !request.git_roots.contains(root)),
+                );
+            }
             let mut visited = 0usize;
             'roots: for root in roots {
                 let mut pending = vec![root.clone()];
@@ -1400,7 +1427,14 @@ pub mod bubblewrap {
                             masks.git.push(path);
                             continue;
                         }
-                        if let (Some(deny), Some(deny_root)) = (&deny, &request.deny_root)
+                        // Relative to the root this walk is under: the
+                        // workspace's, or an additional folder's.
+                        let glob_root = if request.deny_glob_roots.contains(root) {
+                            Some(root)
+                        } else {
+                            request.deny_root.as_ref()
+                        };
+                        if let (Some(deny), Some(deny_root)) = (&deny, glob_root)
                             && let Ok(relative) = path.strip_prefix(deny_root)
                             && deny.is_match(nfc(&relative.to_string_lossy()))
                         {
@@ -2134,6 +2168,56 @@ mod tests {
                 "{wanted}"
             );
         }
+    }
+
+    /// The additional folders (read only): `path_deny` is denied under each,
+    /// relative to it, in Seatbelt and bubblewrap; nothing there is writable.
+    #[test]
+    fn path_deny_applies_inside_the_additional_folders() {
+        let dir = tempfile::tempdir().expect("dir");
+        let base = crate::sys::canonicalize(dir.path()).expect("canonical");
+        let (ws, added) = (base.join("ws"), base.join("added"));
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::create_dir_all(added.join("src")).expect("added");
+        std::fs::write(added.join("src/.env"), "x").expect("env");
+        std::fs::write(added.join("src/a.rs"), "x").expect("a");
+        let request = SandboxRequest {
+            writable_roots: vec![ws.clone()],
+            git_roots: vec![ws.clone()],
+            deny_globs: vec![".env".to_owned()],
+            deny_root: Some(ws.clone()),
+            deny_glob_roots: vec![added.clone()],
+            ..SandboxRequest::new(SandboxMode::WorkspaceWrite, false)
+        };
+        let (text, params) = seatbelt::profile(&request);
+        let regex =
+            seatbelt::deny_glob_regex(&added, ".env", crate::workspace::CASE_INSENSITIVE_FS)
+                .expect("glob");
+        assert!(
+            params
+                .iter()
+                .any(|(name, value)| name == "DENY_GLOB_ROOT_0_0" && *value == regex)
+        );
+        assert!(text.contains("(regex (param \"DENY_GLOB_ROOT_0_0\"))"));
+        assert!(
+            !params
+                .iter()
+                .any(|(_, value)| value == &added.display().to_string()),
+            "the folder is not a writable root"
+        );
+
+        let masks = super::bubblewrap::Masks::discover(&request);
+        assert_eq!(masks.hide_files, vec![added.join("src/.env")]);
+        let args = super::bubblewrap::args(&request, &masks, &["cat".to_owned()]).join(" ");
+        assert!(!args.contains(&format!("--bind {0} {0}", added.display())));
+
+        // No globs: the folder is not walked at all.
+        let unwalked = SandboxRequest {
+            deny_globs: Vec::new(),
+            ..request
+        };
+        let masks = super::bubblewrap::Masks::discover_with_limit(&unwalked, 1);
+        assert!(!masks.truncated);
     }
 
     #[test]

@@ -45,6 +45,7 @@ pub mod process;
 pub mod project;
 pub mod project_instructions;
 pub mod provider;
+pub mod read_roots;
 pub mod redact;
 pub mod run_tests;
 pub mod sandbox;
