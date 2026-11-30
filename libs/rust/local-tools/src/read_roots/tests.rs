@@ -9,7 +9,7 @@ use crate::error::ErrorCode;
 use crate::workspace::Workspace;
 
 fn canonical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).expect("canonical")
+    crate::sys::canonicalize(path).expect("canonical")
 }
 
 struct Dirs {

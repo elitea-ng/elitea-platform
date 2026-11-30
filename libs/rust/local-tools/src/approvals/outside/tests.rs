@@ -52,13 +52,13 @@ fn fixture() -> Fixture {
         Arc::new(MemoryChoices::default()),
     )
     .expect("engine");
-    let added_path = std::fs::canonicalize(added.path()).expect("canonical");
+    let added_path = crate::sys::canonicalize(added.path()).expect("canonical");
     engine.set_read_roots(Arc::new(ReadRoots::open(
         std::slice::from_ref(&added_path),
         &workspace,
         Vec::new(),
     )));
-    let other_path = std::fs::canonicalize(other.path()).expect("canonical");
+    let other_path = crate::sys::canonicalize(other.path()).expect("canonical");
     Fixture {
         _dirs: (root, added, other),
         engine,

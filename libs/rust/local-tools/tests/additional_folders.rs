@@ -54,8 +54,8 @@ fn fixture_with(settings: WorkspaceSettings) -> Fixture {
     let root = dir.path().join("ws");
     std::fs::create_dir_all(&root).expect("ws");
     std::fs::write(root.join("main.txt"), "main").expect("main");
-    let added_path = std::fs::canonicalize(added.path()).expect("canonical");
-    let other_path = std::fs::canonicalize(other.path()).expect("canonical");
+    let added_path = elitea_local_tools::sys::canonicalize(added.path()).expect("canonical");
+    let other_path = elitea_local_tools::sys::canonicalize(other.path()).expect("canonical");
     std::fs::create_dir(added_path.join("docs")).expect("docs");
     std::fs::write(added_path.join("docs/notes.md"), "shared notes\n").expect("notes");
     std::fs::write(added_path.join("key.pem"), "PRIVATE\n").expect("key");

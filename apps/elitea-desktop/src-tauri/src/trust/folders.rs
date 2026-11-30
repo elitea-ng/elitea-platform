@@ -188,7 +188,7 @@ impl TrustStore {
         }
         let canonical = &without_data_volume(canonical);
         let real = |path: &Path| {
-            std::fs::canonicalize(path)
+            elitea_local_tools::sys::canonicalize(path)
                 .ok()
                 .map(|path| without_data_volume(&path))
         };
@@ -266,7 +266,7 @@ impl TrustStore {
     }
 
     fn folder_entry(&self, owner: &Workspace, grant: &Grant, allowed: bool) -> FolderEntry {
-        let canonical = std::fs::canonicalize(&grant.path).ok();
+        let canonical = elitea_local_tools::sys::canonicalize(&grant.path).ok();
         let inactive = match &canonical {
             None => Some(Inactive::Missing),
             Some(path)
@@ -439,7 +439,7 @@ impl TrustStore {
         picked: &Path,
     ) -> Result<FolderPick, Refusal> {
         let owner = self.editable_owner(workspace_id, policy)?;
-        let canonical = std::fs::canonicalize(picked)
+        let canonical = elitea_local_tools::sys::canonicalize(picked)
             .map(|path| without_data_volume(&path))
             .map_err(|_| refused("The folder cannot be found."))?;
         if let Some(refusal) = self.folder_refusal(&owner, &canonical) {
@@ -508,7 +508,7 @@ impl TrustStore {
         }
         let owner = self.editable_owner(workspace_id, policy)?;
         // Checked again: the folder may have changed since it was picked.
-        let canonical = std::fs::canonicalize(&pick.path)
+        let canonical = elitea_local_tools::sys::canonicalize(&pick.path)
             .ok()
             .map(|path| without_data_volume(&path))
             .filter(|canonical| *canonical == pick.path)

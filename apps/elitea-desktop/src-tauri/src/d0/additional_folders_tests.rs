@@ -8,7 +8,7 @@ use super::*;
 #[tokio::test]
 async fn a_turn_reads_an_added_folder_until_it_is_removed() {
     let added = tempfile::tempdir().unwrap();
-    let added_path = std::fs::canonicalize(added.path()).unwrap();
+    let added_path = elitea_local_tools::sys::canonicalize(added.path()).unwrap();
     std::fs::write(added_path.join("spec.md"), "the shared spec\n").unwrap();
     let file = added_path.join("spec.md").display().to_string();
     let read = json!({ "path": file });

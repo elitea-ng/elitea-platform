@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex};
 
 use elitea_local_tools::policy::{LocalWorkPolicy, SandboxMode};
 
-use super::{FOLDERS_CONFIRMATION_VERSION, FOLDERS_RECORD, Inactive};
+#[cfg(unix)]
+use super::Inactive;
+use super::{FOLDERS_CONFIRMATION_VERSION, FOLDERS_RECORD};
 use crate::trust::{CONFIRMATION_VERSION, SuspendedBy, TrustChange, TrustState, TrustStore};
 use crate::workspaces::WorkspaceStore;
 
@@ -59,7 +61,7 @@ impl Fixture {
     fn outside(&self, name: &str) -> PathBuf {
         let path = self.dir.path().join(name);
         std::fs::create_dir_all(&path).expect("outside");
-        std::fs::canonicalize(path).expect("canonical")
+        elitea_local_tools::sys::canonicalize(path).expect("canonical")
     }
 
     /// Pick `path` and confirm it.
@@ -161,7 +163,7 @@ fn refused_folders() {
     let f = fixture();
     let id = f.folder("repo");
     let policy = local_work();
-    let repo = std::fs::canonicalize(f.dir.path().join("repo")).expect("repo");
+    let repo = elitea_local_tools::sys::canonicalize(f.dir.path().join("repo")).expect("repo");
     std::fs::create_dir_all(repo.join("sub")).expect("sub");
     std::fs::write(f.dir.path().join("file.txt"), "x").expect("file");
     let refused = |path: &Path| {
@@ -218,7 +220,7 @@ fn the_data_volume_spelling_is_refused_and_stored_as_the_same_path() {
     let id = f.folder("repo");
     let policy = local_work();
     let data = |path: &Path| PathBuf::from(format!("/System/Volumes/Data{}", path.display()));
-    let repo = std::fs::canonicalize(f.dir.path().join("repo")).expect("repo");
+    let repo = elitea_local_tools::sys::canonicalize(f.dir.path().join("repo")).expect("repo");
     let inside = f
         .store
         .folder_picked(&id, &policy, &data(&repo))
