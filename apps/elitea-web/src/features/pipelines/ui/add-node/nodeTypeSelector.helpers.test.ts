@@ -76,13 +76,14 @@ describe('getNodeTypeSelectorLayout', () => {
 });
 
 describe('getAddableNodeTypes', () => {
-  it('returns all 15 compiler-admitted node types in alphabetical display-name order', () => {
+  it('returns all 16 compiler-admitted node types in alphabetical display-name order', () => {
     const types = getAddableNodeTypes();
-    expect(types).toHaveLength(15);
+    expect(types).toHaveLength(16);
     expect(types).toEqual([
       PipelineNodeTypes.Agent,
       PipelineNodeTypes.Aggregate,
       PipelineNodeTypes.Code,
+      PipelineNodeTypes.Db,
       PipelineNodeTypes.Decision,
       PipelineNodeTypes.Http,
       PipelineNodeTypes.Hitl,

@@ -246,6 +246,27 @@ const createHttpNodeData = () => ({
 });
 
 /**
+ * `type: db` (`db_action.rs`, 5e-3).
+ *
+ * `operation`, `statements` (1 for read; 1..=16 for write), and one `output`
+ * key are required by both Main's save check and the Worker compiler. Never
+ * seeds host, port, username, password, URL, or `configuration_id` — those live
+ * strictly on admin DB action rules.
+ */
+const createDbNodeData = () => ({
+  operation: '',
+  mode: 'read',
+  statements: [{ sql: '', params: [] as unknown[] }],
+  result: {
+    mode: 'rows',
+    max_rows: 1000,
+  },
+  input: [] as unknown[],
+  output: [] as unknown[],
+  transition: PipelineNodeTypes.End as string,
+});
+
+/**
  * Default `data` payload seeded onto a freshly-created YAML node, keyed by
  * `PipelineNodeTypes`. Heterogeneous by design (baseline lines 285-302) — see
  * this module's doc comment.
@@ -270,4 +291,5 @@ export const InitialNodeData: Readonly<Record<string, Record<string, unknown>>> 
   [PipelineNodeTypes.Printer]: createPrinterNodeData(),
   [PipelineNodeTypes.Hitl]: createHitlNodeData(),
   [PipelineNodeTypes.Http]: createHttpNodeData(),
+  [PipelineNodeTypes.Db]: createDbNodeData(),
 };

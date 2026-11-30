@@ -123,6 +123,16 @@ function getHttpSummary(yamlNode: YamlPipelineNode): NodeCardV2SummaryData {
   };
 }
 
+function getDbSummary(yamlNode: YamlPipelineNode): NodeCardV2SummaryData {
+  const operation = toPreviewText(yamlNode['operation']);
+  const mode = toPreviewText(yamlNode['mode']) || 'read';
+  const output = joinList(yamlNode['output']);
+  return {
+    primary: operation,
+    secondary: [mode, output].filter(Boolean).join(' → '),
+  };
+}
+
 function getMapSummary(yamlNode: YamlPipelineNode): NodeCardV2SummaryData {
   const source = toPreviewText(yamlNode['source']);
   const worker = toPreviewText(yamlNode['worker']);
@@ -156,6 +166,7 @@ function getAggregateSummary(yamlNode: YamlPipelineNode): NodeCardV2SummaryData 
 
 const EXTENSION_SUMMARY_EXTRACTORS: Readonly<Record<string, (n: YamlPipelineNode) => NodeCardV2SummaryData>> = {
   [PipelineNodeTypes.Http]: getHttpSummary,
+  [PipelineNodeTypes.Db]: getDbSummary,
   [PipelineNodeTypes.Map]: getMapSummary,
   [PipelineNodeTypes.Parallel]: getParallelSummary,
   [PipelineNodeTypes.SplitOut]: getSplitOutSummary,

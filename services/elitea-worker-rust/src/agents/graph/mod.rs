@@ -19,6 +19,7 @@ pub(crate) mod code_debug;
 pub(crate) use code_debug::{
     CodeDebugAdmission, CodeDebugArtifactReference, CodeDebugArtifactSink, CodeDebugFailure,
 };
+pub(crate) use elitea_agent_runtime::graph::db_action;
 pub(crate) use elitea_agent_runtime::graph::http_action;
 mod code_remote;
 mod code_result;
@@ -27,6 +28,9 @@ mod code_timing;
 mod code_tool;
 pub(crate) mod code_trace;
 mod code_workspace;
+pub(crate) mod db_action_runtime;
+#[cfg(test)]
+mod db_action_tests;
 pub(crate) mod http_action_runtime;
 #[cfg(test)]
 mod http_action_tests;

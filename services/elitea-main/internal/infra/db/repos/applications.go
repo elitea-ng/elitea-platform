@@ -1118,6 +1118,9 @@ func insertVersion(ctx context.Context, q querier, s, applicationID string, v ap
 		if err := checkHTTPActionOperationsForSchema(ctx, q, s, v.Instructions); err != nil {
 			return applications.Version{}, err
 		}
+		if err := checkDBActionOperationsForSchema(ctx, q, s, v.Instructions); err != nil {
+			return applications.Version{}, err
+		}
 	}
 	llmJSON, err := encodeJSONObject(v.LLMSettings)
 	if err != nil {
@@ -1419,7 +1422,8 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 func checkPipelineInstructions(ctx context.Context, q querier, schema, applicationID, versionID string, v applications.Version) error {
 	refusal := pipelinelimits.Check(v.Instructions)
 	httpOps, httpOpsErr := pipelinelimits.HTTPNodeOperations(v.Instructions)
-	if refusal == nil && httpOpsErr == nil && len(httpOps) == 0 {
+	dbOps, dbOpsErr := pipelinelimits.DBNodeOperations(v.Instructions)
+	if refusal == nil && httpOpsErr == nil && len(httpOps) == 0 && dbOpsErr == nil && len(dbOps) == 0 {
 		return nil
 	}
 	agentType := v.AgentType
@@ -1443,7 +1447,13 @@ func checkPipelineInstructions(ctx context.Context, q querier, schema, applicati
 	if httpOpsErr != nil {
 		return httpOpsErr
 	}
-	return checkHTTPActionOperationRefs(ctx, q, schema, httpOps)
+	if err := checkHTTPActionOperationRefs(ctx, q, schema, httpOps); err != nil {
+		return err
+	}
+	if dbOpsErr != nil {
+		return dbOpsErr
+	}
+	return checkDBActionOperationRefs(ctx, q, schema, dbOps)
 }
 
 // CheckHTTPActionOperations verifies that every `type: http` node in a
@@ -1519,6 +1529,66 @@ func checkHTTPActionOperationRefsForProject(ctx context.Context, q querier, proj
 			return pipelinelimits.DisabledHTTPOperationRefusal(ref.NodeID, ref.Operation)
 		}
 		seen[ref.Operation] = true
+	}
+	return nil
+}
+
+// CheckDBActionOperations verifies that every `type: db` node in a pipeline
+// references an existing, enabled DB action rule in the owning project, obeys
+// the rule's mode ceiling, and passes dialect-aware SQL admission.
+// Pipelines without DB nodes make zero database queries.
+func CheckDBActionOperations(ctx context.Context, q querier, projectID int64, instructions string) error {
+	ops, err := pipelinelimits.DBNodeOperations(instructions)
+	if err != nil || len(ops) == 0 {
+		return err
+	}
+	return checkDBActionOperationRefsForProject(ctx, q, projectID, ops)
+}
+
+func checkDBActionOperationsForSchema(ctx context.Context, q querier, schema, instructions string) error {
+	ops, err := pipelinelimits.DBNodeOperations(instructions)
+	if err != nil || len(ops) == 0 {
+		return err
+	}
+	return checkDBActionOperationRefs(ctx, q, schema, ops)
+}
+
+func checkDBActionOperationRefs(ctx context.Context, q querier, schema string, ops []pipelinelimits.DBNodeOperation) error {
+	projectID, ok := parseTenantSchemaProjectID(schema)
+	if !ok {
+		return apierr.BadRequest("invalid project id")
+	}
+	return checkDBActionOperationRefsForProject(ctx, q, projectID, ops)
+}
+
+func checkDBActionOperationRefsForProject(ctx context.Context, q querier, projectID int64, ops []pipelinelimits.DBNodeOperation) error {
+	type cachedRule struct {
+		dialect string
+		mode    string
+		enabled bool
+	}
+	cache := make(map[string]cachedRule, len(ops))
+	for _, ref := range ops {
+		rule, found := cache[ref.Operation]
+		if !found {
+			err := q.QueryRow(ctx,
+				`SELECT dialect, mode, enabled FROM elitea_runtime.db_action_rules WHERE project_id = $1 AND name = $2`,
+				projectID, ref.Operation,
+			).Scan(&rule.dialect, &rule.mode, &rule.enabled)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return pipelinelimits.UnknownDBOperationRefusal(ref.NodeID, ref.Operation)
+			}
+			if err != nil {
+				return fmt.Errorf("applications: check db action rule %q: %w", ref.Operation, err)
+			}
+			cache[ref.Operation] = rule
+		}
+		if !rule.enabled {
+			return pipelinelimits.DisabledDBOperationRefusal(ref.NodeID, ref.Operation)
+		}
+		if err := pipelinelimits.ValidateDBNodeAgainstRule(ref, rule.dialect, rule.mode); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -1603,6 +1673,9 @@ func checkStoredPipelineInstructions(ctx context.Context, q querier, schema, app
 		return "", err
 	}
 	if err := checkHTTPActionOperationsForSchema(ctx, q, schema, instructions); err != nil {
+		return "", err
+	}
+	if err := checkDBActionOperationsForSchema(ctx, q, schema, instructions); err != nil {
 		return "", err
 	}
 	return instructions, nil

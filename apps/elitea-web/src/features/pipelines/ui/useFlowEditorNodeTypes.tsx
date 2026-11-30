@@ -47,6 +47,7 @@ import { AggregateNode } from './nodes/AggregateNode';
 import { AgentNode } from './nodes/AgentNode';
 import { CodeNode } from './nodes/CodeNode';
 import { CustomEdge } from './nodes/CustomEdge';
+import { DbNode } from './nodes/DbNode';
 import { DecisionNode } from './nodes/DecisionNode';
 import { DefaultNode } from './nodes/DefaultNode';
 import { EndNode } from './nodes/EndNode';
@@ -165,6 +166,7 @@ function buildNodeTypes(versionTools: readonly PipelineToolEntry[] | undefined, 
     [types.SplitOut]: SplitOutNode,
     [types.Aggregate]: AggregateNode,
     [types.Http]: HttpNode,
+    [types.Db]: DbNode,
     [types.Tool]: withVersionTools(asAnyNodeComponent(ToolNode), versionTools),
     [types.Agent]: withVersionTools(asAnyNodeComponent(AgentNode), versionTools),
     [types.Pipeline]: withVersionTools(asAnyNodeComponent(SubgraphNode), versionTools),

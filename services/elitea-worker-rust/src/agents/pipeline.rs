@@ -212,6 +212,7 @@ pub(crate) struct PipelineExecutionProfile {
     shell: OrdinaryNoToolProfile,
     definition: PipelineDefinition,
     http_action_snapshot: Option<Arc<super::graph::http_action::HttpActionFrozenSnapshotV2>>,
+    db_action_snapshot: Option<Arc<super::graph::db_action::DbActionFrozenSnapshotV1>>,
     root_source_identity: Option<saved_child_scope_provider::SavedChildRootIdentity>,
     sensitive_direct_tools: BTreeMap<(String, String), SensitiveToolPolicy>,
     sensitive_llm_tools: BTreeMap<(String, String), SensitiveToolPolicy>,
@@ -245,6 +246,68 @@ fn parse_http_action_snapshot(
     Ok(Some(Arc::new(snapshot)))
 }
 
+fn positive_decimal_identity(value: Option<&Value>) -> Option<String> {
+    match value {
+        Some(Value::Number(n)) => n
+            .as_u64()
+            .filter(|v| *v > 0 && *v <= i64::MAX.cast_unsigned())
+            .map(|v| v.to_string()),
+        Some(Value::String(s)) => s
+            .parse::<i64>()
+            .ok()
+            .filter(|v| *v > 0)
+            .map(|v| v.to_string()),
+        _ => None,
+    }
+}
+
+fn db_action_snapshot_invalid_error() -> NativeAgentAssemblyError {
+    NativeAgentAssemblyError::new(
+        NativeAgentAssemblyErrorCode::InvalidConfiguration,
+        "pipeline db_action_snapshot is malformed or bound to a different scope",
+    )
+    .with_cause("graph.pipeline.db_action_snapshot_invalid", None)
+}
+
+fn parse_db_action_snapshot(
+    definition: &PipelineDefinition,
+    application: &Map<String, Value>,
+) -> Result<Option<Arc<super::graph::db_action::DbActionFrozenSnapshotV1>>, NativeAgentAssemblyError>
+{
+    if !definition.has_db_nodes() {
+        return Ok(None);
+    }
+    let version_details = application.get("version_details");
+    let raw = version_details
+        .and_then(|details| details.get("db_action_snapshot"))
+        .ok_or_else(|| {
+            NativeAgentAssemblyError::new(
+                NativeAgentAssemblyErrorCode::InvalidConfiguration,
+                "pipeline contains DB action nodes without a Main-frozen db_action_snapshot",
+            )
+            .with_cause("graph.pipeline.db_action_snapshot_missing", None)
+        })?;
+    let snapshot = super::graph::db_action::DbActionFrozenSnapshotV1::from_value(raw)
+        .map_err(|_| db_action_snapshot_invalid_error())?;
+    let expected_app_id = positive_decimal_identity(application.get("id"))
+        .ok_or_else(db_action_snapshot_invalid_error)?;
+    let expected_version_id = positive_decimal_identity(application.get("version_id"))
+        .or_else(|| {
+            positive_decimal_identity(version_details.and_then(|details| details.get("id")))
+        })
+        .ok_or_else(db_action_snapshot_invalid_error)?;
+    let expected_project_id = match application.get("project_id") {
+        None | Some(Value::Null) => snapshot.project_id(),
+        Some(raw_proj) => positive_decimal_identity(Some(raw_proj))
+            .and_then(|s| s.parse::<i64>().ok())
+            .ok_or_else(db_action_snapshot_invalid_error)?,
+    };
+    snapshot
+        .verify_scope(expected_project_id, &expected_app_id, &expected_version_id)
+        .map_err(|_| db_action_snapshot_invalid_error())?;
+    Ok(Some(Arc::new(snapshot)))
+}
+
 impl PipelineExecutionProfile {
     /// Admit a saved pipeline without constructing a model, tool or credential.
     pub(crate) fn validate(
@@ -262,6 +325,8 @@ impl PipelineExecutionProfile {
                 .get("version_details")
                 .and_then(|details| details.get("http_action_snapshot")),
         )?;
+        let db_action_snapshot =
+            parse_db_action_snapshot(&definition, &request.payload.application)?;
         let root_source_identity =
             saved_child_scope_provider::SavedChildRootIdentity::from_source_definition(
                 request.payload.application.get("source_definition"),
@@ -270,6 +335,7 @@ impl PipelineExecutionProfile {
             shell,
             definition,
             http_action_snapshot,
+            db_action_snapshot,
             root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
@@ -290,6 +356,8 @@ impl PipelineExecutionProfile {
                 .get("version_details")
                 .and_then(|details| details.get("http_action_snapshot")),
         )?;
+        let db_action_snapshot =
+            parse_db_action_snapshot(&definition, &request.payload.application)?;
         let root_source_identity =
             saved_child_scope_provider::SavedChildRootIdentity::from_source_definition(
                 request.payload.application.get("source_definition"),
@@ -298,6 +366,7 @@ impl PipelineExecutionProfile {
             shell,
             definition,
             http_action_snapshot,
+            db_action_snapshot,
             root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
@@ -319,6 +388,8 @@ impl PipelineExecutionProfile {
                 .get("version_details")
                 .and_then(|details| details.get("http_action_snapshot")),
         )?;
+        let db_action_snapshot =
+            parse_db_action_snapshot(&definition, &request.payload.application)?;
         let root_source_identity =
             saved_child_scope_provider::SavedChildRootIdentity::from_source_definition(
                 request.payload.application.get("source_definition"),
@@ -327,6 +398,7 @@ impl PipelineExecutionProfile {
             shell,
             definition,
             http_action_snapshot,
+            db_action_snapshot,
             root_source_identity,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
@@ -342,14 +414,44 @@ impl PipelineExecutionProfile {
             .map_err(|error| pipeline_configuration_error(&error))?;
         let http_action_snapshot =
             parse_http_action_snapshot(&definition, version.get("http_action_snapshot"))?;
+        let db_action_snapshot = if definition.has_db_nodes() {
+            match version.get("db_action_snapshot") {
+                Some(raw) => Some(Arc::new(
+                    super::graph::db_action::DbActionFrozenSnapshotV1::from_value(raw)
+                        .map_err(|_| db_action_snapshot_invalid_error())?,
+                )),
+                None => None,
+            }
+        } else {
+            None
+        };
         Ok(Self {
             shell,
             definition,
             http_action_snapshot,
+            db_action_snapshot,
             root_source_identity: None,
             sensitive_direct_tools: BTreeMap::new(),
             sensitive_llm_tools: BTreeMap::new(),
         })
+    }
+
+    pub(super) fn verify_db_action_snapshot_scope(
+        &self,
+        project_id: i64,
+        application_id: u64,
+        version_id: u64,
+    ) -> Result<(), NativeAgentAssemblyError> {
+        if let Some(snapshot) = self.db_action_snapshot.as_ref() {
+            snapshot
+                .verify_scope(
+                    project_id,
+                    &application_id.to_string(),
+                    &version_id.to_string(),
+                )
+                .map_err(|_| db_action_snapshot_invalid_error())?;
+        }
+        Ok(())
     }
 
     #[must_use]
@@ -571,6 +673,8 @@ pub(crate) struct PipelineNativeAgentAssembler {
         Option<Arc<dyn elitea_agent_runtime::graph::fanout::runner::DecisionSource>>,
     /// The web families' runtime (#1238).
     web_runtime: Option<Arc<crate::transport::metering::WebRuntime>>,
+    /// Worker-wide DB Action connection semaphore (`<= 32` concurrent connections across all runs).
+    db_worker_semaphore: Arc<tokio::sync::Semaphore>,
     /// Test seam: the continuation a fresh start takes, so a conversation an older worker
     /// paused can be produced by the very resolver that paused it.
     #[cfg(test)]
@@ -673,6 +777,8 @@ impl PipelineNativeAgentAssembler {
             index_runtime: None,
             office_runtime: None,
             web_runtime: None,
+            db_worker_semaphore:
+                elitea_agent_runtime::toolkits::DbConnectionLimits::default_worker_semaphore(),
             #[cfg(test)]
             fixed_parallel_for_tests: false,
             #[cfg(test)]
@@ -702,6 +808,8 @@ impl PipelineNativeAgentAssembler {
             index_runtime: None,
             office_runtime: None,
             web_runtime: None,
+            db_worker_semaphore:
+                elitea_agent_runtime::toolkits::DbConnectionLimits::default_worker_semaphore(),
             #[cfg(test)]
             fixed_parallel_for_tests: false,
             #[cfg(test)]
@@ -774,6 +882,8 @@ impl PipelineNativeAgentAssembler {
         pipeline_tool_journals: Option<
             Arc<dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority>,
         >,
+        db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
+        run_egress: Arc<elitea_agent_runtime::egress::RunEgress>,
         root_reentry: Option<Arc<scoped_runtime::RootAgentReentry>>,
         nested_attachment_library: Option<Arc<super::attachment_tools::AttachmentLibrary>>,
         execution_deadline: Option<tokio::time::Instant>,
@@ -816,11 +926,48 @@ impl PipelineNativeAgentAssembler {
         } else {
             None
         };
+        let db_action_binding = if profile.definition().has_db_nodes() {
+            let snapshot = profile.db_action_snapshot.clone().ok_or_else(|| {
+                NativeAgentAssemblyError::new(
+                    NativeAgentAssemblyErrorCode::InvalidConfiguration,
+                    "pipeline contains DB action nodes without a Main-frozen db_action_snapshot",
+                )
+                .with_cause("graph.pipeline.db_action_snapshot_missing", None)
+            })?;
+            let claimed_project_id = runtime_context
+                .redemption_binding()
+                .resource_project_id
+                .parse::<i64>()
+                .map_err(|_| db_action_snapshot_invalid_error())?;
+            snapshot
+                .verify_scope(
+                    claimed_project_id,
+                    snapshot.application_id(),
+                    snapshot.version_id(),
+                )
+                .map_err(|_| db_action_snapshot_invalid_error())?;
+            let session_journal = db_session_journal.ok_or_else(unsupported_pipeline_runtime)?;
+            let live_executor = super::graph::db_action_runtime::LiveDbActionExecutor::new(
+                elitea_agent_runtime::toolkits::DbConnectionLimits::for_execution(Arc::clone(
+                    &self.db_worker_semaphore,
+                )),
+                Arc::clone(tool_policy.db_egress_permits()),
+                Arc::clone(&run_egress),
+            );
+            let executor: Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor> =
+                Arc::new(live_executor);
+            Some((executor, session_journal, snapshot))
+        } else {
+            None
+        };
         let (node_event_sender, node_events) = pipeline_node_event_channel();
         if !has_llm_nodes && !has_direct_tool_nodes && !has_application_nodes {
             let mut nodes = PipelineNodeRuntimes::default().with_events(node_event_sender);
             if let Some((executor, snapshot)) = http_action_binding {
                 nodes = nodes.with_http_action(executor, snapshot);
+            }
+            if let Some((executor, session_journal, snapshot)) = db_action_binding {
+                nodes = nodes.with_db_action(executor, session_journal, snapshot);
             }
             if let Some(registrar) = saved_child_registrar {
                 nodes = nodes.with_saved_child_registrar(registrar);
@@ -1144,6 +1291,9 @@ impl PipelineNativeAgentAssembler {
                 ));
         if let Some((executor, snapshot)) = http_action_binding {
             nodes = nodes.with_http_action(executor, snapshot);
+        }
+        if let Some((executor, session_journal, snapshot)) = db_action_binding {
+            nodes = nodes.with_db_action(executor, session_journal, snapshot);
         }
         if let Some(registrar) = saved_child_registrar {
             nodes = nodes.with_saved_child_registrar(registrar);
@@ -1668,6 +1818,7 @@ impl PipelineNativeAgentAssembler {
                 }
                 None => assembly,
             };
+            let run_egress = Arc::clone(assembly.egress());
             let sandbox_authority = assembly.sandbox_authority();
             let admitted = assembly.admit_pipeline_with_policy(tool_policy.as_ref())?;
             let (profile, plan, toolsets, mcp_tokens, start, runtime_context, session, lease) =
@@ -1835,6 +1986,8 @@ impl PipelineNativeAgentAssembler {
                     plan.conversation_id().to_owned(),
                     state.node_recovery_authority(),
                     state.pipeline_tool_journals(),
+                    state.db_session_journal(),
+                    run_egress,
                     root_reentry,
                     nested_attachment_library,
                     Some(plan.execution_deadline()?),
@@ -3723,4 +3876,108 @@ const fn unsupported_pipeline_runtime() -> NativeAgentAssemblyError {
         NativeAgentAssemblyErrorCode::UnsupportedCapability,
         "the native pipeline LLM runtime is not available",
     )
+}
+
+#[cfg(test)]
+mod db_snapshot_scope_tests {
+    use super::*;
+    use elitea_agent_runtime::graph::db_action::{
+        DB_ACTION_SNAPSHOT_SCHEMA, DbActionDialect, DbActionFrozenSnapshotV1, DbActionMode,
+    };
+
+    fn signed_snapshot_json(project_id: i64, application_id: &str, version_id: &str) -> Value {
+        let snap = DbActionFrozenSnapshotV1::from_test_rule(
+            project_id,
+            application_id,
+            version_id,
+            "wh.read",
+            DbActionDialect::Postgres,
+            "warehouse",
+            DbActionMode::Read,
+            None,
+            "db.example.com",
+            5432,
+            "etl_reader",
+            "test-secret",
+        );
+        let rule = snap.rule("wh.read").expect("rule");
+        serde_json::json!({
+            "schema_version": DB_ACTION_SNAPSHOT_SCHEMA,
+            "project_id": project_id,
+            "application_id": application_id,
+            "version_id": version_id,
+            "rules": [{
+                "name": rule.name(),
+                "rule_id": rule.rule_id(),
+                "revision": rule.revision(),
+                "dialect": "postgres",
+                "database_name": rule.database_name(),
+                "mode": "read",
+                "configuration_id": rule.configuration_id(),
+                "sql_configuration": {
+                    "host": rule.host(),
+                    "port": rule.port(),
+                    "username": rule.username(),
+                    "password": rule.password(),
+                },
+                "policy_digest": rule.policy_digest(),
+                "binding_digest": rule.binding_digest(),
+            }]
+        })
+    }
+
+    #[test]
+    fn parse_db_action_snapshot_verifies_application_version_and_project_scope() {
+        let yaml = r#"
+state:
+  res:
+    type: dict
+entry_point: q
+nodes:
+  - id: q
+    type: db
+    operation: wh.read
+    mode: read
+    statements:
+      - sql: "SELECT 1"
+    result:
+      mode: rows
+    output: [res]
+    transition: END
+"#;
+        let def = PipelineDefinition::from_yaml(yaml).expect("valid pipeline");
+        let snapshot_val = signed_snapshot_json(7, "31", "41");
+
+        let mut matching_app = Map::new();
+        matching_app.insert("id".to_owned(), serde_json::json!(31));
+        matching_app.insert("version_id".to_owned(), serde_json::json!(41));
+        matching_app.insert("project_id".to_owned(), serde_json::json!(7));
+        matching_app.insert(
+            "version_details".to_owned(),
+            serde_json::json!({ "id": 41, "db_action_snapshot": snapshot_val }),
+        );
+        let parsed = parse_db_action_snapshot(&def, &matching_app)
+            .expect("matching scope snapshot must be admitted")
+            .expect("snapshot present");
+        assert_eq!(parsed.project_id(), 7);
+        assert_eq!(parsed.application_id(), "31");
+        assert_eq!(parsed.version_id(), "41");
+
+        // Mismatched application_id, version_id, or project_id fails closed.
+        for (field, bad_val) in [
+            ("id", serde_json::json!(999)),
+            ("version_id", serde_json::json!(888)),
+            ("project_id", serde_json::json!(777)),
+        ] {
+            let mut bad_app = matching_app.clone();
+            bad_app.insert(field.to_owned(), bad_val);
+            let err = parse_db_action_snapshot(&def, &bad_app)
+                .expect_err("scope mismatch must fail closed");
+            assert_eq!(
+                err.cause()
+                    .map(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::code),
+                Some("graph.pipeline.db_action_snapshot_invalid")
+            );
+        }
+    }
 }

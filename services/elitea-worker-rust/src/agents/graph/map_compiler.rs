@@ -29,6 +29,10 @@ impl PipelineDefinition {
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Keep Map fan-out child ownership and typed refusal arms in one pass."
+)]
 pub(super) fn validate_map_ownership(
     nodes: &[PipelineNodeDefinition],
     state: &BTreeMap<String, String>,
@@ -74,6 +78,12 @@ pub(super) fn validate_map_ownership(
                 return Err(PipelineConfigurationError::FanoutChildUnsupported {
                     node: worker.id().to_owned(),
                     refusal: FanoutChildRefusal::Router,
+                });
+            }
+            PipelineNodeDefinition::Db(_) => {
+                return Err(PipelineConfigurationError::FanoutChildUnsupported {
+                    node: worker.id().to_owned(),
+                    refusal: FanoutChildRefusal::Db,
                 });
             }
             _ => {

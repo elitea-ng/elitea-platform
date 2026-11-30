@@ -53,6 +53,7 @@ describe('AddNodeMenu', () => {
       .map((item) => item.getAttribute('aria-label'));
 
     expect(labels).toContain('Code');
+    expect(labels).toContain('DB');
     expect(labels).toContain('HTTP Request');
     expect(labels).not.toContain('Custom');
 
@@ -61,6 +62,7 @@ describe('AddNodeMenu', () => {
         'Agent',
         'Aggregate',
         'Code',
+        'DB',
         'Decision',
         'HTTP Request',
         'Human-in-the-loop',
