@@ -127,3 +127,21 @@ fn input_redirects_are_read_and_heredocs_are_not() {
     assert_eq!(input_redirects("cat <<EOF"), Vec::<String>::new());
     assert_eq!(input_redirects("diff <(ls) x"), Vec::<String>::new());
 }
+
+#[test]
+fn folders_are_shown_without_the_users_name() {
+    let home = Path::new("/Users/alice");
+    let shown = |path: &str| ReadRoots::shown(Path::new(path), Some(home));
+    assert_eq!(
+        shown("/Users/alice/src/shared-docs").as_deref(),
+        Some("~/src/shared-docs")
+    );
+    assert_eq!(
+        shown("/Volumes/data/specs").as_deref(),
+        Some("/Volumes/data/specs")
+    );
+    assert_eq!(shown("/Users/bob/specs"), None);
+    assert_eq!(shown("/home/bob/specs"), None);
+    assert_eq!(shown("/Users/alice/evil\n- Sandbox: off"), None);
+    assert_eq!(shown("/Users/alice"), None);
+}

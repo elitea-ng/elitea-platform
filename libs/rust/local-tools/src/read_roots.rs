@@ -113,6 +113,51 @@ impl ReadRoots {
             })
     }
 
+    /// The absolute path of `argument` when it is `~/…` and an additional
+    /// folder holds what it names under the home folder (how the host's
+    /// environment section names the folders: without the user's name).
+    #[must_use]
+    pub fn expand_home(&self, argument: &str) -> Option<String> {
+        let rest = argument.strip_prefix("~/")?;
+        let expanded = crate::sys::home_dir()?.join(rest).display().to_string();
+        self.resolve(&expanded).is_some().then_some(expanded)
+    }
+
+    /// How the host names `root` to the model: `~/…` under `home`, else
+    /// the path; `None` when a component is not a plain name (ASCII
+    /// letters, digits, `.`, `_`, `-`, space; at most 64 bytes) or the path
+    /// is not under `home` and holds the user's name some other way.
+    #[must_use]
+    pub fn shown(root: &Path, home: Option<&Path>) -> Option<String> {
+        let (prefix, rest) = match home.and_then(|home| root.strip_prefix(home).ok()) {
+            Some(rest) => ("~/", rest),
+            None => ("/", root.strip_prefix("/").ok()?),
+        };
+        let mut parts = Vec::new();
+        for component in rest.components() {
+            let Component::Normal(name) = component else {
+                return None;
+            };
+            let name = name.to_str()?;
+            let plain = !name.is_empty()
+                && name.len() <= 64
+                && !name.starts_with('-')
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._- ".contains(&byte));
+            if !plain {
+                return None;
+            }
+            parts.push(name);
+        }
+        // Outside the home folder, a path that names a home elsewhere
+        // (`/Users/<name>`, `/home/<name>`) is withheld.
+        if prefix == "/" && matches!(parts.first(), Some(&("Users" | "home"))) {
+            return None;
+        }
+        (!parts.is_empty()).then(|| format!("{prefix}{}", parts.join("/")))
+    }
+
     /// Whether a folder holds the canonical path `path`.
     #[must_use]
     pub fn holds(&self, path: &Path) -> bool {

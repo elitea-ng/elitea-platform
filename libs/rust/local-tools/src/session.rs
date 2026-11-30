@@ -1634,6 +1634,14 @@ impl LocalSession {
         call_id: &str,
         args: Value,
     ) -> ToolResult<Value> {
+        // `~/…` names a path under the home folder when an additional
+        // folder holds it (the environment section names them so).
+        let mut args = args;
+        if let Some(expanded) = self.engine.read_roots().expand_home(path_of(&args))
+            && let Value::Object(map) = &mut args
+        {
+            map.insert("path".to_owned(), Value::String(expanded));
+        }
         let path = path_of(&args);
         let mut call = ToolCall::new(spec.kind);
         // A path outside the workspace is read in the additional folder
