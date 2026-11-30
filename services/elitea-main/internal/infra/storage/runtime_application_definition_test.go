@@ -16,12 +16,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type definitionMaterializerFunc func(context.Context, int32, int32, json.RawMessage) (json.RawMessage, error)
+type definitionMaterializerFunc func(context.Context, int32, int32, int64, int64, json.RawMessage) (json.RawMessage, error)
 
 func (function definitionMaterializerFunc) MaterializeCurrentApplicationVersion(
-	ctx context.Context, projectID int32, actorID int32, frozen json.RawMessage,
+	ctx context.Context, projectID int32, actorID int32, applicationID int64, versionID int64, frozen json.RawMessage,
 ) (json.RawMessage, error) {
-	return function(ctx, projectID, actorID, frozen)
+	return function(ctx, projectID, actorID, applicationID, versionID, frozen)
 }
 
 func TestRuntimeApplicationDefinitionDigestV1Fixture(t *testing.T) {
@@ -102,9 +102,11 @@ func TestRuntimeApplicationDefinitionProducerHashesBeforeCredentialRedemption(t 
 	require.NoError(t, err)
 	var previousDetails json.RawMessage
 	for _, secret := range []string{"synthetic-credential-one", "synthetic-credential-two"} {
-		materializer := definitionMaterializerFunc(func(_ context.Context, project, actor int32, received json.RawMessage) (json.RawMessage, error) {
+		materializer := definitionMaterializerFunc(func(_ context.Context, project, actor int32, appID, verID int64, received json.RawMessage) (json.RawMessage, error) {
 			require.EqualValues(t, 17, project)
 			require.EqualValues(t, 11, actor)
+			require.EqualValues(t, 31, appID)
+			require.EqualValues(t, 41, verID)
 			require.Equal(t, frozen, received)
 			// Mutation proves that the producer takes identity before redemption.
 			for index := range received {
@@ -131,7 +133,7 @@ func TestRuntimeApplicationDefinitionProducerNeverSelectsEditableDigestMetadata(
 	require.NoError(t, err)
 	expected, err := runtimeApplicationDefinitionSHA256(17, 31, 41, frozen)
 	require.NoError(t, err)
-	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _, _ int32, received json.RawMessage) (json.RawMessage, error) {
+	service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(_ context.Context, _, _ int32, _, _ int64, received json.RawMessage) (json.RawMessage, error) {
 		return received, nil
 	}))
 	result, err := service.Resolve(t.Context(), ContentClaim{}, 31, 41)
@@ -144,7 +146,7 @@ func TestRuntimeApplicationDefinitionProducerRejectsBeforeRedemption(t *testing.
 	t.Parallel()
 	for _, frozen := range []json.RawMessage{nil, json.RawMessage(`null`), json.RawMessage(`{"broken":`), json.RawMessage(`[]`), json.RawMessage(`{"value":"` + strings.Repeat("a", maxRuntimeApplicationVersionResponseBytes) + `"}`)} {
 		calls := 0
-		service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(context.Context, int32, int32, json.RawMessage) (json.RawMessage, error) {
+		service := definitionServiceForTest(t, frozen, definitionMaterializerFunc(func(context.Context, int32, int32, int64, int64, json.RawMessage) (json.RawMessage, error) {
 			calls++
 			return json.RawMessage(`{"ok":true}`), nil
 		}))
@@ -160,7 +162,7 @@ func TestRuntimeApplicationDefinitionProducerRetainsMaterializerCancellation(t *
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	service := definitionServiceForTest(t, json.RawMessage(`{"tools":[]}`), definitionMaterializerFunc(func(context.Context, int32, int32, json.RawMessage) (json.RawMessage, error) {
+	service := definitionServiceForTest(t, json.RawMessage(`{"tools":[]}`), definitionMaterializerFunc(func(context.Context, int32, int32, int64, int64, json.RawMessage) (json.RawMessage, error) {
 		cancel()
 		return nil, context.Canceled
 	}))

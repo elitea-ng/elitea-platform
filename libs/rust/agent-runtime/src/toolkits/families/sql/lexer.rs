@@ -1,4 +1,7 @@
 use super::config::SqlDialect;
+use crate::graph::db_action::{
+    DbActionDialect, DbActionMode, DbSqlLexError, admit_db_statement_with_options,
+};
 
 pub(crate) const MAX_SQL_BYTES: usize = 64 * 1_024;
 const MAX_DOLLAR_TAG_BYTES: usize = 63;
@@ -9,6 +12,41 @@ pub(crate) enum SqlLexError {
     ResourceExhausted,
     MultipleStatements,
     TransactionControl,
+    PlaceholderMismatch,
+    ReadOnlyViolation,
+    DisallowedStatement,
+}
+
+/// Dialect-aware single-statement admission with placeholder count and
+/// read-mode DML/DDL checks for `type: db` pipeline nodes.
+pub(crate) fn admit_db_node_statement(
+    sql: &str,
+    dialect: SqlDialect,
+    mode: DbActionMode,
+    param_count: usize,
+    enforce_read_only_lex: bool,
+) -> Result<AdmittedSql<'_>, SqlLexError> {
+    let action_dialect = match dialect {
+        SqlDialect::Postgres => DbActionDialect::Postgres,
+        SqlDialect::MySql => DbActionDialect::MySql,
+    };
+    admit_db_statement_with_options(
+        sql,
+        action_dialect,
+        mode,
+        param_count,
+        enforce_read_only_lex,
+    )
+    .map(|()| AdmittedSql { sql })
+    .map_err(|err| match err {
+        DbSqlLexError::Invalid => SqlLexError::Invalid,
+        DbSqlLexError::ResourceExhausted => SqlLexError::ResourceExhausted,
+        DbSqlLexError::MultipleStatements => SqlLexError::MultipleStatements,
+        DbSqlLexError::TransactionControl => SqlLexError::TransactionControl,
+        DbSqlLexError::PlaceholderMismatch => SqlLexError::PlaceholderMismatch,
+        DbSqlLexError::ReadOnlyViolation => SqlLexError::ReadOnlyViolation,
+        DbSqlLexError::DisallowedStatement => SqlLexError::DisallowedStatement,
+    })
 }
 
 /// A validated single statement. The original bytes are retained unchanged.
@@ -98,7 +136,7 @@ pub(crate) fn admit_one_statement(
             && bytes.get(cursor + 1) == Some(&b'&')
             && bytes.get(cursor + 2) == Some(&b'"')
         {
-            cursor = skip_quoted(bytes, cursor + 3, b'"', BackslashMode::Escape)?;
+            cursor = skip_quoted(bytes, cursor + 3, b'"', BackslashMode::Literal)?;
             has_token = true;
             continue;
         }
@@ -123,7 +161,7 @@ pub(crate) fn admit_one_statement(
             continue;
         }
         if dialect == SqlDialect::MySql && byte == b'`' {
-            cursor = skip_quoted(bytes, cursor + 1, b'`', BackslashMode::Escape)?;
+            cursor = skip_quoted(bytes, cursor + 1, b'`', BackslashMode::Literal)?;
             has_token = true;
             continue;
         }

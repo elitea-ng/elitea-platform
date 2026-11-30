@@ -72,4 +72,102 @@ describe('Map explicit ownership and channel contract', () => {
     expect(fields(graph(map, child))).toEqual([]);
     expect(fields(graph(map, { ...child, input_mapping: { task: { type: 'variable', value: 'foreign' } } }))).toContain('worker.input_mapping.task');
   });
+
+  describe('Map-owned DB and HTTP local-channel full-graph admission', () => {
+    const dbState = { items: 'list', mapped: 'list', db_out: 'dict', prefix: 'str', foreign: 'str' };
+    const httpState = { items: 'list', mapped: 'list', http_out: 'dict', prefix: 'str', foreign: 'str' };
+    const dbMap: YamlPipelineNode = {
+      ...map, outputs: ['db_out'], broadcast: ['prefix'],
+    };
+    const httpMap: YamlPipelineNode = {
+      ...map, outputs: ['http_out'], broadcast: ['prefix'],
+    };
+    const dbWorker: YamlPipelineNode = {
+      id: 'worker', type: 'db', operation: 'warehouse.load', mode: 'write',
+      statements: [{
+        sql: 'INSERT INTO t(a, b, c) VALUES ($1, $2, $3)',
+        params: [
+          { from: 'entity', type: 'text' },
+          { from: 'item_index', type: 'int8' },
+          { from: 'prefix', type: 'text' },
+        ],
+      }],
+      result: { mode: 'affected_counts' },
+      output: ['db_out'],
+    };
+    const httpWorker: YamlPipelineNode = {
+      id: 'worker', type: 'http', revision: 2, operation: 'svc.enrich',
+      request: {
+        path: { id: { from: 'entity' } },
+        query: { idx: { from: 'item_index' } },
+        headers: [{ name: 'X-Prefix', from: 'prefix' }],
+        body: { from: 'entity' },
+        idempotency_key: { from: 'item_index' },
+      },
+      response: { mode: 'json' },
+      output: ['http_out'],
+    };
+
+    it('admits Map-owned db worker reading item, index, and broadcast via statements[*].params[*].from', () => {
+      const doc: YamlPipelineDocument = { entry_point: 'map_items', state: dbState, nodes: [dbMap, dbWorker] };
+      expect(collectGraphAdmissionIssues(doc)).toEqual([]);
+    });
+
+    it('admits Map-owned http worker reading item, index, and broadcast via request.*', () => {
+      const doc: YamlPipelineDocument = { entry_point: 'map_items', state: httpState, nodes: [httpMap, httpWorker] };
+      expect(collectGraphAdmissionIssues(doc)).toEqual([]);
+    });
+
+    it('refuses Map-owned db and http workers reading undeclared non-local state keys', () => {
+      const badDb: YamlPipelineNode = {
+        ...dbWorker,
+        statements: [{ sql: 'SELECT $1', params: [{ from: 'missing_key', type: 'text' }] }],
+      };
+      const dbIssues = collectGraphAdmissionIssues({ entry_point: 'map_items', state: dbState, nodes: [dbMap, badDb] });
+      expect(dbIssues.some((issue) => issue.nodeId === 'worker' && issue.rule === 'node.state-reference' && issue.subject === 'missing_key')).toBe(true);
+
+      const badHttp: YamlPipelineNode = {
+        ...httpWorker,
+        request: { path: { id: { from: 'missing_key' } } },
+      };
+      const httpIssues = collectGraphAdmissionIssues({ entry_point: 'map_items', state: httpState, nodes: [httpMap, badHttp] });
+      expect(httpIssues.some((issue) => issue.nodeId === 'worker' && issue.rule === 'node.state-reference' && issue.subject === 'missing_key')).toBe(true);
+    });
+
+    it('refuses Map-owned db and http workers reading declared non-broadcast parent state keys', () => {
+      const badDb: YamlPipelineNode = {
+        ...dbWorker,
+        statements: [{ sql: 'SELECT $1', params: [{ from: 'foreign', type: 'text' }] }],
+      };
+      const dbIssues = collectGraphAdmissionIssues({ entry_point: 'map_items', state: dbState, nodes: [dbMap, badDb] });
+      expect(dbIssues.some((issue) => issue.message.includes('DB parameter bindings'))).toBe(true);
+
+      const badHttp: YamlPipelineNode = {
+        ...httpWorker,
+        request: { query: { q: { from: 'foreign' } } },
+      };
+      const httpIssues = collectGraphAdmissionIssues({ entry_point: 'map_items', state: httpState, nodes: [httpMap, badHttp] });
+      expect(httpIssues.some((issue) => issue.message.includes('HTTP request bindings'))).toBe(true);
+    });
+
+    it('refuses non-Map-owned db and http nodes reading undeclared item channel', () => {
+      const rootDb: YamlPipelineNode = { ...dbWorker, id: 'root_db', transition: 'END' };
+      const dbIssues = collectGraphAdmissionIssues({ entry_point: 'root_db', state: dbState, nodes: [rootDb] });
+      expect(dbIssues.some((issue) => issue.nodeId === 'root_db' && issue.rule === 'node.state-reference' && issue.subject === 'entity')).toBe(true);
+
+      const rootHttp: YamlPipelineNode = { ...httpWorker, id: 'root_http', transition: 'END' };
+      const httpIssues = collectGraphAdmissionIssues({ entry_point: 'root_http', state: httpState, nodes: [rootHttp] });
+      expect(httpIssues.some((issue) => issue.nodeId === 'root_http' && issue.rule === 'node.state-reference' && issue.subject === 'entity')).toBe(true);
+    });
+
+    it('refuses Map-owned db and http workers writing output to a local item channel', () => {
+      const badDb: YamlPipelineNode = { ...dbWorker, output: ['entity'] };
+      const dbIssues = collectGraphAdmissionIssues({ entry_point: 'map_items', state: dbState, nodes: [dbMap, badDb] });
+      expect(dbIssues.some((issue) => issue.nodeId === 'worker' && issue.rule === 'node.state-reference' && issue.field === 'output[0]' && issue.subject === 'entity')).toBe(true);
+
+      const badHttp: YamlPipelineNode = { ...httpWorker, output: ['entity'] };
+      const httpIssues = collectGraphAdmissionIssues({ entry_point: 'map_items', state: httpState, nodes: [httpMap, badHttp] });
+      expect(httpIssues.some((issue) => issue.nodeId === 'worker' && issue.rule === 'node.state-reference' && issue.field === 'output[0]' && issue.subject === 'entity')).toBe(true);
+    });
+  });
 });

@@ -107,4 +107,131 @@ describe('node settings helpers', () => {
       expect(issues[0]?.message).toBe(`Node a: ${NodeSettingsRefusalTexts['family_not_yet']}`);
     }
   });
+
+  it('admits settings on http nodes and enforces the 30s HTTP timeout ceiling', () => {
+    expect(nodeSettingsFamilyKeys('http')).toContain('retry_on_fail');
+    expect(nodeSettingsFamilyKeys('http')).toContain('timeout_ms');
+    const okDoc: YamlPipelineDocument = {
+      state: { fx: 'dict' },
+      entry_point: 'fetch',
+      nodes: [{
+        id: 'fetch',
+        type: 'http',
+        revision: 2,
+        operation: 'fx_reference.rates',
+        request: {},
+        response: { mode: 'json' },
+        settings: { retry_on_fail: true, max_tries: 3, timeout_ms: 30_000 },
+        output: ['fx'],
+        transition: 'END',
+      }],
+    };
+    expect(graphNodeSettingsIssues(okDoc)).toEqual([]);
+    const overDoc: YamlPipelineDocument = {
+      ...okDoc,
+      nodes: [{
+        ...(okDoc.nodes?.[0] as YamlPipelineNode),
+        settings: { timeout_ms: 30_001 },
+      }],
+    };
+    const issues = graphNodeSettingsIssues(overDoc);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toBe(`Node fetch: ${NodeSettingsRefusalTexts['http_timeout_range']}`);
+
+    const c4Doc: YamlPipelineDocument = {
+      entry_point: 'map_items',
+      state: { items: { type: 'list', value: [] }, mapped: { type: 'list', value: [] }, fx: 'dict', node_errors: { type: 'list', reducer: 'append' } },
+      nodes: [
+        { id: 'map_items', type: 'map', worker: 'fetch', source: 'items', item: 'item', index: 'idx', outputs: ['fx'], destination: 'mapped', max_items: 8, max_concurrency: 2, transition: 'END' },
+        {
+          id: 'fetch',
+          type: 'http',
+          revision: 2,
+          operation: 'fx_reference.rates',
+          request: { headers: [{ name: 'X-Err', from: 'node_errors' }] },
+          response: { mode: 'json' },
+          settings: { on_error: 'continue' },
+          output: ['fx'],
+        },
+      ],
+    };
+    const c4Issues = graphNodeSettingsIssues(c4Doc);
+    expect(c4Issues).toHaveLength(1);
+    expect(c4Issues[0]?.message).toBe(`Node fetch: ${NodeSettingsRefusalTexts['node_errors_nested_mapping']}`);
+  });
+
+  it('admits DB node settings up to 120000 ms and refuses 120001 ms (5e-3)', () => {
+    const okDoc: YamlPipelineDocument = {
+      entry_point: 'query_orders',
+      state: { rows: { type: 'dict', value: {} } },
+      nodes: [{
+        id: 'query_orders',
+        type: 'db',
+        operation: 'wh.read',
+        mode: 'read',
+        statements: [{ sql: 'SELECT 1' }],
+        settings: { retry_on_fail: true, max_tries: 3, timeout_ms: 120_000 },
+        output: ['rows'],
+        transition: 'END',
+      }],
+    };
+    expect(graphNodeSettingsIssues(okDoc)).toEqual([]);
+    const overDoc: YamlPipelineDocument = {
+      ...okDoc,
+      nodes: [{
+        ...(okDoc.nodes?.[0] as YamlPipelineNode),
+        settings: { timeout_ms: 120_001 },
+      }],
+    };
+    const issues = graphNodeSettingsIssues(overDoc);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toBe(`Node query_orders: ${NodeSettingsRefusalTexts['db_timeout_range']}`);
+  });
+
+  it('admits fan-out child automatic settings and refuses escaping error_transition (5b-5)', () => {
+    const base: YamlPipelineDocument = {
+      entry_point: 'map_entities',
+      state: { entities: { type: 'list', value: [] }, item_result: { type: 'str', value: '' }, mapped: { type: 'list', value: [] }, tail_out: 'str' },
+      nodes: [
+        { id: 'map_entities', type: 'map', worker: 'render', source: 'entities', item: 'entity', index: 'item_index', outputs: ['item_result'], destination: 'mapped', max_items: 64, max_concurrency: 4, reduction: 'ordered_collection', transition: 'tail' },
+        { id: 'render', type: 'state_modifier', input: ['entity', 'item_index'], output: ['item_result'], template: '{{ item_index }}', settings: { on_error: 'error_output', error_transition: 'END' } },
+        { id: 'tail', type: 'state_modifier', template: 'x', output: ['tail_out'], transition: 'END' },
+      ],
+    };
+    expect(graphNodeSettingsIssues(base)).toEqual([]);
+
+    const escaping: YamlPipelineDocument = {
+      ...base,
+      nodes: base.nodes!.map((n) => (n.id === 'render' ? { ...n, settings: { on_error: 'error_output', error_transition: 'tail' } } : n)),
+    };
+    const issues = graphNodeSettingsIssues(escaping);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toBe(`Node render: ${NodeSettingsRefusalTexts['error_transition_target']}`);
+  });
+
+  it('refuses owned DB fan-out child binding node_errors via statements[*].params[*].from (C4, 5e-4)', () => {
+    const doc: YamlPipelineDocument = {
+      entry_point: 'fan',
+      state: {
+        node_errors: { type: 'list', reducer: 'append', value: [] },
+        out: { type: 'dict', value: {} },
+        results: { type: 'list', value: [] },
+      },
+      nodes: [
+        { id: 'fan', type: 'parallel', branches: [{ id: 'b1', node: 'db_child' }], max_concurrency: 1, wait: 'all', output: ['results'], transition: 'END' },
+        {
+          id: 'db_child',
+          type: 'db',
+          operation: 'wh.read',
+          mode: 'read',
+          statements: [{ sql: 'SELECT $1', params: [{ from: 'node_errors', type: 'json' }] }],
+          output: ['out'],
+          settings: { on_error: 'continue' },
+        },
+      ],
+    };
+    const issues = graphNodeSettingsIssues(doc);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toBe(`Node db_child: ${NodeSettingsRefusalTexts['node_errors_nested_mapping']}`);
+  });
 });

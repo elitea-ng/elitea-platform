@@ -79,7 +79,7 @@ func Refusal(err error) *apierr.APIError {
 		return nil
 	}
 	switch api.Code {
-	case CodeNodeTypeUnsupported, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, outputcontract.Code:
+	case CodeNodeTypeUnsupported, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, CodeDBNodeInvalid, outputcontract.Code:
 		return api
 	}
 	if errors.Is(err, ErrInstructionsTooLarge) || errors.Is(err, ErrTooManyNodes) || errors.Is(err, ErrExpansionTooLarge) {
@@ -172,6 +172,12 @@ func check(instructions string, attached *[]string) error {
 		if err := checkMapForms(declared); err != nil {
 			return err
 		}
+		if err := checkHTTPNodes(nodes.Content); err != nil {
+			return err
+		}
+		if err := checkDBNodes(nodes.Content); err != nil {
+			return err
+		}
 		if err := checkNodeSettings(declared, state); err != nil {
 			return err
 		}
@@ -187,8 +193,9 @@ func check(instructions string, attached *[]string) error {
 
 // parallelBranchTypes are the node types a fixed Parallel branch can run
 // (libs/proto/contracts/pipeline-fanout-child-families-v1.json): a saved
-// Agent or pipeline, an inline LLM node, or a Code node (W3-2).
-var parallelBranchTypes = map[string]struct{}{"agent": {}, "llm": {}, "code": {}}
+// Agent or pipeline, an inline LLM node, a Code node (W3-2), an HTTP
+// Request node (5d-3), or a DB node (5e-4).
+var parallelBranchTypes = map[string]struct{}{"agent": {}, "llm": {}, "code": {}, "http": {}, "db": {}}
 
 // routerChildText is the readable reason a direct Router child is refused;
 // the Worker compiler and the Web editor say the same.
@@ -237,7 +244,7 @@ func checkParallelBranches(declared []map[string]*yaml.Node) error {
 				Status: http.StatusBadRequest,
 				Code:   CodeParallelBranchUnsupported,
 				// The Web editor mirrors this text exactly (graphParallelAdmission.helpers.ts).
-				Message: fmt.Sprintf("%s runs node %s as a Parallel branch, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node or a Code node. Put the %s node in a saved pipeline and run that pipeline from an Agent node.",
+				Message: fmt.Sprintf("%s runs node %s as a Parallel branch, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node or a DB node. Put the %s node in a saved pipeline and run that pipeline from an Agent node.",
 					nodeLabel(owner["id"]), quoted(target), quoted(nodeType)),
 			}
 		}
@@ -246,9 +253,9 @@ func checkParallelBranches(declared []map[string]*yaml.Node) error {
 }
 
 // mapWorkerTypes are the node types a Map item can run: the Worker's
-// shared fan-out branch families (State Modifier, saved Agent, LLM, Code;
+// shared fan-out branch families (State Modifier, saved Agent, LLM, Code, HTTP, DB;
 // libs/proto/contracts/pipeline-fanout-child-families-v1.json).
-var mapWorkerTypes = map[string]struct{}{"state_modifier": {}, "agent": {}, "llm": {}, "code": {}}
+var mapWorkerTypes = map[string]struct{}{"state_modifier": {}, "agent": {}, "llm": {}, "code": {}, "http": {}, "db": {}}
 
 // ParallelBranchTypes returns the node types a fixed Parallel branch can run,
 // sorted (the shared families contract pins them).
@@ -271,7 +278,7 @@ func sortedKeys(set map[string]struct{}) []string {
 // the compiler, the worker is the first node with that id; a missing worker,
 // a non-string type or a malformed node is left to the compiler.
 func checkMapForms(declared []map[string]*yaml.Node) error {
-	var typeOf map[string]*yaml.Node
+	var fieldsOf map[string]map[string]*yaml.Node
 	for _, owner := range declared {
 		if nodeType, _ := stringScalar(owner["type"]); nodeType != "map" {
 			continue
@@ -306,17 +313,18 @@ func checkMapForms(declared []map[string]*yaml.Node) error {
 		if !ok {
 			continue
 		}
-		if typeOf == nil {
-			typeOf = make(map[string]*yaml.Node, len(declared))
+		if fieldsOf == nil {
+			fieldsOf = make(map[string]map[string]*yaml.Node, len(declared))
 			for _, fields := range declared {
 				if id := fields["id"]; id != nil && id.Kind == yaml.ScalarNode {
-					if _, seen := typeOf[id.Value]; !seen {
-						typeOf[id.Value] = fields["type"]
+					if _, seen := fieldsOf[id.Value]; !seen {
+						fieldsOf[id.Value] = fields
 					}
 				}
 			}
 		}
-		if workerType, ok := stringScalar(typeOf[worker]); ok {
+		workerFields := fieldsOf[worker]
+		if workerType, ok := stringScalar(workerFields["type"]); ok {
 			if _, admitted := mapWorkerTypes[workerType]; !admitted {
 				if workerType == "router" {
 					return &apierr.APIError{
@@ -329,8 +337,58 @@ func checkMapForms(declared []map[string]*yaml.Node) error {
 				return &apierr.APIError{
 					Status: http.StatusBadRequest,
 					Code:   CodeMapFormUnsupported,
-					Message: fmt.Sprintf("%s runs node %s as its worker, but a Map worker can only be a State Modifier, an Agent node (a saved agent or pipeline), an LLM node or a Code node, not a %s node. Choose another worker before saving.",
+					Message: fmt.Sprintf("%s runs node %s as its worker, but a Map worker can only be a State Modifier, an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node or a DB node, not a %s node. Choose another worker before saving.",
 						nodeLabel(owner["id"]), quoted(worker), quoted(workerType)),
+				}
+			}
+			if workerType == "db" {
+				if err := checkMapDBWorkerBindings(owner, worker, workerFields); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// checkMapDBWorkerBindings enforces that a DB node owned as a Map worker reads
+// only the Map's item, index, or explicitly broadcast state keys via its
+// `input` list and `statements[*].params[*].from` bindings (5e-4).
+func checkMapDBWorkerBindings(owner map[string]*yaml.Node, worker string, workerFields map[string]*yaml.Node) error {
+	itemKey, itemOK := stringScalar(owner["item"])
+	indexKey, indexOK := stringScalar(owner["index"])
+	if !itemOK || !indexOK {
+		return nil
+	}
+	allowed := map[string]bool{
+		itemKey:  true,
+		indexKey: true,
+	}
+	if broadcasts := owner["broadcast"]; broadcasts != nil && broadcasts.Kind == yaml.SequenceNode {
+		for _, entry := range broadcasts.Content {
+			if key, ok := stringScalar(aliased(entry)); ok && key != "" {
+				allowed[key] = true
+			}
+		}
+	}
+	for _, key := range dbStatementsParamFromKeys(workerFields["statements"]) {
+		if !allowed[key] {
+			return &apierr.APIError{
+				Status: http.StatusBadRequest,
+				Code:   CodeMapFormUnsupported,
+				Message: fmt.Sprintf("%s runs DB node %s as its worker, but DB parameter binding %s can read only item, index, or approved broadcasts.",
+					nodeLabel(owner["id"]), quoted(worker), quoted(key)),
+			}
+		}
+	}
+	if inputs := workerFields["input"]; inputs != nil && inputs.Kind == yaml.SequenceNode {
+		for _, entry := range inputs.Content {
+			if key, ok := stringScalar(aliased(entry)); ok && key != "" && !allowed[key] {
+				return &apierr.APIError{
+					Status: http.StatusBadRequest,
+					Code:   CodeMapFormUnsupported,
+					Message: fmt.Sprintf("%s runs DB node %s as its worker, but DB input %s can read only item, index, or approved broadcasts.",
+						nodeLabel(owner["id"]), quoted(worker), quoted(key)),
 				}
 			}
 		}
@@ -367,8 +425,8 @@ func nodeFields(node *yaml.Node) map[string]*yaml.Node {
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		switch key := aliased(node.Content[i]).Value; key {
 		case "id", "type", "toolkit_name", "branches", "worker", "reduction", "join", "on_error",
-			// Node settings (5b-1): the block and the raw facts it is checked against.
-			settingsKey, "default_output", "recovery", "failure_handler", "output", "input_mapping":
+			// Node settings (5b-1/5b-5/5d-3/5e-4): the block and the raw facts it is checked against.
+			settingsKey, "default_output", "recovery", "failure_handler", "input", "output", "outputs", "broadcast", "input_mapping", "request", "statements", "item", "index":
 			fields[key] = aliased(node.Content[i+1])
 		}
 	}
@@ -467,7 +525,7 @@ func ascii(value string) bool {
 // Worker's and the Web editor's. `map` and `parallel` are listed there as
 // pending Wave 2a drift.
 var admittedNodeTypes = map[string]struct{}{
-	"aggregate": {}, "agent": {}, "code": {}, "decision": {}, "hitl": {}, "llm": {},
+	"aggregate": {}, "agent": {}, "code": {}, "db": {}, "decision": {}, "hitl": {}, "http": {}, "llm": {},
 	"map": {}, "mcp": {}, "parallel": {}, "printer": {}, "router": {},
 	"split_out": {}, "state_modifier": {}, "toolkit": {},
 }

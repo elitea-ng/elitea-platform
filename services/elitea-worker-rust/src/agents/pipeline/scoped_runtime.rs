@@ -151,6 +151,11 @@ pub(crate) struct PipelineApplicationNodeRuntime {
     /// the saved pipelines its Agent calls as tools, lent around its run.
     tool_pipelines:
         Option<Arc<dyn crate::agents::graph::tool_pipeline_threads::ToolPipelineAdmission>>,
+    /// 5d-3: a fan-out member's saved-child scope provider, lent as the parent
+    /// scope for durable `agent_native` pipeline tools containing HTTP/DB nodes.
+    saved_child_scope: Option<
+        Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+    >,
 }
 
 /// A proven re-entry's `(node, step, call_id)`.
@@ -258,6 +263,7 @@ impl PipelineApplicationNodeRuntime {
             root_reentry: None,
             agent_definition: None,
             tool_pipelines: None,
+            saved_child_scope: None,
         }
     }
 
@@ -278,6 +284,30 @@ impl PipelineApplicationNodeRuntime {
             root_reentry: self.root_reentry.clone(),
             agent_definition: self.agent_definition,
             tool_pipelines: Some(admission),
+            saved_child_scope: self.saved_child_scope.clone(),
+        }
+    }
+
+    /// 5d-3: attach the fan-out member's saved-child scope provider so durable
+    /// pipeline tools called by this Agent can register child `NestedHttp` scopes.
+    pub(crate) fn with_saved_child_scope(
+        &self,
+        provider: Arc<
+            dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+        >,
+    ) -> Self {
+        Self {
+            scope: self.scope.clone(),
+            node_name: self.node_name.clone(),
+            applications: Arc::clone(&self.applications),
+            events: self.events.clone(),
+            prepare_gate: Arc::clone(&self.prepare_gate),
+            visible_starts: Arc::clone(&self.visible_starts),
+            member_events: self.member_events.clone(),
+            root_reentry: self.root_reentry.clone(),
+            agent_definition: self.agent_definition,
+            tool_pipelines: self.tool_pipelines.clone(),
+            saved_child_scope: Some(provider),
         }
     }
 
@@ -307,6 +337,7 @@ impl PipelineApplicationNodeRuntime {
             root_reentry: None,
             agent_definition: self.agent_definition,
             tool_pipelines: self.tool_pipelines.clone(),
+            saved_child_scope: self.saved_child_scope.clone(),
         }
     }
 
@@ -330,6 +361,7 @@ impl PipelineApplicationNodeRuntime {
             root_reentry: None,
             agent_definition: self.agent_definition,
             tool_pipelines: self.tool_pipelines.clone(),
+            saved_child_scope: self.saved_child_scope.clone(),
         }
     }
 
@@ -479,6 +511,7 @@ impl PipelineApplicationNodeRuntime {
                     receipt.activation().thread_id(),
                     receipt.activation().node_name()
                 ),
+                parent_scope: self.saved_child_scope.clone(),
             }
         });
         let mut terminal = None;

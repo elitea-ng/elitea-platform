@@ -42,8 +42,10 @@ import (
 	configurationapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
+	v2dbactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/dbactions"
 	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	v2entityfolders "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	v2evaluation "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	v2events "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/events"
@@ -562,6 +564,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	httpActionGuard, err := egress.NewHTTPActionGuard(os.Getenv(egress.HTTPActionAllowlistEnv))
 	if err != nil {
 		return fmt.Errorf("build the HTTP action egress guard: %w", err)
+	}
+
+	// DB action rules (pipeline `type: db` nodes): the operator's outer bound
+	// for a rule's referenced SQL configuration host/port, checked on write
+	// and enforced again by the Worker at dial time (5e-1). Unset permits
+	// public targets only; a malformed entry fails startup.
+	dbActionGuard, err := egress.NewDBActionGuard(os.Getenv(egress.DBActionAllowlistEnv))
+	if err != nil {
+		return fmt.Errorf("build the DB action egress guard: %w", err)
 	}
 
 	webhookDeliveries := webhookDeliveriesRepository(pool)
@@ -1396,6 +1407,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// takes and assigned only from a non-nil service, so no typed nil reaches
 	// the router's nil checks.
 	var platformModelDefaults api.PlatformModelDefaults
+	var agentImportModels eliteacore.ImportModelCatalog
 	// The save-time credential gate for the toolkit write path (#613). It is
 	// composed from the same Configurations graph agent-version freezing uses,
 	// so it exists only where that graph does.
@@ -1573,6 +1585,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		if modelDefaults != nil {
 			platformModelDefaults = modelDefaults
+		}
+		// An import pins each agent's model to this catalogue (issue 3143).
+		// Assigned through the concrete value, never a typed nil.
+		if catalog := currentConfigurationsRoot.ModelCatalog(); catalog != nil {
+			agentImportModels = catalog
 		}
 		// The status_ok decision for the compatibility write routes (#457).
 		//
@@ -3334,6 +3351,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		ConfigStoredResolver:           configStoredResolver,
 		ObjectStore:                    objectStore,
 		PlatformModelDefaults:          platformModelDefaults,
+		AgentImportModels:              agentImportModels,
 		// Without AppsRepo, internal/api/router.go silently skips registering
 		// every /elitea_core/application(s)/* and /elitea_core/version(s)/*
 		// route, and creating an agent from the UI 404s (#115).
@@ -3419,6 +3437,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		MCPAuthorizationEgressGuard: mcpAuthorizationEgressGuard,
 		HTTPActionRules:             httpActionRulesRepository(pool),
 		HTTPActionGuard:             httpActionGuard,
+		DBActionRules:               dbActionRulesRepository(pool),
+		DBActionGuard:               dbActionGuard,
 	})
 	if deletionReconcilerErr != nil {
 		return fmt.Errorf("start project deletion reconciler: %w", deletionReconcilerErr)
@@ -3698,6 +3718,19 @@ func httpActionRulesRepository(pool *pgxpool.Pool) v2httpactions.Repository {
 		return nil
 	}
 	repo, err := dbrepos.NewHTTPActionRulesRepo(pool)
+	if err != nil {
+		return nil
+	}
+	return repo
+}
+
+// dbActionRulesRepository backs /dbactions; nil without a pool, never a typed
+// nil inside the interface.
+func dbActionRulesRepository(pool *pgxpool.Pool) v2dbactions.Repository {
+	if pool == nil {
+		return nil
+	}
+	repo, err := dbrepos.NewDBActionRulesRepo(pool)
 	if err != nil {
 		return nil
 	}

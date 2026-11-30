@@ -11,6 +11,7 @@ import { buildFlowEditorContextValue, renderWithRouterAndProject } from '../../_
 import { FlowEditorContext, NodeConfigPanelContext, type FlowEditorContextValue } from '../../lib/flow-editor/flowEditorContext';
 import type { YamlPipelineDocument } from '../../lib/flow-editor/helpers/pipelineFlow.types';
 import type { PipelineToolEntry } from '../select/pipelineToolEntry.types';
+import { PipelineNodeTypes } from '../../lib/flow-editor/constants/flowEditor.constants';
 import { applyToolkitSelection, BaseToolNode, computeFunctionOptions, type BaseToolNodeProps } from './BaseToolNode';
 
 const BASE = '/api/v2';
@@ -371,5 +372,96 @@ describe('applyToolkitSelection', () => {
     expect(node?.toolkit_name).toBeUndefined();
     expect(node?.tool).toBeUndefined();
     expect(node?.input_mapping).toBeUndefined();
+  });
+});
+
+describe('BaseToolNode U3 polish (MCP disconnected hint)', () => {
+  it('shows the disconnected MCP hint when an offline MCP server is selected', async () => {
+    const mcpTools = [
+      {
+        id: 20,
+        name: 'OfflineMCP',
+        type: 'mcp',
+        toolkit_name: 'OfflineMCP',
+        online: false,
+        settings: { selected_tools: ['ping'] },
+      },
+    ];
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'OfflineMCP', tool: 'ping' }],
+    };
+    const { findByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { yamlJsonObject },
+    );
+    expect(await findByTestId('pipeline-mcp-node-disconnected-hint')).toBeInTheDocument();
+  });
+
+  it('shows the disconnected MCP hint when online status is omitted (not true)', async () => {
+    const mcpTools = [
+      {
+        id: 21,
+        name: 'UnknownStatusMCP',
+        type: 'mcp',
+        toolkit_name: 'UnknownStatusMCP',
+        settings: { selected_tools: ['ping'] },
+      },
+    ];
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'UnknownStatusMCP', tool: 'ping' }],
+    };
+    const { findByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { yamlJsonObject },
+    );
+    expect(await findByTestId('pipeline-mcp-node-disconnected-hint')).toBeInTheDocument();
+  });
+
+  it('hides the disconnected MCP hint when the MCP server is online', () => {
+    const mcpTools = [
+      {
+        id: 22,
+        name: 'OnlineMCP',
+        type: 'mcp',
+        toolkit_name: 'OnlineMCP',
+        online: true,
+        settings: { selected_tools: ['ping'] },
+      },
+    ];
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'OnlineMCP', tool: 'ping' }],
+    };
+    const { queryByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { yamlJsonObject },
+    );
+    expect(queryByTestId('pipeline-mcp-node-disconnected-hint')).toBeNull();
+  });
+
+  it('renders concise non-empty aria-labels on every MCP node field info button (never empty or state-colliding)', async () => {
+    const mcpTools = [
+      {
+        id: 23,
+        name: 'OnlineMCP',
+        type: 'mcp',
+        toolkit_name: 'OnlineMCP',
+        online: true,
+        settings: { selected_tools: ['ping'] },
+      },
+    ];
+    const yamlJsonObject: YamlPipelineDocument = {
+      nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'OnlineMCP', tool: 'ping' }],
+    };
+    const { findAllByTestId } = renderBaseToolNode(
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { yamlJsonObject },
+    );
+    const infoButtons = await findAllByTestId('pipeline-node-field-info');
+    expect(infoButtons.length).toBeGreaterThanOrEqual(3);
+    for (const button of infoButtons) {
+      const label = button.getAttribute('aria-label') ?? '';
+      expect(label).toMatch(/^More information about .+/);
+      expect(label.toLowerCase()).not.toContain('state');
+    }
   });
 });

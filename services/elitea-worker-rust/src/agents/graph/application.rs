@@ -393,6 +393,19 @@ pub(crate) trait PipelineApplicationResolver: Send + Sync {
         None
     }
 
+    /// 5d-3: bind a registered saved-child scope provider onto every nested
+    /// saved pipeline and scoped Agent participant beneath this resolver,
+    /// recursively, so depth-2+ saved-child HTTP nodes receive their registered
+    /// `scope_ref`.
+    fn for_saved_child_scope_provider(
+        &self,
+        _provider: Arc<
+            dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+        >,
+    ) -> Option<Arc<dyn PipelineApplicationResolver>> {
+        None
+    }
+
     /// FU-291: the same frozen resolver whose saved Agents, run by one fan-out
     /// member, call their saved pipeline tools on nested threads that
     /// member's own family admits. `None` keeps this resolver.
@@ -427,6 +440,24 @@ pub(crate) trait PipelineApplicationResolver: Send + Sync {
     fn for_saved_code_member(
         &self,
         _member: &crate::agents::pipeline::saved_code_child::SavedCodeFanoutMember,
+    ) -> Option<Arc<dyn PipelineApplicationResolver>> {
+        None
+    }
+
+    /// 5d-3: the same frozen resolver whose saved pipelines and scoped Agents
+    /// run inside one fan-out member; their nested HTTP (and later DB) calls
+    /// bind Main's registered saved-child scope (`0152`). `None` keeps this
+    /// resolver.
+    fn for_saved_http_member(
+        &self,
+        _execution: &super::parallel::ParallelBranchExecution,
+        _registrar: &Arc<
+            dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar,
+        >,
+        _root_identity: &crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity,
+        _parent_scope: Option<
+            &Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+        >,
     ) -> Option<Arc<dyn PipelineApplicationResolver>> {
         None
     }

@@ -61,7 +61,9 @@ describe('NodeConfigDrawer & NodeConfigPanel', () => {
     expect(screen.getByTestId('pipeline-node-panel-build-with-ai')).toBeDisabled();
     expect(screen.getByTestId('pipeline-node-panel-entrypoint-state')).toHaveTextContent('Entrypoint');
     expect(screen.getByTestId('tool-picker-slot')).toBeInTheDocument();
-    expect(screen.getByTestId('pipeline-node-field-info')).toBeInTheDocument();
+    const fieldInfo = screen.getByTestId('pipeline-node-field-info');
+    expect(fieldInfo).toBeInTheDocument();
+    expect(fieldInfo).toHaveAttribute('aria-label', 'More information about Task');
   });
 
   it('toggles between Flow view and NodeYamlView and surfaces YAML errors', async () => {

@@ -38,6 +38,7 @@ use crate::error::HostError;
 use crate::history::StoredTurn;
 use crate::settings::SettingsFiles;
 use crate::workspaces::{AgentSettings, STEP_LIMIT_RANGE, Workspace, WorkspaceStore};
+use elitea_local_tools::checkpoint::CheckpointInfo;
 use elitea_local_tools::find::FoundPath;
 
 pub struct LocalState {
@@ -502,9 +503,16 @@ pub async fn open_path(
         .map_err(|e| IpcError::new("os_refused", format!("could not open it: {e}")))
 }
 
+/// Each folder's `kind` is sampled here, off the main thread: a folder on
+/// a slow drive never freezes the window.
 #[tauri::command(rename_all = "snake_case")]
-pub fn workspace_list(state: State<'_, LocalState>) -> Result<Vec<Workspace>, IpcError> {
-    Ok(state.workspaces.list()?)
+pub async fn workspace_list(state: State<'_, LocalState>) -> Result<Vec<Workspace>, IpcError> {
+    let workspaces = state.workspaces.clone();
+    Ok(
+        tokio::task::spawn_blocking(move || workspaces.list_with_kinds())
+            .await
+            .map_err(|e| IpcError::new("internal", e.to_string()))??,
+    )
 }
 
 /// Refused (`workspace_busy`) while a turn runs in the workspace; also
@@ -579,6 +587,41 @@ pub struct TurnModel {
     pub name: String,
     #[serde(default)]
     pub reasoning_effort: Option<String>,
+}
+
+/// `agent_turn_start`'s `agent_models` entry (#3145): the model the person
+/// chose for one agent of the thread, by its application id.
+#[derive(Debug, serde::Deserialize)]
+pub struct AgentModel {
+    pub application_id: i64,
+    pub name: String,
+    #[serde(default)]
+    pub reasoning_effort: Option<String>,
+}
+
+/// At most this many agents' choices go with one message (a thread holds a
+/// handful; the cap keeps a malformed request small).
+const MAX_AGENT_MODELS: usize = 64;
+
+/// The per-agent model choices of a start, checked like `model` is.
+fn agent_models_of(
+    entries: Vec<AgentModel>,
+) -> Result<std::collections::BTreeMap<i64, ModelChoice>, IpcError> {
+    if entries.len() > MAX_AGENT_MODELS {
+        return Err(IpcError::new(
+            "invalid_request",
+            "Too many agents' model choices in one message.",
+        ));
+    }
+    entries
+        .into_iter()
+        .filter(|entry| entry.application_id > 0)
+        .map(|entry| {
+            ModelChoice::parse(&entry.name, entry.reasoning_effort.as_deref())
+                .map(|choice| (entry.application_id, choice))
+                .map_err(|refusal| IpcError::new(refusal.code, refusal.message))
+        })
+        .collect()
 }
 
 /// The app-wide context compaction settings (`src/compaction_settings.rs`).
@@ -665,6 +708,7 @@ pub async fn agent_turn_start(
     cloud_agent: Option<bool>,
     full_auto: Option<bool>,
     submit_id: Option<String>,
+    agent_models: Option<Vec<AgentModel>>,
 ) -> Result<TurnStarted, IpcError> {
     // Full auto (issue 3079) is Bypass that also answers the taint gate:
     // it implies bypass. The host refuses it when the policy forbids it.
@@ -709,6 +753,23 @@ pub async fn agent_turn_start(
         ));
     }
     let (skills, project_skills) = crate::d0::skills::split(skills.unwrap_or_default());
+    let cloud = cloud_agent.unwrap_or(false);
+    let agent_models = agent_models_of(agent_models.unwrap_or_default())?;
+    let model = model
+        .map(|model| {
+            ModelChoice::parse(&model.name, model.reasoning_effort.as_deref())
+                .map_err(|refusal| IpcError::new(refusal.code, refusal.message))
+        })
+        .transpose()?
+        // A message that names no model runs its agent on the person's
+        // choice for that agent in this thread (#3145); never a cloud agent.
+        .or_else(|| {
+            if cloud {
+                None
+            } else {
+                agent_models.get(&application_id).cloned()
+            }
+        });
     let scope = workspace_id.clone();
     let request = TurnRequest {
         workspace_id,
@@ -724,12 +785,7 @@ pub async fn agent_turn_start(
         skills,
         project_skills,
         compact: compact.unwrap_or(false),
-        model: model
-            .map(|model| {
-                ModelChoice::parse(&model.name, model.reasoning_effort.as_deref())
-                    .map_err(|refusal| IpcError::new(refusal.code, refusal.message))
-            })
-            .transpose()?,
+        model,
         command,
         images: images.unwrap_or_default(),
         unattended,
@@ -742,7 +798,8 @@ pub async fn agent_turn_start(
         floor_turn: None,
         // The agent's participant runs in the cloud: only the
         // conversation's text goes to it.
-        cloud: cloud_agent.unwrap_or(false),
+        cloud,
+        agent_models,
     };
     // One start per message (#3077): a second call with the message's
     // `submit_id` (Enter pressed again, a double IPC call) gets the first
@@ -1278,6 +1335,35 @@ pub struct TurnChanges {
     latest: bool,
     /// Its changes were undone (no undo is offered).
     undone: bool,
+    /// What the turn's checkpoint left out (a change to one of these
+    /// files cannot be undone); `null` when it left nothing out.
+    not_saved: Option<NotSaved>,
+    /// Some command ran while the folder was too large to scan: its
+    /// changes may be missing from `files`.
+    commands_unlisted: bool,
+}
+
+/// The files a turn's checkpoint left out, at most 50 named per list.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct NotSaved {
+    too_large: Vec<String>,
+    too_large_count: usize,
+    placeholders: Vec<String>,
+    placeholder_count: usize,
+}
+
+/// The `not_saved` of a checkpoint: `None` when it left nothing out.
+fn not_saved(info: Option<CheckpointInfo>) -> Option<NotSaved> {
+    let info = info?;
+    if info.too_large_count == 0 && info.placeholder_count == 0 {
+        return None;
+    }
+    Some(NotSaved {
+        too_large: info.too_large,
+        too_large_count: info.too_large_count,
+        placeholders: info.placeholders,
+        placeholder_count: info.placeholder_count,
+    })
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -1286,10 +1372,13 @@ pub fn turn_changes(
     turn_id: String,
 ) -> Result<TurnChanges, IpcError> {
     let offer = state.agents.undo_offer(&turn_id)?;
+    let coverage = state.agents.changes_coverage(&turn_id)?;
     Ok(TurnChanges {
         files: state.agents.changes(&turn_id)?,
         latest: offer.latest,
         undone: offer.undone,
+        not_saved: not_saved(coverage.not_saved),
+        commands_unlisted: coverage.commands_unlisted,
     })
 }
 
@@ -1352,6 +1441,66 @@ pub async fn checkpoint_preview(
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    /// #3145: each agent's model choice is checked like `model`, keyed by its
+    /// application id; a choice without an agent is dropped.
+    #[test]
+    fn the_agents_model_choices_are_checked_and_keyed_by_agent() {
+        let entry = |application_id, name: &str, effort: Option<&str>| AgentModel {
+            application_id,
+            name: name.to_owned(),
+            reasoning_effort: effort.map(str::to_owned),
+        };
+        let models = agent_models_of(vec![
+            entry(6, "gpt-5", Some("high")),
+            entry(0, "gpt-4o", None),
+        ])
+        .unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(
+            models.get(&6),
+            Some(&ModelChoice::parse("gpt-5", Some("high")).unwrap())
+        );
+        let bad = agent_models_of(vec![entry(6, "gpt-5", Some("max"))]).unwrap_err();
+        assert_eq!(bad.code, "invalid_request");
+        let many = (1..=65).map(|id| entry(id, "gpt-5", None)).collect();
+        assert_eq!(agent_models_of(many).unwrap_err().code, "invalid_request");
+    }
+
+    #[test]
+    fn turn_changes_name_what_the_checkpoint_left_out() {
+        assert_eq!(not_saved(None), None);
+        assert_eq!(not_saved(Some(CheckpointInfo::default())), None);
+        let info = CheckpointInfo {
+            too_large: vec!["video.mov".into()],
+            too_large_count: 3,
+            placeholders: vec!["cloud.pdf".into()],
+            placeholder_count: 1,
+            ..CheckpointInfo::default()
+        };
+        let changes = TurnChanges {
+            files: Vec::new(),
+            latest: true,
+            undone: false,
+            not_saved: not_saved(Some(info)),
+            commands_unlisted: true,
+        };
+        assert_eq!(
+            serde_json::to_value(&changes).unwrap(),
+            serde_json::json!({
+                "files": [],
+                "latest": true,
+                "undone": false,
+                "not_saved": {
+                    "too_large": ["video.mov"],
+                    "too_large_count": 3,
+                    "placeholders": ["cloud.pdf"],
+                    "placeholder_count": 1,
+                },
+                "commands_unlisted": true,
+            })
+        );
+    }
 
     #[test]
     fn a_refusal_reaches_the_webview_with_its_code() {

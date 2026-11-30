@@ -770,11 +770,15 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	// floor store, its after-settle hook and the hand_floor tool's sink.
 	var agentFloors *repos.AgentFloorRepository
 	var floorHook *agentexecutionapp.FloorSettleHook
-	recoveryOwners := &repos.RecoveryEffectOwners{HTTP: repos.NewHTTPActionRecoveryProofProvider()}
+	httpRecovery := repos.NewHTTPActionRecoveryProofProvider()
+	recoveryOwners := &repos.RecoveryEffectOwners{HTTP: httpRecovery}
 	var originalCodeIntents *repos.CodeIntentRepository
 	codeSources, codeDefinitions, err := configureCodeSourceCapture(config, dependencies)
 	if err != nil {
 		return nil, err
+	}
+	if codeSources != nil {
+		httpRecovery.WithSavedChildScopes(codeSources)
 	}
 	var codeToolkitReader toolkitexecutionapp.CurrentMCPToolkitReader
 	var codeToolkitSettings toolkitexecutionapp.CurrentToolkitSettingsResolver
@@ -792,6 +796,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	// they have to be combined with is constructed.
 	var agentFreezer agentexecutionapp.CurrentApplicationVersionFreezer
 	var agentNestedVersions storage.CurrentApplicationVersionSource
+	var dbActionCreds *repos.DBActionCredentials
 	if config.AgentExecutionDispatchEnabled {
 		agentLimits := limits
 		agentLimits.MaxTransportMessageBytes = productionIndexTransportMessageBytes
@@ -1101,6 +1106,18 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// MemoriesRepo (main.go) — see that field's own comment.
 		if codeSources != nil {
 			agentStart.WithOriginalSourceDefinitions(codeSources)
+		}
+		var dbCredsErr error
+		dbActionCreds, dbCredsErr = repos.NewDBActionCredentials(
+			dependencies.AdmissionPool,
+			dependencies.CurrentConfigurations.unsecreter,
+		)
+		if dbCredsErr != nil {
+			return nil, fmt.Errorf("construct DB action credential resolver: %w", dbCredsErr)
+		}
+		agentStart = agentStart.WithDBActionRules(dbActionCreds)
+		if fanoutWakes != nil {
+			fanoutWakes = fanoutWakes.WithDBActionRules(dbActionCreds)
 		}
 		agentStart = agentStart.WithMemories(repos.NewMemoriesRepo(dependencies.AdmissionPool))
 		// #1607: the agent's own memory, recalled after the person's.
@@ -2057,6 +2074,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	if nestedApplicationVersions != nil && codeSources != nil {
 		nestedApplicationVersions.WithFrozenSavedChildVersionCapture(codeSources)
 	}
+	if nestedApplicationVersions != nil && dbActionCreds != nil {
+		nestedApplicationVersions.WithDBActionRules(dbActionCreds)
+	}
 	// A served child carries its declared data classes (ADR-0044 decision 3),
 	// read from the same agent registry as the root's, once the delegation
 	// section was saved.
@@ -2670,11 +2690,18 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		}
 		contentServer.WithGovernedPins(contentPins)
 	}
-	// HTTP actions (T-5D 5d-1). The runtime-context ExecuteHTTPAction RPC is
+	if codeSources != nil {
+		contentServer.WithSavedChildScopes(codeSources)
+	}
+	// HTTP actions (T-5D 5d-1/5d-3). The runtime-context ExecuteHTTPAction RPC is
 	// live wherever agent dispatch and the configurations vault are composed,
-	// and absent otherwise; its Worker caller (the `http` node) arrives in 5d-2.
+	// and absent otherwise.
 	if config.AgentExecutionDispatchEnabled && dependencies.CurrentConfigurations != nil {
-		httpActions, err := newRuntimeHTTPActions(config, dependencies)
+		var scopeReader storage.SavedChildScopeReader
+		if codeSources != nil {
+			scopeReader = codeSources
+		}
+		httpActions, err := newRuntimeHTTPActions(config, dependencies, scopeReader)
 		if err != nil {
 			return nil, err
 		}

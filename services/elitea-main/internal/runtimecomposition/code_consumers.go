@@ -24,12 +24,27 @@ func configureCodeSourceCapture(config Config, deps Dependencies) (*repos.Execut
 		if deps.CodeWorkspaceCapabilities != nil || deps.CodeWorkspacePolicy != nil || deps.CodeDebugStatePool != nil || deps.CodePlatform != nil && deps.CodePlatform.Enabled {
 			return nil, nil, errors.New("code consumers require original Code owner composition")
 		}
+		if config.AgentExecutionDispatchEnabled && deps.CurrentConfigurations != nil && deps.AdmissionPool != nil {
+			registry, err := repos.NewExecutionChildScopesRepository(deps.AdmissionPool, nil, []scope.Purpose{scope.NestedHTTP, scope.NestedDB})
+			if err != nil {
+				return nil, nil, err
+			}
+			catalog, err := storage.NewRuntimeSavedChildCatalogSource(registry)
+			if err != nil {
+				return nil, nil, err
+			}
+			registry = registry.WithSavedChildCatalog(catalog)
+			return registry, deps.OriginalCodeDefinitions, nil
+		}
 		return nil, deps.OriginalCodeDefinitions, nil
 	}
 	if (deps.CodeWorkspaceCapabilities == nil) != (deps.CodeWorkspacePolicy == nil) {
 		return nil, nil, errors.New("code workspace requires its exact operator policy and capabilities")
 	}
 	purposes := []scope.Purpose{scope.CodeRecovery}
+	if config.AgentExecutionDispatchEnabled && deps.CurrentConfigurations != nil {
+		purposes = append(purposes, scope.NestedHTTP, scope.NestedDB)
+	}
 	if deps.CodeWorkspaceCapabilities != nil {
 		purposes = append(purposes, scope.CodeWorkspace)
 	}
@@ -47,7 +62,7 @@ func configureCodeSourceCapture(config Config, deps Dependencies) (*repos.Execut
 	if err != nil {
 		return nil, nil, err
 	}
-	registry.WithSavedChildCatalog(catalog)
+	registry = registry.WithSavedChildCatalog(catalog)
 	sources, err := repos.NewCodeDefinitionSourceAdapter(registry)
 	return registry, sources, err
 }

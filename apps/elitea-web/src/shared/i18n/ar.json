@@ -4976,8 +4976,6 @@
   "features.agentLifecycle.import.team.noName": "لا يحتوي {{file}} على اسم فريق.",
   "features.agentLifecycle.import.team.repeatedMember": "يذكر {{file}} عضوًا مرتين.",
   "features.agentLifecycle.import.team.tooManyMembers": "يضم الفريق {{limit}} وكيلًا على الأكثر.",
-  "features.agentLifecycle.import.teamLead": "القائد: {{name}}",
-  "features.agentLifecycle.import.teamName": "الفريق: {{name}}",
   "features.agentTeams.exportAction": "تصدير",
   "features.agentTeams.exportMemberFailed": "تعذّر تصدير الفريق: تعذّرت قراءة الوكيل {{name}}.",
   "features.agentLifecycle.import.teamOnAgents": "ملف zip هذا فريق. استورده من قائمة الوكلاء.",
@@ -5068,5 +5066,7 @@
   "chat.presence.waitingForYou": "ينتظرك",
   "chat.presence.waking": "يستأنف",
   "chat.presence.working": "يعمل",
-  "features.chatMessages.ranOutsideSandbox": "شُغّل خارج بيئة العزل"
+  "features.chatMessages.ranOutsideSandbox": "شُغّل خارج بيئة العزل",
+  "chat.participants.model": "النموذج في هذه المحادثة…",
+  "chat.participants.modelBadge": "النموذج في هذه المحادثة: {{model}}"
 }

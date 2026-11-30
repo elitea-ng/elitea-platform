@@ -282,6 +282,11 @@ pub use families::office_host::{
 pub use families::sharepoint::tools::{
     sharepoint_tool_names, sharepoint_tool_reads_text, sharepoint_tool_uses_office_host,
 };
+#[cfg(feature = "toolkit-sql")]
+pub use families::sql::db_action_driver::{
+    DbActionSqlClient, DbConnectionLimits, DbConnectionPermit, DbReadOutcome, DbReconcileOutcome,
+    DbWriteOutcome,
+};
 pub use families::web::meter as web_meter;
 pub use families::web::{WebToolHost, provider_egress_entries};
 pub use materialize::{
