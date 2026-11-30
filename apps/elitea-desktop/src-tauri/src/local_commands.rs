@@ -143,6 +143,18 @@ fn not_signed_in() -> ApiError {
     ApiError::local("not_signed_in", "Sign in to the deployment first.")
 }
 
+/// Why there is no token. A renewal the platform could not answer is
+/// `network`, as every other unanswered call: the sign-in still holds, and
+/// what needed the token may be tried again.
+fn credentials_error(error: &HostError) -> ApiError {
+    match error {
+        HostError::Unavailable | HostError::Unreachable => {
+            ApiError::local("network", error.to_string())
+        }
+        _ => ApiError::local("not_signed_in", error.to_string()),
+    }
+}
+
 impl AuthCredentials {
     async fn current(&self) -> Result<Bearer, ApiError> {
         let origin = self
@@ -155,7 +167,7 @@ impl AuthCredentials {
             .0
             .access_token()
             .await
-            .map_err(|e| ApiError::local("not_signed_in", e.to_string()))?
+            .map_err(|e| credentials_error(&e))?
             .ok_or_else(not_signed_in)?;
         Ok(Bearer {
             origin: origin.trim_end_matches('/').to_owned(),
@@ -186,7 +198,9 @@ impl Credentials for AuthCredentials {
     async fn refreshed(&self) -> Result<Bearer, ApiError> {
         match self.0.refresh().await {
             Ok(RefreshResult::Refreshed) => self.current().await,
-            _ => Err(not_signed_in()),
+            Ok(RefreshResult::Unavailable) => Err(credentials_error(&HostError::Unavailable)),
+            Ok(_) => Err(not_signed_in()),
+            Err(error) => Err(credentials_error(&error)),
         }
     }
 }
@@ -1586,6 +1600,21 @@ mod tests {
             std::fs::write(&script, "#!/bin/sh").unwrap();
             std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
             assert!(is_launchable(&script, false));
+        }
+    }
+}
+
+#[cfg(test)]
+mod credentials_tests {
+    use super::*;
+
+    #[test]
+    fn an_unanswered_renewal_is_a_network_failure_not_a_sign_out() {
+        for error in [HostError::Unavailable, HostError::Unreachable] {
+            assert_eq!(credentials_error(&error).code, "network", "{error}");
+        }
+        for error in [HostError::DeviceRevoked, HostError::NotConnected] {
+            assert_eq!(credentials_error(&error).code, "not_signed_in", "{error}");
         }
     }
 }

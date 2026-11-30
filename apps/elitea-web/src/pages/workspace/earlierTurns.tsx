@@ -1,9 +1,10 @@
 /**
- * A reopened thread's earlier turns (`useThreadHistory`), above the ones
- * this session started: replayed from this computer's record, else the
- * conversation's messages.
+ * A thread's turns: the earlier ones of a reopened thread
+ * (`useThreadHistory`, replayed from this computer's record, else the
+ * conversation's messages) above the ones this session started. One window
+ * over all of them keeps the newest mounted (`shared/ui/transcript-tail`).
  */
-import { useMemo } from 'react';
+import { useMemo, type ComponentProps } from 'react';
 
 import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
@@ -14,10 +15,10 @@ import type { StoredTurn } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
 import { Markdown } from '@/shared/ui/Markdown';
 import { conversationBubbleSx } from '@/shared/ui/conversation-column';
-import { useTail } from '@/shared/ui/transcript-tail';
+import { ShowEarlier, useTail } from '@/shared/ui/transcript-tail';
 
 import { InterruptedNote, type ResumeAction } from './InterruptedNote';
-import { forkAction, ShowEarlierTurns, TURN_CHUNK, turnForkPoint, TURNS_SHOWN, useCopyMenu, YourPrompt, type OnFork } from './sessionParts';
+import { Exchanges, forkAction, turnForkPoint, useCopyMenu, YourPrompt, type OnFork } from './sessionParts';
 import { ProfileAvatar, TurnSideTalk } from './subAgentAvatars';
 import type { ServerMessage, ThreadHistory } from './useThreadHistory';
 
@@ -59,27 +60,26 @@ function ServerTurn({ message, onFork }: { message: ServerMessage; onFork: OnFor
   );
 }
 
-/** The turns recorded here, the newest mounted (an unmounted one is not even replayed). */
-function RecordedTurns({ turns, onFork, resume }: { turns: readonly StoredTurn[]; onFork: OnFork; resume: ResumeAction | undefined }): React.JSX.Element {
-  const tail = useTail(turns.length, TURNS_SHOWN, TURN_CHUNK);
-  return (
-    <>
-      {tail.start > 0 && <ShowEarlierTurns hidden={tail.start} onClick={tail.showEarlier} />}
-      {turns.slice(tail.start).map((stored) => (
-        <RecordedTurn key={stored.turn_id} stored={stored} onFork={onFork} resume={resume} />
-      ))}
-    </>
-  );
+/** The newest turns of a thread that stay mounted, and how many more one "Show earlier turns" adds. */
+const TURNS_SHOWN = 10;
+const TURN_CHUNK = 10;
+
+/** The recorded turns this session does not already show. */
+function unshown(history: ThreadHistory, shown: ReadonlySet<string>): StoredTurn[] {
+  return history.kind === 'local' ? history.turns.filter((stored) => !shown.has(stored.turn_id)) : [];
 }
 
 /** The thread's earlier turns, above this session's: recorded on this computer, else the conversation's messages. */
-export function EarlierTurns({
+function EarlierTurns({
   history,
+  from,
   shown,
   onFork,
   resume,
 }: {
   history: ThreadHistory;
+  /** The first recorded turn that is mounted; the server's messages show only with all of them. */
+  from: number;
   shown: ReadonlySet<string>;
   /** "Fork from here" on each message; absent = not offered. */
   onFork?: OnFork;
@@ -94,8 +94,17 @@ export function EarlierTurns({
         </Typography>
       );
     case 'local':
-      return <RecordedTurns turns={history.turns.filter((stored) => !shown.has(stored.turn_id))} onFork={onFork} resume={resume} />;
+      return (
+        <>
+          {unshown(history, shown)
+            .slice(from)
+            .map((stored) => (
+              <RecordedTurn key={stored.turn_id} stored={stored} onFork={onFork} resume={resume} />
+            ))}
+        </>
+      );
     case 'server':
+      if (from > 0) return null;
       return (
         <>
           {history.messages.map((message) => (
@@ -107,4 +116,17 @@ export function EarlierTurns({
     case 'unavailable':
       return null;
   }
+}
+
+export function ThreadTurns({ earlier, current }: { earlier: Omit<ComponentProps<typeof EarlierTurns>, 'from'>; current: Omit<ComponentProps<typeof Exchanges>, 'from'> }): React.JSX.Element {
+  const recorded = unshown(earlier.history, earlier.shown).length;
+  const started = current.turn.earlier.length + (current.turn.turnId === null ? 0 : 1);
+  const { start, showEarlier } = useTail(recorded + started, TURNS_SHOWN, TURN_CHUNK);
+  return (
+    <>
+      {start > 0 && <ShowEarlier testId="thread-show-earlier" onClick={showEarlier} label={t('workspace.transcript.showEarlierTurns', 'Show earlier turns ({{hidden}} hidden)', { hidden: String(start) })} />}
+      <EarlierTurns {...earlier} from={start} />
+      <Exchanges {...current} from={Math.max(0, start - recorded)} />
+    </>
+  );
 }

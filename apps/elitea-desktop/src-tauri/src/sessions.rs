@@ -80,7 +80,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -477,11 +477,6 @@ fn start_at(path: &Path, idle_checkpoint: Duration) -> Result<Writing, HostError
     migrate(&conn)?;
     ensure_incremental_vacuum(&conn, "the session store");
     let (sender, receiver) = std::sync::mpsc::channel::<Job>();
-    // The store's first job, off the launch path: rows an earlier build
-    // wrote with the model request in them.
-    let _ = sender.send(Box::new(|conn: &mut Connection| {
-        drop_request_snapshots(conn);
-    }));
     let thread = std::thread::Builder::new()
         .name("session-store".into())
         .spawn(move || run_jobs(conn, &receiver, idle_checkpoint))
@@ -494,8 +489,19 @@ fn run_jobs(mut conn: Connection, receiver: &Receiver<Job>, idle_checkpoint: Dur
     // A job ran since the last checkpoint: an idle store with nothing new
     // sleeps instead of checkpointing every interval.
     let mut dirty = false;
+    // What the store does for itself, a step at a time while no call waits.
+    let mut upkeep = Upkeep::planned(&conn);
     loop {
-        let job = match receiver.recv_timeout(idle_checkpoint) {
+        let waiting = match receiver.try_recv() {
+            Ok(job) => Some(job),
+            Err(TryRecvError::Empty) if upkeep.step(&mut conn) => {
+                dirty = true;
+                continue;
+            }
+            // Nothing to do, or the queue closed: `recv_timeout` says which.
+            Err(_) => None,
+        };
+        let job = match waiting.map_or_else(|| receiver.recv_timeout(idle_checkpoint), Ok) {
             Ok(job) => job,
             Err(RecvTimeoutError::Timeout) => {
                 // Idle for a while: fold the WAL into the database, so the
@@ -906,6 +912,10 @@ impl SessionStore {
                          WHERE session_key = ?1 AND response_message_id IS NULL",
                         params![key],
                     )?;
+                }
+                // Before this turn trims by size.
+                if !busy {
+                    drop_request_snapshots(&tx, &key)?;
                 }
                 let changed = stored_fp != fp;
                 if changed {
@@ -1454,37 +1464,139 @@ fn load_rows(conn: &Connection, key: &str) -> rusqlite::Result<Vec<StoredRow>> {
         .collect())
 }
 
-/// The `event_metadata` keys the LLM agent puts its debugging snapshots in.
+/// The `event_metadata` keys of the request snapshots an LLM agent can put
+/// on its events.
 const SNAPSHOT_KEYS: [&str; 2] = [
     "gcp.vertex.agent.llm_request",
     "gcp.vertex.agent.llm_response",
 ];
 
-/// Take the model request snapshots out of rows an earlier build stored: each
-/// held the whole history before it (twice), which grew a long thread's
-/// session with the square of its length — gigabytes on disk, read back on
-/// every turn, and past [`MAX_SESSION_BYTES`] at once, so trims dropped the
-/// thread's memory. Best effort: a failure is logged and the next launch
-/// tries again. The freed pages go back through the incremental vacuum or the
-/// Doctor's shrink.
-fn drop_request_snapshots(conn: &Connection) {
+/// No row at or under this size holds a snapshot: one carries the whole
+/// request, the system prompt and every tool's schema with it. Rows under it
+/// are never read to look.
+const SNAPSHOT_ROW_MIN_BYTES: i64 = 4 * 1024;
+
+/// The covering index of the size sums: a row's `bytes` is stored after its
+/// event, so without it every append and trim reads the whole session.
+const SIZE_INDEX: &str = "
+CREATE INDEX IF NOT EXISTS events_sizes ON events (session_key, bytes, invocation_id)";
+
+/// The most live data the store rewrites by itself to give free space back
+/// (a `VACUUM` costs by what is kept, not by the file's size). More waits for
+/// the Doctor's shrink.
+pub const AUTO_SHRINK_MAX_LIVE_BYTES: i64 = 256 * 1024 * 1024;
+
+/// Take the request snapshots out of one session's rows, as an earlier build
+/// stored them: each held the whole history before it (twice), which grew a
+/// long thread's session with the square of its length, and past
+/// [`MAX_SESSION_BYTES`] at once, so trims dropped the thread's memory. How
+/// many rows changed.
+fn drop_request_snapshots(tx: &Transaction<'_>, key: &str) -> rusqlite::Result<usize> {
     // A key's own quote is unescaped only where it is a key: the same text
-    // inside a message or a tool result has `\"` before it.
-    let cleaned = conn.execute_batch(
-        "UPDATE events SET event = json_remove(event, '$.llm_request',
-             '$.event_metadata.\"gcp.vertex.agent.llm_request\"',
-             '$.event_metadata.\"gcp.vertex.agent.llm_response\"')
-         WHERE json_valid(event) AND (instr(event, '\"gcp.vertex.agent.llm_') > 0
-             OR json_type(event, '$.llm_request') = 'text');
-         UPDATE events SET bytes = length(CAST(event AS BLOB))
-         WHERE bytes <> length(CAST(event AS BLOB));
-         UPDATE sessions SET bytes =
-             (SELECT COALESCE(SUM(bytes), 0) FROM events
-              WHERE events.session_key = sessions.session_key);",
-    );
-    if let Err(error) = cleaned {
-        log::warn!("the session store could not drop old request snapshots: {error}");
+    // inside a message or a tool result has `\\"` before it.
+    let changed = tx.execute(
+        "WITH cleaned AS MATERIALIZED (
+             SELECT seq, json_remove(event, '$.llm_request',
+                    '$.event_metadata.\"gcp.vertex.agent.llm_request\"',
+                    '$.event_metadata.\"gcp.vertex.agent.llm_response\"') AS event
+             FROM events
+             WHERE session_key = ?1 AND bytes > ?2 AND json_valid(event)
+                 AND (instr(event, '\"gcp.vertex.agent.llm_') > 0
+                     OR json_type(event, '$.llm_request') = 'text'))
+         UPDATE events SET event = cleaned.event,
+             bytes = length(CAST(cleaned.event AS BLOB))
+         FROM cleaned WHERE events.session_key = ?1 AND events.seq = cleaned.seq",
+        params![key, SNAPSHOT_ROW_MIN_BYTES],
+    )?;
+    if changed > 0 {
+        refresh_bytes(tx, key)?;
     }
+    Ok(changed)
+}
+
+/// One step of the store's upkeep: small enough that a call never waits long
+/// behind it.
+enum UpkeepStep {
+    SizeIndex,
+    Session(String),
+    Shrink,
+}
+
+/// The steps left of this opening's upkeep: the size index, then each
+/// session's old snapshots, then the free space they leave. Best effort: a
+/// step that fails is logged, and the next opening plans them all again.
+struct Upkeep(std::collections::VecDeque<UpkeepStep>);
+
+impl Upkeep {
+    fn planned(conn: &Connection) -> Self {
+        let sessions = conn
+            .prepare("SELECT session_key FROM sessions ORDER BY updated_at DESC")
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], |row| row.get(0))?
+                    .collect::<rusqlite::Result<Vec<String>>>()
+            })
+            .unwrap_or_else(|error| {
+                log::warn!("the session store could not list its sessions: {error}");
+                Vec::new()
+            });
+        let steps = std::iter::once(UpkeepStep::SizeIndex)
+            .chain(sessions.into_iter().map(UpkeepStep::Session))
+            .chain(std::iter::once(UpkeepStep::Shrink));
+        Self(steps.collect())
+    }
+
+    /// Do the next step; `false` when none is left.
+    fn step(&mut self, conn: &mut Connection) -> bool {
+        let Some(step) = self.0.pop_front() else {
+            return false;
+        };
+        let done = match step {
+            UpkeepStep::SizeIndex => conn.execute_batch(SIZE_INDEX),
+            UpkeepStep::Session(key) => conn.transaction().and_then(|tx| {
+                drop_request_snapshots(&tx, &key)?;
+                tx.commit()
+            }),
+            UpkeepStep::Shrink => {
+                shrink_if_cheap(conn, SHRINK_MIN_BYTES, AUTO_SHRINK_MAX_LIVE_BYTES)
+            }
+        };
+        if let Err(error) = done {
+            log::warn!("the session store's upkeep step failed: {error}");
+        }
+        true
+    }
+}
+
+/// Give the file's free space back when there is much of it (at least
+/// `min_free` bytes and half the file) and little to rewrite (`max_live`),
+/// switching the file to incremental vacuum on the way.
+pub(crate) fn shrink_if_cheap(
+    conn: &Connection,
+    min_free: u64,
+    max_live: i64,
+) -> rusqlite::Result<()> {
+    let (pages, free, page): (i64, i64, i64) = conn.query_row(
+        "SELECT page_count, freelist_count, page_size
+         FROM pragma_page_count(), pragma_freelist_count(), pragma_page_size()",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    let free_bytes = u64::try_from(free.saturating_mul(page)).unwrap_or_default();
+    let live_bytes = (pages - free).saturating_mul(page);
+    if free_bytes < min_free || free.saturating_mul(2) < pages || live_bytes > max_live {
+        return Ok(());
+    }
+    let started = std::time::Instant::now();
+    conn.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
+    conn.execute_batch("VACUUM")?;
+    // In WAL mode the file itself shrinks at the checkpoint.
+    checkpoint_wal(conn);
+    log::info!(
+        "the session store gave {free_bytes} free bytes back (in {:?})",
+        started.elapsed()
+    );
+    Ok(())
 }
 
 /// A tool response cut at [`MAX_TOOL_RESPONSE_BYTES`], binary content

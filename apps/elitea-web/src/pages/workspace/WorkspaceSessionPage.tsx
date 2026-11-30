@@ -44,8 +44,8 @@ import { ForkNotices } from './forkNotices';
 import { CONVERSATION_COLUMN as COLUMN } from '@/shared/ui/conversation-column';
 import { TranscriptFollowContext } from '@/shared/ui/transcript-tail';
 
-import { EarlierTurns } from './earlierTurns';
-import { Exchanges, ThreadIntro } from './sessionParts';
+import { ThreadTurns } from './earlierTurns';
+import { ThreadIntro } from './sessionParts';
 import { useSessionAgentModels } from './agentModels';
 import { ParticipantsTab } from './ParticipantsTab';
 import { PendingFirstMessage } from './PendingFirstMessage';
@@ -176,13 +176,10 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
                 <ForkNotices fork={forking} ipc={ipc} />
                 <McpProposals workspaceId={workspace.id} />
                 <HooksProposals workspaceId={workspace.id} />
-                <EarlierTurns
-                  history={session.history}
-                  shown={session.shown}
-                  onFork={forking.onFork}
-                  resume={{ onResume: (turnId) => void turn.resume(turnId), busy, offers: turn.offersResume }}
+                <ThreadTurns
+                  earlier={{ history: session.history, shown: session.shown, onFork: forking.onFork, resume: { onResume: (turnId) => void turn.resume(turnId), busy, offers: turn.offersResume } }}
+                  current={{ turn, prompts: session.prompts, promptImages: session.promptImages, onFork: forking.onFork, live: { onRetryTurn: () => session.run('retry'), onContinue: commands.continueTurn }, toolOffer: sandboxOffer(workspace) }}
                 />
-                <Exchanges turn={turn} prompts={session.prompts} promptImages={session.promptImages} onFork={forking.onFork} live={{ onRetryTurn: () => session.run('retry'), onContinue: commands.continueTurn }} toolOffer={sandboxOffer(workspace)} />
                 {session.prompts.length === 0 && <PendingFirstMessage slot={session.first} />}
                 <approval.Dialog request={continueRequest} queued={0} onRespond={session.answer} />
                 <plan.Card proposal={turn.view.planProposal} onRespond={session.answer} />

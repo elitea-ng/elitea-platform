@@ -138,17 +138,17 @@ fn build_partial_llm_event(
     event_id: &str,
     invocation_id: &str,
     agent_name: &str,
-    request_json: &str,
+    snapshot: Option<&str>,
     chunk: &LlmResponse,
     long_running_tool_ids: Vec<String>,
 ) -> Event {
     let mut event = Event::with_id(event_id, invocation_id);
     event.author = agent_name.to_string();
-    // Keep payload snapshots on the terminal chunk for backwards-compatible
-    // debug tooling, but never repeat the full request and response on every
+    // Payload snapshots (`RunConfig::record_payloads`) go on the terminal
+    // chunk only: never repeat the full request and response on every
     // incremental chunk. Large histories otherwise turn streaming into
     // O(request_size * chunk_count) serialization and transport work.
-    if !chunk.partial {
+    if let Some(request_json) = snapshot.filter(|_| !chunk.partial) {
         event.llm_request = Some(request_json.to_string());
         event
             .provider_metadata
@@ -179,17 +179,19 @@ fn build_final_llm_event(
     event_id: &str,
     invocation_id: &str,
     agent_name: &str,
-    request_json: &str,
+    snapshot: Option<&str>,
     content: Option<&Content>,
     last_chunk: Option<&LlmResponse>,
     long_running_tool_ids: Vec<String>,
 ) -> Event {
     let mut event = Event::with_id(event_id, invocation_id);
     event.author = agent_name.to_string();
-    event.llm_request = Some(request_json.to_string());
-    event
-        .provider_metadata
-        .insert("gcp.vertex.agent.llm_request".to_string(), request_json.to_string());
+    if let Some(request_json) = snapshot {
+        event.llm_request = Some(request_json.to_string());
+        event
+            .provider_metadata
+            .insert("gcp.vertex.agent.llm_request".to_string(), request_json.to_string());
+    }
     event.llm_response.content = content.cloned();
     event.llm_response.partial = false;
     event.llm_response.turn_complete = true;
@@ -204,10 +206,12 @@ fn build_final_llm_event(
         event.llm_response.interrupted = last_chunk.interrupted;
         event.llm_response.error_code = last_chunk.error_code.clone();
         event.llm_response.error_message = last_chunk.error_message.clone();
-        event.provider_metadata.insert(
-            "gcp.vertex.agent.llm_response".to_string(),
-            serde_json::to_string(last_chunk).unwrap_or_default(),
-        );
+        if snapshot.is_some() {
+            event.provider_metadata.insert(
+                "gcp.vertex.agent.llm_response".to_string(),
+                serde_json::to_string(last_chunk).unwrap_or_default(),
+            );
+        }
     }
 
     event.long_running_tool_ids = long_running_tool_ids;
@@ -2884,9 +2888,12 @@ impl Agent for LlmAgent {
                     if cached_response.interaction_id.is_some() {
                         last_interaction_id = cached_response.interaction_id.clone();
                     }
-                    cached_event.llm_request = Some(serde_json::to_string(&request).unwrap_or_default());
-                    cached_event.provider_metadata.insert("gcp.vertex.agent.llm_request".to_string(), serde_json::to_string(&request).unwrap_or_default());
-                    cached_event.provider_metadata.insert("gcp.vertex.agent.llm_response".to_string(), serde_json::to_string(&cached_response).unwrap_or_default());
+                    if ctx.run_config().record_payloads {
+                        let request_json = serde_json::to_string(&request).unwrap_or_default();
+                        cached_event.llm_request = Some(request_json.clone());
+                        cached_event.provider_metadata.insert("gcp.vertex.agent.llm_request".to_string(), request_json);
+                        cached_event.provider_metadata.insert("gcp.vertex.agent.llm_response".to_string(), serde_json::to_string(&cached_response).unwrap_or_default());
+                    }
 
                     // Populate long_running_tool_ids for function calls from long-running tools
                     if let Some(ref content) = accumulated_content {
@@ -2896,13 +2903,13 @@ impl Agent for LlmAgent {
 
                     yield Ok(cached_event);
                 } else {
-                    // Record LLM request for tracing
-                    let request_json = serde_json::to_string(&request).unwrap_or_default();
-                    let trace_request_json = trace_json_payload(
-                        &request,
-                        ctx.run_config().record_payloads,
-                        ctx.run_config().trace_payload_max_bytes,
-                    );
+                    // The whole request goes onto the events only when payload
+                    // recording is asked for: it repeats the history before it,
+                    // so a stored run grows with the square of its length.
+                    let request_snapshot = ctx
+                        .run_config()
+                        .record_payloads
+                        .then(|| serde_json::to_string(&request).unwrap_or_default());
 
                     // Create call_llm span with GCP attributes (works for all model types)
                     let llm_ts = std::time::SystemTime::now()
@@ -2916,9 +2923,21 @@ impl Agent for LlmAgent {
                         "gcp.vertex.agent.invocation_id" = %invocation_id,
                         "gcp.vertex.agent.session_id" = %ctx.session_id(),
                         "gen_ai.conversation.id" = %ctx.session_id(),
-                        "gcp.vertex.agent.llm_request" = %trace_request_json,
+                        "gcp.vertex.agent.llm_request" = tracing::field::Empty,
                         "gcp.vertex.agent.llm_response" = tracing::field::Empty  // Placeholder for later recording
                     );
+                    // Serialized only when something is listening.
+                    if !llm_span.is_disabled() {
+                        let trace_request_json = trace_json_payload(
+                            &request,
+                            ctx.run_config().record_payloads,
+                            ctx.run_config().trace_payload_max_bytes,
+                        );
+                        llm_span.record(
+                            "gcp.vertex.agent.llm_request",
+                            tracing::field::display(trace_request_json),
+                        );
+                    }
                     // NOTE: do not `llm_span.enter()` here. This is an
                     // `async_stream` generator body: an entered guard is tied to the
                     // current thread, not the task, so it is neither exited when the
@@ -3019,7 +3038,7 @@ impl Agent for LlmAgent {
                                 &llm_event_id,
                                 &invocation_id,
                                 &agent_name,
-                                &request_json,
+                                request_snapshot.as_deref(),
                                 &chunk,
                                 long_running_tool_ids,
                             );
@@ -3083,7 +3102,7 @@ impl Agent for LlmAgent {
                             &llm_event_id,
                             &invocation_id,
                             &agent_name,
-                            &request_json,
+                            request_snapshot.as_deref(),
                             accumulated_content.as_ref(),
                             last_chunk.as_ref(),
                             long_running_tool_ids,
@@ -3774,7 +3793,7 @@ mod run_helper_tests {
                 &format!("event-{index}"),
                 "invocation",
                 "agent",
-                &request_json,
+                Some(&request_json),
                 &chunk,
                 Vec::new(),
             );

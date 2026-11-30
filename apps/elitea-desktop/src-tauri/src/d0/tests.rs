@@ -29,6 +29,8 @@ const INTERRUPT: &str = "hitl_fedcba9876543210fedcba9876543210";
 struct StaticCredentials {
     origin: String,
     identity: std::sync::Mutex<Option<String>>,
+    /// How many of the next token reads fail as an unanswered renewal.
+    offline: std::sync::OnceLock<Arc<AtomicUsize>>,
 }
 
 impl StaticCredentials {
@@ -36,6 +38,7 @@ impl StaticCredentials {
         Self {
             identity: std::sync::Mutex::new(Some(format!("{origin}#1"))),
             origin,
+            offline: std::sync::OnceLock::new(),
         }
     }
 
@@ -47,6 +50,16 @@ impl StaticCredentials {
 #[async_trait]
 impl Credentials for StaticCredentials {
     async fn bearer(&self) -> Result<Bearer, ApiError> {
+        let renewal_fails = self.offline.get().is_some_and(|left| {
+            left.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                .is_ok()
+        });
+        if renewal_fails {
+            return Err(ApiError::local(
+                "network",
+                "the deployment is not available",
+            ));
+        }
         Ok(Bearer {
             origin: self.origin.clone(),
             token: "elnat_test_token".into(),
@@ -1260,6 +1273,42 @@ async fn a_cut_model_stream_is_retried() {
     assert_eq!(llm_bodies(&h.server).len(), 3);
     let commits = commit_bodies(&h.server);
     assert_eq!(commits[0]["assistant_message"]["content"], "Whole answer.");
+}
+
+/// A token the gateway refuses is renewed and the call made again; a renewal
+/// the platform cannot answer (an outage in a long turn) is retried like any
+/// other unanswered call, not read as a sign-out.
+#[tokio::test]
+async fn a_turn_outlives_its_token_and_an_unanswered_renewal() {
+    let inner = platform(agent_details(), &[]);
+    let calls = AtomicUsize::new(0);
+    let offline = Arc::new(AtomicUsize::new(0));
+    let cut = offline.clone();
+    let server = serve(move |req: &Req| {
+        if req.path == "/llm/v1/chat/completions" {
+            return match calls.fetch_add(1, Ordering::SeqCst) {
+                0 => Res::json(401, &json!({"error": {"message": "expired"}})),
+                1 => {
+                    // The platform goes away: the next two token reads fail.
+                    cut.store(2, Ordering::SeqCst);
+                    Res::json(503, &json!({"error": {"message": "away"}}))
+                }
+                _ => say("Still here."),
+            };
+        }
+        inner(req)
+    })
+    .await;
+    let h = harness(server, allowed(), UiDecision::AllowOnce).await;
+    h.credentials.offline.set(offline).unwrap();
+    h.host.start(request(&h.workspace_id)).await.unwrap();
+    let events = until_done(&h).await;
+    assert!(of_kind(&events, "error").is_empty(), "{events:?}");
+    // The 401 costs no retry; the 503 and the two failed renewals do.
+    assert_eq!(of_kind(&events, "model_retry").len(), 3);
+    assert_eq!(llm_bodies(&h.server).len(), 3);
+    let commits = commit_bodies(&h.server);
+    assert_eq!(commits[0]["assistant_message"]["content"], "Still here.");
 }
 
 /// A 429's `Retry-After` is kept when it asks for longer than the backoff
@@ -9430,8 +9479,23 @@ async fn a_pasted_image_travels_with_the_worktree() {
     let worktrees = worktree_host(&h);
     let pick = pasted(&h);
 
-    let entry = worktrees
+    // A sub-agent's worktree takes nothing the person has attached.
+    let other = worktrees
         .create(
+            &h.workspace_id,
+            "66666666-6666-4666-8666-666666666666",
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        h.host
+            .rebind_unsent_attachments(&other.workspace_id, &other.workspace_id),
+        0
+    );
+
+    let entry = worktrees
+        .create_for_message(
             &h.workspace_id,
             "55555555-5555-4555-8555-555555555555",
             None,

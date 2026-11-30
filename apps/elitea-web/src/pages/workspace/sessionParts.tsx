@@ -20,7 +20,6 @@ import { composer, describeWorkspaceError, TurnTranscript, type WorkspaceTurn } 
 import type { CustomCommand, Workspace } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
 import { conversationBubbleSx } from '@/shared/ui/conversation-column';
-import { ShowEarlier, useTail } from '@/shared/ui/transcript-tail';
 import { copyText, modKey, selectInspectorShown, useContextMenu, useDesktopLayout } from '@/widgets/desktop-shell';
 
 import { turnSlots } from './chainSlots';
@@ -232,16 +231,8 @@ export function ThreadIntro({
   );
 }
 
-/** The newest turns of a thread that stay mounted, and how many more one "Show earlier turns" adds. */
-export const TURNS_SHOWN = 10;
-export const TURN_CHUNK = 10;
-
-export function ShowEarlierTurns({ hidden, onClick }: { hidden: number; onClick: () => void }): React.JSX.Element {
-  return <ShowEarlier testId="thread-show-earlier" onClick={onClick} label={t('workspace.transcript.showEarlierTurns', 'Show earlier turns ({{hidden}} hidden)', { hidden: String(hidden) })} />;
-}
-
 /** Each turn started here, under the prompt that started it; the last one is live. ("Open in chat" is in the header.) `toolOffer`: a failed tool call's offer by error code ("Trust this folder…" on `sandbox_unavailable`). */
-export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer }: {
+export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer, from = 0 }: {
   turn: WorkspaceTurn;
   prompts: readonly string[];
   /** The thumbnails of each prompt's images, by the same index. */
@@ -251,12 +242,13 @@ export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer
   /** The live turn's "Retry" (its error) and "Continue" (its tool-call stop). */
   live?: { onRetryTurn: () => void; onContinue: () => void };
   toolOffer?: (code: string) => React.ReactNode;
+  /** The first of these turns that is mounted (`ThreadTurns`). */
+  from?: number;
 }): React.JSX.Element {
   const copyMenu = useCopyMenu();
   const turns = [...turn.earlier, ...(turn.turnId === null ? [] : [{ turnId: turn.turnId, view: turn.view }])];
   // A turn the host continued by itself (an unattended chain) has no prompt of the person: its marker stands there.
   const slots = turnSlots(turns);
-  const tail = useTail(turns.length, TURNS_SHOWN, TURN_CHUNK);
   const exchanges = turns.map((entry, index) => {
     const slot = slots[index] ?? { prompt: index };
     const prompt =
@@ -267,8 +259,7 @@ export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer
   });
   return (
     <>
-      {tail.start > 0 && <ShowEarlierTurns hidden={tail.start} onClick={tail.showEarlier} />}
-      {exchanges.slice(tail.start).map((exchange) => {
+      {exchanges.slice(from).map((exchange) => {
         // A running turn is no fork point: the server would refuse it, and its record is not complete.
         const fork = forkAction(onFork, exchange.live && turn.busy ? null : turnForkPoint(exchange.key, exchange.view.done));
         return (
