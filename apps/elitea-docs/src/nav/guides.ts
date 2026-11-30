@@ -24,6 +24,7 @@ export const guidesTab: NavTab = {
         { kind: 'page', slug: 'how-tos/chat-conversations/desktop-approval-rules', title: 'Decide which commands run without asking (desktop)' },
         { kind: 'page', slug: 'how-tos/chat-conversations/desktop-folders-without-git', title: 'Working with documents and folders without git (desktop)' },
         { kind: 'page', slug: 'how-tos/chat-conversations/desktop-trusted-folders', title: "Run a folder's commands without a sandbox (desktop)" },
+        { kind: 'page', slug: 'how-tos/chat-conversations/desktop-additional-folders', title: 'Let an agent read additional folders (desktop)' },
         { kind: 'page', slug: 'how-tos/chat-conversations/desktop-full-auto', title: 'Let a long run answer its own approvals: Full auto (desktop)' },
       ],
     },
