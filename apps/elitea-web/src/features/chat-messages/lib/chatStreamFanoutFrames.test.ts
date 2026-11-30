@@ -133,9 +133,14 @@ describe('agent_fanout_member and agent_fanout_progress', () => {
   it('renders a member as one sub-agent action owned by its member tier', () => {
     const history = apply(seed(), member(status));
     const action = history[0]?.toolActions?.[0] as unknown as Record<string, unknown>;
-    expect(action).toMatchObject({ id: fanoutMemberActionId(status.parent_agent_call_id), type: 'llm', name: 'Researcher', status: 'processing', parent_agent_call_id: status.parent_agent_call_id });
-    expect(apply(history, member(fanoutFixture('fanout-member-status-v1.end'))).at(0)?.toolActions?.[0]).toMatchObject({ status: 'complete' });
-    expect(apply(history, member({ ...status, status: 'failed', open_interrupts: 0 })).at(0)?.toolActions?.[0]).toMatchObject({ status: 'error' });
+    const expectedKind = (status['fanout_v1'] as { kind: string }).kind === 'map' ? 'map' : 'parallel';
+    expect(action).toMatchObject({ id: fanoutMemberActionId(status.parent_agent_call_id), type: expectedKind, name: 'Researcher', status: 'processing', isError: false, parent_agent_call_id: status.parent_agent_call_id });
+    expect(apply(history, member(fanoutFixture('fanout-member-status-v1.end'))).at(0)?.toolActions?.[0]).toMatchObject({ status: 'complete', isError: false });
+    const failedAction = apply(history, member({ ...status, status: 'failed', open_interrupts: 0 })).at(0)?.toolActions?.[0] as unknown as { status: string; isError: boolean; toolMeta: Record<string, unknown> };
+    expect(failedAction).toMatchObject({ status: 'error', isError: true });
+    expect(failedAction.toolMeta['fanout_status']).toBe('failed');
+    const mapMember = member({ ...status, fanout_v1: { ...(status['fanout_v1'] as object), kind: 'map' } });
+    expect(apply(seed(), mapMember).at(0)?.toolActions?.[0]).toMatchObject({ type: 'map' });
   });
 
   it('splits one progress frame into the member accordions by call_id, byte-exact and in order', () => {

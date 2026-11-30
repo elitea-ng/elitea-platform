@@ -311,13 +311,19 @@ func (r *HTTPActionRepository) Commit(ctx context.Context, admitted app.Admissio
 // lockHTTPActionClaim fences a write on the live claim and lease epoch.
 func lockHTTPActionClaim(ctx context.Context, tx sqlExecutor, admitted app.Admission) error {
 	var claim string
-	err := tx.QueryRow(ctx, `SELECT c.claim_id FROM elitea_runtime.execution_claims c
- JOIN elitea_runtime.execution_jobs j USING(execution_id,generation)
+	err := tx.QueryRow(ctx, `SELECT c.claim_id FROM elitea_runtime.execution_jobs j
+ JOIN elitea_runtime.execution_claims c USING(execution_id,generation)
  WHERE c.execution_id=$1 AND c.generation=$2 AND c.claim_id=$3 AND c.lease_epoch=$4
  AND c.released_at IS NULL AND c.lease_expires_at>clock_timestamp()
  AND j.desired_state='RUNNING' AND j.state IN ('RUNNING','SUSPENDED') AND j.resource_project_id=$5 AND j.actor_id=$6
- FOR SHARE OF c,j`, admitted.ExecutionID, int64(admitted.Generation), admitted.ClaimID, int64(admitted.LeaseEpoch), admitted.ProjectID, strconv.FormatInt(admitted.ActorID, 10)).Scan(&claim)
-	if err != nil || claim != admitted.ClaimID {
+ FOR SHARE OF j,c`, admitted.ExecutionID, int64(admitted.Generation), admitted.ClaimID, int64(admitted.LeaseEpoch), admitted.ProjectID, strconv.FormatInt(admitted.ActorID, 10)).Scan(&claim)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return app.ErrUnauthorized
+		}
+		return app.ErrUnavailable
+	}
+	if claim != admitted.ClaimID {
 		return app.ErrUnauthorized
 	}
 	return nil
@@ -361,7 +367,7 @@ func lockActiveSavedChildScopeChain(ctx context.Context, tx sqlExecutor, admitte
 			if errors.Is(err, pgx.ErrNoRows) {
 				return scope.Wire{}, httpPolicyDenied(nil)
 			}
-			return scope.Wire{}, httpPolicyDenied(err)
+			return scope.Wire{}, app.ErrUnavailable
 		}
 		wire, err := scope.DecodeWire(raw)
 		if err != nil || wire.Reference() != ref || scope.Digest(raw) != digest ||
@@ -389,8 +395,14 @@ func lockActiveSavedChildScopeChain(ctx context.Context, tx sqlExecutor, admitte
 	err = tx.QueryRow(ctx, `SELECT graph_thread_id FROM elitea_runtime.execution_saved_child_definitions
  WHERE execution_id=$1 AND generation=$2 AND scope_id=$3 AND member_path=$4 AND graph_thread_id=$5 AND definition_sha256=$6 AND resource_project_id=$7
  FOR SHARE`, admitted.ExecutionID, int64(admitted.Generation), leafRef.ScopeID, member.MemberPath, member.ThreadID, member.FrozenDefinitionSHA256, admitted.ProjectID).Scan(&boundThread)
-	if err != nil || boundThread != admitted.SavedChildThread {
-		return httpPolicyDenied(err)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return httpPolicyDenied(nil)
+		}
+		return app.ErrUnavailable
+	}
+	if boundThread != admitted.SavedChildThread {
+		return httpPolicyDenied(nil)
 	}
 	seen := map[string]bool{leaf.ScopeID: true}
 	current := leaf

@@ -12,6 +12,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { fanoutMemberPreview } from '../lib/fanoutMemberDetails';
 import { BudgetUsageLink, toolResultBudgetCode } from './error-trace/BudgetUsageLink';
 import { PullRequestLink } from './PullRequestLink';
 import { ToolModal } from './ToolModal';
@@ -53,8 +54,11 @@ export interface ActionViewProps {
  */
 export function ActionView({ action, onClick, isSelected = false }: ActionViewProps): ReactNode {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const displayText = action.content || action.toolOutputs || '';
-  const isError = action.isError || action.status === 'error';
+  const isError = Boolean(action.isError || action.status === 'error');
+  const displayText =
+    action.content ||
+    action.toolOutputs ||
+    fanoutMemberPreview(action.toolMeta, action.status, isError);
 
   const handleClick = (): void => {
     onClick?.();

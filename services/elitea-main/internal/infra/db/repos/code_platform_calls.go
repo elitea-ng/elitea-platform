@@ -32,16 +32,22 @@ func lockCodeCallClaim(ctx context.Context, tx pgx.Tx, a domain.Admission) error
 		return domain.ErrUnauthorized
 	}
 	var claim string
-	err := tx.QueryRow(ctx, `SELECT c.claim_id FROM elitea_runtime.execution_claims c
-JOIN elitea_runtime.execution_jobs j USING(execution_id,generation)
+	err := tx.QueryRow(ctx, `SELECT c.claim_id FROM elitea_runtime.execution_jobs j
+JOIN elitea_runtime.execution_claims c USING(execution_id,generation)
 JOIN elitea_runtime.workload_sessions s ON s.workload_session_id=c.workload_session_id AND s.workload_identity=c.workload_identity AND s.producer_id=c.producer_id
 WHERE c.execution_id=$1 AND c.generation=$2 AND c.claim_id=$3 AND c.lease_epoch=$4 AND c.workload_identity=$5 AND c.fence_token=$6
 AND c.released_at IS NULL AND c.lease_expires_at>clock_timestamp()
 AND s.revoked_at IS NULL AND s.issued_at<=clock_timestamp() AND s.expires_at>clock_timestamp()
 AND j.desired_state='RUNNING' AND j.state='RUNNING' AND j.resource_project_id=$7 AND j.actor_id=$8
 AND j.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')
-FOR SHARE OF c,j,s`, a.Job.ExecutionID, int64(a.Generation), a.ClaimID, int64(a.LeaseEpoch), a.WorkloadIdentity, a.FenceToken, a.Job.ProjectID, strconv.FormatInt(a.Job.ActorID, 10)).Scan(&claim)
-	if err != nil || claim != a.ClaimID {
+FOR SHARE OF j,c,s`, a.Job.ExecutionID, int64(a.Generation), a.ClaimID, int64(a.LeaseEpoch), a.WorkloadIdentity, a.FenceToken, a.Job.ProjectID, strconv.FormatInt(a.Job.ActorID, 10)).Scan(&claim)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrUnauthorized
+		}
+		return domain.ErrUnavailable
+	}
+	if claim != a.ClaimID {
 		return domain.ErrUnauthorized
 	}
 	return nil

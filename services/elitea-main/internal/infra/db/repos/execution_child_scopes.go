@@ -49,8 +49,8 @@ func NewExecutionChildScopesRepository(pool *pgxpool.Pool, catalog storage.Saved
 }
 
 const savedChildClaimSQL = `SELECT e.content_bytes,j.resource_project_id,j.actor_id::bigint,j.tenant_id,j.projection_project_id,c.claim_id,c.lease_epoch,o.deadline
- FROM elitea_runtime.execution_claims c
- JOIN elitea_runtime.execution_jobs j USING(execution_id,generation)
+ FROM elitea_runtime.execution_jobs j
+ JOIN elitea_runtime.execution_claims c USING(execution_id,generation)
  JOIN elitea_runtime.agent_execution_jobs a USING(execution_id,generation)
  JOIN elitea_runtime.workload_sessions ws ON ws.workload_session_id=c.workload_session_id AND ws.workload_identity=c.workload_identity AND ws.producer_id=c.producer_id
  JOIN elitea_runtime.input_bundle_entries e ON e.input_bundle_id=a.input_bundle_id AND e.entry_id=a.request_entry_id
@@ -61,7 +61,29 @@ const savedChildClaimSQL = `SELECT e.content_bytes,j.resource_project_id,j.actor
  AND j.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1')
  AND j.desired_state='RUNNING' AND j.state IN ('RUNNING','SUSPENDED') AND j.invocation_state='MAY_HAVE_STARTED'
  AND o.deadline>clock_timestamp() AND e.semantic_role='agent.execution_request' AND e.content_size<=8388608
- FOR SHARE OF c,j,ws,e`
+ FOR SHARE OF j,c,ws,e`
+
+// normalizeScopeTxErr preserves genuine authorization/validation denials while
+// converting any transient DB, serialization, or context error to ErrUnavailable.
+func normalizeScopeTxErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, scope.ErrDenied) {
+		return scope.ErrDenied
+	}
+	return scope.ErrUnavailable
+}
+
+// classifyScopeQueryErr preserves fail-closed denial only when the locked row or
+// authorization tuple is genuinely absent; transient DB errors (e.g. SQLSTATE
+// 40P01/40001, connection resets, timeouts) stay retryable (ErrUnavailable).
+func classifyScopeQueryErr(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return scope.ErrDenied
+	}
+	return scope.ErrUnavailable
+}
 
 func readSavedChildClaim(ctx context.Context, tx sqlExecutor, claim storage.ContentClaim) (storage.HTTPActionInput, error) {
 	identity, err := workloadidentity.Certificate(claim.PeerCertificate)
@@ -69,8 +91,8 @@ func readSavedChildClaim(ctx context.Context, tx sqlExecutor, claim storage.Cont
 		return storage.HTTPActionInput{}, scope.ErrDenied
 	}
 	var original storage.HTTPActionInput
-	if tx.QueryRow(ctx, savedChildClaimSQL, claim.ClaimID, claim.ExecutionID, claim.Generation, identity, claim.FenceToken).Scan(&original.Payload, &original.ProjectID, &original.ActorID, &original.TenantID, &original.ProjectionProjectID, &original.ClaimID, &original.LeaseEpoch, &original.Deadline) != nil {
-		return storage.HTTPActionInput{}, scope.ErrDenied
+	if err := tx.QueryRow(ctx, savedChildClaimSQL, claim.ClaimID, claim.ExecutionID, claim.Generation, identity, claim.FenceToken).Scan(&original.Payload, &original.ProjectID, &original.ActorID, &original.TenantID, &original.ProjectionProjectID, &original.ClaimID, &original.LeaseEpoch, &original.Deadline); err != nil {
+		return storage.HTTPActionInput{}, classifyScopeQueryErr(err)
 	}
 	if original.ProjectID <= 0 || original.ActorID <= 0 || original.TenantID == "" || len(original.Payload) == 0 || len(original.Payload) > 8388608 {
 		return storage.HTTPActionInput{}, scope.ErrDenied
@@ -99,7 +121,7 @@ func readSavedChildWire(ctx context.Context, tx sqlExecutor, claim storage.Conte
 	var digest string
 	err := tx.QueryRow(ctx, `SELECT canonical_wire,digest_sha256 FROM elitea_runtime.execution_saved_child_scopes WHERE execution_id=$1 AND generation=$2 AND scope_id=$3 AND revision=$4 AND state='active' FOR SHARE`, claim.ExecutionID, claim.Generation, reference.ScopeID, reference.Revision).Scan(&raw, &digest)
 	if err != nil {
-		return scope.Wire{}, nil, scope.ErrDenied
+		return scope.Wire{}, nil, classifyScopeQueryErr(err)
 	}
 	wire, err := scope.DecodeWire(raw)
 	if err != nil || wire.Reference() != reference || scope.Digest(raw) != digest {
@@ -138,7 +160,7 @@ func (repo *ExecutionChildScopesRepository) ReadRegisteredSavedChildScope(ctx co
 		return err
 	})
 	if err != nil {
-		return scope.OwningDefinition{}, err
+		return scope.OwningDefinition{}, normalizeScopeTxErr(err)
 	}
 	return owner, nil
 }
@@ -159,7 +181,10 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 		return scope.OwningDefinition{}, err
 	}
 	wire, raw, err := readSavedChildWire(ctx, tx, claim, reference)
-	if err != nil || !savedChildMatchesClaim(wire, original, claim) || purpose != nil && !wire.Allows(*purpose) {
+	if err != nil {
+		return scope.OwningDefinition{}, err
+	}
+	if !savedChildMatchesClaim(wire, original, claim) || purpose != nil && !wire.Allows(*purpose) {
 		return scope.OwningDefinition{}, scope.ErrDenied
 	}
 	member, err := wire.Member(thread)
@@ -175,7 +200,10 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 		}
 		seen[current.Parent.ScopeID] = true
 		parent, _, err := readSavedChildWire(ctx, tx, claim, *current.Parent)
-		if err != nil || !savedChildMatchesClaim(parent, original, claim) {
+		if err != nil {
+			return scope.OwningDefinition{}, err
+		}
+		if !savedChildMatchesClaim(parent, original, claim) {
 			return scope.OwningDefinition{}, scope.ErrDenied
 		}
 		if _, err = parent.Member(current.Family.ParentThreadID); err != nil {
@@ -188,11 +216,14 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 		return scope.OwningDefinition{}, scope.ErrDenied
 	}
 	var definition []byte
-	if tx.QueryRow(ctx, `SELECT d.definition_bytes FROM elitea_runtime.execution_saved_child_definitions m JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) WHERE m.execution_id=$1 AND m.generation=$2 AND m.scope_id=$3 AND m.member_path=$4 AND m.graph_thread_id=$5 AND m.definition_sha256=$6 AND m.resource_project_id=$7 FOR SHARE OF m,d`, claim.ExecutionID, claim.Generation, reference.ScopeID, member.MemberPath, member.ThreadID, member.FrozenDefinitionSHA256, original.ProjectID).Scan(&definition) != nil {
-		return scope.OwningDefinition{}, scope.ErrDenied
+	if err := tx.QueryRow(ctx, `SELECT d.definition_bytes FROM elitea_runtime.execution_saved_child_definitions m JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) WHERE m.execution_id=$1 AND m.generation=$2 AND m.scope_id=$3 AND m.member_path=$4 AND m.graph_thread_id=$5 AND m.definition_sha256=$6 AND m.resource_project_id=$7 FOR SHARE OF m,d`, claim.ExecutionID, claim.Generation, reference.ScopeID, member.MemberPath, member.ThreadID, member.FrozenDefinitionSHA256, original.ProjectID).Scan(&definition); err != nil {
+		return scope.OwningDefinition{}, classifyScopeQueryErr(err)
 	}
 	capturedSource, err := readCapturedRootSource(ctx, tx, *member.SourceReference, original.ProjectID, original.ActorID)
-	if err != nil || capturedSource.Reference.ApplicationID != member.ApplicationID || capturedSource.Reference.VersionID != member.VersionID || capturedSource.Reference.YAMLSHA256 != member.YAMLSHA256 {
+	if err != nil {
+		return scope.OwningDefinition{}, normalizeScopeTxErr(err)
+	}
+	if capturedSource.Reference.ApplicationID != member.ApplicationID || capturedSource.Reference.VersionID != member.VersionID || capturedSource.Reference.YAMLSHA256 != member.YAMLSHA256 {
 		return scope.OwningDefinition{}, scope.ErrDenied
 	}
 	owner, err := wire.OwningDefinition(raw, definition, thread, ancestors)
@@ -223,7 +254,10 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		}
 		// Registration dispatch requires RUNNING; SUSPENDED is read-only recovery.
 		var running bool
-		if tx.QueryRow(ctx, `SELECT state='RUNNING' FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&running) != nil || !running {
+		if err := tx.QueryRow(ctx, `SELECT state='RUNNING' FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&running); err != nil {
+			return classifyScopeQueryErr(err)
+		}
+		if !running {
 			return scope.ErrDenied
 		}
 		// Serialize same-(execution_id, generation) registrations with a
@@ -247,7 +281,10 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			return scope.ErrDenied
 		}
 		root, err := repo.originalSavedChildRoot(ctx, tx, original, claim)
-		if err != nil || verifyCapturedSavedToolFamily(root, parent, request.Family) != nil {
+		if err != nil {
+			return err
+		}
+		if verifyCapturedSavedToolFamily(root, parent, request.Family) != nil {
 			return scope.ErrDenied
 		}
 		candidate := scope.Wire{SchemaVersion: scope.Schema, Revision: 1, ExecutionID: claim.ExecutionID, Generation: claim.Generation, TenantID: original.TenantID, ResourceProjectID: original.ProjectID, ProjectionProjectID: original.ProjectionProjectID, ActorID: original.ActorID, RootInputSHA256: scope.Digest(original.Payload), Parent: request.Parent, Family: request.Family, Selected: request.Selected, RequestedPurposes: append([]scope.Purpose(nil), request.Purposes...)}
@@ -291,7 +328,10 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			return scope.ErrUnavailable
 		}
 		var scopeCount, scopeBytes int64
-		if tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(octet_length(canonical_wire)),0) FROM elitea_runtime.execution_saved_child_scopes WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&scopeCount, &scopeBytes) != nil || scopeCount >= maxSavedChildScopesPerExecution || scopeBytes >= maxSavedChildScopeBytesPerExecution {
+		if err := tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(octet_length(canonical_wire)),0) FROM elitea_runtime.execution_saved_child_scopes WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&scopeCount, &scopeBytes); err != nil {
+			return scope.ErrUnavailable
+		}
+		if scopeCount >= maxSavedChildScopesPerExecution || scopeBytes >= maxSavedChildScopeBytesPerExecution {
 			return scope.ErrDenied
 		}
 		captured, err := repo.catalog.CaptureSavedChildCatalog(ctx, claim, original, parent, request)
@@ -327,7 +367,10 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			return err
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_saved_child_scopes(execution_id,generation,scope_id,revision,digest_sha256,canonical_wire,parent_scope_id,state,registration_claim_id,registration_lease_epoch) VALUES($1,$2,$3,1,$4,$5,$6,'active',$7,$8) ON CONFLICT(execution_id,generation,scope_id) DO NOTHING`, claim.ExecutionID, claim.Generation, candidate.ScopeID, candidate.Reference().DigestSHA256, raw, parentScopeID(request.Parent), original.ClaimID, original.LeaseEpoch)
-		if err != nil || tag.RowsAffected() != 1 {
+		if err != nil {
+			return scope.ErrUnavailable
+		}
+		if tag.RowsAffected() != 1 {
 			return scope.ErrDenied
 		}
 		total := 0

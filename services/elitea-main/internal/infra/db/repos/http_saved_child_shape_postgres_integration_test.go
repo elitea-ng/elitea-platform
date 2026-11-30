@@ -474,3 +474,202 @@ nodes:
 		t.Fatalf("persisted effect rows = %d, want %d", got, concurrency)
 	}
 }
+
+// Proves that concurrent RegisterSavedChild (savedChildClaimSQL: FOR SHARE OF j,c,ws,e),
+// Begin (lockHTTPActionClaim: FOR SHARE OF j,c), codeAccessSQL (FOR UPDATE OF j,c,ws,command),
+// and CaptureFrozenSavedChildVersion on the exact same (execution_id, generation) execute
+// with zero PostgreSQL AB-BA deadlocks (SQLSTATE 40P01) or spurious denials.
+func TestPostgresSavedChildAndCodeLockOrderHasZeroDeadlocks(t *testing.T) {
+	const fanoutHTTPYAML = `entry_point: each
+nodes:
+  - id: each
+    type: map
+    worker: fetch
+    max_items: 64
+  - id: fetch
+    type: http
+    revision: 2
+    operation: tracker.item
+    request:
+      path: {item: {from: k}}
+    response: {mode: json}
+    output: [out]
+`
+	w := newHTTPWorld(t, "POST")
+	rawVersion, err := json.Marshal(map[string]any{
+		"agent_type":   "pipeline",
+		"instructions": fanoutHTTPYAML,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozenVersion, err := storage.FreezeHTTPChildVersion(31, 41, rawVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frozenDigest := scope.FrozenDefinitionDigest(1, 31, 41, frozenVersion)
+
+	var srcRef scope.SourceReference
+	if err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
+		var err error
+		srcRef, err = captureMainSourceReference(t.Context(), tx, 1, httpWorldActor, 31, 41, frozenVersion)
+		return err
+	}); err != nil {
+		t.Fatalf("capture root source definition: %v", err)
+	}
+
+	snap, err := app.FreezeSnapshot(31, 41, fanoutHTTPYAML)
+	if err != nil || snap == nil || len(snap.Nodes) != 1 {
+		t.Fatalf("freeze root snapshot: snap=%v err=%v", snap, err)
+	}
+	applicationJSON, err := json.Marshal(map[string]any{
+		"id":                31,
+		"version_id":        41,
+		"source_definition": srcRef,
+		"version_details": map[string]any{
+			"instructions":         fanoutHTTPYAML,
+			"http_action_snapshot": snap,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
+		ThreadId:          proto.String("root-thread"),
+		Application:       applicationJSON,
+		ToolkitGuardrails: []byte(`{}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	payloadDigestHex := scope.Digest(payload)
+	payloadDigestBytes := codeIntentDigestBytes(payloadDigestHex)
+	w.exec(`UPDATE elitea_runtime.input_bundle_entries SET content_bytes=$1, content_size=$2, content_digest=$3 WHERE input_bundle_id=$4`,
+		payload, len(payload), payloadDigestBytes, "bundle-"+httpWorldExecution)
+	w.exec(`UPDATE elitea_runtime.command_outbox SET authority_granted_at=clock_timestamp() WHERE execution_id=$1 AND generation=1`,
+		httpWorldExecution)
+
+	scopesRepo, err := NewExecutionChildScopesRepository(w.pool, nil, []scope.Purpose{scope.NestedHTTP})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := storage.NewRuntimeSavedChildCatalogSource(scopesRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopesRepo = scopesRepo.WithSavedChildCatalog(catalog)
+
+	identity, _ := url.Parse(effectsWorkload)
+	claim := storage.ContentClaim{
+		PeerCertificate: &x509.Certificate{URIs: []*url.URL{identity}},
+		ExecutionID:     httpWorldExecution,
+		Generation:      1,
+		ClaimID:         httpWorldClaim,
+		FenceToken:      bytes.Repeat([]byte{0x11}, 32),
+	}
+	rootThread := app.RootGraphThread("1", 1, 1, "root-thread")
+
+	const iterations = 50
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errCh := make(chan error, iterations*4)
+
+	// Contender 1: RegisterSavedChild (savedChildClaimSQL: FOR SHARE OF j,c,ws,e).
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < iterations; i++ {
+			childThread := fmt.Sprintf("m1:item-%d", i%32)
+			reg := scope.Registration{
+				SchemaVersion: scope.Schema,
+				Family: scope.OriginalFamily{
+					Kind:            "map_item",
+					ParentThreadID:  rootThread,
+					ChildThreadID:   childThread,
+					NodeID:          "each",
+					OwnedNodeID:     "fetch",
+					GraphStep:       1,
+					Ordinal:         uint32(i % 32),
+					ConfigSHA256:    scope.Digest([]byte("map-cfg")),
+					InputSHA256:     scope.Digest([]byte(fmt.Sprintf("item-%d", i%32))),
+					WorkerSHA256:    scope.Digest([]byte("fetch-cfg")),
+					SourceSHA256:    scope.Digest([]byte("source")),
+					CatalogSHA256:   scope.Digest([]byte(fmt.Sprintf("catalog-%d", i%32))),
+					AdmittedThreads: []string{childThread},
+				},
+				Selected: scope.SavedSelector{
+					ApplicationID:          31,
+					VersionID:              41,
+					FrozenDefinitionSHA256: frozenDigest,
+				},
+				Purposes: []scope.Purpose{scope.NestedHTTP},
+				Members: []scope.RequestedMember{{
+					MemberPath:             "",
+					ThreadID:               childThread,
+					FrozenDefinitionSHA256: frozenDigest,
+				}},
+			}
+			if _, err := scopesRepo.RegisterSavedChild(t.Context(), claim, reg); err != nil {
+				errCh <- fmt.Errorf("iter %d RegisterSavedChild: %w", i, err)
+				return
+			}
+		}
+	}()
+
+	// Contender 2: lockHTTPActionClaim (FOR SHARE OF j,c).
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		admitted := w.admission(httpWorldClaim, 1)
+		for i := 0; i < iterations; i++ {
+			err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{}, func(tx sqlExecutor) error {
+				return lockHTTPActionClaim(t.Context(), tx, admitted)
+			})
+			if err != nil {
+				errCh <- fmt.Errorf("iter %d lockHTTPActionClaim: %w", i, err)
+				return
+			}
+		}
+	}()
+
+	// Contender 3: codeAccessSQL (FOR UPDATE OF j,c,ws,command).
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < iterations; i++ {
+			err := w.repo.store.WithinTx(t.Context(), pgx.TxOptions{IsoLevel: pgx.Serializable, AccessMode: pgx.ReadWrite}, func(tx sqlExecutor) error {
+				var a codeAccess
+				return tx.QueryRow(t.Context(), codeAccessSQL, claim.ClaimID, claim.ExecutionID, int64(claim.Generation), effectsWorkload, claim.FenceToken, "RUNNING").Scan(
+					&a.tenant, &a.project, &a.projection, &a.actor, &a.response, &a.inputBundle, &a.peer, &a.attempt, &a.epoch, &a.desired, &a.mode, &a.input, &a.digest, &a.now, &a.lease, &a.deadline,
+				)
+			})
+			if err != nil {
+				errCh <- fmt.Errorf("iter %d codeAccessSQL: %w", i, err)
+				return
+			}
+		}
+	}()
+
+	// Contender 4: CaptureFrozenSavedChildVersion concurrently (verifies no lock-upgrade deadlock).
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		<-start
+		for i := 0; i < iterations; i++ {
+			if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), claim, 31, 41, frozenDigest, frozenVersion, frozenVersion); err != nil {
+				errCh <- fmt.Errorf("iter %d CaptureFrozenSavedChildVersion: %w", i, err)
+				return
+			}
+		}
+	}()
+
+	close(start)
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
+}

@@ -210,7 +210,7 @@ const EMPTY_DYNAMIC_ARGS_SCHEMAS: Readonly<Record<string, unknown>> = {};
  * Split out of the hook body to keep it under the §3.5 complexity budget.
  */
 function shouldReadToolCatalogue(toolkit: VersionTool | undefined): boolean {
-  if (toolkit === undefined) return false;
+  if (toolkit === undefined || toolkit.type === 'application') return false;
   const selected = toolkit.settings?.['selected_tools'];
   return !Array.isArray(selected) || selected.length === 0;
 }

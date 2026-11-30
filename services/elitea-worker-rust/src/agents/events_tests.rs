@@ -3279,3 +3279,101 @@ fn a_long_or_multibyte_node_path_keeps_a_routable_distinct_notice_id() {
         "a saved pipeline bound with no graph path is not a node"
     );
 }
+
+#[test]
+fn printer_pause_after_completed_llm_turn_projects_and_finishes_cleanly() {
+    let printer_pause_event = || {
+        let payload = GraphInterruptPayload {
+            kind: "after".to_owned(),
+            node: Some("print_answer".to_owned()),
+            thread_id: "thread-1".to_owned(),
+            checkpoint_id: "6feba8ec-0dda-4422-8416-159b8e52043e".to_owned(),
+            message: None,
+            data: None,
+        };
+        let mut interrupt_event = Event::with_id("printer-interrupt", "invocation-1");
+        interrupt_event.timestamp = timestamp(2);
+        interrupt_event.author = "root-agent".to_owned();
+        interrupt_event.llm_response.content = Some(Content {
+            role: "assistant".to_owned(),
+            parts: vec![Part::Text {
+                text: "Formatted final output".to_owned(),
+            }],
+        });
+        interrupt_event.provider_metadata.insert(
+            INTERRUPT_METADATA_KEY.to_owned(),
+            payload.to_metadata_value(),
+        );
+        interrupt_event.provider_metadata.insert(
+            super::graph::PRINTER_PAUSE_METADATA_KEY.to_owned(),
+            json!({
+                "schema": "elitea.pipeline.printer-pause.v1",
+                "node_name": "print_answer",
+                "reset_node_name": "print_answer_reset",
+                "definition_digest": "sha256:fc62cddf529d135ae5dd50268c040018bc71aa0cc51bc73612d1ad3ccd257732",
+                "node_digest": "sha256:788ea3fd2f52dba8cf9fc513f7cc8fd47fbeee7ed0939acd5982a3a76fb7552c"
+            })
+            .to_string(),
+        );
+        interrupt_event
+    };
+
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(json!({})))
+            .expect("pipeline projector");
+    projector.start(timestamp(0)).expect("start");
+
+    let llm_turn = event(
+        "compose-answer",
+        1,
+        false,
+        true,
+        vec![Part::Text {
+            text: "Draft answer".into(),
+        }],
+    );
+    assert!(!projector.project(&llm_turn).expect("llm turn").is_empty());
+
+    let printer_batch = projector
+        .project(&printer_pause_event())
+        .expect("printer pause after completed llm turn must project");
+    assert!(printer_batch.is_empty());
+
+    let eos_events: Vec<Value> = projector
+        .finish_after_eos(
+            CompletedAgentBrowserOutput::fixture("Draft answer"),
+            timestamp(3),
+        )
+        .expect("eos after printer pause")
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+    assert_eq!(eos_events.len(), 2);
+    assert_eq!(eos_events[0]["type"], "agent_response");
+    assert_eq!(eos_events[0]["content"], "Formatted final output");
+    assert_eq!(eos_events[1]["type"], "full_message");
+    assert_eq!(eos_events[1]["content"], "Formatted final output");
+
+    // Fail closed if a tool call is still open when the printer pause arrives.
+    let mut active_tool_projector =
+        AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(json!({})))
+            .expect("pipeline projector");
+    active_tool_projector.start(timestamp(0)).expect("start");
+    let open_tool = event(
+        "open-tool",
+        1,
+        false,
+        false,
+        vec![Part::FunctionCall {
+            name: "read_file".to_owned(),
+            args: json!({"path": "a.csv"}),
+            id: Some("call-1".to_owned()),
+            thought_signature: None,
+        }],
+    );
+    active_tool_projector
+        .project(&open_tool)
+        .expect("open tool call");
+    let err = projection_error(active_tool_projector.project(&printer_pause_event()));
+    assert_eq!(err.code(), AgentEventProjectionErrorCode::InvalidState);
+}

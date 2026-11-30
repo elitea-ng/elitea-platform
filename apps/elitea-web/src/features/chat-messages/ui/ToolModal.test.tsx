@@ -183,4 +183,52 @@ describe('ToolModal on a restored trace pin', () => {
     await vi.waitFor(() => { expect(load).toHaveBeenCalled(); });
     expect(screen.getAllByRole('heading', { name: 'mock_tool_status' }).length).toBeGreaterThan(0);
   });
+
+  it('shows parallel - <name> and fan-out metadata/status in INPUT and OUTPUT when a fan-out member failed without trace body', () => {
+    const load = vi.fn();
+    renderUnderLoader(load, {
+      type: 'parallel',
+      name: 'send_webhook',
+      status: 'error',
+      isError: true,
+      toolMeta: {
+        fanout_status: 'failed',
+        fanout_v1: { kind: 'parallel', node: 'publish', member: 'notify', ordinal: 2, total: 2 },
+      },
+    });
+    expect(load).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { name: 'parallel - send_webhook' })).toBeInTheDocument();
+    expect(screen.getByTestId('tool-modal-pane-input').textContent).toContain('"member": "notify"');
+    expect(within(screen.getByTestId('tool-modal-pane-output')).getByText(/Status: failed \(parallel branch "notify", 2\/2\)\./)).toBeInTheDocument();
+  });
+
+  it('keeps fan-out metadata/status fallback when a restored fan-out trace pin resolves empty, and prefers loaded body when non-empty', async () => {
+    const emptyLoad = vi.fn().mockResolvedValue({ toolInputs: undefined, output: '' });
+    const fanoutRestored = {
+      ...restored,
+      type: 'parallel',
+      name: 'send_webhook',
+      status: 'error',
+      isError: true,
+      toolMeta: {
+        fanout_status: 'failed',
+        fanout_v1: { kind: 'parallel', node: 'publish', member: 'notify', ordinal: 2, total: 2 },
+      },
+    };
+    const first = renderUnderLoader(emptyLoad, fanoutRestored);
+
+    await vi.waitFor(() => { expect(emptyLoad).toHaveBeenCalledTimes(1); });
+    expect(screen.getByTestId('tool-modal-pane-input').textContent).toContain('"member": "notify"');
+    expect(within(screen.getByTestId('tool-modal-pane-output')).getByText(/Status: failed \(parallel branch "notify", 2\/2\)\./)).toBeInTheDocument();
+    first.unmount();
+
+    const populatedLoad = vi.fn().mockResolvedValue({ toolInputs: { url: 'https://example.test/hook' }, output: '{"ok":true}' });
+    renderUnderLoader(populatedLoad, fanoutRestored);
+
+    await vi.waitFor(() => {
+      expect(screen.getByTestId('tool-modal-pane-output').textContent).toContain('{"ok":true}');
+    });
+    expect(screen.getByTestId('tool-modal-pane-input').textContent).toContain('https://example.test/hook');
+    expect(screen.getByTestId('tool-modal-pane-output').textContent).not.toContain('Status: failed');
+  });
 });

@@ -132,13 +132,13 @@ function useLoopToolSelection(
   // every time for a toolkit that has no explicit selection at all.
   const enabledTools = selectedToolkit?.settings?.selected_tools ?? NO_TOOLS;
 
-  // The dynamic catalogue (#440). It runs only for a toolkit with no
+  // The dynamic catalogue (#440). It runs only for a non-application toolkit with no
   // explicit `selected_tools`, which is the case the baseline fetched for.
   const dynamicTools = toolkitTools.useToolkitTools({
     projectId,
     toolkitId: selectedToolkit?.id,
     toolkitType: selectedToolkit?.type,
-    enabled: selectedToolkit !== undefined && enabledTools.length === 0,
+    enabled: selectedToolkit !== undefined && selectedToolkit.type !== 'application' && enabledTools.length === 0,
   });
 
   // The node's OWN currently-configured `selectedTool` is added as a
