@@ -71,6 +71,8 @@ When you do not set a field, the platform uses the Elitea AI brand (brand guide 
 
 A hand-tuned scheme token can set the focus colour separately: the token `focus.ring` holds the ring colour for each scheme (by default the signal colour).
 
+The scheme tokens also hold the 27 colour roles of the brand guide as `role.*` tokens (for example `role.textMuted` or `role.primary`). Thirteen roles each have one older token of the same meaning, for example `role.textMuted` and `text.primary`; a hand-tuned older token also sets its role, unless you tune the role itself. If you tune a role, give its older token the same colour. The upgrade note `docs/upgrading/2026-11-27-3091-colour-roles-hand-tuned-legacy-ids.md` lists the pairs.
+
 <Note>
 A deployment that has its own brand pack, or its own scheme tokens, keeps its look after an upgrade. Only fields that inherit the default show the Elitea AI look. To start again from the default, reset the field.
 </Note>
