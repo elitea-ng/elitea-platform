@@ -185,6 +185,51 @@ fn refused_folders() {
     assert_eq!(refused(&f.dir.path().join("missing")), "folder_refused");
 }
 
+#[test]
+fn a_folder_around_this_folder_or_another_added_folder_is_refused() {
+    let f = fixture();
+    std::fs::create_dir_all(f.dir.path().join("projects")).expect("projects");
+    let id = f.folder("projects/repo");
+    let policy = local_work();
+    let refused = |path: &Path| {
+        f.store
+            .folder_picked(&id, &policy, path)
+            .expect_err("refused")
+            .message
+    };
+    // Its files would have that folder's rules, not this folder's.
+    let projects = f.outside("projects");
+    assert!(refused(&projects).contains("holds this folder"));
+
+    let outer = f.outside("outer");
+    let specs = f.outside("outer/specs");
+    std::fs::create_dir_all(specs.join("sub")).expect("sub");
+    f.add(&id, &specs);
+    assert!(refused(&outer).contains("already added"));
+    assert!(refused(&specs.join("sub")).contains("already added"));
+    // The same folder again changes nothing.
+    assert_eq!(f.add(&id, &specs).folders.len(), 1);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn the_data_volume_spelling_is_refused_and_stored_as_the_same_path() {
+    let f = fixture();
+    let id = f.folder("repo");
+    let policy = local_work();
+    let data = |path: &Path| PathBuf::from(format!("/System/Volumes/Data{}", path.display()));
+    let repo = std::fs::canonicalize(f.dir.path().join("repo")).expect("repo");
+    let inside = f
+        .store
+        .folder_picked(&id, &policy, &data(&repo))
+        .expect_err("the folder itself");
+    assert_eq!(inside.code, "folder_refused");
+    let specs = f.outside("specs");
+    let status = f.add(&id, &data(&specs));
+    assert_eq!(status.folders[0].path, specs.display().to_string());
+    assert!(status.folders[0].active);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_link_is_resolved_and_the_folder_moving_makes_it_inactive() {

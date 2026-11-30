@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use elitea_local_tools::policy::LocalWorkPolicy;
-use elitea_local_tools::read_roots::MAX_READ_ROOTS;
+use elitea_local_tools::read_roots::{MAX_READ_ROOTS, without_data_volume};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -178,39 +178,90 @@ impl TrustStore {
 
     /// Why `canonical` can never be an additional folder of `owner`, or
     /// `None`: the filesystem root, the home folder itself, the app's own
-    /// directories (or a folder holding one), the folder itself or a folder
-    /// inside it, a credential directory, or what is not a directory.
+    /// directories (or a folder holding one), the folder itself, a folder
+    /// inside it or one that holds it, a credential directory, or what is
+    /// not a directory. Paths compare by one spelling
+    /// ([`without_data_volume`]).
     fn folder_refusal(&self, owner: &Workspace, canonical: &Path) -> Option<Refusal> {
         if !canonical.is_dir() {
             return Some(refused("That is not a folder."));
         }
-        let home = std::env::home_dir().and_then(|home| std::fs::canonicalize(home).ok());
+        let canonical = &without_data_volume(canonical);
+        let real = |path: &Path| {
+            std::fs::canonicalize(path)
+                .ok()
+                .map(|path| without_data_volume(&path))
+        };
+        let home = std::env::home_dir().and_then(|home| real(&home));
         if canonical.parent().is_none() || home.as_deref() == Some(canonical) {
             return Some(refused(
                 "The filesystem root and your home folder cannot be added; choose a project folder.",
             ));
         }
         if self.refused.iter().any(|dir| {
-            let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.clone());
+            let dir = real(dir).unwrap_or_else(|| dir.clone());
             canonical.starts_with(&dir) || dir.starts_with(canonical)
         }) {
             return Some(refused(
                 "A folder holding the app's own data cannot be added.",
             ));
         }
-        if std::fs::canonicalize(&owner.path).is_ok_and(|root| canonical.starts_with(root)) {
+        let root = real(Path::new(&owner.path));
+        if root
+            .as_ref()
+            .is_some_and(|root| canonical.starts_with(root))
+        {
             return Some(refused(
                 "That folder is already part of this folder: the agent can read it.",
+            ));
+        }
+        // The files of this folder would have that folder's rules.
+        if root.is_some_and(|root| root.starts_with(canonical)) {
+            return Some(refused(
+                "That folder holds this folder; choose a folder beside it instead.",
             ));
         }
         if let Some(home) = &home
             && elitea_local_tools::sandbox::credential_paths(home)
                 .iter()
-                .filter_map(|path| std::fs::canonicalize(path).ok())
+                .filter_map(|path| real(path))
                 .any(|path| canonical.starts_with(path))
         {
             return Some(refused("A folder that holds credentials cannot be added."));
         }
+        None
+    }
+
+    /// Why `canonical` cannot join `record`'s list beside its folders: it is
+    /// inside or around one (each path has one folder's rules).
+    fn folder_conflict(record: Option<&FoldersRecord>, canonical: &Path) -> Option<Refusal> {
+        if let Some(record) = record
+            && record.folders.iter().any(|grant| {
+                let other = Path::new(&grant.path);
+                grant.path != canonical.as_os_str().to_string_lossy()
+                    && (canonical.starts_with(other) || other.starts_with(canonical))
+            })
+        {
+            return Some(refused(
+                "That folder is inside or around a folder already added; remove that one first.",
+            ));
+        }
+        None
+    }
+
+    /// Why `canonical` is too large to add: on Linux, the sandbox walks each
+    /// folder for its `path_deny` files and hides one past its cap.
+    #[allow(clippy::missing_const_for_fn, clippy::unnecessary_wraps)] // not Linux
+    fn folder_too_large(canonical: &Path) -> Option<Refusal> {
+        #[cfg(target_os = "linux")]
+        if !elitea_local_tools::sandbox::bubblewrap::folder_fits(canonical) {
+            return Some(refused(&format!(
+                "That folder holds more than {} folders, too many for the sandbox to check \
+                 for path_deny files; choose a smaller folder.",
+                elitea_local_tools::sandbox::bubblewrap::MAX_WALK_DIRS
+            )));
+        }
+        let _ = canonical;
         None
     }
 
@@ -250,11 +301,29 @@ impl TrustStore {
         let record = owner.as_ref().and_then(|owner| self.checked_folders(owner));
         let allowed = policy.allowed;
         let folders = match (&owner, &record) {
-            (Some(owner), Some(record)) => record
-                .folders
-                .iter()
-                .map(|grant| self.folder_entry(owner, grant, allowed))
-                .collect(),
+            (Some(owner), Some(record)) => {
+                let mut entries: Vec<FolderEntry> = Vec::new();
+                for grant in &record.folders {
+                    let mut entry = self.folder_entry(owner, grant, allowed);
+                    // One inside or around an earlier folder is not used
+                    // (`ReadRoots::open` leaves it out).
+                    let path = Path::new(&grant.path);
+                    if entry.inactive_reason.is_none()
+                        && entries.iter().any(|earlier| {
+                            if earlier.inactive_reason.is_some() {
+                                return false;
+                            }
+                            let earlier = Path::new(&earlier.path);
+                            path.starts_with(earlier) || earlier.starts_with(path)
+                        })
+                    {
+                        entry.active = false;
+                        entry.inactive_reason = Some(Inactive::Refused);
+                    }
+                    entries.push(entry);
+                }
+                entries
+            }
             _ => Vec::new(),
         };
         let inherited_from = owner
@@ -370,16 +439,20 @@ impl TrustStore {
         picked: &Path,
     ) -> Result<FolderPick, Refusal> {
         let owner = self.editable_owner(workspace_id, policy)?;
-        let canonical =
-            std::fs::canonicalize(picked).map_err(|_| refused("The folder cannot be found."))?;
+        let canonical = std::fs::canonicalize(picked)
+            .map(|path| without_data_volume(&path))
+            .map_err(|_| refused("The folder cannot be found."))?;
         if let Some(refusal) = self.folder_refusal(&owner, &canonical) {
             return Err(refusal);
         }
-        let count = self
-            .checked_folders(&owner)
-            .map_or(0, |record| record.folders.len());
-        if count >= MAX_READ_ROOTS {
+        let record = self.checked_folders(&owner);
+        if record.as_ref().map_or(0, |record| record.folders.len()) >= MAX_READ_ROOTS {
             return Err(too_many());
+        }
+        if let Some(refusal) = Self::folder_conflict(record.as_ref(), &canonical)
+            .or_else(|| Self::folder_too_large(&canonical))
+        {
+            return Err(refusal);
         }
         let token = uuid::Uuid::new_v4().to_string();
         let mut pending = self.picks.lock().map_err(|_| poisoned())?;
@@ -437,9 +510,13 @@ impl TrustStore {
         // Checked again: the folder may have changed since it was picked.
         let canonical = std::fs::canonicalize(&pick.path)
             .ok()
+            .map(|path| without_data_volume(&path))
             .filter(|canonical| *canonical == pick.path)
             .ok_or_else(|| refused("The folder moved since you chose it; choose it again."))?;
-        if let Some(refusal) = self.folder_refusal(&owner, &canonical) {
+        if let Some(refusal) = self
+            .folder_refusal(&owner, &canonical)
+            .or_else(|| Self::folder_too_large(&canonical))
+        {
             return Err(refusal);
         }
         let digest =
@@ -457,6 +534,9 @@ impl TrustStore {
             }
             if record.folders.len() >= MAX_READ_ROOTS {
                 return Err(too_many());
+            }
+            if let Some(refusal) = Self::folder_conflict(Some(record), &canonical) {
+                return Err(refusal);
             }
             record.folders.push(Grant {
                 path: path.clone(),
