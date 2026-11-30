@@ -51,12 +51,12 @@ Verified without modifying any fixture file (`db_action_tests::etl_acceptance_fi
 - **Go Main (`services/elitea-main`)**:
   - `internal/domain/executionchildscope/{contract.go,contract_test.go}`
   - `internal/domain/pipelinelimits/{db_nodes.go,db_nodes_test.go,fanout_families_test.go,limits.go,node_settings.go}`
-  - `internal/infra/db/repos/execution_child_scopes_test.go`
-  - `internal/infra/storage/{configurations_materializer.go,db_action_materializer_test.go,runtime_application_definition_test.go,runtime_application_version.go,runtime_saved_child_capture_test.go,runtime_saved_child_scope.go,runtime_saved_child_scope_test.go}`
+  - `internal/infra/db/repos/{execution_child_scopes.go,execution_child_scopes_test.go}`
+  - `internal/infra/storage/{configurations_materializer.go,db_action_materializer_test.go,runtime_application_definition_test.go,runtime_application_version.go,runtime_http_action_test.go,runtime_saved_child_capture_test.go,runtime_saved_child_scope.go,runtime_saved_child_scope_test.go}`
   - `internal/runtimecomposition/{code_consumers.go,code_consumers_config_test.go,composition.go}`
 - **Rust Worker (`services/elitea-worker-rust`)**:
-  - `src/agents/{application_pipeline.rs,application_tools.rs,ordinary.rs,pipeline.rs}`
-  - `src/agents/pipeline/{parallel_application_resolver.rs,saved_child_scope_provider.rs,saved_code_child_tests.rs}`
+  - `src/agents/{application_pipeline.rs,application_tools.rs,native_runtime.rs,ordinary.rs,pipeline.rs}`
+  - `src/agents/pipeline/{composition.rs,parallel_application_resolver.rs,saved_child_scope_provider.rs,saved_code_child_tests.rs}`
   - `src/agents/graph/{compiler.rs,db_action_runtime.rs,db_action_tests.rs,fanout_families_parity_tests.rs,map_compiler.rs,parallel_cards_tests.rs,parallel_compiler.rs,parallel_compiler_map_agent_tests.rs,parallel_compiler_map_tests.rs,parallel_compiler_tests.rs}`
   - `src/state/{postgres_checkpointer.rs,postgres_checkpointer/node_attempts.rs,postgres_session.rs}`
 - **Web (`apps/elitea-web`)**:
@@ -83,16 +83,25 @@ Verified without modifying any fixture file (`db_action_tests::etl_acceptance_fi
 | 12. AuthN, OAuth, PAT & crypto hygiene | Domain-separated SHA-256 digests (`visit_id`, `effect_id`, `db-child-visit.v1`, `owned-db.v1`, `fanout-child-input.v1`) bind child thread, node ID, and step; strict 64-hex validation on `scope_id`/`digest_sha256` and `revision == 1`. |
 | 13. RCE & infrastructure privilege escalation | Zero eval, shell, dynamic code loading, or privilege escalation paths added; Worker requires no new container or RBAC capabilities. |
 
+## Review hardening follow-up (`SEC-5E4-01`..`SEC-5E4-05`)
+
+- `SEC-5E4-01`: `SavedChildHttpOwner::requested_purposes()` and `ScopedAgentMember::{has_http_nodes,has_db_nodes}` request `SavedChildPurpose::NestedDb` only when DB nodes are actually in scope; Main's `RegisterSavedChild` and `RegisterSavedChildScope` fail closed (`ErrDenied` / `codes.PermissionDenied`, 0 rows inserted) whenever `NestedDB` is requested without explicit grant (disabled operator policy or parent scope lacking `NestedDB`); Worker's `RegisteredSavedChildScopeProvider::for_visit` re-verifies Main's active scope on every `NestedDb` visit before dialing the target DB (`nested_db_re_verifies_scope_each_visit_and_fails_closed_on_revocation_with_zero_dials`, `TestRegisterSavedChildScopeRPC`, `execution_child_scopes_test.go`).
+- `SEC-5E4-02`: `DbActionAttempt::execute_attempt_reported` computes `effect_id` upfront for crash-reclaimed writes (`recovering_started()`) so pre-reconciliation deadline expiry (`AttemptTimeout`), cancellation, scope failure, or param error preserve `ReplaySafety::UnknownExternalEffect { effect_id }` instead of downgrading to `NoExternalEffect` (`crash_reclaimed_write_preserves_unknown_external_effect_on_expired_deadline_or_scope_failure`).
+- `SEC-5E4-03`: Shared `db_node_activation_id` folds `APPLICATION_VISIT_STATE_KEY` (when present) into a domain-separated child `activation_id` in both `DbActionAttempt::run_write` and `DbActionCommittedProjector::verify_receipt`, keeping root `db_activation_id` unchanged while isolating looped saved-child visits (`looped_saved_child_visits_produce_distinct_effect_ids_and_projector_verifies_exact_visit`, `db_session_journal_thread_id_isolates_siblings_and_loop_visits`).
+- `SEC-5E4-04`: `NativeRuntimeAssembler::postgres` shares a single worker-wide 32-permit `db_worker_semaphore` across `OrdinaryNativeAgentAssembler` and `PipelineNativeAgentAssembler`.
+- `SEC-5E4-05`: `composition.rs` strips `"db_action_snapshot"` from `AdmittedSavedPipeline.version` immediately after `PipelineExecutionProfile::from_nested_version` parses it into `Zeroizing<String>`.
+
 ## Verification commands & results
 
-- **Go Main** (`services/elitea-main`):
+- **Go Main** (`services/elitea-main` & `libs/go/faults`):
   - `GOMAXPROCS=4 go test -p 2 -count=1 -race ./internal/domain/executionchildscope/... ./internal/domain/pipelinelimits/... ./internal/application/dbaction/... ./internal/application/agentexecution/... ./internal/infra/storage/... ./internal/infra/db/repos/... ./internal/runtimecomposition/...` — PASS across all 11 packages.
   - `go vet ./...` — PASS.
   - `govulncheck ./...` — 0 affected vulnerabilities.
+  - `cd libs/go/faults && go test -count=1 ./...` — PASS.
 - **Rust Worker** (`services/elitea-worker-rust`, via `slot.sh acquire rust`):
   - `cargo fmt --all -- --check` — PASS.
   - `cargo clippy --offline --locked --all-targets -- -D warnings` — PASS (0 warnings, 0 errors).
-  - `cargo test --offline --locked --lib -- agents::graph::db_action_tests agents::graph::fanout_families_parity_tests agents::pipeline::saved_child_scope_provider::tests agents::pipeline::saved_code_child_tests agents::graph::http_action_tests agents::application_pipeline_tests agents::graph::node_settings` — **151 passed, 0 failed**.
+  - `cargo test --offline --locked --lib -- agents::graph::db_action_tests agents::graph::fanout_families_parity_tests agents::pipeline::saved_child_scope_provider::tests agents::pipeline::saved_code_child_tests agents::graph::http_action_tests agents::application_pipeline_tests agents::graph::node_settings state::postgres_checkpointer::node_attempts::tests` — **159 passed, 0 failed**.
   - `cargo deny --offline --all-features check advisories` — `advisories ok`.
 - **Web** (`apps/elitea-web`, Node 24):
   - `npx vitest run --config vitest.config.ts --project node src/features/pipelines/` — **283 test files passed** (`3,068` passed, `1` pre-existing expected fail).

@@ -58,7 +58,7 @@ use super::compiler::{
 };
 use super::db_action_runtime::{
     DbActionAttempt, DbActionCommittedProjector, DbSessionJournal, DbSessionKey,
-    PipelineDbActionExecutor,
+    PipelineDbActionExecutor, db_node_activation_id,
 };
 use super::node_recovery_owner::{
     DB_RECEIPT_AUDIENCE, NodeRecoveryOwnerProof, NodeRecoveryOwnerProofKind,
@@ -76,7 +76,8 @@ use super::parallel::{
 };
 use crate::agents::pipeline::saved_child_http::SavedChildScopeRef;
 use crate::agents::pipeline::saved_child_scope_provider::{
-    SavedChildRootIdentity, SavedChildScopeRegistrar,
+    RegisteredSavedChildScopeProvider, SavedChildPurpose, SavedChildRootIdentity,
+    SavedChildScopeRegistrar,
 };
 use crate::state::{StateWriterLease, StateWriterLeaseLost};
 
@@ -2479,4 +2480,457 @@ nodes:
     assert_eq!(exec_retry.read_count(), 1);
     assert_eq!(flaky_reg.registrations().len(), 1);
     assert_eq!(final_state["results"][0]["outputs"]["out"]["v"], "ok");
+}
+
+/// SEC-5E4-01: `SavedChildPurpose::NestedDb` re-verifies with Main before EVERY
+/// direct DB dial; when Main revokes/denies the scope between two DB visits in
+/// the same child, the second visit fails closed (`AuthorizationDenied`) with 0
+/// DB dials.
+#[tokio::test]
+async fn nested_db_re_verifies_scope_each_visit_and_fails_closed_on_revocation_with_zero_dials() {
+    struct RevocableRegistrar {
+        calls: AtomicUsize,
+        revoked: std::sync::atomic::AtomicBool,
+    }
+    #[async_trait]
+    impl SavedChildScopeRegistrar for RevocableRegistrar {
+        async fn register_scope(
+            &self,
+            _registration_json: Vec<u8>,
+        ) -> Result<SavedChildScopeRef, HttpActionError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if self.revoked.load(Ordering::SeqCst) {
+                return Err(HttpActionError::PolicyDenied);
+            }
+            Ok(SavedChildScopeRef {
+                scope_id: "aa".repeat(32),
+                revision: 1,
+                digest_sha256: "bb".repeat(32),
+            })
+        }
+    }
+
+    let node_yaml = r#"
+id: q_rev
+type: db
+operation: wh.read
+mode: read
+statements:
+  - sql: "SELECT 1 AS v"
+result: {mode: first_row}
+output: [out]
+"#;
+    let def = DbActionNodeDefinition::from_yaml(node_yaml).expect("parse read node");
+    let snapshot = test_snapshot(
+        "wh.read",
+        DbActionDialect::Postgres,
+        DbActionMode::Read,
+        None,
+        "pw",
+    );
+    let rule = snapshot.rule("wh.read").expect("rule").clone();
+    let binding_bytes = rule.binding_digest_bytes().expect("binding digest");
+    let state_types = BTreeMap::from([("out".to_owned(), "dict".to_owned())]);
+
+    let registrar = Arc::new(RevocableRegistrar {
+        calls: AtomicUsize::new(0),
+        revoked: std::sync::atomic::AtomicBool::new(false),
+    });
+    let root = SavedChildRootIdentity {
+        application_id: 31,
+        version_id: 41,
+        frozen_definition_sha256: "66".repeat(32),
+    };
+    let provider: Arc<
+        dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+    > = Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+        registrar.clone(),
+        None,
+        &root,
+        true,
+        "fan_db",
+        "q_rev",
+        1,
+        0,
+        "e1:root",
+        "m1:item-0",
+        &def.config_digest(),
+        vec![SavedChildPurpose::NestedDb],
+    ));
+
+    let executor = ScriptedDbExecutor::new();
+    executor.push_read(Box::new(|_, _, _| {
+        Ok(DbReadOutcome::FirstRow {
+            row: Some(Map::from_iter([("v".to_owned(), json!(1))])),
+            byte_length: 8,
+        })
+    }));
+    let body = Arc::new(
+        DbActionAttempt::new(
+            def.clone(),
+            rule,
+            binding_bytes,
+            state_types,
+            executor.clone(),
+            MemorySessionJournal::new(),
+            EXEC_ID.to_owned(),
+            GENERATION,
+            None,
+            None,
+        )
+        .with_saved_child_scope(Some(provider), true),
+    );
+    let authority = scoped();
+    let policy = NodeRecoveryPolicy::default();
+    let recoverable = RecoverableNode::new(body, def.config_digest(), policy, authority, None);
+
+    // Visit 1 (step 1): granted -> 1 DB dial, 1 scope verification call.
+    let ctx1 = NodeContext::new(State::new(), ExecutionConfig::new("m1:item-0"), 1);
+    let out1 = recoverable.execute(&ctx1).await.expect("visit 1 succeeds");
+    assert_eq!(out1.updates.get("out"), Some(&json!({"v": 1})));
+    assert_eq!(executor.read_count(), 1);
+    assert_eq!(registrar.calls.load(Ordering::SeqCst), 1);
+
+    // Revoke scope on Main before visit 2 (step 2).
+    registrar.revoked.store(true, Ordering::SeqCst);
+    let ctx2 = NodeContext::new(State::new(), ExecutionConfig::new("m1:item-0"), 2);
+    let err2 = recoverable
+        .execute(&ctx2)
+        .await
+        .err()
+        .expect("revoked scope must fail closed on visit 2");
+    assert!(
+        err2.to_string().contains("pipeline.node_recovery.failed"),
+        "unexpected error: {err2}"
+    );
+    assert_eq!(
+        registrar.calls.load(Ordering::SeqCst),
+        2,
+        "visit 2 must re-verify scope with Main"
+    );
+    assert_eq!(
+        executor.read_count(),
+        1,
+        "0 additional DB dials after scope revocation"
+    );
+}
+
+/// SEC-5E4-02: Crash-reclaimed (`recovering_started = true`) DB write child MUST
+/// preserve `ReplaySafety::UnknownExternalEffect { effect_id }` on expired
+/// execution deadline or scope failure: 0 blind re-executions, NEVER
+/// `on_error: continue`d, stops child with `CHILD_EFFECT_UNKNOWN_CODE`.
+#[tokio::test]
+async fn crash_reclaimed_write_preserves_unknown_external_effect_on_expired_deadline_or_scope_failure()
+ {
+    let node_yaml = r#"
+id: load_pg
+type: db
+operation: wh.write
+mode: write
+statements:
+  - sql: "INSERT INTO fact_orders(id) VALUES ($1)"
+    params:
+      - from: order_id
+        type: text
+result: {mode: affected_counts}
+input: [order_id]
+output: [load_res]
+"#;
+    let def = DbActionNodeDefinition::from_yaml(node_yaml).expect("parse write node");
+    let admitted_settings = super::compiler::AdmittedNodeSettings {
+        settings: elitea_agent_runtime::graph::node_settings::NodeSettings {
+            on_error: elitea_agent_runtime::graph::node_settings::OnNodeError::Continue,
+            error_transition: None,
+            always_output_data: false,
+            execute_once: false,
+            retry_on_fail: true,
+            max_tries: Some(3),
+            wait_between_tries_ms: Some(1),
+            timeout_ms: None,
+        },
+        family: super::compiler::AdmittedNodeFamily::Db,
+        outputs: vec![("load_res".to_owned(), "dict".to_owned())],
+        router_default: None,
+    };
+    let policy = admitted_settings
+        .settings
+        .to_recovery_policy()
+        .expect("recovery policy");
+    let snapshot = test_snapshot(
+        "wh.write",
+        DbActionDialect::Postgres,
+        DbActionMode::Write,
+        Some("etl.elitea_effects"),
+        "pw",
+    );
+    let rule = snapshot.rule("wh.write").expect("rule").clone();
+    let binding_bytes = rule.binding_digest_bytes().expect("binding digest");
+    let state_types = BTreeMap::from([
+        ("order_id".to_owned(), "str".to_owned()),
+        ("load_res".to_owned(), "dict".to_owned()),
+    ]);
+    let root = SavedChildRootIdentity {
+        application_id: 31,
+        version_id: 41,
+        frozen_definition_sha256: "77".repeat(32),
+    };
+
+    for (case_name, expired_deadline, deny_scope) in [
+        ("expired_deadline", true, false),
+        ("scope_denied", false, true),
+    ] {
+        let authority = scoped();
+        let mut state = State::new();
+        state.insert("order_id".to_owned(), json!("ord-sec-02"));
+        state.insert(
+            super::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
+            json!("99".repeat(32)),
+        );
+        let ctx = NodeContext::new(state, ExecutionConfig::new("m1:item-crash"), 1);
+        let activation =
+            NodeAttemptActivation::from_context(def.id(), def.config_digest(), &ctx).unwrap();
+        let journal = authority.open(&activation, &policy).await.unwrap();
+        let snap = journal.load_for_tests().await.unwrap();
+        let started = snap.ledger_for_tests().start_attempt(1_000).unwrap();
+        journal
+            .append_for_tests(&snap, started, None)
+            .await
+            .unwrap();
+
+        let executor = ScriptedDbExecutor::new();
+        let reg = Arc::new(RecordingDbScopeRegistrar {
+            deny_all: deny_scope,
+            ..RecordingDbScopeRegistrar::default()
+        });
+        let provider: Arc<
+            dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+        > = Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+            reg,
+            None,
+            &root,
+            true,
+            "fan_db",
+            "load_pg",
+            1,
+            0,
+            "e1:root",
+            "m1:item-crash",
+            &def.config_digest(),
+            vec![SavedChildPurpose::NestedDb],
+        ));
+        let deadline = if expired_deadline {
+            Some(tokio::time::Instant::now() - Duration::from_secs(1))
+        } else {
+            Some(tokio::time::Instant::now() + Duration::from_secs(30))
+        };
+        let body = Arc::new(
+            DbActionAttempt::new(
+                def.clone(),
+                rule.clone(),
+                binding_bytes,
+                state_types.clone(),
+                executor.clone(),
+                MemorySessionJournal::new(),
+                EXEC_ID.to_owned(),
+                GENERATION,
+                None,
+                deadline,
+            )
+            .with_saved_child_scope(Some(provider), true),
+        );
+        let recoverable =
+            RecoverableNode::new(body, def.config_digest(), policy.clone(), authority, None)
+                .with_settings(
+                    admitted_settings.clone(),
+                    Some(Arc::new(EXEC_ID.to_owned())),
+                );
+        let err = recoverable
+            .execute(&ctx)
+            .await
+            .err()
+            .expect("crash-reclaimed write must NEVER continue or silently succeed");
+        assert!(
+            err.to_string().contains("child_effect_unknown"),
+            "{case_name}: expected CHILD_EFFECT_UNKNOWN_CODE, got: {err}"
+        );
+        assert_eq!(
+            executor.write_count(),
+            0,
+            "{case_name}: must perform 0 blind write re-executions"
+        );
+    }
+}
+
+/// SEC-5E4-03: Parent-loop revisits of a saved child pipeline reuse
+/// `(thread_id, step)` with distinct `APPLICATION_VISIT_STATE_KEY` digests;
+/// `db_node_activation_id` folds that visit digest so each visit gets a distinct
+/// `activation_id`, distinct `<marker_table>` `effect_id`, distinct `d1:`
+/// session journal key, and exact `DbActionCommittedProjector` verification.
+#[tokio::test]
+async fn looped_saved_child_visits_produce_distinct_effect_ids_and_projector_verifies_exact_visit()
+{
+    let node_yaml = r#"
+id: load_pg
+type: db
+operation: wh.write
+mode: write
+statements:
+  - sql: "INSERT INTO fact_orders(id) VALUES ($1)"
+    params:
+      - from: order_id
+        type: text
+result: {mode: affected_counts}
+input: [order_id]
+output: [load_res]
+"#;
+    let def = DbActionNodeDefinition::from_yaml(node_yaml).expect("parse write node");
+    let snapshot = test_snapshot(
+        "wh.write",
+        DbActionDialect::Postgres,
+        DbActionMode::Write,
+        Some("etl.elitea_effects"),
+        "pw",
+    );
+    let rule = snapshot.rule("wh.write").expect("rule").clone();
+    let binding_bytes = rule.binding_digest_bytes().expect("binding digest");
+    let state_types = BTreeMap::from([
+        ("order_id".to_owned(), "str".to_owned()),
+        ("load_res".to_owned(), "dict".to_owned()),
+    ]);
+
+    let make_visit_ctx = |visit_hex: &str| {
+        let mut state = State::new();
+        state.insert("order_id".to_owned(), json!("ord-loop"));
+        state.insert(
+            super::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
+            json!(visit_hex),
+        );
+        NodeContext::new(state, ExecutionConfig::new("root/child_agent"), 1)
+    };
+    let ctx_v1 = make_visit_ctx(&"11".repeat(32));
+    let ctx_v2 = make_visit_ctx(&"22".repeat(32));
+
+    let act1 = db_node_activation_id(&ctx_v1, def.id(), 1, &binding_bytes);
+    let act2 = db_node_activation_id(&ctx_v2, def.id(), 1, &binding_bytes);
+    assert_ne!(
+        act1, act2,
+        "looped saved-child visits must derive distinct activation_ids"
+    );
+
+    // Root context without APPLICATION_VISIT_STATE_KEY preserves exact db_activation_id.
+    let ctx_root = NodeContext::new(State::new(), ExecutionConfig::new("root-only"), 1);
+    assert_eq!(
+        db_node_activation_id(&ctx_root, def.id(), 1, &binding_bytes),
+        db_activation_id("root-only", def.id(), 1, &binding_bytes)
+    );
+
+    let executor = ScriptedDbExecutor::new();
+    let seen_effects = Arc::new(Mutex::new(Vec::<String>::new()));
+    for sid in [4001_u64, 4002_u64] {
+        let seen = Arc::clone(&seen_effects);
+        executor.push_write(Box::new(move |_, _, effect_hex| {
+            seen.lock().unwrap().push(effect_hex.to_owned());
+            (
+                Some(sid),
+                Ok(DbWriteOutcome {
+                    affected_counts: vec![1],
+                    session_id: sid,
+                }),
+            )
+        }));
+    }
+    let session_journal = MemorySessionJournal::new();
+    let body = Arc::new(DbActionAttempt::new(
+        def.clone(),
+        rule.clone(),
+        binding_bytes,
+        state_types.clone(),
+        executor.clone(),
+        session_journal.clone(),
+        EXEC_ID.to_owned(),
+        GENERATION,
+        None,
+        None,
+    ));
+    let authority = scoped();
+    let policy = NodeRecoveryPolicy::default();
+    let recoverable = RecoverableNode::new(body, def.config_digest(), policy, authority, None);
+
+    recoverable
+        .execute(&ctx_v1)
+        .await
+        .expect("visit 1 succeeds");
+    recoverable
+        .execute(&ctx_v2)
+        .await
+        .expect("visit 2 succeeds");
+
+    let effects = seen_effects.lock().unwrap().clone();
+    assert_eq!(effects.len(), 2);
+    assert_ne!(
+        effects[0], effects[1],
+        "looped saved-child visits must produce distinct marker effect_ids"
+    );
+    assert_eq!(
+        session_journal.recorded().len(),
+        2,
+        "looped saved-child visits must record distinct DbSessionJournal keys"
+    );
+
+    // DbActionCommittedProjector verifies exact visit receipt and rejects cross-visit replay.
+    let projector =
+        DbActionCommittedProjector::new(def.clone(), state_types, EXEC_ID.to_owned(), GENERATION)
+            .expect("projector");
+    let receipt_v1 = serde_json::to_vec(&json!({
+        "schema_version": "elitea.runtime.db-action-receipt.v1",
+        "effect_id": effects[0],
+        "activation_id": act1,
+        "binding_digest": rule.binding_digest(),
+        "state": "committed",
+        "output": {"committed": true, "affected_counts": [1]},
+    }))
+    .unwrap();
+    let wire_sha = sha256_hex(&receipt_v1);
+    let proof_v1 = NodeRecoveryOwnerProof {
+        schema: "elitea.pipeline.node-recovery-owner-proof.v1".to_owned(),
+        kind: NodeRecoveryOwnerProofKind::CommittedResult,
+        execution_id: EXEC_ID.to_owned(),
+        generation: GENERATION,
+        activation_id: "11".repeat(32),
+        attempt: 1,
+        expected_revision: 2,
+        effect_id: effects[0].clone(),
+        owner_receipt_sha256: wire_sha.clone(),
+        owner_receipt_ref: None,
+        result_ref: Some(NodeRecoveryResultReference {
+            content_id: effects[0].clone(),
+            immutable_version: wire_sha.clone(),
+            digest_sha256: wire_sha,
+            byte_length: receipt_v1.len() as u64,
+            media_type: "application/json".to_owned(),
+            required_grant_audience: DB_RECEIPT_AUDIENCE.to_owned(),
+        }),
+    };
+    let activation_v1 =
+        NodeAttemptActivation::from_context(def.id(), def.config_digest(), &ctx_v1).unwrap();
+    let auth_v1 = NodeAttemptAuthority::for_test_owner_projection(
+        &activation_v1,
+        [1u8; 32],
+        1,
+        [2u8; 32],
+        [3u8; 32],
+    );
+    let projected = projector
+        .project_committed_result(&ctx_v1, &auth_v1, &proof_v1, &receipt_v1)
+        .expect("matching visit 1 receipt accepted");
+    assert_eq!(
+        projected.updates.get("load_res"),
+        Some(&json!({"committed": true, "affected_counts": [1]}))
+    );
+    assert!(
+        projector
+            .project_committed_result(&ctx_v2, &auth_v1, &proof_v1, &receipt_v1)
+            .is_err(),
+        "visit 1 receipt must be refused on visit 2"
+    );
 }

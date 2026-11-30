@@ -166,6 +166,17 @@ impl OrdinaryNativeAgentAssembler {
         self
     }
 
+    /// SEC-5E4-04: share the worker-wide 32-permit DB connection semaphore across
+    /// ordinary-agent and pipeline assemblers.
+    #[must_use]
+    pub(crate) fn with_db_worker_semaphore(
+        mut self,
+        semaphore: Arc<tokio::sync::Semaphore>,
+    ) -> Self {
+        self.db_worker_semaphore = semaphore;
+        self
+    }
+
     /// Lend the cloud executor's workspace runs (ADR-0034).
     #[must_use]
     pub(crate) fn with_workspace_runs(

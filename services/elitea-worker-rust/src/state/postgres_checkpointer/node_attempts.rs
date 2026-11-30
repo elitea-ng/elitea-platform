@@ -701,4 +701,53 @@ mod tests {
         assert_ne!(item_0, item_1);
         assert_ne!(branch_a, item_0);
     }
+
+    #[test]
+    fn db_session_journal_thread_id_isolates_siblings_and_loop_visits() {
+        let auth = CheckpointWriterAuthority::new(
+            "tenant-1".to_owned(),
+            7,
+            7,
+            crate::state::postgres_checkpointer::APPLICATION_CAPABILITY_ID,
+            [0x11; 32],
+            "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q".to_owned(),
+            "execution-1".to_owned(),
+            1,
+            "claim-1".to_owned(),
+            1,
+            1,
+            1_700_000_000_000_000,
+            "workload-1".to_owned(),
+            "producer-1".to_owned(),
+            [0x22; 32],
+        )
+        .expect("authority");
+        let key_branch_a = DbSessionKey {
+            thread_id: "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q".to_owned(),
+            activation_id: "aa".repeat(32),
+            attempt: 1,
+            effect_id_hex: "11".repeat(32),
+        };
+        let key_branch_b = DbSessionKey {
+            thread_id: "p1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
+            activation_id: "aa".repeat(32),
+            attempt: 1,
+            effect_id_hex: "11".repeat(32),
+        };
+        let key_loop_visit_2 = DbSessionKey {
+            thread_id: "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q".to_owned(),
+            activation_id: "bb".repeat(32),
+            attempt: 1,
+            effect_id_hex: "22".repeat(32),
+        };
+        let t_a = db_session_journal_thread_id(&auth, &key_branch_a).expect("branch a");
+        let t_b = db_session_journal_thread_id(&auth, &key_branch_b).expect("branch b");
+        let t_v2 = db_session_journal_thread_id(&auth, &key_loop_visit_2).expect("loop visit 2");
+        assert!(t_a.starts_with("d1:"));
+        assert!(t_b.starts_with("d1:"));
+        assert!(t_v2.starts_with("d1:"));
+        assert_ne!(t_a, t_b, "sibling child threads must not collide in d1:");
+        assert_ne!(t_a, t_v2, "looped child visits must not collide in d1:");
+        assert_ne!(t_b, t_v2);
+    }
 }

@@ -842,6 +842,17 @@ impl PipelineNativeAgentAssembler {
         self
     }
 
+    /// SEC-5E4-04: share the worker-wide 32-permit DB connection semaphore across
+    /// ordinary-agent and pipeline assemblers.
+    #[must_use]
+    pub(crate) fn with_db_worker_semaphore(
+        mut self,
+        semaphore: Arc<tokio::sync::Semaphore>,
+    ) -> Self {
+        self.db_worker_semaphore = semaphore;
+        self
+    }
+
     #[cfg(test)]
     #[must_use]
     pub(super) fn with_fresh_start_continuation(
@@ -3254,6 +3265,10 @@ fn bind_admitted_saved_pipeline<'a>(
                 digest,
                 allowed_nodes,
             )
+            .with_action_kinds(
+                admitted.profile.definition().has_http_nodes(),
+                admitted.profile.definition().has_db_nodes(),
+            )
         });
         for (node, selection) in admitted.profile.definition().application_nodes() {
             let alias = selection.alias();
@@ -3271,6 +3286,8 @@ fn bind_admitted_saved_pipeline<'a>(
                 if let (Some(owner), Some(child_owner)) =
                     (saved_http_owner.as_mut(), bound.runtimes.saved_http_owner())
                 {
+                    owner.has_http_nodes |= child_owner.has_http_nodes;
+                    owner.has_db_nodes |= child_owner.has_db_nodes;
                     for spec in &child_owner.members {
                         let member_path = if spec.member_path.is_empty() {
                             node.to_owned()
@@ -3325,6 +3342,10 @@ fn bind_admitted_saved_pipeline<'a>(
                 // non-pipeline Agent members with empty allowed_node_ids.
                 if let (Some(owner), Some(fp)) = (saved_http_owner.as_mut(), fingerprint.as_ref()) {
                     owner.push_saved_agent_member(node.to_owned(), &fp.definition_digest());
+                    if let Some(m) = member.as_ref() {
+                        owner.has_http_nodes |= m.has_http_nodes();
+                        owner.has_db_nodes |= m.has_db_nodes();
+                    }
                 } else {
                     complete_http_closure = false;
                 }

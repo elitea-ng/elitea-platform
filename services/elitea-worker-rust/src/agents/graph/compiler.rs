@@ -658,15 +658,13 @@ impl PipelineNodeRuntimes {
             }
             let owner = self.saved_http_owner()?;
             let registrar = self.saved_child_registrar()?;
+            let purposes = owner.requested_purposes();
             Some(Arc::new(
                 crate::agents::pipeline::saved_child_scope_provider::RootAgentSavedChildScopeProvider::new(
                     registrar,
                     agent_node_id,
                     owner,
-                    vec![
-                        crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp,
-                        crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedDb,
-                    ],
+                    purposes,
                 ),
             )
                 as Arc<

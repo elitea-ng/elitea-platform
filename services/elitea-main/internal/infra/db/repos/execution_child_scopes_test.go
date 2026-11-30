@@ -479,8 +479,8 @@ nodes:
 		t.Fatalf("mock ReadOnly FOR SHARE guard did not return SQLSTATE 25006: %v", err)
 	}
 
-	// 7. NestedDB monotonic narrowing: when parent has only CodeRecovery, a child
-	//    requesting [CodeRecovery, NestedDB] cannot widen to NestedDB even if operator enables NestedDB.
+	// 7. SEC-5E4-01: requesting NestedDB must fail closed (ErrDenied, 0 rows inserted)
+	//    both when parent lacks NestedDB and when operator policy disables NestedDB.
 	dbRepo := &ExecutionChildScopesRepository{
 		store:   store,
 		catalog: catalog,
@@ -490,13 +490,37 @@ nodes:
 			scope.NestedDB:     true,
 		},
 	}
+	store.insertedRow = nil
 	dbChildReg := childReg
 	dbChildReg.Purposes = []scope.Purpose{scope.CodeRecovery, scope.NestedDB}
-	dbWire, err := dbRepo.RegisterSavedChild(t.Context(), validClaim, dbChildReg)
-	if err != nil {
-		t.Fatalf("RegisterSavedChild(NestedDB under CodeRecovery parent): %v", err)
+	if _, err := dbRepo.RegisterSavedChild(t.Context(), validClaim, dbChildReg); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("RegisterSavedChild(NestedDB under CodeRecovery parent) got %v, want ErrDenied", err)
 	}
-	if dbWire.Allows(scope.NestedDB) || !dbWire.Allows(scope.CodeRecovery) {
-		t.Fatalf("nested child widened beyond parent purposes into NestedDB: %+v", dbWire.Purposes)
+	if len(store.insertedRow) != 0 {
+		t.Fatalf("denied NestedDB registration under CodeRecovery parent inserted a row: %d bytes", len(store.insertedRow))
+	}
+
+	// Operator policy disables NestedDB on root-level child registration -> ErrDenied, 0 rows inserted.
+	disabledDBRepo := &ExecutionChildScopesRepository{
+		store:   store,
+		catalog: catalog,
+		purposes: map[scope.Purpose]bool{
+			scope.CodeRecovery: true,
+			scope.NestedHTTP:   true,
+		},
+	}
+	store.insertedRow = nil
+	rootDBReg := childReg
+	rootDBReg.Parent = nil
+	rootDBReg.Family.ParentThreadID = rootThread
+	rootDBReg.Family.ChildThreadID = "p1:root-db"
+	rootDBReg.Family.AdmittedThreads = []string{"p1:root-db"}
+	rootDBReg.Members = []scope.RequestedMember{{MemberPath: "", ThreadID: "p1:root-db", FrozenDefinitionSHA256: rootFull}}
+	rootDBReg.Purposes = []scope.Purpose{scope.NestedDB}
+	if _, err := disabledDBRepo.RegisterSavedChild(t.Context(), validClaim, rootDBReg); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("RegisterSavedChild(NestedDB with disabled operator policy) got %v, want ErrDenied", err)
+	}
+	if len(store.insertedRow) != 0 {
+		t.Fatalf("denied NestedDB registration under disabled policy inserted a row: %d bytes", len(store.insertedRow))
 	}
 }

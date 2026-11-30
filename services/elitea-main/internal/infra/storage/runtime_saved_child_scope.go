@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -69,6 +70,11 @@ func (s *ContentServer) RegisterSavedChildScope(ctx context.Context, request *ru
 		if errors.Is(err, scope.ErrUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, contentStatus(codes.Unavailable)
 		}
+		return nil, contentStatus(codes.PermissionDenied)
+	}
+	// SEC-5E4-01: never return an OK scope_ref when NestedDB was requested
+	// unless the returned canonical wire explicitly authorizes NestedDB.
+	if slices.Contains(registration.Purposes, scope.NestedDB) && !wire.Allows(scope.NestedDB) {
 		return nil, contentStatus(codes.PermissionDenied)
 	}
 	refJSON, err := json.Marshal(wire.Reference())

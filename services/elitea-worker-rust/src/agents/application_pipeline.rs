@@ -1619,6 +1619,7 @@ impl ApplicationPipelineTool {
         let Ok(ordinal_u32) = u32::try_from(ordinal) else {
             return runtimes;
         };
+        let purposes = child_owner.requested_purposes();
         let Ok(provider) =
             super::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_saved_tool_pipeline(
                 registrar,
@@ -1634,10 +1635,7 @@ impl ApplicationPipelineTool {
                 tool,
                 args_digest,
                 &child_owner,
-                vec![
-                    super::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp,
-                    super::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedDb,
-                ],
+                purposes,
             )
         else {
             return runtimes;
