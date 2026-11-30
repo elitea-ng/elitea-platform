@@ -1,5 +1,6 @@
 import type { YamlPipelineDocument, YamlPipelineNode } from './flow-editor/helpers/pipelineFlow.types';
 import { admissionIssue, type GraphAdmissionIssue } from './graphAdmission.types';
+import { httpReferencedStateKeys } from './graphHttpAdmission.helpers';
 import { fixedParallelWorkerReferences } from './graphExtensionReferenceRename.helpers';
 
 /**
@@ -252,20 +253,15 @@ function mappingReferencesVariable(mapping: unknown, target: string): boolean {
 }
 
 function ownedFanoutCrossesNodeErrors(node: YamlPipelineNode): boolean {
-  if (strings(node.input).includes(NODE_ERRORS_KEY) || strings(node.output).includes(NODE_ERRORS_KEY)) {
-    return true;
-  }
+  if (strings(node.input).includes(NODE_ERRORS_KEY) || strings(node.output).includes(NODE_ERRORS_KEY)) return true;
+  if (node.type === 'http' && httpReferencedStateKeys(node).includes(NODE_ERRORS_KEY)) return true;
   return node.type === 'llm'
     && (mappingHasKey(node['input_mapping'], NODE_ERRORS_KEY) || mappingReferencesVariable(node['input_mapping'], NODE_ERRORS_KEY));
 }
 
 function nodeCrossesNodeErrorsBoundary(node: YamlPipelineNode, owned: ReadonlySet<string>): boolean {
-  if (node.type === 'agent' && (mappingHasKey(node['input_mapping'], NODE_ERRORS_KEY) || strings(node.output).includes(NODE_ERRORS_KEY))) {
-    return true;
-  }
-  if (node.type === 'map' && (strings(node['broadcast']).includes(NODE_ERRORS_KEY) || strings(node['outputs']).includes(NODE_ERRORS_KEY))) {
-    return true;
-  }
+  if (node.type === 'agent' && (mappingHasKey(node['input_mapping'], NODE_ERRORS_KEY) || strings(node.output).includes(NODE_ERRORS_KEY))) return true;
+  if (node.type === 'map' && (strings(node['broadcast']).includes(NODE_ERRORS_KEY) || strings(node['outputs']).includes(NODE_ERRORS_KEY))) return true;
   return owned.has(node.id) && ownedFanoutCrossesNodeErrors(node);
 }
 

@@ -17,20 +17,20 @@ function validateOwnedAgentTopology(document: YamlPipelineDocument, agent: YamlP
     check.issue(field, 'A parent route cannot target the owned Agent.');
   }
 }
-/** An Agent (saved Agent or Pipeline), an inline LLM node (T-2A D1, FU-247) or a Code node (W3-2). */
+/** An Agent (saved Agent or Pipeline), an inline LLM node (T-2A D1, FU-247), a Code node (W3-2), or an HTTP Request node (5d-3). */
 const BRANCH_NODE_TYPES: ReadonlySet<string | undefined> = new Set(FANOUT_CHILD_FAMILIES.parallelBranch);
 /** A declared node of another kind is named with its kind (Main's PIPELINE_PARALLEL_BRANCH_UNSUPPORTED text). */
 function branchKindMessage(id: string, matches: readonly YamlPipelineNode[]): string {
   const kind = matches.length === 1 ? matches[0]?.type : undefined;
-  if (typeof kind !== 'string') return 'Select one exact declared Agent, LLM or Code node id.';
+  if (typeof kind !== 'string') return 'Select one exact declared Agent, LLM, Code or HTTP Request node id.';
   if (kind === 'router') return `Node "${id}" is a "router" node, but ${ROUTER_CHILD_TEXT}.`;
-  return `Node "${id}" is a "${kind}" node, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node or a Code node. `
+  return `Node "${id}" is a "${kind}" node, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node or an HTTP Request node. `
     + `Put the "${kind}" node in a saved pipeline and run that pipeline from an Agent node.`;
 }
 /** yaml.rs::RawParallelBranchDefinition and parallel_compiler.rs::validate_parallel_ownership. */
 function validateOwnedAgent(document: YamlPipelineDocument, owner: YamlPipelineNode, value: unknown, field: string, check: ExtensionValidator): void {
   if (typeof value !== 'string' || !isValidGraphId(value) || value === owner.id) {
-    check.issue(field, 'Select a different declared Agent, LLM or Code node id.');
+    check.issue(field, 'Select a different declared Agent, LLM, Code or HTTP Request node id.');
     return;
   }
   const matches = (document.nodes ?? []).filter((node) => node.id === value);

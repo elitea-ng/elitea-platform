@@ -25,6 +25,7 @@ const (
 	RuntimeContentService_GetApplicationVersion_FullMethodName         = "/elitea.runtime.v1.RuntimeContentService/GetApplicationVersion"
 	RuntimeContentService_GetAttachmentObject_FullMethodName           = "/elitea.runtime.v1.RuntimeContentService/GetAttachmentObject"
 	RuntimeContentService_ExecuteHTTPAction_FullMethodName             = "/elitea.runtime.v1.RuntimeContentService/ExecuteHTTPAction"
+	RuntimeContentService_RegisterSavedChildScope_FullMethodName       = "/elitea.runtime.v1.RuntimeContentService/RegisterSavedChildScope"
 	RuntimeContentService_WriteSkill_FullMethodName                    = "/elitea.runtime.v1.RuntimeContentService/WriteSkill"
 	RuntimeContentService_WriteProjectContext_FullMethodName           = "/elitea.runtime.v1.RuntimeContentService/WriteProjectContext"
 	RuntimeContentService_RememberAgentMemory_FullMethodName           = "/elitea.runtime.v1.RuntimeContentService/RememberAgentMemory"
@@ -123,6 +124,8 @@ type RuntimeContentServiceClient interface {
 	GetAttachmentObject(ctx context.Context, in *GetAttachmentObjectRequestV1, opts ...grpc.CallOption) (*GetAttachmentObjectResponseV1, error)
 	// One claim-scoped HTTP action invocation.
 	ExecuteHTTPAction(ctx context.Context, in *ExecuteHTTPActionRequestV1, opts ...grpc.CallOption) (*ExecuteHTTPActionResponseV1, error)
+	// Registers one claim-bound saved-child scope (0152) for fan-out/nested HTTP or DB actions.
+	RegisterSavedChildScope(ctx context.Context, in *RegisterSavedChildScopeRequestV1, opts ...grpc.CallOption) (*RegisterSavedChildScopeResponseV1, error)
 	// The two chat-authored builder writes (#940 A8).
 	WriteSkill(ctx context.Context, in *WriteSkillRequestV1, opts ...grpc.CallOption) (*WriteSkillResponseV1, error)
 	WriteProjectContext(ctx context.Context, in *WriteProjectContextRequestV1, opts ...grpc.CallOption) (*WriteProjectContextResponseV1, error)
@@ -279,6 +282,16 @@ func (c *runtimeContentServiceClient) ExecuteHTTPAction(ctx context.Context, in 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ExecuteHTTPActionResponseV1)
 	err := c.cc.Invoke(ctx, RuntimeContentService_ExecuteHTTPAction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeContentServiceClient) RegisterSavedChildScope(ctx context.Context, in *RegisterSavedChildScopeRequestV1, opts ...grpc.CallOption) (*RegisterSavedChildScopeResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegisterSavedChildScopeResponseV1)
+	err := c.cc.Invoke(ctx, RuntimeContentService_RegisterSavedChildScope_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -738,6 +751,8 @@ type RuntimeContentServiceServer interface {
 	GetAttachmentObject(context.Context, *GetAttachmentObjectRequestV1) (*GetAttachmentObjectResponseV1, error)
 	// One claim-scoped HTTP action invocation.
 	ExecuteHTTPAction(context.Context, *ExecuteHTTPActionRequestV1) (*ExecuteHTTPActionResponseV1, error)
+	// Registers one claim-bound saved-child scope (0152) for fan-out/nested HTTP or DB actions.
+	RegisterSavedChildScope(context.Context, *RegisterSavedChildScopeRequestV1) (*RegisterSavedChildScopeResponseV1, error)
 	// The two chat-authored builder writes (#940 A8).
 	WriteSkill(context.Context, *WriteSkillRequestV1) (*WriteSkillResponseV1, error)
 	WriteProjectContext(context.Context, *WriteProjectContextRequestV1) (*WriteProjectContextResponseV1, error)
@@ -848,6 +863,9 @@ func (UnimplementedRuntimeContentServiceServer) GetAttachmentObject(context.Cont
 }
 func (UnimplementedRuntimeContentServiceServer) ExecuteHTTPAction(context.Context, *ExecuteHTTPActionRequestV1) (*ExecuteHTTPActionResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ExecuteHTTPAction not implemented")
+}
+func (UnimplementedRuntimeContentServiceServer) RegisterSavedChildScope(context.Context, *RegisterSavedChildScopeRequestV1) (*RegisterSavedChildScopeResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterSavedChildScope not implemented")
 }
 func (UnimplementedRuntimeContentServiceServer) WriteSkill(context.Context, *WriteSkillRequestV1) (*WriteSkillResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method WriteSkill not implemented")
@@ -1078,6 +1096,24 @@ func _RuntimeContentService_ExecuteHTTPAction_Handler(srv interface{}, ctx conte
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RuntimeContentServiceServer).ExecuteHTTPAction(ctx, req.(*ExecuteHTTPActionRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeContentService_RegisterSavedChildScope_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterSavedChildScopeRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeContentServiceServer).RegisterSavedChildScope(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeContentService_RegisterSavedChildScope_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeContentServiceServer).RegisterSavedChildScope(ctx, req.(*RegisterSavedChildScopeRequestV1))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1738,6 +1774,10 @@ var RuntimeContentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ExecuteHTTPAction",
 			Handler:    _RuntimeContentService_ExecuteHTTPAction_Handler,
+		},
+		{
+			MethodName: "RegisterSavedChildScope",
+			Handler:    _RuntimeContentService_RegisterSavedChildScope_Handler,
 		},
 		{
 			MethodName: "WriteSkill",

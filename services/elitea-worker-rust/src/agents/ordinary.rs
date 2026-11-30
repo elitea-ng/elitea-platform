@@ -987,6 +987,20 @@ impl OrdinaryNativeAgentAssembler {
             .with_attachments(nested_attachment_library, caller_attachments_enabled)
             .with_agent_memory(nested_agent_memory)
             .with_execution_deadline(execution_deadline)
+            .with_http_action_capabilities(
+                Some(Arc::new(
+                    super::graph::http_action_runtime::ClaimHttpActionExecutor::new(
+                        Arc::clone(&self.platform),
+                        Arc::clone(runtime_context),
+                    ),
+                )),
+                Some(Arc::new(
+                    super::pipeline::saved_child_scope_provider::ClaimSavedChildScopeRegistrar::new(
+                        Arc::clone(&self.platform),
+                        Arc::clone(runtime_context),
+                    ),
+                )),
+            )
             .with_delegation(super::application_tools::root_delegation_scope(
                 runtime_context,
                 profile.kind(),

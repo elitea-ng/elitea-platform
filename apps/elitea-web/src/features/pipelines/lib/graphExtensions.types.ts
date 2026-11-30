@@ -12,11 +12,11 @@ export interface ExtensionSettingsProps {
 /**
  * The node types a fan-out node runs directly as its child, per family:
  * `libs/proto/contracts/pipeline-fanout-child-families-v1.json`, which the
- * Worker compiler and Main's save check assert too (W3-2 admits Code).
+ * Worker compiler and Main's save check assert too (W3-2 admits Code; 5d-3 admits HTTP).
  */
 export const FANOUT_CHILD_FAMILIES = {
-  parallelBranch: ['agent', 'llm', 'code'],
-  mapWorker: ['state_modifier', 'agent', 'llm', 'code'],
+  parallelBranch: ['agent', 'llm', 'code', 'http'],
+  mapWorker: ['state_modifier', 'agent', 'llm', 'code', 'http'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 /** A direct Router child is refused in every layer with this reason. */
 export const ROUTER_CHILD_TEXT = 'a Router runs inside a child pipeline, not as a Parallel branch or Map worker';

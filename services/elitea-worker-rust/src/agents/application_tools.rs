@@ -341,6 +341,11 @@ pub(crate) struct MemberToolPipelines {
         Option<Arc<dyn crate::agents::graph::tool_pipeline_threads::ToolPipelineAdmission>>,
     /// The member Agent node's thread: `A` of every nested thread it admits.
     pub(crate) agent_thread: String,
+    /// 5d-3: enclosing member's saved-child scope provider (parent for durable
+    /// `agent_native` pipeline tools containing HTTP/DB nodes).
+    pub(crate) parent_scope: Option<
+        Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+    >,
 }
 
 tokio::task_local! {
@@ -3004,6 +3009,11 @@ pub(crate) struct ApplicationToolDependencies<'a> {
     agent_memory: Option<super::agent_memory_tools::AgentMemoryAuthority>,
     /// SEC-5B2-03: parent run execution deadline lent to saved child pipelines.
     execution_deadline: Option<tokio::time::Instant>,
+    /// 5d-3: claim-scoped HTTP action executor lent to saved child pipelines and tools.
+    http_executor: Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    /// 5d-3: claim-scoped saved-child scope registrar lent to saved child pipelines and tools.
+    saved_child_registrar:
+        Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
     materialization: ApplicationMaterializationPath,
 }
 
@@ -3032,6 +3042,8 @@ impl<'a> ApplicationToolDependencies<'a> {
             caller_attachments_enabled: false,
             agent_memory: None,
             execution_deadline: None,
+            http_executor: None,
+            saved_child_registrar: None,
             materialization: ApplicationMaterializationPath::default(),
         }
     }
@@ -3106,6 +3118,23 @@ impl<'a> ApplicationToolDependencies<'a> {
         self
     }
 
+    /// 5d-3: lend the claim-scoped HTTP action executor and saved-child scope registrar
+    /// into saved pipeline children and durable pipeline tools.
+    #[must_use]
+    pub(super) fn with_http_action_capabilities(
+        mut self,
+        http_executor: Option<
+            Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>,
+        >,
+        saved_child_registrar: Option<
+            Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>,
+        >,
+    ) -> Self {
+        self.http_executor = http_executor;
+        self.saved_child_registrar = saved_child_registrar;
+        self
+    }
+
     fn pipeline_capabilities(&self) -> NestedPipelineCapabilities {
         NestedPipelineCapabilities {
             artifacts: self.artifacts.clone(),
@@ -3114,6 +3143,8 @@ impl<'a> ApplicationToolDependencies<'a> {
             caller_attachments_enabled: self.caller_attachments_enabled,
             agent_memory: self.agent_memory.clone(),
             execution_deadline: self.execution_deadline,
+            http_executor: self.http_executor.clone(),
+            saved_child_registrar: self.saved_child_registrar.clone(),
         }
     }
 
@@ -3595,6 +3626,8 @@ pub(crate) async fn materialize_application_tools(
         caller_attachments_enabled: dependencies.caller_attachments_enabled,
         agent_memory: dependencies.agent_memory,
         execution_deadline: dependencies.execution_deadline,
+        http_executor: dependencies.http_executor,
+        saved_child_registrar: dependencies.saved_child_registrar,
         materialization: dependencies.materialization,
         skipped: Vec::new(),
     };
@@ -3675,6 +3708,9 @@ struct ApplicationAssemblyState<'a> {
     caller_attachments_enabled: bool,
     agent_memory: Option<super::agent_memory_tools::AgentMemoryAuthority>,
     execution_deadline: Option<tokio::time::Instant>,
+    http_executor: Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    saved_child_registrar:
+        Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
     materialization: ApplicationMaterializationPath,
     /// Nested pipeline attachments this Worker could not build, named on the
     /// root's skipped notice (#990).
@@ -3994,6 +4030,8 @@ impl ApplicationAssemblyState<'_> {
             caller_attachments_enabled: self.caller_attachments_enabled,
             agent_memory: self.agent_memory.clone(),
             execution_deadline: self.execution_deadline,
+            http_executor: self.http_executor.clone(),
+            saved_child_registrar: self.saved_child_registrar.clone(),
             materialization: self.materialization.clone(),
         };
         let built = materialize_pipeline_children(

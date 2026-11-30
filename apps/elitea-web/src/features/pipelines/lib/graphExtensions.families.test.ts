@@ -65,6 +65,21 @@ describe('fan-out child families match the shared contract', () => {
     expect(graphMapIssues(mapWith(worker))).toEqual([]);
   });
 
+  it('admits an HTTP Request node as a Parallel branch and as a Map worker (5d-3)', () => {
+    expect(graphParallelIssues(withLeftType('http'))).toEqual([]);
+    expect(parallelOwnedAgent(withLeftType('http'), 'extension', 0)?.type).toBe('http');
+    const httpWorker: YamlPipelineNode = {
+      id: 'worker',
+      type: 'http',
+      revision: 2,
+      operation: 'fx_reference.rates',
+      request: { path: { item: { from: 'entity' } } },
+      response: { mode: 'json' },
+      output: ['rendered'],
+    };
+    expect(graphMapIssues(mapWith(httpWorker))).toEqual([]);
+  });
+
   it('refuses a direct Router child in either family with its own text', () => {
     expect(graphParallelIssues(withLeftType('router')).map((issue) => issue.message)).toContain(
       `branches[0].node: Node "Agent_left" is a "router" node, but ${ROUTER_CHILD_TEXT}.`,

@@ -206,7 +206,7 @@ function httpHeaderRefs(raw: unknown): readonly RouteTargetRef[] {
   return raw.flatMap((entry, index) => httpFromRef(`request.headers[${String(index)}]`, entry));
 }
 
-function httpRequestStateRefs(raw: YamlPipelineNode): readonly RouteTargetRef[] {
+export function httpRequestStateRefs(raw: YamlPipelineNode): readonly RouteTargetRef[] {
   const req = raw['request'];
   if (req === null || typeof req !== 'object' || Array.isArray(req)) return [];
   const record = req as Readonly<Record<string, unknown>>;

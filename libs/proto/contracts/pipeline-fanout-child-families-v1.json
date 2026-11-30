@@ -4,11 +4,13 @@
   "parallel_branch": [
     "agent",
     "code",
+    "http",
     "llm"
   ],
   "map_worker": [
     "agent",
     "code",
+    "http",
     "llm",
     "state_modifier"
   ],

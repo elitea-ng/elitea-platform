@@ -770,11 +770,15 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	// floor store, its after-settle hook and the hand_floor tool's sink.
 	var agentFloors *repos.AgentFloorRepository
 	var floorHook *agentexecutionapp.FloorSettleHook
-	recoveryOwners := &repos.RecoveryEffectOwners{HTTP: repos.NewHTTPActionRecoveryProofProvider()}
+	httpRecovery := repos.NewHTTPActionRecoveryProofProvider()
+	recoveryOwners := &repos.RecoveryEffectOwners{HTTP: httpRecovery}
 	var originalCodeIntents *repos.CodeIntentRepository
 	codeSources, codeDefinitions, err := configureCodeSourceCapture(config, dependencies)
 	if err != nil {
 		return nil, err
+	}
+	if codeSources != nil {
+		httpRecovery.WithSavedChildScopes(codeSources)
 	}
 	var codeToolkitReader toolkitexecutionapp.CurrentMCPToolkitReader
 	var codeToolkitSettings toolkitexecutionapp.CurrentToolkitSettingsResolver
@@ -2681,11 +2685,18 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		}
 		contentServer.WithGovernedPins(contentPins)
 	}
-	// HTTP actions (T-5D 5d-1). The runtime-context ExecuteHTTPAction RPC is
+	if codeSources != nil {
+		contentServer.WithSavedChildScopes(codeSources)
+	}
+	// HTTP actions (T-5D 5d-1/5d-3). The runtime-context ExecuteHTTPAction RPC is
 	// live wherever agent dispatch and the configurations vault are composed,
-	// and absent otherwise; its Worker caller (the `http` node) arrives in 5d-2.
+	// and absent otherwise.
 	if config.AgentExecutionDispatchEnabled && dependencies.CurrentConfigurations != nil {
-		httpActions, err := newRuntimeHTTPActions(config, dependencies)
+		var scopeReader storage.SavedChildScopeReader
+		if codeSources != nil {
+			scopeReader = codeSources
+		}
+		httpActions, err := newRuntimeHTTPActions(config, dependencies, scopeReader)
 		if err != nil {
 			return nil, err
 		}
