@@ -225,9 +225,9 @@ impl ReadRoots {
     }
 
     /// What `command` (run in `cwd`, in the workspace at `root`) names
-    /// outside the workspace: each word ([`words::words`]) and each value
-    /// it carries ([`operands`]), resolved as the kernel would
-    /// ([`physical`]). Nothing while the question is off.
+    /// outside the workspace: each word (`words::words`) and each value
+    /// it carries (`operands`), resolved as the kernel would
+    /// (`physical`). Nothing while the question is off.
     #[must_use]
     pub fn scan(&self, command: &str, root: &Path, cwd: &Path) -> OutsideScan {
         let mut scan = OutsideScan::default();
