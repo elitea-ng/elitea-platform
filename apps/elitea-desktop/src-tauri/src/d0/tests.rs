@@ -51,8 +51,11 @@ impl StaticCredentials {
 impl Credentials for StaticCredentials {
     async fn bearer(&self) -> Result<Bearer, ApiError> {
         let renewal_fails = self.offline.get().is_some_and(|left| {
-            left.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
-                .is_ok()
+            let n = left.load(Ordering::SeqCst);
+            n > 0
+                && left
+                    .compare_exchange(n, n - 1, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
         });
         if renewal_fails {
             return Err(ApiError::local(
