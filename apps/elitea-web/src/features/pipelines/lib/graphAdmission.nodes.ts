@@ -261,11 +261,17 @@ const stateReferenceRule: GraphAdmissionRule = {
   check: (graph) => graph.nodes.flatMap((node) => stateReferenceIssues(graph, node)),
 };
 
+function isMapOwnedInputRef(nodeType: string, field: string): boolean {
+  return field.startsWith('input')
+    || (nodeType === 'http' && field.startsWith('request.'))
+    || (nodeType === 'db' && field.startsWith('statements['));
+}
+
 function stateReferenceIssues(graph: AdmissionGraph, node: AdmissionNode): readonly GraphAdmissionIssue[] {
   const ownedInputs = new Set(mapOwnedWorkerChannels(graph.document, node.id));
   const undeclared = declaredStateReferences(node)
     .filter((ref) => !BUILTIN_STATE_KEYS.has(ref.target) && !graph.stateKeys.has(ref.target)
-      && !(ref.field.startsWith('input') && ownedInputs.has(ref.target)))
+      && !(isMapOwnedInputRef(node.type, ref.field) && ownedInputs.has(ref.target)))
     .map((ref) =>
       admissionIssue(
         'node.state-reference',

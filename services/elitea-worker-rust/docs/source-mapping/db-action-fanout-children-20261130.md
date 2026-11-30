@@ -60,7 +60,7 @@ Verified without modifying any fixture file (`db_action_tests::etl_acceptance_fi
   - `src/agents/graph/{compiler.rs,db_action_runtime.rs,db_action_tests.rs,fanout_families_parity_tests.rs,map_compiler.rs,parallel_cards_tests.rs,parallel_compiler.rs,parallel_compiler_map_agent_tests.rs,parallel_compiler_map_tests.rs,parallel_compiler_tests.rs}`
   - `src/state/{postgres_checkpointer.rs,postgres_checkpointer/node_attempts.rs,postgres_session.rs}`
 - **Web (`apps/elitea-web`)**:
-  - `src/features/pipelines/lib/{graphAdmission.nodeReads.ts,graphDbAdmission.helpers.ts,graphExtensions.families.test.ts,graphExtensions.types.ts,graphMapAdmission.helpers.ts,graphMapAdmission.v2.test.ts,graphParallel.helpers.ts,graphParallelAdmission.helpers.test.ts,graphParallelAdmission.helpers.ts,nodeSettings.helpers.test.ts,nodeSettings.helpers.ts}`
+  - `src/features/pipelines/lib/{graphAdmission.nodeReads.ts,graphAdmission.nodes.ts,graphDbAdmission.helpers.ts,graphExtensions.families.test.ts,graphExtensions.types.ts,graphMapAdmission.helpers.test.ts,graphMapAdmission.helpers.ts,graphMapAdmission.v2.test.ts,graphParallel.helpers.ts,graphParallelAdmission.helpers.test.ts,graphParallelAdmission.helpers.ts,nodeSettings.helpers.test.ts,nodeSettings.helpers.ts}`
 - **Docs**:
   - `services/elitea-worker-rust/docs/source-mapping/{db-action-fanout-children-20261130.md,README.md}`
   - `services/elitea-worker-rust/docs/recovery-guarantees.md`
