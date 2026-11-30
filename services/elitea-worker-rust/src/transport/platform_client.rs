@@ -68,6 +68,19 @@ impl PlatformClient {
             .await
     }
 
+    /// Register one claim-bound saved-child scope (`RegisterSavedChildScope`, 0152).
+    pub(crate) async fn register_saved_child_scope(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        registration_json: Vec<u8>,
+        call_timeout: Duration,
+    ) -> Result<crate::agents::pipeline::saved_child_http::SavedChildScopeRef, HttpActionRpcError>
+    {
+        self.runtime_context
+            .register_saved_child_scope(authority, registration_json, call_timeout)
+            .await
+    }
+
     /// Resolve one exact child application/version using the live claim.
     ///
     /// Main serves the frozen, claim-materialized definition on the private

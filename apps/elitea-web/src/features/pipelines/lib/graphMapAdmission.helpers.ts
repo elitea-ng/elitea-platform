@@ -1,5 +1,5 @@
 import type { YamlPipelineDocument, YamlPipelineNode } from './flow-editor/helpers/pipelineFlow.types';
-import { routeTargetsOf } from './graphAdmission.nodeReads';
+import { httpRequestStateRefs, routeTargetsOf } from './graphAdmission.nodeReads';
 import type { GraphAdmissionIssue } from './graphAdmission.types';
 import { fixedParallelWorkerReferences } from './graphExtensionReferenceRename.helpers';
 import { extensionStrings } from './graphExtensions.helpers';
@@ -53,6 +53,14 @@ function mapWorkerTopology(document: YamlPipelineDocument, worker: YamlPipelineN
     .some((route) => route.target === worker.id));
   if (routed) check.issue('worker', 'A parent route cannot target the owned worker.');
 }
+function mapWorkerHttpBindings(worker: YamlPipelineNode, inputs: readonly string[], check: ExtensionValidator): void {
+  if (worker.type !== 'http') return;
+  for (const ref of httpRequestStateRefs(worker)) {
+    if (!inputs.includes(ref.target)) {
+      check.issue(`worker.${ref.field}`, 'HTTP request bindings can read only item, index, or approved broadcasts.');
+    }
+  }
+}
 function mapWorkerBindings(document: YamlPipelineDocument, node: YamlPipelineNode, worker: YamlPipelineNode, check: ExtensionValidator): void {
   const inputs = [...mapOwnedWorkerChannels(document, worker.id), ...extensionStrings(node['broadcast'])];
   if (extensionStrings(worker.input).some((key) => !inputs.includes(key))) check.issue('worker.input', 'Worker inputs must use item, index, or explicitly broadcast state.');
@@ -66,6 +74,7 @@ function mapWorkerBindings(document: YamlPipelineDocument, node: YamlPipelineNod
       }
     }
   }
+  mapWorkerHttpBindings(worker, inputs, check);
   for (const key of extensionStrings(node['outputs'])) {
     if (!extensionStrings(worker.output).includes(key)) check.issue('outputs', `The owned worker does not declare output ${key}.`);
   }
@@ -77,7 +86,7 @@ function mapWorkerIssues(document: YamlPipelineDocument, node: YamlPipelineNode,
     return;
   }
   if (!worker || worker.id === node.id || !isMapWorker(worker)) {
-    check.issue('worker', 'Select one declared State Modifier, LLM node, Code node or verified saved Agent.');
+    check.issue('worker', 'Select one declared State Modifier, LLM node, Code node, HTTP Request node or verified saved Agent.');
     return;
   }
   mapWorkerTopology(document, worker, check);

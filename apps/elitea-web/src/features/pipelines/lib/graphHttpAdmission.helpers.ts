@@ -1,3 +1,5 @@
+import type { YamlPipelineNode } from './flow-editor/helpers/pipelineFlow.types';
+import { httpRequestStateRefs } from './graphAdmission.nodeReads';
 import type { AdmissionNode, GraphAdmissionIssue } from './graphAdmission.types';
 import { admissionIssue, toStringList } from './graphAdmission.types';
 
@@ -48,4 +50,9 @@ export function httpRequiredFields(node: AdmissionNode): readonly GraphAdmission
     issues.push(admissionIssue('node.required-field', 'http_action.rs', node.id, 'output', outputs.join(', '), 'output: HTTP Request nodes require exactly one output state variable.'));
   }
   return [...issues, ...forbiddenHttpKeyIssues(node)];
+}
+
+/** State keys referenced via `request.*.from` on an HTTP Request node (5d-3 fan-out & C4 checks). */
+export function httpReferencedStateKeys(node: YamlPipelineNode): readonly string[] {
+  return httpRequestStateRefs(node).map((ref) => ref.target);
 }

@@ -4,14 +4,79 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
+	"google.golang.org/grpc/codes"
 	"gopkg.in/yaml.v3"
 )
+
+// SavedChildScopeRegistry registers and reads Main-owned saved-child scopes (0152).
+type SavedChildScopeRegistry interface {
+	RegisterSavedChild(context.Context, ContentClaim, scope.Registration) (scope.Wire, error)
+}
+
+// SavedChildScopeReader resolves a registered saved-child scope (0152) for a
+// specific consumer purpose (e.g. nested_http, and later nested_db in 5e-4).
+type SavedChildScopeReader interface {
+	ReadRegisteredSavedChildScope(context.Context, ContentClaim, scope.Reference, scope.Purpose, string) (scope.OwningDefinition, error)
+}
+
+func (s *ContentServer) WithSavedChildScopes(registry SavedChildScopeRegistry) *ContentServer {
+	if s != nil {
+		s.savedChildScopes = registry
+	}
+	return s
+}
+
+// RegisterSavedChildScope registers one claim-bound saved-child scope (0152)
+// and returns the immutable scope_ref ({scope_id, revision: 1, digest_sha256}).
+func (s *ContentServer) RegisterSavedChildScope(ctx context.Context, request *runtimev1.RegisterSavedChildScopeRequestV1) (*runtimev1.RegisterSavedChildScopeResponseV1, error) {
+	registry := s.savedChildScopes
+	if registry == nil {
+		return nil, contentStatus(codes.Unimplemented)
+	}
+	release, err := acquireContentSlot(s.requests)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	claim, err := parseExecutionClaim(ctx, request.GetScope())
+	if err != nil {
+		return nil, contentStatus(codes.Unauthenticated)
+	}
+	raw := request.GetRegistrationJson()
+	if len(raw) == 0 {
+		return nil, contentStatus(codes.InvalidArgument)
+	}
+	if len(raw) > scope.MaxWireBytes {
+		return nil, contentStatus(codes.ResourceExhausted)
+	}
+	var registration scope.Registration
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&registration) != nil || decoder.Decode(new(any)) != io.EOF || registration.Validate() != nil {
+		return nil, contentStatus(codes.InvalidArgument)
+	}
+	wire, err := registry.RegisterSavedChild(ctx, claim, registration)
+	if err != nil {
+		if errors.Is(err, scope.ErrUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, contentStatus(codes.Unavailable)
+		}
+		return nil, contentStatus(codes.PermissionDenied)
+	}
+	refJSON, err := json.Marshal(wire.Reference())
+	if err != nil || len(refJSON) > 4096 {
+		return nil, contentStatus(codes.Unavailable)
+	}
+	return &runtimev1.RegisterSavedChildScopeResponseV1{ScopeRefJson: refJSON}, nil
+}
 
 // CapturedSavedChildCatalog contains Main bytes only, before credential redemption.
 // Registration requests cannot supply these definitions or their project/actor.
@@ -315,12 +380,27 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]
 	}
 	switch family.Kind {
 	case "agent_graph":
-		if scalar(node["type"]) != "agent" {
+		owned, err := savedOwnedNodeIDs(nodes)
+		if err != nil || owned[family.NodeID] || scalar(node["type"]) != "agent" {
 			return [2]uint64{}, scope.ErrDenied
 		}
 		return savedToolSelection(raw, scalar(node["tool"]), project)
 	case "map_item":
 		if scalar(node["type"]) != "map" || scalar(node["worker"]) != family.OwnedNodeID {
+			return [2]uint64{}, scope.ErrDenied
+		}
+		limit := uint64(maxFanoutChildren)
+		if maxItemsNode := node["max_items"]; maxItemsNode != nil {
+			if maxItemsNode.Kind != yaml.ScalarNode || maxItemsNode.Tag != "!!int" || maxItemsNode.Anchor != "" {
+				return [2]uint64{}, scope.ErrDenied
+			}
+			parsed, err := strconv.ParseUint(maxItemsNode.Value, 10, 32)
+			if err != nil || parsed == 0 || parsed > maxFanoutChildren {
+				return [2]uint64{}, scope.ErrDenied
+			}
+			limit = parsed
+		}
+		if uint64(family.Ordinal) >= limit {
 			return [2]uint64{}, scope.ErrDenied
 		}
 	case "parallel_branch":
@@ -339,10 +419,19 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]
 		return [2]uint64{}, scope.ErrDenied
 	}
 	owned := nodes[family.OwnedNodeID]
-	if owned == nil || scalar(owned["type"]) != "agent" {
+	if owned == nil {
 		return [2]uint64{}, scope.ErrDenied
 	}
-	return savedToolSelection(raw, scalar(owned["tool"]), project)
+	switch scalar(owned["type"]) {
+	case "agent":
+		return savedToolSelection(raw, scalar(owned["tool"]), project)
+	case "http":
+		// 5d-3: direct HTTP Request node owned by a Parallel branch or Map worker.
+		// The HTTP node lives directly in the parent pipeline; no child application edge exists.
+		return [2]uint64{}, nil
+	default:
+		return [2]uint64{}, scope.ErrDenied
+	}
 }
 
 // SavedChildEdge is a pure declaration selector for the registering repository.

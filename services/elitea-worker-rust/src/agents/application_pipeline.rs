@@ -1454,12 +1454,21 @@ impl ApplicationPipelineTool {
         format!("{}/{call_id}", self.conversation_thread_id)
     }
 
+    fn has_http_nodes_in_scope(&self) -> bool {
+        self.definition.has_http_nodes()
+            || self
+                .runtimes
+                .saved_http_owner()
+                .is_some_and(|owner| owner.has_allowed_nodes())
+    }
+
     async fn checkpoint_thread_for_call(
         &self,
         ctx: &dyn ToolContext,
         arguments: &Value,
     ) -> adk_rust::Result<String> {
         let static_tool = self.definition.has_static_interrupts()
+            || self.has_http_nodes_in_scope()
             || self
                 .runtimes
                 .composition_definitions()
@@ -1581,17 +1590,75 @@ impl ApplicationPipelineTool {
         }
     }
 
+    /// 5d-3: if the durable pipeline tool contains HTTP Request nodes, bind a
+    /// Main-registered `agent_native` saved-child scope chained to the member's
+    /// parent scope. Missing registrar/owner/parent leaves `saved_child_scope_provider`
+    /// as `None` and `HttpActionAttempt` fails closed because `tool_visit.is_some()`.
+    fn bind_durable_http_scope(
+        &self,
+        runtimes: PipelineNodeRuntimes,
+        invocation_id: &str,
+        agent_thread: &str,
+        child_thread: &str,
+        lineage: &PipelineToolCallLineage,
+        parent_scope: Option<
+            Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+        >,
+    ) -> PipelineNodeRuntimes {
+        if !self.has_http_nodes_in_scope() {
+            return runtimes;
+        }
+        let (Some(registrar), Some(child_owner)) = (
+            runtimes.saved_child_registrar(),
+            runtimes.saved_http_owner(),
+        ) else {
+            return runtimes;
+        };
+        let (batch, ordinal, call, tool, args_digest) = lineage.identity_fields();
+        let Ok(ordinal_u32) = u32::try_from(ordinal) else {
+            return runtimes;
+        };
+        let Ok(provider) =
+            super::pipeline::saved_child_scope_provider::RegisteredSavedChildScopeProvider::for_saved_tool_pipeline(
+                registrar,
+                parent_scope,
+                "agent_native",
+                agent_thread,
+                child_thread,
+                tool,
+                invocation_id,
+                batch,
+                ordinal_u32,
+                call,
+                tool,
+                args_digest,
+                &child_owner,
+                vec![super::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+            )
+        else {
+            return runtimes;
+        };
+        runtimes.with_saved_child_scope_provider(Arc::new(provider))
+    }
+
     /// FU-291 D-3/D-4: one call by a fan-out member's Agent, on the nested
     /// thread the member's own family admits for the captured call lineage,
     /// durable before the nested graph's first effect. A completed thread
     /// answers its stored result and is never re-entered or written (C3); a
     /// pending one re-enters at its frontier; none starts fresh.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "Keep durable lineage check, definition digest proof, scope binding, and child drain together."
+    )]
     async fn invoke_durable(
         &self,
         ctx: Arc<dyn ToolContext>,
         arguments: Value,
         admission: Arc<dyn super::graph::tool_pipeline_threads::ToolPipelineAdmission>,
         agent_thread: String,
+        parent_scope: Option<
+            Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+        >,
     ) -> adk_rust::Result<Value> {
         let task = application_task(&arguments)
             .map_err(|_| tool_input_error())?
@@ -1655,11 +1722,17 @@ impl ApplicationPipelineTool {
         }
         let checkpointer: Arc<dyn Checkpointer> = admitted.writer.clone();
         let visit = super::graph::tool_pipeline_threads::tool_pipeline_visit(&admitted.thread_id);
-        let runtimes = self
-            .runtimes
-            .clone()
-            .with_tool_journals(admitted.writer.clone(), visit)
-            .with_member_llm_recovery();
+        let runtimes = self.bind_durable_http_scope(
+            self.runtimes
+                .clone()
+                .with_tool_journals(admitted.writer.clone(), visit)
+                .with_member_llm_recovery(),
+            ctx.invocation_id(),
+            &admitted.agent_thread,
+            &admitted.thread_id,
+            &lineage,
+            parent_scope,
+        );
         let graph = self
             .definition
             .compile_with_runtime(&self.name, Arc::clone(&checkpointer), None, &runtimes)
@@ -1715,7 +1788,13 @@ impl ApplicationPipelineTool {
                 return Err(tool_thread_unbound());
             };
             return self
-                .invoke_durable(ctx, arguments, admission, member.agent_thread)
+                .invoke_durable(
+                    ctx,
+                    arguments,
+                    admission,
+                    member.agent_thread,
+                    member.parent_scope,
+                )
                 .await;
         }
         let task = application_task(&arguments)
@@ -1878,7 +1957,7 @@ impl ApplicationPipelineTool {
         // FU-358: lend a claim-fenced, call-scoped node-recovery journal so
         // effectful direct toolkit/MCP nodes inside this non-member pipeline
         // tool journal under the run's current claim and visit before dispatch.
-        let runtimes = match &self.tool_journals {
+        let mut runtimes = match &self.tool_journals {
             Some(authority) => {
                 let descendants = self
                     .runtimes
@@ -1895,6 +1974,29 @@ impl ApplicationPipelineTool {
             }
             None => self.runtimes.clone(),
         };
+        // SEC-5D3-05d: bind Main's `agent_native` scope provider on `/static-v1:`
+        // for root Ordinary Agent pipeline tools with HTTP nodes; if lineage or
+        // registrar is absent, `require_scope_ref` in compiler.rs fails closed.
+        if self.has_http_nodes_in_scope()
+            && let Some(coordinator) = &self.resume
+            && let Ok(lineage) = coordinator
+                .pipeline_call_lineage(
+                    ctx.invocation_id(),
+                    ctx.function_call_id(),
+                    &self.name,
+                    &original_arguments,
+                )
+                .await
+        {
+            runtimes = self.bind_durable_http_scope(
+                runtimes,
+                ctx.invocation_id(),
+                &self.conversation_thread_id,
+                &thread_id,
+                &lineage,
+                None,
+            );
+        }
         let graph = self
             .definition
             .compile_with_runtime(

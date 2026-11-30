@@ -63,6 +63,9 @@ func FreezeSnapshot(applicationID, versionID int64, instructions string) (*Froze
 	if decoder.Decode(&document) != nil || len(document.Content) != 1 || decoder.Decode(new(yaml.Node)) != io.EOF {
 		return nil, ErrInvalid
 	}
+	if !boundedStrictYAML(&document) {
+		return nil, ErrInvalid
+	}
 	root, err := yamlFields(document.Content[0])
 	if err != nil {
 		return nil, err
@@ -331,4 +334,93 @@ func RootGraphThread(tenant string, project, projection int64, thread string) st
 
 func validFrozenOutput(value string) bool {
 	return len(value) > 0 && len(value) <= 256 && utf8.ValidString(value) && !strings.ContainsAny(value, "\x00\r\n")
+}
+
+// boundedStrictYAML enforces AST node/depth bounds and rejects all YAML
+// anchors, aliases, and merge keys across the entire document so HTTP snapshot
+// freezing and fan-out ownership inspection never diverge on aliased YAML.
+func boundedStrictYAML(document *yaml.Node) bool {
+	count := 0
+	var walk func(*yaml.Node, int) bool
+	walk = func(node *yaml.Node, depth int) bool {
+		if node == nil {
+			return false
+		}
+		count++
+		if count > 16000 || depth > 32 || node.Anchor != "" || node.Kind == yaml.AliasNode || node.Tag == "!!merge" {
+			return false
+		}
+		for _, child := range node.Content {
+			if !walk(child, depth+1) {
+				return false
+			}
+		}
+		return true
+	}
+	return walk(document, 0)
+}
+
+// IsFanoutOwnedNode reports whether nodeID is structurally owned by a Parallel
+// or Map node in instructions. Root-thread HTTP invocations (`scope_ref == nil`)
+// refuse fan-out owned HTTP nodes fail closed so they can only run under a
+// registered saved-child scope.
+func IsFanoutOwnedNode(instructions, nodeID string) (bool, error) {
+	if !validFrozenID(nodeID) || len(instructions) > maxHTTPInstructionsBytes {
+		return false, ErrUnauthorized
+	}
+	decoder := yaml.NewDecoder(bytes.NewBufferString(instructions))
+	var document yaml.Node
+	if decoder.Decode(&document) != nil || len(document.Content) != 1 || decoder.Decode(new(yaml.Node)) != io.EOF {
+		return false, ErrUnauthorized
+	}
+	if !boundedStrictYAML(&document) {
+		return false, ErrUnauthorized
+	}
+	root, err := yamlFields(document.Content[0])
+	if err != nil {
+		return false, ErrUnauthorized
+	}
+	nodes := root["nodes"]
+	if nodes == nil || nodes.Kind != yaml.SequenceNode || len(nodes.Content) > pipelinelimits.MaxNodes {
+		return false, ErrUnauthorized
+	}
+	for _, raw := range nodes.Content {
+		fields, err := yamlFields(raw)
+		if err != nil {
+			return false, ErrUnauthorized
+		}
+		kind := fields["type"]
+		if kind == nil || kind.Kind != yaml.ScalarNode || kind.Tag != "!!str" || kind.Anchor != "" {
+			return false, ErrUnauthorized
+		}
+		switch kind.Value {
+		case "map":
+			worker := fields["worker"]
+			if worker == nil || worker.Kind != yaml.ScalarNode || worker.Tag != "!!str" || worker.Anchor != "" || !validFrozenID(worker.Value) {
+				return false, ErrUnauthorized
+			}
+			if worker.Value == nodeID {
+				return true, nil
+			}
+		case "parallel":
+			branches := fields["branches"]
+			if branches == nil || branches.Kind != yaml.SequenceNode {
+				return false, ErrUnauthorized
+			}
+			for _, branchRaw := range branches.Content {
+				branch, err := yamlFields(branchRaw)
+				if err != nil {
+					return false, ErrUnauthorized
+				}
+				target := branch["node"]
+				if target == nil || target.Kind != yaml.ScalarNode || target.Tag != "!!str" || target.Anchor != "" || !validFrozenID(target.Value) {
+					return false, ErrUnauthorized
+				}
+				if target.Value == nodeID {
+					return true, nil
+				}
+			}
+		}
+	}
+	return false, nil
 }

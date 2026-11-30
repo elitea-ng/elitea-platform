@@ -5,18 +5,33 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
+	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	recovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/noderecovery"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"google.golang.org/protobuf/proto"
 )
 
 // HTTPActionRecoveryProofProvider reads durable owner evidence on the caller's transaction.
-type HTTPActionRecoveryProofProvider struct{}
+type HTTPActionRecoveryProofProvider struct {
+	scopes *ExecutionChildScopesRepository
+}
 
 func NewHTTPActionRecoveryProofProvider() *HTTPActionRecoveryProofProvider {
 	return &HTTPActionRecoveryProofProvider{}
+}
+
+// WithSavedChildScopes attaches the execution_saved_child_scopes (0152) owner
+// so committed recovery proofs for fan-out/saved-child HTTP effects verify the
+// active saved-child scope inside the recovery transaction.
+func (p *HTTPActionRecoveryProofProvider) WithSavedChildScopes(scopes *ExecutionChildScopesRepository) *HTTPActionRecoveryProofProvider {
+	if p != nil {
+		p.scopes = scopes
+	}
+	return p
 }
 
 type httpRecoveryRecord struct {
@@ -25,10 +40,14 @@ type httpRecoveryRecord struct {
 	receiptSHA                                                                          *string
 	tenant                                                                              string
 	project, projection                                                                 int64
+	actorID                                                                             int64
 	// Revision 2: the Worker's canonical inputs and the rule as read in Begin.
 	inputs, ruleWire []byte
 	inputsDigest     *string
 	attempt          int32
+	// 5d-3: optional saved-child scope columns (all nil on root, all non-nil on saved child).
+	savedScopeID, savedScopeDigest, savedGraphThread *string
+	savedScopeRevision                               *int64
 }
 
 // Only committed successful projection records justify a result proof.
@@ -72,20 +91,42 @@ func (p *HTTPActionRecoveryProofProvider) readCommitted(ctx context.Context, tx 
 		return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	var record httpRecoveryRecord
+	var actorText string
 	err := tx.QueryRow(ctx, `SELECT h.state,h.activation_id,h.effect_id,h.request_digest,h.frozen_binding_digest,h.policy_digest,h.output_bucket,
- h.request_bytes,h.receipt_wire,h.receipt_sha256,e.content_bytes,j.tenant_id,j.resource_project_id,j.projection_project_id,
- h.inputs_bytes,h.rule_wire,h.inputs_digest,h.attempt
+ h.request_bytes,h.receipt_wire,h.receipt_sha256,e.content_bytes,j.tenant_id,j.resource_project_id,j.projection_project_id,j.actor_id,
+ h.inputs_bytes,h.rule_wire,h.inputs_digest,h.attempt,
+ h.saved_child_scope_id,h.saved_child_scope_revision,h.saved_child_scope_digest,h.saved_child_graph_thread
  FROM elitea_runtime.execution_http_effects h
  JOIN elitea_runtime.execution_jobs j USING(execution_id,generation)
  JOIN elitea_runtime.agent_execution_jobs a USING(execution_id,generation)
  JOIN elitea_runtime.input_bundle_entries e ON e.input_bundle_id=a.input_bundle_id AND e.entry_id=a.request_entry_id
  WHERE h.execution_id=$1 AND h.generation=$2 AND h.effect_id=$3
  AND e.semantic_role='agent.execution_request' AND e.content_size<=8388608
- FOR SHARE OF h,e`, executionID, generation, effect).Scan(&record.state, &record.activation, &record.effect, &record.requestDigest, &record.bindingDigest, &record.policyDigest, &record.outputBucket, &record.request, &record.receiptWire, &record.receiptSHA, &record.input, &record.tenant, &record.project, &record.projection, &record.inputs, &record.ruleWire, &record.inputsDigest, &record.attempt)
+ FOR SHARE OF h,e`, executionID, generation, effect).Scan(&record.state, &record.activation, &record.effect, &record.requestDigest, &record.bindingDigest, &record.policyDigest, &record.outputBucket, &record.request, &record.receiptWire, &record.receiptSHA, &record.input, &record.tenant, &record.project, &record.projection, &actorText, &record.inputs, &record.ruleWire, &record.inputsDigest, &record.attempt, &record.savedScopeID, &record.savedScopeRevision, &record.savedScopeDigest, &record.savedGraphThread)
 	if err != nil {
 		return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
 	}
-	proof, err := committedHTTPRecoveryProof(executionID, generation, journal, record)
+	if actorText != "" {
+		parsedActor, parseErr := strconv.ParseInt(actorText, 10, 64)
+		if parseErr != nil || parsedActor <= 0 {
+			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
+		}
+		record.actorID = parsedActor
+	}
+	var savedOwner *scope.OwningDefinition
+	if record.savedScopeID != nil || record.savedScopeRevision != nil || record.savedScopeDigest != nil || record.savedGraphThread != nil {
+		if p.scopes == nil || record.savedScopeID == nil || record.savedScopeRevision == nil || record.savedScopeDigest == nil || record.savedGraphThread == nil || *record.savedScopeRevision != 1 || *record.savedGraphThread != journal.GraphThread || record.actorID <= 0 {
+			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
+		}
+		ref := scope.Reference{ScopeID: *record.savedScopeID, Revision: uint64(*record.savedScopeRevision), DigestSHA256: *record.savedScopeDigest}
+		original := storage.HTTPActionInput{Payload: record.input, ProjectID: record.project, ActorID: record.actorID, TenantID: record.tenant, ProjectionProjectID: record.projection}
+		owner, ownerErr := p.scopes.readRegisteredSavedChildUnderOriginalAccess(ctx, tx, executionID, generation, original, ref, scope.NestedHTTP, journal.GraphThread)
+		if ownerErr != nil || owner.Reference != ref || owner.ThreadID != journal.GraphThread || !owner.AllowsNode(journal.NodeID) {
+			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
+		}
+		savedOwner = &owner
+	}
+	proof, err := committedHTTPRecoveryProof(executionID, generation, journal, record, savedOwner)
 	if err != nil {
 		return httpRecoveryRecord{}, recovery.OwnerProof{}, err
 	}
@@ -96,7 +137,7 @@ func (p *HTTPActionRecoveryProofProvider) readCommitted(ctx context.Context, tx 
 // and the stored rule, and accepts only when it reproduces the recorded
 // request bytes, effect id and receipt: a recovered result is proven to
 // belong to exactly this request.
-func committedHTTPRecoveryProof(executionID string, generation uint64, journal recovery.Receipt, record httpRecoveryRecord) (recovery.OwnerProof, error) {
+func committedHTTPRecoveryProof(executionID string, generation uint64, journal recovery.Receipt, record httpRecoveryRecord, savedOwner *scope.OwningDefinition) (recovery.OwnerProof, error) {
 	if record.state != "completed" || record.receiptSHA == nil || !app.ValidDigest(*record.receiptSHA) || !app.ValidDigest(record.policyDigest) || len(record.receiptWire) == 0 || len(record.receiptWire) > 1024*1024 || app.Digest(record.receiptWire) != *record.receiptSHA || len(record.input) == 0 || len(record.input) > 8*1024*1024 || record.project <= 0 || record.inputsDigest == nil || len(record.ruleWire) == 0 || record.attempt < 0 || record.attempt >= app.MaxAttempts {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
@@ -112,29 +153,49 @@ func committedHTTPRecoveryProof(executionID string, generation uint64, journal r
 			Snapshot     app.FrozenSnapshot `json:"http_action_snapshot"`
 		} `json:"version_details"`
 	}
-	if json.Unmarshal(input.Application, &application) != nil || journal.GraphThread != app.RootGraphThread(record.tenant, record.project, record.projection, input.GetThreadId()) {
+	if json.Unmarshal(input.Application, &application) != nil {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
-	var frozen *app.FrozenNode
-	for i := range application.Version.Snapshot.Nodes {
-		node := &application.Version.Snapshot.Nodes[i]
-		if node.NodeID == journal.NodeID {
-			if frozen != nil {
-				return recovery.OwnerProof{}, app.ErrUnauthorized
-			}
-			frozen = node
+	rootThread := app.RootGraphThread(record.tenant, record.project, record.projection, input.GetThreadId())
+	var bindingDigest string
+	var scopeRef *app.ScopeRef
+	if savedOwner == nil {
+		if journal.GraphThread != rootThread {
+			return recovery.OwnerProof{}, app.ErrUnauthorized
 		}
+		var frozen *app.FrozenNode
+		for i := range application.Version.Snapshot.Nodes {
+			node := &application.Version.Snapshot.Nodes[i]
+			if node.NodeID == journal.NodeID {
+				if frozen != nil {
+					return recovery.OwnerProof{}, app.ErrUnauthorized
+				}
+				frozen = node
+			}
+		}
+		if frozen == nil {
+			return recovery.OwnerProof{}, app.ErrUnauthorized
+		}
+		bindingDigest = frozen.BindingDigest
+	} else {
+		if journal.GraphThread == rootThread || savedOwner.ThreadID != journal.GraphThread || !savedOwner.AllowsNode(journal.NodeID) {
+			return recovery.OwnerProof{}, app.ErrUnauthorized
+		}
+		scopeRef = &app.ScopeRef{ScopeID: savedOwner.Reference.ScopeID, Revision: savedOwner.Reference.Revision, DigestSHA256: savedOwner.Reference.DigestSHA256}
+		bindingDigest = record.bindingDigest
 	}
-	if frozen == nil {
-		return recovery.OwnerProof{}, app.ErrUnauthorized
-	}
-	invocation := app.Invocation{SchemaVersion: app.Schema, NodeID: journal.NodeID, ThreadID: journal.GraphThread, Step: journal.Step, Attempt: uint32(record.attempt), BindingDigest: frozen.BindingDigest, InputsB64: base64.StdEncoding.EncodeToString(record.inputs), InputsDigest: *record.inputsDigest}
+	invocation := app.Invocation{SchemaVersion: app.Schema, NodeID: journal.NodeID, ThreadID: journal.GraphThread, Step: journal.Step, Attempt: uint32(record.attempt), BindingDigest: bindingDigest, InputsB64: base64.StdEncoding.EncodeToString(record.inputs), InputsDigest: *record.inputsDigest, ScopeRef: scopeRef}
 	invocation.ActivationID = app.VisitID(invocation.ThreadID, invocation.NodeID, invocation.Step, app.BindingBytes(invocation.BindingDigest))
 	invocation, err := app.ParseInvocation(invocation)
 	if err != nil {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}
-	template, err := application.Version.Snapshot.Verify(application.ID, application.VersionID, application.Version.Instructions, invocation)
+	var template app.NodeTemplate
+	if savedOwner == nil {
+		template, err = application.Version.Snapshot.Verify(application.ID, application.VersionID, application.Version.Instructions, invocation)
+	} else {
+		template, err = storage.VerifySavedChildHTTPSnapshot(*savedOwner, application.ID, application.VersionID, application.Version.Instructions, application.Version.Snapshot, invocation)
+	}
 	if err != nil {
 		return recovery.OwnerProof{}, app.ErrUnauthorized
 	}

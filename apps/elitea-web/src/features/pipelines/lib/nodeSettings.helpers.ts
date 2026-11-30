@@ -1,5 +1,6 @@
 import type { YamlPipelineDocument, YamlPipelineNode } from './flow-editor/helpers/pipelineFlow.types';
 import { admissionIssue, type GraphAdmissionIssue } from './graphAdmission.types';
+import { httpReferencedStateKeys } from './graphHttpAdmission.helpers';
 import { fixedParallelWorkerReferences } from './graphExtensionReferenceRename.helpers';
 
 /**
@@ -250,6 +251,9 @@ function mappingReferencesVariable(mapping: unknown, target: string): boolean {
 
 function ownedFanoutCrossesNodeErrors(node: YamlPipelineNode): boolean {
   if (strings(node.input).includes(NODE_ERRORS_KEY) || strings(node.output).includes(NODE_ERRORS_KEY)) {
+    return true;
+  }
+  if (node.type === 'http' && httpReferencedStateKeys(node).includes(NODE_ERRORS_KEY)) {
     return true;
   }
   return node.type === 'llm'

@@ -38,8 +38,9 @@ use crate::protocol::elitea::runtime::v1::{
 use crate::protocol::elitea::runtime::v1::{
     DeleteArtifactRequestV1, ExecuteHttpActionRequestV1, GetApplicationVersionRequestV1,
     GetAttachmentObjectRequestV1, GetEliteaClientTokenRequestV1, ListArtifactsRequestV1,
-    ReadArtifactRequestV1, RuntimeContentScopeV1, WriteArtifactRequestV1,
-    WriteProjectContextRequestV1, WriteSkillRequestV1, get_attachment_object_response_v1::Outcome,
+    ReadArtifactRequestV1, RegisterSavedChildScopeRequestV1, RuntimeContentScopeV1,
+    WriteArtifactRequestV1, WriteProjectContextRequestV1, WriteSkillRequestV1,
+    get_attachment_object_response_v1::Outcome,
 };
 use crate::protocol::elitea::runtime::v1::{
     ForgetAgentMemoryRequestV1, HandFloorRequestV1, MarketplaceWorkforceRequestV1,
@@ -1247,6 +1248,67 @@ impl RuntimeContextClient {
             .map_err(|_| HttpActionRpcError::Timeout)?
     }
 
+    /// Register one claim-bound saved-child scope (`RegisterSavedChildScope`, 0152)
+    /// and return Main's immutable `scope_ref` (`{scope_id, revision: 1, digest_sha256}`).
+    ///
+    /// Shared by `NestedHttp` (5d-3) and designed for `NestedDb` (5e-4) to reuse
+    /// through the same claim-bound gRPC surface.
+    pub(crate) async fn register_saved_child_scope(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        registration_json: Vec<u8>,
+        call_timeout: Duration,
+    ) -> Result<crate::agents::pipeline::saved_child_http::SavedChildScopeRef, HttpActionRpcError>
+    {
+        const MAX_REGISTRATION_BYTES: usize = 512 * 1024;
+        const MAX_SCOPE_REF_BYTES: usize = 4_096;
+        const MAX_REGISTER_RPC_TIMEOUT: Duration = Duration::from_secs(15);
+
+        let binding = authority.redemption_binding();
+        if validate_binding(&binding).is_err() {
+            return Err(HttpActionRpcError::InvalidInput);
+        }
+        if registration_json.is_empty() {
+            return Err(HttpActionRpcError::InvalidInput);
+        }
+        if registration_json.len() > MAX_REGISTRATION_BYTES {
+            return Err(HttpActionRpcError::ResourceExhausted);
+        }
+        let request = scoped(
+            &binding,
+            RegisterSavedChildScopeRequestV1 {
+                scope: Some(scope(&binding)),
+                registration_json,
+            },
+            "the saved-child scope registration authority is malformed",
+        )
+        .map_err(|_| HttpActionRpcError::InvalidInput)?;
+        let effective_timeout = call_timeout.min(MAX_REGISTER_RPC_TIMEOUT);
+        if effective_timeout.is_zero() {
+            return Err(HttpActionRpcError::Timeout);
+        }
+        let mut rpc = self.rpc();
+        let operation = async {
+            let response = rpc
+                .register_saved_child_scope(request)
+                .await
+                .map_err(|status| http_action_status(&status))?;
+            let body = response.into_inner().scope_ref_json;
+            if body.is_empty() || body.len() > MAX_SCOPE_REF_BYTES {
+                return Err(HttpActionRpcError::InvalidReceipt);
+            }
+            let scope_ref: crate::agents::pipeline::saved_child_http::SavedChildScopeRef =
+                serde_json::from_slice(&body).map_err(|_| HttpActionRpcError::InvalidReceipt)?;
+            if !scope_ref.validate() {
+                return Err(HttpActionRpcError::InvalidReceipt);
+            }
+            Ok(scope_ref)
+        };
+        timeout(effective_timeout, operation)
+            .await
+            .map_err(|_| HttpActionRpcError::Timeout)?
+    }
+
     /// One artifact response document, within the artifact family's own
     /// envelope ceiling.
     fn artifact_document(&self, body: Vec<u8>) -> Result<Zeroizing<Vec<u8>>, RuntimeContextError> {
@@ -1264,12 +1326,17 @@ pub(crate) struct HttpActionRpcResponse {
 }
 
 /// Data-free transport/protocol errors from Main's `ExecuteHTTPAction` RPC.
+/// Bounded server-advised backoff (`retry-after` trailer/header) on HTTP action
+/// pool saturation (SEC-5D3-07).
+const HTTP_ACTION_RETRY_AFTER_HEADER: &str = "retry-after";
+const MAX_HTTP_ACTION_RETRY_AFTER_SECS: u64 = 5;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum HttpActionRpcError {
     /// Main was unreachable, returned `Unavailable` (503 / pool saturated), or
     /// dropped the transport before returning a receipt. Safe to resend the
     /// identical `Invocation` (`Lookup` runs before `Begin`).
-    Unavailable,
+    Unavailable { retry_after_secs: Option<u64> },
     /// Local RPC deadline expired before Main returned a receipt; the remote
     /// effect state is unknown until reconciled or settled via `Lookup`.
     Timeout,
@@ -1289,9 +1356,25 @@ pub(crate) enum HttpActionRpcError {
     Internal,
 }
 
+fn parse_retry_after_secs(status: &Status) -> Option<u64> {
+    let raw = status
+        .metadata()
+        .get(HTTP_ACTION_RETRY_AFTER_HEADER)?
+        .to_str()
+        .ok()?;
+    if raw.is_empty() || raw.len() > 10 || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let secs = raw.parse::<u64>().ok()?;
+    (secs > 0).then(|| secs.min(MAX_HTTP_ACTION_RETRY_AFTER_SECS))
+}
+
 fn http_action_status(status: &Status) -> HttpActionRpcError {
     if is_transport_status(status) || status.code() == Code::Unavailable {
-        return HttpActionRpcError::Unavailable;
+        let retry_after_secs = (status.code() == Code::Unavailable)
+            .then(|| parse_retry_after_secs(status))
+            .flatten();
+        return HttpActionRpcError::Unavailable { retry_after_secs };
     }
     match status.code() {
         Code::DeadlineExceeded => HttpActionRpcError::Timeout,

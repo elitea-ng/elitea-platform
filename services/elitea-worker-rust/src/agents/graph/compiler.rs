@@ -354,38 +354,71 @@ struct PipelineExecutionContext {
     generation: Option<u64>,
     deadline: Option<tokio::time::Instant>,
     http_action: Option<Arc<PipelineHttpActionBinding>>,
+    saved_child_registrar: Option<
+        Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>,
+    >,
+    root_source_identity:
+        Option<Arc<crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity>>,
+    saved_http_owner:
+        Option<Arc<crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner>>,
 }
 
-struct PipelineHttpActionBinding {
-    executor: Arc<dyn PipelineHttpActionExecutor>,
-    snapshot: Arc<HttpActionFrozenSnapshotV2>,
+pub(super) struct PipelineHttpActionBinding {
+    pub(super) executor: Arc<dyn PipelineHttpActionExecutor>,
+    pub(super) snapshot: Arc<HttpActionFrozenSnapshotV2>,
+}
+
+impl PipelineExecutionContext {
+    fn clone_with(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            generation: self.generation,
+            deadline: self.deadline,
+            http_action: self.http_action.clone(),
+            saved_child_registrar: self.saved_child_registrar.clone(),
+            root_source_identity: self.root_source_identity.clone(),
+            saved_http_owner: self.saved_http_owner.clone(),
+        }
+    }
+
+    fn empty() -> Self {
+        Self {
+            id: None,
+            generation: None,
+            deadline: None,
+            http_action: None,
+            saved_child_registrar: None,
+            root_source_identity: None,
+            saved_http_owner: None,
+        }
+    }
 }
 
 impl PipelineNodeRuntimes {
+    fn updated_execution(
+        &self,
+        mutate: impl FnOnce(&mut PipelineExecutionContext),
+    ) -> Arc<PipelineExecutionContext> {
+        let mut ctx = self.execution.as_deref().map_or_else(
+            PipelineExecutionContext::empty,
+            PipelineExecutionContext::clone_with,
+        );
+        mutate(&mut ctx);
+        Arc::new(ctx)
+    }
+
     /// 5b-1: bind the run's Main execution id for node settings.
     pub(crate) fn with_execution_id(mut self, execution_id: &str) -> Self {
-        let generation = self.execution_generation();
-        let deadline = self.execution_deadline();
-        let http_action = self.http_action_binding();
-        self.execution = Some(Arc::new(PipelineExecutionContext {
-            id: Some(Arc::new(execution_id.to_owned())),
-            generation,
-            deadline,
-            http_action,
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.id = Some(Arc::new(execution_id.to_owned()));
         }));
         self
     }
 
     /// 5d-2: bind the run's Main claim generation for HTTP `effect_id` v3.
     pub(crate) fn with_execution_generation(mut self, generation: u64) -> Self {
-        let id = self.execution_id();
-        let deadline = self.execution_deadline();
-        let http_action = self.http_action_binding();
-        self.execution = Some(Arc::new(PipelineExecutionContext {
-            id,
-            generation: Some(generation),
-            deadline,
-            http_action,
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.generation = Some(generation);
         }));
         self
     }
@@ -393,14 +426,8 @@ impl PipelineNodeRuntimes {
     /// 5b-2/5b-3: bind the run's execution deadline for LLM and direct-tool
     /// timeouts and retry clamping.
     pub(crate) fn with_execution_deadline(mut self, deadline: tokio::time::Instant) -> Self {
-        let id = self.execution_id();
-        let generation = self.execution_generation();
-        let http_action = self.http_action_binding();
-        self.execution = Some(Arc::new(PipelineExecutionContext {
-            id,
-            generation,
-            deadline: Some(deadline),
-            http_action,
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.deadline = Some(deadline);
         }));
         self
     }
@@ -411,33 +438,89 @@ impl PipelineNodeRuntimes {
         executor: Arc<dyn PipelineHttpActionExecutor>,
         snapshot: Arc<HttpActionFrozenSnapshotV2>,
     ) -> Self {
-        let id = self.execution_id();
-        let generation = self.execution_generation();
-        let deadline = self.execution_deadline();
-        self.execution = Some(Arc::new(PipelineExecutionContext {
-            id,
-            generation,
-            deadline,
-            http_action: Some(Arc::new(PipelineHttpActionBinding { executor, snapshot })),
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.http_action = Some(Arc::new(PipelineHttpActionBinding { executor, snapshot }));
         }));
         self
     }
 
-    fn http_action_binding(&self) -> Option<Arc<PipelineHttpActionBinding>> {
+    /// 5d-3: bind Main's claim-scoped `RegisterSavedChildScope` registrar.
+    pub(crate) fn with_saved_child_registrar(
+        mut self,
+        registrar: Arc<
+            dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar,
+        >,
+    ) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.saved_child_registrar = Some(registrar);
+        }));
+        self
+    }
+
+    /// 5d-3: bind Main's captured root `source_definition` identity.
+    pub(crate) fn with_root_source_identity(
+        mut self,
+        identity: crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity,
+    ) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.root_source_identity = Some(Arc::new(identity));
+        }));
+        self
+    }
+
+    /// 5d-3: bind the Main-frozen saved child pipeline owner for HTTP (and later DB) scopes.
+    pub(crate) fn with_saved_http_owner(
+        mut self,
+        owner: crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner,
+    ) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.saved_http_owner = Some(Arc::new(owner));
+        }));
+        self
+    }
+
+    pub(super) fn http_action_binding(&self) -> Option<Arc<PipelineHttpActionBinding>> {
         self.execution
             .as_ref()
             .and_then(|ctx| ctx.http_action.clone())
     }
 
-    fn execution_id(&self) -> Option<Arc<String>> {
+    pub(crate) fn saved_child_registrar(
+        &self,
+    ) -> Option<
+        Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>,
+    > {
+        self.execution
+            .as_ref()
+            .and_then(|ctx| ctx.saved_child_registrar.clone())
+    }
+
+    pub(crate) fn root_source_identity(
+        &self,
+    ) -> Option<Arc<crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity>>
+    {
+        self.execution
+            .as_ref()
+            .and_then(|ctx| ctx.root_source_identity.clone())
+    }
+
+    pub(crate) fn saved_http_owner(
+        &self,
+    ) -> Option<Arc<crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner>> {
+        self.execution
+            .as_ref()
+            .and_then(|ctx| ctx.saved_http_owner.clone())
+    }
+
+    pub(super) fn execution_id(&self) -> Option<Arc<String>> {
         self.execution.as_ref().and_then(|ctx| ctx.id.clone())
     }
 
-    fn execution_generation(&self) -> Option<u64> {
+    pub(super) fn execution_generation(&self) -> Option<u64> {
         self.execution.as_ref().and_then(|ctx| ctx.generation)
     }
 
-    fn execution_deadline(&self) -> Option<tokio::time::Instant> {
+    pub(super) fn execution_deadline(&self) -> Option<tokio::time::Instant> {
         self.execution.as_ref().and_then(|ctx| ctx.deadline)
     }
 
@@ -465,6 +548,11 @@ impl PipelineNodeRuntimes {
             dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
         >,
     ) -> Self {
+        if let Some(rebound) = self.application.as_ref().and_then(|application| {
+            application.for_saved_child_scope_provider(Arc::clone(&provider))
+        }) {
+            self.application = Some(rebound);
+        }
         self.saved_child_scope_provider = Some(provider);
         self
     }
@@ -499,19 +587,68 @@ impl PipelineNodeRuntimes {
         self.saved_code_owner.is_some()
     }
 
-    /// W3-2b: the runtimes of one use of the saved pipeline, by the Agent
-    /// node `agent_node_id`: its Code nodes name that use's owner scope. A
-    /// saved pipeline without an owner (below another saved pipeline, or run
-    /// as an Agent's tool) is unchanged and its Code has no scope.
+    /// W3-2b + 5d-3: the runtimes of one use of the saved pipeline, by the Agent
+    /// node `agent_node_id`: its Code nodes name that use's owner scope, and its
+    /// HTTP nodes bind Main's registered saved-child scope (`NestedHttp`).
+    /// If a fan-out member already bound a `RegisteredSavedChildScopeProvider`
+    /// (`for_saved_http_member`), compose it with `SavedCodeChildScopeProvider`
+    /// without widening either purpose.
     pub(crate) fn for_saved_code_use(mut self, agent_node_id: &str) -> Self {
-        if let Some(owner) = self.saved_code_owner.clone() {
-            self.saved_child_scope_provider = Some(Arc::new(
+        let code_provider: Option<
+            Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+        > = self.saved_code_owner.clone().map(|owner| {
+            Arc::new(
                 crate::agents::pipeline::saved_code_child::SavedCodeChildScopeProvider::new(
                     owner,
                     agent_node_id,
                     self.saved_code_member.clone(),
                 ),
-            ));
+            )
+                as Arc<
+                    dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+                >
+        });
+        let registered_provider: Option<
+            Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+        > = self.saved_child_scope_provider.clone().or_else(|| {
+            if self.saved_code_member.is_some() {
+                // Inside a fan-out member, only `for_saved_http_member` may bind
+                // the member's registered scope; never fall back to root-level
+                // `agent_graph` registration.
+                return None;
+            }
+            let owner = self.saved_http_owner()?;
+            let registrar = self.saved_child_registrar()?;
+            Some(Arc::new(
+                crate::agents::pipeline::saved_child_scope_provider::RootAgentSavedChildScopeProvider::new(
+                    registrar,
+                    agent_node_id,
+                    owner,
+                    vec![crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                ),
+            )
+                as Arc<
+                    dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+                >)
+        });
+        self.saved_child_scope_provider = match (registered_provider, code_provider) {
+            (Some(registered), Some(code)) => Some(Arc::new(
+                crate::agents::pipeline::saved_child_scope_provider::CompositeSavedChildScopeProvider::new(
+                    registered,
+                    code,
+                ),
+            )),
+            (Some(registered), None) => Some(registered),
+            (None, Some(code)) => Some(code),
+            (None, None) => None,
+        };
+        if let Some(provider) = self.saved_child_scope_provider.clone()
+            && let Some(rebound) = self
+                .application
+                .as_ref()
+                .and_then(|application| application.for_saved_child_scope_provider(provider))
+        {
+            self.application = Some(rebound);
         }
         self
     }
@@ -1840,6 +1977,20 @@ impl PipelineDefinition {
             .collect()
     }
 
+    /// The ids of the top-level HTTP Request nodes this definition declares (5d-3).
+    #[must_use]
+    pub(crate) fn http_node_ids(&self) -> BTreeSet<String> {
+        self.nodes
+            .iter()
+            .filter(|node| {
+                matches!(node, PipelineNodeDefinition::Http(_))
+                    && !self.parallel_owned_nodes.contains(node.id())
+                    && !self.map_owned_nodes.contains(node.id())
+            })
+            .map(|node| node.id().to_owned())
+            .collect()
+    }
+
     /// Q2 (W3-2b): the language and platform-client flag of each Code node
     /// this definition declares, each node once.
     pub(super) fn code_languages(&self) -> Vec<(super::code::CodeLanguage, bool)> {
@@ -2519,6 +2670,9 @@ impl PipelineDefinition {
         };
         let settings_timeout_ms = admitted_settings.and_then(|s| s.settings.timeout_ms);
         let retries_enabled = admitted_settings.is_some_and(|s| s.settings.retry_on_fail);
+        let require_scope_ref = !runtimes.application_scope_path.is_empty()
+            || runtimes.tool_visit.is_some()
+            || runtimes.saved_http_owner().is_some();
         let attempt = HttpActionAttempt::new(
             node.clone(),
             binding_digest_bytes,
@@ -2530,6 +2684,10 @@ impl PipelineDefinition {
             settings_timeout_ms,
             retries_enabled,
             runtimes.execution_deadline(),
+        )
+        .with_saved_child_scope(
+            runtimes.saved_child_scope_provider().cloned(),
+            require_scope_ref,
         );
         let mut wrapper = super::node_recovery_runtime::RecoverableNode::new(
             Arc::new(attempt),
@@ -2541,7 +2699,13 @@ impl PipelineDefinition {
         if let Some(admitted) = admitted_settings {
             wrapper = wrapper.with_settings(admitted.clone(), Some(execution_id));
         }
-        let next = builder.node(wrapper);
+        let next = if require_scope_ref {
+            builder.node(parallel_compiler::HttpBranchNode {
+                inner: Box::new(wrapper),
+            })
+        } else {
+            builder.node(wrapper)
+        };
         Ok(bind_transition(next, node.id(), node.transition()))
     }
 
@@ -2669,8 +2833,6 @@ impl PipelineDefinition {
     pub(crate) fn durable_tool_refusal(&self) -> Option<ToolPipelineCause> {
         if self.has_code_nodes() {
             Some(ToolPipelineCause::Code)
-        } else if self.has_http_nodes() {
-            Some(ToolPipelineCause::Http)
         } else if self.has_application_nodes() {
             Some(ToolPipelineCause::Agent)
         } else {

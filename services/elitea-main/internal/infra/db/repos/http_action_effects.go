@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
+	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,10 +65,13 @@ type httpEffectRow struct {
 	state, effect, inputsDigest, bindingDigest, requestDigest, claimID string
 	expired                                                            bool
 	receiptWire, ruleWire, requestBytes                                []byte
+	savedScopeID, savedScopeDigest, savedGraphThread                   *string
+	savedScopeRevision                                                 *int64
 }
 
 const httpEffectSelect = `SELECT state,effect_id,COALESCE(inputs_digest,''),frozen_binding_digest,request_digest,dispatch_claim_id,
- COALESCE(dispatch_deadline<clock_timestamp(),TRUE),receipt_wire,rule_wire,request_bytes
+ COALESCE(dispatch_deadline<clock_timestamp(),TRUE),receipt_wire,rule_wire,request_bytes,
+ saved_child_scope_id,saved_child_scope_revision,saved_child_scope_digest,saved_child_graph_thread
  FROM elitea_runtime.execution_http_effects
  WHERE execution_id=$1 AND generation=$2 AND activation_id=$3 AND attempt=$4`
 
@@ -77,7 +81,7 @@ func readHTTPEffect(ctx context.Context, q sqlExecutor, admitted app.Admission, 
 		statement += " FOR UPDATE"
 	}
 	var row httpEffectRow
-	err := q.QueryRow(ctx, statement, admitted.ExecutionID, int64(admitted.Generation), inv.ActivationID, int32(inv.Attempt)).Scan(&row.state, &row.effect, &row.inputsDigest, &row.bindingDigest, &row.requestDigest, &row.claimID, &row.expired, &row.receiptWire, &row.ruleWire, &row.requestBytes)
+	err := q.QueryRow(ctx, statement, admitted.ExecutionID, int64(admitted.Generation), inv.ActivationID, int32(inv.Attempt)).Scan(&row.state, &row.effect, &row.inputsDigest, &row.bindingDigest, &row.requestDigest, &row.claimID, &row.expired, &row.receiptWire, &row.ruleWire, &row.requestBytes, &row.savedScopeID, &row.savedScopeRevision, &row.savedScopeDigest, &row.savedGraphThread)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return httpEffectRow{}, false, nil
 	}
@@ -127,7 +131,7 @@ func (r *HTTPActionRepository) Lookup(ctx context.Context, admitted app.Admissio
 // stale dispatching row converted to uncertain/reconciliation_required. A
 // dispatching row is never dispatched again.
 func settleExisting(ctx context.Context, tx sqlExecutor, admitted app.Admission, inv app.Invocation, row httpEffectRow) (app.Receipt, error) {
-	if row.inputsDigest != inv.InputsDigest || row.bindingDigest != inv.BindingDigest || row.effect != app.EffectID(admitted.ExecutionID, admitted.Generation, inv) {
+	if row.inputsDigest != inv.InputsDigest || row.bindingDigest != inv.BindingDigest || row.effect != app.EffectID(admitted.ExecutionID, admitted.Generation, inv) || !rowMatchesSavedChildScope(row, admitted) {
 		return app.Receipt{}, &app.Failure{Code: app.CodeNonDetermined}
 	}
 	switch row.state {
@@ -185,6 +189,20 @@ func (r *HTTPActionRepository) Begin(ctx context.Context, admitted app.Admission
 		if err := lockHTTPActionClaim(ctx, tx, admitted); err != nil {
 			return err
 		}
+		var savedScopeID, savedScopeDigest, savedGraphThread any
+		var savedScopeRev any
+		if admitted.SavedChildScope != nil {
+			if !admitted.SavedChildScope.Valid() || admitted.SavedChildThread == "" || admitted.SavedChildThread != inv.ThreadID {
+				return httpPolicyDenied(nil)
+			}
+			if err := lockActiveSavedChildScopeChain(ctx, tx, admitted); err != nil {
+				return err
+			}
+			savedScopeID = admitted.SavedChildScope.ScopeID
+			savedScopeRev = int64(admitted.SavedChildScope.Revision)
+			savedScopeDigest = admitted.SavedChildScope.DigestSHA256
+			savedGraphThread = admitted.SavedChildThread
+		}
 		rule, err := readHTTPActionRule(ctx, tx, admitted.ProjectID, intent.Rule.Name, true)
 		if err != nil || rule.ID != intent.Rule.ID || rule.Revision != intent.Rule.Revision || !rule.Enabled || rule.PolicyDigest() != intent.Rule.PolicyDigest() {
 			return httpPolicyDenied(err)
@@ -216,7 +234,7 @@ func (r *HTTPActionRepository) Begin(ctx context.Context, admitted app.Admission
 				}
 				return httpPolicyDenied(nil)
 			}
-			if row.inputsDigest != inv.InputsDigest || row.bindingDigest != inv.BindingDigest || row.requestDigest != intent.RequestDigest {
+			if row.inputsDigest != inv.InputsDigest || row.bindingDigest != inv.BindingDigest || row.requestDigest != intent.RequestDigest || !rowMatchesSavedChildScope(row, admitted) {
 				return &app.Failure{Code: app.CodeNonDetermined}
 			}
 			prevRule, err := app.DecodePolicyWire(row.ruleWire)
@@ -230,11 +248,13 @@ func (r *HTTPActionRepository) Begin(ctx context.Context, admitted app.Admission
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_http_effects
  (execution_id,generation,activation_id,attempt,effect_id,request_digest,request_bytes,credential_revision,dispatch_claim_id,dispatch_lease_epoch,state,
-  frozen_binding_digest,policy_digest,output_bucket,operation,inputs_digest,inputs_bytes,rule_id,rule_revision,rule_wire,dispatch_deadline)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'dispatching',$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+  frozen_binding_digest,policy_digest,output_bucket,operation,inputs_digest,inputs_bytes,rule_id,rule_revision,rule_wire,dispatch_deadline,
+  saved_child_scope_id,saved_child_scope_revision,saved_child_scope_digest,saved_child_graph_thread)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'dispatching',$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
  ON CONFLICT DO NOTHING`,
 			admitted.ExecutionID, int64(admitted.Generation), inv.ActivationID, int32(inv.Attempt), intent.EffectID, intent.RequestDigest, intent.RequestWire, intent.CredentialRevision, admitted.ClaimID, int64(admitted.LeaseEpoch),
-			inv.BindingDigest, rule.PolicyDigest(), rule.OutputBucket, rule.Name, inv.InputsDigest, inv.Inputs, rule.ID, rule.Revision, rule.PolicyWire(), intent.DispatchDeadline)
+			inv.BindingDigest, rule.PolicyDigest(), rule.OutputBucket, rule.Name, inv.InputsDigest, inv.Inputs, rule.ID, rule.Revision, rule.PolicyWire(), intent.DispatchDeadline,
+			savedScopeID, savedScopeRev, savedScopeDigest, savedGraphThread)
 		if err != nil {
 			return app.ErrUnavailable
 		}
@@ -305,6 +325,93 @@ func lockHTTPActionClaim(ctx context.Context, tx sqlExecutor, admitted app.Admis
 
 func validHTTPAdmission(a app.Admission) bool {
 	return a.ExecutionID != "" && len(a.ExecutionID) <= 256 && a.Generation > 0 && a.Generation <= math.MaxInt64 && a.ProjectID > 0 && a.ActorID > 0 && a.ClaimID != "" && a.LeaseEpoch > 0 && a.LeaseEpoch <= math.MaxInt64
+}
+
+func rowMatchesSavedChildScope(row httpEffectRow, admitted app.Admission) bool {
+	if admitted.SavedChildScope == nil {
+		return row.savedScopeID == nil && row.savedScopeRevision == nil && row.savedScopeDigest == nil && row.savedGraphThread == nil
+	}
+	return row.savedScopeID != nil && row.savedScopeRevision != nil && row.savedScopeDigest != nil && row.savedGraphThread != nil &&
+		*row.savedScopeID == admitted.SavedChildScope.ScopeID &&
+		uint64(*row.savedScopeRevision) == admitted.SavedChildScope.Revision &&
+		*row.savedScopeDigest == admitted.SavedChildScope.DigestSHA256 &&
+		*row.savedGraphThread == admitted.SavedChildThread
+}
+
+// lockActiveSavedChildScopeChain locks (FOR SHARE) the leaf saved-child scope,
+// its exact member definition binding, and every active ancestor via
+// parent_scope_id inside Begin's transaction.
+func lockActiveSavedChildScopeChain(ctx context.Context, tx sqlExecutor, admitted app.Admission) error {
+	leafRef := scope.Reference{
+		ScopeID:      admitted.SavedChildScope.ScopeID,
+		Revision:     admitted.SavedChildScope.Revision,
+		DigestSHA256: admitted.SavedChildScope.DigestSHA256,
+	}
+	if leafRef.Validate() != nil {
+		return httpPolicyDenied(nil)
+	}
+	lockRow := func(ref scope.Reference) (scope.Wire, error) {
+		var raw []byte
+		var digest string
+		var dbParent *string
+		err := tx.QueryRow(ctx, `SELECT canonical_wire,digest_sha256,parent_scope_id FROM elitea_runtime.execution_saved_child_scopes
+ WHERE execution_id=$1 AND generation=$2 AND scope_id=$3 AND revision=$4 AND digest_sha256=$5 AND state='active'
+ FOR SHARE`, admitted.ExecutionID, int64(admitted.Generation), ref.ScopeID, int64(ref.Revision), ref.DigestSHA256).Scan(&raw, &digest, &dbParent)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return scope.Wire{}, httpPolicyDenied(nil)
+			}
+			return scope.Wire{}, httpPolicyDenied(err)
+		}
+		wire, err := scope.DecodeWire(raw)
+		if err != nil || wire.Reference() != ref || scope.Digest(raw) != digest ||
+			wire.ExecutionID != admitted.ExecutionID || wire.Generation != admitted.Generation ||
+			wire.ResourceProjectID != admitted.ProjectID || wire.ActorID != admitted.ActorID {
+			return scope.Wire{}, httpPolicyDenied(nil)
+		}
+		if (wire.Parent == nil) != (dbParent == nil) || (wire.Parent != nil && *dbParent != wire.Parent.ScopeID) {
+			return scope.Wire{}, httpPolicyDenied(nil)
+		}
+		return wire, nil
+	}
+	leaf, err := lockRow(leafRef)
+	if err != nil {
+		return err
+	}
+	if !leaf.Allows(scope.NestedHTTP) {
+		return httpPolicyDenied(nil)
+	}
+	member, err := leaf.Member(admitted.SavedChildThread)
+	if err != nil {
+		return httpPolicyDenied(nil)
+	}
+	var boundThread string
+	err = tx.QueryRow(ctx, `SELECT graph_thread_id FROM elitea_runtime.execution_saved_child_definitions
+ WHERE execution_id=$1 AND generation=$2 AND scope_id=$3 AND member_path=$4 AND graph_thread_id=$5 AND definition_sha256=$6 AND resource_project_id=$7
+ FOR SHARE`, admitted.ExecutionID, int64(admitted.Generation), leafRef.ScopeID, member.MemberPath, member.ThreadID, member.FrozenDefinitionSHA256, admitted.ProjectID).Scan(&boundThread)
+	if err != nil || boundThread != admitted.SavedChildThread {
+		return httpPolicyDenied(err)
+	}
+	seen := map[string]bool{leaf.ScopeID: true}
+	current := leaf
+	for depth := 0; current.Parent != nil; depth++ {
+		if depth >= scope.MaxAncestors || seen[current.Parent.ScopeID] {
+			return httpPolicyDenied(nil)
+		}
+		seen[current.Parent.ScopeID] = true
+		parent, err := lockRow(*current.Parent)
+		if err != nil {
+			return err
+		}
+		if !parent.Allows(scope.NestedHTTP) {
+			return httpPolicyDenied(nil)
+		}
+		if _, err := parent.Member(current.Family.ParentThreadID); err != nil {
+			return httpPolicyDenied(nil)
+		}
+		current = parent
+	}
+	return nil
 }
 
 // httpPolicyDenied keeps infrastructure failures retryable (503) and turns

@@ -136,9 +136,15 @@ func TestParseInvocationBoundsAndIdentity(t *testing.T) {
 		"activation":     {func(i *Invocation) { i.Step++ }, CodeInvalidInput},
 		"attempt 16":     {func(i *Invocation) { i.Attempt = MaxAttempts }, CodeInvalidInput},
 		"base64 padding": {func(i *Invocation) { i.InputsB64 += "=" }, CodeInvalidInput},
-		"scope_ref": {func(i *Invocation) {
-			i.ScopeRef = &ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("b", 64)}
-		}, CodePolicyDenied},
+		"scope_ref bad revision": {func(i *Invocation) {
+			i.ScopeRef = &ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 2, DigestSHA256: strings.Repeat("b", 64)}
+		}, CodeInvalidInput},
+		"scope_ref bad scope_id": {func(i *Invocation) {
+			i.ScopeRef = &ScopeRef{ScopeID: "not-a-digest", Revision: 1, DigestSHA256: strings.Repeat("b", 64)}
+		}, CodeInvalidInput},
+		"scope_ref bad digest": {func(i *Invocation) {
+			i.ScopeRef = &ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("Z", 64)}
+		}, CodeInvalidInput},
 		"oversized b64": {func(i *Invocation) {
 			i.InputsB64 = strings.Repeat("A", base64.StdEncoding.EncodedLen(MaxInputsBytes)+4)
 		}, CodeInputsTooBig},
@@ -153,6 +159,11 @@ func TestParseInvocationBoundsAndIdentity(t *testing.T) {
 	last.Attempt = MaxAttempts - 1
 	if _, err := ParseInvocation(last); err != nil {
 		t.Fatalf("attempt 15 refused: %v", err)
+	}
+	scoped := inv
+	scoped.ScopeRef = &ScopeRef{ScopeID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("b", 64)}
+	if parsed, err := ParseInvocation(scoped); err != nil || parsed.ScopeRef == nil || !parsed.ScopeRef.Valid() {
+		t.Fatalf("valid scope_ref refused by ParseInvocation: %v", err)
 	}
 }
 
@@ -199,5 +210,146 @@ nodes:
 	overTimeout := strings.Replace(pipelineWithSettings, "timeout_ms: 15000", "timeout_ms: 30001", 1)
 	if _, err := FreezeSnapshot(31, 41, overTimeout); err == nil {
 		t.Fatal("settings.timeout_ms > 30000 was admitted")
+	}
+}
+
+func TestIsFanoutOwnedNodeAndFreezeRefuseAliasedAndMalformedYAML(t *testing.T) {
+	const directFanout = `entry_point: each
+nodes:
+  - id: each
+    type: map
+    worker: send_item
+  - id: send_item
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+  - id: top_http
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+    transition: END
+`
+	if owned, err := IsFanoutOwnedNode(directFanout, "send_item"); err != nil || !owned {
+		t.Fatalf("direct map HTTP node: owned=%v err=%v", owned, err)
+	}
+	if owned, err := IsFanoutOwnedNode(directFanout, "top_http"); err != nil || owned {
+		t.Fatalf("top-level HTTP node: owned=%v err=%v", owned, err)
+	}
+	if snap, err := FreezeSnapshot(31, 41, directFanout); err != nil || snap == nil || len(snap.Nodes) != 2 {
+		t.Fatalf("valid fan-out HTTP freeze failed: snap=%v err=%v", snap, err)
+	}
+
+	// YAML aliases/anchors/merge keys on fan-out nodes or malformed map/parallel
+	// definitions must fail closed in both IsFanoutOwnedNode and FreezeSnapshot (SEC-5D3-04).
+	aliasedCases := map[string]string{
+		"aliased map type": `meta: &m map
+entry_point: each
+nodes:
+  - id: each
+    type: *m
+    worker: send_item
+  - id: send_item
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+`,
+		"aliased map worker": `meta: &w send_item
+entry_point: each
+nodes:
+  - id: each
+    type: map
+    worker: *w
+  - id: send_item
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+`,
+		"aliased parallel branch node": `meta: &n send_item
+entry_point: par
+nodes:
+  - id: par
+    type: parallel
+    branches:
+      - {id: a, node: *n}
+  - id: send_item
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+`,
+		"merge key on map": `base: &base
+  type: map
+  worker: send_item
+entry_point: each
+nodes:
+  - <<: *base
+    id: each
+  - id: send_item
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+`,
+	}
+	for name, yamlDoc := range aliasedCases {
+		t.Run(name, func(t *testing.T) {
+			if owned, err := IsFanoutOwnedNode(yamlDoc, "send_item"); err == nil || owned {
+				t.Fatalf("IsFanoutOwnedNode admitted %s: owned=%v err=%v", name, owned, err)
+			}
+			if snap, err := FreezeSnapshot(31, 41, yamlDoc); err == nil || snap != nil {
+				t.Fatalf("FreezeSnapshot admitted %s: snap=%v err=%v", name, snap, err)
+			}
+		})
+	}
+	malformedCases := map[string]string{
+		"map missing worker": `entry_point: each
+nodes:
+  - id: each
+    type: map
+  - id: send_item
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+`,
+		"parallel missing branch node": `entry_point: par
+nodes:
+  - id: par
+    type: parallel
+    branches:
+      - {id: a}
+  - id: send_item
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+`,
+	}
+	for name, yamlDoc := range malformedCases {
+		t.Run(name, func(t *testing.T) {
+			if owned, err := IsFanoutOwnedNode(yamlDoc, "send_item"); err == nil || owned {
+				t.Fatalf("IsFanoutOwnedNode admitted malformed %s: owned=%v err=%v", name, owned, err)
+			}
+		})
 	}
 }
