@@ -6,6 +6,7 @@
 //! capabilities rather than being hidden inside toolkits or model clients.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
 
@@ -14,10 +15,10 @@ use super::runtime_context::{
     AgentMemoryRememberRequest, AgentMemoryRemembered, ArtifactDeleteOutcome,
     ArtifactDeleteRequest, ArtifactListOutcome, ArtifactListRequest, ArtifactReadOutcome,
     ArtifactReadRequest, ArtifactWriteOutcome, ArtifactWriteRequest, ClaimScopedEliteaContext,
-    HandFloorRequest, MarketplaceWorkforceRequest, ProjectContextWriteOutcome,
-    ProjectContextWriteRequest, ProposeAgentRequest, ProposeDismissalRequest,
-    RuntimeApplicationVersion, RuntimeAttachmentObject, RuntimeContextClient, RuntimeContextError,
-    SkillWriteOutcome, SkillWriteRequest,
+    HandFloorRequest, HttpActionRpcError, HttpActionRpcResponse, MarketplaceWorkforceRequest,
+    ProjectContextWriteOutcome, ProjectContextWriteRequest, ProposeAgentRequest,
+    ProposeDismissalRequest, RuntimeApplicationVersion, RuntimeAttachmentObject,
+    RuntimeContextClient, RuntimeContextError, SkillWriteOutcome, SkillWriteRequest,
 };
 
 /// Shared platform transport facade. Invocation authority is always supplied
@@ -51,6 +52,32 @@ impl PlatformClient {
     > {
         self.runtime_context
             .redeem_credential(authority, invocation)
+            .await
+    }
+
+    /// Execute one HTTP Request pipeline node invocation (`ExecuteHTTPAction`)
+    /// through the live execution claim.
+    pub(crate) async fn execute_http_action(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        invocation: &elitea_agent_runtime::graph::http_action::HttpActionInvocationV3,
+        call_timeout: Duration,
+    ) -> Result<HttpActionRpcResponse, HttpActionRpcError> {
+        self.runtime_context
+            .execute_http_action(authority, invocation, call_timeout)
+            .await
+    }
+
+    /// Register one claim-bound saved-child scope (`RegisterSavedChildScope`, 0152).
+    pub(crate) async fn register_saved_child_scope(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        registration_json: Vec<u8>,
+        call_timeout: Duration,
+    ) -> Result<crate::agents::pipeline::saved_child_http::SavedChildScopeRef, HttpActionRpcError>
+    {
+        self.runtime_context
+            .register_saved_child_scope(authority, registration_json, call_timeout)
             .await
     }
 

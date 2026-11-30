@@ -623,6 +623,18 @@ impl PostgresSessionService {
         )
     }
 
+    /// Lend a claim-fenced DB session journal for saved-pipeline tools invoked
+    /// by this ordinary agent turn (5e-4).
+    pub(crate) fn db_session_journal(
+        self: &Arc<Self>,
+        checkpoint_limits: super::CheckpointLimits,
+    ) -> Arc<dyn crate::agents::graph::db_action_runtime::DbSessionJournal> {
+        super::postgres_checkpointer::session_db_session_journal(
+            Arc::clone(self),
+            checkpoint_limits,
+        )
+    }
+
     /// This writer, owned: what a [`Self::driven`] transaction runs on.
     fn owned(&self) -> Self {
         Self {

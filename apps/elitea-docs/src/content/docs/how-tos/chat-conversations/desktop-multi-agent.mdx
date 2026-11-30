@@ -39,14 +39,15 @@ When you send the thread to the cloud, the cloud continues on the agent the floo
 
 ## The Participants tab
 
-The thread's agents have a tab of their own in the inspector, **Participants**. With two or more agents it is the first tab; with one agent it comes after the others. The composer's agent chip opens it. The chip says who the message you are typing goes to: **To: Reviewer (lead)**, or the agent the message names first, for example **To: Coder** for "@Coder fix the test". With one agent it shows the agent and its version.
+The thread's agents have a tab of their own in the inspector, **Participants**. With two or more agents it is the first tab; with one agent it comes after the others. The composer's **To:** chip says who the message you are typing goes to: **To: Reviewer (lead)**, or the agent the message names first, for example **To: Coder** for "@Coder fix the test". With one agent it shows the agent and its version, and opens the tab. With two or more agents it is a menu: pick an agent to address the message to it, or **Manage participants…** to open the tab.
 
 Each agent row shows:
 
 - its version;
 - where the agent runs: **Local** (on this computer, with the folder) or **Cloud** (the conversation's text only);
 - **Lead** on the thread's lead;
-- what the agent is doing right now, for example **Thinking**, **Running cargo** or **Waiting for you** (see [See who is working](#see-who-is-working)).
+- the model the agent runs on in this thread, only when you chose another one than its own (see [Choose a model for an agent](#choose-a-model-for-an-agent));
+- what the agent is doing right now, for example **Thinking**, **Running cargo** or **Waiting for you** (see [See who is working](#see-who-is-working)). The agent's avatar moves with it while it works, as in a chat.
 
 The row's **⋮** menu has:
 
@@ -54,6 +55,7 @@ The row's **⋮** menu has:
 | --- | --- |
 | **Make lead** / **Clear lead** | Makes the agent the lead, or clears the lead. Shown with two or more agents. |
 | **Address** | Puts **@Name** into the composer. |
+| **Model in this thread…** | Opens the agent's model under **Thread settings**. Shown for an agent that runs on this computer. |
 | **Run here** / **Run in the cloud** | Moves the agent to this computer or to the cloud for its next answer. Not available while the thread is in the cloud. |
 | **Edit agent** | Opens the agent. |
 | **Remove from thread** | Takes the agent out of the thread. Removing the lead also clears the lead. |
@@ -62,29 +64,44 @@ Below the rows, **Add an agent**, **Add a cloud agent** and **Add team** add mor
 
 The sidebar stays on the **Participants** tab while you add or remove agents, add a team, or send the first message. Only selecting another tab switches it.
 
+At the bottom of the tab, **Thread settings** holds where the thread works, its sandbox, sub-agents, step limit, each agent's model and the context meters (see [Thread settings](/menus/settings/desktop-account-menu#thread-settings)).
+
+## Choose a model for an agent
+
+Each agent runs on its own model, the one its version sets. To run an agent of this thread on another model of the project:
+
+1. Open the agent's **⋮** menu in the **Participants** tab and choose **Model in this thread…**, or find the agent under **Thread settings** › **Models**.
+2. Pick the model, and for a model that reasons, its effort.
+
+The choice applies to that agent in this thread from its next answer, also when another agent hands it the floor. The agent's row then shows the model. To go back, pick **Agent's own model** at the top of the menu. `/model` opens the menu of the lead (else the composer's agent), and `/model gpt-5` sets that model for it.
+
+An agent that pins its model, and every agent of a folder whose settings keep the models, shows its model without a menu. An agent that runs in the cloud always runs on its own model.
+
+A thread that had one model chosen for the whole thread before keeps it for its lead, or for its one agent.
+
 A Local work thread holds agents only: the tab shows no toolkit, pipeline or MCP sections.
 
-## Project instructions (AGENTS.md)
+## Project instructions
 
-The desktop app reads the thread folder's project instructions at the start of every turn: the `AGENTS.md` at the folder's root, the `AGENTS.md` of the folders of the files you reference with **@**, and the root `SOUL.md`. In a worktree, they are the worktree's files. They go into the agent's prompt after its own instructions, which outrank them.
+The desktop app reads the thread folder's project instructions at the start of every turn: the `AGENTS.md` at the folder's root, the `AGENTS.md` of the folders of the files you reference with **@**, and the root `SOUL.md`. A folder that is not a git repository and has no `AGENTS.md` at its root (a folder of documents or notes) uses its root `README.md` instead, else `README.txt`, else `NOTES.md`; a README in a subfolder, or in a git repository, is never used. See [Working with documents and folders without git](/how-tos/chat-conversations/desktop-folders-without-git). In a worktree, they are the worktree's files. They go into the agent's prompt after its own instructions, which outrank them.
 
-The **Participants** tab lists them once, under **Project instructions**, below the agents: the file names, for example `AGENTS.md` and `apps/web/AGENTS.md`. The conversation no longer shows a notice under each message.
+The **Participants** tab lists them once, under **Project instructions**, below the agents: the file names, for example `AGENTS.md` and `apps/web/AGENTS.md`, or `README.md` when the folder falls back to it. The conversation no longer shows a notice under each message.
 
-**Respect AGENTS.md** is the thread's own switch:
+**Respect project instructions** is the thread's own switch (it was called **Respect AGENTS.md** before; the choice you made is kept):
 
-- It is on by default when the folder holds project instructions. Without any, the tab says **No AGENTS.md in this folder.** and shows no switch. In a new thread you can turn it off before the first message; the thread that message starts keeps it off from its first turn.
-- Turn it off to run the thread without the files. The tab then says **AGENTS.md ignored in this thread**. Turn it on again to apply them.
+- It is on by default when the folder holds project instructions. Without any, the tab says **No AGENTS.md, README or NOTES file in this folder.** and shows no switch. In a new thread you can turn it off before the first message; the thread that message starts keeps it off from its first turn.
+- Turn it off to run the thread without the files. The tab then says **Project instructions ignored in this thread**. Turn it on again to apply them.
 - A change applies from the thread's next turn. A turn that is already running keeps what it started with.
 - It applies to every agent of the thread that runs on this computer: the lead, the other agents, the agents a turn hands the floor to, the agents it consults, and its sub-agents. An agent in the cloud never gets the files either way.
 - The choice belongs to the thread. It stays when you close and reopen the thread or restart the app, a fork of the thread keeps it, and other threads of the same folder are not affected.
 
-Each turn records whether it applied the project instructions and which files the folder held. The web and mobile app show it on the answer as **AGENTS.md applied** or **AGENTS.md ignored**.
+Each turn records whether it applied the project instructions and which files the folder held. The web and mobile app show it on the answer as **Project instructions applied** or **Project instructions ignored**.
 
 ## Address an agent
 
 Type **@** in the composer. In a thread with two or more agents, the menu lists the thread's agents first, each marked **Local** or **Cloud**, then the folder's files. Picking an agent puts **@Name** into your message; picking a file adds it as before.
 
-Above the message box, **To: Name** shows who answers the message you are typing: the first agent it names, else the lead (**To: Reviewer (lead)**), else the composer's agent. Open it and pick another agent to address the message to that agent. With one agent there is no **To:**.
+The composer's **To:** chip shows who answers the message you are typing: the first agent it names, else the lead (**To: Reviewer (lead)**), else the composer's agent. Open it and pick another agent to address the message to that agent.
 
 ## Address a message
 
@@ -161,7 +178,7 @@ A Local work thread opened in the web app or the mobile app is read-only. Its pa
 
 An answer whose turn ran a command outside the sandbox is marked **Ran outside the sandbox**. The marker appears only on answers the desktop app reported that way.
 
-An answer whose folder held project instructions is marked **AGENTS.md applied** or **AGENTS.md ignored**, read-only: the **Respect AGENTS.md** switch is in the desktop app (see [Project instructions](#project-instructions-agentsmd)).
+An answer whose folder held project instructions is marked **Project instructions applied** or **Project instructions ignored**, read-only: the **Respect project instructions** switch is in the desktop app (see [Project instructions](#project-instructions)).
 
 ## On this computer or in the cloud
 

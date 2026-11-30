@@ -63,7 +63,14 @@ export const NodeFieldHeading = memo(function NodeFieldHeading({
       <Typography variant="labelSmall" color="text.secondary">
         {required ? `${label} *` : label}
       </Typography>
-      {infoText ? <InfoTooltip title={infoText} placement="top" data-testid="pipeline-node-field-info" /> : null}
+      {infoText ? (
+        <InfoTooltip
+          title={infoText}
+          ariaLabel={t('pipelines.nodeConfigPanel.fieldInfoAriaLabel', 'More information about {{label}}', { label })}
+          placement="top"
+          data-testid="pipeline-node-field-info"
+        />
+      ) : null}
     </Box>
   );
 });

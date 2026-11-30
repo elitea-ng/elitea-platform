@@ -10,10 +10,22 @@ import (
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
+	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
 )
+
+// HTTPActionRetryableHeader carries the rule's authoritative effect class
+// ("true" = class I, "false" = class C) on ExecuteHTTPAction gRPC responses
+// without altering the 8-field receipt schema or disclosing the rule body.
+const HTTPActionRetryableHeader = "x-elitea-http-action-retryable"
+
+// HTTPActionRetryAfterHeader is emitted on pool saturation (503/Unavailable)
+// so callers back off cleanly under Map concurrency 8 / pool saturation.
+const HTTPActionRetryAfterHeader = "retry-after"
 
 // HTTP action pool (T-5D §3.4, decision D5): a dedicated pool so HTTP calls
 // (up to 30 s each) never hold the shared content slots that token, version
@@ -44,6 +56,7 @@ type HTTPActionSource interface {
 // live wherever this service is composed; its Worker caller arrives in 5d-2.
 type RuntimeHTTPActionService struct {
 	source      HTTPActionSource
+	scopes      SavedChildScopeReader
 	rules       app.Rules
 	effects     app.Effects
 	credentials app.Credentials
@@ -54,6 +67,16 @@ type RuntimeHTTPActionService struct {
 	slots       chan struct{}
 	mu          sync.Mutex
 	inExecution map[string]int
+}
+
+// WithSavedChildScopes attaches the execution_saved_child_scopes (0152) reader
+// required to admit Parallel/Map fan-out children and nested saved pipelines.
+// When unset, scoped invocations fail closed with policy_denied.
+func (s *RuntimeHTTPActionService) WithSavedChildScopes(scopes SavedChildScopeReader) *RuntimeHTTPActionService {
+	if s != nil {
+		s.scopes = scopes
+	}
+	return s
 }
 
 // NewRuntimeHTTPActionService wires the action path. transport must be the
@@ -69,7 +92,7 @@ func NewRuntimeHTTPActionService(source HTTPActionSource, rules app.Rules, effec
 }
 
 func (s *RuntimeHTTPActionService) Execute(ctx context.Context, claim ContentClaim, inv app.Invocation) (app.Receipt, error) {
-	runner, err := app.New(httpAdmitter{source: s.source, claim: claim}, s.rules, s.effects, s.credentials, s.artifacts, s.transport)
+	runner, err := app.New(httpAdmitter{source: s.source, scopes: s.scopes, claim: claim}, s.rules, s.effects, s.credentials, s.artifacts, s.transport)
 	if err != nil {
 		return app.Receipt{}, err
 	}
@@ -106,11 +129,14 @@ func (s *RuntimeHTTPActionService) release(executionID string) {
 
 type httpAdmitter struct {
 	source HTTPActionSource
+	scopes SavedChildScopeReader
 	claim  ContentClaim
 }
 
-// Admit reads the live claim and the frozen start input. The project, actor
-// and template come only from Main's records, never from the invocation.
+// Admit reads the live claim and the frozen start input (or, for a scoped
+// fan-out/saved-child invocation, the active execution_saved_child_scopes row).
+// Project, actor, guardrails and template come only from Main's records, never
+// from the invocation.
 func (a httpAdmitter) Admit(ctx context.Context, inv app.Invocation) (app.Admission, error) {
 	input, err := a.source.ReadHTTPActionInput(ctx, a.claim)
 	if err != nil {
@@ -131,20 +157,98 @@ func (a httpAdmitter) Admit(ctx context.Context, inv app.Invocation) (app.Admiss
 	if json.Unmarshal(execution.Application, &application) != nil {
 		return app.Admission{}, app.ErrUnauthorized
 	}
-	template, err := application.VersionDetails.Snapshot.Verify(application.ID, application.VersionID, application.VersionDetails.Instructions, inv)
-	if err != nil {
-		return app.Admission{}, app.ErrUnauthorized
-	}
-	// Root graph only; fan-out children carry a scope_ref (5d-3), refused earlier.
-	if inv.ThreadID != app.RootGraphThread(input.TenantID, input.ProjectID, input.ProjectionProjectID, execution.GetThreadId()) {
-		return app.Admission{}, app.ErrUnauthorized
-	}
 	var frozen guardrails.RuntimePolicy
 	if json.Unmarshal(execution.ToolkitGuardrails, &frozen) != nil {
 		return app.Admission{}, app.ErrUnauthorized
 	}
 	policy := guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: frozen.BlockedToolkits, BlockedTools: frozen.BlockedTools, SensitiveTools: frozen.SensitiveTools})
-	return app.Admission{ExecutionID: a.claim.ExecutionID, Generation: a.claim.Generation, ProjectID: input.ProjectID, ActorID: input.ActorID, ClaimID: input.ClaimID, LeaseEpoch: input.LeaseEpoch, Deadline: input.Deadline, Template: template, Tools: toolPolicy{policy}}, nil
+	rootThread := app.RootGraphThread(input.TenantID, input.ProjectID, input.ProjectionProjectID, execution.GetThreadId())
+
+	if inv.ScopeRef == nil {
+		// Root graph only; non-root threads without scope_ref fail closed and
+		// never fall back to root authority.
+		if inv.ThreadID != rootThread {
+			return app.Admission{}, app.ErrUnauthorized
+		}
+		owned, err := app.IsFanoutOwnedNode(application.VersionDetails.Instructions, inv.NodeID)
+		if err != nil || owned {
+			return app.Admission{}, app.ErrUnauthorized
+		}
+		template, err := application.VersionDetails.Snapshot.Verify(application.ID, application.VersionID, application.VersionDetails.Instructions, inv)
+		if err != nil {
+			return app.Admission{}, app.ErrUnauthorized
+		}
+		return app.Admission{ExecutionID: a.claim.ExecutionID, Generation: a.claim.Generation, ProjectID: input.ProjectID, ActorID: input.ActorID, ClaimID: input.ClaimID, LeaseEpoch: input.LeaseEpoch, Deadline: input.Deadline, Template: template, Tools: toolPolicy{policy}}, nil
+	}
+
+	// Fan-out / saved-child scope (5d-3): verify against execution_saved_child_scopes (0152).
+	if a.scopes == nil || !inv.ScopeRef.Valid() || inv.ThreadID == rootThread {
+		return app.Admission{}, app.ErrUnauthorized
+	}
+	ref := scope.Reference{ScopeID: inv.ScopeRef.ScopeID, Revision: inv.ScopeRef.Revision, DigestSHA256: inv.ScopeRef.DigestSHA256}
+	owner, err := a.scopes.ReadRegisteredSavedChildScope(ctx, a.claim, ref, scope.NestedHTTP, inv.ThreadID)
+	if err != nil {
+		if errors.Is(err, scope.ErrUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return app.Admission{}, app.ErrUnavailable
+		}
+		return app.Admission{}, app.ErrUnauthorized
+	}
+	if owner.Reference != ref || owner.ExecutionID != a.claim.ExecutionID || owner.Generation != a.claim.Generation ||
+		owner.TenantID != input.TenantID || owner.ResourceProjectID != input.ProjectID ||
+		owner.ProjectionProjectID != input.ProjectionProjectID || owner.ActorID != input.ActorID ||
+		owner.RootInputSHA256 != scope.Digest(input.Payload) || owner.ThreadID != inv.ThreadID ||
+		!owner.AllowsNode(inv.NodeID) {
+		return app.Admission{}, app.ErrUnauthorized
+	}
+	template, err := VerifySavedChildHTTPSnapshot(owner, application.ID, application.VersionID, application.VersionDetails.Instructions, application.VersionDetails.Snapshot, inv)
+	if err != nil {
+		return app.Admission{}, app.ErrUnauthorized
+	}
+	scopeCopy := *inv.ScopeRef
+	return app.Admission{
+		ExecutionID:      a.claim.ExecutionID,
+		Generation:       a.claim.Generation,
+		ProjectID:        input.ProjectID,
+		ActorID:          input.ActorID,
+		ClaimID:          input.ClaimID,
+		LeaseEpoch:       input.LeaseEpoch,
+		Deadline:         input.Deadline,
+		Template:         template,
+		Tools:            toolPolicy{policy},
+		SavedChildScope:  &scopeCopy,
+		SavedChildThread: inv.ThreadID,
+	}, nil
+}
+
+// VerifySavedChildHTTPSnapshot verifies an invocation against the frozen
+// http_action_snapshot carried by a registered saved-child owner definition
+// (or, for a direct root Parallel/Map HTTP child whose pre-redemption root
+// capture precedes start-time snapshot freezing, the start-time root snapshot
+// matching the exact root application, version, and instructions).
+func VerifySavedChildHTTPSnapshot(
+	owner scope.OwningDefinition,
+	rootAppID, rootVersionID int64,
+	rootInstructions string,
+	rootSnapshot app.FrozenSnapshot,
+	inv app.Invocation,
+) (app.NodeTemplate, error) {
+	if owner.ApplicationID == 0 || owner.VersionID == 0 || !owner.AllowsNode(inv.NodeID) {
+		return app.NodeTemplate{}, app.ErrUnauthorized
+	}
+	var childVersion struct {
+		Snapshot *app.FrozenSnapshot `json:"http_action_snapshot"`
+	}
+	if len(owner.PreRedemptionVersion) > 0 && json.Unmarshal(owner.PreRedemptionVersion, &childVersion) == nil && childVersion.Snapshot != nil {
+		return childVersion.Snapshot.Verify(int64(owner.ApplicationID), int64(owner.VersionID), owner.Instructions, inv)
+	}
+	isDirectRootFanout := owner.MemberPath == "" && len(owner.Ancestors) == 0 &&
+		(owner.Family.Kind == "map_item" || owner.Family.Kind == "parallel_branch") &&
+		int64(owner.ApplicationID) == rootAppID && int64(owner.VersionID) == rootVersionID &&
+		owner.Instructions == rootInstructions
+	if isDirectRootFanout {
+		return rootSnapshot.Verify(rootAppID, rootVersionID, rootInstructions, inv)
+	}
+	return app.NodeTemplate{}, app.ErrUnauthorized
 }
 
 type toolPolicy struct{ policy guardrails.Policy }
@@ -202,6 +306,9 @@ func (s *ContentServer) ExecuteHTTPAction(ctx context.Context, request *runtimev
 		return nil, contentStatus(codes.Unauthenticated)
 	}
 	if !actions.acquire(claim.ExecutionID) {
+		md := metadata.Pairs(HTTPActionRetryAfterHeader, "1")
+		_ = grpc.SetHeader(ctx, md)
+		_ = grpc.SetTrailer(ctx, md)
 		return nil, contentStatus(codes.Unavailable)
 	}
 	defer actions.release(claim.ExecutionID)
@@ -236,6 +343,11 @@ func (s *ContentServer) ExecuteHTTPAction(ctx context.Context, request *runtimev
 	if err != nil || len(body) > 3*1024*1024 {
 		return nil, contentStatus(codes.Unavailable)
 	}
+	retryableHeader := "false"
+	if receipt.Retryable {
+		retryableHeader = "true"
+	}
+	_ = grpc.SetHeader(ctx, metadata.Pairs(HTTPActionRetryableHeader, retryableHeader))
 	return &runtimev1.ExecuteHTTPActionResponseV1{ReceiptJson: body}, nil
 }
 

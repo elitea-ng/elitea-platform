@@ -248,13 +248,16 @@ impl NativeRuntimeAssembler<OrdinaryNativeAgentAssembler, PipelineNativeAgentAss
         session_limits: SessionLimits,
         checkpoint_limits: CheckpointLimits,
     ) -> Self {
+        let db_worker_semaphore =
+            elitea_agent_runtime::toolkits::DbConnectionLimits::default_worker_semaphore();
         let direct = OrdinaryNativeAgentAssembler::new(
             Arc::clone(&platform),
             Arc::clone(&model_facade),
             Arc::clone(&tool_policy),
         )
         .with_postgres_sessions(pool.clone(), session_limits)
-        .with_checkpoint_limits(checkpoint_limits);
+        .with_checkpoint_limits(checkpoint_limits)
+        .with_db_worker_semaphore(Arc::clone(&db_worker_semaphore));
         let pipeline = PipelineNativeAgentAssembler::postgres(
             pool,
             session_limits,
@@ -262,7 +265,8 @@ impl NativeRuntimeAssembler<OrdinaryNativeAgentAssembler, PipelineNativeAgentAss
             tool_policy,
             platform,
             model_facade,
-        );
+        )
+        .with_db_worker_semaphore(db_worker_semaphore);
         Self::new(direct, pipeline)
     }
 }

@@ -88,6 +88,7 @@ grpc | content | /elitea.runtime.v1.RuntimeContentService/RedeemCredential | rea
 grpc | content | /elitea.runtime.v1.RuntimeContentService/GetApplicationVersion | read | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/GetAttachmentObject | read | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ExecuteHTTPAction | write | claim | runtime worker execution claim
+grpc | content | /elitea.runtime.v1.RuntimeContentService/RegisterSavedChildScope | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/WriteSkill | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/WriteProjectContext | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/RememberAgentMemory | write | claim | runtime worker execution claim

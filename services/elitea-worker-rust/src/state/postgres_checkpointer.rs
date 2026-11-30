@@ -23,10 +23,12 @@ mod application_children;
 mod child_batch;
 mod fanout_children;
 mod node_attempts;
-pub(in crate::state) use node_attempts::session_pipeline_tool_journals;
 #[cfg(test)]
 pub(in crate::state) use node_attempts::{
     journal_activation_id, pipeline_tool_journal_activation_id,
+};
+pub(in crate::state) use node_attempts::{
+    session_db_session_journal, session_pipeline_tool_journals,
 };
 mod parallel_append;
 mod parallel_children;

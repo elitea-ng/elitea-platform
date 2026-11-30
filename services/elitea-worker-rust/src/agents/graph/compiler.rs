@@ -37,12 +37,24 @@ use super::application::{
     APPLICATION_VISIT_STATE_KEY, ApplicationConfigurationError, ApplicationNode,
     ApplicationNodeDefinition, PipelineApplicationResolver, PipelineApplicationSelection,
 };
+use super::db_action::{
+    DbActionConfigurationError, DbActionFrozenSnapshotV1, DbActionNodeDefinition,
+};
+use super::db_action_runtime::{
+    DbActionAttempt, DbActionCommittedProjector, DbSessionJournal, PipelineDbActionExecutor,
+};
 use super::decision::{DecisionConfigurationError, DecisionNode, DecisionNodeDefinition};
 use super::direct_tool::{
     DIRECT_TOOL_RESUME_STATE_KEY, DirectToolConfigurationError, DirectToolInputMapping,
     DirectToolNode, DirectToolNodeDefinition, DirectToolSelection, PipelineDirectToolResolver,
 };
 use super::hitl::{HITL_RESUME_STATE_KEY, HitlConfigurationError, HitlNode, HitlNodeDefinition};
+use super::http_action::{
+    HttpActionConfigurationError, HttpActionFrozenSnapshotV2, HttpActionNodeDefinition,
+};
+use super::http_action_runtime::{
+    HttpActionAttempt, HttpActionCommittedProjector, PipelineHttpActionExecutor,
+};
 use super::llm::{
     LLM_TOOL_RESUME_STATE_KEY, LlmConfigurationError, LlmNode, LlmNodeDefinition,
     LlmToolkitSelection, PARALLEL_LLM_INPUTS_STATE_KEY, PipelineLlmAgentFactory,
@@ -335,25 +347,93 @@ pub(crate) struct PipelineNodeRuntimes {
     /// invocation only. A saved child pipeline has none: its parent maps
     /// what it reads.
     context_view: Option<Arc<Vec<serde_json::Value>>>,
-    /// The Main execution id and deadline this graph runs for (5b-1/5b-2/5b-3):
-    /// a settled node failure's support reference names the id, and timeouts/
-    /// retry waits are clamped by the run deadline.
+    /// The Main execution id, generation, and deadline this graph runs for
+    /// (5b-1/5b-2/5b-3/5d-2): a settled node failure's support reference names
+    /// the id, HTTP `effect_id`s bind id + generation, and timeouts/retry waits
+    /// are clamped by the run deadline.
     // One thin pointer: the runtimes ride inside participant enums.
     execution: Option<Arc<PipelineExecutionContext>>,
 }
 
 struct PipelineExecutionContext {
     id: Option<Arc<String>>,
+    generation: Option<u64>,
     deadline: Option<tokio::time::Instant>,
+    http_action: Option<Arc<PipelineHttpActionBinding>>,
+    db_action: Option<Arc<PipelineDbActionBinding>>,
+    saved_child_registrar: Option<
+        Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>,
+    >,
+    root_source_identity:
+        Option<Arc<crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity>>,
+    saved_http_owner:
+        Option<Arc<crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner>>,
+}
+
+pub(super) struct PipelineHttpActionBinding {
+    pub(super) executor: Arc<dyn PipelineHttpActionExecutor>,
+    pub(super) snapshot: Arc<HttpActionFrozenSnapshotV2>,
+}
+
+impl PipelineExecutionContext {
+    fn clone_with(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            generation: self.generation,
+            deadline: self.deadline,
+            http_action: self.http_action.clone(),
+            db_action: self.db_action.clone(),
+            saved_child_registrar: self.saved_child_registrar.clone(),
+            root_source_identity: self.root_source_identity.clone(),
+            saved_http_owner: self.saved_http_owner.clone(),
+        }
+    }
+
+    fn empty() -> Self {
+        Self {
+            id: None,
+            generation: None,
+            deadline: None,
+            http_action: None,
+            db_action: None,
+            saved_child_registrar: None,
+            root_source_identity: None,
+            saved_http_owner: None,
+        }
+    }
+}
+
+pub(super) struct PipelineDbActionBinding {
+    pub(super) executor: Arc<dyn PipelineDbActionExecutor>,
+    pub(super) session_journal: Arc<dyn DbSessionJournal>,
+    pub(super) snapshot: Arc<DbActionFrozenSnapshotV1>,
 }
 
 impl PipelineNodeRuntimes {
+    fn updated_execution(
+        &self,
+        mutate: impl FnOnce(&mut PipelineExecutionContext),
+    ) -> Arc<PipelineExecutionContext> {
+        let mut ctx = self.execution.as_deref().map_or_else(
+            PipelineExecutionContext::empty,
+            PipelineExecutionContext::clone_with,
+        );
+        mutate(&mut ctx);
+        Arc::new(ctx)
+    }
+
     /// 5b-1: bind the run's Main execution id for node settings.
     pub(crate) fn with_execution_id(mut self, execution_id: &str) -> Self {
-        let deadline = self.execution_deadline();
-        self.execution = Some(Arc::new(PipelineExecutionContext {
-            id: Some(Arc::new(execution_id.to_owned())),
-            deadline,
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.id = Some(Arc::new(execution_id.to_owned()));
+        }));
+        self
+    }
+
+    /// 5d-2: bind the run's Main claim generation for HTTP `effect_id` v3.
+    pub(crate) fn with_execution_generation(mut self, generation: u64) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.generation = Some(generation);
         }));
         self
     }
@@ -361,19 +441,125 @@ impl PipelineNodeRuntimes {
     /// 5b-2/5b-3: bind the run's execution deadline for LLM and direct-tool
     /// timeouts and retry clamping.
     pub(crate) fn with_execution_deadline(mut self, deadline: tokio::time::Instant) -> Self {
-        let id = self.execution_id();
-        self.execution = Some(Arc::new(PipelineExecutionContext {
-            id,
-            deadline: Some(deadline),
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.deadline = Some(deadline);
         }));
         self
     }
 
-    fn execution_id(&self) -> Option<Arc<String>> {
+    /// 5d-2: bind the claim-scoped HTTP action executor and Main-frozen snapshot.
+    pub(crate) fn with_http_action(
+        mut self,
+        executor: Arc<dyn PipelineHttpActionExecutor>,
+        snapshot: Arc<HttpActionFrozenSnapshotV2>,
+    ) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.http_action = Some(Arc::new(PipelineHttpActionBinding { executor, snapshot }));
+        }));
+        self
+    }
+
+    /// 5e-3: bind the DB action executor, claim-fenced session journal, and
+    /// Main-frozen DB rule snapshot.
+    pub(crate) fn with_db_action(
+        mut self,
+        executor: Arc<dyn PipelineDbActionExecutor>,
+        session_journal: Arc<dyn DbSessionJournal>,
+        snapshot: Arc<DbActionFrozenSnapshotV1>,
+    ) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.db_action = Some(Arc::new(PipelineDbActionBinding {
+                executor,
+                session_journal,
+                snapshot,
+            }));
+        }));
+        self
+    }
+
+    /// 5d-3: bind Main's claim-scoped `RegisterSavedChildScope` registrar.
+    pub(crate) fn with_saved_child_registrar(
+        mut self,
+        registrar: Arc<
+            dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar,
+        >,
+    ) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.saved_child_registrar = Some(registrar);
+        }));
+        self
+    }
+
+    /// 5d-3: bind Main's captured root `source_definition` identity.
+    pub(crate) fn with_root_source_identity(
+        mut self,
+        identity: crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity,
+    ) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.root_source_identity = Some(Arc::new(identity));
+        }));
+        self
+    }
+
+    /// 5d-3: bind the Main-frozen saved child pipeline owner for HTTP (and later DB) scopes.
+    pub(crate) fn with_saved_http_owner(
+        mut self,
+        owner: crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner,
+    ) -> Self {
+        self.execution = Some(self.updated_execution(|ctx| {
+            ctx.saved_http_owner = Some(Arc::new(owner));
+        }));
+        self
+    }
+
+    pub(super) fn http_action_binding(&self) -> Option<Arc<PipelineHttpActionBinding>> {
+        self.execution
+            .as_ref()
+            .and_then(|ctx| ctx.http_action.clone())
+    }
+
+    pub(super) fn db_action_binding(&self) -> Option<Arc<PipelineDbActionBinding>> {
+        self.execution
+            .as_ref()
+            .and_then(|ctx| ctx.db_action.clone())
+    }
+
+    pub(crate) fn saved_child_registrar(
+        &self,
+    ) -> Option<
+        Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>,
+    > {
+        self.execution
+            .as_ref()
+            .and_then(|ctx| ctx.saved_child_registrar.clone())
+    }
+
+    pub(crate) fn root_source_identity(
+        &self,
+    ) -> Option<Arc<crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity>>
+    {
+        self.execution
+            .as_ref()
+            .and_then(|ctx| ctx.root_source_identity.clone())
+    }
+
+    pub(crate) fn saved_http_owner(
+        &self,
+    ) -> Option<Arc<crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner>> {
+        self.execution
+            .as_ref()
+            .and_then(|ctx| ctx.saved_http_owner.clone())
+    }
+
+    pub(super) fn execution_id(&self) -> Option<Arc<String>> {
         self.execution.as_ref().and_then(|ctx| ctx.id.clone())
     }
 
-    fn execution_deadline(&self) -> Option<tokio::time::Instant> {
+    pub(super) fn execution_generation(&self) -> Option<u64> {
+        self.execution.as_ref().and_then(|ctx| ctx.generation)
+    }
+
+    pub(super) fn execution_deadline(&self) -> Option<tokio::time::Instant> {
         self.execution.as_ref().and_then(|ctx| ctx.deadline)
     }
 
@@ -401,6 +587,11 @@ impl PipelineNodeRuntimes {
             dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
         >,
     ) -> Self {
+        if let Some(rebound) = self.application.as_ref().and_then(|application| {
+            application.for_saved_child_scope_provider(Arc::clone(&provider))
+        }) {
+            self.application = Some(rebound);
+        }
         self.saved_child_scope_provider = Some(provider);
         self
     }
@@ -435,19 +626,69 @@ impl PipelineNodeRuntimes {
         self.saved_code_owner.is_some()
     }
 
-    /// W3-2b: the runtimes of one use of the saved pipeline, by the Agent
-    /// node `agent_node_id`: its Code nodes name that use's owner scope. A
-    /// saved pipeline without an owner (below another saved pipeline, or run
-    /// as an Agent's tool) is unchanged and its Code has no scope.
+    /// W3-2b + 5d-3: the runtimes of one use of the saved pipeline, by the Agent
+    /// node `agent_node_id`: its Code nodes name that use's owner scope, and its
+    /// HTTP nodes bind Main's registered saved-child scope (`NestedHttp`).
+    /// If a fan-out member already bound a `RegisteredSavedChildScopeProvider`
+    /// (`for_saved_http_member`), compose it with `SavedCodeChildScopeProvider`
+    /// without widening either purpose.
     pub(crate) fn for_saved_code_use(mut self, agent_node_id: &str) -> Self {
-        if let Some(owner) = self.saved_code_owner.clone() {
-            self.saved_child_scope_provider = Some(Arc::new(
+        let code_provider: Option<
+            Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+        > = self.saved_code_owner.clone().map(|owner| {
+            Arc::new(
                 crate::agents::pipeline::saved_code_child::SavedCodeChildScopeProvider::new(
                     owner,
                     agent_node_id,
                     self.saved_code_member.clone(),
                 ),
-            ));
+            )
+                as Arc<
+                    dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+                >
+        });
+        let registered_provider: Option<
+            Arc<dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider>,
+        > = self.saved_child_scope_provider.clone().or_else(|| {
+            if self.saved_code_member.is_some() {
+                // Inside a fan-out member, only `for_saved_http_member` may bind
+                // the member's registered scope; never fall back to root-level
+                // `agent_graph` registration.
+                return None;
+            }
+            let owner = self.saved_http_owner()?;
+            let registrar = self.saved_child_registrar()?;
+            let purposes = owner.requested_purposes();
+            Some(Arc::new(
+                crate::agents::pipeline::saved_child_scope_provider::RootAgentSavedChildScopeProvider::new(
+                    registrar,
+                    agent_node_id,
+                    owner,
+                    purposes,
+                ),
+            )
+                as Arc<
+                    dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+                >)
+        });
+        self.saved_child_scope_provider = match (registered_provider, code_provider) {
+            (Some(registered), Some(code)) => Some(Arc::new(
+                crate::agents::pipeline::saved_child_scope_provider::CompositeSavedChildScopeProvider::new(
+                    registered,
+                    code,
+                ),
+            )),
+            (Some(registered), None) => Some(registered),
+            (None, Some(code)) => Some(code),
+            (None, None) => None,
+        };
+        if let Some(provider) = self.saved_child_scope_provider.clone()
+            && let Some(rebound) = self
+                .application
+                .as_ref()
+                .and_then(|application| application.for_saved_child_scope_provider(provider))
+        {
+            self.application = Some(rebound);
         }
         self
     }
@@ -909,6 +1150,8 @@ enum PipelineNodeDefinition {
     Decision(DecisionNodeDefinition),
     DirectTool(DirectToolNodeDefinition),
     Hitl(HitlNodeDefinition),
+    Http(HttpActionNodeDefinition),
+    Db(DbActionNodeDefinition),
     Llm(LlmNodeDefinition),
     Printer(PrinterNodeDefinition),
     Router(RouterNodeDefinition),
@@ -927,6 +1170,8 @@ impl PipelineNodeDefinition {
             Self::Decision(node) => node.id(),
             Self::DirectTool(node) => node.id(),
             Self::Hitl(node) => node.id(),
+            Self::Http(node) => node.id(),
+            Self::Db(node) => node.id(),
             Self::Llm(node) => node.id(),
             Self::Printer(node) => node.id(),
             Self::Router(node) => node.id(),
@@ -944,6 +1189,8 @@ impl PipelineNodeDefinition {
             Self::Decision(node) => node.input_keys(),
             Self::DirectTool(node) => node.input_keys(),
             Self::Hitl(node) => node.input_keys(),
+            Self::Http(node) => node.input_keys(),
+            Self::Db(node) => node.input_keys(),
             Self::Llm(node) => node.input_keys(),
             Self::Router(node) => node.input_keys(),
             Self::StateModifier(node) => node.input_keys(),
@@ -960,6 +1207,8 @@ impl PipelineNodeDefinition {
             Self::Map(node) => node.output_keys(),
             Self::DirectTool(node) => node.output_keys(),
             Self::Decision(_) | Self::Hitl(_) | Self::Printer(_) | Self::Router(_) => &[],
+            Self::Http(node) => node.output_keys(),
+            Self::Db(node) => node.output_keys(),
             Self::Llm(node) => node.output_keys(),
             Self::StateModifier(node) => node.output_keys(),
             Self::SplitOut(node) => node.output_keys(),
@@ -976,6 +1225,8 @@ impl PipelineNodeDefinition {
             | Self::Decision(_)
             | Self::DirectTool(_)
             | Self::Hitl(_)
+            | Self::Http(_)
+            | Self::Db(_)
             | Self::Llm(_)
             | Self::Printer(_)
             | Self::Router(_)
@@ -994,6 +1245,8 @@ impl PipelineNodeDefinition {
             | Self::Map(_)
             | Self::Decision(_)
             | Self::DirectTool(_)
+            | Self::Http(_)
+            | Self::Db(_)
             | Self::Llm(_)
             | Self::Printer(_)
             | Self::Router(_)
@@ -1012,6 +1265,8 @@ impl PipelineNodeDefinition {
             Self::Decision(node) => node.route_targets().collect(),
             Self::DirectTool(node) => node.transition().into_iter().collect(),
             Self::Hitl(node) => node.route_targets().collect(),
+            Self::Http(node) => node.transition().into_iter().collect(),
+            Self::Db(node) => node.transition().into_iter().collect(),
             Self::Llm(node) => node.transition().into_iter().collect(),
             Self::Printer(node) => [node.transition()].into_iter().collect(),
             Self::Router(node) => node.route_targets().collect(),
@@ -1030,6 +1285,8 @@ impl PipelineNodeDefinition {
             Self::Decision(node) => node.config_digest(),
             Self::DirectTool(node) => node.config_digest(),
             Self::Hitl(node) => node.config_digest(),
+            Self::Http(node) => node.config_digest(),
+            Self::Db(node) => node.config_digest(),
             Self::Llm(node) => node.config_digest(),
             Self::Printer(node) => node.config_digest(),
             Self::Router(node) => node.config_digest(),
@@ -1286,6 +1543,8 @@ impl PipelineDefinition {
                             node,
                             PipelineNodeDefinition::Llm(_)
                                 | PipelineNodeDefinition::Code(_)
+                                | PipelineNodeDefinition::Http(_)
+                                | PipelineNodeDefinition::Db(_)
                                 | PipelineNodeDefinition::StateModifier(_)
                                 | PipelineNodeDefinition::SplitOut(_)
                                 | PipelineNodeDefinition::Aggregate(_)
@@ -1461,6 +1720,10 @@ impl PipelineDefinition {
             {
                 Some((node.config_digest(), settings_policy()))
             }
+            // 5d-2: HTTP Request nodes always journal behind RecoverableNode.
+            PipelineNodeDefinition::Http(node) => Some((node.config_digest(), settings_policy())),
+            // 5e-3: DB Action nodes always journal behind RecoverableNode.
+            PipelineNodeDefinition::Db(node) => Some((node.config_digest(), settings_policy())),
             _ => None,
         }
     }
@@ -1509,6 +1772,36 @@ impl PipelineDefinition {
                 .map_err(|_| {
                     PipelineConfigurationError::Invalid(
                         "The original direct-tool result contract is invalid.",
+                    )
+                })?;
+                Ok(Some(Arc::new(projector)))
+            }
+            // 5d-2: read-only owning result projector for HTTP Request recovery cards.
+            Some(PipelineNodeDefinition::Http(node)) => {
+                let projector = HttpActionCommittedProjector::new(
+                    node.clone(),
+                    self.declared_variable_types(),
+                    execution_id.to_owned(),
+                    generation,
+                )
+                .map_err(|_| {
+                    PipelineConfigurationError::Invalid(
+                        "The original HTTP action result contract is invalid.",
+                    )
+                })?;
+                Ok(Some(Arc::new(projector)))
+            }
+            // 5e-3: read-only owning result projector for DB Action recovery cards.
+            Some(PipelineNodeDefinition::Db(node)) => {
+                let projector = DbActionCommittedProjector::new(
+                    node.clone(),
+                    self.declared_variable_types(),
+                    execution_id.to_owned(),
+                    generation,
+                )
+                .map_err(|_| {
+                    PipelineConfigurationError::Invalid(
+                        "The original DB action result contract is invalid.",
                     )
                 })?;
                 Ok(Some(Arc::new(projector)))
@@ -1587,6 +1880,8 @@ impl PipelineDefinition {
                 | PipelineNodeDefinition::Map(_)
                 | PipelineNodeDefinition::Decision(_)
                 | PipelineNodeDefinition::Hitl(_)
+                | PipelineNodeDefinition::Http(_)
+                | PipelineNodeDefinition::Db(_)
                 | PipelineNodeDefinition::Printer(_)
                 | PipelineNodeDefinition::Router(_)
                 | PipelineNodeDefinition::Code(_)
@@ -1607,6 +1902,8 @@ impl PipelineDefinition {
             | PipelineNodeDefinition::Decision(_)
             | PipelineNodeDefinition::DirectTool(_)
             | PipelineNodeDefinition::Hitl(_)
+            | PipelineNodeDefinition::Http(_)
+            | PipelineNodeDefinition::Db(_)
             | PipelineNodeDefinition::Printer(_)
             | PipelineNodeDefinition::Router(_)
             | PipelineNodeDefinition::Code(_)
@@ -1625,6 +1922,8 @@ impl PipelineDefinition {
             | PipelineNodeDefinition::Map(_)
             | PipelineNodeDefinition::Decision(_)
             | PipelineNodeDefinition::Hitl(_)
+            | PipelineNodeDefinition::Http(_)
+            | PipelineNodeDefinition::Db(_)
             | PipelineNodeDefinition::Llm(_)
             | PipelineNodeDefinition::Printer(_)
             | PipelineNodeDefinition::Router(_)
@@ -1688,6 +1987,8 @@ impl PipelineDefinition {
             | PipelineNodeDefinition::Map(_)
             | PipelineNodeDefinition::DirectTool(_)
             | PipelineNodeDefinition::Hitl(_)
+            | PipelineNodeDefinition::Http(_)
+            | PipelineNodeDefinition::Db(_)
             | PipelineNodeDefinition::Llm(_)
             | PipelineNodeDefinition::Printer(_)
             | PipelineNodeDefinition::Router(_)
@@ -1729,12 +2030,54 @@ impl PipelineDefinition {
             .any(|node| matches!(node, PipelineNodeDefinition::Code(_)))
     }
 
+    #[must_use]
+    pub(crate) fn has_http_nodes(&self) -> bool {
+        self.nodes
+            .iter()
+            .any(|node| matches!(node, PipelineNodeDefinition::Http(_)))
+    }
+
+    #[must_use]
+    pub(crate) fn has_db_nodes(&self) -> bool {
+        self.nodes
+            .iter()
+            .any(|node| matches!(node, PipelineNodeDefinition::Db(_)))
+    }
+
     /// The ids of the Code nodes this definition declares (W3-2b).
     #[must_use]
     pub(crate) fn code_node_ids(&self) -> BTreeSet<String> {
         self.nodes
             .iter()
             .filter(|node| matches!(node, PipelineNodeDefinition::Code(_)))
+            .map(|node| node.id().to_owned())
+            .collect()
+    }
+
+    /// The ids of the top-level HTTP Request nodes this definition declares (5d-3).
+    #[must_use]
+    pub(crate) fn http_node_ids(&self) -> BTreeSet<String> {
+        self.nodes
+            .iter()
+            .filter(|node| {
+                matches!(node, PipelineNodeDefinition::Http(_))
+                    && !self.parallel_owned_nodes.contains(node.id())
+                    && !self.map_owned_nodes.contains(node.id())
+            })
+            .map(|node| node.id().to_owned())
+            .collect()
+    }
+
+    /// The ids of the top-level DB Action nodes this definition declares (5e-4).
+    #[must_use]
+    pub(crate) fn db_node_ids(&self) -> BTreeSet<String> {
+        self.nodes
+            .iter()
+            .filter(|node| {
+                matches!(node, PipelineNodeDefinition::Db(_))
+                    && !self.parallel_owned_nodes.contains(node.id())
+                    && !self.map_owned_nodes.contains(node.id())
+            })
             .map(|node| node.id().to_owned())
             .collect()
     }
@@ -2144,6 +2487,8 @@ impl PipelineDefinition {
                 next
             }
             PipelineNodeDefinition::Hitl(node) => builder.node(HitlNode::new(node.clone())),
+            PipelineNodeDefinition::Http(node) => self.bind_http_node(builder, node, runtimes)?,
+            PipelineNodeDefinition::Db(node) => self.bind_db_node(builder, node, runtimes)?,
             PipelineNodeDefinition::Llm(node) => {
                 let Some(factory) = runtimes.llm.clone() else {
                     return Err(PipelineConfigurationError::Unsupported(
@@ -2367,6 +2712,189 @@ impl PipelineDefinition {
         Ok(next)
     }
 
+    fn bind_http_node(
+        &self,
+        builder: PipelineGraphBuilder,
+        node: &HttpActionNodeDefinition,
+        runtimes: &PipelineNodeRuntimes,
+    ) -> Result<PipelineGraphBuilder, PipelineConfigurationError> {
+        let binding =
+            runtimes
+                .http_action_binding()
+                .ok_or(PipelineConfigurationError::Unsupported(
+                    "HTTP Request execution requires a claim-scoped HTTP action runtime",
+                ))?;
+        let authority = runtimes
+            .node_recovery
+            .clone()
+            .or_else(|| runtimes.direct_tool_recovery.clone())
+            .ok_or(PipelineConfigurationError::Unsupported(
+                "HTTP Request execution requires a current fenced durable writer",
+            ))?;
+        let execution_id =
+            runtimes
+                .execution_id()
+                .ok_or(PipelineConfigurationError::Unsupported(
+                    "HTTP Request execution requires an execution identifier",
+                ))?;
+        let generation =
+            runtimes
+                .execution_generation()
+                .ok_or(PipelineConfigurationError::Unsupported(
+                    "HTTP Request execution requires an execution generation",
+                ))?;
+        let (binding_digest_bytes, binding_digest_hex) = binding
+            .snapshot
+            .binding_digest_for_node(node)
+            .map_err(|_| {
+                PipelineConfigurationError::Invalid(
+                    "the HTTP Request node does not match the frozen snapshot",
+                )
+            })?;
+        let admitted_settings = self.settings.get(node.id());
+        let policy = match admitted_settings {
+            Some(admitted) => admitted.settings.to_recovery_policy().map_err(|_| {
+                PipelineConfigurationError::Invalid(
+                    "HTTP Request node settings could not compile to a recovery policy",
+                )
+            })?,
+            None => super::node_recovery::NodeRecoveryPolicy::default(),
+        };
+        let settings_timeout_ms = admitted_settings.and_then(|s| s.settings.timeout_ms);
+        let retries_enabled = admitted_settings.is_some_and(|s| s.settings.retry_on_fail);
+        let require_scope_ref = !runtimes.application_scope_path.is_empty()
+            || runtimes.tool_visit.is_some()
+            || runtimes.saved_http_owner().is_some();
+        let attempt = HttpActionAttempt::new(
+            node.clone(),
+            binding_digest_bytes,
+            binding_digest_hex,
+            self.state.clone(),
+            Arc::clone(&binding.executor),
+            (*execution_id).clone(),
+            generation,
+            settings_timeout_ms,
+            retries_enabled,
+            runtimes.execution_deadline(),
+        )
+        .with_saved_child_scope(
+            runtimes.saved_child_scope_provider().cloned(),
+            require_scope_ref,
+        );
+        let mut wrapper = super::node_recovery_runtime::RecoverableNode::new(
+            Arc::new(attempt),
+            node.config_digest(),
+            policy,
+            authority,
+            None,
+        );
+        if let Some(admitted) = admitted_settings {
+            wrapper = wrapper.with_settings(admitted.clone(), Some(execution_id));
+        }
+        let next = if require_scope_ref {
+            builder.node(parallel_compiler::HttpBranchNode {
+                inner: Box::new(wrapper),
+            })
+        } else {
+            builder.node(wrapper)
+        };
+        Ok(bind_transition(next, node.id(), node.transition()))
+    }
+
+    fn bind_db_node(
+        &self,
+        builder: PipelineGraphBuilder,
+        node: &DbActionNodeDefinition,
+        runtimes: &PipelineNodeRuntimes,
+    ) -> Result<PipelineGraphBuilder, PipelineConfigurationError> {
+        let binding =
+            runtimes
+                .db_action_binding()
+                .ok_or(PipelineConfigurationError::Unsupported(
+                    "DB Action execution requires a claim-scoped DB action runtime",
+                ))?;
+        let authority = runtimes
+            .node_recovery
+            .clone()
+            .or_else(|| runtimes.direct_tool_recovery.clone())
+            .ok_or(PipelineConfigurationError::Unsupported(
+                "DB Action execution requires a current fenced durable writer",
+            ))?;
+        let execution_id =
+            runtimes
+                .execution_id()
+                .ok_or(PipelineConfigurationError::Unsupported(
+                    "DB Action execution requires an execution identifier",
+                ))?;
+        let generation =
+            runtimes
+                .execution_generation()
+                .ok_or(PipelineConfigurationError::Unsupported(
+                    "DB Action execution requires an execution generation",
+                ))?;
+        let rule = binding
+            .snapshot
+            .resolve_for_node(node)
+            .map_err(|_| {
+                PipelineConfigurationError::Invalid(
+                    "the DB node does not match its frozen rule, mode, or dialect",
+                )
+            })?
+            .clone();
+        let binding_digest_bytes =
+            rule.binding_digest_bytes()
+                .ok_or(PipelineConfigurationError::Invalid(
+                    "the frozen DB action rule carries an invalid binding digest",
+                ))?;
+        let admitted_settings = self.settings.get(node.id());
+        let policy = match admitted_settings {
+            Some(admitted) => admitted.settings.to_recovery_policy().map_err(|_| {
+                PipelineConfigurationError::Invalid(
+                    "DB node settings could not compile to a recovery policy",
+                )
+            })?,
+            None => super::node_recovery::NodeRecoveryPolicy::default(),
+        };
+        let settings_timeout_ms = admitted_settings.and_then(|s| s.settings.timeout_ms);
+        let require_scope_ref = !runtimes.application_scope_path.is_empty()
+            || runtimes.tool_visit.is_some()
+            || runtimes.saved_http_owner().is_some();
+        let attempt = DbActionAttempt::new(
+            node.clone(),
+            rule,
+            binding_digest_bytes,
+            self.state.clone(),
+            Arc::clone(&binding.executor),
+            Arc::clone(&binding.session_journal),
+            (*execution_id).clone(),
+            generation,
+            settings_timeout_ms,
+            runtimes.execution_deadline(),
+        )
+        .with_saved_child_scope(
+            runtimes.saved_child_scope_provider().cloned(),
+            require_scope_ref,
+        );
+        let mut wrapper = super::node_recovery_runtime::RecoverableNode::new(
+            Arc::new(attempt),
+            node.config_digest(),
+            policy,
+            authority,
+            None,
+        );
+        if let Some(admitted) = admitted_settings {
+            wrapper = wrapper.with_settings(admitted.clone(), Some(execution_id));
+        }
+        let next = if require_scope_ref {
+            builder.node(parallel_compiler::DbBranchNode {
+                inner: Box::new(wrapper),
+            })
+        } else {
+            builder.node(wrapper)
+        };
+        Ok(bind_transition(next, node.id(), node.transition()))
+    }
+
     fn bind_application_node(
         &self,
         builder: PipelineGraphBuilder,
@@ -2513,6 +3041,11 @@ impl PipelineDefinition {
     pub(super) fn result_policy(&self) -> PipelineResultPolicy {
         let mut keys = Vec::new();
         for node in &self.nodes {
+            if self.parallel_owned_nodes.contains(node.id())
+                || self.map_owned_nodes.contains(node.id())
+            {
+                continue;
+            }
             let (transition, output_keys) = match node {
                 PipelineNodeDefinition::Application(node) => {
                     (node.transition(), node.output_keys())
@@ -2521,6 +3054,8 @@ impl PipelineDefinition {
                 PipelineNodeDefinition::Map(node) => (node.transition(), node.output_keys()),
                 PipelineNodeDefinition::Code(node) => (node.transition(), node.output_keys()),
                 PipelineNodeDefinition::DirectTool(node) => (node.transition(), node.output_keys()),
+                PipelineNodeDefinition::Http(node) => (node.transition(), node.output_keys()),
+                PipelineNodeDefinition::Db(node) => (node.transition(), node.output_keys()),
                 PipelineNodeDefinition::Llm(node) => (node.transition(), node.output_keys()),
                 PipelineNodeDefinition::StateModifier(node) => {
                     (node.transition(), node.output_keys())
@@ -3325,6 +3860,10 @@ pub(super) fn node_type_has_parse_arm(node_type: &str) -> bool {
     )
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "Single exhaustive node-type dispatch table asserted by node_admission_parity_tests."
+)]
 fn parse_pipeline_node(
     raw_node: &serde_yaml_ng::Value,
 ) -> Result<PipelineNodeDefinition, PipelineConfigurationError> {
@@ -3387,6 +3926,8 @@ fn parse_pipeline_node(
                 HitlConfigurationError::ResourceExhausted => node_limit(PipelineNodeLimit::Hitl),
                 _ => PipelineConfigurationError::Invalid("a HITL node is invalid"),
             }),
+        "http" => parse_http_pipeline_node(&encoded),
+        "db" => parse_db_pipeline_node(&encoded),
         "llm" => LlmNodeDefinition::from_yaml(&encoded)
             .map(PipelineNodeDefinition::Llm)
             .map_err(|error| match error {
@@ -3431,6 +3972,28 @@ fn parse_pipeline_node(
 
 const fn node_limit(family: PipelineNodeLimit) -> PipelineConfigurationError {
     PipelineConfigurationError::LimitExceeded(PipelineLimit::Node(family))
+}
+
+fn parse_http_pipeline_node(
+    encoded: &str,
+) -> Result<PipelineNodeDefinition, PipelineConfigurationError> {
+    HttpActionNodeDefinition::from_yaml(encoded)
+        .map(PipelineNodeDefinition::Http)
+        .map_err(|error| match error {
+            HttpActionConfigurationError::ResourceExhausted => node_limit(PipelineNodeLimit::Http),
+            _ => PipelineConfigurationError::Invalid("an HTTP Request node is invalid"),
+        })
+}
+
+fn parse_db_pipeline_node(
+    encoded: &str,
+) -> Result<PipelineNodeDefinition, PipelineConfigurationError> {
+    DbActionNodeDefinition::from_yaml(encoded)
+        .map(PipelineNodeDefinition::Db)
+        .map_err(|error| match error {
+            DbActionConfigurationError::ResourceExhausted => node_limit(PipelineNodeLimit::Db),
+            _ => PipelineConfigurationError::Invalid("a DB node is invalid"),
+        })
 }
 
 #[allow(clippy::too_many_lines)] // One exhaustive arm per node family keeps each rule visible.
@@ -3539,7 +4102,18 @@ fn validate_node_state(
                 ));
             }
         }
+        PipelineNodeDefinition::Http(node) => {
+            if let Some(output_key) = node.output_keys().first()
+                && let Some(kind) = state.get(output_key)
+                && !matches!(kind.as_str(), "dict" | "str")
+            {
+                return Err(PipelineConfigurationError::Invalid(
+                    "an HTTP Request node output must target a dict or str state variable",
+                ));
+            }
+        }
         PipelineNodeDefinition::Decision(_)
+        | PipelineNodeDefinition::Db(_)
         | PipelineNodeDefinition::Hitl(_)
         | PipelineNodeDefinition::Router(_)
         | PipelineNodeDefinition::Code(_)
@@ -3573,6 +4147,8 @@ fn validate_shaping_channels(
         | PipelineNodeDefinition::Decision(_)
         | PipelineNodeDefinition::DirectTool(_)
         | PipelineNodeDefinition::Hitl(_)
+        | PipelineNodeDefinition::Http(_)
+        | PipelineNodeDefinition::Db(_)
         | PipelineNodeDefinition::Llm(_)
         | PipelineNodeDefinition::Printer(_)
         | PipelineNodeDefinition::Router(_)
@@ -3732,6 +4308,8 @@ fn validate_overwrite_channels(
                 | PipelineNodeDefinition::Application(_)
                 | PipelineNodeDefinition::Decision(_)
                 | PipelineNodeDefinition::DirectTool(_)
+                | PipelineNodeDefinition::Http(_)
+                | PipelineNodeDefinition::Db(_)
                 | PipelineNodeDefinition::Llm(_)
                 | PipelineNodeDefinition::Printer(_)
                 | PipelineNodeDefinition::Router(_) => Vec::new(),
@@ -3951,6 +4529,8 @@ fn definition_digest(
                 node.selection().kind().wire_name().as_bytes()
             }
             PipelineNodeDefinition::Hitl(_) => b"hitl".as_slice(),
+            PipelineNodeDefinition::Http(_) => b"http".as_slice(),
+            PipelineNodeDefinition::Db(_) => b"db".as_slice(),
             PipelineNodeDefinition::Llm(_) => b"llm".as_slice(),
             PipelineNodeDefinition::Printer(_) => b"printer".as_slice(),
             PipelineNodeDefinition::Router(_) => b"router".as_slice(),
@@ -4010,9 +4590,11 @@ pub(crate) enum PipelineLimit {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum PipelineNodeLimit {
     Agent,
+    Db,
     Decision,
     DirectTool,
     Hitl,
+    Http,
     Llm,
     Parallel,
     Printer,
@@ -4028,9 +4610,11 @@ impl PipelineLimit {
             Self::NodeCount => "node_count",
             Self::YamlExpansion => "yaml_expansion",
             Self::Node(PipelineNodeLimit::Agent) => "nodes[].agent",
+            Self::Node(PipelineNodeLimit::Db) => "nodes[].db",
             Self::Node(PipelineNodeLimit::Decision) => "nodes[].decision",
             Self::Node(PipelineNodeLimit::DirectTool) => "nodes[].direct_tool",
             Self::Node(PipelineNodeLimit::Hitl) => "nodes[].hitl",
+            Self::Node(PipelineNodeLimit::Http) => "nodes[].http",
             Self::Node(PipelineNodeLimit::Llm) => "nodes[].llm",
             Self::Node(PipelineNodeLimit::Parallel) => "nodes[].parallel",
             Self::Node(PipelineNodeLimit::Printer) => "nodes[].printer",
@@ -4136,6 +4720,12 @@ pub(crate) enum FanoutChildRefusal {
     /// A Router as the direct child: it routes inside a child pipeline
     /// (W3-2, brief D1). The same code as [`Self::Kind`], its own text.
     Router,
+    /// An HTTP Request node inside a Parallel branch or Map worker (5d-2):
+    /// fan-out child execution arrives with 5d-3; never silently falls back to root.
+    Http,
+    /// A DB node inside a Parallel branch or Map worker (5e-3):
+    /// fan-out child execution arrives with 5e-4; never silently falls back to root.
+    Db,
     /// A saved child pipeline contains a Parallel node, which binds its
     /// checkpoint authority to the started root only (FU-249).
     ContainsParallel,
@@ -4152,6 +4742,10 @@ pub(crate) enum FanoutChildRefusal {
 pub(crate) enum ToolPipelineCause {
     /// A Code node in the pipeline (FU-319: Main needs its tool-lineage edge).
     Code,
+    /// An HTTP Request node in the pipeline (5d-3 adds fan-out child support).
+    Http,
+    /// A DB node in the pipeline (5e-4 adds fan-out child support).
+    Db,
     /// An Agent node in the pipeline (a scoped ordinary descendant).
     Agent,
     /// The pipeline is reached through another Agent (tier 2 or deeper).
@@ -4165,7 +4759,9 @@ impl FanoutChildRefusal {
     #[must_use]
     pub(crate) const fn code(self) -> &'static str {
         match self {
-            Self::Kind | Self::Router => "graph.fanout.child_kind_unsupported",
+            Self::Kind | Self::Router | Self::Http | Self::Db => {
+                "graph.fanout.child_kind_unsupported"
+            }
             Self::ContainsParallel => "graph.fanout.parallel_in_child_pipeline",
             Self::CodeBelowRoot => elitea_faults::codes::GRAPH_FANOUT_CODE_BELOW_ROOT.as_str(),
             Self::AgentToolPipeline(_) => {
@@ -4180,6 +4776,8 @@ impl FanoutChildRefusal {
         [
             Self::Kind,
             Self::Router,
+            Self::Http,
+            Self::Db,
             Self::ContainsParallel,
             Self::CodeBelowRoot,
             Self::AgentToolPipeline(ToolPipelineCause::Code),
@@ -4196,6 +4794,12 @@ impl std::fmt::Display for FanoutChildRefusal {
             Self::Router => {
                 "a Router runs inside a child pipeline, not as a Parallel branch or Map worker"
             }
+            Self::Http => {
+                "HTTP Request nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5d-3)"
+            }
+            Self::Db => {
+                "DB nodes inside Parallel or Map fan-out children are not supported yet (arrives with 5e-4)"
+            }
             Self::ContainsParallel => {
                 "a saved pipeline with a Parallel node runs only as the started pipeline"
             }
@@ -4204,6 +4808,12 @@ impl std::fmt::Display for FanoutChildRefusal {
             }
             Self::AgentToolPipeline(ToolPipelineCause::Code) => {
                 "the Agent's saved pipeline tool holds a Code node, which a Map item or Parallel branch cannot run yet"
+            }
+            Self::AgentToolPipeline(ToolPipelineCause::Http) => {
+                "the Agent's saved pipeline tool holds an HTTP Request node, which a Map item or Parallel branch cannot run yet (arrives with 5d-3)"
+            }
+            Self::AgentToolPipeline(ToolPipelineCause::Db) => {
+                "the Agent's saved pipeline tool holds a DB node, which a Map item or Parallel branch cannot run yet (arrives with 5e-4)"
             }
             Self::AgentToolPipeline(ToolPipelineCause::Agent) => {
                 "the Agent's saved pipeline tool holds an Agent node, which a Map item or Parallel branch cannot run yet"
@@ -4255,10 +4865,18 @@ impl PipelineConfigurationError {
             Self::FanoutChildUnsupported { refusal, .. } => Some(match refusal {
                 FanoutChildRefusal::Kind => "fanout_child_kind",
                 FanoutChildRefusal::Router => "fanout_child_router",
+                FanoutChildRefusal::Http => "fanout_child_http",
+                FanoutChildRefusal::Db => "fanout_child_db",
                 FanoutChildRefusal::ContainsParallel => "parallel_in_child_pipeline",
                 FanoutChildRefusal::CodeBelowRoot => "fanout_code_below_root",
                 FanoutChildRefusal::AgentToolPipeline(ToolPipelineCause::Code) => {
                     "fanout_agent_tool_pipeline_code"
+                }
+                FanoutChildRefusal::AgentToolPipeline(ToolPipelineCause::Http) => {
+                    "fanout_agent_tool_pipeline_http"
+                }
+                FanoutChildRefusal::AgentToolPipeline(ToolPipelineCause::Db) => {
+                    "fanout_agent_tool_pipeline_db"
                 }
                 FanoutChildRefusal::AgentToolPipeline(ToolPipelineCause::Agent) => {
                     "fanout_agent_tool_pipeline_agent"

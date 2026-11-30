@@ -62,6 +62,7 @@ import (
 	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	v2delegationgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/delegationgrants"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
+	v2dbactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/dbactions"
 	v2discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discovery"
 	v2drafts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -520,6 +521,12 @@ type RouterConfig struct {
 	// the guard from ELITEA_HTTP_ACTION_EGRESS_ALLOWLIST.
 	HTTPActionRules v2httpactions.Repository
 	HTTPActionGuard *egress.Guard
+	// DBActionRules and DBActionGuard back /dbactions/prompt_lib/{projectID}
+	// (internal/api/v2/dbactions). Mounted unconditionally and gated: a nil
+	// repository answers 503, and a nil guard refuses every write. main.go
+	// builds the guard from ELITEA_DB_EGRESS_ALLOWLIST.
+	DBActionRules v2dbactions.Repository
+	DBActionGuard *egress.Guard
 	// MCPAuthorizationEgressGuard is the SSRF guard of the MCP OAuth and DCR
 	// proxies (eliteacore/mcp_oauth_egress.go). main.go builds it from
 	// ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. Nil does NOT disable the guard: the
@@ -649,7 +656,13 @@ type RouterConfig struct {
 	// Unassigned, the admin routes answer 503 and nothing is seeded; every
 	// project still reads the platform default through the catalogue.
 	PlatformModelDefaults PlatformModelDefaults
-	AdminUI               *adminui.Config
+	// AgentImportModels is the model catalogue an agent or team import pins
+	// each imported agent's model against (issue 3143): the model the file
+	// names when this install holds it, else the project's default, and the
+	// answer says which. Unassigned, an import stores the file's model
+	// settings as they came. Built from the Configurations runtime in main.go.
+	AgentImportModels v2core.ImportModelCatalog
+	AdminUI           *adminui.Config
 	// ObjectStore is the new S3/Azure/GCS-compatible backend (see
 	// docs/plans/storage-migration-plan.md). S8 reads it for the bucket-plane
 	// DELETE cascade, but only inside newProductionRouter — it is
@@ -2411,8 +2424,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		}
 		runEvidence = v2runevidence.NewHandler(steps, content)
 	}
+	// The run caps (ADR-0041 decision 3), built once: the version save, the
+	// two import routes and the override route below share them.
+	runCaps := newRunCapsServices(cfg.Pool, cfg.RunCapsCache)
 	coreHandler := v2core.NewHandler(
 		cfg.Pool,
+		v2core.WithRunCapsChecker(runCaps.checker),
 		v2core.WithReleases(agentReleases),
 		v2core.WithPublishGovernor(agentLifecycle),
 		v2core.WithListingSuspender(v2core.NewListingSuspender(cfg.SuspensionService)),
@@ -2433,6 +2450,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithConnectorGate(connectorGate),
 		v2core.WithWorkforceManagerCheck(apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, v2agentworkforce.ManagePermission)),
 		v2core.WithDelegationGrants(delegationHook),
+		v2core.WithImportModelCatalog(cfg.AgentImportModels),
 	)
 	agentLifecycle.ComposePublisher(coreHandler)
 	// An approved upgrade or upstream merge is applied by the handler that owns
@@ -4265,7 +4283,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// The run caps (ADR-0041 decision 3): an agent save refuses
 				// an author cap above the agent's tier cap, and a holder of
 				// safety.override_cap lets a capped conversation continue.
-				runCaps := newRunCapsServices(cfg.Pool, cfg.RunCapsCache)
+				// runCaps is built beside coreHandler (the import routes
+				// apply the same author-cap check). The editor reads the
+				// caps of the agent's tier with the right to read the agent;
+				// a nil checker stays out of the interface (no typed nil).
+				var tierCaps v2runcaps.TierCapsReader
+				if runCaps.checker != nil {
+					tierCaps = runCaps.checker
+				}
+				r.With(projectPermission("models.applications.application.details")).
+					Get(v2runcaps.TierCapsPath, v2runcaps.NewTierCapsHandler(tierCaps).Read)
 				r.With(projectPermission(overrideCapPermission)).
 					Post(v2runcaps.ProjectPath, runCaps.override.Grant)
 				if cfg.AppsRepo != nil {
@@ -5539,6 +5566,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/marketplace_listing_version/prompt_lib/{projectID}/{listingID}/{versionID}", coreHandler.MarketplaceVersionState)
 				r.With(projectPermission("models.applications.applications.create")).
 					Post("/marketplace_hire/prompt_lib/{projectID}", coreHandler.MarketplaceHire)
+				// Saved teams in the Marketplace (ADR-0051 amendment, issue
+				// 3137; shared 0286). Publishing a team takes the agent publish
+				// permission and the team read; hiring one creates agents AND a
+				// team, so it takes both create permissions.
+				r.With(projectPermission("models.applications.publish.post"), projectPermission(agentteamsdomain.ListPermission)).
+					Post("/marketplace_team_publish/prompt_lib/{projectID}/{teamID}", coreHandler.MarketplaceTeamPublish)
+				r.With(projectPermission("models.applications.applications.create"), projectPermission(agentteamsdomain.CreatePermission)).
+					Post("/marketplace_team_hire/prompt_lib/{projectID}", coreHandler.MarketplaceTeamHire)
 				r.With(requireMarketplaceRead).
 					Get("/marketplace_origin/prompt_lib/{projectID}/{applicationID}", coreHandler.MarketplaceOrigin)
 				// Feedback per listing version (ADR-0051 decision 5, issue
@@ -6470,6 +6505,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// the package, and the project comes only from this mount pattern.
 			r.Mount("/httpactions/prompt_lib/{projectID}", v2httpactions.NewHandler(
 				cfg.HTTPActionRules, cfg.HTTPActionGuard, coreResolver,
+			).Routes())
+
+			// === DB action rules ===
+			//
+			// Project rules the `type: db` pipeline node names. Mounted
+			// unconditionally so the audited surface always matches a route;
+			// the gates (manage for rules, list for redacted names) are inside
+			// the package, and the project comes only from this mount pattern.
+			r.Mount("/dbactions/prompt_lib/{projectID}", v2dbactions.NewHandler(
+				cfg.DBActionRules, cfg.DBActionGuard, coreResolver,
 			).Routes())
 
 			// === Events (SSE) ===

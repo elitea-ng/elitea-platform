@@ -32,8 +32,20 @@ describe('LabelWithTooltip', () => {
     expect(queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('renders an info icon button when tooltip is provided', () => {
-    const { getByRole } = renderWithTheme(<LabelWithTooltip tooltip="Helpful text" />);
-    expect(getByRole('button', { name: 'Helpful text' })).toBeInTheDocument();
+  it('renders an info icon button with a concise accessible name when tooltip is provided', () => {
+    const { getByRole } = renderWithTheme(<LabelWithTooltip tooltip="Use F-String to include state values." />);
+    expect(getByRole('button', { name: 'More information about Value' })).toBeInTheDocument();
+  });
+
+  it('uses explicit ariaLabel and forwards data-testid on the info icon button', () => {
+    const { getByTestId } = renderWithTheme(
+      <LabelWithTooltip
+        title=""
+        tooltip="Use F-String to include state values."
+        ariaLabel="More information about Task"
+        data-testid="pipeline-node-field-info"
+      />,
+    );
+    expect(getByTestId('pipeline-node-field-info')).toHaveAttribute('aria-label', 'More information about Task');
   });
 });

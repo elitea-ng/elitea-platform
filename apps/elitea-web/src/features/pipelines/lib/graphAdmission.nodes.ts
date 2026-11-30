@@ -8,6 +8,8 @@
  * budget only; the two halves share `AdmissionGraph` and are composed into
  * one catalogue by `GRAPH_ADMISSION_RULES` there.
  */
+import { dbRequiredFields } from './graphDbAdmission.helpers';
+import { httpRequiredFields } from './graphHttpAdmission.helpers';
 import { mapOwnedWorkerChannels } from './graphMapAdmission.helpers';
 import { FlowEditorConstants, RuntimeContractConstants } from './flow-editor/constants';
 import type { RouteTargetRef } from './graphAdmission.nodeReads';
@@ -94,6 +96,8 @@ function requiredFieldIssues(node: AdmissionNode): readonly GraphAdmissionIssue[
   if (node.type === 'printer') return printerRequiredFields(node);
   if (node.type === 'decision') return decisionRequiredFields(node);
   if (node.type === 'hitl') return hitlRequiredFields(node);
+  if (node.type === 'http') return httpRequiredFields(node);
+  if (node.type === 'db') return dbRequiredFields(node);
   return [];
 }
 
@@ -257,11 +261,17 @@ const stateReferenceRule: GraphAdmissionRule = {
   check: (graph) => graph.nodes.flatMap((node) => stateReferenceIssues(graph, node)),
 };
 
+function isMapOwnedInputRef(nodeType: string, field: string): boolean {
+  return field.startsWith('input')
+    || (nodeType === 'http' && field.startsWith('request.'))
+    || (nodeType === 'db' && field.startsWith('statements['));
+}
+
 function stateReferenceIssues(graph: AdmissionGraph, node: AdmissionNode): readonly GraphAdmissionIssue[] {
   const ownedInputs = new Set(mapOwnedWorkerChannels(graph.document, node.id));
   const undeclared = declaredStateReferences(node)
     .filter((ref) => !BUILTIN_STATE_KEYS.has(ref.target) && !graph.stateKeys.has(ref.target)
-      && !(ref.field.startsWith('input') && ownedInputs.has(ref.target)))
+      && !(isMapOwnedInputRef(node.type, ref.field) && ownedInputs.has(ref.target)))
     .map((ref) =>
       admissionIssue(
         'node.state-reference',

@@ -8,7 +8,9 @@ import (
 	"strconv"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 )
 
 const (
@@ -92,7 +94,7 @@ type AgentRuntimeContextAuthorizer interface {
 
 // CurrentApplicationVersionMaterializer redeems frozen settings after claim authorization.
 type CurrentApplicationVersionMaterializer interface {
-	MaterializeCurrentApplicationVersion(context.Context, int32, int32, json.RawMessage) (json.RawMessage, error)
+	MaterializeCurrentApplicationVersion(context.Context, int32, int32, int64, int64, json.RawMessage) (json.RawMessage, error)
 }
 
 // RuntimeApplicationVersionService serves one nested (agent-as-tool) child
@@ -111,6 +113,7 @@ type RuntimeApplicationVersionService struct {
 	versions          CurrentApplicationVersionSource
 	freezer           agentexecutionapp.CurrentApplicationVersionFreezer
 	dataClasses       ApplicationDataClassReader
+	dbActionRules     dbaction.RuleLoader
 }
 
 // WithDataClasses makes every served child carry its declared data classes
@@ -119,6 +122,16 @@ type RuntimeApplicationVersionService struct {
 func (service *RuntimeApplicationVersionService) WithDataClasses(reader ApplicationDataClassReader) *RuntimeApplicationVersionService {
 	if service != nil {
 		service.dataClasses = reader
+	}
+	return service
+}
+
+// WithDBActionRules attaches the claim-time DB action rule freezer for saved
+// child pipelines containing `type: db` nodes (5e-4). Without it, any saved
+// child pipeline declaring a `type: db` node fails closed.
+func (service *RuntimeApplicationVersionService) WithDBActionRules(loader dbaction.RuleLoader) *RuntimeApplicationVersionService {
+	if service != nil {
+		service.dbActionRules = loader
 	}
 	return service
 }
@@ -227,11 +240,17 @@ func (service *RuntimeApplicationVersionService) Resolve(
 			runtimeContextStageNestedVersionFreeze,
 		)
 	}
-	// Disabled capture preserves the existing saved-version envelope bytes.
-	// The enabled Main producer overwrites child request receipts before identity
-	// and redemption, while retaining record.VersionDetails as original source.
+	// Disabled capture preserves non-snapshot saved-version bytes while still
+	// stripping any forged incoming http_action_snapshot or db_action_snapshot.
+	// Enabled capture overwrites child HTTP receipts before identity and
+	// capture, keeping captured bytes strictly pre-secret and db_action_snapshot-free.
 	if service.savedChildCapture != nil {
 		frozen, err = FreezeHTTPChildVersion(int64(applicationID), int64(versionID), frozen)
+		if err != nil {
+			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
+		}
+	} else {
+		frozen, err = stripSavedChildActionSnapshots(frozen)
 		if err != nil {
 			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
 		}
@@ -249,7 +268,31 @@ func (service *RuntimeApplicationVersionService) Resolve(
 			return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
 		}
 	}
-	frozen, err = service.materializer.MaterializeCurrentApplicationVersion(ctx, int32(authorization.ResourceProjectID), int32(actorID), frozen)
+	// Freeze db_action_snapshot strictly after pre-secret capture and before
+	// claim-bound credential redemption so captured saved-child bytes stay
+	// pre-secret and db_action_snapshot-free.
+	frozen, err = service.freezeSavedChildDBActionSnapshot(
+		ctx,
+		authorization.ResourceProjectID,
+		actorID,
+		int64(applicationID),
+		int64(versionID),
+		frozen,
+	)
+	if err != nil {
+		if ctx.Err() != nil {
+			return RuntimeApplicationVersionContext{}, ctx.Err()
+		}
+		return RuntimeApplicationVersionContext{}, runtimeContextUnavailable(runtimeContextStageNestedVersionFreeze)
+	}
+	frozen, err = service.materializer.MaterializeCurrentApplicationVersion(
+		ctx,
+		int32(authorization.ResourceProjectID),
+		int32(actorID),
+		int64(applicationID),
+		int64(versionID),
+		frozen,
+	)
 	if err != nil {
 		if ctx.Err() != nil {
 			return RuntimeApplicationVersionContext{}, ctx.Err()
@@ -277,6 +320,95 @@ func (service *RuntimeApplicationVersionService) Resolve(
 		FrozenDefinitionSHA256: definitionSHA256,
 		DataClasses:            dataClasses,
 	}, nil
+}
+
+func stripSavedChildActionSnapshots(raw json.RawMessage) (json.RawMessage, error) {
+	if len(raw) == 0 || len(raw) > maxRuntimeApplicationVersionResponseBytes {
+		return nil, errors.New("invalid saved child version document")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {
+		return nil, errors.New("invalid saved child version object")
+	}
+	_, hasHTTP := fields["http_action_snapshot"]
+	_, hasDB := fields["db_action_snapshot"]
+	if !hasHTTP && !hasDB {
+		return raw, nil
+	}
+	delete(fields, "http_action_snapshot")
+	delete(fields, "db_action_snapshot")
+	return json.Marshal(fields)
+}
+
+func (service *RuntimeApplicationVersionService) freezeSavedChildDBActionSnapshot(
+	ctx context.Context,
+	projectID, actorID, applicationID, versionID int64,
+	frozen json.RawMessage,
+) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(frozen, &fields); err != nil || fields == nil {
+		return nil, errors.New("invalid saved child version object")
+	}
+	var kind string
+	if json.Unmarshal(fields["agent_type"], &kind) != nil || kind != "pipeline" {
+		return frozen, nil
+	}
+	var instructions string
+	if json.Unmarshal(fields["instructions"], &instructions) != nil {
+		return nil, errors.New("invalid saved child pipeline instructions")
+	}
+	ops, err := pipelinelimits.DBNodeOperations(instructions)
+	if err != nil {
+		return nil, err
+	}
+	if len(ops) == 0 {
+		return frozen, nil
+	}
+	if service.dbActionRules == nil {
+		return nil, errors.New("db action rules are not configured for saved child pipeline")
+	}
+	ruleNames := make([]string, 0, len(ops))
+	for _, op := range ops {
+		ruleNames = append(ruleNames, op.Operation)
+	}
+	snapshot, err := dbaction.FreezeSnapshot(
+		ctx,
+		projectID,
+		actorID,
+		applicationID,
+		versionID,
+		ruleNames,
+		service.dbActionRules,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if snapshot == nil {
+		return nil, errors.New("db action snapshot freeze returned nil")
+	}
+	byName := make(map[string]dbaction.FrozenRule, len(snapshot.Rules))
+	for _, rule := range snapshot.Rules {
+		byName[rule.Name] = rule
+	}
+	for _, op := range ops {
+		rule, found := byName[op.Operation]
+		if !found {
+			return nil, errors.New("frozen db action snapshot missing rule")
+		}
+		if err := pipelinelimits.ValidateDBNodeAgainstRule(op, rule.Dialect, rule.Mode); err != nil {
+			return nil, err
+		}
+	}
+	encodedSnapshot, err := json.Marshal(snapshot)
+	if err != nil {
+		return nil, err
+	}
+	fields["db_action_snapshot"] = encodedSnapshot
+	encoded, err := json.Marshal(fields)
+	if err != nil || len(encoded) > maxRuntimeApplicationVersionResponseBytes {
+		return nil, errors.New("saved child version with db_action_snapshot exceeds size bound")
+	}
+	return encoded, nil
 }
 
 // childDataClasses reads the child's declared data classes. A row the

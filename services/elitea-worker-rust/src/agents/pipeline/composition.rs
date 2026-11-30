@@ -140,8 +140,16 @@ impl CompositionAdmission<'_> {
                             .insert(identity, (version.clone(), data_classes.clone(), frozen));
                         (version, data_classes, frozen)
                     };
+                let mut version = version;
                 let mut profile =
                     PipelineExecutionProfile::from_nested_version(&version, fallback)?;
+                // SEC-5E4-05: strip db_action_snapshot from the long-lived
+                // AdmittedSavedPipeline.version JSON immediately after parsing
+                // it into profile.db_action_snapshot (Zeroizing<String>).
+                version.remove("db_action_snapshot");
+                let project_id =
+                    i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?;
+                profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
                 let frozen = FrozenToolSnapshot::from_version_details(&version)
                     .map_err(|_| invalid_pipeline_tool_scope())?;
                 profile.validate_tool_snapshot(&frozen, self.policy)?;

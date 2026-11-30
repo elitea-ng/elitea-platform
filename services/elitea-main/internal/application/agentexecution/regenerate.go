@@ -344,6 +344,12 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 		if err != nil {
 			return nil, nil, "", err
 		}
+		if err := service.attachFrozenDBActionSnapshot(
+			ctx, request.ProjectID, request.ActorUserID,
+			resolved.ApplicationID, resolved.ApplicationVersionID, input,
+		); err != nil {
+			return nil, nil, "", err
+		}
 		input.ContextSettings = contextSettings
 		input.IsRegenerate = true
 		input.CurrentMessageId = regeneratedQuestionID(target)

@@ -7,7 +7,7 @@ Export lets you back up or move an agent, pipeline, toolkit, skill or conversati
 
 ## Export an agent or pipeline
 
-Open the agent or pipeline, then use **Export** in the toolbar's three-dot menu. The download is a `.md` file of the version you have open, with its toolkits and skills in the YAML frontmatter. An agent's file does not carry its nested agents: export each of them as well, and attach them again after import. An agent's [avatar pack](/menus/agents#avatar) comes with its files, and import stores them in the destination project. Authentication credentials are never included — you reconfigure them after import.
+Open the agent or pipeline, then use **Export** in the toolbar's three-dot menu. The download is an `.agent.md` file of the version you have open, in the [`elitea.agent/v1` format](/reference/agent-file-format): its model settings, toolkits, skills, memory settings, heartbeat schedule, tool envelope, run caps, persona, avatar and evaluation datasets are in the YAML front matter. An agent with uploaded avatar files downloads as an `.agent.zip`: the agent file and its avatar files. An agent's file does not carry its nested agents: export each of them as well, and attach them again after import. An agent's [avatar pack](/menus/agents#avatar) comes with its files, and import stores them in the destination project. Authentication credentials are never included — you reconfigure them after import.
 
 <Screenshot id="entity-export-menu" alt="Export option in an agent's three-dot menu" />
 
@@ -15,13 +15,13 @@ Open the agent or pipeline, then use **Export** in the toolbar's three-dot menu.
 
 <Steps>
 <Step title="Open the import dialog">
-On the **Agents** or **Pipelines** list, click **Import** and choose a `.json` export file, a `.md` agent file (YAML frontmatter with `name`, `description` and `model`, then the instructions) or a `.zip` of `.md` agent files.
+On the **Agents** or **Pipelines** list, click **Import** and choose a `.json` export file, an `.agent.md` file (YAML front matter, then the instructions), an `.agent.zip`, or a `.zip` of `.md` agent files. To start from a ready-made file, see [Start from a blueprint](/how-tos/agents-pipelines/blueprints).
 </Step>
 <Step title="Review the summary">
-Elitea reads the file and shows the agent or pipeline names, and how many toolkits and skills it carries, before anything is created.
+Elitea reads the file and shows, before anything is created, the agent's name, description, avatar and model, or for several agents a list of them, and how many agents, toolkits and skills (and evaluation datasets and memory seeds, when there are any) the file carries. **Before you import** lists what to know: the toolkits that arrive without credentials, the heartbeat schedules to turn on later, and the agents whose file names no model. While the import runs, the text next to **Import** says what it is doing (how many avatar files it uploads first, for a file that has them), and the dialog stays open until it ends. A pipeline keeps its own model settings.
 </Step>
 <Step title="Confirm">
-Confirm the import. The entity is created in your current project using the file's exported configuration; model settings fall back to the project's own configured LLM and embedding defaults where the export didn't carry a credential.
+Confirm the import. The entity is created in your current project using the file's exported configuration. Each agent (not a pipeline) gets a model of this installation: the model the file names, if this installation has it in the file's project or in this project or as a shared model; else this project's default model. The dialog then says which model each agent runs on and its context window, and warns about each agent that got the project's default instead of the model in its file. Embedding settings fall back to the project's own configured defaults where the export didn't carry a credential.
 </Step>
 <Step title="Reconfigure credentials">
 Any toolkit that needs a credential (API key, token) must be reconfigured manually — exports never carry secrets.
@@ -32,6 +32,10 @@ Any toolkit that needs a credential (API key, token) must be reconfigured manual
 
 Importing requires import permission in the destination project; the **Import** button is disabled without it. A file that isn't valid JSON, or has no exported agents in it, is rejected with an explanation rather than silently failing.
 
+Import checks every agent with the rules of a save in the editor before it creates anything. The first problem stops the import, and the dialog names the field, for example `applications[0].versions[0].meta.run_caps.max_tool_calls`. The API answers HTTP 422 with `code: import_invalid` and the `field`. A file with a format version that this release cannot read, for example `elitea.agent/v2`, is refused. See [What import checks](/reference/agent-file-format#what-import-checks).
+
+After an import, the summary lists what is left to do: the toolkits to connect, the memory notes that wait for your review on the **Memory** tab, and the agents whose heartbeat schedule you can turn on in the **Heartbeat** tab after you publish them. Import never turns a heartbeat on.
+
 The toolkits a file carries are created in the project and linked to the agents that use them. Credentials are still yours to add.
 
 ## Export and import a team
@@ -39,7 +43,7 @@ The toolkits a file carries are created in the project and linked to the agents 
 A [team](/menus/agents) travels as a `.zip`: a `team.yaml` plus one `.agent.md` file per member.
 
 - **Export.** On the **Teams** switch of the Agents page, open the team card's **⋯** menu and select **Export**. Each member is exported at the version the team uses.
-- **Import.** On the **Teams** page select **Import team**, or on the **Agents** list (not the Pipelines list) select **Import**, and choose the zip. The summary shows the team's name and its lead above the agents. Confirm, and Elitea creates every agent, its toolkits and skills, and the team, in one step.
+- **Import.** On the **Teams** page select **Import team**, or on the **Agents** list (not the Pipelines list) select **Import**, and choose the zip. The summary shows the team's name and description above its agents, each with its avatar (the zip's own avatar files included) and its model, and the lead marked **Lead**. Confirm with **Import team**, and Elitea creates every agent, its toolkits and skills, and the team, in one step.
 
 A team import is all or nothing. If anything cannot be created, nothing is kept and the dialog says why:
 
@@ -53,13 +57,14 @@ Importing a team also needs the right to create teams in the project.
 `team.yaml` lists the members by their paths inside the zip, relative to `team.yaml`:
 
 ```yaml
+schema: elitea.team/v1                         # the format version; export always writes it
 kind: team
 name: Dev team
 description: Builds and reviews the platform   # optional
 members:                                       # 1 to 16, in roster order
-  - agents/dev-coordinator.agent.md
-  - agents/dev-implementer.agent.md
-lead: agents/dev-coordinator.agent.md          # optional: makes floor_policy lead
+  - agents/coordinator.agent.md
+  - agents/implementer.agent.md
+lead: agents/coordinator.agent.md          # optional: makes floor_policy lead
 floor_policy: lead                             # optional: addressed (default without a lead) or lead
 ```
 

@@ -425,9 +425,42 @@ test('a pipeline the runtime cannot compile fails its turn visibly, rather than 
   test.setTimeout(300_000);
   const name = `${AUTOTEST_PREFIX}empty-${Date.now() % 1_000_000}`;
   const pipeline = await createPipelineWithGraph(page, name, EMPTY_TEMPLATE);
-  const conversationId = await openTestChat(page, pipeline);
 
-  await sendTurn(page, 'Reply to this: autotest empty pipeline');
+  // Under Wave U3, the editor's on-demand Test Pipeline button stays disabled
+  // on an empty graph ("Add and configure at least one node connected to End.").
+  await page.goto(`${BASE_URL}/app/pipelines/latest/${pipeline.pipelineId}`, { waitUntil: 'domcontentloaded' });
+  const testButton = page.getByTestId('pipeline-test-button');
+  await expect(testButton).toBeVisible({ timeout: 30_000 });
+  await expect(testButton).toBeDisabled();
+  await expect(page.getByTestId('pipeline-test-panel')).toBeHidden();
+
+  // Exercise the worker runtime refusal via the header Chat button, which opens
+  // a real conversation against the stored empty pipeline version.
+  const conversationCreated = page.waitForResponse(
+    (r) =>
+      /\/elitea_core\/conversations\/prompt_lib\/\d+$/.test(new URL(r.url()).pathname) &&
+      r.request().method() === 'POST',
+    { timeout: 30_000 },
+  );
+  const chatButton = page.getByTestId('chat-with-pipeline-button');
+  await expect(chatButton).toBeEnabled({ timeout: 30_000 });
+  await chatButton.click();
+  const createdResponse = await conversationCreated;
+  expect(
+    createdResponse.status(),
+    `the Chat button must create a conversation: ${(await createdResponse.text()).slice(0, 300)}`,
+  ).toBeLessThan(300);
+  const conversationId = String(((await createdResponse.json()) as { id?: string | number }).id ?? '');
+  expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
+  await page.waitForURL(new RegExp(`/app/chat/${conversationId}$`), { timeout: 30_000 });
+
+  const sendButton = await fillComposer(page, 'Reply to this: autotest empty pipeline');
+  const started = page.waitForResponse((r) => START_RE.test(r.url()) && r.request().method() === 'POST', {
+    timeout: 60_000,
+  });
+  await sendButton.click();
+  const startResponse = await started;
+  expect(startResponse.status(), `the pipeline turn was refused: ${(await startResponse.text()).slice(0, 400)}`).toBe(200);
 
   await expectStoredTurnRefusal(page, pipeline.projectId, conversationId, {
     timeout: 180_000,

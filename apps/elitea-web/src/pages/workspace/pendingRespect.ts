@@ -1,5 +1,5 @@
 /**
- * "Respect AGENTS.md" turned off before a thread's first message (issue 3130). The thread does not exist yet, so the
+ * "Respect project instructions" turned off before a thread's first message (issue 3130). The thread does not exist yet, so the
  * host cannot keep the choice; it is held here, per folder, for this page load, and the send that creates the thread
  * hands it to the host before its first turn starts (`applyPendingRespect`), so even that turn runs without the files.
  */
@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 
 import type { ThreadInstructionsCommands } from '@/shared/desktop/threadInstructionsIpc';
 
-/** The folders whose next new thread does not respect AGENTS.md. */
+/** The folders whose next new thread does not respect project instructions. */
 const optedOut = new Set<string>();
 const listeners = new Set<() => void>();
 
@@ -16,10 +16,20 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function setPendingRespect(workspaceId: string, respect: boolean): void {
+export function setPendingRespect(workspaceId: string, respect: boolean): void {
   if (respect) optedOut.delete(workspaceId);
   else optedOut.add(workspaceId);
   listeners.forEach((listener) => listener());
+}
+
+/**
+ * The folder's new thread moved to a worktree before its first message (#3144): the choice is the worktree's new
+ * thread's now, and the folder's next new thread starts on again.
+ */
+export function movePendingRespect(from: string, to: string): void {
+  if (!optedOut.has(from)) return;
+  optedOut.delete(from);
+  setPendingRespect(to, false);
 }
 
 /** The choice for the folder's thread not created yet (on unless turned off), and the setter. */

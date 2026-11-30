@@ -63,6 +63,8 @@ service RuntimeContentService {
   rpc GetAttachmentObject(GetAttachmentObjectRequestV1) returns (GetAttachmentObjectResponseV1);
   // One claim-scoped HTTP action invocation.
   rpc ExecuteHTTPAction(ExecuteHTTPActionRequestV1) returns (ExecuteHTTPActionResponseV1);
+  // Registers one claim-bound saved-child scope (0152) for fan-out/nested HTTP or DB actions.
+  rpc RegisterSavedChildScope(RegisterSavedChildScopeRequestV1) returns (RegisterSavedChildScopeResponseV1);
   // The two chat-authored builder writes (#940 A8).
   rpc WriteSkill(WriteSkillRequestV1) returns (WriteSkillResponseV1);
   rpc WriteProjectContext(WriteProjectContextRequestV1) returns (WriteProjectContextResponseV1);
@@ -262,6 +264,17 @@ message ExecuteHTTPActionRequestV1 {
 
 message ExecuteHTTPActionResponseV1 {
   bytes receipt_json = 1;
+  reserved 2 to 15;
+}
+
+message RegisterSavedChildScopeRequestV1 {
+  RuntimeContentScopeV1 scope = 1;
+  bytes registration_json = 2;
+  reserved 3 to 15;
+}
+
+message RegisterSavedChildScopeResponseV1 {
+  bytes scope_ref_json = 1;
   reserved 2 to 15;
 }
 

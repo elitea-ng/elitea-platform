@@ -25,6 +25,8 @@ export interface InfoTooltipProps {
   /** When set, the icon is also a link (opens in a new tab). */
   href?: string;
   disableTooltip?: boolean;
+  /** Optional concise accessible name for the trigger button/link; defaults to `title` when `title` is a string. */
+  ariaLabel?: string;
   sx?: SxProps<Theme>;
   'data-testid'?: string;
 }
@@ -58,19 +60,25 @@ const DEFAULT_ICON_SIZE = { width: 16, height: 16 };
  *    real element gets focus/activation/`disabled` semantics for free), or
  *    the already-focusable `<a>` when there is.
  */
+function resolveAccessibleName(ariaLabel: string | undefined, title: ReactNode): string {
+  const trimmed = ariaLabel?.trim();
+  if (trimmed) return trimmed;
+  return typeof title === 'string' ? title : t('shared.ui.infoTooltip.moreInformation', 'More information');
+}
+
 export function InfoTooltip({
   title,
   placement = 'top',
   size,
   href,
   disableTooltip = false,
+  ariaLabel,
   sx,
   'data-testid': dataTestId,
 }: InfoTooltipProps): ReactNode {
   const width = size?.width ?? DEFAULT_ICON_SIZE.width;
   const height = size?.height ?? DEFAULT_ICON_SIZE.height;
-  const accessibleName =
-    typeof title === 'string' ? title : t('shared.ui.infoTooltip.moreInformation', 'More information');
+  const accessibleName = resolveAccessibleName(ariaLabel, title);
 
   const iconSx = combineSx(
     {
@@ -123,6 +131,7 @@ export function InfoTooltip({
     <Tooltip
       title={typeof title === 'string' ? <TooltipMarkdownContent>{title}</TooltipMarkdownContent> : title}
       placement={placement}
+      describeChild
     >
       {iconElement}
     </Tooltip>

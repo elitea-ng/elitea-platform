@@ -4154,6 +4154,19 @@
       "responseSchema": "AgentMediaObject",
       "fixture": null,
       "usedBy": [
+        "pages/agents",
+        "features/agent-lifecycle"
+      ]
+    },
+    {
+      "id": "settings.getAgentRunCaps",
+      "method": "GET",
+      "path": "/elitea_core/run_caps/prompt_lib/{project_id}/{application_id}",
+      "operationId": "getAgentRunCaps",
+      "source": "generated",
+      "responseSchema": "AgentRunCaps",
+      "fixture": null,
+      "usedBy": [
         "pages/agents"
       ]
     },
@@ -4667,6 +4680,32 @@
       ]
     },
     {
+      "$comment": "WRITE. The team hire dialog: Install or Fork a team listing, each member with its bindings (issue 3137).",
+      "id": "marketplace.hireTeam",
+      "method": "POST",
+      "path": "/elitea_core/marketplace_team_hire/prompt_lib/{projectId}",
+      "operationId": "hireMarketplaceTeam",
+      "source": "generated",
+      "responseSchema": "MarketplaceTeamHireResult",
+      "fixture": null,
+      "usedBy": [
+        "pages/marketplace"
+      ]
+    },
+    {
+      "$comment": "WRITE. Publish to Marketplace on a saved team row (issue 3137).",
+      "id": "marketplace.publishTeam",
+      "method": "POST",
+      "path": "/elitea_core/marketplace_team_publish/prompt_lib/{projectId}/{teamId}",
+      "operationId": "publishMarketplaceTeam",
+      "source": "generated",
+      "responseSchema": "MarketplaceTeamPublishResult",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-teams"
+      ]
+    },
+    {
       "$comment": "READ. The requirements of a hired agent's pinned version and what each is bound to now.",
       "id": "marketplace.getBindings",
       "method": "GET",
@@ -4814,7 +4853,56 @@
       "responseSchema": "ConfigurationListResponse",
       "fixture": null,
       "usedBy": [
-        "features/settings/lib/http-actions/useOpenApiCredentialOptions.ts"
+        "features/settings/lib/http-actions/useOpenApiCredentialOptions.ts",
+        "features/settings/lib/db-actions/useSqlCredentialOptions.ts"
+      ]
+    },
+    {
+      "id": "dbactions.listDbActionRules",
+      "method": "GET",
+      "path": "/dbactions/prompt_lib/{projectID}/rules",
+      "operationId": "listDbActionRules",
+      "source": "generated",
+      "responseSchema": "ListDbActionRules200",
+      "fixture": null,
+      "usedBy": [
+        "pages/settings/DbActions.tsx"
+      ]
+    },
+    {
+      "id": "dbactions.createDbActionRule",
+      "method": "POST",
+      "path": "/dbactions/prompt_lib/{projectID}/rules",
+      "operationId": "createDbActionRule",
+      "source": "generated",
+      "responseSchema": "DbActionRule",
+      "fixture": null,
+      "usedBy": [
+        "pages/settings/DbActions.tsx"
+      ]
+    },
+    {
+      "id": "dbactions.updateDbActionRule",
+      "method": "PUT",
+      "path": "/dbactions/prompt_lib/{projectID}/rules/{ruleID}",
+      "operationId": "updateDbActionRule",
+      "source": "generated",
+      "responseSchema": "DbActionRule",
+      "fixture": null,
+      "usedBy": [
+        "pages/settings/DbActions.tsx"
+      ]
+    },
+    {
+      "id": "dbactions.listDbActionRuleNames",
+      "method": "GET",
+      "path": "/dbactions/prompt_lib/{projectID}/rule-names",
+      "operationId": "listDbActionRuleNames",
+      "source": "generated",
+      "responseSchema": "ListDbActionRuleNames200",
+      "fixture": null,
+      "usedBy": [
+        "pages/settings/DbActions.tsx"
       ]
     }
   ]
