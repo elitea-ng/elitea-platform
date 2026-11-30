@@ -50,7 +50,7 @@ Verified without modifying fixture files:
   - `internal/domain/pipelinelimits/{limits.go,http_nodes.go,node_settings.go,fanout_families_test.go,http_nodes_test.go}`
   - `internal/application/httpaction/{contract.go,frozen.go,service.go,frozen_test.go}`
   - `internal/infra/storage/{content_server.go,runtime_saved_child_scope.go,runtime_http_action.go,runtime_http_action_test.go,runtime_saved_child_scope_test.go}`
-  - `internal/infra/db/repos/{execution_child_scopes.go,execution_child_scopes_test.go,http_action_effects.go,http_action_effects_saved_child_test.go,http_action_recovery.go,http_action_recovery_test.go,node_recovery_http_owner_integration_test.go}`
+  - `internal/infra/db/repos/{execution_child_scopes.go,execution_child_scopes_test.go,http_action_effects.go,http_action_effects_saved_child_test.go,http_action_recovery.go,http_action_recovery_test.go,http_saved_child_shape_postgres_integration_test.go,node_recovery_http_owner_integration_test.go}`
   - `internal/runtimecomposition/{code_consumers.go,code_consumers_config_test.go,http_actions.go,composition.go}`
 - **Rust Worker (`services/elitea-worker-rust`)**:
   - `src/transport/{runtime_context.rs,platform_client.rs,content_fake.rs,runtime_context_tests.rs}`
@@ -113,3 +113,34 @@ Verified without modifying fixture files:
   - `node scripts/i18n-backfill.mjs --check` — OK.
   - `npm audit --audit-level=high` — 0 high/critical vulnerabilities.
 - **Hygiene**: Secret scan & local-path/AI-trailer check over `git diff origin/main...HEAD` — CLEAN. Strict file boundary vs `5e-3` (`db_action*`, `SQL/*`, `db_nodes.go`, `pipeline-node-admission-v1.json`, `pipelines.lifecycle.spec.ts`) — CLEAN.
+
+## Live Disposable Stack & Real-Browser Acceptance Receipt (`4e3b67c6450bec875dc7e306ee5e3632c49a2f21`)
+
+### Live-stack root-cause discoveries fixed before final pass
+
+1. **`3890abf02` (`p5d3v`)**: PostgreSQL 18 rejected `SELECT ... FOR SHARE` inside `ReadRegisteredSavedChildScope`'s `pgx.ReadOnly` transaction with SQLSTATE `25006`. Fixed by switching `ReadRegisteredSavedChildScope` to default read-write `pgx.TxOptions{}` (matching `http_action_effects.go`), enforcing a `pgx.ReadOnly` + `FOR SHARE`/`FOR UPDATE` SQLSTATE `25006` guard in `mockScopeStore`, and adding real-PostgreSQL integration test `TestPostgresSavedChildHTTPScopeRegisterReadBeginCommitLookup`.
+2. **`4e3b67c64` (`p5d3r`)**: PostgreSQL 18 SSI aborted concurrent `RegisterSavedChild` calls under `Parallel` `max_concurrency: 2` with SQLSTATE `40001`, and Worker's `resolve_scope_ref` lacked pre-dispatch retry on transient `DependencyUnavailable`. Fixed by switching `RegisterSavedChild` to `pgx.ReadCommitted` + per-`(execution_id, generation)` `pg_advisory_xact_lock('elitea.saved_child_scope:' || ...)`, mapping non-`ErrDenied` `WithinTx`/commit errors to `scope.ErrUnavailable`, adding 8-goroutine real-PostgreSQL test `TestPostgresSavedChildHTTPScopeConcurrentRegistrations`, and wrapping Worker `resolve_scope_ref` in bounded pre-dispatch retry `resolve_scope_ref_with_retry` inside `attempt = 0`.
+
+### Disposable stack `p5d3c` (`4e3b67c64`, `verify-profile`: `50 passed, 0 failed`)
+
+- **`elitea-main:p5d3-4e3b67c64`** (`sha256:fca13a7e327f148ead9184ae59f00760cb0ef279806e9b3721fe29c6fc98ef4a`, `binary-check` `/elitea-main` marker `elitea.saved_child_scope:` count=`1`).
+- **`elitea-worker-rust:p5d3-4e3b67c64`** (`sha256:24b83456b3048d5a5ab1ba64172ab09e766d862637ba4c62b6eabe7f2471c201`, `binary-check` `/usr/local/bin/elitea-worker-rust` marker `resolve_scope_ref_with_retry` count=`1`).
+- **`elitea-web:p5d3-3c8464dc6`** (`sha256:98109554b797cfa872903f2bbbd08af91f9fe2841ffb5d82c332fa63473128d7`, `binary-check` `/usr/share/nginx/html` marker `HTTP request bindings can read only item, index, or approved broadcasts.` count=`1`).
+
+### Real-browser verification
+
+- **Environment**: Project `1` (`promptlib_public`), user `admin@centry.user`, UI HTTP rule `github.rate_limit` (`id=1`, `GET https://api.github.com/rate_limit`).
+- **`http5d3-parallel-conc2`** (App `3`, Version `1` `base`, Exec `05f70409b46124312812e3e8b4ffc8db`, Conv `8`): `Parallel` `fetch_both` (`max_concurrency: 2`, branches `http_a`, `http_b`) — **SUCCEEDED on first run** against live GitHub HTTP `200`; hard reload and Run History `Restore Test` verified.
+- **`http5d3-map-conc2`** (App `4`, Version `2` `base`, Exec `6145aa0b62ac1560acf338f79264fa0a` + resumed `447ea3a0bf58cd30da03417eddbd490b`, Conv `9`): `Map` `map_http` (`items: ["one", "two"]`, `max_concurrency: 2`, `http_worker` -> `printer`) — **SUCCEEDED on first run**, returning 2 live GitHub HTTP `200` JSON entries (`index: 0`, `index: 1`); hard reload and Run History `Restore Test` verified.
+- **Browser diagnostics**: `0` console errors, `0` uncaught `pageerror`, `0` post-login HTTP `>= 400` responses on final saves/runs/reloads/restores.
+
+### PostgreSQL database & log proof
+
+- `elitea_runtime.execution_saved_child_scopes`: `4` active `nested_http` scopes (`ceb1c27bb9ac`, `0d0c561a5d06`, `6bc4cd68294c`, `d9511bc8c6fe`).
+- `elitea_runtime.execution_http_effects`: `4` effects, all `4` with non-null `saved_child_scope_id` and `state = 'completed'`.
+- PostgreSQL server logs: `0` occurrences of `40001` / `could not serialize` / `25006` (`cannot execute ... in a read-only transaction`).
+- Draft PR `#3161` CI on `4e3b67c64`: `45/45` checks green (including `CI/ci-go / Test (db-store)` executing both new real-PostgreSQL integration tests and `CI/fast-gate`).
+
+### Teardown
+
+- Disposable stack `p5d3c` torn down cleanly with `--volumes` (`0` containers remaining).
