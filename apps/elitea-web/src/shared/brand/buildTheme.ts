@@ -119,10 +119,10 @@ export function buildEliteaTheme(pack: BrandPack, scope?: ThemeScope, direction:
     // Density is a token, not a fork: the unit is 0.375rem in compact and
     // 0.5rem in comfortable. Lengths written in rem do not follow density
     // until stage 4 of ADR-0062 rewrites them as steps. The unit is in rem, as
-    // R-T9 of the spec, amended by ADR-0062 decision 2.4, sets it: 0.5rem and 0.375rem are 8 px and 6 px at the
-    // 16 px browser default, and grow with a larger browser font as the rem
-    // lengths and the text already do. A string unit
-    // keeps MUI's output shape: with CSS variables on, `theme.spacing(n)` and
+    // R-T9 of the spec, amended by ADR-0062 decision 2.4, sets it: 0.5rem and
+    // 0.375rem are 8 px and 6 px at the 16 px browser default, and grow with a
+    // larger browser font as the rem lengths and the text already do. A string
+    // unit keeps MUI's output shape: with CSS variables on, `theme.spacing(n)` and
     // an `sx` number give `calc(n * var(--el-spacing, 0.5rem))`, `spacing(1)`
     // is `var(--el-spacing, 0.5rem)`, and negatives, halves, several
     // arguments, 'auto', Grid and Stack all go through the same transform; the
