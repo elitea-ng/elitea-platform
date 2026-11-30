@@ -546,6 +546,38 @@ func TestRegisterSavedChildScopeRPC(t *testing.T) {
 	for i := 0; i < cap(server.requests); i++ {
 		<-server.requests
 	}
+
+	// SEC-5E4-01: RegisterSavedChildScope must refuse with PermissionDenied
+	// whenever NestedDB is requested and the returned canonical wire does not
+	// explicitly grant NestedDB (e.g., disabled operator policy or parent narrowing).
+	dbReg := reg
+	dbReg.Purposes = []scope.Purpose{scope.NestedDB}
+	dbRegJSON, err := json.Marshal(dbReg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrowedWire := wantWire
+	narrowedWire.RequestedPurposes = []scope.Purpose{scope.NestedDB}
+	narrowedWire.Purposes = []scope.Purpose{scope.NestedHTTP}
+	narrowedWire.Canonicalize()
+	narrowedServer := newPoolServer(t, failingHTTPSource{err: errors.New("unused")}).WithSavedChildScopes(fakeSavedChildRegistry{wire: narrowedWire})
+	if resp, err := narrowedServer.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{
+		Scope:            contentScope("exec-1", 1),
+		RegistrationJson: dbRegJSON,
+	}); grpcstatus.Code(err) != codes.PermissionDenied || resp != nil {
+		t.Fatalf("RegisterSavedChildScope(NestedDB stripped) got resp=%v err=%v, want PermissionDenied", resp, err)
+	}
+	grantedWire := wantWire
+	grantedWire.RequestedPurposes = []scope.Purpose{scope.NestedDB}
+	grantedWire.Purposes = []scope.Purpose{scope.NestedDB}
+	grantedWire.Canonicalize()
+	grantedServer := newPoolServer(t, failingHTTPSource{err: errors.New("unused")}).WithSavedChildScopes(fakeSavedChildRegistry{wire: grantedWire})
+	if resp, err := grantedServer.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{
+		Scope:            contentScope("exec-1", 1),
+		RegistrationJson: dbRegJSON,
+	}); err != nil || len(resp.GetScopeRefJson()) == 0 {
+		t.Fatalf("RegisterSavedChildScope(NestedDB granted) got resp=%v err=%v", resp, err)
+	}
 }
 
 func TestHTTPAdmitterScopeRefVerification(t *testing.T) {

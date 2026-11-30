@@ -38,11 +38,19 @@ use super::node_recovery_runtime::{
     NodeAttemptAuthority, NodeAttemptBody, NodeAttemptReportedFailure, NodeResultRecovery,
 };
 use super::parallel::ParallelCheckpointAppender;
+use crate::agents::graph::http_action::HttpActionError;
+use crate::agents::pipeline::saved_child_http::SavedChildScopeRef;
+use crate::agents::pipeline::saved_child_scope_provider::{
+    SavedChildPurpose, SavedChildScopeProvider,
+};
 use crate::state::StateWriterLease;
 
 const DB_SESSION_SCHEMA: &str = "elitea.pipeline.db-session.v1";
 const DB_SESSION_KEY: &str = "elitea.pipeline.db-session.v1";
 const DB_RECEIPT_SCHEMA: &str = "elitea.runtime.db-action-receipt.v1";
+const DEFAULT_MAX_SCOPE_RETRIES: usize = 3;
+const DEFAULT_SCOPE_RETRY_BASE_MS: u64 = 200;
+const MAX_SCOPE_RETRY_BACKOFF_MS: u64 = 2_000;
 
 /// Deterministic key identifying one DB write attempt's durable session record.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -319,6 +327,14 @@ pub(crate) struct DbActionAttempt {
     generation: u64,
     settings_timeout_ms: Option<u64>,
     execution_deadline: Option<tokio::time::Instant>,
+    max_scope_retries: usize,
+    scope_retry_base_ms: u64,
+    /// 5e-4: claim-bound saved-child scope provider for `Parallel`/`Map` children,
+    /// saved child pipelines, and Agent pipeline tools (`SavedChildPurpose::NestedDb`).
+    scope_provider: Option<Arc<dyn SavedChildScopeProvider>>,
+    /// 5e-4: when true, a missing/denied scope provider fails closed (`AuthorizationDenied`,
+    /// 0 DB dials) rather than ever falling back to root authority.
+    require_scope_ref: bool,
 }
 
 impl DbActionAttempt {
@@ -349,6 +365,90 @@ impl DbActionAttempt {
             generation,
             settings_timeout_ms,
             execution_deadline,
+            max_scope_retries: DEFAULT_MAX_SCOPE_RETRIES,
+            scope_retry_base_ms: DEFAULT_SCOPE_RETRY_BASE_MS,
+            scope_provider: None,
+            require_scope_ref: false,
+        }
+    }
+
+    /// 5e-4: bind the saved-child scope provider for fan-out/nested DB execution.
+    /// When `require_scope_ref` is true, absence of a provider fails closed with 0 DB dials.
+    pub(crate) fn with_saved_child_scope(
+        mut self,
+        provider: Option<Arc<dyn SavedChildScopeProvider>>,
+        require_scope_ref: bool,
+    ) -> Self {
+        self.scope_provider = provider;
+        self.require_scope_ref = require_scope_ref;
+        self
+    }
+
+    async fn resolve_scope_ref(
+        &self,
+        thread_id: &str,
+    ) -> Result<Option<SavedChildScopeRef>, NodeFailure> {
+        match &self.scope_provider {
+            Some(provider) => {
+                let scope = provider
+                    .for_visit(thread_id, self.definition.id(), SavedChildPurpose::NestedDb)
+                    .await
+                    .map_err(|err| {
+                        let class = match err {
+                            HttpActionError::DependencyUnavailable | HttpActionError::Timeout => {
+                                NodeFailureClass::DependencyUnavailable
+                            }
+                            HttpActionError::InvalidInput => NodeFailureClass::InvalidInput,
+                            _ => NodeFailureClass::AuthorizationDenied,
+                        };
+                        NodeFailure::new(class, ReplaySafety::NoExternalEffect)
+                    })?;
+                let registered = scope
+                    .registered_scope_ref()
+                    .filter(|r| r.validate())
+                    .ok_or_else(|| {
+                        NodeFailure::new(
+                            NodeFailureClass::AuthorizationDenied,
+                            ReplaySafety::NoExternalEffect,
+                        )
+                    })?;
+                Ok(Some(registered.clone()))
+            }
+            None if self.require_scope_ref => Err(NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            )),
+            None => Ok(None),
+        }
+    }
+
+    async fn resolve_scope_ref_with_retry(
+        &self,
+        thread_id: &str,
+        attempt_deadline: tokio::time::Instant,
+    ) -> Result<Option<SavedChildScopeRef>, NodeFailure> {
+        let mut retry = 0_usize;
+        loop {
+            match self.resolve_scope_ref(thread_id).await {
+                Ok(scope_ref) => return Ok(scope_ref),
+                Err(failure)
+                    if failure.class == NodeFailureClass::DependencyUnavailable
+                        && retry < self.max_scope_retries =>
+                {
+                    let backoff_ms = self
+                        .scope_retry_base_ms
+                        .saturating_mul(1_u64 << retry.min(10))
+                        .min(MAX_SCOPE_RETRY_BACKOFF_MS);
+                    let remaining =
+                        attempt_deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if remaining <= Duration::from_millis(backoff_ms) {
+                        return Err(failure);
+                    }
+                    tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    retry += 1;
+                }
+                Err(failure) => return Err(failure),
+            }
         }
     }
 
@@ -489,8 +589,8 @@ impl DbActionAttempt {
                 ReplaySafety::NoExternalEffect,
             )
         })?;
-        let activation_id = db_activation_id(
-            &context.config.thread_id,
+        let activation_id = db_node_activation_id(
+            context,
             self.definition.id(),
             step,
             &self.binding_digest_bytes,
@@ -704,6 +804,82 @@ impl Node for DbActionAttempt {
     }
 }
 
+impl DbActionAttempt {
+    fn recovering_write_effect_id(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+        state_map: &BTreeMap<String, Value>,
+    ) -> Option<[u8; 32]> {
+        if self.definition.mode() != DbActionMode::Write || !authority.recovering_started() {
+            return None;
+        }
+        let step = u64::try_from(context.step).unwrap_or(0);
+        let activation_id = db_node_activation_id(
+            context,
+            self.definition.id(),
+            step,
+            &self.binding_digest_bytes,
+        );
+        let stmt_digest = self.definition.statements_digest();
+        let p_digest = self
+            .definition
+            .resolve_bound_params(state_map)
+            .map_or([0_u8; 32], |b| params_digest(&b));
+        Some(db_effect_id(
+            &self.execution_id,
+            self.generation,
+            &activation_id,
+            &stmt_digest,
+            &p_digest,
+        ))
+    }
+
+    async fn verify_scope_before_dispatch(
+        &self,
+        thread_id: &str,
+        recovering_write_effect: Option<[u8; 32]>,
+    ) -> Result<(), NodeAttemptReportedFailure> {
+        if self.scope_provider.is_none() && !self.require_scope_ref {
+            return Ok(());
+        }
+        let max_ms = match self.definition.mode() {
+            DbActionMode::Read => DB_STATEMENT_TIMEOUT_MS,
+            DbActionMode::Write => DB_WRITE_TRANSACTION_TIMEOUT_MS,
+        };
+        let Some(budget) = self.remaining_budget(max_ms) else {
+            let failure = if let Some(effect_id) = recovering_write_effect {
+                NodeFailure::new(
+                    NodeFailureClass::AttemptTimeout,
+                    ReplaySafety::UnknownExternalEffect { effect_id },
+                )
+            } else {
+                NodeFailure::new(
+                    NodeFailureClass::DeadlineInsufficient,
+                    ReplaySafety::NoExternalEffect,
+                )
+            };
+            return Err(failure.into());
+        };
+        let attempt_deadline = tokio::time::Instant::now() + budget;
+        if let Err(failure) = self
+            .resolve_scope_ref_with_retry(thread_id, attempt_deadline)
+            .await
+        {
+            let preserved = if let Some(effect_id) = recovering_write_effect {
+                NodeFailure::new(
+                    NodeFailureClass::Unknown,
+                    ReplaySafety::UnknownExternalEffect { effect_id },
+                )
+            } else {
+                failure
+            };
+            return Err(preserved.into());
+        }
+        Ok(())
+    }
+}
+
 #[async_trait]
 impl NodeAttemptBody for DbActionAttempt {
     async fn execute_attempt(
@@ -732,29 +908,49 @@ impl NodeAttemptBody for DbActionAttempt {
             )
             .into());
         }
+
+        let started = Instant::now();
+        let state_map = state_to_btree(&context.state);
+        // SEC-5E4-02: compute `effect_id` upfront for crash-reclaimed writes so
+        // pre-reconciliation failures never downgrade to `NoExternalEffect`.
+        let recovering_write_effect =
+            self.recovering_write_effect_id(context, authority, &state_map);
+
         if context
             .config
             .parent_context
             .as_ref()
             .is_some_and(|parent| parent.is_cancelled())
         {
-            return Err(NodeFailure::new(
-                NodeFailureClass::Cancelled,
-                ReplaySafety::NoExternalEffect,
-            )
-            .into());
+            let failure = if let Some(effect_id) = recovering_write_effect {
+                NodeFailure::new(
+                    NodeFailureClass::Unknown,
+                    ReplaySafety::UnknownExternalEffect { effect_id },
+                )
+            } else {
+                NodeFailure::new(NodeFailureClass::Cancelled, ReplaySafety::NoExternalEffect)
+            };
+            return Err(failure.into());
         }
 
-        let started = Instant::now();
-        let state_map = state_to_btree(&context.state);
+        self.verify_scope_before_dispatch(&context.config.thread_id, recovering_write_effect)
+            .await?;
+
         let bound = self
             .definition
             .resolve_bound_params(&state_map)
             .map_err(|_| {
-                NodeFailure::new(
-                    NodeFailureClass::InvalidInput,
-                    ReplaySafety::NoExternalEffect,
-                )
+                if let Some(effect_id) = recovering_write_effect {
+                    NodeFailure::new(
+                        NodeFailureClass::Unknown,
+                        ReplaySafety::UnknownExternalEffect { effect_id },
+                    )
+                } else {
+                    NodeFailure::new(
+                        NodeFailureClass::InvalidInput,
+                        ReplaySafety::NoExternalEffect,
+                    )
+                }
             })?;
 
         match self.definition.mode() {
@@ -770,6 +966,41 @@ impl NodeAttemptBody for DbActionAttempt {
             .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
         Some((remaining_ms, 1))
     }
+}
+
+/// SEC-5E4-03: derive the DB node's `activation_id`. At the pipeline root
+/// (`APPLICATION_VISIT_STATE_KEY` absent/null) this returns the exact
+/// `db_activation_id` unchanged; inside a saved child pipeline it folds the
+/// per-visit `APPLICATION_VISIT_STATE_KEY` digest so parent-loop revisits on
+/// the same `(thread_id, step)` produce distinct `activation_id`, `<marker_table>`
+/// `effect_id`, and `d1:` `DbSessionJournal` keys.
+pub(crate) fn db_node_activation_id(
+    context: &NodeContext,
+    node_id: &str,
+    step: u64,
+    binding_digest: &[u8; 32],
+) -> String {
+    let base = db_activation_id(&context.config.thread_id, node_id, step, binding_digest);
+    let Some(visit) = context
+        .state
+        .get(super::application::APPLICATION_VISIT_STATE_KEY)
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty())
+    else {
+        return base;
+    };
+    let mut ctx = ring::digest::Context::new(&ring::digest::SHA256);
+    ctx.update(b"elitea.db_action.child_visit_activation.v1\0");
+    ctx.update(base.as_bytes());
+    ctx.update(b"\0");
+    ctx.update(visit.as_bytes());
+    let digest = ctx.finish();
+    let mut out = String::with_capacity(64);
+    for byte in digest.as_ref() {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
 }
 
 /// Read-only owning projector for DB Action recovery receipts
@@ -850,12 +1081,8 @@ impl DbActionCommittedProjector {
             .definition
             .resolve_bound_params(&state_map)
             .map_err(|_| deny())?;
-        let expected_activation = db_activation_id(
-            &context.config.thread_id,
-            self.definition.id(),
-            step,
-            &binding_bytes,
-        );
+        let expected_activation =
+            db_node_activation_id(context, self.definition.id(), step, &binding_bytes);
         let expected_effect = db_effect_id_hex(&db_effect_id(
             &self.execution_id,
             self.generation,

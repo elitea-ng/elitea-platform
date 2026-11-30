@@ -26,7 +26,7 @@ function strictBranchReference(value: unknown, ownerId: string): string | undefi
     || typeof branch['node'] !== 'string' || !isValidGraphId(branch['node']) || branch['node'] === ownerId) return undefined;
   return branch['node'];
 }
-/** Return the owned Agent, LLM, Code or HTTP node only when this exact branch is its sole fixed owner. Do not repair invalid ownership. */
+/** Return the owned Agent, LLM, Code, HTTP or DB node only when this exact branch is its sole fixed owner. Do not repair invalid ownership. */
 export function parallelOwnedAgent(document: YamlPipelineDocument, ownerId: string, ordinal: number): YamlPipelineNode | undefined {
   const owner = uniqueDeclaredNode(document, ownerId, 'parallel');
   if (!owner) return undefined;

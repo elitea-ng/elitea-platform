@@ -24,6 +24,7 @@ type Purpose string
 
 const (
 	NestedHTTP     Purpose = "nested_http"
+	NestedDB       Purpose = "nested_db"
 	CodeDebug      Purpose = "code_debug"
 	CodeRecovery   Purpose = "code_recovery"
 	CodeWorkspace  Purpose = "code_workspace"
@@ -32,7 +33,7 @@ const (
 
 func (purpose Purpose) Valid() bool {
 	switch purpose {
-	case NestedHTTP, CodeDebug, CodeRecovery, CodeWorkspace, PlatformBroker:
+	case NestedHTTP, NestedDB, CodeDebug, CodeRecovery, CodeWorkspace, PlatformBroker:
 		return true
 	default:
 		return false
@@ -149,7 +150,7 @@ type Registration struct {
 func (registration Registration) Validate() error {
 	if registration.SchemaVersion != Schema || registration.Family.Validate() != nil || registration.Selected.ApplicationID == 0 || registration.Selected.ApplicationID > 2147483647 ||
 		registration.Selected.VersionID == 0 || registration.Selected.VersionID > 2147483647 || !ValidDigest(registration.Selected.FrozenDefinitionSHA256) ||
-		!validMemberPath(registration.Selected.MemberPath) || len(registration.Purposes) > 5 {
+		!validMemberPath(registration.Selected.MemberPath) || len(registration.Purposes) > 6 {
 		return ErrDenied
 	}
 	if len(registration.Members) == 0 || len(registration.Members) > MaxFamilyMembers {

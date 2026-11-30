@@ -93,6 +93,7 @@ async fn a_visit_outside_its_own_use_is_never_served() {
     ));
     for purpose in [
         SavedChildPurpose::NestedHttp,
+        SavedChildPurpose::NestedDb,
         SavedChildPurpose::CodeDebug,
         SavedChildPurpose::CodeWorkspace,
         SavedChildPurpose::PlatformBroker,

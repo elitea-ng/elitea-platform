@@ -932,3 +932,53 @@ func isDBDMLOrDDL(kw string) bool {
 		return false
 	}
 }
+
+// dbStatementsParamFromKeys returns every `statements[*].params[*].from` state
+// key referenced by a DB Action node.
+func dbStatementsParamFromKeys(stmts *yaml.Node) []string {
+	if stmts == nil || stmts.Kind != yaml.SequenceNode {
+		return nil
+	}
+	var keys []string
+	for _, rawStmt := range stmts.Content {
+		stmt := aliased(rawStmt)
+		if stmt == nil || stmt.Kind != yaml.MappingNode {
+			continue
+		}
+		for i := 0; i+1 < len(stmt.Content); i += 2 {
+			if aliased(stmt.Content[i]).Value != "params" {
+				continue
+			}
+			params := aliased(stmt.Content[i+1])
+			if params == nil || params.Kind != yaml.SequenceNode {
+				continue
+			}
+			for _, rawParam := range params.Content {
+				param := aliased(rawParam)
+				if param == nil || param.Kind != yaml.MappingNode {
+					continue
+				}
+				for j := 0; j+1 < len(param.Content); j += 2 {
+					if aliased(param.Content[j]).Value == "from" {
+						if v, ok := stringScalar(aliased(param.Content[j+1])); ok && v != "" {
+							keys = append(keys, v)
+						}
+					}
+				}
+			}
+		}
+	}
+	return keys
+}
+
+// dbStatementsReferenceStateKey reports whether a DB Action node's
+// `statements[*].params[*].from` bindings reference target. Used by C4 fan-out
+// boundary isolation checks.
+func dbStatementsReferenceStateKey(stmts *yaml.Node, target string) bool {
+	for _, key := range dbStatementsParamFromKeys(stmts) {
+		if key == target {
+			return true
+		}
+	}
+	return false
+}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -69,6 +70,11 @@ func (s *ContentServer) RegisterSavedChildScope(ctx context.Context, request *ru
 		if errors.Is(err, scope.ErrUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, contentStatus(codes.Unavailable)
 		}
+		return nil, contentStatus(codes.PermissionDenied)
+	}
+	// SEC-5E4-01: never return an OK scope_ref when NestedDB was requested
+	// unless the returned canonical wire explicitly authorizes NestedDB.
+	if slices.Contains(registration.Purposes, scope.NestedDB) && !wire.Allows(scope.NestedDB) {
 		return nil, contentStatus(codes.PermissionDenied)
 	}
 	refJSON, err := json.Marshal(wire.Reference())
@@ -425,9 +431,10 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]
 	switch scalar(owned["type"]) {
 	case "agent":
 		return savedToolSelection(raw, scalar(owned["tool"]), project)
-	case "http":
-		// 5d-3: direct HTTP Request node owned by a Parallel branch or Map worker.
-		// The HTTP node lives directly in the parent pipeline; no child application edge exists.
+	case "http", "db":
+		// 5d-3/5e-4: direct HTTP Request or DB Action node owned by a Parallel
+		// branch or Map worker. The node lives directly in the parent pipeline;
+		// no child application edge exists.
 		return [2]uint64{}, nil
 	default:
 		return [2]uint64{}, scope.ErrDenied

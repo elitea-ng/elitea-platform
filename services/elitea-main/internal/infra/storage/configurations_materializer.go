@@ -958,8 +958,13 @@ var _ ContentMaterializer = (*CurrentConfigurationsMaterializer)(nil)
 
 // MaterializeCurrentApplicationVersion redeems a child's frozen settings only
 // after RuntimeApplicationVersionService has authorized its parent claim.
-func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion(ctx context.Context, projectID, actorID int32, source json.RawMessage) (json.RawMessage, error) {
-	if m == nil || projectID <= 0 || actorID <= 0 || ctx == nil {
+func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion(
+	ctx context.Context,
+	projectID, actorID int32,
+	applicationID, versionID int64,
+	source json.RawMessage,
+) (json.RawMessage, error) {
+	if m == nil || projectID <= 0 || actorID <= 0 || applicationID <= 0 || versionID <= 0 || ctx == nil {
 		return nil, ErrContentRejected
 	}
 	version, err := decodeCurrentMaterializationObject(source)
@@ -973,6 +978,15 @@ func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion
 	walker := currentFrozenConfigurationWalker{unsecreter: m.unsecreter}
 	if err := m.materializeCurrentAgentTools(ctx, projectID, actorID, tools, &walker); err != nil {
 		return nil, ErrContentRejected
+	}
+	if err := m.materializeDBActionSnapshot(
+		ctx,
+		projectID,
+		map[string]any{"id": applicationID, "version_id": versionID},
+		version,
+		&walker,
+	); err != nil {
+		return nil, currentMaterializationError(ctx, err)
 	}
 	result, err := json.Marshal(version)
 	if err != nil || len(result) > maxRuntimeApplicationVersionResponseBytes {

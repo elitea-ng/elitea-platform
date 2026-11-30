@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -261,12 +262,22 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 				candidate.Purposes = append(candidate.Purposes, purpose)
 			}
 		}
+		// SEC-5E4-01: NestedDB executes directly from Worker after scope
+		// verification rather than proxying through a Main action RPC, so
+		// fail closed without committing or returning a scope when NestedDB
+		// was requested but disallowed by operator policy or parent narrowing.
+		if slices.Contains(request.Purposes, scope.NestedDB) && !candidate.Allows(scope.NestedDB) {
+			return scope.ErrDenied
+		}
 		candidate.ScopeID = candidate.OccurrenceID()
 		var stored []byte
 		existingErr := tx.QueryRow(ctx, `SELECT canonical_wire FROM elitea_runtime.execution_saved_child_scopes WHERE execution_id=$1 AND generation=$2 AND scope_id=$3 FOR UPDATE`, claim.ExecutionID, claim.Generation, candidate.ScopeID).Scan(&stored)
 		if existingErr == nil {
 			existing, err := scope.DecodeWire(stored)
 			if err != nil || !savedChildMatchesClaim(existing, original, claim) || !sameSavedChildRegistration(existing, request) {
+				return scope.ErrDenied
+			}
+			if slices.Contains(request.Purposes, scope.NestedDB) && !existing.Allows(scope.NestedDB) {
 				return scope.ErrDenied
 			}
 			// Every ancestor is rechecked. A mutable version is never re-fetched on replay.

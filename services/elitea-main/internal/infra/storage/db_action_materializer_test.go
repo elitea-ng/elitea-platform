@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -220,4 +221,191 @@ func TestFreezeHTTPChildVersionStripsPreExistingDBActionSnapshot(t *testing.T) {
 	if strings.Contains(string(frozen), "db_action_snapshot") {
 		t.Fatalf("FreezeHTTPChildVersion kept pre-existing db_action_snapshot: %s", frozen)
 	}
+}
+
+type stubDBActionRuleLoader struct {
+	rules map[string]dbaction.FrozenRule
+	err   error
+	calls int
+}
+
+func (l *stubDBActionRuleLoader) LoadFrozenRule(_ context.Context, projectID, actorID int64, ruleName string) (dbaction.FrozenRule, error) {
+	l.calls++
+	if l.err != nil {
+		return dbaction.FrozenRule{}, l.err
+	}
+	rule, ok := l.rules[ruleName]
+	if !ok {
+		return dbaction.FrozenRule{}, dbaction.ErrPolicyDenied
+	}
+	if projectID != 1 || actorID != 7 {
+		return dbaction.FrozenRule{}, dbaction.ErrPolicyDenied
+	}
+	return rule, nil
+}
+
+func TestCurrentConfigurationsMaterializerApplicationVersionDBSnapshot(t *testing.T) {
+	t.Parallel()
+	const sentinelPassword = "child-pipeline-only-sql-password"
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+		1: {"WH_PASS": sentinelPassword},
+		2: {"FOREIGN_SECRET": "must-never-leak"},
+	}}
+	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
+
+	snapshot := buildValidDBActionSnapshot()
+	source, err := json.Marshal(map[string]any{
+		"id":                 41,
+		"agent_type":         "pipeline",
+		"tools":              []any{},
+		"db_action_snapshot": snapshot,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	materialized, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), 1, 7, 31, 41, source)
+	if err != nil {
+		t.Fatalf("MaterializeCurrentApplicationVersion: %v", err)
+	}
+	if strings.Contains(string(materialized), configurationapp.CurrentFrozenConfigurationMarker) {
+		t.Fatal("materialized child version retained CurrentFrozenConfigurationMarker")
+	}
+	if !strings.Contains(string(materialized), sentinelPassword) {
+		t.Fatal("materialized child version did not unsecret password")
+	}
+	if len(unsecreter.inputs) != 1 || len(unsecreter.inputs[0]) != 1 {
+		t.Fatalf("expected single password-only unsecret call, got %#v", unsecreter.inputs)
+	}
+
+	// Foreign project, mismatched appID/versionID, and tampered snapshot fail closed.
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), 2, 7, 31, 41, source); err == nil {
+		t.Fatal("foreign project child DB snapshot was materialized")
+	}
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), 1, 7, 99, 41, source); err == nil {
+		t.Fatal("mismatched applicationID child DB snapshot was materialized")
+	}
+	if _, err := materializer.MaterializeCurrentApplicationVersion(context.Background(), 1, 7, 31, 99, source); err == nil {
+		t.Fatal("mismatched versionID child DB snapshot was materialized")
+	}
+}
+
+func TestRuntimeApplicationVersionServiceSavedChildDBSnapshotFreezeAndNoSecretCapture(t *testing.T) {
+	t.Parallel()
+	const sentinelPassword = "saved-child-live-warehouse-password"
+	const childDBYAML = `state:
+  run_id: {type: str}
+  out: {type: dict}
+entry_point: q1
+nodes:
+  - id: q1
+    type: db
+    operation: warehouse.read
+    mode: read
+    statements:
+      - sql: "SELECT 1 WHERE $1 = $1"
+        params: [{from: run_id, type: text}]
+    result: {mode: rows}
+    output: [out]
+    transition: END
+`
+	validSnap := buildValidDBActionSnapshot()
+	forgedDoc, err := json.Marshal(map[string]any{
+		"id":                   41,
+		"agent_type":           "pipeline",
+		"instructions":         childDBYAML,
+		"tools":                []any{},
+		"db_action_snapshot":   map[string]any{"forged": "caller"},
+		"http_action_snapshot": map[string]any{"forged": "http"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	unsecreter := &currentMaterializationUnsecreterStub{values: map[int32]map[string]string{
+		1: {"WH_PASS": sentinelPassword},
+	}}
+	materializer := newCurrentConfigurationsMaterializerForTest(t, unsecreter)
+
+	var capturedFrozen []byte
+	var capturedDigest string
+	capture := captureFunc(func(_ context.Context, _ ContentClaim, app, ver uint64, digest string, frozen, _ json.RawMessage) error {
+		if app != 31 || ver != 41 {
+			t.Fatalf("unexpected capture ids (%d, %d)", app, ver)
+		}
+		capturedDigest = digest
+		capturedFrozen = append([]byte(nil), frozen...)
+		return nil
+	})
+	loader := &stubDBActionRuleLoader{rules: map[string]dbaction.FrozenRule{
+		"warehouse.read": validSnap.Rules[0],
+	}}
+
+	makeService := func(projectID int64, actorID string, rules dbaction.RuleLoader, withCapture bool) *RuntimeApplicationVersionService {
+		t.Helper()
+		svc, err := NewRuntimeApplicationVersionService(
+			agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
+				return RuntimeContextAuthorization{ResourceProjectID: projectID, ActorID: actorID}, nil
+			}),
+			currentApplicationVersionSourceFunc(func(context.Context, int64, int64, int64) (CurrentApplicationVersionRecord, error) {
+				return CurrentApplicationVersionRecord{ApplicationID: 31, VersionID: 41, VersionDetails: forgedDoc}, nil
+			}),
+			currentApplicationVersionFreezerFunc(func(_ context.Context, _ agentexecutionapp.CurrentApplicationVersionFreezeRequest) (json.RawMessage, error) {
+				return append(json.RawMessage(nil), forgedDoc...), nil
+			}),
+			materializer,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if withCapture {
+			svc.WithFrozenSavedChildVersionCapture(capture)
+		}
+		if rules != nil {
+			svc.WithDBActionRules(rules)
+		}
+		return svc
+	}
+
+	// 1. Authorized saved child with capture enabled: forged snapshots stripped BEFORE
+	//    digest & capture, captured bytes are strictly pre-secret and db_action_snapshot-free,
+	//    then db_action_snapshot is frozen and materialized for the claimed Worker.
+	svc := makeService(1, "7", loader, true)
+	result, err := svc.Resolve(context.Background(), ContentClaim{ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 1}, 31, 41)
+	if err != nil {
+		t.Fatalf("Resolve saved child DB pipeline: %v", err)
+	}
+	if len(capturedFrozen) == 0 || capturedDigest != result.FrozenDefinitionSHA256 {
+		t.Fatalf("captured digest %q != returned %q", capturedDigest, result.FrozenDefinitionSHA256)
+	}
+	for _, forbidden := range []string{"db_action_snapshot", "http_action_snapshot", "forged", "WH_PASS", sentinelPassword} {
+		if strings.Contains(string(capturedFrozen), forbidden) {
+			t.Fatalf("captured saved-child bytes leaked %q: %s", forbidden, capturedFrozen)
+		}
+	}
+	if !strings.Contains(string(result.VersionDetails), `"db_action_snapshot"`) || !strings.Contains(string(result.VersionDetails), sentinelPassword) {
+		t.Fatalf("returned child version missing materialized db_action_snapshot")
+	}
+	if strings.Contains(string(result.VersionDetails), "forged") {
+		t.Fatalf("forged snapshot survived Resolve")
+	}
+
+	// 2. Without WithDBActionRules, a saved child pipeline with DB nodes fails closed.
+	if _, err := makeService(1, "7", nil, true).Resolve(context.Background(), ContentClaim{}, 31, 41); err == nil {
+		t.Fatal("expected fail-closed refusal when DBActionRules is nil")
+	}
+
+	// 3. Unauthorized actor / foreign project rule load fails closed.
+	if _, err := makeService(2, "7", loader, true).Resolve(context.Background(), ContentClaim{}, 31, 41); err == nil {
+		t.Fatal("expected fail-closed refusal for foreign project")
+	}
+	if _, err := makeService(1, "99", loader, true).Resolve(context.Background(), ContentClaim{}, 31, 41); err == nil {
+		t.Fatal("expected fail-closed refusal for unauthorized actor")
+	}
+}
+
+type captureFunc func(context.Context, ContentClaim, uint64, uint64, string, json.RawMessage, json.RawMessage) error
+
+func (f captureFunc) CaptureFrozenSavedChildVersion(ctx context.Context, claim ContentClaim, app, ver uint64, digest string, frozen, source json.RawMessage) error {
+	return f(ctx, claim, app, ver, digest, frozen, source)
 }

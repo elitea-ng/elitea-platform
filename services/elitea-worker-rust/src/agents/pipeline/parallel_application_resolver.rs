@@ -322,6 +322,7 @@ impl NativePipelineApplicationResolver {
                     let Some(child_owner) = runtimes.saved_http_owner() else {
                         return participant.clone();
                     };
+                    let purposes = child_owner.requested_purposes();
                     let provider: Arc<
                         dyn super::saved_child_scope_provider::SavedChildScopeProvider,
                     > = Arc::new(
@@ -337,7 +338,7 @@ impl NativePipelineApplicationResolver {
                             execution.activation_root_thread_id(),
                             execution.branch_thread_id(),
                             &child_owner,
-                            vec![super::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                            purposes,
                         ),
                     );
                     NativePipelineApplicationParticipant::Pipeline {
@@ -353,12 +354,20 @@ impl NativePipelineApplicationResolver {
                     fingerprint: Some(fingerprint),
                     member,
                 } => {
+                    let has_http = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_http_nodes,
+                    );
+                    let has_db = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_db_nodes,
+                    );
                     let agent_owner = super::saved_child_scope_provider::SavedChildHttpOwner::new(
                         fingerprint.application_id(),
                         fingerprint.version_id(),
                         &fingerprint.definition_digest(),
                         std::collections::BTreeSet::new(),
-                    );
+                    )
+                    .with_action_kinds(has_http, has_db);
+                    let purposes = agent_owner.requested_purposes();
                     let provider: Arc<
                         dyn super::saved_child_scope_provider::SavedChildScopeProvider,
                     > = Arc::new(
@@ -374,7 +383,7 @@ impl NativePipelineApplicationResolver {
                             execution.activation_root_thread_id(),
                             execution.branch_thread_id(),
                             &agent_owner,
-                            vec![super::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                            purposes,
                         ),
                     );
                     NativePipelineApplicationParticipant::ScopedAgent {

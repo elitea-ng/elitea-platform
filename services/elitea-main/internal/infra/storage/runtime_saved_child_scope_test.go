@@ -346,3 +346,126 @@ nodes:
 		t.Fatal("map_item at maxFanoutChildren without max_items was admitted")
 	}
 }
+
+func TestCapturedDirectFanoutDBChildAdmitsOwnedNodeAndBoundsOrdinal(t *testing.T) {
+	const fanoutDBYAML = `state:
+  items: list
+  db_res: dict
+  results: list
+  other_res: dict
+entry_point: map_items
+nodes:
+  - id: map_items
+    type: map
+    worker: load_item
+    source: items
+    item: item
+    index: idx
+    outputs: [db_res]
+    destination: results
+    max_items: 2
+    max_concurrency: 2
+    transition: publish
+  - id: load_item
+    type: db
+    operation: warehouse_pg.load
+    mode: write
+    statements:
+      - sql: INSERT INTO t(v) VALUES ($1)
+        params: [{from: item, type: text}]
+    result: {mode: affected_counts}
+    output: [db_res]
+  - id: publish
+    type: parallel
+    branches:
+      - {id: pg, node: read_pg}
+    max_concurrency: 1
+    wait: all
+    output: [results]
+    transition: END
+  - id: read_pg
+    type: db
+    operation: warehouse_pg.read
+    mode: read
+    statements:
+      - sql: SELECT 1
+    result: {mode: rows}
+    output: [other_res]
+`
+	rootRaw, rootFull := childVersionFixture(t, 11, 12, fanoutDBYAML, nil)
+	parent := scope.OwningDefinition{
+		ThreadID:               "root",
+		ResourceProjectID:      7,
+		ActorID:                9,
+		ApplicationID:          11,
+		VersionID:              12,
+		FrozenDefinitionSHA256: rootFull,
+		Instructions:           fanoutDBYAML,
+		PreRedemptionVersion:   rootRaw,
+	}
+	source, err := NewRuntimeSavedChildCatalogSource(&savedChildScopeCaptureFixture{definitions: map[string]json.RawMessage{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mapReq := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: scope.OriginalFamily{
+			Kind:            "map_item",
+			ParentThreadID:  "root",
+			ChildThreadID:   "m1:item-1",
+			NodeID:          "map_items",
+			OwnedNodeID:     "load_item",
+			Ordinal:         1,
+			ConfigSHA256:    scope.Digest([]byte("cfg")),
+			InputSHA256:     scope.Digest([]byte("in")),
+			WorkerSHA256:    scope.Digest([]byte("w")),
+			SourceSHA256:    scope.Digest([]byte("s")),
+			CatalogSHA256:   scope.Digest([]byte("c")),
+			AdmittedThreads: []string{"m1:item-1"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Purposes: []scope.Purpose{scope.NestedDB},
+		Members:  []scope.RequestedMember{{ThreadID: "m1:item-1", FrozenDefinitionSHA256: rootFull}},
+	}
+	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, mapReq)
+	if err != nil {
+		t.Fatalf("direct map DB child refused: %v", err)
+	}
+	if len(captured.Members) != 1 || len(captured.Members[0].AllowedNodeIDs) != 1 || captured.Members[0].AllowedNodeIDs[0] != "load_item" {
+		t.Fatalf("unexpected direct map DB allowed nodes: %+v", captured.Members)
+	}
+
+	overOrdinal := mapReq
+	overOrdinal.Family.Ordinal = 2
+	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, overOrdinal); err == nil {
+		t.Fatal("map DB child with ordinal >= max_items admitted")
+	}
+
+	parReq := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: scope.OriginalFamily{
+			Kind:            "parallel_branch",
+			ParentThreadID:  "root",
+			ChildThreadID:   "p1:pg",
+			NodeID:          "publish",
+			OwnedNodeID:     "read_pg",
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("cfg")),
+			InputSHA256:     scope.Digest([]byte("in")),
+			BranchesSHA256:  scope.Digest([]byte("b")),
+			CatalogSHA256:   scope.Digest([]byte("c")),
+			AdmittedThreads: []string{"p1:pg"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Purposes: []scope.Purpose{scope.NestedDB},
+		Members:  []scope.RequestedMember{{ThreadID: "p1:pg", FrozenDefinitionSHA256: rootFull}},
+	}
+	captured, err = source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, parReq)
+	if err != nil {
+		t.Fatalf("direct parallel DB child refused: %v", err)
+	}
+	if len(captured.Members) != 1 || len(captured.Members[0].AllowedNodeIDs) != 1 || captured.Members[0].AllowedNodeIDs[0] != "read_pg" {
+		t.Fatalf("unexpected direct parallel DB allowed nodes: %+v", captured.Members)
+	}
+}

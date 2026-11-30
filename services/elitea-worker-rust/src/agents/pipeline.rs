@@ -113,6 +113,12 @@ pub(super) struct NestedPipelineCapabilities {
     /// 5d-3: claim-scoped HTTP action executor lent to saved child pipelines and tools.
     pub(super) http_executor:
         Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    /// 5e-4: shared per-execution DB action executor (4-permit execution / 32-permit worker semaphores).
+    pub(super) db_executor:
+        Option<Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>>,
+    /// 5e-4: claim-fenced DB session journal lent to saved child pipelines and tools.
+    pub(super) db_session_journal:
+        Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
     /// 5d-3: claim-scoped saved-child scope registrar lent to saved child pipelines and tools.
     pub(super) saved_child_registrar:
         Option<Arc<dyn saved_child_scope_provider::SavedChildScopeRegistrar>>,
@@ -128,6 +134,8 @@ impl Default for NestedPipelineCapabilities {
             agent_memory: None,
             execution_deadline: None,
             http_executor: None,
+            db_executor: None,
+            db_session_journal: None,
             saved_child_registrar: None,
         }
     }
@@ -173,6 +181,10 @@ struct PipelineApplicationRuntime<'a> {
     execution_deadline: Option<tokio::time::Instant>,
     /// 5d-3: claim-scoped HTTP action executor lent to saved child pipelines and tools.
     http_executor: Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    /// 5e-4: shared per-execution DB action executor lent to saved child pipelines and tools.
+    db_executor: Option<Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>>,
+    /// 5e-4: claim-fenced DB session journal lent to saved child pipelines and tools.
+    db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
     /// 5d-3: claim-scoped saved-child scope registrar lent to saved child pipelines and tools.
     saved_child_registrar: Option<Arc<dyn saved_child_scope_provider::SavedChildScopeRegistrar>>,
 }
@@ -203,6 +215,7 @@ impl<'a> PipelineApplicationRuntime<'a> {
             self.http_executor.clone(),
             self.saved_child_registrar.clone(),
         )
+        .with_db_action_capabilities(self.db_executor.clone(), self.db_session_journal.clone())
         .with_materialization(materialization)
     }
 }
@@ -829,6 +842,17 @@ impl PipelineNativeAgentAssembler {
         self
     }
 
+    /// SEC-5E4-04: share the worker-wide 32-permit DB connection semaphore across
+    /// ordinary-agent and pipeline assemblers.
+    #[must_use]
+    pub(crate) fn with_db_worker_semaphore(
+        mut self,
+        semaphore: Arc<tokio::sync::Semaphore>,
+    ) -> Self {
+        self.db_worker_semaphore = semaphore;
+        self
+    }
+
     #[cfg(test)]
     #[must_use]
     pub(super) fn with_fresh_start_continuation(
@@ -926,6 +950,21 @@ impl PipelineNativeAgentAssembler {
         } else {
             None
         };
+        // 5e-4: construct ONE shared per-execution 4-permit DB connection semaphore
+        // (backed by the worker-wide 32-permit semaphore) so root DB nodes,
+        // Parallel/Map DB children, saved child pipelines, and durable pipeline tools
+        // all share the exact same per-execution concurrency cap.
+        let shared_db_executor: Option<
+            Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>,
+        > = db_session_journal.as_ref().map(|_| {
+            Arc::new(super::graph::db_action_runtime::LiveDbActionExecutor::new(
+                elitea_agent_runtime::toolkits::DbConnectionLimits::for_execution(Arc::clone(
+                    &self.db_worker_semaphore,
+                )),
+                Arc::clone(tool_policy.db_egress_permits()),
+                Arc::clone(&run_egress),
+            )) as Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>
+        });
         let db_action_binding = if profile.definition().has_db_nodes() {
             let snapshot = profile.db_action_snapshot.clone().ok_or_else(|| {
                 NativeAgentAssemblyError::new(
@@ -946,16 +985,12 @@ impl PipelineNativeAgentAssembler {
                     snapshot.version_id(),
                 )
                 .map_err(|_| db_action_snapshot_invalid_error())?;
-            let session_journal = db_session_journal.ok_or_else(unsupported_pipeline_runtime)?;
-            let live_executor = super::graph::db_action_runtime::LiveDbActionExecutor::new(
-                elitea_agent_runtime::toolkits::DbConnectionLimits::for_execution(Arc::clone(
-                    &self.db_worker_semaphore,
-                )),
-                Arc::clone(tool_policy.db_egress_permits()),
-                Arc::clone(&run_egress),
-            );
-            let executor: Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor> =
-                Arc::new(live_executor);
+            let session_journal = db_session_journal
+                .clone()
+                .ok_or_else(unsupported_pipeline_runtime)?;
+            let executor = shared_db_executor
+                .clone()
+                .ok_or_else(unsupported_pipeline_runtime)?;
             Some((executor, session_journal, snapshot))
         } else {
             None
@@ -1238,6 +1273,8 @@ impl PipelineNativeAgentAssembler {
                     root_reentry: root_reentry.clone(),
                     execution_deadline,
                     http_executor: http_executor.clone(),
+                    db_executor: shared_db_executor.clone(),
+                    db_session_journal: db_session_journal.clone(),
                     saved_child_registrar: saved_child_registrar.clone(),
                 },
             );
@@ -1573,7 +1610,7 @@ impl PipelineNativeAgentAssembler {
         snapshot: AdmittedToolSnapshot<'_>,
         runtime: &PipelineApplicationRuntime<'_>,
     ) -> Result<PipelineNodeRuntimes, NativeAgentAssemblyError> {
-        bind_saved_pipeline_runtimes(profile, snapshot, runtime, None)
+        bind_saved_pipeline_runtimes(profile, snapshot, runtime, None, None)
             .await
             .map(|bound| bound.runtimes)
     }
@@ -2782,6 +2819,8 @@ pub(super) async fn materialize_saved_pipeline_tool(
         root_reentry: None,
         execution_deadline: capabilities.execution_deadline,
         http_executor: capabilities.http_executor,
+        db_executor: capabilities.db_executor,
+        db_session_journal: capabilities.db_session_journal,
         saved_child_registrar: capabilities.saved_child_registrar,
     };
     let (definition, bound, definition_sha256) = match admit_saved_pipeline_child(
@@ -3218,11 +3257,17 @@ fn bind_admitted_saved_pipeline<'a>(
         let mut presented = BTreeSet::new();
         let mut complete_http_closure = admitted.frozen_definition_sha256.is_some();
         let mut saved_http_owner = admitted.frozen_definition_sha256.as_ref().map(|digest| {
+            let mut allowed_nodes = admitted.profile.definition().http_node_ids();
+            allowed_nodes.extend(admitted.profile.definition().db_node_ids());
             saved_child_scope_provider::SavedChildHttpOwner::new(
                 admitted.revision.application_id,
                 admitted.revision.version_id,
                 digest,
-                admitted.profile.definition().http_node_ids(),
+                allowed_nodes,
+            )
+            .with_action_kinds(
+                admitted.profile.definition().has_http_nodes(),
+                admitted.profile.definition().has_db_nodes(),
             )
         });
         for (node, selection) in admitted.profile.definition().application_nodes() {
@@ -3241,6 +3286,8 @@ fn bind_admitted_saved_pipeline<'a>(
                 if let (Some(owner), Some(child_owner)) =
                     (saved_http_owner.as_mut(), bound.runtimes.saved_http_owner())
                 {
+                    owner.has_http_nodes |= child_owner.has_http_nodes;
+                    owner.has_db_nodes |= child_owner.has_db_nodes;
                     for spec in &child_owner.members {
                         let member_path = if spec.member_path.is_empty() {
                             node.to_owned()
@@ -3295,6 +3342,10 @@ fn bind_admitted_saved_pipeline<'a>(
                 // non-pipeline Agent members with empty allowed_node_ids.
                 if let (Some(owner), Some(fp)) = (saved_http_owner.as_mut(), fingerprint.as_ref()) {
                     owner.push_saved_agent_member(node.to_owned(), &fp.definition_digest());
+                    if let Some(m) = member.as_ref() {
+                        owner.has_http_nodes |= m.has_http_nodes();
+                        owner.has_db_nodes |= m.has_db_nodes();
+                    }
                 } else {
                     complete_http_closure = false;
                 }
@@ -3334,8 +3385,18 @@ fn bind_admitted_saved_pipeline<'a>(
                 call_owners,
             }) as Arc<dyn PipelineApplicationResolver>
         });
-        let mut bound =
-            bind_saved_pipeline_runtimes(&admitted.profile, snapshot, runtime, application).await?;
+        let child_identity = (
+            admitted.revision.application_id,
+            admitted.revision.version_id,
+        );
+        let mut bound = bind_saved_pipeline_runtimes(
+            &admitted.profile,
+            snapshot,
+            runtime,
+            application,
+            Some(child_identity),
+        )
+        .await?;
         descendant_guards.extend(bound.guarded_interrupt_kinds);
         bound.guarded_interrupt_kinds = descendant_guards.into_iter().collect();
         bound.pause_height = bound.pause_height.max(pause_height);
@@ -3500,6 +3561,7 @@ async fn bind_saved_pipeline_runtimes(
     snapshot: AdmittedToolSnapshot<'_>,
     runtime: &PipelineApplicationRuntime<'_>,
     application: Option<Arc<dyn PipelineApplicationResolver>>,
+    expected_identity: Option<(u64, u64)>,
 ) -> Result<BoundSavedPipeline, NativeAgentAssemblyError> {
     let aliases = profile.definition().runtime_toolkit_aliases();
     let selected = snapshot.retain_toolkit_names(&aliases);
@@ -3578,6 +3640,27 @@ async fn bind_saved_pipeline_runtimes(
     if let Some(registrar) = &runtime.saved_child_registrar {
         runtimes = runtimes.with_saved_child_registrar(Arc::clone(registrar));
     }
+    runtimes = bind_saved_pipeline_actions(runtimes, profile, runtime, expected_identity)?;
+    // FU-248: an effectful direct node in a saved child runs behind the run's
+    // own fenced journal, scoped to the child's visit, like one on the root.
+    if let Some(authority) = &runtime.node_recovery {
+        runtimes = runtimes.with_direct_tool_recovery(Arc::clone(authority));
+    }
+    Ok(BoundSavedPipeline {
+        runtimes,
+        pause_height: profile.definition().has_hitl_nodes().then_some(0),
+        guarded_interrupt_kinds,
+        presentations: ApplicationToolPresentationCatalog::default(),
+        delegation: None,
+    })
+}
+
+fn bind_saved_pipeline_actions(
+    mut runtimes: PipelineNodeRuntimes,
+    profile: &PipelineExecutionProfile,
+    runtime: &PipelineApplicationRuntime<'_>,
+    expected_identity: Option<(u64, u64)>,
+) -> Result<PipelineNodeRuntimes, NativeAgentAssemblyError> {
     if profile.definition().has_http_nodes() {
         let executor = runtime
             .http_executor
@@ -3592,18 +3675,38 @@ async fn bind_saved_pipeline_runtimes(
         })?;
         runtimes = runtimes.with_http_action(executor, snapshot);
     }
-    // FU-248: an effectful direct node in a saved child runs behind the run's
-    // own fenced journal, scoped to the child's visit, like one on the root.
-    if let Some(authority) = &runtime.node_recovery {
-        runtimes = runtimes.with_direct_tool_recovery(Arc::clone(authority));
+    if profile.definition().has_db_nodes() {
+        let executor = runtime
+            .db_executor
+            .clone()
+            .ok_or_else(unsupported_pipeline_runtime)?;
+        let session_journal = runtime
+            .db_session_journal
+            .clone()
+            .ok_or_else(unsupported_pipeline_runtime)?;
+        let snapshot = profile.db_action_snapshot.clone().ok_or_else(|| {
+            NativeAgentAssemblyError::new(
+                NativeAgentAssemblyErrorCode::InvalidConfiguration,
+                "pipeline contains DB action nodes without a Main-frozen db_action_snapshot",
+            )
+            .with_cause("graph.pipeline.db_action_snapshot_missing", None)
+        })?;
+        let claimed_project_id = runtime
+            .authority
+            .redemption_binding()
+            .resource_project_id
+            .parse::<i64>()
+            .map_err(|_| db_action_snapshot_invalid_error())?;
+        let (child_application_id, child_version_id) =
+            expected_identity.ok_or_else(db_action_snapshot_invalid_error)?;
+        let child_application_id = child_application_id.to_string();
+        let child_version_id = child_version_id.to_string();
+        snapshot
+            .verify_scope(claimed_project_id, &child_application_id, &child_version_id)
+            .map_err(|_| db_action_snapshot_invalid_error())?;
+        runtimes = runtimes.with_db_action(executor, session_journal, snapshot);
     }
-    Ok(BoundSavedPipeline {
-        runtimes,
-        pause_height: profile.definition().has_hitl_nodes().then_some(0),
-        guarded_interrupt_kinds,
-        presentations: ApplicationToolPresentationCatalog::default(),
-        delegation: None,
-    })
+    Ok(runtimes)
 }
 
 /// The interrupt kinds one nested pipeline can raise.

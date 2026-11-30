@@ -3,9 +3,9 @@
 use async_trait::async_trait;
 
 use super::{
-    AdmittedNodeSettings, FanoutChildRefusal, PipelineConfigurationError, PipelineDefinition,
-    PipelineGraphBuilder, PipelineHttpActionBinding, PipelineNodeDefinition, PipelineNodeRuntimes,
-    StateReducer, state_value_matches,
+    AdmittedNodeSettings, FanoutChildRefusal, PipelineConfigurationError, PipelineDbActionBinding,
+    PipelineDefinition, PipelineGraphBuilder, PipelineHttpActionBinding, PipelineNodeDefinition,
+    PipelineNodeRuntimes, StateReducer, state_value_matches,
 };
 use crate::agents::graph::application::{
     APPLICATION_MESSAGES_STATE_KEY, APPLICATION_RESULT_STATE_KEY, APPLICATION_TASK_STATE_KEY,
@@ -13,6 +13,8 @@ use crate::agents::graph::application::{
 };
 use crate::agents::graph::code::{CodeLanguage, CodeNodeDefinition};
 use crate::agents::graph::code_runtime::{CodeNode, CodeSandboxRuntime, FanoutCodeAdmission};
+use crate::agents::graph::db_action::DbActionNodeDefinition;
+use crate::agents::graph::db_action_runtime::DbActionAttempt;
 use crate::agents::graph::direct_tool::DIRECT_TOOL_RESUME_STATE_KEY;
 use crate::agents::graph::fanout_control::FanoutCancellation;
 use crate::agents::graph::fanout_source::{FanoutSource, MapSource};
@@ -400,6 +402,10 @@ impl PipelineDefinition {
                             branch.id().to_owned(),
                             OwnedBranch::Http(Box::new(self.http_child(node, None))),
                         )),
+                        PipelineNodeDefinition::Db(node) if node.id() == branch.node() => Some((
+                            branch.id().to_owned(),
+                            OwnedBranch::Db(Box::new(self.db_child(node, None))),
+                        )),
                         _ => None,
                     })
                     .ok_or(PipelineConfigurationError::Invalid(
@@ -431,6 +437,7 @@ impl PipelineDefinition {
         }
         require_code_runtime(owned.values(), runtimes)?;
         require_http_runtime(owned.values(), runtimes)?;
+        require_db_runtime(owned.values(), runtimes)?;
         // The member tier shows the participant an Agent branch selects, and
         // the node id of an LLM branch (contract §3.3).
         let member_names = definition
@@ -442,6 +449,7 @@ impl PipelineDefinition {
                 Some(OwnedBranch::StateModifier(node)) => node.id().to_owned(),
                 Some(OwnedBranch::Code(child)) => child.node.id().to_owned(),
                 Some(OwnedBranch::Http(child)) => child.node.id().to_owned(),
+                Some(OwnedBranch::Db(child)) => child.node.id().to_owned(),
                 None => branch.node().to_owned(),
             })
             .collect();
@@ -480,7 +488,10 @@ impl PipelineDefinition {
         for branch in owned.values() {
             if let Some(admitted) = self.settings.get(branch.id()) {
                 if runtimes.node_recovery.is_none()
-                    && matches!(branch, OwnedBranch::Code(_) | OwnedBranch::Http(_))
+                    && matches!(
+                        branch,
+                        OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_)
+                    )
                 {
                     return Err(PipelineConfigurationError::Unsupported(
                         "node recovery requires a current fenced durable writer",
@@ -500,6 +511,7 @@ impl PipelineDefinition {
             code_recovery: runtimes.node_recovery.is_some(),
             saved_code,
             http_action: runtimes.http_action_binding(),
+            db_action: runtimes.db_action_binding(),
             execution_generation: runtimes.execution_generation(),
             saved_child_registrar: runtimes.saved_child_registrar(),
             root_source_identity: runtimes.root_source_identity(),
@@ -543,6 +555,9 @@ impl PipelineDefinition {
             Some(PipelineNodeDefinition::Http(node)) => {
                 OwnedBranch::Http(Box::new(self.http_child(node, Some(map))))
             }
+            Some(PipelineNodeDefinition::Db(node)) => {
+                OwnedBranch::Db(Box::new(self.db_child(node, Some(map))))
+            }
             Some(other) => {
                 return Err(PipelineConfigurationError::FanoutChildUnsupported {
                     node: other.id().to_owned(),
@@ -578,6 +593,7 @@ impl PipelineDefinition {
         }
         require_code_runtime([&worker], runtimes)?;
         require_http_runtime([&worker], runtimes)?;
+        require_db_runtime([&worker], runtimes)?;
         let member_name = match &worker {
             OwnedBranch::Agent(node) => node.selection().alias().to_owned(),
             other => other.id().to_owned(),
@@ -758,6 +774,61 @@ fn require_http_runtime<'a>(
     Ok(())
 }
 
+/// 5e-4: a DB Action child needs the run's claim-scoped DB action runtime,
+/// a current fenced durable writer, execution id + generation, and a matching
+/// frozen DB rule snapshot entry.
+fn require_db_runtime<'a>(
+    owned: impl IntoIterator<Item = &'a OwnedBranch>,
+    runtimes: &PipelineNodeRuntimes,
+) -> Result<(), PipelineConfigurationError> {
+    let db_children: Vec<&DbChild> = owned
+        .into_iter()
+        .filter_map(|branch| match branch {
+            OwnedBranch::Db(child) => Some(child.as_ref()),
+            _ => None,
+        })
+        .collect();
+    if db_children.is_empty() {
+        return Ok(());
+    }
+    let binding = runtimes
+        .db_action_binding()
+        .ok_or(PipelineConfigurationError::Unsupported(
+            "DB Action execution requires a claim-scoped DB action runtime",
+        ))?;
+    if runtimes.node_recovery.is_none() {
+        return Err(PipelineConfigurationError::Unsupported(
+            "DB Action execution requires a current fenced durable writer",
+        ));
+    }
+    if runtimes.execution_id().is_none() {
+        return Err(PipelineConfigurationError::Unsupported(
+            "DB Action execution requires an execution identifier",
+        ));
+    }
+    if runtimes.execution_generation().is_none() {
+        return Err(PipelineConfigurationError::Unsupported(
+            "DB Action execution requires an execution generation",
+        ));
+    }
+    for child in db_children {
+        let rule = binding
+            .snapshot
+            .resolve_for_node(&child.node)
+            .map_err(|_| {
+                PipelineConfigurationError::Invalid(
+                    "the DB node does not match its frozen rule, mode, or dialect",
+                )
+            })?;
+        if rule.binding_digest_bytes().is_none() {
+            return Err(PipelineConfigurationError::Invalid(
+                "the frozen DB action rule carries an invalid binding digest",
+            ));
+        }
+    }
+    Ok(())
+}
+
 impl PipelineDefinition {
     /// A Code child: its definition pinned to this compiled definition as a
     /// root Code node is (`bind_code_node`), and the state types it reads. A
@@ -810,6 +881,32 @@ impl PipelineDefinition {
             types,
         }
     }
+
+    /// 5e-4: a DB Action child and the state types it reads/writes (including
+    /// a Map worker's item and index channels).
+    fn db_child(
+        &self,
+        node: &DbActionNodeDefinition,
+        map: Option<&crate::agents::graph::map_reduce::MapDefinition>,
+    ) -> DbChild {
+        let mut types: BTreeMap<String, String> = self
+            .state
+            .iter()
+            .filter(|(key, _)| !self.settings.owns_key(key))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        if let Some(map) = map {
+            types.insert(
+                map.item.clone(),
+                super::super::code_state::MAP_ITEM_INPUT_KIND.to_owned(),
+            );
+            types.insert(map.index.clone(), "int".to_owned());
+        }
+        DbChild {
+            node: node.clone(),
+            types,
+        }
+    }
 }
 
 fn reject_nested_parallel(
@@ -839,11 +936,13 @@ fn reject_nested_parallel(
             OwnedBranch::Llm(_)
             | OwnedBranch::StateModifier(_)
             | OwnedBranch::Code(_)
-            | OwnedBranch::Http(_) => None,
+            | OwnedBranch::Http(_)
+            | OwnedBranch::Db(_) => None,
         })
         .collect::<BTreeMap<_, _>>();
-    // W3-2b + 5d-3: a saved pipeline with Code or HTTP runs as a member; its
-    // HTTP nodes bind Main's registered saved-child scope (`NestedHttp`, 0152).
+    // W3-2b + 5d-3 + 5e-4: a saved pipeline with Code, HTTP, or DB runs as a
+    // member; its HTTP and DB nodes bind Main's registered saved-child scope
+    // (`NestedHttp` / `NestedDb`, 0152).
     if let Some(definitions) = runtimes.composition_definitions() {
         for node in owned.values() {
             // Keyed relative to the pipeline these runtimes compile (PM-2).
@@ -855,14 +954,6 @@ fn reject_nested_parallel(
                 return Err(PipelineConfigurationError::FanoutChildUnsupported {
                     node: node.id().to_owned(),
                     refusal: FanoutChildRefusal::ContainsParallel,
-                });
-            }
-            if definitions.iter().any(|(key, definition)| {
-                (key == &path || key.starts_with(&descendants)) && definition.has_db_nodes()
-            }) {
-                return Err(PipelineConfigurationError::FanoutChildUnsupported {
-                    node: node.id().to_owned(),
-                    refusal: FanoutChildRefusal::Db,
                 });
             }
         }
@@ -910,6 +1001,8 @@ pub(super) fn validate_parallel_ownership(
                 Some(PipelineNodeDefinition::Code(node)) => (node.id(), node.transition()),
                 // An HTTP Request node runs as a branch on its own (5d-3).
                 Some(PipelineNodeDefinition::Http(node)) => (node.id(), node.transition()),
+                // A DB Action node runs as a branch on its own (5e-4).
+                Some(PipelineNodeDefinition::Db(node)) => (node.id(), node.transition()),
                 Some(PipelineNodeDefinition::Router(node)) => {
                     return Err(PipelineConfigurationError::FanoutChildUnsupported {
                         node: node.id().to_owned(),
@@ -917,12 +1010,6 @@ pub(super) fn validate_parallel_ownership(
                     });
                 }
                 // Other kinds run as branches once Wave 3 admits them one by one.
-                Some(PipelineNodeDefinition::Db(node)) => {
-                    return Err(PipelineConfigurationError::FanoutChildUnsupported {
-                        node: node.id().to_owned(),
-                        refusal: FanoutChildRefusal::Db,
-                    });
-                }
                 Some(other) => {
                     return Err(PipelineConfigurationError::FanoutChildUnsupported {
                         node: other.id().to_owned(),
@@ -970,12 +1057,21 @@ enum OwnedBranch {
     Code(Box<CodeChild>),
     /// An HTTP Request node run on its own as a Map item or Parallel branch (5d-3).
     Http(Box<HttpChild>),
+    /// A DB Action node run on its own as a Map item or Parallel branch (5e-4).
+    Db(Box<DbChild>),
 }
 
 /// An HTTP Request child's definition and the state types it reads/writes.
 #[derive(Clone)]
 struct HttpChild {
     node: HttpActionNodeDefinition,
+    types: BTreeMap<String, String>,
+}
+
+/// A DB Action child's definition and the state types it reads/writes.
+#[derive(Clone)]
+struct DbChild {
+    node: DbActionNodeDefinition,
     types: BTreeMap<String, String>,
 }
 
@@ -1017,6 +1113,7 @@ impl OwnedBranch {
             Self::StateModifier(node) => node.id(),
             Self::Code(child) => child.node.id(),
             Self::Http(child) => child.node.id(),
+            Self::Db(child) => child.node.id(),
         }
     }
 
@@ -1027,6 +1124,7 @@ impl OwnedBranch {
             Self::StateModifier(node) => node.output_keys(),
             Self::Code(child) => child.node.output_keys(),
             Self::Http(child) => child.node.output_keys(),
+            Self::Db(child) => child.node.output_keys(),
         }
     }
 }
@@ -1049,6 +1147,8 @@ struct CompilerParallelBranches {
     saved_code: BTreeMap<String, Vec<(CodeLanguage, bool)>>,
     /// 5d-3: claim-scoped HTTP action binding (present whenever an HTTP child exists).
     http_action: Option<Arc<PipelineHttpActionBinding>>,
+    /// 5e-4: claim-scoped DB action binding (present whenever a DB child exists).
+    db_action: Option<Arc<PipelineDbActionBinding>>,
     /// 5d-3: Main claim generation for HTTP `effect_id` v3.
     execution_generation: Option<u64>,
     /// 5d-3: claim-scoped registrar for Main's `RegisterSavedChildScope` RPC (0152).
@@ -1542,6 +1642,151 @@ impl CompilerParallelBranches {
             })
     }
 
+    fn db_child_scope_provider(
+        &self,
+        definition: &DbActionNodeDefinition,
+        execution: &ParallelBranchExecution,
+        ordinal: u32,
+    ) -> Option<Arc<dyn SavedChildScopeProvider>> {
+        let graph_step = execution.activation_step();
+        self.saved_child_registrar
+            .as_ref()
+            .zip(self.root_source_identity.as_ref())
+            .map(|(registrar, root_identity)| {
+                Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+                    Arc::clone(registrar),
+                    self.parent_scope_provider.clone(),
+                    root_identity,
+                    execution.is_map_item(),
+                    execution.activation_node_id(),
+                    definition.id(),
+                    graph_step,
+                    ordinal,
+                    execution.activation_root_thread_id(),
+                    execution.branch_thread_id(),
+                    &definition.config_digest(),
+                    vec![SavedChildPurpose::NestedDb],
+                )) as Arc<dyn SavedChildScopeProvider>
+            })
+    }
+
+    fn db_child_schema(child: &DbChild, admitted: Option<&AdmittedNodeSettings>) -> StateSchema {
+        let mut channels = BTreeSet::from([
+            "messages".to_owned(),
+            "_pipeline_blocked".to_owned(),
+            PIPELINE_NODE_EVENT_SCOPE_STATE_KEY.to_owned(),
+            crate::agents::graph::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
+        ]);
+        channels.extend(child.node.input_keys().iter().cloned());
+        channels.extend(child.node.output_keys().iter().cloned());
+        let mut schema = StateSchema::new();
+        for key in channels {
+            let default = child
+                .types
+                .get(&key)
+                .map_or(serde_json::Value::Null, |kind| typed_default(kind));
+            schema
+                .channels
+                .insert(key.clone(), Channel::new(&key).with_default(default));
+        }
+        add_child_settings_channels(&mut schema, admitted);
+        schema
+    }
+
+    /// 5e-4: a direct DB Action child (`Parallel` branch or `Map` worker).
+    ///
+    /// Every attempt runs behind [`RecoverableNode`] on the child's own thread
+    /// (`p1:` / `m1:`), scoped to the child's visit, and binds a registered
+    /// `scope_ref` (`SavedChildPurpose::NestedDb`, 0152). An uncertain Class C
+    /// effect ends as `CHILD_EFFECT_UNKNOWN_CODE` inside [`DbBranchNode`],
+    /// stopping ONLY this child while siblings continue.
+    fn compile_db_branch(
+        &self,
+        child: &DbChild,
+        execution: &ParallelBranchExecution,
+    ) -> Result<CompiledGraph, GraphError> {
+        let definition = &child.node;
+        let admitted = self.node_settings.get(definition.id());
+        let unavailable =
+            |message: &str| GraphError::InvalidGraph(format!("graph.fanout.db_child: {message}"));
+        let binding = self
+            .db_action
+            .as_ref()
+            .ok_or_else(|| unavailable("the DB action runtime is unavailable"))?;
+        let execution_id = self
+            .execution_id
+            .as_ref()
+            .ok_or_else(|| unavailable("the execution identifier is unavailable"))?;
+        let generation = self
+            .execution_generation
+            .ok_or_else(|| unavailable("the execution generation is unavailable"))?;
+        let journals = execution
+            .node_recovery()
+            .ok_or_else(|| unavailable("the branch's node journal is unavailable"))?;
+        let rule = binding
+            .snapshot
+            .resolve_for_node(definition)
+            .map_err(|_| {
+                unavailable("the DB node does not match its frozen rule, mode, or dialect")
+            })?
+            .clone();
+        let binding_digest_bytes = rule.binding_digest_bytes().ok_or_else(|| {
+            unavailable("the frozen DB action rule carries an invalid binding digest")
+        })?;
+        let ordinal = u32::try_from(execution.branch_ordinal())
+            .map_err(|_| unavailable("the DB child ordinal is out of bounds"))?;
+        let item_count = u32::try_from(execution.family_size())
+            .map_err(|_| unavailable("the DB child family size is out of bounds"))?;
+        if item_count == 0 || ordinal >= item_count || execution.owned_node() != definition.id() {
+            return Err(unavailable("the DB child scope is unproved"));
+        }
+        let scope_provider = self.db_child_scope_provider(definition, execution, ordinal);
+        let policy = match admitted {
+            Some(admitted) => admitted.settings.to_recovery_policy().map_err(|_| {
+                unavailable("DB node settings could not compile to a recovery policy")
+            })?,
+            None => super::super::node_recovery::NodeRecoveryPolicy::default(),
+        };
+        let attempt = DbActionAttempt::new(
+            definition.clone(),
+            rule,
+            binding_digest_bytes,
+            child.types.clone(),
+            Arc::clone(&binding.executor),
+            Arc::clone(&binding.session_journal),
+            (**execution_id).clone(),
+            generation,
+            admitted.and_then(|s| s.settings.timeout_ms),
+            self.execution_deadline,
+        )
+        // Always fail closed if scope_provider is None — never fall back to root!
+        .with_saved_child_scope(scope_provider, true);
+        let mut wrapper = super::super::node_recovery_runtime::RecoverableNode::new(
+            Arc::new(attempt),
+            definition.config_digest(),
+            policy,
+            journals,
+            None,
+        );
+        if let Some(admitted) = admitted {
+            wrapper = wrapper.with_settings(admitted.clone(), Some(Arc::clone(execution_id)));
+        }
+        let schema = Self::db_child_schema(child, admitted);
+        StateGraph::new(schema)
+            .add_node(execution.wrap_node(DbBranchNode {
+                inner: Box::new(wrapper),
+            }))
+            .add_edge(START, definition.id())
+            .add_edge(definition.id(), END)
+            .compile()
+            .map(|graph| {
+                graph
+                    .with_checkpointer_arc(execution.checkpointer())
+                    .with_max_concurrency(1)
+                    .with_strict_channels()
+            })
+    }
+
     fn definition(
         &self,
         branch: &crate::agents::graph::ParallelBranchDefinition,
@@ -1579,7 +1824,10 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
     ) -> bool {
         !matches!(
             self.definition(branch),
-            Ok(OwnedBranch::StateModifier(_) | OwnedBranch::Code(_) | OwnedBranch::Http(_))
+            Ok(OwnedBranch::StateModifier(_)
+                | OwnedBranch::Code(_)
+                | OwnedBranch::Http(_)
+                | OwnedBranch::Db(_))
         )
     }
 
@@ -1653,6 +1901,14 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             OwnedBranch::Http(child) => {
                 let mut digest = digest::Context::new(&digest::SHA256);
                 digest.update(b"elitea.graph.fanout.owned-http.v1\0");
+                digest.update(&child.node.config_digest());
+                let mut result = [0; 32];
+                result.copy_from_slice(digest.finish().as_ref());
+                return Ok(fold_settings(child.node.id(), result));
+            }
+            OwnedBranch::Db(child) => {
+                let mut digest = digest::Context::new(&digest::SHA256);
+                digest.update(b"elitea.graph.fanout.owned-db.v1\0");
                 digest.update(&child.node.config_digest());
                 let mut result = [0; 32];
                 result.copy_from_slice(digest.finish().as_ref());
@@ -1774,6 +2030,24 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
                 );
                 Ok(input)
             }
+            // 5e-4: a DB child reads its referenced state keys from `parent_view`
+            // (with `node_errors` stripped for C4 isolation) and carries its own
+            // visit-scoped journal identity so per-child recovery stays isolated.
+            OwnedBranch::Db(child) => {
+                let node = &child.node;
+                let mut input = State::new();
+                for key in node.input_keys() {
+                    if let Some(value) = parent_view.get(key) {
+                        input.insert(key.clone(), value.clone());
+                    }
+                }
+                let visit = db_child_visit(branch.id(), node.id(), &input)?;
+                input.insert(
+                    crate::agents::graph::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
+                    serde_json::Value::String(visit),
+                );
+                Ok(input)
+            }
         }
     }
 
@@ -1792,6 +2066,7 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             OwnedBranch::StateModifier(node) => return self.compile_item(node, &execution),
             OwnedBranch::Code(child) => return self.compile_code_branch(child, &execution),
             OwnedBranch::Http(child) => return self.compile_http_branch(child, &execution),
+            OwnedBranch::Db(child) => return self.compile_db_branch(child, &execution),
         };
         let mut failure_events = None;
         let resolver = match self.events.as_ref() {
@@ -1941,12 +2216,12 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
     ) -> Result<Vec<ParallelPauseCard>, GraphError> {
         if matches!(
             self.definition(branch)?,
-            OwnedBranch::Code(_) | OwnedBranch::Http(_)
+            OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_)
         ) {
-            // A Code or HTTP child never pauses: an attempt that needs an operator
-            // ends typed in its visit-scoped journal (W3-2, 5d-3).
+            // A Code, HTTP, or DB child never pauses: an attempt that needs an operator
+            // ends typed in its visit-scoped journal (W3-2, 5d-3, 5e-4).
             return Err(GraphError::InvalidGraph(
-                "a Code or HTTP child has no pause card".to_owned(),
+                "a Code, HTTP, or DB child has no pause card".to_owned(),
             ));
         }
         Ok(vec![super::super::parallel_cards::child_card(pause)?.card])
@@ -1960,9 +2235,9 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
     ) -> Result<State, GraphError> {
         let definition = match self.definition(branch)? {
             OwnedBranch::Agent(definition) => definition,
-            OwnedBranch::Code(_) | OwnedBranch::Http(_) => {
+            OwnedBranch::Code(_) | OwnedBranch::Http(_) | OwnedBranch::Db(_) => {
                 return Err(GraphError::InvalidGraph(
-                    "a Code or HTTP child has no pause to resume".to_owned(),
+                    "a Code, HTTP, or DB child has no pause to resume".to_owned(),
                 ));
             }
             // An LLM branch's pause is its own node's card: no authored catalog.
@@ -2130,6 +2405,80 @@ impl Node for HttpBranchNode {
                 node: self.inner.name().to_owned(),
                 message: format!(
                     "{}: {HTTP_CHILD_EFFECT_UNKNOWN_MESSAGE}",
+                    super::super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE
+                ),
+            });
+        }
+        result
+    }
+}
+
+/// 5e-4: the journal visit of a DB child: its branch key, its node, and its
+/// frozen input, so every item of a Map and every branch of a Parallel has its
+/// own visit-scoped recovery identity.
+fn db_child_visit(branch_id: &str, node_id: &str, input: &State) -> Result<String, GraphError> {
+    let ordered = input.iter().collect::<BTreeMap<_, _>>();
+    let bytes = serde_json::to_vec(&ordered).map_err(|_| {
+        GraphError::SerializationError("a DB child input is not serializable".to_owned())
+    })?;
+    let mut hash = digest::Context::new(&digest::SHA256);
+    hash.update(b"elitea.graph.fanout.db-child-visit.v1\0");
+    for field in [branch_id.as_bytes(), node_id.as_bytes(), &bytes] {
+        hash.update(&u64::try_from(field.len()).unwrap_or(u64::MAX).to_be_bytes());
+        hash.update(field);
+    }
+    Ok(crate::sandbox::code_recovery::hex(hash.finish().as_ref()))
+}
+
+const DB_CHILD_EFFECT_UNKNOWN_MESSAGE: &str = "The DB child was interrupted after its write transaction may have started, and its effect could not be proven. It was not run again.";
+
+/// 5e-4: isolates an uncertain DB child effect (`CHILD_EFFECT_UNKNOWN_CODE`)
+/// as a typed child `NodeExecutionFailed` with its `support_ref`, stopping ONLY
+/// this child while sibling branches/items continue.
+pub(super) struct DbBranchNode {
+    pub(super) inner: Box<dyn Node>,
+}
+
+#[async_trait]
+impl Node for DbBranchNode {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn description(&self) -> &str {
+        self.inner.description()
+    }
+
+    fn capabilities(&self) -> adk_rust::AgentCapabilities {
+        self.inner.capabilities()
+    }
+
+    fn validate(&self) -> Result<(), GraphError> {
+        self.inner.validate()
+    }
+
+    fn validate_against(&self, parent: &StateSchema) -> Result<(), GraphError> {
+        self.inner.validate_against(parent)
+    }
+
+    async fn execute(&self, context: &NodeContext) -> Result<NodeOutput, GraphError> {
+        let result = self.inner.execute(context).await;
+        if matches!(&result, Err(GraphError::Other(code))
+            if code == super::super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE)
+        {
+            elitea_faults::fault!(
+                tracing::Level::WARN,
+                code = elitea_faults::codes::PIPELINE_NODE_RECOVERY_CHILD_EFFECT_UNKNOWN,
+                event = "db_child_effect_unknown",
+                node_id = self.inner.name(),
+                support_ref = elitea_agent_runtime::graph::fanout::plan::support_ref_for(
+                    &context.config.thread_id
+                )
+            );
+            return Err(GraphError::NodeExecutionFailed {
+                node: self.inner.name().to_owned(),
+                message: format!(
+                    "{}: {DB_CHILD_EFFECT_UNKNOWN_MESSAGE}",
                     super::super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE
                 ),
             });

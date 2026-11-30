@@ -29,15 +29,18 @@ const DEFAULT_SCOPE_REGISTRATION_TIMEOUT: Duration = Duration::from_secs(10);
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SavedChildPurpose {
     NestedHttp,
+    NestedDb,
     CodeRecovery,
     CodeDebug,
     CodeWorkspace,
     PlatformBroker,
 }
 impl SavedChildPurpose {
-    pub(crate) fn as_str(self) -> &'static str {
+    #[cfg(test)]
+    pub(crate) fn wire_name(self) -> &'static str {
         match self {
             Self::NestedHttp => "nested_http",
+            Self::NestedDb => "nested_db",
             Self::CodeRecovery => "code_recovery",
             Self::CodeDebug => "code_debug",
             Self::CodeWorkspace => "code_workspace",
@@ -115,6 +118,12 @@ pub(crate) struct SavedChildHttpOwner {
     /// Relative member path (`""` for this saved pipeline, `"sub"` for a nested
     /// saved pipeline beneath an Agent node `sub`) -> member spec.
     pub(crate) members: Vec<SavedChildMemberSpec>,
+    /// Whether any member in this saved-child closure contains HTTP nodes (or
+    /// saved-agent descendants with HTTP pipeline tools).
+    pub(crate) has_http_nodes: bool,
+    /// Whether any member in this saved-child closure contains DB nodes (or
+    /// saved-agent descendants with DB pipeline tools).
+    pub(crate) has_db_nodes: bool,
 }
 
 impl SavedChildHttpOwner {
@@ -125,6 +134,7 @@ impl SavedChildHttpOwner {
         allowed_node_ids: BTreeSet<String>,
     ) -> Self {
         let hex = hex_digest(frozen_definition_sha256);
+        let has_http_nodes = !allowed_node_ids.is_empty();
         Self {
             application_id,
             version_id,
@@ -134,7 +144,31 @@ impl SavedChildHttpOwner {
                 frozen_definition_sha256: hex,
                 allowed_node_ids,
             }],
+            has_http_nodes,
+            has_db_nodes: false,
         }
+    }
+
+    pub(crate) fn with_action_kinds(mut self, has_http_nodes: bool, has_db_nodes: bool) -> Self {
+        self.has_http_nodes = has_http_nodes;
+        self.has_db_nodes = has_db_nodes;
+        self
+    }
+
+    /// SEC-5E4-01: request `NestedDb` only when DB nodes are actually present in
+    /// the saved-child closure so HTTP-only saved children never request `NestedDb`.
+    pub(crate) fn requested_purposes(&self) -> Vec<SavedChildPurpose> {
+        let mut purposes = Vec::new();
+        if self.has_http_nodes {
+            purposes.push(SavedChildPurpose::NestedHttp);
+        }
+        if self.has_db_nodes {
+            purposes.push(SavedChildPurpose::NestedDb);
+        }
+        if purposes.is_empty() {
+            purposes.push(SavedChildPurpose::NestedHttp);
+        }
+        purposes
     }
 
     pub(crate) fn with_descendant(
@@ -673,11 +707,7 @@ impl RegisteredSavedChildScopeProvider {
         ))
     }
 
-    async fn ensure_registered(&self) -> Result<SavedChildScopeRef, HttpActionError> {
-        let mut guard = self.cached.lock().await;
-        if let Some(existing) = guard.as_ref() {
-            return Ok(existing.clone());
-        }
+    async fn register_on_main(&self) -> Result<SavedChildScopeRef, HttpActionError> {
         let mut wire = self.registration.clone();
         if let Some(parent) = &self.parent {
             let parent_ref = parent
@@ -691,6 +721,31 @@ impl RegisteredSavedChildScopeProvider {
         let bytes = serde_json::to_vec(&wire).map_err(|_| HttpActionError::InvalidInput)?;
         let scope_ref = self.registrar.register_scope(bytes).await?;
         if !scope_ref.validate() {
+            return Err(HttpActionError::PolicyDenied);
+        }
+        Ok(scope_ref)
+    }
+
+    async fn ensure_registered(&self) -> Result<SavedChildScopeRef, HttpActionError> {
+        let mut guard = self.cached.lock().await;
+        if let Some(existing) = guard.as_ref() {
+            return Ok(existing.clone());
+        }
+        let scope_ref = self.register_on_main().await?;
+        *guard = Some(scope_ref.clone());
+        Ok(scope_ref)
+    }
+
+    /// SEC-5E4-01: DB actions dial the target database directly from Worker
+    /// rather than proxying through a Main action RPC, so every `NestedDb`
+    /// visit re-verifies the idempotent registration with Main (live claim,
+    /// `RUNNING` state, active ancestor chain, and explicit `NestedDB` grant).
+    async fn verify_registered_for_db(&self) -> Result<SavedChildScopeRef, HttpActionError> {
+        let mut guard = self.cached.lock().await;
+        let scope_ref = self.register_on_main().await?;
+        if let Some(existing) = guard.as_ref()
+            && existing != &scope_ref
+        {
             return Err(HttpActionError::PolicyDenied);
         }
         *guard = Some(scope_ref.clone());
@@ -725,7 +780,11 @@ impl SavedChildScopeProvider for RegisteredSavedChildScopeProvider {
         if !allowed_nodes.contains(node_id) {
             return Err(HttpActionError::PolicyDenied);
         }
-        let scope_ref = self.ensure_registered().await?;
+        let scope_ref = if purpose == SavedChildPurpose::NestedDb {
+            self.verify_registered_for_db().await?
+        } else {
+            self.ensure_registered().await?
+        };
         Ok(CodeVisitScope::Registered(scope_ref))
     }
 }
@@ -767,6 +826,7 @@ impl SavedChildScopeProvider for CompositeSavedChildScopeProvider {
                 self.code.for_visit(thread_id, node_id, purpose).await
             }
             SavedChildPurpose::NestedHttp
+            | SavedChildPurpose::NestedDb
             | SavedChildPurpose::CodeDebug
             | SavedChildPurpose::CodeWorkspace
             | SavedChildPurpose::PlatformBroker => {
@@ -980,13 +1040,14 @@ mod tests {
     fn purposes_have_exact_main_registered_names() {
         for purpose in [
             SavedChildPurpose::NestedHttp,
+            SavedChildPurpose::NestedDb,
             SavedChildPurpose::CodeRecovery,
             SavedChildPurpose::CodeDebug,
             SavedChildPurpose::CodeWorkspace,
             SavedChildPurpose::PlatformBroker,
         ] {
             let bytes = serde_json::to_vec(&purpose).unwrap();
-            assert_eq!(bytes, format!("\"{}\"", purpose.as_str()).as_bytes());
+            assert_eq!(bytes, format!("\"{}\"", purpose.wire_name()).as_bytes());
             assert_eq!(
                 serde_json::from_slice::<SavedChildPurpose>(&bytes).unwrap(),
                 purpose
@@ -1203,5 +1264,124 @@ mod tests {
         assert_eq!(w1["family"]["graph_step"], 2);
         assert_eq!(w2["family"]["graph_step"], 5);
         assert_ne!(w1["family"]["graph_step"], w2["family"]["graph_step"]);
+    }
+
+    #[tokio::test]
+    async fn nested_db_purpose_registers_caches_isolates_and_routes_composite() {
+        let reg = Arc::new(RecordingRegistrar::new(0x5e));
+        let root = SavedChildRootIdentity {
+            application_id: 31,
+            version_id: 41,
+            frozen_definition_sha256: "ab".repeat(32),
+        };
+        let db_provider = Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+            reg.clone(),
+            None,
+            &root,
+            true,
+            "load_items",
+            "db_insert",
+            4,
+            2,
+            "e1:root",
+            "m1:item-2",
+            &[0x33; 32],
+            vec![SavedChildPurpose::NestedDb],
+        ));
+
+        // 1. NestedDb re-verifies with Main on every DB visit (SEC-5E4-01) so
+        //    live claim, RUNNING state, and active ancestor scopes are checked
+        //    before every direct DB dial.
+        let first = db_provider
+            .for_visit("m1:item-2", "db_insert", SavedChildPurpose::NestedDb)
+            .await
+            .expect("nested_db visit");
+        let second = db_provider
+            .for_visit("m1:item-2", "db_insert", SavedChildPurpose::NestedDb)
+            .await
+            .expect("re-verified nested_db visit");
+        assert_eq!(first.registered_scope_ref(), Some(&reg.scope_ref));
+        assert_eq!(second.registered_scope_ref(), Some(&reg.scope_ref));
+        assert_eq!(reg.calls.load(Ordering::SeqCst), 2);
+
+        let wire: serde_json::Value =
+            serde_json::from_slice(reg.last_json.lock().await.as_ref().unwrap()).unwrap();
+        assert_eq!(wire["purposes"], serde_json::json!(["nested_db"]));
+        assert_eq!(wire["family"]["kind"], "map_item");
+        assert_eq!(wire["family"]["owned_node_id"], "db_insert");
+
+        // 2. Purpose isolation: NestedHttp is denied on a NestedDb-only provider.
+        assert_eq!(
+            db_provider
+                .for_visit("m1:item-2", "db_insert", SavedChildPurpose::NestedHttp)
+                .await
+                .unwrap_err(),
+            HttpActionError::PolicyDenied
+        );
+
+        // 3. Composite routing directs NestedDb to the registered provider and CodeRecovery to code.
+        let code_reg = Arc::new(RecordingRegistrar::new(0x5f));
+        let code_provider = Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+            code_reg.clone(),
+            None,
+            &root,
+            true,
+            "load_items",
+            "py_node",
+            4,
+            2,
+            "e1:root",
+            "m1:item-2",
+            &[0x44; 32],
+            vec![SavedChildPurpose::CodeRecovery],
+        ));
+        let composite = CompositeSavedChildScopeProvider::new(db_provider, code_provider);
+        let routed = composite
+            .for_visit("m1:item-2", "db_insert", SavedChildPurpose::NestedDb)
+            .await
+            .expect("composite nested_db route");
+        assert_eq!(routed.registered_scope_ref(), Some(&reg.scope_ref));
+        let routed_code = composite
+            .for_visit("m1:item-2", "py_node", SavedChildPurpose::CodeRecovery)
+            .await
+            .expect("composite code route");
+        assert_eq!(
+            routed_code.registered_scope_ref(),
+            Some(&code_reg.scope_ref)
+        );
+        assert_eq!(
+            composite
+                .for_visit("m1:item-2", "db_insert", SavedChildPurpose::CodeRecovery)
+                .await
+                .unwrap_err(),
+            HttpActionError::PolicyDenied
+        );
+    }
+
+    #[test]
+    fn saved_child_http_owner_requested_purposes_matches_action_kinds() {
+        let http_only = SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["h".into()]))
+            .with_action_kinds(true, false);
+        assert_eq!(
+            http_only.requested_purposes(),
+            vec![SavedChildPurpose::NestedHttp]
+        );
+        let db_only = SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["d".into()]))
+            .with_action_kinds(false, true);
+        assert_eq!(
+            db_only.requested_purposes(),
+            vec![SavedChildPurpose::NestedDb]
+        );
+        let both = SavedChildHttpOwner::new(
+            10,
+            20,
+            &[0x11; 32],
+            BTreeSet::from(["h".into(), "d".into()]),
+        )
+        .with_action_kinds(true, true);
+        assert_eq!(
+            both.requested_purposes(),
+            vec![SavedChildPurpose::NestedHttp, SavedChildPurpose::NestedDb]
+        );
     }
 }

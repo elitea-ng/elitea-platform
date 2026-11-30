@@ -255,6 +255,7 @@ fn factory() -> (CompilerParallelBranches, ParallelNodeDefinition) {
             code_recovery: false,
             saved_code: std::collections::BTreeMap::new(),
             http_action: None,
+            db_action: None,
             execution_generation: None,
             saved_child_registrar: None,
             root_source_identity: None,

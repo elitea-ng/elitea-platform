@@ -103,6 +103,9 @@ pub(crate) struct OrdinaryNativeAgentAssembler {
     /// The cloud browser's sessions (ADR-0049): `None` leaves every browser
     /// tool answering `browser_unavailable`.
     browser_sessions: Option<Arc<crate::browser_run::BrowserSessions>>,
+    /// 5e-4: worker-wide 32-permit DB connection semaphore shared across
+    /// saved pipeline tools called by ordinary agents.
+    db_worker_semaphore: Arc<tokio::sync::Semaphore>,
 }
 
 /// Shared provider/session dependencies; constructing them never starts Runner.
@@ -148,6 +151,8 @@ impl OrdinaryNativeAgentAssembler {
             web_runtime: None,
             workspace_runs: None,
             browser_sessions: None,
+            db_worker_semaphore:
+                elitea_agent_runtime::toolkits::DbConnectionLimits::default_worker_semaphore(),
         }
     }
 
@@ -158,6 +163,17 @@ impl OrdinaryNativeAgentAssembler {
         browser_sessions: Option<Arc<crate::browser_run::BrowserSessions>>,
     ) -> Self {
         self.browser_sessions = browser_sessions;
+        self
+    }
+
+    /// SEC-5E4-04: share the worker-wide 32-permit DB connection semaphore across
+    /// ordinary-agent and pipeline assemblers.
+    #[must_use]
+    pub(crate) fn with_db_worker_semaphore(
+        mut self,
+        semaphore: Arc<tokio::sync::Semaphore>,
+    ) -> Self {
+        self.db_worker_semaphore = semaphore;
         self
     }
 
@@ -493,6 +509,9 @@ impl OrdinaryNativeAgentAssembler {
         let pipeline_tool_journals = event_source
             .as_ref()
             .map(|session| session.pipeline_tool_journals(self.sessions.checkpoint_limits()));
+        let db_session_journal = event_source
+            .as_ref()
+            .map(|session| session.db_session_journal(self.sessions.checkpoint_limits()));
         let (runtime, fresh_execution_mode) = self
             .materialize_runtime(
                 &tool_snapshot,
@@ -507,6 +526,7 @@ impl OrdinaryNativeAgentAssembler {
                 plan.conversation_id().to_owned(),
                 code_runtime,
                 pipeline_tool_journals,
+                db_session_journal,
                 attachment_library,
                 nested_attachment_library,
                 browser_host.as_ref(),
@@ -735,6 +755,7 @@ impl OrdinaryNativeAgentAssembler {
         pipeline_tool_journals: Option<
             Arc<dyn super::graph::node_recovery_runtime::PipelineToolJournalAuthority>,
         >,
+        db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
         attachment_library: Option<Arc<super::attachment_tools::AttachmentLibrary>>,
         nested_attachment_library: Option<Arc<super::attachment_tools::AttachmentLibrary>>,
         browser_host: Option<&elitea_agent_runtime::toolkits::BrowserToolHost>,
@@ -966,6 +987,17 @@ impl OrdinaryNativeAgentAssembler {
             Arc::clone(runtime_context),
             Arc::clone(tool_policy.content_controls().untrusted()),
         ));
+        let shared_db_executor: Option<
+            Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>,
+        > = db_session_journal.as_ref().map(|_| {
+            Arc::new(super::graph::db_action_runtime::LiveDbActionExecutor::new(
+                elitea_agent_runtime::toolkits::DbConnectionLimits::for_execution(Arc::clone(
+                    &self.db_worker_semaphore,
+                )),
+                Arc::clone(tool_policy.db_egress_permits()),
+                Arc::clone(tool_policy.egress()),
+            )) as Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>
+        });
         let (materialized, skipped_pipelines) = materialize_application_toolset(
             tool_snapshot,
             self.platform.as_ref(),
@@ -1001,6 +1033,7 @@ impl OrdinaryNativeAgentAssembler {
                     ),
                 )),
             )
+            .with_db_action_capabilities(shared_db_executor, db_session_journal)
             .with_delegation(super::application_tools::root_delegation_scope(
                 runtime_context,
                 profile.kind(),
@@ -1645,7 +1678,7 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
             let redeemed = self
                 .redeem_for_runner(assembly, tool_policy.as_ref())
                 .await?;
-            self.assemble_redeemed(redeemed, tool_policy).await
+            Box::pin(self.assemble_redeemed(redeemed, tool_policy)).await
         }
         .instrument(span.clone())
         .await;
