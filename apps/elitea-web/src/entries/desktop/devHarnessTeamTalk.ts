@@ -10,6 +10,7 @@
  *  - `done`: Reviewer replies (`consult_finished`), Coder answers and the turn is done.
  * The stages are separate calls so each `agent_state` renders before the next one arrives.
  */
+import { createFakeAdditionalFoldersIpc, fakeAdditionalFolders, fakeFolder, type FakeAdditionalFoldersIpc } from '@/shared/desktop/additionalFoldersIpc.fake';
 import type { TrustEntry, TrustIpc, TrustStatus } from '@/shared/desktop/trustIpc';
 import type { AgentEvent } from '@/shared/desktop/workspaceIpc';
 
@@ -104,4 +105,10 @@ export function harnessTrustIpc(): TrustIpc & { revoked: string[] } {
     list: () => Promise.resolve(entries),
     onEvent: () => Promise.resolve(() => undefined),
   };
+}
+
+/** The additional folders: elitea-platform reads two folders outside it, one of them missing. */
+export function harnessAdditionalFoldersIpc(): FakeAdditionalFoldersIpc {
+  const folders = [fakeFolder('/Users/me/code/shared-lib'), fakeFolder('/Users/me/notes/specs', { active: false, inactive_reason: 'missing' })];
+  return createFakeAdditionalFoldersIpc([fakeAdditionalFolders({ workspace_id: 'w1', folders })], { w1: { name: 'elitea-platform', path: '/Users/me/code/elitea-platform' } });
 }

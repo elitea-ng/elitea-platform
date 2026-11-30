@@ -5,6 +5,7 @@
  * - Workspace: where a new thread works ("Work in": this folder or a new task worktree, `WorkInChip`), and where the
  *   thread runs, with the actions that move it ("Send to cloud", `RunLocationControl`).
  * - Sandbox: the folder's sandbox state ("No sandbox" / "Trust paused", `TrustBadge`, with Revoke), else "Sandboxed".
+ * - Additional folders: the folders outside this one that its agent may read, with Remove and "Add folder…".
  * - Sub-agents: the read-only sub-agents the agents may start (always offered here; nothing to switch).
  * - Step limit: the model steps each run here may take (`StepLimitMenu`; `/steps` sets the same).
  * - Models: each agent's model in this thread (`AgentModelRow`), its own unless chosen here (`agentModels`).
@@ -19,6 +20,7 @@ import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
+import { ThreadAdditionalFolders, useAdditionalFoldersOffered } from '@/features/additional-folders';
 import { TrustBadge, useFolderTrustBadged } from '@/features/folder-trust';
 import { composer } from '@/features/workspace';
 import { t } from '@/shared/i18n';
@@ -60,6 +62,17 @@ function SandboxValue({ workspaceId }: { readonly workspaceId: string }): React.
   // A trusted folder (or one whose trust is paused) carries its badge, with Revoke; an untrusted one runs its commands
   // in the sandbox. A worktree's state is its parent's (`inherited_from`).
   return useFolderTrustBadged(workspaceId) ? <TrustBadge workspaceId={workspaceId} /> : <Value testId="thread-settings-sandboxed">{t('workspace.settings.sandboxed', 'Sandboxed')}</Value>;
+}
+
+function AdditionalFoldersSetting({ workspaceId }: { readonly workspaceId: string }): React.JSX.Element | null {
+  const offered = useAdditionalFoldersOffered();
+  if (!offered) return null;
+  return (
+    <SettingRow label={t('workspace.settings.additionalFolders', 'Additional folders')} testId="thread-settings-additional-folders">
+      {/* Keyed: a choice or an error of one folder never shows on another. */}
+      <ThreadAdditionalFolders key={workspaceId} workspaceId={workspaceId} />
+    </SettingRow>
+  );
 }
 
 interface AgentModelRowProps {
@@ -137,6 +150,7 @@ export function ThreadSettings({ workspaceId, projectId, local, workspace, agent
           <SandboxValue workspaceId={workspaceId} />
         </SettingRow>
       )}
+      {local && <AdditionalFoldersSetting workspaceId={workspaceId} />}
       {local && (
         <SettingRow label={t('workspace.settings.subAgents', 'Sub-agents')} testId="thread-settings-sub-agents">
           <Value>{t('workspace.settings.subAgentsValue', 'Read-only, offered')}</Value>

@@ -15,6 +15,7 @@
  * - `hooks`: the person's hooks (#1237);
  * - `computer-use`: computer use on this device (ADR-0047, #1584);
  * - `trusted-folders`: the folders whose commands run without a sandbox (ADR-0061, #3062);
+ * - `additional-folders`: the folders outside a workspace folder that its agent may read;
  * - `troubleshoot`: the Doctor (apps/elitea-desktop README, "Diagnostics").
  */
 export const DESKTOP_SETTINGS_TABS = [
@@ -23,6 +24,7 @@ export const DESKTOP_SETTINGS_TABS = [
   { id: 'hooks', label: 'Hooks' },
   { id: 'computer-use', label: 'Computer use' },
   { id: 'trusted-folders', label: 'Trusted folders' },
+  { id: 'additional-folders', label: 'Additional folders' },
   { id: 'troubleshoot', label: 'Troubleshoot' },
 ] as const;
 

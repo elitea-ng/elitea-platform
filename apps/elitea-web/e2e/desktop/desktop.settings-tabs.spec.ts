@@ -1,5 +1,5 @@
 /**
- * Settings' desktop rows open their pages (#3078) on the desktop shell's dev harness. The six desktop tabs ride on the
+ * Settings' desktop rows open their pages (#3078) on the desktop shell's dev harness. The seven desktop tabs ride on the
  * `/settings/$tab` catch-all, and the unknown-tab redirect used to send each click straight back to Project general.
  */
 import { expect, test } from '@playwright/test';
@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 // A cold Vite server compiles the whole shell on the first load.
 test.setTimeout(180_000);
 
-const ROWS = ['Approval rules', 'MCP servers', 'Hooks', 'Computer use', 'Trusted folders', 'Troubleshoot'] as const;
+const ROWS = ['Approval rules', 'MCP servers', 'Hooks', 'Computer use', 'Trusted folders', 'Additional folders', 'Troubleshoot'] as const;
 
 test('each desktop row of Settings opens its page and stays there', async ({ page }) => {
   // The harness has no project to show Project general for: it opens on a desktop tab, then walks every row.
