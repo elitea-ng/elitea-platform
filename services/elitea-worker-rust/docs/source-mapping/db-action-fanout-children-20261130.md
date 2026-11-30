@@ -111,3 +111,35 @@ Verified without modifying any fixture file (`db_action_tests::etl_acceptance_fi
   - `node scripts/i18n-backfill.mjs --check` — OK.
   - `npm audit --audit-level=high` — 0 high/critical vulnerabilities.
 - **Hygiene**: Secret scan, local-path scan, ETL fixture integrity check, SQL migration untouched check, and commit-trailer check over `git diff origin/main...HEAD` — CLEAN.
+
+## Live Disposable Stack & Real-Browser Acceptance Receipt (`p5e4v`, `1b97cd7bc` + `038739aff`)
+
+### Live-stack root-cause discovery fixed before final pass
+
+- **`038739aff` (`p5e4v`)**: Real-browser saving of `db5e4-map-conc6` caught a frontend `stateReferenceIssues` validation catch-22 in `apps/elitea-web/src/features/pipelines/lib/graphAdmission.nodes.ts` (`stateReferenceIssues` exempted Map child-local channels `item`/`index` only when `ref.field.startsWith('input')`, blocking Map-owned `type: db` `statements[*].params[*].from` and `type: http` `request.*` bindings). Fixed with type-scoped `isMapOwnedInputRef(nodeType, field)` (`input*`, `http` `request.*`, `db` `statements[*]`; never `output` or `variables_to_clean`), proved by 6 new full-graph `collectGraphAdmissionIssues` regression tests in `graphMapAdmission.helpers.test.ts` and verified live after hot-swapping `elitea-web`.
+
+### Disposable stack `p5e4v` (`verify-profile`: `50 passed, 0 failed`)
+
+- **`ghcr.io/elitea-ng/elitea-main:p5e4-1b97cd7bc`** (`sha256:f9902ff6500ca13930a8b783db5069e71b806614e2561dcdf71ae753b65a60be`, `binary-check` `/elitea-main` marker `nested_db` count=`1`).
+- **`ghcr.io/elitea-ng/elitea-worker-rust:p5e4-1b97cd7bc`** (`sha256:f31350f3a9b7bd5980091a3d4db45603449a207894c437c85f87731349b30ed2`, `binary-check` `/usr/local/bin/elitea-worker-rust` marker `nested_db` count=`1`).
+- **`ghcr.io/elitea-ng/elitea-web:p5e4-1b97cd7bc`** (`sha256:cae7ece3ed4100197dec089afd1a21399a1ec1ec75189474e6e4351c7fa31e09`) -> hot-swapped after `038739aff` to **`ghcr.io/elitea-ng/elitea-web:p5e4-038739aff`** (`sha256:bb2c86166db24cb33dd2733a886bd91341dfa6467726b3c9020b21584169184f`, `binary-check` `/usr/share/nginx/html/spa` marker `"DB parameter bindings can read only item, index, or approved broadcasts."` count=`1`).
+- **Stack & ETL TLS setup**:
+  - `p5e4v` (`http://p5e4v.localhost:18590/app/`) `verify-profile`: `50 passed, 0 failed` (both initial boot and after `elitea-web` hot-swap).
+  - `elitea-etl-fixtures` (`etlctl.py up && verify`: `"ok": true`): TLS-only PostgreSQL 18 (`warehouse-pg:5432`) and MySQL 8.4 (`warehouse-mysql:3306`); `ELITEA_DB_EGRESS_ALLOWLIST` scoped to container IPs; ETL TLS CA appended to worker `/run/elitea-mcp-trust/mcp-mock-ca-bundle.pem` (`153` certs).
+  - Project `1` (`promptlib_public`, user `admin@centry.user` via `oidc.localhost:18598`): SQL credentials `27` (`warehouse-pg-loader`), `28` (`warehouse-mysql-loader`), and 4 enabled DB Action rules (`1: warehouse_pg.write`, `2: warehouse_pg.read`, `3: warehouse_mysql.write`, `4: warehouse_mysql.read`).
+
+### Real-browser verification (0 mocks; hard `page.reload()` and Run History `Restore Test` verified on each)
+
+1. **`db5e4-parallel-pg-mysql`** (Pipeline `1`, v`1`, Exec `1640eb88b20a63aacac123644517e006`): `Parallel` (`max_concurrency: 2`) owning `type: db` branches `pg_write` (`warehouse_pg.write`) + `mysql_write` (`warehouse_mysql.write`) -> **`SUCCEEDED`**, both returning `{affected_counts: [1], committed: true}`; Platform PG `execution_jobs`=`SUCCEEDED`; `2` active `nested_db` rows in `execution_saved_child_scopes`.
+2. **`db5e4-saved-children-parallel`** (`child-load-pg` Pipeline `2` v`2`, `child-load-mysql` Pipeline `3` v`3`, parent Pipeline `4` v`4`, Exec `0ec361791df2e87adcfcf06969706187`): `Parallel` (`max_concurrency: 2`) running attached saved pipelines `child-load-pg` (`warehouse_pg.write` -> `warehouse_pg.read` `p5e4-child-pg-1`) and `child-load-mysql` (`warehouse_mysql.write` -> `warehouse_mysql.read` `p5e4-child-my-1`) -> **`SUCCEEDED`**, both returning `first_row` JSON (`child_pg_ok`, `child_my_ok`); Platform PG `execution_jobs`=`SUCCEEDED`; `2` active `nested_db` rows in `execution_saved_child_scopes`. (Note: 4 transient `HTTP 503` responses were observed on `GET /api/v2/elitea_core/toolkit_available_tools/prompt_lib/1/{1,2}` in the editor while `db5e4-saved-children-parallel` saves and run succeeded.)
+3. **`db5e4-map-conc6`** (Pipeline `5`, v`5`, Exec `7162099c92255b054b07a046978c83d9`): verified negative guard alert (`"Node fan_map: worker.statements[0].params[0].from: DB parameter bindings can read only item, index, or approved broadcasts."`), then valid `Map` (`max_concurrency: 6`, 6 items `p5e4-map-1..6`, shared 4-permit per-execution DB semaphore) owning `warehouse_pg.write` -> `0` validation errors on Save, **`SUCCEEDED`** with all 6 item receipts (`index: 0..5`, `{affected_counts: [1], committed: true}`), `0` console errors, `0` uncaught `pageerror`, and `0` HTTP `>= 400` responses in that session; Platform PG `execution_jobs`=`SUCCEEDED`; `6` active `nested_db` rows in `execution_saved_child_scopes`.
+
+### Database & log ground-truth audit
+
+- **Platform PG**: `10/10` active `["nested_db"]` `execution_saved_child_scopes` rows across all 3 executions; `0` SQLSTATE `40001`/`25006` errors; `0` worker panics/fatals or password leaks in logs.
+- **Warehouse PG 18 (`warehouse-pg`)**: `8` rows in `etl.etl_runs` (`p5e4-par-pg-1`, `p5e4-map-1..6`, `p5e4-child-pg-1`) and `8/8` distinct `effect_id`s in `etl.elitea_effects`.
+- **Warehouse MySQL 8.4 (`warehouse-mysql`)**: `2` rows in `etl_runs` (`p5e4-par-my-1`, `p5e4-child-my-1`) and `2/2` distinct `effect_id`s in `elitea_effects`.
+
+### Teardown
+
+- Both `p5e4v` (`--volumes`) and `etlctl.py down` torn down cleanly (`0` remaining `elitea-p5*` / `etl` running containers).
