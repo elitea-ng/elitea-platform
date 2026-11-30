@@ -105,6 +105,11 @@ pub struct Facts {
     /// fixed words and plain folder names only. `None` when nothing was
     /// detected (or not in time), or when the policy has no shell.
     pub project: Option<String>,
+    /// The folder's additional folders (read only), as
+    /// [`elitea_local_tools::read_roots::ReadRoots::shown`] names them:
+    /// `~/…` under the home folder, plain names only; one it withholds is
+    /// [`FOLDER_NAME_WITHHELD`].
+    pub additional_folders: Vec<String>,
 }
 
 /// The stable part of the `## Environment` section for `facts`: it changes
@@ -185,6 +190,15 @@ pub fn current(facts: &Facts) -> String {
         format!("- Today: {}", facts.today),
         format!("- Workspace: {} ({})", facts.folder, git_line(&facts.git)),
     ]
+    .into_iter()
+    .chain((!facts.additional_folders.is_empty()).then(|| {
+        format!(
+            "- Additional folders (read only; give these paths to the file tools, which refuse \
+             writes there; reading them counts as content from outside the workspace): {}",
+            facts.additional_folders.join(", ")
+        )
+    }))
+    .collect::<Vec<_>>()
     .join("\n")
 }
 
@@ -459,6 +473,17 @@ pub async fn gather(
         plan_mode,
         tools,
         project,
+        additional_folders: {
+            let home = elitea_local_tools::sys::home_dir();
+            session
+                .read_roots()
+                .iter()
+                .map(|root| {
+                    elitea_local_tools::read_roots::ReadRoots::shown(root, home.as_deref())
+                        .unwrap_or_else(|| FOLDER_NAME_WITHHELD.to_owned())
+                })
+                .collect()
+        },
     }
 }
 
@@ -498,6 +523,7 @@ mod tests {
                 "git_diff",
             ]),
             project: None,
+            additional_folders: Vec::new(),
         }
     }
 
@@ -764,5 +790,20 @@ mod tests {
         assert!(current(&one).starts_with(CURRENT_HEADING));
         assert!(current(&other).contains("- Today: 2026-10-11"));
         assert!(current(&other).contains("(git: branch feature, 17 changed files)"));
+    }
+
+    #[test]
+    fn additional_folders_are_named_in_the_current_part_only() {
+        let none = facts();
+        assert!(!current(&none).contains("Additional folders"));
+        let mut some = facts();
+        some.additional_folders = vec!["~/src/specs".into(), FOLDER_NAME_WITHHELD.into()];
+        assert_eq!(preamble(&none), preamble(&some));
+        let text = current(&some);
+        assert!(
+            text.contains("- Additional folders (read only;")
+                && text.ends_with(": ~/src/specs, (name withheld)"),
+            "{text}"
+        );
     }
 }

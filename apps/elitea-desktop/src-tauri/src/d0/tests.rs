@@ -11901,3 +11901,8 @@ mod consult_tests;
 /// Full auto (ADR-0061 amendment of 2026-11-26, #3079).
 #[path = "full_auto_tests.rs"]
 mod full_auto_tests;
+
+/// Additional folders (read only): a turn reads them, a change reaches the
+/// open session.
+#[path = "additional_folders_tests.rs"]
+mod additional_folders_tests;

@@ -399,7 +399,8 @@ sandbox. Approvals follow the trusted folder's layers
 (`libs/rust/local-tools/src/approvals/trust.rs`): forbidden and ask rules and
 the policy first; an allow rule the person wrote (never a repository's)
 allows; after the turn read outside content (a remote toolkit, MCP, web,
-browser or computer tool, or a later agent's turn of a routed message) every
+browser or computer tool, a later agent's turn of a routed message, or a
+file outside the folder: **Additional folders**) every
 other host command is asked with `source: "taint"`, which neither bypass
 mode nor the unattended grant answers (Full auto does, except its hard-deny
 list: **Full auto**); otherwise only routine commands that
@@ -449,6 +450,58 @@ answer carries `execution: "host"`. The commit report counts them
 (`host_commands`, `trusted`; the server stamps `ran_outside_sandbox`). A
 failed tool's `tool_result` event carries its `code` (without the
 `local_tools.` prefix), so `sandbox_unavailable` can offer trust.
+
+## Additional folders (`src/trust/folders.rs`, `src/trust_commands.rs`, `libs/rust/local-tools/src/read_roots.rs`)
+
+A folder can have up to 16 additional folders outside it that the agent may
+read, never write. A task worktree has its folder's list and cannot change
+it. The list applies from the next tool call of an open session (the change
+comes on `trust://event`). It does the same in sandbox and no-sandbox mode:
+
+- The file tools (`read_file`, `list_tree`, `search_files`, `find_files`,
+  `read_document`) take an absolute path, or `~/…`, in an added folder. They
+  read through a confined workspace rooted there, with the same `path_deny`
+  globs (relative to that folder), `.git` rules and deny list. The result
+  carries `additional_folder`. Every write there is refused
+  (`outside_workspace`).
+- Commands: the sandbox already reads outside the workspace (deny list and
+  `path_deny` hidden; `path_deny` now also under each added folder), and
+  writes stay confined. A command that the rules allow and that names a path
+  outside the workspace in no added folder (an operand, an option value, an
+  input redirect; system directories and the session's temporary and cache
+  directories excepted) is asked first, and "always allow" is not offered.
+  The scan reads the command line only: a script or a variable can still
+  read elsewhere.
+- Any call that reads outside the workspace (an added folder, or a path a
+  command names) records an untrusted read for the turn. In a trusted
+  folder, the rest of the turn's host commands are then asked with
+  `source: "taint"`. Adding a folder never clears that.
+- The environment section names the folders as `~/…` (plain names only;
+  anything else is `(name withheld)`).
+
+Only the person adds a folder. `additional_folder_pick` opens the native
+folder picker on the host (the webview never names the path), checks the
+folder, and keeps it under a one-time token for 10 minutes.
+`additional_folder_add` adds it only with that token, for the same folder,
+after the confirmation dialog. No tool calls either command.
+
+| Command | Args | Returns |
+|---------|------|---------|
+| `additional_folders_status` | `{workspace_id}` | `AdditionalFolders`: `{workspace_id, folders: {path, added_at, active, inactive_reason: "missing"\|"moved"\|"refused"\|null}[], inherited_from, editable, allowed_by_policy, cleared_by: "tamper"\|null, confirmation_version, max_folders}`. `active` is false for every folder while the policy turns local work off. Rejects `workspace_unknown` |
+| `additional_folder_pick` | `{workspace_id}` | `{token, path, confirmation_version}`, or `null` when the person cancelled. Rejects `folders_not_allowed` (the policy turns local work off), `folder_refused` (a task worktree; the filesystem root or the home folder itself; a folder holding the app's data or inside it; the folder itself or a folder inside it; a credential folder; not a folder), `too_many_folders` |
+| `additional_folder_add` | `{workspace_id, token, confirmation_version}` | `AdditionalFolders`. Rejects `pick_expired` (unknown, used, another folder's or older than 10 minutes), `confirmation_outdated` (not `1`), `folders_not_allowed`, `folder_refused` (the folder moved since the pick, or is refused now), `too_many_folders` |
+| `additional_folder_remove` | `{workspace_id, path}` | `AdditionalFolders`; allowed under every policy. Rejects `folder_refused` (a task worktree) |
+| `additional_folders_list` | `{}` | `{workspace_id, name, path, folders, allowed_by_policy}[]` of every root folder with at least one added folder |
+
+The list is `<app data>/workspaces/<id>/additional-folders.json` (0600): the
+SHA-256 of the folder's canonical path and, for each added folder, its
+canonical path, that path's SHA-256, `added_at` and `confirmation_version`.
+Each change appends a `folders` line to the trust ledger, naming the
+digest of the file it wrote (paths appear there as digests only). A list the
+ledger does not name is tampering, as for `trust.json`: every trusted folder
+is suspended and every list is emptied (`cleared_by: "tamper"`); the person
+adds the folders again. An added folder whose canonical path or its digest
+changed is inactive (`moved`).
 
 ## The local agent turn (D0, `src/d0/`)
 
