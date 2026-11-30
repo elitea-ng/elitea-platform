@@ -2,8 +2,8 @@
 
 | Item | Value |
 | --- | --- |
-| Date | 2026-11-29 |
-| Status | Implemented & unit/gate verified (Draft PR CI & coordinator live-stack/browser verification pending after XHigh security review) |
+| Date | 2026-11-30 |
+| Status | Verified end-to-end — XHigh 4-pass security review PASS, Draft PR #3162 CI 45/45 GREEN, and live disposable stack (`p5e3v`) + real-browser PG 18 / MySQL 8.4 TLS acceptance PASS on `23f37538d5ef` |
 | Branch | `feat/5e3-db-action-node-admitted` (from `origin/main` `c96512077`) |
 | Migration | None needed (per T-5E §9 D2: Worker claim-fenced journal + target-DB `<marker_table>` is the effect ledger; `0288_db_action_rules.sql` landed in `5e-2`) |
 | Spec | `handoffs/point5-wave1-20261008/T-5E-db-node.md`, `services/elitea-worker-rust/docs/database-action-node-design.md` |
@@ -27,13 +27,15 @@ Legacy `elitea_sdk/tools/sql/api_wrapper.py` executed raw `text(sql)` with no pa
   - `libs/proto/contracts/pipeline-node-settings-v1.json` (`max_db_timeout_ms: 120000`, `"db"` family, `db_timeout_range`)
   - `libs/go/faults/registry/worker.json`, `libs/go/faults/codes_gen.go`, `docs/errors/README.md` (`pipeline.db.failed`, `pipeline.db.timeout`)
 - **Rust runtime (`libs/rust/agent-runtime`)**:
+  - `Cargo.toml`, `libs/rust/Cargo.lock` (`sqlx` switched to `tls-rustls-ring-native-roots`, zero new crates, `webpki-roots 1.0.9` removed)
   - `src/graph/db_action.rs`, `src/graph/db_action_tests.rs`, `src/graph/mod.rs`
   - `src/graph/node_settings.rs`, `src/graph/node_settings_tests.rs`
-  - `src/toolkits/families/sql/{lexer.rs,client.rs,tools.rs,db_action_driver.rs,mod.rs}`, `src/toolkits/mod.rs`
+  - `src/toolkits/families/sql/{lexer.rs,client.rs,tools.rs,db_action_driver.rs,mod.rs}`, `src/toolkits/{mod.rs,sql_tests.rs}`
 - **Rust Worker (`services/elitea-worker-rust`)**:
+  - `Cargo.toml`, `Cargo.lock` (`sqlx` switched to `tls-rustls-ring-native-roots`, zero new crates)
   - `src/agents/graph/{db_action_runtime.rs,db_action_tests.rs,compiler.rs,map_compiler.rs,parallel_compiler.rs,node_recovery_owner.rs,node_settings_definition.rs,node_settings_runtime.rs,node_settings_tests.rs,mod.rs}`
   - `src/state/postgres_checkpointer/node_attempts.rs` (`DbSessionJournal` on `PostgresCheckpointer` & `ApplicationCheckpointers`, domain-separated `d1:` threads)
-  - `src/agents/{pipeline.rs,session.rs}` (`db_action_snapshot` parsing, worker-wide 32-permit semaphore + per-execution 4-permit semaphore, `LiveDbActionExecutor`, `DbSessionJournal` wiring)
+  - `src/agents/{pipeline.rs,pipeline/composition.rs,session.rs}` (`db_action_snapshot` parsing & scope verification, `public_application_details` redaction, worker-wide 32-permit semaphore + per-execution 4-permit semaphore, `LiveDbActionExecutor`, `DbSessionJournal` wiring)
 - **Go Main (`services/elitea-main`)**:
   - `internal/domain/pipelinelimits/{limits.go,db_nodes.go,db_nodes_test.go,node_settings.go,node_settings_test.go,node_types_test.go}`
   - `internal/infra/db/repos/{applications.go,applications_db_action_test.go}`, `internal/api/v2/mcp/internal_applications_version.go`
@@ -133,8 +135,32 @@ Legacy `elitea_sdk/tools/sql/api_wrapper.py` executed raw `text(sql)` with no pa
   - `npx vitest run --maxWorkers=2` on `src/features/pipelines/` (3,059 existing + 10 targeted files including `DbNode.test.tsx`, `dbAction.helpers.test.ts`, `graphDbAdmission.helpers.test.ts`, `runtimeContract.constants.test.ts`, `nodeSettings.helpers.test.ts`, `NodeTypeSelector.test.tsx`, `nodeTypeSelector.helpers.test.ts`, `AddNodeMenu.test.tsx`, `GraphExtensionsAdmission.test.tsx`, `ParallelAuthoringGate.test.tsx`): **ALL PASS**
   - Static gates (`check-budgets`, `i18n-backfill --check`, `check-testid-namespace`, `check-layer-cycle`, `check-dead-code`, `check-parity-manifest`, `theme-gate` 9/9 + 5 brandPack tests): **ALL PASS**
   - `npm audit --audit-level=high`: **0 high/critical** (21 pre-existing moderate dev-dep advisories)
-- **Fixtures honesty & skips**:
-  - Unit tests use scripted `PipelineDbActionExecutor` / `MemorySessionJournal` doubles in Worker and fake `RuleLoader` in Main; live PostgreSQL/MySQL wire execution (including read-only bypass DB rejection, injection matrix against real PG/MySQL engines, and real-browser acceptance against `warehouse-pg` / `warehouse-mysql`) runs in Draft PR CI and coordinator's disposable stack after XHigh security review.
+- **Fixtures honesty & live acceptance**:
+  - Unit tests use scripted `PipelineDbActionExecutor` / `MemorySessionJournal` doubles in Worker and fake `RuleLoader` in Main; `sql_tests.rs` proves live `sqlx` TLS handshakes (`VerifyFull` PG / `VerifyIdentity` MySQL) including `SSL_CERT_FILE` native root-CA loading. End-to-end live PostgreSQL 18 + MySQL 8.4 TLS execution, atomic `<marker_table>` writes, UI authoring, `5e-4` Parallel gate, and reload/restore persistence are verified below on disposable stack `p5e3v`.
+
+## Live Disposable Stack & Real-Browser Acceptance Receipt (`23f37538d5ef`)
+
+- **Verified HEAD**: `23f37538d5ef66e359c1037fe682f7b68333a792` (Draft PR #3162 CI: `45/45` green, `0` failing).
+- **ETL TLS Warehouse Fixtures (`elitea-etl-fixtures`, `scripts/acceptance/etl/etlctl.py init && material && up && verify`)**: `"ok": true` — verified TLS-only PostgreSQL 18 (`warehouse-pg:5432`) and TLS-only MySQL 8.4 (`warehouse-mysql:3306`); `ELITEA_DB_EGRESS_ALLOWLIST` scoped to exact container IPs on `elitea-etl-fixtures`; test CA appended to Worker `SSL_CERT_FILE=/run/elitea-mcp-trust/mcp-mock-ca-bundle.pem` bundle (`153` certs).
+- **Disposable Stack `p5e3v` (`verify-profile`: `50 passed, 0 failed`)**:
+  - `elitea-main:p5e3-23f37538d` (`sha256:a718c0b62acf52d6ca16ca9ebdf2f1e23b438842ea63049882848a5088400317`, `binary-check` `/elitea-main` marker `db_action_snapshot` count=`2`)
+  - `elitea-worker-rust:p5e3-23f37538d` (`sha256:89c4eb9bc359f7497370eb0346cfad813726f731a8733b6e926fe431824fefdf`, `binary-check` `/usr/local/bin/elitea-worker-rust` marker `db.marker_table_missing` count=`1`)
+  - `elitea-web:p5e3-23f37538d` (`sha256:fe041e064d71197060a9afdbde0abb4d36f937c77dec23ad55d2f2d58cdcd2f5`, `binary-check` `/usr/share/nginx/html/spa` marker `belongs on the project DB action rule or SQL credential, never on the pipeline node.` count=`1`)
+- **Real-browser verification (Project `1` `promptlib_public`, user `admin@centry.user`)**:
+  - **SQL credentials (`type: sql`, `shared: true`)**: `warehouse-pg-loader` (`id=27`, `warehouse-pg:5432`, `etl_loader`) and `warehouse-mysql-loader` (`id=28`, `warehouse-mysql:3306`, `etl_loader`).
+  - **Project `1` `Settings > DB actions` rules (`database_name: warehouse`, enabled)**:
+    - `warehouse_pg.write` (`id=1`, `postgres`, `write`, `configuration_id=27`, `marker_table: etl.elitea_effects`)
+    - `warehouse_pg.read` (`id=2`, `postgres`, `read`, `configuration_id=27`)
+    - `warehouse_mysql.write` (`id=3`, `mysql`, `write`, `configuration_id=28`, `marker_table: elitea_effects`)
+    - `warehouse_mysql.read` (`id=4`, `mysql`, `read`, `configuration_id=28`)
+  - **Authoring UI & `5e-4` gate**: `Add node > DB` selectable, `DbActionSettings` rendered cleanly, and placing `type: db` inside `Parallel` surfaced the typed `5e-4` refusal issue in the editor without crashing.
+  - **Live pipeline `db5e3-pg-mysql-live`** (App `1`, Version `1`, Execution `5a14a77d0d218aba22ed8bb0a2c11acf`, no `printer` node — direct terminal state output):
+    - **SUCCEEDED** (`1s`, `TERMINAL`) chaining PG 18 `write` (`VerifyFull`) -> PG 18 `read` (`VerifyFull`) -> MySQL 8.4 `write` (`VerifyIdentity`) -> MySQL 8.4 `read` (`VerifyIdentity`), emitting `PG={"run_id":"p5e3-live-run-1","status":"merged"} | MYSQL={"run_id":"p5e3-live-run-1","status":"merged"}`.
+    - Hard reload persistence (`page.reload()`), second hard reload, and Run History `Restore Test` verified (`0` console errors, `0` uncaught `pageerror`s, `0` post-login HTTP >= 400 responses, `0` Worker DB/TLS error logs).
+- **Warehouse user & atomic `<marker_table>` verification**:
+  - PostgreSQL 18 (`warehouse-pg`, TLS `verify-full`): `etl.etl_runs` confirmed `p5e3-live-run-1|merged`; `etl.elitea_effects` count `1` (`effect_id: e75905414b8506de4f1557cb004eeeb23465c252ac5c1e7805e14b0f101ee1d9`).
+  - MySQL 8.4 (`warehouse-mysql`, TLS `VERIFY_IDENTITY`): `etl_runs` confirmed `p5e3-live-run-1` / `merged`; `elitea_effects` count `1` (`effect_id: 39461fbc24bcadf4609d518fc24c0dd09dbd36633ceff783f59a0ddb7afea856`).
+- **Teardown**: Both `p5e3v` (`--volumes`) and `elitea-etl-fixtures` (`etlctl.py down`) torn down cleanly (`0` remaining containers).
 
 ## Review hardening items closed
 
