@@ -346,7 +346,8 @@ func checkNodeSettings(declared []map[string]*yaml.Node, state *yaml.Node) error
 				crosses = sequenceHas(fields["input"], NodeErrorsKey) ||
 					sequenceHas(fields["output"], NodeErrorsKey) ||
 					(nodeType == "llm" && (mappingHasKey(fields["input_mapping"], NodeErrorsKey) || mappingReferencesVariable(fields["input_mapping"], NodeErrorsKey))) ||
-					(nodeType == "http" && httpRequestReferencesStateKey(fields["request"], NodeErrorsKey))
+					(nodeType == "http" && httpRequestReferencesStateKey(fields["request"], NodeErrorsKey)) ||
+					(nodeType == "db" && dbStatementsReferenceStateKey(fields["statements"], NodeErrorsKey))
 			}
 			if crosses {
 				return settingsRefusal(id, "node_errors_nested_mapping")

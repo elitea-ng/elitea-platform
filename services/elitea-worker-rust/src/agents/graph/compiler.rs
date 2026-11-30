@@ -403,10 +403,10 @@ impl PipelineExecutionContext {
     }
 }
 
-struct PipelineDbActionBinding {
-    executor: Arc<dyn PipelineDbActionExecutor>,
-    session_journal: Arc<dyn DbSessionJournal>,
-    snapshot: Arc<DbActionFrozenSnapshotV1>,
+pub(super) struct PipelineDbActionBinding {
+    pub(super) executor: Arc<dyn PipelineDbActionExecutor>,
+    pub(super) session_journal: Arc<dyn DbSessionJournal>,
+    pub(super) snapshot: Arc<DbActionFrozenSnapshotV1>,
 }
 
 impl PipelineNodeRuntimes {
@@ -518,7 +518,7 @@ impl PipelineNodeRuntimes {
             .and_then(|ctx| ctx.http_action.clone())
     }
 
-    fn db_action_binding(&self) -> Option<Arc<PipelineDbActionBinding>> {
+    pub(super) fn db_action_binding(&self) -> Option<Arc<PipelineDbActionBinding>> {
         self.execution
             .as_ref()
             .and_then(|ctx| ctx.db_action.clone())
@@ -663,7 +663,10 @@ impl PipelineNodeRuntimes {
                     registrar,
                     agent_node_id,
                     owner,
-                    vec![crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                    vec![
+                        crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp,
+                        crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedDb,
+                    ],
                 ),
             )
                 as Arc<
@@ -2067,6 +2070,20 @@ impl PipelineDefinition {
             .collect()
     }
 
+    /// The ids of the top-level DB Action nodes this definition declares (5e-4).
+    #[must_use]
+    pub(crate) fn db_node_ids(&self) -> BTreeSet<String> {
+        self.nodes
+            .iter()
+            .filter(|node| {
+                matches!(node, PipelineNodeDefinition::Db(_))
+                    && !self.parallel_owned_nodes.contains(node.id())
+                    && !self.map_owned_nodes.contains(node.id())
+            })
+            .map(|node| node.id().to_owned())
+            .collect()
+    }
+
     /// Q2 (W3-2b): the language and platform-client flag of each Code node
     /// this definition declares, each node once.
     pub(super) fn code_languages(&self) -> Vec<(super::code::CodeLanguage, bool)> {
@@ -2841,6 +2858,9 @@ impl PipelineDefinition {
             None => super::node_recovery::NodeRecoveryPolicy::default(),
         };
         let settings_timeout_ms = admitted_settings.and_then(|s| s.settings.timeout_ms);
+        let require_scope_ref = !runtimes.application_scope_path.is_empty()
+            || runtimes.tool_visit.is_some()
+            || runtimes.saved_http_owner().is_some();
         let attempt = DbActionAttempt::new(
             node.clone(),
             rule,
@@ -2852,6 +2872,10 @@ impl PipelineDefinition {
             generation,
             settings_timeout_ms,
             runtimes.execution_deadline(),
+        )
+        .with_saved_child_scope(
+            runtimes.saved_child_scope_provider().cloned(),
+            require_scope_ref,
         );
         let mut wrapper = super::node_recovery_runtime::RecoverableNode::new(
             Arc::new(attempt),
@@ -2863,7 +2887,13 @@ impl PipelineDefinition {
         if let Some(admitted) = admitted_settings {
             wrapper = wrapper.with_settings(admitted.clone(), Some(execution_id));
         }
-        let next = builder.node(wrapper);
+        let next = if require_scope_ref {
+            builder.node(parallel_compiler::DbBranchNode {
+                inner: Box::new(wrapper),
+            })
+        } else {
+            builder.node(wrapper)
+        };
         Ok(bind_transition(next, node.id(), node.transition()))
     }
 
@@ -2991,8 +3021,6 @@ impl PipelineDefinition {
     pub(crate) fn durable_tool_refusal(&self) -> Option<ToolPipelineCause> {
         if self.has_code_nodes() {
             Some(ToolPipelineCause::Code)
-        } else if self.has_db_nodes() {
-            Some(ToolPipelineCause::Db)
         } else if self.has_application_nodes() {
             Some(ToolPipelineCause::Agent)
         } else {

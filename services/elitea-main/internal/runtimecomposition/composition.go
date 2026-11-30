@@ -796,6 +796,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	// they have to be combined with is constructed.
 	var agentFreezer agentexecutionapp.CurrentApplicationVersionFreezer
 	var agentNestedVersions storage.CurrentApplicationVersionSource
+	var dbActionCreds *repos.DBActionCredentials
 	if config.AgentExecutionDispatchEnabled {
 		agentLimits := limits
 		agentLimits.MaxTransportMessageBytes = productionIndexTransportMessageBytes
@@ -1106,7 +1107,8 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if codeSources != nil {
 			agentStart.WithOriginalSourceDefinitions(codeSources)
 		}
-		dbActionCreds, dbCredsErr := repos.NewDBActionCredentials(
+		var dbCredsErr error
+		dbActionCreds, dbCredsErr = repos.NewDBActionCredentials(
 			dependencies.AdmissionPool,
 			dependencies.CurrentConfigurations.unsecreter,
 		)
@@ -2071,6 +2073,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	}
 	if nestedApplicationVersions != nil && codeSources != nil {
 		nestedApplicationVersions.WithFrozenSavedChildVersionCapture(codeSources)
+	}
+	if nestedApplicationVersions != nil && dbActionCreds != nil {
+		nestedApplicationVersions.WithDBActionRules(dbActionCreds)
 	}
 	// A served child carries its declared data classes (ADR-0044 decision 3),
 	// read from the same agent registry as the root's, once the delegation

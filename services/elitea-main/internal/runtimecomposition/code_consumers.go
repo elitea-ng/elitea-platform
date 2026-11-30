@@ -25,7 +25,7 @@ func configureCodeSourceCapture(config Config, deps Dependencies) (*repos.Execut
 			return nil, nil, errors.New("code consumers require original Code owner composition")
 		}
 		if config.AgentExecutionDispatchEnabled && deps.CurrentConfigurations != nil && deps.AdmissionPool != nil {
-			registry, err := repos.NewExecutionChildScopesRepository(deps.AdmissionPool, nil, []scope.Purpose{scope.NestedHTTP})
+			registry, err := repos.NewExecutionChildScopesRepository(deps.AdmissionPool, nil, []scope.Purpose{scope.NestedHTTP, scope.NestedDB})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -43,7 +43,7 @@ func configureCodeSourceCapture(config Config, deps Dependencies) (*repos.Execut
 	}
 	purposes := []scope.Purpose{scope.CodeRecovery}
 	if config.AgentExecutionDispatchEnabled && deps.CurrentConfigurations != nil {
-		purposes = append(purposes, scope.NestedHTTP)
+		purposes = append(purposes, scope.NestedHTTP, scope.NestedDB)
 	}
 	if deps.CodeWorkspaceCapabilities != nil {
 		purposes = append(purposes, scope.CodeWorkspace)

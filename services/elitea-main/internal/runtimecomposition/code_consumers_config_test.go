@@ -202,6 +202,9 @@ func TestConfigureCodeSourceCaptureEnablesNestedHTTPWithoutCodeOwnerRecovery(t *
 	if !registry.AllowsPurpose(executionchildscope.NestedHTTP) {
 		t.Fatal("expected NestedHTTP purpose enabled")
 	}
+	if !registry.AllowsPurpose(executionchildscope.NestedDB) {
+		t.Fatal("expected NestedDB purpose enabled")
+	}
 	for _, codePurpose := range []executionchildscope.Purpose{
 		executionchildscope.CodeRecovery,
 		executionchildscope.CodeDebug,

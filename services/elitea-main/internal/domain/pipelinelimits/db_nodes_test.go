@@ -110,45 +110,104 @@ func TestCheckRefusesInvalidDBNodesLimitsAndForbiddenFields(t *testing.T) {
 	}
 }
 
-func TestDBNodesRefusedInsideParallelAndMapFanoutNaming5e4(t *testing.T) {
+func TestDBNodesAdmittedInsideParallelAndMapFanoutWithC4AndMapBindingRules(t *testing.T) {
 	t.Parallel()
-	parallelDoc := `nodes:
+	parallelDoc := `state:
+  run_id: str
+  res: dict
+  out: list
+entry_point: p1
+nodes:
   - id: p1
     type: parallel
     branches:
       - id: b1
         node: db_child
+    max_concurrency: 1
+    wait: all
     output: [out]
+    transition: END
   - id: db_child
     type: db
     operation: warehouse.read
     statements:
-      - sql: SELECT 1
+      - sql: SELECT $1
+        params: [{from: run_id, type: text}]
     output: [res]
 `
-	err := pipelinelimits.Check(parallelDoc)
-	ref := pipelinelimits.Refusal(err)
-	if ref == nil || ref.Code != pipelinelimits.CodeParallelBranchUnsupported || !strings.Contains(ref.Message, "db_child") || !strings.Contains(ref.Message, "5e-4") {
-		t.Fatalf("expected Parallel DB refusal naming node and 5e-4, got %v", err)
+	if err := pipelinelimits.Check(parallelDoc); err != nil {
+		t.Fatalf("expected Parallel DB branch to be admitted in 5e-4, got %v", err)
 	}
 
-	mapDoc := `nodes:
+	mapDoc := `state:
+  items: list
+  run_id: str
+  res: dict
+  out: list
+entry_point: m1
+nodes:
   - id: m1
     type: map
     worker: db_worker
     source: items
-    output: [out]
+    item: row
+    index: idx
+    broadcast: [run_id]
+    outputs: [res]
+    destination: out
+    max_items: 8
+    max_concurrency: 8
+    transition: END
   - id: db_worker
+    type: db
+    operation: warehouse.write
+    mode: write
+    statements:
+      - sql: INSERT INTO t(run_id, idx, item) VALUES ($1, $2, $3)
+        params:
+          - {from: run_id, type: text}
+          - {from: idx, type: int8}
+          - {from: row, type: text}
+    result: {mode: affected_counts}
+    output: [res]
+`
+	if err := pipelinelimits.Check(mapDoc); err != nil {
+		t.Fatalf("expected Map DB worker with item/index/broadcast params to be admitted, got %v", err)
+	}
+
+	// Map DB worker reading non-broadcast parent state via param `from` must be refused.
+	badMapParam := strings.Replace(mapDoc, "broadcast: [run_id]", "broadcast: []", 1)
+	if ref := pipelinelimits.Refusal(pipelinelimits.Check(badMapParam)); ref == nil || ref.Code != pipelinelimits.CodeMapFormUnsupported {
+		t.Fatalf("expected CodeMapFormUnsupported for unbroadcast DB param in Map, got %v", ref)
+	}
+
+	// C4: owned DB fan-out child cannot bind `node_errors` via `statements[*].params[*].from`.
+	c4Doc := `state:
+  node_errors: {type: list, reducer: append}
+  res: dict
+  out: list
+entry_point: p1
+nodes:
+  - id: p1
+    type: parallel
+    branches:
+      - id: b1
+        node: db_child
+    max_concurrency: 1
+    wait: all
+    output: [out]
+    transition: END
+  - id: db_child
     type: db
     operation: warehouse.read
     statements:
-      - sql: SELECT 1
+      - sql: SELECT $1
+        params: [{from: node_errors, type: json}]
     output: [res]
+    settings: {on_error: continue}
 `
-	err = pipelinelimits.Check(mapDoc)
-	ref = pipelinelimits.Refusal(err)
-	if ref == nil || ref.Code != pipelinelimits.CodeMapFormUnsupported || !strings.Contains(ref.Message, "db_worker") || !strings.Contains(ref.Message, "5e-4") {
-		t.Fatalf("expected Map DB refusal naming node and 5e-4, got %v", err)
+	if ref := pipelinelimits.Refusal(pipelinelimits.Check(c4Doc)); ref == nil || ref.Code != pipelinelimits.CodeNodeSettingsInvalid || !strings.Contains(ref.Message, "node_errors") {
+		t.Fatalf("expected C4 node_errors_nested_mapping refusal on owned DB child, got %v", ref)
 	}
 }
 

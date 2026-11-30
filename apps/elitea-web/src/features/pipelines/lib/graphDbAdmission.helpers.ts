@@ -1,3 +1,5 @@
+import type { YamlPipelineNode } from './flow-editor/helpers/pipelineFlow.types';
+import { dbStatementStateRefs } from './graphAdmission.nodeReads';
 import type { AdmissionNode, GraphAdmissionIssue } from './graphAdmission.types';
 import { admissionIssue, toStringList } from './graphAdmission.types';
 
@@ -217,4 +219,9 @@ export function dbRequiredFields(node: AdmissionNode): readonly GraphAdmissionIs
     );
   }
   return [...issues, ...forbiddenDbKeyIssues(node)];
+}
+
+/** State keys referenced via `statements[*].params[*].from` on a DB node (5e-4 fan-out & C4 checks). */
+export function dbReferencedStateKeys(node: YamlPipelineNode): readonly string[] {
+  return dbStatementStateRefs(node).map((ref) => ref.target);
 }

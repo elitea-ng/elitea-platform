@@ -24,27 +24,37 @@
 //! - Parallel and Map fan-out child refusal naming the node & `5e-4`
 //! - Sentinel log/event redaction (password, param value, row value, SQL text never emitted)
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Write;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use adk_rust::graph::interrupt::Interrupt;
-use adk_rust::graph::{ExecutionConfig, MemoryCheckpointer, Node, NodeContext, State};
+use adk_rust::graph::{
+    Checkpoint, Checkpointer, ExecutionConfig, GraphError, MemoryCheckpointer, Node, NodeContext,
+    State,
+};
 use async_trait::async_trait;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use elitea_agent_runtime::graph::db_action::{
     BoundDbParam, DbActionDialect, DbActionError, DbActionFrozenRuleV1, DbActionFrozenSnapshotV1,
     DbActionMode, DbActionNodeDefinition, DbResultContract, db_activation_id, db_effect_id,
     db_effect_id_hex, params_digest,
 };
+use elitea_agent_runtime::graph::http_action::HttpActionError;
 use elitea_agent_runtime::graph::node_recovery::{NodeFailureClass, NodeRecoveryPolicy};
 use elitea_agent_runtime::graph::node_settings::NodeSettingsRefusal;
-use elitea_agent_runtime::toolkits::{DbReadOutcome, DbReconcileOutcome, DbWriteOutcome};
+use elitea_agent_runtime::toolkits::{
+    DbConnectionLimits, DbReadOutcome, DbReconcileOutcome, DbWriteOutcome,
+};
 use ring::digest;
 use serde_json::{Map, Value, json};
 
+use super::ParallelBranchDefinition;
 use super::compiler::{
-    FanoutChildRefusal, PipelineConfigurationError, PipelineDefinition, PipelineNodeRuntimes,
+    ParallelCompilerBinding, PipelineConfigurationError, PipelineDefinition, PipelineNodeRuntimes,
 };
 use super::db_action_runtime::{
     DbActionAttempt, DbActionCommittedProjector, DbSessionJournal, DbSessionKey,
@@ -57,9 +67,18 @@ use super::node_recovery_owner::{
 use super::node_recovery_receipt::NodeRecoveryRequiredReceipt;
 use super::node_recovery_runtime::tests::direct_tool_tests::scoped;
 use super::node_recovery_runtime::{
-    NodeAttemptActivation, NodeAttemptAuthority, NodeRecoveryFactory, NodeResultRecovery,
-    RecoverableNode,
+    NodeAttemptActivation, NodeAttemptAuthority, NodeAttemptJournal, NodeRecoveryFactory,
+    NodeResultRecovery, RecoverableNode,
 };
+use super::parallel::{
+    ParallelActivation, ParallelCheckpointAppender, ParallelCheckpointAuthority,
+    ParallelChildCheckpoint, ParallelChildCheckpointerFactory, ParallelChildOrigin,
+};
+use crate::agents::pipeline::saved_child_http::SavedChildScopeRef;
+use crate::agents::pipeline::saved_child_scope_provider::{
+    SavedChildRootIdentity, SavedChildScopeRegistrar,
+};
+use crate::state::{StateWriterLease, StateWriterLeaseLost};
 
 const EXEC_ID: &str = "exec-db-5e3";
 const GENERATION: u64 = 9;
@@ -1309,7 +1328,7 @@ nodes:
 }
 
 #[test]
-fn db_node_in_parallel_and_map_fanout_refused_naming_node_and_5e4() {
+fn db_node_in_parallel_and_map_fanout_admitted_with_map_param_and_c4_checks() {
     let parallel_yaml = r#"
 state:
   results: {type: list}
@@ -1341,22 +1360,19 @@ nodes:
       task: {type: fixed, value: "hi"}
     output: [out_b]
 "#;
-    let err = PipelineDefinition::from_yaml(parallel_yaml)
-        .err()
-        .expect("Parallel DB branch refused");
-    match &err {
-        PipelineConfigurationError::FanoutChildUnsupported { node, refusal } => {
-            assert_eq!(node, "db_branch");
-            assert_eq!(*refusal, FanoutChildRefusal::Db);
-        }
-        other => panic!("expected FanoutChildUnsupported Db, got {other:?}"),
-    }
-    assert!(err.to_string().contains("db_branch"));
-    assert!(err.to_string().contains("5e-4"));
+    let par_def =
+        PipelineDefinition::from_yaml(parallel_yaml).expect("Parallel DB branch admitted in 5e-4");
+    assert!(par_def.has_db_nodes());
+    assert!(
+        par_def.db_node_ids().is_empty(),
+        "fan-out owned DB node must not appear in top-level db_node_ids"
+    );
 
     let map_yaml = r#"
 state:
   items: {type: list}
+  run_id: {type: str}
+  secret_parent: {type: str}
   results: {type: list}
   out_item: {type: dict}
 entry_point: fan_map
@@ -1367,30 +1383,55 @@ nodes:
     worker: db_worker
     item: item
     index: idx
+    broadcast: [run_id]
     outputs: [out_item]
     destination: results
     max_items: 10
-    max_concurrency: 2
+    max_concurrency: 8
     transition: END
   - id: db_worker
     type: db
-    operation: wh.read
+    operation: wh.write
+    mode: write
     statements:
-      - sql: "SELECT 1"
+      - sql: "INSERT INTO t(run_id, idx, val) VALUES ($1, $2, $3)"
+        params:
+          - {from: run_id, type: text}
+          - {from: idx, type: int8}
+          - {from: item, type: text}
+    result: {mode: affected_counts}
     output: [out_item]
 "#;
-    let err = PipelineDefinition::from_yaml(map_yaml)
-        .err()
-        .expect("Map DB worker refused");
-    match &err {
-        PipelineConfigurationError::FanoutChildUnsupported { node, refusal } => {
-            assert_eq!(node, "db_worker");
-            assert_eq!(*refusal, FanoutChildRefusal::Db);
-        }
-        other => panic!("expected FanoutChildUnsupported Db, got {other:?}"),
-    }
-    assert!(err.to_string().contains("db_worker"));
-    assert!(err.to_string().contains("5e-4"));
+    let map_def = PipelineDefinition::from_yaml(map_yaml).expect("Map DB worker admitted in 5e-4");
+    assert!(map_def.has_db_nodes());
+    assert!(map_def.db_node_ids().is_empty());
+
+    // Map DB worker reading non-broadcast parent key must be refused!
+    let bad_map_yaml = map_yaml.replace("from: run_id", "from: secret_parent");
+    assert!(
+        PipelineDefinition::from_yaml(&bad_map_yaml).is_err(),
+        "Map DB worker must not read unbroadcast parent state"
+    );
+
+    // Durable tool refusal lifted for DB-only saved pipeline!
+    let saved_db_yaml = r#"
+state:
+  run_id: {type: str}
+  out: {type: dict}
+entry_point: q1
+nodes:
+  - id: q1
+    type: db
+    operation: wh.read
+    statements:
+      - sql: "SELECT $1"
+        params: [{from: run_id, type: text}]
+    output: [out]
+    transition: END
+"#;
+    let saved_def = PipelineDefinition::from_yaml(saved_db_yaml).expect("saved DB pipeline");
+    assert_eq!(saved_def.durable_tool_refusal(), None);
+    assert!(saved_def.db_node_ids().contains("q1"));
 }
 
 #[test]
@@ -1661,12 +1702,781 @@ nodes:
 fn etl_acceptance_fixtures_parse_with_db_nodes() {
     let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../scripts/acceptance/etl/pipelines");
-    for fixture in ["load_postgres.yaml", "load_mysql.yaml", "gold_build.yaml"] {
+    for fixture in [
+        "bronze_ingest.yaml",
+        "load_postgres.yaml",
+        "load_mysql.yaml",
+        "gold_build.yaml",
+    ] {
         let path = base.join(fixture);
         let yaml = std::fs::read_to_string(&path)
             .unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()));
         let def = PipelineDefinition::from_yaml(&yaml)
             .unwrap_or_else(|err| panic!("failed to parse {fixture}: {err}"));
         assert!(def.has_db_nodes(), "{fixture} should contain db nodes");
+        assert!(
+            !def.db_node_ids().is_empty(),
+            "{fixture} should declare top-level db_node_ids"
+        );
     }
+}
+
+// ---------- 5e-4 Fan-out child harness & proving tests ----------
+
+struct DbTestLease;
+impl StateWriterLease for DbTestLease {
+    fn ensure_current(&self) -> Result<(), StateWriterLeaseLost> {
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct DbMemAppender {
+    store: Mutex<BTreeMap<String, Checkpoint>>,
+}
+
+#[async_trait]
+impl Checkpointer for DbMemAppender {
+    async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+        self.store
+            .lock()
+            .expect("store")
+            .insert(checkpoint.thread_id.clone(), checkpoint.clone());
+        Ok(checkpoint.checkpoint_id.clone())
+    }
+
+    async fn load(&self, thread_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        Ok(self.store.lock().expect("store").get(thread_id).cloned())
+    }
+
+    async fn load_by_id(&self, _checkpoint_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        Ok(None)
+    }
+
+    async fn list(&self, _thread_id: &str) -> Result<Vec<Checkpoint>, GraphError> {
+        Ok(Vec::new())
+    }
+
+    async fn delete(&self, thread_id: &str) -> Result<(), GraphError> {
+        self.store.lock().expect("store").remove(thread_id);
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ParallelCheckpointAppender for DbMemAppender {
+    async fn append_after(
+        &self,
+        expected: Option<&Checkpoint>,
+        candidate: &Checkpoint,
+    ) -> Result<String, GraphError> {
+        let mut guard = self.store.lock().expect("store");
+        let existing = guard.get(&candidate.thread_id);
+        match (expected, existing) {
+            (Some(exp), Some(cur)) if exp.checkpoint_id != cur.checkpoint_id => {
+                return Err(GraphError::Other("conflict".to_owned()));
+            }
+            (None, Some(_)) | (Some(_), None) => {
+                return Err(GraphError::Other("conflict".to_owned()));
+            }
+            _ => {}
+        }
+        guard.insert(candidate.thread_id.clone(), candidate.clone());
+        Ok(candidate.checkpoint_id.clone())
+    }
+}
+
+#[derive(Default)]
+struct DbChildJournalFactory {
+    appender: Arc<DbMemAppender>,
+}
+
+#[async_trait]
+impl NodeRecoveryFactory for DbChildJournalFactory {
+    async fn open(
+        &self,
+        activation: &NodeAttemptActivation,
+        policy: &NodeRecoveryPolicy,
+    ) -> Result<NodeAttemptJournal, GraphError> {
+        let mut ctx = digest::Context::new(&digest::SHA256);
+        ctx.update(activation.root_thread_id.as_bytes());
+        ctx.update(b"\0");
+        ctx.update(activation.node_id.as_bytes());
+        ctx.update(&activation.step.to_be_bytes());
+        if let Some(visit) = &activation.visit {
+            ctx.update(visit);
+        }
+        let mut id = [0_u8; 32];
+        id.copy_from_slice(ctx.finish().as_ref());
+        let thread = format!("n1:{}", URL_SAFE_NO_PAD.encode(id));
+        Ok(NodeAttemptJournal::bound(
+            self.appender.clone(),
+            Arc::new(DbTestLease),
+            thread,
+            id,
+            policy.clone(),
+        ))
+    }
+}
+
+#[derive(Default)]
+struct DbFanoutAuthority {
+    parent: DbMemAppender,
+    child_stores: tokio::sync::Mutex<BTreeMap<String, Arc<MemoryCheckpointer>>>,
+    child_journals: Mutex<BTreeMap<String, Arc<DbChildJournalFactory>>>,
+}
+
+#[async_trait]
+impl Checkpointer for DbFanoutAuthority {
+    async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+        let existing = self.parent.load(&checkpoint.thread_id).await?;
+        self.parent
+            .append_after(existing.as_ref(), checkpoint)
+            .await
+    }
+
+    async fn load(&self, thread_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        self.parent.load(thread_id).await
+    }
+
+    async fn load_by_id(&self, _checkpoint_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+        Ok(None)
+    }
+
+    async fn list(&self, _thread_id: &str) -> Result<Vec<Checkpoint>, GraphError> {
+        Ok(Vec::new())
+    }
+
+    async fn delete(&self, _thread_id: &str) -> Result<(), GraphError> {
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ParallelCheckpointAppender for DbFanoutAuthority {
+    async fn append_after(
+        &self,
+        expected: Option<&Checkpoint>,
+        candidate: &Checkpoint,
+    ) -> Result<String, GraphError> {
+        self.parent.append_after(expected, candidate).await
+    }
+}
+
+#[async_trait]
+impl ParallelChildCheckpointerFactory for DbFanoutAuthority {
+    fn child_origin(&self, _: &ParallelActivation) -> Result<ParallelChildOrigin, GraphError> {
+        Ok(ParallelChildOrigin {
+            execution_id: EXEC_ID.to_owned(),
+            generation: GENERATION,
+        })
+    }
+
+    fn branch_thread_id(
+        &self,
+        activation: &ParallelActivation,
+        branch: &ParallelBranchDefinition,
+        ordinal: usize,
+        input_digest: &[u8; 32],
+        origin: &ParallelChildOrigin,
+    ) -> Result<String, GraphError> {
+        let prefix = if activation.map.is_some() {
+            "m1:"
+        } else {
+            "p1:"
+        };
+        let mut hash = digest::Context::new(&digest::SHA256);
+        hash.update(prefix.as_bytes());
+        hash.update(activation.root_thread_id.as_bytes());
+        hash.update(activation.node_id.as_bytes());
+        hash.update(&activation.step.to_be_bytes());
+        hash.update(branch.id().as_bytes());
+        hash.update(branch.node().as_bytes());
+        hash.update(&ordinal.to_be_bytes());
+        hash.update(input_digest);
+        hash.update(origin.execution_id.as_bytes());
+        Ok(format!("{prefix}{}", URL_SAFE_NO_PAD.encode(hash.finish())))
+    }
+
+    async fn for_branch(
+        &self,
+        activation: &ParallelActivation,
+        branch: &ParallelBranchDefinition,
+        ordinal: usize,
+        input_digest: &[u8; 32],
+        origin: &ParallelChildOrigin,
+    ) -> Result<ParallelChildCheckpoint, GraphError> {
+        let thread_id = self.branch_thread_id(activation, branch, ordinal, input_digest, origin)?;
+        let store = Arc::clone(
+            self.child_stores
+                .lock()
+                .await
+                .entry(thread_id.clone())
+                .or_insert_with(|| Arc::new(MemoryCheckpointer::new())),
+        );
+        let journals = Arc::clone(
+            self.child_journals
+                .lock()
+                .expect("journals")
+                .entry(thread_id.clone())
+                .or_insert_with(|| Arc::new(DbChildJournalFactory::default())),
+        );
+        Ok(ParallelChildCheckpoint {
+            admitted_threads: BTreeSet::from([thread_id.clone()]),
+            thread_id,
+            checkpointer: store,
+            node_recovery: Some(journals),
+            tool_pipelines: None,
+        })
+    }
+}
+
+impl ParallelCheckpointAuthority for DbFanoutAuthority {}
+
+#[derive(Default)]
+struct RecordingDbScopeRegistrar {
+    registrations: Mutex<Vec<Value>>,
+    next_id: AtomicUsize,
+    fail_first_n_unavailable: AtomicUsize,
+    deny_all: bool,
+}
+
+impl RecordingDbScopeRegistrar {
+    fn registrations(&self) -> Vec<Value> {
+        self.registrations.lock().expect("registrations").clone()
+    }
+}
+
+#[async_trait]
+impl SavedChildScopeRegistrar for RecordingDbScopeRegistrar {
+    async fn register_scope(
+        &self,
+        registration_json: Vec<u8>,
+    ) -> Result<SavedChildScopeRef, HttpActionError> {
+        if self.deny_all {
+            return Err(HttpActionError::PolicyDenied);
+        }
+        let remaining = self.fail_first_n_unavailable.load(Ordering::SeqCst);
+        if remaining > 0
+            && self
+                .fail_first_n_unavailable
+                .compare_exchange(remaining, remaining - 1, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+        {
+            return Err(HttpActionError::DependencyUnavailable);
+        }
+        let parsed: Value = serde_json::from_slice(&registration_json)
+            .map_err(|_| HttpActionError::InvalidInput)?;
+        self.registrations
+            .lock()
+            .expect("registrations")
+            .push(parsed);
+        let seq = self.next_id.fetch_add(1, Ordering::SeqCst) + 1;
+        let scope_id = crate::sandbox::code_recovery::hex(
+            digest::digest(&digest::SHA256, format!("db-scope-{seq}").as_bytes()).as_ref(),
+        );
+        let digest_sha256 = crate::sandbox::code_recovery::hex(
+            digest::digest(&digest::SHA256, &registration_json).as_ref(),
+        );
+        Ok(SavedChildScopeRef {
+            scope_id,
+            revision: 1,
+            digest_sha256,
+        })
+    }
+}
+
+struct SemaphoreBoundedDbExecutor {
+    limits: DbConnectionLimits,
+    in_flight: AtomicUsize,
+    max_in_flight: AtomicUsize,
+    recorded_writes: Mutex<Vec<(String, String)>>,
+    hold_duration: Duration,
+}
+
+impl SemaphoreBoundedDbExecutor {
+    fn new(limits: DbConnectionLimits, hold_duration: Duration) -> Arc<Self> {
+        Arc::new(Self {
+            limits,
+            in_flight: AtomicUsize::new(0),
+            max_in_flight: AtomicUsize::new(0),
+            recorded_writes: Mutex::new(Vec::new()),
+            hold_duration,
+        })
+    }
+
+    fn max_in_flight(&self) -> usize {
+        self.max_in_flight.load(Ordering::SeqCst)
+    }
+
+    fn recorded_writes(&self) -> Vec<(String, String)> {
+        self.recorded_writes.lock().expect("writes").clone()
+    }
+}
+
+#[async_trait]
+impl PipelineDbActionExecutor for SemaphoreBoundedDbExecutor {
+    async fn execute_read(
+        &self,
+        _rule: &DbActionFrozenRuleV1,
+        _sql: &str,
+        _params: &[BoundDbParam],
+        _result: &DbResultContract,
+        timeout: Duration,
+    ) -> Result<DbReadOutcome, DbActionError> {
+        let _permit = self.limits.acquire(timeout).await?;
+        Ok(DbReadOutcome::Rows {
+            rows: vec![Value::Object(Map::from_iter([(
+                "ok".to_owned(),
+                json!(true),
+            )]))],
+            byte_length: 12,
+        })
+    }
+
+    async fn execute_write(
+        &self,
+        _rule: &DbActionFrozenRuleV1,
+        _statements: &[(&str, &[BoundDbParam])],
+        _marker_table: &str,
+        effect_id_hex: &str,
+        tx_timeout: Duration,
+        session_journal: &dyn DbSessionJournal,
+        session_key: &DbSessionKey,
+    ) -> Result<DbWriteOutcome, DbActionError> {
+        let _permit = self.limits.acquire(tx_timeout).await?;
+        let current = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.max_in_flight.fetch_max(current, Ordering::SeqCst);
+        let session_id = 9000 + current as u64;
+        session_journal
+            .record_session(session_key, session_id)
+            .await?;
+        self.recorded_writes
+            .lock()
+            .expect("writes")
+            .push((session_key.thread_id.clone(), effect_id_hex.to_owned()));
+        tokio::time::sleep(self.hold_duration).await;
+        self.in_flight.fetch_sub(1, Ordering::SeqCst);
+        Ok(DbWriteOutcome {
+            affected_counts: vec![1],
+            session_id,
+        })
+    }
+
+    async fn reconcile_write(
+        &self,
+        _rule: &DbActionFrozenRuleV1,
+        _marker_table: &str,
+        _effect_id_hex: &str,
+        _session_id: Option<u64>,
+        _max_wait: Duration,
+    ) -> Result<DbReconcileOutcome, DbActionError> {
+        Ok(DbReconcileOutcome::VerifiedNoEffect)
+    }
+}
+
+/// 5e-4: `Map max_concurrency: 8` against the shared per-execution 4-permit
+/// `DbConnectionLimits` semaphore caps active DB calls at <= 4 (items 5..8
+/// queue & succeed) and produces 8 distinct child-scoped `m1:` threads and
+/// distinct `effect_id`s with `SavedChildPurpose::NestedDb`.
+#[tokio::test]
+async fn map_max_concurrency_8_caps_at_4_permits_and_distinct_child_effect_ids() {
+    const MAP_DB_YAML: &str = r#"
+state:
+  items: {type: list}
+  results: {type: list}
+  receipt: {type: dict}
+entry_point: fan_db
+nodes:
+  - id: fan_db
+    type: map
+    source: items
+    worker: load_item
+    item: item
+    index: idx
+    outputs: [receipt]
+    destination: results
+    max_items: 8
+    max_concurrency: 8
+    on_error: stop
+    join: append
+    transition: END
+  - id: load_item
+    type: db
+    operation: wh.write
+    mode: write
+    statements:
+      - sql: "INSERT INTO fact(val) VALUES ($1)"
+        params:
+          - {from: item, type: text}
+    result: {mode: affected_counts}
+    output: [receipt]
+"#;
+    let worker_sem = DbConnectionLimits::default_worker_semaphore();
+    let limits = DbConnectionLimits::for_execution(worker_sem);
+    let executor = SemaphoreBoundedDbExecutor::new(limits, Duration::from_millis(60));
+    let journal = MemorySessionJournal::new();
+    let snapshot = test_snapshot(
+        "wh.write",
+        DbActionDialect::Postgres,
+        DbActionMode::Write,
+        Some("etl.elitea_effects"),
+        "pw",
+    );
+    let registrar = Arc::new(RecordingDbScopeRegistrar::default());
+    let authority = Arc::new(DbFanoutAuthority::default());
+    let binding = ParallelCompilerBinding::for_tests(
+        authority.clone(),
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        None,
+    );
+    let root_identity = SavedChildRootIdentity {
+        application_id: 31,
+        version_id: 41,
+        frozen_definition_sha256: "33".repeat(32),
+    };
+    let runtimes = PipelineNodeRuntimes::default()
+        .with_parallel(binding)
+        .with_node_recovery_authority(Arc::new(DbChildJournalFactory::default()))
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_db_action(executor.clone(), journal, snapshot)
+        .with_saved_child_registrar(registrar.clone())
+        .with_root_source_identity(root_identity);
+
+    let def = PipelineDefinition::from_yaml(MAP_DB_YAML).expect("parse map DB pipeline");
+    let graph = def
+        .compile_with_runtime("map_db_conc8", authority, None, &runtimes)
+        .expect("compile map DB pipeline");
+
+    let mut initial = State::new();
+    initial.insert(
+        "items".to_owned(),
+        json!(["i0", "i1", "i2", "i3", "i4", "i5", "i6", "i7"]),
+    );
+    let final_state = graph
+        .invoke(initial, ExecutionConfig::new("root-map-db-8"))
+        .await
+        .expect("all 8 map DB writes must succeed through 4-permit semaphore");
+
+    let results = final_state["results"].as_array().expect("results list");
+    assert_eq!(results.len(), 8);
+    for entry in results {
+        assert_eq!(entry["status"], "succeeded");
+        assert_eq!(entry["outputs"]["receipt"]["committed"], true);
+    }
+
+    assert!(
+        executor.max_in_flight() <= 4,
+        "shared per-execution semaphore must cap concurrent DB calls at 4, saw {}",
+        executor.max_in_flight()
+    );
+    assert_eq!(
+        executor.max_in_flight(),
+        4,
+        "expected 4 concurrent DB calls saturating per-execution semaphore under max_concurrency: 8"
+    );
+
+    let writes = executor.recorded_writes();
+    assert_eq!(writes.len(), 8);
+    let threads: BTreeSet<&str> = writes.iter().map(|(t, _)| t.as_str()).collect();
+    let effects: BTreeSet<&str> = writes.iter().map(|(_, e)| e.as_str()).collect();
+    assert_eq!(
+        threads.len(),
+        8,
+        "each Map item must use a distinct m1: thread"
+    );
+    assert_eq!(
+        effects.len(),
+        8,
+        "each Map item must produce a distinct effect_id"
+    );
+    for thread in &threads {
+        assert!(thread.starts_with("m1:") && !thread.contains('/'));
+    }
+
+    let regs = registrar.registrations();
+    assert_eq!(regs.len(), 8);
+    for reg in &regs {
+        assert_eq!(reg["family"]["kind"], "map_item");
+        assert_eq!(reg["family"]["owned_node_id"], "load_item");
+        assert_eq!(reg["purposes"], json!(["nested_db"]));
+    }
+}
+
+/// 5e-4: Class C uncertain DB write in a Parallel branch stops ONLY that child
+/// (0 blind retries, typed failed join entry) while sibling DB branch completes.
+#[tokio::test]
+async fn parallel_db_class_c_uncertain_write_stops_only_that_child_while_sibling_completes() {
+    const PARALLEL_DB_YAML: &str = r#"
+state:
+  results: {type: list}
+  pg_out: {type: dict}
+  my_out: {type: dict}
+entry_point: load_both
+nodes:
+  - id: load_both
+    type: parallel
+    branches:
+      - id: write_pg
+        node: db_write
+      - id: read_pg
+        node: db_read
+    max_concurrency: 2
+    wait: all
+    on_error: continue
+    join: append
+    output: [results]
+    transition: END
+  - id: db_write
+    type: db
+    operation: wh.write
+    mode: write
+    statements:
+      - sql: "INSERT INTO fact(x) VALUES ('a')"
+    result: {mode: affected_counts}
+    output: [pg_out]
+  - id: db_read
+    type: db
+    operation: wh.write
+    mode: read
+    statements:
+      - sql: "SELECT 1 AS ok"
+    result: {mode: first_row}
+    output: [my_out]
+"#;
+    let executor = ScriptedDbExecutor::new();
+    executor.push_write(Box::new(|_, _, _| {
+        (Some(777), Err(DbActionError::UnknownOutcome))
+    }));
+    executor.push_reconcile(Box::new(|_, _, _| Ok(DbReconcileOutcome::Undecidable)));
+    executor.push_read(Box::new(|_, _, _| {
+        Ok(DbReadOutcome::FirstRow {
+            row: Some(Map::from_iter([("ok".to_owned(), json!(1))])),
+            byte_length: 8,
+        })
+    }));
+
+    let journal = MemorySessionJournal::new();
+    let snapshot = test_snapshot(
+        "wh.write",
+        DbActionDialect::Postgres,
+        DbActionMode::Write,
+        Some("etl.elitea_effects"),
+        "pw",
+    );
+    let registrar = Arc::new(RecordingDbScopeRegistrar::default());
+    let authority = Arc::new(DbFanoutAuthority::default());
+    let binding = ParallelCompilerBinding::for_tests(
+        authority.clone(),
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        None,
+    );
+    let root_identity = SavedChildRootIdentity {
+        application_id: 31,
+        version_id: 41,
+        frozen_definition_sha256: "44".repeat(32),
+    };
+    let runtimes = PipelineNodeRuntimes::default()
+        .with_parallel(binding)
+        .with_node_recovery_authority(Arc::new(DbChildJournalFactory::default()))
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_db_action(executor.clone(), journal, snapshot)
+        .with_saved_child_registrar(registrar.clone())
+        .with_root_source_identity(root_identity);
+
+    let def = PipelineDefinition::from_yaml(PARALLEL_DB_YAML).expect("parse parallel DB pipeline");
+    let graph = def
+        .compile_with_runtime("parallel_db_class_c", authority, None, &runtimes)
+        .expect("compile parallel DB pipeline");
+
+    let final_state = graph
+        .invoke(State::new(), ExecutionConfig::new("root-parallel-db-c"))
+        .await
+        .expect("root completes under on_error: continue when one DB child is Class C");
+
+    assert_eq!(
+        executor.write_count(),
+        1,
+        "Class C DB child must never blindly retry"
+    );
+    assert_eq!(executor.read_count(), 1, "sibling DB branch must complete");
+    let results = final_state["results"].as_array().expect("results list");
+    assert_eq!(results.len(), 2);
+    let failed = results
+        .iter()
+        .find(|entry| entry["status"] == "failed")
+        .expect("uncertain write branch must record failed");
+    assert_eq!(failed["status"], "failed");
+    let ok = results
+        .iter()
+        .find(|entry| entry["status"] == "succeeded")
+        .expect("sibling read branch must record succeeded");
+    assert_eq!(ok["outputs"]["my_out"]["ok"], 1);
+}
+
+/// 5e-4: Fail-closed missing/denied scope registrar produces 0 DB dials, and
+/// transient `DependencyUnavailable` during scope registration retries cleanly
+/// within `attempt = 0`.
+#[tokio::test]
+async fn fanout_db_child_fails_closed_without_or_denied_scope_and_retries_transient_unavailable() {
+    const MAP_DB_YAML: &str = r#"
+state:
+  items: {type: list}
+  results: {type: list}
+  out: {type: dict}
+entry_point: fan_db
+nodes:
+  - id: fan_db
+    type: map
+    source: items
+    worker: q1
+    item: item
+    index: idx
+    outputs: [out]
+    destination: results
+    max_items: 2
+    max_concurrency: 1
+    on_error: stop
+    join: append
+    transition: END
+  - id: q1
+    type: db
+    operation: wh.read
+    mode: read
+    statements:
+      - sql: "SELECT $1"
+        params: [{from: item, type: text}]
+    result: {mode: first_row}
+    output: [out]
+"#;
+    let snapshot = test_snapshot(
+        "wh.read",
+        DbActionDialect::Postgres,
+        DbActionMode::Read,
+        None,
+        "pw",
+    );
+    let root_identity = SavedChildRootIdentity {
+        application_id: 31,
+        version_id: 41,
+        frozen_definition_sha256: "55".repeat(32),
+    };
+
+    // 1. Missing registrar -> fails closed, 0 DB dials.
+    let exec_missing = ScriptedDbExecutor::new();
+    let auth1 = Arc::new(DbFanoutAuthority::default());
+    let binding1 = ParallelCompilerBinding::for_tests(
+        auth1.clone(),
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        None,
+    );
+    let runtimes1 = PipelineNodeRuntimes::default()
+        .with_parallel(binding1)
+        .with_node_recovery_authority(Arc::new(DbChildJournalFactory::default()))
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_db_action(
+            exec_missing.clone(),
+            MemorySessionJournal::new(),
+            snapshot.clone(),
+        );
+    let graph1 = PipelineDefinition::from_yaml(MAP_DB_YAML)
+        .unwrap()
+        .compile_with_runtime("map_db_no_reg", auth1, None, &runtimes1)
+        .unwrap();
+    let mut initial = State::new();
+    initial.insert("items".to_owned(), json!(["x"]));
+    assert!(
+        graph1
+            .invoke(initial.clone(), ExecutionConfig::new("root-no-reg"))
+            .await
+            .is_err(),
+        "missing scope registrar must fail closed"
+    );
+    assert_eq!(
+        exec_missing.read_count(),
+        0,
+        "0 DB dials when registrar is absent"
+    );
+
+    // 2. Denied/foreign scope registrar -> fails closed, 0 DB dials.
+    let exec_denied = ScriptedDbExecutor::new();
+    let denied_reg = Arc::new(RecordingDbScopeRegistrar {
+        deny_all: true,
+        ..RecordingDbScopeRegistrar::default()
+    });
+    let auth2 = Arc::new(DbFanoutAuthority::default());
+    let binding2 = ParallelCompilerBinding::for_tests(
+        auth2.clone(),
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        None,
+    );
+    let runtimes2 = PipelineNodeRuntimes::default()
+        .with_parallel(binding2)
+        .with_node_recovery_authority(Arc::new(DbChildJournalFactory::default()))
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_db_action(
+            exec_denied.clone(),
+            MemorySessionJournal::new(),
+            snapshot.clone(),
+        )
+        .with_saved_child_registrar(denied_reg)
+        .with_root_source_identity(root_identity.clone());
+    let graph2 = PipelineDefinition::from_yaml(MAP_DB_YAML)
+        .unwrap()
+        .compile_with_runtime("map_db_denied_reg", auth2, None, &runtimes2)
+        .unwrap();
+    assert!(
+        graph2
+            .invoke(initial.clone(), ExecutionConfig::new("root-denied-reg"))
+            .await
+            .is_err(),
+        "denied scope registrar must fail closed"
+    );
+    assert_eq!(
+        exec_denied.read_count(),
+        0,
+        "0 DB dials when scope registration is denied"
+    );
+
+    // 3. Transient DependencyUnavailable on first registration -> retries cleanly within attempt 0.
+    let exec_retry = ScriptedDbExecutor::new();
+    exec_retry.push_read(Box::new(|_, _, _| {
+        Ok(DbReadOutcome::FirstRow {
+            row: Some(Map::from_iter([("v".to_owned(), json!("ok"))])),
+            byte_length: 8,
+        })
+    }));
+    let flaky_reg = Arc::new(RecordingDbScopeRegistrar {
+        fail_first_n_unavailable: AtomicUsize::new(1),
+        ..RecordingDbScopeRegistrar::default()
+    });
+    let auth3 = Arc::new(DbFanoutAuthority::default());
+    let binding3 = ParallelCompilerBinding::for_tests(
+        auth3.clone(),
+        tokio::time::Instant::now() + Duration::from_secs(30),
+        None,
+    );
+    let runtimes3 = PipelineNodeRuntimes::default()
+        .with_parallel(binding3)
+        .with_node_recovery_authority(Arc::new(DbChildJournalFactory::default()))
+        .with_execution_id(EXEC_ID)
+        .with_execution_generation(GENERATION)
+        .with_db_action(exec_retry.clone(), MemorySessionJournal::new(), snapshot)
+        .with_saved_child_registrar(flaky_reg.clone())
+        .with_root_source_identity(root_identity);
+    let graph3 = PipelineDefinition::from_yaml(MAP_DB_YAML)
+        .unwrap()
+        .compile_with_runtime("map_db_retry_reg", auth3, None, &runtimes3)
+        .unwrap();
+    let final_state = graph3
+        .invoke(initial, ExecutionConfig::new("root-retry-reg"))
+        .await
+        .expect("transient DependencyUnavailable during scope registration must retry and succeed");
+    assert_eq!(exec_retry.read_count(), 1);
+    assert_eq!(flaky_reg.registrations().len(), 1);
+    assert_eq!(final_state["results"][0]["outputs"]["out"]["v"], "ok");
 }

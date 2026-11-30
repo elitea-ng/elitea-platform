@@ -29,6 +29,7 @@ const DEFAULT_SCOPE_REGISTRATION_TIMEOUT: Duration = Duration::from_secs(10);
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SavedChildPurpose {
     NestedHttp,
+    NestedDb,
     CodeRecovery,
     CodeDebug,
     CodeWorkspace,
@@ -38,6 +39,7 @@ impl SavedChildPurpose {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::NestedHttp => "nested_http",
+            Self::NestedDb => "nested_db",
             Self::CodeRecovery => "code_recovery",
             Self::CodeDebug => "code_debug",
             Self::CodeWorkspace => "code_workspace",
@@ -767,6 +769,7 @@ impl SavedChildScopeProvider for CompositeSavedChildScopeProvider {
                 self.code.for_visit(thread_id, node_id, purpose).await
             }
             SavedChildPurpose::NestedHttp
+            | SavedChildPurpose::NestedDb
             | SavedChildPurpose::CodeDebug
             | SavedChildPurpose::CodeWorkspace
             | SavedChildPurpose::PlatformBroker => {
@@ -1203,5 +1206,95 @@ mod tests {
         assert_eq!(w1["family"]["graph_step"], 2);
         assert_eq!(w2["family"]["graph_step"], 5);
         assert_ne!(w1["family"]["graph_step"], w2["family"]["graph_step"]);
+    }
+
+    #[tokio::test]
+    async fn nested_db_purpose_registers_caches_isolates_and_routes_composite() {
+        let reg = Arc::new(RecordingRegistrar::new(0x5e));
+        let root = SavedChildRootIdentity {
+            application_id: 31,
+            version_id: 41,
+            frozen_definition_sha256: "ab".repeat(32),
+        };
+        let db_provider = Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+            reg.clone(),
+            None,
+            &root,
+            true,
+            "load_items",
+            "db_insert",
+            4,
+            2,
+            "e1:root",
+            "m1:item-2",
+            &[0x33; 32],
+            vec![SavedChildPurpose::NestedDb],
+        ));
+
+        // 1. NestedDb registers once and caches across repeat visits.
+        let first = db_provider
+            .for_visit("m1:item-2", "db_insert", SavedChildPurpose::NestedDb)
+            .await
+            .expect("nested_db visit");
+        let second = db_provider
+            .for_visit("m1:item-2", "db_insert", SavedChildPurpose::NestedDb)
+            .await
+            .expect("cached nested_db visit");
+        assert_eq!(first.registered_scope_ref(), Some(&reg.scope_ref));
+        assert_eq!(second.registered_scope_ref(), Some(&reg.scope_ref));
+        assert_eq!(reg.calls.load(Ordering::SeqCst), 1);
+
+        let wire: serde_json::Value =
+            serde_json::from_slice(reg.last_json.lock().await.as_ref().unwrap()).unwrap();
+        assert_eq!(wire["purposes"], serde_json::json!(["nested_db"]));
+        assert_eq!(wire["family"]["kind"], "map_item");
+        assert_eq!(wire["family"]["owned_node_id"], "db_insert");
+
+        // 2. Purpose isolation: NestedHttp is denied on a NestedDb-only provider.
+        assert_eq!(
+            db_provider
+                .for_visit("m1:item-2", "db_insert", SavedChildPurpose::NestedHttp)
+                .await
+                .unwrap_err(),
+            HttpActionError::PolicyDenied
+        );
+
+        // 3. Composite routing directs NestedDb to the registered provider and CodeRecovery to code.
+        let code_reg = Arc::new(RecordingRegistrar::new(0x5f));
+        let code_provider = Arc::new(RegisteredSavedChildScopeProvider::for_direct_fanout_child(
+            code_reg.clone(),
+            None,
+            &root,
+            true,
+            "load_items",
+            "py_node",
+            4,
+            2,
+            "e1:root",
+            "m1:item-2",
+            &[0x44; 32],
+            vec![SavedChildPurpose::CodeRecovery],
+        ));
+        let composite = CompositeSavedChildScopeProvider::new(db_provider, code_provider);
+        let routed = composite
+            .for_visit("m1:item-2", "db_insert", SavedChildPurpose::NestedDb)
+            .await
+            .expect("composite nested_db route");
+        assert_eq!(routed.registered_scope_ref(), Some(&reg.scope_ref));
+        let routed_code = composite
+            .for_visit("m1:item-2", "py_node", SavedChildPurpose::CodeRecovery)
+            .await
+            .expect("composite code route");
+        assert_eq!(
+            routed_code.registered_scope_ref(),
+            Some(&code_reg.scope_ref)
+        );
+        assert_eq!(
+            composite
+                .for_visit("m1:item-2", "db_insert", SavedChildPurpose::CodeRecovery)
+                .await
+                .unwrap_err(),
+            HttpActionError::PolicyDenied
+        );
     }
 }

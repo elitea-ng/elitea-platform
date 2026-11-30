@@ -425,9 +425,10 @@ func savedChildEdge(raw []byte, family scope.OriginalFamily, project int64) ([2]
 	switch scalar(owned["type"]) {
 	case "agent":
 		return savedToolSelection(raw, scalar(owned["tool"]), project)
-	case "http":
-		// 5d-3: direct HTTP Request node owned by a Parallel branch or Map worker.
-		// The HTTP node lives directly in the parent pipeline; no child application edge exists.
+	case "http", "db":
+		// 5d-3/5e-4: direct HTTP Request or DB Action node owned by a Parallel
+		// branch or Map worker. The node lives directly in the parent pipeline;
+		// no child application edge exists.
 		return [2]uint64{}, nil
 	default:
 		return [2]uint64{}, scope.ErrDenied

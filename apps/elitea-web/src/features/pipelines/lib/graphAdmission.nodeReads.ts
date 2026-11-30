@@ -219,7 +219,7 @@ export function httpRequestStateRefs(raw: YamlPipelineNode): readonly RouteTarge
   ];
 }
 
-function dbStatementStateRefs(raw: YamlPipelineNode): readonly RouteTargetRef[] {
+export function dbStatementStateRefs(raw: YamlPipelineNode): readonly RouteTargetRef[] {
   const statements = raw['statements'];
   if (!Array.isArray(statements)) return [];
   return statements.flatMap((entry, sIndex) => {

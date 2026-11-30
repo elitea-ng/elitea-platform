@@ -80,6 +80,21 @@ describe('fan-out child families match the shared contract', () => {
     expect(graphMapIssues(mapWith(httpWorker))).toEqual([]);
   });
 
+  it('admits a DB node as a Parallel branch and as a Map worker (5e-4)', () => {
+    expect(graphParallelIssues(withLeftType('db'))).toEqual([]);
+    expect(parallelOwnedAgent(withLeftType('db'), 'extension', 0)?.type).toBe('db');
+    const dbWorker: YamlPipelineNode = {
+      id: 'worker',
+      type: 'db',
+      operation: 'warehouse_pg.load',
+      mode: 'write',
+      statements: [{ sql: 'INSERT INTO t(v) VALUES ($1)', params: [{ from: 'entity', type: 'text' }] }],
+      result: { mode: 'affected_counts' },
+      output: ['rendered'],
+    };
+    expect(graphMapIssues(mapWith(dbWorker))).toEqual([]);
+  });
+
   it('refuses a direct Router child in either family with its own text', () => {
     expect(graphParallelIssues(withLeftType('router')).map((issue) => issue.message)).toContain(
       `branches[0].node: Node "Agent_left" is a "router" node, but ${ROUTER_CHILD_TEXT}.`,

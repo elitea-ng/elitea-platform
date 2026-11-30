@@ -208,4 +208,30 @@ describe('node settings helpers', () => {
     expect(issues).toHaveLength(1);
     expect(issues[0]?.message).toBe(`Node render: ${NodeSettingsRefusalTexts['error_transition_target']}`);
   });
+
+  it('refuses owned DB fan-out child binding node_errors via statements[*].params[*].from (C4, 5e-4)', () => {
+    const doc: YamlPipelineDocument = {
+      entry_point: 'fan',
+      state: {
+        node_errors: { type: 'list', reducer: 'append', value: [] },
+        out: { type: 'dict', value: {} },
+        results: { type: 'list', value: [] },
+      },
+      nodes: [
+        { id: 'fan', type: 'parallel', branches: [{ id: 'b1', node: 'db_child' }], max_concurrency: 1, wait: 'all', output: ['results'], transition: 'END' },
+        {
+          id: 'db_child',
+          type: 'db',
+          operation: 'wh.read',
+          mode: 'read',
+          statements: [{ sql: 'SELECT $1', params: [{ from: 'node_errors', type: 'json' }] }],
+          output: ['out'],
+          settings: { on_error: 'continue' },
+        },
+      ],
+    };
+    const issues = graphNodeSettingsIssues(doc);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.message).toBe(`Node db_child: ${NodeSettingsRefusalTexts['node_errors_nested_mapping']}`);
+  });
 });

@@ -478,4 +478,25 @@ nodes:
 	if !errors.As(err, &pgErr) || pgErr.Code != "25006" {
 		t.Fatalf("mock ReadOnly FOR SHARE guard did not return SQLSTATE 25006: %v", err)
 	}
+
+	// 7. NestedDB monotonic narrowing: when parent has only CodeRecovery, a child
+	//    requesting [CodeRecovery, NestedDB] cannot widen to NestedDB even if operator enables NestedDB.
+	dbRepo := &ExecutionChildScopesRepository{
+		store:   store,
+		catalog: catalog,
+		purposes: map[scope.Purpose]bool{
+			scope.CodeRecovery: true,
+			scope.NestedHTTP:   true,
+			scope.NestedDB:     true,
+		},
+	}
+	dbChildReg := childReg
+	dbChildReg.Purposes = []scope.Purpose{scope.CodeRecovery, scope.NestedDB}
+	dbWire, err := dbRepo.RegisterSavedChild(t.Context(), validClaim, dbChildReg)
+	if err != nil {
+		t.Fatalf("RegisterSavedChild(NestedDB under CodeRecovery parent): %v", err)
+	}
+	if dbWire.Allows(scope.NestedDB) || !dbWire.Allows(scope.CodeRecovery) {
+		t.Fatalf("nested child widened beyond parent purposes into NestedDB: %+v", dbWire.Purposes)
+	}
 }

@@ -3011,6 +3011,10 @@ pub(crate) struct ApplicationToolDependencies<'a> {
     execution_deadline: Option<tokio::time::Instant>,
     /// 5d-3: claim-scoped HTTP action executor lent to saved child pipelines and tools.
     http_executor: Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    /// 5e-4: shared per-execution DB action executor lent to saved child pipelines and tools.
+    db_executor: Option<Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>>,
+    /// 5e-4: claim-fenced DB session journal lent to saved child pipelines and tools.
+    db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
     /// 5d-3: claim-scoped saved-child scope registrar lent to saved child pipelines and tools.
     saved_child_registrar:
         Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
@@ -3043,6 +3047,8 @@ impl<'a> ApplicationToolDependencies<'a> {
             agent_memory: None,
             execution_deadline: None,
             http_executor: None,
+            db_executor: None,
+            db_session_journal: None,
             saved_child_registrar: None,
             materialization: ApplicationMaterializationPath::default(),
         }
@@ -3135,6 +3141,19 @@ impl<'a> ApplicationToolDependencies<'a> {
         self
     }
 
+    /// 5e-4: lend the shared per-execution DB action executor and claim-fenced
+    /// session journal into saved pipeline children and durable pipeline tools.
+    #[must_use]
+    pub(super) fn with_db_action_capabilities(
+        mut self,
+        db_executor: Option<Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>>,
+        db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
+    ) -> Self {
+        self.db_executor = db_executor;
+        self.db_session_journal = db_session_journal;
+        self
+    }
+
     fn pipeline_capabilities(&self) -> NestedPipelineCapabilities {
         NestedPipelineCapabilities {
             artifacts: self.artifacts.clone(),
@@ -3144,6 +3163,8 @@ impl<'a> ApplicationToolDependencies<'a> {
             agent_memory: self.agent_memory.clone(),
             execution_deadline: self.execution_deadline,
             http_executor: self.http_executor.clone(),
+            db_executor: self.db_executor.clone(),
+            db_session_journal: self.db_session_journal.clone(),
             saved_child_registrar: self.saved_child_registrar.clone(),
         }
     }
@@ -3627,6 +3648,8 @@ pub(crate) async fn materialize_application_tools(
         agent_memory: dependencies.agent_memory,
         execution_deadline: dependencies.execution_deadline,
         http_executor: dependencies.http_executor,
+        db_executor: dependencies.db_executor,
+        db_session_journal: dependencies.db_session_journal,
         saved_child_registrar: dependencies.saved_child_registrar,
         materialization: dependencies.materialization,
         skipped: Vec::new(),
@@ -3709,6 +3732,8 @@ struct ApplicationAssemblyState<'a> {
     agent_memory: Option<super::agent_memory_tools::AgentMemoryAuthority>,
     execution_deadline: Option<tokio::time::Instant>,
     http_executor: Option<Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>>,
+    db_executor: Option<Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>>,
+    db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
     saved_child_registrar:
         Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
     materialization: ApplicationMaterializationPath,
@@ -4031,6 +4056,8 @@ impl ApplicationAssemblyState<'_> {
             agent_memory: self.agent_memory.clone(),
             execution_deadline: self.execution_deadline,
             http_executor: self.http_executor.clone(),
+            db_executor: self.db_executor.clone(),
+            db_session_journal: self.db_session_journal.clone(),
             saved_child_registrar: self.saved_child_registrar.clone(),
             materialization: self.materialization.clone(),
         };

@@ -38,11 +38,19 @@ use super::node_recovery_runtime::{
     NodeAttemptAuthority, NodeAttemptBody, NodeAttemptReportedFailure, NodeResultRecovery,
 };
 use super::parallel::ParallelCheckpointAppender;
+use crate::agents::graph::http_action::HttpActionError;
+use crate::agents::pipeline::saved_child_http::SavedChildScopeRef;
+use crate::agents::pipeline::saved_child_scope_provider::{
+    SavedChildPurpose, SavedChildScopeProvider,
+};
 use crate::state::StateWriterLease;
 
 const DB_SESSION_SCHEMA: &str = "elitea.pipeline.db-session.v1";
 const DB_SESSION_KEY: &str = "elitea.pipeline.db-session.v1";
 const DB_RECEIPT_SCHEMA: &str = "elitea.runtime.db-action-receipt.v1";
+const DEFAULT_MAX_SCOPE_RETRIES: usize = 3;
+const DEFAULT_SCOPE_RETRY_BASE_MS: u64 = 200;
+const MAX_SCOPE_RETRY_BACKOFF_MS: u64 = 2_000;
 
 /// Deterministic key identifying one DB write attempt's durable session record.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -319,6 +327,14 @@ pub(crate) struct DbActionAttempt {
     generation: u64,
     settings_timeout_ms: Option<u64>,
     execution_deadline: Option<tokio::time::Instant>,
+    max_scope_retries: usize,
+    scope_retry_base_ms: u64,
+    /// 5e-4: claim-bound saved-child scope provider for `Parallel`/`Map` children,
+    /// saved child pipelines, and Agent pipeline tools (`SavedChildPurpose::NestedDb`).
+    scope_provider: Option<Arc<dyn SavedChildScopeProvider>>,
+    /// 5e-4: when true, a missing/denied scope provider fails closed (`AuthorizationDenied`,
+    /// 0 DB dials) rather than ever falling back to root authority.
+    require_scope_ref: bool,
 }
 
 impl DbActionAttempt {
@@ -349,6 +365,90 @@ impl DbActionAttempt {
             generation,
             settings_timeout_ms,
             execution_deadline,
+            max_scope_retries: DEFAULT_MAX_SCOPE_RETRIES,
+            scope_retry_base_ms: DEFAULT_SCOPE_RETRY_BASE_MS,
+            scope_provider: None,
+            require_scope_ref: false,
+        }
+    }
+
+    /// 5e-4: bind the saved-child scope provider for fan-out/nested DB execution.
+    /// When `require_scope_ref` is true, absence of a provider fails closed with 0 DB dials.
+    pub(crate) fn with_saved_child_scope(
+        mut self,
+        provider: Option<Arc<dyn SavedChildScopeProvider>>,
+        require_scope_ref: bool,
+    ) -> Self {
+        self.scope_provider = provider;
+        self.require_scope_ref = require_scope_ref;
+        self
+    }
+
+    async fn resolve_scope_ref(
+        &self,
+        thread_id: &str,
+    ) -> Result<Option<SavedChildScopeRef>, NodeFailure> {
+        match &self.scope_provider {
+            Some(provider) => {
+                let scope = provider
+                    .for_visit(thread_id, self.definition.id(), SavedChildPurpose::NestedDb)
+                    .await
+                    .map_err(|err| {
+                        let class = match err {
+                            HttpActionError::DependencyUnavailable | HttpActionError::Timeout => {
+                                NodeFailureClass::DependencyUnavailable
+                            }
+                            HttpActionError::InvalidInput => NodeFailureClass::InvalidInput,
+                            _ => NodeFailureClass::AuthorizationDenied,
+                        };
+                        NodeFailure::new(class, ReplaySafety::NoExternalEffect)
+                    })?;
+                let registered = scope
+                    .registered_scope_ref()
+                    .filter(|r| r.validate())
+                    .ok_or_else(|| {
+                        NodeFailure::new(
+                            NodeFailureClass::AuthorizationDenied,
+                            ReplaySafety::NoExternalEffect,
+                        )
+                    })?;
+                Ok(Some(registered.clone()))
+            }
+            None if self.require_scope_ref => Err(NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            )),
+            None => Ok(None),
+        }
+    }
+
+    async fn resolve_scope_ref_with_retry(
+        &self,
+        thread_id: &str,
+        attempt_deadline: tokio::time::Instant,
+    ) -> Result<Option<SavedChildScopeRef>, NodeFailure> {
+        let mut retry = 0_usize;
+        loop {
+            match self.resolve_scope_ref(thread_id).await {
+                Ok(scope_ref) => return Ok(scope_ref),
+                Err(failure)
+                    if failure.class == NodeFailureClass::DependencyUnavailable
+                        && retry < self.max_scope_retries =>
+                {
+                    let backoff_ms = self
+                        .scope_retry_base_ms
+                        .saturating_mul(1_u64 << retry.min(10))
+                        .min(MAX_SCOPE_RETRY_BACKOFF_MS);
+                    let remaining =
+                        attempt_deadline.saturating_duration_since(tokio::time::Instant::now());
+                    if remaining <= Duration::from_millis(backoff_ms) {
+                        return Err(failure);
+                    }
+                    tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    retry += 1;
+                }
+                Err(failure) => return Err(failure),
+            }
         }
     }
 
@@ -743,6 +843,27 @@ impl NodeAttemptBody for DbActionAttempt {
                 ReplaySafety::NoExternalEffect,
             )
             .into());
+        }
+
+        // 5e-4: resolve & verify Main's registered saved-child scope BEFORE
+        // resolving params or opening any target DB connection; fail closed
+        // (`AuthorizationDenied`, 0 DB dials) if required and absent/denied.
+        if self.scope_provider.is_some() || self.require_scope_ref {
+            let max_ms = match self.definition.mode() {
+                DbActionMode::Read => DB_STATEMENT_TIMEOUT_MS,
+                DbActionMode::Write => DB_WRITE_TRANSACTION_TIMEOUT_MS,
+            };
+            let Some(budget) = self.remaining_budget(max_ms) else {
+                return Err(NodeFailure::new(
+                    NodeFailureClass::DeadlineInsufficient,
+                    ReplaySafety::NoExternalEffect,
+                )
+                .into());
+            };
+            let attempt_deadline = tokio::time::Instant::now() + budget;
+            let _scope_ref = self
+                .resolve_scope_ref_with_retry(&context.config.thread_id, attempt_deadline)
+                .await?;
         }
 
         let started = Instant::now();

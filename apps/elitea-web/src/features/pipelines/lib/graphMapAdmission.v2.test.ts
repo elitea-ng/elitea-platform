@@ -16,8 +16,8 @@ const graph = (node: YamlPipelineNode, child: YamlPipelineNode = worker): YamlPi
 const fields = (document: YamlPipelineDocument): readonly string[] => graphMapIssues(document).map((issue) => issue.field);
 
 describe('Map v2 policy and worker families', () => {
-  it('admits a State Modifier, a saved Agent, an LLM, a Code and an HTTP worker, and owns their item channels', () => {
-    expect(MAP_WORKER_TYPES).toEqual(['state_modifier', 'agent', 'llm', 'code', 'http']);
+  it('admits a State Modifier, a saved Agent, an LLM, a Code, an HTTP and a DB worker, and owns their item channels', () => {
+    expect(MAP_WORKER_TYPES).toEqual(['state_modifier', 'agent', 'llm', 'code', 'http', 'db']);
     for (const type of MAP_WORKER_TYPES) {
       const child = { ...worker, type, input_mapping: { task: { type: 'fixed', value: 'render' } } };
       expect(fields(graph(v1, child))).toEqual([]);
@@ -62,5 +62,22 @@ describe('Map v2 policy and worker families', () => {
       request: { headers: [{ name: 'X-Bad', from: 'rendered' }] },
     };
     expect(fields(graph(v1, badHttp))).toContain('worker.request.headers[0]');
+  });
+  it('lets a DB worker bind statements[*].params[*].from only from the item, index or broadcasts (5e-4)', () => {
+    const okDb: YamlPipelineNode = {
+      id: 'worker',
+      type: 'db',
+      operation: 'warehouse_pg.load',
+      mode: 'write',
+      statements: [{ sql: 'INSERT INTO t(v, i) VALUES ($1, $2)', params: [{ from: 'entity', type: 'text' }, { from: 'item_index', type: 'int8' }] }],
+      result: { mode: 'affected_counts' },
+      output: ['rendered'],
+    };
+    expect(fields(graph(v1, okDb))).toEqual([]);
+    const badDb: YamlPipelineNode = {
+      ...okDb,
+      statements: [{ sql: 'INSERT INTO t(v) VALUES ($1)', params: [{ from: 'rendered', type: 'text' }] }],
+    };
+    expect(fields(graph(v1, badDb))).toContain('worker.statements[0].params[0].from');
   });
 });

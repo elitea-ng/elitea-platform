@@ -1456,6 +1456,7 @@ impl ApplicationPipelineTool {
 
     fn has_http_nodes_in_scope(&self) -> bool {
         self.definition.has_http_nodes()
+            || self.definition.has_db_nodes()
             || self
                 .runtimes
                 .saved_http_owner()
@@ -1633,7 +1634,10 @@ impl ApplicationPipelineTool {
                 tool,
                 args_digest,
                 &child_owner,
-                vec![super::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                vec![
+                    super::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedHttp,
+                    super::pipeline::saved_child_scope_provider::SavedChildPurpose::NestedDb,
+                ],
             )
         else {
             return runtimes;

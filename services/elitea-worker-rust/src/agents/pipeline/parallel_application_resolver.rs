@@ -337,7 +337,10 @@ impl NativePipelineApplicationResolver {
                             execution.activation_root_thread_id(),
                             execution.branch_thread_id(),
                             &child_owner,
-                            vec![super::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                            vec![
+                                super::saved_child_scope_provider::SavedChildPurpose::NestedHttp,
+                                super::saved_child_scope_provider::SavedChildPurpose::NestedDb,
+                            ],
                         ),
                     );
                     NativePipelineApplicationParticipant::Pipeline {
@@ -374,7 +377,10 @@ impl NativePipelineApplicationResolver {
                             execution.activation_root_thread_id(),
                             execution.branch_thread_id(),
                             &agent_owner,
-                            vec![super::saved_child_scope_provider::SavedChildPurpose::NestedHttp],
+                            vec![
+                                super::saved_child_scope_provider::SavedChildPurpose::NestedHttp,
+                                super::saved_child_scope_provider::SavedChildPurpose::NestedDb,
+                            ],
                         ),
                     );
                     NativePipelineApplicationParticipant::ScopedAgent {

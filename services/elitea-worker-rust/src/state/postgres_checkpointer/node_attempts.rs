@@ -461,6 +461,82 @@ pub(in crate::state) fn session_pipeline_tool_journals(
     })
 }
 
+struct SessionDbSessionJournal {
+    session: Arc<PostgresSessionService>,
+    limits: CheckpointLimits,
+    io: Arc<CheckpointIoCounters>,
+}
+
+#[async_trait]
+impl DbSessionJournal for SessionDbSessionJournal {
+    async fn record_session(
+        &self,
+        key: &DbSessionKey,
+        session_id: u64,
+    ) -> Result<(), DbActionError> {
+        let (pool, authority, session_key, lease) = self
+            .session
+            .checkpoint_journal_binding()
+            .map_err(|_| DbActionError::DependencyUnavailable)?;
+        lease
+            .ensure_current()
+            .map_err(|_| DbActionError::Cancelled)?;
+        let thread_id = db_session_journal_thread_id(&authority, key)?;
+        let child_authority = authority
+            .for_thread(thread_id.clone())
+            .map_err(|_| DbActionError::InvalidConfiguration)?;
+        let child = PostgresCheckpointer::activate_pipeline_tool_journal(
+            pool,
+            child_authority,
+            JournalRootFence::SessionRoot(session_key),
+            self.limits,
+            Arc::clone(&lease),
+            &self.io,
+        )
+        .await
+        .map_err(|_| DbActionError::DependencyUnavailable)?;
+        let journal = CheckpointDbSessionJournal::with_thread(Arc::new(child), lease, thread_id);
+        journal.record_session(key, session_id).await
+    }
+
+    async fn load_session(&self, key: &DbSessionKey) -> Result<Option<u64>, DbActionError> {
+        let (pool, authority, session_key, lease) = self
+            .session
+            .checkpoint_journal_binding()
+            .map_err(|_| DbActionError::DependencyUnavailable)?;
+        lease
+            .ensure_current()
+            .map_err(|_| DbActionError::Cancelled)?;
+        let thread_id = db_session_journal_thread_id(&authority, key)?;
+        let child_authority = authority
+            .for_thread(thread_id.clone())
+            .map_err(|_| DbActionError::InvalidConfiguration)?;
+        let child = PostgresCheckpointer::activate_pipeline_tool_journal(
+            pool,
+            child_authority,
+            JournalRootFence::SessionRoot(session_key),
+            self.limits,
+            Arc::clone(&lease),
+            &self.io,
+        )
+        .await
+        .map_err(|_| DbActionError::DependencyUnavailable)?;
+        let journal = CheckpointDbSessionJournal::with_thread(Arc::new(child), lease, thread_id);
+        journal.load_session(key).await
+    }
+}
+
+pub(in crate::state) fn session_db_session_journal(
+    session: Arc<PostgresSessionService>,
+    limits: CheckpointLimits,
+) -> Arc<dyn DbSessionJournal> {
+    Arc::new(SessionDbSessionJournal {
+        session,
+        limits,
+        io: Arc::new(CheckpointIoCounters::default()),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

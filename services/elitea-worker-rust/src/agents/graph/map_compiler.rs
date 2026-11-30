@@ -72,18 +72,13 @@ pub(super) fn validate_map_ownership(
             | PipelineNodeDefinition::Application(_)
             | PipelineNodeDefinition::Llm(_)
             | PipelineNodeDefinition::Code(_)
-            | PipelineNodeDefinition::Http(_) => {}
+            | PipelineNodeDefinition::Http(_)
+            | PipelineNodeDefinition::Db(_) => {}
             // Readable and typed so Wave 3 can admit each kind on its own.
             PipelineNodeDefinition::Router(_) => {
                 return Err(PipelineConfigurationError::FanoutChildUnsupported {
                     node: worker.id().to_owned(),
                     refusal: FanoutChildRefusal::Router,
-                });
-            }
-            PipelineNodeDefinition::Db(_) => {
-                return Err(PipelineConfigurationError::FanoutChildUnsupported {
-                    node: worker.id().to_owned(),
-                    refusal: FanoutChildRefusal::Db,
                 });
             }
             _ => {
@@ -164,6 +159,11 @@ fn validate_worker_mappings(
         PipelineNodeDefinition::Llm(node) => node
             .mapped_variables()
             .chain(node.template_keys().filter(|key| state.contains_key(*key)))
+            .collect(),
+        PipelineNodeDefinition::Db(node) => node
+            .statements()
+            .iter()
+            .flat_map(|stmt| stmt.params.iter().map(|param| param.from.as_str()))
             .collect(),
         _ => return Ok(()),
     };
