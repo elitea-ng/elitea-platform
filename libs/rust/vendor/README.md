@@ -157,6 +157,13 @@ paused call in that request to replay it exactly; `replay_history` closes
 abandoned calls itself at the provider boundary. Its default is false;
 `NativeAgentInvocation::start` enables it for every worker run.
 
+The runner keeps `llm_request` and the `gcp.vertex.agent.llm_request` / `llm_response`
+metadata out of session history (`history_copy`, `adk-runner/src/runner.rs`): both the
+in-memory copy and the one given to the session service. Each model event carried the whole
+request, so a long run's session grew with the square of its length (a desktop store
+reached 2 GB, over 95% of it these copies). The events the caller receives are unchanged.
+Always on.
+
 These extensions do not replace the ADK execution loop or implement another summarizer.
 The initial session snapshot remains allocated by the native mutable session.
 The retention tests do not prove a process RSS bound.

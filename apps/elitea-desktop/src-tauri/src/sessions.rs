@@ -477,6 +477,11 @@ fn start_at(path: &Path, idle_checkpoint: Duration) -> Result<Writing, HostError
     migrate(&conn)?;
     ensure_incremental_vacuum(&conn, "the session store");
     let (sender, receiver) = std::sync::mpsc::channel::<Job>();
+    // The store's first job, off the launch path: rows an earlier build
+    // wrote with the model request in them.
+    let _ = sender.send(Box::new(|conn: &mut Connection| {
+        drop_request_snapshots(conn);
+    }));
     let thread = std::thread::Builder::new()
         .name("session-store".into())
         .spawn(move || run_jobs(conn, &receiver, idle_checkpoint))
@@ -1449,10 +1454,48 @@ fn load_rows(conn: &Connection, key: &str) -> rusqlite::Result<Vec<StoredRow>> {
         .collect())
 }
 
+/// The `event_metadata` keys the LLM agent puts its debugging snapshots in.
+const SNAPSHOT_KEYS: [&str; 2] = [
+    "gcp.vertex.agent.llm_request",
+    "gcp.vertex.agent.llm_response",
+];
+
+/// Take the model request snapshots out of rows an earlier build stored: each
+/// held the whole history before it (twice), which grew a long thread's
+/// session with the square of its length — gigabytes on disk, read back on
+/// every turn, and past [`MAX_SESSION_BYTES`] at once, so trims dropped the
+/// thread's memory. Best effort: a failure is logged and the next launch
+/// tries again. The freed pages go back through the incremental vacuum or the
+/// Doctor's shrink.
+fn drop_request_snapshots(conn: &Connection) {
+    // A key's own quote is unescaped only where it is a key: the same text
+    // inside a message or a tool result has `\"` before it.
+    let cleaned = conn.execute_batch(
+        "UPDATE events SET event = json_remove(event, '$.llm_request',
+             '$.event_metadata.\"gcp.vertex.agent.llm_request\"',
+             '$.event_metadata.\"gcp.vertex.agent.llm_response\"')
+         WHERE json_valid(event) AND (instr(event, '\"gcp.vertex.agent.llm_') > 0
+             OR json_type(event, '$.llm_request') = 'text');
+         UPDATE events SET bytes = length(CAST(event AS BLOB))
+         WHERE bytes <> length(CAST(event AS BLOB));
+         UPDATE sessions SET bytes =
+             (SELECT COALESCE(SUM(bytes), 0) FROM events
+              WHERE events.session_key = sessions.session_key);",
+    );
+    if let Err(error) = cleaned {
+        log::warn!("the session store could not drop old request snapshots: {error}");
+    }
+}
+
 /// A tool response cut at [`MAX_TOOL_RESPONSE_BYTES`], binary content
-/// replaced by a note: what the store keeps of an event.
+/// replaced by a note, no model request snapshot: what the store keeps of an
+/// event.
 #[must_use]
 pub fn bounded(mut event: Event) -> Event {
+    event.llm_request = None;
+    for key in SNAPSHOT_KEYS {
+        event.provider_metadata.remove(key);
+    }
     if let Some(content) = event.llm_response.content.as_mut() {
         for part in &mut content.parts {
             match part {

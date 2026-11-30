@@ -42,6 +42,23 @@ struct ActiveRun {
 /// Registry of in-flight runs, keyed by run ID.
 type ActiveRuns = Arc<std::sync::Mutex<std::collections::HashMap<u64, ActiveRun>>>;
 
+/// The copy of `event` the session keeps: without the whole request (and
+/// response) the LLM agent attaches to a model event for debugging. Each one
+/// repeats the history before it, so a long run's session grew with the
+/// square of its length, in memory and in the store. Nothing reads them from a
+/// session; the caller's stream still carries them.
+fn history_copy(event: &adk_core::Event) -> adk_core::Event {
+    let mut copy = event.clone();
+    copy.llm_request = None;
+    for key in LLM_PAYLOAD_KEYS {
+        copy.provider_metadata.remove(key);
+    }
+    copy
+}
+
+const LLM_PAYLOAD_KEYS: [&str; 2] =
+    ["gcp.vertex.agent.llm_request", "gcp.vertex.agent.llm_response"];
+
 fn preserve_streamed_content(accumulated: &mut HashMap<String, Content>, event: &mut Event) {
     if event.llm_response.partial {
         if let Some(chunk) = &event.llm_response.content {
@@ -1058,7 +1075,7 @@ impl Runner {
 
                         // Also add the event to the mutable session's event list
                         if !refresh_session_events || !event.llm_response.partial {
-                            ctx.mutable_session().append_event(event.clone());
+                            ctx.mutable_session().append_event(history_copy(&event));
                         }
 
                         // Append event to session service (persistent storage)
@@ -1071,7 +1088,7 @@ impl Runner {
                             && let Err(e) = session_service
                                 .append_event_for_identity(adk_session::AppendEventRequest {
                                     identity: identity.clone(),
-                                    event: event.clone(),
+                                    event: history_copy(&event),
                                 })
                                 .await {
                                 #[cfg(feature = "plugins")]
@@ -1348,14 +1365,14 @@ impl Runner {
 
                             // Add to mutable session
                             if !refresh_session_events || !event.llm_response.partial {
-                                transfer_ctx.mutable_session().append_event(event.clone());
+                                transfer_ctx.mutable_session().append_event(history_copy(&event));
                             }
 
                             if !event.llm_response.partial
                                 && let Err(e) = session_service
                                     .append_event_for_identity(adk_session::AppendEventRequest {
                                         identity: identity.clone(),
-                                        event: event.clone(),
+                                        event: history_copy(&event),
                                     })
                                     .await {
                                     #[cfg(feature = "plugins")]

@@ -77,6 +77,29 @@ describe('TurnTranscript', () => {
     expect(image).toHaveAccessibleName('Screenshot the agent took');
   });
 
+  it('mounts only the end of a long turn, keeps a call still running, and shows earlier steps on request', async () => {
+    const items = Array.from({ length: 1000 }, (_, index) => ({
+      type: 'tool' as const,
+      key: `c${index}`,
+      callId: `c${index}`,
+      tool: `tool_${index}`,
+      argsSummary: '',
+      remote: false,
+      ...(index === 3 ? {} : { result: { ok: true, summary: '', truncated: false } }),
+    }));
+    renderWithTheme(<TurnTranscript view={{ phase: 'running', items, approvals: [] }} busy />);
+    // The last 50, and the running one from the top.
+    expect(screen.getAllByTestId('tool-row')).toHaveLength(51);
+    expect(screen.getByText('tool_3')).toBeInTheDocument();
+    expect(screen.getByText('tool_999')).toBeInTheDocument();
+    expect(screen.queryByText('tool_949')).toBeNull();
+    const more = screen.getByTestId('turn-show-earlier');
+    expect(more).toHaveTextContent('949 hidden');
+    await userEvent.click(more);
+    expect(screen.getAllByTestId('tool-row')).toHaveLength(101);
+    expect(screen.getByText('tool_949')).toBeInTheDocument();
+  });
+
   it('drops raw HTML the model writes instead of rendering it', () => {
     const text = renderText('before <img src="https://example.invalid/x.png" onerror="alert(1)"> after');
     expect(text.querySelector('img')).toBeNull();

@@ -1423,3 +1423,61 @@ async fn a_computer_calls_typed_text_is_never_stored() {
     assert!(stored.contains("\"text_chars\":16"), "{stored}");
     assert!(stored.contains("\"value_chars\":16"), "{stored}");
 }
+
+/// A model event's request snapshots are not stored, and rows an earlier
+/// build stored with them are cleaned when the store opens.
+#[tokio::test]
+async fn model_request_snapshots_are_never_kept() {
+    const SNAPSHOT: &str = "the-whole-request-0937";
+    const KEY: &str = "gcp.vertex.agent.llm_request";
+    let (dir, state) = open();
+    let me = identity(1, "https://a.example");
+    let key = me.key();
+    state.store().open_session(&me, "fp").await.unwrap();
+    let scope = state.store().begin_turn(&key, "exec-1").unwrap();
+    let mut event = text_event("i1", "agent", "model", &format!("says \"{KEY}\""));
+    event.llm_request = Some(SNAPSHOT.into());
+    event.provider_metadata.insert(KEY.into(), SNAPSHOT.into());
+    event.provider_metadata.insert("kept".into(), "yes".into());
+    state
+        .sessions()
+        .append_event(&key, event.clone())
+        .await
+        .unwrap();
+    drop(scope);
+    let stored = state.store().rows(&key).await.unwrap();
+    let json = serde_json::to_string(&stored[0].event).unwrap();
+    assert!(!json.contains(SNAPSHOT), "{json}");
+    assert_eq!(stored[0].event.provider_metadata["kept"], "yes");
+    drop(state);
+
+    // An earlier build's row, written as it was.
+    let old = serde_json::to_string(&event).unwrap();
+    assert!(old.contains(SNAPSHOT));
+    {
+        let conn = rusqlite::Connection::open(dir.path().join(FILE_NAME)).unwrap();
+        conn.execute(
+            "UPDATE events SET event = ?1, bytes = ?2",
+            rusqlite::params![old, i64::try_from(old.len()).unwrap()],
+        )
+        .unwrap();
+    }
+    let state = DesktopStateStore::open(dir.path()).unwrap();
+    let rows = state.store().rows(&key).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    let json = serde_json::to_string(&rows[0].event).unwrap();
+    assert!(!json.contains(SNAPSHOT), "{json}");
+    assert_eq!(rows[0].event.provider_metadata["kept"], "yes");
+    // The message that only mentions the key is untouched.
+    assert_eq!(
+        serde_json::to_value(&rows[0].event.llm_response.content).unwrap(),
+        serde_json::to_value(&event.llm_response.content).unwrap()
+    );
+    let info = state
+        .store()
+        .info(&me.deployment, me.user_id, &me.conversation_uuid)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(info.bytes < old.len() as u64, "{}", info.bytes);
+}

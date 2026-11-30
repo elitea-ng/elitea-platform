@@ -346,6 +346,19 @@ mod tests {
             })
             .await
             .unwrap();
+        // The runner keeps no model request snapshot in the session
+        // (vendor/adk-runner `history_copy`): one per step grew a long run's
+        // history with the square of its length.
+        for event in session.events().all() {
+            assert!(event.llm_request.is_none(), "{event:?}");
+            assert!(
+                !event
+                    .provider_metadata
+                    .keys()
+                    .any(|key| key.starts_with("gcp.vertex.agent.llm_")),
+                "{event:?}"
+            );
+        }
         let prompts = session
             .events()
             .all()

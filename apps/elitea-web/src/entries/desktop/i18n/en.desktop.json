@@ -1322,5 +1322,7 @@
   "workspace.settings.modelCloud": "Its own model (cloud)",
   "workspace.settings.modelPinned": "{{model}} (pinned)",
   "workspace.settings.context": "Context",
-  "workspace.model.own": "Agent’s own model ({{model}})"
+  "workspace.model.own": "Agent’s own model ({{model}})",
+  "workspace.transcript.showEarlierSteps": "Show earlier steps ({{hidden}} hidden)",
+  "workspace.transcript.showEarlierTurns": "Show earlier turns ({{hidden}} hidden)"
 }
