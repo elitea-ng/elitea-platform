@@ -255,46 +255,6 @@ impl Attachments {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-
-    // The smallest PNG the host takes (one pixel).
-    fn attach(registry: &Attachments, workspace_id: &str) -> ImagePick {
-        let added = registry.add_bytes(workspace_id, None, PIXEL_PNG).unwrap();
-        ImagePick {
-            source: ImageSource::Clipboard,
-            token: added.token,
-        }
-    }
-
-    #[test]
-    fn rebind_moves_only_the_parent_workspaces_images() {
-        let registry = Attachments::default();
-        let parent = attach(&registry, "parent");
-        let sibling = attach(&registry, "other");
-        let moved = registry.rebind("parent", "worktree");
-        assert_eq!(moved, 1);
-        let resolved = registry.resolve("worktree", &[parent.clone()]).unwrap();
-        assert_eq!(resolved.len(), 1);
-        assert_eq!(resolved[0].token, parent.token);
-        // The other workspace's image is untouched.
-        assert_eq!(registry.resolve("other", &[sibling]).unwrap().len(), 1);
-        // The parent no longer holds the moved token.
-        assert!(registry.resolve("parent", &[parent]).is_err());
-    }
-
-    #[test]
-    fn rebind_is_a_no_op_for_a_workspace_that_holds_nothing() {
-        let registry = Attachments::default();
-        let pick = attach(&registry, "parent");
-        assert_eq!(registry.rebind("unrelated", "new"), 0);
-        assert!(registry.resolve("parent", &[pick]).is_ok());
-    }
-}
-
 fn too_large(error: &PictureError) -> TurnError {
     TurnError::new("image_too_large", error.message())
 }
@@ -376,5 +336,47 @@ fn denied(error: elitea_local_tools::error::ToolError) -> TurnError {
             "invalid_request",
             "That is not a regular file that can be read (links are not followed).",
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PIXEL_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    // The smallest PNG the host takes (one pixel).
+    fn attach(registry: &Attachments, workspace_id: &str) -> ImagePick {
+        let added = registry.add_bytes(workspace_id, None, PIXEL_PNG).unwrap();
+        ImagePick {
+            source: ImageSource::Clipboard,
+            token: added.token,
+        }
+    }
+
+    #[test]
+    fn rebind_moves_only_the_parent_workspaces_images() {
+        let registry = Attachments::default();
+        let parent = attach(&registry, "parent");
+        let sibling = attach(&registry, "other");
+        let moved = registry.rebind("parent", "worktree");
+        assert_eq!(moved, 1);
+        let resolved = registry
+            .resolve("worktree", std::slice::from_ref(&parent))
+            .unwrap();
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].token, parent.token);
+        // The other workspace's image is untouched.
+        assert_eq!(registry.resolve("other", &[sibling]).unwrap().len(), 1);
+        // The parent no longer holds the moved token.
+        assert!(registry.resolve("parent", &[parent]).is_err());
+    }
+
+    #[test]
+    fn rebind_is_a_no_op_for_a_workspace_that_holds_nothing() {
+        let registry = Attachments::default();
+        let pick = attach(&registry, "parent");
+        assert_eq!(registry.rebind("unrelated", "new"), 0);
+        assert!(registry.resolve("parent", &[pick]).is_ok());
     }
 }
