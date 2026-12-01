@@ -1,6 +1,6 @@
 ---
 title: "Authentication"
-description: "Configure OIDC or SAML sign-in, connect an identity provider to SCIM with a dedicated client credential, and bind SCIM-provisioned groups to a project role."
+description: "Configure OIDC or SAML sign-in, connect an identity provider to SCIM with a dedicated client credential, and bind SCIM-provisioned groups to a project role or to an administration role."
 ---
 
 Authentication lives on two pages of **People and access** in the admin console: **Identity providers**, for how people sign in (OIDC or SAML), and **SCIM**, for how an identity provider's directory and groups map onto accounts and project membership. Both used to be the **Authentication** section of **Configuration**; that section now links to the Identity providers page.
@@ -61,7 +61,7 @@ Only a super admin may make these changes. Another administrator gets `403` with
 | Re-bind accounts to a provider | `identity_binding_super_admin_required` | `identity_binding.rebind_refused` |
 | Create, rotate or delete a SCIM client | `scim_client_super_admin_required` | `scim_client.change_refused` |
 
-The console shows this before you try. On the **Identity providers** and **SCIM** pages, a caller who does not hold a trust permission (below) sees the trust fields and actions disabled, with a notice that only a global administrator can change them. That includes the platform administrator and a role that holds only `identity.sso.settings.manage`. The fields that stay open are the display name, the scopes and the login domains, and for SAML the name attribute and the logout URL; revoking a SCIM client and the group bindings stay open too. The server still checks every save.
+The console shows this before you try. On the **Identity providers** and **SCIM** pages, a caller who does not hold a trust permission (below) sees the trust fields and actions disabled, with a notice that only a global administrator can change them. That includes the platform administrator and a role that holds only `identity.sso.settings.manage`. The fields that stay open are the display name, the scopes and the login domains, and for SAML the name attribute and the logout URL; revoking a SCIM client and the group bindings to project roles stay open too. A group binding to an administration role is a trust action (see [Bind SCIM groups to an administration role](#bind-scim-groups-to-an-administration-role)). The server still checks every save.
 
 A provider refusal also lists the changed trust fields in `fields`. Other edits stay open to any administrator with the Authentication permission: the display name, the scopes, the login domains, the name attribute, and changes that only narrow trust (removing a certificate or a tenant, lowering the clock skew, turning on e-mail verification). A save made against a provider that changed after the form was opened gets `409`; reload the provider and save again. A change that a super admin makes is recorded as `identity_provider.trust_changed`, `scim_client.created`, `scim_client.rotated` or `scim_client.deleted`.
 
@@ -75,11 +75,12 @@ Identity setup is split by action into a trust half and a settings half. Each ha
 | **Trust**: every change in the table above, deleting an identity provider, and re-binding accounts | `identity.sso.trust.manage` or `admin.auth.users.super_admin`. Both belong to the `super_admin` role only. No other permission opens a trust action |
 | **Settings**: the display name, the scopes, the login domains, the name attribute, and the changes that only narrow trust | `identity.sso.settings.manage` or `runtime.plugins` |
 | **Settings**: revoke a SCIM client | `identity.sso.settings.manage` or `admin.auth.users` |
-| **Settings**: create, change or delete a SCIM group binding | `identity.sso.settings.manage` or `configuration.roles.user_project_permissions.edit` |
+| **Settings**: create, change or delete a SCIM group binding to a project role | `identity.sso.settings.manage` or `configuration.roles.user_project_permissions.edit` |
+| **Trust**: create, change or delete a SCIM group binding to an administration role | `identity.sso.trust.manage` or `admin.auth.users.super_admin`, held by a standing role. No elevation opens it |
 
 A save of an identity provider is classified by comparing the stored provider with the body. If the body changes any trust field, the whole save is a trust action. A save to a key that does not exist yet creates a provider, so it is a trust action. A field added to the provider in a later release counts as a trust field until it is listed as a setting.
 
-A group binding also needs the role it grants. You must hold every permission of that role in that project, or the save gets `403` with the code `role_permission_not_held`. Holding `identity.sso.settings.manage` does not change this. In practice, a binding to a project role is written by a super admin or by a member of the project who holds that role.
+A group binding also needs the role it grants. You must hold every permission of that role in that project, or the save gets `403` with the code `role_permission_not_held`. Holding `identity.sso.settings.manage` does not change this. In practice, a binding to a project role is written by a super admin or by a member of the project who holds that role. A binding to an administration role has its own rules: see [Bind SCIM groups to an administration role](#bind-scim-groups-to-an-administration-role).
 
 The permissions `identity.sso.view` and `identity.sso.settings.manage` can be given to a narrower role on the **Roles** page. `identity.sso.trust.manage` cannot: the platform refuses it on every role except `super_admin`.
 
@@ -456,6 +457,39 @@ What the admin console does provide is the group-to-role mapping, beneath the id
 
 <Note>
 A SCIM group with no binding is refused by name; it never creates a project on its own, and it never guesses a role.
+</Note>
+
+## Bind SCIM groups to an administration role
+
+A binding can also give a central administration role, for example `llm_manager`, to every member of a group. Then the identity provider decides who holds that role: whoever the group owner puts into the group gets it at the next push. For this reason a binding to an administration role is a **trust** action.
+
+| Rule | Answer when it is broken |
+| --- | --- |
+| Only a caller who holds `identity.sso.trust.manage` (or `admin.auth.users.super_admin`) by a standing role, in practice a global administrator, creates, changes or deletes such a binding. `admin`, and a role that holds only `identity.sso.settings.manage`, cannot. | `403` `scim_admin_binding_trust_required` |
+| No elevation, at any level, on any path, does it. A global administrator does it without an elevation. | `403` `elevation_restricted` |
+| A group never gives `super_admin` or `admin`. | `403` `role_not_bindable` |
+| A group gives only a built-in role that the platform declared, for example `llm_manager` or `project_administrator`. A custom role is refused, also a custom role that took a built-in name before the upgrade (posture finding `builtin_name_collision`). | `403` `role_not_bindable` |
+
+Each refusal is in the Audit Trail with the action `role.escalation_refused` (`admin.elevation_restricted` for the elevation refusal).
+
+To make a binding, send `mode: "administration"` and no project:
+
+```http
+POST /api/v2/admin/scim_group_bindings/administration
+{"display_name": "LLM Managers", "mode": "administration", "role_name": "llm_manager"}
+```
+
+A binding without `mode` is a project binding, as before. On the SCIM side, the group's `urn:elitea:params:scim:schemas:extension:projectgrant:2.0:Group` extension shows `mode` and `role`, and no `projectId` for an administration binding.
+
+### How membership changes the role
+
+- **A member joins the group:** the member gets the role. The change is recorded with the source `scim` and the binding id, and it is an `admin.access.changed` security audit event.
+- **A member leaves the group, or the binding is deleted or moved to another role:** the member loses the role, with the same records. The member keeps the role when something else also gives it: a second administration binding that still has the member, or a grant made in the console, through the API or by the operator command. The decision uses the [role change records](/admin/users-and-roles#role-changes-are-recorded): the role stays unless the last grant that gave it came from SCIM.
+- **The last administrator:** a group change that would take the role that keeps the [last administrator](/admin/users-and-roles#the-last-administrator) is refused whole with `409` `last_administrator`, and nothing changes. Give a successor the role, then let the identity provider retry.
+- **The role is managed by the group.** On the Users page and under `/admin/modes`, a removal of a role that a binding gives the person gets `409` `role_managed_by_group`. The answer names each binding in `bindings` (`id`, `display_name`). Remove the person from the group at the identity provider, or delete the binding. The operator command `elitea-main admin-role revoke` is not refused.
+
+<Note>
+A member who holds an administration role is an administrator for SCIM too: SCIM can no longer rename, suspend or deprovision that account (see [What SCIM may and may not change](#what-scim-may-and-may-not-change)). Group membership changes still apply.
 </Note>
 
 ## What SCIM may and may not change
