@@ -1,9 +1,9 @@
 ---
 title: "Break-glass runbook"
-description: "How to issue, list and revoke the sealed break-glass credentials that work when single sign-on is down, how to end an elevation from the workload when the console cannot be used, and how to add a note to an elevation."
+description: "How to issue, keep, use and review the sealed break-glass credentials that work when single sign-on is down, the alerts and the notice webhook, the quarterly drill, how to end an elevation from the workload, and how to add a note to an elevation."
 ---
 
-This runbook is the operator procedure for the sealed break-glass credentials and for ending a break-glass elevation without the console. [Break-glass access](/admin/break-glass) explains what an elevation is and how it runs out by itself. This page says how to prepare the way in for when the identity provider is down, and what to do when an elevation is misused and the console is the thing that was taken, or cannot be reached.
+This runbook is the operator procedure for the sealed break-glass credentials (issue, custody, use and review), for the alerts and the quarterly drill, and for ending a break-glass elevation without the console. [Break-glass access](/admin/break-glass) explains what an elevation is and how it runs out by itself. This page says how to prepare the way in for when the identity provider is down, and what to do when an elevation is misused and the console is the thing that was taken, or cannot be reached.
 
 ## Who can run it
 
@@ -26,9 +26,25 @@ The operator is the approver on this path, so the operator chooses the level of 
 
 The level is recorded on the credential and in its issue event. An elevation gives the level's permissions, not the role's name: it does not open project content.
 
+### The level for an identity provider repair
+
+The usual reason to use a sealed credential is that the identity provider is down or misconfigured. Repairing it means changing identity trust: the identity providers, the SCIM clients and their tokens. Those are `critical` actions that only the `super_admin` level allows. Issue the credential for that repair with `--level super_admin`. An `admin`-level credential signs in, but it cannot change identity trust. The access posture list fails `no_emergency_path` until a usable `super_admin` credential exists.
+
+### Issue a credential at incident time
+
+Issuing a credential during the incident is the normal path for an operator. Running the command needs access to the workload, which is the second control on this path. An operator who can reach the workload issues a credential for the named person at the moment it is needed, at the level the repair needs, and the person uses it at once:
+
+```bash
+kubectl -n <ns> exec deploy/elitea-main -- \
+  /elitea-main break-glass issue --user ops-lead@example.com --level super_admin --expires 1d \
+  --label "INC-4711, issued at incident time"
+```
+
+A short `--expires` keeps the credential from outliving the incident. A credential issued now is never written down, so nobody has to keep it.
+
 ### Custody
 
-- **Issue during the outage when you can.** Running the command needs access to the workload, which is the second control on this path. An operator who can reach the workload issues a credential for the named person at the moment it is needed, and the person uses it at once.
+- **Issue at incident time when you can** (see above). Envelopes are for the case where nobody with workload access can be reached.
 - **Pre-issue for people without workload access.** Issue one credential per person, bind each to that person (`--user`), print it, and seal it in an envelope that names the label. Keep two credentials for two people, so one lost envelope does not close the path.
 - **Split knowledge** (`--split`) prints the verifier as two halves instead of the whole credential. Give each half to a different custodian; the sign-in page asks for the selector and both halves. It restores two people on a path that has no approver.
 - **Never store a credential** in a Kubernetes Secret, a ConfigMap, a Helm value, a GitOps repository, a ticket or a chat. The chart never creates one and runs no Job that issues one (a chart render test fails if it does).
@@ -118,11 +134,25 @@ A credential works **once**. The use consumes it in one statement, so two submis
 
 ### What the page checks, in order
 
-1. **The source network range**, when the deployment sets one (`ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS`, a comma-separated CIDR list; empty by default, which admits every address). The client address is resolved through the trusted proxy list (`ELITEA_TRUSTED_PROXY_CIDRS`, filled by the chart's `global.trustedProxyCidrs`). If you set a range, write down an address inside it that does not depend on the identity provider, for example a bastion with a local account. An identity provider outage often takes the VPN with it.
+1. **The source network range**, when the deployment sets one (the chart key `main.breakGlass.sealedSourceCidrs`, which sets `ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS` on Main only; empty by default, which admits every address). The client address is resolved through the trusted proxy list (`ELITEA_TRUSTED_PROXY_CIDRS`, filled by the chart's `global.trustedProxyCidrs`). The chart refuses to render a range without a proxy list, and Main refuses to start on a range that does not parse. If you set a range, record an address inside it (see [The address inside the source range](#the-address-inside-the-source-range)).
 2. **A per-client attempt limit**: 10 submissions per client address in 15 minutes. There is no global limit, so a flood from one address cannot lock the page for another.
 3. **The selector.** An unknown selector costs no hash.
 4. **One Argon2id comparison**, with at most two running at once on each replica. When both are busy the page answers `429` at once: wait a moment and submit again.
 5. **The credential's state** (used, revoked, expired), the reason of an unbound credential, and the bound person's state.
+
+### The address inside the source range
+
+When the deployment sets a source range (`main.breakGlass.sealedSourceCidrs` in the chart, `ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS` in Main), the page refuses every client outside it. Write down, in this runbook's local copy, one address inside the range that does **not** depend on the identity provider:
+
+| Record | Example |
+| --- | --- |
+| The address or host | `bastion-01.ops.example.com`, `10.40.0.12` |
+| How to reach it without single sign-on | a local account, a hardware key, a console in the data centre |
+| Who can reach it | two named people |
+
+A VPN that signs in through the same identity provider does not count: an identity provider outage often takes the VPN with it. Test the address in the [quarterly drill](#quarterly-drill). With no range set (the default), every address is admitted and this section does not apply.
+
+### Refusals
 
 Every refusal answers the same page, *The sign-in was not accepted*, with the status `401`, whatever failed. The cause is in the server log (`sealed break-glass sign-in refused`, with a `cause`). The address is not logged, only a keyed digest of it.
 
@@ -142,12 +172,126 @@ The page is mounted when the deployment has a single sign-on plane (OIDC or SAML
 
 If the audit event cannot be written, the sign-in fails and the credential stays unused. A mail server that is down never blocks the sign-in: the notices wait in the outbox.
 
-### What the sealed path does not cover
+Signing out (`/auth/logout`) ends the sealed session and its elevation too, and clears the sealed cookie.
 
-- **The database is down.** Sessions, credentials, the attempt limit and the audit chain are all in PostgreSQL. A database outage is a database incident; break-glass does not work then.
-- **The mailer is down.** The sign-in still works. The notices stay pending in the outbox and are sent when the mailer is back; the notice webhook and the alert rules are the backstop.
-- **Main does not start.** Main stops at startup on an OIDC configuration in its environment that does not parse (`load OIDC configuration`). Repair the environment first. An identity provider that is down does not stop Main: an environment provider that cannot be discovered at startup is logged (`the environment provider could not be discovered at startup`) and discovered again on the next sign-in. A broken identity provider stored in the database does not stop Main either: it starts, logs `the stored identity provider is unreadable`, and serves this page while the row is repaired. With credential governance on, a repaired stored provider marked for Entra is refused until Main restarts, so it never signs anyone in without its governed custody.
-- **Signing out.** Signing out (`/auth/logout`) ends the sealed session and its elevation too, and clears the sealed cookie.
+## What the sealed path does not cover
+
+### The database is down
+
+Sessions, credentials, the attempt limit and the audit chain are all in PostgreSQL. A database outage is a database incident, and break-glass is out of scope for it: the sign-in page cannot work, and this runbook does not promise that it does. Follow your database recovery procedure. Use break-glass after the database is back, if the identity provider is still down.
+
+### The mailer is down
+
+The sign-in still works. The notices stay pending in the outbox and are sent when the mailer is back. The notice webhook and the alert rules are the backstop.
+
+### Repair the environment first
+
+Main stops at startup on an OIDC configuration in its environment that does not parse (`load OIDC configuration`). Then nothing serves the sign-in page. Repair the environment first: correct the `OIDC_*` values (or the chart values that fill them), roll the Deployment, and use break-glass only if the identity provider is still unusable after Main starts.
+
+These do not stop Main:
+
+- An identity provider that is down. An environment provider that cannot be discovered at startup is logged (`the environment provider could not be discovered at startup`) and discovered again on the next sign-in.
+- A broken identity provider stored in the database. Main starts, logs `the stored identity provider is unreadable`, and serves the sign-in page while the row is repaired.
+
+With credential governance on, a repaired stored provider marked for Entra is refused until Main restarts, so it never signs anyone in without its governed custody.
+
+## Review after use
+
+Every elevation is reviewed after it ends by a holder of `access.breakglass.review` who was not involved. A sealed sign-in is due for review within 24 hours of its end (the **Review time after a sealed sign-in** setting); the review also records whether a replacement credential was issued. Issue the replacement before the review, so the reviewer can confirm it. See [The review after use](/admin/break-glass#the-review-after-use) for the outcomes and the deadline. An overdue review fires `EliteaBreakGlassReviewOverdue` (see [Alerts](#alerts)).
+
+## Alerts
+
+Main reports the break-glass figures on its metrics listener (port `9464`, `ELITEA_AUDIT_EXPORT_METRICS_ADDR`). Both gauges are read from the database at each scrape, so every replica reports the same value:
+
+| Metric | What it is |
+| --- | --- |
+| `elitea_admin_elevations_active` | The elevations active now, on every path. |
+| `elitea_admin_elevation_reviews_overdue` | The ended elevations whose review is past its review time. |
+| `elitea_admin_elevations_read_ok` | `1` when the scrape read both gauges, `0` when it could not. A failed read writes no gauge sample. |
+| `elitea_break_glass_activations_total{path}` | The elevations this replica started, by path (`approved`, `self`, `sealed`). |
+
+No series names a person, a session or a credential.
+
+Where the Prometheus Operator is installed, the chart ships two rules (`main.breakGlass.alerts`, on by default):
+
+| Alert | Severity | Fires when |
+| --- | --- | --- |
+| `EliteaBreakGlassActive` | `critical` | `max(elitea_admin_elevations_active) > 0`: an elevation is active. |
+| `EliteaBreakGlassReviewOverdue` | `warning` | `max(elitea_admin_elevation_reviews_overdue) > 0`: a review is overdue. |
+
+The rules take `max()`, not `sum()`: two replicas that report `1` are one elevation. Route both to your on-call, through a route that does not depend on the identity provider. Without the Prometheus Operator, scrape port `9464` of elitea-main and load the same rules into your Prometheus.
+
+## Point the notice webhook at Slack, Teams or PagerDuty
+
+E-mail can be down when break-glass is used. The notice webhook (`main.breakGlass.noticeWebhook`) is the second channel. See [The out-of-band notice webhook](/deployment/configuration#the-out-of-band-notice-webhook) for the payload and the signature.
+
+<Steps>
+<Step title="Get the receiver's URL">
+- **Slack:** an incoming webhook of a private channel.
+- **Microsoft Teams:** a workflow with the trigger *When a Teams webhook request is received*.
+- **PagerDuty:** an Events API v2 integration. Its body format differs, so put a small relay in front that checks `X-Webhook-Signature` and calls PagerDuty.
+
+Each body is the same generic JSON for every receiver. A receiver that wants its own format needs a relay.
+</Step>
+<Step title="Put the URL in a Secret">
+The URL carries the receiver's token, so it is a credential:
+
+```bash
+kubectl create secret generic elitea-break-glass-webhook -n <ns> \
+  --from-literal=url='https://<receiver>/<path-with-token>' \
+  --from-literal=signing-secret="$(openssl rand -base64 32)"
+```
+</Step>
+<Step title="Point the chart at it">
+Set `main.breakGlass.noticeWebhook.existingSecret: elitea-break-glass-webhook` and upgrade. A receiver on a private address also needs `main.breakGlass.noticeWebhook.egressAllowlist`. The next activation, including the drill's, calls it.
+</Step>
+</Steps>
+
+## Quarterly drill
+
+Run the drill every quarter. It proves that the sealed path works with the identity provider out of the loop, and it is the validation that emergency-access guidance asks for at least every 90 days. Because it consumes a credential and issues its replacement, it also keeps every credential well inside its lifetime (365 days at most).
+
+<Steps>
+<Step title="Plan it">
+Choose one pre-issued credential (an envelope or a split pair) and its custodians. Open a change ticket. Tell the on-call that `EliteaBreakGlassActive` will fire.
+</Step>
+<Step title="Reach the page from the recorded address">
+When a source range is set, go to the [address inside the source range](#the-address-inside-the-source-range) without single sign-on. Open `https://<your Elitea host>/auth/break-glass`.
+</Step>
+<Step title="Sign in with the credential">
+Give the reason `Quarterly break-glass drill, <ticket>` (an unbound credential: start with your full name). Check that the console opens, that the elevation banner shows, and that one read in the console works. Do not change anything.
+</Step>
+<Step title="Check that the loud parts fired">
+Within a minute: `EliteaBreakGlassActive` pages the on-call, the activation e-mails arrive, and the notice webhook posts to its channel. A part that did not fire is the drill's finding.
+</Step>
+<Step title="Send a test page through the alert route">
+Send one test alert with the same labels as the rule, so it takes the same route:
+
+```bash
+amtool alert add EliteaBreakGlassDrill severity=critical \
+  --annotation=summary="Break-glass drill test page" \
+  --alertmanager.url=http://<alertmanager>:9093
+```
+
+Check that the on-call receives it.
+</Step>
+<Step title="End the elevation">
+Sign out (`/auth/logout`), or end it from the workload:
+
+```bash
+kubectl -n <ns> exec deploy/elitea-main -- /elitea-main break-glass list --elevations
+kubectl -n <ns> exec deploy/elitea-main -- /elitea-main break-glass end <elevation id>
+```
+
+`EliteaBreakGlassActive` resolves at the next scrape.
+</Step>
+<Step title="Issue the replacement">
+The used credential cannot be used again. Issue its replacement with the same level, label and custodians, and seal it again. Revoke any other credential whose envelope was opened.
+</Step>
+<Step title="Review and record">
+The reviewer reviews the drill elevation as `justified` and confirms that a replacement was issued. Attach the drill's findings with `break-glass note` (see [Add a note to an elevation](#add-a-note-to-an-elevation)), and close the ticket.
+</Step>
+</Steps>
 
 ## End an elevation
 
