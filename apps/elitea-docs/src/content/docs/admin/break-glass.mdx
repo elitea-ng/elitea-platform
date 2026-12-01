@@ -25,6 +25,7 @@ The **Break-glass** section of **Configuration** holds the policy. Only a holder
 | Review time after a sealed sign-in | 24 hours | 1 to 720 |
 | Re-authentication window for the start | 15 minutes | 1 to 15 |
 | Approval-off delay | 24 hours | 1 to 168 |
+| Refuse Form administration (`refuse_form_admin`) | off | on or off (see [Form sign-in beside single sign-on](#form-sign-in-beside-single-sign-on)) |
 
 A deployment can lower any value. It can raise a cap only up to the ceiling in code: 480 minutes online and 240 sealed. A save above a ceiling, or a default above its cap, is refused with `400` and names the setting.
 
@@ -39,6 +40,16 @@ Dual control is the default: a second person with `access.breakglass.approve` ap
 Shortening the approval-off delay needs the same standing `super_admin` (`403` otherwise), since a shorter delay weakens the next switch-off as much as the switch-off itself. Lengthening it needs only the section.
 
 Switching approval back on needs only the section, takes effect at once, cancels a pending switch-off, and writes the same event with `approval_on_restored`.
+
+### Form sign-in beside single sign-on
+
+A deployment can have Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) and an identity provider at the same time. An identity provider is enabled when OIDC is configured from the environment (`OIDC_ISSUER_URL`), or when a provider in **Configuration**, **Authentication** is enabled. In that deployment, the Form password of an administrator is a standing way in: it has no reason, no expiry and no review. It keeps working on upgrade, so that nobody is locked out.
+
+- **Every such sign-in is recorded.** A Form sign-in of a person who holds an administration role writes the security audit event `admin.elevation` with the action `local_admin_signin`, in the same transaction as the session. The event names the person and the session. If the event cannot be written, the sign-in fails. A Form-only deployment (no identity provider enabled) and a person with no administration role write no event.
+- **The setting closes it.** With **Refuse Form administration** on and an identity provider enabled, a Form session holds no administration permission. The person still signs in and works in projects as before. Every administration route answers `403`, and an elevation grants nothing on that session. The same person signed in through the identity provider keeps the administration role. In a Form-only deployment the setting has no effect.
+- **When to switch it on.** Switch it on once a [sealed credential](#the-sealed-credential-list) exists: the sealed sign-in is then the way in when the identity provider is down. Until then, Form sign-in can be the only way to repair the identity provider. The setting is off by default for that reason. The access posture check `form_admin_beside_single_sign_on` (`warn`) says when to switch it on: Form sign-in is on, an identity provider is enabled, the setting is off and a sealed credential can be used.
+
+The setting is read on each request: a change takes effect on the next request of every Form session, with no sign-out.
 
 ## Requesting and approving
 

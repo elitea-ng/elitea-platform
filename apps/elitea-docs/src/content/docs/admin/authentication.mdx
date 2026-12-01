@@ -377,13 +377,25 @@ The administration permissions of a request come from the credential that sent i
 
 | Credential | Administration permissions |
 |---|---|
-| Browser session (OIDC, SAML or Form sign-in) | All of the owner's. |
+| Browser session (OIDC or SAML sign-in) | All of the owner's. |
+| Browser session (Form sign-in) | All of the owner's. None while an identity provider is enabled and the break-glass setting `refuse_form_admin` is on (see [Form or mixed authentication](#form-or-mixed-authentication)). |
 | Personal access token | By its value above: none, its scopes that the owner still holds, or all of the owner's. |
 | Desktop or mobile device session | Only the two checks the apps make in place: working during a maintenance window, and Marketplace moderation. No administration API answers it. |
 | Agent run token | None. |
 | Project system token | None. |
 
 A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
+
+## Form or mixed authentication
+
+Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) signs people in with the user names and passwords of the Form users file. Without an identity provider it is the sign-in plane, and nothing below applies.
+
+A deployment is mixed when Form sign-in is on and an identity provider is enabled: OIDC from the environment (`OIDC_ISSUER_URL`), or an enabled provider in **Configuration**, **Authentication**. In a mixed deployment the Form password of an administrator is a local way in beside single sign-on, with no reason, no expiry and no review:
+
+- Each Form sign-in of a person who holds an administration role writes the security audit event `admin.elevation` with the action `local_admin_signin`. The event names the person and the session. The sign-in fails if the event cannot be written.
+- The break-glass setting **Refuse Form administration** (`break_glass.refuse_form_admin`, off by default) removes the administration permissions of every Form session while an identity provider is enabled. The person still signs in and keeps project access. Administration routes answer `403` to the Form session, and the same person signed in through the identity provider keeps the role.
+
+Switch the setting on once a sealed break-glass credential exists, so that the sealed sign-in is the way in when the identity provider is down. Until then Form sign-in can be the only way to repair the identity provider. See [Form sign-in beside single sign-on](/admin/break-glass#form-sign-in-beside-single-sign-on).
 
 ## Connect an identity provider with SCIM
 
