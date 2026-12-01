@@ -25,6 +25,7 @@ The **Break-glass** section of **Configuration** holds the policy. Only a holder
 | Review time after a sealed sign-in | 24 hours | 1 to 720 |
 | Re-authentication window for the start | 15 minutes | 1 to 15 |
 | Approval-off delay | 24 hours | 1 to 168 |
+| Refuse Form administration (`refuse_form_admin`) | off | on or off (see [Form sign-in beside single sign-on](#form-sign-in-beside-single-sign-on)) |
 
 A deployment can lower any value. It can raise a cap only up to the ceiling in code: 480 minutes online and 240 sealed. A save above a ceiling, or a default above its cap, is refused with `400` and names the setting.
 
@@ -39,6 +40,19 @@ Dual control is the default: a second person with `access.breakglass.approve` ap
 Shortening the approval-off delay needs the same standing `super_admin` (`403` otherwise), since a shorter delay weakens the next switch-off as much as the switch-off itself. Lengthening it needs only the section.
 
 Switching approval back on needs only the section, takes effect at once, cancels a pending switch-off, and writes the same event with `approval_on_restored`.
+
+### Form sign-in beside single sign-on
+
+A deployment can enable Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) and an identity provider at the same time. An identity provider is configured when OIDC is set in the environment (`OIDC_ISSUER_URL`), or when a provider in **Configuration**, **Authentication** is enabled. The Form session of a person who holds an administration role then gives administration through a local password, with no reason, no expiry and no review. It keeps working on upgrade, so that nobody is locked out.
+
+Main selects the sign-in plane when it starts. If an identity provider is configured at start, single sign-on owns the sign-in routes and the Form sign-in page is not served. Only Form sessions issued before that restart still authenticate, until they expire or sign out. If Main starts with Form only and you enable a provider later in the console, Form keeps serving sign-ins, and single sign-on serves sign-ins only after a restart. Mounting Form sign-in beside single sign-on is not part of this release.
+
+- **Every such sign-in is recorded.** A Form sign-in of a person who holds an administration role, while an identity provider is configured, writes the security audit event `admin.elevation` with the action `local_admin_signin`, in the same transaction as the session. The event names the person and the session. If the event cannot be written, the sign-in fails. A deployment with no identity provider configured, and a person with no administration role, write no event.
+- **The setting closes it.** With **Refuse Form administration** on and single sign-on serving sign-ins (a provider configured and single sign-on started), a Form session holds no administration permission, and an elevation grants it nothing. Every administration route answers `403`, and the Form session cannot approve a sign-in of the desktop or mobile app. The person keeps access to projects. A `super_admin` keeps access to every project: that access follows the role name, not the administration permissions. The same person signed in through the identity provider keeps the administration role. While Form is the sign-in plane (Main started with Form only), the setting has no effect, so that the only plane that signs people in keeps its administrators.
+- **When to switch it on.** Switch it on once a [sealed credential](#the-sealed-credential-list) of the level `super_admin` exists: the sealed sign-in is then the way to repair the identity provider when it is down. The setting is off by default. The access posture check `form_admin_beside_single_sign_on` (`warn`) says when to switch it on: Form sign-in is enabled, single sign-on serves sign-ins, the setting is off, and a sealed credential of the level `super_admin` of an active account can be used.
+- **Switching it off.** Any holder of the section can switch it on. Switching it off needs a standing `admin.auth.users.super_admin`, as switching approval off does. Each change writes the security audit event `admin.access.changed` of the kind `break_glass_form_admin`, with the reason code `form_admin_refusal_on` or `form_admin_refusal_off`.
+
+The setting is in force, and it is read on each request: a change takes effect on the next request of every Form session, with no sign-out.
 
 ## Requesting and approving
 
