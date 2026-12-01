@@ -58,7 +58,7 @@ func sealedTestRouter(t *testing.T, controls func(api.ElevationStartControls) ap
 	}
 	return api.NewRouter(api.RouterConfig{
 		Pool:           pool,
-		ElevationStart: controls(elevationStartControls(store)),
+		ElevationStart: controls(elevationStartControls(store, nil)),
 		SealedSignIn:   sealed,
 	})
 }
@@ -104,37 +104,9 @@ func TestBootStopsOnAnUnreadableProviderTable(t *testing.T) {
 	}
 }
 
-// The wiring test of the routes that start an elevation (ADR-0059 R2.2c,
-// R2.7b): the production composition of the controls is complete, and the
-// sealed page is not mounted when any one of them is missing.
-func TestSealedSignInIsMountedOnlyWithEveryElevationControl(t *testing.T) {
-	store, err := browsersession.NewPostgresStore(authstatetest.ClosedPool(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if missing := elevationStartControls(store).Missing(); len(missing) != 0 {
-		t.Fatalf("the production composition misses %v", missing)
-	}
-	for name, drop := range map[string]func(api.ElevationStartControls) api.ElevationStartControls{
-		"events":  func(c api.ElevationStartControls) api.ElevationStartControls { c.Events = nil; return c },
-		"notices": func(c api.ElevationStartControls) api.ElevationStartControls { c.Notices = nil; return c },
-		"session ends": func(c api.ElevationStartControls) api.ElevationStartControls {
-			c.SessionEnds = nil
-			return c
-		},
-		"provisional grants": func(c api.ElevationStartControls) api.ElevationStartControls {
-			c.ProvisionalGrants = nil
-			return c
-		},
-	} {
-		router := sealedTestRouter(t, drop)
-		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, browserauth.SealedSignInPath, nil))
-		if response.Code == http.StatusOK {
-			t.Fatalf("without %s the sealed page answered 200; it must not be mounted", name)
-		}
-	}
-}
+// The wiring test of both routes that start an elevation (the start of an
+// approved request and this page) is one test:
+// TestTheStartRouteNeedsEveryControlOfTheCompositionRoot.
 
 func TestSealedSignInCompositionRefusesABadRangeAndNeedsSessions(t *testing.T) {
 	pool := authstatetest.ClosedPool(t)

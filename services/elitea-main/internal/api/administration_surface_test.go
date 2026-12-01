@@ -81,6 +81,7 @@ func init() {
 		"/api/v2/admin/access/elevations",
 		"/api/v2/admin/access/elevations/{elevationID}/approve",
 		"/api/v2/admin/access/elevations/{elevationID}/deny",
+		"/api/v2/admin/access/elevations/{elevationID}/start",
 		"/api/v2/admin/access/elevations/{elevationID}/review",
 		"/api/v2/admin/access/reverts/{itemID}/handled",
 		"/api/v2/admin/access/elevations/{elevationID}/acknowledge",

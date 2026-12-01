@@ -25,10 +25,10 @@ package admin
 //     approval_on_restored. The rule is on the ACTION: a holder of the
 //     section without super_admin still edits the durations.
 //
-// Nothing starts an elevation before R2.2c (issue 2597), so the section's
-// description says the policy is not applied yet; the values are stored and
-// read back like any other section, and the typed reader is
-// platformconfig.LoadBreakGlassPolicy.
+// The start route (R2.2c, issue 2597) applies the section: the request
+// lifetime bounds an approval that has not started, and the
+// re-authentication window bounds the sign-in of the start. The typed reader
+// is platformconfig.LoadBreakGlassSettings.
 
 import (
 	"context"
@@ -46,10 +46,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-// breakGlassNotInForce says, on the section, that no route applies the
-// policy yet.
-const breakGlassNotInForce = "No route starts an elevation in this release yet: the values are stored and " +
-	"become the policy of the request, start and sealed paths when they ship."
+// breakGlassInForce says, on the section, what applies the policy.
+const breakGlassInForce = "The request, approval and start routes apply these values: a saved change " +
+	"takes effect on the next request or start."
 
 // errBreakGlassApprovalOffForbidden refuses a switch-off by a caller without
 // a standing admin.auth.users.super_admin.
@@ -128,7 +127,7 @@ func breakGlassSection() map[string]any {
 			"switch of break-glass elevations. A deployment can lower any value and raise a cap only up to "+
 			"the ceilings in code: %d minutes online and %d sealed. %s",
 			platformconfig.BreakGlassCeilingOnlineMinutes, platformconfig.BreakGlassCeilingSealedMinutes,
-			breakGlassNotInForce),
+			breakGlassInForce),
 		"order":               10,
 		"icon":                "shield",
 		"always_visible":      true,
@@ -282,13 +281,13 @@ func (h *Handler) holdsStandingSuperAdmin(r *http.Request) bool {
 
 // breakGlassStatus is what the section shows beside its values: the
 // effective approval state now, when a pending switch-off takes effect, and
-// that no route applies the policy yet.
+// that the routes apply the policy.
 func (h *Handler) breakGlassStatus(stored map[string]any) map[string]any {
 	policy := platformconfig.BreakGlassSettingsFromValues(stored).At(h.clock())
 	status := map[string]any{
 		"approval_state": policy.ApprovalState,
-		"in_force":       false,
-		"note":           breakGlassNotInForce,
+		"in_force":       true,
+		"note":           breakGlassInForce,
 	}
 	if !policy.ApprovalOffEffectiveFrom.IsZero() {
 		status["approval_off_effective_from"] = policy.ApprovalOffEffectiveFrom.Format(time.RFC3339)

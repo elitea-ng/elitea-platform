@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,9 @@ import (
 // PostgresStore is elitea_auth.browser_sessions.
 type PostgresStore struct {
 	pool *pgxpool.Pool
+	// stepUpAppender writes the session_reauthenticated event of a step-up;
+	// nil is the security audit outbox. A test sets a failing one.
+	stepUpAppender securityaudit.Appender
 }
 
 // NewPostgresStore builds the store. A nil pool is refused: a store that
@@ -242,3 +246,62 @@ func (s *PostgresStore) DeleteExpired(ctx context.Context, now time.Time, grace 
 // and RevokeAllForUser end the elevations of the sessions they revoke
 // (ADR-0059 R2.11).
 func (s *PostgresStore) EndsSessionElevations() bool { return s != nil && s.pool != nil }
+
+// StepUp renews a session's authentication time in place and replaces its
+// secret identifier, with its admin.access.changed event (StepUpStore). The
+// reference, the expiry, the idle timeout and the person are not written.
+func (s *PostgresStore) StepUp(ctx context.Context, step StepUp) (bool, error) {
+	stepped := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+		UPDATE elitea_auth.browser_sessions
+		SET id = $2,
+		    authenticated_at = $6,
+		    authentication_proven = true,
+		    provider_session_index = COALESCE(NULLIF($7, ''), provider_session_index),
+		    last_seen_at = GREATEST(last_seen_at, $8)
+		WHERE id = $1 AND ref = $3 AND user_id = $4 AND provider = $5
+		  AND revoked_at IS NULL AND ended_at IS NULL AND expires_at > $8
+		  AND (authenticated_at IS NULL OR authenticated_at < $6)`,
+			step.OldID, step.NewID, step.Ref, step.UserID, step.Provider,
+			step.AuthenticatedAt, step.ProviderSessionIndex, step.Now)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return nil
+		}
+		appender := s.stepUpAppender
+		if appender == nil {
+			if appender, err = securityaudit.NewPostgresAppender(stepUpAppenderSource); err != nil {
+				return err
+			}
+		}
+		if err := appender.Append(ctx, tx, stepUpEvent(step)); err != nil {
+			return err
+		}
+		stepped = true
+		return nil
+	})
+	if err != nil {
+		return false, fmt.Errorf("browsersession: re-authenticate session: %w", err)
+	}
+	return stepped, nil
+}
+
+// stepUpAppenderSource is the source of the session_reauthenticated event.
+const stepUpAppenderSource = "elitea-main/auth"
+
+func stepUpEvent(step StepUp) securityaudit.SecurityEvent {
+	ref := strconv.FormatInt(step.Ref, 10)
+	return securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
+		ActorUserID:       step.UserID,
+		SubjectType:       "user",
+		SubjectID:         strconv.FormatInt(step.UserID, 10),
+		AuthenticationRef: "browser_session:" + ref,
+		Change: securityaudit.AccessChange{
+			Kind:   securityaudit.AccessSessionReauthenticated,
+			Fields: []string{"authenticated_at", "session_secret"},
+		},
+	})
+}

@@ -183,6 +183,9 @@ func newElevationRouter(t *testing.T) elevationRouter {
 		ProjectPermissionResolver: resolver,
 		RetentionAdmin:            v2retention.NewHandler(shorteningStore{}),
 		Auth:                      api.AuthDeps{FormSessions: elevationFormSessions{}, SessionStore: elevationSessionStore{}},
+		// Every control of the start composed, so the start route is
+		// mounted and its `deny` entry is driven too (R2.2c).
+		ElevationStart: completeElevationStartControls(),
 	})
 	return elevationRouter{handler: handler, recorder: recorder}
 }

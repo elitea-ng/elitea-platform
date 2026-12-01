@@ -105,7 +105,7 @@ export const Elevation = zod
       ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:314-335 (elevationView). One row of the elevation ledger: a request, its decision and, once started, the elevation.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:322-343 (elevationView). One row of the elevation ledger: a request, its decision and, once started, the elevation.\n",
   );
 
 export type Elevation = zod.input<typeof Elevation>;
