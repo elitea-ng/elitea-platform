@@ -127,6 +127,7 @@ func (l *clientLimiter) Admit(_ context.Context, attempt BrowserAttempt) (time.D
 }
 
 type sealedFixture struct {
+	ready   *atomic.Bool
 	handler *SealedHandler
 	store   *fakeSealedStore
 	hasher  *countingHasher
@@ -141,9 +142,11 @@ func newSealedFixture(t *testing.T, ranges, proxies []string) sealedFixture {
 	}
 	fixture := sealedFixture{
 		store: &fakeSealedStore{t: t}, hasher: &countingHasher{}, limiter: &clientLimiter{limit: 10},
+		ready: &atomic.Bool{},
 	}
+	fixture.ready.Store(true)
 	fixture.handler, err = NewSealedHandler(fixture.store, fixture.hasher, fixture.limiter, resolver, SealedConfig{
-		SourceCIDRs: ranges, ClientDigestKey: []byte(strings.Repeat("k", 32)),
+		SourceCIDRs: ranges, ClientDigestKey: []byte(strings.Repeat("k", 32)), Ready: fixture.ready.Load,
 		Clock:  func() time.Time { return testSealedNow },
 		Logger: slog.New(slog.DiscardHandler),
 	})
@@ -401,20 +404,82 @@ func TestNewSealedHandlerRefusesAnIncompleteConfiguration(t *testing.T) {
 	store, hasher, limiter := &fakeSealedStore{t: t}, &countingHasher{}, &clientLimiter{}
 	for name, build := range map[string]func() (*SealedHandler, error){
 		"no store": func() (*SealedHandler, error) {
-			return NewSealedHandler(nil, hasher, limiter, resolver, SealedConfig{ClientDigestKey: key})
+			return NewSealedHandler(nil, hasher, limiter, resolver, SealedConfig{ClientDigestKey: key, Ready: func() bool { return true }})
 		},
 		"no limiter": func() (*SealedHandler, error) {
-			return NewSealedHandler(store, hasher, nil, resolver, SealedConfig{ClientDigestKey: key})
+			return NewSealedHandler(store, hasher, nil, resolver, SealedConfig{ClientDigestKey: key, Ready: func() bool { return true }})
 		},
 		"short key": func() (*SealedHandler, error) {
-			return NewSealedHandler(store, hasher, limiter, resolver, SealedConfig{})
+			return NewSealedHandler(store, hasher, limiter, resolver, SealedConfig{Ready: func() bool { return true }})
+		},
+		"no ready switch": func() (*SealedHandler, error) {
+			return NewSealedHandler(store, hasher, limiter, resolver, SealedConfig{ClientDigestKey: key})
 		},
 		"bad range": func() (*SealedHandler, error) {
-			return NewSealedHandler(store, hasher, limiter, resolver, SealedConfig{ClientDigestKey: key, SourceCIDRs: []string{"nope"}})
+			return NewSealedHandler(store, hasher, limiter, resolver, SealedConfig{ClientDigestKey: key, SourceCIDRs: []string{"nope"}, Ready: func() bool { return true }})
 		},
 	} {
 		if _, err := build(); !errors.Is(err, ErrInvalidSealedConfiguration) {
 			t.Fatalf("%s: err = %v", name, err)
 		}
+	}
+}
+
+// The page sends its own Origin: under the Form page's no-referrer policy a
+// browser sends `Origin: null` with the form's POST (Fetch, "serializing a
+// request origin"), and the cross-origin check refused every real sign-in.
+func TestSealedPageSendsItsOriginWithItsOwnSubmission(t *testing.T) {
+	fixture := newSealedFixture(t, nil, nil)
+	page := serveSealed(fixture.handler, httptest.NewRequest(http.MethodGet, SealedSignInPath, nil))
+	if got := page.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Fatalf("Referrer-Policy = %q, want same-origin", got)
+	}
+	if strings.Contains(page.Body.String(), "no-referrer") || !strings.Contains(page.Body.String(), `content="same-origin"`) {
+		t.Fatal("the page's referrer meta tag is not same-origin")
+	}
+	request := sealedPost(url.Values{"credential": {testSealedCredential()}}, "198.51.100.9", "")
+	request.Header.Set("Origin", "http://"+request.Host)
+	if response := serveSealed(fixture.handler, request); response.Code != http.StatusSeeOther {
+		t.Fatalf("a same-origin submission answered %d, want 303", response.Code)
+	}
+	request = sealedPost(url.Values{"credential": {testSealedCredential()}}, "198.51.100.9", "")
+	request.Header.Set("Origin", "null")
+	if response := serveSealed(fixture.handler, request); response.Code != http.StatusForbidden {
+		t.Fatalf("an opaque origin answered %d, want 403", response.Code)
+	}
+}
+
+// With the provisional grant switch off, a verified credential is not
+// consumed and the page answers 503 (ElevationStartControls.ProvisionalGrants).
+func TestSealedSignInWaitsForTheProvisionalGrantSwitch(t *testing.T) {
+	fixture := newSealedFixture(t, nil, nil)
+	fixture.ready.Store(false)
+	response := serveSealed(fixture.handler, sealedPost(url.Values{"credential": {testSealedCredential()}}, "198.51.100.9", ""))
+	if response.Code != http.StatusServiceUnavailable || len(fixture.store.signIns) != 0 {
+		t.Fatalf("status = %d, sign-ins %d; want 503 and none", response.Code, len(fixture.store.signIns))
+	}
+}
+
+// The reason's limit is the elevation's, in characters, with a browser's
+// CRLF line breaks counted once: a 2000-character non-Latin reason with line
+// breaks is accepted, one character more is refused.
+func TestSealedReasonLimitCountsCharacters(t *testing.T) {
+	fixture := newSealedFixture(t, nil, nil)
+	line := strings.Repeat("ж", 99) + "\r\n"
+	reason := strings.Repeat(line, 20) // 20 * 100 characters with LF line breaks
+	response := serveSealed(fixture.handler, sealedPost(url.Values{
+		"credential": {testSealedCredential()}, "reason": {reason},
+	}, "198.51.100.9", ""))
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("a 2000-character reason answered %d, want 303", response.Code)
+	}
+	if got := fixture.store.signIns[0].Reason; strings.Contains(got, "\r") {
+		t.Fatal("the stored reason keeps CRLF line breaks")
+	}
+	response = serveSealed(fixture.handler, sealedPost(url.Values{
+		"credential": {testSealedCredential()}, "reason": {reason + "ж"},
+	}, "198.51.100.10", ""))
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("a 2001-character reason answered %d, want 401", response.Code)
 	}
 }

@@ -44,8 +44,12 @@ func mountSealedSignIn(r chi.Router, cfg RouterConfig, restrictions *elevationRe
 		slog.Error("break-glass: the sealed sign-in store could not be composed", "err", err)
 		return false
 	}
+	config := cfg.SealedSignIn.Config
+	// The provisional grant switch gates every start, as on the start route
+	// (ElevationStartControls.ProvisionalGrants).
+	config.Ready = cfg.ElevationStart.ProvisionalGrants
 	handler, err := browserauth.NewSealedHandler(store, browserauth.Argon2idHasher{},
-		cfg.SealedSignIn.Attempts, cfg.SealedSignIn.Clients, cfg.SealedSignIn.Config)
+		cfg.SealedSignIn.Attempts, cfg.SealedSignIn.Clients, config)
 	if err != nil {
 		slog.Error("break-glass: the sealed sign-in page could not be composed", "err", err)
 		return false

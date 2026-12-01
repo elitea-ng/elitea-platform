@@ -56,6 +56,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -78,11 +80,25 @@ const DefaultSealedConcurrentChecks = 2
 const sealedDefaultReason = "Sealed sign-in by the person the credential is bound to"
 
 const (
-	maxSealedFormBytes   = int64(8 << 10)
+	// maxSealedFormBytes holds a 2000-character reason of 4-byte characters
+	// once percent-encoded (24 000 bytes), and the credential fields.
+	maxSealedFormBytes   = int64(32 << 10)
 	maxSealedFieldBytes  = 256
 	minClientDigestKey   = 32
 	sealedClientDigestID = "elitea-sealed-signin-client-v1\x00"
 )
+
+// errSealedNotReady: an elevation may not start now (SealedConfig.Ready).
+var errSealedNotReady = errors.New("the provisional grant interception is off")
+
+// sealedCorrelationID is the request's trace id, as the other elevation
+// routes record it; empty without a trace.
+func sealedCorrelationID(ctx context.Context) string {
+	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
+		return spanContext.TraceID().String()
+	}
+	return ""
+}
 
 // ErrInvalidSealedConfiguration refuses an incomplete sealed page.
 var ErrInvalidSealedConfiguration = errors.New("invalid sealed sign-in configuration")
@@ -149,8 +165,13 @@ type SealedConfig struct {
 	ClientDigestKey []byte
 	// MaxConcurrentChecks bounds the comparisons; 0 is the default.
 	MaxConcurrentChecks int
-	Clock               func() time.Time
-	Logger              *slog.Logger
+	// Ready reports whether an elevation may start now: the provisional
+	// grant switch of the elevation controls (api.ElevationStartControls.
+	// ProvisionalGrants). false answers 503 before the credential is
+	// consumed. Required.
+	Ready  func() bool
+	Clock  func() time.Time
+	Logger *slog.Logger
 }
 
 // SealedHandler serves the page.
@@ -162,6 +183,7 @@ type SealedHandler struct {
 	ranges    []netip.Prefix
 	digestKey []byte
 	checks    chan struct{}
+	ready     func() bool
 	clock     func() time.Time
 	logger    *slog.Logger
 	page      *template.Template
@@ -171,7 +193,7 @@ type SealedHandler struct {
 func NewSealedHandler(store SealedStore, hasher SealedHasher, attempts AttemptAdmitter,
 	clients SealedClientResolver, config SealedConfig,
 ) (*SealedHandler, error) {
-	if store == nil || hasher == nil || attempts == nil || clients == nil ||
+	if store == nil || hasher == nil || attempts == nil || clients == nil || config.Ready == nil ||
 		len(config.ClientDigestKey) < minClientDigestKey || config.MaxConcurrentChecks < 0 {
 		return nil, ErrInvalidSealedConfiguration
 	}
@@ -190,7 +212,7 @@ func NewSealedHandler(store SealedStore, hasher SealedHasher, attempts AttemptAd
 	handler := &SealedHandler{
 		store: store, hasher: hasher, attempts: attempts, clients: clients, ranges: ranges,
 		digestKey: append([]byte(nil), config.ClientDigestKey...), checks: make(chan struct{}, checks),
-		clock: config.Clock, logger: config.Logger, page: page,
+		ready: config.Ready, clock: config.Clock, logger: config.Logger, page: page,
 	}
 	if handler.clock == nil {
 		handler.clock = time.Now
@@ -246,6 +268,11 @@ type sealedPage struct {
 func (h *SealedHandler) headers(w http.ResponseWriter) {
 	securityHeaders(w)
 	w.Header().Set("Content-Security-Policy", SealedCSP)
+	// same-origin, not the Form page's no-referrer: under no-referrer a
+	// browser sends `Origin: null` with the form's own POST, which the
+	// cross-origin check would refuse. A same-origin policy still sends no
+	// referrer to any other origin.
+	w.Header().Set("Referrer-Policy", "same-origin")
 }
 
 func (h *SealedHandler) render(w http.ResponseWriter, status int, state sealedPageState) {
@@ -343,8 +370,15 @@ func (h *SealedHandler) signIn(w http.ResponseWriter, r *http.Request, attempt s
 		}
 		reason = sealedDefaultReason
 	}
+	if !h.ready() {
+		// The provisional grant interception is off: a role given under the
+		// elevation would have nowhere to be recorded. The credential stays
+		// unused.
+		h.unavailable(w, "the provisional grant interception", errSealedNotReady)
+		return
+	}
 	session, err := h.store.SignInSealed(r.Context(), SealedSignIn{
-		Candidate: attempt.candidate, Reason: reason, At: now,
+		Candidate: attempt.candidate, Reason: reason, At: now, CorrelationID: sealedCorrelationID(r.Context()),
 	})
 	if cause := adminaccess.SealedRefusalOf(err); cause != "" {
 		h.refuse(w, r, attempt, cause, true)
@@ -403,7 +437,8 @@ func (h *SealedHandler) refuse(w http.ResponseWriter, r *http.Request, attempt s
 	h.logger.WarnContext(ctx, "sealed break-glass sign-in refused", "cause", string(cause),
 		"client", digest, "credential_id", attempt.credentialID)
 	if audited {
-		refusal := adminaccess.SealedSignInRefusal{Cause: cause, ClientDigest: digest, At: h.clock()}
+		refusal := adminaccess.SealedSignInRefusal{Cause: cause, ClientDigest: digest, At: h.clock(),
+			CorrelationID: sealedCorrelationID(ctx)}
 		refusal.CredentialID = attempt.candidate.ID
 		if err := h.store.RecordRefusal(context.WithoutCancel(ctx), refusal); err != nil {
 			h.logger.ErrorContext(ctx, "the refused sealed sign-in could not be recorded", "err", err)
@@ -473,8 +508,11 @@ func parseSealedSubmission(form url.Values) (sealedSubmission, adminaccess.Seale
 		}
 		values[key] = strings.TrimSpace(items[0])
 	}
-	reason := values["reason"]
-	if len(reason) > adminaccess.MaxReasonBodyBytes || !utf8.ValidString(reason) ||
+	// The textarea's maxlength counts characters, and a browser submits a
+	// line break as CRLF: the limit is the elevation's, in characters, on
+	// the text with LF line breaks.
+	reason := strings.ReplaceAll(values["reason"], "\r\n", "\n")
+	if utf8.RuneCountInString(reason) > adminaccess.MaxElevationReasonLength || !utf8.ValidString(reason) ||
 		strings.ContainsFunc(reason, func(c rune) bool { return unicode.IsControl(c) && c != '\n' && c != '\r' && c != '\t' }) {
 		return sealedSubmission{}, adminaccess.SealedRefusalReason
 	}
