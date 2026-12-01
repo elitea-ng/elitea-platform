@@ -234,10 +234,10 @@ func (r *CodeIntentRepository) originalPolicy(ctx context.Context, tx sqlExecuto
 		return nil, err
 	}
 	var policy []byte
-	if bytes.Equal(bytes.TrimSpace(v.Scope), []byte("null")) {
-		policy, err = storage.SavedCodeDocumentFor(ctx, instructions).RootSavedCodePolicy(v.YAML, v.Node)
-	} else {
+	if _, ok := decodeFanoutCodeChildScope(v.Scope); ok {
 		policy, err = storage.SavedCodeDocumentFor(ctx, instructions).SavedCodePolicy(v.YAML, v.Node)
+	} else {
+		policy, err = storage.SavedCodeDocumentFor(ctx, instructions).RootSavedCodePolicy(v.YAML, v.Node)
 	}
 	if err != nil {
 		return nil, err
@@ -279,10 +279,10 @@ func (r *CodeIntentRepository) RegisterOriginalCodeVisit(ctx context.Context, cl
 		}
 		v.OwningSource = source.Reference
 		var policy []byte
-		if bytes.Equal(bytes.TrimSpace(v.Scope), []byte("null")) {
-			policy, err = storage.SavedCodeDocumentFor(ctx, source.Instructions).RootSavedCodePolicy(v.YAML, v.Node)
-		} else {
+		if _, ok := decodeFanoutCodeChildScope(v.Scope); ok {
 			policy, err = storage.SavedCodeDocumentFor(ctx, source.Instructions).SavedCodePolicy(v.YAML, v.Node)
+		} else {
+			policy, err = storage.SavedCodeDocumentFor(ctx, source.Instructions).RootSavedCodePolicy(v.YAML, v.Node)
 		}
 		if err != nil {
 			return staged("policy", err)

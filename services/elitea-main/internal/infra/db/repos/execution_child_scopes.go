@@ -276,6 +276,19 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			if err != nil {
 				return err
 			}
+			// M1 / SEC-PR2-01: enforce ancestor MemberPath allowance across all kinds,
+			// require node allowance for graph/fan-out kinds, and restrict nested
+			// agent_native registrations strictly to non-pipeline parents.
+			if !parentMemberPathAllowed(parent) {
+				return scope.ErrDenied
+			}
+			if request.Family.Kind == "agent_native" {
+				if isPipeline, ok := savedChildIsPipeline(parent.PreRedemptionVersion); !ok || isPipeline {
+					return scope.ErrDenied
+				}
+			} else if !parent.AllowsNode(request.Family.NodeID) {
+				return scope.ErrDenied
+			}
 		}
 		if parent.ThreadID != request.Family.ParentThreadID {
 			return scope.ErrDenied
@@ -500,6 +513,58 @@ func durableToolPipelineThread(agentThread, batch string, ordinal uint32, call, 
 		_, _ = hash.Write(field)
 	}
 	return agentThread + "/pt1:" + base64.RawURLEncoding.EncodeToString(hash.Sum(nil))
+}
+
+func wireMemberByPath(wire scope.Wire, memberPath string) (scope.Member, bool) {
+	for _, member := range wire.Members {
+		if member.MemberPath == memberPath {
+			return member, true
+		}
+	}
+	return scope.Member{}, false
+}
+
+func memberAllowsNode(member scope.Member, node string) bool {
+	for _, allowed := range member.AllowedNodeIDs {
+		if allowed == node {
+			return true
+		}
+	}
+	return false
+}
+
+func parentMemberPathAllowed(parent scope.OwningDefinition) bool {
+	parentWire, err := scope.DecodeWire(parent.CanonicalWire)
+	if err != nil {
+		return false
+	}
+	if parent.MemberPath == "" {
+		_, ok := wireMemberByPath(parentWire, "")
+		return ok
+	}
+	ancPath := ""
+	for _, seg := range strings.Split(parent.MemberPath, "/") {
+		ancMember, ok := wireMemberByPath(parentWire, ancPath)
+		if !ok || !memberAllowsNode(ancMember, seg) {
+			return false
+		}
+		if ancPath == "" {
+			ancPath = seg
+		} else {
+			ancPath += "/" + seg
+		}
+	}
+	return true
+}
+
+func savedChildIsPipeline(raw []byte) (bool, bool) {
+	var version struct {
+		AgentType string `json:"agent_type"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &version) != nil {
+		return false, false
+	}
+	return version.AgentType == "pipeline", true
 }
 
 func (repo *ExecutionChildScopesRepository) WithSavedChildCatalog(catalog storage.SavedChildCatalogSource) *ExecutionChildScopesRepository {

@@ -111,6 +111,7 @@ pub(crate) struct SavedChildMemberSpec {
 /// Main-frozen saved child pipeline identity & descendant closure for HTTP
 /// (and later DB) scope registration.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
 pub(crate) struct SavedChildHttpOwner {
     pub(crate) application_id: u64,
     pub(crate) version_id: u64,
@@ -124,6 +125,14 @@ pub(crate) struct SavedChildHttpOwner {
     /// Whether any member in this saved-child closure contains DB nodes (or
     /// saved-agent descendants with DB pipeline tools).
     pub(crate) has_db_nodes: bool,
+    /// Whether any unowned member in this saved-child closure contains Code nodes.
+    pub(crate) has_code_nodes: bool,
+    /// Whether any unowned Code node in this saved-child closure enables `debug: true`.
+    pub(crate) has_code_debug: bool,
+    /// Whether any unowned Code node in this saved-child closure binds a workspace.
+    pub(crate) has_code_workspace: bool,
+    /// Whether any unowned Code node in this saved-child closure enables `platform_client: true`.
+    pub(crate) has_platform_broker: bool,
 }
 
 impl SavedChildHttpOwner {
@@ -146,6 +155,10 @@ impl SavedChildHttpOwner {
             }],
             has_http_nodes,
             has_db_nodes: false,
+            has_code_nodes: false,
+            has_code_debug: false,
+            has_code_workspace: false,
+            has_platform_broker: false,
         }
     }
 
@@ -155,8 +168,24 @@ impl SavedChildHttpOwner {
         self
     }
 
-    /// SEC-5E4-01: request `NestedDb` only when DB nodes are actually present in
-    /// the saved-child closure so HTTP-only saved children never request `NestedDb`.
+    #[allow(clippy::fn_params_excessive_bools)]
+    pub(crate) fn with_code_capabilities(
+        mut self,
+        has_code_nodes: bool,
+        has_code_debug: bool,
+        has_code_workspace: bool,
+        has_platform_broker: bool,
+    ) -> Self {
+        self.has_code_nodes = has_code_nodes;
+        self.has_code_debug = has_code_debug;
+        self.has_code_workspace = has_code_workspace;
+        self.has_platform_broker = has_platform_broker;
+        self
+    }
+
+    /// Minimal-privilege purpose selection: emit only the purposes whose capability
+    /// flags are actually present in this saved-child closure (retaining `NestedHttp`
+    /// fallback only when all six flags are false).
     pub(crate) fn requested_purposes(&self) -> Vec<SavedChildPurpose> {
         let mut purposes = Vec::new();
         if self.has_http_nodes {
@@ -164,6 +193,18 @@ impl SavedChildHttpOwner {
         }
         if self.has_db_nodes {
             purposes.push(SavedChildPurpose::NestedDb);
+        }
+        if self.has_code_nodes {
+            purposes.push(SavedChildPurpose::CodeRecovery);
+        }
+        if self.has_code_debug {
+            purposes.push(SavedChildPurpose::CodeDebug);
+        }
+        if self.has_code_workspace {
+            purposes.push(SavedChildPurpose::CodeWorkspace);
+        }
+        if self.has_platform_broker {
+            purposes.push(SavedChildPurpose::PlatformBroker);
         }
         if purposes.is_empty() {
             purposes.push(SavedChildPurpose::NestedHttp);
@@ -199,12 +240,6 @@ impl SavedChildHttpOwner {
             frozen_definition_sha256: hex_digest(frozen_definition_sha256),
             allowed_node_ids: BTreeSet::new(),
         });
-    }
-
-    pub(crate) fn has_allowed_nodes(&self) -> bool {
-        self.members
-            .iter()
-            .any(|member| !member.allowed_node_ids.is_empty())
     }
 }
 
@@ -876,12 +911,14 @@ impl RootAgentSavedChildScopeProvider {
             return Ok(Arc::clone(provider));
         }
         // Derive `<parent_thread>/<agent_node_id>` from the exact ADK subgraph thread.
+        // W5: pick the longest matching `member_path` so same-named nested Agent
+        // nodes (`delegate/delegate`) split `<parent>` cleanly at the outermost hop.
         let needle = format!("/{}", self.agent_node_id);
         let split_at = self
             .owner
             .members
             .iter()
-            .find_map(|spec| {
+            .filter_map(|spec| {
                 let suffix = if spec.member_path.is_empty() {
                     needle.clone()
                 } else {
@@ -890,8 +927,16 @@ impl RootAgentSavedChildScopeProvider {
                 thread_id
                     .strip_suffix(&suffix)
                     .filter(|parent| !parent.is_empty())
-                    .map(|parent| (parent.to_owned(), format!("{parent}{needle}")))
+                    .map(|parent| {
+                        (
+                            spec.member_path.len(),
+                            parent.to_owned(),
+                            format!("{parent}{needle}"),
+                        )
+                    })
             })
+            .max_by_key(|(path_len, _, _)| *path_len)
+            .map(|(_, parent, child)| (parent, child))
             .ok_or(HttpActionError::PolicyDenied)?;
         let (parent_thread, child_thread) = split_at;
         let tool_name = format!(
@@ -1383,5 +1428,136 @@ mod tests {
             both.requested_purposes(),
             vec![SavedChildPurpose::NestedHttp, SavedChildPurpose::NestedDb]
         );
+    }
+
+    #[test]
+    fn saved_child_http_owner_requested_purposes_covers_all_six_purposes_minimal_privilege() {
+        let base = || {
+            SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::new())
+                .with_action_kinds(false, false)
+        };
+        assert_eq!(
+            base().requested_purposes(),
+            vec![SavedChildPurpose::NestedHttp],
+            "all-false fallback retains NestedHttp"
+        );
+        assert_eq!(
+            base()
+                .with_code_capabilities(true, false, false, false)
+                .requested_purposes(),
+            vec![SavedChildPurpose::CodeRecovery]
+        );
+        assert_eq!(
+            base()
+                .with_code_capabilities(true, true, false, false)
+                .requested_purposes(),
+            vec![
+                SavedChildPurpose::CodeRecovery,
+                SavedChildPurpose::CodeDebug
+            ]
+        );
+        assert_eq!(
+            base()
+                .with_code_capabilities(true, false, true, true)
+                .requested_purposes(),
+            vec![
+                SavedChildPurpose::CodeRecovery,
+                SavedChildPurpose::CodeWorkspace,
+                SavedChildPurpose::PlatformBroker,
+            ]
+        );
+        assert_eq!(
+            base()
+                .with_action_kinds(true, true)
+                .with_code_capabilities(true, true, true, true)
+                .requested_purposes(),
+            vec![
+                SavedChildPurpose::NestedHttp,
+                SavedChildPurpose::NestedDb,
+                SavedChildPurpose::CodeRecovery,
+                SavedChildPurpose::CodeDebug,
+                SavedChildPurpose::CodeWorkspace,
+                SavedChildPurpose::PlatformBroker,
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn root_agent_provider_picks_longest_matching_member_path_for_same_named_nested_agents() {
+        let registrar = Arc::new(RecordingRegistrar::new(0x77));
+        let mut owner =
+            SavedChildHttpOwner::new(10, 20, &[0x11; 32], BTreeSet::from(["step_a".to_owned()]))
+                .with_action_kinds(false, false)
+                .with_code_capabilities(true, false, false, false);
+        owner.push_member_spec(SavedChildMemberSpec {
+            member_path: "delegate".to_owned(),
+            frozen_definition_sha256: "22".repeat(32),
+            allowed_node_ids: BTreeSet::from(["inner_code".to_owned()]),
+        });
+        let provider = RootAgentSavedChildScopeProvider::new(
+            registrar.clone(),
+            "delegate",
+            Arc::new(owner.clone()),
+            owner.requested_purposes(),
+        );
+
+        let scope = provider
+            .for_visit(
+                "e1:root/delegate/delegate",
+                "inner_code",
+                SavedChildPurpose::CodeRecovery,
+            )
+            .await
+            .expect("depth-2 same-named delegate/delegate visit must resolve cleanly");
+        assert_eq!(scope.registered_scope_ref(), Some(&registrar.scope_ref));
+        let wire: serde_json::Value =
+            serde_json::from_slice(registrar.last_json.lock().await.as_ref().unwrap()).unwrap();
+        assert_eq!(wire["family"]["parent_thread_id"], "e1:root");
+        assert_eq!(wire["family"]["child_thread_id"], "e1:root/delegate");
+        assert_eq!(wire["family"]["node_id"], "delegate");
+        assert_eq!(wire["purposes"], serde_json::json!(["code_recovery"]));
+    }
+
+    #[tokio::test]
+    async fn masked_fanout_member_denies_visit_while_unmasked_parent_allows_registration() {
+        let registrar = Arc::new(RecordingRegistrar::new(0x88));
+        let mut owner = SavedChildHttpOwner::new(
+            10,
+            20,
+            &[0x11; 32],
+            BTreeSet::from(["per_batch".to_owned()]),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
+        owner.push_member_spec(SavedChildMemberSpec {
+            member_path: "batch_worker".to_owned(),
+            frozen_definition_sha256: "33".repeat(32),
+            allowed_node_ids: BTreeSet::new(),
+        });
+        let provider = RootAgentSavedChildScopeProvider::new(
+            registrar.clone(),
+            "silver_clean",
+            Arc::new(owner.clone()),
+            owner.requested_purposes(),
+        );
+
+        // Parent registration on unmasked S1 thread succeeds.
+        let parent_ref = provider
+            .for_registration_parent("e1:root/silver_clean")
+            .await
+            .expect("unmasked S1 member can parent-chain S2");
+        assert_eq!(parent_ref, registrar.scope_ref);
+
+        // Masked fan-out member in S1 denies direct CodeRecovery visit on S1 thread.
+        assert!(matches!(
+            provider
+                .for_visit(
+                    "e1:root/silver_clean/batch_worker",
+                    "silver_code",
+                    SavedChildPurpose::CodeRecovery,
+                )
+                .await,
+            Err(HttpActionError::PolicyDenied)
+        ));
     }
 }

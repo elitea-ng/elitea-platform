@@ -1475,7 +1475,6 @@ impl PipelineNativeAgentAssembler {
             return Ok((None, ApplicationRuntimeProjection::default(), None));
         }
         let runtime = runtime.ok_or_else(unsupported_pipeline_runtime)?;
-        composition::refuse_nested_saved_code(profile.definition(), &composition.children)?;
         let mut scopes = scoped_applications::PipelineApplicationScopeRegistry::default();
         scopes.register_scope(String::new(), profile.definition(), None)?;
         let mut nodes = BTreeMap::new();
@@ -3257,17 +3256,22 @@ fn bind_admitted_saved_pipeline<'a>(
         let mut presented = BTreeSet::new();
         let mut complete_http_closure = admitted.frozen_definition_sha256.is_some();
         let mut saved_http_owner = admitted.frozen_definition_sha256.as_ref().map(|digest| {
-            let mut allowed_nodes = admitted.profile.definition().http_node_ids();
-            allowed_nodes.extend(admitted.profile.definition().db_node_ids());
+            let def = admitted.profile.definition();
+            let mut allowed_nodes = def.http_node_ids();
+            allowed_nodes.extend(def.db_node_ids());
+            allowed_nodes.extend(def.unowned_code_node_ids());
             saved_child_scope_provider::SavedChildHttpOwner::new(
                 admitted.revision.application_id,
                 admitted.revision.version_id,
                 digest,
                 allowed_nodes,
             )
-            .with_action_kinds(
-                admitted.profile.definition().has_http_nodes(),
-                admitted.profile.definition().has_db_nodes(),
+            .with_action_kinds(def.has_http_nodes(), def.has_db_nodes())
+            .with_code_capabilities(
+                def.has_unowned_code_nodes(),
+                def.has_unowned_code_debug(),
+                def.has_unowned_code_workspace(),
+                def.has_unowned_platform_broker(),
             )
         });
         for (node, selection) in admitted.profile.definition().application_nodes() {
@@ -3288,6 +3292,11 @@ fn bind_admitted_saved_pipeline<'a>(
                 {
                     owner.has_http_nodes |= child_owner.has_http_nodes;
                     owner.has_db_nodes |= child_owner.has_db_nodes;
+                    owner.has_code_nodes |= child_owner.has_code_nodes;
+                    owner.has_code_debug |= child_owner.has_code_debug;
+                    owner.has_code_workspace |= child_owner.has_code_workspace;
+                    owner.has_platform_broker |= child_owner.has_platform_broker;
+                    let masked_by_fanout = admitted.profile.definition().is_fanout_owned_node(node);
                     for spec in &child_owner.members {
                         let member_path = if spec.member_path.is_empty() {
                             node.to_owned()
@@ -3297,7 +3306,11 @@ fn bind_admitted_saved_pipeline<'a>(
                         owner.push_member_spec(saved_child_scope_provider::SavedChildMemberSpec {
                             member_path,
                             frozen_definition_sha256: spec.frozen_definition_sha256.clone(),
-                            allowed_node_ids: spec.allowed_node_ids.clone(),
+                            allowed_node_ids: if masked_by_fanout {
+                                BTreeSet::new()
+                            } else {
+                                spec.allowed_node_ids.clone()
+                            },
                         });
                     }
                 } else {
@@ -3408,6 +3421,15 @@ fn bind_admitted_saved_pipeline<'a>(
             .with_composition_definitions(composition::composition_definitions(admitted))
             .with_application_scope_path(graph_path)
             .with_application_scopes(Arc::new(scopes));
+        if let Some(digest) = admitted.frozen_definition_sha256.as_ref() {
+            bound.runtimes = bound.runtimes.with_root_source_identity(
+                saved_child_scope_provider::SavedChildRootIdentity {
+                    application_id: admitted.revision.application_id,
+                    version_id: admitted.revision.version_id,
+                    frozen_definition_sha256: crate::sandbox::code_recovery::hex(digest),
+                },
+            );
+        }
         if complete_http_closure && let Some(owner) = saved_http_owner {
             bound.runtimes = bound.runtimes.with_saved_http_owner(owner);
         }
