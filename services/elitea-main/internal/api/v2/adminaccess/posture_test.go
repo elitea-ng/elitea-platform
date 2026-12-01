@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,3 +174,96 @@ func (unusedQuerier) Query(context.Context, string, ...any) (pgx.Rows, error) {
 }
 
 func (unusedQuerier) QueryRow(context.Context, string, ...any) pgx.Row { return nil }
+
+// formAdminWorld is the database the check of R2.15 reads: the key, an
+// enabled identity provider row and the usable sealed credentials.
+type formAdminWorld struct {
+	refuse   bool
+	provider bool
+	sealed   int
+}
+
+type formAdminRow struct{ value any }
+
+func (r formAdminRow) Scan(dest ...any) error {
+	if len(dest) != 1 {
+		return errors.New("formAdminRow: one column")
+	}
+	switch target := dest[0].(type) {
+	case *bool:
+		*target = r.value.(bool)
+	case *int:
+		*target = r.value.(int)
+	default:
+		return errors.New("formAdminRow: unexpected scan target")
+	}
+	return nil
+}
+
+func (w formAdminWorld) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errors.New("formAdminWorld: no list query")
+}
+
+func (w formAdminWorld) QueryRow(_ context.Context, statement string, _ ...any) pgx.Row {
+	switch {
+	case strings.Contains(statement, "centry.platform_config"):
+		return formAdminRow{w.refuse}
+	case strings.Contains(statement, "elitea_auth.identity_providers"):
+		return formAdminRow{w.provider}
+	case strings.Contains(statement, "elitea_auth.sealed_credentials"):
+		return formAdminRow{w.sealed}
+	}
+	return formAdminRow{nil}
+}
+
+// The check of R2.15 (form_admin_beside_single_sign_on, `warn`): it warns
+// while break_glass.refuse_form_admin is off, an identity provider is
+// enabled and a sealed credential can be used, and passes with the key on.
+// Form sign-in off, no identity provider, or no sealed credential pass too.
+func TestThePostureWarnsOfFormAdministrationBesideSingleSignOn(t *testing.T) {
+	previous := registry.CurrentSignInPlanes()
+	t.Cleanup(func() { registry.SetSignInPlanes(previous) })
+	check := func(planes registry.SignInPlanes, world formAdminWorld) (string, string, string, int, int) {
+		t.Helper()
+		registry.SetSignInPlanes(planes)
+		var only []registry.PostureCheck
+		for _, c := range registry.PostureChecks() {
+			if c.ID == registry.PostureFormAdminBesideSingleSignOn {
+				only = append(only, c)
+			}
+		}
+		handler := console.NewPostureHandler(registry.PostureSources{DB: world}).WithChecks(only)
+		body := decodePosture(t, servePosture(t, handler, postureDirectory(), auth.User{ID: "1", UserID: "1"}))
+		severity, state, text, count, _ := body.check(t, registry.PostureFormAdminBesideSingleSignOn)
+		return severity, state, text, count, body.Warnings
+	}
+	form := registry.SignInPlanes{FormSignIn: true}
+
+	severity, state, text, count, warnings := check(form, formAdminWorld{provider: true, sealed: 2})
+	if severity != "warn" || state != registry.PostureStateAttention || count != 2 || warnings != 1 {
+		t.Fatalf("key off, a provider, two sealed credentials: %s %s %d (warnings %d)", severity, state, count, warnings)
+	}
+	if !strings.Contains(text, "refuse_form_admin") {
+		t.Fatalf("the warning does not name the key: %q", text)
+	}
+	if _, state, _, _, warnings := check(form, formAdminWorld{refuse: true, provider: true, sealed: 2}); state != registry.PostureStatePass || warnings != 0 {
+		t.Fatalf("key on: %s (warnings %d), want pass", state, warnings)
+	}
+	// OIDC from the environment counts as an enabled provider.
+	if _, state, _, _, _ := check(registry.SignInPlanes{FormSignIn: true, SingleSignOnFromEnvironment: true},
+		formAdminWorld{sealed: 1}); state != registry.PostureStateAttention {
+		t.Fatalf("OIDC from the environment, key off, a sealed credential: %s, want attention", state)
+	}
+	for name, c := range map[string]struct {
+		planes registry.SignInPlanes
+		world  formAdminWorld
+	}{
+		"Form sign-in off":     {registry.SignInPlanes{SingleSignOnFromEnvironment: true}, formAdminWorld{provider: true, sealed: 1}},
+		"no identity provider": {form, formAdminWorld{sealed: 1}},
+		"no sealed credential": {form, formAdminWorld{provider: true}},
+	} {
+		if _, state, _, _, _ := check(c.planes, c.world); state != registry.PostureStatePass {
+			t.Errorf("%s: %s, want pass", name, state)
+		}
+	}
+}

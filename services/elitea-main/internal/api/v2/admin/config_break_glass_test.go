@@ -274,3 +274,33 @@ func TestBreakGlassSectionNeedsItsPermission(t *testing.T) {
 		t.Error("the schema list hides break_glass from a holder of access.breakglass.manage")
 	}
 }
+
+// break_glass.refuse_form_admin (ADR-0059 R2.15): a boolean of the section,
+// off by default. A value of another type is a 400; true is stored and is
+// what the resolver reads, together with an enabled identity provider.
+func TestBreakGlassRefuseFormAdminIsABooleanTheResolverReads(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	router := breakGlassRouter(t, pool, breakGlassResolver(nil, adminaccess.AccessBreakglassManage))
+	previous := adminaccess.CurrentSignInPlanes()
+	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{SingleSignOnFromEnvironment: true, FormSignIn: true})
+	t.Cleanup(func() { adminaccess.SetSignInPlanes(previous) })
+
+	if refused, err := adminaccess.FormAdministrationRefused(t.Context(), pool); err != nil || refused {
+		t.Fatalf("by default: refused %v (%v), want off", refused, err)
+	}
+	for _, value := range []any{"true", 1} {
+		if code, body := saveBreakGlass(t, router, map[string]any{platformconfig.KeyBreakGlassRefuseFormAdmin: value}); code != http.StatusBadRequest {
+			t.Errorf("%v: status %d (%s), want 400", value, code, body.Error)
+		}
+	}
+	if code, body := saveBreakGlass(t, router, map[string]any{platformconfig.KeyBreakGlassRefuseFormAdmin: true}); code != http.StatusOK {
+		t.Fatalf("true: status %d (%s), want 200", code, body.Error)
+	}
+	if refused, err := adminaccess.FormAdministrationRefused(t.Context(), pool); err != nil || !refused {
+		t.Fatalf("saved on, OIDC from the environment: refused %v (%v), want on", refused, err)
+	}
+	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{FormSignIn: true})
+	if refused, err := adminaccess.FormAdministrationRefused(t.Context(), pool); err != nil || refused {
+		t.Fatalf("saved on, no identity provider: refused %v (%v), want off", refused, err)
+	}
+}

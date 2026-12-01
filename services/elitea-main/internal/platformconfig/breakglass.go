@@ -30,7 +30,7 @@ import (
 )
 
 // SectionBreakGlass is the break-glass policy section.
-const SectionBreakGlass = "break_glass"
+const SectionBreakGlass = adminaccess.BreakGlassSection
 
 // Keys of SectionBreakGlass.
 const (
@@ -52,6 +52,12 @@ const (
 	KeyBreakGlassReviewHoursSealed     = "review_hours_sealed"
 	KeyBreakGlassReauthenticationMins  = "reauthentication_minutes"
 	KeyBreakGlassApprovalOffDelayHours = "approval_off_delay_hours"
+
+	// KeyBreakGlassRefuseFormAdmin makes a Form session resolve the empty
+	// administration set while an identity provider is enabled (default
+	// false; story R2.15, owner decision 12). The resolver reads it
+	// (adminaccess.FormAdministrationRefused).
+	KeyBreakGlassRefuseFormAdmin = adminaccess.BreakGlassRefuseFormAdminKey
 )
 
 // The ceilings in code (owner decision 5): a deployment can raise a cap only

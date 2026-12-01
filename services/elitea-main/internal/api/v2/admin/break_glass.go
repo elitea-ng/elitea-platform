@@ -107,6 +107,17 @@ func breakGlassSection() map[string]any {
 		"section": section,
 		"default": true,
 	}}
+	fields = append(fields, map[string]any{
+		"key":   platformconfig.KeyBreakGlassRefuseFormAdmin,
+		"type":  "boolean",
+		"title": "Refuse Form Administration",
+		"description": "While an identity provider is enabled, a Form session holds no administration " +
+			"permission: the person signs in and works as an ordinary user, and the sealed credential is " +
+			"the way in when the identity provider is down. A Form-only deployment is not affected. Switch it " +
+			"on once a sealed credential exists.",
+		"section": section,
+		"default": false,
+	})
 	for _, bound := range platformconfig.BreakGlassBounds() {
 		text := breakGlassFieldText[bound.Key]
 		fields = append(fields, map[string]any{
@@ -146,6 +157,11 @@ func validateBreakGlassValues(section string, merged map[string]any) string {
 		return ""
 	}
 	values := platformconfig.Values(merged)
+	if raw, present := merged[platformconfig.KeyBreakGlassRefuseFormAdmin]; present {
+		if _, ok := raw.(bool); !ok {
+			return fmt.Sprintf("%q must be true or false", platformconfig.KeyBreakGlassRefuseFormAdmin)
+		}
+	}
 	for _, bound := range platformconfig.BreakGlassBounds() {
 		raw, present := merged[bound.Key]
 		if !present {
