@@ -1071,7 +1071,7 @@ impl AdkParallelBranchRuntime {
             ),
         )?;
         let mut config = ExecutionConfig::new(&branch.thread_id)
-            .with_recursion_limit(context.config.recursion_limit);
+            .with_recursion_limit(super::compiler::PIPELINE_RECURSION_LIMIT);
         if let Some(parent) = &context.config.parent_context {
             config = config.with_parent_context(Arc::clone(parent));
         }

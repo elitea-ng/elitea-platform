@@ -10,9 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use adk_rust::Tool;
-use adk_rust::graph::subgraph::SubgraphNode;
+use adk_rust::graph::interrupt::{GraphToolConfirmationPause, Interrupt};
 use adk_rust::graph::{
-    Checkpointer, CompiledGraph, GraphError, Node, NodeContext, NodeOutput, State, StateSchema,
+    Checkpointer, CompiledGraph, ExecutionConfig, GraphError, Node, NodeContext, NodeOutput, State,
+    StateSchema,
 };
 use async_trait::async_trait;
 use ring::digest;
@@ -41,6 +42,7 @@ const MAX_NODE_VARIABLES: usize = 64;
 const MAX_APPLICATION_ALIAS_BYTES: usize = 1_024;
 const MAX_RESULT_BYTES: usize = 512 * 1024;
 const CONFIG_DIGEST_DOMAIN: &[u8] = b"elitea.graph.application.config.v1\0";
+type SubgraphChannelMappings = (Vec<(String, String)>, Vec<(String, String)>);
 pub(crate) const PIPELINE_APPLICATION_HITL_SCHEMA: &str =
     "elitea.graph.application-tool-confirmation.v1";
 const PIPELINE_APPLICATION_HITL_MESSAGE: &str =
@@ -699,24 +701,16 @@ impl ApplicationNode {
             .is_some_and(|checkpoint| !checkpoint.pending_nodes.is_empty()))
     }
 
-    fn pipeline_subgraph(&self, graph: Arc<CompiledGraph>) -> SubgraphNode {
-        let mut node = SubgraphNode::new(self.definition.id(), graph)
-            .isolated()
-            .with_input(APPLICATION_TASK_STATE_KEY, "input")
-            .with_input(APPLICATION_MESSAGES_STATE_KEY, "messages")
-            .with_output("elitea_response", APPLICATION_RESULT_STATE_KEY);
-        if let ResolvedApplicationParticipant::Pipeline { variable_types, .. } = &self.participant {
-            for key in self
-                .definition
-                .output
-                .iter()
-                .filter(|key| variable_types.contains_key(*key))
-            {
-                node = node.with_output(key, key);
-            }
-        }
+    fn subgraph_channel_mappings(&self, child: &StateSchema) -> SubgraphChannelMappings {
+        let mut inputs = vec![
+            (APPLICATION_TASK_STATE_KEY.to_owned(), "input".to_owned()),
+            (
+                APPLICATION_MESSAGES_STATE_KEY.to_owned(),
+                "messages".to_owned(),
+            ),
+        ];
         for key in self.definition.variables.keys() {
-            node = node.with_input(self.definition.variable_channel(key), key);
+            inputs.push((self.definition.variable_channel(key), key.clone()));
         }
         for channel in [
             "session_id",
@@ -729,11 +723,139 @@ impl ApplicationNode {
             PIPELINE_NODE_EVENT_SCOPE_STATE_KEY,
             APPLICATION_VISIT_STATE_KEY,
         ] {
-            if node.graph().schema().channels.contains_key(channel) {
-                node = node.with_input(channel, channel);
+            if child.channels.contains_key(channel) {
+                inputs.push((channel.to_owned(), channel.to_owned()));
             }
         }
-        node
+        let mut outputs = vec![(
+            "elitea_response".to_owned(),
+            APPLICATION_RESULT_STATE_KEY.to_owned(),
+        )];
+        if let ResolvedApplicationParticipant::Pipeline { variable_types, .. } = &self.participant {
+            for key in self
+                .definition
+                .output
+                .iter()
+                .filter(|key| variable_types.contains_key(*key))
+            {
+                outputs.push((key.clone(), key.clone()));
+            }
+        }
+        (inputs, outputs)
+    }
+
+    fn validate_subgraph_against(
+        &self,
+        graph: &CompiledGraph,
+        parent: &StateSchema,
+    ) -> Result<(), GraphError> {
+        let child = graph.schema();
+        let (inputs, outputs) = self.subgraph_channel_mappings(child);
+        let mismatch = |channel: &str, side: &str| {
+            Err(GraphError::SubgraphChannelMismatch {
+                subgraph: self.definition.id().to_owned(),
+                channel: channel.to_owned(),
+                side: side.to_owned(),
+            })
+        };
+        for (parent_name, child_name) in &inputs {
+            if !parent.channels.contains_key(parent_name) {
+                return mismatch(parent_name, "parent");
+            }
+            if !child.channels.contains_key(child_name) {
+                return mismatch(child_name, "child");
+            }
+        }
+        for (child_name, parent_name) in &outputs {
+            if !child.channels.contains_key(child_name) {
+                return mismatch(child_name, "child");
+            }
+            if !parent.channels.contains_key(parent_name) {
+                return mismatch(parent_name, "parent");
+            }
+        }
+        Ok(())
+    }
+
+    async fn execute_pipeline_subgraph(
+        &self,
+        graph: &CompiledGraph,
+        ctx: &NodeContext,
+    ) -> Result<NodeOutput, GraphError> {
+        let parent_schema = ctx.parent_schema().ok_or_else(|| {
+            GraphError::InvalidGraph(format!(
+                "subgraph '{}' ran without its parent's schema. This is an executor \
+                 defect, not a configuration error",
+                self.definition.id()
+            ))
+        })?;
+        self.validate_subgraph_against(graph, &parent_schema)?;
+        let (inputs, outputs) = self.subgraph_channel_mappings(graph.schema());
+        let mut input = State::new();
+        for (parent_name, child_name) in &inputs {
+            if let Some(value) = ctx.state.get(parent_name) {
+                input.insert(child_name.clone(), value.clone());
+            }
+        }
+        let thread = format!("{}/{}", ctx.config.thread_id, self.definition.id());
+        let mut config = ExecutionConfig::new(&thread)
+            .with_recursion_limit(super::compiler::PIPELINE_RECURSION_LIMIT);
+        if let Some(parent) = ctx.config.parent_context.clone() {
+            config = config.with_parent_context(parent);
+        }
+        let outcome = graph.invoke_detailed(input, config).await;
+        match outcome {
+            Ok(outcome) => {
+                let updates = outputs
+                    .iter()
+                    .filter_map(|(child_name, parent_name)| {
+                        outcome
+                            .state
+                            .get(child_name)
+                            .map(|value| (parent_name.clone(), value.clone()))
+                    })
+                    .collect();
+                let mut output = NodeOutput::new().with_updates(updates);
+                if let Some(targets) = outcome.goto_parent {
+                    output = output.with_goto(targets);
+                }
+                Ok(output)
+            }
+            Err(GraphError::Interrupted(inner)) => {
+                if let Some(pause) = GraphToolConfirmationPause::from_interrupted_execution(&inner)
+                {
+                    return Ok(NodeOutput::interrupt_with_data(
+                        GraphToolConfirmationPause::KIND,
+                        json!({
+                            "node": format!("{}.{}", self.definition.id(), pause.node),
+                            "request": pause.request,
+                        }),
+                    ));
+                }
+                let message = match &inner.interrupt {
+                    Interrupt::Dynamic { message, .. } => message.clone(),
+                    other => other.to_string(),
+                };
+                let data = match &inner.interrupt {
+                    Interrupt::Dynamic { data, .. } => data.clone(),
+                    _ => None,
+                };
+                let mut payload = serde_json::Map::new();
+                payload.insert(
+                    "subgraph".to_owned(),
+                    Value::String(self.definition.id().to_owned()),
+                );
+                payload.insert("thread".to_owned(), Value::String(thread));
+                if let Some(data) = data {
+                    payload.insert("data".to_owned(), data);
+                }
+                Ok(NodeOutput::interrupt_with_data(
+                    &format!("{}: {message}", self.definition.id()),
+                    Value::Object(payload),
+                ))
+            }
+            Err(error) => Err(error),
+        }
     }
 
     #[allow(clippy::too_many_lines)] // Keep original activation, durable completion, and event emission visibly ordered.
@@ -971,7 +1093,7 @@ impl ApplicationNode {
         }
         let mut child_context = NodeContext::new(state, context.config.clone(), context.step);
         child_context.set_parent_schema(parent_schema);
-        let mut output = match self.pipeline_subgraph(graph).execute(&child_context).await {
+        let mut output = match self.execute_pipeline_subgraph(&graph, &child_context).await {
             Ok(output) => output,
             Err(error) => {
                 // A fixed Parallel member's failure is data its join records
@@ -1205,8 +1327,7 @@ impl Node for ApplicationNode {
 
     fn validate_against(&self, parent: &StateSchema) -> Result<(), GraphError> {
         if let ResolvedApplicationParticipant::Pipeline { graph, .. } = &self.participant {
-            self.pipeline_subgraph(Arc::clone(graph))
-                .validate_against(parent)?;
+            self.validate_subgraph_against(graph, parent)?;
         }
         Ok(())
     }

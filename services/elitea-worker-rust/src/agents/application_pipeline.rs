@@ -77,7 +77,7 @@ use super::events::{
 };
 use super::graph::compiler::{PipelineDefinition, PipelineNodeRuntimes};
 use super::graph::resume::{PipelineResume, pipeline_hitl_resume_state};
-use super::graph::{EliteaGraphAgent, PIPELINE_COMPLETED_METADATA_KEY, PipelineNodeEventReceiver};
+use super::graph::{PIPELINE_COMPLETED_METADATA_KEY, PipelineNodeEventReceiver};
 use super::runtime::{NativeAgentAssemblyError, NativeAgentAssemblyErrorCode};
 
 /// The pending-state envelope's own revision, checked on the way back in.
@@ -1735,11 +1735,11 @@ impl ApplicationPipelineTool {
             &lineage,
             parent_scope,
         );
-        let graph = self
+        let root_agent = self
             .definition
-            .compile_with_runtime(&self.name, Arc::clone(&checkpointer), None, &runtimes)
+            .compile_agent_with_runtime(&self.name, Arc::clone(&checkpointer), None, &runtimes)
             .map_err(|_| child_execution_error())?;
-        let agent: Arc<dyn Agent> = Arc::new(EliteaGraphAgent::new(graph));
+        let agent: Arc<dyn Agent> = Arc::new(root_agent);
         let invocation_id = format!("pipeline-child:{}", ctx.function_call_id());
         let child_context = Arc::new(ApplicationToolInvocationContext::for_pipeline(
             Arc::clone(&ctx),
@@ -1999,16 +1999,16 @@ impl ApplicationPipelineTool {
                 None,
             );
         }
-        let graph = self
+        let root_agent = self
             .definition
-            .compile_with_runtime(
+            .compile_agent_with_runtime(
                 &self.name,
                 Arc::clone(&checkpointer),
                 pipeline_resume,
                 &runtimes,
             )
             .map_err(|_| child_execution_error())?;
-        let agent: Arc<dyn Agent> = Arc::new(EliteaGraphAgent::new(graph).with_static_interrupts(
+        let agent: Arc<dyn Agent> = Arc::new(root_agent.with_static_interrupts(
             Arc::clone(&checkpointer),
             self.definition.static_pause_catalog(),
         ));

@@ -106,7 +106,7 @@ const _: () = assert!(PIPELINE_YAML_BUDGET.scalar_bytes >= 2 * MAX_PIPELINE_YAML
 const MAX_PIPELINE_NODES: usize = 128;
 const MAX_PIPELINE_STATE_KEYS: usize = 256;
 const MAX_STATIC_INTERRUPTS: usize = 128;
-const PIPELINE_RECURSION_LIMIT: usize = 100;
+pub(super) const PIPELINE_RECURSION_LIMIT: usize = 100;
 const SUBGRAPH_RESULT_NODE: &str = "__elitea_subgraph_result_v1";
 const SUBGRAPH_ENTRY_NODE: &str = "__elitea_subgraph_entry_v1";
 /// Root-only bookkeeping node that a finished thread re-enters instead of the
@@ -940,6 +940,7 @@ struct PipelineGraphBuilder {
 
 enum PipelineGraphTarget {
     Agent(Box<GraphAgentBuilder>),
+    Direct(StateGraph),
     Subgraph {
         graph: StateGraph,
         terminal: &'static str,
@@ -975,6 +976,7 @@ impl PipelineGraphBuilder {
             PipelineGraphTarget::Agent(builder) => {
                 PipelineGraphTarget::Agent(Box::new((*builder).node(node)))
             }
+            PipelineGraphTarget::Direct(graph) => PipelineGraphTarget::Direct(graph.add_node(node)),
             PipelineGraphTarget::Subgraph { graph, terminal } => PipelineGraphTarget::Subgraph {
                 graph: graph.add_node(TerminalRedirectNode::new(node, terminal)),
                 terminal,
@@ -991,6 +993,9 @@ impl PipelineGraphBuilder {
         let target = match self.target {
             PipelineGraphTarget::Agent(builder) => {
                 PipelineGraphTarget::Agent(Box::new((*builder).edge(source, target)))
+            }
+            PipelineGraphTarget::Direct(graph) => {
+                PipelineGraphTarget::Direct(graph.add_edge(source, target))
             }
             PipelineGraphTarget::Subgraph { graph, terminal } => PipelineGraphTarget::Subgraph {
                 graph: graph.add_edge(source, terminal_target(target, terminal)),
@@ -1020,9 +1025,23 @@ impl PipelineGraphBuilder {
         self.ensure_result_trace_bound()?;
         match self.target {
             PipelineGraphTarget::Agent(builder) => Ok(*builder),
-            PipelineGraphTarget::Subgraph { .. } => Err(PipelineConfigurationError::Invalid(
-                "an internal pipeline graph builder changed kind",
-            )),
+            PipelineGraphTarget::Direct(_) | PipelineGraphTarget::Subgraph { .. } => {
+                Err(PipelineConfigurationError::Invalid(
+                    "an internal pipeline graph builder changed kind",
+                ))
+            }
+        }
+    }
+
+    fn into_direct(self) -> Result<StateGraph, PipelineConfigurationError> {
+        self.ensure_result_trace_bound()?;
+        match self.target {
+            PipelineGraphTarget::Direct(graph) => Ok(graph),
+            PipelineGraphTarget::Agent(_) | PipelineGraphTarget::Subgraph { .. } => {
+                Err(PipelineConfigurationError::Invalid(
+                    "an internal pipeline graph builder changed kind",
+                ))
+            }
         }
     }
 
@@ -1030,9 +1049,11 @@ impl PipelineGraphBuilder {
         self.ensure_result_trace_bound()?;
         match self.target {
             PipelineGraphTarget::Subgraph { graph, .. } => Ok(graph),
-            PipelineGraphTarget::Agent(_) => Err(PipelineConfigurationError::Invalid(
-                "an internal pipeline graph builder changed kind",
-            )),
+            PipelineGraphTarget::Agent(_) | PipelineGraphTarget::Direct(_) => {
+                Err(PipelineConfigurationError::Invalid(
+                    "an internal pipeline graph builder changed kind",
+                ))
+            }
         }
     }
 }
@@ -2156,13 +2177,9 @@ impl PipelineDefinition {
     }
 
     /// The static pauses: `interrupt_before`, and after every Printer node and `interrupt_after`.
-    fn with_interrupts(&self, mut builder: GraphAgentBuilder) -> GraphAgentBuilder {
-        let before_interrupts: Vec<&str> =
-            self.interrupt_before.iter().map(String::as_str).collect();
-        if !before_interrupts.is_empty() {
-            builder = builder.interrupt_before(&before_interrupts);
-        }
-        let mut after_interrupts = self
+    fn collect_interrupt_targets(&self) -> (Vec<&str>, Vec<&str>) {
+        let before: Vec<&str> = self.interrupt_before.iter().map(String::as_str).collect();
+        let mut after = self
             .nodes
             .iter()
             .filter_map(|node| match node {
@@ -2170,23 +2187,39 @@ impl PipelineDefinition {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        after_interrupts.extend(self.interrupt_after.iter().map(String::as_str));
-        after_interrupts.sort_unstable();
-        after_interrupts.dedup();
+        after.extend(self.interrupt_after.iter().map(String::as_str));
+        after.sort_unstable();
+        after.dedup();
+        (before, after)
+    }
+
+    /// The static pauses: `interrupt_before`, and after every Printer node and `interrupt_after`.
+    fn with_interrupts(&self, mut builder: GraphAgentBuilder) -> GraphAgentBuilder {
+        let (before_interrupts, after_interrupts) = self.collect_interrupt_targets();
+        if !before_interrupts.is_empty() {
+            builder = builder.interrupt_before(&before_interrupts);
+        }
         if !after_interrupts.is_empty() {
             builder = builder.interrupt_after(&after_interrupts);
         }
         builder
     }
 
-    /// Compile with invocation-owned model and direct-tool runtimes.
-    pub(crate) fn compile_with_runtime(
+    fn prepare_root_runtime(
         &self,
         agent_name: &str,
         checkpointer: Arc<dyn Checkpointer>,
-        resume: Option<PipelineResume>,
+        resume: Option<&PipelineResume>,
         runtimes: &PipelineNodeRuntimes,
-    ) -> Result<GraphAgent, PipelineConfigurationError> {
+    ) -> Result<
+        (
+            Arc<dyn Checkpointer>,
+            PipelineNodeRuntimes,
+            StateSchema,
+            bool,
+        ),
+        PipelineConfigurationError,
+    > {
         if !valid_graph_id(agent_name) {
             return Err(PipelineConfigurationError::Invalid(
                 "the pipeline agent name is malformed",
@@ -2199,20 +2232,16 @@ impl PipelineDefinition {
         }
         let (checkpointer, bound_runtimes) =
             self.bind_parallel_authority(checkpointer, runtimes)?;
-        let runtimes = &bound_runtimes;
         let checkpointer: Arc<dyn Checkpointer> = Arc::new(StaticResumeCheckpointer::new(
-            runtimes.scoped_checkpointer(checkpointer)?,
+            bound_runtimes.scoped_checkpointer(checkpointer)?,
             resume
-                .as_ref()
                 .map(PipelineResume::static_after_checkpoints)
                 .unwrap_or_default(),
         ));
         let state_schema = self.state_schema(self.runtime_channels());
-        let result_policy = self.result_policy();
         // A root HITL decision directly to END runs no data-producing node.
         // Preserve its terminal value without presenting it as a new generation.
         let reuses_result = resume
-            .as_ref()
             .and_then(PipelineResume::terminal_decision)
             .is_some_and(|(id, action)| {
                 self.nodes.iter().any(|node| {
@@ -2220,44 +2249,175 @@ impl PipelineDefinition {
                     if hitl.id() == id && hitl.route(action) == Some("END"))
                 })
             });
-        let node_checkpointer = Arc::clone(&checkpointer);
-        let mut builder = PipelineGraphBuilder {
-            result_trace: self.result_trace_outputs(),
-            reducers: self.typed_reducers(),
-            target: PipelineGraphTarget::Agent(Box::new(
-                GraphAgent::builder(agent_name)
-                    .description("Elitea stored pipeline")
-                    .state_schema(state_schema.clone())
-                    .edge(START, &self.entry_point)
-                    .checkpointer_arc(Arc::new(FinishedTurnCheckpointer {
-                        inner: checkpointer,
-                    }))
-                    .recursion_limit(PIPELINE_RECURSION_LIMIT)
-                    .max_concurrency(1)
-                    .output_mapper(move |state| {
-                        let mut event = pipeline_completion_event_from_state(state, &result_policy);
-                        if reuses_result {
-                            event.provider_metadata.insert(
-                                super::agent::PIPELINE_REUSED_RESULT_METADATA_KEY.to_owned(),
-                                "v1".to_owned(),
-                            );
-                        }
-                        vec![event]
-                    }),
-            )),
-        };
+        Ok((checkpointer, bound_runtimes, state_schema, reuses_result))
+    }
+
+    fn bind_root_nodes(
+        &self,
+        mut builder: PipelineGraphBuilder,
+        runtimes: &PipelineNodeRuntimes,
+        node_checkpointer: &Arc<dyn Checkpointer>,
+    ) -> Result<PipelineGraphBuilder, PipelineConfigurationError> {
         for node in self.nodes.iter().filter(|node| {
             !self.parallel_owned_nodes.contains(node.id())
                 && !self.map_owned_nodes.contains(node.id())
         }) {
-            builder = self.bind_node(builder, node, runtimes, &node_checkpointer)?;
+            builder = self.bind_node(builder, node, runtimes, node_checkpointer)?;
         }
-        let mut builder = self.with_interrupts(
-            builder
-                .into_agent()?
-                .node(PipelineFinishedTurnNode)
-                .edge(FINISHED_TURN_NODE, END),
-        );
+        Ok(builder
+            .node(PipelineFinishedTurnNode)
+            .edge(FINISHED_TURN_NODE, END))
+    }
+
+    fn initial_state(&self, runtimes: &PipelineNodeRuntimes) -> InitialState {
+        InitialState {
+            defaults: {
+                let mut defaults = self.state_defaults.clone();
+                if let Some(visit) = &runtimes.tool_visit {
+                    defaults.insert(
+                        APPLICATION_VISIT_STATE_KEY.to_owned(),
+                        serde_json::Value::String(visit.as_ref().clone()),
+                    );
+                }
+                defaults
+            },
+            reducers: Arc::clone(&self.state_reducers),
+            context_view: runtimes.context_view.clone(),
+            declares_messages: self.state.contains_key("messages"),
+            names_chat_history: self.names_chat_history,
+        }
+    }
+
+    fn root_output_mapper(&self, reuses_result: bool) -> super::agent::RootOutputMapper {
+        let result_policy = self.result_policy();
+        Arc::new(move |state| {
+            let mut event = pipeline_completion_event_from_state(state, &result_policy);
+            if reuses_result {
+                event.provider_metadata.insert(
+                    super::agent::PIPELINE_REUSED_RESULT_METADATA_KEY.to_owned(),
+                    "v1".to_owned(),
+                );
+            }
+            vec![event]
+        })
+    }
+
+    /// Compile with invocation-owned model and direct-tool runtimes into a root [`super::agent::EliteaGraphAgent`]
+    /// whose execution enforces [`PIPELINE_RECURSION_LIMIT`].
+    pub(crate) fn compile_agent_with_runtime(
+        &self,
+        agent_name: &str,
+        checkpointer: Arc<dyn Checkpointer>,
+        resume: Option<PipelineResume>,
+        runtimes: &PipelineNodeRuntimes,
+    ) -> Result<super::agent::EliteaGraphAgent, PipelineConfigurationError> {
+        let (checkpointer, bound_runtimes, state_schema, reuses_result) =
+            self.prepare_root_runtime(agent_name, checkpointer, resume.as_ref(), runtimes)?;
+        let runtimes = &bound_runtimes;
+        let node_checkpointer = Arc::clone(&checkpointer);
+        let builder = self.bind_root_nodes(
+            PipelineGraphBuilder {
+                result_trace: self.result_trace_outputs(),
+                reducers: self.typed_reducers(),
+                target: PipelineGraphTarget::Direct(
+                    StateGraph::new(state_schema.clone()).add_edge(START, &self.entry_point),
+                ),
+            },
+            runtimes,
+            &node_checkpointer,
+        )?;
+        let mut compiled = builder
+            .into_direct()?
+            .compile()
+            .map_err(PipelineConfigurationError::Graph)?
+            .with_checkpointer_arc(Arc::new(FinishedTurnCheckpointer {
+                inner: checkpointer,
+            }))
+            .with_recursion_limit(PIPELINE_RECURSION_LIMIT)
+            .with_max_concurrency(1);
+        let (before_interrupts, after_interrupts) = self.collect_interrupt_targets();
+        if !before_interrupts.is_empty() {
+            compiled = compiled.with_interrupt_before(&before_interrupts);
+        }
+        if !after_interrupts.is_empty() {
+            compiled = compiled.with_interrupt_after(&after_interrupts);
+        }
+        let (before_callback, input_mapper): (
+            Option<super::agent::RootBeforeCallback>,
+            super::agent::RootInputMapper,
+        ) = if let Some(resume) = resume {
+            let resume_state = resume_state_with_visit(resume, runtimes.tool_visit.as_deref());
+            (
+                None,
+                Arc::new(move |context| invocation_state(context, None, Some(&resume_state))),
+            )
+        } else {
+            let initial = Arc::new(self.initial_state(runtimes));
+            let entry_point = self.entry_point.clone();
+            let before_callback: super::agent::RootBeforeCallback = Arc::new(move |context| {
+                let checkpointer = Arc::clone(&node_checkpointer);
+                let schema = state_schema.clone();
+                let initial = Arc::clone(&initial);
+                let entry_point = entry_point.clone();
+                Box::pin(async move {
+                    ensure_initial_checkpoint(
+                        checkpointer.as_ref(),
+                        &schema,
+                        &initial,
+                        &entry_point,
+                        context.as_ref(),
+                    )
+                    .await
+                })
+            });
+            (Some(before_callback), Arc::new(|_| State::new()))
+        };
+        Ok(super::agent::EliteaGraphAgent::from_direct(
+            agent_name,
+            "Elitea stored pipeline",
+            super::agent::DirectRootGraph {
+                graph: Arc::new(compiled),
+                before_callback,
+                input_mapper,
+                output_mapper: self.root_output_mapper(reuses_result),
+            },
+        ))
+    }
+
+    /// Compile with invocation-owned model and direct-tool runtimes.
+    pub(crate) fn compile_with_runtime(
+        &self,
+        agent_name: &str,
+        checkpointer: Arc<dyn Checkpointer>,
+        resume: Option<PipelineResume>,
+        runtimes: &PipelineNodeRuntimes,
+    ) -> Result<GraphAgent, PipelineConfigurationError> {
+        let (checkpointer, bound_runtimes, state_schema, reuses_result) =
+            self.prepare_root_runtime(agent_name, checkpointer, resume.as_ref(), runtimes)?;
+        let runtimes = &bound_runtimes;
+        let output_mapper = self.root_output_mapper(reuses_result);
+        let node_checkpointer = Arc::clone(&checkpointer);
+        let builder = self.bind_root_nodes(
+            PipelineGraphBuilder {
+                result_trace: self.result_trace_outputs(),
+                reducers: self.typed_reducers(),
+                target: PipelineGraphTarget::Agent(Box::new(
+                    GraphAgent::builder(agent_name)
+                        .description("Elitea stored pipeline")
+                        .state_schema(state_schema.clone())
+                        .edge(START, &self.entry_point)
+                        .checkpointer_arc(Arc::new(FinishedTurnCheckpointer {
+                            inner: checkpointer,
+                        }))
+                        .recursion_limit(PIPELINE_RECURSION_LIMIT)
+                        .max_concurrency(1)
+                        .output_mapper(move |state| output_mapper(state)),
+                )),
+            },
+            runtimes,
+            &node_checkpointer,
+        )?;
+        let mut builder = self.with_interrupts(builder.into_agent()?);
         if let Some(resume) = resume {
             let resume_state = resume_state_with_visit(resume, runtimes.tool_visit.as_deref());
             builder = builder
@@ -2267,22 +2427,7 @@ impl PipelineDefinition {
                 builder,
                 node_checkpointer,
                 state_schema,
-                InitialState {
-                    defaults: {
-                        let mut defaults = self.state_defaults.clone();
-                        if let Some(visit) = &runtimes.tool_visit {
-                            defaults.insert(
-                                APPLICATION_VISIT_STATE_KEY.to_owned(),
-                                serde_json::Value::String(visit.as_ref().clone()),
-                            );
-                        }
-                        defaults
-                    },
-                    reducers: Arc::clone(&self.state_reducers),
-                    context_view: runtimes.context_view.clone(),
-                    declares_messages: self.state.contains_key("messages"),
-                    names_chat_history: self.names_chat_history,
-                },
+                self.initial_state(runtimes),
                 self.entry_point.clone(),
             );
         }
@@ -3651,6 +3796,31 @@ pub(super) fn internal_result_key(key: &str) -> bool {
     INTERNAL_RESULT_KEYS.contains(&key)
 }
 
+async fn ensure_initial_checkpoint(
+    checkpointer: &dyn Checkpointer,
+    schema: &StateSchema,
+    initial: &InitialState,
+    entry_point: &str,
+    context: &dyn InvocationContext,
+) -> adk_rust::Result<()> {
+    if checkpointer.load(context.session_id()).await?.is_none() {
+        let mut state = schema.initialize_state();
+        let mut first = invocation_state(context, Some(&initial.defaults), None);
+        initial.seed_context_view(&mut first);
+        for (key, value) in first {
+            if initial.reducers.contains_key(&key) {
+                state.insert(key, value);
+            } else {
+                schema.apply_update(&mut state, &key, value);
+            }
+        }
+        let checkpoint =
+            Checkpoint::new(context.session_id(), state, 0, vec![entry_point.to_owned()]);
+        checkpointer.save(&checkpoint).await?;
+    }
+    Ok(())
+}
+
 /// Persist the first frontier before any node can call a model or tool.
 /// ADK restores it and receives no extra input, so append reducers run once.
 /// A typed channel's default is its initial value, never an update applied to
@@ -3670,23 +3840,14 @@ fn with_initial_checkpoint(
             let initial = Arc::clone(&initial);
             let entry_point = entry_point.clone();
             async move {
-                if checkpointer.load(context.session_id()).await?.is_none() {
-                    let mut state = schema.initialize_state();
-                    let mut first =
-                        invocation_state(context.as_ref(), Some(&initial.defaults), None);
-                    initial.seed_context_view(&mut first);
-                    for (key, value) in first {
-                        if initial.reducers.contains_key(&key) {
-                            state.insert(key, value);
-                        } else {
-                            schema.apply_update(&mut state, &key, value);
-                        }
-                    }
-                    let checkpoint =
-                        Checkpoint::new(context.session_id(), state, 0, vec![entry_point]);
-                    checkpointer.save(&checkpoint).await?;
-                }
-                Ok(())
+                ensure_initial_checkpoint(
+                    checkpointer.as_ref(),
+                    &schema,
+                    &initial,
+                    &entry_point,
+                    context.as_ref(),
+                )
+                .await
             }
         })
         .input_mapper(|_| State::new())
