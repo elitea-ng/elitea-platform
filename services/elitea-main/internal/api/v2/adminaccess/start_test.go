@@ -248,4 +248,3 @@ func TestTheHolderOrAnApproverEndsAnElevation(t *testing.T) {
 		t.Fatalf("an elevation that is not active: %d %s", rec.Code, rec.Body)
 	}
 }
-
