@@ -17,16 +17,18 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
 )
 
 // main.go's api.RouterConfig sets ElevationStart from elevationStartControls,
-// with the browser session store main composes.
+// with the browser session store and the Form session store main composes.
 func TestMainComposesTheElevationStartControls(t *testing.T) {
 	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
@@ -48,11 +50,22 @@ func TestMainComposesTheElevationStartControls(t *testing.T) {
 	if fn, ok := call.Fun.(*ast.Ident); !ok || fn.Name != "elevationStartControls" {
 		t.Fatalf("ElevationStart is set from %T, not elevationStartControls", call.Fun)
 	}
-	if len(call.Args) != 1 {
-		t.Fatal("elevationStartControls takes the browser session store")
+	if len(call.Args) != 2 {
+		t.Fatal("elevationStartControls takes the browser session store and the Form session store")
 	}
 	if arg, ok := call.Args[0].(*ast.Ident); !ok || arg.Name != "browserSessionStore" {
 		t.Fatal("elevationStartControls must take browserSessionStore, the store behind the session manager")
+	}
+	form, ok := call.Args[1].(*ast.CallExpr)
+	selector, isSelector := (*ast.SelectorExpr)(nil), false
+	if ok {
+		selector, isSelector = form.Fun.(*ast.SelectorExpr)
+	}
+	if !isSelector || selector.Sel.Name != "FormSessionStore" {
+		t.Fatal("elevationStartControls must take formGraph.FormSessionStore(), the store behind the Form sessions")
+	}
+	if receiver, ok := selector.X.(*ast.Ident); !ok || receiver.Name != "formGraph" {
+		t.Fatal("elevationStartControls must take formGraph.FormSessionStore(), the store behind the Form sessions")
 	}
 }
 
@@ -87,15 +100,34 @@ func TestTheStartRouteNeedsEveryControlOfTheCompositionRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	composed := elevationStartControls(store)
+	forms, err := authsession.NewPostgresStore(pool, authsession.Config{TTL: time.Hour, PreLoginTTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	composed := elevationStartControls(store, nil)
 	if missing := composed.Missing(); len(missing) != 0 {
 		t.Fatalf("the composition root misses %v", missing)
 	}
 	if !startRouteMounted(t, pool, composed) {
 		t.Fatal("the composition root is complete and the start route is not mounted")
 	}
-	if missing := elevationStartControls(nil).Missing(); len(missing) != 1 || missing[0] != api.ElevationControlSessionEnds {
-		t.Fatalf("without a browser session store: missing %v, want the session-end hooks", missing)
+	// A Form deployment: the Form session store ends a Form session's
+	// elevation, so the start route is mounted there too; with both stores,
+	// each must end it.
+	for name, controls := range map[string]api.ElevationStartControls{
+		"the Form store only": elevationStartControls(nil, forms),
+		"both stores":         elevationStartControls(store, forms),
+	} {
+		if missing := controls.Missing(); len(missing) != 0 {
+			t.Errorf("%s: the composition root misses %v", name, missing)
+		}
+	}
+	if missing := elevationStartControls(store, &authsession.PostgresStore{}).Missing(); len(missing) != 1 ||
+		missing[0] != api.ElevationControlSessionEnds {
+		t.Fatalf("with a Form store that ends nothing: missing %v, want the session-end hooks", missing)
+	}
+	if missing := elevationStartControls(nil, nil).Missing(); len(missing) != 1 || missing[0] != api.ElevationControlSessionEnds {
+		t.Fatalf("without a session store: missing %v, want the session-end hooks", missing)
 	}
 	for name, remove := range map[string]func(*api.ElevationStartControls){
 		"the event writer":                   func(c *api.ElevationStartControls) { c.Events = nil },

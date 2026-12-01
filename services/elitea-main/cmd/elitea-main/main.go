@@ -3208,7 +3208,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins:    firstLoginPolicy.InitialGlobalAdmins,
 		RetentionAdmin:                v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
-		ElevationStart:                elevationStartControls(browserSessionStore),
+		ElevationStart:                elevationStartControls(browserSessionStore, formGraph.FormSessionStore()),
 		AgentIdentityAdmin:            agentIdentity.Admin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
 		CredentialProbe:               credentialProbeHandler,
