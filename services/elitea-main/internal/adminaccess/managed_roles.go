@@ -14,10 +14,13 @@ package adminaccess
 //
 // The operator command (`elitea-main admin-role revoke`) is the repair path
 // and is not refused, and neither is an account delete.
+//
+// The query of the managed roles (managedRoles) lives with the public admin
+// handlers in internal/api/v2/admin, not here: this package is reachable from
+// internal-listener handlers, which never name the administration mode
+// (internal/transport TestInternalHandlersNeverResolveTheAdministrationMode).
 
 import (
-	"context"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,53 +38,6 @@ const ManagedRoleAuditAction = "role.managed_change_refused"
 type ManagedBinding struct {
 	ID          int64
 	DisplayName string
-}
-
-// ManagedRoles answers, for each role of `roles` in `mode`, the
-// administration bindings that give it to the user, by binding id. A role no
-// binding manages is absent. Only the administration mode has managed roles;
-// a database without the binding tables has none.
-func ManagedRoles(ctx context.Context, q Querier, userID int64, mode string, roles []string) (map[string][]ManagedBinding, error) {
-	if mode != ModeAdministration || len(roles) == 0 {
-		return nil, nil
-	}
-	var present bool
-	if err := q.QueryRow(ctx,
-		`SELECT to_regclass('elitea_auth.scim_group_members') IS NOT NULL`).Scan(&present); err != nil {
-		return nil, fmt.Errorf("read managed roles: %w", err)
-	}
-	if !present {
-		return nil, nil
-	}
-	rows, err := q.Query(ctx, `
-SELECT role.name, binding.id, binding.display_name
-FROM elitea_auth.scim_group_members AS member
-JOIN elitea_auth.scim_group_bindings AS binding ON binding.id = member.binding_id
-JOIN public.auth_core__role AS role ON role.id = member.role_id
-WHERE binding.mode = 'administration'
-  AND role.mode = 'administration'
-  AND member.user_id = $1
-  AND role.name = ANY($2::text[])
-ORDER BY role.name, binding.id`, userID, roles)
-	if err != nil {
-		return nil, fmt.Errorf("read managed roles: %w", err)
-	}
-	defer rows.Close()
-	managed := map[string][]ManagedBinding{}
-	for rows.Next() {
-		var (
-			role    string
-			binding ManagedBinding
-		)
-		if err := rows.Scan(&role, &binding.ID, &binding.DisplayName); err != nil {
-			return nil, fmt.Errorf("read managed roles: %w", err)
-		}
-		managed[role] = append(managed[role], binding)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read managed roles: %w", err)
-	}
-	return managed, nil
 }
 
 // ManagedByGroup is the 409 of a removal of a managed role. It names each

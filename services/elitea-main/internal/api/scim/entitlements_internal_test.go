@@ -12,7 +12,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
 type fakeEntitlements struct {
@@ -24,7 +23,7 @@ type fakeEntitlements struct {
 	counts     []int
 }
 
-func (f *fakeEntitlements) ListUsers(_ context.Context, _ scimdirectory.Filter, startIndex, count int) ([]entitlements.UserEntitlements, int, error) {
+func (f *fakeEntitlements) ListUsers(_ context.Context, _ entitlements.Filter, startIndex, count int) ([]entitlements.UserEntitlements, int, error) {
 	f.starts, f.counts = append(f.starts, startIndex), append(f.counts, count)
 	return f.users, len(f.users) + 10, nil
 }
@@ -38,7 +37,7 @@ func (f *fakeEntitlements) GetUser(_ context.Context, id int64) (entitlements.Us
 	return entitlements.UserEntitlements{}, repos.ErrEntitlementNotFound
 }
 
-func (f *fakeEntitlements) ListGroups(context.Context, scimdirectory.Filter, int, int) ([]entitlements.Group, int, error) {
+func (f *fakeEntitlements) ListGroups(context.Context, entitlements.Filter, int, int) ([]entitlements.Group, int, error) {
 	return f.groups, len(f.groups), nil
 }
 

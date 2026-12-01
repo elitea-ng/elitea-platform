@@ -230,7 +230,7 @@ func (h *Handler) ModesAssign(w http.ResponseWriter, r *http.Request) {
 	// an elevation: that grant would be provisional.
 	confirm := false
 	if alreadyHeld && !caller.Elevated {
-		managed, err := adminaccess.ManagedRoles(ctx, transaction, int64(userID), mode, []string{role})
+		managed, err := managedRoles(ctx, transaction, int64(userID), mode, []string{role})
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read current role"})
 			return

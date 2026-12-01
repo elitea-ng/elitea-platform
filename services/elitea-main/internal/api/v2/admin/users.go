@@ -960,7 +960,7 @@ type centralChange struct {
 // the seed record is an error (500), not a refusal. A refusal names the role
 // that failed.
 //
-//   - A role a SCIM group binding gives (adminaccess.ManagedRoles) is
+//   - A role a SCIM group binding gives (managedRoles) is
 //     removed by nobody here: 409 role_managed_by_group names the binding.
 //     It is decided LAST, so a caller the other rules refuse learns nothing
 //     of the bindings.
@@ -986,7 +986,7 @@ func (h *Handler) checkCentralRoles(
 	// (ADR-0059 R4.4a): no caller removes it here, a global administrator
 	// included. An account delete takes it with the account.
 	if len(change.taken) > 0 && change.changes && !change.deletion {
-		managed, err := adminaccess.ManagedRoles(ctx, q, int64(change.targetID), change.mode, change.taken)
+		managed, err := managedRoles(ctx, q, int64(change.targetID), change.mode, change.taken)
 		if err != nil {
 			return nil, err
 		}

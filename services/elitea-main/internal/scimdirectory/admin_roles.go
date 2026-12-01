@@ -27,7 +27,7 @@ package scimdirectory
 // reference, and appends one admin.access.changed event in the same
 // transaction. The ledger row (binding, user) in elitea_auth.scim_group_members
 // marks the assignment as managed: the assignment routes refuse to remove it
-// (adminaccess.ManagedRoles).
+// (managedRoles, in internal/api/v2/admin).
 //
 // A person removed from the group loses the role unless it still has another
 // source: a second administration binding that claims it, or a grant whose
