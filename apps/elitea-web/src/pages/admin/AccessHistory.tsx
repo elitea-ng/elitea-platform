@@ -21,7 +21,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
-import { AccessHistoryFilterBar } from './AccessHistoryFilters';
+import { AccessHistoryFilterBar, accessHistoryFiltered } from './AccessHistoryFilters';
 import { AccessHistoryTable } from './AccessHistoryTable';
 import { accessHistoryPeople, accessHistoryRow, type AccessHistoryRow } from './accessHistoryRows';
 import {
@@ -54,6 +54,8 @@ function LoadFailure({ onRetry }: { readonly onRetry: () => void }): ReactNode {
 interface ResultsProps {
   readonly history: History;
   readonly rows: readonly AccessHistoryRow[];
+  /** A filter narrows the history: an empty answer is then about the filters. */
+  readonly filtered: boolean;
   readonly onPick: (person: AccessHistoryPerson) => void;
 }
 
@@ -80,13 +82,15 @@ function MoreEntries({ history, shown }: { readonly history: History; readonly s
   );
 }
 
-function Results({ history, rows, onPick }: ResultsProps): ReactNode {
+function Results({ history, rows, filtered, onPick }: ResultsProps): ReactNode {
   if (history.isPending) return <LinearProgress data-testid="access-history-loading" />;
   if (history.data === undefined) return <LoadFailure onRetry={() => void history.refetch()} />;
   if (rows.length === 0) {
     return (
       <Typography variant="bodyMedium" data-testid="access-history-empty">
-        {t('pages.admin.accessHistory.empty', 'No entry matches these filters.')}
+        {filtered
+          ? t('pages.admin.accessHistory.empty', 'No entry matches these filters.')
+          : t('pages.admin.accessHistory.none', 'The history holds no entry yet.')}
       </Typography>
     );
   }
@@ -135,7 +139,7 @@ export function AdminAccessHistory(): ReactNode {
           {t('pages.admin.accessHistory.reversed', 'The period ends before it starts.')}
         </Alert>
       ) : (
-        <Results history={history} rows={rows} onPick={pick} />
+        <Results history={history} rows={rows} filtered={accessHistoryFiltered(filters)} onPick={pick} />
       )}
     </DrawerPage>
   );

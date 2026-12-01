@@ -7978,5 +7978,6 @@
   "pages.admin.console.item.break-glass": "Break-glass",
   "pages.admin.console.item.security-signals": "Security signals",
   "pages.admin.accessHistory.change.unknown": "This version of the console cannot show this entry. Reload the page.",
-  "pages.admin.accessHistory.filter.personHelp": "Whom an entry is about, or who made an override"
+  "pages.admin.accessHistory.filter.personHelp": "Whom an entry is about, or who made an override",
+  "pages.admin.accessHistory.none": "The history holds no entry yet."
 }

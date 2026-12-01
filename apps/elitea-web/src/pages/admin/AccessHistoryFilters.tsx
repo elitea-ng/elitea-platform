@@ -31,7 +31,8 @@ export interface AccessHistoryFilterBarProps {
 const personSx = { minWidth: '14rem' };
 const kindSx = { minWidth: '11rem' };
 
-function filtered(filters: AccessHistoryFilters): boolean {
+/** Whether any filter narrows the history. */
+export function accessHistoryFiltered(filters: AccessHistoryFilters): boolean {
   return Object.values(filters).some((value) => value !== '');
 }
 
@@ -47,7 +48,8 @@ export function AccessHistoryFilterBar({ filters, people, onChange }: AccessHist
   ] as const;
   return (
     <Box
-      sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}
+      // Top-aligned: the person field's help line must not move it above the others.
+      sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'flex-start' }}
       data-testid="access-history-filters"
     >
       <TextField
@@ -94,8 +96,13 @@ export function AccessHistoryFilterBar({ filters, people, onChange }: AccessHist
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { 'data-testid': `access-history-${field}` } }}
         />
       ))}
-      {filtered(filters) ? (
-        <Button size="small" onClick={() => onChange(NO_ACCESS_HISTORY_FILTERS)} data-testid="access-history-show-all">
+      {accessHistoryFiltered(filters) ? (
+        <Button
+          size="small"
+          onClick={() => onChange(NO_ACCESS_HISTORY_FILTERS)}
+          sx={{ mt: 0.5 }}
+          data-testid="access-history-show-all"
+        >
           {t('pages.admin.accessHistory.filter.showAll', 'Show all entries')}
         </Button>
       ) : null}

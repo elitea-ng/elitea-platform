@@ -285,11 +285,15 @@ describe('Access history', () => {
   );
 
   it(
-    'says an empty answer is empty',
+    'says an empty history is empty, and an empty answer under a filter matches nothing',
     async () => {
       serveHistory(() => ({ total: 0, next_cursor: null, rows: [] }));
       renderAdminRoute(<AdminAccessHistory />);
-      expect(await screen.findByTestId('access-history-empty')).toHaveTextContent('No entry matches these filters.');
+      expect(await screen.findByTestId('access-history-empty')).toHaveTextContent('The history holds no entry yet.');
+      fireEvent.change(screen.getByTestId('access-history-from'), { target: { value: '2026-11-20' } });
+      await waitFor(() =>
+        expect(screen.getByTestId('access-history-empty')).toHaveTextContent('No entry matches these filters.'),
+      );
     },
     testTimeout(20_000),
   );
