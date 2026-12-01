@@ -697,11 +697,15 @@ fn saved_code_languages<'a>(
     owned
         .into_iter()
         .filter_map(|branch| match branch {
-            OwnedBranch::Agent(node) => definitions
-                .get(node.id())
-                .map(PipelineDefinition::code_languages)
-                .filter(|languages| !languages.is_empty())
-                .map(|languages| (node.id().to_owned(), languages)),
+            OwnedBranch::Agent(node) => {
+                let prefix = format!("{}/", node.id());
+                let languages: Vec<_> = definitions
+                    .iter()
+                    .filter(|(key, _)| *key == node.id() || key.starts_with(&prefix))
+                    .flat_map(|(_, def)| def.code_languages())
+                    .collect();
+                (!languages.is_empty()).then(|| (node.id().to_owned(), languages))
+            }
             _ => None,
         })
         .collect()

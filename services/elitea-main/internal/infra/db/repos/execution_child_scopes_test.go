@@ -745,3 +745,238 @@ func (e errExecutor) Query(context.Context, string, ...any) (sqlRows, error) {
 func (e errExecutor) QueryRow(context.Context, string, ...any) sqlRow {
 	return valuesRow{err: e.err}
 }
+
+func TestRegisterSavedChildBlocksBlockedParentMemberAndNarrowsCodePurposes(t *testing.T) {
+	const rootYAML = `entry_point: each
+nodes:
+  - id: each
+    type: map
+    worker: blocked_agent
+  - id: blocked_agent
+    type: agent
+    tool: child_flow
+`
+	rootRaw, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": rootYAML})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootRaw, err = storage.FreezeHTTPChildVersion(11, 12, rootRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootFull := scope.FrozenDefinitionDigest(7, 11, 12, rootRaw)
+	srcWire, err := scope.NewSourceWire(7, 9, 11, 12, rootRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srcRef := srcWire.Reference()
+
+	const childYAML = `entry_point: inner_map
+nodes:
+  - id: inner_map
+    type: map
+    worker: run_code
+  - id: run_code
+    type: code
+    language: python
+    code: '1'
+    input: []
+    output: [res]
+`
+	childRaw, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": childYAML})
+	if err != nil {
+		t.Fatal(err)
+	}
+	childRaw, err = storage.FreezeHTTPChildVersion(21, 22, childRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	childFull := scope.FrozenDefinitionDigest(7, 21, 22, childRaw)
+	childSrcWire, err := scope.NewSourceWire(7, 9, 21, 22, childRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	childSrcRef := childSrcWire.Reference()
+
+	appJSON, _ := json.Marshal(map[string]any{
+		"id":                11,
+		"version_id":        12,
+		"source_definition": srcRef,
+		"version_details":   map[string]any{"instructions": rootYAML},
+	})
+	payload, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
+		ThreadId:    proto.String("root-thread"),
+		Application: appJSON,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execID := "0123456789abcdef0123456789abcdef"
+	rootThread := app.RootGraphThread("tenant-a", 7, 7, "root-thread")
+	input := storage.HTTPActionInput{
+		Payload:             payload,
+		ProjectID:           7,
+		ActorID:             9,
+		TenantID:            "tenant-a",
+		ProjectionProjectID: 7,
+		ClaimID:             "claim-1",
+		LeaseEpoch:          1,
+		Deadline:            time.Now().Add(time.Minute),
+	}
+	claim := storage.ContentClaim{
+		ExecutionID:     execID,
+		Generation:      1,
+		ClaimID:         "claim-1",
+		FenceToken:      bytes.Repeat([]byte{0x42}, 32),
+		PeerCertificate: testWorkloadCert(t, "spiffe://elitea.local/ns/default/sa/worker"),
+	}
+
+	// Active S1 parent scope with two members:
+	// - allowed_member ("e1:root/p1") allows "inner_map" and "inner_par" and carries [CodeRecovery, CodeDebug]
+	// - blocked_member ("e1:root/p1/blocked_agent") has empty AllowedNodeIDs (fanout-owned inside S1)
+	parentWire := scope.Wire{
+		SchemaVersion:       scope.Schema,
+		Revision:            1,
+		ExecutionID:         execID,
+		Generation:          1,
+		TenantID:            "tenant-a",
+		ResourceProjectID:   7,
+		ProjectionProjectID: 7,
+		ActorID:             9,
+		RootInputSHA256:     scope.Digest(payload),
+		Family: scope.OriginalFamily{
+			Kind:            "parallel_branch",
+			ParentThreadID:  rootThread,
+			ChildThreadID:   "p1:outer",
+			NodeID:          "each",
+			OwnedNodeID:     "blocked_agent",
+			GraphStep:       1,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("cfg")),
+			InputSHA256:     scope.Digest([]byte("in")),
+			BranchesSHA256:  scope.Digest([]byte("br")),
+			CatalogSHA256:   scope.Digest([]byte("cat")),
+			AdmittedThreads: []string{"p1:outer", "p1:outer/blocked_agent"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Members: []scope.Member{
+			{
+				MemberPath:             "",
+				ThreadID:               "p1:outer",
+				ApplicationID:          11,
+				VersionID:              12,
+				FrozenDefinitionSHA256: rootFull,
+				YAMLSHA256:             scope.Digest([]byte(rootYAML)),
+				AllowedNodeIDs:         []string{"inner_map", "inner_par"},
+				SourceReference:        &srcRef,
+			},
+			{
+				MemberPath:             "blocked_agent",
+				ThreadID:               "p1:outer/blocked_agent",
+				ApplicationID:          21,
+				VersionID:              22,
+				FrozenDefinitionSHA256: childFull,
+				YAMLSHA256:             scope.Digest([]byte(childYAML)),
+				AllowedNodeIDs:         []string{},
+				SourceReference:        &childSrcRef,
+			},
+		},
+		RequestedPurposes: []scope.Purpose{scope.CodeRecovery, scope.CodeDebug},
+		Purposes:          []scope.Purpose{scope.CodeRecovery, scope.CodeDebug},
+	}
+	parentWire.Canonicalize()
+	parentRef := parentWire.Reference()
+
+	store := &mockScopeStore{
+		claimOK:    true,
+		jobRunning: true,
+		claimInput: input,
+		rootSource: srcWire,
+		rootRaw:    rootRaw,
+		scopesByID: map[string][]byte{parentWire.ScopeID: parentWire.CanonicalBytes()},
+		defsByKey:  map[string][]byte{parentWire.ScopeID: rootRaw},
+	}
+	repo := &ExecutionChildScopesRepository{
+		store: store,
+		catalog: staticCatalogSource{result: storage.CapturedSavedChildCatalog{
+			Members: []scope.Member{{
+				MemberPath:             "",
+				ThreadID:               "m1:item-0",
+				ApplicationID:          11,
+				VersionID:              12,
+				FrozenDefinitionSHA256: rootFull,
+				YAMLSHA256:             scope.Digest([]byte(rootYAML)),
+				AllowedNodeIDs:         []string{"run_code"},
+			}},
+			Definitions: map[string][]byte{rootFull: rootRaw},
+		}},
+		purposes: map[scope.Purpose]bool{
+			scope.CodeRecovery:   true,
+			scope.CodeDebug:      true,
+			scope.CodeWorkspace:  true,
+			scope.PlatformBroker: true,
+		},
+	}
+
+	// M1: registering map_item or parallel_branch underneath blocked_agent (empty AllowedNodeIDs) fails with ErrDenied.
+	for _, kind := range []string{"map_item", "parallel_branch"} {
+		blockedReg := scope.Registration{
+			SchemaVersion: scope.Schema,
+			Parent:        &parentRef,
+			Family: scope.OriginalFamily{
+				Kind:            kind,
+				ParentThreadID:  "p1:outer/blocked_agent",
+				ChildThreadID:   map[string]string{"map_item": "m1:item-0", "parallel_branch": "p1:branch-0"}[kind],
+				NodeID:          "inner_map",
+				OwnedNodeID:     "run_code",
+				GraphStep:       2,
+				Ordinal:         0,
+				ConfigSHA256:    scope.Digest([]byte("cfg")),
+				InputSHA256:     scope.Digest([]byte("in")),
+				WorkerSHA256:    map[string]string{"map_item": scope.Digest([]byte("w")), "parallel_branch": ""}[kind],
+				SourceSHA256:    map[string]string{"map_item": scope.Digest([]byte("s")), "parallel_branch": ""}[kind],
+				BranchesSHA256:  map[string]string{"map_item": "", "parallel_branch": scope.Digest([]byte("b"))}[kind],
+				CatalogSHA256:   scope.Digest([]byte("c")),
+				AdmittedThreads: []string{map[string]string{"map_item": "m1:item-0", "parallel_branch": "p1:branch-0"}[kind]},
+			},
+			Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+			Purposes: []scope.Purpose{scope.CodeRecovery},
+			Members:  []scope.RequestedMember{{ThreadID: map[string]string{"map_item": "m1:item-0", "parallel_branch": "p1:branch-0"}[kind], FrozenDefinitionSHA256: rootFull}},
+		}
+		if _, err := repo.RegisterSavedChild(t.Context(), claim, blockedReg); !errors.Is(err, scope.ErrDenied) {
+			t.Fatalf("M1 %s under blocked parent member got %v, want ErrDenied", kind, err)
+		}
+	}
+
+	// Monotonic purpose narrowing across CodeRecovery / CodeDebug / CodeWorkspace / PlatformBroker:
+	// parent has [CodeRecovery, CodeDebug]; child requests all four -> only [CodeRecovery, CodeDebug] survive.
+	narrowedReg := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        &parentRef,
+		Family: scope.OriginalFamily{
+			Kind:            "map_item",
+			ParentThreadID:  "p1:outer",
+			ChildThreadID:   "m1:item-0",
+			NodeID:          "inner_map",
+			OwnedNodeID:     "run_code",
+			GraphStep:       2,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("cfg")),
+			InputSHA256:     scope.Digest([]byte("in")),
+			WorkerSHA256:    scope.Digest([]byte("w")),
+			SourceSHA256:    scope.Digest([]byte("s")),
+			CatalogSHA256:   scope.Digest([]byte("c")),
+			AdmittedThreads: []string{"m1:item-0"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Purposes: []scope.Purpose{scope.CodeRecovery, scope.CodeDebug, scope.CodeWorkspace, scope.PlatformBroker},
+		Members:  []scope.RequestedMember{{ThreadID: "m1:item-0", FrozenDefinitionSHA256: rootFull}},
+	}
+	wire, err := repo.RegisterSavedChild(t.Context(), claim, narrowedReg)
+	if err != nil {
+		t.Fatalf("valid registration under allowed parent node failed: %v", err)
+	}
+	if !wire.Allows(scope.CodeRecovery) || !wire.Allows(scope.CodeDebug) || wire.Allows(scope.CodeWorkspace) || wire.Allows(scope.PlatformBroker) {
+		t.Fatalf("child scope did not monotonically narrow Code purposes: %+v", wire.Purposes)
+	}
+}

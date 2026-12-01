@@ -572,3 +572,670 @@ func TestRealRefusalsStayRefusalsAfterTheDependencyFailureSplitPostgres(t *testi
 		t.Fatalf("the fan-out visit did not continue once the database was back: %v", err)
 	}
 }
+
+func TestNestedSavedCodeParentChainedScopesRealPathPostgres(t *testing.T) {
+	const (
+		silverCleanApp   uint64 = 23
+		silverCleanVer   uint64 = 29
+		silverBatchApp   uint64 = 31
+		silverBatchVer   uint64 = 37
+		goldBuildApp     uint64 = 53
+		goldBuildVer     uint64 = 59
+		loadPostgresApp  uint64 = 61
+		loadPostgresVer  uint64 = 67
+		loadMysqlApp     uint64 = 71
+		loadMysqlVer     uint64 = 77
+		httpOnlyApp      uint64 = 81
+		httpOnlyVer      uint64 = 83
+		blockedParentApp uint64 = 91
+		blockedParentVer uint64 = 93
+	)
+
+	rootYAML := `entry_point: silver_clean
+state:
+  entity: str
+  out: str
+nodes:
+  - id: silver_clean
+    type: agent
+    tool: silver_clean
+    transition: gold_build
+  - id: gold_build
+    type: agent
+    tool: gold_build
+    transition: http_only_parent
+  - id: http_only_parent
+    type: agent
+    tool: http_only_parent
+    transition: blocked_parent
+  - id: blocked_parent
+    type: agent
+    tool: blocked_parent
+    transition: END
+`
+	silverCleanYAML := `entry_point: per_batch
+state:
+  entity: str
+  out: str
+  rows: list
+  mapped: list
+nodes:
+  - id: per_batch
+    type: map
+    worker: batch_worker
+    source: rows
+    item: entity
+    index: item_index
+    outputs: [out]
+    destination: mapped
+    max_items: 4
+    max_concurrency: 2
+    reduction: ordered_collection
+    transition: END
+  - id: batch_worker
+    type: agent
+    tool: silver_batch
+`
+	silverBatchYAML := `entry_point: validate
+state:
+  entity: str
+  out: str
+  rows: list
+  mapped: list
+nodes:
+  - id: validate
+    type: code
+    language: python
+    code: '1'
+    input: [entity]
+    output: [out]
+    transition: fetch
+  - id: fetch
+    type: http
+    revision: 2
+    operation: tracker.item
+    request: {}
+    response: {mode: json}
+    output: [out]
+    transition: db_op
+  - id: db_op
+    type: db
+    operation: query
+    transition: inner_map
+  - id: inner_map
+    type: map
+    worker: owned_code
+    source: rows
+    item: entity
+    index: item_index
+    outputs: [out]
+    destination: mapped
+    max_items: 2
+    max_concurrency: 1
+    reduction: ordered_collection
+    transition: END
+  - id: owned_code
+    type: code
+    language: python
+    code: '2'
+    input: [entity]
+    output: [out]
+`
+	goldBuildYAML := `entry_point: load_both
+state:
+  entity: str
+  out: str
+  joined: list
+nodes:
+  - id: load_both
+    type: parallel
+    branches: [{id: left, node: load_pg}, {id: right, node: load_my}]
+    max_concurrency: 2
+    wait: all
+    output: [joined]
+    transition: END
+  - id: load_pg
+    type: agent
+    tool: load_postgres
+  - id: load_my
+    type: agent
+    tool: load_mysql
+`
+	loadPostgresYAML := `entry_point: load_pg_code
+state:
+  entity: str
+  out: str
+nodes:
+  - id: load_pg_code
+    type: code
+    language: python
+    code: '1'
+    input: [entity]
+    output: [out]
+    transition: END
+`
+	loadMysqlYAML := `entry_point: load_my_code
+state:
+  entity: str
+  out: str
+nodes:
+  - id: load_my_code
+    type: code
+    language: python
+    code: '1'
+    input: [entity]
+    output: [out]
+    transition: END
+`
+	httpOnlyYAML := `entry_point: per_batch
+state:
+  entity: str
+  out: str
+  rows: list
+  mapped: list
+nodes:
+  - id: per_batch
+    type: map
+    worker: batch_worker
+    source: rows
+    item: entity
+    index: item_index
+    outputs: [out]
+    destination: mapped
+    max_items: 2
+    max_concurrency: 1
+    reduction: ordered_collection
+    transition: END
+  - id: batch_worker
+    type: agent
+    tool: silver_batch
+`
+	blockedParentYAML := `entry_point: outer_map
+state:
+  entity: str
+  out: str
+  rows: list
+  mapped: list
+nodes:
+  - id: outer_map
+    type: map
+    worker: blocked_agent
+    source: rows
+    item: entity
+    index: item_index
+    outputs: [out]
+    destination: mapped
+    max_items: 2
+    max_concurrency: 1
+    reduction: ordered_collection
+    transition: END
+  - id: blocked_agent
+    type: agent
+    tool: silver_clean
+`
+
+	appTool := func(alias string, app, ver uint64) map[string]any {
+		return map[string]any{
+			"type":         "application",
+			"toolkit_name": alias,
+			"settings": map[string]any{
+				"application_id":         app,
+				"application_version_id": ver,
+			},
+		}
+	}
+
+	r := newRealPathWorldWithVersion(t, effectsParent, effectsClaim2, 3, rootYAML, []map[string]any{
+		appTool("silver_clean", silverCleanApp, silverCleanVer),
+		appTool("gold_build", goldBuildApp, goldBuildVer),
+		appTool("http_only_parent", httpOnlyApp, httpOnlyVer),
+		appTool("blocked_parent", blockedParentApp, blockedParentVer),
+	})
+	var project int64
+	if err := r.w.pool.QueryRow(t.Context(), `SELECT resource_project_id FROM elitea_runtime.execution_jobs WHERE execution_id=$1`, effectsParent).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+
+	scopesRepo, err := NewExecutionChildScopesRepository(r.w.pool, nil, []scope.Purpose{
+		scope.NestedHTTP,
+		scope.NestedDB,
+		scope.CodeRecovery,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := storage.NewRuntimeSavedChildCatalogSource(scopesRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopesRepo = scopesRepo.WithSavedChildCatalog(catalog)
+	sources, err := NewCodeDefinitionSourceAdapter(scopesRepo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.repo.sources = sources
+
+	captureVersion := func(appID, verID uint64, instructions string, tools []map[string]any) string {
+		t.Helper()
+		payload := map[string]any{"instructions": instructions, "agent_type": "pipeline"}
+		if tools != nil {
+			payload["tools"] = tools
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := scope.FrozenDefinitionDigest(project, appID, verID, raw)
+		if err := scopesRepo.CaptureFrozenSavedChildVersion(t.Context(), r.claim, appID, verID, digest, raw, raw); err != nil {
+			t.Fatalf("capture (%d,%d): %v", appID, verID, err)
+		}
+		return digest
+	}
+
+	silverBatchDigest := captureVersion(silverBatchApp, silverBatchVer, silverBatchYAML, nil)
+	silverCleanDigest := captureVersion(silverCleanApp, silverCleanVer, silverCleanYAML, []map[string]any{
+		appTool("silver_batch", silverBatchApp, silverBatchVer),
+	})
+	loadPostgresDigest := captureVersion(loadPostgresApp, loadPostgresVer, loadPostgresYAML, nil)
+	loadMysqlDigest := captureVersion(loadMysqlApp, loadMysqlVer, loadMysqlYAML, nil)
+	goldBuildDigest := captureVersion(goldBuildApp, goldBuildVer, goldBuildYAML, []map[string]any{
+		appTool("load_postgres", loadPostgresApp, loadPostgresVer),
+		appTool("load_mysql", loadMysqlApp, loadMysqlVer),
+	})
+	httpOnlyDigest := captureVersion(httpOnlyApp, httpOnlyVer, httpOnlyYAML, []map[string]any{
+		appTool("silver_batch", silverBatchApp, silverBatchVer),
+	})
+	blockedParentDigest := captureVersion(blockedParentApp, blockedParentVer, blockedParentYAML, []map[string]any{
+		appTool("silver_clean", silverCleanApp, silverCleanVer),
+	})
+
+	agentGraphFamily := func(parentThread, childThread, nodeID string, appID, verID uint64, admitted []string) scope.OriginalFamily {
+		t.Helper()
+		batch := "batch-" + nodeID
+		call := "call-" + nodeID
+		argsDigest := scope.Digest([]byte("args-" + nodeID))
+		toolName := storage.SavedApplicationCallName(appID, verID)
+		lineage, err := json.Marshal(struct {
+			Schema    string `json:"schema"`
+			Batch     string `json:"original_batch_event_id"`
+			Ordinal   uint32 `json:"original_ordinal"`
+			Call      string `json:"parent_call_id"`
+			Tool      string `json:"tool_name"`
+			Arguments string `json:"arguments_digest"`
+		}{
+			Schema:    "elitea.pipeline.tool-call.v1",
+			Batch:     batch,
+			Ordinal:   1,
+			Call:      call,
+			Tool:      toolName,
+			Arguments: argsDigest,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return scope.OriginalFamily{
+			Kind:                   "agent_graph",
+			ParentThreadID:         parentThread,
+			ChildThreadID:          childThread,
+			NodeID:                 nodeID,
+			GraphStep:              0,
+			Ordinal:                1,
+			OriginalInvocationID:   "inv-" + nodeID,
+			OriginalCallID:         call,
+			OriginalBatchSHA256:    scope.Digest([]byte(batch)),
+			OriginalLineageWireB64: base64.StdEncoding.EncodeToString(lineage),
+			InputSHA256:            argsDigest,
+			CatalogSHA256:          scope.Digest([]byte("cat-" + childThread)),
+			AdmittedThreads:        admitted,
+		}
+	}
+
+	submitCodeVisitAndIntentErr := func(ctx context.Context, activation int, thread, nodeID, instructions, cfg string, scopeRef scope.Reference) error {
+		scopeBytes, _ := json.Marshal(scopeRef)
+		yamlSHA := code.Digest([]byte(instructions))
+		policy, err := storage.OriginalRootSavedCodePolicy(instructions, yamlSHA, nodeID)
+		if err != nil {
+			return fmt.Errorf("policy(%s): %w", nodeID, err)
+		}
+		decl, err := storage.MatchOriginalSavedCodeConfiguration(policy, cfg)
+		if err != nil {
+			return fmt.Errorf("match(%s): %w", nodeID, err)
+		}
+		prepared := []byte(fmt.Sprintf(`{"revision":1,"language":"python","source":"1","input":{"entity":"row-%d"},"image_digest":"sha256:%s","policy_revision":"code-v1","timeout_seconds":10}`, activation, strings.Repeat("9", 64)))
+		req := code.VisitRequest{
+			Schema:                         "elitea.sandbox.original-code-visit-request.v1",
+			ActivationID:                   fmt.Sprintf("%064x", 0xa100+activation),
+			NodeID:                         nodeID,
+			GraphThread:                    thread,
+			Step:                           1,
+			Attempt:                        1,
+			NodeDigest:                     hex.EncodeToString(decl.ConfigurationDigest[:]),
+			OwningYAMLSHA256:               yamlSHA,
+			ConfigurationBase64URL:         base64.RawURLEncoding.EncodeToString([]byte(cfg)),
+			PreWorkspacePreparedBase64URL: base64.RawURLEncoding.EncodeToString(prepared),
+			SavedChildScope:                scopeBytes,
+		}
+		visit, err := r.repo.RegisterOriginalCodeVisit(ctx, r.claim, req)
+		if err != nil {
+			return fmt.Errorf("RegisterOriginalCodeVisit(%s, %s): %w", thread, nodeID, err)
+		}
+		meta, err := storage.MatchCodePrepared(decl, []byte(cfg), prepared)
+		if err != nil {
+			return fmt.Errorf("MatchCodePrepared(%s): %w", nodeID, err)
+		}
+		intent := code.IntentRequest{
+			Schema:             "elitea.sandbox.original-code-intent-request.v1",
+			OriginalVisit:      visit.OriginalVisit,
+			DispatchActivation: fmt.Sprintf("%064x", 0xb100+activation),
+			RequestDigest:      meta.Fingerprint,
+			SupervisorAudience: realPathAudience,
+			PreparedBase64URL:  base64.RawURLEncoding.EncodeToString(prepared),
+		}
+		if _, err := r.repo.RegisterOriginalCodeIntent(ctx, r.claim, intent); err != nil {
+			return fmt.Errorf("RegisterOriginalCodeIntent(%s, %s): %w", thread, nodeID, err)
+		}
+		return nil
+	}
+	submitCodeVisitAndIntent := func(ctx context.Context, activation int, thread, nodeID, instructions, cfg string, scopeRef scope.Reference) {
+		t.Helper()
+		if err := submitCodeVisitAndIntentErr(ctx, activation, thread, nodeID, instructions, cfg, scopeRef); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	validateCfg := `{"id":"validate","type":"code","language":"python","code":{"type":"fixed","value":"1"},"input":["entity"],"output":["out"],"structured_output":false,"debug":false,"transition":"fetch"}`
+	loadPgCfg := `{"id":"load_pg_code","type":"code","language":"python","code":{"type":"fixed","value":"1"},"input":["entity"],"output":["out"],"structured_output":false,"debug":false,"transition":"END"}`
+	loadMyCfg := `{"id":"load_my_code","type":"code","language":"python","code":{"type":"fixed","value":"1"},"input":["entity"],"output":["out"],"structured_output":false,"debug":false,"transition":"END"}`
+
+	// 1. S1 (silver_clean) -> S2 (map_item: per_batch -> batch_worker -> silver_batch)
+	s1MapThread := r.root + "/silver_clean"
+	s1MapWire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: agentGraphFamily(r.root, s1MapThread, "silver_clean", silverCleanApp, silverCleanVer, []string{
+			s1MapThread,
+			s1MapThread + "/batch_worker",
+		}),
+		Selected: scope.SavedSelector{ApplicationID: silverCleanApp, VersionID: silverCleanVer, FrozenDefinitionSHA256: silverCleanDigest},
+		Purposes: []scope.Purpose{scope.NestedHTTP, scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: s1MapThread, FrozenDefinitionSHA256: silverCleanDigest},
+			{MemberPath: "batch_worker", ThreadID: s1MapThread + "/batch_worker", FrozenDefinitionSHA256: silverBatchDigest},
+		},
+	})
+	if err != nil {
+		t.Fatalf("S1 silver_clean RegisterSavedChild: %v", err)
+	}
+	s1MapRef := s1MapWire.Reference()
+	s2MapThread := "m1:silver-0"
+	s2MapWire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        &s1MapRef,
+		Family: scope.OriginalFamily{
+			Kind:            "map_item",
+			ParentThreadID:  s1MapThread,
+			ChildThreadID:   s2MapThread,
+			NodeID:          "per_batch",
+			OwnedNodeID:     "batch_worker",
+			GraphStep:       1,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("map-cfg")),
+			InputSHA256:     scope.Digest([]byte("map-in-0")),
+			WorkerSHA256:    scope.Digest([]byte("map-cfg")),
+			SourceSHA256:    scope.Digest([]byte("map-src")),
+			CatalogSHA256:   scope.Digest([]byte("map-cat")),
+			AdmittedThreads: []string{s2MapThread, s2MapThread + "/batch_worker"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: silverCleanApp, VersionID: silverCleanVer, FrozenDefinitionSHA256: silverCleanDigest},
+		Purposes: []scope.Purpose{scope.NestedHTTP, scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: s2MapThread, FrozenDefinitionSHA256: silverCleanDigest},
+			{MemberPath: "batch_worker", ThreadID: s2MapThread + "/batch_worker", FrozenDefinitionSHA256: silverBatchDigest},
+		},
+	})
+	if err != nil {
+		t.Fatalf("S2 map_item RegisterSavedChild: %v", err)
+	}
+	s2MapRef := s2MapWire.Reference()
+	submitCodeVisitAndIntent(t.Context(), 1, s2MapThread+"/batch_worker", "validate", silverBatchYAML, validateCfg, s2MapRef)
+
+	// 2. S1 (gold_build) -> concurrent S2 (parallel_branch: load_pg & load_my -> load_postgres/load_mysql)
+	s1ParThread := r.root + "/gold_build"
+	s1ParWire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: agentGraphFamily(r.root, s1ParThread, "gold_build", goldBuildApp, goldBuildVer, []string{
+			s1ParThread,
+			s1ParThread + "/load_pg",
+			s1ParThread + "/load_my",
+		}),
+		Selected: scope.SavedSelector{ApplicationID: goldBuildApp, VersionID: goldBuildVer, FrozenDefinitionSHA256: goldBuildDigest},
+		Purposes: []scope.Purpose{scope.NestedDB, scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: s1ParThread, FrozenDefinitionSHA256: goldBuildDigest},
+			{MemberPath: "load_pg", ThreadID: s1ParThread + "/load_pg", FrozenDefinitionSHA256: loadPostgresDigest},
+			{MemberPath: "load_my", ThreadID: s1ParThread + "/load_my", FrozenDefinitionSHA256: loadMysqlDigest},
+		},
+	})
+	if err != nil {
+		t.Fatalf("S1 gold_build RegisterSavedChild: %v", err)
+	}
+	s1ParRef := s1ParWire.Reference()
+
+	type parSpec struct {
+		branchThread string
+		ownedNode    string
+		ordinal      uint32
+		childDigest  string
+		codeNode     string
+		instructions string
+		cfg          string
+		activation   int
+	}
+	parSpecs := []parSpec{
+		{"p1:left", "load_pg", 0, loadPostgresDigest, "load_pg_code", loadPostgresYAML, loadPgCfg, 10},
+		{"p1:right", "load_my", 1, loadMysqlDigest, "load_my_code", loadMysqlYAML, loadMyCfg, 11},
+	}
+	start := make(chan struct{})
+	parErrs := make([]error, len(parSpecs))
+	var wg sync.WaitGroup
+	for i, ps := range parSpecs {
+		wg.Add(1)
+		go func(idx int, spec parSpec) {
+			defer wg.Done()
+			<-start
+			wire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+				SchemaVersion: scope.Schema,
+				Parent:        &s1ParRef,
+				Family: scope.OriginalFamily{
+					Kind:            "parallel_branch",
+					ParentThreadID:  s1ParThread,
+					ChildThreadID:   spec.branchThread,
+					NodeID:          "load_both",
+					OwnedNodeID:     spec.ownedNode,
+					GraphStep:       2,
+					Ordinal:         spec.ordinal,
+					ConfigSHA256:    scope.Digest([]byte("par-cfg-" + spec.ownedNode)),
+					InputSHA256:     scope.Digest([]byte("par-in-" + spec.ownedNode)),
+					BranchesSHA256:  scope.Digest([]byte("par-br-" + spec.ownedNode)),
+					CatalogSHA256:   scope.Digest([]byte("par-cat-" + spec.ownedNode)),
+					AdmittedThreads: []string{spec.branchThread, spec.branchThread + "/" + spec.ownedNode},
+				},
+				Selected: scope.SavedSelector{ApplicationID: goldBuildApp, VersionID: goldBuildVer, FrozenDefinitionSHA256: goldBuildDigest},
+				Purposes: []scope.Purpose{scope.NestedDB, scope.CodeRecovery},
+				Members: []scope.RequestedMember{
+					{MemberPath: "", ThreadID: spec.branchThread, FrozenDefinitionSHA256: goldBuildDigest},
+					{MemberPath: spec.ownedNode, ThreadID: spec.branchThread + "/" + spec.ownedNode, FrozenDefinitionSHA256: spec.childDigest},
+				},
+			})
+			if err != nil {
+				parErrs[idx] = fmt.Errorf("S2 parallel_branch %s: %w", spec.ownedNode, err)
+				return
+			}
+			parErrs[idx] = submitCodeVisitAndIntentErr(t.Context(), spec.activation, spec.branchThread+"/"+spec.ownedNode, spec.codeNode, spec.instructions, spec.cfg, wire.Reference())
+		}(i, ps)
+	}
+	close(start)
+	wg.Wait()
+	for _, err := range parErrs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 3. Negative: blocked static parent member refused by M1.
+	blockedS1Thread := r.root + "/blocked_parent"
+	blockedS1Wire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: agentGraphFamily(r.root, blockedS1Thread, "blocked_parent", blockedParentApp, blockedParentVer, []string{
+			blockedS1Thread,
+			blockedS1Thread + "/blocked_agent",
+			blockedS1Thread + "/blocked_agent/batch_worker",
+		}),
+		Selected: scope.SavedSelector{ApplicationID: blockedParentApp, VersionID: blockedParentVer, FrozenDefinitionSHA256: blockedParentDigest},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: blockedS1Thread, FrozenDefinitionSHA256: blockedParentDigest},
+			{MemberPath: "blocked_agent", ThreadID: blockedS1Thread + "/blocked_agent", FrozenDefinitionSHA256: silverCleanDigest},
+			{MemberPath: "blocked_agent/batch_worker", ThreadID: blockedS1Thread + "/blocked_agent/batch_worker", FrozenDefinitionSHA256: silverBatchDigest},
+		},
+	})
+	if err != nil {
+		t.Fatalf("blocked_parent S1 failed: %v", err)
+	}
+	blockedS1Ref := blockedS1Wire.Reference()
+	if _, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        &blockedS1Ref,
+		Family: scope.OriginalFamily{
+			Kind:            "map_item",
+			ParentThreadID:  blockedS1Thread + "/blocked_agent",
+			ChildThreadID:   "m1:blocked-0",
+			NodeID:          "per_batch",
+			OwnedNodeID:     "batch_worker",
+			GraphStep:       3,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("blocked-cfg")),
+			InputSHA256:     scope.Digest([]byte("blocked-in")),
+			WorkerSHA256:    scope.Digest([]byte("blocked-cfg")),
+			SourceSHA256:    scope.Digest([]byte("blocked-src")),
+			CatalogSHA256:   scope.Digest([]byte("blocked-cat")),
+			AdmittedThreads: []string{"m1:blocked-0", "m1:blocked-0/batch_worker"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: silverCleanApp, VersionID: silverCleanVer, FrozenDefinitionSHA256: silverCleanDigest},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: "m1:blocked-0", FrozenDefinitionSHA256: silverCleanDigest},
+			{MemberPath: "batch_worker", ThreadID: "m1:blocked-0/batch_worker", FrozenDefinitionSHA256: silverBatchDigest},
+		},
+	}); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("M1 blocked parent member got %v, want scope.ErrDenied", err)
+	}
+
+	// 4. Negative: HTTP, DB, and Map-owned node IDs refused by RootSavedCodePolicy / AllowsNode.
+	s2MapBytes, _ := json.Marshal(s2MapRef)
+	preparedDummy := []byte(`{"revision":1,"language":"python","source":"2","input":{"entity":"row-50"},"image_digest":"sha256:` + strings.Repeat("9", 64) + `","policy_revision":"code-v1","timeout_seconds":10}`)
+	for _, tc := range []struct {
+		nodeID string
+		cfg    string
+	}{
+		{"fetch", `{"id":"fetch","type":"http","revision":2}`},
+		{"db_op", `{"id":"db_op","type":"db","operation":"query"}`},
+		{"owned_code", `{"id":"owned_code","type":"code","language":"python","code":{"type":"fixed","value":"2"},"input":["entity"],"output":["out"]}`},
+	} {
+		req := code.VisitRequest{
+			Schema:                         "elitea.sandbox.original-code-visit-request.v1",
+			ActivationID:                   fmt.Sprintf("%064x", 0xc900+len(tc.nodeID)),
+			NodeID:                         tc.nodeID,
+			GraphThread:                    s2MapThread + "/batch_worker",
+			Step:                           1,
+			Attempt:                        1,
+			NodeDigest:                     strings.Repeat("1", 64),
+			OwningYAMLSHA256:               code.Digest([]byte(silverBatchYAML)),
+			ConfigurationBase64URL:         base64.RawURLEncoding.EncodeToString([]byte(tc.cfg)),
+			PreWorkspacePreparedBase64URL: base64.RawURLEncoding.EncodeToString(preparedDummy),
+			SavedChildScope:                s2MapBytes,
+		}
+		if _, err := r.repo.RegisterOriginalCodeVisit(t.Context(), r.claim, req); !refusedRegistration(err) {
+			t.Fatalf("node %q under registered Code scope got %v, want refusal", tc.nodeID, err)
+		}
+	}
+
+	// 5. Negative: child requesting CodeRecovery under HTTP-only S1 has CodeRecovery stripped and is refused at visit time.
+	httpS1Thread := r.root + "/http_only_parent"
+	httpS1Wire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: agentGraphFamily(r.root, httpS1Thread, "http_only_parent", httpOnlyApp, httpOnlyVer, []string{
+			httpS1Thread,
+			httpS1Thread + "/batch_worker",
+		}),
+		Selected: scope.SavedSelector{ApplicationID: httpOnlyApp, VersionID: httpOnlyVer, FrozenDefinitionSHA256: httpOnlyDigest},
+		Purposes: []scope.Purpose{scope.NestedHTTP},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: httpS1Thread, FrozenDefinitionSHA256: httpOnlyDigest},
+			{MemberPath: "batch_worker", ThreadID: httpS1Thread + "/batch_worker", FrozenDefinitionSHA256: silverBatchDigest},
+		},
+	})
+	if err != nil {
+		t.Fatalf("HTTP-only S1 failed: %v", err)
+	}
+	httpS1Ref := httpS1Wire.Reference()
+	strippedS2, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Parent:        &httpS1Ref,
+		Family: scope.OriginalFamily{
+			Kind:            "map_item",
+			ParentThreadID:  httpS1Thread,
+			ChildThreadID:   "m1:http-only-0",
+			NodeID:          "per_batch",
+			OwnedNodeID:     "batch_worker",
+			GraphStep:       4,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("http-cfg")),
+			InputSHA256:     scope.Digest([]byte("http-in")),
+			WorkerSHA256:    scope.Digest([]byte("http-cfg")),
+			SourceSHA256:    scope.Digest([]byte("http-src")),
+			CatalogSHA256:   scope.Digest([]byte("http-cat")),
+			AdmittedThreads: []string{"m1:http-only-0", "m1:http-only-0/batch_worker"},
+		},
+		Selected: scope.SavedSelector{ApplicationID: httpOnlyApp, VersionID: httpOnlyVer, FrozenDefinitionSHA256: httpOnlyDigest},
+		Purposes: []scope.Purpose{scope.NestedHTTP, scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: "m1:http-only-0", FrozenDefinitionSHA256: httpOnlyDigest},
+			{MemberPath: "batch_worker", ThreadID: "m1:http-only-0/batch_worker", FrozenDefinitionSHA256: silverBatchDigest},
+		},
+	})
+	if err != nil {
+		t.Fatalf("S2 under HTTP-only S1 failed: %v", err)
+	}
+	if strippedS2.Allows(scope.CodeRecovery) {
+		t.Fatalf("S2 under HTTP-only S1 widened to CodeRecovery: %+v", strippedS2.Purposes)
+	}
+	strippedBytes, _ := json.Marshal(strippedS2.Reference())
+	visitReq, _ := (&savedChildWorld{realPathWorld: r}).codeVisit(t, 99, "m1:http-only-0/batch_worker", savedCodeRequest{"validate", silverBatchYAML, validateCfg}, strippedBytes)
+	if _, err := r.repo.RegisterOriginalCodeVisit(t.Context(), r.claim, visitReq); !refusedRegistration(err) {
+		t.Fatalf("visit under HTTP-only S1 scope got %v, want refusal", err)
+	}
+
+	// 6. Negative: foreign execution/claim refused on RegisterSavedChild and RegisterOriginalCodeVisit.
+	foreignClaim := r.claim
+	foreignClaim.ExecutionID = effectsForeign
+	if _, err := scopesRepo.RegisterSavedChild(t.Context(), foreignClaim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: agentGraphFamily(r.root, s1MapThread, "silver_clean", silverCleanApp, silverCleanVer, []string{
+			s1MapThread,
+			s1MapThread + "/batch_worker",
+		}),
+		Selected: scope.SavedSelector{ApplicationID: silverCleanApp, VersionID: silverCleanVer, FrozenDefinitionSHA256: silverCleanDigest},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: s1MapThread, FrozenDefinitionSHA256: silverCleanDigest},
+			{MemberPath: "batch_worker", ThreadID: s1MapThread + "/batch_worker", FrozenDefinitionSHA256: silverBatchDigest},
+		},
+	}); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("foreign execution RegisterSavedChild got %v, want scope.ErrDenied", err)
+	}
+	if _, err := r.repo.RegisterOriginalCodeVisit(t.Context(), foreignClaim, visitReq); !refusedRegistration(err) {
+		t.Fatalf("foreign execution RegisterOriginalCodeVisit got %v, want refusal", err)
+	}
+
+	waitNoAdvisoryLocks(t, r.w)
+}

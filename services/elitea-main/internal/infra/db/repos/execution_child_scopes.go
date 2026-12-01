@@ -276,6 +276,10 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			if err != nil {
 				return err
 			}
+			// M1: block registering a child scope underneath a blocked static fan-out member.
+			if request.Family.Kind != "agent_native" && !parent.AllowsNode(request.Family.NodeID) {
+				return scope.ErrDenied
+			}
 		}
 		if parent.ThreadID != request.Family.ParentThreadID {
 			return scope.ErrDenied

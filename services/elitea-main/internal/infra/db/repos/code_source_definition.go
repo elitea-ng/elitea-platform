@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	httpapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
@@ -58,7 +59,13 @@ func (reader *CodeDefinitionSourceAdapter) readOriginalCodeSource(ctx context.Co
 		return scope.SourceDefinition{}, code.ErrRejected
 	}
 	owner, err := reader.registry.readRegisteredSavedChildUnderOriginalAccess(ctx, tx, execution, generation, original, reference, scope.Purpose(purpose), thread)
-	if err != nil || !owner.AllowsNode(node) || owner.ExecutionID != execution || owner.Generation != generation || owner.ThreadID != thread || owner.RootInputSHA256 != code.Digest(access.input) || owner.SourceReference == nil {
+	if err != nil {
+		if errors.Is(err, scope.ErrDenied) {
+			return scope.SourceDefinition{}, code.ErrRejected
+		}
+		return scope.SourceDefinition{}, err
+	}
+	if !owner.AllowsNode(node) || owner.ExecutionID != execution || owner.Generation != generation || owner.ThreadID != thread || owner.RootInputSHA256 != code.Digest(access.input) || owner.SourceReference == nil {
 		return scope.SourceDefinition{}, code.ErrRejected
 	}
 	if owner.OriginalSource == nil || owner.OriginalSource.Reference != *owner.SourceReference || owner.SourceReference.ApplicationID != owner.ApplicationID || owner.SourceReference.VersionID != owner.VersionID || owner.SourceReference.YAMLSHA256 != owner.YAMLSHA256 {
