@@ -60,7 +60,7 @@ export function ThreadAdditionalFolders({ workspaceId }: { workspaceId: string }
     remove.mutate({ workspaceId, path });
   };
   return (
-    <Box data-testid="thread-additional-folders" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5, flex: 1, minWidth: 0, paddingX: 0.5 }}>
+    <Box data-testid="thread-additional-folders" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5, flex: 1, minWidth: 0, paddingX: 1 }}>
       {status !== undefined && status.folders.length > 0 && (
         <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', width: '100%' }}>
           {status.folders.map((folder) => (
