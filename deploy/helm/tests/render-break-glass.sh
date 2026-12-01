@@ -197,3 +197,68 @@ refused "a plain webhook URL value without a Secret" "url" \
   --set-string main.breakGlass.noticeWebhook.url=https://hooks.invalid/T0KEN
 refused "an egress allowlist without the Secret reference" "egressAllowlist is set without existingSecret" \
   --set main.breakGlass.noticeWebhook.egressAllowlist=10.20.0.0/16
+
+# The source range of the sealed sign-in page (ADR-0059 R2.7c, #2601). Main
+# resolves the client address through the trusted proxy list, so a range
+# without global.trustedProxyCidrs is refused: behind an ingress it would admit
+# or refuse everyone. The range reaches Main's container only, as one
+# comma-separated variable, never the shared ConfigMap or another workload.
+refused "a sealed source range without global.trustedProxyCidrs" \
+  "main.breakGlass.sealedSourceCidrs is set but global.trustedProxyCidrs is empty" \
+  --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24}'
+refused "a sealed source range that is not a CIDR" "sealedSourceCidrs" \
+  --set 'global.trustedProxyCidrs={10.0.0.0/8}' --set 'main.breakGlass.sealedSourceCidrs={bastion}'
+helm template bg "$CHART" "${standalone[@]}" \
+  --set 'global.trustedProxyCidrs={10.0.0.0/8}' \
+  --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24,2001:db8::/48}' > "$work/sealed-range.yaml"
+helm template bg "$CHART" "${standalone[@]}" \
+  --set-string main.env.ELITEA_TRUSTED_PROXY_CIDRS=10.0.0.0/8 \
+  --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24}' > "$work/sealed-range-env.yaml"
+helm template bg "$CHART" "${standalone[@]}" --set worker.enabled=true > "$work/sealed-off.yaml"
+
+cat > "$work/sealed.py" <<'PY'
+import sys, yaml
+
+NAME = 'ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS'
+
+def holders(path):
+    """Every place of the render that names the variable: kind/name[/container]."""
+    found = []
+    for doc in yaml.safe_load_all(open(path)):
+        if not doc:
+            continue
+        where = f"{doc.get('kind')}/{(doc.get('metadata') or {}).get('name')}"
+        if doc.get('kind') == 'ConfigMap' and NAME in (doc.get('data') or {}):
+            found.append((where, None))
+        spec = (doc.get('spec') or {})
+        template = spec.get('template') or (spec.get('jobTemplate') or {}).get('spec', {}).get('template')
+        if not template:
+            continue
+        pod = template.get('spec') or {}
+        for container in (pod.get('initContainers') or []) + (pod.get('containers') or []):
+            for entry in container.get('env') or []:
+                if entry.get('name') == NAME:
+                    found.append((f"{where}/{container.get('name')}", entry))
+    return found
+
+failures = []
+on, env_on, off = holders(sys.argv[1]), holders(sys.argv[2]), holders(sys.argv[3])
+for label, got, want in (('global.trustedProxyCidrs', on, '10.40.0.0/24,2001:db8::/48'),
+                         ('main.env.ELITEA_TRUSTED_PROXY_CIDRS', env_on, '10.40.0.0/24')):
+    if len(got) != 1:
+        failures.append(f'with {label}: want the variable in exactly one place, got {[w for w, _ in got]}')
+        continue
+    where, entry = got[0]
+    kind, workload, container = where.split('/')
+    if not (kind == 'Deployment' and workload.endswith('main') and container.endswith('main')):
+        failures.append(f'with {label}: the variable is on {where}, not on the Main container of the Main Deployment')
+    if (entry or {}).get('value') != want:
+        failures.append(f'with {label}: the variable is {entry}, want {want!r}')
+if off:
+    failures.append(f'with no range the chart still sets {NAME} on {[w for w, _ in off]}')
+if failures:
+    print('\n'.join('FAIL: ' + f for f in failures), file=sys.stderr)
+    sys.exit(1)
+print('ok: the sealed source range is rendered on the Main container only, and not at all when empty')
+PY
+python3 "$work/sealed.py" "$work/sealed-range.yaml" "$work/sealed-range-env.yaml" "$work/sealed-off.yaml"
