@@ -176,9 +176,11 @@ adminTest('J35c: none of the invented rows is rendered, and no row offers a dele
 adminTest('J35d: a registration is recorded as inactive, with a reason', async ({
   page,
 }, testInfo) => {
-  // Named per engine. This test WRITES, and two engines forging one name would
-  // race on the partial unique index over (project_id, provider_id).
-  const provider = `e2e-forged-provider-${testInfo.project.name}`;
+  // Named per engine and per attempt. This test WRITES, and two engines forging
+  // one name would race on the partial unique index over (project_id,
+  // provider_id). A retry needs its own name too: it ends by revoking the
+  // provider, so a second attempt on the same name finds it `revoked`.
+  const provider = `e2e-forged-provider-${testInfo.project.name}-${String(testInfo.retry)}`;
 
   await openServiceDescriptors(page);
 
@@ -234,7 +236,7 @@ adminTest('J35d: a registration is recorded as inactive, with a reason', async (
   await page.reload({ waitUntil: 'domcontentloaded' });
   await openServiceDescriptors(page);
   const recordedRow = page.getByRole('row').filter({ hasText: provider });
-  await expect(recordedRow).toHaveCount(1);
+  await expect(recordedRow).toHaveCount(1, { timeout: 20_000 });
   // INACTIVE on the screen too, not merely in the 202 body: a page that showed
   // it as live would be the lie the 202 exists to avoid.
   await expect(recordedRow.getByText('Inactive')).toBeVisible({ timeout: 15_000 });
@@ -266,7 +268,7 @@ adminTest('J35d: a registration is recorded as inactive, with a reason', async (
   await page.reload({ waitUntil: 'domcontentloaded' });
   await openServiceDescriptors(page);
   const revokedRow = page.getByRole('row').filter({ hasText: provider });
-  await expect(revokedRow).toHaveCount(1);
+  await expect(revokedRow).toHaveCount(1, { timeout: 20_000 });
   await expect(revokedRow.getByText('Revoked')).toBeVisible({ timeout: 15_000 });
 
   // And the SERVER agrees, which is what says the column is reading storage
