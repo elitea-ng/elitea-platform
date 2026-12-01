@@ -1345,7 +1345,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (admin) and models.db_action_rules.list (admin, editor, viewer),
 	// including the per-project override rows. No foreign key to
 	// centry.project.
-	require.EqualValues(t, 288, Head(shared))
+	//
+	// 291: shared/0291_scim_administration_role_bindings.sql, a SCIM group
+	// binding can name an administration role: scim_group_bindings.mode
+	// (project or administration), project_id nullable, and a CHECK that keeps
+	// the two shapes apart (issue 2550, ADR-0059 R4.4a). 289 and 290 are
+	// claimed by open pull requests. No permission.
+	require.EqualValues(t, 291, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

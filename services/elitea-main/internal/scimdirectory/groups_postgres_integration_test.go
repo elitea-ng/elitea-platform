@@ -16,7 +16,6 @@ package scimdirectory
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"os"
 	"testing"
 	"time"
@@ -24,6 +23,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 /* ── the grant ─────────────────────────────────────────────────────────── */
@@ -674,6 +679,7 @@ func newGroupPool(t *testing.T) *pgxpool.Pool {
 	for _, file := range []string{
 		"../../migrations/shared/0096_scim_provisioning.sql",
 		"../../migrations/shared/0098_scim_group_bindings.sql",
+		"../../migrations/shared/0291_scim_administration_role_bindings.sql",
 	} {
 		migration, err := os.ReadFile(file)
 		require.NoError(t, err, "the migration file must be readable: this test proves IT, not a copy of it")
@@ -761,4 +767,305 @@ func TestAGroupWithdrawalThatEndsAMembershipJournalsTheMemoryCleanup(t *testing.
 	require.NoError(t, err)
 	require.NoError(t, store.DeleteGroup(ctx, second.ID))
 	require.Equal(t, [][2]int64{{int64(project), int64(dave)}}, rows)
+}
+
+/* ── administration bindings (ADR-0059 R4.4a, issue 2550) ──────────────── */
+
+// The migration keeps every project binding as it was: its id, name, project,
+// role, external id and members, and it reads as a project binding.
+func TestTheAdministrationMigrationKeepsEveryProjectBindingUnchanged(t *testing.T) {
+	pool := newGroupPool(t)
+	ctx := context.Background()
+	// Back to the shape before 0291: the column and the CHECK go, project_id
+	// is NOT NULL again. Then the bindings of a deployment that ran 0098.
+	_, err := pool.Exec(ctx, `
+		ALTER TABLE elitea_auth.scim_group_bindings DROP CONSTRAINT scim_group_bindings_mode_shape;
+		ALTER TABLE elitea_auth.scim_group_bindings DROP COLUMN mode;
+		ALTER TABLE elitea_auth.scim_group_bindings ALTER COLUMN project_id SET NOT NULL`)
+	require.NoError(t, err)
+	project := seedProject(t, pool, "Platform", 0)
+	alice := seedUser(t, pool, "alice@corp.com")
+	var roleID int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM auth_core__project_role
+		WHERE project_id = $1 AND name = 'editor'`, project).Scan(&roleID))
+	_, err = pool.Exec(ctx, `
+		INSERT INTO elitea_auth.scim_group_bindings (id, display_name, external_id, project_id, role_name)
+		VALUES (41, 'Platform Team', 'grp-41', $1, 'editor'), (42, 'Viewers', '', $1, 'viewer')`, project)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `
+		INSERT INTO elitea_auth.scim_group_members (binding_id, user_id, role_id, granted)
+		VALUES (41, $1, $2, true)`, alice, roleID)
+	require.NoError(t, err)
+	snapshot := func() string {
+		var rows string
+		require.NoError(t, pool.QueryRow(ctx, `
+			SELECT string_agg(concat_ws('|', binding.id, binding.display_name, binding.external_id,
+			           binding.project_id, binding.role_name, binding.created_at, binding.updated_at,
+			           member.user_id, member.role_id, member.granted), ';' ORDER BY binding.id)
+			  FROM elitea_auth.scim_group_bindings AS binding
+			  LEFT JOIN elitea_auth.scim_group_members AS member ON member.binding_id = binding.id`).Scan(&rows))
+		return rows
+	}
+	before := snapshot()
+
+	migration, err := os.ReadFile("../../migrations/shared/0291_scim_administration_role_bindings.sql")
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, string(migration))
+	require.NoError(t, err)
+
+	require.Equal(t, before, snapshot())
+	var modes []string
+	rows, err := pool.Query(ctx, `SELECT mode FROM elitea_auth.scim_group_bindings ORDER BY id`)
+	require.NoError(t, err)
+	modes, err = pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	require.Equal(t, []string{BindingModeProject, BindingModeProject}, modes)
+	group, err := NewStore(pool).GetGroup(ctx, 41)
+	require.NoError(t, err)
+	require.Equal(t, project, group.ProjectID)
+	require.Equal(t, "editor", group.RoleName)
+	require.Len(t, group.Members, 1)
+	// The CHECK refuses the mixed shapes.
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_auth.scim_group_bindings (display_name, mode, project_id, role_name)
+		VALUES ('Mixed', 'administration', $1, 'llm_manager')`, project)
+	require.Error(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_auth.scim_group_bindings (display_name, mode, role_name)
+		VALUES ('No project', 'project', 'editor')`)
+	require.Error(t, err)
+}
+
+// A group change adds and removes the administration role, and each change
+// writes one history row with the source `scim` and the binding id, and one
+// admin.access.changed event.
+func TestAGroupChangeAddsAndRemovesTheAdministrationRoleWithHistory(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	alice := seedCorpusUser(t, pool, "r44-alice@corp.example")
+
+	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "LLM Managers", Mode: BindingModeAdministration, RoleName: "llm_manager",
+	}, nil)
+	require.NoError(t, err)
+	require.Equal(t, BindingModeAdministration, binding.Mode)
+	require.Zero(t, binding.ProjectID)
+
+	group, err := store.ApplyGroupOperations(ctx, binding.ID, []GroupOperation{
+		{Kind: GroupAddMembers, Members: []int{alice}},
+	})
+	require.NoError(t, err)
+	require.True(t, holdsAdminRole(t, pool, alice, "llm_manager"))
+	require.True(t, memberOf(group, alice).Granted)
+
+	_, err = store.ApplyGroupOperations(ctx, binding.ID, []GroupOperation{
+		{Kind: GroupRemoveMembers, Members: []int{alice}},
+	})
+	require.NoError(t, err)
+	require.False(t, holdsAdminRole(t, pool, alice, "llm_manager"))
+
+	history := grantHistory(t, pool, alice, "llm_manager")
+	ref := fmt.Sprint(binding.ID)
+	require.Equal(t, []string{"granted|scim|" + ref, "revoked|scim|" + ref}, history)
+	require.Equal(t, 2, accessEvents(t, pool, alice))
+}
+
+// A person removed from the group keeps the role a console grant also gives,
+// or a second binding still claims.
+func TestARemovedMemberKeepsTheRoleAnotherSourceGives(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	byHand := seedCorpusUser(t, pool, "r44-console@corp.example")
+	twice := seedCorpusUser(t, pool, "r44-twice@corp.example")
+	_, err := pool.Exec(ctx, `
+		INSERT INTO elitea_auth.admin_role_grants (user_id, role_name, role_mode, action, source, actor_user_id)
+		VALUES ($1, 'llm_manager', 'administration', 'granted', 'console', $1)`, byHand)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `
+		INSERT INTO public.auth_core__user_role (user_id, role_id)
+		SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'llm_manager'`, byHand)
+	require.NoError(t, err)
+
+	first, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "LLM A", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
+	require.NoError(t, err)
+	second, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "LLM B", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, first.ID, []int{byHand, twice})
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, second.ID, []int{twice})
+	require.NoError(t, err)
+
+	_, err = store.ReplaceGroupMembers(ctx, first.ID, nil)
+	require.NoError(t, err)
+	require.True(t, holdsAdminRole(t, pool, byHand, "llm_manager"), "a console grant must survive the group")
+	require.True(t, holdsAdminRole(t, pool, twice, "llm_manager"), "the second binding still claims the role")
+
+	require.NoError(t, store.DeleteGroup(ctx, second.ID))
+	require.False(t, holdsAdminRole(t, pool, twice, "llm_manager"))
+	require.True(t, holdsAdminRole(t, pool, byHand, "llm_manager"))
+}
+
+// super_admin, admin, an unassignable or as-found role, and a custom role
+// that uses a built-in name, are never bound.
+func TestOnlyABuiltInDeclaredRoleIsBindable(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	// A custom role named like a built-in one: the seed row goes, as on a
+	// database where the custom role existed before shared 0263.
+	_, err := pool.Exec(ctx, `
+		DELETE FROM elitea_auth.admin_role_seeds
+		WHERE role_id = (SELECT id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'llm_manager')`)
+	require.NoError(t, err)
+	for _, role := range []string{"super_admin", "admin", "llm_manager", "editor", "no_such_role"} {
+		_, err := store.CreateBindingChecked(ctx, BindingSpec{
+			DisplayName: "Group " + role, Mode: BindingModeAdministration, RoleName: role}, nil)
+		var notBindable RoleNotBindableError
+		require.ErrorAs(t, err, &notBindable, role)
+	}
+	_, err = store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "Auditors", Mode: BindingModeAdministration, RoleName: "project_administrator"}, nil)
+	require.NoError(t, err)
+}
+
+// A group change that would remove the last administrator is refused whole,
+// under the rule of R0.11, and nothing changes.
+func TestAGroupChangeThatRemovesTheLastAdministratorIsRefused(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	root := seedCorpusUser(t, pool, "r44-root@corp.example")
+	// A built-in role that holds the super_admin permission: no shipped
+	// bindable role does, so the test makes one, as a later migration could.
+	_, err := pool.Exec(ctx, `
+		INSERT INTO public.auth_core__role (name, mode) VALUES ('r44_root', 'administration');
+		INSERT INTO public.auth_core__role_permission (role_id, permission)
+		SELECT id, 'admin.auth.users.super_admin' FROM public.auth_core__role WHERE name = 'r44_root';
+		INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
+		SELECT id, name, mode, 'declared', 'test' FROM public.auth_core__role WHERE name = 'r44_root'`)
+	require.NoError(t, err)
+	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "Roots", Mode: BindingModeAdministration, RoleName: "r44_root"}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{root})
+	require.NoError(t, err)
+	require.True(t, holdsAdminRole(t, pool, root, "r44_root"))
+
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, nil)
+	var refusal *adminaccess.Refusal
+	require.ErrorAs(t, err, &refusal)
+	require.Equal(t, adminaccess.CodeLastAdministrator, refusal.Code)
+	require.True(t, holdsAdminRole(t, pool, root, "r44_root"))
+	group, err := store.GetGroup(ctx, binding.ID)
+	require.NoError(t, err)
+	require.Len(t, group.Members, 1, "the refused change leaves the ledger as it was")
+
+	err = store.DeleteGroup(ctx, binding.ID)
+	require.ErrorAs(t, err, &refusal)
+	require.True(t, holdsAdminRole(t, pool, root, "r44_root"))
+}
+
+// Moving a binding from an administration role to a project role takes the
+// administration role and gives the project role.
+func TestMovingABindingOffAnAdministrationRoleTakesTheRole(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	alice := seedCorpusUser(t, pool, "r44-move@corp.example")
+	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "Movers", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	require.NoError(t, err)
+
+	moved, err := store.UpdateBindingChecked(ctx, binding.ID, BindingSpec{
+		DisplayName: "Movers", Mode: BindingModeAdministration, RoleName: "project_administrator",
+		ActorUserID: int64(alice)}, nil)
+	require.NoError(t, err)
+	require.Equal(t, "project_administrator", moved.RoleName)
+	require.False(t, holdsAdminRole(t, pool, alice, "llm_manager"))
+	require.True(t, holdsAdminRole(t, pool, alice, "project_administrator"))
+	var actor *int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT actor_user_id FROM elitea_auth.admin_role_grants
+		WHERE user_id = $1 AND role_name = 'project_administrator'`, alice).Scan(&actor))
+	require.NotNil(t, actor)
+	require.Equal(t, alice, *actor)
+}
+
+func newAdminCorpusPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
+	if databaseURL == "" {
+		t.Skip("set ELITEA_TEST_DATABASE_URL to run the PostgreSQL integration test")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	adminPool, err := pgxpool.New(ctx, databaseURL)
+	require.NoError(t, err)
+	name := fmt.Sprintf("elitea_scim_admin_roles_it_%d_%d", os.Getpid(), time.Now().UnixNano())
+	quoted := pgx.Identifier{name}.Sanitize()
+	_, err = adminPool.Exec(ctx, "CREATE DATABASE "+quoted)
+	require.NoError(t, err)
+	config, err := pgxpool.ParseConfig(databaseURL)
+	require.NoError(t, err)
+	config.ConnConfig.Database = name
+	config.MaxConns = 4
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		pool.Close()
+		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
+		defer dropCancel()
+		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
+			t.Errorf("drop isolated database: %v", err)
+		}
+		adminPool.Close()
+	})
+	require.NoError(t, db.RunMigrations(ctx, pool))
+	require.NoError(t, migrate.New(pool, migrations.Files).ApplyShared(ctx))
+	return pool
+}
+
+func seedCorpusUser(t *testing.T, pool *pgxpool.Pool, email string) int {
+	t.Helper()
+	var id int
+	require.NoError(t, pool.QueryRow(context.Background(),
+		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id))
+	return id
+}
+
+func holdsAdminRole(t *testing.T, pool *pgxpool.Pool, userID int, role string) bool {
+	t.Helper()
+	var held bool
+	require.NoError(t, pool.QueryRow(context.Background(), `
+		SELECT EXISTS (SELECT 1 FROM public.auth_core__user_role assignment
+		  JOIN public.auth_core__role role ON role.id = assignment.role_id
+		 WHERE assignment.user_id = $1 AND role.mode = 'administration' AND role.name = $2)`,
+		userID, role).Scan(&held))
+	return held
+}
+
+func grantHistory(t *testing.T, pool *pgxpool.Pool, userID int, role string) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `
+		SELECT action || '|' || source || '|' || COALESCE(source_ref, '')
+		  FROM elitea_auth.admin_role_grants
+		 WHERE user_id = $1 AND role_name = $2 AND role_mode = 'administration' ORDER BY id`, userID, role)
+	require.NoError(t, err)
+	history, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	require.NoError(t, err)
+	return history
+}
+
+func accessEvents(t *testing.T, pool *pgxpool.Pool, userID int) int {
+	t.Helper()
+	var count int
+	require.NoError(t, pool.QueryRow(context.Background(), `
+		SELECT count(*) FROM elitea_runtime.security_audit_outbox
+		 WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'
+		   AND event::text LIKE '%"source": "scim"%'
+		   AND event::text LIKE '%' || $1 || '%'`, fmt.Sprintf(`"user/%d"`, userID)).Scan(&count))
+	return count
 }

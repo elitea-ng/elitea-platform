@@ -448,6 +448,7 @@ func TestAGroupBindingAssignsOnlyARoleTheCallerHolds(t *testing.T) {
 	for _, file := range []string{
 		"../../../../migrations/shared/0096_scim_provisioning.sql",
 		"../../../../migrations/shared/0098_scim_group_bindings.sql",
+		"../../../../migrations/shared/0291_scim_administration_role_bindings.sql",
 	} {
 		migration, err := os.ReadFile(file)
 		if err != nil {

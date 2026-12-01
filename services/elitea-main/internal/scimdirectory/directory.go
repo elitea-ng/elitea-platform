@@ -37,6 +37,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // ErrNotFound reports that no account carries the identifier.
@@ -244,6 +245,10 @@ type User struct {
 type Store struct {
 	pool        *pgxpool.Pool
 	memoryUsers cleanupjournal.MemoryUserJournal
+	// accessAudit appends the admin.access.changed event of an administration
+	// role a group binding gives or takes; nil appends through the PostgreSQL
+	// appender of this package's source.
+	accessAudit securityaudit.Appender
 }
 
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }

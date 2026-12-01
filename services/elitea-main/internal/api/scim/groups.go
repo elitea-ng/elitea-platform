@@ -41,8 +41,16 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
+
+// groupLastAdministratorDetail is the sentence of a group change refused by the
+// last-administrator rule (ADR-0059 R0.11).
+const groupLastAdministratorDetail = "SCIM group change refused: it would remove the role of the last " +
+	"administrator of the deployment, and nothing was changed. Give a successor the role (in the " +
+	"console, or with `" + adminaccess.SuccessorCommand + "`), then let the identity provider retry"
 
 // groupBody is the subset of the SCIM Group resource this service reads.
 //
@@ -81,7 +89,7 @@ func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
 	startIndex, count := pagination(r)
 	groups, total, err := h.directory.ListGroups(r.Context(), filter, startIndex, count)
 	if err != nil {
-		h.writeGroupFailure(w, err, "list groups")
+		h.writeGroupFailure(w, r, err, "list groups")
 		return
 	}
 
@@ -105,7 +113,7 @@ func (h *Handler) GetGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	group, err := h.directory.GetGroup(r.Context(), id)
 	if err != nil {
-		h.writeGroupFailure(w, err, "read group")
+		h.writeGroupFailure(w, r, err, "read group")
 		return
 	}
 	writeJSON(w, http.StatusOK, projectResource(groupResource(group), r))
@@ -143,7 +151,7 @@ func (h *Handler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		h.writeGroupFailure(w, err, "look up group binding")
+		h.writeGroupFailure(w, r, err, "look up group binding")
 		return
 	}
 
@@ -166,17 +174,17 @@ func (h *Handler) CreateGroup(w http.ResponseWriter, r *http.Request) {
 	// dropped inside the project.
 	group, err = h.directory.ReplaceGroupMembers(r.Context(), group.ID, members)
 	if err != nil {
-		h.writeGroupFailure(w, err, "apply group members")
+		h.writeGroupFailure(w, r, err, "apply group members")
 		return
 	}
 	if err := h.directory.AdoptGroup(r.Context(), group.ID, body.ExternalID, displayName); err != nil {
-		h.writeGroupFailure(w, err, "adopt group binding")
+		h.writeGroupFailure(w, r, err, "adopt group binding")
 		return
 	}
 	// Re-read, so the resource returned carries the identifier just stamped
 	// rather than the one the membership write saw.
 	if group, err = h.directory.GetGroup(r.Context(), group.ID); err != nil {
-		h.writeGroupFailure(w, err, "read group")
+		h.writeGroupFailure(w, r, err, "read group")
 		return
 	}
 	w.Header().Set("Location", BasePath+"/Groups/"+strconv.FormatInt(group.ID, 10))
@@ -203,13 +211,13 @@ func (h *Handler) ReplaceGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	if name := strings.TrimSpace(body.DisplayName); name != "" {
 		if _, err := h.directory.RenameGroup(r.Context(), id, name); err != nil {
-			h.writeGroupFailure(w, err, "rename group")
+			h.writeGroupFailure(w, r, err, "rename group")
 			return
 		}
 	}
 	group, err := h.directory.ReplaceGroupMembers(r.Context(), id, members)
 	if err != nil {
-		h.writeGroupFailure(w, err, "replace group members")
+		h.writeGroupFailure(w, r, err, "replace group members")
 		return
 	}
 	writeJSON(w, http.StatusOK, groupResource(group))
@@ -230,7 +238,7 @@ func (h *Handler) DeleteGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.directory.DeleteGroup(r.Context(), id); err != nil {
-		h.writeGroupFailure(w, err, "delete group")
+		h.writeGroupFailure(w, r, err, "delete group")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -341,7 +349,7 @@ func (h *Handler) PatchGroup(w http.ResponseWriter, r *http.Request) {
 		// answer: nothing was refused and nothing was applied.
 		group, err := h.directory.GetGroup(r.Context(), id)
 		if err != nil {
-			h.writeGroupFailure(w, err, "read group")
+			h.writeGroupFailure(w, r, err, "read group")
 			return
 		}
 		writeJSON(w, http.StatusOK, groupResource(group))
@@ -350,7 +358,7 @@ func (h *Handler) PatchGroup(w http.ResponseWriter, r *http.Request) {
 
 	group, err := h.directory.ApplyGroupOperations(r.Context(), id, applied)
 	if err != nil {
-		h.writeGroupFailure(w, err, "patch group")
+		h.writeGroupFailure(w, r, err, "patch group")
 		return
 	}
 	writeJSON(w, http.StatusOK, groupResource(group))
@@ -663,7 +671,7 @@ func (h *Handler) resolveMemberValues(
 					"so this push would have to choose one; send the platform id instead")
 			return nil, false
 		case err != nil:
-			h.writeGroupFailure(w, err, "resolve group member")
+			h.writeGroupFailure(w, r, err, "resolve group member")
 			return nil, false
 		}
 		if _, duplicate := seen[id]; duplicate {
@@ -700,12 +708,33 @@ func decodeGroup(w http.ResponseWriter, r *http.Request) (groupBody, bool) {
 // between two authored things: the binding names a role, and the project no
 // longer has it. The message names both, because fixing it means editing one of
 // them and an operator cannot tell which from a generic failure.
-func (h *Handler) writeGroupFailure(w http.ResponseWriter, err error, operation string) {
+//
+// An administration binding adds three answers (ADR-0059 R4.4a): a change that
+// would remove the last administrator is refused whole with 409 and changes
+// nothing; a bound role no group may give is a 409 that names the role; and
+// the reserved break-glass account is refused with 403 `mutability`.
+func (h *Handler) writeGroupFailure(w http.ResponseWriter, r *http.Request, err error, operation string) {
 	var (
 		roleMissing    scimdirectory.RoleMissingError
 		unknownProject scimdirectory.UnknownProjectError
+		notBindable    scimdirectory.RoleNotBindableError
+		refusal        *adminaccess.Refusal
+		protected      *scimdirectory.ProtectedError
 	)
 	switch {
+	case errors.As(err, &refusal) && refusal.Code == adminaccess.CodeLastAdministrator:
+		audit.Annotate(r.Context(), audit.Annotation{
+			Action: adminaccess.LastAdministratorAuditAction, EntityType: "scim_group",
+		})
+		slog.Warn("SCIM: refused a group change that would remove the last administrator",
+			"operation", operation)
+		writeError(w, http.StatusConflict, "", groupLastAdministratorDetail)
+	case errors.As(err, &notBindable):
+		writeError(w, http.StatusConflict, "invalidValue",
+			"the binding gives the administration role "+strconv.Quote(notBindable.RoleName)+
+				", which no group may give: "+notBindable.Reason+"; re-author the binding")
+	case errors.As(err, &protected):
+		writeError(w, http.StatusForbidden, "mutability", protected.Reason)
 	case errors.Is(err, scimdirectory.ErrNotFound):
 		writeError(w, http.StatusNotFound, "", "no such group")
 	case errors.Is(err, scimdirectory.ErrNoBinding):

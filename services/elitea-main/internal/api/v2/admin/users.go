@@ -960,6 +960,8 @@ type centralChange struct {
 // the seed record is an error (500), not a refusal. A refusal names the role
 // that failed.
 //
+//   - A role a SCIM group binding gives (adminaccess.ManagedRoles) is
+//     removed by nobody here: 409 role_managed_by_group names the binding.
 //   - A built-in role whose seed row is marked unassignable (the legacy
 //     `system`) is given to nobody, by any caller (ADR-0059 R0.8a).
 //   - super_admin, given or taken, needs admin.auth.users.super_admin, in
@@ -978,6 +980,20 @@ func (h *Handler) checkCentralRoles(
 	caller, err := caller.Reload(ctx)
 	if err != nil {
 		return adminaccess.Unresolved("your own permissions could not be read, so the role change was refused"), nil
+	}
+	// A role a SCIM group binding gives is managed by the identity provider
+	// (ADR-0059 R4.4a): no caller removes it here, a global administrator
+	// included. An account delete takes it with the account.
+	if len(change.taken) > 0 && change.changes && !change.deletion {
+		managed, err := adminaccess.ManagedRoles(ctx, q, int64(change.targetID), change.mode, change.taken)
+		if err != nil {
+			return nil, err
+		}
+		for _, role := range change.taken {
+			if bindings := managed[role]; len(bindings) > 0 {
+				return adminaccess.ManagedByGroup(role, bindings), nil
+			}
+		}
 	}
 	if len(change.taken) > 0 && change.changes {
 		// An elevated caller demotes nobody who can approve or review
