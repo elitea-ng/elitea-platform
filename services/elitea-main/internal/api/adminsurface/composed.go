@@ -336,6 +336,9 @@ func ElevationRequestRoutes() []Route {
 		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/pending"},
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/approve"},
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/deny"},
+		// The start and the early end (R2.2c).
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/start"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/end"},
 		// The review after use (R2.9a) takes a browser session only, too.
 		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/{elevationID}/review"},
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/review"},

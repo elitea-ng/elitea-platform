@@ -6,7 +6,7 @@ description: "Time-boxed elevations of one browser session: the settings that bo
 Break-glass access gives a person the administration permissions of the `admin` or `super_admin` role for a short time, in one browser session, with a stated reason. An elevation is not a role: it is bound to the session that asked for it, it ends by itself, and every elevation is reviewed after it ends.
 
 <Note>
-This release ships the policy, the ledger, its housekeeping and the request and approval routes. The only route that starts an elevation in this release is the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential); the start and the end of an approved request come in a later release, so an approved request grants nothing on its own.
+This release ships the policy, the ledger, its housekeeping, the routes that request, approve, start and end an elevation, and the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential). The console pages that call the routes come in a later release.
 </Note>
 
 ## Settings
@@ -75,6 +75,28 @@ Each step writes its ledger row, its security audit event (`admin.elevation` wit
 - `GET /api/v2/admin/access/elevations/pending`: the requests that wait for an answer, oldest first (at most 200), with their reason text and the count of the whole queue. The caller's own requests are left out. For a holder of `access.breakglass.approve`.
 - `GET /api/v2/admin/access/elevations?limit=50&offset=0`: the history of requests and elevations, newest first. For a holder of `access.roles.view`. The reason text and the ticket are shown only to a holder of `access.breakglass.review`, to the person and to the approver; everyone else sees the reason code.
 
+## Starting and ending
+
+An approval grants nothing until its person starts it. The start is the moment the elevation begins, so the duration is counted from it and not from the request.
+
+**Start.** The person of an approved request starts it with `POST /api/v2/admin/access/elevations/{id}/start` (no body), in the browser session that made the request. The answer is the elevation in the state `active`, with its `expires_at` and `time_left_seconds`.
+
+- **A recent sign-in.** The sign-in of the session must be newer than the **re-authentication window** of the settings (15 minutes by default, and never more). An older sign-in gets `401 reauthentication_required`, with the headers `X-Elitea-Reauthentication-Max-Age` (the window in seconds) and `X-Elitea-Reauthentication-Method` (`oidc`, `saml` or `form`). The client signs in again with that limit and calls the start again. That sign-in renews the session that started it, in place: the session keeps its identity, so the request made in it can still be started, and it keeps its expiry. Only the same person's live session, presented again at the end of the sign-in, is renewed, and only when the identity provider states an authentication time newer than the session's (a repeated old time does not count, also inside the allowed clock difference); the session cookie is replaced, and the security audit event `admin.access.session_reauthenticated` is written. The Entra delegations held under the old cookie are revoked, and the new sign-in keeps its own. In any other case the sign-in writes a new session. A Form session renews in place with its password prompt, as before.
+
+  **SAML: not available yet.** The identity provider returns a SAML sign-in to Elitea with a cross-site `POST`, and the browser does not send the session cookie with it. So the SAML sign-in cannot present the session that started it, and it writes a new session. The start in that new session then gets `403 elevation_other_session`. On a SAML deployment, an approved request cannot be started yet when the sign-in of its session is older than the window. What to do instead: sign in again first with the limit (`/auth/saml/login?max_age=…`), make the request in that new session, and have the approver decide it, so that the start comes within the window of that sign-in. If that is not possible, use the [sealed sign-in](#sealed-sessions) or the [break-glass runbook](/deployment/break-glass-runbook). A personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused`, as on every route of this page.
+- **The same session.** A start from another session of the same person gets `403 elevation_other_session`. Another person's request reads as not found (`404 elevation_not_found`).
+- **A fresh approval.** An approval older than one **request lifetime** (30 minutes by default) gets `410 elevation_approval_expired`, and nothing is written. The person makes a new request.
+- **The checks of the approval are made again.** A person who was suspended or lost `access.breakglass.request` since the approval gets `403 elevation_requester_not_eligible`. A `super_admin` approval whose approver no longer holds `super_admin` through a standing role gets `403 elevation_approver_not_eligible`.
+- **Approval switched back on.** A request that started without an approver (approval was off when it was made) gets `409 elevation_not_approved` when approval is on again at the start. The person makes a new request, and an approver decides it.
+- **One at a time.** A request that is not approved gets `409 elevation_not_approved`, a second start `409 elevation_already_started`, and a start in a session that holds an active elevation already `409 elevation_session_elevated`.
+- **No extension.** The expiry is fixed at the start. More time is a new request after this elevation ends.
+
+The start writes the row, its security audit event (`admin.elevation` with the action `started`) and the activation notices in one transaction. If the event cannot be written, nothing starts. If the e-mail cannot be sent, the elevation is active anyway and the notices wait for the next send (see [Who is told](#who-is-told)).
+
+The route exists only when every control of an elevation is in place in the deployment: the audit event writer, the notice writer, the restrictions of [what an elevation cannot do](#what-an-elevation-cannot-do), the ends with the session, and the provisional role grants. The ends with the session come from each session store of the deployment: the browser session store with single sign-on, and the Form session store with Form sign-in. Without one of them, the start answers `404`, and an approved request stays unstarted.
+
+**End.** `POST /api/v2/admin/access/elevations/{id}/end` (no body) ends an active elevation now. The holder ends their own (end reason `holder`); a holder of `access.breakglass.approve` through a standing role ends anyone's (end reason `approver`). Anyone else gets `403 elevation_end_forbidden`, and an elevation that is not active gets `409 elevation_not_active`. The answer shows the reason and the ticket by the rule of the history: to the holder, the requester, the approver of the request and a holder of `access.breakglass.review`. Another approver who ends it does not see them. The end writes its `ended` event and moves the elevation to `review_pending`. From the next request of the session, the elevation grants nothing.
+
 ## When an elevation or a request runs out
 
 Access stops by itself. An elevation grants nothing once its expiry passes, whether or not anything has run since: the permission check compares the expiry with the clock.
@@ -100,7 +122,7 @@ An elevation is bound to one browser session and to one person, and it ends with
 | The person is deleted | `user_deleted` |
 | The identity provider deactivates the person over SCIM, including a deactivation that is refused because the person is the last administrator | `scim_deactivated` |
 
-A sign-out ends only the elevation of that session: another person's elevation, in another session, goes on. A new session of the same person does not inherit the elevation. A suspension, a deletion and a SCIM deactivation also revoke every unused sealed credential of the person, each with its `credential_revoked` event.
+A sign-out of a Form session ends its elevation in the same way. A sign-out ends only the elevation of that session: another person's elevation, in another session, goes on. A new session of the same person does not inherit the elevation. A suspension, a deletion and a SCIM deactivation also revoke every unused sealed credential of the person, each with its `credential_revoked` event.
 
 Each end writes its `ended` event and moves the elevation to `review_pending`. This is the one place where a failed audit write does not stop the change: a sign-out or a suspension is never undone because its audit event could not be written. The elevation already grants nothing (its session is revoked, or its person cannot sign in), and the next pass of `main.elevation_reconciler` records the end with the same reason and its event. A sealed credential whose event cannot be written is revoked without the event.
 
@@ -197,6 +219,7 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `POST /api/v2/admin/access/elevations/{elevationID}/approve` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/access/elevations/{elevationID}/deny` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/access/elevations/{elevationID}/review` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/access/elevations/{elevationID}/start` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/access/reverts/{itemID}/handled` | refused (`deny`) |
 | `-` | `GET /api/v2/admin/access/sealed_credentials` | refused (`deny`) |
 | `delete` | `POST /api/v2/admin/auth_users/{mode}` | allowed and flagged (`flag`) |
@@ -273,7 +296,7 @@ An elevated person could make an elevation permanent by giving a standing role o
 
 A `critical` action that an elevation may do (for example changing a global provider's endpoint, or giving an administration role) is announced in the same transaction as the change: it writes the security audit event `admin.elevation.critical_change` and a notice to the same people as an elevation start (see [Who is told](#who-is-told)). If the event or the notices cannot be written, the change is rolled back. The review is not the first time someone hears of it.
 
-Two critical actions cannot be announced this way yet, so an elevation is refused them (`403 elevation_restricted`): writing a guardrail row of the gateway governance (an elevation is refused every governance row write, because which kind of row a request writes is decided after the route), and deleting a project. A person whose standing roles admit them is not affected.
+This includes writing a guardrail row of the gateway governance (a create, an update of a guardrail or into one, and a delete of one) and deleting a project. For a governance row, the kind of row is read in the transaction of the write, so a write of another kind is not announced.
 
 ## The sealed credential list
 

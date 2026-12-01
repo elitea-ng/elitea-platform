@@ -23,7 +23,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 const (
@@ -167,17 +169,52 @@ func authenticatedAtParameter(at *time.Time) any {
 }
 
 // Delete invalidates id. It is idempotent so repeated logout requests succeed.
+// The elevation bound to the session ends with it (endFormSessionElevations).
 func (s *PostgresStore) Delete(ctx context.Context, id string) error {
 	if !validSessionID(id) {
 		return ErrInvalidID
 	}
 	opCtx, cancel := context.WithTimeout(ctx, operationLimit)
 	defer cancel()
-	if _, err := s.pool.Exec(opCtx, `DELETE FROM elitea_auth.form_sessions WHERE id_hash = $1`, IDHash(id)); err != nil {
+	err := pgx.BeginFunc(opCtx, s.pool, func(tx pgx.Tx) error {
+		var ref int64
+		err := tx.QueryRow(opCtx, `DELETE FROM elitea_auth.form_sessions WHERE id_hash = $1 RETURNING ref`,
+			IDHash(id)).Scan(&ref)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		endFormSessionElevations(opCtx, tx, ref)
+		return nil
+	})
+	if err != nil {
 		return storeError(ctx, "delete", err)
 	}
 	return nil
 }
+
+// endFormSessionElevations ends the open elevation bound to the Form session
+// ref, in the transaction that deletes the session, with the end reason
+// `logout` (ADR-0059 R2.11), the same as the browser session store does on a
+// revocation. A failure is logged, never returned: a logout is never refused
+// for the ledger's sake, and the elevation grants nothing once no session
+// presents its reference.
+func endFormSessionElevations(ctx context.Context, tx pgx.Tx, ref int64) {
+	var appender securityaudit.Appender
+	if postgres, err := securityaudit.NewPostgresAppender(adminaccess.PersonEndAppenderSource); err == nil {
+		appender = postgres
+	} else {
+		appender = securityaudit.FailingAppender{Err: err}
+	}
+	adminaccess.EndSessionElevations(ctx, tx, appender, ref, adminaccess.ElevationEndLogout, time.Now().UTC())
+}
+
+// EndsSessionElevations implements adminaccess.SessionElevationEnder: Delete
+// and ConsumeForLogout end the elevation of the Form session they delete
+// (ADR-0059 R2.11).
+func (s *PostgresStore) EndsSessionElevations() bool { return s != nil && s.pool != nil }
 
 // ConsumeForLogout atomically reads and deletes the exact session ID. Missing
 // and expired IDs are idempotent zero-value successes. This operation
@@ -195,11 +232,20 @@ func (s *PostgresStore) ConsumeForLogout(ctx context.Context, id string) (sessio
 		record []byte
 		live   bool
 	)
-	err := s.pool.QueryRow(opCtx, `
+	err := pgx.BeginFunc(opCtx, s.pool, func(tx pgx.Tx) error {
+		var ref int64
+		if err := tx.QueryRow(opCtx, `
 		DELETE FROM elitea_auth.form_sessions
 		WHERE id_hash = $1
-		RETURNING record, expires_at > now()`, IDHash(id),
-	).Scan(&record, &live)
+		RETURNING record, expires_at > now(), ref`, IDHash(id),
+		).Scan(&record, &live, &ref); err != nil {
+			return err
+		}
+		// The elevation bound to the session ends with the logout, also
+		// when the row had expired already (ADR-0059 R2.11).
+		endFormSessionElevations(opCtx, tx, ref)
+		return nil
+	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return sessionstate.State{}, nil

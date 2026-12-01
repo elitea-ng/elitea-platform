@@ -69,6 +69,16 @@ type FormGraph struct {
 	formUsers         FormUserReport
 	formSignInEnabled bool
 	formSessions      *browserapi.FormSessions
+	sessionStore      *authsession.PostgresStore
+}
+
+// FormSessionStore is the Form session store, which ends a Form session's
+// elevation with the session (ADR-0059 R2.11). Nil on a nil graph.
+func (g *FormGraph) FormSessionStore() *authsession.PostgresStore {
+	if g == nil {
+		return nil
+	}
+	return g.sessionStore
 }
 
 func NewFormGraph(
@@ -210,6 +220,7 @@ func newFormGraph(
 		browserRoutes:     browserRoutes,
 		formSignInEnabled: dependencies.FormSignInEnabled,
 		formSessions:      formSessions,
+		sessionStore:      sessions,
 		patIssuer:         patIssuer,
 		projectPATIssuer:  projectPATIssuer,
 		patValidator:      patValidator,

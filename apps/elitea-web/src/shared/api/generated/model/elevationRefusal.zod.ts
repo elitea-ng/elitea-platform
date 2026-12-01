@@ -49,11 +49,11 @@ export const ElevationRefusal = zod
       .string()
       .optional()
       .describe(
-        "`elevation_credential_refused` (403: not a browser session), `elevation_request_invalid` (400), `elevation_duration_over_cap` (400), `elevation_requester_not_eligible` (403), `elevation_request_pending` (409), `elevation_not_found` (404), `elevation_request_decided` (409), `elevation_request_expired` (410), `elevation_own_request` (403), `elevation_approver_elevated` (403), `elevation_approver_not_eligible` (403), `elevation_reviewer_involved` (403), `elevation_reviewer_not_eligible` (403), `elevation_not_reviewable` (409), `revert_not_found` (404), `elevation_not_acknowledgeable` (409, R2.9c: only an `unreviewed_no_reviewer` elevation is acknowledged), `elevation_acknowledged` (409, acknowledged already), or `elevation_restricted` (403, ADR-0059 R2.8a: an elevation may not answer, ask or review).\n",
+        "`elevation_credential_refused` (403: not a browser session), `elevation_request_invalid` (400), `elevation_duration_over_cap` (400), `elevation_requester_not_eligible` (403), `elevation_request_pending` (409), `elevation_not_found` (404), `elevation_request_decided` (409), `elevation_request_expired` (410), `elevation_own_request` (403), `elevation_approver_elevated` (403), `elevation_approver_not_eligible` (403), `elevation_reviewer_involved` (403), `elevation_reviewer_not_eligible` (403), `elevation_not_reviewable` (409), `revert_not_found` (404), `elevation_not_acknowledgeable` (409, R2.9c: only an `unreviewed_no_reviewer` elevation is acknowledged), `elevation_acknowledged` (409, acknowledged already), `elevation_other_session` (403, R2.2c: the start is in another session), `elevation_not_approved` (409), `elevation_already_started` (409), `elevation_session_elevated` (409), `elevation_approval_expired` (410), `elevation_not_active` (409), `elevation_end_forbidden` (403), or `elevation_restricted` (403, ADR-0059 R2.8a: an elevation may not answer, ask or review).\n",
       ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:789-794 (writeElevationRefusal). A refusal of an elevation request route. `error` is the message; a client keys a translated message on `code`, which a route gate's plain refusal does not carry.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:797-802 (writeElevationRefusal). A refusal of an elevation request route. `error` is the message; a client keys a translated message on `code`, which a route gate's plain refusal does not carry.\n",
   );
 
 export type ElevationRefusal = zod.input<typeof ElevationRefusal>;
