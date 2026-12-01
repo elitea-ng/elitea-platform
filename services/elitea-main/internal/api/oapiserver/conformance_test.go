@@ -20,7 +20,9 @@ package oapiserver_test
 // oapiserver.MissingFromSpec.
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"net/http"
@@ -28,7 +30,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
 	v2analytics "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/analytics"
 	v2applicationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
@@ -161,6 +165,15 @@ const (
 // Pool/Storage (constructor-injected, nil-safe at registration).
 func buildFullSurfaceConfig() api.RouterConfig {
 	return api.RouterConfig{
+		// The start and the end of an elevation (ADR-0059 R2.2c) mount only
+		// with every control composed and a store.
+		ElevationStart: api.ElevationStartControls{
+			Events:            securityaudit.FailingAppender{Err: errors.New("inert")},
+			Notices:           adminaccess.WriteElevationNotices,
+			SessionEnds:       inertSessionEnds{},
+			ProvisionalGrants: func() bool { return true },
+		},
+		ElevationStarts: inertElevationStarts{},
 		Auth: api.AuthDeps{
 			SessionHandler: &v2auth.SessionHandler{},
 			OIDCHandler:    &v2auth.OIDCHandler{},
@@ -478,4 +491,18 @@ func TestSpecRouterConformance(t *testing.T) {
 			t.Errorf("reverse-check hook failed to flag bogus manifest entries: got %d missing, want 2", len(missing))
 		}
 	})
+}
+
+type inertSessionEnds struct{}
+
+func (inertSessionEnds) EndsSessionElevations() bool { return true }
+
+type inertElevationStarts struct{}
+
+func (inertElevationStarts) Start(context.Context, adminaccess.ElevationStartRequest) (adminaccess.ElevationStarted, error) {
+	return adminaccess.ElevationStarted{}, errors.New("inert")
+}
+
+func (inertElevationStarts) End(context.Context, adminaccess.ElevationEndRequest) (adminaccess.ElevationRecord, error) {
+	return adminaccess.ElevationRecord{}, errors.New("inert")
 }

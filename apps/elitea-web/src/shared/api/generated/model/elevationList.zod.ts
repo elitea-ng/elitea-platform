@@ -53,7 +53,7 @@ export const ElevationList = zod
     rows: zod.array(Elevation),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:342-345 (elevationListBody).\n",
+    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:350-353 (elevationListBody).\n",
   );
 
 export type ElevationList = zod.input<typeof ElevationList>;
