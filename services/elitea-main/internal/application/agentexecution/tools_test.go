@@ -730,6 +730,44 @@ func TestCurrentApplicationToolSnapshotAlwaysCarriesATemperature(t *testing.T) {
 	}
 }
 
+func TestFreezeCurrentApplicationVersionStripsLegacyIntegrationUIDAndOpenAICompatible(t *testing.T) {
+	catalogCompatible := false
+	models := &currentAgentModelCatalogStub{response: configurationapp.CurrentModelCatalogResponse{
+		Items: []configurationapp.CurrentModelCatalogItem{{
+			Name: "model", ProjectID: 7, OpenAICompatible: &catalogCompatible,
+		}},
+	}}
+	service, err := NewCurrentApplicationToolSnapshotService(
+		&currentAgentSettingsResolverStub{}, &currentAgentNameResolverStub{}, models,
+		&currentAgentGuardrailStub{}, &currentProjectContextStub{}, 1,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.FreezeCurrentApplicationVersion(
+		context.Background(), CurrentApplicationVersionFreezeRequest{
+			ProjectID: 7, ActorUserID: 11,
+			VersionDetails: json.RawMessage(
+				`{"llm_settings":{"model_name":"model","integration_uid":"caller-supplied-uid","openai_compatible":true,"temperature":0.2},"tools":[]}`,
+			),
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := decodeCurrentApplicationVersion(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := version["llm_settings"].(map[string]any)
+	if _, present := settings["integration_uid"]; present {
+		t.Fatalf("integration_uid leaked into frozen llm_settings: %v", settings)
+	}
+	if compatible, _ := settings["openai_compatible"].(bool); compatible != catalogCompatible {
+		t.Fatalf("openai_compatible=%v, want catalog-derived %v", compatible, catalogCompatible)
+	}
+}
+
 // currentAgentGuardrailStub is the freeze's guardrail dependency in tests.
 //
 // The zero value carries an empty policy, so every pre-existing case in this

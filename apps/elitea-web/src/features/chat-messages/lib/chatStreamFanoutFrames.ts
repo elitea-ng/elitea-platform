@@ -16,7 +16,7 @@
  * - `fanout_parked_v1`, on the parked terminal frame, is RECONCILE-ONLY: it
  *   drops local ledger cards it does not list and never creates one.
  */
-import { ToolActionStatus, TOOL_ACTION_TYPES } from '@/shared/lib/chat';
+import { ToolActionStatus } from '@/shared/lib/chat';
 
 import {
   cardToInterrupt,
@@ -106,13 +106,14 @@ function memberAction(status: FanoutMemberStatus, previous: ToolAction | undefin
     ...previous,
     ...hierarchy,
     id: fanoutMemberActionId(status.memberCallId),
-    type: TOOL_ACTION_TYPES.Llm,
+    type: status.fanout_v1.kind === 'map' ? 'map' : 'parallel',
     name: status.memberName,
     content: typeof previous?.['content'] === 'string' ? previous['content'] : '',
     status: MEMBER_STATUS_TO_ACTION[status.status] ?? ToolActionStatus.processing,
+    isError: status.status === 'failed',
     created_at: previous?.['created_at'] ?? at,
     timestamp: at,
-    toolMeta: { ...previous?.toolMeta, ...hierarchy, fanout_v1: status.fanout_v1 },
+    toolMeta: { ...previous?.toolMeta, ...hierarchy, fanout_v1: status.fanout_v1, fanout_status: status.status },
   };
 }
 

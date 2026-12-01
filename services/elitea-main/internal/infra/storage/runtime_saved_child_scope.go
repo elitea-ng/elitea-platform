@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"slices"
 	"sort"
 	"strconv"
@@ -67,14 +68,43 @@ func (s *ContentServer) RegisterSavedChildScope(ctx context.Context, request *ru
 	}
 	wire, err := registry.RegisterSavedChild(ctx, claim, registration)
 	if err != nil {
-		if errors.Is(err, scope.ErrUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return nil, contentStatus(codes.Unavailable)
+		logger := s.logger
+		if logger == nil {
+			logger = slog.Default()
 		}
-		return nil, contentStatus(codes.PermissionDenied)
+		code := codes.PermissionDenied
+		reason := "denied"
+		if errors.Is(err, scope.ErrUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			code = codes.Unavailable
+			reason = "unavailable"
+		}
+		logger.WarnContext(ctx, "saved child scope registration refused",
+			slog.String("execution_id", claim.ExecutionID),
+			slog.Uint64("generation", claim.Generation),
+			slog.String("family_kind", boundedLogID(registration.Family.Kind)),
+			slog.String("node_id", boundedLogID(registration.Family.NodeID)),
+			slog.String("owned_node_id", boundedLogID(registration.Family.OwnedNodeID)),
+			slog.String("grpc_code", code.String()),
+			slog.String("reason", reason),
+		)
+		return nil, contentStatus(code)
 	}
 	// SEC-5E4-01: never return an OK scope_ref when NestedDB was requested
 	// unless the returned canonical wire explicitly authorizes NestedDB.
 	if slices.Contains(registration.Purposes, scope.NestedDB) && !wire.Allows(scope.NestedDB) {
+		logger := s.logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.WarnContext(ctx, "saved child scope registration refused",
+			slog.String("execution_id", claim.ExecutionID),
+			slog.Uint64("generation", claim.Generation),
+			slog.String("family_kind", boundedLogID(registration.Family.Kind)),
+			slog.String("node_id", boundedLogID(registration.Family.NodeID)),
+			slog.String("owned_node_id", boundedLogID(registration.Family.OwnedNodeID)),
+			slog.String("grpc_code", codes.PermissionDenied.String()),
+			slog.String("reason", "nested_db_not_allowed"),
+		)
 		return nil, contentStatus(codes.PermissionDenied)
 	}
 	refJSON, err := json.Marshal(wire.Reference())

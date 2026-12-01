@@ -97,15 +97,10 @@ pub(super) fn project_code_receipt(
 ) -> Result<BTreeMap<String, Value>, CodeStateError> {
     let result = parse_receipt(bytes)?;
     let result_bytes = serde_json::to_vec(&result).map_err(|_| CodeStateError::MalformedResult)?;
-    if outputs.len() > 256 || result_bytes.len().saturating_mul(outputs.len().max(1)) > 512 * 1024 {
+    if outputs.len() > 256 || result_bytes.len() > 512 * 1024 {
         return Err(CodeStateError::SizeLimit);
     }
     let mut updates = BTreeMap::new();
-    // The legacy adapter returns {result: value}; ordinary output destinations
-    // receive that value, rather than treating its object keys as authority.
-    for key in outputs.iter().filter(|key| key.as_str() != "messages") {
-        updates.insert(key.clone(), result.clone());
-    }
     let mut structured_list_result = None;
     if structured {
         let value = match &result {
@@ -115,8 +110,46 @@ pub(super) fn project_code_receipt(
             value => value.clone(),
         };
         match value {
-            Value::Object(values) => updates.extend(values),
+            Value::Object(values) => {
+                if values.len() > 256 {
+                    return Err(CodeStateError::SizeLimit);
+                }
+                let fallback_keys = outputs
+                    .iter()
+                    .filter(|key| key.as_str() != "messages" && !values.contains_key(key.as_str()))
+                    .count();
+                if result_bytes
+                    .len()
+                    .saturating_mul(fallback_keys)
+                    .saturating_add(result_bytes.len())
+                    > 512 * 1024
+                {
+                    return Err(CodeStateError::SizeLimit);
+                }
+                for key in outputs
+                    .iter()
+                    .filter(|key| key.as_str() != "messages" && !values.contains_key(key.as_str()))
+                {
+                    updates.insert(key.clone(), result.clone());
+                }
+                updates.extend(values);
+            }
             Value::Array(values) => {
+                let non_message = outputs
+                    .iter()
+                    .filter(|key| key.as_str() != "messages")
+                    .count();
+                if result_bytes
+                    .len()
+                    .saturating_mul(non_message.max(1))
+                    .saturating_add(result_bytes.len())
+                    > 512 * 1024
+                {
+                    return Err(CodeStateError::SizeLimit);
+                }
+                for key in outputs.iter().filter(|key| key.as_str() != "messages") {
+                    updates.insert(key.clone(), result.clone());
+                }
                 // Unlike legacy Python state, the graph's built-in result
                 // channel is a string. Project lists as JSON text here; never
                 // allow an arbitrary object to write this reserved channel.
@@ -125,6 +158,15 @@ pub(super) fn project_code_receipt(
                 );
             }
             _ => return Err(CodeStateError::MalformedResult),
+        }
+    } else {
+        if result_bytes.len().saturating_mul(outputs.len().max(1)) > 512 * 1024 {
+            return Err(CodeStateError::SizeLimit);
+        }
+        // The legacy adapter returns {result: value}; ordinary output destinations
+        // receive that value, rather than treating its object keys as authority.
+        for key in outputs.iter().filter(|key| key.as_str() != "messages") {
+            updates.insert(key.clone(), result.clone());
         }
     }
     let encoded = serde_json::to_vec(&updates).map_err(|_| CodeStateError::MalformedResult)?;
@@ -244,6 +286,107 @@ mod tests {
         let outputs = vec!["payload".into(); 4];
         assert_eq!(
             project_code_receipt(&bytes, &boundary(), &outputs, false),
+            Err(CodeStateError::SizeLimit)
+        );
+    }
+
+    #[test]
+    fn structured_multi_output_projects_without_false_size_multiplication() {
+        let keys: Vec<String> = (0..7).map(|i| format!("k{i}")).collect();
+        let types: BTreeMap<String, String> =
+            keys.iter().map(|k| (k.clone(), "str".into())).collect();
+        let multi_boundary = CodeStateBoundary::new(&types).unwrap();
+        let mut obj = serde_json::Map::new();
+        for k in &keys {
+            obj.insert(k.clone(), json!("a".repeat(15_000)));
+        }
+        // ~105 KiB object * 7 outputs would falsely exceed 512 KiB under naive multiplication,
+        // even though each output receives only its own 15 KiB field.
+        let updates =
+            project_code_receipt(&receipt(&Value::Object(obj)), &multi_boundary, &keys, true)
+                .expect("structured 7-output projection under 512 KiB must succeed");
+        assert_eq!(updates.len(), 7);
+        for k in &keys {
+            assert_eq!(updates[k].as_str().map(str::len), Some(15_000));
+        }
+    }
+
+    #[test]
+    fn structured_output_enforces_size_limit_and_missing_key_amplification() {
+        let types = BTreeMap::from([
+            ("a".into(), "str".into()),
+            ("b".into(), "dict".into()),
+            ("c".into(), "dict".into()),
+            ("d".into(), "dict".into()),
+        ]);
+        let limit_boundary = CodeStateBoundary::new(&types).unwrap();
+        // Total result > 512 KiB still fails closed.
+        let oversized = receipt(&json!({"a": "x".repeat(530 * 1024)}));
+        assert_eq!(
+            project_code_receipt(&oversized, &limit_boundary, &["a".into()], true),
+            Err(CodeStateError::SizeLimit)
+        );
+        // Object missing declared keys b, c, d clones full 200 KiB object into each -> > 512 KiB -> SizeLimit.
+        let ampl = receipt(&json!({"a": "x".repeat(200_000)}));
+        assert_eq!(
+            project_code_receipt(
+                &ampl,
+                &limit_boundary,
+                &["a".into(), "b".into(), "c".into(), "d".into()],
+                true
+            ),
+            Err(CodeStateError::SizeLimit)
+        );
+    }
+
+    #[test]
+    fn structured_object_key_limit_and_array_amplification_are_bounded() {
+        let keys_256: Vec<String> = (0..256).map(|i| format!("k{i}")).collect();
+        let types_256: BTreeMap<String, String> =
+            keys_256.iter().map(|k| (k.clone(), "str".into())).collect();
+        let boundary_256 = CodeStateBoundary::new(&types_256).unwrap();
+        let mut obj_256 = serde_json::Map::new();
+        for k in &keys_256 {
+            obj_256.insert(k.clone(), json!("x"));
+        }
+        let updates = project_code_receipt(
+            &receipt(&Value::Object(obj_256.clone())),
+            &boundary_256,
+            &keys_256,
+            true,
+        )
+        .expect("256-key structured object within 512 KiB must succeed");
+        assert_eq!(updates.len(), 256);
+
+        let mut obj_257 = obj_256;
+        obj_257.insert("k256".into(), json!("x"));
+        assert_eq!(
+            project_code_receipt(
+                &receipt(&Value::Object(obj_257)),
+                &boundary_256,
+                &["k0".into()],
+                true,
+            ),
+            Err(CodeStateError::SizeLimit)
+        );
+
+        let arr_boundary = CodeStateBoundary::new(&BTreeMap::from([
+            ("list_a".into(), "list".into()),
+            ("list_b".into(), "list".into()),
+        ]))
+        .unwrap();
+        let large_arr = receipt(&json!(["a".repeat(200_000)]));
+        let single_arr = project_code_receipt(&large_arr, &arr_boundary, &["list_a".into()], true)
+            .expect("single ~200 KiB array output (+ result string = ~400 KiB) must succeed");
+        assert!(single_arr.contains_key("list_a"));
+        assert!(single_arr.contains_key("result"));
+        assert_eq!(
+            project_code_receipt(
+                &large_arr,
+                &arr_boundary,
+                &["list_a".into(), "list_b".into()],
+                true,
+            ),
             Err(CodeStateError::SizeLimit)
         );
     }

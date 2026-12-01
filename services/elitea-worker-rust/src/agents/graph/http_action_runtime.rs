@@ -172,12 +172,24 @@ impl HttpActionAttempt {
                             HttpActionError::InvalidInput => NodeFailureClass::InvalidInput,
                             _ => NodeFailureClass::AuthorizationDenied,
                         };
+                        tracing::warn!(
+                            node_id = self.definition.id(),
+                            reason = "registration_error",
+                            failure_class = ?class,
+                            "http saved-child scope resolution failed"
+                        );
                         NodeFailure::new(class, ReplaySafety::NoExternalEffect)
                     })?;
                 let registered = scope
                     .registered_scope_ref()
                     .filter(|r| r.validate())
                     .ok_or_else(|| {
+                        tracing::warn!(
+                            node_id = self.definition.id(),
+                            reason = "invalid_scope_ref",
+                            failure_class = ?NodeFailureClass::AuthorizationDenied,
+                            "http saved-child scope resolution returned no valid scope_ref"
+                        );
                         NodeFailure::new(
                             NodeFailureClass::AuthorizationDenied,
                             ReplaySafety::NoExternalEffect,
@@ -189,10 +201,18 @@ impl HttpActionAttempt {
                     digest_sha256: registered.digest_sha256.clone(),
                 }))
             }
-            None if self.require_scope_ref => Err(NodeFailure::new(
-                NodeFailureClass::AuthorizationDenied,
-                ReplaySafety::NoExternalEffect,
-            )),
+            None if self.require_scope_ref => {
+                tracing::warn!(
+                    node_id = self.definition.id(),
+                    reason = "scope_provider_missing",
+                    failure_class = ?NodeFailureClass::AuthorizationDenied,
+                    "http saved-child scope provider is missing for scoped node"
+                );
+                Err(NodeFailure::new(
+                    NodeFailureClass::AuthorizationDenied,
+                    ReplaySafety::NoExternalEffect,
+                ))
+            }
             None => Ok(None),
         }
     }

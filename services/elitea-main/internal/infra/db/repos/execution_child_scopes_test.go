@@ -142,6 +142,10 @@ type mockScopeStore struct {
 	scopesByID        map[string][]byte
 	defsByKey         map[string][]byte
 	insertedRow       []byte
+	claimQueryErr     error
+	wireQueryErr      error
+	defQueryErr       error
+	runningQueryErr   error
 }
 
 func (m *mockScopeStore) WithinTx(ctx context.Context, opts pgx.TxOptions, fn func(sqlExecutor) error) error {
@@ -169,7 +173,10 @@ func (m *mockScopeStore) QueryRow(_ context.Context, query string, args ...any) 
 		return valuesRow{err: &pgconn.PgError{Code: "25006", Message: "cannot execute SELECT FOR SHARE/UPDATE in a read-only transaction"}}
 	}
 	switch {
-	case strings.Contains(query, "FROM elitea_runtime.execution_claims c"):
+	case strings.Contains(query, "FROM elitea_runtime.execution_jobs j") && strings.Contains(query, "JOIN elitea_runtime.execution_claims c"):
+		if m.claimQueryErr != nil {
+			return valuesRow{err: m.claimQueryErr}
+		}
 		if !m.claimOK {
 			return valuesRow{err: pgx.ErrNoRows}
 		}
@@ -184,10 +191,16 @@ func (m *mockScopeStore) QueryRow(_ context.Context, query string, args ...any) 
 			m.claimInput.Deadline,
 		}}
 	case strings.Contains(query, "SELECT state='RUNNING' FROM elitea_runtime.execution_jobs"):
+		if m.runningQueryErr != nil {
+			return valuesRow{err: m.runningQueryErr}
+		}
 		return valuesRow{values: []any{m.jobRunning}}
 	case strings.Contains(query, "FROM elitea_runtime.execution_definition_source_refs r"):
 		return valuesRow{values: []any{m.rootSource.CanonicalBytes(), bytes.Clone(m.rootRaw)}}
 	case strings.Contains(query, "SELECT canonical_wire,digest_sha256 FROM elitea_runtime.execution_saved_child_scopes"):
+		if m.wireQueryErr != nil {
+			return valuesRow{err: m.wireQueryErr}
+		}
 		scopeID, _ := args[2].(string)
 		raw, ok := m.scopesByID[scopeID]
 		if !ok {
@@ -204,6 +217,9 @@ func (m *mockScopeStore) QueryRow(_ context.Context, query string, args ...any) 
 	case strings.Contains(query, "SELECT count(*),COALESCE(sum(octet_length(canonical_wire)),0)"):
 		return valuesRow{values: []any{m.scopeCount, m.scopeBytes}}
 	case strings.Contains(query, "FROM elitea_runtime.execution_saved_child_definitions m"):
+		if m.defQueryErr != nil {
+			return valuesRow{err: m.defQueryErr}
+		}
 		scopeID, _ := args[2].(string)
 		raw, ok := m.defsByKey[scopeID]
 		if !ok {
@@ -523,4 +539,209 @@ nodes:
 	if len(store.insertedRow) != 0 {
 		t.Fatalf("denied NestedDB registration under disabled policy inserted a row: %d bytes", len(store.insertedRow))
 	}
+}
+
+func TestSavedChildAndClaimQueriesClassifyTransientDBErrorsAsUnavailable(t *testing.T) {
+	deadlockErr := &pgconn.PgError{Code: "40P01", Message: "deadlock detected"}
+	if !errors.Is(classifyScopeQueryErr(deadlockErr), scope.ErrUnavailable) {
+		t.Fatalf("classifyScopeQueryErr(40P01) = %v, want ErrUnavailable", classifyScopeQueryErr(deadlockErr))
+	}
+	if !errors.Is(classifyScopeQueryErr(pgx.ErrNoRows), scope.ErrDenied) {
+		t.Fatalf("classifyScopeQueryErr(ErrNoRows) = %v, want ErrDenied", classifyScopeQueryErr(pgx.ErrNoRows))
+	}
+	if !strings.Contains(savedChildClaimSQL, "FOR SHARE OF j,c,ws,e") {
+		t.Fatalf("savedChildClaimSQL does not lock j before c: %s", savedChildClaimSQL)
+	}
+
+	const childYAML = `entry_point: send
+nodes:
+  - id: send
+    type: http
+    revision: 2
+    operation: items.create
+    request: {}
+    response: {mode: json}
+    output: [res]
+`
+	rootRaw, err := json.Marshal(map[string]any{"agent_type": "pipeline", "instructions": childYAML})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootRaw, err = storage.FreezeHTTPChildVersion(11, 12, rootRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootFull := scope.FrozenDefinitionDigest(7, 11, 12, rootRaw)
+	srcWire, err := scope.NewSourceWire(7, 9, 11, 12, rootRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appJSON, _ := json.Marshal(map[string]any{
+		"id":                11,
+		"version_id":        12,
+		"source_definition": srcWire.Reference(),
+		"version_details":   map[string]any{"instructions": childYAML},
+	})
+	payload, err := proto.Marshal(&runtimev1.AgentExecutionInputV1{
+		ThreadId:    proto.String("root-thread"),
+		Application: appJSON,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execID := "0123456789abcdef0123456789abcdef"
+	rootThread := app.RootGraphThread("tenant-a", 7, 7, "root-thread")
+	wire := scope.Wire{
+		SchemaVersion:       scope.Schema,
+		Revision:            1,
+		ExecutionID:         execID,
+		Generation:          1,
+		TenantID:            "tenant-a",
+		ResourceProjectID:   7,
+		ProjectionProjectID: 7,
+		ActorID:             9,
+		RootInputSHA256:     scope.Digest(payload),
+		Family: scope.OriginalFamily{
+			Kind:            "parallel_branch",
+			ParentThreadID:  rootThread,
+			ChildThreadID:   "p1:child",
+			NodeID:          "par",
+			OwnedNodeID:     "send",
+			GraphStep:       1,
+			Ordinal:         0,
+			ConfigSHA256:    scope.Digest([]byte("cfg")),
+			InputSHA256:     scope.Digest([]byte("in")),
+			BranchesSHA256:  scope.Digest([]byte("br")),
+			CatalogSHA256:   scope.Digest([]byte("cat")),
+			AdmittedThreads: []string{"p1:child"},
+		},
+		Selected:          scope.SavedSelector{ApplicationID: 11, VersionID: 12, FrozenDefinitionSHA256: rootFull},
+		Purposes:          []scope.Purpose{scope.NestedHTTP},
+		RequestedPurposes: []scope.Purpose{scope.NestedHTTP},
+		Members: []scope.Member{{
+			MemberPath:             "",
+			ThreadID:               "p1:child",
+			ApplicationID:          11,
+			VersionID:              12,
+			FrozenDefinitionSHA256: rootFull,
+			YAMLSHA256:             scope.Digest([]byte(childYAML)),
+			AllowedNodeIDs:         []string{"send"},
+			SourceReference:        &[]scope.SourceReference{srcWire.Reference()}[0],
+		}},
+	}
+	wire.Canonicalize()
+	scopeRef := wire.Reference()
+
+	baseStore := &mockScopeStore{
+		claimOK:    true,
+		jobRunning: true,
+		claimInput: storage.HTTPActionInput{
+			Payload:             payload,
+			ProjectID:           7,
+			ActorID:             9,
+			TenantID:            "tenant-a",
+			ProjectionProjectID: 7,
+			ClaimID:             "claim-1",
+			LeaseEpoch:          1,
+			Deadline:            time.Now().Add(time.Minute),
+		},
+		rootSource: srcWire,
+		rootRaw:    rootRaw,
+		scopesByID: map[string][]byte{scopeRef.ScopeID: wire.CanonicalBytes()},
+		defsByKey:  map[string][]byte{scopeRef.ScopeID: rootRaw},
+	}
+	reg := scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family:        wire.Family,
+		Selected:      wire.Selected,
+		Purposes:      []scope.Purpose{scope.NestedHTTP},
+		Members:       []scope.RequestedMember{{MemberPath: "", ThreadID: "p1:child", FrozenDefinitionSHA256: rootFull}},
+	}
+	claim := storage.ContentClaim{
+		ExecutionID:     execID,
+		Generation:      1,
+		ClaimID:         "claim-1",
+		FenceToken:      bytes.Repeat([]byte{0x42}, 32),
+		PeerCertificate: testWorkloadCert(t, "spiffe://elitea.local/ns/default/sa/worker"),
+	}
+	newRepo := func(s *mockScopeStore) *ExecutionChildScopesRepository {
+		return &ExecutionChildScopesRepository{
+			store:    s,
+			catalog:  staticCatalogSource{},
+			purposes: map[scope.Purpose]bool{scope.NestedHTTP: true},
+		}
+	}
+
+	claimDeadlock := *baseStore
+	claimDeadlock.claimQueryErr = deadlockErr
+	if _, err := newRepo(&claimDeadlock).RegisterSavedChild(t.Context(), claim, reg); !errors.Is(err, scope.ErrUnavailable) {
+		t.Fatalf("RegisterSavedChild claim 40P01 got %v, want ErrUnavailable", err)
+	}
+
+	runningDeadlock := *baseStore
+	runningDeadlock.runningQueryErr = deadlockErr
+	if _, err := newRepo(&runningDeadlock).RegisterSavedChild(t.Context(), claim, reg); !errors.Is(err, scope.ErrUnavailable) {
+		t.Fatalf("RegisterSavedChild job-running 40P01 got %v, want ErrUnavailable", err)
+	}
+
+	wireDeadlock := *baseStore
+	wireDeadlock.wireQueryErr = deadlockErr
+	if _, err := newRepo(&wireDeadlock).ReadRegisteredSavedChildScope(t.Context(), claim, scopeRef, scope.NestedHTTP, "p1:child"); !errors.Is(err, scope.ErrUnavailable) {
+		t.Fatalf("ReadRegisteredSavedChildScope wire 40P01 got %v, want ErrUnavailable", err)
+	}
+
+	defDeadlock := *baseStore
+	defDeadlock.defQueryErr = deadlockErr
+	if _, err := newRepo(&defDeadlock).ReadRegisteredSavedChildScope(t.Context(), claim, scopeRef, scope.NestedHTTP, "p1:child"); !errors.Is(err, scope.ErrUnavailable) {
+		t.Fatalf("ReadRegisteredSavedChildScope def 40P01 got %v, want ErrUnavailable", err)
+	}
+
+	if err := newRepo(&claimDeadlock).CaptureFrozenSavedChildVersion(t.Context(), claim, 11, 12, rootFull, rootRaw, rootRaw); !errors.Is(err, scope.ErrUnavailable) {
+		t.Fatalf("CaptureFrozenSavedChildVersion claim 40P01 got %v, want ErrUnavailable", err)
+	}
+	if err := newRepo(&runningDeadlock).CaptureFrozenSavedChildVersion(t.Context(), claim, 11, 12, rootFull, rootRaw, rootRaw); !errors.Is(err, scope.ErrUnavailable) {
+		t.Fatalf("CaptureFrozenSavedChildVersion running 40P01 got %v, want ErrUnavailable", err)
+	}
+
+	// Verify lockHTTPActionClaim and lockActiveSavedChildScopeChain classify 40P01 as app.ErrUnavailable, ErrNoRows as Unauthorized/PolicyDenied.
+	admitted := app.Admission{
+		ExecutionID:      execID,
+		Generation:       1,
+		ProjectID:        7,
+		ActorID:          9,
+		ClaimID:          "claim-1",
+		LeaseEpoch:       1,
+		SavedChildScope:  &app.ScopeRef{ScopeID: scopeRef.ScopeID, Revision: 1, DigestSHA256: scopeRef.DigestSHA256},
+		SavedChildThread: "p1:child",
+	}
+	errLockDeadlock := lockHTTPActionClaim(t.Context(), errExecutor{err: deadlockErr}, admitted)
+	if !errors.Is(errLockDeadlock, app.ErrUnavailable) {
+		t.Fatalf("lockHTTPActionClaim(40P01) = %v, want app.ErrUnavailable", errLockDeadlock)
+	}
+	errLockMissing := lockHTTPActionClaim(t.Context(), errExecutor{err: pgx.ErrNoRows}, admitted)
+	if !errors.Is(errLockMissing, app.ErrUnauthorized) {
+		t.Fatalf("lockHTTPActionClaim(ErrNoRows) = %v, want app.ErrUnauthorized", errLockMissing)
+	}
+	errChainDeadlock := lockActiveSavedChildScopeChain(t.Context(), errExecutor{err: deadlockErr}, admitted)
+	if !errors.Is(errChainDeadlock, app.ErrUnavailable) {
+		t.Fatalf("lockActiveSavedChildScopeChain(40P01) = %v, want app.ErrUnavailable", errChainDeadlock)
+	}
+	errChainMissing := lockActiveSavedChildScopeChain(t.Context(), errExecutor{err: pgx.ErrNoRows}, admitted)
+	if app.FailureCode(errChainMissing) != app.CodePolicyDenied {
+		t.Fatalf("lockActiveSavedChildScopeChain(ErrNoRows) = %v, want CodePolicyDenied", errChainMissing)
+	}
+}
+
+type errExecutor struct {
+	err error
+}
+
+func (e errExecutor) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, e.err
+}
+func (e errExecutor) Query(context.Context, string, ...any) (sqlRows, error) {
+	return nil, e.err
+}
+func (e errExecutor) QueryRow(context.Context, string, ...any) sqlRow {
+	return valuesRow{err: e.err}
 }

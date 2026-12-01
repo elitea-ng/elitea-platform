@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -528,13 +529,27 @@ func TestRegisterSavedChildScopeRPC(t *testing.T) {
 	if _, err := server.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: bytes.Repeat([]byte("a"), scope.MaxWireBytes+1)}); grpcstatus.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("oversized got %v", err)
 	}
+	deniedBuf := &bytes.Buffer{}
 	deniedServer := newPoolServer(t, failingHTTPSource{err: errors.New("unused")}).WithSavedChildScopes(fakeSavedChildRegistry{err: scope.ErrDenied})
+	deniedServer.logger = slog.New(slog.NewJSONHandler(deniedBuf, nil))
 	if _, err := deniedServer.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: regJSON}); grpcstatus.Code(err) != codes.PermissionDenied {
 		t.Fatalf("denied got %v", err)
 	}
+	if !strings.Contains(deniedBuf.String(), `"saved child scope registration refused"`) ||
+		!strings.Contains(deniedBuf.String(), `"exec-1"`) ||
+		!strings.Contains(deniedBuf.String(), `"reason":"denied"`) ||
+		strings.Contains(deniedBuf.String(), "items.create") {
+		t.Fatalf("unexpected denied log line: %s", deniedBuf.String())
+	}
+	unavailBuf := &bytes.Buffer{}
 	unavailServer := newPoolServer(t, failingHTTPSource{err: errors.New("unused")}).WithSavedChildScopes(fakeSavedChildRegistry{err: scope.ErrUnavailable})
+	unavailServer.logger = slog.New(slog.NewJSONHandler(unavailBuf, nil))
 	if _, err := unavailServer.RegisterSavedChildScope(validContentContext(), &runtimev1.RegisterSavedChildScopeRequestV1{Scope: contentScope("exec-1", 1), RegistrationJson: regJSON}); grpcstatus.Code(err) != codes.Unavailable {
 		t.Fatalf("unavailable got %v", err)
+	}
+	if !strings.Contains(unavailBuf.String(), `"saved child scope registration refused"`) ||
+		!strings.Contains(unavailBuf.String(), `"reason":"unavailable"`) {
+		t.Fatalf("unexpected unavailable log line: %s", unavailBuf.String())
 	}
 	// ContentServer concurrency slot saturation must reject RegisterSavedChildScope before DB access (SEC-5D3-03).
 	for i := 0; i < cap(server.requests); i++ {

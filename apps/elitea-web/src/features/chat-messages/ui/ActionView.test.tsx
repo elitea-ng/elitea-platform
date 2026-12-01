@@ -39,4 +39,39 @@ describe('ActionView', () => {
 
     expect(screen.queryByTestId('chat-tool-action-partial-output')).toBeNull();
   });
+
+  it('shows a readable fallback status for a fan-out member without text delta and keeps streamed progress', () => {
+    const { rerender } = renderWithTheme(
+      <ActionView
+        action={{
+          type: 'parallel',
+          name: 'send_webhook',
+          status: 'error',
+          isError: true,
+          toolMeta: {
+            fanout_status: 'failed',
+            fanout_v1: { kind: 'parallel', node: 'publish', member: 'notify', ordinal: 2, total: 2 },
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('Parallel branch "notify" (2/2) — failed');
+
+    rerender(
+      <ActionView
+        action={{
+          type: 'parallel',
+          name: 'write_report',
+          status: 'complete',
+          content: 'wrote report.json',
+          toolMeta: {
+            fanout_status: 'end',
+            fanout_v1: { kind: 'parallel', node: 'publish', member: 'report', ordinal: 1, total: 2 },
+          },
+        }}
+      />,
+    );
+    expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('wrote report.json');
+  });
 });

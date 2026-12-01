@@ -17,14 +17,25 @@ func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx c
 	if repo == nil || application == 0 || application > 2147483647 || version == 0 || version > 2147483647 || !scope.ValidDigest(expected) || len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || !json.Valid(raw) || len(sourceDefinition) == 0 || len(sourceDefinition) > scope.MaxDefinitionBytes || !json.Valid(sourceDefinition) {
 		return scope.ErrDenied
 	}
-	return repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx sqlExecutor) error {
+	err := repo.store.WithinTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable}, func(tx sqlExecutor) error {
 		original, err := readSavedChildClaim(ctx, tx, claim)
-		if err != nil || scope.FrozenDefinitionDigest(original.ProjectID, application, version, raw) != expected {
+		if err != nil {
+			return err
+		}
+		if scope.FrozenDefinitionDigest(original.ProjectID, application, version, raw) != expected {
 			return scope.ErrDenied
 		}
 		var running bool
-		if tx.QueryRow(ctx, `SELECT state='RUNNING' FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=$2 FOR UPDATE`, claim.ExecutionID, claim.Generation).Scan(&running) != nil || !running {
+		if err := tx.QueryRow(ctx, `SELECT state='RUNNING' FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&running); err != nil {
+			return classifyScopeQueryErr(err)
+		}
+		if !running {
 			return scope.ErrDenied
+		}
+		// Serialize same-(execution_id, generation) captures without upgrading
+		// the FOR SHARE lock acquired by readSavedChildClaim to FOR UPDATE.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.saved_child_capture:' || $1 || ':' || ($2::bigint)::text, 0))`, claim.ExecutionID, claim.Generation); err != nil {
+			return scope.ErrUnavailable
 		}
 		var existing, sourceWire, existingSource []byte
 		err = tx.QueryRow(ctx, `SELECT d.definition_bytes,r.canonical_wire,s.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 FOR SHARE OF c,d,r,s`, claim.ExecutionID, claim.Generation, application, version, expected, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&existing, &sourceWire, &existingSource)
@@ -43,7 +54,10 @@ func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx c
 			return scope.ErrUnavailable
 		}
 		var count, used int64
-		if tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(d.byte_length+s.byte_length),0) FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2`, claim.ExecutionID, claim.Generation).Scan(&count, &used) != nil || count >= 128 || used+int64(len(raw)+len(sourceDefinition)) > scope.MaxCatalogBytes {
+		if err := tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(d.byte_length+s.byte_length),0) FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2`, claim.ExecutionID, claim.Generation).Scan(&count, &used); err != nil {
+			return scope.ErrUnavailable
+		}
+		if count >= 128 || used+int64(len(raw)+len(sourceDefinition)) > scope.MaxCatalogBytes {
 			return scope.ErrDenied
 		}
 		sourceRef, err := captureMainSourceReference(ctx, tx, original.ProjectID, original.ActorID, application, version, sourceDefinition)
@@ -59,6 +73,7 @@ func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx c
 		}
 		return nil
 	})
+	return normalizeScopeTxErr(err)
 }
 func (repo *ExecutionChildScopesRepository) ReadFrozenSavedChildVersion(ctx context.Context, claim storage.ContentClaim, application, version uint64, expected string) (json.RawMessage, error) {
 	if repo == nil || application == 0 || version == 0 || !scope.ValidDigest(expected) {
@@ -70,12 +85,18 @@ func (repo *ExecutionChildScopesRepository) ReadFrozenSavedChildVersion(ctx cont
 		if err != nil {
 			return err
 		}
-		if tx.QueryRow(ctx, `SELECT d.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 FOR SHARE OF c,d`, claim.ExecutionID, claim.Generation, application, version, expected, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&raw) != nil || len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || scope.FrozenDefinitionDigest(original.ProjectID, application, version, raw) != expected {
+		if err := tx.QueryRow(ctx, `SELECT d.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 FOR SHARE OF c,d`, claim.ExecutionID, claim.Generation, application, version, expected, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&raw); err != nil {
+			return classifyScopeQueryErr(err)
+		}
+		if len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || scope.FrozenDefinitionDigest(original.ProjectID, application, version, raw) != expected {
 			return scope.ErrDenied
 		}
 		return nil
 	})
-	return bytes.Clone(raw), err
+	if err != nil {
+		return nil, normalizeScopeTxErr(err)
+	}
+	return bytes.Clone(raw), nil
 }
 
 // One immutable bytes/frame owner serves root and descendant relations. Only
@@ -88,7 +109,10 @@ func captureMainDefinition(ctx context.Context, tx sqlExecutor, project int64, a
 		return scope.ErrUnavailable
 	}
 	var existing []byte
-	if tx.QueryRow(ctx, `SELECT definition_bytes FROM elitea_runtime.execution_captured_definitions WHERE resource_project_id=$1 AND application_id=$2 AND version_id=$3 AND definition_sha256=$4 FOR SHARE`, project, application, version, full).Scan(&existing) != nil || !bytes.Equal(existing, raw) {
+	if err := tx.QueryRow(ctx, `SELECT definition_bytes FROM elitea_runtime.execution_captured_definitions WHERE resource_project_id=$1 AND application_id=$2 AND version_id=$3 AND definition_sha256=$4 FOR SHARE`, project, application, version, full).Scan(&existing); err != nil {
+		return classifyScopeQueryErr(err)
+	}
+	if !bytes.Equal(existing, raw) {
 		return scope.ErrDenied
 	}
 	return nil
@@ -99,8 +123,8 @@ func captureMainDefinition(ctx context.Context, tx sqlExecutor, project int64, a
 // both exact common-store captures without rehashing a redeemed runtime.
 func readCapturedSavedChildSource(ctx context.Context, tx sqlExecutor, original storage.HTTPActionInput, claim storage.ContentClaim, application, version uint64, frozen string) (scope.SourceDefinition, error) {
 	var raw, definition []byte
-	if tx.QueryRow(ctx, `SELECT r.canonical_wire,d.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions d ON d.resource_project_id=r.resource_project_id AND d.application_id=r.application_id AND d.version_id=r.version_id AND d.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 AND r.resource_project_id=c.resource_project_id AND r.actor_id=c.actor_id AND r.application_id=c.application_id AND r.version_id=c.version_id FOR SHARE OF c,r,d`, claim.ExecutionID, claim.Generation, application, version, frozen, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&raw, &definition) != nil {
-		return scope.SourceDefinition{}, scope.ErrDenied
+	if err := tx.QueryRow(ctx, `SELECT r.canonical_wire,d.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions d ON d.resource_project_id=r.resource_project_id AND d.application_id=r.application_id AND d.version_id=r.version_id AND d.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 AND r.resource_project_id=c.resource_project_id AND r.actor_id=c.actor_id AND r.application_id=c.application_id AND r.version_id=c.version_id FOR SHARE OF c,r,d`, claim.ExecutionID, claim.Generation, application, version, frozen, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&raw, &definition); err != nil {
+		return scope.SourceDefinition{}, classifyScopeQueryErr(err)
 	}
 	var wire scope.SourceWire
 	if json.Unmarshal(raw, &wire) != nil || wire.ApplicationID != application || wire.VersionID != version {

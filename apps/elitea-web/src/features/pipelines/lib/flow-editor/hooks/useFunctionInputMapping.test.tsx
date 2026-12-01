@@ -930,5 +930,28 @@ describe('useFunctionInputMapping', () => {
       expect(requestCount).toBe(0);
       expect(read()?.dynamicToolNames).toEqual([]);
     });
+
+    it('does not read the catalogue for an application toolkit even without selected_tools', async () => {
+      let discoverCount = 0;
+      let availableCount = 0;
+      server.use(
+        http.post(DISCOVER, () => {
+          discoverCount += 1;
+          return HttpResponse.json({ tools: [], total: 0 });
+        }),
+        http.get(`${BASE}/elitea_core/toolkit_available_tools/prompt_lib/${PROJECT_ID}/:toolkitId`, () => {
+          availableCount += 1;
+          return HttpResponse.json({ tools: [] });
+        }),
+      );
+
+      const { read } = renderProbe([{ id: 'app-1', type: 'application', name: 'custom_toolkit', toolkit_name: 'custom_toolkit' }]);
+
+      await waitFor(() => expect(read()?.selectedToolkit).toBeDefined());
+      expect(discoverCount).toBe(0);
+      expect(availableCount).toBe(0);
+      expect(read()?.dynamicToolNames).toEqual([]);
+      expect(read()?.dynamicToolsReadFailed).toBe(false);
+    });
   });
 });

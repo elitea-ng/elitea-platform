@@ -766,6 +766,9 @@ func (service *CurrentApplicationToolSnapshotService) resolveCurrentAgentModel(
 	// This is Configurations-owned metadata. A stored or caller-projected value
 	// must never select the SDK model client implementation.
 	delete(settings, "openai_compatible")
+	// Legacy Configurations-owned metadata. A stored or caller-supplied value
+	// must never select a model integration or leak into Worker strict schemas.
+	delete(settings, "integration_uid")
 
 	modelName, _ := settings["model_name"].(string)
 	modelProjectID, modelProjectSet := positiveCurrentAgentJSONInteger(settings["model_project_id"])

@@ -33,6 +33,7 @@ import { t } from '@/shared/i18n';
 import { toolPayloadText } from '@/shared/lib/toolPayloadText';
 import { CodeDebugArtifact, CodeDebugProjectContext } from '@/shared/ui/CodeDebugArtifact';
 
+import { fanoutMemberFallbackInput, fanoutMemberFallbackOutput } from '../lib/fanoutMemberDetails';
 import { useTraceStepDetail } from '../model/traceStepDetail';
 
 import { ToolModalPane } from './ToolModalPane';
@@ -52,6 +53,7 @@ export interface ToolModalProps {
     readonly toolMeta?: Record<string, unknown>;
     readonly content?: string;
     readonly isError?: boolean;
+    readonly status?: string;
     /**
      * Set only on a pin rebuilt from a persisted `chat_message_trace_step`
      * row (#951). The listing that rebuilt it is deliberately light, so the
@@ -112,8 +114,12 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
   // Only a RESTORED pin with nothing of its own asks for anything: a live step
   // carries its body and no row identity, so this never fires for one.
   const detail = useTraceStepDetail(toolAction, open && ownInput === '' && ownOutput === '');
-  const inputText = ownInput === '' && detail !== undefined ? toolPayloadText(detail.toolInputs) : ownInput;
-  const outputText = ownOutput === '' && detail !== undefined ? detail.output : ownOutput;
+  const resolvedInput = ownInput === '' && detail !== undefined ? toolPayloadText(detail.toolInputs) : ownInput;
+  const resolvedOutput = ownOutput === '' && detail !== undefined ? detail.output : ownOutput;
+  const inputText = resolvedInput || fanoutMemberFallbackInput(toolAction.toolMeta);
+  const outputText =
+    resolvedOutput ||
+    fanoutMemberFallbackOutput(toolAction.toolMeta, toolAction.status, Boolean(toolAction.isError));
 
   return (
     <Dialog

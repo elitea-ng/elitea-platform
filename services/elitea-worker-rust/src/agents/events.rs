@@ -2541,7 +2541,11 @@ impl AgentEventProjector {
         event: &Event,
         payload: &GraphInterruptPayload,
     ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
-        if !matches!(self.state, ProjectionState::Started) || !self.active_tools.is_empty() {
+        if !matches!(
+            self.state,
+            ProjectionState::Started | ProjectionState::Complete(_)
+        ) || !self.active_tools.is_empty()
+        {
             return Err(AgentEventProjectionError::invalid_state());
         }
         let checkpoint_thread_id = self
