@@ -4544,8 +4544,9 @@ main:
   # a sealed credential, as CIDRs. Empty (the default) admits every address.
   # The chart passes it to Main only, as ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS,
   # and Main refuses to start on an invalid CIDR. The client address is
-  # resolved through global.trustedProxyCidrs, so the chart refuses a range
-  # without that list: behind an ingress every request then has the ingress's
+  # resolved through the trusted proxy list (global.trustedProxyCidrs, or the
+  # inline authentication document's trusted_proxy_cidrs), so the chart
+  # refuses a range without one: behind an ingress every request then has the ingress's
   # address, and the range admits or refuses everyone. Choose a range whose
   # addresses do not depend on the identity provider (a bastion with a local
   # account, not the SSO-protected VPN): an identity provider outage often
@@ -4554,12 +4555,14 @@ main:
   #
   # alerts are the break-glass alert rules (ADR-0059 R2.10b): a
   # PrometheusRule with EliteaBreakGlassActive (critical: an elevation is
-  # active, on max of elitea_admin_elevations_active) and
+  # active, on max of elitea_admin_elevations_active),
   # EliteaBreakGlassReviewOverdue (warning: an ended elevation is past its
-  # review time, on max of elitea_admin_elevation_reviews_overdue). Rendered
+  # review time, on max of elitea_admin_elevation_reviews_overdue) and
+  # EliteaBreakGlassMetricsUnreadable (warning: a replica could not read the
+  # gauges for 10 minutes, so the other two cannot fire). Rendered
   # only where monitoring.coreos.com/v1 exists and something scrapes Main's
   # metrics listener (main.safetyAlerts.podMonitor or the audit export's
-  # PodMonitor); it adds no PodMonitor of its own. Route both to your
+  # PodMonitor); it adds no PodMonitor of its own. Route all three to your
   # on-call, and send the quarterly drill's test page through the same route.
   breakGlass:
     alerts:

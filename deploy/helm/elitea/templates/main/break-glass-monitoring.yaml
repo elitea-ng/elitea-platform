@@ -50,5 +50,17 @@ spec:
           annotations:
             summary: "{{ "{{" }} $value {{ "}}" }} break-glass review(s) are overdue"
             description: "An ended break-glass elevation is past its review time. A holder of access.breakglass.review records the review in Admin > Access. See the break-glass runbook."
+        # A replica could not read the gauges (the ledger or the review
+        # settings). A failed read writes no gauge sample, and max() over no
+        # sample does not fire, so without this rule the two above go quiet
+        # exactly when they cannot see. read_ok is written on every scrape.
+        - alert: EliteaBreakGlassMetricsUnreadable
+          expr: min(elitea_admin_elevations_read_ok) == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "elitea-main cannot read the break-glass gauges"
+            description: "A replica of elitea-main could not read the break-glass gauges from PostgreSQL for 10 minutes, so EliteaBreakGlassActive and EliteaBreakGlassReviewOverdue cannot fire. Check the elitea-main log and the database. See the break-glass runbook."
 {{- end }}
 {{- end }}

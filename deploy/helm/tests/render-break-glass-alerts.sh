@@ -4,8 +4,8 @@
 #
 # Renders templates/main/break-glass-monitoring.yaml and checks:
 #   - with the Prometheus Operator API and the default listener, one
-#     PrometheusRule holding both rules, EliteaBreakGlassActive and
-#     EliteaBreakGlassReviewOverdue, and no PodMonitor (the safety or the
+#     PrometheusRule holding the rules EliteaBreakGlassActive,
+#     EliteaBreakGlassReviewOverdue and EliteaBreakGlassMetricsUnreadable, and no PodMonitor (the safety or the
 #     audit export PodMonitor scrapes the port; a second one would double
 #     every sum());
 #   - with an audit exporter configured, the rule still renders;
@@ -18,6 +18,8 @@
 # fixtures/break-glass-alerts.test.yaml proves, with two replicas reporting:
 #   - EliteaBreakGlassActive fires for a gauge of 1, once, and not for 0;
 #   - EliteaBreakGlassReviewOverdue fires for an overdue gauge of 1.
+#   - EliteaBreakGlassMetricsUnreadable fires when one replica's read fails
+#     for 10 minutes, and not for a single failed scrape.
 #
 # PROMTOOL names the binary (default: promtool on PATH). CI sets
 # BREAK_GLASS_ALERTS_REQUIRE_PROMTOOL=1, so a missing promtool fails the job
@@ -73,8 +75,12 @@ if rule["metadata"]["labels"].get("release") != "prom":
 alerts = {r["alert"]: r for g in rule["spec"]["groups"] for r in g["rules"] if "alert" in r}
 want = {"EliteaBreakGlassActive": ("elitea_admin_elevations_active", "critical"),
         "EliteaBreakGlassReviewOverdue": ("elitea_admin_elevation_reviews_overdue", "warning")}
-if set(alerts) != set(want):
-    sys.exit(f"render-break-glass-alerts: want the rules {sorted(want)}, got {sorted(alerts)}")
+blind = "EliteaBreakGlassMetricsUnreadable"
+if set(alerts) != set(want) | {blind}:
+    sys.exit(f"render-break-glass-alerts: want the rules {sorted(set(want) | {blind})}, got {sorted(alerts)}")
+# The gauge rules go quiet on a failed read (no sample); this one must not.
+if " ".join(alerts[blind]["expr"].split()) != "min(elitea_admin_elevations_read_ok) == 0":
+    sys.exit(f"render-break-glass-alerts: {blind} does not take min() of the read-ok gauge: {alerts[blind]['expr']}")
 for name, (series, severity) in want.items():
     expr = " ".join(alerts[name]["expr"].split())
     if not expr.startswith(f"max({series})"):
@@ -85,7 +91,7 @@ for name, (series, severity) in want.items():
         sys.exit(f"render-break-glass-alerts: {name} is not {severity}")
 yaml.safe_dump({"groups": rule["spec"]["groups"]}, open(sys.argv[2], "w"))
 PY
-echo "render-break-glass-alerts: the chart renders both rules"
+echo "render-break-glass-alerts: the chart renders the three rules"
 
 if ! command -v "$PROMTOOL" >/dev/null 2>&1; then
   if [ "${BREAK_GLASS_ALERTS_REQUIRE_PROMTOOL:-0}" = "1" ]; then

@@ -28,7 +28,7 @@ The level is recorded on the credential and in its issue event. An elevation giv
 
 ### The level for an identity provider repair
 
-The usual reason to use a sealed credential is that the identity provider is down or misconfigured. Repairing it means changing identity trust: the identity providers, the SCIM clients and their tokens. Those are `critical` actions that only the `super_admin` level allows. Issue the credential for that repair with `--level super_admin`. An `admin`-level credential signs in, but it cannot change identity trust. The access posture list fails `no_emergency_path` until a usable `super_admin` credential exists.
+The usual reason to use a sealed credential is that the identity provider is down or misconfigured. Repairing it means changing identity trust: the identity providers, the SCIM clients and their tokens. Those are `critical` actions that only the `super_admin` level allows. Issue the credential for that repair with `--level super_admin`. An `admin`-level credential signs in, but it cannot change identity trust. Keep at least one usable `super_admin` credential: check with `break-glass list`.
 
 ### Issue a credential at incident time
 
@@ -157,7 +157,7 @@ A VPN that signs in through the same identity provider does not count: an identi
 Every refusal answers the same page, *The sign-in was not accepted*, with the status `401`, whatever failed. The cause is in the server log (`sealed break-glass sign-in refused`, with a `cause`). The address is not logged, only a keyed digest of it.
 
 <Note title="The trusted proxy list">
-Behind an ingress whose addresses are not in `global.trustedProxyCidrs`, every request has the ingress's address. A configured range then admits or refuses everyone, and the per-client limit becomes one bucket that a flood from anywhere can fill: the page is locked out, it does not open. Set the trusted proxy list before you rely on this page. The access posture list reports the case.
+Behind an ingress whose addresses are not in the trusted proxy list (`global.trustedProxyCidrs`, or the authentication document's `trusted_proxy_cidrs`), every request has the ingress's address. A configured range then admits or refuses everyone, and the per-client limit becomes one bucket that a flood from anywhere can fill: the page is locked out, it does not open. Set the trusted proxy list before you rely on this page.
 </Note>
 
 The page is mounted when the deployment has a single sign-on plane (OIDC or SAML) and server-side browser sessions. A deployment that signs in with Form users only has no identity provider to lose, and its Form sign-in is the way in. Main logs `break-glass: the sealed sign-in page is composed` at startup when the page is there.
@@ -212,14 +212,15 @@ Main reports the break-glass figures on its metrics listener (port `9464`, `ELIT
 
 No series names a person, a session or a credential.
 
-Where the Prometheus Operator is installed, the chart ships two rules (`main.breakGlass.alerts`, on by default):
+Where the Prometheus Operator is installed, the chart ships three rules (`main.breakGlass.alerts`, on by default):
 
 | Alert | Severity | Fires when |
 | --- | --- | --- |
 | `EliteaBreakGlassActive` | `critical` | `max(elitea_admin_elevations_active) > 0`: an elevation is active. |
 | `EliteaBreakGlassReviewOverdue` | `warning` | `max(elitea_admin_elevation_reviews_overdue) > 0`: a review is overdue. |
+| `EliteaBreakGlassMetricsUnreadable` | `warning` | `min(elitea_admin_elevations_read_ok) == 0` for 10 minutes: a replica cannot read the gauges, so the two rules above cannot fire. |
 
-The rules take `max()`, not `sum()`: two replicas that report `1` are one elevation. Route both to your on-call, through a route that does not depend on the identity provider. Without the Prometheus Operator, scrape port `9464` of elitea-main and load the same rules into your Prometheus.
+The rules take `max()`, not `sum()`: two replicas that report `1` are one elevation. A failed read writes no gauge sample, and a rule over no sample does not fire, so `EliteaBreakGlassMetricsUnreadable` says when the other two are blind. Route all three to your on-call, through a route that does not depend on the identity provider. Without the Prometheus Operator, scrape port `9464` of elitea-main and load the same rules into your Prometheus.
 
 ## Point the notice webhook at Slack, Teams or PagerDuty
 
@@ -227,11 +228,13 @@ E-mail can be down when break-glass is used. The notice webhook (`main.breakGlas
 
 <Steps>
 <Step title="Get the receiver's URL">
-- **Slack:** an incoming webhook of a private channel.
-- **Microsoft Teams:** a workflow with the trigger *When a Teams webhook request is received*.
-- **PagerDuty:** an Events API v2 integration. Its body format differs, so put a small relay in front that checks `X-Webhook-Signature` and calls PagerDuty.
+Each body is the same generic JSON for every receiver (`type`, ids, `time`, `level`, `path`). Slack, Teams and PagerDuty each want their own format, so none of them can take the call directly: point the webhook at something that checks `X-Webhook-Signature` and builds the message from the JSON.
 
-Each body is the same generic JSON for every receiver. A receiver that wants its own format needs a relay.
+- **Slack:** a Slack workflow with a webhook trigger that takes the JSON's fields as variables and posts to a private channel, or a small relay that posts `text` to an incoming webhook. An incoming webhook alone refuses the body (`400`, no `text`).
+- **Microsoft Teams:** a workflow with the trigger *When a Teams webhook request is received* and your own step that builds the message from the JSON. The stock *post to a channel* template expects a card and does not post this body.
+- **PagerDuty:** a small relay that calls the Events API v2 with a summary built from the JSON.
+
+Test the receiver with the drill: a body it refuses leaves the notice waiting, and the sender tries again every hour.
 </Step>
 <Step title="Put the URL in a Secret">
 The URL carries the receiver's token, so it is a credential:
@@ -259,21 +262,25 @@ Choose one pre-issued credential (an envelope or a split pair) and its custodian
 When a source range is set, go to the [address inside the source range](#the-address-inside-the-source-range) without single sign-on. Open `https://<your Elitea host>/auth/break-glass`.
 </Step>
 <Step title="Sign in with the credential">
-Give the reason `Quarterly break-glass drill, <ticket>` (an unbound credential: start with your full name). Check that the console opens, that the elevation banner shows, and that one read in the console works. Do not change anything.
+Give the reason `Quarterly break-glass drill, <ticket>` (an unbound credential: start with your full name). Check that the console opens and that one read in the console works. Do not change anything. Check from the workload that the elevation is active:
+
+```bash
+kubectl -n <ns> exec deploy/elitea-main -- /elitea-main break-glass list --elevations
+```
 </Step>
 <Step title="Check that the loud parts fired">
 Within a minute: `EliteaBreakGlassActive` pages the on-call, the activation e-mails arrive, and the notice webhook posts to its channel. A part that did not fire is the drill's finding.
 </Step>
 <Step title="Send a test page through the alert route">
-Send one test alert with the same labels as the rule, so it takes the same route:
+Send one test alert with the rule's name and severity, so it takes the same route whether you route by name or by severity. The extra `drill` label makes it a separate alert, so it does not resolve or replace the real one:
 
 ```bash
-amtool alert add EliteaBreakGlassDrill severity=critical \
+amtool alert add alertname=EliteaBreakGlassActive severity=critical drill=true \
   --annotation=summary="Break-glass drill test page" \
   --alertmanager.url=http://<alertmanager>:9093
 ```
 
-Check that the on-call receives it.
+Check that the on-call receives it. If your route also matches on labels that Prometheus adds (for example `namespace` or the `main.breakGlass.alerts.labels`), add them to the command.
 </Step>
 <Step title="End the elevation">
 Sign out (`/auth/logout`), or end it from the workload:

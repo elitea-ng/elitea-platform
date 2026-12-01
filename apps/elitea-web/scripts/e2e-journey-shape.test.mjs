@@ -1552,8 +1552,12 @@ describe('ADR-0059 R3.13a — one persona per built-in role, seeded and signed i
  *  3. the verb stops oidc-mock before the command and starts it again in an
  *     EXIT trap, so a failed journey cannot leave the stack without its
  *     provider;
- *  4. CI RUNS IT: ci-web-e2e.yml calls the verb with this project, on the
- *     smoke leg every run has.
+ *  4. CI RUNS IT, with the list reporter only: the HTML report titles each
+ *     fill with its value, and it is uploaded. Also: ci-web-e2e.yml calls the verb with this project, on the
+ *     smoke leg every run of its e2e job has. (Whether that job runs on a
+ *     pull request is the lane filter's decision: scripts/ci/e2e-lane-filter.sh
+ *     counts the sealed spec and the sealed sign-in code as image paths, and
+ *     its own test holds that.)
  */
 const SEALED_SPEC = 'e2e/journeys/admin/break-glass.sealed.spec.ts';
 
@@ -1590,6 +1594,11 @@ export function sealedJourneyProblems({ config, workflow, stack }) {
   } else if (step[1] !== SMOKE_LEG.e2e) {
     problems.push(`ci-web-e2e.yml runs the sealed journey on ${step[1]}, not on the smoke leg ${SMOKE_LEG.e2e}`);
   }
+  const command = workflow.match(/npx playwright test --project=sealed-break-glass[^\n]*/)?.[0] ?? '';
+  if (command !== '' && (!/--reporter=list\b/.test(command) || /--reporter=[^\s]*html/.test(command))) {
+    problems.push('ci-web-e2e.yml runs the sealed journey with a reporter that records the credential');
+  }
+  if (!/trace:\s*'off'/.test(block)) problems.push('the sealed-break-glass project records a trace');
   return problems;
 }
 
@@ -1627,6 +1636,18 @@ describe('#2601 — the sealed journey runs with the identity provider stopped, 
     const stack = current.stack.replace('trap sealed_restore EXIT', 'true');
     expect(sealedJourneyProblems({ ...current, stack })).toContain(
       'the verb does not start oidc-mock again in an EXIT trap',
+    );
+  });
+
+  it('rejects a run that writes the HTML report or a trace', () => {
+    const current = inputs();
+    const workflow = current.workflow.replace('--project=sealed-break-glass --reporter=list', '--project=sealed-break-glass');
+    const config = current.config.replace(/(name: 'sealed-break-glass'[\s\S]*?)trace: 'off',/, '$1');
+    expect(sealedJourneyProblems({ ...current, workflow, config })).toEqual(
+      expect.arrayContaining([
+        'ci-web-e2e.yml runs the sealed journey with a reporter that records the credential',
+        'the sealed-break-glass project records a trace',
+      ]),
     );
   });
 

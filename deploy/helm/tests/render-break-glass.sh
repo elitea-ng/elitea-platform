@@ -203,11 +203,22 @@ refused "an egress allowlist without the Secret reference" "egressAllowlist is s
 # without global.trustedProxyCidrs is refused: behind an ingress it would admit
 # or refuse everyone. The range reaches Main's container only, as one
 # comma-separated variable, never the shared ConfigMap or another workload.
-refused "a sealed source range without global.trustedProxyCidrs" \
+# values-standalone.yaml carries a Form document with trusted_proxy_cidrs;
+# Main merges that list with the variable, so the refusal cases drop it.
+refused "a sealed source range without any trusted proxy list" \
   "main.breakGlass.sealedSourceCidrs is set but global.trustedProxyCidrs is empty" \
+  --set 'main.fileConfig.authConfig.document.trusted_proxy_cidrs=null' \
   --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24}'
 refused "a sealed source range that is not a CIDR" "sealedSourceCidrs" \
   --set 'global.trustedProxyCidrs={10.0.0.0/8}' --set 'main.breakGlass.sealedSourceCidrs={bastion}'
+for bad in 10.40.0.0/33 300.0.0.0/8 2001:db8::/129; do
+  refused "a sealed source range entry out of bounds ($bad)" "sealedSourceCidrs" \
+    --set 'global.trustedProxyCidrs={10.0.0.0/8}' --set "main.breakGlass.sealedSourceCidrs={$bad}"
+done
+# The authentication document's own list is enough: Main merges it.
+helm template bg "$CHART" "${standalone[@]}" \
+  --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24}' > /dev/null \
+  || { echo "FAIL: a sealed source range with the document's trusted_proxy_cidrs was refused" >&2; exit 1; }
 helm template bg "$CHART" "${standalone[@]}" \
   --set 'global.trustedProxyCidrs={10.0.0.0/8}' \
   --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24,2001:db8::/48}' > "$work/sealed-range.yaml"

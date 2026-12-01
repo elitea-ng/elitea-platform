@@ -73,3 +73,26 @@ tests:
       - eval_time: 6m
         alertname: EliteaBreakGlassActive
         exp_alerts: []
+
+  # One replica cannot read the gauges: a single failed scrape does not page,
+  # ten minutes of them do; the other replica reading fine does not hide it.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_admin_elevations_read_ok{instance="10.0.0.1:9464", pod="elitea-main-a"}'
+        values: '1x2 0 1x2 0x14'
+      - series: 'elitea_admin_elevations_read_ok{instance="10.0.0.2:9464", pod="elitea-main-b"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: EliteaBreakGlassMetricsUnreadable
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: EliteaBreakGlassMetricsUnreadable
+        exp_alerts: []
+      - eval_time: 17m
+        alertname: EliteaBreakGlassMetricsUnreadable
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "elitea-main cannot read the break-glass gauges"
+              description: "A replica of elitea-main could not read the break-glass gauges from PostgreSQL for 10 minutes, so EliteaBreakGlassActive and EliteaBreakGlassReviewOverdue cannot fire. Check the elitea-main log and the database. See the break-glass runbook."

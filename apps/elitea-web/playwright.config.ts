@@ -689,7 +689,7 @@ export default defineConfig({
      * Chromium only: the sealed cookie is `__Host-` and Secure, and the stack
      * serves http://localhost, which Chromium treats as a secure origin and
      * WebKit does not. `retries: 0`: a credential works once, so a retry
-     * could only fail. `trace: 'off'`: a trace records the typed credential.
+     * could only fail.
      */
     {
       name: 'sealed-break-glass',
@@ -700,6 +700,11 @@ export default defineConfig({
         // Not CHROMIUM_LAUNCH_OPTIONS: --disable-web-security would weaken
         // the same-origin rules the page's form and cookie depend on.
         launchOptions: { args: ['--no-sandbox'] },
+        // No artifact may hold the credential: a trace records the typed
+        // value. The field is a password field, so screenshots and video show
+        // dots; they stay for a failure's diagnosis. The HTML report titles
+        // each fill with its value, so CI runs this project with the list
+        // reporter only (ci-web-e2e.yml; shape rule 11 holds it).
         trace: 'off',
       },
       testMatch: SEALED_BREAK_GLASS_JOURNEY,

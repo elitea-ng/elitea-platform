@@ -10,8 +10,10 @@
 - **New PrometheusRule, on by default.** Where the Prometheus Operator API
   exists and Main's metrics port is scraped (the safety or audit export
   `PodMonitor`), the chart renders a `PrometheusRule` (`elitea-main-break-glass` for the release name `elitea`) with
-  two alerts: `EliteaBreakGlassActive` (`critical`, an elevation is active)
-  and `EliteaBreakGlassReviewOverdue` (`warning`, a review is overdue). Every
+  three alerts: `EliteaBreakGlassActive` (`critical`, an elevation is
+  active), `EliteaBreakGlassReviewOverdue` (`warning`, a review is overdue)
+  and `EliteaBreakGlassMetricsUnreadable` (`warning`, a replica could not
+  read the gauges for 10 minutes, so the other two cannot fire). Every
   use of break-glass, including the quarterly drill, now pages the route that
   takes `severity: critical`.
 - New chart keys `main.breakGlass.alerts.enabled` (default `true`) and
@@ -20,7 +22,7 @@
 
 **No migration.**
 
-**Who is affected.** Operators with the Prometheus Operator: route both alerts
+**Who is affected.** Operators with the Prometheus Operator: route the alerts
 to the on-call through a route that does not depend on the identity provider,
 or set `main.breakGlass.alerts.enabled: false` and load your own rules. See
 the [break-glass runbook](../../apps/elitea-docs/src/content/docs/deployment/break-glass-runbook.mdx#alerts).
