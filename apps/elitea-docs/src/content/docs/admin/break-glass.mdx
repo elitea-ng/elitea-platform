@@ -291,6 +291,26 @@ It never shows the selector, the verifier, the stored digest or anything derived
 
 A credential whose account was deleted by hand still lists, with the account's id and no name or e-mail address. If that account was the reserved one, the row reads as bound, not `unbound`, because the credential itself records only the account it names.
 
+## Posture checks
+
+The [access posture](/admin/users-and-roles#access-posture) (`GET /api/v2/admin/access/posture`) checks the break-glass configuration, so that a setup that will not work on the day, or that works too easily, shows up before the day. Only a `fail` check that needs attention counts as a failure. A `warn` check is worth fixing, and an `info` check is a fact.
+
+| Id | Severity | Needs attention when | How to clear it |
+| --- | --- | --- | --- |
+| `no_emergency_path` | `fail` | Single sign-on is the only way to sign in (an identity provider is enabled, from the environment or from **Authentication**, and Form sign-in is off), and no usable sealed credential of the level `super_admin` exists. A credential counts only if it is unused, not revoked and not expired, and its person (or the reserved account) is not suspended. An `admin`-level credential cannot repair identity trust, so it does not count. Until the sunset date, an `inherit` token of a global administrator can also repair a provider; the check does not count it. | Issue a credential from the main workload with `elitea-main break-glass issue --level super_admin` (see the [runbook](/deployment/break-glass-runbook#sealed-credentials)). |
+| `break_glass_approval_off` | `fail` | Approval is off, or a switch-off is scheduled and its delay has not passed yet. The text gives the time it takes effect. | Switch approval on in **Configuration › Break-glass**. This also cancels a scheduled switch-off. |
+| `sealed_without_trusted_proxies` | `fail` | A sealed credential can be used and the trusted proxy list (`global.trustedProxyCidrs`) is empty. Behind an ingress, every request then has the ingress's address, so the attempt limit of the sealed sign-in page is one bucket for everyone. Failed attempts from anywhere can lock the operator out of the page on the day it is needed. | Set `global.trustedProxyCidrs` to the addresses of your ingress. |
+| `sealed_credential_expired` | `fail` | An unused, unrevoked credential is past its expiry. It is no emergency path any more. | Revoke it with `elitea-main break-glass revoke <id>`, destroy its envelope, and issue a replacement if it was an emergency path. |
+| `no_notice_channel` | `fail` | No mailer and no notice webhook are configured, so nobody is told when break-glass is used. | Configure outbound e-mail, or the [notice webhook](#who-is-told) `main.breakGlass.noticeWebhook`, or both. |
+| `break_glass_too_few_approvers` | `warn` | Approval is on (or not yet off) and fewer than two people who are not suspended hold `access.breakglass.approve` through a standing role. Nobody approves their own request, so the online path cannot complete for them. | Give a second person a role that holds `access.breakglass.approve` (`admin` or `super_admin`). |
+| `break_glass_no_independent_reviewer` | `warn` | Nobody who holds neither `admin` nor `super_admin` holds `access.breakglass.review`, so an elevation is reviewed by an administrator or by nobody. | Give the Security auditor role to a person who will not use break-glass (see [The review after use](#the-review-after-use)). |
+| `unreviewed_elevations` | `warn` | An elevation moved to `unreviewed_no_reviewer` in the last 90 days and no global administrator has acknowledged it. The facts list the elevation ids. | A global administrator reads each record and [acknowledges it](#notes-and-the-acknowledgement). It also stops being listed 90 days after the move. |
+| `sealed_credential_expiring` | `warn` | A usable credential expires within 30 days. The text names it by its label, its level, its age and its expiry. | Issue a replacement, then revoke the old one. |
+| `unbound_sealed_credential` | `warn` | An unbound credential can be used. It signs in as the reserved break-glass account, not as a named person. The text names it by its custodian label and its age. | Check that each envelope is sealed and with its custodian. Revoke the credential when the envelope is no longer needed. |
+| `sealed_without_network_range` | `info` | A sealed credential can be used and the sealed sign-in page admits any network address. This is the default: an identity provider outage often takes the VPN with it. Never a failure. | Optional. A deployment with a bastion or a fixed egress can set `main.breakGlass.sealedSourceCidrs`. |
+
+A sealed credential in the facts is named by its id, label, level, whether it is unbound, and its issue and expiry dates. The facts never carry its selector or anything derived from its secret.
+
 ## Sealed sessions
 
 A sealed session is how a [sealed credential](/deployment/break-glass-runbook#sealed-credentials) signs in when single sign-on is down. It is not an ordinary session with more permissions. It is a separate kind of session with its own limits:
