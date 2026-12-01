@@ -13,7 +13,7 @@
   override. A `role` filter returns role changes only.
 - The admin console has the page **Security › Access history**. In the old
   two-group navigation, **Access history** is beside **Access**.
-- Shared migration **0290** adds three indexes. One is a partial index on
+- Shared migration **0292** adds three indexes. One is a partial index on
   `centry.audit_events` over the central override rows.
 
 **Who is affected.** Scripts that read the route and expect only role changes.

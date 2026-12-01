@@ -1,4 +1,4 @@
--- 0290_admin_access_history_indexes.sql — the indexes of the Access history
+-- 0292_admin_access_history_indexes.sql — the indexes of the Access history
 -- (GET /api/v2/admin/access/history; ADR-0059 decision 4 "What changes on
 -- upgrade" and decision 8 "Reading it"; story R3.17, issue 2621).
 --
@@ -24,7 +24,7 @@
 DO $$
 BEGIN
 IF to_regclass('centry.audit_events') IS NULL THEN
-    RAISE NOTICE '0290: centry.audit_events absent, no central override index';
+    RAISE NOTICE '0292: centry.audit_events absent, no central override index';
     RETURN;
 END IF;
 
