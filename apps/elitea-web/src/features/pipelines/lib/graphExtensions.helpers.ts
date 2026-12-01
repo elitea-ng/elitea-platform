@@ -8,6 +8,9 @@ export function extensionRecord(value: unknown): ExtensionRecord {
 export function extensionText(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
+export function extensionMissingPolicy(value: unknown): unknown {
+  return value === null ? 'null' : value;
+}
 export function extensionNumberText(value: unknown): string {
   return typeof value === 'number' ? String(value) : extensionText(value);
 }

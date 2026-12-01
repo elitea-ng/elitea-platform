@@ -111,4 +111,13 @@ describe('explicit data shaping contracts', () => {
   it.each(['collect', 'sum_int', 'min_int', 'max_int', 'first', 'last'])('accepts explicit %s selectors with unknown values', (operation) => {
     expect(fields({ ...aggregate, operations: [{ operation, output: 'value', field: { path: '/opaque', missing: 'skip', null: 'error' } }] })).toEqual([]);
   });
+  it('admits unquoted YAML missing: null (JS null) like the Worker while keeping null:, missing_list, and null_list strict', () => {
+    expect(fields({ ...aggregate, group_by: [{ path: '/expectation', output: 'expectation', missing: null }] })).toEqual([]);
+    expect(fields({ ...aggregate, operations: [{ operation: 'last', output: 'note', field: { path: '/note', missing: null, null: 'keep' } }] })).toEqual([]);
+    expect(fields({ ...split, source: 'row', split: { mode: 'row_field', path: '/items' }, retain: { mode: 'only', fields: [{ path: '/label', output: 'label', missing: null }] } })).toEqual([]);
+    expect(fields({ ...aggregate, group_by: [{ path: '/a', output: 'a', missing: true }] })).toContain('group_by[0].missing');
+    expect(fields({ ...aggregate, operations: [{ operation: 'first', output: 'v', field: { path: '/x', missing: null, null: null } }] })).toContain('operations[0].field.null');
+    expect(fields({ ...split, missing_list: null })).toContain('missing_list');
+    expect(fields({ ...split, null_list: null })).toContain('null_list');
+  });
 });
