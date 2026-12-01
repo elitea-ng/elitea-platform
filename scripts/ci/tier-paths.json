@@ -444,6 +444,7 @@
         "scripts/ci/stack-image-hash.mjs",
         "scripts/ci/check-e2e-paths.mjs",
         ".github/workflows/ci-build-once.yml",
+        "scripts/acceptance/etl/pipelines/**",
         ".github/workflows/ci-rust.yml"
       ]
     },
@@ -464,6 +465,7 @@
         "services/elitea-main/internal/runtimecomposition/current_rust_worker_toolkit_capability_snapshot.json",
         "services/elitea-main/internal/rustonly/rust_only_toolkit_tools.json",
         "services/elitea-main/internal/infra/extract/testdata/**",
+        "scripts/acceptance/etl/pipelines/**",
         ".github/workflows/ci-rust-shared.yml"
       ]
     },

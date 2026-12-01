@@ -668,11 +668,15 @@ async fn parallel_toolkit_alongside_http_and_etl_publish_fixture_execute_cleanly
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(http_executor.calls.lock().unwrap().len(), 1);
     let args = seen_args.lock().unwrap();
+    // etl_job.yaml maps `filepath` and `bucket_name` as `{type: fixed, value: null}`,
+    // and a fixed mapping is forwarded verbatim, so the call carries explicit nulls.
     assert_eq!(
         args[0],
         json!({
+            "filepath": null,
             "filename": "reports/report-run1.json",
             "filedata": "{\"ok\":true}",
+            "bucket_name": null,
         })
     );
     let results = result["publish_results"]

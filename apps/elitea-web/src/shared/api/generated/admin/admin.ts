@@ -7200,6 +7200,478 @@ export function useDenyElevationRequest<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type startElevationResponse200 = {
+  data: Elevation;
+  status: 200;
+};
+
+export type startElevationResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type startElevationResponse403 = {
+  data: ElevationRefusal;
+  status: 403;
+};
+
+export type startElevationResponse404 = {
+  data: ElevationNotFoundResponse;
+  status: 404;
+};
+
+export type startElevationResponse409 = {
+  data: ElevationRefusal;
+  status: 409;
+};
+
+export type startElevationResponse410 = {
+  data: ElevationRefusal;
+  status: 410;
+};
+
+export type startElevationResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type startElevationResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type startElevationResponseSuccess = startElevationResponse200 & {
+  headers: Headers;
+};
+export type startElevationResponseError = (
+  | startElevationResponse401
+  | startElevationResponse403
+  | startElevationResponse404
+  | startElevationResponse409
+  | startElevationResponse410
+  | startElevationResponse500
+  | startElevationResponse503
+) & {
+  headers: Headers;
+};
+
+export type startElevationResponse =
+  startElevationResponseSuccess | startElevationResponseError;
+
+export const getStartElevationUrl = (elevationID: string) => {
+  return `/admin/access/elevations/${elevationID}/start`;
+};
+
+/**
+ * Starts the caller's approved request in the browser session that made
+ * it (ADR-0059 decision 5, "Path 1" steps 4 to 6, R2.2c). The expiry is
+ * computed now, from the start and the duration of the request. The
+ * row, its `started` security audit event and the activation notices are
+ * written in one transaction. There is no extension: more time is a new
+ * request after this one ends.
+ *
+ * For a holder of `access.breakglass.request` through a standing role,
+ * in a browser session whose sign-in is within the re-authentication
+ * window of the `break_glass` section (default and maximum 15 minutes).
+ * An older sign-in answers 401 `reauthentication_required`: the client
+ * signs in again with the limit and retries. Another session of the
+ * same person answers 403 `elevation_other_session`. An approval older
+ * than the request lifetime answers 410 `elevation_approval_expired`.
+ * The person checks of the approval are repeated. No body.
+ * @summary Start an approved elevation
+ */
+export const startElevation = async (
+  elevationID: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<startElevationResponse> => {
+  return eliteaFetch<startElevationResponse>(
+    getStartElevationUrl(elevationID),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getStartElevationQueryKey = (elevationID: string) => {
+  return ["POST", `/admin/access/elevations/${elevationID}/start`] as const;
+};
+
+export const getStartElevationQueryOptions = <
+  TData = Awaited<ReturnType<typeof startElevation>>,
+  TError =
+    ErrorResponse | ElevationRefusal | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof startElevation>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getStartElevationQueryKey(elevationID);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof startElevation>>> = ({
+    signal,
+  }) => startElevation(elevationID, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: elevationID !== null && elevationID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof startElevation>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type StartElevationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof startElevation>>
+>;
+export type StartElevationQueryError =
+  ErrorResponse | ElevationRefusal | ElevationNotFoundResponse | N500Response;
+
+export function useStartElevation<
+  TData = Awaited<ReturnType<typeof startElevation>>,
+  TError =
+    ErrorResponse | ElevationRefusal | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof startElevation>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startElevation>>,
+          TError,
+          Awaited<ReturnType<typeof startElevation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useStartElevation<
+  TData = Awaited<ReturnType<typeof startElevation>>,
+  TError =
+    ErrorResponse | ElevationRefusal | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof startElevation>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startElevation>>,
+          TError,
+          Awaited<ReturnType<typeof startElevation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useStartElevation<
+  TData = Awaited<ReturnType<typeof startElevation>>,
+  TError =
+    ErrorResponse | ElevationRefusal | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof startElevation>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Start an approved elevation
+ */
+
+export function useStartElevation<
+  TData = Awaited<ReturnType<typeof startElevation>>,
+  TError =
+    ErrorResponse | ElevationRefusal | ElevationNotFoundResponse | N500Response,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof startElevation>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getStartElevationQueryOptions(elevationID, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type endElevationResponse200 = {
+  data: Elevation;
+  status: 200;
+};
+
+export type endElevationResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type endElevationResponse403 = {
+  data: ElevationRefusal;
+  status: 403;
+};
+
+export type endElevationResponse404 = {
+  data: ElevationNotFoundResponse;
+  status: 404;
+};
+
+export type endElevationResponse409 = {
+  data: ElevationRefusal;
+  status: 409;
+};
+
+export type endElevationResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type endElevationResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type endElevationResponseSuccess = endElevationResponse200 & {
+  headers: Headers;
+};
+export type endElevationResponseError = (
+  | endElevationResponse401
+  | endElevationResponse403
+  | endElevationResponse404
+  | endElevationResponse409
+  | endElevationResponse500
+  | endElevationResponse503
+) & {
+  headers: Headers;
+};
+
+export type endElevationResponse =
+  endElevationResponseSuccess | endElevationResponseError;
+
+export const getEndElevationUrl = (elevationID: string) => {
+  return `/admin/access/elevations/${elevationID}/end`;
+};
+
+/**
+ * Ends an active elevation now (ADR-0059 decision 5, R2.2c). The holder
+ * ends their own, with the end reason `holder`; a holder of
+ * `access.breakglass.approve` through a standing role ends anyone's,
+ * with the end reason `approver`. The end writes its `ended` security
+ * audit event and moves the elevation to `review_pending`. The next
+ * request of the session resolves no elevated permission.
+ *
+ * For a holder of `access.breakglass.request` or
+ * `access.breakglass.approve`, in a browser session. An elevated
+ * session can call it. No body.
+ * @summary End an active elevation early
+ */
+export const endElevation = async (
+  elevationID: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<endElevationResponse> => {
+  return eliteaFetch<endElevationResponse>(getEndElevationUrl(elevationID), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getEndElevationQueryKey = (elevationID: string) => {
+  return ["POST", `/admin/access/elevations/${elevationID}/end`] as const;
+};
+
+export const getEndElevationQueryOptions = <
+  TData = Awaited<ReturnType<typeof endElevation>>,
+  TError =
+    | N401Response
+    | ElevationRefusal
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof endElevation>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getEndElevationQueryKey(elevationID);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof endElevation>>> = ({
+    signal,
+  }) => endElevation(elevationID, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: elevationID !== null && elevationID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof endElevation>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type EndElevationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof endElevation>>
+>;
+export type EndElevationQueryError =
+  | N401Response
+  | ElevationRefusal
+  | ElevationNotFoundResponse
+  | N500Response
+  | ErrorResponse;
+
+export function useEndElevation<
+  TData = Awaited<ReturnType<typeof endElevation>>,
+  TError =
+    | N401Response
+    | ElevationRefusal
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof endElevation>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof endElevation>>,
+          TError,
+          Awaited<ReturnType<typeof endElevation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEndElevation<
+  TData = Awaited<ReturnType<typeof endElevation>>,
+  TError =
+    | N401Response
+    | ElevationRefusal
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof endElevation>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof endElevation>>,
+          TError,
+          Awaited<ReturnType<typeof endElevation>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEndElevation<
+  TData = Awaited<ReturnType<typeof endElevation>>,
+  TError =
+    | N401Response
+    | ElevationRefusal
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof endElevation>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary End an active elevation early
+ */
+
+export function useEndElevation<
+  TData = Awaited<ReturnType<typeof endElevation>>,
+  TError =
+    | N401Response
+    | ElevationRefusal
+    | ElevationNotFoundResponse
+    | N500Response
+    | ErrorResponse,
+>(
+  elevationID: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof endElevation>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getEndElevationQueryOptions(elevationID, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type getElevationReviewResponse200 = {
   data: ElevationReview;
   status: 200;

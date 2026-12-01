@@ -77,6 +77,10 @@ type oidcLoginState struct {
 	targetTo string
 	limit    time.Duration
 	limited  bool
+	// sessionRef is the browser session that started a limited sign-in
+	// (0: none). The callback renews that session in place when it presents
+	// it again (browsersession.Manager.StepUpCookie, issue 2597).
+	sessionRef int64
 }
 
 // oidcStateLimitSeparator separates the nonce from the limit in the state's
@@ -87,11 +91,21 @@ type oidcLoginState struct {
 // mints as "_" and a UUID and which holds no ":" either.
 const oidcStateLimitSeparator = ":"
 
-func encodeLoginHead(nonce string, limit time.Duration, limited bool) string {
+// encodeBoundLoginHead is the head of a signed login state: the nonce alone
+// for an ordinary sign-in, `<nonce>:<max_age seconds>` for a limited one,
+// and `<nonce>:<max_age seconds>:<session ref>` for a limited one started
+// from a browser session. The reference is bound to the SIGNED state, so the
+// callback steps up only the session that asked (issue 2597). sessionRef 0
+// binds none.
+func encodeBoundLoginHead(nonce string, limit time.Duration, limited bool, sessionRef int64) string {
 	if !limited {
 		return nonce
 	}
-	return nonce + oidcStateLimitSeparator + strconv.FormatInt(int64(limit/time.Second), 10)
+	head := nonce + oidcStateLimitSeparator + strconv.FormatInt(int64(limit/time.Second), 10)
+	if sessionRef > 0 {
+		head += oidcStateLimitSeparator + strconv.FormatInt(sessionRef, 10)
+	}
+	return head
 }
 
 // decodeLoginHead reads the limit from a VERIFIED state head. A head
@@ -103,11 +117,29 @@ func decodeLoginHead(head string) (time.Duration, bool) {
 	if separator < 0 {
 		return 0, false
 	}
-	seconds, err := strconv.ParseInt(head[separator+1:], 10, 64)
+	raw := head[separator+1:]
+	if end := strings.Index(raw, oidcStateLimitSeparator); end >= 0 {
+		raw = raw[:end]
+	}
+	seconds, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || seconds < 0 {
 		return 0, true
 	}
 	return time.Duration(seconds) * time.Second, true
+}
+
+// decodeLoginSessionRef reads the session reference of a VERIFIED limited
+// state head, and 0 when it has none or it does not parse: no step-up.
+func decodeLoginSessionRef(head string) int64 {
+	parts := strings.Split(head, oidcStateLimitSeparator)
+	if len(parts) != 3 {
+		return 0
+	}
+	ref, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil || ref <= 0 {
+		return 0
+	}
+	return ref
 }
 
 // checkAuthTime decides the authentication time of the session a callback
@@ -127,11 +159,7 @@ func decodeLoginHead(head string) (time.Duration, bool) {
 // recorded at the edge of the limit, so the check that asked for this sign-in
 // with the same limit passes it instead of asking again in a loop.
 func checkAuthTime(authTime *float64, login oidcLoginState, now time.Time) (time.Time, bool) {
-	var at time.Time
-	if authTime != nil && !math.IsNaN(*authTime) && !math.IsInf(*authTime, 0) && *authTime > 0 {
-		whole, fraction := math.Modf(*authTime)
-		at = time.Unix(int64(whole), int64(fraction*float64(time.Second))).UTC()
-	}
+	at := statedAuthTime(authTime)
 	if !login.limited {
 		return at, true
 	}
@@ -177,10 +205,11 @@ func checkAuthenticationInstant(at time.Time, limit, skew time.Duration, now tim
 // samlLoginRequest is what the signed SAML request cookie carries back to
 // the ACS.
 type samlLoginRequest struct {
-	requestID string
-	targetTo  string
-	limit     time.Duration
-	limited   bool
+	requestID  string
+	targetTo   string
+	limit      time.Duration
+	limited    bool
+	sessionRef int64
 }
 
 // checkAuthnInstant decides the authentication time of the session a SAML
@@ -209,4 +238,13 @@ func checkAuthnInstant(authnInstant *time.Time, request samlLoginRequest, skew t
 	}
 	at, ok := checkAuthenticationInstant(at, request.limit, skew, now)
 	return at, ok, ok
+}
+
+// statedAuthTime is the auth_time claim as the provider stated it, or zero.
+func statedAuthTime(authTime *float64) time.Time {
+	if authTime == nil || math.IsNaN(*authTime) || math.IsInf(*authTime, 0) || *authTime <= 0 {
+		return time.Time{}
+	}
+	whole, fraction := math.Modf(*authTime)
+	return time.Unix(int64(whole), int64(fraction*float64(time.Second))).UTC()
 }
