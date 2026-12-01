@@ -678,6 +678,201 @@ impl crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistr
     }
 }
 
+type NestedPgAuthorities = (
+    Arc<dyn ParallelCheckpointAuthority>,
+    Arc<dyn NodeRecoveryFactory>,
+    crate::agents::graph::node_events::PipelineNodeEventSender,
+);
+
+async fn activate_nested_pg_authorities(
+    h: &Harness,
+    attempt: u64,
+    root_digest: [u8; 32],
+    thread: &str,
+    app_paths: &[&str],
+) -> NestedPgAuthorities {
+    let fence = [u8::try_from(attempt).unwrap(); 32];
+    let writer = CheckpointWriterAuthority::new(
+        "tenant-1".to_owned(),
+        1,
+        2,
+        "agent.execute.application.v1",
+        root_digest,
+        thread.to_owned(),
+        "execution-1".to_owned(),
+        1,
+        format!("claim-{attempt}"),
+        attempt,
+        attempt,
+        1_700_000_000_000_000 + i64::try_from(attempt).unwrap() * 1_000_000,
+        "workload-1".to_owned(),
+        "producer-1".to_owned(),
+        fence,
+    )
+    .unwrap();
+    let owned_paths: Vec<String> = app_paths.iter().map(|p| (*p).to_owned()).collect();
+    let family = Arc::new(
+        PostgresCheckpointer::activate(
+            h.pool.clone(),
+            writer,
+            CheckpointLimits::default(),
+            Arc::new(TestStateWriterLease::current()),
+        )
+        .await
+        .unwrap()
+        .with_application_paths(&owned_paths)
+        .await
+        .unwrap(),
+    );
+    let authority: Arc<dyn ParallelCheckpointAuthority> = family.clone();
+    let journals: Arc<dyn NodeRecoveryFactory> = family;
+    let (events, receiver) = crate::agents::graph::node_events::pipeline_node_event_channel();
+    tokio::spawn(async move {
+        if let Ok(mut drain) = receiver.drain("invocation", "saved", "saved").await {
+            while drain.recv().await.is_some() {}
+        }
+    });
+    (authority, journals, events)
+}
+
+fn compile_root_with_child(
+    h: &Harness,
+    pg: NestedPgAuthorities,
+    root: &PipelineDefinition,
+    child: (&str, &str, PipelineDefinition, PipelineNodeRuntimes),
+    composition_defs: std::collections::BTreeMap<String, PipelineDefinition>,
+) -> CompiledGraph {
+    let (authority, journals, events) = pg;
+    let root_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
+        vec![(child.0.to_owned(), child.1.to_owned(), child.2, child.3)],
+        &events,
+    );
+    let mut runtimes =
+        PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(root_resolver))))
+            .with_code(h.runtime.clone())
+            .with_node_recovery_authority(journals)
+            .with_parallel(ParallelCompilerBinding::for_tests(
+                authority.clone(),
+                tokio::time::Instant::now() + Duration::from_secs(3600),
+                None,
+            ));
+    if !composition_defs.is_empty() {
+        runtimes = runtimes.with_composition_definitions(composition_defs);
+    }
+    let checkpointer: Arc<dyn Checkpointer> = authority;
+    root.compile_subgraph_with_runtime(checkpointer, &runtimes)
+        .unwrap()
+}
+
+fn assert_s2_fanout_scope_registrations(
+    registrar: &TestScopeRegistrar,
+    kind: &str,
+    node_id: &str,
+    owned_node_id: Option<&str>,
+) {
+    let regs = registrar.calls();
+    assert!(
+        regs.iter()
+            .any(|r| r["family"]["kind"] == "agent_graph" && r["parent"].is_null()),
+        "expected S1 agent_graph registration: {regs:?}"
+    );
+    let s2_regs: Vec<_> = regs
+        .iter()
+        .filter(|r| r["family"]["kind"] == kind)
+        .collect();
+    let s2_ordinals: std::collections::BTreeSet<i64> = s2_regs
+        .iter()
+        .filter_map(|r| r["family"]["ordinal"].as_i64())
+        .collect();
+    assert_eq!(
+        s2_ordinals,
+        std::collections::BTreeSet::from([0, 1]),
+        "one S2 {kind} scope per branch/item (idempotent across worker replacement): {s2_regs:?}"
+    );
+    for s2 in s2_regs {
+        assert!(s2["parent"].is_object(), "S2 must parent-chain to S1: {s2}");
+        assert_eq!(s2["family"]["node_id"], node_id);
+        if let Some(owned) = owned_node_id {
+            assert_eq!(s2["family"]["owned_node_id"], owned);
+        }
+        assert_eq!(s2["purposes"], serde_json::json!(["code_recovery"]));
+    }
+}
+
+async fn compile_depth2_direct_attempt(
+    h: &Harness,
+    attempt: u64,
+    registrar: Arc<TestScopeRegistrar>,
+    defs: [&PipelineDefinition; 3],
+) -> CompiledGraph {
+    use crate::agents::pipeline::saved_child_scope_provider::{
+        SavedChildHttpOwner, SavedChildMemberSpec, SavedChildRootIdentity,
+    };
+    const P1_FROZEN: [u8; 32] = [0xcd; 32];
+    const P2_FROZEN: [u8; 32] = [0xab; 32];
+
+    let [root, p1_def, p2_def] = defs;
+    let pg = activate_nested_pg_authorities(
+        h,
+        attempt,
+        root.definition_digest(),
+        "saved-depth2",
+        &["p1_agent", "p1_agent/p2_agent"],
+    )
+    .await;
+    let p2_owner = SavedChildHttpOwner::new(23, 29, &P2_FROZEN, p2_def.unowned_code_node_ids())
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
+    let p2_runtimes = PipelineNodeRuntimes::default()
+        .with_code(h.runtime.clone())
+        .with_direct_tool_recovery(pg.1.clone())
+        .with_saved_http_owner(p2_owner)
+        .with_application_scope_path("p1_agent/p2_agent".to_owned());
+    let p1_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
+        vec![(
+            "p2_agent".to_owned(),
+            "silver_partition".to_owned(),
+            p2_def.clone(),
+            p2_runtimes,
+        )],
+        &pg.2,
+    );
+    let mut p1_owner =
+        SavedChildHttpOwner::new(13, 19, &P1_FROZEN, std::collections::BTreeSet::new())
+            .with_action_kinds(false, false)
+            .with_code_capabilities(true, false, false, false);
+    p1_owner.push_member_spec(SavedChildMemberSpec {
+        member_path: "p2_agent".to_owned(),
+        frozen_definition_sha256: "ab".repeat(32),
+        allowed_node_ids: p2_def.unowned_code_node_ids(),
+    });
+    let p1_runtimes =
+        PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(p1_resolver))))
+            .with_code(h.runtime.clone())
+            .with_direct_tool_recovery(pg.1.clone())
+            .with_saved_child_registrar(registrar)
+            .with_root_source_identity(SavedChildRootIdentity {
+                application_id: 13,
+                version_id: 19,
+                frozen_definition_sha256: "cd".repeat(32),
+            })
+            .with_saved_http_owner(p1_owner)
+            .with_saved_code_owner(SavedCodeOwner::new(
+                13,
+                19,
+                &P1_FROZEN,
+                p1_def.code_node_ids(),
+            ))
+            .with_application_scope_path("p1_agent".to_owned());
+    compile_root_with_child(
+        h,
+        pg,
+        root,
+        ("p1_agent", "middle_pipeline", p1_def.clone(), p1_runtimes),
+        std::collections::BTreeMap::new(),
+    )
+}
+
 /// PR 2 (direct depth-2): `root -> p1 -> p2 -> Code` executes with
 /// `CodeVisitScope::Registered` and survives Worker crash at both entry
 /// (`validate`) and non-entry (`normalize`) Code nodes without re-running
@@ -685,18 +880,11 @@ impl crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeRegistr
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
 async fn real_pg_depth2_direct_saved_code_executes_with_registered_scope_and_survives_crash() {
-    use crate::agents::pipeline::saved_child_scope_provider::{
-        SavedChildHttpOwner, SavedChildMemberSpec, SavedChildRootIdentity,
-    };
-
     let p2_def = PipelineDefinition::from_yaml(&saved_yaml(false)).unwrap();
     let p1_yaml = "entry_point: p2_agent\nstate:\n  input: {type: str, value: p0}\n  messages: {type: list, value: []}\n  count: {type: int, value: 0}\nnodes:\n  - {id: p2_agent, type: agent, tool: silver_partition, input_mapping: {task: {type: fixed, value: partition}}, output: [count], transition: END}\n";
     let p1_def = PipelineDefinition::from_yaml(p1_yaml).unwrap();
     let root_yaml = "entry_point: p1_agent\nstate:\n  input: {type: str, value: p0}\n  messages: {type: list, value: []}\n  count: {type: int, value: 0}\nnodes:\n  - {id: p1_agent, type: agent, tool: middle_pipeline, input_mapping: {task: {type: fixed, value: middle}}, output: [count], transition: END}\n";
     let root = PipelineDefinition::from_yaml(root_yaml).unwrap();
-
-    const P1_FROZEN: [u8; 32] = [0xcd; 32];
-    const P2_FROZEN: [u8; 32] = [0xab; 32];
 
     for (crash_at_submits, label) in [(1usize, "entry"), (2usize, "non-entry")] {
         let h = harness_with(
@@ -712,133 +900,9 @@ async fn real_pg_depth2_direct_saved_code_executes_with_registered_scope_and_sur
             .unwrap()
             .extend((0..16).map(|_| completed()));
         let registrar = Arc::new(TestScopeRegistrar::new());
+        let defs = [&root, &p1_def, &p2_def];
 
-        let compile_attempt = |attempt: u64| {
-            let h = &h;
-            let registrar = Arc::clone(&registrar);
-            let root = &root;
-            let p1_def = &p1_def;
-            let p2_def = &p2_def;
-            async move {
-                let fence = [u8::try_from(attempt).unwrap(); 32];
-                let writer = CheckpointWriterAuthority::new(
-                    "tenant-1".to_owned(),
-                    1,
-                    2,
-                    "agent.execute.application.v1",
-                    root.definition_digest(),
-                    "saved-depth2".to_owned(),
-                    "execution-1".to_owned(),
-                    1,
-                    format!("claim-{attempt}"),
-                    attempt,
-                    attempt,
-                    1_700_000_000_000_000 + i64::try_from(attempt).unwrap() * 1_000_000,
-                    "workload-1".to_owned(),
-                    "producer-1".to_owned(),
-                    fence,
-                )
-                .unwrap();
-                let family = Arc::new(
-                    PostgresCheckpointer::activate(
-                        h.pool.clone(),
-                        writer,
-                        CheckpointLimits::default(),
-                        Arc::new(TestStateWriterLease::current()),
-                    )
-                    .await
-                    .unwrap()
-                    .with_application_paths(&[
-                        "p1_agent".to_owned(),
-                        "p1_agent/p2_agent".to_owned(),
-                    ])
-                    .await
-                    .unwrap(),
-                );
-                let authority: Arc<dyn ParallelCheckpointAuthority> = family.clone();
-                let journals: Arc<dyn NodeRecoveryFactory> = family;
-                let (events, receiver) =
-                    crate::agents::graph::node_events::pipeline_node_event_channel();
-                tokio::spawn(async move {
-                    if let Ok(mut drain) = receiver.drain("invocation", "saved", "saved").await {
-                        while drain.recv().await.is_some() {}
-                    }
-                });
-
-                let p2_owner =
-                    SavedChildHttpOwner::new(23, 29, &P2_FROZEN, p2_def.unowned_code_node_ids())
-                        .with_action_kinds(false, false)
-                        .with_code_capabilities(true, false, false, false);
-                let p2_runtimes = PipelineNodeRuntimes::default()
-                    .with_code(h.runtime.clone())
-                    .with_direct_tool_recovery(journals.clone())
-                    .with_saved_http_owner(p2_owner)
-                    .with_application_scope_path("p1_agent/p2_agent".to_owned());
-                let p1_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
-                    vec![(
-                        "p2_agent".to_owned(),
-                        "silver_partition".to_owned(),
-                        p2_def.clone(),
-                        p2_runtimes,
-                    )],
-                    &events,
-                );
-                let mut p1_owner =
-                    SavedChildHttpOwner::new(13, 19, &P1_FROZEN, std::collections::BTreeSet::new())
-                        .with_action_kinds(false, false)
-                        .with_code_capabilities(true, false, false, false);
-                p1_owner.push_member_spec(SavedChildMemberSpec {
-                    member_path: "p2_agent".to_owned(),
-                    frozen_definition_sha256: "ab".repeat(32),
-                    allowed_node_ids: p2_def.unowned_code_node_ids(),
-                });
-                let p1_runtimes =
-                    PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(p1_resolver))))
-                        .with_code(h.runtime.clone())
-                        .with_direct_tool_recovery(journals.clone())
-                        .with_saved_child_registrar(registrar)
-                        .with_root_source_identity(SavedChildRootIdentity {
-                            application_id: 13,
-                            version_id: 19,
-                            frozen_definition_sha256: "cd".repeat(32),
-                        })
-                        .with_saved_http_owner(p1_owner)
-                        .with_saved_code_owner(SavedCodeOwner::new(
-                            13,
-                            19,
-                            &P1_FROZEN,
-                            p1_def.code_node_ids(),
-                        ))
-                        .with_application_scope_path("p1_agent".to_owned());
-
-                let root_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
-                    vec![(
-                        "p1_agent".to_owned(),
-                        "middle_pipeline".to_owned(),
-                        p1_def.clone(),
-                        p1_runtimes,
-                    )],
-                    &events,
-                );
-                let runtimes = PipelineNodeRuntimes::new(
-                    None,
-                    None,
-                    Some(Arc::new(Activations(root_resolver))),
-                )
-                .with_code(h.runtime.clone())
-                .with_node_recovery_authority(journals)
-                .with_parallel(ParallelCompilerBinding::for_tests(
-                    authority.clone(),
-                    tokio::time::Instant::now() + Duration::from_secs(3600),
-                    None,
-                ));
-                let checkpointer: Arc<dyn Checkpointer> = authority;
-                root.compile_subgraph_with_runtime(checkpointer, &runtimes)
-                    .unwrap()
-            }
-        };
-
-        let graph = compile_attempt(1).await;
+        let graph = compile_depth2_direct_attempt(&h, 1, Arc::clone(&registrar), defs).await;
         let killed = run_until(&graph, HashMap::new(), "saved-depth2", || {
             h.supervisor.lock().unwrap().submits >= crash_at_submits
         })
@@ -851,7 +915,7 @@ async fn real_pg_depth2_direct_saved_code_executes_with_registered_scope_and_sur
         let before = identities(&h);
         assert_eq!(before.len(), crash_at_submits);
 
-        let graph = compile_attempt(2).await;
+        let graph = compile_depth2_direct_attempt(&h, 2, Arc::clone(&registrar), defs).await;
         let state = graph
             .invoke(HashMap::new(), ExecutionConfig::new("saved-depth2"))
             .await
@@ -866,7 +930,10 @@ async fn real_pg_depth2_direct_saved_code_executes_with_registered_scope_and_sur
         assert_eq!(after[..crash_at_submits], before[..]);
         assert_eq!(dispatch_rows(&h).await, (2, 0));
         let visit_scopes = scopes(&h);
-        assert!(!visit_scopes.is_empty());
+        assert!(
+            visit_scopes.len() >= 2,
+            "validate and normalize must each record a Registered scope (plus re-attach if interrupted mid-node): {visit_scopes:?}"
+        );
         for scope in visit_scopes {
             assert!(
                 scope.get("scope_id").is_some()
@@ -882,24 +949,116 @@ async fn real_pg_depth2_direct_saved_code_executes_with_registered_scope_and_sur
     }
 }
 
+async fn compile_etl_map_attempt(
+    h: &Harness,
+    attempt: u64,
+    registrar: Arc<TestScopeRegistrar>,
+    defs: [&PipelineDefinition; 3],
+) -> CompiledGraph {
+    use crate::agents::pipeline::saved_child_scope_provider::{
+        SavedChildHttpOwner, SavedChildMemberSpec, SavedChildRootIdentity,
+    };
+    const CLEAN_FROZEN: [u8; 32] = [0xcd; 32];
+    const BATCH_FROZEN: [u8; 32] = [0xab; 32];
+
+    let [etl_root, silver_clean_def, silver_batch_def] = defs;
+    let pg = activate_nested_pg_authorities(
+        h,
+        attempt,
+        etl_root.definition_digest(),
+        "saved-etl-map",
+        &["silver_clean", "silver_clean/batch_worker"],
+    )
+    .await;
+    let batch_owner = SavedChildHttpOwner::new(
+        23,
+        29,
+        &BATCH_FROZEN,
+        silver_batch_def.unowned_code_node_ids(),
+    )
+    .with_action_kinds(false, false)
+    .with_code_capabilities(true, false, false, false);
+    let batch_runtimes = PipelineNodeRuntimes::default()
+        .with_code(h.runtime.clone())
+        .with_direct_tool_recovery(pg.1.clone())
+        .with_saved_http_owner(batch_owner)
+        .with_application_scope_path("silver_clean/batch_worker".to_owned());
+    let clean_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
+        vec![(
+            "batch_worker".to_owned(),
+            "silver_batch".to_owned(),
+            silver_batch_def.clone(),
+            batch_runtimes,
+        )],
+        &pg.2,
+    );
+    let mut clean_owner = SavedChildHttpOwner::new(
+        13,
+        19,
+        &CLEAN_FROZEN,
+        std::collections::BTreeSet::from(["per_batch".to_owned()]),
+    )
+    .with_action_kinds(false, false)
+    .with_code_capabilities(true, false, false, false);
+    clean_owner.push_member_spec(SavedChildMemberSpec {
+        member_path: "batch_worker".to_owned(),
+        frozen_definition_sha256: "ab".repeat(32),
+        allowed_node_ids: std::collections::BTreeSet::new(),
+    });
+    let clean_runtimes =
+        PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(clean_resolver))))
+            .with_code(h.runtime.clone())
+            .with_direct_tool_recovery(pg.1.clone())
+            .with_saved_child_registrar(registrar)
+            .with_root_source_identity(SavedChildRootIdentity {
+                application_id: 13,
+                version_id: 19,
+                frozen_definition_sha256: "cd".repeat(32),
+            })
+            .with_saved_http_owner(clean_owner)
+            .with_saved_code_owner(SavedCodeOwner::new(
+                13,
+                19,
+                &CLEAN_FROZEN,
+                silver_clean_def.code_node_ids(),
+            ))
+            .with_composition_definitions(std::collections::BTreeMap::from([(
+                "batch_worker".to_owned(),
+                silver_batch_def.clone(),
+            )]))
+            .with_application_scope_path("silver_clean".to_owned());
+    let comp_defs = std::collections::BTreeMap::from([
+        ("silver_clean".to_owned(), silver_clean_def.clone()),
+        (
+            "silver_clean/batch_worker".to_owned(),
+            silver_batch_def.clone(),
+        ),
+    ]);
+    compile_root_with_child(
+        h,
+        pg,
+        etl_root,
+        (
+            "silver_clean",
+            "silver_clean_app",
+            silver_clean_def.clone(),
+            clean_runtimes,
+        ),
+        comp_defs,
+    )
+}
+
 /// PR 2 (ETL Map): `etl_job -> silver_clean -> per_batch (Map) -> batch_worker -> silver_batch (Code)`
 /// registers S1 (`agent_graph`) -> parent-chained S2 (`map_item`) and recovers
 /// cleanly across Worker kill mid-Map.
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
 async fn real_pg_etl_map_of_saved_code_registers_s1_to_s2_and_survives_worker_kill() {
-    use crate::agents::pipeline::saved_child_scope_provider::{
-        SavedChildHttpOwner, SavedChildMemberSpec, SavedChildRootIdentity,
-    };
-
     let silver_batch_def = PipelineDefinition::from_yaml(&saved_yaml(false)).unwrap();
     let silver_clean_yaml = "entry_point: per_batch\nstate:\n  items: {type: list, value: [{id: 1}, {id: 2}]}\n  input: {type: str, value: p0}\n  messages: {type: list, value: []}\n  count: {type: int, value: 0}\n  mapped: {type: list, value: []}\nnodes:\n  - {id: per_batch, type: map, worker: batch_worker, source: items, item: entity, index: item_index, outputs: [count], destination: mapped, max_items: 4, max_concurrency: 2, reduction: ordered_collection, transition: END}\n  - {id: batch_worker, type: agent, tool: silver_batch, input: [entity, item_index], input_mapping: {task: {type: fixed, value: partition}}, output: [count]}\n";
     let silver_clean_def = PipelineDefinition::from_yaml(silver_clean_yaml).unwrap();
     let etl_root_yaml = "entry_point: silver_clean\nstate:\n  items: {type: list, value: [{id: 1}, {id: 2}]}\n  messages: {type: list, value: []}\n  count: {type: int, value: 0}\nnodes:\n  - {id: silver_clean, type: agent, tool: silver_clean_app, input_mapping: {task: {type: fixed, value: clean}}, output: [count], transition: END}\n";
     let etl_root = PipelineDefinition::from_yaml(etl_root_yaml).unwrap();
-
-    const CLEAN_FROZEN: [u8; 32] = [0xcd; 32];
-    const BATCH_FROZEN: [u8; 32] = [0xab; 32];
 
     let h = harness_with(
         QUIET,
@@ -914,151 +1073,9 @@ async fn real_pg_etl_map_of_saved_code_registers_s1_to_s2_and_survives_worker_ki
         .unwrap()
         .extend((0..32).map(|_| completed()));
     let registrar = Arc::new(TestScopeRegistrar::new());
+    let defs = [&etl_root, &silver_clean_def, &silver_batch_def];
 
-    let compile_attempt = |attempt: u64| {
-        let h = &h;
-        let registrar = Arc::clone(&registrar);
-        let etl_root = &etl_root;
-        let silver_clean_def = &silver_clean_def;
-        let silver_batch_def = &silver_batch_def;
-        async move {
-            let fence = [u8::try_from(attempt).unwrap(); 32];
-            let writer = CheckpointWriterAuthority::new(
-                "tenant-1".to_owned(),
-                1,
-                2,
-                "agent.execute.application.v1",
-                etl_root.definition_digest(),
-                "saved-etl-map".to_owned(),
-                "execution-1".to_owned(),
-                1,
-                format!("claim-{attempt}"),
-                attempt,
-                attempt,
-                1_700_000_000_000_000 + i64::try_from(attempt).unwrap() * 1_000_000,
-                "workload-1".to_owned(),
-                "producer-1".to_owned(),
-                fence,
-            )
-            .unwrap();
-            let family = Arc::new(
-                PostgresCheckpointer::activate(
-                    h.pool.clone(),
-                    writer,
-                    CheckpointLimits::default(),
-                    Arc::new(TestStateWriterLease::current()),
-                )
-                .await
-                .unwrap()
-                .with_application_paths(&[
-                    "silver_clean".to_owned(),
-                    "silver_clean/batch_worker".to_owned(),
-                ])
-                .await
-                .unwrap(),
-            );
-            let authority: Arc<dyn ParallelCheckpointAuthority> = family.clone();
-            let journals: Arc<dyn NodeRecoveryFactory> = family;
-            let (events, receiver) =
-                crate::agents::graph::node_events::pipeline_node_event_channel();
-            tokio::spawn(async move {
-                if let Ok(mut drain) = receiver.drain("invocation", "saved", "saved").await {
-                    while drain.recv().await.is_some() {}
-                }
-            });
-
-            let batch_owner = SavedChildHttpOwner::new(
-                23,
-                29,
-                &BATCH_FROZEN,
-                silver_batch_def.unowned_code_node_ids(),
-            )
-            .with_action_kinds(false, false)
-            .with_code_capabilities(true, false, false, false);
-            let batch_runtimes = PipelineNodeRuntimes::default()
-                .with_code(h.runtime.clone())
-                .with_direct_tool_recovery(journals.clone())
-                .with_saved_http_owner(batch_owner)
-                .with_application_scope_path("silver_clean/batch_worker".to_owned());
-
-            let clean_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
-                vec![(
-                    "batch_worker".to_owned(),
-                    "silver_batch".to_owned(),
-                    silver_batch_def.clone(),
-                    batch_runtimes,
-                )],
-                &events,
-            );
-            let mut clean_owner = SavedChildHttpOwner::new(
-                13,
-                19,
-                &CLEAN_FROZEN,
-                std::collections::BTreeSet::from(["per_batch".to_owned()]),
-            )
-            .with_action_kinds(false, false)
-            .with_code_capabilities(true, false, false, false);
-            clean_owner.push_member_spec(SavedChildMemberSpec {
-                member_path: "batch_worker".to_owned(),
-                frozen_definition_sha256: "ab".repeat(32),
-                allowed_node_ids: std::collections::BTreeSet::new(),
-            });
-            let clean_runtimes =
-                PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(clean_resolver))))
-                    .with_code(h.runtime.clone())
-                    .with_direct_tool_recovery(journals.clone())
-                    .with_saved_child_registrar(registrar)
-                    .with_root_source_identity(SavedChildRootIdentity {
-                        application_id: 13,
-                        version_id: 19,
-                        frozen_definition_sha256: "cd".repeat(32),
-                    })
-                    .with_saved_http_owner(clean_owner)
-                    .with_saved_code_owner(SavedCodeOwner::new(
-                        13,
-                        19,
-                        &CLEAN_FROZEN,
-                        silver_clean_def.code_node_ids(),
-                    ))
-                    .with_composition_definitions(std::collections::BTreeMap::from([(
-                        "batch_worker".to_owned(),
-                        silver_batch_def.clone(),
-                    )]))
-                    .with_application_scope_path("silver_clean".to_owned());
-
-            let root_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
-                vec![(
-                    "silver_clean".to_owned(),
-                    "silver_clean_app".to_owned(),
-                    silver_clean_def.clone(),
-                    clean_runtimes,
-                )],
-                &events,
-            );
-            let runtimes =
-                PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(root_resolver))))
-                    .with_code(h.runtime.clone())
-                    .with_node_recovery_authority(journals)
-                    .with_composition_definitions(std::collections::BTreeMap::from([
-                        ("silver_clean".to_owned(), silver_clean_def.clone()),
-                        (
-                            "silver_clean/batch_worker".to_owned(),
-                            silver_batch_def.clone(),
-                        ),
-                    ]))
-                    .with_parallel(ParallelCompilerBinding::for_tests(
-                        authority.clone(),
-                        tokio::time::Instant::now() + Duration::from_secs(3600),
-                        None,
-                    ));
-            let checkpointer: Arc<dyn Checkpointer> = authority;
-            etl_root
-                .compile_subgraph_with_runtime(checkpointer, &runtimes)
-                .unwrap()
-        }
-    };
-
-    let graph = compile_attempt(1).await;
+    let graph = compile_etl_map_attempt(&h, 1, Arc::clone(&registrar), defs).await;
     let killed = run_until(&graph, HashMap::new(), "saved-etl-map", || {
         h.supervisor.lock().unwrap().submits >= 2
     })
@@ -1068,7 +1085,7 @@ async fn real_pg_etl_map_of_saved_code_registers_s1_to_s2_and_survives_worker_ki
     let before = identities(&h);
     assert!(!before.is_empty(), "first Worker dispatched before crash");
 
-    let graph = compile_attempt(2).await;
+    let graph = compile_etl_map_attempt(&h, 2, Arc::clone(&registrar), defs).await;
     graph
         .invoke(HashMap::new(), ExecutionConfig::new("saved-etl-map"))
         .await
@@ -1078,31 +1095,146 @@ async fn real_pg_etl_map_of_saved_code_registers_s1_to_s2_and_survives_worker_ki
     assert!(before.iter().all(|id| after.contains(id)));
     assert_eq!(dispatch_rows(&h).await, (4, 0));
 
-    let regs = registrar.calls();
-    assert!(
-        regs.iter()
-            .any(|r| r["family"]["kind"] == "agent_graph" && r["parent"].is_null()),
-        "expected S1 agent_graph registration: {regs:?}"
-    );
-    let s2_regs: Vec<_> = regs
-        .iter()
-        .filter(|r| r["family"]["kind"] == "map_item")
-        .collect();
-    let s2_ordinals: std::collections::BTreeSet<i64> = s2_regs
-        .iter()
-        .filter_map(|r| r["family"]["ordinal"].as_i64())
-        .collect();
-    assert_eq!(
-        s2_ordinals,
-        std::collections::BTreeSet::from([0, 1]),
-        "one S2 map_item scope per item (idempotent across worker replacement): {s2_regs:?}"
-    );
-    for s2 in s2_regs {
-        assert!(s2["parent"].is_object(), "S2 must parent-chain to S1: {s2}");
-        assert_eq!(s2["family"]["node_id"], "per_batch");
-        assert_eq!(s2["family"]["owned_node_id"], "batch_worker");
-        assert_eq!(s2["purposes"], serde_json::json!(["code_recovery"]));
+    assert_s2_fanout_scope_registrations(&registrar, "map_item", "per_batch", Some("batch_worker"));
+}
+
+fn saved_code_leaf_runtimes(
+    h: &Harness,
+    journals: Arc<dyn NodeRecoveryFactory>,
+    app_id: u64,
+    version_id: u64,
+    frozen: &[u8; 32],
+    def: &PipelineDefinition,
+    scope_path: &str,
+) -> PipelineNodeRuntimes {
+    use crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner;
+    let owner = SavedChildHttpOwner::new(app_id, version_id, frozen, def.unowned_code_node_ids())
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
+    PipelineNodeRuntimes::default()
+        .with_code(h.runtime.clone())
+        .with_direct_tool_recovery(journals)
+        .with_saved_http_owner(owner)
+        .with_application_scope_path(scope_path.to_owned())
+}
+
+fn build_gold_build_owner(
+    gold_frozen: &[u8; 32],
+) -> crate::agents::pipeline::saved_child_scope_provider::SavedChildHttpOwner {
+    use crate::agents::pipeline::saved_child_scope_provider::{
+        SavedChildHttpOwner, SavedChildMemberSpec,
+    };
+    let mut gold_owner = SavedChildHttpOwner::new(
+        13,
+        19,
+        gold_frozen,
+        std::collections::BTreeSet::from(["load_both".to_owned()]),
+    )
+    .with_action_kinds(false, false)
+    .with_code_capabilities(true, false, false, false);
+    for (path, hex) in [("load_pg", "ab"), ("load_my", "bc")] {
+        gold_owner.push_member_spec(SavedChildMemberSpec {
+            member_path: path.to_owned(),
+            frozen_definition_sha256: hex.repeat(32),
+            allowed_node_ids: std::collections::BTreeSet::new(),
+        });
     }
+    gold_owner
+}
+
+async fn compile_etl_parallel_attempt(
+    h: &Harness,
+    attempt: u64,
+    registrar: Arc<TestScopeRegistrar>,
+    defs: [&PipelineDefinition; 4],
+) -> CompiledGraph {
+    use crate::agents::pipeline::saved_child_scope_provider::SavedChildRootIdentity;
+    const GOLD_FROZEN: [u8; 32] = [0xef; 32];
+    const PG_FROZEN: [u8; 32] = [0xab; 32];
+    const MY_FROZEN: [u8; 32] = [0xbc; 32];
+
+    let [etl_root, gold_build_def, load_pg_def, load_my_def] = defs;
+    let pg = activate_nested_pg_authorities(
+        h,
+        attempt,
+        etl_root.definition_digest(),
+        "saved-etl-parallel",
+        &["gold_build", "gold_build/load_pg", "gold_build/load_my"],
+    )
+    .await;
+    let gold_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
+        vec![
+            (
+                "load_pg".to_owned(),
+                "load_postgres".to_owned(),
+                load_pg_def.clone(),
+                saved_code_leaf_runtimes(
+                    h,
+                    pg.1.clone(),
+                    23,
+                    29,
+                    &PG_FROZEN,
+                    load_pg_def,
+                    "gold_build/load_pg",
+                ),
+            ),
+            (
+                "load_my".to_owned(),
+                "load_mysql".to_owned(),
+                load_my_def.clone(),
+                saved_code_leaf_runtimes(
+                    h,
+                    pg.1.clone(),
+                    33,
+                    39,
+                    &MY_FROZEN,
+                    load_my_def,
+                    "gold_build/load_my",
+                ),
+            ),
+        ],
+        &pg.2,
+    );
+    let gold_owner = build_gold_build_owner(&GOLD_FROZEN);
+    let gold_runtimes =
+        PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(gold_resolver))))
+            .with_code(h.runtime.clone())
+            .with_direct_tool_recovery(pg.1.clone())
+            .with_saved_child_registrar(registrar)
+            .with_root_source_identity(SavedChildRootIdentity {
+                application_id: 13,
+                version_id: 19,
+                frozen_definition_sha256: "ef".repeat(32),
+            })
+            .with_saved_http_owner(gold_owner)
+            .with_saved_code_owner(SavedCodeOwner::new(
+                13,
+                19,
+                &GOLD_FROZEN,
+                gold_build_def.code_node_ids(),
+            ))
+            .with_composition_definitions(std::collections::BTreeMap::from([
+                ("load_pg".to_owned(), load_pg_def.clone()),
+                ("load_my".to_owned(), load_my_def.clone()),
+            ]))
+            .with_application_scope_path("gold_build".to_owned());
+    let comp_defs = std::collections::BTreeMap::from([
+        ("gold_build".to_owned(), gold_build_def.clone()),
+        ("gold_build/load_pg".to_owned(), load_pg_def.clone()),
+        ("gold_build/load_my".to_owned(), load_my_def.clone()),
+    ]);
+    compile_root_with_child(
+        h,
+        pg,
+        etl_root,
+        (
+            "gold_build",
+            "gold_build_app",
+            gold_build_def.clone(),
+            gold_runtimes,
+        ),
+        comp_defs,
+    )
 }
 
 /// PR 2 (ETL Parallel): `etl_job -> gold_build -> load_both (Parallel) -> load_pg/load_my -> load_postgres/load_mysql (Code)`
@@ -1111,20 +1243,12 @@ async fn real_pg_etl_map_of_saved_code_registers_s1_to_s2_and_survives_worker_ki
 #[tokio::test]
 #[ignore = "requires disposable PostgreSQL"]
 async fn real_pg_etl_parallel_of_saved_code_registers_s1_to_s2_and_survives_worker_kill() {
-    use crate::agents::pipeline::saved_child_scope_provider::{
-        SavedChildHttpOwner, SavedChildMemberSpec, SavedChildRootIdentity,
-    };
-
     let load_pg_def = PipelineDefinition::from_yaml(&saved_yaml(false)).unwrap();
     let load_my_def = PipelineDefinition::from_yaml(&saved_yaml(false)).unwrap();
     let gold_build_yaml = "entry_point: load_both\nstate:\n  input: {type: str, value: p0}\n  messages: {type: list, value: []}\n  count: {type: int, value: 0}\n  joined: {type: list, value: []}\nnodes:\n  - {id: load_both, type: parallel, branches: [{id: left, node: load_pg}, {id: right, node: load_my}], max_concurrency: 2, wait: all, output: [joined], transition: END}\n  - {id: load_pg, type: agent, tool: load_postgres, input: [input], input_mapping: {task: {type: fixed, value: pg}}, output: [count]}\n  - {id: load_my, type: agent, tool: load_mysql, input: [input], input_mapping: {task: {type: fixed, value: my}}, output: [count]}\n";
     let gold_build_def = PipelineDefinition::from_yaml(gold_build_yaml).unwrap();
     let etl_root_yaml = "entry_point: gold_build\nstate:\n  input: {type: str, value: p0}\n  messages: {type: list, value: []}\n  count: {type: int, value: 0}\nnodes:\n  - {id: gold_build, type: agent, tool: gold_build_app, input_mapping: {task: {type: fixed, value: gold}}, output: [count], transition: END}\n";
     let etl_root = PipelineDefinition::from_yaml(etl_root_yaml).unwrap();
-
-    const GOLD_FROZEN: [u8; 32] = [0xef; 32];
-    const PG_FROZEN: [u8; 32] = [0xab; 32];
-    const MY_FROZEN: [u8; 32] = [0xbc; 32];
 
     let h = harness_with(
         QUIET,
@@ -1139,169 +1263,9 @@ async fn real_pg_etl_parallel_of_saved_code_registers_s1_to_s2_and_survives_work
         .unwrap()
         .extend((0..32).map(|_| completed()));
     let registrar = Arc::new(TestScopeRegistrar::new());
+    let defs = [&etl_root, &gold_build_def, &load_pg_def, &load_my_def];
 
-    let compile_attempt = |attempt: u64| {
-        let h = &h;
-        let registrar = Arc::clone(&registrar);
-        let etl_root = &etl_root;
-        let gold_build_def = &gold_build_def;
-        let load_pg_def = &load_pg_def;
-        let load_my_def = &load_my_def;
-        async move {
-            let fence = [u8::try_from(attempt).unwrap(); 32];
-            let writer = CheckpointWriterAuthority::new(
-                "tenant-1".to_owned(),
-                1,
-                2,
-                "agent.execute.application.v1",
-                etl_root.definition_digest(),
-                "saved-etl-parallel".to_owned(),
-                "execution-1".to_owned(),
-                1,
-                format!("claim-{attempt}"),
-                attempt,
-                attempt,
-                1_700_000_000_000_000 + i64::try_from(attempt).unwrap() * 1_000_000,
-                "workload-1".to_owned(),
-                "producer-1".to_owned(),
-                fence,
-            )
-            .unwrap();
-            let family = Arc::new(
-                PostgresCheckpointer::activate(
-                    h.pool.clone(),
-                    writer,
-                    CheckpointLimits::default(),
-                    Arc::new(TestStateWriterLease::current()),
-                )
-                .await
-                .unwrap()
-                .with_application_paths(&[
-                    "gold_build".to_owned(),
-                    "gold_build/load_pg".to_owned(),
-                    "gold_build/load_my".to_owned(),
-                ])
-                .await
-                .unwrap(),
-            );
-            let authority: Arc<dyn ParallelCheckpointAuthority> = family.clone();
-            let journals: Arc<dyn NodeRecoveryFactory> = family;
-            let (events, receiver) =
-                crate::agents::graph::node_events::pipeline_node_event_channel();
-            tokio::spawn(async move {
-                if let Ok(mut drain) = receiver.drain("invocation", "saved", "saved").await {
-                    while drain.recv().await.is_some() {}
-                }
-            });
-
-            let pg_owner =
-                SavedChildHttpOwner::new(23, 29, &PG_FROZEN, load_pg_def.unowned_code_node_ids())
-                    .with_action_kinds(false, false)
-                    .with_code_capabilities(true, false, false, false);
-            let my_owner =
-                SavedChildHttpOwner::new(33, 39, &MY_FROZEN, load_my_def.unowned_code_node_ids())
-                    .with_action_kinds(false, false)
-                    .with_code_capabilities(true, false, false, false);
-            let pg_runtimes = PipelineNodeRuntimes::default()
-                .with_code(h.runtime.clone())
-                .with_direct_tool_recovery(journals.clone())
-                .with_saved_http_owner(pg_owner)
-                .with_application_scope_path("gold_build/load_pg".to_owned());
-            let my_runtimes = PipelineNodeRuntimes::default()
-                .with_code(h.runtime.clone())
-                .with_direct_tool_recovery(journals.clone())
-                .with_saved_http_owner(my_owner)
-                .with_application_scope_path("gold_build/load_my".to_owned());
-
-            let gold_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
-                vec![
-                    (
-                        "load_pg".to_owned(),
-                        "load_postgres".to_owned(),
-                        load_pg_def.clone(),
-                        pg_runtimes,
-                    ),
-                    (
-                        "load_my".to_owned(),
-                        "load_mysql".to_owned(),
-                        load_my_def.clone(),
-                        my_runtimes,
-                    ),
-                ],
-                &events,
-            );
-            let mut gold_owner = SavedChildHttpOwner::new(
-                13,
-                19,
-                &GOLD_FROZEN,
-                std::collections::BTreeSet::from(["load_both".to_owned()]),
-            )
-            .with_action_kinds(false, false)
-            .with_code_capabilities(true, false, false, false);
-            gold_owner.push_member_spec(SavedChildMemberSpec {
-                member_path: "load_pg".to_owned(),
-                frozen_definition_sha256: "ab".repeat(32),
-                allowed_node_ids: std::collections::BTreeSet::new(),
-            });
-            gold_owner.push_member_spec(SavedChildMemberSpec {
-                member_path: "load_my".to_owned(),
-                frozen_definition_sha256: "bc".repeat(32),
-                allowed_node_ids: std::collections::BTreeSet::new(),
-            });
-            let gold_runtimes =
-                PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(gold_resolver))))
-                    .with_code(h.runtime.clone())
-                    .with_direct_tool_recovery(journals.clone())
-                    .with_saved_child_registrar(registrar)
-                    .with_root_source_identity(SavedChildRootIdentity {
-                        application_id: 13,
-                        version_id: 19,
-                        frozen_definition_sha256: "ef".repeat(32),
-                    })
-                    .with_saved_http_owner(gold_owner)
-                    .with_saved_code_owner(SavedCodeOwner::new(
-                        13,
-                        19,
-                        &GOLD_FROZEN,
-                        gold_build_def.code_node_ids(),
-                    ))
-                    .with_composition_definitions(std::collections::BTreeMap::from([
-                        ("load_pg".to_owned(), load_pg_def.clone()),
-                        ("load_my".to_owned(), load_my_def.clone()),
-                    ]))
-                    .with_application_scope_path("gold_build".to_owned());
-
-            let root_resolver = crate::agents::pipeline::saved_pipeline_resolver_for_tests(
-                vec![(
-                    "gold_build".to_owned(),
-                    "gold_build_app".to_owned(),
-                    gold_build_def.clone(),
-                    gold_runtimes,
-                )],
-                &events,
-            );
-            let runtimes =
-                PipelineNodeRuntimes::new(None, None, Some(Arc::new(Activations(root_resolver))))
-                    .with_code(h.runtime.clone())
-                    .with_node_recovery_authority(journals)
-                    .with_composition_definitions(std::collections::BTreeMap::from([
-                        ("gold_build".to_owned(), gold_build_def.clone()),
-                        ("gold_build/load_pg".to_owned(), load_pg_def.clone()),
-                        ("gold_build/load_my".to_owned(), load_my_def.clone()),
-                    ]))
-                    .with_parallel(ParallelCompilerBinding::for_tests(
-                        authority.clone(),
-                        tokio::time::Instant::now() + Duration::from_secs(3600),
-                        None,
-                    ));
-            let checkpointer: Arc<dyn Checkpointer> = authority;
-            etl_root
-                .compile_subgraph_with_runtime(checkpointer, &runtimes)
-                .unwrap()
-        }
-    };
-
-    let graph = compile_attempt(1).await;
+    let graph = compile_etl_parallel_attempt(&h, 1, Arc::clone(&registrar), defs).await;
     let killed = run_until(&graph, HashMap::new(), "saved-etl-parallel", || {
         h.supervisor.lock().unwrap().submits >= 2
     })
@@ -1311,7 +1275,7 @@ async fn real_pg_etl_parallel_of_saved_code_registers_s1_to_s2_and_survives_work
     let before = identities(&h);
     assert!(!before.is_empty(), "first Worker dispatched before crash");
 
-    let graph = compile_attempt(2).await;
+    let graph = compile_etl_parallel_attempt(&h, 2, Arc::clone(&registrar), defs).await;
     graph
         .invoke(HashMap::new(), ExecutionConfig::new("saved-etl-parallel"))
         .await
@@ -1321,28 +1285,5 @@ async fn real_pg_etl_parallel_of_saved_code_registers_s1_to_s2_and_survives_work
     assert!(before.iter().all(|id| after.contains(id)));
     assert_eq!(dispatch_rows(&h).await, (4, 0));
 
-    let regs = registrar.calls();
-    assert!(
-        regs.iter()
-            .any(|r| r["family"]["kind"] == "agent_graph" && r["parent"].is_null()),
-        "expected S1 agent_graph registration: {regs:?}"
-    );
-    let s2_regs: Vec<_> = regs
-        .iter()
-        .filter(|r| r["family"]["kind"] == "parallel_branch")
-        .collect();
-    let s2_ordinals: std::collections::BTreeSet<i64> = s2_regs
-        .iter()
-        .filter_map(|r| r["family"]["ordinal"].as_i64())
-        .collect();
-    assert_eq!(
-        s2_ordinals,
-        std::collections::BTreeSet::from([0, 1]),
-        "one S2 parallel_branch scope per branch (idempotent across worker replacement): {s2_regs:?}"
-    );
-    for s2 in s2_regs {
-        assert!(s2["parent"].is_object(), "S2 must parent-chain to S1: {s2}");
-        assert_eq!(s2["family"]["node_id"], "load_both");
-        assert_eq!(s2["purposes"], serde_json::json!(["code_recovery"]));
-    }
+    assert_s2_fanout_scope_registrations(&registrar, "parallel_branch", "load_both", None);
 }
