@@ -72,7 +72,10 @@ describe('AdminAccessPosture', () => {
 
     // A sealed credential is named by its label, never by a selector.
     const expiring = screen.getByTestId('admin-access-posture-check-sealed_credential_expiring');
-    expect(within(expiring).getByTestId('admin-access-posture-credentials')).toHaveTextContent('envelope A, safe 2');
+    const credentials = within(expiring).getByTestId('admin-access-posture-credentials');
+    expect(credentials).toHaveTextContent('envelope A, safe 2');
+    // The id is always shown: the operator commands take it.
+    expect(credentials).toHaveTextContent('6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b');
   });
 
   it('counts one failure for one fail, one warn and one info that need attention', async () => {
@@ -110,6 +113,26 @@ describe('AdminAccessPosture', () => {
     fireEvent.click(within(error).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByTestId('admin-access-posture-list')).toBeInTheDocument();
     expect(screen.queryByTestId('admin-access-posture-error')).toBeNull();
+  });
+
+  it('offers no copy button for a command with a placeholder', async () => {
+    server.use(
+      http.get(POSTURE_PATH, () =>
+        HttpResponse.json(
+          posture([
+            check('sealed_credential_expired', 'fail', 'attention', 'Run `elitea-main break-glass revoke <id>` or `elitea-main break-glass revoke 42`.'),
+          ]),
+        ),
+      ),
+    );
+    renderPosture();
+
+    const row = await screen.findByTestId('admin-access-posture-check-sealed_credential_expired');
+    const commands = within(row).getAllByTestId('admin-access-posture-command');
+    expect(commands).toHaveLength(1);
+    expect(commands[0]).toHaveTextContent('elitea-main break-glass revoke 42');
+    expect(within(row).getByText('elitea-main break-glass revoke <id>')).toBeInTheDocument();
+    expect(within(row).getAllByRole('button', { name: 'Copy the command' })).toHaveLength(1);
   });
 
   it('renders a check this build does not know by its id and severity', async () => {

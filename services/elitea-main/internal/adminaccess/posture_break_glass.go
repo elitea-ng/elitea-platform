@@ -93,7 +93,8 @@ type BreakGlassPostureSources struct {
 	// trusted_proxy_cidrs) is not empty.
 	TrustedProxyCIDRsConfigured bool
 	// SealedSourceRangeConfigured: the sealed sign-in page admits a
-	// configured network range only (main.breakGlass.sealedSourceCidrs).
+	// configured network range only. Nothing on main configures one yet: the
+	// sealed sign-in page (R2.7b) brings the setting and sets this field.
 	SealedSourceRangeConfigured bool
 	// MailerConfigured answers whether a notice e-mail can be submitted;
 	// nil is no mailer.
@@ -109,13 +110,18 @@ type sealedMemo struct {
 }
 
 // openSealed is an unused, unrevoked credential with the state of the
-// account it signs in as.
+// account it signs in as. accountActive is the sealed sign-in's own test: the
+// account row exists and is not suspended, so a credential whose account was
+// deleted by hand is no way in.
 type openSealed struct {
 	PostureCredential
 	accountActive bool
 }
 
 func (c openSealed) expired(now time.Time) bool { return !now.Before(c.ExpiresAt) }
+
+// usable: the sealed sign-in would take it at now (it is open already).
+func (c openSealed) usable(now time.Time) bool { return !c.expired(now) && c.accountActive }
 
 // openSealedCredentials reads the unused, unrevoked credentials, expired or
 // not, oldest first.
@@ -126,7 +132,7 @@ func openSealedCredentials(ctx context.Context, s PostureSources) ([]openSealed,
 	rows, err := s.DB.Query(ctx, `
 SELECT credential.id, credential.label, credential.level, credential.issued_at, credential.expires_at,
        COALESCE(lower(btrim(account.email)) = $1, false),
-       COALESCE(account.suspended IS NOT TRUE, false)
+       COALESCE(account.suspended = false, false)
 FROM elitea_auth.sealed_credentials AS credential
 LEFT JOIN public.auth_core__user AS account ON account.id = credential.user_id
 WHERE credential.used_at IS NULL AND credential.revoked_at IS NULL
@@ -172,9 +178,13 @@ func days(d time.Duration) int {
 func describeCredentials(credentials []PostureCredential, now time.Time, expiry bool) string {
 	out := make([]string, 0, len(credentials))
 	for _, c := range credentials {
-		name := c.Label
+		// A label is display text an operator typed: a back quote in it must
+		// not open code (or a command) in the text a client renders.
+		name := strings.ReplaceAll(c.Label, "`", "'")
 		if name == "" {
 			name = c.ID.String()
+		} else {
+			name += " [" + c.ID.String() + "]"
 		}
 		detail := fmt.Sprintf("%s (%s, issued %d days ago", name, c.Level, days(now.Sub(c.IssuedAt)))
 		if expiry {
@@ -183,6 +193,15 @@ func describeCredentials(credentials []PostureCredential, now time.Time, expiry 
 		out = append(out, detail+")")
 	}
 	return strings.Join(out, "; ")
+}
+
+// revokeCommands is the revoke command of each credential, as code.
+func revokeCommands(credentials []PostureCredential) string {
+	commands := make([]string, 0, len(credentials))
+	for _, c := range credentials {
+		commands = append(commands, "`elitea-main break-glass revoke "+c.ID.String()+"`")
+	}
+	return strings.Join(commands, ", ")
 }
 
 func credentialFinding(credentials []PostureCredential) PostureFinding {
@@ -222,7 +241,7 @@ func checkNoEmergencyPath(ctx context.Context, s PostureSources) (PostureFinding
 	}
 	now := s.now()
 	usable := credentialsWhere(open, func(c openSealed) bool {
-		return !c.expired(now) && c.accountActive && c.Level == ElevationLevelSuperAdmin
+		return c.usable(now) && c.Level == ElevationLevelSuperAdmin
 	})
 	finding := PostureFinding{
 		Pass:  !only || len(usable) > 0,
@@ -238,7 +257,7 @@ func checkNoEmergencyPath(ctx context.Context, s PostureSources) (PostureFinding
 	default:
 		finding.Text = "Single sign-on is the only way in, and no usable sealed credential of the level super_admin " +
 			"exists: if the identity provider is down, nobody can sign in to repair it. An expired, used or " +
-			"revoked credential does not count, nor one whose person is suspended, and an admin-level one cannot " +
+			"revoked credential does not count, nor one whose account is suspended or gone, and an admin-level one cannot " +
 			"repair identity trust. Issue one from the main workload with `elitea-main break-glass issue --level " +
 			"super_admin`. Until the sunset date a personal access token with inherit administration access of a " +
 			"global administrator can also repair a provider; this check does not count it."
@@ -290,7 +309,7 @@ func checkSealedWithoutTrustedProxies(ctx context.Context, s PostureSources) (Po
 		return PostureFinding{}, err
 	}
 	now := s.now()
-	usable := credentialsWhere(open, func(c openSealed) bool { return !c.expired(now) })
+	usable := credentialsWhere(open, func(c openSealed) bool { return c.usable(now) })
 	finding := PostureFinding{
 		Pass:  len(usable) == 0 || s.BreakGlass.TrustedProxyCIDRsConfigured,
 		Facts: PostureFacts{Count: len(usable), Credentials: usable},
@@ -325,7 +344,7 @@ func checkSealedCredentialExpired(ctx context.Context, s PostureSources) (Postur
 	} else {
 		finding.Text = counted(len(expired), "sealed credential is", "sealed credentials are") +
 			" past its lifetime and can no longer be used: " + describeCredentials(expired, now, true) +
-			". Revoke each with `elitea-main break-glass revoke <id>`, destroy its envelope, and issue a new " +
+			". Revoke each with " + revokeCommands(expired) + ", destroy its envelope, and issue a new " +
 			"one if it was an emergency path."
 	}
 	return finding, nil
@@ -422,18 +441,21 @@ func checkNoIndependentReviewer(ctx context.Context, s PostureSources) (PostureF
 
 // warn: an elevation moved to unreviewed_no_reviewer in the last 90 days
 // (the `unreviewed` item dates the move) and no global administrator has
-// acknowledged it (R2.9c).
+// acknowledged it (R2.9c). A terminal elevation with no item (moved by a
+// replica older than shared 0289, during a rolling upgrade) cannot be dated,
+// so it is listed until it is acknowledged: the check may say too much, never
+// too little.
 func checkUnreviewedElevations(ctx context.Context, s PostureSources) (PostureFinding, error) {
 	ids, err := collectStrings(s.DB.Query(ctx, `
 SELECT elevation.id::text
 FROM elitea_auth.admin_elevations AS elevation
-JOIN elitea_auth.admin_elevation_items AS moved
+LEFT JOIN elitea_auth.admin_elevation_items AS moved
   ON moved.elevation_id = elevation.id AND moved.kind = $1
 WHERE elevation.review_state = $2
-  AND moved.created_at > $3::timestamptz
+  AND (moved.id IS NULL OR moved.created_at > $3::timestamptz)
   AND NOT EXISTS (SELECT 1 FROM elitea_auth.admin_elevation_items AS acknowledged
                   WHERE acknowledged.elevation_id = elevation.id AND acknowledged.acknowledgement)
-ORDER BY moved.created_at, elevation.id`,
+ORDER BY moved.created_at NULLS FIRST, elevation.id`,
 		ReviewItemUnreviewed, ElevationUnreviewedNoReviewer, s.now().UTC().Add(-UnreviewedListingWindow)))
 	if err != nil {
 		return PostureFinding{}, fmt.Errorf("read the unreviewed elevations: %w", err)
@@ -457,7 +479,7 @@ func checkSealedCredentialExpiring(ctx context.Context, s PostureSources) (Postu
 	}
 	now := s.now()
 	expiring := credentialsWhere(open, func(c openSealed) bool {
-		return !c.expired(now) && c.ExpiresAt.Sub(now) <= SealedExpiryWarning
+		return c.usable(now) && c.ExpiresAt.Sub(now) <= SealedExpiryWarning
 	})
 	finding := credentialFinding(expiring)
 	if finding.Pass {
@@ -478,7 +500,7 @@ func checkUnboundSealedCredential(ctx context.Context, s PostureSources) (Postur
 		return PostureFinding{}, err
 	}
 	now := s.now()
-	unbound := credentialsWhere(open, func(c openSealed) bool { return c.Unbound && !c.expired(now) })
+	unbound := credentialsWhere(open, func(c openSealed) bool { return c.Unbound && c.usable(now) })
 	finding := credentialFinding(unbound)
 	if finding.Pass {
 		finding.Text = "No unbound sealed credential can be used."
@@ -499,7 +521,7 @@ func checkSealedWithoutNetworkRange(ctx context.Context, s PostureSources) (Post
 		return PostureFinding{}, err
 	}
 	now := s.now()
-	usable := credentialsWhere(open, func(c openSealed) bool { return !c.expired(now) })
+	usable := credentialsWhere(open, func(c openSealed) bool { return c.usable(now) })
 	finding := PostureFinding{Pass: len(usable) == 0 || s.BreakGlass.SealedSourceRangeConfigured}
 	switch {
 	case len(usable) == 0:
@@ -507,10 +529,10 @@ func checkSealedWithoutNetworkRange(ctx context.Context, s PostureSources) (Post
 	case s.BreakGlass.SealedSourceRangeConfigured:
 		finding.Text = "The sealed sign-in page admits its configured network range only."
 	default:
-		finding.Facts.Count = len(usable)
+		finding.Facts = PostureFacts{Count: len(usable), Credentials: usable}
 		finding.Text = "The sealed sign-in page admits any network address. This is the default, because an " +
 			"identity provider outage often takes the VPN with it. A deployment with a bastion or a fixed " +
-			"egress can set main.breakGlass.sealedSourceCidrs."
+			"egress can limit the page to a network range."
 	}
 	return finding, nil
 }

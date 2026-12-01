@@ -28069,7 +28069,18 @@ paths:
                     state: pass
                     text_key: admin.access.posture.sealed_without_trusted_proxies
                     text: The trusted proxy list is set, so the sealed sign-in page limits attempts per client.
-                    facts: { count: 1, roles: [], people: [], credentials: [], elevations: [] }
+                    facts:
+                      count: 1
+                      roles: []
+                      people: []
+                      credentials:
+                        - id: 6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b
+                          label: envelope A, safe 2
+                          level: super_admin
+                          unbound: false
+                          issued_at: '2026-01-05T09:00:00Z'
+                          expires_at: '2026-12-20T09:00:00Z'
+                      elevations: []
                   - id: sealed_credential_expired
                     severity: fail
                     state: pass
@@ -28133,8 +28144,9 @@ paths:
                     state: attention
                     text_key: admin.access.posture.sealed_credential_expiring
                     text: >-
-                      1 sealed credential expires within 30 days: envelope A, safe 2 (super_admin, issued
-                      324 days ago, expires 2026-12-20). Issue a replacement, then revoke the old one.
+                      1 sealed credential expires within 30 days: envelope A, safe 2
+                      [6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b] (super_admin, issued 324 days ago, expires
+                      2026-12-20). Issue a replacement, then revoke the old one.
                     facts:
                       count: 1
                       roles: []
@@ -28186,8 +28198,19 @@ paths:
                     text: >-
                       The sealed sign-in page admits any network address. This is the default, because an
                       identity provider outage often takes the VPN with it. A deployment with a bastion or
-                      a fixed egress can set main.breakGlass.sealedSourceCidrs.
-                    facts: { count: 1, roles: [], people: [], credentials: [], elevations: [] }
+                      a fixed egress can limit the page to a network range.
+                    facts:
+                      count: 1
+                      roles: []
+                      people: []
+                      credentials:
+                        - id: 6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b
+                          label: envelope A, safe 2
+                          level: super_admin
+                          unbound: false
+                          issued_at: '2026-01-05T09:00:00Z'
+                          expires_at: '2026-12-20T09:00:00Z'
+                      elevations: []
                   - id: super_admin_holders
                     severity: info
                     state: attention

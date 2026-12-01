@@ -26,6 +26,14 @@ import { postureCheckTitle } from './accessPostureCopy';
 /** The operator commands a finding can name; they render as copyable code. */
 const COMMAND_PREFIX = 'elitea-main ';
 
+/**
+ * A command with a placeholder (`<role>`, `<id>`) is not runnable as it is:
+ * it renders as code, without a copy button.
+ */
+function isRunnableCommand(part: string): boolean {
+  return part.startsWith(COMMAND_PREFIX) && !part.includes('<');
+}
+
 function CopyableCommand({ command }: { readonly command: string }): ReactNode {
   const label = t('pages.admin.access.posture.copyCommand', 'Copy the command');
   return (
@@ -58,7 +66,7 @@ function FindingText({ text }: { readonly text: string }): ReactNode {
         // text is static for one render, and parts may repeat.
         const key = `${String(index)}-${part}`;
         if (index % 2 === 0) return <span key={key}>{part}</span>;
-        if (part.startsWith(COMMAND_PREFIX)) return <CopyableCommand key={key} command={part} />;
+        if (isRunnableCommand(part)) return <CopyableCommand key={key} command={part} />;
         return (
           <Box component="code" key={key}>
             {part}
@@ -83,13 +91,14 @@ function FactList({ label, items, testId }: { readonly label: string; readonly i
   );
 }
 
+/** A credential by its label (when it has one) and always its id, which the operator commands take. */
 function credentialText(credential: AccessPostureFacts['credentials'][number]): string {
-  const name = credential.label !== '' ? credential.label : credential.id;
-  return t('pages.admin.access.posture.credential', '{{name}} ({{level}}, expires {{expires}})', {
-    name,
+  return t('pages.admin.access.posture.credentialFact', '{{label}} {{id}} ({{level}}, expires {{expires}})', {
+    label: credential.label,
+    id: credential.id,
     level: credential.level,
     expires: credential.expires_at.slice(0, 10),
-  });
+  }).trim();
 }
 
 function Facts({ facts }: { readonly facts: AccessPostureFacts }): ReactNode {

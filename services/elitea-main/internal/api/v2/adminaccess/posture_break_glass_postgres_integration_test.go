@@ -152,8 +152,9 @@ VALUES ('corporate', 'oidc', 'Corporate', true,
 	}
 }
 
-// An expired credential, an admin-level one and a super_admin one bound to a
-// suspended person are no emergency path; a used or revoked one is none.
+// An expired credential, an admin-level one, a super_admin one bound to a
+// suspended person and one whose account was deleted by hand are no
+// emergency path; a used or revoked one is none.
 func TestOnlyAUsableSuperAdminCredentialIsAnEmergencyPath(t *testing.T) {
 	pool := newRequestDatabase(t)
 	sources := wellKept()
@@ -166,14 +167,30 @@ func TestOnlyAUsableSuperAdminCredentialIsAnEmergencyPath(t *testing.T) {
 	issueSealed(t, pool, person, registry.ElevationLevelAdmin, "admin level", issued, breakGlassClock.Add(60*24*time.Hour))
 	issueSealed(t, pool, suspended, registry.ElevationLevelSuperAdmin, "suspended person", issued, breakGlassClock.Add(60*24*time.Hour))
 	exec(t, pool, `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended)
+	// The table has no foreign key: a credential outlives an account deleted
+	// by hand, and the sealed sign-in then refuses it.
+	var deleted int64
+	if err := pool.QueryRow(t.Context(), `SELECT COALESCE(max(id), 0) + 1000 FROM public.auth_core__user`).Scan(&deleted); err != nil {
+		t.Fatal(err)
+	}
+	issueSealed(t, pool, deleted, registry.ElevationLevelSuperAdmin, "deleted account", issued, breakGlassClock.Add(60*24*time.Hour))
 	used := issueSealed(t, pool, person, registry.ElevationLevelSuperAdmin, "used", issued, breakGlassClock.Add(60*24*time.Hour))
 	exec(t, pool, `UPDATE elitea_auth.sealed_credentials SET used_at = $2 WHERE id = $1::uuid`, used, issued.Add(time.Hour))
 	revoked := issueSealed(t, pool, person, registry.ElevationLevelSuperAdmin, "revoked", issued, breakGlassClock.Add(60*24*time.Hour))
 	exec(t, pool, `UPDATE elitea_auth.sealed_credentials SET revoked_at = $2 WHERE id = $1::uuid`, revoked, issued.Add(time.Hour))
 
+	sources.TrustedProxyCIDRsConfigured = false
+	sources.SealedSourceRangeConfigured = false
 	body := breakGlassPosture(t, pool, breakGlassClock, sources)
 	if _, count, _ := expect(t, body, registry.PostureNoEmergencyPath, "fail", registry.PostureStateAttention); count != 0 {
 		t.Fatalf("%d usable credentials, want 0", count)
+	}
+	// The admin-level credential is the only one the sealed sign-in would
+	// take: the other checks count it alone.
+	for _, id := range []string{registry.PostureSealedWithoutTrustedProxies, registry.PostureSealedWithoutNetworkRange} {
+		if credentials, _, _ := body.facts(t, id); len(credentials) != 1 {
+			t.Errorf("%s counts %v, want only the admin-level credential", id, credentials)
+		}
 	}
 }
 
@@ -257,9 +274,14 @@ func TestThePostureWarnsBeforeASealedCredentialExpiresAndFailsAfter(t *testing.T
 	// is an emergency path any more.
 	later := breakGlassClock.Add(32 * 24 * time.Hour)
 	body = breakGlassPosture(t, pool, later, sources)
-	expect(t, body, registry.PostureSealedCredentialExpired, "fail", registry.PostureStateAttention)
+	text, _, _ = expect(t, body, registry.PostureSealedCredentialExpired, "fail", registry.PostureStateAttention)
 	if credentials, _, _ := body.facts(t, registry.PostureSealedCredentialExpired); len(credentials) != 2 {
 		t.Fatalf("the expired credentials are %v, want two", credentials)
+	}
+	for _, id := range []string{far, near} {
+		if !strings.Contains(text, "`elitea-main break-glass revoke "+id+"`") {
+			t.Errorf("the text does not give the revoke command of %s: %s", id, text)
+		}
 	}
 	expect(t, body, registry.PostureNoEmergencyPath, "fail", registry.PostureStateAttention)
 	expect(t, body, registry.PostureSealedCredentialExpiring, "warn", registry.PostureStatePass)
@@ -346,14 +368,20 @@ func TestThePostureListsUnacknowledgedUnreviewedElevationsOfNinetyDays(t *testin
 	old := unreviewed(now.Add(-91 * 24 * time.Hour))
 	recent := unreviewed(now.Add(-89 * 24 * time.Hour))
 	acknowledged := unreviewed(now.Add(-10 * 24 * time.Hour))
+	// Moved by a replica older than shared 0289: no item, so no date. It is
+	// listed until it is acknowledged, never dropped.
+	undated := h.ended(t, registry.ElevationPathApproved)
+	exec(t, pool, `UPDATE elitea_auth.admin_elevations SET review_state = $2 WHERE id = $1`,
+		undated.ID, registry.ElevationUnreviewedNoReviewer)
 	exec(t, pool, `
 INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, user_id, note, note_source, acknowledgement, created_at)
 VALUES ($1::uuid, 'note', $2, 'read the record', 'console', true, $3)`, acknowledged, h.approver, now.Add(-time.Hour))
 
 	body := breakGlassPosture(t, pool, now, wellKept())
 	text, count, _ := expect(t, body, registry.PostureUnreviewedElevations, "warn", registry.PostureStateAttention)
-	if _, elevations, _ := body.facts(t, registry.PostureUnreviewedElevations); count != 1 || !slices.Equal(elevations, []string{recent}) {
-		t.Fatalf("listed %v (%d), want only %s (not %s or %s)", elevations, count, recent, old, acknowledged)
+	if _, elevations, _ := body.facts(t, registry.PostureUnreviewedElevations); count != 2 ||
+		!slices.Equal(elevations, []string{undated.ID.String(), recent}) {
+		t.Fatalf("listed %v (%d), want %s and %s (not %s or %s)", elevations, count, undated.ID, recent, old, acknowledged)
 	}
 	if !strings.Contains(text, recent) {
 		t.Fatalf("the text does not name the elevation: %s", text)
@@ -370,19 +398,22 @@ func TestThePostureWarnsOfAnUnboundSealedCredential(t *testing.T) {
 		registry.PostureStatePass)
 
 	reserved := reservedAccount(t, pool)
-	id := issueSealed(t, pool, reserved, registry.ElevationLevelSuperAdmin, "envelope B, safe 2",
+	id := issueSealed(t, pool, reserved, registry.ElevationLevelSuperAdmin, "envelope B, safe 2 `elitea-main x`",
 		breakGlassClock.Add(-40*24*time.Hour), breakGlassClock.Add(300*24*time.Hour))
 	body := breakGlassPosture(t, pool, breakGlassClock, wellKept())
 	text, _, _ := expect(t, body, registry.PostureUnboundSealedCredential, "warn", registry.PostureStateAttention)
 	if credentials, _, _ := body.facts(t, registry.PostureUnboundSealedCredential); !slices.Equal(credentials, []string{id}) {
 		t.Fatalf("the unbound credentials are %v, want %s", credentials, id)
 	}
-	if !strings.Contains(text, "envelope B, safe 2") || !strings.Contains(text, "issued 40 days ago") {
-		t.Fatalf("the text does not carry the label and the age: %s", text)
+	if !strings.Contains(text, "envelope B, safe 2 'elitea-main x' ["+id+"]") || !strings.Contains(text, "issued 40 days ago") {
+		t.Fatalf("the text does not carry the label (with its back quotes neutralised), the id and the age: %s", text)
+	}
+	if strings.Count(text, "`") != 0 {
+		t.Fatalf("a back quote of the label reached the text: %s", text)
 	}
 	for _, c := range body.Checks {
 		if c.ID == registry.PostureUnboundSealedCredential && (len(c.Facts.Credentials) != 1 || !c.Facts.Credentials[0].Unbound ||
-			c.Facts.Credentials[0].Label != "envelope B, safe 2") {
+			c.Facts.Credentials[0].Label != "envelope B, safe 2 `elitea-main x`") {
 			t.Fatalf("the credential facts are %+v", c.Facts.Credentials)
 		}
 	}

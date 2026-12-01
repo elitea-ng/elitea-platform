@@ -7923,7 +7923,6 @@
   "pages.admin.access.posture.check.unbound_sealed_credential": "Sealed credentials are bound to named people",
   "pages.admin.access.posture.check.unreviewed_elevations": "Every recent elevation was reviewed or acknowledged",
   "pages.admin.access.posture.copyCommand": "Copy the command",
-  "pages.admin.access.posture.credential": "{{name}} ({{level}}, expires {{expires}})",
   "pages.admin.access.posture.error": "The access posture could not be read. Nothing is known about it.",
   "pages.admin.access.posture.facts.credentials": "Sealed credentials",
   "pages.admin.access.posture.facts.elevations": "Elevations",
@@ -7939,5 +7938,6 @@
   "pages.admin.access.posture.state.info": "Worth knowing",
   "pages.admin.access.posture.state.pass": "Passes",
   "pages.admin.access.posture.state.warn": "Needs attention",
-  "pages.admin.access.posture.title": "Access posture"
+  "pages.admin.access.posture.title": "Access posture",
+  "pages.admin.access.posture.credentialFact": "{{label}} {{id}} ({{level}}, expires {{expires}})"
 }
