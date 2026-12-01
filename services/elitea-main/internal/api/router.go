@@ -891,6 +891,10 @@ type RouterConfig struct {
 	// BreakGlassSettings reads the break_glass section for the elevation
 	// request routes. Nil reads it from Pool.
 	BreakGlassSettings v2adminconsole.BreakGlassSettingsReader
+	// ElevationStart are the controls of the routes that start an elevation
+	// (ADR-0059 R2.2c, R2.7b; elevation_start_controls.go). A route that
+	// starts one is mounted only when none is missing.
+	ElevationStart ElevationStartControls
 	// ConsoleElevations reads the caller's active elevation for the
 	// capability document. Nil answers none until the elevation ledger
 	// ships (story R3.10a).

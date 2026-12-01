@@ -851,6 +851,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// needs it and the block that builds it is conditional. Nil is the
 	// "no server-side sessions" value every consumer accepts.
 	var sessionManager *browsersession.Manager
+	// browserSessionStore is the store behind sessionManager: it ends a
+	// session's elevation with the session (ADR-0059 R2.11), so the
+	// elevation start controls name it (elevation_start_controls.go).
+	var browserSessionStore *browsersession.PostgresStore
 	oidcCfg, err := v2auth.OIDCConfigFromEnv()
 	if err != nil {
 		return fmt.Errorf("load OIDC configuration: %w", err)
@@ -930,6 +934,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				return fmt.Errorf("compose the browser session manager: %w", managerErr)
 			}
 			sessionManager = browserSessions
+			browserSessionStore = store
 			logger.Info("server-side browser sessions are enabled",
 				"idle_timeout", sessionPolicy.IdleTimeout,
 				"absolute_lifetime", sessionPolicy.AbsoluteLifetime,
@@ -3203,6 +3208,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins:    firstLoginPolicy.InitialGlobalAdmins,
 		RetentionAdmin:                v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
+		ElevationStart:                elevationStartControls(browserSessionStore),
 		AgentIdentityAdmin:            agentIdentity.Admin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
 		CredentialProbe:               credentialProbeHandler,
