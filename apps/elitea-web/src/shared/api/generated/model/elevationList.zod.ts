@@ -51,9 +51,15 @@ export const ElevationList = zod
         "Every row of the list, not only this page: the whole history, or the whole queue of the caller (whose page holds at most 200 rows).",
       ),
     rows: zod.array(Elevation),
+    approval_level: zod
+      .enum(["admin", "super_admin"])
+      .optional()
+      .describe(
+        "On the approval queue only: the level an approval by the caller gives. The level is the approver's own (ADR-0059 decision 5, step 3): `super_admin` when the caller holds `admin.auth.users.super_admin` through a standing role, otherwise `admin`. The console shows it before the approver confirms.\n",
+      ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:350-353 (elevationListBody).\n",
+    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:356-363 (elevationListBody).\n",
   );
 
 export type ElevationList = zod.input<typeof ElevationList>;

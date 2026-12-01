@@ -20551,9 +20551,9 @@ components:
 
     OwnElevationRequest:
       type: object
-      required: [request, approving_roles]
+      required: [request, approving_roles, default_duration_minutes, max_duration_minutes]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:345-348
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:345-354
         (ownElevationBody).
       properties:
         request:
@@ -20567,12 +20567,24 @@ components:
           description: >
             The administration roles that hold `access.breakglass.approve`,
             by name, sorted; never the unassignable `system` role.
+        default_duration_minutes:
+          type: integer
+          format: int64
+          description: >
+            The `break_glass` section's online default duration: what a
+            request without `duration_minutes` gets.
+        max_duration_minutes:
+          type: integer
+          format: int64
+          description: >
+            The `break_glass` section's online cap. A longer request answers
+            400 `elevation_duration_over_cap`.
 
     ElevationList:
       type: object
       required: [total, rows]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:350-353
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:356-363
         (elevationListBody).
       properties:
         total:
@@ -20584,12 +20596,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Elevation'
+        approval_level:
+          type: string
+          enum: [admin, super_admin]
+          description: >
+            On the approval queue only: the level an approval by the caller
+            gives. The level is the approver's own (ADR-0059 decision 5,
+            step 3): `super_admin` when the caller holds
+            `admin.auth.users.super_admin` through a standing role, otherwise
+            `admin`. The console shows it before the approver confirms.
 
     ElevationRefusal:
       type: object
       required: [error]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:797-802
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:822-827
         (writeElevationRefusal). A refusal of an elevation request route.
         `error` is the message; a client keys a translated message on
         `code`, which a route gate's plain refusal does not carry.
@@ -23140,14 +23161,23 @@ components:
 
     AdminConsoleElevation:
       type: object
-      required: [id, level, expires_at]
+      required: [id, level, expires_at, server_time]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/console.go:143 — the caller's
-        active elevation (ADR-0059 decision 5).
+        NOTE(W2): internal/api/v2/adminaccess/console.go:188 — the active
+        elevation of the caller's browser session (ADR-0059 decision 5),
+        read from the elevation ledger. Another session of the same person
+        has none.
       properties:
         id: { type: string }
         level: { type: string }
         expires_at: { type: string, format: date-time }
+        server_time:
+          type: string
+          format: date-time
+          description: >
+            The server's clock when the document was written. The console
+            counts down from `expires_at` against it, not against the
+            browser's clock alone.
 
     AdminConsoleDocument:
       type: object
@@ -28544,6 +28574,8 @@ paths:
                   review_state: null
                   time_left_seconds: 1200
                 approving_roles: [admin, super_admin]
+                default_duration_minutes: 60
+                max_duration_minutes: 240
         '401': { $ref: '#/components/responses/401' }
         '403':
           description: >
@@ -28571,6 +28603,7 @@ paths:
         caller's own requests are left out, since nobody answers their own.
         The reason text is in every row: the answer depends on it. For a
         holder of `access.breakglass.approve`, in a browser session.
+        `approval_level` is the level the caller's approval gives.
       tags: [admin]
       responses:
         '200':
@@ -28602,6 +28635,7 @@ paths:
                     end_reason: null
                     review_state: null
                     time_left_seconds: 1500
+                approval_level: admin
         '401': { $ref: '#/components/responses/401' }
         '403':
           description: >

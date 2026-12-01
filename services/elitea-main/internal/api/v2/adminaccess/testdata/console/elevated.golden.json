@@ -1,0 +1,17 @@
+{
+  "areas": [],
+  "roles": [
+    {
+      "name": "emergency_access",
+      "display_name": "Emergency access",
+      "built_in": true
+    }
+  ],
+  "elevation": {
+    "id": "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+    "level": "admin",
+    "expires_at": "2026-11-25T11:08:00Z",
+    "server_time": "2026-11-25T10:08:00Z"
+  },
+  "admin_console_areas": true
+}

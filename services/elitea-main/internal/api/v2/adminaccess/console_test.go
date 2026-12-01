@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -102,7 +103,10 @@ func (d *directory) ResolvePermissions(_ context.Context, user auth.User, mode, 
 	for _, role := range d.users[id] {
 		permissions = append(permissions, d.roles[role]...)
 	}
-	return auth.PermissionResolution{UserID: id, Permissions: permissions, Roles: slices.Clone(d.users[id])}, nil
+	return auth.PermissionResolution{
+		UserID: id, Permissions: permissions, Roles: slices.Clone(d.users[id]),
+		ElevationSessionRef: user.Credential().ElevationSessionRef(),
+	}, nil
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
@@ -457,6 +461,57 @@ func TestConsoleCarriesTheAreasSwitch(t *testing.T) {
 			if doc.AdminConsoleAreas == nil || *doc.AdminConsoleAreas != tc.want {
 				t.Errorf("%s, user %d: admin_console_areas = %v, want %v", name, user, doc.AdminConsoleAreas, tc.want)
 			}
+		}
+	}
+}
+
+// ledger is a fake elevation ledger: one active elevation per (person,
+// session), as elitea_auth.admin_elevations binds it.
+type ledger map[[2]int64]console.Elevation
+
+func (l ledger) ActiveElevation(_ context.Context, userID, sessionRef int64, now time.Time) (*console.Elevation, error) {
+	elevation, ok := l[[2]int64{userID, sessionRef}]
+	if !ok || !now.Before(elevation.ExpiresAt) {
+		return nil, nil
+	}
+	return &elevation, nil
+}
+
+// TestConsoleDocumentCarriesTheActiveElevationOfTheSession (R3.10a, issue
+// 2541): with an active elevation in the ledger the document carries its
+// level, its expiry and the server's time; another session of the same
+// person, a token of the person and an elevation past its expiry carry none.
+func TestConsoleDocumentCarriesTheActiveElevationOfTheSession(t *testing.T) {
+	t.Parallel()
+	d := newDirectory()
+	d.users[21] = []string{registry.RoleEmergencyAccess}
+	now := time.Date(2026, 11, 25, 10, 8, 0, 0, time.UTC)
+	elevations := ledger{
+		{21, 4001}: {ID: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a", Level: registry.ElevationLevelAdmin, ExpiresAt: now.Add(time.Hour)},
+		{21, 4002}: {ID: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6b", Level: registry.ElevationLevelAdmin, ExpiresAt: now},
+	}
+	h := console.NewHandler(d, d, elevations).WithClock(func() time.Time { return now })
+	inSession := func(ref int64) *auth.User {
+		user := session(21)
+		user.BrowserSessionRef = ref
+		return user
+	}
+
+	rec := serve(t, h, inSession(4001), "/console")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	golden(t, "elevated", rec.Body.Bytes())
+
+	for name, user := range map[string]*auth.User{
+		"another session of the same person": inSession(4003),
+		"an elevation past its expiry":       inSession(4002),
+		"a token of the same person": {
+			ID: "21", UserID: "21", CredentialKind: auth.CredentialKindToken, BrowserSessionRef: 4001,
+		},
+	} {
+		if doc := decode(t, serve(t, h, user, "/console")); doc.Elevation != nil {
+			t.Errorf("%s: elevation %s, want null", name, *doc.Elevation)
 		}
 	}
 }

@@ -900,8 +900,8 @@ type RouterConfig struct {
 	// ElevationStart is complete.
 	SealedSignIn *SealedSignInComposition
 	// ConsoleElevations reads the caller's active elevation for the
-	// capability document. Nil answers none until the elevation ledger
-	// ships (story R3.10a).
+	// capability document. Nil reads the elevation ledger in Pool (story
+	// R3.10a, issue 2541); with no Pool either, it answers none.
 	ConsoleElevations v2adminconsole.ElevationReader
 	// ElevationStarts runs the start and the end of an elevation (R2.2c).
 	// Nil writes to the ledger in Pool with ElevationStart's writers.
@@ -3740,7 +3740,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if cfg.Pool != nil {
 					consoleAreas = v2adminconsole.NewPlatformFlags(cfg.Pool)
 				}
-				v2adminconsole.NewHandler(permissionResolver, consoleRoles, cfg.ConsoleElevations).
+				// The elevation of the caller's session, from the ledger
+				// (R3.10a): the banner counts down from it.
+				consoleElevations := cfg.ConsoleElevations
+				if consoleElevations == nil && cfg.Pool != nil {
+					consoleElevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
+				}
+				v2adminconsole.NewHandler(permissionResolver, consoleRoles, consoleElevations).
 					WithAreasFlag(consoleAreas).
 					Register(r, apimw.MarkAdministrationRoute)
 

@@ -78,18 +78,24 @@ type Elevation struct {
 	ExpiresAt time.Time
 }
 
-// ElevationReader reads the caller's active elevation; nil, nil when there is
-// none. Story R3.10a (issue 2541) wires it to the elevation ledger of R2.1.
+// ElevationReader reads the active elevation of one person bound to ONE
+// browser session at `now`; nil, nil when there is none. An elevation is
+// bound to the session that asked for it (decision 5, "Bound to one
+// session"), so another session of the same person reads none.
+// *PostgresElevationReader reads the ledger of R2.1 (story R3.10a, issue
+// 2541).
 type ElevationReader interface {
-	ActiveElevation(ctx context.Context, userID int64) (*Elevation, error)
+	ActiveElevation(ctx context.Context, userID, sessionRef int64, now time.Time) (*Elevation, error)
 }
 
-// NoElevation is the ElevationReader until the elevation ledger ships: no
+// NoElevation is the ElevationReader of a composition without a database: no
 // caller has an active elevation.
 type NoElevation struct{}
 
 // ActiveElevation answers none.
-func (NoElevation) ActiveElevation(context.Context, int64) (*Elevation, error) { return nil, nil }
+func (NoElevation) ActiveElevation(context.Context, int64, int64, time.Time) (*Elevation, error) {
+	return nil, nil
+}
 
 // AreasFlag reads the `admin_console_areas` platform setting (R3.2, issue
 // 2532): whether the console renders the six labelled areas. *PlatformFlags
@@ -111,6 +117,7 @@ type Handler struct {
 	roles      RoleReader
 	elevations ElevationReader
 	areas      AreasFlag
+	now        func() time.Time
 }
 
 // NewHandler returns the handler. A nil resolver or role reader answers 503;
@@ -120,7 +127,16 @@ func NewHandler(resolver auth.PermissionResolver, roles RoleReader, elevations E
 	if elevations == nil {
 		elevations = NoElevation{}
 	}
-	return &Handler{resolver: resolver, roles: roles, elevations: elevations, areas: DefaultAreas{}}
+	return &Handler{resolver: resolver, roles: roles, elevations: elevations, areas: DefaultAreas{}, now: time.Now}
+}
+
+// WithClock reads the time from now: the elevation's activity and the
+// document's server time. Tests pin it.
+func (h *Handler) WithClock(now func() time.Time) *Handler {
+	if now != nil {
+		h.now = now
+	}
+	return h
 }
 
 // WithAreasFlag reads the `admin_console_areas` setting from flag; nil keeps
@@ -173,6 +189,10 @@ type elevationBody struct {
 	ID        string    `json:"id"`
 	Level     string    `json:"level"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// ServerTime is the server's clock when the document was written: the
+	// console counts down from ExpiresAt against it, not against the
+	// browser's clock alone (R3.10b, issue 2617).
+	ServerTime time.Time `json:"server_time"`
 }
 
 type itemDetailBody struct {
@@ -289,13 +309,21 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		for _, held := range roles {
 			body.Roles = append(body.Roles, role(held))
 		}
-		elevation, err := h.elevations.ActiveElevation(r.Context(), resolution.UserID)
-		if err != nil {
-			h.fail(w, r, "the elevation could not be read", err)
-			return
-		}
-		if elevation != nil {
-			body.Elevation = &elevationBody{ID: elevation.ID, Level: elevation.Level, ExpiresAt: elevation.ExpiresAt.UTC()}
+		// The elevation of THIS session only: the resolution's session
+		// reference, which is 0 for a credential that can hold none (a
+		// token, a native session) and then reads none.
+		if resolution.ElevationSessionRef > 0 {
+			now := h.now().UTC()
+			elevation, err := h.elevations.ActiveElevation(r.Context(), resolution.UserID, resolution.ElevationSessionRef, now)
+			if err != nil {
+				h.fail(w, r, "the elevation could not be read", err)
+				return
+			}
+			if elevation != nil {
+				body.Elevation = &elevationBody{
+					ID: elevation.ID, Level: elevation.Level, ExpiresAt: elevation.ExpiresAt.UTC(), ServerTime: now,
+				}
+			}
 		}
 	}
 	writeJSON(w, body)
