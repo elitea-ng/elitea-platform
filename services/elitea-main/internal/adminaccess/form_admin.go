@@ -13,8 +13,9 @@ package adminaccess
 //   - each Form sign-in of such a person while an identity provider is
 //     configured writes one admin.elevation event with the action
 //     local_admin_signin, in the transaction that creates the session
-//     (RecordLocalAdminSignIn); R2.4 derives access.admin_local_signin from
-//     it;
+//     (package formsignin, which only the composition root imports, so
+//     the internal listener's closure never names the administration mode);
+//     R2.4 derives access.admin_local_signin from it;
 //   - the key break_glass.refuse_form_admin (default off) makes a Form
 //     session resolve the empty administration set while single sign-on
 //     serves (FormAdministrationRefused, applied in the resolver, so every
@@ -45,10 +46,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // BreakGlassSection is the Configuration section that holds
@@ -59,10 +57,6 @@ const BreakGlassSection = "break_glass"
 // makes a Form session resolve the empty administration set while single
 // sign-on serves. Default off (owner decision 12).
 const BreakGlassRefuseFormAdminKey = "refuse_form_admin"
-
-// LocalSignInAppenderSource is the security audit source of the
-// local_admin_signin event.
-const LocalSignInAppenderSource = "elitea-main/form-sign-in"
 
 // SignInPlanes is the sign-in configuration Main started with: what the
 // database cannot answer.
@@ -169,62 +163,6 @@ func FormAdministrationRefused(ctx context.Context, db Querier) (bool, error) {
 		return false, err
 	}
 	return SingleSignOnServing(ctx, db)
-}
-
-// holdsAdministrationRole answers whether the person holds a role of the
-// administration mode at this moment.
-func holdsAdministrationRole(ctx context.Context, db Querier, userID int64) (bool, error) {
-	var holds bool
-	if err := db.QueryRow(ctx, `
-SELECT EXISTS (
-    SELECT 1 FROM public.auth_core__user_role AS assignment
-    JOIN public.auth_core__role AS role ON role.id = assignment.role_id AND role.mode = $2
-    WHERE assignment.user_id = $1)`, userID, ModeAdministration).Scan(&holds); err != nil {
-		return false, fmt.Errorf("read the administration roles of the person: %w", err)
-	}
-	return holds, nil
-}
-
-// RecordLocalAdminSignIn writes the local_admin_signin event of a Form
-// sign-in on tx, the transaction that creates the session, when an identity
-// provider is configured and the person holds an administration role at this
-// moment. Otherwise it writes nothing. An error means the caller rolls the
-// sign-in back: the sign-in does not happen without its evidence (decision
-// 5, "Fail closed on audit").
-func RecordLocalAdminSignIn(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, userID, sessionRef int64) error {
-	if userID <= 0 {
-		return nil
-	}
-	configured, err := IdentityProviderConfigured(ctx, tx)
-	if err != nil || !configured {
-		return err
-	}
-	holds, err := holdsAdministrationRole(ctx, tx, userID)
-	if err != nil || !holds {
-		return err
-	}
-	return AppendElevationEvent(ctx, tx, appender, ElevationEvent{
-		Action:            securityaudit.ElevationLocalAdminSignin,
-		Source:            securityaudit.ElevationSourceConsole,
-		UserID:            userID,
-		ActorUserID:       userID,
-		AuthenticationRef: sessionAuthenticationRef(sessionRef),
-	})
-}
-
-// LocalAdminSignInRecorder is RecordLocalAdminSignIn with a production
-// appender, as the Form session store's sign-in hook takes it. An appender
-// that cannot be built fails every sign-in it would record, never silently.
-func LocalAdminSignInRecorder() func(ctx context.Context, tx pgx.Tx, userID, sessionRef int64) error {
-	var appender securityaudit.Appender
-	if postgres, err := securityaudit.NewPostgresAppender(LocalSignInAppenderSource); err == nil {
-		appender = postgres
-	} else {
-		appender = securityaudit.FailingAppender{Err: err}
-	}
-	return func(ctx context.Context, tx pgx.Tx, userID, sessionRef int64) error {
-		return RecordLocalAdminSignIn(ctx, tx, appender, userID, sessionRef)
-	}
 }
 
 // PostureFormAdminBesideSingleSignOn is the id of the posture check of R2.15.

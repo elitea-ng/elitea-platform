@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/formsignin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -33,7 +34,7 @@ func formAdminLogin(t *testing.T, db sealedDB, initialGlobalAdmins []string) (*H
 	t.Helper()
 	sessions, err := authsession.NewPostgresStore(db.pool, authsession.Config{
 		TTL: 24 * time.Hour, PreLoginTTL: 5 * time.Minute,
-		OnSignIn: adminaccess.LocalAdminSignInRecorder(),
+		OnSignIn: formsignin.Recorder(),
 	})
 	if err != nil {
 		t.Fatal(err)
