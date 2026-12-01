@@ -1012,7 +1012,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // risk tier. The agent editor's Run caps section calls it, so MANIFEST_ENTRY_COUNT moves too.
 // 614 -> 619 (5e-2 DB actions): listDbActionRules, createDbActionRule, getDbActionRule,
 // updateDbActionRule, listDbActionRuleNames.
-const GENERATED_OPERATION_COUNT = 619;
+// 619 -> 621 (issue 2597, ADR-0059 R2.2c, 2026-12-01): startElevation and endElevation, the
+// break-glass start and end. The console that calls them is R3.10 (issue 2541), so
+// MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 621;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
