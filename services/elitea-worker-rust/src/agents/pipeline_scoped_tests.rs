@@ -1656,3 +1656,173 @@ async fn an_unscoped_continuation_refuses_saved_code_it_cannot_own_before_the_ru
         );
     }
 }
+
+fn test_sandbox_factory_and_auth() -> (
+    Arc<crate::agents::graph::CodeRuntimeFactory>,
+    Arc<crate::protocol::control::ClaimBoundSandboxAuthority>,
+) {
+    let lazy_pool = crate::test_pg::pool_options()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_millis(50))
+        .connect_lazy("postgres://127.0.0.1:1/never_connect")
+        .unwrap();
+    let control = Arc::new(
+        crate::protocol::control::AgentControlClient::from_channel(
+            tonic::transport::Endpoint::from_static("https://127.0.0.1:1").connect_lazy(),
+            crate::transport::control_grpc::ControlGrpcConfig {
+                deadline: Duration::from_secs(1),
+                workload_session_id: "workload-1".into(),
+                producer_id: "worker-1".into(),
+            },
+        )
+        .unwrap(),
+    );
+    let runtime_cfg: crate::config::SandboxRuntimeConfig = serde_json::from_value(json!({
+        "language": "python",
+        "target": "sandbox.internal:9445",
+        "audience": "sandbox-python",
+        "image_digest": format!("sha256:{}", "a".repeat(64)),
+        "policy_revision": "isolated-v1",
+        "timeout_seconds": 30
+    }))
+    .unwrap();
+    let sandbox_client = crate::sandbox::client::SandboxClient::from_channel(
+        tonic::transport::Endpoint::from_static("https://127.0.0.1:1").connect_lazy(),
+        runtime_cfg.audience.clone(),
+        Duration::from_secs(1),
+    )
+    .unwrap();
+    let sandbox_factory = Arc::new(crate::agents::graph::CodeRuntimeFactory::new(
+        control,
+        vec![(runtime_cfg, sandbox_client, None)],
+        lazy_pool,
+    ));
+    let sandbox_auth = Arc::new(
+        crate::protocol::control::ClaimBoundSandboxAuthority::original_code_visit_conformance_fixture(),
+    );
+    (sandbox_factory, sandbox_auth)
+}
+
+async fn assert_fanout_shape_admitted(
+    versions: &BTreeMap<Saved, Value>,
+    root_tool_name: &str,
+    root_ref: Value,
+    sandbox_factory: Arc<crate::agents::graph::CodeRuntimeFactory>,
+    sandbox_auth: Arc<crate::protocol::control::ClaimBoundSandboxAuthority>,
+    label: &str,
+) {
+    let (sessions, checkpointer) = state();
+    let (assembler, _, _) = process(&sessions, &checkpointer, versions, Vec::new());
+    let req = root_request(&root_yaml(root_tool_name), vec![root_ref]);
+    // `MemoryCheckpointer` (`Self::Injected`) carries no `parallel_authority`
+    // (`session.rs:3242`), so `assemble` reaches state setup (`InvalidConfiguration`)
+    // rather than refusing at `build_scoped_application_resolver` (`pipeline.saved_code.nested`).
+    match assembler
+        .with_fixed_parallel_for_tests()
+        .with_sandbox(Some(sandbox_factory))
+        .assemble(authorized(&req).with_sandbox_for_tests(sandbox_auth))
+        .await
+    {
+        Ok(_) => {}
+        Err(err)
+            if err.code() == NativeAgentAssemblyErrorCode::InvalidConfiguration
+                && err.cause().is_none() => {}
+        Err(err) => panic!("scoped path refused {label}: {err}"),
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn scoped_assembly_admits_depth2_saved_code_and_etl_fanout_shapes() {
+    let (sandbox_factory, sandbox_auth) = test_sandbox_factory_and_auth();
+
+    let code_child = "state:\n  input: str\n  messages: list\n  answer: str\nentry_point: validate\nnodes:\n  - id: validate\n    type: code\n    code: 'print(1)'\n    input: [input]\n    output: [answer]\n    transition: END\n";
+    let etl_map_parent = "state:\n  input: str\n  items: {type: list, value: []}\n  answer: {type: str, value: ''}\n  mapped: {type: list, value: []}\n  messages: {type: list, value: []}\nentry_point: per_batch\nnodes:\n  - {id: per_batch, type: map, worker: batch_worker, source: items, item: entity, index: item_index, outputs: [answer], destination: mapped, max_items: 4, max_concurrency: 2, reduction: ordered_collection, transition: END}\n  - {id: batch_worker, type: agent, tool: silver_batch, input: [entity, item_index], input_mapping: {task: {type: fixed, value: partition}}, output: [answer]}\n";
+    let etl_parallel_parent = "state:\n  input: str\n  answer: {type: str, value: ''}\n  joined: {type: list, value: []}\n  messages: {type: list, value: []}\nentry_point: load_both\nnodes:\n  - id: load_both\n    type: parallel\n    branches: [{id: left, node: load_pg}, {id: right, node: load_my}]\n    max_concurrency: 2\n    wait: all\n    output: [joined]\n    transition: END\n  - {id: load_pg, type: agent, tool: load_postgres, input_mapping: {task: {type: fixed, value: pg}}, output: [answer]}\n  - {id: load_my, type: agent, tool: load_mysql, input_mapping: {task: {type: fixed, value: my}}, output: [answer]}\n";
+
+    // 1. Direct depth-2 nesting: root -> p1 -> p2 -> Code
+    let direct_versions = BTreeMap::from([
+        (
+            (3, 4),
+            saved_version(
+                "pipeline",
+                &child_pipeline_yaml("inner-flow"),
+                &json!({}),
+                vec![reference((5, 6), "pipeline", "inner-flow")],
+            ),
+        ),
+        (
+            (5, 6),
+            saved_version("pipeline", code_child, &json!({}), Vec::new()),
+        ),
+    ]);
+    let (sessions, checkpointer) = state();
+    let (assembler, _, _) = process(&sessions, &checkpointer, &direct_versions, Vec::new());
+    let req = root_request(
+        &root_yaml("child-flow"),
+        vec![reference((3, 4), "pipeline", "child-flow")],
+    );
+    assembler
+        .with_sandbox(Some(Arc::clone(&sandbox_factory)))
+        .assemble(authorized(&req).with_sandbox_for_tests(Arc::clone(&sandbox_auth)))
+        .await
+        .unwrap_or_else(|err| panic!("scoped path admits depth-2 direct nested saved Code: {err}"));
+
+    // 2. ETL Map shape: etl_job -> silver_clean -> per_batch (Map) -> batch_worker -> silver_batch (Code)
+    let map_versions = BTreeMap::from([
+        (
+            (13, 14),
+            saved_version(
+                "pipeline",
+                etl_map_parent,
+                &json!({}),
+                vec![reference((15, 16), "pipeline", "silver_batch")],
+            ),
+        ),
+        (
+            (15, 16),
+            saved_version("pipeline", code_child, &json!({}), Vec::new()),
+        ),
+    ]);
+    assert_fanout_shape_admitted(
+        &map_versions,
+        "silver_clean",
+        reference((13, 14), "pipeline", "silver_clean"),
+        Arc::clone(&sandbox_factory),
+        Arc::clone(&sandbox_auth),
+        "ETL Map saved child with Code",
+    )
+    .await;
+
+    // 3. ETL Parallel shape: etl_job -> gold_build -> load_both (Parallel) -> load_pg/load_my -> load_postgres/load_mysql (Code)
+    let parallel_versions = BTreeMap::from([
+        (
+            (23, 24),
+            saved_version(
+                "pipeline",
+                etl_parallel_parent,
+                &json!({}),
+                vec![
+                    reference((25, 26), "pipeline", "load_postgres"),
+                    reference((27, 28), "pipeline", "load_mysql"),
+                ],
+            ),
+        ),
+        (
+            (25, 26),
+            saved_version("pipeline", code_child, &json!({}), Vec::new()),
+        ),
+        (
+            (27, 28),
+            saved_version("pipeline", code_child, &json!({}), Vec::new()),
+        ),
+    ]);
+    assert_fanout_shape_admitted(
+        &parallel_versions,
+        "gold_build",
+        reference((23, 24), "pipeline", "gold_build"),
+        sandbox_factory,
+        sandbox_auth,
+        "ETL Parallel saved children with Code",
+    )
+    .await;
+}

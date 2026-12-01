@@ -3,12 +3,15 @@ package repos
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	code "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/codesandbox"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -79,5 +82,46 @@ func TestCodeDefinitionSourceAdapterConsumesProtectedCapturedRoot(t *testing.T) 
 				t.Fatal("invalid source/member authority admitted", source, err)
 			}
 		})
+	}
+}
+
+func TestReadOriginalCodeSourcePreservesTransientRegisteredScopeError(t *testing.T) {
+	fixture := newOriginalCodeFixture(t)
+	rawScope := json.RawMessage(`{"scope_id":"` + strings.Repeat("a", 64) + `","revision":1,"digest_sha256":"` + strings.Repeat("b", 64) + `"}`)
+
+	registry := &ExecutionChildScopesRepository{
+		purposes: map[scope.Purpose]bool{scope.CodeRecovery: true},
+	}
+	adapter, err := NewCodeDefinitionSourceAdapter(registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Transient DB error (SQLSTATE 40P01) while reading the registered scope
+	//    must propagate as scope.ErrUnavailable (never collapsed into code.ErrRejected).
+	txTransient := &scriptedExecutor{
+		rowResults: []scriptedRow{
+			{values: []any{fixture.source.CanonicalWire, []byte(fixture.source.PreRedemptionVersion)}},
+			{err: &pgconn.PgError{Code: "40P01", Message: "deadlock detected"}},
+		},
+	}
+	_, err = adapter.readOriginalCodeSource(t.Context(), txTransient, fixture.claim.ExecutionID, fixture.claim.Generation, fixture.access, rawScope, "code_recovery", fixture.visit.Thread, fixture.visit.Node)
+	if !errors.Is(err, scope.ErrUnavailable) {
+		t.Fatalf("transient registered-scope DB error got %v, want scope.ErrUnavailable", err)
+	}
+	if errors.Is(err, code.ErrRejected) {
+		t.Fatalf("transient registered-scope DB error was collapsed into code.ErrRejected: %v", err)
+	}
+
+	// 2. Genuine missing scope row (pgx.ErrNoRows -> scope.ErrDenied) maps to code.ErrRejected.
+	txDenied := &scriptedExecutor{
+		rowResults: []scriptedRow{
+			{values: []any{fixture.source.CanonicalWire, []byte(fixture.source.PreRedemptionVersion)}},
+			{err: pgx.ErrNoRows},
+		},
+	}
+	_, err = adapter.readOriginalCodeSource(t.Context(), txDenied, fixture.claim.ExecutionID, fixture.claim.Generation, fixture.access, rawScope, "code_recovery", fixture.visit.Thread, fixture.visit.Node)
+	if !errors.Is(err, code.ErrRejected) {
+		t.Fatalf("missing registered-scope row got %v, want code.ErrRejected", err)
 	}
 }

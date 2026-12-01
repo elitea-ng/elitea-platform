@@ -256,6 +256,7 @@ fn factory() -> (CompilerParallelBranches, ParallelNodeDefinition) {
             saved_code: std::collections::BTreeMap::new(),
             http_action: None,
             db_action: None,
+            direct_tool: None,
             execution_generation: None,
             saved_child_registrar: None,
             root_source_identity: None,
@@ -614,4 +615,47 @@ fn an_inline_llm_branch_without_a_fanout_model_factory_is_refused() {
         ),
         Ok(_) => panic!("an inline LLM branch compiled without its model factory"),
     }
+}
+
+#[test]
+fn w7_saved_code_languages_collects_descendant_composition_definitions() {
+    use super::OwnedBranch;
+    use crate::agents::graph::code::CodeLanguage;
+    use crate::agents::graph::compiler::ApplicationNodeDefinition;
+    use std::collections::BTreeMap;
+
+    let wrapper_yaml = "entry_point: inner\nstate:\n  x: {type: str, value: ''}\nnodes:\n  - id: inner\n    type: agent\n    tool: silver_batch\n    input_mapping: {task: {type: fixed, value: run}}\n    output: [x]\n    transition: END\n";
+    let leaf_yaml = "entry_point: run_py\nstate:\n  x: {type: str, value: ''}\nnodes:\n  - id: run_py\n    type: code\n    language: python\n    code: 'return 1'\n    platform_client: true\n    input: [x]\n    output: [x]\n    transition: END\n";
+    let parent_yaml = "entry_point: batch_worker\nstate:\n  x: {type: str, value: ''}\nnodes:\n  - id: batch_worker\n    type: agent\n    tool: wrapper\n    input_mapping: {task: {type: fixed, value: run}}\n    output: [x]\n    transition: END\n";
+
+    let parent_def = PipelineDefinition::from_yaml(parent_yaml).unwrap();
+    let app_node = match parent_def
+        .nodes
+        .iter()
+        .find(|n| n.id() == "batch_worker")
+        .unwrap()
+    {
+        super::PipelineNodeDefinition::Application(node) => node.clone(),
+        _ => panic!("expected application node"),
+    };
+    let wrapper_def = PipelineDefinition::from_yaml(wrapper_yaml).unwrap();
+    let leaf_def = PipelineDefinition::from_yaml(leaf_yaml).unwrap();
+
+    let runtimes = PipelineNodeRuntimes::default().with_composition_definitions(BTreeMap::from([
+        ("batch_worker".to_owned(), wrapper_def),
+        ("batch_worker/inner".to_owned(), leaf_def),
+        (
+            "unrelated/inner".to_owned(),
+            PipelineDefinition::from_yaml(leaf_yaml).unwrap(),
+        ),
+    ]));
+    let owned = [OwnedBranch::Agent(ApplicationNodeDefinition::clone(
+        &app_node,
+    ))];
+    let collected = super::saved_code_languages(owned.iter(), &runtimes);
+    assert_eq!(
+        collected.get("batch_worker"),
+        Some(&vec![(CodeLanguage::Python, true)]),
+        "descendant Code node languages must flow into Q2 timeout accounting: {collected:?}"
+    );
 }

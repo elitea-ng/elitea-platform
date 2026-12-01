@@ -39,6 +39,7 @@ fn factory(items: usize) -> CompilerParallelBranches {
         saved_code: std::collections::BTreeMap::new(),
         http_action: None,
         db_action: None,
+        direct_tool: None,
         execution_generation: None,
         saved_child_registrar: None,
         root_source_identity: None,

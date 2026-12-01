@@ -234,4 +234,41 @@ describe('node settings helpers', () => {
     expect(issues).toHaveLength(1);
     expect(issues[0]?.message).toBe(`Node db_child: ${NodeSettingsRefusalTexts['node_errors_nested_mapping']}`);
   });
+
+  it('admits automatic settings on a Parallel toolkit branch and refuses node_errors in input_mapping (C4)', () => {
+    const doc: YamlPipelineDocument = {
+      entry_point: 'fan',
+      state: {
+        node_errors: { type: 'list', reducer: 'append', value: [] },
+        out: { type: 'str', value: '' },
+        results: { type: 'list', value: [] },
+      },
+      nodes: [
+        { id: 'fan', type: 'parallel', branches: [{ id: 'b1', node: 'tk_child' }], max_concurrency: 1, wait: 'all', output: ['results'], transition: 'END' },
+        {
+          id: 'tk_child',
+          type: 'toolkit',
+          toolkit_name: 'ETL artifacts',
+          tool: 'create_file',
+          input_mapping: { filename: { type: 'fixed', value: 'report.json' } },
+          output: ['out'],
+          settings: { retry_on_fail: true, max_tries: 3, on_error: 'continue', always_output_data: true },
+        },
+      ],
+    };
+    expect(graphNodeSettingsIssues(doc)).toEqual([]);
+
+    for (const input_mapping of [
+      { node_errors: { type: 'fixed', value: 'x' } },
+      { filename: { type: 'variable', value: 'node_errors' } },
+    ]) {
+      const bad: YamlPipelineDocument = {
+        ...doc,
+        nodes: doc.nodes!.map((n) => (n.id === 'tk_child' ? { ...n, input_mapping } : n)),
+      };
+      const issues = graphNodeSettingsIssues(bad);
+      expect(issues).toHaveLength(1);
+      expect(issues[0]?.message).toBe(`Node tk_child: ${NodeSettingsRefusalTexts['node_errors_nested_mapping']}`);
+    }
+  });
 });
