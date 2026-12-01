@@ -15,6 +15,7 @@ import (
 	"go/parser"
 	"go/token"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
 )
@@ -129,6 +131,12 @@ func TestTheStartRouteNeedsEveryControlOfTheCompositionRoot(t *testing.T) {
 	if missing := elevationStartControls(nil, nil).Missing(); len(missing) != 1 || missing[0] != api.ElevationControlSessionEnds {
 		t.Fatalf("without a session store: missing %v, want the session-end hooks", missing)
 	}
+	// One check gates BOTH routes that start an elevation: the start of an
+	// approved request (R2.2c) and the sealed sign-in page (R2.7b). The
+	// complete composition mounts both; without any one control, neither.
+	if !sealedPageMounted(t, func(c api.ElevationStartControls) api.ElevationStartControls { return c }) {
+		t.Fatal("the composition root is complete and the sealed sign-in page is not mounted")
+	}
 	for name, remove := range map[string]func(*api.ElevationStartControls){
 		"the event writer":                   func(c *api.ElevationStartControls) { c.Events = nil },
 		"the notice writer":                  func(c *api.ElevationStartControls) { c.Notices = nil },
@@ -140,5 +148,17 @@ func TestTheStartRouteNeedsEveryControlOfTheCompositionRoot(t *testing.T) {
 		if startRouteMounted(t, pool, controls) {
 			t.Errorf("without %s the start route is mounted", name)
 		}
+		if sealedPageMounted(t, func(c api.ElevationStartControls) api.ElevationStartControls { remove(&c); return c }) {
+			t.Errorf("without %s the sealed sign-in page is mounted", name)
+		}
 	}
+}
+
+// sealedPageMounted reports whether the router composed as main.go does
+// serves the sealed sign-in page with the controls that adjust gives.
+func sealedPageMounted(t *testing.T, adjust func(api.ElevationStartControls) api.ElevationStartControls) bool {
+	t.Helper()
+	response := httptest.NewRecorder()
+	sealedTestRouter(t, adjust).ServeHTTP(response, httptest.NewRequest(http.MethodGet, browserauth.SealedSignInPath, nil))
+	return response.Code == http.StatusOK
 }

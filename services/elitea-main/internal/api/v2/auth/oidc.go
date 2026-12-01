@@ -92,6 +92,11 @@ type OIDCHandler struct {
 	// envRuntime is the fallback built from OIDC_ISSUER_URL at boot. Nil on a
 	// deployment configured only through the admin page.
 	envRuntime *oidcRuntime
+	// envConfig is the environment provider's configuration, kept to build
+	// envRuntime on first use when discovery failed at startup; envMu
+	// guards both.
+	envConfig *OIDCConfig
+	envMu     sync.Mutex
 
 	// envOption is the environment fallback's sign-in page entry
 	// (OIDC_DISPLAY_NAME, OIDC_LOGIN_DOMAINS). Read once, with envRuntime.
@@ -114,6 +119,10 @@ type OIDCHandler struct {
 	// credential governance is on; the `entra` provider marker is then
 	// ignored.
 	entraCustody EntraCustody
+
+	// entraUnsettled refuses a provider marked `entra` while governance is
+	// on and its custody could not be built at boot (WithEntraUnsettled).
+	entraUnsettled bool
 }
 
 // NewOIDCHandler builds the handler.
@@ -139,12 +148,20 @@ func NewOIDCHandler(ctx context.Context, cfg *OIDCConfig, pool *pgxpool.Pool, se
 	}
 	handler.egressClient = client
 	if cfg != nil {
+		// Discovery reaches the identity provider. A provider that is down
+		// at startup must not stop Main: the sealed break-glass sign-in
+		// (ADR-0059 R2.7b) is the way in exactly then. The runtime is built
+		// on the first sign-in instead (environmentRuntime). A configuration
+		// that does not parse still stops Main (OIDCConfigFromEnv).
+		handler.envConfig = cfg
+		handler.envOption = oidcEnvironmentOption()
 		environment, err := newOIDCRuntimeFromEnvironment(ctx, client, cfg)
 		if err != nil {
-			return nil, err
+			slog.ErrorContext(ctx, "OIDC: the environment provider could not be discovered at startup; "+
+				"it is retried on the next sign-in", "err", err)
+		} else {
+			handler.envRuntime = environment
 		}
-		handler.envRuntime = environment
-		handler.envOption = oidcEnvironmentOption()
 	}
 	return handler, nil
 }

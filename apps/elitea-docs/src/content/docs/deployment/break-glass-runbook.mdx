@@ -13,7 +13,7 @@ The control is access to the workload: whoever can run `kubectl exec` in the `el
 
 A sealed credential is the governed way in when the identity provider is down. It has the form `bg_<selector>.<verifier>`. The selector finds the credential; the verifier is the secret. Only an Argon2id digest of the verifier is stored: the command prints the credential **once**, and nobody, including the platform, can show it again. A lost credential is revoked and replaced, never recovered.
 
-The sign-in page that takes a credential comes in a later release. This release ships the store and the three commands, so that credentials can be issued, listed and revoked ahead of an outage.
+The commands below issue, list and revoke credentials ahead of an outage; [Sign in with a sealed credential](#sign-in-with-a-sealed-credential) is how a person uses one.
 
 ### Levels
 
@@ -94,6 +94,60 @@ Revoke a credential when its envelope is lost or opened without an incident, whe
 | `revoke` | `admin.elevation` with the action `credential_revoked`, the source `operator`, the credential id, the person and the level |
 
 Each event is written in the same transaction as the change: if it cannot be written, nothing is issued or revoked, and an issued credential is printed only after its row is committed. See [the audit event schema](/reference/audit-event-schema#adminelevation).
+
+## Sign in with a sealed credential
+
+The sign-in page is `https://<your Elitea host>/auth/break-glass`. A success opens the admin console (`/admin/app/`) with the sealed session. It works whether or not the identity provider is healthy: it calls no identity provider, no mail server and no message bus, and the platform does not try to detect an outage first. It is a plain HTML form that renders with scripts blocked and loads nothing from the web app.
+
+<Steps>
+<Step title="Open the page">
+Open `/auth/break-glass` in a browser, over HTTPS. The session cookie has the `__Host-` prefix, which a browser refuses over plain HTTP, so the page cannot sign anyone in on a deployment served without TLS.
+</Step>
+<Step title="Enter the credential">
+Paste the whole credential (`bg_<selector>.<verifier>`) into **Credential**. For a split credential leave that field empty and fill **Selector**, **Half 1** and **Half 2**. One half alone is refused.
+</Step>
+<Step title="Give the reason">
+For a credential bound to you the reason is optional. For an unbound (envelope) credential it is required: start it with your full name, then say why. At most 2000 characters. The reason is stored on the elevation and shown to reviewers. It is never copied into the security audit chain.
+</Step>
+<Step title="Sign in">
+A success opens the admin console with a sealed session. The session holds an elevation at the level recorded on the credential, for the **Sealed default duration** of the `break_glass` section (60 minutes by default, at most the **Sealed maximum duration**, 120 by default, which a deployment can raise up to 240). The session ends when the elevation ends. It cannot be extended: a longer repair needs a second credential.
+</Step>
+</Steps>
+
+A credential works **once**. The use consumes it in one statement, so two submissions at the same moment give one session. A credential bound to a person who is suspended or deleted is refused and stays unused.
+
+### What the page checks, in order
+
+1. **The source network range**, when the deployment sets one (`ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS`, a comma-separated CIDR list; empty by default, which admits every address). The client address is resolved through the trusted proxy list (`ELITEA_TRUSTED_PROXY_CIDRS`, filled by the chart's `global.trustedProxyCidrs`). If you set a range, write down an address inside it that does not depend on the identity provider, for example a bastion with a local account. An identity provider outage often takes the VPN with it.
+2. **A per-client attempt limit**: 10 submissions per client address in 15 minutes. There is no global limit, so a flood from one address cannot lock the page for another.
+3. **The selector.** An unknown selector costs no hash.
+4. **One Argon2id comparison**, with at most two running at once on each replica. When both are busy the page answers `429` at once: wait a moment and submit again.
+5. **The credential's state** (used, revoked, expired), the reason of an unbound credential, and the bound person's state.
+
+Every refusal answers the same page, *The sign-in was not accepted*, with the status `401`, whatever failed. The cause is in the server log (`sealed break-glass sign-in refused`, with a `cause`). The address is not logged, only a keyed digest of it.
+
+<Note title="The trusted proxy list">
+Behind an ingress whose addresses are not in `global.trustedProxyCidrs`, every request has the ingress's address. A configured range then admits or refuses everyone, and the per-client limit becomes one bucket that a flood from anywhere can fill: the page is locked out, it does not open. Set the trusted proxy list before you rely on this page. The access posture list reports the case.
+</Note>
+
+The page is mounted when the deployment has a single sign-on plane (OIDC or SAML) and server-side browser sessions. A deployment that signs in with Form users only has no identity provider to lose, and its Form sign-in is the way in. Main logs `break-glass: the sealed sign-in page is composed` at startup when the page is there.
+
+### What a sign-in records
+
+| Step | Security audit event |
+| --- | --- |
+| Success | `admin.elevation` with the action `credential_used`, then `started` with the path `sealed`, in the same transaction as the consume. The activation notice rows are written in that transaction too: every administrator and every holder of `access.breakglass.review` is told. |
+| Refusal after the attempt limit admitted it | a `decision` event with the action `admin.elevation.sealed_signin_refused`, the effect `deny`, the reason codes `cause:<cause>` and `client:<keyed digest>`, and the credential id when the selector was known. It never carries text the caller typed. |
+| Refusal by the source range or by the attempt limit | none (the server log only), so a flood cannot grow the audit chain |
+
+If the audit event cannot be written, the sign-in fails and the credential stays unused. A mail server that is down never blocks the sign-in: the notices wait in the outbox.
+
+### What the sealed path does not cover
+
+- **The database is down.** Sessions, credentials, the attempt limit and the audit chain are all in PostgreSQL. A database outage is a database incident; break-glass does not work then.
+- **The mailer is down.** The sign-in still works. The notices stay pending in the outbox and are sent when the mailer is back; the notice webhook and the alert rules are the backstop.
+- **Main does not start.** Main stops at startup on an OIDC configuration in its environment that does not parse (`load OIDC configuration`). Repair the environment first. An identity provider that is down does not stop Main: an environment provider that cannot be discovered at startup is logged (`the environment provider could not be discovered at startup`) and discovered again on the next sign-in. A broken identity provider stored in the database does not stop Main either: it starts, logs `the stored identity provider is unreadable`, and serves this page while the row is repaired. With credential governance on, a repaired stored provider marked for Entra is refused until Main restarts, so it never signs anyone in without its governed custody.
+- **Signing out.** Signing out (`/auth/logout`) ends the sealed session and its elevation too, and clears the sealed cookie.
 
 ## End an elevation
 

@@ -6,7 +6,7 @@ description: "Time-boxed elevations of one browser session: the settings that bo
 Break-glass access gives a person the administration permissions of the `admin` or `super_admin` role for a short time, in one browser session, with a stated reason. An elevation is not a role: it is bound to the session that asked for it, it ends by itself, and every elevation is reviewed after it ends.
 
 <Note>
-This release ships the policy, the ledger, its housekeeping, and the routes that request, approve, start and end an elevation. The console pages that call them come in a later release.
+This release ships the policy, the ledger, its housekeeping, the routes that request, approve, start and end an elevation, and the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential). The console pages that call the routes come in a later release.
 </Note>
 
 ## Settings
@@ -328,6 +328,4 @@ A sealed session is how a [sealed credential](/deployment/break-glass-runbook#se
 
 A sealed session needs HTTPS. Browsers accept a `__Host-` cookie only from a secure origin, so on a deployment served over plain HTTP (a local development stack, for example) the sealed path does not work. The platform does not weaken the cookie to make it work there.
 
-<Note>
-This release ships the session kind, its cookie and its limits. The sign-in page that turns a sealed credential into a sealed session comes in a later release.
-</Note>
+A sealed session starts at the sign-in page `/auth/break-glass`, which consumes the credential and starts the elevation in one step; see [Sign in with a sealed credential](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential).
