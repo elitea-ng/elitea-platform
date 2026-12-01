@@ -1,0 +1,257 @@
+/**
+ * Admin › Security › Access history (ADR-0059 R3.17, issue 2621). The history
+ * rendered is the contract's own example (`v2.yaml`, served by the generated
+ * mock): one central override, one elevation and one role change. The filter
+ * tests read what the page asks the server for.
+ */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  getListAdministrationRoleHistoryResponseMock,
+  getListAdministrationRoleHoldersMockHandler,
+} from '@/shared/api/generated/admin/admin.msw';
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import type { AdministrationRoleHistory } from '@/shared/api/generated/model';
+import { server } from '@/test/setup';
+import { testTimeout } from '@/test/timeouts';
+
+import { AdminAccessHistory } from './AccessHistory';
+import { accessHistoryParams, NO_ACCESS_HISTORY_FILTERS } from './api/adminAccessHistoryApi';
+import { enabledWriteControls } from './__tests__/viewOnly';
+import { renderAdminRoute } from './__tests__/testRouter';
+
+const EXAMPLE = getListAdministrationRoleHistoryResponseMock();
+
+/** Serves the history from `answer` and records the query of every read. */
+function serveHistory(
+  answer: (query: URLSearchParams) => AdministrationRoleHistory = () => EXAMPLE,
+): URLSearchParams[] {
+  const queries: URLSearchParams[] = [];
+  server.use(
+    http.get('*/admin/access/history', ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      queries.push(query);
+      return HttpResponse.json(answer(query));
+    }),
+  );
+  return queries;
+}
+
+function row(key: string): HTMLElement {
+  return screen.getByTestId(`access-history-row-${key}`);
+}
+
+async function choose(user: ReturnType<typeof userEvent.setup>, label: string, option: string): Promise<void> {
+  await user.click(screen.getByRole('combobox', { name: label }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
+beforeEach(() => {
+  configureGeneratedClient({ baseUrl: 'https://elitea.example' });
+  server.use(
+    getListAdministrationRoleHoldersMockHandler({
+      total: 1,
+      rows: [{ user_id: 23, name: 'Hana Holder', email: 'hana@example.com', suspended: false, roles: [] }],
+    }),
+  );
+});
+
+afterEach(() => resetGeneratedClient());
+
+describe('Access history', () => {
+  it(
+    'renders the three kinds of entry of the contract example, newest first',
+    async () => {
+      serveHistory();
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByTestId('access-history-table');
+      const kinds = screen.getAllByTestId(/^access-history-row-/).map((element) => element.getAttribute('data-kind'));
+      expect(kinds).toEqual(['central_override', 'elevation', 'role_grant']);
+
+      const override = row('central_override-9051');
+      expect(override).toHaveTextContent('Central override');
+      expect(override).toHaveTextContent('Project 42');
+      expect(override).toHaveTextContent('Changed a project they are not a member of');
+      expect(override).toHaveTextContent('Ada Admin');
+      expect(override).toHaveTextContent('Console');
+      expect(override).toHaveTextContent('Recovery');
+
+      const elevation = row('elevation-6f1c2a3e-8b4d-4f5a-9c6b-7d8e9f0a1b2c');
+      expect(elevation).toHaveTextContent('Break-glass elevation to Platform administrator: awaiting review');
+      expect(elevation).toHaveTextContent('Answered by Root');
+      expect(elevation).toHaveTextContent(/Requested /);
+      expect(elevation).toHaveTextContent(/Started /);
+      expect(elevation).toHaveTextContent(/Ended .*by the holder/);
+      expect(elevation).toHaveTextContent('Review: awaiting review');
+      expect(elevation).toHaveTextContent('Approval by a second person');
+      expect(elevation).toHaveTextContent('Incident');
+      // The example is a caller without access.breakglass.review: no text.
+      expect(elevation).toHaveTextContent('The text is shown to a break-glass reviewer.');
+
+      const grant = row('role_grant-42');
+      expect(grant).toHaveTextContent('Role change');
+      expect(grant).toHaveTextContent('Assigned the role llm_manager');
+      expect(grant).toHaveTextContent('Ada Admin');
+      expect(grant).toHaveTextContent('Root');
+      expect(grant).toHaveTextContent('Console');
+      expect(screen.getByTestId('access-history-count')).toHaveTextContent('3 of 3 entries');
+      expect(screen.queryByTestId('access-history-more')).not.toBeInTheDocument();
+      // A read-only page: no control writes, whatever a person is called.
+      expect(enabledWriteControls()).toEqual([]);
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'shows an elevation reason text the server sent, and a removal with no actor',
+    async () => {
+      const [, elevation, grant] = EXAMPLE.rows;
+      serveHistory(() => ({
+        total: 2,
+        next_cursor: null,
+        rows: [
+          { ...elevation!, reason: 'The provider is down' } as AdministrationRoleHistory['rows'][number],
+          {
+            ...grant!,
+            action: 'revoked',
+            source: 'migration',
+            actor_user_id: null,
+            actor_name: null,
+            actor_email: null,
+            user_name: null,
+            user_email: null,
+          } as AdministrationRoleHistory['rows'][number],
+        ],
+      }));
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByText('The provider is down');
+      expect(screen.queryByText('The text is shown to a break-glass reviewer.')).not.toBeInTheDocument();
+      const removal = row('role_grant-42');
+      expect(removal).toHaveTextContent('Removed the role llm_manager');
+      // A deleted account keeps its id.
+      expect(removal).toHaveTextContent('User #11');
+      expect(removal).toHaveTextContent('Migration');
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'asks the server for the person, the kind and the period',
+    async () => {
+      const user = userEvent.setup();
+      const queries = serveHistory();
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByTestId('access-history-table');
+      expect(Object.fromEntries(queries.at(-1)!)).toEqual({ limit: '50' });
+
+      // A holder who is in no loaded entry is a choice too.
+      await choose(user, 'Person', 'Hana Holder');
+      await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('23'));
+      await choose(user, 'Kind', 'Elevation');
+      await waitFor(() => expect(queries.at(-1)!.get('kind')).toBe('elevation'));
+      fireEvent.change(screen.getByTestId('access-history-from'), { target: { value: '2026-11-20' } });
+      fireEvent.change(screen.getByTestId('access-history-to'), { target: { value: '2026-11-24' } });
+      await waitFor(() => expect(queries.at(-1)!.get('to')).not.toBeNull());
+      const last = queries.at(-1)!;
+      // Whole days in the viewer's time zone; `to` is the day after the last one.
+      expect(last.get('from')).toBe(new Date(2026, 10, 20).toISOString());
+      expect(last.get('to')).toBe(new Date(2026, 10, 25).toISOString());
+      expect(last.get('user_id')).toBe('23');
+
+      await user.click(screen.getByTestId('access-history-show-all'));
+      expect(screen.getByTestId('access-history-from')).toHaveValue('');
+      expect(screen.queryByTestId('access-history-show-all')).not.toBeInTheDocument();
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'filters to a person picked in the table',
+    async () => {
+      const user = userEvent.setup();
+      const queries = serveHistory();
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByTestId('access-history-table');
+      await user.click(within(row('role_grant-42')).getByRole('button', { name: 'Show only entries about Root' }));
+      await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('1'));
+      expect(screen.getByRole('combobox', { name: 'Person' })).toHaveTextContent('Root');
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'does not ask for a period that ends before it starts',
+    async () => {
+      const queries = serveHistory();
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByTestId('access-history-table');
+      fireEvent.change(screen.getByTestId('access-history-to'), { target: { value: '2026-11-01' } });
+      await waitFor(() => expect(queries.at(-1)!.get('to')).not.toBeNull());
+      const before = queries.length;
+      fireEvent.change(screen.getByTestId('access-history-from'), { target: { value: '2026-11-09' } });
+      expect(await screen.findByTestId('access-history-reversed')).toBeInTheDocument();
+      expect(screen.queryByTestId('access-history-table')).not.toBeInTheDocument();
+      expect(queries).toHaveLength(before);
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'reads the older entries with the cursor of the page before',
+    async () => {
+      const user = userEvent.setup();
+      const [newest, , oldest] = EXAMPLE.rows;
+      const queries = serveHistory((query) =>
+        query.get('cursor') === 'next-1'
+          ? { total: 2, next_cursor: null, rows: [oldest!] }
+          : { total: 2, next_cursor: 'next-1', rows: [newest!] },
+      );
+      renderAdminRoute(<AdminAccessHistory />);
+      await user.click(await screen.findByTestId('access-history-more'));
+      await waitFor(() => expect(screen.getAllByTestId(/^access-history-row-/)).toHaveLength(2));
+      expect(queries.at(-1)!.get('cursor')).toBe('next-1');
+      expect(screen.getByTestId('access-history-count')).toHaveTextContent('2 of 2 entries');
+      expect(screen.queryByTestId('access-history-more')).not.toBeInTheDocument();
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'says an empty answer is empty',
+    async () => {
+      serveHistory(() => ({ total: 0, next_cursor: null, rows: [] }));
+      renderAdminRoute(<AdminAccessHistory />);
+      expect(await screen.findByTestId('access-history-empty')).toHaveTextContent('No entry matches these filters.');
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'says a failed read failed, never that there is nothing, and retries',
+    async () => {
+      const user = userEvent.setup();
+      server.use(http.get('*/admin/access/history', () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+      renderAdminRoute(<AdminAccessHistory />);
+      expect(await screen.findByTestId('access-history-error', undefined, { timeout: 10_000 })).toBeInTheDocument();
+      expect(screen.queryByTestId('access-history-empty')).not.toBeInTheDocument();
+      serveHistory();
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByTestId('access-history-table', undefined, { timeout: 10_000 })).toBeInTheDocument();
+    },
+    testTimeout(30_000),
+  );
+});
+
+describe('accessHistoryParams', () => {
+  it('sends nothing for an empty filter and takes the last day of a month', () => {
+    expect(accessHistoryParams(NO_ACCESS_HISTORY_FILTERS, undefined)).toEqual({ limit: 50 });
+    expect(accessHistoryParams({ ...NO_ACCESS_HISTORY_FILTERS, to: '2026-12-31' }, 'c')).toEqual({
+      limit: 50,
+      to: new Date(2027, 0, 1).toISOString(),
+      cursor: 'c',
+    });
+  });
+});

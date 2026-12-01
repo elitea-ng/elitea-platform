@@ -78,7 +78,7 @@ const EVERY_AREA: Readonly<Record<string, readonly string[]>> = {
     'permission-trimming',
     'kill-switch',
   ],
-  security: ['audit-trail', 'data-retention'],
+  security: ['audit-trail', 'access-history', 'data-retention'],
   platform: [
     'configuration',
     'features',
@@ -95,7 +95,8 @@ const EVERY_AREA: Readonly<Record<string, readonly string[]>> = {
  * Each persona's areas and items in the navigation. The gateway tabs are
  * pages of Models and spend since R3.5a (issue 2535). SCIM and Access are
  * pages of their own since R3.6 (issue 2537); the security auditor opens
- * Access at read through access.roles.view.
+ * Access and the access history at read through access.roles.view, and no Data
+ * retention or Credential inventory (R3.12, issue 2543).
  */
 const PERSONA_AREAS: Readonly<Record<BuiltInAdminRole, Readonly<Record<string, readonly string[]>>>> = {
   super_admin: EVERY_AREA,
@@ -106,7 +107,7 @@ const PERSONA_AREAS: Readonly<Record<BuiltInAdminRole, Readonly<Record<string, r
     projects: ['projects', 'app-requests'],
     models_spend: ['budgets-alerts'],
   },
-  security_auditor: { people_access: ['access'], security: ['audit-trail'] },
+  security_auditor: { people_access: ['access'], security: ['audit-trail', 'access-history'] },
   // No area: the no-access page, and no navigation at all.
   emergency_access: {},
 };

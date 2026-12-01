@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -152,6 +152,25 @@ describe('Admin › Home', () => {
       testTimeout(30_000),
     );
   }
+
+  // ADR-0059 R3.12 (issue 2543): the auditor also opens Access, so it has two
+  // areas and lands on Home, where the Security area is its card.
+  it('shows the security auditor the Security area with no Data retention and no Credential inventory', async () => {
+    serveDocument(golden('security_auditor'));
+    mountAdmin('/');
+    await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
+    expect(renderedCards()).toEqual({ people_access: ['access'], security: ['audit-trail', 'access-history'] });
+    expect(screen.queryByTestId('admin-home-item-data-retention')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('lands a caller whose only area is Security on that area, not on Home', async () => {
+    const document = golden('security_auditor');
+    serveDocument({ ...document, areas: document.areas.filter((area) => area.id === 'security') });
+    const router = mountAdmin('/');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/audit'), { timeout: 10_000 });
+    expect(screen.queryByTestId('admin-home')).not.toBeInTheDocument();
+  }, testTimeout(30_000));
 
   it('counts each queue from the total of its own list', async () => {
     serveDocument(golden('super_admin'));
