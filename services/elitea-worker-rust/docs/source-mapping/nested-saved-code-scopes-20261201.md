@@ -45,7 +45,7 @@
 - **Go real-PG 18 integration tests (`TestNestedSavedCodeParentChainedScopesRealPathPostgres|TestSavedChildCodeAtTheRootRegistersOnTheProductionPathPostgres|TestASavedChildSourceReadFailureIsRetryableNeverARefusalPostgres`):** `3 passed; 0 failed` (`0.44 s`, `0.31 s`, `1.71 s`) against isolated disposable DBs created/dropped via the local PG 18 instance.
 - **Rust Worker scoped unit suite (`cargo test --offline --locked --lib -- ...` covering `saved_child_scope_provider`, `saved_code_child`, `composition`, `pipeline_tests::scoped_tests`, `code_remote::attempt`, `compiler::nested_saved_code_scope_tests`, `w7_saved_code_languages`, `nested_code_frontier_tests`):** `56 passed; 0 failed; 0 ignored` (`3360 filtered out`).
 - **Rust Worker real-PG 18 recovery suite (`cargo test --offline --locked --all-features --lib -- saved_code_pg_tests --include-ignored --test-threads=1`):** `10 passed; 0 failed; 0 ignored` (`3802 filtered out`), covering 7 baseline root/map/parallel/reconcile tests plus `real_pg_depth2_direct_saved_code_executes_with_registered_scope_and_survives_crash`, `real_pg_etl_map_of_saved_code_registers_s1_to_s2_and_survives_worker_kill`, and `real_pg_etl_parallel_of_saved_code_registers_s1_to_s2_and_survives_worker_kill`.
-- **Static & dependency gates:** `go vet ./...`, `govulncheck ./...` (`0` vulnerabilities in repository code or imported packages; 1 unused module vuln reported by Go toolchain), `cargo fmt --all -- --check`, `cargo clippy --offline --locked --all-targets -- -D warnings`, and `cargo-deny --offline --all-features check advisories` all pass.
+- **Static & dependency gates:** `go vet ./...`, `govulncheck ./...` (`0` vulnerabilities in repository code or imported packages; 1 unused module vuln reported by Go toolchain), `cargo fmt --all -- --check`, `cargo clippy --offline --locked --all-targets -- -D warnings`, `cargo clippy --offline --locked --all-targets --features sandbox-supervisor -- -D warnings`, and `cargo-deny --offline --all-features check advisories` all pass. Post-clippy refactor, all `10/10` real-PG 18 tests (`saved_code_pg_tests --features sandbox-supervisor --include-ignored --test-threads=1`) pass (`29.87 s`).
 
 ## Performance, Durability, Resilience & Security
 
@@ -68,10 +68,15 @@
 
 ## Fixture provenance & live browser status
 
-- **Fixtures:** All Go and Rust PostgreSQL integration tests created temporary isolated databases on the local PG 18 test instance, ran repository schema migrations, and inserted synthetic frozen application snapshots / executions via domain/repo fixtures (`IsolatedPostgres`, `TestScopeRegistrar`, `ClaimBoundSandboxAuthority::original_code_visit_conformance_fixture`). No production or shared app database rows were read or modified.
-- **Real-browser evidence:** Pending coordinator full-stack rehearsal pass (combined `p5etl` stack build + live browser execution of `etl_job` / depth >= 2 saved Code with reload).
+- **Fixtures:** All Go and Rust PostgreSQL integration tests created temporary isolated databases on the local PG 18 test instance, ran repository schema migrations, and inserted synthetic frozen application snapshots / executions via domain/repo fixtures (`IsolatedPostgres`, `TestScopeRegistrar`, `ClaimBoundSandboxAuthority::original_code_visit_conformance_fixture`). No production or shared app database rows were read or modified. On the live disposable rehearsal stack `p5etl`, the 7-pipeline `etl_job` hierarchy was saved via the Web Flow Editor.
+- **Real-browser evidence (`p5etl`, production-profile `:etl-fix2` combined PR 2 + PR 3 rehearsal):**
+  - Stack & image digests (`#1160` binary checks verified):
+    - `ghcr.io/elitea-ng/elitea-main:etl-fix2` (`sha256:f54baad82fa249287caef9a893e2dcc5bb769295167c207361cd65a356700ecf`)
+    - `ghcr.io/elitea-ng/elitea-web:etl-fix2` (`sha256:cb2c2ada8fe2a22f180453d2afae15a3a2d4ca17841f53d5dea0c5817aadee56`)
+    - `ghcr.io/elitea-ng/elitea-worker-rust:etl-fix2` (`sha256:c74daf9e3d1966613dc4d13612cd5a42aa62152d914050ae55baa46604947fb4`, `"Scoped Code runtime authority is unavailable"` count=1)
+  - Live chat run `orders-1k full-2` (`/app/chat/17`, `execution_id = de1226a43380ad053a546d69d8c6bd9c`, `run_id = full-2-0e914db580d015e2`): completed `SUCCEEDED` (`Thought for 3 min and 6 sec`) across the full 7-pipeline hierarchy (`etl_job -> silver_clean -> per_batch (Map) -> silver_batch (Code)` and `etl_job -> gold_build -> load_both (Parallel) -> load_postgres/load_mysql (Code)`), recording `9` `execution_saved_child_scopes`, `31` `original_code_visits`, and `4` `execution_http_effects`, with exact warehouse parity across PG and MySQL (`988` `fact_orders` rows, `sum_qty = 5451`, `net_amount_usd = 1253957.30`, `order_ids_sha256 = b1042e3dcac4b734524371b47833cb37d2004334e9685a489cf167cea280ca7b`) and persisted trace/final answer verified across `page.reload()`.
 
 ## Follow-ups
 
-1. Run the coordinator disposable stack build and real-browser acceptance pass for `etl_job` (Map + Parallel saved Code branches) and depth-2 nested saved Code with page reload.
+1. Run remaining ETL acceptance scenarios (`orders-gate`, `orders` 24k, crash recovery) on `p5etl`.
 2. Remove `refuse_nested_saved_code` once legacy unscoped pre-scope continuations age out and fault regeneration retires `PIPELINE_SAVED_CODE_NESTED`.
