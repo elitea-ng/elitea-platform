@@ -201,6 +201,31 @@ describe('Admin › Users', () => {
     expect(writes()[0]!.url).toContain('/admin/user_suspend/administration/12');
   });
 
+  // ADR-0059 decision 5: the reserved break-glass account is shown on Access
+  // only (R3.9c, issue 2616). The server's listing leaves it out (R2.6b);
+  // the page drops it too, should a listing still carry it.
+  it('never lists the reserved break-glass account, and links to Access', async () => {
+    server.use(
+      http.get('*/admin/auth_users/administration', () =>
+        HttpResponse.json({
+          ...USERS_BODY,
+          rows: [
+            ...USERS_BODY.rows,
+            { ...USERS_BODY.rows[0]!, id: 77, name: 'Break-glass account', email: 'break-glass@centry.user', admin_roles: [] },
+          ],
+        }),
+      ),
+    );
+    renderAdminRoute(<AdminUsers />);
+    await screen.findByText('Ada Admin');
+    expect(screen.queryByText('break-glass@centry.user')).toBeNull();
+    expect(screen.queryByText('Break-glass account')).toBeNull();
+    expect(screen.getByTestId('admin-users-access-link')).toHaveAttribute(
+      'href',
+      '/admin/app/access?tab=administrators',
+    );
+  });
+
   it('shows every administration role of a person', async () => {
     server.use(
       http.get('*/admin/auth_users/administration', () =>

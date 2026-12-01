@@ -111,13 +111,21 @@ export interface AdminUsersPageState {
  * past the complexity budget, and an un-resolved query defaulting to
  * "empty page, zero counts" is a fact about the RESPONSE, not about the hook.
  */
+/**
+ * The reserved break-glass account (ADR-0059 decision 5). The server's Users
+ * listing already leaves it out (R2.6b, the system-user predicate); the page
+ * drops it too, so a server that has not caught up does not list it here.
+ * Access is the one page that shows it (R3.9c, issue 2616).
+ */
+const RESERVED_BREAK_GLASS_EMAIL = 'break-glass@centry.user';
+
 function readListing(data: AdminUsersPage | undefined): {
   rows: readonly AdminUserRow[];
   total: number;
   counts: { readonly platform: number; readonly system: number };
 } {
   return {
-    rows: data?.rows ?? [],
+    rows: (data?.rows ?? []).filter((row) => row.email !== RESERVED_BREAK_GLASS_EMAIL),
     total: data?.total ?? 0,
     counts: data?.counts ?? { platform: 0, system: 0 },
   };

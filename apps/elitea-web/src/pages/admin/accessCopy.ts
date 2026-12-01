@@ -41,9 +41,15 @@ export function roleStatusLabel(status: string): string {
   }
 }
 
-/** Why the caller cannot give the role to another person. */
+/**
+ * Why the caller cannot give or take the role: the one place the Access page
+ * names a refusal code of the role rules (#2555, R0.8a), for the Roles tab
+ * and the assignment control of the Administrators tab alike.
+ */
 export function refusalLabel(code: string | undefined): string {
   switch (code) {
+    case 'role_self_assignment':
+      return t('pages.admin.access.refusal.self', 'You cannot change your own administration roles.');
     case 'role_super_admin_required':
       return t('pages.admin.access.refusal.superAdmin', 'Only a global administrator assigns this role.');
     case 'role_set_locked':

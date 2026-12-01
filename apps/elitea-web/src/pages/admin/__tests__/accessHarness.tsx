@@ -1,0 +1,72 @@
+/**
+ * Test harness of the Access page (R3.9b, R3.9c; issues 2615 and 2616): the
+ * REAL admin router (the page keeps its tab in the URL), the console
+ * document of the global administrator, and the injected permission list.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { ThemeProvider } from '@mui/material/styles';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider } from '@tanstack/react-router';
+import { render, screen } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
+
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
+import { server } from '@/test/setup';
+
+import { createAdminRouter } from '../router';
+
+const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
+
+const GO_TESTDATA = join(process.cwd(), '../../services/elitea-main/internal/api/v2/adminaccess/testdata');
+
+/** A golden of the Go adminaccess tests, the server's own answer. */
+export function golden(path: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(join(GO_TESTDATA, path), 'utf8')) as Record<string, unknown>;
+}
+
+interface AdminUiConfigWindow {
+  admin_ui_config?: { permissions?: readonly string[]; user_name?: string; user_id?: number };
+}
+
+/** The injected permission list; `undefined` for a config that carries none. */
+export function setPermissions(permissions: readonly string[] | undefined, userId?: number): void {
+  const base = { user_name: 'ops@example.com', ...(userId === undefined ? {} : { user_id: userId }) };
+  (window as unknown as AdminUiConfigWindow).admin_ui_config =
+    permissions === undefined ? base : { ...base, permissions };
+}
+
+export async function mountAdmin(path: string): Promise<void> {
+  window.history.replaceState(null, '', `/admin/app${path}`);
+  const router = createAdminRouter();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+        <RouterProvider router={router} />
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByTestId('admin-nav');
+}
+
+/** Before each test: the global administrator's document, and the role definitions golden. */
+export function setUpAccess(): void {
+  configureGeneratedClient({ baseUrl: 'https://elitea.example' });
+  setPermissions(undefined);
+  server.use(
+    http.get('*/admin/console', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
+    http.get('*/admin/access/role-definitions', () =>
+      HttpResponse.json(golden('role-definitions/builtin-roles.golden.json')),
+    ),
+  );
+}
+
+export function tearDownAccess(): void {
+  resetGeneratedClient();
+  delete (window as unknown as AdminUiConfigWindow).admin_ui_config;
+}

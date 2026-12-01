@@ -478,6 +478,31 @@ describe('Admin › Roles', () => {
     expect(screen.getByRole('checkbox', { name: 'viewer: models.alpha.view' })).toBeChecked();
   });
 
+  // ADR-0059 R0.7 and R3.9b (issue 2615): a role with a seed row has a
+  // locked set; its column says so and no cell of it can be ticked.
+  it('shows a seeded role as locked and disables its column', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/admin/permissions/administration/administration', () =>
+        HttpResponse.json({
+          rows: ADMIN_ROWS,
+          total: ADMIN_ROWS.length,
+          roles: [
+            { name: 'admin', built_in: true, marker: 'declared', display_name: 'Platform administrator' },
+            { name: 'editor', built_in: false, marker: null },
+          ],
+        }),
+      ),
+    );
+    renderAdminRoute(<AdminRoles />);
+
+    expect(await screen.findByTestId('admin-roles-locked-admin')).toHaveTextContent('Locked');
+    expect(screen.queryByTestId('admin-roles-locked-editor')).toBeNull();
+    await expandGroup(user, 'models.alpha');
+    expect(screen.getByRole('checkbox', { name: 'admin: models.alpha.view' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'editor: models.alpha.view' })).toBeEnabled();
+  });
+
   it('never offers the system column, which the server refuses to write', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminRoles />);

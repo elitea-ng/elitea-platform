@@ -469,8 +469,8 @@ describe('a holder of a narrow role', () => {
 
 describe('active route', () => {
   it('marks the item for the route the router matched', async () => {
-    await mountAdmin('/roles');
-    expect(navItem('roles')).toHaveAttribute('aria-current', 'page');
+    await mountAdmin('/projects');
+    expect(navItem('projects')).toHaveAttribute('aria-current', 'page');
     expect(navItem('users')).not.toHaveAttribute('aria-current');
   });
 
@@ -1040,7 +1040,7 @@ describe('the six labelled areas', () => {
     expect(screen.queryByTestId('admin-item-denied')).toBeNull();
   }, testTimeout(30_000));
 
-  // The permission matrix is reached from Access, whose item it belongs to.
+  // The permission matrix is a tab of Access; its old address opens it (R3.9b).
   it('keeps Access active on the permission matrix page', async () => {
     await mountAdmin('/roles');
     expect(screen.queryByTestId('admin-item-denied')).toBeNull();

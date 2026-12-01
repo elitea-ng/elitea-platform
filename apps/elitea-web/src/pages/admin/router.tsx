@@ -47,6 +47,7 @@ import { t } from '@/shared/i18n';
 import { lazyRouteComponent } from '@/shared/lib/chunk-load-guard';
 
 import { AdminLayout } from './AdminLayout';
+import { AdminRolesRedirect } from './AdminRolesRedirect'; // `/roles` opens the Matrix tab of Access
 
 const ADMIN_BASE_PATH = '/admin/app';
 
@@ -69,7 +70,6 @@ function AdminRoutePending() {
 const AdminUsers = lazyRouteComponent(() => import('./Users'), 'AdminUsers');
 const AdminAuditTrail = lazyRouteComponent(() => import('./AuditTrail'), 'AdminAuditTrail');
 const AdminRetention = lazyRouteComponent(() => import('./Retention'), 'AdminRetention');
-const AdminRoles = lazyRouteComponent(() => import('./Roles'), 'AdminRoles');
 const AdminProjects = lazyRouteComponent(() => import('./Projects'), 'AdminProjects');
 const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets');
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
@@ -150,7 +150,7 @@ const retentionRoute = createRoute({
 const rolesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/roles',
-  component: AdminRoles,
+  component: AdminRolesRedirect,
 });
 
 const projectsRoute = createRoute({
