@@ -22,7 +22,7 @@
  * each other with `409 elevation_request_pending`, and the window is shared
  * state.
  */
-import { test, expect, request as playwrightRequest, type Page } from '@playwright/test';
+import { test, expect, request as playwrightRequest, type APIRequestContext, type Page } from '@playwright/test';
 
 import { ADMIN_PERSONAS } from '../../fixtures/adminPersonas';
 import { API_BASE } from '../../fixtures/api';
@@ -43,6 +43,22 @@ interface ElevationView {
   level: string | null;
   expires_at: string | null;
   end_reason: string | null;
+}
+
+/**
+ * Settles a request a failed run left open, as the approver: a waiting one is
+ * denied and an active one ended, so the persona's next request is not
+ * refused with `409 elevation_request_pending`. Best effort: an approved,
+ * unstarted request cannot be withdrawn and runs out with its lifetime.
+ */
+async function settle(approver: APIRequestContext, request: { id: string; state: string } | null): Promise<void> {
+  if (request?.state === 'requested') {
+    await approver.post(`${API_BASE}/admin/access/elevations/${request.id}/deny`, {
+      data: { reason_code: 'standing_access_suffices' },
+    });
+  } else if (request?.state === 'active') {
+    await approver.post(`${API_BASE}/admin/access/elevations/${request.id}/end`);
+  }
 }
 
 /** One OIDC round trip against the mock: `/auth/oidc/login` with `query`. */
@@ -67,6 +83,7 @@ test('an elevation is requested, approved, re-authenticated for, started, used a
     storageState: STORAGE_STATE.personas.super_admin,
   });
   let restore: number | undefined;
+  let open: { id: string; state: string } | null = null;
   try {
     const section = await owner.get(SECTION_URL);
     expect(section.status(), await section.text()).toBe(200);
@@ -80,6 +97,11 @@ test('an elevation is requested, approved, re-authenticated for, started, used a
     const signedInAt = Date.now();
     const requester = page.request;
 
+    // A request an earlier failed run left open is settled first.
+    const mine = await requester.get(`${API_BASE}/admin/access/elevations/mine`);
+    expect(mine.status(), await mine.text()).toBe(200);
+    await settle(approver, ((await mine.json()) as { request: ElevationView | null }).request);
+
     // Before the elevation the persona's standing role does not open the route.
     expect((await requester.get(ELEVATED_ROUTE)).status()).toBe(403);
 
@@ -88,10 +110,12 @@ test('an elevation is requested, approved, re-authenticated for, started, used a
     });
     expect(asked.status(), await asked.text()).toBe(201);
     const id = ((await asked.json()) as ElevationView).id;
+    open = { id, state: 'requested' };
 
     const approved = await approver.post(`${API_BASE}/admin/access/elevations/${id}/approve`);
     expect(approved.status(), await approved.text()).toBe(200);
     expect(((await approved.json()) as ElevationView).level).toBe('admin');
+    open = { id, state: 'approved' };
 
     // The sign-in grows older than the window: the start asks for a new one.
     await page.waitForTimeout(Math.max(0, signedInAt + WINDOW_MINUTES * 60_000 + 5_000 - Date.now()));
@@ -115,6 +139,7 @@ test('an elevation is requested, approved, re-authenticated for, started, used a
     const active = (await started.json()) as ElevationView;
     expect(active.state).toBe('active');
     expect(active.expires_at).not.toBeNull();
+    open = { id, state: 'active' };
 
     // Under the elevation the route opens.
     const elevated = await requester.get(ELEVATED_ROUTE);
@@ -124,8 +149,10 @@ test('an elevation is requested, approved, re-authenticated for, started, used a
     const ended = await requester.post(`${API_BASE}/admin/access/elevations/${id}/end`);
     expect(ended.status(), await ended.text()).toBe(200);
     expect(((await ended.json()) as ElevationView).end_reason).toBe('holder');
+    open = null;
     expect((await requester.get(ELEVATED_ROUTE)).status()).toBe(403);
   } finally {
+    await settle(approver, open).catch(() => undefined);
     if (restore !== undefined) {
       await owner.put(SECTION_URL, { data: { values: { reauthentication_minutes: restore } } });
     }
