@@ -143,6 +143,13 @@ on:
   schedule:
     - cron: "7 1 * * *"
 
+# The E2E stacks only (ADR-0059 R4.1, issue 2547): critical actions ask for a
+# sign-in younger than this, and the journeys run them from sessions signed in
+# at setup. The standalone-full stacks read it from here; the product default
+# (15m) stays in every deploy path (scripts/ci/check-e2e-reauth-window.mjs).
+env:
+  ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: 24h
+
 # A newer push cancels a pull request's run; main runs finish, because a
 # main run is the only writer of the build caches the next runs read (a
 # cancelled writer saves nothing). GitHub still holds at most one pending run

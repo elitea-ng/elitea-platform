@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,6 +32,7 @@ import (
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -515,6 +517,12 @@ func (elevatedFormSessions) AuthenticateFormSession(r *http.Request) (auth.User,
 	user := Principal()
 	user.AuthType = "session"
 	user.BrowserSessionRef = ElevatedSessionRef
+	// A password entered just now (ADR-0059 R1.10b): the surface measures
+	// what a grant opens, so the recent-authentication check of a critical
+	// action (R4.1) passes and never stands in for a permission refusal.
+	user.BrowserSessionProvider = browsersession.ProviderForm
+	user.BrowserSessionAuthenticatedAt = time.Now()
+	user.BrowserSessionAuthenticationProven = true
 	return user, nil
 }
 
