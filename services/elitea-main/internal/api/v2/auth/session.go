@@ -94,6 +94,18 @@ func (h *SessionHandler) Logout(w http.ResponseWriter, r *http.Request) {
 			slog.Error("logout could not revoke the browser session", "err", revokeErr)
 		}
 	}
+	// The sealed break-glass session of the same browser (ADR-0059 R2.7b)
+	// ends with the sign-out too, and its elevation with it (R2.11): a sealed
+	// session left live after "Sign out" on a shared machine would keep an
+	// administration elevation until it ran out.
+	if cookie, err := r.Cookie(browsersession.SealedCookieName); err == nil {
+		if cookie.Value != "" {
+			if revokeErr := h.sessions.Revoke(r.Context(), cookie.Value); revokeErr != nil {
+				slog.Error("logout could not revoke the sealed session", "err", revokeErr)
+			}
+		}
+		browsersession.ClearSealedCookie(w)
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     "elitea_session",
 		Value:    "",
