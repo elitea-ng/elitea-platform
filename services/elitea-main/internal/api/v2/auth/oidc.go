@@ -245,7 +245,10 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// The limit is bound to the SIGNED state, never read again from the
 	// callback's query: a caller who could drop it there would get an
 	// unlimited sign-in for a login the console asked to be limited.
-	stateValue := encodeLoginHead(stateNonce, limit, limited) + "|" + targetTo
+	// A limited sign-in also binds the session that started it, which the
+	// callback renews in place (issue 2597).
+	stateValue := encodeBoundLoginHead(stateNonce, limit, limited, boundSessionRef(h.sessions, r, limited)) +
+		"|" + targetTo
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     oidcStateCookie,
@@ -372,6 +375,9 @@ func (h *OIDCHandler) consumeState(cookieValue, queryState string) (oidcLoginSta
 		login.targetTo = safeRedirectTarget(state[separator+1:])
 	}
 	login.limit, login.limited = decodeLoginHead(head)
+	if login.limited {
+		login.sessionRef = decodeLoginSessionRef(head)
+	}
 	return login, true
 }
 
@@ -625,20 +631,27 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
 		return
 	}
-	if !issueBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, browsersession.NewSession{
+	issued, replaced := issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
 		UserID:          numericUserID,
 		Email:           claims.Email,
 		Provider:        browsersession.ProviderOIDC,
 		AuthenticatedAt: authenticatedAt,
+		// The statement before any skew reading: a step-up compares it.
+		StatedAuthenticatedAt: statedAuthTime(claims.AuthTime),
 		// No auth_time: the provider did not say when the person last
 		// authenticated, and the sign-in time is not proof of it.
 		AuthenticationTimeUnknown: authenticatedAt.IsZero(),
 		// auth_time is the provider's statement of the authentication, so
 		// a stated one is proof (shared 0264).
 		AuthenticationProven: !authenticatedAt.IsZero(),
-	}, r) {
+	}, r)
+	if !issued {
 		return
 	}
+	// A step-up retired the old cookie value, and the delegations held
+	// under its digest can no longer be revoked by a logout: release them
+	// now. The step-up's own assertion is retained under the new value.
+	h.releaseReplacedSession(ctx, replaced)
 	if runtime.entra != nil {
 		h.retainAssertion(ctx, runtime, entraIdentity, token.AccessToken,
 			issuedSessionCookie(w.Header()), numericUserID)

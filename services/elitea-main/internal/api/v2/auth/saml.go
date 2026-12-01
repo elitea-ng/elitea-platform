@@ -365,8 +365,9 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// ACS's form: an assertion cannot be made to count as a fresh
 	// authentication by anything the browser or the identity provider sends.
 	http.SetCookie(w, &http.Cookie{
-		Name:     samlRequestCookie,
-		Value:    signBrowserValue(h.secretKey, encodeLoginHead(requestID, limit, limited)+"|"+target),
+		Name: samlRequestCookie,
+		Value: signBrowserValue(h.secretKey,
+			encodeBoundLoginHead(requestID, limit, limited, boundSessionRef(h.sessions, r, limited))+"|"+target),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   h.secureCookies,
@@ -477,7 +478,7 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
 		return
 	}
-	if !issueBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, browsersession.NewSession{
+	if issued, _ := issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
 		UserID:   numericUserID,
 		Email:    email,
 		Provider: browsersession.ProviderSAML,
@@ -491,7 +492,9 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		AuthenticatedAt:           authenticatedAt,
 		AuthenticationTimeUnknown: !proven,
 		AuthenticationProven:      proven,
-	}, r) {
+		// The statement before any skew reading: a step-up compares it.
+		StatedAuthenticatedAt: statedAuthnInstant(assertion.AuthnInstant, proven),
+	}, r); !issued {
 		return
 	}
 	ensurePersonalProject(h.personalProjects, userID, h.personalProjectWait)
@@ -560,6 +563,9 @@ func (h *SAMLHandler) consumeRequestCookie(
 		request.requestID = head[:limitAt]
 	}
 	request.limit, request.limited = decodeLoginHead(head)
+	if request.limited {
+		request.sessionRef = decodeLoginSessionRef(head)
+	}
 	if request.requestID == "" {
 		return samlLoginRequest{}, false
 	}
@@ -825,4 +831,13 @@ func (h *SAMLHandler) writeProvisioningFailure(w http.ResponseWriter, err error,
 		slog.Error("SAML: user provisioning failed", "err", err, "email", email)
 		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
 	}
+}
+
+// statedAuthnInstant is a proven AuthnInstant as the provider stated it, or
+// zero.
+func statedAuthnInstant(authnInstant *time.Time, proven bool) time.Time {
+	if !proven || authnInstant == nil {
+		return time.Time{}
+	}
+	return authnInstant.UTC()
 }

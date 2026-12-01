@@ -80,6 +80,13 @@ const (
 	// switch-off). The signal platform.control_disabled with the change kind
 	// break_glass_approval_off (R2.4) is derived from approval_off_requested.
 	AccessBreakGlassApproval AccessChangeKind = "break_glass_approval"
+	// AccessSessionReauthenticated: a limited sign-in renewed the
+	// authentication time of the browser session that started it, in place
+	// (ADR-0059 decision 5, "Path 1" step 4; issue 2597). Subject user; the
+	// AuthenticationRef is the session's stable reference; Fields
+	// ["authenticated_at", "session_secret"]: the session counts as recently
+	// authenticated, and its cookie value was replaced. No set changes.
+	AccessSessionReauthenticated AccessChangeKind = "session_reauthenticated"
 	// AccessBreakGlassFormAdmin: break_glass.refuse_form_admin changed
 	// (ADR-0059 R2.15, issue 2529). Subject configuration_section/break_glass;
 	// Fields ["refuse_form_admin"]; before and after are ["refuse_form_admin"]
@@ -101,6 +108,7 @@ var accessChangeKinds = map[AccessChangeKind]bool{
 	AccessGlobalProviderRoute:      true,
 	AccessIdentityTrust:            true,
 	AccessBreakGlassApproval:       true,
+	AccessSessionReauthenticated:   true,
 	AccessBreakGlassFormAdmin:      true,
 }
 
@@ -113,7 +121,7 @@ func AccessChangeKinds() []AccessChangeKind {
 	return []AccessChangeKind{
 		AccessRoleAssignment, AccessRolePermissions, AccessRoleCreated, AccessRoleDeleted, AccessRoleRenamed,
 		AccessProjectPermissionsPushed, AccessTokenScopes, AccessProjectMembership, AccessGlobalProviderRoute,
-		AccessIdentityTrust, AccessBreakGlassApproval, AccessBreakGlassFormAdmin,
+		AccessIdentityTrust, AccessBreakGlassApproval, AccessSessionReauthenticated, AccessBreakGlassFormAdmin,
 	}
 }
 
