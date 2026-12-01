@@ -28,8 +28,9 @@ package admin
 // change a trust field (identityproviders.FieldClasses) or replace its secret,
 // re-bind accounts, and create, rotate or delete a SCIM client. Everything
 // else (a rename, the scopes, the login domains, the name attribute, a SCIM
-// client revoke, the group bindings) is a settings action, open to the route
-// gate.
+// client revoke, the group bindings to project roles) is a settings action,
+// open to the route gate. A group binding to an administration role is a
+// trust action of its own (scim_admin_role_binding.go).
 //
 // # The refusal, and the audit rows
 //

@@ -82,6 +82,13 @@ export interface AdminScimGroupBinding {
   readonly display_name: string;
   /** The identity provider's own identifier. Absent until a push has arrived. */
   readonly external_id?: string;
+  /**
+   * `administration`: the binding gives a central administration role and
+   * names no project (`project_id` is 0). Absent from a server before #2550,
+   * which means `project`. This screen does not edit an administration
+   * binding yet (#2622): a save without the mode would move it to a project.
+   */
+  readonly mode?: "project" | "administration";
   readonly project_id: number;
   readonly project_name?: string;
   readonly role_name: string;

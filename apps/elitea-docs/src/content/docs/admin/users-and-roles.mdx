@@ -54,6 +54,8 @@ A request with both is a `400`, and so is a role the deployment does not define 
 
 **`POST /api/v2/admin/modes/administration`** with `{"user_id", "mode": "administration", "role"}` adds one role and keeps the others; `DELETE` with `?id=<user_id>:administration:<role>` removes one.
 
+A role that a [SCIM group binding](/admin/authentication#bind-scim-groups-to-an-administration-role) gives the person is managed by the identity provider. Both routes refuse to take it with `409` and the code `role_managed_by_group`, a global administrator included. The answer names each binding that gives the role in `bindings` (`id`, `display_name`). Remove the person from the group at the identity provider, or delete the binding. Each refusal is in the Audit Trail with the action `role.managed_change_refused`.
+
 **`GET /api/v2/admin/auth_users/administration`** lists every role of each person in `admin_roles`, sorted by name: no role ranks above another, so a person who holds only `llm_manager` is listed with `llm_manager`. The single `admin_role` field, which held the highest of `super_admin`, `admin`, `editor` and `viewer`, is no longer returned: read `admin_roles`.
 
 ### What the name `super_admin` reaches
@@ -113,8 +115,8 @@ A route accepts a narrow permission beside the broad one it narrows, so a holder
 | `platform.config.view` | Read Configuration sections that have no narrower permission, and Features. | `runtime.plugins` |
 | `platform.config.manage` | Edit them. | `runtime.plugins` |
 | `identity.sso.view` | Read identity providers, SCIM clients and SCIM group bindings. | `runtime.plugins`, `admin.auth.users`, `configuration.roles.user_project_permissions.view` |
-| `identity.sso.settings.manage` | Edit what does not change trust: the display name, the button text and order, the attribute mapping other than its identity fields, and whether an existing provider is enabled; revoke and delete a SCIM client; edit SCIM group bindings to project roles (you still give only what you hold). | `runtime.plugins`, `admin.auth.users`, `configuration.roles.user_project_permissions.edit` |
-| `identity.sso.trust.manage` | Change whom the platform trusts: create or delete an identity provider; change its issuer, metadata URL, client credentials, signing certificate, adoption flags and the identity fields of its attribute mapping; create or rotate a SCIM client. Equivalent to `super_admin`, and granted to `super_admin` alone. | none (today these actions need `admin.auth.users.super_admin`) |
+| `identity.sso.settings.manage` | Edit what does not change trust: the display name, the button text and order, the attribute mapping other than its identity fields, and whether an existing provider is enabled; revoke and delete a SCIM client; edit SCIM group bindings to project roles (you still give only what you hold). Not bindings to administration roles: they need `identity.sso.trust.manage`. | `runtime.plugins`, `admin.auth.users`, `configuration.roles.user_project_permissions.edit` |
+| `identity.sso.trust.manage` | Change whom the platform trusts: create or delete an identity provider; change its issuer, metadata URL, client credentials, signing certificate, adoption flags and the identity fields of its attribute mapping; create or rotate a SCIM client; create, change or delete a SCIM group binding to an administration role. Equivalent to `super_admin`, and granted to `super_admin` alone. | none (today these actions need `admin.auth.users.super_admin`) |
 | `platform.email.manage` | Read and edit e-mail settings; send a test. There is no separate view permission. **Accepted.** | `runtime.plugins` |
 | `platform.maintenance.manage` | Read and set maintenance mode; use the application during a window. | `runtime.plugins` |
 | `platform.operations.view` | Read system information, tracing status, background jobs and tasks. **Accepted.** | `runtime.plugins` |
@@ -221,7 +223,7 @@ The role name `break_glass` is reserved: creating a role with that name, or rena
 In projects:
 
 - **Project members give only what they hold.** A project member who manages members (`/admin/users/default/{project}`) can give or take a project role only if they hold all of its permissions in that project.
-- **SCIM group bindings give only what you hold.** A binding gives its role to the members your identity provider pushes later, and you can be one of them. To create, move or delete a binding, you must hold every permission of its role in its project.
+- **SCIM group bindings give only what you hold.** A binding gives its role to the members your identity provider pushes later, and you can be one of them. To create, move or delete a binding, you must hold every permission of its role in its project. A binding to an administration role (for example `llm_manager`) is written only by a global administrator without an elevation, and never gives `super_admin`, `admin` or a custom role: see [Bind SCIM groups to an administration role](/admin/authentication#bind-scim-groups-to-an-administration-role).
 - **No self-escalation in projects.** The admin Projects page, bulk invites, a change to a project role, to the Standard Roles template or to **Apply to Projects** cannot give you a permission in a project that you did not already hold there. Managing the members and roles of other accounts in any project stays the power of a central administrator. A super admin is exempt.
 - **Seeded only** (rule 4) holds for project roles and the Standard Roles template too.
 
@@ -254,6 +256,7 @@ Nobody can demote, suspend, delete or deactivate the last administrator, a super
 
 - the Users page and `POST /api/v2/admin/auth_users/administration` (`set_admin_role` and `delete`),
 - `DELETE /api/v2/admin/modes/administration`,
+- a SCIM group change that takes an administration role from its members,
 - `PUT /api/v2/admin/user_suspend/administration/{id}`,
 - SCIM deactivation and `DELETE` (see [Deprovision the last administrator](/admin/authentication#deprovision-the-last-administrator)).
 
@@ -275,7 +278,8 @@ The source says how the change was made:
 | `api` | A caller with an access token, on the same routes. |
 | `bootstrap` | The first sign-in of an account in `identity.initial_global_admins`. There is no actor. |
 | `operator` | The operator command [`elitea-main admin-role`](/deployment/operations#administrative-roles-from-the-command-line), run inside the workload. There is no actor; the record keeps the command's `--reason`. |
-| `migration`, `review`, `scim` | Reserved for an upgrade step, a confirmed provisional grant and a SCIM binding to an administration role. A `migration` record has no actor. |
+| `scim` | A SCIM group binding to an administration role gave or took the role. The record keeps the binding id as its reference. The actor is the administrator who wrote or moved the binding, or none for a change the identity provider pushed. |
+| `migration`, `review` | Reserved for an upgrade step and a confirmed provisional grant. A `migration` record has no actor. |
 
 ### Security audit events
 
