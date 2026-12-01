@@ -214,6 +214,10 @@ type ElevationsHandler struct {
 	settings BreakGlassSettingsReader
 	roles    RoleReader
 	now      func() time.Time
+	// starts and provisional run the start and the end (start.go, R2.2c);
+	// nil mounts neither route.
+	starts      ElevationStartStore
+	provisional func() bool
 }
 
 // NewElevationsHandler returns the handler. A nil store, settings reader or
@@ -245,6 +249,10 @@ type ElevationGates struct {
 	Approve func(http.Handler) http.Handler
 	// History is access.roles.view: the history.
 	History func(http.Handler) http.Handler
+	// End is the gate of the early end (R2.2c): access.breakglass.request
+	// or access.breakglass.approve. The ledger then admits the holder and a
+	// STANDING approver only.
+	End func(http.Handler) http.Handler
 }
 
 // Register mounts the routes on the /api/v2/admin router. The credential
@@ -260,6 +268,7 @@ func (h *ElevationsHandler) Register(r chi.Router, gates ElevationGates) {
 	approve.Post(ElevationDenyPath, h.Deny)
 	approve.Get(ElevationsPendingPath, h.Pending)
 	history.Get(ElevationsPath, h.History)
+	h.registerStarts(r, gates)
 }
 
 // ElevationCredentialAdmitted reports whether a credential may call an

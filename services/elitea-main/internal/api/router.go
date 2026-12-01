@@ -891,6 +891,13 @@ type RouterConfig struct {
 	// BreakGlassSettings reads the break_glass section for the elevation
 	// request routes. Nil reads it from Pool.
 	BreakGlassSettings v2adminconsole.BreakGlassSettingsReader
+	// ElevationStart are the controls of the routes that start an elevation
+	// (ADR-0059 R2.2c, R2.7b; elevation_start_controls.go). A route that
+	// starts one is mounted only when none is missing.
+	ElevationStart ElevationStartControls
+	// ElevationStarts runs the start and the end of an elevation (R2.2c).
+	// Nil writes to the ledger in Pool with ElevationStart's writers.
+	ElevationStarts v2adminconsole.ElevationStartStore
 	// ConsoleElevations reads the caller's active elevation for the
 	// capability document. Nil answers none until the elevation ledger
 	// ships (story R3.10a).
@@ -3067,12 +3074,30 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						elevationRoles = v2adminconsole.NewPostgresRoles(pool)
 					}
 				}
-				v2adminconsole.NewElevationsHandler(elevationRequests, breakGlassSettings, elevationRoles).
-					Register(r, v2adminconsole.ElevationGates{
-						Request: central(adminaccess.AccessBreakglassRequest),
-						Approve: central(adminaccess.AccessBreakglassApprove),
-						History: requireAccessRolesView,
-					})
+				elevationsHandler := v2adminconsole.NewElevationsHandler(elevationRequests, breakGlassSettings, elevationRoles)
+				// The start and the end (ADR-0059 R2.2c): mounted only when
+				// every control of an elevation is composed
+				// (elevation_start_controls.go). Otherwise no route starts
+				// one, and the boot log says what is missing.
+				if missing := elevationStartMissing(cfg.ElevationStart, elevationRule); len(missing) == 0 {
+					elevationStarts := cfg.ElevationStarts
+					if elevationStarts == nil && cfg.Pool != nil {
+						elevationStarts = v2adminconsole.NewPostgresElevationStarts(cfg.Pool,
+							cfg.ElevationStart.Events, cfg.ElevationStart.Notices)
+					}
+					if elevationStarts != nil {
+						elevationsHandler.WithStarts(elevationStarts, cfg.ElevationStart.ProvisionalGrants)
+					}
+				} else {
+					slog.Warn("break-glass: the elevation start route is not mounted; a control is missing",
+						"missing", missing)
+				}
+				elevationsHandler.Register(r, v2adminconsole.ElevationGates{
+					Request: central(adminaccess.AccessBreakglassRequest),
+					Approve: central(adminaccess.AccessBreakglassApprove),
+					History: requireAccessRolesView,
+					End:     central(adminaccess.AccessBreakglassRequest, adminaccess.AccessBreakglassApprove),
+				})
 				// The review after use (ADR-0059 R2.9a): the review and its
 				// attestation behind access.breakglass.review, the revert list
 				// behind access.breakglass.manage. Only a browser session
