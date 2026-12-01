@@ -67,7 +67,58 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
+/** A page that sends its critical write with a plain call, not a mutation. */
+function PlainHarness({ navigator, url }: { readonly navigator: SignInNavigator; readonly url: string }): ReactNode {
+  const dialog = useCriticalActionSignIn(navigator);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          eliteaFetch<unknown>(url, { method: 'POST', body: '{}' }).catch(() => undefined);
+        }}
+      >
+        send
+      </button>
+      {dialog}
+    </>
+  );
+}
+
 describe('a critical action from an old sign-in', () => {
+  it('goes through the sign-in when the page sends it with a plain call', async () => {
+    server.use(http.post('*/admin/auth_users/administration', () => refusal()));
+    const navigator = { assign: vi.fn<(url: string) => void>(), currentPath: () => PAGE };
+    renderAdminRoute(<PlainHarness navigator={navigator} url="/admin/auth_users/administration" />);
+    await userEvent.click(screen.getByRole('button', { name: 'send' }));
+    await waitFor(() => expect(navigator.assign).toHaveBeenCalledTimes(1));
+  });
+
+  it('asks to repeat, without replaying, an action whose answer shows a secret once', async () => {
+    let calls = 0;
+    server.use(
+      http.post('*/admin/scim_clients/administration/4/rotate', () => {
+        calls += 1;
+        return refusal();
+      }),
+    );
+    const navigator = { assign: vi.fn<(url: string) => void>(), currentPath: () => PAGE };
+    const first = renderAdminRoute(
+      <PlainHarness navigator={navigator} url="/admin/scim_clients/administration/4/rotate" />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'send' }));
+    await waitFor(() => expect(navigator.assign).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    renderAdminRoute(<PlainHarness navigator={navigator} url="/admin/scim_clients/administration/4/rotate" />);
+    await screen.findByTestId('admin-critical-replay-dialog');
+    expect(screen.getByText(/Do it again on this page/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Finish' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(screen.queryByTestId('admin-critical-replay-dialog')).not.toBeInTheDocument());
+    expect(calls).toBe(1);
+  });
+
   it('goes through the sign-in and is finished on return with the same write', async () => {
     let answer = refusal;
     server.use(

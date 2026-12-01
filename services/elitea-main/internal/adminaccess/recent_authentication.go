@@ -41,17 +41,16 @@ func RecentAuthenticationRequired(entry Action, sealedSession bool) bool {
 // One exception, for a sealed session only: a route whose outcomes include a
 // `sealed` entry (the identity provider save, whose `trust` outcome is the
 // repair a sealed elevation exists for, beside `disable` and `settings`) is
-// not asked when the request alone cannot say which outcome it is. Asking
-// would refuse the repair itself, since a sealed session can never sign in
-// again; and every outcome of that route is identity trust work the elevation
-// rule already admits only under a sealed super_admin elevation or flags.
+// not asked when the request alone cannot say which outcome it is, and every
+// critical outcome is that same repair work: `sealed` itself, or an outcome
+// that needs the same permission as the sealed one (`disable`, which also
+// needs identity.sso.trust.manage). Asking would refuse the repair itself,
+// since a sealed session can never sign in again. A route that mixed a sealed
+// outcome with critical work of another permission would ask:
+// TestOnlyTheIdentityProviderSaveMixesASealedOutcome pins which routes mix.
 func AnyRecentAuthenticationRequired(entries []Action, sealedSession bool) bool {
-	if sealedSession {
-		for _, entry := range entries {
-			if entry.Danger == DangerCritical && entry.Elevation == ElevationSealed {
-				return false
-			}
-		}
+	if sealedSession && sealedRepairRoute(entries) {
+		return false
 	}
 	for _, entry := range entries {
 		if RecentAuthenticationRequired(entry, sealedSession) {
@@ -59,4 +58,25 @@ func AnyRecentAuthenticationRequired(entries []Action, sealedSession bool) bool 
 		}
 	}
 	return false
+}
+
+// sealedRepairRoute reports entries of which at least one is a critical
+// `sealed` entry and every critical one is `sealed` or needs the permission
+// of a `sealed` one.
+func sealedRepairRoute(entries []Action) bool {
+	repair := map[string]bool{}
+	for _, entry := range entries {
+		if entry.Danger == DangerCritical && entry.Elevation == ElevationSealed {
+			repair[entry.Permission] = true
+		}
+	}
+	if len(repair) == 0 {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.Danger == DangerCritical && entry.Elevation != ElevationSealed && !repair[entry.Permission] {
+			return false
+		}
+	}
+	return true
 }

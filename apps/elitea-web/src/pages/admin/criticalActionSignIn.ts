@@ -15,6 +15,13 @@
  *  3. on return, offers to finish the action (`CriticalActionReplayDialog`):
  *     one click sends the same write again, now from a recent sign-in.
  *
+ * Some critical routes are never replayed (`REPEAT_ONLY_ACTIONS`): their body
+ * carries a credential (a provider key, an identity provider secret), which
+ * must not sit in storage, or their answer shows a secret once (a SCIM
+ * client token), which only the page can show. For those the console keeps
+ * nothing but the action's name: after the sign-in it asks the person to
+ * repeat the action on the page.
+ *
  * Only a write whose path is a `critical` entry of the action table is kept:
  * the registry (`./adminDangerousActions.json`) is the server's table, so a
  * page cannot replay anything else through this, and a restored draft that
@@ -24,6 +31,7 @@ import { reauthenticationUrl, recentSignInRequest, saveReauthenticationDraft, ta
 import { EliteaApiError, type ReplayableRequest } from '@/shared/api/generated/mutator';
 import type { HttpMethod } from '@/shared/api/http';
 
+import type { DangerousActionKey } from './adminDangerousAction';
 import registry from './adminDangerousActions.json';
 
 const DRAFT_KEY = 'admin-critical-action';
@@ -31,10 +39,27 @@ const DRAFT_KEY = 'admin-critical-action';
 /** The API prefix of the registry's patterns; the mutator's paths start after it. */
 const API_PREFIX = '/api/v2';
 
+/**
+ * The critical actions whose route is never replayed: the body holds a
+ * credential (a provider key, an identity provider secret), or the answer
+ * shows a secret once (a SCIM client token). A route is never replayed when
+ * any of its critical actions is listed.
+ */
+const REPEAT_ONLY_ACTIONS: ReadonlySet<DangerousActionKey> = new Set<DangerousActionKey>([
+  'POST /api/v2/admin/gateway/providers',
+  'PUT /api/v2/admin/gateway/providers/{configID} route',
+  'PUT /api/v2/admin/identity_providers/administration/{key} trust',
+  'PUT /api/v2/admin/identity_providers/administration/{key} disable',
+  'POST /api/v2/admin/scim_clients/administration',
+  'POST /api/v2/admin/scim_clients/administration/{id}/rotate',
+]);
+
 interface CriticalRoute {
-  readonly key: string;
+  /** The action's name: its registry key, or "METHOD pattern" for a route with several critical outcomes. */
+  readonly label: string;
   readonly method: string;
   readonly pattern: RegExp;
+  readonly repeatOnly: boolean;
 }
 
 function patternOf(path: string): RegExp {
@@ -45,24 +70,51 @@ function patternOf(path: string): RegExp {
   return new RegExp(`^${source}/?$`);
 }
 
-/** The critical routes of the registry, by method and path pattern. */
-const CRITICAL_ROUTES: readonly CriticalRoute[] = Object.entries(registry.actions)
-  .filter(([, level]) => level === 'critical')
-  .map(([key]) => {
+/**
+ * The critical routes of the registry, one per method and pattern. A route
+ * with several critical outcomes the path cannot tell apart (an identity
+ * provider save: trust or disable) is named by the route alone, so the
+ * dialog never names the wrong one.
+ */
+function criticalRoutes(): readonly CriticalRoute[] {
+  const keysByRoute = new Map<string, string[]>();
+  for (const [key, level] of Object.entries(registry.actions)) {
+    if (level !== 'critical') continue;
     const [method = '', path = ''] = key.split(' ');
-    return { key, method, pattern: patternOf(path.startsWith(API_PREFIX) ? path.slice(API_PREFIX.length) : path) };
+    const route = `${method} ${path}`;
+    keysByRoute.set(route, [...(keysByRoute.get(route) ?? []), key]);
+  }
+  return [...keysByRoute.entries()].map(([route, keys]) => {
+    const [method = '', path = ''] = route.split(' ');
+    return {
+      label: keys.length === 1 ? (keys[0] ?? route) : route,
+      method,
+      pattern: patternOf(path.startsWith(API_PREFIX) ? path.slice(API_PREFIX.length) : path),
+      repeatOnly: keys.some((key) => REPEAT_ONLY_ACTIONS.has(key as DangerousActionKey)),
+    };
   });
-
-/** The registry key of the critical route a write reaches, or `null`. */
-export function criticalActionOf(method: string, url: string): string | null {
-  const path = url.split('?')[0] ?? '';
-  return CRITICAL_ROUTES.find((route) => route.method === method && route.pattern.test(path))?.key ?? null;
 }
 
-/** A refused critical write kept across the sign-in, and the page it returns to. */
+const CRITICAL_ROUTES = criticalRoutes();
+
+function criticalRouteOf(method: string, url: string): CriticalRoute | null {
+  const path = url.split('?')[0] ?? '';
+  return CRITICAL_ROUTES.find((route) => route.method === method && route.pattern.test(path)) ?? null;
+}
+
+/** The name of the critical action a write reaches, or `null`. */
+export function criticalActionOf(method: string, url: string): string | null {
+  return criticalRouteOf(method, url)?.label ?? null;
+}
+
+/**
+ * A refused critical write kept across the sign-in, and the page it returns
+ * to. `request` is absent for a route that is never replayed: the person
+ * repeats the action on the page.
+ */
 export interface CriticalActionReplay {
   readonly action: string;
-  readonly request: ReplayableRequest;
+  readonly request?: ReplayableRequest | undefined;
   readonly page: string;
 }
 
@@ -84,12 +136,15 @@ export type CriticalSignInOutcome = 'none' | 'started' | 'unavailable';
 export function signInAgainForCriticalAction(error: unknown, navigator: SignInNavigator): CriticalSignInOutcome {
   const asked = recentSignInRequest(error);
   if (asked === null || !(error instanceof EliteaApiError) || error.request === undefined) return 'none';
-  const action = criticalActionOf(error.request.method, error.request.url);
-  if (action === null) return 'none';
+  const route = criticalRouteOf(error.request.method, error.request.url);
+  if (route === null) return 'none';
   const page = navigator.currentPath();
   const url = reauthenticationUrl(asked, page);
   if (url === null) return 'unavailable';
-  saveReauthenticationDraft(DRAFT_KEY, { action, request: error.request, page } satisfies CriticalActionReplay);
+  const kept: CriticalActionReplay = route.repeatOnly
+    ? { action: route.label, page }
+    : { action: route.label, request: error.request, page };
+  saveReauthenticationDraft(DRAFT_KEY, kept);
   navigator.assign(url);
   return 'started';
 }
@@ -112,16 +167,33 @@ function requestOf(raw: unknown): ReplayableRequest | null {
   return { method: known, url, headers, body };
 }
 
+/** The path of a page, without its query: a page may rewrite its query on load. */
+function pathOf(page: string): string {
+  return page.split('?')[0] ?? '';
+}
+
+/** A kept write that still names a critical route the console replays, or `null`. */
+function replayedWrite(raw: Partial<Record<keyof CriticalActionReplay, unknown>>, page: string): CriticalActionReplay | null {
+  const request = requestOf(raw.request);
+  if (request === null) return null;
+  const route = criticalRouteOf(request.method, request.url);
+  if (route === null || route.repeatOnly || route.label !== raw.action) return null;
+  return { action: route.label, request, page };
+}
+
+/** A kept action of a route that is never replayed, or `null`. */
+function repeatedAction(raw: Partial<Record<keyof CriticalActionReplay, unknown>>, page: string): CriticalActionReplay | null {
+  const route = CRITICAL_ROUTES.find((candidate) => candidate.repeatOnly && candidate.label === raw.action);
+  return route === undefined ? null : { action: route.label, page };
+}
+
 /**
- * The kept write for the page now open, read ONCE, or `null`: none, older
+ * The kept action for the page now open, read ONCE, or `null`: none, older
  * than ten minutes, malformed, for another page, or not a critical route.
  */
 export function takeCriticalActionReplay(page: string): CriticalActionReplay | null {
   const raw = takeReauthenticationDraft(DRAFT_KEY) as Partial<Record<keyof CriticalActionReplay, unknown>> | undefined;
   if (raw === undefined || raw === null || typeof raw !== 'object') return null;
-  const request = requestOf(raw.request);
-  if (request === null || raw.page !== page) return null;
-  const action = criticalActionOf(request.method, request.url);
-  if (action === null || action !== raw.action) return null;
-  return { action, request, page };
+  if (typeof raw.page !== 'string' || pathOf(raw.page) !== pathOf(page)) return null;
+  return raw.request === undefined ? repeatedAction(raw, page) : replayedWrite(raw, page);
 }

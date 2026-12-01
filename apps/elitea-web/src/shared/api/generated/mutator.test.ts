@@ -18,7 +18,7 @@ import {
 } from '../../../test/msw/handlers/transport';
 import type { CapturedRequest } from '../../../test/msw/handlers/transport';
 
-import { EliteaApiError, configureGeneratedClient, eliteaFetch, resetGeneratedClient } from './mutator';
+import { EliteaApiError, configureGeneratedClient, eliteaFetch, onRefusedWrite, resetGeneratedClient } from './mutator';
 
 const PROBE_PATH = TRANSPORT_PROBE_PATH.replace('/api/v2', '');
 
@@ -229,5 +229,23 @@ describe('the refused write a page can send again (ADR-0059 R4.1)', () => {
       (caught: unknown) => caught,
     );
     expect((refused as EliteaApiError).request).toBeUndefined();
+  });
+});
+
+describe('onRefusedWrite', () => {
+  it('hears a refused write, and not its replay, and stops after unsubscribe', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    server.use(
+      http.post('*/admin/x', () =>
+        HttpResponse.json({ error: { code: 'reauthentication_required' } }, { status: 401 }),
+      ),
+    );
+    const heard: string[] = [];
+    const stop = onRefusedWrite((error) => heard.push(error.request?.url ?? ''));
+    await eliteaFetch('/admin/x', { method: 'POST', body: '{}' }).catch(() => undefined);
+    await eliteaFetch('/admin/x', { method: 'POST', body: '{}' }, { replay: true }).catch(() => undefined);
+    stop();
+    await eliteaFetch('/admin/x', { method: 'POST', body: '{}' }).catch(() => undefined);
+    expect(heard).toEqual(['/admin/x']);
   });
 });

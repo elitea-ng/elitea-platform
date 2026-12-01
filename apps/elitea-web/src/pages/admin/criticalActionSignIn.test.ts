@@ -44,6 +44,12 @@ describe('criticalActionOf', () => {
     );
   });
 
+  it('names a route with several critical outcomes by the route alone, never by one outcome', () => {
+    expect(criticalActionOf('PUT', '/admin/identity_providers/administration/corporate')).toBe(
+      'PUT /api/v2/admin/identity_providers/administration/{key}',
+    );
+  });
+
   it('names nothing for a route that is not critical', () => {
     expect(criticalActionOf('POST', '/auth/token/')).toBeNull();
     expect(criticalActionOf('GET', '/admin/auth_users/administration')).toBeNull();
@@ -61,7 +67,7 @@ describe('the round trip', () => {
 
     const replay = takeCriticalActionReplay(PAGE);
     expect(replay).toEqual({ action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role', request: SET_ADMIN_ROLE, page: PAGE });
-    expect(JSON.parse(replay?.request.body ?? '{}')).toMatchObject({ reason_code: 'request', reason: 'ticket 1' });
+    expect(JSON.parse(replay?.request?.body ?? '{}')).toMatchObject({ reason_code: 'request', reason: 'ticket 1' });
     // Read once.
     expect(takeCriticalActionReplay(PAGE)).toBeNull();
   });
@@ -87,6 +93,32 @@ describe('the round trip', () => {
     expect(nav.assign).not.toHaveBeenCalled();
   });
 
+  it('keeps a write of a route that carries a secret by name only, and asks to repeat it', () => {
+    const nav = navigator();
+    const providerKey = {
+      method: 'POST' as const,
+      url: '/admin/gateway/providers',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'p', api_key: 'sk-secret', reason_code: 'request' }),
+    };
+    expect(signInAgainForCriticalAction(refused(providerKey), nav)).toBe('started');
+    const stored = Array.from({ length: window.sessionStorage.length }, (_, i) => window.sessionStorage.key(i) ?? '')
+      .map((key) => window.sessionStorage.getItem(key) ?? '')
+      .join('\n');
+    expect(stored).toContain('gateway/providers');
+    expect(stored).not.toContain('sk-secret');
+    expect(takeCriticalActionReplay(PAGE)).toEqual({ action: 'POST /api/v2/admin/gateway/providers', page: PAGE });
+
+    const rotate = { method: 'POST' as const, url: '/admin/scim_clients/administration/4/rotate', headers: undefined, body: undefined };
+    expect(signInAgainForCriticalAction(refused(rotate), nav)).toBe('started');
+    expect(takeCriticalActionReplay(PAGE)?.request).toBeUndefined();
+  });
+
+  it('returns to the page even when the page rewrote its query', () => {
+    signInAgainForCriticalAction(refused(SET_ADMIN_ROLE), navigator());
+    expect(takeCriticalActionReplay('/admin/app/users?q=2&sort=name')?.request).toEqual(SET_ADMIN_ROLE);
+  });
+
   it('drops a kept write for another page, or one that names a route that is not critical', () => {
     signInAgainForCriticalAction(refused(SET_ADMIN_ROLE), navigator());
     expect(takeCriticalActionReplay('/admin/app/roles')).toBeNull();
@@ -99,6 +131,20 @@ describe('the round trip', () => {
     expect(takeCriticalActionReplay(PAGE)).toBeNull();
 
     saveReauthenticationDraft('admin-critical-action', { action: 'x', request: { method: 'GET', url: '/admin/x' }, page: PAGE });
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+
+    // A name-only draft must name a route that is never replayed.
+    saveReauthenticationDraft('admin-critical-action', {
+      action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role',
+      page: PAGE,
+    });
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+    // A full draft of a route that is never replayed is dropped.
+    saveReauthenticationDraft('admin-critical-action', {
+      action: 'POST /api/v2/admin/gateway/providers',
+      request: { method: 'POST', url: '/admin/gateway/providers', body: '{}' },
+      page: PAGE,
+    });
     expect(takeCriticalActionReplay(PAGE)).toBeNull();
   });
 });

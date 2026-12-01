@@ -9,11 +9,14 @@
  * - Back on the page, the kept write is offered once
  *   (`CriticalActionReplayDialog`).
  *
- * Watching the mutation cache keeps this in one place: no page handles the
- * refusal itself, and a new critical control needs nothing here.
+ * It listens to every refused write of `eliteaFetch` (`onRefusedWrite`),
+ * whether a page sends it through a mutation or a plain call, which keeps
+ * this in one place: no page handles the refusal itself, and a new critical
+ * control needs nothing here.
  */
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+
+import { onRefusedWrite } from '@/shared/api/generated/mutator';
 
 import { CriticalActionReplayDialog } from './CriticalActionReplayDialog';
 import {
@@ -30,7 +33,6 @@ const browserNavigator: SignInNavigator = {
 
 /** `navigator` is a seam for tests; the console passes none. */
 export function useCriticalActionSignIn(navigator: SignInNavigator = browserNavigator): ReactNode {
-  const queryClient = useQueryClient();
   const [replay, setReplay] = useState<CriticalActionReplay | null>(null);
   useEffect(() => {
     // In an effect, not a state initializer: the draft is read once, and a
@@ -38,14 +40,7 @@ export function useCriticalActionSignIn(navigator: SignInNavigator = browserNavi
     const taken = takeCriticalActionReplay(navigator.currentPath());
     if (taken !== null) setReplay(taken);
   }, [navigator]);
-  useEffect(
-    () =>
-      queryClient.getMutationCache().subscribe((event) => {
-        if (event.type !== 'updated' || event.action.type !== 'error') return;
-        signInAgainForCriticalAction(event.action.error, navigator);
-      }),
-    [queryClient, navigator],
-  );
+  useEffect(() => onRefusedWrite((error) => signInAgainForCriticalAction(error, navigator)), [navigator]);
   return replay === null ? null : (
     <CriticalActionReplayDialog
       replay={replay}

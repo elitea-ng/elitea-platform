@@ -7907,5 +7907,8 @@
   "pages.admin.criticalReplay.cancel": "Discard",
   "pages.admin.criticalReplay.confirm": "Finish",
   "pages.admin.criticalReplay.failed": "The action was not finished. Discard it and try again from the page.",
-  "pages.admin.criticalReplay.title": "Finish the action"
+  "pages.admin.criticalReplay.title": "Finish the action",
+  "pages.admin.criticalReplay.repeatBody": "You signed in again. This action was not sent, and it is not kept while you sign in, because it carries a secret. Do it again on this page:",
+  "pages.admin.criticalReplay.repeatConfirm": "OK",
+  "pages.admin.criticalReplay.repeatTitle": "Repeat the action"
 }

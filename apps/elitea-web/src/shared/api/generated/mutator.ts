@@ -201,10 +201,19 @@ export async function eliteaFetch<T>(
    * distinction exists. `originRoot` and `binary` are the `/llm` audio
    * routes' needs (`shared/api/voiceTransport.ts`). `stream` answers the
    * unread body of an SSE answer to a POST (the agent draft stream).
+   * `replay` marks a write sent again after a fresh sign-in: its refusal is
+   * not reported to `onRefusedWrite` (no second round trip).
    */
-  transport: { readonly background?: boolean; readonly originRoot?: boolean; readonly binary?: boolean; readonly stream?: boolean } = {},
+  transport: {
+    readonly background?: boolean;
+    readonly originRoot?: boolean;
+    readonly binary?: boolean;
+    readonly stream?: boolean;
+    readonly replay?: boolean;
+  } = {},
 ): Promise<T> {
   const client = requireClient();
+  const { replay, ...transportFlags } = transport;
   const method = toHttpMethod(options.method);
   const headers = toHeaderRecord(options.headers);
   const body = toRequestBody(options.body);
@@ -218,10 +227,34 @@ export async function eliteaFetch<T>(
     ...(body !== undefined ? { body } : {}),
     // The transport flags pass through as given: `http.ts` acts on each one
     // only when it is `true`, so an absent or `false` flag changes nothing.
-    ...transport,
+    ...transportFlags,
   });
   if (result.ok) {
     return { data: result.data, status: result.status, headers: result.headers } as T;
   }
-  throw new EliteaApiError(result.error, replayableRequest(result.error, method, url, headers, body));
+  const error = new EliteaApiError(result.error, replayableRequest(result.error, method, url, headers, body));
+  if (error.request !== undefined && replay !== true) {
+    for (const listener of refusedWriteListeners) listener(error);
+  }
+  throw error;
+}
+
+/* ── refused writes (ADR-0059 R4.1) ───────────────────────────────────────── */
+
+type RefusedWriteListener = (error: EliteaApiError) => void;
+
+/** The listeners of `onRefusedWrite`; empty until a page subscribes. */
+const refusedWriteListeners = new Set<RefusedWriteListener>();
+
+/**
+ * Calls `listener` with every write refused with 401 (the error carries its
+ * `request`), whoever sent it: a generated hook, a react-query mutation or a
+ * plain call. The admin console uses it to send the person through a fresh
+ * sign-in for a critical action. Answers the unsubscribe.
+ */
+export function onRefusedWrite(listener: RefusedWriteListener): () => void {
+  refusedWriteListeners.add(listener);
+  return () => {
+    refusedWriteListeners.delete(listener);
+  };
 }
