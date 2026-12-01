@@ -253,10 +253,6 @@ func TestARoleChangeLeavesBothAuditChainsVerifiable(t *testing.T) {
 		"shared/0183_security_audit_outbox.sql",
 		"shared/0206_audit_events_chain.sql",
 		"shared/0260_admin_role_grants.sql",
-		// The console session has a reference (an OIDC row), so the
-		// elevation rule reads its elevations: none here.
-		"shared/0269_admin_elevations.sql",
-		"shared/0283_admin_elevation_items.sql",
 	} {
 		body, err := platformmigrations.Files.ReadFile(file)
 		if err != nil {
