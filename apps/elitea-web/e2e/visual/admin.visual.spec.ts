@@ -781,23 +781,26 @@ async function serveElevatedDocument(page: Page): Promise<void> {
 
 for (const scheme of ['dark', 'light'] as const) {
   test(`@visual admin-break-glass-banner${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // The time left is the expiry less the server time, both in the served
+    // document, counted on the browser's clock from the moment it arrived.
+    // A fixed browser clock keeps it at exactly 30 minutes ("30 min 00 s")
+    // however long the shot takes, so the sentence is compared, not masked:
+    // a mask over a sentence whose width moves with the seconds moved with it.
+    await page.clock.setFixedTime(new Date());
     await serveElevatedDocument(page);
     await page.goto(BASE_URL + '/admin/app/security/break-glass', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     const banner = page.getByTestId('break-glass-banner');
     await expect(banner).toHaveAttribute('data-state', 'active', { timeout: 20_000 });
+    await expect(page.getByTestId('break-glass-banner-text')).toContainText('30 min 00 s');
     await expect(page.getByTestId('break-glass-request-form')).toBeVisible({ timeout: 20_000 });
     await noProgressBar(page);
     await settle(page);
     await expect(page).toHaveScreenshot(`admin-break-glass-banner${scheme === 'light' ? '-light' : ''}.png`, {
       fullPage: false,
-      // The time left moves every second; the queue follows the journeys.
-      mask: [
-        ...adminVolatileRegions(page),
-        page.getByTestId('break-glass-banner-text'),
-        page.getByTestId('break-glass-queue'),
-      ],
+      // The queue follows what the journeys leave waiting.
+      mask: [...adminVolatileRegions(page), page.getByTestId('break-glass-queue')],
       stylePath: ADMIN_SCREENSHOT_STYLE,
       ...SNAPSHOT_TOLERANCE,
     });
