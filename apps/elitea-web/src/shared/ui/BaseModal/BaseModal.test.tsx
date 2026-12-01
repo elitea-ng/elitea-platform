@@ -63,6 +63,17 @@ describe('BaseModal', () => {
     expect(getByRole('dialog', { name: 'Delete node?' })).toBeInTheDocument();
   });
 
+  it('wraps a string title with a long unbroken token instead of letting it run past the paper', () => {
+    const { getByRole } = renderWithTheme(
+      <BaseModal
+        open
+        title="Allow /Users/me/a-very-long-folder-name-without-any-break-at-all?"
+        content="c"
+      />,
+    );
+    expect(getByRole('heading', { level: 2 })).toHaveStyle({ overflowWrap: 'anywhere' });
+  });
+
   it('renders a node title as-is (bypassing the Typography wrapper)', () => {
     const { getByTestId } = renderWithTheme(
       <BaseModal

@@ -140,7 +140,9 @@ function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): Re
         id="base-modal-title"
         variant="headingMedium"
         component="h2"
-        sx={{ color: 'text.secondary' }}
+        // A title can carry a long unbroken token (a folder path): it wraps
+        // instead of running past the paper.
+        sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}
       >
         {title}
       </Typography>
@@ -165,7 +167,9 @@ function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): Re
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        height: '3.75rem',
+        // A floor, not a fixed height: a one-line title gives the same row, and
+        // a title that wraps grows the row instead of spilling over the content.
+        minHeight: '3.75rem',
         gap: (theme: Theme) => theme.spacing(1),
       }}
     >

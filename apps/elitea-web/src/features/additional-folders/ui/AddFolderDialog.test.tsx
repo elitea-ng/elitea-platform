@@ -38,6 +38,20 @@ describe('AddFolderDialog', { timeout: testTimeout(20_000) }, () => {
   });
 
   it.each([
+    ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['Close', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Close' }))],
+  ])('grants nothing on %s, and the dialog is named by its title', async (_how, dismiss) => {
+    const ipc = createFakeAdditionalFoldersIpc();
+    const onClose = vi.fn();
+    const user = userEvent.setup({ delay: null });
+    renderWithFolders(<AddFolderDialog workspaceId="w1" picked={PICKED} onClose={onClose} />, ipc);
+    expect(screen.getByRole('dialog', { name: 'Allow this folder to work with /Users/me/code/shared-lib?' })).toBeInTheDocument();
+    await dismiss(user);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(ipc.calls.added).toEqual([]);
+  });
+
+  it.each([
     ['confirmation_outdated', 'This confirmation is out of date for the desktop app.'],
     ['pick_expired', 'This choice expired.'],
     ['folder_refused', 'the home folder itself cannot be added'],
