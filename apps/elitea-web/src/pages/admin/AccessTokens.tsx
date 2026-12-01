@@ -42,13 +42,13 @@ function accessLabel(token: AdministrationAccessToken): string {
 function Scopes({ token }: { readonly token: AdministrationAccessToken }): ReactNode {
   if (token.admin_access === 'inherit') {
     return token.inherit_ends_on === undefined ? null : (
-      <Typography variant="bodySmall" color="text.secondary" data-testid={`admin-access-token-ends-${token.id}`}>
+      <Typography variant="bodySmall" color="role.text" data-testid={`admin-access-token-ends-${token.id}`}>
         {t('pages.admin.access.tokens.endsOn', 'Ends on {{date}}', { date: day(token.inherit_ends_on) })}
       </Typography>
     );
   }
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
       {token.admin_scopes.map((scope) => (
         <Chip key={scope} size="small" variant="outlined" label={scope} />
       ))}
@@ -63,7 +63,7 @@ function TokenRow({ token }: { readonly token: AdministrationAccessToken }): Rea
         <Typography variant="bodyMedium" component="div">
           {token.name ?? t('pages.admin.access.tokens.unnamed', 'Unnamed token')}
         </Typography>
-        <Typography variant="bodySmall" component="div" color="text.secondary">
+        <Typography variant="bodySmall" component="div" color="role.text">
           {t('pages.admin.access.tokens.id', 'Token {{id}}', { id: token.id })}
         </Typography>
       </TableCell>
@@ -71,7 +71,7 @@ function TokenRow({ token }: { readonly token: AdministrationAccessToken }): Rea
         <Typography variant="bodyMedium" component="div">
           {token.owner_name === '' ? token.owner_email : token.owner_name}
         </Typography>
-        <Typography variant="bodySmall" component="div" color="text.secondary">
+        <Typography variant="bodySmall" component="div" color="role.text">
           {token.owner_email}
         </Typography>
         {token.owner_suspended ? (
@@ -126,14 +126,14 @@ export function AccessTokens(): ReactNode {
   const { rows, total } = query.data;
   if (total === 0) {
     return (
-      <Typography variant="bodyMedium" color="text.secondary" data-testid="admin-access-tokens-empty">
+      <Typography variant="bodyMedium" color="role.text" data-testid="admin-access-tokens-empty">
         {t('pages.admin.access.tokens.empty', 'No personal access token carries administration access.')}
       </Typography>
     );
   }
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-      <Typography variant="bodySmall" color="text.secondary">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Typography variant="bodySmall" color="role.text">
         {t(
           'pages.admin.access.tokens.subtitle',
           'Tokens are shown by name and id only. A scoped token can do what its scopes allow; a token with all of its owner’s access can do whatever the owner can.',
@@ -141,8 +141,8 @@ export function AccessTokens(): ReactNode {
       </Typography>
       <TokensTable rows={rows} />
       {total > PAGE_SIZE ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.5rem', justifyContent: 'flex-end' }}>
-          <Typography variant="bodySmall" color="text.secondary">
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'flex-end' }}>
+          <Typography variant="bodySmall" color="role.text">
             {t('pages.admin.access.tokens.range', '{{from}}–{{to}} of {{total}}', {
               from: offset + 1,
               to: offset + rows.length,

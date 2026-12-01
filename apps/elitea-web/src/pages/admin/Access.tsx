@@ -78,18 +78,18 @@ export function AdminAccess(): ReactNode {
   const tab = selectedTab(search.tab, visible);
   return (
     <AdminWritable itemId={ADMIN_ITEM.access}>
-      <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }} data-testid="admin-access-page" data-tab={tab}>
+      <DrawerPage sx={{ padding: '1rem 1.5rem', gap: 1.5 }} data-testid="admin-access-page" data-tab={tab}>
         <Typography variant="headingLarge" component="h1">
           {t('pages.admin.nav.access', 'Access')}
         </Typography>
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall" color="role.text">
           {t(
             'pages.admin.access.subtitle',
             'Who holds which administration role, what each role can do, and the credentials that carry administration access.',
           )}
         </Typography>
         {showsBreakGlassTab(visible) ? null : (
-          <Typography variant="bodySmall" color="text.secondary" data-testid="admin-access-break-glass-hidden">
+          <Typography variant="bodySmall" color="role.text" data-testid="admin-access-break-glass-hidden">
             {t(
               'pages.admin.access.breakGlassHidden',
               'The reserved break-glass account and the sealed credentials are shown only to holders of access.breakglass.manage.',
@@ -116,7 +116,7 @@ export function AdminAccess(): ReactNode {
         </Tabs>
         {/* The matrix places its own notice under its heading. */}
         {tab === 'matrix' ? null : <AdminViewOnlyNotice />}
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, minHeight: 0 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flex: 1, minHeight: 0 }}>
           <TabBody tab={tab} />
         </Box>
       </DrawerPage>

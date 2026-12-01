@@ -69,7 +69,7 @@ export function reservedAccountOf(rows: readonly SealedCredential[]): SealedCred
 function ReservedAccount({ account }: { readonly account: SealedCredentialBoundUser | undefined }): ReactNode {
   if (account === undefined) {
     return (
-      <Typography variant="bodyMedium" color="text.secondary" data-testid="admin-access-break-glass-no-account">
+      <Typography variant="bodyMedium" color="role.text" data-testid="admin-access-break-glass-no-account">
         {t(
           'pages.admin.access.breakGlass.noAccount',
           'The reserved break-glass account does not exist yet. The first unbound sealed credential an operator issues creates it.',
@@ -78,14 +78,14 @@ function ReservedAccount({ account }: { readonly account: SealedCredentialBoundU
     );
   }
   return (
-    <Paper variant="outlined" sx={{ padding: '1rem' }} data-testid="admin-access-break-glass-account">
+    <Paper variant="outlined" sx={{ padding: 2 }} data-testid="admin-access-break-glass-account">
       <Typography variant="headingSmall" component="h2">
         {account.name === '' ? account.email : account.name}
       </Typography>
-      <Typography variant="bodySmall" component="div" color="text.secondary">
+      <Typography variant="bodySmall" component="div" color="role.text">
         {account.email}
       </Typography>
-      <Typography variant="bodySmall" component="p" sx={{ marginTop: '0.5rem' }}>
+      <Typography variant="bodySmall" component="p" sx={{ marginTop: 1 }}>
         {t(
           'pages.admin.access.breakGlass.accountRules',
           'Reserved for emergencies. It holds no role, cannot create a token, belongs to no project and signs in only with an unbound sealed credential. It is read-only here.',
@@ -120,7 +120,7 @@ function CredentialRow({ row }: { readonly row: SealedCredential }): ReactNode {
 function Credentials({ rows }: { readonly rows: readonly SealedCredential[] }): ReactNode {
   if (rows.length === 0) {
     return (
-      <Typography variant="bodyMedium" color="text.secondary" data-testid="admin-access-sealed-empty">
+      <Typography variant="bodyMedium" color="role.text" data-testid="admin-access-sealed-empty">
         {t('pages.admin.access.breakGlass.noCredentials', 'No sealed credential has been issued.')}
       </Typography>
     );
@@ -162,12 +162,12 @@ export function AccessBreakGlass(): ReactNode {
     return <AccessReadState tab="break-glass" pending={query.isPending} error={query.error} />;
   }
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <ReservedAccount account={reservedAccountOf(query.data)} />
       <Typography variant="headingSmall" component="h2">
         {t('pages.admin.access.breakGlass.credentials', 'Sealed credentials')}
       </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t(
           'pages.admin.access.breakGlass.credentialsNote',
           'Metadata only: no part of a credential is ever shown. Operators issue and revoke credentials with the elitea-main break-glass command. Each view of this list is recorded in the security audit.',

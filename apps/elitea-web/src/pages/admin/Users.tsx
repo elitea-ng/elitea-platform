@@ -193,7 +193,7 @@ function UsersPage() {
 
       <AdminViewOnlyNotice />
 
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t('pages.admin.users.accessHint', 'Every administrator, with all of their roles, is listed on the Access page:')}{' '}
         <MuiLink href={accessTabHref('administrators')} data-testid="admin-users-access-link">
           {t('pages.admin.nav.access', 'Access')}

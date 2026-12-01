@@ -69,7 +69,7 @@ function PermissionList({ title, names, testId }: { readonly title: string; read
       <Typography variant="labelMedium" component="h3">
         {t('pages.admin.access.compare.count', '{{title}} ({{count}})', { title, count: names.length })}
       </Typography>
-      <Typography variant="bodySmall" component="div" color="text.secondary" sx={{ wordBreak: 'break-word' }}>
+      <Typography variant="bodySmall" component="div" color="role.text" sx={{ wordBreak: 'break-word' }}>
         {names.length === 0 ? t('pages.admin.access.compare.noPermissions', 'None') : names.join(', ')}
       </Typography>
     </Box>
@@ -80,7 +80,7 @@ function ComparisonTable({ comparison }: { readonly comparison: AccessRoleCompar
   const nameA = comparison.a.display_name ?? comparison.a.name;
   const nameB = comparison.b.display_name ?? comparison.b.name;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }} data-testid="admin-access-comparison">
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="admin-access-comparison">
       <Table size="small" aria-label={t('pages.admin.access.compare.table', 'Roles compared by console page')}>
         <TableHead>
           <TableRow>
@@ -99,7 +99,7 @@ function ComparisonTable({ comparison }: { readonly comparison: AccessRoleCompar
           ))}
         </TableBody>
       </Table>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
         <PermissionList
           title={t('pages.admin.access.compare.both', 'Both hold')}
           names={comparison.permissions.both}
@@ -141,8 +141,8 @@ export function AccessCompare(): ReactNode {
   }
   const roles = query.data;
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
         <RolePicker
           side="a"
           label={t('pages.admin.access.compare.first', 'First role')}
@@ -159,7 +159,7 @@ export function AccessCompare(): ReactNode {
         />
       </Box>
       {picked.a === '' || picked.b === '' ? (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="admin-access-compare-pick">
+        <Typography variant="bodySmall" color="role.text" data-testid="admin-access-compare-pick">
           {t('pages.admin.access.compare.pick', 'Choose two roles to see them side by side.')}
         </Typography>
       ) : (

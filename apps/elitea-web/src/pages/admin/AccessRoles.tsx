@@ -48,13 +48,13 @@ export function itemLevelLabel(itemId: string, level: string): string {
 function RoleOpens({ role }: { readonly role: AccessRoleDefinition }): ReactNode {
   if (role.areas.length === 0) {
     return (
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t('pages.admin.access.opensNothing', 'Opens nothing in the console')}
       </Typography>
     );
   }
   return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
       {role.areas.flatMap((area) =>
         area.items.map((entry) => (
           <Chip
@@ -73,7 +73,7 @@ function RoleOpens({ role }: { readonly role: AccessRoleDefinition }): ReactNode
 
 function RoleKind({ role }: { readonly role: AccessRoleDefinition }): ReactNode {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.25rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.5 }}>
       <span>{roleStatusLabel(role.status)}</span>
       {role.locked ? (
         <Chip
@@ -97,7 +97,7 @@ function RoleRow({ role }: { readonly role: AccessRoleDefinition }): ReactNode {
           {definitionLabel(role)}
         </Typography>
         {role.held_by_caller ? (
-          <Typography variant="bodySmall" component="div" color="text.secondary" data-testid="admin-access-yours">
+          <Typography variant="bodySmall" component="div" color="role.text" data-testid="admin-access-yours">
             {t('pages.admin.access.yours', 'You hold this role')}
           </Typography>
         ) : null}

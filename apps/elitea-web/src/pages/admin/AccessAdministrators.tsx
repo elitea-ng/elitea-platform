@@ -47,11 +47,11 @@ function HolderRow({ holder, definitions, state }: HolderRowProps): ReactNode {
         <Typography variant="bodyMedium" component="div">
           {holder.name === '' ? holder.email : holder.name}
         </Typography>
-        <Typography variant="bodySmall" component="div" color="text.secondary">
+        <Typography variant="bodySmall" component="div" color="role.text">
           {holder.email}
         </Typography>
         {holder.suspended ? (
-          <Chip size="small" label={t('pages.admin.access.holders.suspended', 'Suspended')} sx={{ marginTop: '0.25rem' }} />
+          <Chip size="small" label={t('pages.admin.access.holders.suspended', 'Suspended')} sx={{ marginTop: 0.5 }} />
         ) : null}
       </TableCell>
       <TableCell sx={{ minWidth: '16rem' }} data-testid={`admin-access-holder-roles-${holder.user_id}`}>
@@ -77,7 +77,7 @@ function HoldersTable({ state }: { readonly state: AccessAdministratorsState }):
   if (holders === undefined || definitions === undefined) return null;
   if (holders.length === 0) {
     return (
-      <Typography variant="bodyMedium" color="text.secondary" data-testid="admin-access-holders-empty">
+      <Typography variant="bodyMedium" color="role.text" data-testid="admin-access-holders-empty">
         {t('pages.admin.access.holders.empty', 'Nobody holds an administration role.')}
       </Typography>
     );
