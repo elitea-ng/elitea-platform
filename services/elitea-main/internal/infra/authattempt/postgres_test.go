@@ -34,6 +34,8 @@ func TestNewPostgresAdmitterRejectsIncompleteConfiguration(t *testing.T) {
 		func() Config { config := valid; config.OIDCCallback = Policy{}; return config }(),
 		func() Config { config := valid; config.SAMLBegin = Policy{}; return config }(),
 		func() Config { config := valid; config.SAMLACS = Policy{}; return config }(),
+		// The sealed sign-in page cannot run unlimited (ADR-0059 R2.7b).
+		func() Config { config := valid; config.SealedCredential = Policy{}; return config }(),
 		func() Config {
 			config := valid
 			config.FormCredentialClient.MaxAttempts = maxAttempts + 1
@@ -383,6 +385,7 @@ func TestPostgresAdmitterSingleSignOnStagesArePerClientAndPerStage(t *testing.T)
 		{ClientKey: "2001:db8:1::/64", Stage: browserapp.BrowserAttemptSAMLBegin},
 		{ClientKey: "2001:db8:1::/64", Stage: browserapp.BrowserAttemptSAMLACS},
 		{ClientKey: "2001:db8:1::/64", Stage: browserapp.BrowserAttemptFormBegin},
+		{ClientKey: "2001:db8:1::/64", Stage: browserapp.BrowserAttemptSealedCredential},
 	} {
 		if _, err := limiter.Admit(context.Background(), other); err != nil {
 			t.Fatalf("%+v was refused by another window: %v", other, err)
@@ -597,6 +600,7 @@ func validConfig() Config {
 		OIDCCallback:         Policy{MaxAttempts: 120, Window: time.Minute},
 		SAMLBegin:            Policy{MaxAttempts: 120, Window: time.Minute},
 		SAMLACS:              Policy{MaxAttempts: 120, Window: time.Minute},
+		SealedCredential:     Policy{MaxAttempts: 10, Window: 15 * time.Minute},
 	}
 }
 

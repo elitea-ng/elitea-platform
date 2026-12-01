@@ -18,6 +18,8 @@ func TestBrowserAttemptValidateAcceptsExactStageShapes(t *testing.T) {
 		{ClientKey: "2001:db8::/64", Stage: BrowserAttemptOIDCCallback},
 		{ClientKey: "192.0.2.7", Stage: BrowserAttemptSAMLBegin},
 		{ClientKey: "192.0.2.7", Stage: BrowserAttemptSAMLACS},
+		// The sealed sign-in page (ADR-0059 R2.7b) takes a client key only.
+		{ClientKey: "192.0.2.7", Stage: BrowserAttemptSealedCredential},
 	} {
 		if err := attempt.Validate(); err != nil {
 			t.Fatalf("attempt %+v: %v", attempt, err)
@@ -38,6 +40,7 @@ func TestBrowserAttemptValidateRejectsAmbiguousOrUnboundedShapes(t *testing.T) {
 		"digest on SSO begin":   {ClientKey: "192.0.2.7", Stage: BrowserAttemptOIDCBegin, LoginDigest: digest},
 		"digest on SAML ACS":    {ClientKey: "192.0.2.7", Stage: BrowserAttemptSAMLACS, LoginDigest: digest},
 		"missing client on ACS": {Stage: BrowserAttemptSAMLACS},
+		"digest on sealed":      {ClientKey: "192.0.2.7", Stage: BrowserAttemptSealedCredential, LoginDigest: digest},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := attempt.Validate(); !errors.Is(err, ErrInvalidBrowserAttempt) {

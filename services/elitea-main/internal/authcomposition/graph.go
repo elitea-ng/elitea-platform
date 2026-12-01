@@ -379,6 +379,10 @@ func compiledAttemptConfig(key []byte) authattempt.Config {
 		OIDCCallback: authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
 		SAMLBegin:    authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
 		SAMLACS:      authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
+		// The sealed break-glass sign-in page (ADR-0059 R2.7b), per client
+		// only. Strict: a person holding a real credential needs one or two
+		// tries, and every admitted try may cost one Argon2id comparison.
+		SealedCredential: authattempt.Policy{MaxAttempts: 10, Window: 15 * time.Minute},
 	}
 }
 
