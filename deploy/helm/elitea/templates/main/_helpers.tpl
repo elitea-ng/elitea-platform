@@ -1856,3 +1856,24 @@ microsoftapps.SeedSecretEnv applies). Renders nothing for the default empty list
 {{- end }}
 {{- end }}
 {{- end -}}
+
+{{- /*
+  elitea-main.metricsScraped: "true" when something scrapes elitea-main's main
+  metrics listener (ELITEA_AUDIT_EXPORT_METRICS_ADDR, port audit-metrics) and
+  the Prometheus Operator API exists, empty otherwise. A PrometheusRule over
+  those metrics renders only then: an alert over a series nothing scrapes
+  could never fire.
+
+  The scrape path is the audit export's PodMonitor when it renders
+  (audit-export-monitoring.yaml), else the safety alerts' own PodMonitor
+  (safety-monitoring.yaml). Both rule files (safety-monitoring.yaml and
+  break-glass-monitoring.yaml) read this one answer.
+*/ -}}
+{{- define "elitea-main.metricsScraped" -}}
+{{- $env := .Values.main.env | default dict -}}
+{{- $listener := index $env "ELITEA_AUDIT_EXPORT_METRICS_ADDR" -}}
+{{- $exportConfigured := or (index $env "ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT") (index $env "ELITEA_AUDIT_EXPORT_WEBHOOK_URL") -}}
+{{- $exportScrapes := and $exportConfigured .Values.main.auditExport.metrics.podMonitor.enabled -}}
+{{- $ownPodMonitor := and $listener (not $exportScrapes) .Values.main.safetyAlerts.podMonitor.enabled -}}
+{{- if and .Values.main.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1") $listener (or $exportScrapes $ownPodMonitor) -}}true{{- end -}}
+{{- end -}}

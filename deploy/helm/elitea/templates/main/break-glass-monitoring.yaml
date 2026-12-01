@@ -1,0 +1,54 @@
+{{- if eq (include "elitea-main.metricsScraped" .) "true" }}
+{{- /* Break-glass alerts (ADR-0059 decision 5, "Loud"; story R2.10b).
+       elitea-main serves the break-glass gauges on the main metrics listener
+       (ELITEA_AUDIT_EXPORT_METRICS_ADDR, port audit-metrics), beside the
+       runtime safety figures, and the PodMonitor of safety-monitoring.yaml or
+       of audit-export-monitoring.yaml scrapes them. This file adds no
+       PodMonitor of its own: a second one on the port would double every
+       sum(). It renders only where something scrapes the port
+       (elitea-main.metricsScraped).
+
+       Both gauges are read from PostgreSQL at scrape time, so every replica
+       reports the same value: the rules take max(), never sum(). No series
+       names a person, a session or a credential. */ -}}
+{{- $alerts := (.Values.main.breakGlass | default dict).alerts | default dict }}
+{{- if $alerts.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "elitea-main.fullname" . }}-break-glass
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "elitea-main.labels" . | nindent 4 }}
+    {{- with $alerts.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: elitea-break-glass
+      rules:
+        # A break-glass elevation is active: somebody holds administration
+        # permissions outside their standing roles, through the online
+        # request or a sealed credential. It fires on the first scrape that
+        # sees one, and stays while it lasts. Every replica reports the same
+        # value, so max() is the value.
+        - alert: EliteaBreakGlassActive
+          expr: max(elitea_admin_elevations_active) > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ "{{" }} $value {{ "}}" }} break-glass elevation(s) are active"
+            description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Admin > Access, or `elitea-main break-glass end`). See the break-glass runbook."
+        # An ended elevation was not reviewed within the review time of its
+        # path (the break_glass section: 72 hours online, 24 hours sealed,
+        # by default). The reconciler also sends the overdue notices once a
+        # day; this alert is the page that does not depend on the mailer.
+        - alert: EliteaBreakGlassReviewOverdue
+          expr: max(elitea_admin_elevation_reviews_overdue) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ "{{" }} $value {{ "}}" }} break-glass review(s) are overdue"
+            description: "An ended break-glass elevation is past its review time. A holder of access.breakglass.review records the review in Admin > Access. See the break-glass runbook."
+{{- end }}
+{{- end }}

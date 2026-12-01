@@ -27,7 +27,6 @@ import (
 	"github.com/nats-io/nats.go"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/gateway"
@@ -386,12 +385,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The runtime safety metrics (ADR-0041: active suspensions, breaker
 	// trips), served on the main metrics listener with the audit export's.
 	safetyMetrics := breaker.NewMetrics()
-	// The break-glass metrics (ADR-0059 R2.10a): the active elevations, read
-	// from the ledger at scrape time, and this replica's activations.
-	var breakGlassMetrics *adminaccess.BreakGlassMetrics
-	if pool != nil {
-		breakGlassMetrics = adminaccess.NewBreakGlassMetrics(pool)
-	}
+	// The break-glass metrics (ADR-0059 R2.10a, R2.10b): the active
+	// elevations and the overdue reviews, read from the ledger at scrape
+	// time, and this replica's activations.
+	breakGlassMetrics := newBreakGlassMetrics(pool)
 	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool,
 		safetyMetrics, breakGlassMetrics, logger)
 	if err != nil {

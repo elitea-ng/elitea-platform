@@ -1,0 +1,75 @@
+# promtool unit tests for the break-glass alerts, run by
+# deploy/helm/tests/render-break-glass-alerts.sh against the rule the elitea
+# chart renders (templates/main/break-glass-monitoring.yaml).
+#
+# Two replicas of elitea-main report each gauge. Both read the same database
+# value at scrape time, so the rules take max(): two replicas reporting 1 are
+# ONE elevation, and one alert with no instance label.
+rule_files:
+  - rules.yaml
+evaluation_interval: 1m
+tests:
+  # No elevation for 5 minutes, then one for 10 minutes, then none.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_admin_elevations_active{instance="10.0.0.1:9464", pod="elitea-main-a"}'
+        values: '0x4 1x9 0x9'
+      - series: 'elitea_admin_elevations_active{instance="10.0.0.2:9464", pod="elitea-main-b"}'
+        values: '0x4 1x9 0x9'
+    alert_rule_test:
+      # A gauge of 0 on both replicas: no alert.
+      - eval_time: 3m
+        alertname: EliteaBreakGlassActive
+        exp_alerts: []
+      # A gauge of 1 on both replicas: one alert, at once.
+      - eval_time: 5m
+        alertname: EliteaBreakGlassActive
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "1 break-glass elevation(s) are active"
+              description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Admin > Access, or `elitea-main break-glass end`). See the break-glass runbook."
+      # Back to 0: the alert resolves.
+      - eval_time: 16m
+        alertname: EliteaBreakGlassActive
+        exp_alerts: []
+
+  # One replica restarts and reports late: max() of the two is still the one
+  # elevation, not two.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_admin_elevations_active{instance="10.0.0.1:9464", pod="elitea-main-a"}'
+        values: '1x10'
+      - series: 'elitea_admin_elevations_active{instance="10.0.0.3:9464", pod="elitea-main-c"}'
+        values: '_x3 1x6'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: EliteaBreakGlassActive
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "1 break-glass elevation(s) are active"
+              description: "A person holds administration permissions through break-glass. Confirm the incident with the person, or end the elevation (Admin > Access, or `elitea-main break-glass end`). See the break-glass runbook."
+
+  # An overdue review: 0, then 1 on both replicas.
+  - interval: 1m
+    input_series:
+      - series: 'elitea_admin_elevation_reviews_overdue{instance="10.0.0.1:9464", pod="elitea-main-a"}'
+        values: '0x4 1x9'
+      - series: 'elitea_admin_elevation_reviews_overdue{instance="10.0.0.2:9464", pod="elitea-main-b"}'
+        values: '0x4 1x9'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: EliteaBreakGlassReviewOverdue
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: EliteaBreakGlassReviewOverdue
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "1 break-glass review(s) are overdue"
+              description: "An ended break-glass elevation is past its review time. A holder of access.breakglass.review records the review in Admin > Access. See the break-glass runbook."
+      # The active alert does not fire on an overdue review.
+      - eval_time: 6m
+        alertname: EliteaBreakGlassActive
+        exp_alerts: []
