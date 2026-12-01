@@ -17,6 +17,12 @@
  * refusal of an older session is proven by
  * services/elitea-main/internal/api/critical_action_reauth_route_test.go.
  *
+ * The page runs in a browser context of its own, signed in as the
+ * administrator here (`signInThroughOidc`): the limited sign-in upgrades the
+ * session it starts from and rotates its cookie (#2597), so on the shared
+ * admin state it would sign out every other worker (`session_unknown`).
+ * The API helpers keep the shared state, which nothing here rotates.
+ *
  * Everything after that answer is real: the console keeps the write, sends
  * the browser through `/auth/oidc/login?max_age=…` to `oidc-provider-mock`,
  * comes back to the Users page, offers to finish the action, and the replayed
@@ -26,6 +32,7 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 
 import { API_BASE } from '../../fixtures/api';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
+import { signInThroughOidc } from '../../fixtures/session';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.admin });
@@ -61,13 +68,17 @@ async function setRoles(request: APIRequestContext, userId: number, roleNames: r
 }
 
 test('a critical action from an older sign-in goes through the sign-in and comes back to succeed', async ({
-  page,
+  browser,
   request,
 }, testInfo) => {
   test.setTimeout(120_000);
   const subject = subjectFor(testInfo.project.name);
   const { id } = await listedUser(request, subject);
   await setRoles(request, id, []);
+
+  // A session of this test's own, never the shared admin state.
+  const context = await browser.newContext({ storageState: undefined });
+  const page = await context.newPage();
 
   // The first set_admin_role is answered as the server answers a sign-in
   // older than the window; every later request reaches the server.
@@ -97,7 +108,7 @@ test('a critical action from an older sign-in goes through the sign-in and comes
   });
 
   try {
-    await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+    await signInThroughOidc(page, ADMIN_EMAIL, '/admin/app/users');
     await page.getByTestId('admin-users-search').fill(subject);
     const pickers = page.getByRole('main').getByRole('combobox', { name: 'Administration roles' });
     const picker = page.getByRole('main').getByRole('row').filter({ hasText: subject }).getByRole('combobox', {
@@ -136,6 +147,7 @@ test('a critical action from an older sign-in goes through the sign-in and comes
     await expect(dialog).toBeHidden();
     await expect.poll(async () => [...(await listedUser(request, subject)).admin_roles]).toEqual(['security_auditor']);
   } finally {
+    await context.close();
     await setRoles(request, id, []);
   }
 });
