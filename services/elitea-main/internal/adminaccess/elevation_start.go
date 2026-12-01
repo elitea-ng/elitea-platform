@@ -45,11 +45,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
-// NoticeWriter writes the notice rows of one event on the transaction of the
-// event (WriteElevationNotices is the production one). The start takes it as
-// a dependency, so a composition without it cannot start an elevation.
-type NoticeWriter func(ctx context.Context, tx pgx.Tx, notice ElevationNotice) (int, error)
-
 // The refusals of a start.
 var (
 	// ErrElevationOtherSession: the request was made in another session of
