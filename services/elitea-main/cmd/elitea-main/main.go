@@ -1073,6 +1073,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 
+	// The sign-in planes Main started with, for the rules of a Form sign-in
+	// beside single sign-on (ADR-0059 R2.15): the resolver, the sign-in
+	// record and the posture check read them. An identity provider enabled
+	// in the database is read per request.
+	adminaccess.SetSignInPlanes(signInPlanesAtBoot(oidcCfg, oidcSessionHandler != nil, formGraph))
+
 	// A deployment where nobody can sign in through a browser is legal (an
 	// API-only install), but it is never what a first install meant.
 	if oidcSessionHandler == nil && (formGraph == nil || !formGraph.FormSignInEnabled()) {
@@ -3204,10 +3210,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The break-glass posture checks (ADR-0059 R2.14b): the start-time
 		// configuration they read. The trusted proxy list is the one the
 		// sign-in limiters key on.
-		PostureBreakGlass: breakGlassPostureSources(os.Getenv,
-			oidcCfg != nil,
-			formGraph != nil && formGraph.FormSignInEnabled(),
-			scimClientAddresses.Configured()),
+		PostureBreakGlass:             breakGlassPostureSources(os.Getenv, scimClientAddresses.Configured()),
 		RetentionAdmin:                v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
 		ElevationStart:                elevationStartControls(browserSessionStore, formGraph.FormSessionStore()),
 		SealedSignIn:                  sealedSignIn,

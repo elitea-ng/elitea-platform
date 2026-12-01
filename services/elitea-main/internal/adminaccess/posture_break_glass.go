@@ -81,20 +81,12 @@ type BreakGlassPostureSources struct {
 	// Approval answers the approval switch of the break_glass section at
 	// now. nil fails the approval checks: the list never guesses a policy.
 	Approval func(ctx context.Context, now time.Time) (BreakGlassApproval, error)
-	// SingleSignOnFromEnvironment: OIDC is configured from the environment
-	// (OIDC_ISSUER_URL). An enabled row of elitea_auth.identity_providers is
-	// read from the database.
-	SingleSignOnFromEnvironment bool
-	// FormSignInEnabled: the Form plane signs people in
-	// (ELITEA_FORM_LOGIN_ENABLED with its authentication document).
-	FormSignInEnabled bool
 	// TrustedProxyCIDRsConfigured: the trusted proxy list the sign-in
 	// limiters key on (ELITEA_TRUSTED_PROXY_CIDRS and the Form document's
 	// trusted_proxy_cidrs) is not empty.
 	TrustedProxyCIDRsConfigured bool
 	// SealedSourceRangeConfigured: the sealed sign-in page admits a
-	// configured network range only. Nothing on main configures one yet: the
-	// sealed sign-in page (R2.7b) brings the setting and sets this field.
+	// configured network range only (ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS).
 	SealedSourceRangeConfigured bool
 	// MailerConfigured answers whether a notice e-mail can be submitted;
 	// nil is no mailer.
@@ -208,22 +200,37 @@ func credentialFinding(credentials []PostureCredential) PostureFinding {
 	return PostureFinding{Pass: len(credentials) == 0, Facts: PostureFacts{Count: len(credentials), Credentials: credentials}}
 }
 
-// singleSignOnOnly answers whether single sign-on is the only sign-in plane:
-// an identity provider is enabled (from the environment or the database) and
-// Form sign-in is off.
-func singleSignOnOnly(ctx context.Context, s PostureSources) (bool, error) {
-	if s.BreakGlass.FormSignInEnabled {
-		return false, nil
+// signInPath is how people sign in now, as far as the emergency path is
+// concerned. The planes are the ones Main started with (CurrentSignInPlanes,
+// the same record the Form refusal reads).
+type signInPath struct {
+	// only: single sign-on is the only way in. The Form sign-in routes are
+	// not served (FormSignInServed), and either the single sign-on plane is
+	// mounted or an identity provider is configured (IdentityProviderConfigured).
+	only bool
+	// sealedServed: the sealed sign-in page is mounted, which it is with the
+	// single sign-on plane. Without it no sealed credential is a way in.
+	sealedServed bool
+}
+
+// singleSignOnOnly reads the sign-in path. It is deliberately broader than
+// SingleSignOnServing, the refusal's predicate: a mounted plane whose last
+// provider was disabled still owns /auth, so Form does not sign anyone in
+// and the sealed page is the only way in. The check must not read clean in
+// that state.
+func singleSignOnOnly(ctx context.Context, s PostureSources) (signInPath, error) {
+	planes := CurrentSignInPlanes()
+	if planes.FormSignInServed() {
+		return signInPath{}, nil
 	}
-	if s.BreakGlass.SingleSignOnFromEnvironment {
-		return true, nil
+	if planes.SingleSignOnMounted {
+		return signInPath{only: true, sealedServed: true}, nil
 	}
-	var enabled bool
-	if err := s.DB.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM elitea_auth.identity_providers WHERE enabled)`).Scan(&enabled); err != nil {
-		return false, fmt.Errorf("look for an enabled identity provider: %w", err)
+	configured, err := IdentityProviderConfigured(ctx, s.DB)
+	if err != nil {
+		return signInPath{}, err
 	}
-	return enabled, nil
+	return signInPath{only: configured}, nil
 }
 
 // fail: single sign-on is the only plane and no usable super_admin sealed
@@ -231,7 +238,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_auth.identity_providers WHERE enabled)`).Sca
 // account (the bound person, or the reserved account) active. An admin-level
 // credential cannot repair identity trust (decision 5), so it does not count.
 func checkNoEmergencyPath(ctx context.Context, s PostureSources) (PostureFinding, error) {
-	only, err := singleSignOnOnly(ctx, s)
+	path, err := singleSignOnOnly(ctx, s)
 	if err != nil {
 		return PostureFinding{}, err
 	}
@@ -244,12 +251,16 @@ func checkNoEmergencyPath(ctx context.Context, s PostureSources) (PostureFinding
 		return c.usable(now) && c.Level == ElevationLevelSuperAdmin
 	})
 	finding := PostureFinding{
-		Pass:  !only || len(usable) > 0,
+		Pass:  !path.only || (path.sealedServed && len(usable) > 0),
 		Facts: PostureFacts{Count: len(usable), Credentials: usable},
 	}
 	switch {
-	case !only:
-		finding.Text = "Single sign-on is not the only way in: Form sign-in is on, or no identity provider is enabled."
+	case !path.only:
+		finding.Text = "Single sign-on is not the only way in: Form sign-in serves, or no identity provider is configured."
+	case !path.sealedServed:
+		finding.Text = "An identity provider is configured, but Main started without the single sign-on plane, so " +
+			"neither single sign-on nor the sealed sign-in page serves until Main restarts. No sealed credential " +
+			"is a way in until then."
 	case finding.Pass:
 		finding.Text = "Single sign-on is the only way in, and " +
 			counted(len(usable), "usable sealed credential of the level super_admin exists", "usable sealed credentials of the level super_admin exist") +

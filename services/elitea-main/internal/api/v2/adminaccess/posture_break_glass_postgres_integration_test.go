@@ -110,21 +110,35 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, platformconfig
 	}
 }
 
-// fail: single sign-on is the only plane and no usable super_admin sealed
-// credential exists. Form sign-in on, or no provider, passes; an enabled
-// provider in the database counts as single sign-on as the environment does.
+// signInPlanes records the sign-in planes Main started with for one test
+// and restores the previous record after it. The tests that call it do not
+// run in parallel: the record is process-wide.
+func signInPlanes(t *testing.T, planes registry.SignInPlanes) {
+	t.Helper()
+	previous := registry.CurrentSignInPlanes()
+	t.Cleanup(func() { registry.SetSignInPlanes(previous) })
+	registry.SetSignInPlanes(planes)
+}
+
+// no_emergency_path fails while single sign-on is the only way in and no
+// usable super_admin sealed credential exists. Form serving sign-ins, or no
+// provider at all, passes. The single sign-on plane mounted at boot owns
+// /auth, so Form enabled beside it is no way in, and a mounted plane whose
+// last provider was disabled still fails. A provider configured after a boot
+// without the plane fails even with a credential: the sealed page is not
+// mounted until Main restarts.
 func TestThePostureFailsWithNoEmergencyPath(t *testing.T) {
 	pool := newRequestDatabase(t)
 	sources := wellKept()
+	signInPlanes(t, registry.SignInPlanes{})
 	expect(t, breakGlassPosture(t, pool, breakGlassClock, sources), registry.PostureNoEmergencyPath, "fail",
 		registry.PostureStatePass)
 
-	sources.SingleSignOnFromEnvironment = true
-	sources.FormSignInEnabled = true
+	registry.SetSignInPlanes(registry.SignInPlanes{FormSignIn: true, SingleSignOnFromEnvironment: true})
 	expect(t, breakGlassPosture(t, pool, breakGlassClock, sources), registry.PostureNoEmergencyPath, "fail",
 		registry.PostureStatePass)
 
-	sources.FormSignInEnabled = false
+	registry.SetSignInPlanes(registry.SignInPlanes{FormSignIn: true, SingleSignOnFromEnvironment: true, SingleSignOnMounted: true})
 	body := breakGlassPosture(t, pool, breakGlassClock, sources)
 	text, _, _ := expect(t, body, registry.PostureNoEmergencyPath, "fail", registry.PostureStateAttention)
 	if !strings.Contains(text, "inherit") || !strings.Contains(text, "break-glass issue --level super_admin") {
@@ -134,7 +148,11 @@ func TestThePostureFailsWithNoEmergencyPath(t *testing.T) {
 		t.Fatalf("a failing fail check is not counted: %d", body.Failures)
 	}
 
-	sources.SingleSignOnFromEnvironment = false
+	registry.SetSignInPlanes(registry.SignInPlanes{SingleSignOnMounted: true})
+	expect(t, breakGlassPosture(t, pool, breakGlassClock, sources), registry.PostureNoEmergencyPath, "fail",
+		registry.PostureStateAttention)
+
+	registry.SetSignInPlanes(registry.SignInPlanes{})
 	exec(t, pool, `
 INSERT INTO elitea_auth.identity_providers (provider_key, kind, display_name, enabled, config)
 VALUES ('corporate', 'oidc', 'Corporate', true,
@@ -145,6 +163,13 @@ VALUES ('corporate', 'oidc', 'Corporate', true,
 	person, _ := seedAccount(t, pool, registry.RoleSuperAdmin)
 	id := issueSealed(t, pool, person, registry.ElevationLevelSuperAdmin, "envelope A",
 		breakGlassClock.Add(-24*time.Hour), breakGlassClock.Add(200*24*time.Hour))
+	text, _, _ = expect(t, breakGlassPosture(t, pool, breakGlassClock, sources), registry.PostureNoEmergencyPath, "fail",
+		registry.PostureStateAttention)
+	if !strings.Contains(text, "restarts") {
+		t.Fatalf("a provider without the mounted plane does not say the sealed page waits for a restart: %s", text)
+	}
+
+	registry.SetSignInPlanes(registry.SignInPlanes{SingleSignOnMounted: true})
 	body = breakGlassPosture(t, pool, breakGlassClock, sources)
 	expect(t, body, registry.PostureNoEmergencyPath, "fail", registry.PostureStatePass)
 	if credentials, _, _ := body.facts(t, registry.PostureNoEmergencyPath); !slices.Equal(credentials, []string{id}) {
@@ -158,7 +183,7 @@ VALUES ('corporate', 'oidc', 'Corporate', true,
 func TestOnlyAUsableSuperAdminCredentialIsAnEmergencyPath(t *testing.T) {
 	pool := newRequestDatabase(t)
 	sources := wellKept()
-	sources.SingleSignOnFromEnvironment = true
+	signInPlanes(t, registry.SignInPlanes{SingleSignOnFromEnvironment: true, SingleSignOnMounted: true})
 	person, _ := seedAccount(t, pool, registry.RoleSuperAdmin)
 	suspended, _ := seedAccount(t, pool, registry.RoleSuperAdmin)
 	issued := breakGlassClock.Add(-300 * 24 * time.Hour)
@@ -246,7 +271,7 @@ func TestThePostureFailsASealedCredentialWithoutTrustedProxies(t *testing.T) {
 func TestThePostureWarnsBeforeASealedCredentialExpiresAndFailsAfter(t *testing.T) {
 	pool := newRequestDatabase(t)
 	sources := wellKept()
-	sources.SingleSignOnFromEnvironment = true
+	signInPlanes(t, registry.SignInPlanes{SingleSignOnFromEnvironment: true, SingleSignOnMounted: true})
 	person, _ := seedAccount(t, pool, registry.RoleSuperAdmin)
 	expect(t, breakGlassPosture(t, pool, breakGlassClock, sources), registry.PostureSealedCredentialExpiring, "warn",
 		registry.PostureStatePass)
@@ -452,7 +477,7 @@ func TestThePostureNotesASealedPathWithoutANetworkRange(t *testing.T) {
 func TestAWellKeptBreakGlassDeploymentPassesEveryCheck(t *testing.T) {
 	pool := newRequestDatabase(t)
 	sources := wellKept()
-	sources.SingleSignOnFromEnvironment = true
+	signInPlanes(t, registry.SignInPlanes{SingleSignOnFromEnvironment: true, SingleSignOnMounted: true})
 	root, _ := seedAccount(t, pool, registry.RoleSuperAdmin)
 	seedAccount(t, pool, registry.RoleAdmin)
 	seedAccount(t, pool, registry.RoleSecurityAuditor)

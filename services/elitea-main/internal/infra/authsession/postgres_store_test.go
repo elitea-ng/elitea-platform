@@ -5,11 +5,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
@@ -830,7 +832,7 @@ func TestPostgresStoreFailsClosedWhenPostgreSQLIsUnavailable(t *testing.T) {
 	}
 	// The rotation transaction path, past the read: a closed pool cannot
 	// begin it either.
-	if _, err := store.rotateRecord(context.Background(), id, []byte("{}"), []byte("{}"), 0, nil); !errors.Is(err, ErrUnavailable) {
+	if _, err := store.rotateRecord(context.Background(), id, []byte("{}"), []byte("{}"), 0, nil, nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("rotate transaction error = %v, want %v", err, ErrUnavailable)
 	}
 }
@@ -1041,5 +1043,87 @@ func sequenceGenerator(ids ...string) idGenerator {
 		id := ids[index]
 		index++
 		return id, nil
+	}
+}
+
+// Config.OnSignIn (ADR-0059 R2.15) runs once, in the rotation's transaction,
+// when a session that had nobody gets its person, with the person and the
+// reference the new row keeps. A re-entry of the password (a rotation of a
+// session that already had its person) does not run it, and a hook error
+// rolls the sign-in back: the old session stays and no new one exists.
+func TestPostgresStoreRunsTheSignInHookInTheSignInTransaction(t *testing.T) {
+	t.Parallel()
+
+	pool := authstatetest.Pool(t, 4)
+	type call struct{ userID, ref int64 }
+	var calls []call
+	var refuse error
+	store, err := newPostgresStore(pool, Config{TTL: 30 * time.Minute, PreLoginTTL: 5 * time.Minute,
+		OnSignIn: func(ctx context.Context, tx pgx.Tx, userID, ref int64) error {
+			calls = append(calls, call{userID, ref})
+			var rows int
+			// The new row is visible to the hook: it runs inside the rotation.
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.form_sessions WHERE ref = $1`, ref).Scan(&rows); err != nil {
+				return err
+			}
+			if rows != 1 {
+				return fmt.Errorf("the hook sees %d rows with its reference", rows)
+			}
+			// The hook waits on other locks (the audit chain head) with its
+			// own, longer bound than the rotation's.
+			var timeout string
+			if err := tx.QueryRow(ctx, `SHOW lock_timeout`).Scan(&timeout); err != nil {
+				return err
+			}
+			if timeout != "2500ms" {
+				return fmt.Errorf("the hook runs under lock_timeout %s, want 2500ms", timeout)
+			}
+			return refuse
+		}}, randomSessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	preLogin, err := store.Create(ctx, incompleteState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := store.Read(ctx, preLogin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedIn, err := store.RotateAndReplace(ctx, preLogin, completedState(now.Add(time.Hour)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0].userID != 42 || calls[0].ref != before.Ref || calls[0].ref <= 0 {
+		t.Fatalf("sign-in hook calls = %+v, want one for user 42 and ref %d", calls, before.Ref)
+	}
+
+	// The password entered again: the session already had its person.
+	if _, err := store.RotateAndReplace(ctx, signedIn, completedState(now.Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("a re-entry ran the sign-in hook: %+v", calls)
+	}
+
+	// A hook that fails refuses the sign-in.
+	refuse = errors.New("the audit append failed")
+	refused, err := store.Create(ctx, incompleteState())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rowsBefore := rowCount(t, pool)
+	if _, err := store.RotateAndReplace(ctx, refused, completedState(now.Add(time.Hour))); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("a failing hook: error %v, want %v", err, ErrUnavailable)
+	}
+	if got := rowCount(t, pool); got != rowsBefore {
+		t.Fatalf("rows after a refused sign-in = %d, want %d", got, rowsBefore)
+	}
+	if state, err := store.Read(ctx, refused); err != nil || state.UserID != nil {
+		t.Fatalf("the pre-login session after a refused sign-in = %+v, %v; want it unchanged", state, err)
 	}
 }

@@ -9,8 +9,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
-// The registry of R2.14a and R2.14b: stable ids, known severities, fail
-// before warn before info, and the checks of both stories.
+// The registry of R2.14a, R2.14b and R2.15: stable ids, known severities,
+// fail before warn before info, and the checks of the three stories.
 func TestThePostureRegistryIsValid(t *testing.T) {
 	t.Parallel()
 	checks := adminaccess.PostureChecks()
@@ -33,6 +33,7 @@ func TestThePostureRegistryIsValid(t *testing.T) {
 		adminaccess.PostureBuiltInSetDrift:               adminaccess.PostureFail,
 		adminaccess.PostureInheritTokens:                 adminaccess.PostureWarn,
 		adminaccess.PostureCustomRoleLegacyPermission:    adminaccess.PostureWarn,
+		adminaccess.PostureFormAdminBesideSingleSignOn:   adminaccess.PostureWarn,
 		adminaccess.PostureLegacySystemRoleHeld:          adminaccess.PostureWarn,
 		adminaccess.PostureInitialGlobalAdminsConfigured: adminaccess.PostureWarn,
 		adminaccess.PostureSuperAdminHolders:             adminaccess.PostureInfo,

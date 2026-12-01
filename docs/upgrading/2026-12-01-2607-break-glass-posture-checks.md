@@ -13,7 +13,8 @@ moves an elevation to `unreviewed_no_reviewer`, so the posture list knows when t
 **Who is affected.** Operators and holders of `access.roles.view`.
 
 - A deployment where single sign-on is the only way in sees `no_emergency_path` fail until a usable sealed
-  credential of the level `super_admin` is issued.
+  credential of the level `super_admin` is issued. That includes Form sign-in enabled beside single sign-on:
+  the single sign-on plane owns `/auth`, so the Form sign-in routes are not served.
 - A deployment with no mailer and no notice webhook sees `no_notice_channel` fail.
 - A deployment where fewer than two people hold `access.breakglass.approve`, or where only administrators hold
   `access.breakglass.review`, sees a warning. A fresh install starts with both.

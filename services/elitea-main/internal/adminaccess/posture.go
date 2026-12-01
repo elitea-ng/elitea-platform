@@ -170,6 +170,7 @@ var postureChecks = []PostureCheck{
 	{ID: PostureUnboundSealedCredential, Severity: PostureWarn, Run: checkUnboundSealedCredential},
 	{ID: PostureInheritTokens, Severity: PostureWarn, Run: checkInheritTokens},
 	{ID: PostureCustomRoleLegacyPermission, Severity: PostureWarn, Run: checkCustomRoleLegacyPermission},
+	{ID: PostureFormAdminBesideSingleSignOn, Severity: PostureWarn, Run: checkFormAdminBesideSingleSignOn},
 	{ID: PostureLegacySystemRoleHeld, Severity: PostureWarn, Run: checkLegacySystemRoleHeld},
 	{ID: PostureInitialGlobalAdminsConfigured, Severity: PostureWarn, Run: checkInitialGlobalAdmins},
 	{ID: PostureSealedWithoutNetworkRange, Severity: PostureInfo, Run: checkSealedWithoutNetworkRange},
