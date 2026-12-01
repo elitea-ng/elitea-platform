@@ -141,7 +141,9 @@ const SIX_AREA_ONLY_ROUTES = new Set([
   '/models/status',
   '/models/logs',
   '/budgets/alerts',
-  // The page of one break-glass request, under the Break-glass item.
+  // Break-glass (R3.10a) is an item of the six areas only: the two groups
+  // render unchanged while the switch is off (journey J37g).
+  '/security/break-glass',
   '/break-glass/requests/$requestId',
 ]);
 
@@ -277,14 +279,8 @@ const PLATFORM_ISSUED_PERMISSIONS = new Set([
   'platform.maintenance.manage',
   'platform.operations.view',
   // The break_glass Configuration section's gate (ADR-0059 R2.2a), from the
-  // same 0261 grant, and the other three break-glass names of the Break-glass
-  // page (R3.10a): 0261 registers them, 0263 grants request to
-  // emergency_access, review to security_auditor, and all to super_admin and
-  // admin.
+  // same 0261 grant.
   'access.breakglass.manage',
-  'access.breakglass.request',
-  'access.breakglass.approve',
-  'access.breakglass.review',
   // 001_initial.sql grants the next two in the administration mode.
   'configuration.native_clients',
   'configuration.microsoft_apps',

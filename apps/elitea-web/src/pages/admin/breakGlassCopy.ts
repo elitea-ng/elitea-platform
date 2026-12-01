@@ -8,14 +8,6 @@
 import { t } from '@/shared/i18n';
 
 /** The reason codes of a request, in the order the form offers them. */
-/** The four break-glass names; any one opens the Break-glass page (decision 6). */
-export const BREAK_GLASS_PERMISSIONS: readonly string[] = [
-  'access.breakglass.request',
-  'access.breakglass.approve',
-  'access.breakglass.review',
-  'access.breakglass.manage',
-];
-
 export const ELEVATION_REASON_CODES = ['incident', 'identity_outage', 'recovery', 'other'] as const;
 
 /** The reason codes of a denial, in the order the deny control offers them. */
