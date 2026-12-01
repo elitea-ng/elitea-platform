@@ -91,14 +91,12 @@ type oidcLoginState struct {
 // mints as "_" and a UUID and which holds no ":" either.
 const oidcStateLimitSeparator = ":"
 
-func encodeLoginHead(nonce string, limit time.Duration, limited bool) string {
-	return encodeBoundLoginHead(nonce, limit, limited, 0)
-}
-
-// encodeBoundLoginHead is encodeLoginHead with the browser session that
-// started a limited sign-in: `<nonce>:<max_age seconds>:<session ref>`. The
-// reference is bound to the SIGNED state, so the callback steps up only the
-// session that asked (issue 2597). An ordinary sign-in carries none.
+// encodeBoundLoginHead is the head of a signed login state: the nonce alone
+// for an ordinary sign-in, `<nonce>:<max_age seconds>` for a limited one,
+// and `<nonce>:<max_age seconds>:<session ref>` for a limited one started
+// from a browser session. The reference is bound to the SIGNED state, so the
+// callback steps up only the session that asked (issue 2597). sessionRef 0
+// binds none.
 func encodeBoundLoginHead(nonce string, limit time.Duration, limited bool, sessionRef int64) string {
 	if !limited {
 		return nonce
