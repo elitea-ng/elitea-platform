@@ -9,7 +9,9 @@
  * tab shows a token by its name and id. While the sunset date is not set the
  * route sends no end date and the tab shows none: it never invents one.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import { keepPreviousData } from '@tanstack/react-query';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -28,6 +30,11 @@ import { t } from '@/shared/i18n';
 import { AccessReadState } from './accessRead';
 
 const PAGE_SIZE = 50;
+
+/** The offset of the last page of `total` rows (0 when there are none). */
+function lastPageOffset(total: number | undefined): number {
+  return total === undefined || total === 0 ? 0 : Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE;
+}
 
 function day(value: string | null | undefined): string {
   return value === null || value === undefined ? '' : new Date(value).toLocaleDateString();
@@ -118,8 +125,20 @@ export function AccessTokens(): ReactNode {
   const [offset, setOffset] = useState(0);
   const query = useListAdministrationAccessTokens(
     { limit: PAGE_SIZE, offset },
-    { query: { select: (response) => (response.status === 200 ? response.data : undefined) } },
+    {
+      query: {
+        // Keep the current page on screen while the next one loads.
+        placeholderData: keepPreviousData,
+        select: (response) => (response.status === 200 ? response.data : undefined),
+      },
+    },
   );
+  const lastPageStart = lastPageOffset(query.data?.total);
+  const pastTheEnd = query.data !== undefined && query.data.rows.length === 0 && offset > lastPageStart;
+  useEffect(() => {
+    // Tokens went away while the reader was on a later page: go to the last page that exists.
+    if (pastTheEnd) setOffset(lastPageStart);
+  }, [pastTheEnd, lastPageStart]);
   if (query.data === undefined) {
     return <AccessReadState tab="tokens" pending={query.isPending} error={query.error} />;
   }
@@ -142,7 +161,7 @@ export function AccessTokens(): ReactNode {
       <TokensTable rows={rows} />
       {total > PAGE_SIZE ? (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, justifyContent: 'flex-end' }}>
-          <Typography variant="bodySmall" color="role.text">
+          <Typography variant="bodySmall" color="role.text" data-testid="admin-access-tokens-range">
             {t('pages.admin.access.tokens.range', '{{from}}–{{to}} of {{total}}', {
               from: offset + 1,
               to: offset + rows.length,

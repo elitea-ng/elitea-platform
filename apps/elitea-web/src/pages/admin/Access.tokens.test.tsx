@@ -5,6 +5,7 @@
  * token value.
  */
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -60,5 +61,29 @@ describe('Access › Tokens', () => {
     await mountAdmin('/access?tab=tokens');
     await screen.findByTestId('admin-access-token-31');
     expect(screen.queryByTestId('admin-access-token-ends-31')).toBeNull();
+  }, T);
+
+  it('goes back to the last page that exists when tokens went away behind a later page', async () => {
+    const user = userEvent.setup();
+    const template = getListAdministrationAccessTokensResponseMock().rows[0]!;
+    const tokens = (count: number) => Array.from({ length: count }, (_, index) => ({ ...template, id: `tok-${index}` }));
+    let total = 60;
+    const offsets: number[] = [];
+    server.use(
+      http.get('*/admin/access/tokens', ({ request }) => {
+        const offset = Number(new URL(request.url).searchParams.get('offset') ?? '0');
+        offsets.push(offset);
+        return HttpResponse.json({ total, rows: tokens(total).slice(offset, offset + 50) });
+      }),
+    );
+    await mountAdmin('/access?tab=tokens');
+    expect(await screen.findByTestId('admin-access-tokens-range')).toHaveTextContent('1–50 of 60');
+
+    // Twenty tokens are revoked before the reader asks for the second page.
+    total = 40;
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByTestId('admin-access-token-tok-39')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-access-tokens-range')).toBeNull();
+    expect(offsets.slice(offsets.indexOf(50))).toEqual([50, 0]);
   }, T);
 });

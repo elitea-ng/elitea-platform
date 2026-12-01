@@ -78,10 +78,10 @@ Giving or taking the role `super_admin` needs the permission `admin.auth.users.s
 | **Compare** | Two roles side by side: the pages each opens, at which level, and the permissions both, only the first or only the second hold. | the same |
 | **Tokens** | The personal access tokens that carry administration access, `scoped` or `inherit`. | the same |
 | **Break-glass account** | The reserved break-glass account and the sealed credentials. | `access.breakglass.manage` only |
-| **Posture** | The [access posture](#access-posture) list. | `access.roles.view` |
+| **Posture** | The [access posture](#access-posture) list. | the same as Administrators |
 | **Matrix** | The raw permission matrix (see [Edit roles and permissions](#edit-roles-and-permissions)). | `configuration.roles.permissions.view` |
 
-The security auditor reads every tab but Break-glass account and Matrix, view only.
+The security auditor reads every tab but Break-glass account and Matrix, view only. Clicking a tab adds a step to the browser history, so **Back** returns to the previous tab. The old **Roles** address (`/admin/app/roles`) opens the Matrix tab; a person without the matrix permission lands on the first tab they can read. If your roles open none of the tabs, the page says so and shows nothing else.
 
 ### Administrators
 
@@ -110,7 +110,7 @@ The reserved break-glass account `break-glass@centry.user` is shown only here; t
 
 The account is the one an unbound sealed credential signs in as, and the first unbound credential an operator issues creates it. Until then the tab says the account does not exist yet. Below it, the tab lists every sealed credential: its label, the level of the elevation it starts, the account it signs in as, its state, whether it is split into two halves, and when it was issued, expires and was used or revoked. It shows metadata only, never any part of a credential. [Break-glass](/admin/break-glass) covers the credentials themselves.
 
-Every read of the sealed credential list is a security audit event (`admin.elevation.credential_list`). The page reads it once each time you open the tab in a page view, and never refreshes it in the background.
+Every read of the sealed credential list is a security audit event (`admin.elevation.credential_list`). The page reads it once each time you open the tab, so every opening is one audit event. It does not read it again while the tab stays open (not when the window regains focus), keeps no copy for a later opening, and never refreshes it in the background.
 
 ### Matrix
 

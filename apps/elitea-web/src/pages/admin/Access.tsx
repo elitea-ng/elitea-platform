@@ -27,6 +27,7 @@ import type { ReactNode } from 'react';
 
 import { useNavigate, useSearch } from '@tanstack/react-router';
 
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
@@ -65,26 +66,60 @@ function TabBody({ tab }: { readonly tab: AccessTab }): ReactNode {
   }
 }
 
-/** The selected tab: the URL's when this caller is shown it, else the first shown. */
-function selectedTab(requested: unknown, visible: readonly AccessTab[]): AccessTab {
-  const match = visible.find((tab) => tab === requested);
-  return match ?? visible[0] ?? MATRIX_TAB;
+/** The selected tab: the URL's when this caller is shown it, else the first shown; none when no tab is. */
+function selectedTab(requested: unknown, visible: readonly AccessTab[]): AccessTab | undefined {
+  return visible.find((tab) => tab === requested) ?? visible[0];
+}
+
+interface AccessTabsProps {
+  readonly tab: AccessTab;
+  readonly visible: readonly AccessTab[];
+}
+
+function AccessTabs({ tab, visible }: AccessTabsProps): ReactNode {
+  const navigate = useNavigate();
+  return (
+    <>
+      <Tabs
+        value={tab}
+        onChange={(_event, next: AccessTab) => void navigate(accessTabLocation(next))}
+        variant="scrollable"
+        aria-label={t('pages.admin.nav.access', 'Access')}
+        data-testid="admin-access-tabs"
+        sx={{ minHeight: '2.5rem', flexShrink: 0 }}
+      >
+        {visible.map((entry) => (
+          <Tab
+            key={entry}
+            value={entry}
+            label={accessTabLabel(entry)}
+            data-testid={`admin-access-tab-${entry}`}
+            sx={{ textTransform: 'none', minHeight: '2.5rem' }}
+          />
+        ))}
+      </Tabs>
+      {/* The matrix places its own notice under its heading. */}
+      {tab === MATRIX_TAB ? null : <AdminViewOnlyNotice />}
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flex: 1, minHeight: 0 }}>
+        <TabBody tab={tab} />
+      </Box>
+    </>
+  );
 }
 
 export function AdminAccess(): ReactNode {
   const search: { readonly tab?: unknown } = useSearch({ strict: false });
-  const navigate = useNavigate();
   const visible = visibleAccessTabs();
   const tab = selectedTab(search.tab, visible);
   return (
     <AdminWritable itemId={ADMIN_ITEM.access}>
-      <DrawerPage sx={{ padding: '1rem 1.5rem', gap: 1.5 }} data-testid="admin-access-page" data-tab={tab}>
+      <DrawerPage sx={{ padding: '1rem 1.5rem', gap: 1.5 }} data-testid="admin-access-page" data-tab={tab ?? ''}>
         <Typography variant="headingLarge" component="h1">
           {t('pages.admin.nav.access', 'Access')}
         </Typography>
         <Typography variant="bodySmall" color="role.text">
           {t(
-            'pages.admin.access.subtitle',
+            'pages.admin.access.subtitleTabs',
             'Who holds which administration role, what each role can do, and the credentials that carry administration access.',
           )}
         </Typography>
@@ -96,29 +131,16 @@ export function AdminAccess(): ReactNode {
             )}
           </Typography>
         )}
-        <Tabs
-          value={tab}
-          onChange={(_event, next: AccessTab) => void navigate(accessTabLocation(next))}
-          variant="scrollable"
-          aria-label={t('pages.admin.nav.access', 'Access')}
-          data-testid="admin-access-tabs"
-          sx={{ minHeight: '2.5rem', flexShrink: 0 }}
-        >
-          {visible.map((entry) => (
-            <Tab
-              key={entry}
-              value={entry}
-              label={accessTabLabel(entry)}
-              data-testid={`admin-access-tab-${entry}`}
-              sx={{ textTransform: 'none', minHeight: '2.5rem' }}
-            />
-          ))}
-        </Tabs>
-        {/* The matrix places its own notice under its heading. */}
-        {tab === 'matrix' ? null : <AdminViewOnlyNotice />}
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, flex: 1, minHeight: 0 }}>
-          <TabBody tab={tab} />
-        </Box>
+        {tab === undefined ? (
+          <Alert severity="info" data-testid="admin-access-no-tab">
+            {t(
+              'pages.admin.access.noTab',
+              'Your roles open this page, but none of its views: reading them needs access.roles.view or the permission matrix permission.',
+            )}
+          </Alert>
+        ) : (
+          <AccessTabs tab={tab} visible={visible} />
+        )}
       </DrawerPage>
     </AdminWritable>
   );

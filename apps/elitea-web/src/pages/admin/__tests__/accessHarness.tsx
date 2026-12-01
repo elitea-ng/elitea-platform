@@ -38,11 +38,12 @@ export function setPermissions(permissions: readonly string[] | undefined, userI
     permissions === undefined ? base : { ...base, permissions };
 }
 
-export async function mountAdmin(path: string): Promise<void> {
+/** Mounts the admin router at `path`; `gcTime` is the client default (0: no cache between mounts). */
+export async function mountAdmin(path: string, gcTime = 0): Promise<void> {
   window.history.replaceState(null, '', `/admin/app${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, gcTime }, mutations: { retry: false } },
   });
   render(
     <QueryClientProvider client={queryClient}>

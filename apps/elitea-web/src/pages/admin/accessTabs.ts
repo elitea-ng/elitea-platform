@@ -21,10 +21,8 @@ export type AccessTab = (typeof ACCESS_TABS)[number];
 
 /** The permission that reads the sealed credential list, the break-glass tab's only source. */
 const BREAK_GLASS_MANAGE = 'access.breakglass.manage';
-/** The names that open the Access reads (the role holders, definitions and tokens). */
+/** The names that open the Access reads: role holders, definitions, tokens and posture (one gate). */
 const ACCESS_READ = ['access.roles.view', 'admin.auth.users', 'modes.users'] as const;
-/** The posture route reads access.roles.view alone. */
-const POSTURE_READ = 'access.roles.view';
 /** The permission that reads the matrix. */
 const MATRIX_VIEW = 'configuration.roles.permissions.view';
 
@@ -41,11 +39,10 @@ function showsTab(tab: AccessTab, known: boolean): boolean {
   switch (tab) {
     case 'break-glass':
       return adminUiShowsControlFor(BREAK_GLASS_MANAGE);
-    case 'posture':
-      return !known || adminUiShowsControlFor(POSTURE_READ);
     case 'matrix':
       return !known || adminUiShowsControlFor(MATRIX_VIEW);
     case 'administrators':
+    case 'posture':
     case 'roles':
     case 'compare':
     case 'tokens':
@@ -89,9 +86,11 @@ export function accessTabLabel(tab: AccessTab): string {
  * The navigation to a tab of Access. The admin route tree is built by hand
  * (`./router`), so the router's generated route types, which describe the
  * main app, do not know `/access`: the target is typed loosely here, once.
+ * A tab click adds a history entry, so Back returns to the previous tab; the
+ * `/roles` redirect replaces its own.
  */
-export function accessTabLocation(tab: AccessTab): { to: string; search: never; replace: true } {
-  return { to: '/access', search: { tab } as never, replace: true };
+export function accessTabLocation(tab: AccessTab, replace = false): { to: string; search: never; replace: boolean } {
+  return { to: '/access', search: { tab } as never, replace };
 }
 
 /**

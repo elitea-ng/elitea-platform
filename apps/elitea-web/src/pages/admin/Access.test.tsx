@@ -192,6 +192,27 @@ describe('Access › Break-glass account', () => {
     expect(await screen.findByTestId('admin-access-break-glass-no-account')).toBeInTheDocument();
   }, T);
 
+  it('reads the list once per opening of the tab: not again on focus, again on a later opening', async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    server.use(
+      http.get('*/admin/access/sealed_credentials', () => {
+        reads += 1;
+        return HttpResponse.json(getListSealedCredentialsResponseMock());
+      }),
+    );
+    setPermissions(['access.roles.view', 'access.breakglass.manage']);
+    // A client that keeps queries cached: the tab itself must drop its copy.
+    await mountAdmin('/access?tab=break-glass', 5 * 60_000);
+    await screen.findByTestId('admin-access-break-glass-account');
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await user.click(screen.getByTestId('admin-access-tab-roles'));
+    await user.click(screen.getByTestId('admin-access-tab-break-glass'));
+    await screen.findByTestId('admin-access-break-glass-account');
+    expect(reads).toBe(2);
+  }, T);
+
   it('is not offered, and never read, without access.breakglass.manage; the page says who sees it', async () => {
     let reads = 0;
     server.use(
@@ -207,6 +228,26 @@ describe('Access › Break-glass account', () => {
     // The unknown tab falls back to the first one shown.
     expect(screen.getByTestId('admin-access-page')).toHaveAttribute('data-tab', 'administrators');
     expect(reads).toBe(0);
+  }, T);
+});
+
+describe('Access › tab history and empty state', () => {
+  it('adds a history entry per tab click, so Back returns to the previous tab', async () => {
+    const user = userEvent.setup();
+    setPermissions(['access.roles.view']);
+    await mountAdmin('/access');
+    await user.click(await screen.findByTestId('admin-access-tab-roles'));
+    await vi.waitFor(() => expect(window.location.search).toBe('?tab=roles'));
+    window.history.back();
+    await vi.waitFor(() => expect(screen.getByTestId('admin-access-page')).toHaveAttribute('data-tab', 'administrators'));
+  }, T);
+
+  it('shows no tab and no matrix to a caller whose roles open none of the views', async () => {
+    setPermissions(['audit.trail.view']);
+    await mountAdmin('/access');
+    expect(await screen.findByTestId('admin-access-no-tab')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-access-tabs')).toBeNull();
+    expect(screen.queryByTestId('admin-roles-matrix')).toBeNull();
   }, T);
 });
 

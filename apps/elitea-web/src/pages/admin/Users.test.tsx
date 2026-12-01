@@ -211,15 +211,21 @@ describe('Admin › Users', () => {
           ...USERS_BODY,
           rows: [
             ...USERS_BODY.rows,
-            { ...USERS_BODY.rows[0]!, id: 77, name: 'Break-glass account', email: 'break-glass@centry.user', admin_roles: [] },
+            { ...USERS_BODY.rows[0]!, id: 77, name: 'Break-glass account', email: 'Break-Glass@centry.user', admin_roles: [] },
           ],
+          total: USERS_BODY.total + 1,
+          counts: { ...USERS_BODY.counts, platform: USERS_BODY.counts.platform + 1 },
         }),
       ),
     );
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Ada Admin');
-    expect(screen.queryByText('break-glass@centry.user')).toBeNull();
+    expect(screen.queryByText('Break-Glass@centry.user')).toBeNull();
     expect(screen.queryByText('Break-glass account')).toBeNull();
+    // Nor is it counted: the tab count is the server's, less the hidden row.
+    expect(
+      screen.getByRole('tab', { name: `Platform Users (${USERS_BODY.counts.platform})` }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId('admin-users-access-link')).toHaveAttribute(
       'href',
       '/admin/app/access?tab=administrators',

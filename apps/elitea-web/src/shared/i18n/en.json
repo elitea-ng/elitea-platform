@@ -1748,7 +1748,6 @@
   "pages.admin.roles.tab.standard": "Standard Roles",
   "pages.admin.roles.tab.support": "Support Project",
   "pages.admin.roles.table": "Permission matrix",
-  "pages.admin.roles.title": "Roles",
   "pages.admin.schedules.column.active": "Active",
   "pages.admin.schedules.column.lastRun": "Last run",
   "pages.admin.schedules.column.name": "Name",
@@ -7496,7 +7495,6 @@
   "pages.admin.viewOnly.unnamed": "You can see this page but not change it.",
   "pages.admin.viewOnly.actionReason": "Your roles can change this page, but not with this action.",
   "pages.admin.access.assignable": "You can assign it",
-  "pages.admin.access.error": "The administration roles could not be read.",
   "pages.admin.access.item.identityTrust": "Identity trust",
   "pages.admin.access.item.logs": "Logs",
   "pages.admin.access.item.modelsPricing": "Models and pricing",
@@ -7515,7 +7513,6 @@
   "pages.admin.access.status.builtIn": "Built-in",
   "pages.admin.access.status.custom": "Custom",
   "pages.admin.access.status.unassignable": "Never assigned",
-  "pages.admin.access.subtitle": "What each administration role can do, by console page, and whether you can give it to another person.",
   "pages.admin.access.table.assign": "Assignment",
   "pages.admin.access.table.label": "Administration roles",
   "pages.admin.access.table.opens": "What it opens",
@@ -7533,7 +7530,6 @@
   "pages.admin.nav.clientApplications": "Client applications",
   "pages.admin.nav.identityProviders": "Identity providers",
   "pages.admin.nav.scim": "SCIM",
-  "pages.admin.access.refused": "Your roles do not include reading the role definitions. The permission matrix is above.",
   "pages.admin.configuration.moved.closed": "Your roles do not open {{page}}.",
   "chat.participants.address": "Address",
   "chat.participants.cloud": "Cloud",
@@ -8014,5 +8010,7 @@
   "pages.admin.access.tokens.unnamed": "Unnamed token",
   "pages.admin.roles.locked": "Locked",
   "pages.admin.roles.lockedHint": "A built-in role: its permissions are set by the platform and cannot be changed here.",
-  "pages.admin.users.accessHint": "Every administrator, with all of their roles, is listed on the Access page:"
+  "pages.admin.users.accessHint": "Every administrator, with all of their roles, is listed on the Access page:",
+  "pages.admin.access.subtitleTabs": "Who holds which administration role, what each role can do, and the credentials that carry administration access.",
+  "pages.admin.access.noTab": "Your roles open this page, but none of its views: reading them needs access.roles.view or the permission matrix permission."
 }

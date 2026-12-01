@@ -12,8 +12,8 @@
  *
  * Metadata only: the route carries no selector, verifier or digest, and
  * this tab shows none. Every read is recorded as a security audit event, so
- * the list is read once per page view (no refetch on focus or remount) and
- * never polled.
+ * the list is read once each time the tab opens (no refetch on focus or
+ * reconnect, no cached copy on a later opening) and never polled.
  */
 import type { ReactNode } from 'react';
 
@@ -151,8 +151,12 @@ function Credentials({ rows }: { readonly rows: readonly SealedCredential[] }): 
 export function AccessBreakGlass(): ReactNode {
   const query = useListSealedCredentials({
     query: {
-      // Each read is an audit event: once per page view, never refetched behind the reader's back.
+      // Each read is an audit event: one read per opening of the tab, never a
+      // refetch behind the reader's back, and no cached list shown on a later
+      // opening (gcTime 0 drops it when the tab closes, so reopening reads
+      // and records again).
       staleTime: Number.POSITIVE_INFINITY,
+      gcTime: 0,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
       select: (response) => (response.status === 200 ? response.data.rows : undefined),

@@ -10,5 +10,5 @@ import { Navigate } from '@tanstack/react-router';
 import { MATRIX_TAB, accessTabLocation } from './accessTabs';
 
 export function AdminRolesRedirect(): ReactNode {
-  return <Navigate {...accessTabLocation(MATRIX_TAB)} />;
+  return <Navigate {...accessTabLocation(MATRIX_TAB, true)} />;
 }
