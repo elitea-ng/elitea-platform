@@ -891,6 +891,14 @@ type RouterConfig struct {
 	// BreakGlassSettings reads the break_glass section for the elevation
 	// request routes. Nil reads it from Pool.
 	BreakGlassSettings v2adminconsole.BreakGlassSettingsReader
+	// ElevationStart are the controls of the routes that start an elevation
+	// (ADR-0059 R2.2c, R2.7b; elevation_start_controls.go). A route that
+	// starts one is mounted only when none is missing.
+	ElevationStart ElevationStartControls
+	// SealedSignIn composes the sealed break-glass sign-in page (ADR-0059
+	// R2.7b, sealed_signin.go); nil mounts no page. It is mounted only when
+	// ElevationStart is complete.
+	SealedSignIn *SealedSignInComposition
 	// ConsoleElevations reads the caller's active elevation for the
 	// capability document. Nil answers none until the elevation ledger
 	// ships (story R3.10a).
@@ -2309,6 +2317,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The reason of a dangerous action (ADR-0059 R3.8a,
 	// middleware/reason.go): below the elevation rule, in the same place and
 	// for the same reasons, and marked from the same finished router.
+	// The sealed break-glass sign-in page (ADR-0059 R2.7b): behind the same
+	// controls as every route that starts an elevation.
+	mountSealedSignIn(r, cfg, elevationRule)
 	reasonRule := apimw.NewReasonCheck()
 	apiGates := []func(http.Handler) http.Handler{
 		apimw.Maintenance(apimw.MaintenanceConfig{

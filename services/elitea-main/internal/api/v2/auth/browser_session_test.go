@@ -427,3 +427,33 @@ func sessionCookieOf(t *testing.T, recorder *httptest.ResponseRecorder) *http.Co
 	t.Fatalf("no %s cookie was set", browsersession.CookieName)
 	return nil
 }
+
+// TestLogoutEndsTheSealedSessionToo (ADR-0059 R2.7b): signing out ends the
+// browser's sealed break-glass session as well and clears its cookie, so a
+// shared machine keeps no administration elevation after "Sign out".
+func TestLogoutEndsTheSealedSessionToo(t *testing.T) {
+	manager, store := newTestSessions(t)
+	handler := NewSessionHandler(nil, "session-secret").WithSessionManager(manager)
+	value, err := manager.Create(context.Background(), browsersession.NewSession{
+		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/auth/logout", nil)
+	request.AddCookie(&http.Cookie{Name: browsersession.SealedCookieName, Value: value})
+	recorder := httptest.NewRecorder()
+	handler.Logout(recorder, request)
+	if row := store.only(t); row.RevokedAt == nil {
+		t.Fatal("logout did not revoke the session the sealed cookie names")
+	}
+	cleared := false
+	for _, cookie := range recorder.Result().Cookies() {
+		if cookie.Name == browsersession.SealedCookieName && cookie.Value == "" && cookie.MaxAge < 0 {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Fatalf("the sealed cookie was not cleared: %v", recorder.Result().Cookies())
+	}
+}
