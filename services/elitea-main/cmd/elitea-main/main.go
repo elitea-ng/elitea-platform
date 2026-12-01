@@ -851,6 +851,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// needs it and the block that builds it is conditional. Nil is the
 	// "no server-side sessions" value every consumer accepts.
 	var sessionManager *browsersession.Manager
+	// browserSessionStore is the store behind sessionManager: it ends a
+	// session's elevation with the session (ADR-0059 R2.11), so the
+	// elevation start controls name it (elevation_start_controls.go).
+	var browserSessionStore *browsersession.PostgresStore
+	// sealedSignIn composes the sealed break-glass sign-in page (ADR-0059
+	// R2.7b); nil without a single sign-on plane.
+	var sealedSignIn *api.SealedSignInComposition
 	oidcCfg, err := v2auth.OIDCConfigFromEnv()
 	if err != nil {
 		return fmt.Errorf("load OIDC configuration: %w", err)
@@ -866,30 +873,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// replacing or disabling a provider needs no restart — only introducing the
 	// first one on a deployment that had none does.
 	identityProviderStore := identityproviders.NewStore(pool)
-	var storedSAMLProvider, storedOIDCProvider bool
-	storedSAMLProvider, err = v2auth.HasEnabledSAMLProvider(ctx, identityProviderStore)
-	if err == nil {
-		storedOIDCProvider, err = v2auth.HasEnabledOIDCProvider(ctx, identityProviderStore)
-	}
-	switch {
-	case err == nil:
-	case identityproviders.IsSchemaMissing(err):
-		// The migration has not been applied to this database yet. Warn and
-		// continue WITHOUT the browser-auth plane, which is what this
-		// deployment did before the table existed at all.
-		//
-		// Failing the boot here would turn a schema-ordering hiccup — a pod
-		// that starts before the migration job finishes — into a total outage,
-		// and it would do so on deployments that use form authentication and
-		// never federate a login.
-		logger.Warn("identity provider table is absent; starting without single sign-on",
-			"err", err)
-	default:
-		// Any OTHER read failure IS fatal. A deployment that can reach its
-		// database and still cannot read this table must not start silently
-		// unfederated, with every login answering "single sign-on is not
-		// available" and no statement of why.
-		return fmt.Errorf("read the enabled identity provider: %w", err)
+	// A broken stored row is a degraded provider, never a failed boot
+	// (stored_identity_providers.go; ADR-0059 R2.7b).
+	storedSAMLProvider, storedOIDCProvider, err := storedIdentityProvidersAtBoot(ctx, identityProviderStore, logger)
+	if err != nil {
+		return err
 	}
 	var oidcSAMLHandler *v2auth.SAMLHandler
 	if oidcCfg != nil || storedOIDCProvider || storedSAMLProvider {
@@ -930,6 +918,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				return fmt.Errorf("compose the browser session manager: %w", managerErr)
 			}
 			sessionManager = browserSessions
+			browserSessionStore = store
 			logger.Info("server-side browser sessions are enabled",
 				"idle_timeout", sessionPolicy.IdleTimeout,
 				"absolute_lifetime", sessionPolicy.AbsoluteLifetime,
@@ -974,6 +963,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		); err != nil {
 			return err
 		}
+		// The sealed break-glass sign-in page (ADR-0059 R2.7b): the way in
+		// while the identity provider is down. The router mounts it only
+		// with every control of an elevation (internal/api/sealed_signin.go).
+		sealedSignIn, err = sealedSignInComposition(os.Getenv, pool, sessionManager != nil, appSecretKey,
+			authDocumentTrustedProxyCIDRs, logger)
+		if err != nil {
+			return err
+		}
 	}
 
 	// Governed Entra custody and exchangers (#1117). Nil with the flag off
@@ -983,7 +980,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
-	if entraGoverned != nil {
+	if entraGoverned != nil && entraGoverned.Unsettled {
+		oidcOIDCHandler = oidcOIDCHandler.WithEntraUnsettled()
+	} else if entraGoverned != nil {
 		oidcOIDCHandler = oidcOIDCHandler.WithEntraGovernance(entraGoverned.Delegations)
 		oidcSessionHandler = oidcSessionHandler.WithEntraGovernance(entraGoverned.Delegations)
 	}
@@ -3203,6 +3202,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins:    firstLoginPolicy.InitialGlobalAdmins,
 		RetentionAdmin:                v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
+		ElevationStart:                elevationStartControls(browserSessionStore),
+		SealedSignIn:                  sealedSignIn,
 		AgentIdentityAdmin:            agentIdentity.Admin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
 		CredentialProbe:               credentialProbeHandler,

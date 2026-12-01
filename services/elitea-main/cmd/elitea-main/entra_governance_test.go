@@ -65,3 +65,16 @@ func TestEntraGovernanceNeedsAnEntraProvider(t *testing.T) {
 		t.Fatal("an unreadable provider table must refuse a governed boot")
 	}
 }
+
+// Governed, and the stored row does not decode: the boot goes on (ADR-0059
+// R2.7b) with governance unsettled, so the OIDC plane refuses an Entra
+// provider until a restart. No key is derived.
+func TestEntraGovernanceIsUnsettledOnAnUnreadableRow(t *testing.T) {
+	governed := profile.GovernedAdmission(profile.PolicyRevision{ID: "r1"})
+	got, err := entraGovernanceAtBoot(context.Background(), governed, nil,
+		&entraProviderSource{t: t, err: errors.Join(identityproviders.ErrUnreadableDefinition, errors.New("bad json"))},
+		forbiddenMasterKey(t), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil || got == nil || !got.Unsettled || got.Delegations != nil {
+		t.Fatalf("got=%+v err=%v, want an unsettled governance and nothing built", got, err)
+	}
+}

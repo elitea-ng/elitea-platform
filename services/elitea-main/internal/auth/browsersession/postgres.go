@@ -237,3 +237,8 @@ func (s *PostgresStore) DeleteExpired(ctx context.Context, now time.Time, grace 
 	}
 	return tag.RowsAffected(), nil
 }
+
+// EndsSessionElevations implements adminaccess.SessionElevationEnder: Revoke
+// and RevokeAllForUser end the elevations of the sessions they revoke
+// (ADR-0059 R2.11).
+func (s *PostgresStore) EndsSessionElevations() bool { return s != nil && s.pool != nil }

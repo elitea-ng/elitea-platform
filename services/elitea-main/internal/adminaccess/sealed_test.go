@@ -44,11 +44,11 @@ func TestSealedDigestVerifiesOnlyItsVerifier(t *testing.T) {
 	if strings.Contains(digest, verifier) || !strings.HasPrefix(digest, "$argon2id$v=19$m=65536,t=3,p=4$") {
 		t.Fatalf("digest = %q", digest)
 	}
-	if ok, err := sealedDigestMatches(digest, verifier); err != nil || !ok {
+	if ok, err := SealedDigestMatches(digest, verifier); err != nil || !ok {
 		t.Fatalf("the digest does not verify its verifier: %v %v", ok, err)
 	}
 	other := verifier[:63] + string("0123456789abcdef"[(strings.IndexByte("0123456789abcdef", verifier[63])+1)%16])
-	if ok, err := sealedDigestMatches(digest, other); err != nil || ok {
+	if ok, err := SealedDigestMatches(digest, other); err != nil || ok {
 		t.Fatalf("the digest verifies another verifier: %v %v", ok, err)
 	}
 	again, _ := sealedDigest(verifier)
@@ -69,7 +69,7 @@ func TestSealedDigestRefusesParametersOutsideTheBounds(t *testing.T) {
 		"plain",
 	} {
 		started := time.Now()
-		if _, err := sealedDigestMatches(digest, strings.Repeat("0", 64)); err == nil {
+		if _, err := SealedDigestMatches(digest, strings.Repeat("0", 64)); err == nil {
 			t.Errorf("%q was accepted", digest)
 		}
 		if time.Since(started) > 50*time.Millisecond {
