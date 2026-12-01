@@ -102,8 +102,11 @@ interface ListedUser {
  * a grid that did not paint.
  */
 async function serverUsers(page: Page): Promise<ListedUser[]> {
+  // 100 is the route's largest page (`paginationParams`): a larger limit is
+  // ignored and answers the default 20 rows, which held every seeded person
+  // only while the seed had fewer than 21 (issue 2547 added two).
   const listing = await page.request.get(
-    `${BASE_URL}/api/v2/admin/auth_users/administration?limit=200&offset=0`,
+    `${BASE_URL}/api/v2/admin/auth_users/administration?limit=100&offset=0`,
   );
   expect(listing.status(), await listing.text()).toBe(200);
   return ((await listing.json()) as { rows: ListedUser[] }).rows;
