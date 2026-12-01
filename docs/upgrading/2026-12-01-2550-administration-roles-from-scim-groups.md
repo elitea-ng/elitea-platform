@@ -19,6 +19,16 @@ to every member of the group, not only a project role (ADR-0059 R4.4a).
 - `set_admin_role` and `DELETE /api/v2/admin/modes/administration` refuse to take a role that a binding gives,
   with `409 role_managed_by_group` and a `bindings` list. The operator command `elitea-main admin-role revoke`
   is not refused.
+- A `PUT` of an administration binding without `mode` is refused with `400`. The console lists such a binding
+  without a project and disables **Edit** for it until #2622.
+- A grant of a role that a group already gave, through `POST /api/v2/admin/modes/administration`, the operator
+  command or a first sign-in of an initial administrator, now writes a `granted` record, so the role survives
+  the group.
+- SCIM may now rename, suspend and deprovision an account whose every administration role a group gives.
+- A group change that takes `access.breakglass.review` from a reviewer of a pending elevation review is refused
+  with `409` until the review ends.
+- `PUT /Groups/{id}` applies the rename and the members in one transaction.
+- Only a push to an administration binding takes the global role-writes lock; project pushes do not.
 - The SCIM group extension `urn:elitea:params:scim:schemas:extension:projectgrant:2.0:Group` adds `mode`.
 
 **Who is affected.** Operators who use SCIM groups, and automation that calls the binding routes or the

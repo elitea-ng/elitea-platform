@@ -962,6 +962,8 @@ type centralChange struct {
 //
 //   - A role a SCIM group binding gives (adminaccess.ManagedRoles) is
 //     removed by nobody here: 409 role_managed_by_group names the binding.
+//     It is decided LAST, so a caller the other rules refuse learns nothing
+//     of the bindings.
 //   - A built-in role whose seed row is marked unassignable (the legacy
 //     `system`) is given to nobody, by any caller (ADR-0059 R0.8a).
 //   - super_admin, given or taken, needs admin.auth.users.super_admin, in
@@ -977,9 +979,8 @@ type centralChange struct {
 func (h *Handler) checkCentralRoles(
 	ctx context.Context, q adminaccess.ExecQuerier, caller adminaccess.Caller, change centralChange,
 ) (*adminaccess.Refusal, error) {
-	caller, err := caller.Reload(ctx)
-	if err != nil {
-		return adminaccess.Unresolved("your own permissions could not be read, so the role change was refused"), nil
+	if refusal, err := h.checkCentralRoleRules(ctx, q, caller, change); err != nil || refusal != nil {
+		return refusal, err
 	}
 	// A role a SCIM group binding gives is managed by the identity provider
 	// (ADR-0059 R4.4a): no caller removes it here, a global administrator
@@ -994,6 +995,17 @@ func (h *Handler) checkCentralRoles(
 				return adminaccess.ManagedByGroup(role, bindings), nil
 			}
 		}
+	}
+	return nil, nil
+}
+
+// checkCentralRoleRules is checkCentralRoles without the managed-role rule.
+func (h *Handler) checkCentralRoleRules(
+	ctx context.Context, q adminaccess.ExecQuerier, caller adminaccess.Caller, change centralChange,
+) (*adminaccess.Refusal, error) {
+	caller, err := caller.Reload(ctx)
+	if err != nil {
+		return adminaccess.Unresolved("your own permissions could not be read, so the role change was refused"), nil
 	}
 	if len(change.taken) > 0 && change.changes {
 		// An elevated caller demotes nobody who can approve or review

@@ -209,13 +209,19 @@ func (h *Handler) ReplaceGroup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// The rename and the membership land in ONE transaction: a refused
+	// membership (the last administrator, a protected account) leaves the name
+	// as it was too.
+	var operations []scimdirectory.GroupOperation
 	if name := strings.TrimSpace(body.DisplayName); name != "" {
-		if _, err := h.directory.RenameGroup(r.Context(), id, name); err != nil {
-			h.writeGroupFailure(w, r, err, "rename group")
-			return
-		}
+		operations = append(operations, scimdirectory.GroupOperation{
+			Kind: scimdirectory.GroupRename, DisplayName: name,
+		})
 	}
-	group, err := h.directory.ReplaceGroupMembers(r.Context(), id, members)
+	operations = append(operations, scimdirectory.GroupOperation{
+		Kind: scimdirectory.GroupReplaceMembers, Members: members,
+	})
+	group, err := h.directory.ApplyGroupOperations(r.Context(), id, operations)
 	if err != nil {
 		h.writeGroupFailure(w, r, err, "replace group members")
 		return
@@ -729,6 +735,13 @@ func (h *Handler) writeGroupFailure(w http.ResponseWriter, r *http.Request, err 
 		slog.Warn("SCIM: refused a group change that would remove the last administrator",
 			"operation", operation)
 		writeError(w, http.StatusConflict, "", groupLastAdministratorDetail)
+	case errors.As(err, &refusal) && refusal.Code == adminaccess.CodeElevationPendingReviewer:
+		audit.Annotate(r.Context(), audit.Annotation{
+			Action: adminaccess.RefusalAuditAction, EntityType: "scim_group",
+		})
+		writeError(w, http.StatusConflict, "",
+			"SCIM group change refused: it would take the break-glass review permission from a reviewer "+
+				"of an elevation awaiting review, and nothing was changed; retry after the review ends")
 	case errors.As(err, &notBindable):
 		writeError(w, http.StatusConflict, "invalidValue",
 			"the binding gives the administration role "+strconv.Quote(notBindable.RoleName)+

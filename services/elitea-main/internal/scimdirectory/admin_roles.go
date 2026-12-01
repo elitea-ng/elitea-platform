@@ -47,12 +47,14 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit/accessevent"
 )
 
 // The binding modes (shared 0291).
@@ -227,6 +229,9 @@ func (s *Store) revokeAdminMembers(ctx context.Context, tx pgx.Tx, binding Group
 		if keep {
 			continue
 		}
+		if err := guardPendingReviewer(ctx, tx, member, roleName, actor); err != nil {
+			return err
+		}
 		before, err := adminaccess.UserCentralRoles(ctx, tx, member, adminaccess.ModeAdministration)
 		if err != nil {
 			return err
@@ -241,6 +246,32 @@ func (s *Store) revokeAdminMembers(ctx context.Context, tx pgx.Tx, binding Group
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// guardPendingReviewer applies the pending-reviewer rule (ADR-0059 R2.9a) to
+// a removal that takes access.breakglass.review from the member: the same rule
+// as the console's. A push from the identity provider has no standing
+// super_admin behind it, so it is refused (*adminaccess.Refusal, code
+// elevation_pending_reviewer) until the review ends. A move or a delete of
+// the binding by a global administrator (actor; the admin route allowed it
+// only to a standing holder of identity.sso.trust.manage, which only
+// super_admin holds) is allowed, and listed in each pending review.
+func guardPendingReviewer(ctx context.Context, tx pgx.Tx, member int, roleName string, actor int64) error {
+	takes, err := adminaccess.RolesTakePermission(ctx, tx, adminaccess.ModeAdministration, int64(member),
+		[]string{roleName}, nil, adminaccess.AccessBreakglassReview)
+	if err != nil || !takes {
+		return err
+	}
+	caller := adminaccess.Caller{UserID: actor, SuperAdmin: actor > 0}
+	refusal, err := adminaccess.GuardPendingReviewer(ctx, tx, caller, int64(member),
+		adminaccess.ReviewerChangeRoleRemoved, time.Now())
+	if err != nil {
+		return err
+	}
+	if refusal != nil {
+		return refusal
 	}
 	return nil
 }
@@ -292,7 +323,7 @@ func (s *Store) appendAdminRoleChange(ctx context.Context, tx pgx.Tx, member int
 			return err
 		}
 	}
-	return appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
+	change := securityaudit.AdminAccessChanged{
 		ActorUserID: actor,
 		SubjectType: "user",
 		SubjectID:   strconv.Itoa(member),
@@ -303,7 +334,14 @@ func (s *Store) appendAdminRoleChange(ctx context.Context, tx pgx.Tx, member int
 			Before: nonNilStrings(before),
 			After:  nonNilStrings(after),
 		},
-	}))
+	}
+	if actor > 0 {
+		// An administrator's binding write: the event carries the request's
+		// credential reference, elevation and trace id, as a console write's
+		// does. A push carries none: its actor is the identity provider.
+		change = accessevent.FromRequest(ctx, change)
+	}
+	return appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(change))
 }
 
 func nonNilStrings(values []string) []string {

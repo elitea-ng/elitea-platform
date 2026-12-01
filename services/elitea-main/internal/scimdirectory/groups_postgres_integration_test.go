@@ -25,6 +25,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -1068,4 +1070,197 @@ func accessEvents(t *testing.T, pool *pgxpool.Pool, userID int) int {
 		   AND event::text LIKE '%"source": "scim"%'
 		   AND event::text LIKE '%' || $1 || '%'`, fmt.Sprintf(`"user/%d"`, userID)).Scan(&count))
 	return count
+}
+
+// A grant from another source of a role the group already gave is recorded,
+// and the role survives the group (review finding 1).
+func TestASecondGrantOfAGroupRoleSurvivesTheGroup(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	alice := seedCorpusUser(t, pool, "r44-second@corp.example")
+	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	require.NoError(t, err)
+
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	created, err := rolegrants.Grant(ctx, tx, int64(alice), adminaccess.ModeAdministration, "llm_manager",
+		rolegrants.Origin{Source: rolegrants.SourceOperator, Reason: "kept by hand"})
+	require.NoError(t, err)
+	require.False(t, created)
+	require.NoError(t, tx.Commit(ctx))
+
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, nil)
+	require.NoError(t, err)
+	require.True(t, holdsAdminRole(t, pool, alice, "llm_manager"))
+	ref := fmt.Sprint(binding.ID)
+	require.Equal(t, []string{"granted|scim|" + ref, "granted|operator|"},
+		grantHistory(t, pool, alice, "llm_manager"))
+}
+
+// A push that takes access.breakglass.review from a reviewer of a pending
+// review is refused whole; a global administrator's binding delete is
+// allowed and listed in the review (review finding 3).
+func TestAGroupChangeObeysThePendingReviewerRule(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	bob := seedCorpusUser(t, pool, "r44-reviewer@corp.example")
+	holder := seedCorpusUser(t, pool, "r44-holder@corp.example")
+	root := seedCorpusUser(t, pool, "r44-approver@corp.example")
+	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "Auditors", Mode: BindingModeAdministration, RoleName: "security_auditor"}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{bob})
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	var elevation string
+	require.NoError(t, pool.QueryRow(ctx, `
+INSERT INTO elitea_auth.admin_elevations
+    (user_id, browser_session_ref, level, path, reason_code, reason, requester_user_id, approver_user_id,
+     requested_at, decision, decided_at, started_at, expires_at, ended_at, end_reason, review_state)
+VALUES ($1, 920101, 'admin', 'approved', 'incident', 'a pending review', $1, $2, $3, 'approved', $3, $3, $4, $5,
+        'holder', 'review_pending')
+RETURNING id::text`, holder, root, now.Add(-2*time.Hour), now.Add(-time.Hour), now.Add(-90*time.Minute)).
+		Scan(&elevation))
+	_, err = pool.Exec(ctx, `INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, user_id, created_at)
+		VALUES ($1::uuid, 'reviewer', $2, $3)`, elevation, bob, now.Add(-90*time.Minute))
+	require.NoError(t, err)
+
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, nil)
+	var refusal *adminaccess.Refusal
+	require.ErrorAs(t, err, &refusal)
+	require.Equal(t, adminaccess.CodeElevationPendingReviewer, refusal.Code)
+	require.True(t, holdsAdminRole(t, pool, bob, "security_auditor"))
+
+	require.NoError(t, store.DeleteBindingChecked(ctx, binding.ID, int64(root), nil))
+	require.False(t, holdsAdminRole(t, pool, bob, "security_auditor"))
+	var changes int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_elevation_items
+		WHERE elevation_id = $1::uuid AND kind = 'reviewer_change' AND user_id = $2 AND actor_user_id = $3`,
+		elevation, bob, root).Scan(&changes))
+	require.Equal(t, 1, changes)
+}
+
+// A push to a project binding does not wait on the role-writes lock; a push
+// to an administration binding does (review finding 4).
+func TestOnlyAnAdministrationPushTakesTheRoleWritesLock(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	alice := seedCorpusUser(t, pool, "r44-lock@corp.example")
+	var project int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM centry.project ORDER BY id LIMIT 1`).Scan(&project))
+	projectBinding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "Viewers", ProjectID: project, RoleName: "viewer"}, nil)
+	require.NoError(t, err)
+	adminBinding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
+	require.NoError(t, err)
+
+	hold, release, err := adminaccess.HoldRoleWrites(ctx, pool)
+	require.NoError(t, err)
+	_ = hold
+	defer release()
+
+	short, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err = store.ReplaceGroupMembers(short, projectBinding.ID, []int{alice})
+	require.NoError(t, err, "a project push must not wait on the role-writes lock")
+
+	blocked, cancelBlocked := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancelBlocked()
+	_, err = store.ReplaceGroupMembers(blocked, adminBinding.ID, []int{alice})
+	require.Error(t, err, "an administration push waits on the role-writes lock")
+	release()
+	_, err = store.ReplaceGroupMembers(ctx, adminBinding.ID, []int{alice})
+	require.NoError(t, err)
+	require.True(t, holdsAdminRole(t, pool, alice, "llm_manager"))
+}
+
+// The directory deactivates a person whose every administration role a group
+// gives; a role given in the console still protects the account (review
+// finding 5).
+func TestTheDirectoryDeactivatesAPersonWhoseAdministrationRolesAGroupGives(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	managed := seedCorpusUser(t, pool, "r44-managed@corp.example")
+	console := seedCorpusUser(t, pool, "r44-console-admin@corp.example")
+	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{managed, console})
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO public.auth_core__user_role (user_id, role_id)
+		SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'project_administrator'`,
+		console)
+	require.NoError(t, err)
+
+	user, err := store.SetActive(ctx, managed, false)
+	require.NoError(t, err)
+	require.False(t, user.Active)
+
+	_, err = store.SetActive(ctx, console, false)
+	var protected *ProtectedError
+	require.ErrorAs(t, err, &protected)
+	require.True(t, protected.Administrator)
+}
+
+// Moving a binding whose ledger names a deleted account drops that row and
+// moves the rest (review finding 6).
+func TestMovingABindingSkipsADeletedAccount(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	alice := seedCorpusUser(t, pool, "r44-stays@corp.example")
+	gone := seedCorpusUser(t, pool, "r44-gone@corp.example")
+	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice, gone})
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `DELETE FROM public.auth_core__user_role WHERE user_id = $1`, gone)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, gone)
+	require.NoError(t, err)
+
+	moved, err := store.UpdateBindingChecked(ctx, binding.ID, BindingSpec{
+		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "project_administrator"}, nil)
+	require.NoError(t, err)
+	require.Len(t, moved.Members, 1)
+	require.Equal(t, alice, moved.Members[0].UserID)
+	require.True(t, holdsAdminRole(t, pool, alice, "project_administrator"))
+}
+
+// An administrator's binding write carries the request's credential reference
+// on its admin.access.changed events; a push carries none (review finding 9).
+func TestAnAdministratorsBindingEventCarriesTheCredential(t *testing.T) {
+	pool := newAdminCorpusPool(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+	root := seedCorpusUser(t, pool, "r44-actor@corp.example")
+	alice := seedCorpusUser(t, pool, "r44-subject@corp.example")
+	binding, err := store.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: "LLM", Mode: BindingModeAdministration, RoleName: "llm_manager"}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{alice})
+	require.NoError(t, err)
+
+	id := fmt.Sprint(root)
+	request := auth.ContextWithUser(ctx, auth.User{ID: id, UserID: id,
+		CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 4242})
+	require.NoError(t, store.DeleteBindingChecked(request, binding.ID, int64(root), nil))
+
+	var withRef, withoutRef int
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE event::text LIKE '%session:4242%'),
+		       count(*) FILTER (WHERE event::text NOT LIKE '%session:%')
+		  FROM elitea_runtime.security_audit_outbox
+		 WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&withRef, &withoutRef))
+	require.Equal(t, 1, withRef, "the delete's event")
+	require.Equal(t, 1, withoutRef, "the push's event")
 }

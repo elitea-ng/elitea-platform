@@ -61,6 +61,10 @@ type bindingPair struct {
 	roleName  string
 }
 
+// errBindingModeRequired refuses a change of an administration binding whose
+// body does not name the mode.
+var errBindingModeRequired = errors.New("admin: a change of an administration binding names its mode")
+
 // bindingWriteCheck resolves the caller of a binding write and returns the
 // check the store runs inside its transaction, under the role-writes lock,
 // with the binding as stored (scimdirectory.BindingCheck). `next` is what the
@@ -127,6 +131,12 @@ func (h *Handler) bindingWriteCheck(
 				// from its members: the same trust decision as writing it.
 				if refusal := administrationBindingRule(reloaded, ""); refusal != nil {
 					return refusal
+				}
+				if next != nil && !next.modeSent {
+					// A client that does not know the mode (the console before
+					// #2622) would move the binding to a project, and take the
+					// role from every member, without saying so.
+					return errBindingModeRequired
 				}
 			} else {
 				pairs = append(pairs, bindingPair{projectID: current.ProjectID, roleName: current.RoleName})
@@ -234,6 +244,10 @@ type scimGroupBindingBody struct {
 	Mode        string `json:"mode"`
 	ProjectID   int    `json:"project_id"`
 	RoleName    string `json:"role_name"`
+	// modeSent: the body named the mode. A body without it is a project
+	// binding, except as a change of an administration binding, which is
+	// refused (errBindingModeRequired).
+	modeSent bool
 }
 
 func (b scimGroupBindingBody) administration() bool {
@@ -490,6 +504,7 @@ func decodeSCIMGroupBinding(w http.ResponseWriter, r *http.Request) (scimGroupBi
 	body.DisplayName = strings.TrimSpace(body.DisplayName)
 	body.RoleName = strings.TrimSpace(body.RoleName)
 	body.Mode = strings.TrimSpace(body.Mode)
+	body.modeSent = body.Mode != ""
 	if body.Mode == "" {
 		body.Mode = scimdirectory.BindingModeProject
 	}
@@ -537,8 +552,24 @@ func writeSCIMGroupBindingFailure(w http.ResponseWriter, r *http.Request, err er
 		roleMissing    scimdirectory.RoleMissingError
 		notBindable    scimdirectory.RoleNotBindableError
 		refusal        *adminaccess.Refusal
+		unknownMember  scimdirectory.UnknownMemberError
+		protected      *scimdirectory.ProtectedError
 	)
 	switch {
+	case errors.Is(err, errBindingModeRequired):
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "the binding gives an administration role: send \"mode\": \"administration\" to keep it, " +
+				"or \"mode\": \"project\" to move it to a project role",
+		})
+	case errors.As(err, &unknownMember):
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "a member of the group has no account (" + unknownMember.Value + "); the binding was not changed",
+		})
+	case errors.As(err, &protected):
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "a member of the group cannot receive the new role: " + protected.Reason +
+				"; the binding was not changed",
+		})
 	case errors.As(err, &refusal):
 		writeBindingRefusal(w, r, refusal)
 	case errors.As(err, &notBindable):

@@ -53,15 +53,20 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 	id := fmt.Sprint(root)
 	principal := auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}
 	handler := NewHandler(pool, WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))
-	router := chi.NewRouter()
-	router.Use(func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
+	as := func(principal auth.User) chi.Router {
+		router := chi.NewRouter()
+		router.Use(func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
+			})
 		})
-	})
-	router.Post("/admin/auth_users/{mode}", handler.AuthUsersAction)
-	router.Delete("/admin/modes/administration", handler.ModesRemove)
-	call := func(method, target string, body any) (int, map[string]any) {
+		router.Post("/admin/auth_users/{mode}", handler.AuthUsersAction)
+		router.Post("/admin/modes/administration", handler.ModesAssign)
+		router.Delete("/admin/modes/administration", handler.ModesRemove)
+		return router
+	}
+	router := as(principal)
+	callAs := func(router chi.Router, method, target string, body any) (int, map[string]any) {
 		var encoded []byte
 		if body != nil {
 			encoded, err = json.Marshal(body)
@@ -73,6 +78,9 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 		var decoded map[string]any
 		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &decoded), recorder.Body.String())
 		return recorder.Code, decoded
+	}
+	call := func(method, target string, body any) (int, map[string]any) {
+		return callAs(router, method, target, body)
 	}
 	requireManaged := func(status int, body map[string]any) {
 		t.Helper()
@@ -93,12 +101,34 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 	requireManaged(call(http.MethodDelete,
 		fmt.Sprintf("/admin/modes/administration?id=%d:administration:llm_manager", member), nil))
 
+	// A caller the role rules refuse gets that refusal, not the bindings
+	// (review finding 8).
+	var operator int
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
+		VALUES ('r44-operator@corp.example', 'Operator') RETURNING id`).Scan(&operator))
+	for _, statement := range []string{
+		`INSERT INTO public.auth_core__role (name, mode) VALUES ('r44_modes', 'administration')`,
+		`INSERT INTO public.auth_core__role_permission (role_id, permission)
+			SELECT id, 'modes.users' FROM public.auth_core__role WHERE name = 'r44_modes'`,
+		fmt.Sprintf(`INSERT INTO public.auth_core__user_role (user_id, role_id)
+			SELECT %d, id FROM public.auth_core__role WHERE name = 'r44_modes'`, operator),
+	} {
+		_, err := pool.Exec(ctx, statement)
+		require.NoError(t, err)
+	}
+	operatorID := fmt.Sprint(operator)
+	status, body := callAs(as(auth.User{ID: operatorID, UserID: operatorID, CredentialKind: auth.CredentialKindSession}),
+		http.MethodDelete, fmt.Sprintf("/admin/modes/administration?id=%d:administration:llm_manager", member), nil)
+	require.Equal(t, http.StatusForbidden, status, "%v", body)
+	require.NotEqual(t, adminaccess.CodeRoleManagedByGroup, body["code"])
+	require.Nil(t, body["bindings"])
+
 	held, err := adminaccess.UserCentralRoles(ctx, pool, member, adminaccess.ModeAdministration)
 	require.NoError(t, err)
 	require.Equal(t, []string{"llm_manager", "project_administrator"}, held)
 
 	// A role the binding does not give is removed as before.
-	status, body := call(http.MethodDelete,
+	status, body = call(http.MethodDelete,
 		fmt.Sprintf("/admin/modes/administration?id=%d:administration:project_administrator", member), nil)
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	// And a set that keeps the managed role is accepted.
@@ -106,4 +136,16 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 		"action": "set_admin_role", "user_id": member, "role_names": []string{"llm_manager", "project_administrator"},
 	})
 	require.Equal(t, http.StatusOK, status, "%v", body)
+
+	// A console grant of the role the group gives is recorded as a second
+	// source, and the role survives the group (review finding 1).
+	status, body = call(http.MethodPost, "/admin/modes/administration", map[string]any{
+		"user_id": member, "mode": "administration", "role": "llm_manager",
+	})
+	require.Equal(t, http.StatusOK, status, "%v", body)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, nil)
+	require.NoError(t, err)
+	held, err = adminaccess.UserCentralRoles(ctx, pool, member, adminaccess.ModeAdministration)
+	require.NoError(t, err)
+	require.Contains(t, held, "llm_manager")
 }

@@ -181,3 +181,38 @@ func TestALastAdministratorRefusalFromTheStoreIsA409(t *testing.T) {
 	require.Equal(t, http.StatusConflict, recorder.Code)
 	require.Equal(t, adminaccess.CodeLastAdministrator, decoded["code"])
 }
+
+// A change of an administration binding that does not name the mode is
+// refused: a client that does not know the mode would move the binding to a
+// project and take the role from every member (review finding 2).
+func TestAChangeOfAnAdministrationBindingNamesItsMode(t *testing.T) {
+	current := &scimdirectory.Group{ID: 7, DisplayName: "LLM Managers",
+		Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager"}
+	store := &stubBindingStore{current: current}
+	recorder, decoded := adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
+		http.MethodPut, "/bindings/7", `{"display_name":"LLM Managers","project_id":1,"role_name":"viewer"}`)
+	require.Equal(t, http.StatusBadRequest, recorder.Code, "%v", decoded)
+	require.Contains(t, decoded["error"], `"mode": "administration"`)
+
+	store = &stubBindingStore{current: current}
+	recorder, decoded = adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
+		http.MethodPut, "/bindings/7",
+		`{"display_name":"LLM Managers","mode":"project","project_id":1,"role_name":"viewer"}`)
+	require.Equal(t, http.StatusOK, recorder.Code, "%v", decoded)
+}
+
+// A move that meets a member without an account, or a protected account, is
+// a 409 that says why, not a 503 (review finding 6).
+func TestAMoveRefusedByAMemberSaysWhy(t *testing.T) {
+	for _, err := range []error{
+		scimdirectory.UnknownMemberError{Value: "41"},
+		&scimdirectory.ProtectedError{Reason: "the member 41 is the reserved break-glass account"},
+	} {
+		store := &stubBindingStore{err: err}
+		recorder, decoded := adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
+			http.MethodPut, "/bindings/7",
+			`{"display_name":"LLM","mode":"administration","role_name":"llm_manager"}`)
+		require.Equal(t, http.StatusConflict, recorder.Code, "%v", decoded)
+		require.Contains(t, decoded["error"], "41")
+	}
+}

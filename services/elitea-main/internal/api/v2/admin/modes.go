@@ -224,8 +224,21 @@ func (h *Handler) ModesAssign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	alreadyHeld := slices.Contains(held, role)
-	change := centralChange{mode: mode, targetID: userID, changes: !alreadyHeld}
-	if !alreadyHeld {
+	// A role a SCIM group gave (ADR-0059 R4.4a) is given again, as a
+	// standing grant: the rules apply as to a new grant, and rolegrants
+	// records this second source, so the role survives the group. Not under
+	// an elevation: that grant would be provisional.
+	confirm := false
+	if alreadyHeld && !caller.Elevated {
+		managed, err := adminaccess.ManagedRoles(ctx, transaction, int64(userID), mode, []string{role})
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read current role"})
+			return
+		}
+		confirm = len(managed[role]) > 0
+	}
+	change := centralChange{mode: mode, targetID: userID, changes: !alreadyHeld || confirm}
+	if !alreadyHeld || confirm {
 		change.given = []string{role}
 	}
 	if refusal, err := h.checkCentralRoles(ctx, transaction, caller, change); err != nil {
@@ -243,7 +256,7 @@ func (h *Handler) ModesAssign(w http.ResponseWriter, r *http.Request) {
 	// assignCentralRoles).
 	origin := grantOrigin(r, caller)
 	var given []string
-	if !alreadyHeld {
+	if !alreadyHeld || confirm {
 		given = []string{role}
 	}
 	provisional, err := assignCentralRoles(ctx, transaction, caller, centralAssignment{

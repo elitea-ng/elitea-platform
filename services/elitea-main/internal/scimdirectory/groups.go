@@ -312,7 +312,7 @@ func (s *Store) CreateBindingChecked(ctx context.Context, spec BindingSpec, chec
 		return Group{}, err
 	}
 	var id int64
-	err = s.inRoleWrite(ctx, func(write *roleWrite) error {
+	err = s.inRoleWrite(ctx, true, func(write *roleWrite) error {
 		if check != nil {
 			if err := check(ctx, write.tx, nil); err != nil {
 				return err
@@ -360,7 +360,7 @@ func (s *Store) UpdateBindingChecked(ctx context.Context, id int64, spec Binding
 	if err != nil {
 		return Group{}, err
 	}
-	err = s.inRoleWrite(ctx, func(write *roleWrite) error {
+	err = s.inRoleWrite(ctx, true, func(write *roleWrite) error {
 		tx := write.tx
 		binding, err := lockBinding(ctx, tx, id)
 		if err != nil {
@@ -388,6 +388,16 @@ func (s *Store) UpdateBindingChecked(ctx context.Context, id int64, spec Binding
 				return err
 			}
 			if err := s.revoke(ctx, tx, binding, members, spec.ActorUserID); err != nil {
+				return err
+			}
+			// A ledger row outlives a deleted account (no foreign key on the
+			// user): the move drops it rather than refuse every attempt.
+			if members, err = existingAccounts(ctx, tx, members); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx,
+				`DELETE FROM elitea_auth.scim_group_members
+				  WHERE binding_id = $1 AND NOT (user_id = ANY($2::int[]))`, id, members); err != nil {
 				return err
 			}
 		}
@@ -461,7 +471,7 @@ func (s *Store) DeleteBindingChecked(ctx context.Context, id int64, actor int64,
 	if s == nil || s.pool == nil {
 		return ErrNoPool
 	}
-	return s.inRoleWrite(ctx, func(write *roleWrite) error {
+	return s.inRoleWrite(ctx, true, func(write *roleWrite) error {
 		tx := write.tx
 		binding, err := lockBinding(ctx, tx, id)
 		if err != nil {
@@ -732,7 +742,19 @@ func (s *Store) applyMembers(
 	if s == nil || s.pool == nil {
 		return Group{}, ErrNoPool
 	}
-	err := s.inRoleWrite(ctx, func(write *roleWrite) error {
+	// Only a push to an administration binding takes the role-writes lock: a
+	// project push changes no central role, and holding a pooled connection
+	// while it waits on the global lock would let a burst of pushes starve the
+	// lock holder of connections. The mode is read before the transaction; a
+	// binding moved to administration in between is found under the row lock,
+	// and the push starts again with the lock.
+	var mode string
+	if err := s.pool.QueryRow(ctx,
+		`SELECT mode FROM elitea_auth.scim_group_bindings WHERE id = $1`, id).Scan(&mode); err != nil &&
+		!errors.Is(err, pgx.ErrNoRows) {
+		return Group{}, err
+	}
+	push := func(write *roleWrite) error {
 		binding, err := lockBinding(ctx, write.tx, id)
 		if err != nil {
 			return err
@@ -748,7 +770,11 @@ func (s *Store) applyMembers(
 		_, err = write.tx.Exec(ctx,
 			`UPDATE elitea_auth.scim_group_bindings SET updated_at = now() WHERE id = $1`, id)
 		return err
-	})
+	}
+	err := s.inRoleWrite(ctx, mode == BindingModeAdministration, push)
+	if errors.Is(err, errNeedsRoleLock) {
+		err = s.inRoleWrite(ctx, true, push)
+	}
 	if err != nil {
 		return Group{}, err
 	}
@@ -758,6 +784,8 @@ func (s *Store) applyMembers(
 // roleWrite is one transaction of a binding write or a push.
 type roleWrite struct {
 	tx pgx.Tx
+	// locked: the transaction took the role-writes lock first.
+	locked bool
 	// guard is the last-administrator guard, taken once the write is known to
 	// touch an administration binding; nil for a project-only write.
 	guard *adminaccess.LastAdministratorGuard
@@ -766,6 +794,9 @@ type roleWrite struct {
 // touchAdministration takes the last-administrator guard before the first
 // administration role change of the transaction.
 func (w *roleWrite) touchAdministration(ctx context.Context) error {
+	if !w.locked {
+		return errNeedsRoleLock
+	}
 	if w.guard != nil {
 		return nil
 	}
@@ -777,9 +808,15 @@ func (w *roleWrite) touchAdministration(ctx context.Context) error {
 	return nil
 }
 
-// inRoleWrite runs write in one transaction whose FIRST statement is
+// errNeedsRoleLock: a write that ran without the role-writes lock found an
+// administration binding. Its transaction is rolled back, and it runs again
+// with the lock.
+var errNeedsRoleLock = errors.New("scimdirectory: the write touches an administration role")
+
+// inRoleWrite runs write in one transaction. With lock, its FIRST statement is
 // adminaccess.LockRoleWrites, as every role write takes it (HoldRoleWrites
-// says why). A binding write and a push serialise with the assignment routes,
+// says why); without it, write must not touch an administration binding
+// (touchAdministration answers errNeedsRoleLock). A binding write and a push serialise with the assignment routes,
 // so a removal there cannot race the ledger here. When write touched an
 // administration binding, the last-administrator rule (ADR-0059 R0.11) is
 // checked before the commit, and a refusal (*adminaccess.Refusal, code
@@ -787,16 +824,18 @@ func (w *roleWrite) touchAdministration(ctx context.Context) error {
 //
 // The caller must not hold the lock on another connection: a
 // adminaccess.HoldRoleWrites hold around a call here waits on itself.
-func (s *Store) inRoleWrite(ctx context.Context, write func(*roleWrite) error) error {
+func (s *Store) inRoleWrite(ctx context.Context, lock bool, write func(*roleWrite) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err := adminaccess.LockRoleWrites(ctx, tx); err != nil {
-		return err
+	if lock {
+		if err := adminaccess.LockRoleWrites(ctx, tx); err != nil {
+			return err
+		}
 	}
-	state := &roleWrite{tx: tx}
+	state := &roleWrite{tx: tx, locked: lock}
 	if err := write(state); err != nil {
 		return err
 	}
@@ -1052,6 +1091,27 @@ func lockBinding(ctx context.Context, tx pgx.Tx, id int64) (Group, error) {
 }
 
 // ledgerMembers reads the accounts this binding claims.
+// existingAccounts answers the ids of members that still have an account, in
+// order.
+func existingAccounts(ctx context.Context, tx pgx.Tx, members []int) ([]int, error) {
+	if len(members) == 0 {
+		return []int{}, nil
+	}
+	rows, err := tx.Query(ctx,
+		`SELECT id FROM auth_core__user WHERE id = ANY($1::int[]) ORDER BY id`, members)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		existing = []int{}
+	}
+	return existing, nil
+}
+
 func ledgerMembers(ctx context.Context, tx pgx.Tx, id int64) ([]int, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT user_id FROM elitea_auth.scim_group_members
