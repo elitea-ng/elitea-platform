@@ -33,5 +33,13 @@ Not applicable for runtime execution (this change affects Web client-side save-t
 
 ## Verification & Browser Evidence
 
-- Automated tests, typecheck, oxlint, budget check, i18n check, and `npm audit --omit=dev` run in PR verification (results recorded in PR description).
-- Fixtures / live browser verification of saving `silver_batch` cleanly in Flow Editor happens alongside Point 5 ETL acceptance browser verification after UI deployment.
+- Automated checks run in PR verification:
+  - Targeted Vitest (`graphShapingAdmission.helpers.test.ts`, `AggregateNode.test.tsx`, `GraphExtensionsAdmission.test.tsx`, `SplitOutNode.test.tsx`): **4 files, 84 tests passed**.
+  - `npm run typecheck`, `npm run lint` (`oxlint`: 0 warnings, 0 errors), `node scripts/check-budgets.mjs` (`7831` files OK), `node scripts/i18n-backfill.mjs --check` OK, `npm audit --omit=dev` (**0 vulnerabilities**), secret scan clean, and clean-context Focused UI Security Pass (**PASS**, `0` findings).
+- **Real-browser evidence (`p5etl`, production-profile `:etl-fix3` Web image):**
+  - Image: `ghcr.io/elitea-ng/elitea-web:etl-fix3` (`sha256:b0f4cdcab06256608c708608ab8079b76ed0de3d12bb17001df4075fefa5a8e6`; `#1160` `/usr/share/nginx/html` check verified; stacked with `:etl-fix2` `elitea-main` and `elitea-worker-rust`; `verify-profile`: `50 passed, 0 failed`).
+  - Flow Editor (`silver_batch`, `app 4, version 4`, `/app/pipelines/all/4?name=silver_batch`): hard-reload confirmed zero admission errors on `tags_regroup` and `reject_summary` (`missing: null` admitted cleanly); `tags_regroup` `Missing value 3` dropdown displayed `'null'` rather than `'error'`; saved cleanly (`PUT /api/v2/elitea_core/version/prompt_lib/1/4/4` -> `201`) and persisted cleanly across `page.reload()` (`0` failed requests, `0` admission banners).
+
+## Follow-ups
+
+- Wait for full PR CI run after final doc push and mark PR #3169 Ready for Review.
