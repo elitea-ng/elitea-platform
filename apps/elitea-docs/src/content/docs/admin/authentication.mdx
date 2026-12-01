@@ -262,12 +262,27 @@ Some actions need proof that the person signed in a short time ago, not only tha
 
 ### What asks for it
 
-In this release, one action requires a recent sign-in: giving a personal access token administration scopes (see [Administration scopes on a token](#administration-scopes-on-a-token)). The check is ready for these upcoming features:
+These actions require a recent sign-in:
 
-- Starting a break-glass elevation.
-- Critical administrative actions.
+- Giving a personal access token administration scopes (see [Administration scopes on a token](#administration-scopes-on-a-token)).
+- Starting a break-glass elevation (see [Break-glass](/admin/break-glass)). Its window is the `break_glass` section's own setting.
+- Every **critical** administration action (see [Critical actions ask for a recent sign-in](#critical-actions-ask-for-a-recent-sign-in)).
 
 When an action needs a recent sign-in and the session is too old, the server answers 401 with the code `reauthentication_required`. The header `X-Elitea-Reauthentication-Max-Age` gives the limit in seconds, and the header `X-Elitea-Reauthentication-Method` names the sign-in that renews the session: `oidc`, `saml` or `form`. The web app reads both and opens the matching sign-in below. An OIDC, SAML or Form browser session can satisfy the check, as described below. A personal access token, a desktop or mobile session, and a run token never do.
+
+### Critical actions ask for a recent sign-in
+
+Every action that the administration action table marks `critical` asks the browser session for a sign-in within the limit below. Examples are giving or taking an administration role, changing the permission matrix, changing identity trust, shortening a retention policy, releasing a legal hold and deleting a project from the admin console. The upgrade note `docs/upgrading/2026-11-24-2506-tokens-refused-on-critical-actions.md` lists every critical action. The check is made once, in front of every administration route, from the action table. It is not repeated in each page or handler.
+
+- **In the console**, the person confirms the action and gives its reason as usual. If the sign-in is too old, the console sends them through the sign-in of their method (`max_age` for OIDC, `ForceAuthn` for SAML, the password prompt for Form) and back to the same page. The page then offers **Finish the action**, which sends the same request again, with the same values and reason. **Discard** drops it, and nothing is changed. The kept request is held for ten minutes in that browser tab only.
+- **Some save routes can be critical or not, depending on what the request changes.** If the request alone does not say which, the save always asks for a recent sign-in. Some saves of a harmless setting therefore ask too:
+  - `PUT /api/v2/admin/retention/policies/{dataClass}`, and the project override `PUT` and `DELETE`: a recent sign-in is asked because the request might shorten a policy.
+  - `POST`, `PUT` and `DELETE /api/v2/admin/gateway/governance[/{id}]`: asked because the row might be a guardrail.
+  - `PUT /api/v2/admin/gateway/providers/{configID}`: asked because the request might change routing.
+  - `PUT /api/v2/admin/identity_providers/administration/{key}`: asked because the request might change trust or disable the provider.
+- **Personal access tokens** are not asked. They are already refused on critical actions (see [Tokens and critical actions](#tokens-and-critical-actions)), apart from the written identity-trust exception, which is unchanged.
+- **A sealed break-glass session** cannot sign in again with an identity provider. It is not asked on the identity trust repair actions, which are what a sealed elevation is for. That includes the identity provider save above. On every other critical action that an elevation may do, it gets the 401 with no `X-Elitea-Reauthentication-Method` header, and the console shows the refusal.
+- **SAML:** the `ForceAuthn` sign-in writes a new browser session instead of renewing the one that asked (follow-up issue #3178). The action still succeeds when the console replays it from the new session, as long as the person's standing roles allow it. A break-glass elevation is bound to the old session, so an action that needed the elevation is refused in the new one. On SAML, sign in again first, then start the elevation and make the change within the window.
 
 ### The limit
 
