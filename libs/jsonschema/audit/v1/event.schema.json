@@ -1037,7 +1037,9 @@
             "project_membership",
             "global_provider_route",
             "identity_trust",
-            "break_glass_approval"
+            "break_glass_approval",
+            "session_reauthenticated",
+            "break_glass_form_admin"
           ]
         },
         "mode": {

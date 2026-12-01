@@ -723,12 +723,106 @@ export const getListAdministrationAccessTokensResponseMock =
 export const getGetAccessPostureResponseMock = (): AccessPosture => ({
   checks: [
     {
+      id: "no_emergency_path",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.no_emergency_path",
+      text: "Single sign-on is the only way in, and 1 usable sealed credential of the level super_admin exists for the day the identity provider is down.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [],
+        credentials: [
+          {
+            id: "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+            label: "envelope A, safe 2",
+            level: "super_admin",
+            unbound: false,
+            issued_at: "2026-01-05T09:00:00Z",
+            expires_at: "2026-12-20T09:00:00Z",
+          },
+        ],
+        elevations: [],
+      },
+    },
+    {
+      id: "break_glass_approval_off",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.break_glass_approval_off",
+      text: "Break-glass approval is on: every elevation request needs a second person.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "sealed_without_trusted_proxies",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.sealed_without_trusted_proxies",
+      text: "The trusted proxy list is set, so the sealed sign-in page limits attempts per client.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [],
+        credentials: [
+          {
+            id: "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+            label: "envelope A, safe 2",
+            level: "super_admin",
+            unbound: false,
+            issued_at: "2026-01-05T09:00:00Z",
+            expires_at: "2026-12-20T09:00:00Z",
+          },
+        ],
+        elevations: [],
+      },
+    },
+    {
+      id: "sealed_credential_expired",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.sealed_credential_expired",
+      text: "No sealed credential is past its lifetime.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "no_notice_channel",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.no_notice_channel",
+      text: "Break-glass notices go out by e-mail.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
       id: "builtin_name_collision",
       severity: "fail",
       state: "pass",
       text_key: "admin.access.posture.builtin_name_collision",
       text: "Every role with a built-in name is recorded as built-in.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "builtin_set_drift",
@@ -736,15 +830,109 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "attention",
       text_key: "admin.access.posture.builtin_set_drift",
       text: "These built-in roles hold a set that differs from the one Elitea defines: admin. A built-in set is locked in the console; put it back from the main workload with `elitea-main admin-role reset admin`.",
-      facts: { count: 1, roles: ["admin"], people: [] },
+      facts: {
+        count: 1,
+        roles: ["admin"],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "break_glass_too_few_approvers",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.break_glass_too_few_approvers",
+      text: "2 people hold access.breakglass.approve.",
+      facts: {
+        count: 2,
+        roles: [],
+        people: [
+          { id: 11, name: "Ada Admin", email: "ada@example.com" },
+          { id: 12, name: "Ben Admin", email: "ben@example.com" },
+        ],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "break_glass_no_independent_reviewer",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.break_glass_no_independent_reviewer",
+      text: "1 person outside the administrators holds access.breakglass.review.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "unreviewed_elevations",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.unreviewed_elevations",
+      text: "No elevation of the last 90 days went unreviewed without an acknowledgement.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "sealed_credential_expiring",
+      severity: "warn",
+      state: "attention",
+      text_key: "admin.access.posture.sealed_credential_expiring",
+      text: "1 sealed credential expires within 30 days: envelope A, safe 2 [6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b] (super_admin, issued 324 days ago, expires 2026-12-20). Issue a replacement, then revoke the old one.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [],
+        credentials: [
+          {
+            id: "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+            label: "envelope A, safe 2",
+            level: "super_admin",
+            unbound: false,
+            issued_at: "2026-01-05T09:00:00Z",
+            expires_at: "2026-12-20T09:00:00Z",
+          },
+        ],
+        elevations: [],
+      },
+    },
+    {
+      id: "unbound_sealed_credential",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.unbound_sealed_credential",
+      text: "No unbound sealed credential can be used.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "inherit_tokens",
       severity: "warn",
       state: "attention",
       text_key: "admin.access.posture.inherit_tokens",
-      text: "2 personal access tokens have inherit administration access: they act with their owner's whole administration set. Give each the scopes it needs, or none.",
-      facts: { count: 2, roles: [], people: [] },
+      text: "2 personal access tokens have inherit administration access: each acts with its owner's whole administration set. Give each the scopes it needs, or none.",
+      facts: {
+        count: 2,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "custom_role_legacy_permission",
@@ -752,7 +940,13 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "pass",
       text_key: "admin.access.posture.custom_role_legacy_permission",
       text: "No custom role holds a legacy permission.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "legacy_system_role_held",
@@ -760,7 +954,13 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "pass",
       text_key: "admin.access.posture.legacy_system_role_held",
       text: "Nobody holds the legacy role system.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "initial_global_admins_configured",
@@ -768,7 +968,36 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "pass",
       text_key: "admin.access.posture.initial_global_admins_configured",
       text: "identity.initial_global_admins is not configured.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "sealed_without_network_range",
+      severity: "info",
+      state: "attention",
+      text_key: "admin.access.posture.sealed_without_network_range",
+      text: "The sealed sign-in page admits any network address. This is the default, because an identity provider outage often takes the VPN with it. A deployment with a bastion or a fixed egress can limit the page to a network range.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [],
+        credentials: [
+          {
+            id: "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+            label: "envelope A, safe 2",
+            level: "super_admin",
+            unbound: false,
+            issued_at: "2026-01-05T09:00:00Z",
+            expires_at: "2026-12-20T09:00:00Z",
+          },
+        ],
+        elevations: [],
+      },
     },
     {
       id: "super_admin_holders",
@@ -780,6 +1009,8 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
         count: 1,
         roles: [],
         people: [{ id: 11, name: "Ada Admin", email: "ada@example.com" }],
+        credentials: [],
+        elevations: [],
       },
     },
     {
@@ -788,12 +1019,18 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "pass",
       text_key: "admin.access.posture.legacy_system_role_exists",
       text: "The legacy role system does not exist.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
   ],
   failures: 1,
-  warnings: 1,
-  notices: 1,
+  warnings: 2,
+  notices: 2,
   checked_at: "2026-11-25T12:00:00Z",
 });
 
@@ -1102,6 +1339,52 @@ export const getDenyElevationRequestResponseMock = (): Elevation => ({
   ended_at: null,
   end_reason: null,
   review_state: null,
+  time_left_seconds: 0,
+});
+
+export const getStartElevationResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "active",
+  path: "approved",
+  level: "admin",
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  denial_reason_code: null,
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: null,
+  decided_at: "2026-11-25T10:05:00Z",
+  started_at: "2026-11-25T10:08:00Z",
+  expires_at: "2026-11-25T11:08:00Z",
+  ended_at: null,
+  end_reason: null,
+  review_state: null,
+  time_left_seconds: 3600,
+});
+
+export const getEndElevationResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "review_pending",
+  path: "approved",
+  level: "admin",
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  denial_reason_code: null,
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: null,
+  decided_at: "2026-11-25T10:05:00Z",
+  started_at: "2026-11-25T10:08:00Z",
+  expires_at: "2026-11-25T11:08:00Z",
+  ended_at: "2026-11-25T10:30:00Z",
+  end_reason: "holder",
+  review_state: "review_pending",
   time_left_seconds: 0,
 });
 
@@ -5745,6 +6028,58 @@ export const getDenyElevationRequestMockHandler = (
   );
 };
 
+export const getStartElevationMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/start",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartElevationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getEndElevationMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/end",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getEndElevationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetElevationReviewMockHandler = (
   overrideResponse?:
     | ElevationReview
@@ -8687,6 +9022,8 @@ export const getAdminMock = () => [
   getListPendingElevationRequestsMockHandler(),
   getApproveElevationRequestMockHandler(),
   getDenyElevationRequestMockHandler(),
+  getStartElevationMockHandler(),
+  getEndElevationMockHandler(),
   getGetElevationReviewMockHandler(),
   getReviewElevationMockHandler(),
   getAcknowledgeElevationMockHandler(),

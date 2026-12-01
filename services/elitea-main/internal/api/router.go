@@ -877,6 +877,11 @@ type RouterConfig struct {
 	// a single-sign-on-only deployment). The access posture warns while it
 	// is configured and a global administrator exists (ADR-0059 R2.14a).
 	PostureInitialGlobalAdmins []string
+	// PostureBreakGlass is the start-time configuration the break-glass
+	// posture checks read (ADR-0059 R2.14b): the sign-in planes, the trusted
+	// proxy list, the sealed network range and the notice webhook. The
+	// router adds the readers of the break_glass section and the Mailer.
+	PostureBreakGlass adminaccess.BreakGlassPostureSources
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -903,6 +908,9 @@ type RouterConfig struct {
 	// capability document. Nil answers none until the elevation ledger
 	// ships (story R3.10a).
 	ConsoleElevations v2adminconsole.ElevationReader
+	// ElevationStarts runs the start and the end of an elevation (R2.2c).
+	// Nil writes to the ledger in Pool with ElevationStart's writers.
+	ElevationStarts v2adminconsole.ElevationStartStore
 	// AgentIdentityAdmin serves the agent identity binding and mandate admin
 	// API (ADR-0039, issue 1112). The composition root sets it only with
 	// the credential governance flag on; nil mounts none of
@@ -2040,6 +2048,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			Decorate:      nativeTokenDecorator,
 			// The same rule the API group's ClientVersion gate applies.
 			MinimumClientVersion: nativePolicy.MinimumFor,
+			FormApprovalRefused:  nativeFormApprovalRefused(cfg.Pool),
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(apimw.NoStore)
@@ -3073,7 +3082,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Register(r, central(adminaccess.AccessBreakglassManage))
 				// The elevation requests (ADR-0059 R2.2b): request, approve,
 				// deny, the caller's own request, the approval queue and the
-				// history. None starts an elevation (R2.2c). Only a browser
+				// history, and the start and the end (R2.2c). Only a browser
 				// session of the kind session or form reaches the gates: a
 				// token, a native session, a run token and a sealed session
 				// answer 403 before any permission is read. The action table
@@ -3097,12 +3106,30 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						elevationRoles = v2adminconsole.NewPostgresRoles(pool)
 					}
 				}
-				v2adminconsole.NewElevationsHandler(elevationRequests, breakGlassSettings, elevationRoles).
-					Register(r, v2adminconsole.ElevationGates{
-						Request: central(adminaccess.AccessBreakglassRequest),
-						Approve: central(adminaccess.AccessBreakglassApprove),
-						History: requireAccessRolesView,
-					})
+				elevationsHandler := v2adminconsole.NewElevationsHandler(elevationRequests, breakGlassSettings, elevationRoles)
+				// The start and the end (ADR-0059 R2.2c): mounted only when
+				// every control of an elevation is composed
+				// (elevation_start_controls.go). Otherwise no route starts
+				// one, and the boot log says what is missing.
+				if missing := elevationStartMissing(cfg.ElevationStart, elevationRule); len(missing) == 0 {
+					elevationStarts := cfg.ElevationStarts
+					if elevationStarts == nil && cfg.Pool != nil {
+						elevationStarts = v2adminconsole.NewPostgresElevationStarts(cfg.Pool,
+							cfg.ElevationStart.Events, cfg.ElevationStart.Notices)
+					}
+					if elevationStarts != nil {
+						elevationsHandler.WithStarts(elevationStarts, cfg.ElevationStart.ProvisionalGrants)
+					}
+				} else {
+					slog.Warn("break-glass: the elevation start route is not mounted; a control is missing",
+						"missing", missing)
+				}
+				elevationsHandler.Register(r, v2adminconsole.ElevationGates{
+					Request: central(adminaccess.AccessBreakglassRequest),
+					Approve: central(adminaccess.AccessBreakglassApprove),
+					History: requireAccessRolesView,
+					End:     central(adminaccess.AccessBreakglassRequest, adminaccess.AccessBreakglassApprove),
+				})
 				// The review after use (ADR-0059 R2.9a): the review and its
 				// attestation behind access.breakglass.review, the revert list
 				// behind access.breakglass.manage. Only a browser session
@@ -3129,12 +3156,22 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// access.roles.view reads it.
 				postureSources := adminaccess.PostureSources{
 					InitialGlobalAdmins: append([]string(nil), cfg.PostureInitialGlobalAdmins...),
+					BreakGlass:          cfg.PostureBreakGlass,
+				}
+				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
+					postureSources.BreakGlass.MailerConfigured = mailer.Configured
 				}
 				if cfg.Pool != nil {
 					pool := cfg.Pool
 					postureSources.DB = pool
 					postureSources.GlobalAdministratorExists = func(ctx context.Context) (bool, error) {
 						return identityrepo.GlobalAdministratorExists(ctx, pool)
+					}
+					if postureSources.BreakGlass.Approval == nil {
+						postureSources.BreakGlass.Approval = func(ctx context.Context, now time.Time) (adminaccess.BreakGlassApproval, error) {
+							policy, err := platformconfig.LoadBreakGlassPolicy(ctx, pool, now)
+							return policy.PostureApproval(), err
+						}
 					}
 				}
 				v2adminconsole.NewPostureHandler(postureSources).Register(r, requireAccessRolesView)

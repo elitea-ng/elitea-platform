@@ -10,7 +10,9 @@
 // change to public.auth_core__user_role writes one history row in the caller's
 // transaction, so the assignment and its history cannot disagree after a
 // crash. A role the user already holds is left as it is: no history row, and
-// the assignment row keeps its id.
+// the assignment row keeps its id. One exception: a grant from another source
+// of a role that a SCIM group gave writes a `granted` row (Grant), so that the
+// role survives the group (ADR-0059 R4.4a).
 //
 // The caller owns the transaction and, for a console or api change, holds
 // adminaccess.LockRoleWrites in it.
@@ -107,7 +109,14 @@ VALUES ($1, $2, $3, $4, NULLIF($5::bigint, 0)::integer, NULLIF($6, ''), $7, NULL
 
 // Grant gives the user one role, keeping every other role of the mode. It
 // reports whether anything changed: false when the user already held it, in
-// which case neither the assignment nor the history is written.
+// which case the assignment is not written.
+//
+// The history of a role already held is not written either, except when the
+// latest grant of it came from SCIM and this one does not: then a `granted`
+// row with this origin records the second source. A SCIM group lets go of a
+// role only when its latest grant came from SCIM (scimdirectory), so without
+// the row a console, operator or bootstrap grant of a role the group already
+// gave would be lost when the person left the group.
 //
 // It refuses the reserved break-glass account with ErrReservedAccount, in
 // every mode and from every source: this is the one INSERT into
@@ -138,9 +147,32 @@ ON CONFLICT (user_id, role_id) DO NOTHING`, userID, roleID)
 		return false, fmt.Errorf("rolegrants: assign %s/%s: %w", mode, role, err)
 	}
 	if tag.RowsAffected() == 0 {
-		return false, nil
+		return false, recordSecondSource(ctx, q, userID, mode, role, origin)
 	}
 	return true, Record(ctx, q, Change{UserID: userID, RoleName: role, RoleMode: mode, Action: ActionGranted}, origin)
+}
+
+// recordSecondSource writes the `granted` row of a grant of a role already
+// held, when the latest grant of it came from SCIM and this one does not.
+func recordSecondSource(ctx context.Context, q Querier, userID int64, mode, role string, origin Origin) error {
+	if origin.Source == SourceSCIM {
+		return nil
+	}
+	var source string
+	err := q.QueryRow(ctx, `
+SELECT source FROM elitea_auth.admin_role_grants
+WHERE user_id = $1 AND role_mode = $2 AND role_name = $3 AND action = $4
+ORDER BY id DESC LIMIT 1`, userID, mode, role, ActionGranted).Scan(&source)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("rolegrants: read the latest grant of %s/%s: %w", mode, role, err)
+	}
+	if source != SourceSCIM {
+		return nil
+	}
+	return Record(ctx, q, Change{UserID: userID, RoleName: role, RoleMode: mode, Action: ActionGranted}, origin)
 }
 
 // Revoke takes one role from the user. It reports whether the user held it;

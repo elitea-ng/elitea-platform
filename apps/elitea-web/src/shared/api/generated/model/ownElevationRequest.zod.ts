@@ -55,7 +55,7 @@ export const OwnElevationRequest = zod
       ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:337-340 (ownElevationBody).\n",
+    "NOTE(W2): internal/api/v2/adminaccess/elevations.go:345-348 (ownElevationBody).\n",
   );
 
 export type OwnElevationRequest = zod.input<typeof OwnElevationRequest>;

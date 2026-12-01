@@ -1346,13 +1346,23 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// including the per-project override rows. No foreign key to
 	// centry.project.
 	//
+	// 289: shared/0289_admin_elevation_unreviewed_item.sql, the item kind
+	// `unreviewed` of elitea_auth.admin_elevation_items that dates the move to
+	// unreviewed_no_reviewer, one per elevation, backfilled at the migration
+	// for elevations already in that state (issue 2607, ADR-0059 R2.14b). No
+	// permission.
+	//
 	// 290: shared/0290_admin_access_history_indexes.sql, the indexes of the
 	// access history: the central override rows of centry.audit_events
 	// (partial, skipped without the table), admin_role_grants and
 	// admin_elevations newest first (issue 2621, ADR-0059 R3.17). No
-	// permission. 289 is the access posture migration of its own pull
-	// request; a gap costs nothing.
-	require.EqualValues(t, 290, Head(shared))
+	// permission.
+	//
+	// 291: shared/0291_scim_administration_role_bindings.sql, a SCIM group
+	// binding can name an administration role: scim_group_bindings.mode
+	// (project or administration), project_id nullable, and a CHECK that keeps
+	// the two shapes apart (issue 2550, ADR-0059 R4.4a). No permission.
+	require.EqualValues(t, 291, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

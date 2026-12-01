@@ -43,6 +43,7 @@
 
 export * from "./accessPosture.zod";
 export * from "./accessPostureCheck.zod";
+export * from "./accessPostureCredential.zod";
 export * from "./accessPostureFacts.zod";
 export * from "./accessPosturePerson.zod";
 export * from "./accessRoleComparedItem.zod";

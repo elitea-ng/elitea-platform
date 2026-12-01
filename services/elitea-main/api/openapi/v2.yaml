@@ -20140,15 +20140,45 @@ components:
         name: { type: string }
         email: { type: string }
 
+    AccessPostureCredential:
+      type: object
+      required: [id, label, level, unbound, issued_at, expires_at]
+      description: >
+        NOTE(W2): internal/api/v2/adminaccess/posture.go (postureCredentialBody).
+        A sealed break-glass credential a finding names (R2.14b). Never its
+        selector or its digest.
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: What `elitea-main break-glass revoke` takes.
+        label:
+          type: string
+          description: What the custodians call it; may be empty.
+        level:
+          type: string
+          description: "`admin` or `super_admin`: the level of the elevation it starts."
+        unbound:
+          type: boolean
+          description: It signs in as the reserved break-glass account, not as a named person.
+        issued_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+
     AccessPostureFacts:
       type: object
-      required: [count, roles, people]
+      required: [count, roles, people, credentials, elevations]
       description: >
         NOTE(W2): internal/api/v2/adminaccess/posture.go (postureFactsBody).
       properties:
         count:
           type: integer
-          description: How many things the check found (roles, tokens, people or configured entries).
+          description: >
+            How many things the check found (roles, tokens, people, credentials,
+            elevations or configured entries).
         roles:
           type: array
           items: { type: string }
@@ -20157,7 +20187,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AccessPosturePerson'
-          description: The people the finding is about, for the checks about who holds a role.
+          description: The people the finding is about, for the checks about who holds a role or a permission.
+        credentials:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessPostureCredential'
+          description: The sealed credentials the finding is about, for the break-glass checks.
+        elevations:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The ids of the elevations the finding is about.
 
     AccessPostureCheck:
       type: object
@@ -20169,10 +20210,16 @@ components:
         id:
           type: string
           description: >
-            The stable id of the check: `builtin_name_collision`,
-            `builtin_set_drift`, `inherit_tokens`,
-            `custom_role_legacy_permission`, `legacy_system_role_held`,
-            `initial_global_admins_configured`, `super_admin_holders`,
+            The stable id of the check: `no_emergency_path`,
+            `break_glass_approval_off`, `sealed_without_trusted_proxies`,
+            `sealed_credential_expired`, `no_notice_channel`,
+            `builtin_name_collision`, `builtin_set_drift`,
+            `break_glass_too_few_approvers`,
+            `break_glass_no_independent_reviewer`, `unreviewed_elevations`,
+            `sealed_credential_expiring`, `unbound_sealed_credential`,
+            `inherit_tokens`, `custom_role_legacy_permission`,
+            `legacy_system_role_held`, `initial_global_admins_configured`,
+            `sealed_without_network_range`, `super_admin_holders`,
             `legacy_system_role_exists`. Later releases add checks; a client
             renders an id it does not know from `text`.
         severity:
@@ -20424,7 +20471,7 @@ components:
       type: object
       required: [reason_code, reason]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:297-302
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:305-310
         (elevationRequestBody). An unknown field is refused.
       properties:
         reason_code:
@@ -20454,7 +20501,7 @@ components:
       type: object
       required: [reason_code]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:304-306
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:312-314
         (elevationDenyBody). Never free text.
       properties:
         reason_code:
@@ -20467,7 +20514,7 @@ components:
       type: object
       required: [id, name, email]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:308-312
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:316-320
         (personBody). Empty name and e-mail when the account row no longer
         exists.
       properties:
@@ -20481,7 +20528,7 @@ components:
                  denial_reason_code, requested_at, request_expires_at, decided_at, started_at, expires_at,
                  ended_at, end_reason, review_state, time_left_seconds]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:314-335
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:322-343
         (elevationView). One row of the elevation ledger: a request, its
         decision and, once started, the elevation.
       properties:
@@ -20553,7 +20600,7 @@ components:
       type: object
       required: [request, approving_roles]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:337-340
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:345-348
         (ownElevationBody).
       properties:
         request:
@@ -20572,7 +20619,7 @@ components:
       type: object
       required: [total, rows]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:342-345
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:350-353
         (elevationListBody).
       properties:
         total:
@@ -20589,7 +20636,7 @@ components:
       type: object
       required: [error]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/elevations.go:789-794
+        NOTE(W2): internal/api/v2/adminaccess/elevations.go:797-802
         (writeElevationRefusal). A refusal of an elevation request route.
         `error` is the message; a client keys a translated message on
         `code`, which a route gate's plain refusal does not carry.
@@ -20610,7 +20657,12 @@ components:
             (403), `elevation_not_reviewable` (409), `revert_not_found`
             (404), `elevation_not_acknowledgeable` (409, R2.9c: only an
             `unreviewed_no_reviewer` elevation is acknowledged),
-            `elevation_acknowledged` (409, acknowledged already), or
+            `elevation_acknowledged` (409, acknowledged already),
+            `elevation_other_session` (403, R2.2c: the start is in another
+            session), `elevation_not_approved` (409),
+            `elevation_already_started` (409), `elevation_session_elevated`
+            (409), `elevation_approval_expired` (410),
+            `elevation_not_active` (409), `elevation_end_forbidden` (403), or
             `elevation_restricted` (403, ADR-0059 R2.8a: an elevation may
             not answer, ask or review).
 
@@ -28155,14 +28207,17 @@ paths:
       operationId: getAccessPosture
       summary: The access posture checks
       description: |
-        What is wrong with the administration roles and tokens, and what is
-        only worth knowing (ADR-0059 decision 8, R2.14a). Every check has a
+        What is wrong with the administration roles, the tokens and
+        break-glass, and what is only worth knowing (ADR-0059 decision 8,
+        R2.14a and R2.14b). Every check has a
         severity, `fail`, `warn` or `info`; only a `fail` that does not pass
         is a failure. The Access page and the Home posture card read it.
 
         For a holder of `access.roles.view` (or `admin.auth.users` or
         `modes.users`, which it narrows): the facts name the people who hold
-        `system` and `super_admin`. A scoped personal access token that holds
+        `system`, `super_admin` and the break-glass permissions, and the
+        sealed credentials by id, label, level and dates (never the
+        selector). A scoped personal access token that holds
         `access.roles.view` may read it. Computed on every read, no cache.
       tags: [admin]
       responses:
@@ -28174,12 +28229,64 @@ paths:
                 $ref: '#/components/schemas/AccessPosture'
               example:
                 checks:
+                  - id: no_emergency_path
+                    severity: fail
+                    state: pass
+                    text_key: admin.access.posture.no_emergency_path
+                    text: Single sign-on is the only way in, and 1 usable sealed credential of the level super_admin exists for the day the identity provider is down.
+                    facts:
+                      count: 1
+                      roles: []
+                      people: []
+                      credentials:
+                        - id: 6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b
+                          label: envelope A, safe 2
+                          level: super_admin
+                          unbound: false
+                          issued_at: '2026-01-05T09:00:00Z'
+                          expires_at: '2026-12-20T09:00:00Z'
+                      elevations: []
+                  - id: break_glass_approval_off
+                    severity: fail
+                    state: pass
+                    text_key: admin.access.posture.break_glass_approval_off
+                    text: 'Break-glass approval is on: every elevation request needs a second person.'
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
+                  - id: sealed_without_trusted_proxies
+                    severity: fail
+                    state: pass
+                    text_key: admin.access.posture.sealed_without_trusted_proxies
+                    text: The trusted proxy list is set, so the sealed sign-in page limits attempts per client.
+                    facts:
+                      count: 1
+                      roles: []
+                      people: []
+                      credentials:
+                        - id: 6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b
+                          label: envelope A, safe 2
+                          level: super_admin
+                          unbound: false
+                          issued_at: '2026-01-05T09:00:00Z'
+                          expires_at: '2026-12-20T09:00:00Z'
+                      elevations: []
+                  - id: sealed_credential_expired
+                    severity: fail
+                    state: pass
+                    text_key: admin.access.posture.sealed_credential_expired
+                    text: No sealed credential is past its lifetime.
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
+                  - id: no_notice_channel
+                    severity: fail
+                    state: pass
+                    text_key: admin.access.posture.no_notice_channel
+                    text: Break-glass notices go out by e-mail.
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
                   - id: builtin_name_collision
                     severity: fail
                     state: pass
                     text_key: admin.access.posture.builtin_name_collision
                     text: Every role with a built-in name is recorded as built-in.
-                    facts: { count: 0, roles: [], people: [] }
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
                   - id: builtin_set_drift
                     severity: fail
                     state: attention
@@ -28188,33 +28295,110 @@ paths:
                       These built-in roles hold a set that differs from the one Elitea defines: admin.
                       A built-in set is locked in the console; put it back from the main workload with
                       `elitea-main admin-role reset admin`.
-                    facts: { count: 1, roles: [admin], people: [] }
+                    facts: { count: 1, roles: [admin], people: [], credentials: [], elevations: [] }
+                  - id: break_glass_too_few_approvers
+                    severity: warn
+                    state: pass
+                    text_key: admin.access.posture.break_glass_too_few_approvers
+                    text: 2 people hold access.breakglass.approve.
+                    facts:
+                      count: 2
+                      roles: []
+                      people:
+                        - { id: 11, name: Ada Admin, email: ada@example.com }
+                        - { id: 12, name: Ben Admin, email: ben@example.com }
+                      credentials: []
+                      elevations: []
+                  - id: break_glass_no_independent_reviewer
+                    severity: warn
+                    state: pass
+                    text_key: admin.access.posture.break_glass_no_independent_reviewer
+                    text: 1 person outside the administrators holds access.breakglass.review.
+                    facts:
+                      count: 1
+                      roles: []
+                      people:
+                        - { id: 14, name: Sam Auditor, email: sam@example.com }
+                      credentials: []
+                      elevations: []
+                  - id: unreviewed_elevations
+                    severity: warn
+                    state: pass
+                    text_key: admin.access.posture.unreviewed_elevations
+                    text: No elevation of the last 90 days went unreviewed without an acknowledgement.
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
+                  - id: sealed_credential_expiring
+                    severity: warn
+                    state: attention
+                    text_key: admin.access.posture.sealed_credential_expiring
+                    text: >-
+                      1 sealed credential expires within 30 days: envelope A, safe 2
+                      [6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b] (super_admin, issued 324 days ago, expires
+                      2026-12-20). Issue a replacement, then revoke the old one.
+                    facts:
+                      count: 1
+                      roles: []
+                      people: []
+                      credentials:
+                        - id: 6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b
+                          label: envelope A, safe 2
+                          level: super_admin
+                          unbound: false
+                          issued_at: '2026-01-05T09:00:00Z'
+                          expires_at: '2026-12-20T09:00:00Z'
+                      elevations: []
+                  - id: unbound_sealed_credential
+                    severity: warn
+                    state: pass
+                    text_key: admin.access.posture.unbound_sealed_credential
+                    text: No unbound sealed credential can be used.
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
                   - id: inherit_tokens
                     severity: warn
                     state: attention
                     text_key: admin.access.posture.inherit_tokens
                     text: >-
-                      2 personal access tokens have inherit administration access: they act with their
+                      2 personal access tokens have inherit administration access: each acts with its
                       owner's whole administration set. Give each the scopes it needs, or none.
-                    facts: { count: 2, roles: [], people: [] }
+                    facts: { count: 2, roles: [], people: [], credentials: [], elevations: [] }
                   - id: custom_role_legacy_permission
                     severity: warn
                     state: pass
                     text_key: admin.access.posture.custom_role_legacy_permission
                     text: No custom role holds a legacy permission.
-                    facts: { count: 0, roles: [], people: [] }
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
                   - id: legacy_system_role_held
                     severity: warn
                     state: pass
                     text_key: admin.access.posture.legacy_system_role_held
                     text: Nobody holds the legacy role system.
-                    facts: { count: 0, roles: [], people: [] }
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
                   - id: initial_global_admins_configured
                     severity: warn
                     state: pass
                     text_key: admin.access.posture.initial_global_admins_configured
                     text: identity.initial_global_admins is not configured.
-                    facts: { count: 0, roles: [], people: [] }
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
+                  - id: sealed_without_network_range
+                    severity: info
+                    state: attention
+                    text_key: admin.access.posture.sealed_without_network_range
+                    text: >-
+                      The sealed sign-in page admits any network address. This is the default, because an
+                      identity provider outage often takes the VPN with it. A deployment with a bastion or
+                      a fixed egress can limit the page to a network range.
+                    facts:
+                      count: 1
+                      roles: []
+                      people: []
+                      credentials:
+                        - id: 6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b
+                          label: envelope A, safe 2
+                          level: super_admin
+                          unbound: false
+                          issued_at: '2026-01-05T09:00:00Z'
+                          expires_at: '2026-12-20T09:00:00Z'
+                      elevations: []
                   - id: super_admin_holders
                     severity: info
                     state: attention
@@ -28225,15 +28409,17 @@ paths:
                       roles: []
                       people:
                         - { id: 11, name: Ada Admin, email: ada@example.com }
+                      credentials: []
+                      elevations: []
                   - id: legacy_system_role_exists
                     severity: info
                     state: pass
                     text_key: admin.access.posture.legacy_system_role_exists
                     text: The legacy role system does not exist.
-                    facts: { count: 0, roles: [], people: [] }
+                    facts: { count: 0, roles: [], people: [], credentials: [], elevations: [] }
                 failures: 1
-                warnings: 1
-                notices: 1
+                warnings: 2
+                notices: 2
                 checked_at: '2026-11-25T12:00:00Z'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
@@ -28921,6 +29107,208 @@ paths:
         '500': { $ref: '#/components/responses/500' }
         '503':
           description: The elevation requests are not configured on this deployment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/access/elevations/{elevationID}/start:
+    post:
+      operationId: startElevation
+      summary: Start an approved elevation
+      description: |
+        Starts the caller's approved request in the browser session that made
+        it (ADR-0059 decision 5, "Path 1" steps 4 to 6, R2.2c). The expiry is
+        computed now, from the start and the duration of the request. The
+        row, its `started` security audit event and the activation notices are
+        written in one transaction. There is no extension: more time is a new
+        request after this one ends.
+
+        For a holder of `access.breakglass.request` through a standing role,
+        in a browser session whose sign-in is within the re-authentication
+        window of the `break_glass` section (default and maximum 15 minutes).
+        An older sign-in answers 401 `reauthentication_required`: the client
+        signs in again with the limit and retries. Another session of the
+        same person answers 403 `elevation_other_session`. An approval older
+        than the request lifetime answers 410 `elevation_approval_expired`.
+        The person checks of the approval are repeated. No body.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/ElevationID'
+      responses:
+        '200':
+          description: The active elevation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Elevation'
+              example:
+                id: 0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a
+                state: active
+                path: approved
+                level: admin
+                reason_code: incident
+                reason: The model provider is down and the routing must be changed now.
+                ticket: INC-4711
+                duration_minutes: 60
+                person: { id: 12, name: Rui Responder, email: rui@example.com }
+                approver: { id: 11, name: Ada Admin, email: ada@example.com }
+                denial_reason_code: null
+                requested_at: '2026-11-25T10:00:00Z'
+                request_expires_at: null
+                decided_at: '2026-11-25T10:05:00Z'
+                started_at: '2026-11-25T10:08:00Z'
+                expires_at: '2026-11-25T11:08:00Z'
+                ended_at: null
+                end_reason: null
+                review_state: null
+                time_left_seconds: 3600
+        '401':
+          description: >
+            Not signed in, or the sign-in of the session is older than the
+            re-authentication window, or its time is not proven: `code`
+            `reauthentication_required`. The client starts a limited sign-in
+            and retries: `/auth/oidc/login?max_age=<limit>&target_to=<path>`,
+            `/auth/saml/login?max_age=<limit>&target_to=<path>` or
+            `/auth/form/reauthenticate?target_to=<path>`, by the method header.
+          headers:
+            X-Elitea-Reauthentication-Max-Age:
+              schema: { type: integer }
+              description: The limit in whole seconds, on `reauthentication_required` only.
+            X-Elitea-Reauthentication-Method:
+              schema: { type: string }
+              description: >
+                `oidc`, `saml` or `form`: the sign-in that renews this session.
+                Absent when the caller has no browser re-entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            403: the credential is not a browser session
+            (`elevation_credential_refused`), the caller lacks
+            `access.breakglass.request` (`error` only), the request was made
+            in another session of the caller (`elevation_other_session`), the
+            person can no longer hold an elevation (suspended, without a
+            standing `access.breakglass.request`;
+            `elevation_requester_not_eligible`), or the approver no longer
+            holds the level of the approval (`elevation_approver_not_eligible`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElevationRefusal'
+              example:
+                error: start the elevation in the session that requested it
+                code: elevation_other_session
+        '404': { $ref: '#/components/responses/ElevationNotFound' }
+        '409':
+          description: >-
+            409: the request is not approved (`elevation_not_approved`), it
+            started already (`elevation_already_started`), or the session
+            holds an active elevation already (`elevation_session_elevated`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElevationRefusal'
+              example:
+                error: the request started already; more time is a new request after this one ends
+                code: elevation_already_started
+        '410':
+          description: >-
+            410 Gone: the approval is older than the request lifetime
+            (`elevation_approval_expired`). The requester makes a new request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElevationRefusal'
+              example:
+                error: the approval expired before the start; make a new request
+                code: elevation_approval_expired
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: >-
+            The elevation start is not configured on this deployment, or the
+            provisional grants are not available yet.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/access/elevations/{elevationID}/end:
+    post:
+      operationId: endElevation
+      summary: End an active elevation early
+      description: |
+        Ends an active elevation now (ADR-0059 decision 5, R2.2c). The holder
+        ends their own, with the end reason `holder`; a holder of
+        `access.breakglass.approve` through a standing role ends anyone's,
+        with the end reason `approver`. The end writes its `ended` security
+        audit event and moves the elevation to `review_pending`. The next
+        request of the session resolves no elevated permission.
+
+        For a holder of `access.breakglass.request` or
+        `access.breakglass.approve`, in a browser session. An elevated
+        session can call it. No body.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/ElevationID'
+      responses:
+        '200':
+          description: The ended elevation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Elevation'
+              example:
+                id: 0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a
+                state: review_pending
+                path: approved
+                level: admin
+                reason_code: incident
+                reason: The model provider is down and the routing must be changed now.
+                ticket: INC-4711
+                duration_minutes: 60
+                person: { id: 12, name: Rui Responder, email: rui@example.com }
+                approver: { id: 11, name: Ada Admin, email: ada@example.com }
+                denial_reason_code: null
+                requested_at: '2026-11-25T10:00:00Z'
+                request_expires_at: null
+                decided_at: '2026-11-25T10:05:00Z'
+                started_at: '2026-11-25T10:08:00Z'
+                expires_at: '2026-11-25T11:08:00Z'
+                ended_at: '2026-11-25T10:30:00Z'
+                end_reason: holder
+                review_state: review_pending
+                time_left_seconds: 0
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: >-
+            403: the credential is not a browser session
+            (`elevation_credential_refused`), the caller holds neither
+            permission (`error` only), or the caller is neither the holder nor
+            a standing holder of `access.breakglass.approve`
+            (`elevation_end_forbidden`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElevationRefusal'
+              example:
+                error: only the holder or a holder of access.breakglass.approve ends an elevation
+                code: elevation_end_forbidden
+        '404': { $ref: '#/components/responses/ElevationNotFound' }
+        '409':
+          description: >-
+            409: the elevation is not active: it never started, it ended, or
+            it ran out (`elevation_not_active`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ElevationRefusal'
+              example:
+                error: the elevation is not active
+                code: elevation_not_active
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: The elevation end is not configured on this deployment.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

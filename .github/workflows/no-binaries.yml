@@ -77,6 +77,15 @@ jobs:
       - name: The critical-actions upgrade note matches the registry
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-critical-actions-note.mjs
+      # The break-glass runbook (ADR-0059 R2.10b) keeps the sections an
+      # alert, a posture check or the hardening checklist links to on the day
+      # the identity provider is down: the drill, the database outage, the
+      # environment repair, issuing at incident time, the level for an
+      # identity provider repair and the address inside the source range.
+      # Every docs link to a runbook anchor must resolve.
+      - name: The break-glass runbook keeps its required sections
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-break-glass-runbook.mjs
       # One Rust version everywhere (PR #1297): every rust-toolchain.toml, every
       # `FROM rust:` image (same digest in every stage) and every crate's
       # rust-version, held to the repository-root pin. This workflow has no
@@ -142,10 +151,12 @@ jobs:
           # it); sunset-reminder.mjs is the decision of sunset-reminder.yml.
           # check-critical-actions-note.mjs holds the R1.2b upgrade note to the
           # action table; it runs above.
+          # check-break-glass-runbook.mjs holds the R2.10b runbook sections
+          # and the links to them; it runs above.
           # action-archive-list.mjs is the action set eng-runner-image.yml
           # bakes into the pool image (the codeload 429 fix); its reader and
           # the runner's cache layout are tested here.
-          for t in check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note action-archive-list; do
+          for t in check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

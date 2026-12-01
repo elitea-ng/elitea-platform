@@ -32,6 +32,9 @@ const (
 	ElevationsPendingPattern = adminPrefix + "/access/elevations/pending"
 	ElevationApprovePattern  = adminPrefix + "/access/elevations/{elevationID}/approve"
 	ElevationDenyPattern     = adminPrefix + "/access/elevations/{elevationID}/deny"
+	// The start and the early end (R2.2c).
+	ElevationStartPattern = adminPrefix + "/access/elevations/{elevationID}/start"
+	ElevationEndPattern   = adminPrefix + "/access/elevations/{elevationID}/end"
 )
 
 // The review after use (ADR-0059 R2.9a): the review of one elevation, its
@@ -173,6 +176,13 @@ func actionRows() []Action {
 		post(ElevationsPattern, AccessBreakglassRequest).elevation(deny).tokenNever(),
 		post(ElevationApprovePattern, AccessBreakglassApprove).elevation(deny).tokenNever(),
 		post(ElevationDenyPattern, AccessBreakglassApprove).elevation(deny).tokenNever(),
+		// The start (R2.2c) is a ledger write and `deny` under an
+		// elevation: a session holds one elevation, and more time is a new
+		// request. The early end stays `allow`: the holder ends their own
+		// elevation FROM the elevated session, and the ledger admits only
+		// the holder and a standing approver.
+		post(ElevationStartPattern, AccessBreakglassRequest).elevation(deny).tokenNever(),
+		post(ElevationEndPattern, AccessBreakglassRequest).tokenNever(),
 		read(ElevationsMinePattern, AccessBreakglassRequest).tokenNever(),
 		read(ElevationsPendingPattern, AccessBreakglassApprove).tokenNever(),
 		read(ElevationsPattern, AccessRolesView).tokenNever(),
@@ -223,7 +233,10 @@ func actionRows() []Action {
 		// People and access: SCIM. Split by action (R0.4c): minting, rotating
 		// and deleting a client are trust actions (identity.sso.trust.manage or
 		// super_admin, in the handler); a revoke and the bindings are settings.
-		// A binding write also meets the role rule of #2555.
+		// A binding write also meets the role rule of #2555. A binding to an
+		// ADMINISTRATION role is a trust action, refused in the handler without
+		// identity.sso.trust.manage by a standing role, and refused to every
+		// elevation (R4.4a, issue 2550; api/v2/admin/scim_admin_role_binding.go).
 		post(admin("/scim_clients/administration"), IdentitySSOTrustManage).critical(sealed).tokenAllowed(trustRepair),
 		post(admin("/scim_clients/administration/{id}/rotate"), IdentitySSOTrustManage).critical(sealed).
 			tokenAllowed(trustRepair),

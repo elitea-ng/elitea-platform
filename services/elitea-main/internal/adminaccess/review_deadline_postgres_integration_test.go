@@ -153,13 +153,24 @@ func TestNoReviewerMakesTheReviewTerminal(t *testing.T) {
 	if notices == 0 {
 		t.Fatal("the move wrote no notice row")
 	}
+	// The move is dated (shared 0289): the posture list reads this time.
+	var movedAt []time.Time
+	rows, err := pool.Query(t.Context(), `
+SELECT created_at FROM elitea_auth.admin_elevation_items WHERE elevation_id = $1 AND kind = $2`,
+		elevation.ID, adminaccess.ReviewItemUnreviewed)
+	if err == nil {
+		movedAt, err = pgx.CollectRows(rows, pgx.RowTo[time.Time])
+	}
+	if err != nil || len(movedAt) != 1 || !movedAt[0].Equal(base.Add(73*time.Hour)) {
+		t.Fatalf("the move is dated %v (%v), want one item at %s", movedAt, err, base.Add(73*time.Hour))
+	}
 
 	for _, at := range []time.Duration{97 * time.Hour, 121 * time.Hour} {
 		if result := deadlinePass(t, pool, base.Add(at)); result.Overdue != 0 || result.Unreviewed != 0 {
 			t.Fatalf("pass at %s = %+v, want nothing", at, result)
 		}
 	}
-	if overdueItems(t, pool, elevation.ID) != 0 ||
+	if overdueItems(t, pool, elevation.ID) != 0 || unreviewedItems(t, pool, elevation.ID) != 1 ||
 		eventsOfAction(t, pool, elevation.ID, securityaudit.ElevationUnreviewed) != 1 ||
 		noticesOfKind(t, pool, elevation.ID, adminaccess.NoticeUnreviewedNoReviewer) != notices ||
 		noticesOfKind(t, pool, elevation.ID, adminaccess.NoticeReviewOverdue) != 0 {
@@ -211,4 +222,15 @@ func TestAnOverdueReviewIsRaisedOnceADay(t *testing.T) {
 	if result := deadlinePass(t, pool, base.Add(145*time.Hour)); result.Unreviewed != 1 {
 		t.Fatalf("pass after the last reviewer left = %+v, want the terminal move", result)
 	}
+}
+
+func unreviewedItems(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), `
+SELECT count(*) FROM elitea_auth.admin_elevation_items WHERE elevation_id = $1 AND kind = $2`,
+		id, adminaccess.ReviewItemUnreviewed).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

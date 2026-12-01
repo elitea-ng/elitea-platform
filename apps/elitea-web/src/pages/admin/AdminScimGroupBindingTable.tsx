@@ -73,8 +73,14 @@ function MemberSummary({
   );
 }
 
-/** The project cell: the name when there is one, and always the id. */
+/**
+ * The project cell: the name when there is one, and always the id. An
+ * administration binding names no project.
+ */
 function projectLabel(binding: AdminScimGroupBinding): string {
+  if (binding.mode === "administration") {
+    return "—";
+  }
   if (binding.project_name === undefined || binding.project_name === "") {
     return `#${String(binding.project_id)}`;
   }
@@ -145,7 +151,7 @@ export function AdminScimGroupBindingTable({
                 <Button
             variant="elitea" color="tertiary"
                   size="small"
-                  disabled={viewOnly}
+                  disabled={viewOnly || binding.mode === "administration"}
                   onClick={() => {
                     onEdit(binding);
                   }}

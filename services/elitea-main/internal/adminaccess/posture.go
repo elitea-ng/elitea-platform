@@ -16,9 +16,9 @@ package adminaccess
 // text key's last part and the anchor of its docs entry), a severity and one
 // read: one query or one configuration read (the presence of the seed
 // record is read once per list), so the list stays cheap enough for a Home
-// card with no cache. Later stories add their own checks here
-// (R2.14b, the break-glass checks; R2.15, Form sign-in beside single
-// sign-on); the order of postureChecks is the order of the list.
+// card with no cache. Later stories add their own checks here (R2.14b, the
+// break-glass checks, in posture_break_glass.go; R2.15, Form sign-in beside
+// single sign-on); the order of postureChecks is the order of the list.
 //
 // A finding's facts are counts, role names and, for the checks that are
 // about people, the people: the route that serves them is gated on
@@ -79,6 +79,10 @@ type PostureFacts struct {
 	Count  int
 	Roles  []string
 	People []PosturePerson
+	// Credentials are the sealed credentials a break-glass check is about.
+	Credentials []PostureCredential
+	// Elevations are the ids of the elevations a check is about.
+	Elevations []string
 }
 
 // PostureFinding is the answer of one check.
@@ -101,9 +105,13 @@ type PostureSources struct {
 	GlobalAdministratorExists func(ctx context.Context) (bool, error)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// BreakGlass is what the break-glass checks (R2.14b) read beside DB.
+	BreakGlass BreakGlassPostureSources
 
 	// seed memoizes the presence of the seed record for one RunPosture.
 	seed *seedMemo
+	// sealed memoizes the open sealed credentials for one RunPosture.
+	sealed *sealedMemo
 }
 
 type seedMemo struct {
@@ -148,12 +156,24 @@ func (r PostureResult) Failed() bool { return r.Check.Severity == PostureFail &&
 
 // postureChecks is the registry, in list order: fail, then warn, then info.
 var postureChecks = []PostureCheck{
+	{ID: PostureNoEmergencyPath, Severity: PostureFail, Run: checkNoEmergencyPath},
+	{ID: PostureBreakGlassApprovalOff, Severity: PostureFail, Run: checkBreakGlassApprovalOff},
+	{ID: PostureSealedWithoutTrustedProxies, Severity: PostureFail, Run: checkSealedWithoutTrustedProxies},
+	{ID: PostureSealedCredentialExpired, Severity: PostureFail, Run: checkSealedCredentialExpired},
+	{ID: PostureNoNoticeChannel, Severity: PostureFail, Run: checkNoNoticeChannel},
 	{ID: PostureBuiltInNameCollision, Severity: PostureFail, Run: checkBuiltInNameCollision},
 	{ID: PostureBuiltInSetDrift, Severity: PostureFail, Run: checkBuiltInSetDrift},
+	{ID: PostureTooFewApprovers, Severity: PostureWarn, Run: checkTooFewApprovers},
+	{ID: PostureNoIndependentReviewer, Severity: PostureWarn, Run: checkNoIndependentReviewer},
+	{ID: PostureUnreviewedElevations, Severity: PostureWarn, Run: checkUnreviewedElevations},
+	{ID: PostureSealedCredentialExpiring, Severity: PostureWarn, Run: checkSealedCredentialExpiring},
+	{ID: PostureUnboundSealedCredential, Severity: PostureWarn, Run: checkUnboundSealedCredential},
 	{ID: PostureInheritTokens, Severity: PostureWarn, Run: checkInheritTokens},
 	{ID: PostureCustomRoleLegacyPermission, Severity: PostureWarn, Run: checkCustomRoleLegacyPermission},
+	{ID: PostureFormAdminBesideSingleSignOn, Severity: PostureWarn, Run: checkFormAdminBesideSingleSignOn},
 	{ID: PostureLegacySystemRoleHeld, Severity: PostureWarn, Run: checkLegacySystemRoleHeld},
 	{ID: PostureInitialGlobalAdminsConfigured, Severity: PostureWarn, Run: checkInitialGlobalAdmins},
+	{ID: PostureSealedWithoutNetworkRange, Severity: PostureInfo, Run: checkSealedWithoutNetworkRange},
 	{ID: PostureSuperAdminHolders, Severity: PostureInfo, Run: checkSuperAdminHolders},
 	{ID: PostureLegacySystemRoleExists, Severity: PostureInfo, Run: checkLegacySystemRoleExists},
 }
@@ -190,6 +210,7 @@ func ValidatePostureChecks(checks []PostureCheck) error {
 func RunPosture(ctx context.Context, sources PostureSources, checks []PostureCheck) ([]PostureResult, error) {
 	results := make([]PostureResult, 0, len(checks))
 	sources.seed = &seedMemo{}
+	sources.sealed = &sealedMemo{}
 	for _, check := range checks {
 		finding, err := check.Run(ctx, sources)
 		if err != nil {
@@ -200,6 +221,12 @@ func RunPosture(ctx context.Context, sources PostureSources, checks []PostureChe
 		}
 		if finding.Facts.People == nil {
 			finding.Facts.People = []PosturePerson{}
+		}
+		if finding.Facts.Credentials == nil {
+			finding.Facts.Credentials = []PostureCredential{}
+		}
+		if finding.Facts.Elevations == nil {
+			finding.Facts.Elevations = []string{}
 		}
 		results = append(results, PostureResult{Check: check, PostureFinding: finding})
 	}

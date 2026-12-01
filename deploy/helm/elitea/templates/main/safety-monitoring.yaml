@@ -18,7 +18,7 @@
 {{- $exportConfigured := or (index $env "ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT") (index $env "ELITEA_AUDIT_EXPORT_WEBHOOK_URL") }}
 {{- $exportScrapes := and $exportConfigured $export.metrics.podMonitor.enabled }}
 {{- $ownPodMonitor := and $listener (not $exportScrapes) $safety.podMonitor.enabled }}
-{{- $scraped := and $listener (or $exportScrapes $ownPodMonitor) }}
+{{- $scraped := eq (include "elitea-main.metricsScraped" .) "true" }}
 {{- if $ownPodMonitor }}
 # Scrapes elitea-main's GET /metrics on the audit-metrics port for the runtime
 # safety figures (elitea_safety_suspensions_active, elitea_breaker_*).

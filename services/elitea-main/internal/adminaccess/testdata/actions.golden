@@ -8,8 +8,10 @@ GET	/api/v2/admin/access/elevations/pending	-	none	false	allow	never
 POST	/api/v2/admin/access/elevations/{elevationID}/acknowledge	-	none	false	deny	never
 POST	/api/v2/admin/access/elevations/{elevationID}/approve	-	none	false	deny	never
 POST	/api/v2/admin/access/elevations/{elevationID}/deny	-	none	false	deny	never
+POST	/api/v2/admin/access/elevations/{elevationID}/end	-	none	false	allow	never
 GET	/api/v2/admin/access/elevations/{elevationID}/review	-	none	false	allow	never
 POST	/api/v2/admin/access/elevations/{elevationID}/review	-	none	false	deny	never
+POST	/api/v2/admin/access/elevations/{elevationID}/start	-	none	false	deny	never
 GET	/api/v2/admin/access/posture	-	none	false	allow	allowed
 GET	/api/v2/admin/access/reverts	-	none	false	allow	never
 POST	/api/v2/admin/access/reverts/{itemID}/handled	-	none	false	deny	never
