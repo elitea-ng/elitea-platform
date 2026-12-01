@@ -49,7 +49,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { LEGS } from '../../../scripts/ci/e2e-legs.mjs';
+import { LEGS, SMOKE_LEG } from '../../../scripts/ci/e2e-legs.mjs';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -1530,6 +1530,141 @@ describe('ADR-0059 R3.13a — one persona per built-in role, seeded and signed i
     const setup = current.setup.replace('STORAGE_STATE.personas[persona.role]', 'STORAGE_STATE.admin');
     expect(adminPersonaProblems({ ...current, setup })).toContain(
       'auth.setup.ts does not sign every persona in to its own storage state',
+    );
+  });
+});
+
+/* ── rule 11 ────────────────────────────────────────────────────────────── */
+
+/**
+ * The sealed break-glass journey (ADR-0059 R2.7c, #2601) runs with the
+ * identity provider STOPPED, and only through the verb that stops it.
+ *
+ * Four properties, each a way the journey could stop proving anything while
+ * the checks list stays green:
+ *
+ *  1. its project exists, matches the spec, has no `dependencies` (`setup`
+ *     signs in through the stopped provider) and `retries: 0` (the
+ *     credential works once, so a retry could only fail);
+ *  2. both engine projects ignore the spec, so it never runs beside the
+ *     other journeys without the provider stopped, and never stops the
+ *     provider under them;
+ *  3. the verb stops oidc-mock before the command and starts it again in an
+ *     EXIT trap, so a failed journey cannot leave the stack without its
+ *     provider;
+ *  4. CI RUNS IT, with the list reporter only: the HTML report titles each
+ *     fill with its value, and it is uploaded. Also: ci-web-e2e.yml calls the verb with this project, on the
+ *     smoke leg every run of its e2e job has. (Whether that job runs on a
+ *     pull request is the lane filter's decision: scripts/ci/e2e-lane-filter.sh
+ *     counts the sealed spec and the sealed sign-in code as image paths, and
+ *     its own test holds that.)
+ */
+const SEALED_SPEC = 'e2e/journeys/admin/break-glass.sealed.spec.ts';
+
+export function sealedJourneyProblems({ config, workflow, stack }) {
+  const problems = [];
+  const block = projectBlockLines(config, 'sealed-break-glass').join('\n');
+  const pattern = config.match(/const SEALED_BREAK_GLASS_JOURNEY = \/((?:[^/\\\n]|\\.)+)\//);
+  if (!pattern || !new RegExp(pattern[1]).test(SEALED_SPEC)) {
+    problems.push('SEALED_BREAK_GLASS_JOURNEY does not match the spec');
+  }
+  if (block === '' || !/testMatch:\s*SEALED_BREAK_GLASS_JOURNEY/.test(block)) {
+    problems.push('no sealed-break-glass project runs the spec');
+  }
+  if (/dependencies:/.test(block)) problems.push('the sealed-break-glass project depends on another project');
+  if (!/retries:\s*0\b/.test(block)) problems.push('the sealed-break-glass project retries');
+  if (
+    !['chromium', 'webkit'].every((name) =>
+      projectBlockLines(config, name).join('\n').includes('SEALED_BREAK_GLASS_JOURNEY,'),
+    )
+  ) {
+    problems.push('an engine project does not ignore the sealed journey');
+  }
+  const verbStart = stack.indexOf('  sealed-break-glass)');
+  const verb = verbStart < 0 ? '' : stack.slice(verbStart, stack.indexOf('\n    ;;', verbStart));
+  const stop = verb.indexOf('stack_stop_service oidc-mock');
+  const run = verb.indexOf('"$@" ||');
+  if (stop < 0 || run < 0 || stop > run) problems.push('the verb does not stop oidc-mock before the command');
+  if (!/trap sealed_restore EXIT/.test(verb) || !/sealed_restore\(\)[\s\S]*stack_start_service oidc-mock/.test(verb)) {
+    problems.push('the verb does not start oidc-mock again in an EXIT trap');
+  }
+  const step = workflow.match(/if: \$\{\{ matrix\.leg == '([^']+)' \}\}[\s\S]{0,400}?e2e-stack\.sh sealed-break-glass/);
+  if (!step || !/--project=sealed-break-glass\b/.test(workflow)) {
+    problems.push('ci-web-e2e.yml does not run the sealed journey');
+  } else if (step[1] !== SMOKE_LEG.e2e) {
+    problems.push(`ci-web-e2e.yml runs the sealed journey on ${step[1]}, not on the smoke leg ${SMOKE_LEG.e2e}`);
+  }
+  const command = workflow.match(/npx playwright test --project=sealed-break-glass[^\n]*/)?.[0] ?? '';
+  if (command !== '' && (!/--reporter=list\b/.test(command) || /--reporter=[^\s]*html/.test(command))) {
+    problems.push('ci-web-e2e.yml runs the sealed journey with a reporter that records the credential');
+  }
+  if (!/trace:\s*'off'/.test(block)) problems.push('the sealed-break-glass project records a trace');
+  return problems;
+}
+
+describe('#2601 — the sealed journey runs with the identity provider stopped, and only then', () => {
+  const inputs = () => ({ config: read('playwright.config.ts'), workflow: read(E2E_WORKFLOW), stack: read(SEED_SCRIPT) });
+
+  it('holds all four properties', () => {
+    expect(sealedJourneyProblems(inputs())).toEqual([]);
+  });
+
+  it('rejects an engine project that runs the spec', () => {
+    const current = inputs();
+    const config = current.config.replace('        SEALED_BREAK_GLASS_JOURNEY,\n', '');
+    expect(sealedJourneyProblems({ ...current, config })).toContain(
+      'an engine project does not ignore the sealed journey',
+    );
+  });
+
+  it('rejects a project that depends on the setup or retries', () => {
+    const current = inputs();
+    const config = current.config.replace(
+      "      testMatch: SEALED_BREAK_GLASS_JOURNEY,\n      retries: 0,",
+      "      testMatch: SEALED_BREAK_GLASS_JOURNEY,\n      dependencies: ['setup'],\n      retries: 2,",
+    );
+    expect(sealedJourneyProblems({ ...current, config })).toEqual(
+      expect.arrayContaining([
+        'the sealed-break-glass project depends on another project',
+        'the sealed-break-glass project retries',
+      ]),
+    );
+  });
+
+  it('rejects a verb that restores the provider only on success', () => {
+    const current = inputs();
+    const stack = current.stack.replace('trap sealed_restore EXIT', 'true');
+    expect(sealedJourneyProblems({ ...current, stack })).toContain(
+      'the verb does not start oidc-mock again in an EXIT trap',
+    );
+  });
+
+  it('rejects a run that writes the HTML report or a trace', () => {
+    const current = inputs();
+    const workflow = current.workflow.replace('--project=sealed-break-glass --reporter=list', '--project=sealed-break-glass');
+    const config = current.config.replace(/(name: 'sealed-break-glass'[\s\S]*?)trace: 'off',/, '$1');
+    expect(sealedJourneyProblems({ ...current, workflow, config })).toEqual(
+      expect.arrayContaining([
+        'ci-web-e2e.yml runs the sealed journey with a reporter that records the credential',
+        'the sealed-break-glass project records a trace',
+      ]),
+    );
+  });
+
+  it('rejects a workflow that never runs it', () => {
+    const current = inputs();
+    const workflow = current.workflow.replace('e2e-stack.sh sealed-break-glass', 'e2e-stack.sh logs');
+    expect(sealedJourneyProblems({ ...current, workflow })).toContain('ci-web-e2e.yml does not run the sealed journey');
+  });
+
+  it('rejects a workflow that runs it on a leg some runs leave out', () => {
+    const current = inputs();
+    const workflow = current.workflow.replace(
+      "if: ${{ matrix.leg == 'chromium-1of2' }}",
+      "if: ${{ matrix.leg == 'webkit-1of3' }}",
+    );
+    expect(sealedJourneyProblems({ ...current, workflow })).toContain(
+      'ci-web-e2e.yml runs the sealed journey on webkit-1of3, not on the smoke leg chromium-1of2',
     );
   });
 });

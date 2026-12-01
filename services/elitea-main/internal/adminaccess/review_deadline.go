@@ -15,7 +15,8 @@ package adminaccess
 //     rows (and the webhook row) of NoticeReviewOverdue. The time of the last
 //     such item, compared with the injected clock, is the "once a day";
 //   - when none has, the elevation moves to the terminal state
-//     unreviewed_no_reviewer: the `unreviewed` admin.elevation event and the
+//     unreviewed_no_reviewer: the `unreviewed` admin.elevation event, the
+//     `unreviewed` item that dates the move (shared 0289) and the
 //     NoticeUnreviewedNoReviewer notices, written once with the move. Nothing
 //     is raised for it afterwards, and a review of it is refused (the state
 //     check of ReviewElevation): only the acknowledgement of R2.9c is left.
@@ -144,6 +145,13 @@ WHERE id = $1 AND review_state = '`+ElevationReviewPending+`'
 RETURNING `+elevationColumns, id))
 	if err != nil {
 		return false, false, fmt.Errorf("record the review nobody can do: %w", err)
+	}
+	// The time of the move, which the row does not hold: the posture list
+	// (R2.14b) reports a move of the last 90 days.
+	if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, created_at)
+VALUES ($1, '`+ReviewItemUnreviewed+`', $2)`, id, now); err != nil {
+		return false, false, fmt.Errorf("record the time of the move: %w", err)
 	}
 	if _, err := WriteElevationNotices(ctx, tx, ElevationNotice{
 		Kind: NoticeUnreviewedNoReviewer, Elevation: elevation, At: now,

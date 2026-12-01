@@ -46,15 +46,32 @@ func startElevationReconciler(ctx context.Context, pool *pgxpool.Pool, logger *s
 	if err != nil {
 		return fmt.Errorf("compose the elevation reconciler: %w", err)
 	}
-	reconciler.WithReviewTimes(func(ctx context.Context) (time.Duration, time.Duration, error) {
+	reconciler.WithReviewTimes(breakGlassReviewTimes(pool))
+	runElevationReconciler(ctx, routines.NewStore(pool), reconciler.Pass, logger)
+	return nil
+}
+
+// breakGlassReviewTimes reads the review times of the break_glass section
+// (online and sealed) on every call: the reconciler's review deadline and the
+// overdue gauge read the same values.
+func breakGlassReviewTimes(pool *pgxpool.Pool) func(context.Context) (time.Duration, time.Duration, error) {
+	return func(ctx context.Context) (time.Duration, time.Duration, error) {
 		settings, err := platformconfig.LoadBreakGlassSettings(ctx, pool)
 		if err != nil {
 			return 0, 0, err
 		}
 		return settings.ReviewOnline, settings.ReviewSealed, nil
-	})
-	runElevationReconciler(ctx, routines.NewStore(pool), reconciler.Pass, logger)
-	return nil
+	}
+}
+
+// newBreakGlassMetrics composes the break-glass metrics (ADR-0059 R2.10a,
+// R2.10b) over the platform database: the active elevations and the overdue
+// reviews, read at scrape time. nil without a database.
+func newBreakGlassMetrics(pool *pgxpool.Pool) *adminaccess.BreakGlassMetrics {
+	if pool == nil {
+		return nil
+	}
+	return adminaccess.NewBreakGlassMetrics(pool).WithReviewTimes(breakGlassReviewTimes(pool))
 }
 
 // runElevationReconciler runs pass on the routine's loop until ctx ends; the

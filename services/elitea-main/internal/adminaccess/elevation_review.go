@@ -60,6 +60,9 @@ const (
 	// ReviewItemOverdue: the review was raised as overdue (R2.9b), at most
 	// once a day.
 	ReviewItemOverdue = "overdue"
+	// ReviewItemUnreviewed: the move to unreviewed_no_reviewer (R2.9b),
+	// dated at the move (shared 0289); the posture list reads its time.
+	ReviewItemUnreviewed = "unreviewed"
 )
 
 // The changes to a pending reviewer that GuardPendingReviewer lists.

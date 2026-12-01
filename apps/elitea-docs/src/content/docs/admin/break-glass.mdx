@@ -25,6 +25,7 @@ The **Break-glass** section of **Configuration** holds the policy. Only a holder
 | Review time after a sealed sign-in | 24 hours | 1 to 720 |
 | Re-authentication window for the start | 15 minutes | 1 to 15 |
 | Approval-off delay | 24 hours | 1 to 168 |
+| Refuse Form administration (`refuse_form_admin`) | off | on or off (see [Form sign-in beside single sign-on](#form-sign-in-beside-single-sign-on)) |
 
 A deployment can lower any value. It can raise a cap only up to the ceiling in code: 480 minutes online and 240 sealed. A save above a ceiling, or a default above its cap, is refused with `400` and names the setting.
 
@@ -39,6 +40,19 @@ Dual control is the default: a second person with `access.breakglass.approve` ap
 Shortening the approval-off delay needs the same standing `super_admin` (`403` otherwise), since a shorter delay weakens the next switch-off as much as the switch-off itself. Lengthening it needs only the section.
 
 Switching approval back on needs only the section, takes effect at once, cancels a pending switch-off, and writes the same event with `approval_on_restored`.
+
+### Form sign-in beside single sign-on
+
+A deployment can enable Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) and an identity provider at the same time. An identity provider is configured when OIDC is set in the environment (`OIDC_ISSUER_URL`), or when a provider in **Configuration**, **Authentication** is enabled. The Form session of a person who holds an administration role then gives administration through a local password, with no reason, no expiry and no review. It keeps working on upgrade, so that nobody is locked out.
+
+Main selects the sign-in plane when it starts. If an identity provider is configured at start, single sign-on owns the sign-in routes and the Form sign-in page is not served. Only Form sessions issued before that restart still authenticate, until they expire or sign out. If Main starts with Form only and you enable a provider later in the console, Form keeps serving sign-ins, and single sign-on serves sign-ins only after a restart. Mounting Form sign-in beside single sign-on is not part of this release.
+
+- **Every such sign-in is recorded.** A Form sign-in of a person who holds an administration role, while an identity provider is configured, writes the security audit event `admin.elevation` with the action `local_admin_signin`, in the same transaction as the session. The event names the person and the session. If the event cannot be written, the sign-in fails. A deployment with no identity provider configured, and a person with no administration role, write no event.
+- **The setting closes it.** With **Refuse Form administration** on and single sign-on serving sign-ins (a provider configured and single sign-on started), a Form session holds no administration permission, and an elevation grants it nothing. Every administration route answers `403`, and the Form session cannot approve a sign-in of the desktop or mobile app. The person keeps access to projects. A `super_admin` keeps access to every project: that access follows the role name, not the administration permissions. The same person signed in through the identity provider keeps the administration role. While Form is the sign-in plane (Main started with Form only), the setting has no effect, so that the only plane that signs people in keeps its administrators.
+- **When to switch it on.** Switch it on once a [sealed credential](#the-sealed-credential-list) of the level `super_admin` exists: the sealed sign-in is then the way to repair the identity provider when it is down. The setting is off by default. The access posture check `form_admin_beside_single_sign_on` (`warn`) says when to switch it on: Form sign-in is enabled, single sign-on serves sign-ins, the setting is off, and a sealed credential of the level `super_admin` of an active account can be used.
+- **Switching it off.** Any holder of the section can switch it on. Switching it off needs a standing `admin.auth.users.super_admin`, as switching approval off does. Each change writes the security audit event `admin.access.changed` of the kind `break_glass_form_admin`, with the reason code `form_admin_refusal_on` or `form_admin_refusal_off`.
+
+The setting is in force, and it is read on each request: a change takes effect on the next request of every Form session, with no sign-out.
 
 ## Requesting and approving
 
@@ -313,6 +327,26 @@ The list is metadata only. Each row has:
 It never shows the selector, the verifier, the stored digest or anything derived from them, in whole or in part. The list names the people with emergency access, so it follows the rule for lists of administrators: only a holder of `access.breakglass.manage` reads it. An elevation cannot read it (`403 elevation_restricted`, in the table above), and no personal access token can (`403 token_critical_action_refused`), whatever its scopes. Every read is recorded as a security audit decision event, `admin.elevation.credential_list`, with the number of rows, exactly as the operator command `break-glass list` records its read. That is why a client reads the list once per page view and never polls it.
 
 A credential whose account was deleted by hand still lists, with the account's id and no name or e-mail address. If that account was the reserved one, the row reads as bound, not `unbound`, because the credential itself records only the account it names.
+
+## Posture checks
+
+The [access posture](/admin/users-and-roles#access-posture) (`GET /api/v2/admin/access/posture`) checks the break-glass configuration, so that a setup that will not work on the day, or that works too easily, shows up before the day. Only a `fail` check that needs attention counts as a failure. A `warn` check is worth fixing, and an `info` check is a fact.
+
+| Id | Severity | Needs attention when | How to clear it |
+| --- | --- | --- | --- |
+| `no_emergency_path` | `fail` | Single sign-on is the only way to sign in, and no usable sealed credential of the level `super_admin` exists. Single sign-on is the only way in when the Form sign-in routes are not served: Main started with the single sign-on plane (which then owns `/auth`, even if its last provider was disabled later), or an identity provider is configured and Form sign-in is off. When a provider is configured but Main started without the single sign-on plane, the sealed sign-in page is not served either, so the check fails until Main restarts, even with a credential. A credential counts only if it is unused, not revoked and not expired, and its person (or the reserved account) still exists and is not suspended. An `admin`-level credential cannot repair identity trust, so it does not count. Until the sunset date, an `inherit` token of a global administrator can also repair a provider; the check does not count it. | Issue a credential from the main workload with `elitea-main break-glass issue --level super_admin` (see the [runbook](/deployment/break-glass-runbook#sealed-credentials)). |
+| `break_glass_approval_off` | `fail` | Approval is off, or a switch-off is scheduled and its delay has not passed yet. The text gives the time it takes effect. | Switch approval on in **Configuration › Break-glass**. This also cancels a scheduled switch-off. |
+| `sealed_without_trusted_proxies` | `fail` | A sealed credential can be used and the trusted proxy list (`global.trustedProxyCidrs`) is empty. Behind an ingress, every request then has the ingress's address, so the attempt limit of the sealed sign-in page is one bucket for everyone. Failed attempts from anywhere can lock the operator out of the page on the day it is needed. | Set `global.trustedProxyCidrs` to the addresses of your ingress. |
+| `sealed_credential_expired` | `fail` | An unused, unrevoked credential is past its expiry. It is no emergency path any more. The text gives the revoke command of each one. | Revoke it with `elitea-main break-glass revoke <id>`, destroy its envelope, and issue a replacement if it was an emergency path. |
+| `no_notice_channel` | `fail` | No mailer and no notice webhook are configured, so nobody is told when break-glass is used. | Configure outbound e-mail, or the [notice webhook](#who-is-told) `main.breakGlass.noticeWebhook`, or both. |
+| `break_glass_too_few_approvers` | `warn` | Approval is on (or not yet off) and fewer than two people who are not suspended hold `access.breakglass.approve` through a standing role. Nobody approves their own request, so the online path cannot complete for them. | Give a second person a role that holds `access.breakglass.approve` (`admin` or `super_admin`). |
+| `break_glass_no_independent_reviewer` | `warn` | Nobody who holds neither `admin` nor `super_admin` holds `access.breakglass.review`, so an elevation is reviewed by an administrator or by nobody. | Give the Security auditor role to a person who will not use break-glass (see [The review after use](#the-review-after-use)). |
+| `unreviewed_elevations` | `warn` | An elevation moved to `unreviewed_no_reviewer` in the last 90 days and no global administrator has acknowledged it. The facts list the elevation ids. An elevation whose move has no recorded time (one moved during a rolling upgrade by a replica of the previous release) is listed until it is acknowledged. | A global administrator reads each record and [acknowledges it](#notes-and-the-acknowledgement). It also stops being listed 90 days after the move. |
+| `sealed_credential_expiring` | `warn` | A usable credential expires within 30 days. The text names it by its label, its level, its age and its expiry. | Issue a replacement, then revoke the old one. |
+| `unbound_sealed_credential` | `warn` | An unbound credential can be used. It signs in as the reserved break-glass account, not as a named person. The text names it by its custodian label and its age. | Check that each envelope is sealed and with its custodian. Revoke the credential when the envelope is no longer needed. |
+| `sealed_without_network_range` | `info` | A sealed credential can be used and the sealed sign-in page admits any network address. This is the default: an identity provider outage often takes the VPN with it. Never a failure. | Optional. A deployment with a bastion or a fixed egress can limit the sealed sign-in page to a network range, once the release that ships the sealed sign-in page offers the setting. |
+
+A sealed credential in the facts and the text is named by its id, label, level, whether it is unbound, and its issue and expiry dates. The checks other than `sealed_credential_expired` count a credential only if the sealed sign-in would take it: unexpired, and its account exists and is not suspended. The facts never carry its selector or anything derived from its secret.
 
 ## Sealed sessions
 

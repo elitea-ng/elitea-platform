@@ -25,6 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -52,9 +53,21 @@ func postureOf(t *testing.T, pool *pgxpool.Pool, initialAdmins ...string) postur
 		GlobalAdministratorExists: func(ctx context.Context) (bool, error) {
 			return identityrepo.GlobalAdministratorExists(ctx, pool)
 		},
-		Now: func() time.Time { return postureClock },
+		Now:        func() time.Time { return postureClock },
+		BreakGlass: postureBreakGlassSources(pool),
 	})
 	return decodePosture(t, servePosture(t, handler, postureDirectory(), auth.User{ID: "1", UserID: "1"}))
+}
+
+// postureBreakGlassSources is a well-kept break-glass configuration over the
+// break_glass section of pool, for the tests of the other checks.
+func postureBreakGlassSources(pool *pgxpool.Pool) registry.BreakGlassPostureSources {
+	sources := wellKept()
+	sources.Approval = func(ctx context.Context, at time.Time) (registry.BreakGlassApproval, error) {
+		policy, err := platformconfig.LoadBreakGlassPolicy(ctx, pool, at)
+		return policy.PostureApproval(), err
+	}
+	return sources
 }
 
 func exec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
@@ -103,17 +116,19 @@ func expect(t *testing.T, body postureResponse, id, severity, state string) (str
 	return text, count, roles
 }
 
-// On a fresh database every check of the story passes, and nothing counts
-// as a failure.
+// On a fresh database with a well-kept configuration every check passes but
+// the two about people (R2.14b): nobody holds access.breakglass.approve or
+// access.breakglass.review yet. Nothing counts as a failure.
 func TestThePostureOfAFreshDatabasePasses(t *testing.T) {
 	pool := isolatedDatabase(t, postureDatabaseURL(t), "elitea_posture_fresh")
 	body := postureOf(t, pool)
+	nobodyYet := []string{registry.PostureTooFewApprovers, registry.PostureNoIndependentReviewer}
 	for _, c := range body.Checks {
-		if c.State != registry.PostureStatePass {
+		if c.State != registry.PostureStatePass && !slices.Contains(nobodyYet, c.ID) {
 			t.Errorf("%s (%s) does not pass on a fresh database: %s", c.ID, c.Severity, c.Text)
 		}
 	}
-	if body.Failures != 0 || body.Warnings != 0 || body.Notices != 0 {
+	if body.Failures != 0 || body.Notices != 0 {
 		t.Fatalf("a fresh database: %d failures, %d warnings, %d notices", body.Failures, body.Warnings, body.Notices)
 	}
 }
@@ -178,8 +193,17 @@ INSERT INTO public.auth_core__token (uuid, expires, user_id, name, admin_access)
 	if _, count, _ := expect(t, body, registry.PostureInheritTokens, "warn", registry.PostureStateAttention); count != 2 {
 		t.Fatalf("%d inherit tokens, want 2", count)
 	}
-	if body.Failures != 0 || body.Warnings != 1 {
-		t.Fatalf("a warning is counted as %d failures, %d warnings", body.Failures, body.Warnings)
+	// The fresh database also warns that nobody holds the break-glass
+	// permissions yet (R2.14b): every warning is counted, none as a failure.
+	warnings := 0
+	for _, c := range body.Checks {
+		if c.Severity == "warn" && c.State == registry.PostureStateAttention {
+			warnings++
+		}
+	}
+	if body.Failures != 0 || body.Warnings != warnings || warnings < 1 {
+		t.Fatalf("a warning is counted as %d failures, %d warnings (%d warn checks need attention)",
+			body.Failures, body.Warnings, warnings)
 	}
 }
 
@@ -350,4 +374,38 @@ SELECT $1, unnest($2::text[])`, id, role.Permissions); err != nil {
 		t.Fatalf("apply the shared corpus: %v", err)
 	}
 	return pool
+}
+
+// R2.15 on PostgreSQL: the check counts only the sealed credentials that can
+// repair an identity provider (level super_admin, usable, an active
+// account), and only while single sign-on serves.
+func TestThePostureCountsOnlySuperAdminSealedCredentialsOfActiveAccounts(t *testing.T) {
+	pool := isolatedDatabase(t, postureDatabaseURL(t), "elitea_posture_form_admin")
+	previous := registry.CurrentSignInPlanes()
+	t.Cleanup(func() { registry.SetSignInPlanes(previous) })
+	registry.SetSignInPlanes(registry.SignInPlanes{FormSignIn: true, SingleSignOnMounted: true, SingleSignOnFromEnvironment: true})
+
+	active := seedPostureUser(t, pool, "repairer", registry.RoleSuperAdmin)
+	suspended := seedPostureUser(t, pool, "suspended-repairer", registry.RoleSuperAdmin)
+	exec(t, pool, `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended)
+	credential := func(userID int64, level string) {
+		t.Helper()
+		exec(t, pool, `
+INSERT INTO elitea_auth.sealed_credentials (selector, verifier_digest, level, user_id, issued_at, expires_at)
+VALUES (substr(md5(random()::text), 1, 24), '$argon2id$v=19$m=65536,t=3,p=1$c2FsdA$ZGlnZXN0', $1, $2,
+        $3::timestamptz - interval '1 hour', $3::timestamptz + interval '30 days')`, level, userID, postureClock)
+	}
+	credential(active, registry.ElevationLevelAdmin)
+	credential(suspended, registry.ElevationLevelSuperAdmin)
+	if _, state, _, _, _ := postureOf(t, pool).check(t, registry.PostureFormAdminBesideSingleSignOn); state != registry.PostureStatePass {
+		t.Fatalf("an admin-level credential and a suspended super_admin's: %s, want pass", state)
+	}
+	credential(active, registry.ElevationLevelSuperAdmin)
+	_, count, _ := expect(t, postureOf(t, pool), registry.PostureFormAdminBesideSingleSignOn, "warn", registry.PostureStateAttention)
+	if count != 1 {
+		t.Fatalf("counted %d sealed credentials, want 1", count)
+	}
+	// The single sign-on plane not mounted (a Form-only boot): no warning.
+	registry.SetSignInPlanes(registry.SignInPlanes{FormSignIn: true, SingleSignOnFromEnvironment: true})
+	expect(t, postureOf(t, pool), registry.PostureFormAdminBesideSingleSignOn, "warn", registry.PostureStatePass)
 }
