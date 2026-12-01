@@ -57,8 +57,7 @@ use super::events::{
 use super::graph::compiler::{PipelineConfigurationError, PipelineDefinition};
 use super::graph::resume::{PipelineResumeError, PipelineResumeErrorCode};
 use super::graph::{
-    EliteaGraphAgent, PIPELINE_COMPLETED_CONTENT, PipelineNodeEventReceiver,
-    PipelineNodeEventStreamingAgent,
+    PIPELINE_COMPLETED_CONTENT, PipelineNodeEventReceiver, PipelineNodeEventStreamingAgent,
 };
 use super::internal_tools::{
     ASK_USER_METADATA_KEY, ASK_USER_TOOL_NAME, AskUserRequest, InternalToolCatalog,
@@ -3400,8 +3399,8 @@ pub(super) async fn assemble_pipeline_native(
         has_parallel,
         node_runtimes,
     )?;
-    let graph = definition
-        .compile_with_runtime(ROOT_AGENT_NAME, turn_checkpointer, resume, &node_runtimes)
+    let root_agent = definition
+        .compile_agent_with_runtime(ROOT_AGENT_NAME, turn_checkpointer, resume, &node_runtimes)
         .map_err(|error| pipeline_configuration_error(&error))?;
     let root_identity = plan.session_identity()?;
     let OrdinaryNativeAgentPlan {
@@ -3439,7 +3438,7 @@ pub(super) async fn assemble_pipeline_native(
     // deterministic graph state or introduces a pipeline-wide summary model.
     // TurnCheckpointer isolates fresh input without deleting recovery history.
     let agent: Arc<dyn Agent> = Arc::new(
-        EliteaGraphAgent::new(graph)
+        root_agent
             .with_printer_interrupts(Arc::clone(&state.checkpointer), printer_catalog)
             .with_static_interrupts(Arc::clone(&state.checkpointer), static_catalog),
     );

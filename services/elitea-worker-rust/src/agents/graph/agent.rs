@@ -7,16 +7,23 @@
 
 #![allow(dead_code)] // Construction opens with the stored-pipeline compiler.
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use adk_rust::futures::StreamExt as _;
-use adk_rust::graph::Checkpointer;
-use adk_rust::graph::GraphAgent;
-use adk_rust::graph::interrupt::{GraphInterruptPayload, INTERRUPT_METADATA_KEY};
+use adk_rust::graph::interrupt::{
+    GraphInterruptPayload, GraphToolConfirmationPause, INTERRUPT_METADATA_KEY,
+};
+use adk_rust::graph::{
+    Checkpointer, CompiledGraph, ExecutionConfig, GraphAgent, GraphError, State,
+};
 use adk_rust::{
     AdkError, Agent, Content, ErrorCategory, ErrorComponent, Event, EventStream, InvocationContext,
 };
 use async_trait::async_trait;
+
+pub(crate) const PIPELINE_RECURSION_LIMIT_MARKER: &str = "pipeline_recursion_limit_v1";
 
 pub(crate) const PIPELINE_COMPLETED_METADATA_KEY: &str = "elitea.pipeline.completed";
 pub(crate) const PIPELINE_COMPLETED_METADATA_VALUE: &str = "v1";
@@ -263,10 +270,30 @@ pub(crate) fn pipeline_result_event(content: &str) -> Event {
     event
 }
 
+pub(crate) type RootBeforeCallback = Arc<
+    dyn Fn(Arc<dyn InvocationContext>) -> Pin<Box<dyn Future<Output = adk_rust::Result<()>> + Send>>
+        + Send
+        + Sync,
+>;
+pub(crate) type RootInputMapper = Arc<dyn Fn(&dyn InvocationContext) -> State + Send + Sync>;
+pub(crate) type RootOutputMapper = Arc<dyn Fn(&State) -> Vec<Event> + Send + Sync>;
+
+pub(crate) struct DirectRootGraph {
+    pub(crate) graph: Arc<CompiledGraph>,
+    pub(crate) before_callback: Option<RootBeforeCallback>,
+    pub(crate) input_mapper: RootInputMapper,
+    pub(crate) output_mapper: RootOutputMapper,
+}
+
+enum RootGraph {
+    Agent(GraphAgent),
+    Direct(DirectRootGraph),
+}
+
 pub(crate) struct EliteaGraphAgent {
     name: String,
     description: String,
-    graph: GraphAgent,
+    graph: RootGraph,
     sub_agents: Vec<Arc<dyn Agent>>,
     printer_interrupts: Option<PrinterInterruptAdapter>,
     static_interrupts: Option<StaticInterruptAdapter>,
@@ -278,7 +305,23 @@ impl EliteaGraphAgent {
         Self {
             name: graph.name().to_owned(),
             description: graph.description().to_owned(),
-            graph,
+            graph: RootGraph::Agent(graph),
+            sub_agents: Vec::new(),
+            printer_interrupts: None,
+            static_interrupts: None,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn from_direct(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        direct: DirectRootGraph,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            description: description.into(),
+            graph: RootGraph::Direct(direct),
             sub_agents: Vec::new(),
             printer_interrupts: None,
             static_interrupts: None,
@@ -450,7 +493,66 @@ impl Agent for EliteaGraphAgent {
         let author = self.name.clone();
         let printer_interrupts = self.printer_interrupts.clone();
         let static_interrupts = self.static_interrupts.clone();
-        let events = self.graph.run(context).await?;
+        let events: EventStream = match &self.graph {
+            RootGraph::Agent(graph) => graph.run(context).await?,
+            RootGraph::Direct(direct) => {
+                if let Some(callback) = &direct.before_callback {
+                    callback(Arc::clone(&context)).await?;
+                }
+                let input = (direct.input_mapper)(context.as_ref());
+                let config = ExecutionConfig::new(context.session_id())
+                    .with_recursion_limit(super::compiler::PIPELINE_RECURSION_LIMIT)
+                    .with_parent_context(Arc::clone(&context));
+                tracing::info!(
+                    marker = PIPELINE_RECURSION_LIMIT_MARKER,
+                    recursion_limit = super::compiler::PIPELINE_RECURSION_LIMIT,
+                    "running compiled root pipeline"
+                );
+                let graph = Arc::clone(&direct.graph);
+                let output_mapper = Arc::clone(&direct.output_mapper);
+                Box::pin(async_stream::stream! {
+                    match graph.invoke(input, config).await {
+                        Ok(state) => {
+                            for event in output_mapper(&state) {
+                                yield Ok(event);
+                            }
+                        }
+                        Err(GraphError::Interrupted(interrupt)) => {
+                            let tool_confirmation =
+                                GraphToolConfirmationPause::from_interrupted_execution(&interrupt);
+                            let payload = tool_confirmation.clone().map_or_else(
+                                || {
+                                    GraphInterruptPayload::new(
+                                        &interrupt.interrupt,
+                                        &interrupt.thread_id,
+                                        &interrupt.checkpoint_id,
+                                    )
+                                },
+                                GraphInterruptPayload::from_tool_confirmation_pause,
+                            );
+                            let mut event = Event::new("graph_interrupted");
+                            if let Some(pause) = tool_confirmation {
+                                event.llm_response.interrupted = true;
+                                event.llm_response.turn_complete = true;
+                                event.actions.tool_confirmation = Some(pause.request);
+                            }
+                            event.set_content(
+                                Content::new("assistant")
+                                    .with_text(interrupt.interrupt.to_string()),
+                            );
+                            event.provider_metadata.insert(
+                                INTERRUPT_METADATA_KEY.to_owned(),
+                                payload.to_metadata_value(),
+                            );
+                            yield Ok(event);
+                        }
+                        Err(error) => {
+                            yield Err(AdkError::agent(error.to_string()));
+                        }
+                    }
+                })
+            }
+        };
         Ok(Box::pin(async_stream::stream! {
             let mut events = events;
             while let Some(result) = events.next().await {

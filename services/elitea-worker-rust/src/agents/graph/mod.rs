@@ -124,6 +124,8 @@ pub(crate) mod tool_pipeline_threads;
 use elitea_agent_runtime::graph::printer;
 #[cfg(test)]
 mod printer_tests;
+#[cfg(test)]
+mod recursion_limit_tests;
 pub(crate) mod resume;
 use elitea_agent_runtime::graph::router;
 #[cfg(test)]
@@ -165,10 +167,11 @@ pub(crate) mod static_tool_pause;
 pub(crate) use elitea_agent_runtime::graph::turn_checkpointer;
 pub(crate) use elitea_agent_runtime::graph::yaml;
 
+#[cfg(test)]
+pub(crate) use agent::EliteaGraphAgent;
 pub(crate) use agent::{
-    EliteaGraphAgent, PIPELINE_COMPLETED_CONTENT, PIPELINE_COMPLETED_METADATA_KEY,
-    PIPELINE_COMPLETED_METADATA_VALUE, PIPELINE_REUSED_RESULT_METADATA_KEY,
-    pipeline_completed_event, pipeline_result_event,
+    PIPELINE_COMPLETED_CONTENT, PIPELINE_COMPLETED_METADATA_KEY, PIPELINE_COMPLETED_METADATA_VALUE,
+    PIPELINE_REUSED_RESULT_METADATA_KEY, pipeline_completed_event, pipeline_result_event,
 };
 #[cfg(test)]
 pub(crate) use application::APPLICATION_VISIT_STATE_KEY;
