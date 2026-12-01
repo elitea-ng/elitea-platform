@@ -119,6 +119,7 @@ func TestAdministrativeWriteLandsInTheAuditTrailTheAdminPageReads(t *testing.T) 
 	router := asConsoleSession(NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		AuthValidator:      testTokenValidator{user: privilegedAuditTestUser()},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
@@ -243,6 +244,7 @@ func TestRefusedAdministrativeRequestIsRecorded(t *testing.T) {
 	router := asConsoleSession(NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		AuthValidator:      testTokenValidator{user: unprivilegedAuditTestUser()},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,

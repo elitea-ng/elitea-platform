@@ -112,7 +112,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'inherit')`
 		AuthValidator:      testTokenValidator{user: tokenUser},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
-		Auth: AuthDeps{FormSessions: roleUseFormSessions{user: auth.User{
+		Auth: AuthDeps{SessionStore: consoleTestSessions, FormSessions: roleUseFormSessions{user: auth.User{
 			ID: "1", UserID: "1", Email: "admin@test.local", AuthType: "session",
 		}}},
 	})
@@ -207,6 +207,7 @@ func TestARefusedAdministrationRequestRecordsAnEmptyRoleSet(t *testing.T) {
 	router := asConsoleSession(NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		AuthValidator:      testTokenValidator{user: unprivilegedAuditTestUser()},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
@@ -252,6 +253,10 @@ func TestARoleChangeLeavesBothAuditChainsVerifiable(t *testing.T) {
 		"shared/0183_security_audit_outbox.sql",
 		"shared/0206_audit_events_chain.sql",
 		"shared/0260_admin_role_grants.sql",
+		// The console session has a reference (an OIDC row), so the
+		// elevation rule reads its elevations: none here.
+		"shared/0269_admin_elevations.sql",
+		"shared/0283_admin_elevation_items.sql",
 	} {
 		body, err := platformmigrations.Files.ReadFile(file)
 		if err != nil {
@@ -285,6 +290,7 @@ ON CONFLICT DO NOTHING`, adminaccess.ModelsAdminAuditTrailView); err != nil {
 	router := NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
 	})
