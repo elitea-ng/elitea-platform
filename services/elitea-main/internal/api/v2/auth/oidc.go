@@ -228,7 +228,10 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// The limit is bound to the SIGNED state, never read again from the
 	// callback's query: a caller who could drop it there would get an
 	// unlimited sign-in for a login the console asked to be limited.
-	stateValue := encodeLoginHead(stateNonce, limit, limited) + "|" + targetTo
+	// A limited sign-in also binds the session that started it, which the
+	// callback renews in place (issue 2597).
+	stateValue := encodeBoundLoginHead(stateNonce, limit, limited, boundSessionRef(h.sessions, r, limited)) +
+		"|" + targetTo
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     oidcStateCookie,
@@ -355,6 +358,9 @@ func (h *OIDCHandler) consumeState(cookieValue, queryState string) (oidcLoginSta
 		login.targetTo = safeRedirectTarget(state[separator+1:])
 	}
 	login.limit, login.limited = decodeLoginHead(head)
+	if login.limited {
+		login.sessionRef = decodeLoginSessionRef(head)
+	}
 	return login, true
 }
 
@@ -608,7 +614,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
 		return
 	}
-	if !issueBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, browsersession.NewSession{
+	if !issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
 		UserID:          numericUserID,
 		Email:           claims.Email,
 		Provider:        browsersession.ProviderOIDC,

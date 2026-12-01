@@ -61,6 +61,58 @@ func issueBrowserSession(
 	return true
 }
 
+// boundSessionRef answers the reference of the live browser session that
+// starts a LIMITED sign-in, to bind to its signed login state (issue 2597),
+// and 0 for an ordinary sign-in or a browser with no live session.
+func boundSessionRef(manager *browsersession.Manager, r *http.Request, limited bool) int64 {
+	if !limited || manager == nil {
+		return 0
+	}
+	cookie, err := r.Cookie(browsersession.CookieName)
+	if err != nil || cookie.Value == "" {
+		return 0
+	}
+	session, err := manager.Validate(r.Context(), cookie.Value)
+	if err != nil {
+		return 0
+	}
+	return session.Ref
+}
+
+// issueOrStepUpBrowserSession completes a sign-in. A limited sign-in whose
+// login state bound a session (sessionRef) renews THAT session in place when
+// the callback presents it again, it is still live, and the verified person
+// and plane are its own (browsersession.Manager.StepUpCookie): the session
+// keeps its reference, so an elevation request made in it can be started
+// (ADR-0059 decision 5, "Path 1" step 4; issue 2597). Every other case writes
+// a new session, as an ordinary sign-in does.
+func issueOrStepUpBrowserSession(
+	w http.ResponseWriter,
+	manager *browsersession.Manager,
+	secretKey string,
+	secureCookies bool,
+	sessionRef int64,
+	request browsersession.NewSession,
+	r *http.Request,
+) bool {
+	if manager != nil && sessionRef > 0 {
+		if cookie, err := r.Cookie(browsersession.CookieName); err == nil && cookie.Value != "" {
+			value, lifetime, stepped, err := manager.StepUpCookie(r.Context(), cookie.Value, sessionRef, request)
+			if err != nil {
+				slog.Error("the browser session could not be re-authenticated",
+					"err", err, "provider", request.Provider, "user_id", request.UserID)
+				http.Error(w, "session could not be created", http.StatusInternalServerError)
+				return false
+			}
+			if stepped {
+				browsersession.SetCookie(w, value, secureCookies, lifetime)
+				return true
+			}
+		}
+	}
+	return issueBrowserSession(w, manager, secretKey, secureCookies, request, r)
+}
+
 // ensurePersonalProject asks for the caller's personal project at SIGN-IN and
 // waits a BOUNDED moment for it.
 //

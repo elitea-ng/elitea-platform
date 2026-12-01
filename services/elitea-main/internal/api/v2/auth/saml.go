@@ -365,8 +365,9 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// ACS's form: an assertion cannot be made to count as a fresh
 	// authentication by anything the browser or the identity provider sends.
 	http.SetCookie(w, &http.Cookie{
-		Name:     samlRequestCookie,
-		Value:    signBrowserValue(h.secretKey, encodeLoginHead(requestID, limit, limited)+"|"+target),
+		Name: samlRequestCookie,
+		Value: signBrowserValue(h.secretKey,
+			encodeBoundLoginHead(requestID, limit, limited, boundSessionRef(h.sessions, r, limited))+"|"+target),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   h.secureCookies,
@@ -477,7 +478,7 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
 		return
 	}
-	if !issueBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, browsersession.NewSession{
+	if !issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
 		UserID:   numericUserID,
 		Email:    email,
 		Provider: browsersession.ProviderSAML,
@@ -560,6 +561,9 @@ func (h *SAMLHandler) consumeRequestCookie(
 		request.requestID = head[:limitAt]
 	}
 	request.limit, request.limited = decodeLoginHead(head)
+	if request.limited {
+		request.sessionRef = decodeLoginSessionRef(head)
+	}
 	if request.requestID == "" {
 		return samlLoginRequest{}, false
 	}

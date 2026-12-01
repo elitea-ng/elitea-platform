@@ -1,0 +1,195 @@
+package auth
+
+// A limited sign-in renews the session that started it in place (ADR-0059
+// decision 5, "Path 1" step 4; issue 2597). The store's rules are the DB
+// tests of internal/auth/browsersession; these hold the planes to them: the
+// login binds the session, and the callback renews only that session when it
+// presents it again, and writes a new one otherwise.
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+)
+
+// steppingSessions is memorySessions with references and the step-up write.
+type steppingSessions struct {
+	*memorySessions
+	next int64
+}
+
+func (s *steppingSessions) Insert(ctx context.Context, session browsersession.Session) error {
+	s.next++
+	session.Ref = s.next
+	return s.memorySessions.Insert(ctx, session)
+}
+
+func (s *steppingSessions) StepUp(_ context.Context, step browsersession.StepUp) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row, ok := s.rows[step.OldID]
+	if !ok || row.Ref != step.Ref || row.RevokedAt != nil {
+		return false, nil
+	}
+	delete(s.rows, step.OldID)
+	row.ID, row.AuthenticatedAt, row.AuthenticationProven = step.NewID, step.AuthenticatedAt, true
+	s.rows[step.NewID] = row
+	return true, nil
+}
+
+func newSteppingSessions(t *testing.T) (*browsersession.Manager, *steppingSessions) {
+	t.Helper()
+	store := &steppingSessions{memorySessions: newMemorySessions()}
+	manager, err := browsersession.NewManager(store, browsersession.Policy{
+		IdleTimeout: time.Hour, AbsoluteLifetime: 24 * time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return manager, store
+}
+
+func signedInCookie(t *testing.T, manager *browsersession.Manager, userID int64) (*http.Cookie, browsersession.Session) {
+	t.Helper()
+	value, err := manager.Create(t.Context(), browsersession.NewSession{
+		UserID: userID, Email: "person@example.test", Provider: browsersession.ProviderOIDC,
+		AuthenticatedAt: time.Now().Add(-time.Hour), AuthenticationProven: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := manager.Validate(t.Context(), value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &http.Cookie{Name: browsersession.CookieName, Value: value}, session
+}
+
+func TestALimitedOIDCSignInBindsTheSessionThatStartedIt(t *testing.T) {
+	provider := newFakeIdentityProvider(t)
+	manager, _ := newSteppingSessions(t)
+	handler := provider.handler(t, nil).WithSessionManager(manager)
+	cookie, session := signedInCookie(t, manager, 7)
+
+	state := func(query string, cookies ...*http.Cookie) oidcLoginState {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodGet, "/auth/oidc/login?"+query, nil)
+		for _, c := range cookies {
+			request.AddCookie(c)
+		}
+		recorder := httptest.NewRecorder()
+		handler.Login(recorder, request)
+		authorizeURL, err := url.Parse(recorder.Header().Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range recorder.Result().Cookies() {
+			if c.Name == oidcStateCookie {
+				login, ok := handler.consumeState(c.Value, authorizeURL.Query().Get("state"))
+				if !ok {
+					t.Fatal("the state does not verify")
+				}
+				return login
+			}
+		}
+		t.Fatal("no state cookie")
+		return oidcLoginState{}
+	}
+	if login := state("max_age=900&target_to=%2Fadmin", cookie); login.sessionRef != session.Ref ||
+		!login.limited || login.limit != 15*time.Minute || login.targetTo != "/admin" {
+		t.Fatalf("a limited sign-in from a session: %+v, want ref %d and the 15m limit", login, session.Ref)
+	}
+	if login := state("max_age=900&target_to=%2Fadmin"); login.sessionRef != 0 {
+		t.Fatalf("a limited sign-in with no session bound ref %d", login.sessionRef)
+	}
+	if login := state("target_to=%2Fadmin", cookie); login.sessionRef != 0 || login.limited {
+		t.Fatalf("an ordinary sign-in bound %+v", login)
+	}
+	revoked := &http.Cookie{Name: browsersession.CookieName, Value: cookie.Value}
+	if err := manager.Revoke(t.Context(), cookie.Value); err != nil {
+		t.Fatal(err)
+	}
+	if login := state("max_age=900&target_to=%2Fadmin", revoked); login.sessionRef != 0 {
+		t.Fatalf("a revoked session was bound: ref %d", login.sessionRef)
+	}
+}
+
+func TestTheCallbackRenewsOnlyTheBoundSession(t *testing.T) {
+	fresh := func(userID int64) browsersession.NewSession {
+		return browsersession.NewSession{UserID: userID, Email: "person@example.test",
+			Provider: browsersession.ProviderOIDC, AuthenticatedAt: time.Now().Add(-time.Second), AuthenticationProven: true}
+	}
+	complete := func(t *testing.T, manager *browsersession.Manager, ref int64, request browsersession.NewSession, cookie *http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		if !issueOrStepUpBrowserSession(w, manager, "unused-secret", true, ref, request, r) {
+			t.Fatalf("the sign-in was refused: %s", w.Body)
+		}
+		return w
+	}
+
+	t.Run("the bound session, presented again, is renewed in place", func(t *testing.T) {
+		manager, store := newSteppingSessions(t)
+		cookie, session := signedInCookie(t, manager, 7)
+		w := complete(t, manager, session.Ref, fresh(7), cookie)
+		renewed := store.only(t)
+		issued := sessionCookieOf(t, w)
+		if renewed.Ref != session.Ref || issued.Value == cookie.Value ||
+			browsersession.CookieValue(renewed.ID) != issued.Value || !renewed.AuthenticationProven {
+			t.Fatalf("renewed %+v with cookie %q, want ref %d under a new cookie", renewed, issued.Value, session.Ref)
+		}
+		if issued.MaxAge <= 0 || time.Duration(issued.MaxAge)*time.Second > time.Until(session.ExpiresAt)+time.Second {
+			t.Fatalf("cookie MaxAge %d outlives the session's expiry %s", issued.MaxAge, session.ExpiresAt)
+		}
+	})
+	for name, c := range map[string]struct {
+		ref     func(browsersession.Session) int64
+		request browsersession.NewSession
+		cookie  bool
+	}{
+		"no session presented":         {func(s browsersession.Session) int64 { return s.Ref }, fresh(7), false},
+		"another session bound":        {func(s browsersession.Session) int64 { return s.Ref + 9 }, fresh(7), true},
+		"another person signed in":     {func(s browsersession.Session) int64 { return s.Ref }, fresh(8), true},
+		"an ordinary sign-in (no ref)": {func(browsersession.Session) int64 { return 0 }, fresh(7), true},
+	} {
+		t.Run(name+" writes a new session", func(t *testing.T) {
+			manager, store := newSteppingSessions(t)
+			cookie, session := signedInCookie(t, manager, 7)
+			presented := cookie
+			if !c.cookie {
+				presented = nil
+			}
+			complete(t, manager, c.ref(session), c.request, presented)
+			if len(store.rows) != 2 {
+				t.Fatalf("the store holds %d sessions, want the old one and a new one", len(store.rows))
+			}
+			if _, err := manager.Validate(t.Context(), cookie.Value); err != nil {
+				t.Fatalf("the old session was touched: %v", err)
+			}
+		})
+	}
+}
+
+func TestALimitedSAMLSignInBindsTheSessionThatStartedIt(t *testing.T) {
+	manager, _ := newSteppingSessions(t)
+	handler := samlCookieHandler(t, true)
+	handler.sessions = manager
+	cookie, session := signedInCookie(t, manager, 7)
+	request := httptest.NewRequest(http.MethodGet, "/auth/saml/login?max_age=900&target_to=%2Fadmin", nil)
+	request.AddCookie(cookie)
+	recorder := httptest.NewRecorder()
+	handler.Login(recorder, request)
+	login := samlCookieHead(t, handler, samlRequestSetCookie(t, recorder))
+	if login.sessionRef != session.Ref || !login.limited || login.limit != 15*time.Minute || login.requestID == "" {
+		t.Fatalf("the signed cookie = %+v, want ref %d with the limit", login, session.Ref)
+	}
+}

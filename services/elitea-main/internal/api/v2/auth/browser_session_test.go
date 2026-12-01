@@ -379,7 +379,9 @@ func TestEveryFederatedSignInPathCreatesASessionAndAsksForThePersonalProject(t *
 	} {
 		t.Run(test.file+"."+test.function, func(t *testing.T) {
 			body := functionSource(t, test.file, test.function)
-			for _, call := range []string{"issueBrowserSession", "ensurePersonalProject"} {
+			// issueOrStepUpBrowserSession ends in issueBrowserSession for
+			// every sign-in it does not renew in place (issue 2597).
+			for _, call := range []string{"issueOrStepUpBrowserSession", "ensurePersonalProject"} {
 				if !strings.Contains(body, call+"(") {
 					t.Fatalf("%s.%s no longer calls %s. A sign-in that skips it leaves "+
 						"either an unrevocable session or an account with no personal project, "+
