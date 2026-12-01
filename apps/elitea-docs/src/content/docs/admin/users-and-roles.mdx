@@ -1,9 +1,9 @@
 ---
 title: "Users and roles"
-description: "Manage every account on the deployment and edit the permission matrix that defines each role."
+description: "Manage every account, see and change who holds which administration role on the Access page, and edit the permission matrix that defines each role."
 ---
 
-Users and Access are two related admin pages of **People and access**: Users acts on individual accounts, and Access shows every administration role, what it opens and who may assign it. The permission matrix that defines each role is reached from Access.
+Users and Access are two related admin pages of **People and access**: Users acts on individual accounts, and Access shows who holds which administration role, what each role can do, the tokens that carry administration access and the permission matrix that defines each role.
 
 For an access review, **Export entitlements** on the Users page downloads who holds which role on the platform, each project and each agent, with the governance capabilities each role carries. Identity governance tools can read the same data over SCIM. See [Entitlement export](/admin/enterprise-controls/least-privilege-and-trust#entitlement-export-for-access-reviews) for the format.
 
@@ -36,7 +36,7 @@ Invitations do not have a dedicated accept-invite page. A new member accepts an 
 
 A person can hold several administration roles at once, for example `llm_manager` and `security_auditor`. They hold the union of the permissions of every role; there is no role switcher. Any role of the administration mode can be assigned, built-in or custom, except one that is never assigned (the legacy `system` role).
 
-On the Users page, the **Administration roles** column holds a picker for each person. Open it, tick every role the person should hold, and close it: closing saves the whole set in one request. Built-in roles are shown by their display name (for example *LLM manager*) with a line on what the role is for; a custom role is shown by its name. The picker offers every role that holds at least one permission, except the legacy `system` role; the empty `editor` and `viewer` roles of a new deployment are not offered, but a role a person already holds is always shown so it can be taken away. When the server refuses a change, for example because you would change your own roles or give a permission you do not hold, the page says why and keeps the roles as they were. The CSV export lists the roles by the same names, separated by `;`.
+On the Users page, the **Administration roles** column holds a picker for each person. The **Administrators** tab of [Access](#the-access-page) uses the same picker for every holder of an administration role. Open it, tick every role the person should hold, and close it: closing saves the whole set in one request. Built-in roles are shown by their display name (for example *LLM manager*) with a line on what the role is for; a custom role is shown by its name. The picker offers every role that holds at least one permission, except the legacy `system` role; the empty `editor` and `viewer` roles of a new deployment are not offered, but a role a person already holds is always shown so it can be taken away. When the server refuses a change, for example because you would change your own roles or give a permission you do not hold, the page says why and keeps the roles as they were. The CSV export lists the roles by the same names, separated by `;`.
 
 You can also set the roles through the API.
 
@@ -67,20 +67,58 @@ Almost every administration check tests a permission. A few test the role **name
 
 Giving or taking the role `super_admin` needs the permission `admin.auth.users.super_admin`, not a role of that name, and no role other than `super_admin` holds that permission (the legacy `system` role also holds it on an upgraded deployment, and is never assigned). A source test lists every check by the names `super_admin` and `admin` with its decision, so a new one cannot appear unreviewed.
 
-## Role definitions
+## The Access page
 
-**People and access › Access** lists every role of the central administration mode, built-in and custom. Any role that opens the Access item can read it, the security auditor included (`access.roles.view`, view only). For each role it shows:
+**People and access › Access** is one page with tabs. The selected tab is in the address (`/admin/app/access?tab=<tab>`), so a tab can be bookmarked. Each tab shows only what your roles let you read; a tab whose read the server refuses says so.
 
-- **Kind**: **Built-in** for a role whose set Elitea defines; **Built-in, kept as found** for a built-in role whose set an upgrade found changed and kept (`elitea-main admin-role reset <role>` puts it back); **Never assigned** for the legacy `system` role, which no one can be given; **Custom** for a role your deployment created. A locked set cannot be edited in the matrix.
+| Tab | Shows | Who sees it |
+| --- | --- | --- |
+| **Administrators** | Every person who holds an administration role, with all of their roles, and the picker that changes them. | `access.roles.view`, `admin.auth.users` or `modes.users` |
+| **Roles** | Every administration role as the console pages it opens, each at **view** or **change**, with its kind and whether its set is locked. | the same |
+| **Compare** | Two roles side by side: the pages each opens, at which level, and the permissions both, only the first or only the second hold. | the same |
+| **Tokens** | The personal access tokens that carry administration access, `scoped` or `inherit`. | the same |
+| **Break-glass account** | The reserved break-glass account and the sealed credentials. | `access.breakglass.manage` only |
+| **Posture** | The [access posture](#access-posture) list. | `access.roles.view` |
+| **Matrix** | The raw permission matrix (see [Edit roles and permissions](#edit-roles-and-permissions)). | `configuration.roles.permissions.view` |
+
+The security auditor reads every tab but Break-glass account and Matrix, view only.
+
+### Administrators
+
+Each row is one person with every administration role they hold. Open the picker, tick or untick roles, and close it; changing administration roles is a critical action, so a dialog asks for a reason and the person's address before anything is sent. The change needs `admin.auth.users`: without it the picker is disabled.
+
+The picker lists every role the server describes, built-in and custom, except an empty built-in role (`editor` and `viewer` while they hold nothing). A role you may not give or take from that person is shown disabled with the server's reason: only a global administrator assigns `super_admin`; the legacy `system` role is never assigned; you do not hold every permission of the role (the [no-escalation](#no-escalation) rules); or, on your own row, you cannot change your own administration roles (only a global administrator can). The page decides none of this: it shows the answer of `GET /api/v2/admin/access/role-definitions`, and the write still checks for itself.
+
+### Roles and Compare
+
+For each role the **Roles** tab shows:
+
+- **Kind**: **Built-in** for a role whose set Elitea defines; **Built-in, kept as found** for a built-in role whose set an upgrade found changed and kept (`elitea-main admin-role reset <role>` puts it back); **Never assigned** for the legacy `system` role, which no one can be given; **Custom** for a role your deployment created. A built-in role is marked **Locked**: its set cannot be edited.
 - **Permissions**: how many permissions the role holds.
 - **What it opens**: the console items the role opens, each at **view** or **change**, from the same table as the sidebar. A role that opens none says so.
-- **Assignment**: whether you can give the role to another person, and if not, why: only a global administrator assigns `super_admin`; `system` is never assigned; or you do not hold every permission of the role (the [no-escalation](#no-escalation) rules). Your own roles are marked **You hold this role**. Only a global administrator may change their own roles; anyone else is refused with `role_self_assignment`.
+- **Assignment**: whether you can give the role to another person, and if not, why. Your own roles are marked **You hold this role**.
 
-The page reads `GET /api/v2/admin/access/role-definitions`. `GET /api/v2/admin/access/role-definitions/compare?a=<role>&b=<role>` compares two roles: the console items each opens, at which level, and the permissions that both, only the first or only the second hold. Both need a permission that opens the Access item. Assigning a role is done on the Users page; a later release brings assignment and the comparison to the Access page.
+**Compare** takes two roles and reads `GET /api/v2/admin/access/role-definitions/compare?a=<role>&b=<role>`.
+
+### Tokens
+
+The **Tokens** tab lists every personal access token whose administration access is `scoped` or `inherit`, from `GET /api/v2/admin/access/tokens`: the token's name and id, its owner, its access, its scopes (for `scoped`), when it expires and when it was last used. Last use comes from the credential inventory and is accurate to about an hour; a token never seen authenticating says **Not seen**. For an `inherit` token the tab shows the date it ends once the sunset date is set, and no date while it is not. No token value, hint or digest is ever shown.
+
+### Break-glass account
+
+The reserved break-glass account `break-glass@centry.user` is shown only here; the Users page never lists it. The tab reads the sealed credential list (`GET /api/v2/admin/access/sealed_credentials`), which needs `access.breakglass.manage`, so only a holder of that permission sees the tab. For anyone else the page says that the account and the credentials are shown to holders of `access.breakglass.manage`; it does not mean there is none.
+
+The account is the one an unbound sealed credential signs in as, and the first unbound credential an operator issues creates it. Until then the tab says the account does not exist yet. Below it, the tab lists every sealed credential: its label, the level of the elevation it starts, the account it signs in as, its state, whether it is split into two halves, and when it was issued, expires and was used or revoked. It shows metadata only, never any part of a credential. [Break-glass](/admin/break-glass) covers the credentials themselves.
+
+Every read of the sealed credential list is a security audit event (`admin.elevation.credential_list`). The page reads it once each time you open the tab in a page view, and never refreshes it in the background.
+
+### Matrix
+
+The **Matrix** tab is the permission matrix described below. Its old address, `/admin/app/roles`, opens this tab.
 
 ## Edit roles and permissions
 
-On **Access**, select **Permission matrix** (shown when you can read the matrix: `configuration.roles.permissions.view` or `.edit`). Its address is `/admin/app/roles`. It shows a permission matrix across three scopes, each a tab:
+On **Access**, select the **Matrix** tab (shown when you hold `configuration.roles.permissions.view`). It shows a permission matrix across three scopes, each a tab:
 
 - **Central** — the administration-mode roles used across the deployment (the ones this admin console itself is gated on).
 - **Public Project** — roles available inside the shared public project.
@@ -88,7 +126,7 @@ On **Access**, select **Permission matrix** (shown when you can read the matrix:
 
 <Steps>
   <Step title="Toggle a permission">
-    Click a cell to grant or revoke that permission for that role, within the selected scope.
+    Click a cell to grant or revoke that permission for that role, within the selected scope. The column of a built-in role is marked **Locked** and its cells are disabled, because the server refuses any change to a built-in set.
   </Step>
   <Step title="Create, rename, or delete a role">
     Use the controls above the matrix. A new standard role only reaches projects that already exist once you use **Apply to Projects** next to it — creating the role does not retroactively push it everywhere by itself.
@@ -287,7 +325,7 @@ Each change of who holds what is also a chained security audit event, `admin.acc
 
 ### Read the holders and the history
 
-Two read routes answer "who holds which administration role" and "who changed it, when and how". The Access page that shows them comes in a later release.
+Two read routes answer "who holds which administration role" and "who changed it, when and how". The **Administrators** tab of Access shows the first.
 
 - **`GET /api/v2/admin/access/roles`** lists every account that holds at least one administration role, once, with all its roles. Each role says whether it is built-in (`built_in`, with the built-in record's `marker`) or custom. Accounts without an administration role are not listed.
 - **`GET /api/v2/admin/access/history`** lists the records below, newest first. Filter with `user_id` and `role`, page with `limit` (up to 200, default 50) and `offset`. Each row names the account, the role and mode, `granted` or `revoked`, the actor, the time and the source.
@@ -298,7 +336,7 @@ Replacing an account's role writes two records: the old role `revoked` and the n
 
 ## Access posture
 
-**`GET /api/v2/admin/access/posture`** lists checks of the administration roles, the tokens and [break-glass](/admin/break-glass#posture-checks). Each check says what is wrong, or what is only worth knowing. The Access page and the Home posture card that show the list come in a later release. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`. A personal access token with scoped administration access can read it if it holds `access.roles.view`. The list is computed again on every read.
+**`GET /api/v2/admin/access/posture`** lists checks of the administration roles, the tokens and [break-glass](/admin/break-glass#posture-checks). Each check says what is wrong, or what is only worth knowing. The **Posture** tab of Access shows the list; the Home posture card comes in a later release. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`. A personal access token with scoped administration access can read it if it holds `access.roles.view`. The list is computed again on every read.
 
 Each check has a stable `id`, a `severity` and a `state` of `pass` or `attention`. It also has a translation key `admin.access.posture.<id>`, an English `text`, and `facts`: a count, role names, the people (for the checks about who holds a role or a permission), the sealed credentials and the elevation ids (for the break-glass checks). The response counts the checks that do not pass as `failures` (`fail`), `warnings` (`warn`) and `notices` (`info`). Only a `fail` check that does not pass is a failure. On a well-kept deployment no `fail` or `warn` check needs attention. An `info` check is a fact: `super_admin_holders` needs attention whenever anyone holds `super_admin`, which a working deployment does.
 
