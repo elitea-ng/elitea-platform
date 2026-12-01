@@ -61,8 +61,10 @@ VALUES ('corporate', 'oidc', 'Corporate', true)`); err != nil {
 	}
 }
 
-// Mixed: an identity provider is enabled in the database. Each Form sign-in
-// of an administrator writes one event, naming the session it created.
+// Mixed, the reachable state: Main booted Form-only (the single sign-on
+// plane not mounted) and an identity provider is enabled in the database.
+// Each Form sign-in of an administrator writes one event, naming the session
+// it created.
 func TestAFormSignInOfAnAdministratorBesideSingleSignOnIsRecorded(t *testing.T) {
 	db := newSealedDB(t)
 	setSignInPlanes(t, adminaccess.SignInPlanes{FormSignIn: true})
@@ -137,5 +139,21 @@ func TestAFormSignInWithoutAnAdministrationRoleIsNotRecorded(t *testing.T) {
 	}
 	if n := localSignIns(t, db, userID); n != 0 {
 		t.Fatalf("local_admin_signin events = %d, want 0", n)
+	}
+}
+
+// A database without the identity provider table: the probe answers "no
+// provider" and the sign-in transaction is not aborted.
+func TestAFormSignInWithoutTheIdentityProviderTableSucceeds(t *testing.T) {
+	db := newSealedDB(t)
+	setSignInPlanes(t, adminaccess.SignInPlanes{FormSignIn: true})
+	if _, err := db.pool.Exec(context.Background(), `DROP TABLE elitea_auth.identity_providers CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	handler, sessions := formAdminLogin(t, db, []string{"admin"})
+
+	userID := completeFormLogin(t, handler, sessions, "admin", "highly-sensitive-password")
+	if n := localSignIns(t, db, userID); n != 0 {
+		t.Fatalf("local_admin_signin events without the table = %d, want 0", n)
 	}
 }

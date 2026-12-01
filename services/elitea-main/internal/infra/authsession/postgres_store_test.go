@@ -1069,6 +1069,15 @@ func TestPostgresStoreRunsTheSignInHookInTheSignInTransaction(t *testing.T) {
 			if rows != 1 {
 				return fmt.Errorf("the hook sees %d rows with its reference", rows)
 			}
+			// The hook waits on other locks (the audit chain head) with its
+			// own, longer bound than the rotation's.
+			var timeout string
+			if err := tx.QueryRow(ctx, `SHOW lock_timeout`).Scan(&timeout); err != nil {
+				return err
+			}
+			if timeout != "2500ms" {
+				return fmt.Errorf("the hook runs under lock_timeout %s, want 2500ms", timeout)
+			}
 			return refuse
 		}}, randomSessionID)
 	if err != nil {

@@ -1077,7 +1077,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// beside single sign-on (ADR-0059 R2.15): the resolver, the sign-in
 	// record and the posture check read them. An identity provider enabled
 	// in the database is read per request.
-	adminaccess.SetSignInPlanes(signInPlanesAtBoot(oidcCfg, formGraph))
+	adminaccess.SetSignInPlanes(signInPlanesAtBoot(oidcCfg, oidcSessionHandler != nil, formGraph))
 
 	// A deployment where nobody can sign in through a browser is legal (an
 	// API-only install), but it is never what a first install meant.

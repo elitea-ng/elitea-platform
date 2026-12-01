@@ -1,12 +1,12 @@
 package api
 
 // break_glass.refuse_form_admin through the production router and the real
-// resolver (ADR-0059 R2.15, issue 2529). With the key on and an identity
-// provider enabled, the Form session of an `admin` resolves the empty
-// administration set and gets 403 on an administration route, while a
-// single sign-on session of the same person gets 200. With the key on and no
-// identity provider (a Form-only deployment), and with the key off, the Form
-// session keeps its administration set.
+// resolver (ADR-0059 R2.15, issue 2529). With the key on and single sign-on
+// serving (the plane mounted at boot and a provider configured), the Form
+// session of an `admin` resolves the empty administration set and gets 403
+// on an administration route, while a single sign-on session of the same
+// person gets 200. In each other combination of "mounted" and "configured",
+// and with the key off, the Form session keeps its administration set.
 //
 // Skipped without ELITEA_TEST_DATABASE_URL.
 
@@ -49,9 +49,10 @@ SELECT 3, id FROM public.auth_core__role WHERE name = $1 AND mode = $2`,
 		PrincipalValidator: testPrincipalValidator{},
 		Auth:               AuthDeps{FormSessions: roleUseFormSessions{user: person}},
 	})
-	// No identity provider from the environment: only the database decides.
+	// The single sign-on plane mounted at boot, no OIDC from the environment:
+	// the database decides whether a provider is configured.
 	previous := adminaccess.CurrentSignInPlanes()
-	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{FormSignIn: true})
+	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{FormSignIn: true, SingleSignOnMounted: true})
 	t.Cleanup(func() { adminaccess.SetSignInPlanes(previous) })
 	return formAdminDeployment{pool: pool, router: router, person: person}
 }
@@ -122,6 +123,7 @@ func TestRefuseFormAdminBesideSingleSignOn(t *testing.T) {
 	}
 }
 
+// Mounted, not configured: the plane is mounted but no provider is enabled.
 func TestRefuseFormAdminLeavesAFormOnlyDeploymentAlone(t *testing.T) {
 	d := newFormAdminDeployment(t)
 	d.refuseFormAdmin(t, true)
@@ -137,11 +139,28 @@ VALUES ('draft', 'oidc', 'Draft', false)`)
 	}
 }
 
-// OIDC from the environment is an enabled identity provider.
+// Not mounted, configured: Main booted Form-only and a provider was enabled
+// in the console later. Form is still the only plane that signs people in
+// until a restart, so the key does not refuse it. Not mounted, not
+// configured: a Form-only deployment.
+func TestRefuseFormAdminLeavesAFormOnlyBootAlone(t *testing.T) {
+	d := newFormAdminDeployment(t)
+	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{FormSignIn: true})
+	d.refuseFormAdmin(t, true)
+	if status := d.formStatus(t); status != http.StatusOK {
+		t.Fatalf("key on, Form-only boot, no provider: the Form session of an admin = %d, want 200", status)
+	}
+	d.enableIdentityProvider(t)
+	if status := d.formStatus(t); status != http.StatusOK {
+		t.Fatalf("key on, Form-only boot, a provider enabled later: the Form session of an admin = %d, want 200", status)
+	}
+}
+
+// OIDC from the environment is a configured identity provider.
 func TestRefuseFormAdminBesideOIDCFromTheEnvironment(t *testing.T) {
 	d := newFormAdminDeployment(t)
 	d.refuseFormAdmin(t, true)
-	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{SingleSignOnFromEnvironment: true, FormSignIn: true})
+	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{SingleSignOnFromEnvironment: true, SingleSignOnMounted: true, FormSignIn: true})
 	if status := d.formStatus(t); status != http.StatusForbidden {
 		t.Fatalf("key on beside OIDC from the environment: the Form session of an admin = %d, want 403", status)
 	}

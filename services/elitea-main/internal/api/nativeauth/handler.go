@@ -111,6 +111,10 @@ type Config struct {
 	// code or refresh token is consumed, so the same credential still works
 	// once the app is updated. Nil gates nothing.
 	MinimumClientVersion func(ctx context.Context, clientID string) (string, error)
+	// FormApprovalRefused answers whether a Form session may not approve a
+	// native sign-in now (ADR-0059 R2.15: adminaccess.FormAdministrationRefused).
+	// Nil refuses nothing.
+	FormApprovalRefused func(ctx context.Context) (bool, error)
 }
 
 // Handler serves the native routes.

@@ -177,7 +177,7 @@ func (r *PostgresResolver) ResolveStandingAdministration(
 //
 //   - session: the owner's set;
 //   - form: the owner's set; empty while break_glass.refuse_form_admin is
-//     on and an identity provider is enabled (R2.15);
+//     on and single sign-on serves (R2.15);
 //   - token: by the token row's admin_access, read at this request, so a
 //     `scoped` token is the owner's CURRENT set intersected with
 //     admin_scopes and a scope the owner loses is lost by the token with no
@@ -237,8 +237,8 @@ func (r *PostgresResolver) administrationResolution(
 		// break_glass.refuse_form_admin beside single sign-on (ADR-0059
 		// R2.15): the Form session holds no administration set, standing or
 		// elevated, so every gate and in-handler check sees the empty set.
-		// The person still signs in and keeps the developer and default
-		// modes. A Form-only deployment is not affected.
+		// The person keeps the developer and default modes. A Form-only
+		// boot is not affected (adminaccess.SingleSignOnServing).
 		refused, err := adminaccess.FormAdministrationRefused(ctx, r.store)
 		if err != nil {
 			return auth.PermissionResolution{}, fmt.Errorf("read break_glass.refuse_form_admin: %w", err)

@@ -80,6 +80,13 @@ const (
 	// switch-off). The signal platform.control_disabled with the change kind
 	// break_glass_approval_off (R2.4) is derived from approval_off_requested.
 	AccessBreakGlassApproval AccessChangeKind = "break_glass_approval"
+	// AccessBreakGlassFormAdmin: break_glass.refuse_form_admin changed
+	// (ADR-0059 R2.15, issue 2529). Subject configuration_section/break_glass;
+	// Fields ["refuse_form_admin"]; before and after are ["refuse_form_admin"]
+	// while the refusal is on and empty while it is off. ReasonCode is
+	// form_admin_refusal_on or form_admin_refusal_off; the switch-off opens
+	// the Form sessions of administrators beside single sign-on again.
+	AccessBreakGlassFormAdmin AccessChangeKind = "break_glass_form_admin"
 )
 
 var accessChangeKinds = map[AccessChangeKind]bool{
@@ -94,6 +101,7 @@ var accessChangeKinds = map[AccessChangeKind]bool{
 	AccessGlobalProviderRoute:      true,
 	AccessIdentityTrust:            true,
 	AccessBreakGlassApproval:       true,
+	AccessBreakGlassFormAdmin:      true,
 }
 
 // Valid reports whether k is a known change kind.
@@ -105,7 +113,7 @@ func AccessChangeKinds() []AccessChangeKind {
 	return []AccessChangeKind{
 		AccessRoleAssignment, AccessRolePermissions, AccessRoleCreated, AccessRoleDeleted, AccessRoleRenamed,
 		AccessProjectPermissionsPushed, AccessTokenScopes, AccessProjectMembership, AccessGlobalProviderRoute,
-		AccessIdentityTrust, AccessBreakGlassApproval,
+		AccessIdentityTrust, AccessBreakGlassApproval, AccessBreakGlassFormAdmin,
 	}
 }
 

@@ -37,6 +37,10 @@ const (
 	// lockTimeout bounds the wait for a row lock (rotation against logout).
 	// A wait past it fails closed with ErrUnavailable.
 	lockTimeout = "500ms"
+	// signInLockTimeout bounds the lock waits of Config.OnSignIn, which runs
+	// after the rotation's own locks are held. operationLimit still bounds
+	// the whole operation.
+	signInLockTimeout = "2500ms"
 )
 
 var (
@@ -363,6 +367,12 @@ func (s *PostgresStore) rotateRecord(
 		return "", storeError(ctx, "rotate", err)
 	}
 	if signIn != nil {
+		// lockTimeout bounds rotation against logout on the session row. The
+		// sign-in record waits on other locks (the security audit chain
+		// head), so it gets its own, longer bound inside operationLimit.
+		if _, err = tx.Exec(opCtx, "SET LOCAL lock_timeout = '"+signInLockTimeout+"'"); err != nil {
+			return "", storeError(ctx, "sign-in record", err)
+		}
 		if err = signIn(opCtx, tx, ref); err != nil {
 			return "", storeError(ctx, "sign-in record", err)
 		}

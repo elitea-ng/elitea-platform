@@ -111,10 +111,12 @@ func breakGlassSection() map[string]any {
 		"key":   platformconfig.KeyBreakGlassRefuseFormAdmin,
 		"type":  "boolean",
 		"title": "Refuse Form Administration",
-		"description": "While an identity provider is enabled, a Form session holds no administration " +
-			"permission: the person signs in and works as an ordinary user, and the sealed credential is " +
-			"the way in when the identity provider is down. A Form-only deployment is not affected. Switch it " +
-			"on once a sealed credential exists.",
+		"description": "This setting is in force: it applies from the next request. While " +
+			"single sign-on serves sign-ins, a Form session holds no administration permission and an " +
+			"elevation grants it nothing; the person keeps project access (a super_admin keeps access to " +
+			"every project by the role name). The sealed credential is then the way in when the identity " +
+			"provider is down. No effect while Form is the sign-in plane. Switch it on once a sealed " +
+			"credential of the level super_admin exists; switching it off needs admin.auth.users.super_admin.",
 		"section": section,
 		"default": false,
 	})
@@ -215,6 +217,106 @@ func (h *Handler) prepareBreakGlassSave(r *http.Request, body map[string]any) (s
 	if reason := validateBreakGlassValues(platformconfig.SectionBreakGlass, merged); reason != "" {
 		return nil, http.StatusBadRequest, reason
 	}
+	formHook, status, reason := h.prepareFormAdminSave(r, stored, body)
+	if status != 0 {
+		return nil, status, reason
+	}
+	approvalHook, status, reason := h.prepareApprovalSave(r, stored, merged, body)
+	if status != 0 {
+		return nil, status, reason
+	}
+	return chainStoreHooks(approvalHook, formHook), 0, ""
+}
+
+// chainStoreHooks runs the non-nil hooks in order; nil when there are none.
+func chainStoreHooks(hooks ...storeHook) storeHook {
+	var set []storeHook
+	for _, hook := range hooks {
+		if hook != nil {
+			set = append(set, hook)
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	return func(ctx context.Context, tx pgx.Tx, values map[string]any) error {
+		for _, hook := range set {
+			if err := hook(ctx, tx, values); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// lockBreakGlassSection serialises the saves of the section that read the
+// state they change. The lock is the transaction's, so taking it twice in one
+// save is harmless.
+func lockBreakGlassSection(ctx context.Context, tx pgx.Tx) (platformconfig.Values, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('platform_config:break_glass', 0))`); err != nil {
+		return nil, fmt.Errorf("lock the break_glass section: %w", err)
+	}
+	current, err := platformconfig.LoadVia(ctx, func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
+		return tx.Query(ctx, sql, args...)
+	}, platformconfig.SectionBreakGlass)
+	if err != nil {
+		return nil, fmt.Errorf("read the break_glass section: %w", err)
+	}
+	return current, nil
+}
+
+// errBreakGlassFormAdminOffForbidden refuses switching refuse_form_admin off
+// to a caller without a standing super_admin: it opens the Form sessions of
+// administrators beside single sign-on again (ADR-0059 R2.15).
+var errBreakGlassFormAdminOffForbidden = errors.New("switching break-glass refuse_form_admin off needs admin.auth.users.super_admin")
+
+// prepareFormAdminSave applies a save of refuse_form_admin: switching it off
+// needs a standing super_admin, like switching approval off, and each change
+// writes its admin.access.changed event (kind break_glass_form_admin) in the
+// save's transaction. Switching it on needs only the section.
+func (h *Handler) prepareFormAdminSave(r *http.Request, stored map[string]any, body map[string]any) (storeHook, int, string) {
+	requested, present := body[platformconfig.KeyBreakGlassRefuseFormAdmin].(bool)
+	if !present {
+		return nil, 0, ""
+	}
+	superAdmin := requested || h.holdsStandingSuperAdmin(r)
+	if !superAdmin && platformconfig.Values(stored).Bool(platformconfig.KeyBreakGlassRefuseFormAdmin, false) {
+		return nil, http.StatusForbidden, errBreakGlassFormAdminOffForbidden.Error()
+	}
+	hook := func(ctx context.Context, tx pgx.Tx, _ map[string]any) error {
+		current, err := lockBreakGlassSection(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if current.Bool(platformconfig.KeyBreakGlassRefuseFormAdmin, false) == requested {
+			return nil
+		}
+		if !requested && !superAdmin {
+			return errBreakGlassFormAdminOffForbidden
+		}
+		key := []string{platformconfig.KeyBreakGlassRefuseFormAdmin}
+		before, after, code := []string(nil), key, "form_admin_refusal_on"
+		if !requested {
+			before, after, code = key, nil, "form_admin_refusal_off"
+		}
+		return h.appendAccessChange(ctx, tx, r, securityaudit.AdminAccessChanged{
+			SubjectType: "configuration_section",
+			SubjectID:   platformconfig.SectionBreakGlass,
+			Change: securityaudit.AccessChange{
+				Kind:       securityaudit.AccessBreakGlassFormAdmin,
+				Before:     before,
+				After:      after,
+				Fields:     key,
+				ReasonCode: code,
+			},
+		})
+	}
+	return hook, 0, ""
+}
+
+// prepareApprovalSave validates a save of the approval switch and the
+// approval-off delay, and answers the hook that applies the switch.
+func (h *Handler) prepareApprovalSave(r *http.Request, stored, merged, body map[string]any) (storeHook, int, string) {
 	requested, present := body[platformconfig.KeyBreakGlassApprovalRequired].(bool)
 	_, delayInBody := body[platformconfig.KeyBreakGlassApprovalOffDelayHours]
 	if !present && !delayInBody {
@@ -237,14 +339,9 @@ func (h *Handler) prepareBreakGlassSave(r *http.Request, body map[string]any) (s
 	hook := func(ctx context.Context, tx pgx.Tx, values map[string]any) error {
 		// One save of the approval switch at a time: the plan reads the state
 		// it changes.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('platform_config:break_glass', 0))`); err != nil {
-			return fmt.Errorf("lock the break_glass section: %w", err)
-		}
-		current, err := platformconfig.LoadVia(ctx, func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
-			return tx.Query(ctx, sql, args...)
-		}, platformconfig.SectionBreakGlass)
+		current, err := lockBreakGlassSection(ctx, tx)
 		if err != nil {
-			return fmt.Errorf("read the break_glass section: %w", err)
+			return err
 		}
 		if delayInBody && !superAdmin && shortensApprovalOffDelay(current, values) {
 			return errBreakGlassDelayShortenForbidden

@@ -206,20 +206,28 @@ func (w formAdminWorld) Query(context.Context, string, ...any) (pgx.Rows, error)
 
 func (w formAdminWorld) QueryRow(_ context.Context, statement string, _ ...any) pgx.Row {
 	switch {
+	case strings.Contains(statement, "to_regclass"):
+		return formAdminRow{true}
 	case strings.Contains(statement, "centry.platform_config"):
 		return formAdminRow{w.refuse}
 	case strings.Contains(statement, "elitea_auth.identity_providers"):
 		return formAdminRow{w.provider}
 	case strings.Contains(statement, "elitea_auth.sealed_credentials"):
+		// Only super_admin credentials of an active account count.
+		if !strings.Contains(statement, "credential.level = $2") || !strings.Contains(statement, "account.suspended = false") {
+			return formAdminRow{-1}
+		}
 		return formAdminRow{w.sealed}
 	}
 	return formAdminRow{nil}
 }
 
 // The check of R2.15 (form_admin_beside_single_sign_on, `warn`): it warns
-// while break_glass.refuse_form_admin is off, an identity provider is
-// enabled and a sealed credential can be used, and passes with the key on.
-// Form sign-in off, no identity provider, or no sealed credential pass too.
+// while break_glass.refuse_form_admin is off, single sign-on serves (the
+// plane mounted at boot and a provider configured: the refusal's own
+// predicate) and a super_admin sealed credential can be used, and passes
+// with the key on. Form sign-in off, no provider, a provider enabled after a
+// Form-only boot, or no sealed credential pass too.
 func TestThePostureWarnsOfFormAdministrationBesideSingleSignOn(t *testing.T) {
 	previous := registry.CurrentSignInPlanes()
 	t.Cleanup(func() { registry.SetSignInPlanes(previous) })
@@ -237,7 +245,7 @@ func TestThePostureWarnsOfFormAdministrationBesideSingleSignOn(t *testing.T) {
 		severity, state, text, count, _ := body.check(t, registry.PostureFormAdminBesideSingleSignOn)
 		return severity, state, text, count, body.Warnings
 	}
-	form := registry.SignInPlanes{FormSignIn: true}
+	form := registry.SignInPlanes{FormSignIn: true, SingleSignOnMounted: true}
 
 	severity, state, text, count, warnings := check(form, formAdminWorld{provider: true, sealed: 2})
 	if severity != "warn" || state != registry.PostureStateAttention || count != 2 || warnings != 1 {
@@ -250,7 +258,7 @@ func TestThePostureWarnsOfFormAdministrationBesideSingleSignOn(t *testing.T) {
 		t.Fatalf("key on: %s (warnings %d), want pass", state, warnings)
 	}
 	// OIDC from the environment counts as an enabled provider.
-	if _, state, _, _, _ := check(registry.SignInPlanes{FormSignIn: true, SingleSignOnFromEnvironment: true},
+	if _, state, _, _, _ := check(registry.SignInPlanes{FormSignIn: true, SingleSignOnMounted: true, SingleSignOnFromEnvironment: true},
 		formAdminWorld{sealed: 1}); state != registry.PostureStateAttention {
 		t.Fatalf("OIDC from the environment, key off, a sealed credential: %s, want attention", state)
 	}
@@ -258,9 +266,12 @@ func TestThePostureWarnsOfFormAdministrationBesideSingleSignOn(t *testing.T) {
 		planes registry.SignInPlanes
 		world  formAdminWorld
 	}{
-		"Form sign-in off":     {registry.SignInPlanes{SingleSignOnFromEnvironment: true}, formAdminWorld{provider: true, sealed: 1}},
+		"Form sign-in off":     {registry.SignInPlanes{SingleSignOnMounted: true, SingleSignOnFromEnvironment: true}, formAdminWorld{provider: true, sealed: 1}},
 		"no identity provider": {form, formAdminWorld{sealed: 1}},
 		"no sealed credential": {form, formAdminWorld{provider: true}},
+		// A provider enabled in the console after a Form-only boot: Form is
+		// still the sign-in plane, as the refusal reads it.
+		"single sign-on not mounted": {registry.SignInPlanes{FormSignIn: true}, formAdminWorld{provider: true, sealed: 1}},
 	} {
 		if _, state, _, _, _ := check(c.planes, c.world); state != registry.PostureStatePass {
 			t.Errorf("%s: %s, want pass", name, state)

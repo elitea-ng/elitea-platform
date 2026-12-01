@@ -2040,6 +2040,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			Decorate:      nativeTokenDecorator,
 			// The same rule the API group's ClientVersion gate applies.
 			MinimumClientVersion: nativePolicy.MinimumFor,
+			FormApprovalRefused:  nativeFormApprovalRefused(cfg.Pool),
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(apimw.NoStore)
