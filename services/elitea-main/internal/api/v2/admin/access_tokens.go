@@ -83,8 +83,8 @@ func accessPage(w http.ResponseWriter, r *http.Request) (limit, offset int, ok b
 	limit = 50
 	if raw := query.Get("limit"); raw != "" {
 		value, err := strconv.Atoi(raw)
-		if err != nil || value < 1 || value > accessHistoryMaxLimit {
-			apierr.WriteStatus(w, http.StatusBadRequest, fmt.Sprintf("limit must be between 1 and %d", accessHistoryMaxLimit))
+		if err != nil || value < 1 || value > accessPageMaxLimit {
+			apierr.WriteStatus(w, http.StatusBadRequest, fmt.Sprintf("limit must be between 1 and %d", accessPageMaxLimit))
 			return 0, 0, false
 		}
 		limit = value

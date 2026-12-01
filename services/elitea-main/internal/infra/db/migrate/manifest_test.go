@@ -1345,7 +1345,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (admin) and models.db_action_rules.list (admin, editor, viewer),
 	// including the per-project override rows. No foreign key to
 	// centry.project.
-	require.EqualValues(t, 288, Head(shared))
+	//
+	// 290: shared/0290_admin_access_history_indexes.sql, the indexes of the
+	// access history: the central override rows of centry.audit_events
+	// (partial, skipped without the table), admin_role_grants and
+	// admin_elevations newest first (issue 2621, ADR-0059 R3.17). No
+	// permission. 289 is the access posture migration of its own pull
+	// request; a gap costs nothing.
+	require.EqualValues(t, 290, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

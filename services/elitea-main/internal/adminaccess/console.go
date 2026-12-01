@@ -19,9 +19,8 @@ package adminaccess
 //
 // # Items whose page ships later
 //
-// Access history, Break-glass, Security signals and Project settings are in
-// the table from the start with Available false, and the document
-// leaves them out. The story that ships the page sets Available. The item
+// Break-glass, Security signals and Project settings are in the table from
+// the start with Available false, and the document leaves them out. The story that ships the page sets Available. The item
 // route (GET /api/v2/admin/console/items/{item_id}) answers for them already,
 // so the access-denied page can name the roles that will open them.
 //
@@ -158,17 +157,22 @@ var consoleItems = []ConsoleItem{
 	consoleItem("permission-trimming", AreaAgentsGovernance, CredentialsInventoryRead, CredentialsInventoryManage),
 	consoleItem("kill-switch", AreaAgentsGovernance, SafetySuspend),
 
-	// Security.
-	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs.
-	// ADR-0058 story E5.1 (issue 2403) adds security.signals.view to the
-	// table; until then the Export tab's entitlements.export opens it.
+	// Security, the auditor's home (R3.12): the five items of decision 6. An
+	// item whose page has not shipped stays unavailable, so the area shows
+	// two, three or five items as the pages merge.
+	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs of
+	// one item, under the console route /security/signals/. ADR-0058 story
+	// E5.1 (issue 2403) adds security.signals.view to the table; until then
+	// the Export tab's entitlements.export opens it.
 	later("security-signals", AreaSecurity, EntitlementsExport),
 	consoleItem("audit-trail", AreaSecurity, ModelsAdminAuditTrailView),
-	// GET /admin/access/history, gated like GET /admin/access/roles.
-	later("access-history", AreaSecurity, AccessRolesView, AdminAuthUsers, ModesUsers),
+	// GET /admin/access/history, gated like GET /admin/access/roles (R3.17).
+	consoleItem("access-history", AreaSecurity, AccessRolesView, AdminAuthUsers, ModesUsers),
 	// Any access.breakglass.* name opens it (decision 6, the state table).
 	later("break-glass", AreaSecurity,
 		AccessBreakglassRequest, AccessBreakglassApprove, AccessBreakglassReview, AccessBreakglassManage),
+	// No read half: only a holder of a retention permission sees it, so the
+	// security auditor does not.
 	consoleItem("data-retention", AreaSecurity, RetentionManage, LegalHoldManage),
 
 	// Platform.

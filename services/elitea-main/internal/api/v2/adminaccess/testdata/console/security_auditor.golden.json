@@ -19,6 +19,11 @@
           "id": "audit-trail",
           "label_key": "pages.admin.console.item.audit-trail",
           "level": "read"
+        },
+        {
+          "id": "access-history",
+          "label_key": "pages.admin.console.item.access-history",
+          "level": "read"
         }
       ]
     }

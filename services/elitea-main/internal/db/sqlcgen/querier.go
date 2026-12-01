@@ -75,6 +75,9 @@ type Querier interface {
 	// The tenant executor installs a transaction-local search_path. These queries
 	// never accept a schema from the caller.
 	CopyApplicationVersionSkills(ctx context.Context, arg CopyApplicationVersionSkillsParams) (int64, error)
+	CountAccessHistoryCentralOverrides(ctx context.Context, arg CountAccessHistoryCentralOverridesParams) (int64, error)
+	CountAccessHistoryElevations(ctx context.Context, arg CountAccessHistoryElevationsParams) (int64, error)
+	CountAccessHistoryRoleGrants(ctx context.Context, arg CountAccessHistoryRoleGrantsParams) (int64, error)
 	CountActiveRuntimeExecutionsUpTo(ctx context.Context, arg CountActiveRuntimeExecutionsUpToParams) (int64, error)
 	// The live cap the reservation guard trigger computes, in ONE statement so both
 	// counts share a snapshot. Used by materialize to re-check the cap under the
@@ -429,6 +432,24 @@ type Querier interface {
 	IsCurrentAgentCancellationReplay(ctx context.Context, arg IsCurrentAgentCancellationReplayParams) (bool, error)
 	IsCurrentUserProjectMember(ctx context.Context, arg IsCurrentUserProjectMemberParams) (bool, error)
 	LinkAuthProviderIfMissing(ctx context.Context, arg LinkAuthProviderIfMissingParams) (int64, error)
+	// The audit rows of the central override (R0.6), served by the partial index
+	// of shared 0289. The person filter is the writer. The reason TEXT is not
+	// selected: the history shows the reason code only.
+	ListAccessHistoryCentralOverrides(ctx context.Context, arg ListAccessHistoryCentralOverridesParams) ([]ListAccessHistoryCentralOverridesRow, error)
+	// One entry per elevation, at the time it was requested: that time never
+	// changes, so a page position stays valid while the elevation starts, ends and
+	// is reviewed.
+	ListAccessHistoryElevations(ctx context.Context, arg ListAccessHistoryElevationsParams) ([]ListAccessHistoryElevationsRow, error)
+	// The three sources of the Access history (GET /admin/access/history;
+	// ADR-0059 decision 4 "What changes on upgrade" and decision 8 "Recording
+	// role use"; stories R0.10b and R3.17, issues 2588 and 2621).
+	//
+	// Each source is paged by keyset on (time, id), newest first:
+	// `before_time`/`before_id` are the position the page starts below (the
+	// handler passes 'infinity' for the first page), and `from_time`/`to_time`
+	// bound the period (from inclusive, to exclusive; -infinity and infinity when
+	// open). Each count takes the same filters without the position.
+	ListAccessHistoryRoleGrants(ctx context.Context, arg ListAccessHistoryRoleGrantsParams) ([]ListAccessHistoryRoleGrantsRow, error)
 	ListActiveCurrentProjectIDs(ctx context.Context, limitRows int32) ([]int32, error)
 	ListActiveIndexIngestTarget(ctx context.Context, arg ListActiveIndexIngestTargetParams) ([]string, error)
 	// The hidden workspace bucket (ADR-0034 decision 3, shared/0168) is never

@@ -147,6 +147,11 @@
               "level": "read"
             },
             {
+              "id": "access-history",
+              "label_key": "pages.admin.console.item.access-history",
+              "level": "write"
+            },
+            {
               "id": "data-retention",
               "label_key": "pages.admin.console.item.data-retention",
               "level": "write"
@@ -345,6 +350,11 @@
               "id": "audit-trail",
               "label_key": "pages.admin.console.item.audit-trail",
               "level": "read"
+            },
+            {
+              "id": "access-history",
+              "label_key": "pages.admin.console.item.access-history",
+              "level": "write"
             },
             {
               "id": "data-retention",
@@ -546,6 +556,11 @@
             {
               "id": "audit-trail",
               "label_key": "pages.admin.console.item.audit-trail",
+              "level": "read"
+            },
+            {
+              "id": "access-history",
+              "label_key": "pages.admin.console.item.access-history",
               "level": "read"
             }
           ]
