@@ -109,12 +109,47 @@ function requireClient(): HttpClient {
  */
 export class EliteaApiError extends Error {
   readonly failure: HttpFailure;
+  /**
+   * The write that was refused, kept only for a 401 answer to a write (see
+   * `replayableRequest`): a page that sends the person through a fresh
+   * sign-in can send the same write again on return (ADR-0059 R4.1).
+   */
+  readonly request: ReplayableRequest | undefined;
 
-  constructor(failure: HttpFailure) {
+  constructor(failure: HttpFailure, request?: ReplayableRequest) {
     super(describeFailure(failure));
     this.name = 'EliteaApiError';
     this.failure = failure;
+    this.request = request;
   }
+}
+
+/** A write as the mutator received it: enough to send it again. */
+export interface ReplayableRequest {
+  readonly method: HttpMethod;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>> | undefined;
+  /** The JSON text orval (or the caller) serialized; `undefined` for none. */
+  readonly body: string | undefined;
+}
+
+/**
+ * The request a refused write can be sent again with, or `undefined`: only a
+ * 401 to a write whose body is text (or absent) is kept. The headers are the
+ * caller's own (a content type, a reason); the session cookie is the
+ * browser's and never part of them.
+ */
+function replayableRequest(
+  failure: HttpFailure,
+  method: HttpMethod,
+  url: string,
+  headers: Record<string, string> | undefined,
+  body: unknown,
+): ReplayableRequest | undefined {
+  if (failure.kind !== 'http' || failure.status !== 401) return undefined;
+  if (method === 'GET' || method === 'HEAD') return undefined;
+  if (body !== undefined && typeof body !== 'string') return undefined;
+  return { method, url, headers, body };
 }
 
 function describeFailure(failure: HttpFailure): string {
@@ -188,5 +223,5 @@ export async function eliteaFetch<T>(
   if (result.ok) {
     return { data: result.data, status: result.status, headers: result.headers } as T;
   }
-  throw new EliteaApiError(result.error);
+  throw new EliteaApiError(result.error, replayableRequest(result.error, method, url, headers, body));
 }
