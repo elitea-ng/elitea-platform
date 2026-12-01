@@ -1,0 +1,35 @@
+{{- /*
+  The source range of the sealed break-glass sign-in page (ADR-0059 decision
+  5, "Path 2"; story R2.7c). It renders no object.
+
+  Main resolves the client address of /auth/break-glass through the trusted
+  proxy list (ELITEA_TRUSTED_PROXY_CIDRS, which global.trustedProxyCidrs
+  fills). Without that list, behind an ingress every request has the
+  ingress's address: a range then admits everyone (the ingress is inside it)
+  or refuses everyone (it is not), and nobody notices until the day the
+  identity provider is down. So a range without a proxy list is refused here.
+
+  The proxy list counts when it reaches Main, from either of the two sources
+  Main merges (cmd/elitea-main/sealed_signin.go): global.trustedProxyCidrs or
+  an explicit main.env.ELITEA_TRUSTED_PROXY_CIDRS (applyGlobals fills the
+  second from the first, so both read as one value after it), or the
+  trusted_proxy_cidrs of the authentication document that the chart mounts
+  (main.fileConfig.authConfig.enabled with an inline document). A document
+  from configMapName is outside the render; set global.trustedProxyCidrs then.
+*/ -}}
+{{- include "elitea.applyGlobals" . -}}{{- /* idempotent; see _globals.tpl */ -}}
+{{- $breakGlass := .Values.main.breakGlass | default dict -}}
+{{- $range := $breakGlass.sealedSourceCidrs | default list -}}
+{{- if and .Values.main.enabled $range -}}
+{{- if not (kindIs "slice" $range) -}}
+{{- fail "main.breakGlass.sealedSourceCidrs must be a list of CIDRs, e.g. [10.40.0.0/24]." -}}
+{{- end -}}
+{{- $proxies := get (.Values.main.env | default dict) "ELITEA_TRUSTED_PROXY_CIDRS" | default "" | trim -}}
+{{- $auth := (.Values.main.fileConfig | default dict).authConfig | default dict -}}
+{{- $doc := $auth.document -}}
+{{- $docProxies := list -}}
+{{- if and $auth.enabled (kindIs "map" $doc) -}}{{- $docProxies = $doc.trusted_proxy_cidrs | default list -}}{{- end -}}
+{{- if and (not $proxies) (not $docProxies) -}}
+{{- fail "main.breakGlass.sealedSourceCidrs is set but global.trustedProxyCidrs is empty (and no main.env.ELITEA_TRUSTED_PROXY_CIDRS or authentication document trusted_proxy_cidrs reaches Main): Main resolves the client address of the sealed sign-in page through the trusted proxy list, and without it every request behind an ingress has the ingress's address, so the range admits or refuses everyone. Set global.trustedProxyCidrs to the addresses of your ingress or load balancer, or empty main.breakGlass.sealedSourceCidrs." -}}
+{{- end -}}
+{{- end -}}
