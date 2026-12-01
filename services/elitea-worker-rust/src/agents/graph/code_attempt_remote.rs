@@ -138,15 +138,24 @@ impl RemoteCodeRuntime {
         };
         let original_job = super::prepare_job(&invocation, profile)
             .map_err(|_| before(CodeAttemptPhase::Input, NodeFailureClass::InvalidInput))?;
-        let saved_child_scope=match &self.saved_child_scope {
-            Some(provider)=>Some(provider.for_visit(declaration.graph_thread,declaration.node_id,crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose::CodeRecovery).await.map_err(|_|before(CodeAttemptPhase::Admission,NodeFailureClass::AuthorizationDenied))?),
-            None=>None,
-        };
         // Main being briefly unavailable is never a node failure: retry the same
         // idempotent call until the attempt's own observation deadline.
         let effective_timeout =
             effective_timeout_seconds(profile.timeout_seconds, invocation.timeout_ms);
         let main_deadline = observation_deadline(effective_timeout);
+        let saved_child_scope = match &self.saved_child_scope {
+            Some(provider) => Some(
+                resolve_saved_child_scope_for_code(
+                    provider.as_ref(),
+                    declaration.graph_thread,
+                    declaration.node_id,
+                    main_deadline,
+                )
+                .await
+                .map_err(|class| before(CodeAttemptPhase::Admission, class))?,
+            ),
+            None => None,
+        };
         let original_visit = retry_transient_main(main_deadline, || {
             content.admit_original_code_visit(
                 &self.authority,
@@ -987,6 +996,79 @@ fn intent_failure(
     };
     classify(phase, class, activation, dispatch_possible)
 }
+
+/// W6: resolve the saved-child scope for a `CodeRecovery` visit, retrying
+/// transient Main availability/timeout errors with bounded backoff up to
+/// `deadline`, and classifying exhausted or non-retryable failures cleanly.
+pub(in crate::agents::graph) async fn resolve_saved_child_scope_for_code(
+    provider: &dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
+    graph_thread: &str,
+    node_id: &str,
+    deadline: tokio::time::Instant,
+) -> Result<crate::agents::pipeline::saved_child_http::CodeVisitScope, NodeFailureClass> {
+    use crate::agents::graph::http_action::HttpActionError;
+    use crate::agents::pipeline::saved_child_scope_provider::SavedChildPurpose;
+
+    let mut backoff = code_timing::CODE_FAST_RECONCILE_INTERVAL;
+    let mut attempt: u32 = 0;
+    loop {
+        attempt = attempt.saturating_add(1);
+        match provider
+            .for_visit(graph_thread, node_id, SavedChildPurpose::CodeRecovery)
+            .await
+        {
+            Ok(scope) => return Ok(scope),
+            Err(error @ (HttpActionError::DependencyUnavailable | HttpActionError::Timeout)) => {
+                let now = tokio::time::Instant::now();
+                if now < deadline {
+                    let reason = match error {
+                        HttpActionError::Timeout => "timeout",
+                        _ => "dependency_unavailable",
+                    };
+                    tracing::warn!(
+                        node_id,
+                        attempt,
+                        reason,
+                        "retrying transient saved-child scope registration for Code node"
+                    );
+                    tokio::time::sleep_until((now + backoff).min(deadline)).await;
+                    backoff = backoff
+                        .saturating_mul(2)
+                        .min(code_timing::CODE_RECONCILE_INTERVAL);
+                    continue;
+                }
+                tracing::warn!(
+                    node_id,
+                    attempt,
+                    reason = "registration_unavailable",
+                    failure_class = ?NodeFailureClass::DependencyUnavailable,
+                    "code saved-child scope resolution failed after deadline"
+                );
+                return Err(NodeFailureClass::DependencyUnavailable);
+            }
+            Err(HttpActionError::InvalidInput) => {
+                tracing::warn!(
+                    node_id,
+                    attempt,
+                    reason = "invalid_input",
+                    failure_class = ?NodeFailureClass::InvalidInput,
+                    "code saved-child scope resolution failed"
+                );
+                return Err(NodeFailureClass::InvalidInput);
+            }
+            Err(_) => {
+                tracing::warn!(
+                    node_id,
+                    attempt,
+                    reason = "policy_denied",
+                    failure_class = ?NodeFailureClass::AuthorizationDenied,
+                    "code saved-child scope resolution failed"
+                );
+                return Err(NodeFailureClass::AuthorizationDenied);
+            }
+        }
+    }
+}
 fn submission_control_failure(
     code: tonic::Code,
     activation: [u8; 32],
@@ -1346,5 +1428,89 @@ mod tests {
         assert_eq!(effective_timeout_seconds(30, Some(30_000)), 30);
         assert_eq!(effective_timeout_seconds(30, Some(900_000)), 30);
         assert_eq!(effective_timeout_seconds(30, Some(0)), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn resolve_saved_child_scope_retries_transient_errors_and_classifies_exhaustion() {
+        use std::collections::VecDeque;
+        use std::sync::Mutex;
+
+        use async_trait::async_trait;
+
+        use crate::agents::graph::http_action::HttpActionError;
+        use crate::agents::pipeline::saved_child_http::{CodeVisitScope, SavedChildScopeRef};
+        use crate::agents::pipeline::saved_child_scope_provider::{
+            SavedChildPurpose, SavedChildScopeProvider,
+        };
+
+        struct ScriptedProvider {
+            outcomes: Mutex<VecDeque<Result<CodeVisitScope, HttpActionError>>>,
+        }
+
+        #[async_trait]
+        impl SavedChildScopeProvider for ScriptedProvider {
+            async fn for_visit(
+                &self,
+                _thread_id: &str,
+                _node_id: &str,
+                _purpose: SavedChildPurpose,
+            ) -> Result<CodeVisitScope, HttpActionError> {
+                self.outcomes
+                    .lock()
+                    .unwrap()
+                    .pop_front()
+                    .unwrap_or(Err(HttpActionError::DependencyUnavailable))
+            }
+        }
+
+        let scope_ref = SavedChildScopeRef {
+            scope_id: "aa".repeat(32),
+            revision: 1,
+            digest_sha256: "bb".repeat(32),
+        };
+        let retrying = ScriptedProvider {
+            outcomes: Mutex::new(VecDeque::from([
+                Err(HttpActionError::DependencyUnavailable),
+                Err(HttpActionError::Timeout),
+                Ok(CodeVisitScope::Registered(scope_ref.clone())),
+            ])),
+        };
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        let resolved = resolve_saved_child_scope_for_code(&retrying, "t1", "n1", deadline)
+            .await
+            .expect("transient unavailable/timeout should retry and succeed");
+        assert_eq!(resolved.registered_scope_ref(), Some(&scope_ref));
+
+        let exhausted = ScriptedProvider {
+            outcomes: Mutex::new(VecDeque::from([
+                Err(HttpActionError::DependencyUnavailable),
+                Err(HttpActionError::Timeout),
+            ])),
+        };
+        let short_deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(100);
+        let err = resolve_saved_child_scope_for_code(&exhausted, "t1", "n1", short_deadline)
+            .await
+            .expect_err("exhausted transient error must map to DependencyUnavailable");
+        assert_eq!(err, NodeFailureClass::DependencyUnavailable);
+
+        let invalid = ScriptedProvider {
+            outcomes: Mutex::new(VecDeque::from([Err(HttpActionError::InvalidInput)])),
+        };
+        assert_eq!(
+            resolve_saved_child_scope_for_code(&invalid, "t1", "n1", deadline)
+                .await
+                .unwrap_err(),
+            NodeFailureClass::InvalidInput
+        );
+
+        let denied = ScriptedProvider {
+            outcomes: Mutex::new(VecDeque::from([Err(HttpActionError::PolicyDenied)])),
+        };
+        assert_eq!(
+            resolve_saved_child_scope_for_code(&denied, "t1", "n1", deadline)
+                .await
+                .unwrap_err(),
+            NodeFailureClass::AuthorizationDenied
+        );
     }
 }

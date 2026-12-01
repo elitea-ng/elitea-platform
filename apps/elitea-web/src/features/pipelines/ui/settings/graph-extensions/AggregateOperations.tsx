@@ -4,7 +4,7 @@ import Stack from '@mui/material/Stack';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
-import { extensionRecord, extensionValues, extensionText } from '../../../lib/graphExtensions.helpers';
+import { extensionMissingPolicy, extensionRecord, extensionValues, extensionText } from '../../../lib/graphExtensions.helpers';
 import { AGGREGATE_OPERATIONS, type ExtensionRecord } from '../../../lib/graphExtensions.types';
 import { ExtensionChoice, ExtensionField } from './ExtensionFields';
 import { SplitRetentionFields } from './SplitRetentionFields';
@@ -44,7 +44,7 @@ function AggregateOperationRow({ row, index, disabled, change, remove }: Aggrega
       <ExtensionField label={t('pipelines.graphExtensions.operationPointer', 'Value field pointer {{index}}', numbered)}
         value={extensionText(field['path'])} disabled={disabled} change={(path) => change({ ...row, field: { ...field, path } })} />
       <ExtensionChoice label={t('pipelines.graphExtensions.operationMissing', 'Missing value {{index}}', numbered)}
-        value={extensionText(field['missing']) || 'error'} choices={['error', 'null', 'skip']} disabled={disabled}
+        value={extensionText(extensionMissingPolicy(field['missing'])) || 'error'} choices={['error', 'null', 'skip']} disabled={disabled}
         change={(missing) => change({ ...row, field: { ...field, missing } })} />
       <ExtensionChoice label={t('pipelines.graphExtensions.operationNull', 'Null value {{index}}', numbered)}
         value={extensionText(field['null']) || (integer ? 'error' : 'keep')} choices={integer ? ['error', 'skip'] : ['keep', 'error', 'skip']} disabled={disabled}

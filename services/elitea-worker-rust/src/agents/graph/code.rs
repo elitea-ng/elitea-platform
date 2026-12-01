@@ -227,6 +227,14 @@ impl CodeNodeDefinition {
         self.platform_client
     }
 
+    pub(super) fn debug(&self) -> bool {
+        self.debug
+    }
+
+    pub(super) fn has_workspace(&self) -> bool {
+        self.workspace.is_some()
+    }
+
     pub(super) fn structured_output(&self) -> bool {
         self.structured_output
     }

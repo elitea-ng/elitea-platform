@@ -12,7 +12,7 @@ state:
   request: {type: dict}
   run_id: {type: str}
   batch_folder: {type: str}
-  listing: {type: str}
+  listing: {type: dict}
   listing_key: {type: str}
   batch_count: {type: int}
   batch_plan: {type: dict}
@@ -23,6 +23,7 @@ nodes:
   - id: parse_request
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
@@ -39,7 +40,7 @@ nodes:
     tool: list_files
     input_mapping:
       folder: {type: variable, value: batch_folder}
-      include: {type: fixed, value: ["batch-*.csv"]}
+      include: {type: fixed, value: ["*batch-*.csv"]}
     input: [batch_folder]
     output: [listing]
     transition: plan_batches
@@ -50,12 +51,19 @@ nodes:
   - id: plan_batches
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
         import hashlib, json, re
         request = elitea_state['request']
-        found = sorted(set(re.findall(r'(batch-\d{4}\.csv)\D+?(\d+)\s*(?:bytes|B)\b', elitea_state['listing'])))
+        rows = (elitea_state['listing'] or {}).get('rows') or []
+        found_map = {}
+        for row in rows:
+            base = str(row.get('name', '')).rsplit('/', 1)[-1]
+            if re.fullmatch(r'batch-\d{4}\.csv', base):
+                found_map[base] = int(row['size'])
+        found = sorted(found_map.items())
         if not found:
             raise ValueError(f"etl.no_batches: no batch files under {request['dataset']}.batches/")
         if len(found) > 64:
@@ -117,9 +125,8 @@ nodes:
     code:
       type: fixed
       value: |
-        import json
-        json.dumps(dict(elitea_state['request'], listing_sha256=elitea_state['listing_key'],
-                        batch_items=elitea_state['batch_items']), sort_keys=True)
+        dict(elitea_state['request'], listing_sha256=elitea_state['listing_key'],
+             batch_items=elitea_state['batch_items'])
     input: [request, listing_key, batch_items]
     output: [messages]
     transition: END

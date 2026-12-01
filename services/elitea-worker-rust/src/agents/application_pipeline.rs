@@ -1460,7 +1460,7 @@ impl ApplicationPipelineTool {
             || self
                 .runtimes
                 .saved_http_owner()
-                .is_some_and(|owner| owner.has_allowed_nodes())
+                .is_some_and(|owner| owner.has_http_nodes || owner.has_db_nodes)
     }
 
     async fn checkpoint_thread_for_call(

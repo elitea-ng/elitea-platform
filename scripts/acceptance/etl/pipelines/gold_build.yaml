@@ -19,6 +19,7 @@ nodes:
   - id: parse_silver
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
@@ -45,7 +46,8 @@ nodes:
         node: load_my
     max_concurrency: 2
     wait: all
-    error_policy: fail_after_drain
+    join: append
+    on_error: stop
     output: [load_results]
     transition: reconcile_pg
 
@@ -125,9 +127,9 @@ nodes:
         daily = [r for r in pg if r[0] == 'daily']
         totals = {'orders': sum(r[2] for r in daily), 'qty': sum(r[3] for r in daily),
                   'net_amount_usd': str(sum((Decimal(r[4]) for r in daily), Decimal('0.00')))}
-        json.dumps({'run_id': elitea_state['run_id'], 'drift': drift, 'mismatches': mismatches,
-                    'row_counts': {'postgres': len(pg), 'mysql': len(my)}, 'totals': totals,
-                    'loads': elitea_state['load_results']}, sort_keys=True)
+        {'run_id': elitea_state['run_id'], 'drift': drift, 'mismatches': mismatches,
+         'row_counts': {'postgres': len(pg), 'mysql': len(my)}, 'totals': totals,
+         'loads': elitea_state['load_results']}
     input: [gold_pg, gold_my, run_id, load_results]
     output: [messages]
     transition: END

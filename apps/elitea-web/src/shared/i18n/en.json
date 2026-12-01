@@ -6179,6 +6179,8 @@
   "pipelines.parallel.codeScope": "Code node {{node}} runs as this branch. Edit its code and inputs on the Code card.",
   "pipelines.parallel.codeIO": "Declared inputs: {{inputs}}. Declared outputs: {{outputs}}.",
   "pipelines.parallel.codeAllInputs": "all state variables",
+  "pipelines.parallel.toolkitScope": "Toolkit node {{node}} runs {{toolkit}}.{{tool}}. Edit its inputs on the Toolkit card.",
+  "pipelines.parallel.toolkitOutputs": "Declared outputs: {{outputs}}.",
   "features.agentWorkforce.automatic.due": "Until {{due}}",
   "features.agentWorkforce.automatic.empty": "The policy has not done anything yet.",
   "features.agentWorkforce.automatic.heading": "{{agent}}: {{kind}} — {{status}}",

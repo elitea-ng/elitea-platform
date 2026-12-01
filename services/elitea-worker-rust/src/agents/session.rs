@@ -2097,8 +2097,7 @@ impl PipelineStateServices {
                 // scoped to this visit, decides it.
                 if validates
                     && level.is_some_and(|(definition, _)| {
-                        definition.starts_at_direct_tool()
-                            || depth == 0 && definition.starts_at_code()
+                        definition.starts_at_direct_tool() || definition.starts_at_code()
                     })
                 {
                     return Ok(bound.unwrap_or(serde_json::Value::Null));
@@ -2152,12 +2151,11 @@ impl PipelineStateServices {
             if child_definition.is_unowned_direct_tool(pending) {
                 return bound.ok_or_else(invalid_configuration);
             }
-            // W3-2b: a saved child the root's Agent node runs, lost inside an
-            // unowned Code node's attempt, is a leaf too: the attempt's journal,
-            // scoped to this visit, re-attaches (R), re-runs a lost runtime
-            // once (I), reconciles from owner proof (C) or ends typed, never
-            // repeated. Only at the first level: deeper Code is refused (B4).
-            if depth == 0 && child_definition.is_unowned_code(pending) {
+            // W3-2b / PR 2: a saved child lost inside an unowned Code node's
+            // attempt is a leaf too: the attempt's journal, scoped to this visit,
+            // re-attaches (R), re-runs a lost runtime once (I), reconciles from
+            // owner proof (C) or ends typed, never repeated.
+            if child_definition.is_unowned_code(pending) {
                 return bound.ok_or_else(invalid_configuration);
             }
             let aliases = child_level.admitted_aliases();
@@ -6678,5 +6676,127 @@ mod history_binding_tests {
             HistoryDecision::Reseed,
             "an ordinal seed names no message"
         );
+    }
+}
+
+#[cfg(test)]
+mod nested_code_frontier_tests {
+    use std::collections::{BTreeMap, BTreeSet, HashMap};
+    use std::sync::Arc;
+
+    use adk_rust::graph::{Checkpoint, Checkpointer, MemoryCheckpointer};
+    use adk_rust::session::InMemorySessionService;
+    use elitea_agent_runtime::graph::application_activation as activation;
+
+    use super::{FrozenRecoveryLevel, PipelineStateServices};
+    use crate::agents::graph::compiler::PipelineDefinition;
+
+    struct TestLevel {
+        aliases: BTreeSet<String>,
+        children: BTreeMap<String, (PipelineDefinition, TestLevel)>,
+    }
+
+    impl FrozenRecoveryLevel for TestLevel {
+        fn admitted_aliases(&self) -> BTreeSet<String> {
+            self.aliases.clone()
+        }
+        fn child(&self, alias: &str) -> Option<(&PipelineDefinition, &dyn FrozenRecoveryLevel)> {
+            self.children
+                .get(alias)
+                .map(|(def, lvl)| (def, lvl as &dyn FrozenRecoveryLevel))
+        }
+    }
+
+    fn services(checkpointer: Arc<dyn Checkpointer>) -> PipelineStateServices {
+        let sessions: Arc<dyn adk_rust::session::SessionService> =
+            Arc::new(InMemorySessionService::new());
+        let model_scopes = crate::agents::model_scope::ModelScopeSessions::new(
+            crate::agents::model_scope::ModelScopeBackend::Local(Arc::clone(&sessions)),
+            "exec-1".to_owned(),
+            1,
+            [0; 32],
+        );
+        PipelineStateServices {
+            sessions,
+            event_source: None,
+            checkpointer,
+            parallel_authority: None,
+            node_recovery_authority: None,
+            pipeline_tool_journals: None,
+            db_session_journal: None,
+            fanout_decisions: None,
+            model_scopes,
+        }
+    }
+
+    #[tokio::test]
+    async fn w8_walk_child_frontier_admits_depth2_code_entry_and_parked_nodes() {
+        let p1_yaml = "entry_point: p2_agent\nstate:\n  x: {type: str, value: ''}\nnodes:\n  - id: p2_agent\n    type: agent\n    tool: p2_alias\n    input_mapping: {task: {type: fixed, value: run}}\n    output: [x]\n    transition: END\n";
+        let p2_yaml = "entry_point: entry_code\nstate:\n  x: {type: str, value: ''}\nnodes:\n  - id: entry_code\n    type: code\n    language: python\n    code: 'return 1'\n    input: [x]\n    output: [x]\n    transition: second_code\n  - id: second_code\n    type: code\n    language: python\n    code: 'return 2'\n    input: [x]\n    output: [x]\n    transition: END\n";
+        let p1_def = PipelineDefinition::from_yaml(p1_yaml).unwrap();
+        let p2_def = PipelineDefinition::from_yaml(p2_yaml).unwrap();
+        let p2_stamp = p1_def.application_config_digest("p2_agent").unwrap();
+
+        let level = TestLevel {
+            aliases: BTreeSet::from(["p2_alias".to_owned()]),
+            children: BTreeMap::from([(
+                "p2_alias".to_owned(),
+                (
+                    p2_def,
+                    TestLevel {
+                        aliases: BTreeSet::new(),
+                        children: BTreeMap::new(),
+                    },
+                ),
+            )]),
+        };
+
+        // Case 1: depth-2 p2 has no checkpoint row yet, and starts_at_code() is true.
+        let cp1 = Arc::new(MemoryCheckpointer::default());
+        let p1_ckpt = Checkpoint::new(
+            "root/p1_agent",
+            HashMap::new(),
+            1,
+            vec!["p2_agent".to_owned()],
+        );
+        cp1.save(&p1_ckpt).await.unwrap();
+        let svc1 = services(cp1);
+        let walked_entry = svc1
+            .walk_child_frontier("root/p1_agent".to_owned(), Some((&p1_def, &level)), true)
+            .await
+            .expect("depth-2 child starting at unowned Code node must be admitted");
+        assert!(!walked_entry.is_null());
+
+        // Case 2: depth-2 p2 has a checkpoint parked at non-entry unowned Code node `second_code`.
+        let cp2 = Arc::new(MemoryCheckpointer::default());
+        cp2.save(&p1_ckpt).await.unwrap();
+        let mut p2_meta = HashMap::new();
+        p2_meta.insert(
+            activation::ACTIVATION_METADATA_KEY.to_owned(),
+            serde_json::json!({
+                "root/p1_agent/p2_agent": {
+                    "schema": activation::ACTIVATION_METADATA_KEY,
+                    "parent_thread": "root/p1_agent",
+                    "node_name": "p2_agent",
+                    "parent_step": 1,
+                    "definition_digest": p2_stamp,
+                    "input_digest": vec![0_u8; 32],
+                }
+            }),
+        );
+        let mut p2_ckpt = Checkpoint::new(
+            "root/p1_agent/p2_agent",
+            HashMap::new(),
+            2,
+            vec!["second_code".to_owned()],
+        );
+        p2_ckpt.metadata = p2_meta;
+        cp2.save(&p2_ckpt).await.unwrap();
+        let svc2 = services(cp2);
+        let walked_parked = svc2
+            .walk_child_frontier("root/p1_agent".to_owned(), Some((&p1_def, &level)), true)
+            .await
+            .expect("depth-2 child parked at unowned Code node must be admitted");
+        assert!(!walked_parked.is_null());
     }
 }

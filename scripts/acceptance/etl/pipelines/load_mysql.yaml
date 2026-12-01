@@ -18,10 +18,7 @@ state:
   customers_json: {type: str}
   current_group: {type: list}
   group_files: {type: dict}
-  group_index: {type: int}
-  done: {type: bool}
   stage_rows: {type: str}
-  stage_batches: {type: str}
   stage_receipt: {type: dict}
   merge_receipt: {type: dict}
   gold_receipt: {type: dict}
@@ -31,16 +28,17 @@ nodes:
   - id: parse_request
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
         import json
         request = json.loads(elitea_state['input'])
-        {'request': request, 'run_id': request['run_id'], 'group_index': 0, 'done': False,
+        {'request': request, 'run_id': request['run_id'],
          'current_group': request['silver_files'][:3],
          'customers_path': f"/{request['bucket']}/{request['customers']}"}
     input: [input]
-    output: [request, run_id, group_index, done, current_group, customers_path]
+    output: [request, run_id, current_group, customers_path]
     transition: read_customers
 
   - id: read_customers
@@ -83,30 +81,28 @@ nodes:
   - id: to_rows
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
         import csv, io, json, re
         request = elitea_state['request']
         drops = {(d['batch_no'], d['order_seq']) for d in request['drops']}
-        rows, batches = [], []
+        rows = []
         for path, text in sorted(elitea_state['group_files'].items()):
             batch_no = int(re.search(r'batch-(\d{4})\.csv$', path).group(1))
             reader = csv.reader(io.StringIO(text))
             next(reader)
-            count = 0
             for f in reader:
                 if (batch_no, int(f[1])) in drops:
                     continue
                 rows.append([batch_no] + f[:10] + [f[10] or None] + f[11:])
-                count += 1
-            batches.append([batch_no, count])
         files = request['silver_files']
-        index = elitea_state['group_index'] + 1
-        {'stage_rows': json.dumps(rows, separators=(',', ':')), 'stage_batches': json.dumps(batches),
-         'group_index': index, 'current_group': files[index * 3:index * 3 + 3], 'done': index * 3 >= len(files)}
-    input: [request, group_files, group_index]
-    output: [stage_rows, stage_batches, group_index, current_group, done]
+        idx = files.index(elitea_state['current_group'][-1]) + 1
+        {'stage_rows': json.dumps(rows, separators=(',', ':')),
+         'current_group': files[idx:idx + 3]}
+    input: [request, group_files, current_group]
+    output: [stage_rows, current_group]
     transition: stage
 
   # TODO(1.12): DB node admitted (5e-3); write mode, rule warehouse_mysql.load; confirm the json parameter cap.
@@ -133,22 +129,23 @@ nodes:
           - {from: stage_rows, type: json}
       - sql: >-
           INSERT INTO staging_batches (run_id, batch_no, `rows`)
-          SELECT ?, b.batch_no, b.n FROM JSON_TABLE(?, '$[*]' COLUMNS (batch_no INT PATH '$[0]', n INT PATH '$[1]')) AS b
+          SELECT ?, j.batch_no, COUNT(*) FROM JSON_TABLE(?, '$[*]' COLUMNS (batch_no INT PATH '$[0]')) AS j
+          GROUP BY j.batch_no
           ON DUPLICATE KEY UPDATE run_id = staging_batches.run_id
         params:
           - {from: run_id, type: text}
-          - {from: stage_batches, type: json}
+          - {from: stage_rows, type: json}
     result: {mode: affected_counts}
-    input: [run_id, stage_rows, stage_batches]
+    input: [run_id, stage_rows]
     output: [stage_receipt]
     transition: more_groups
 
   - id: more_groups
     type: router
-    condition: "{% if done %}merge_fact{% else %}read_group{% endif %}"
+    condition: "{% if current_group | length == 0 %}merge_fact{% else %}read_group{% endif %}"
     routes: [read_group, merge_fact]
     default_output: merge_fact
-    input: [done]
+    input: [current_group]
 
   # One transaction: dim_customer SCD1 upsert, staging -> fact_orders upsert, run marker. Commit.
   # TODO(1.12): as stage.
@@ -241,9 +238,7 @@ nodes:
     code:
       type: fixed
       value: |
-        import json
-        json.dumps(dict(elitea_state['fact_totals'], dialect='mysql', run_id=elitea_state['run_id']),
-                   sort_keys=True)
+        dict(elitea_state['fact_totals'], dialect='mysql', run_id=elitea_state['run_id'])
     input: [fact_totals, run_id]
     output: [messages]
     transition: END

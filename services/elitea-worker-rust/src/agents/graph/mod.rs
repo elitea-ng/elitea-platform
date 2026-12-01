@@ -113,6 +113,8 @@ mod parallel_cards;
 mod parallel_child_authority;
 #[cfg(test)]
 mod parallel_tests;
+#[cfg(test)]
+mod parallel_toolkit_tests;
 mod pipeline_result;
 #[cfg(test)]
 mod pipeline_result_graph_tests;

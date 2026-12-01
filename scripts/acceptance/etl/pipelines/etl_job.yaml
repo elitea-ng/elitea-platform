@@ -33,6 +33,7 @@ nodes:
   - id: start_run
     type: code
     language: javascript
+    structured_output: true
     code:
       type: fixed
       value: |
@@ -83,6 +84,7 @@ nodes:
   - id: assess
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
@@ -113,7 +115,7 @@ nodes:
   # TODO(2.4): confirm a state_modifier template rendered as JSON lands as a dict in a dict channel.
   - id: record_counts
     type: state_modifier
-    template: "{{ quality.rejects | tojson }}"
+    template: "{{ quality.rejects }}"
     input: [quality]
     output: [run_counters]
     transition: quality_gate
@@ -154,14 +156,15 @@ nodes:
         node: send_webhook
     max_concurrency: 2
     wait: all
-    error_policy: fail_after_drain
+    join: append
+    on_error: stop
     output: [publish_results]
     transition: record_publication
 
   # State modifiers into append and sum_int reducers.
   - id: record_publication
     type: state_modifier
-    template: "{{ report_name }}"
+    template: '["{{ report_name }}"]'
     input: [report_name]
     output: [published_artifacts]
     transition: count_publication
@@ -179,8 +182,10 @@ nodes:
     toolkit_name: ETL artifacts
     tool: create_file
     input_mapping:
+      filepath: {type: fixed, value: null}
       filename: {type: variable, value: report_name}
       filedata: {type: variable, value: report_json}
+      bucket_name: {type: fixed, value: null}
     input: [report_name, report_json]
     output: [output]
 

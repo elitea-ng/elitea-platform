@@ -6,7 +6,8 @@
     "code",
     "db",
     "http",
-    "llm"
+    "llm",
+    "toolkit"
   ],
   "map_worker": [
     "agent",

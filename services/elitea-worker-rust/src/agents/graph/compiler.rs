@@ -671,7 +671,7 @@ impl PipelineNodeRuntimes {
                     dyn crate::agents::pipeline::saved_child_scope_provider::SavedChildScopeProvider,
                 >)
         });
-        self.saved_child_scope_provider = match (registered_provider, code_provider) {
+        self.saved_child_scope_provider = match (registered_provider.clone(), code_provider) {
             (Some(registered), Some(code)) => Some(Arc::new(
                 crate::agents::pipeline::saved_child_scope_provider::CompositeSavedChildScopeProvider::new(
                     registered,
@@ -682,7 +682,9 @@ impl PipelineNodeRuntimes {
             (None, Some(code)) => Some(code),
             (None, None) => None,
         };
-        if let Some(provider) = self.saved_child_scope_provider.clone()
+        // W4: propagate ONLY `registered_provider` into child applications (never
+        // `CompositeSavedChildScopeProvider`, whose `code` leg is depth-1 only).
+        if let Some(provider) = registered_provider
             && let Some(rebound) = self
                 .application
                 .as_ref()
@@ -2065,6 +2067,51 @@ impl PipelineDefinition {
             .any(|node| matches!(node, PipelineNodeDefinition::Db(_)))
     }
 
+    #[must_use]
+    pub(crate) fn is_fanout_owned_node(&self, id: &str) -> bool {
+        self.parallel_owned_nodes.contains(id) || self.map_owned_nodes.contains(id)
+    }
+
+    fn unowned_code_definitions(&self) -> impl Iterator<Item = &CodeNodeDefinition> {
+        self.nodes.iter().filter_map(|node| match node {
+            PipelineNodeDefinition::Code(code) if !self.is_fanout_owned_node(code.id()) => {
+                Some(code)
+            }
+            _ => None,
+        })
+    }
+
+    /// The ids of the unowned Code nodes this definition declares (excluding Map/Parallel children).
+    #[must_use]
+    pub(crate) fn unowned_code_node_ids(&self) -> BTreeSet<String> {
+        self.unowned_code_definitions()
+            .map(|code| code.id().to_owned())
+            .collect()
+    }
+
+    #[must_use]
+    pub(crate) fn has_unowned_code_nodes(&self) -> bool {
+        self.unowned_code_definitions().next().is_some()
+    }
+
+    #[must_use]
+    pub(crate) fn has_unowned_code_debug(&self) -> bool {
+        self.unowned_code_definitions()
+            .any(CodeNodeDefinition::debug)
+    }
+
+    #[must_use]
+    pub(crate) fn has_unowned_code_workspace(&self) -> bool {
+        self.unowned_code_definitions()
+            .any(CodeNodeDefinition::has_workspace)
+    }
+
+    #[must_use]
+    pub(crate) fn has_unowned_platform_broker(&self) -> bool {
+        self.unowned_code_definitions()
+            .any(CodeNodeDefinition::platform_client)
+    }
+
     /// The ids of the Code nodes this definition declares (W3-2b).
     #[must_use]
     pub(crate) fn code_node_ids(&self) -> BTreeSet<String> {
@@ -2779,17 +2826,28 @@ impl PipelineDefinition {
             .ok_or(PipelineConfigurationError::Unsupported(
                 "Code execution requires an admitted sandbox backend",
             ))?;
+        let recovery_journals = runtimes
+            .node_recovery
+            .clone()
+            .or_else(|| runtimes.direct_tool_recovery.clone());
+        let is_scoped =
+            !runtimes.application_scope_path.is_empty() || runtimes.saved_http_owner().is_some();
+        // W9: fail closed at compile time when a scoped pipeline's Code node has
+        // recovery journals but no saved-child scope authority.
+        if recovery_journals.is_some()
+            && is_scoped
+            && runtimes.saved_child_scope_provider().is_none()
+        {
+            return Err(PipelineConfigurationError::Unsupported(
+                "Scoped Code runtime authority is unavailable",
+            ));
+        }
         // W3-2b: a saved child's Code journals through the run's (or its
         // fan-out member's) family, scoped to the child's visit, as its
         // direct tool nodes do (FU-248). C1: with node recovery off there are
         // no journals; the Code then compiles as before W3-2b, with no owner
         // scope, and fails readably only if it is reached.
-        let scoped = runtimes.saved_child_scope_provider().zip(
-            runtimes
-                .node_recovery
-                .clone()
-                .or_else(|| runtimes.direct_tool_recovery.clone()),
-        );
+        let scoped = runtimes.saved_child_scope_provider().zip(recovery_journals);
         let (runtime, journals) = match scoped {
             Some((provider, journals)) => {
                 let runtime = runtime
@@ -5166,5 +5224,199 @@ mod branch_journal_tests {
             recorded.lock().expect("read").as_ref().expect("rebound to"),
             &branch
         ));
+    }
+}
+
+#[cfg(test)]
+mod nested_saved_code_scope_tests {
+    use std::collections::BTreeSet;
+    use std::sync::{Arc, Mutex};
+
+    use adk_rust::graph::{Checkpointer, GraphError, MemoryCheckpointer};
+    use async_trait::async_trait;
+
+    use super::{PipelineConfigurationError, PipelineDefinition, PipelineNodeRuntimes};
+    use crate::agents::graph::application::{
+        ApplicationExecutionError, PipelineApplicationResolver, PipelineApplicationSelection,
+        ResolvedApplicationParticipant,
+    };
+    use crate::agents::graph::code_runtime::{CodeInvocation, CodeSandboxRuntime};
+    use crate::agents::graph::http_action::HttpActionError;
+    use crate::agents::graph::node_recovery::NodeRecoveryPolicy;
+    use crate::agents::graph::node_recovery_runtime::{
+        NodeAttemptActivation, NodeAttemptJournal, NodeRecoveryFactory,
+    };
+    use crate::agents::pipeline::saved_child_http::{CodeVisitScope, SavedChildScopeRef};
+    use crate::agents::pipeline::saved_child_scope_provider::{
+        SavedChildHttpOwner, SavedChildPurpose, SavedChildScopeProvider, SavedChildScopeRegistrar,
+    };
+    use crate::agents::pipeline::saved_code_child::SavedCodeOwner;
+
+    struct Journals;
+    #[async_trait]
+    impl NodeRecoveryFactory for Journals {
+        async fn open(
+            &self,
+            _: &NodeAttemptActivation,
+            _: &NodeRecoveryPolicy,
+        ) -> Result<NodeAttemptJournal, GraphError> {
+            Err(GraphError::Other("not opened in this test".to_owned()))
+        }
+    }
+
+    struct Sandbox;
+    #[async_trait]
+    impl CodeSandboxRuntime for Sandbox {
+        async fn execute(&self, _: CodeInvocation<'_>) -> Result<Vec<u8>, GraphError> {
+            panic!("compile guard must not dispatch")
+        }
+    }
+
+    struct StaticRegistrar(SavedChildScopeRef);
+    #[async_trait]
+    impl SavedChildScopeRegistrar for StaticRegistrar {
+        async fn register_scope(&self, _: Vec<u8>) -> Result<SavedChildScopeRef, HttpActionError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    struct RecordingChildResolver {
+        rebound: Mutex<Option<Arc<dyn SavedChildScopeProvider>>>,
+    }
+    impl PipelineApplicationResolver for RecordingChildResolver {
+        fn resolve(
+            &self,
+            _: &PipelineApplicationSelection,
+            _: Arc<dyn Checkpointer>,
+        ) -> Result<ResolvedApplicationParticipant, ApplicationExecutionError> {
+            Err(ApplicationExecutionError::Unavailable)
+        }
+        fn for_saved_child_scope_provider(
+            &self,
+            provider: Arc<dyn SavedChildScopeProvider>,
+        ) -> Option<Arc<dyn PipelineApplicationResolver>> {
+            *self.rebound.lock().unwrap() = Some(provider);
+            Some(Arc::new(Self {
+                rebound: Mutex::new(None),
+            }))
+        }
+    }
+
+    #[test]
+    fn w9_bind_code_node_fails_closed_when_scoped_recovery_has_no_scope_provider() {
+        let yaml = "entry_point: run\nstate:\n  x: {type: str, value: ''}\nnodes:\n  - id: run\n    type: code\n    language: python\n    code: 'return 1'\n    input: [x]\n    output: [x]\n    transition: END\n";
+        let def = PipelineDefinition::from_yaml(yaml).unwrap();
+        let journals: Arc<dyn NodeRecoveryFactory> = Arc::new(Journals);
+        let owner = SavedChildHttpOwner::new(11, 12, &[0x11; 32], BTreeSet::from(["run".into()]))
+            .with_action_kinds(false, false)
+            .with_code_capabilities(true, false, false, false);
+
+        for scoped_runtimes in [
+            PipelineNodeRuntimes::default()
+                .with_code(Arc::new(Sandbox))
+                .with_node_recovery_authority(journals.clone())
+                .with_application_scope_path("p1".to_owned()),
+            PipelineNodeRuntimes::default()
+                .with_code(Arc::new(Sandbox))
+                .with_direct_tool_recovery(journals)
+                .with_saved_http_owner(owner.clone()),
+        ] {
+            let err = def
+                .compile_subgraph_with_runtime(
+                    Arc::new(MemoryCheckpointer::default()),
+                    &scoped_runtimes,
+                )
+                .err()
+                .expect("missing scope provider must fail closed at compile time");
+            assert!(
+                matches!(
+                    err,
+                    PipelineConfigurationError::Unsupported(
+                        "Scoped Code runtime authority is unavailable"
+                    )
+                ),
+                "{err}"
+            );
+        }
+
+        // C1: when both recovery fields are None, compilation still succeeds.
+        let c1_runtimes = PipelineNodeRuntimes::default()
+            .with_code(Arc::new(Sandbox))
+            .with_application_scope_path("p1".to_owned())
+            .with_saved_http_owner(owner);
+        assert!(
+            def.compile_subgraph_with_runtime(
+                Arc::new(MemoryCheckpointer::default()),
+                &c1_runtimes,
+            )
+            .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn w4_for_saved_code_use_propagates_registered_provider_only_to_nested_children() {
+        let child_resolver = Arc::new(RecordingChildResolver {
+            rebound: Mutex::new(None),
+        });
+        let scope_ref = SavedChildScopeRef {
+            scope_id: "aa".repeat(32),
+            revision: 1,
+            digest_sha256: "bb".repeat(32),
+        };
+        let mut owner =
+            SavedChildHttpOwner::new(23, 29, &[0x11; 32], BTreeSet::from(["p1_code".to_owned()]))
+                .with_action_kinds(false, false)
+                .with_code_capabilities(true, false, false, false);
+        owner.push_member_spec(
+            crate::agents::pipeline::saved_child_scope_provider::SavedChildMemberSpec {
+                member_path: "p2_agent".to_owned(),
+                frozen_definition_sha256: "22".repeat(32),
+                allowed_node_ids: BTreeSet::from(["p2_code".to_owned()]),
+            },
+        );
+
+        let runtimes = PipelineNodeRuntimes::new(
+            None,
+            None,
+            Some(Arc::clone(&child_resolver) as Arc<dyn PipelineApplicationResolver>),
+        )
+        .with_saved_child_registrar(Arc::new(StaticRegistrar(scope_ref.clone())))
+        .with_saved_http_owner(owner)
+        .with_saved_code_owner(SavedCodeOwner::new(
+            23,
+            29,
+            &[0x11; 32],
+            BTreeSet::from(["p1_code".to_owned()]),
+        ))
+        .for_saved_code_use("p1_agent");
+
+        // p1 itself holds CompositeSavedChildScopeProvider: p1_code routes to SavedChild!
+        let p1_provider = runtimes.saved_child_scope_provider().expect("p1 provider");
+        let p1_visit = p1_provider
+            .for_visit(
+                "e1:root/p1_agent",
+                "p1_code",
+                SavedChildPurpose::CodeRecovery,
+            )
+            .await
+            .expect("p1 own CodeRecovery visit");
+        assert!(matches!(p1_visit, CodeVisitScope::SavedChild(_)));
+
+        // Nested child application receives ONLY RegisteredSavedChildScopeProvider (NOT Composite)!
+        let propagated = child_resolver
+            .rebound
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("registered_provider propagated to nested child");
+        let p2_visit = propagated
+            .for_visit(
+                "e1:root/p1_agent/p2_agent",
+                "p2_code",
+                SavedChildPurpose::CodeRecovery,
+            )
+            .await
+            .expect("p2 CodeRecovery must resolve via RegisteredSavedChildScopeProvider");
+        assert_eq!(p2_visit.registered_scope_ref(), Some(&scope_ref));
     }
 }

@@ -715,11 +715,13 @@ mod tests {
         assert_eq!(reads.load(Ordering::SeqCst), 3);
     }
 
-    /// B4 (W3-2b): Code in a saved pipeline a root-level Agent node runs is
-    /// admitted; Code in a saved pipeline below it is refused readably, by the
-    /// path of the Code node, with its registry code.
+    /// Legacy unscoped helper (`refuse_unscoped_saved_code` / `refuse_nested_saved_code`):
+    /// Code in a saved pipeline a root-level Agent node runs is admitted on the
+    /// legacy path, whereas Code nested below a second saved pipeline stays
+    /// refused with `pipeline.saved_code.nested` on legacy unscoped continuations
+    /// (scoped execution lifts this restriction via `execution_saved_child_scopes`).
     #[test]
-    fn code_below_a_second_saved_pipeline_is_refused_by_its_path() {
+    fn code_below_a_second_saved_pipeline_is_refused_by_its_path_on_legacy_unscoped_helper() {
         let admitted =
             |version: Map<String, Value>,
              children: BTreeMap<String, Arc<AdmittedSavedPipeline>>| {

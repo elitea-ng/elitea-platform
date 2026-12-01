@@ -15,7 +15,10 @@ use crate::agents::graph::code::{CodeLanguage, CodeNodeDefinition};
 use crate::agents::graph::code_runtime::{CodeNode, CodeSandboxRuntime, FanoutCodeAdmission};
 use crate::agents::graph::db_action::DbActionNodeDefinition;
 use crate::agents::graph::db_action_runtime::DbActionAttempt;
-use crate::agents::graph::direct_tool::DIRECT_TOOL_RESUME_STATE_KEY;
+use crate::agents::graph::direct_tool::{
+    DIRECT_TOOL_RESUME_STATE_KEY, DirectToolNode, DirectToolNodeDefinition, DirectToolNodeKind,
+    PipelineDirectToolResolver,
+};
 use crate::agents::graph::fanout_control::FanoutCancellation;
 use crate::agents::graph::fanout_source::{FanoutSource, MapSource};
 use crate::agents::graph::hitl::HITL_RESUME_STATE_KEY;
@@ -367,21 +370,11 @@ impl PipelineDefinition {
         Ok((parent, runtimes))
     }
 
-    pub(super) fn bind_parallel_node(
+    fn owned_parallel_branches(
         &self,
-        mut builder: PipelineGraphBuilder,
         definition: &ParallelNodeDefinition,
-        runtimes: &PipelineNodeRuntimes,
-        _: &Arc<dyn Checkpointer>,
-    ) -> Result<PipelineGraphBuilder, PipelineConfigurationError> {
-        let binding = runtimes
-            .parallel
-            .as_ref()
-            .filter(|_| runtimes.parallel_authority_bound)
-            .ok_or(PipelineConfigurationError::Unsupported(
-                "the fixed Parallel authority was not composed",
-            ))?;
-        let owned = definition
+    ) -> Result<BTreeMap<String, OwnedBranch>, PipelineConfigurationError> {
+        definition
             .branches()
             .iter()
             .map(|branch| {
@@ -406,13 +399,39 @@ impl PipelineDefinition {
                             branch.id().to_owned(),
                             OwnedBranch::Db(Box::new(self.db_child(node, None))),
                         )),
+                        PipelineNodeDefinition::DirectTool(node)
+                            if node.id() == branch.node()
+                                && node.selection().kind() == DirectToolNodeKind::Toolkit =>
+                        {
+                            Some((
+                                branch.id().to_owned(),
+                                OwnedBranch::Toolkit(Box::new(self.toolkit_child(node))),
+                            ))
+                        }
                         _ => None,
                     })
                     .ok_or(PipelineConfigurationError::Invalid(
                         "the fixed Parallel owned node is missing",
                     ))
             })
-            .collect::<Result<BTreeMap<_, _>, _>>()?;
+            .collect()
+    }
+
+    pub(super) fn bind_parallel_node(
+        &self,
+        mut builder: PipelineGraphBuilder,
+        definition: &ParallelNodeDefinition,
+        runtimes: &PipelineNodeRuntimes,
+        _: &Arc<dyn Checkpointer>,
+    ) -> Result<PipelineGraphBuilder, PipelineConfigurationError> {
+        let binding = runtimes
+            .parallel
+            .as_ref()
+            .filter(|_| runtimes.parallel_authority_bound)
+            .ok_or(PipelineConfigurationError::Unsupported(
+                "the fixed Parallel authority was not composed",
+            ))?;
+        let owned = self.owned_parallel_branches(definition)?;
         reject_nested_parallel(&owned, runtimes)?;
         if runtimes.application.is_none()
             && owned
@@ -438,6 +457,7 @@ impl PipelineDefinition {
         require_code_runtime(owned.values(), runtimes)?;
         require_http_runtime(owned.values(), runtimes)?;
         require_db_runtime(owned.values(), runtimes)?;
+        require_toolkit_runtime(owned.values(), runtimes)?;
         // The member tier shows the participant an Agent branch selects, and
         // the node id of an LLM branch (contract §3.3).
         let member_names = definition
@@ -450,6 +470,7 @@ impl PipelineDefinition {
                 Some(OwnedBranch::Code(child)) => child.node.id().to_owned(),
                 Some(OwnedBranch::Http(child)) => child.node.id().to_owned(),
                 Some(OwnedBranch::Db(child)) => child.node.id().to_owned(),
+                Some(OwnedBranch::Toolkit(child)) => child.node.id().to_owned(),
                 None => branch.node().to_owned(),
             })
             .collect();
@@ -512,6 +533,7 @@ impl PipelineDefinition {
             saved_code,
             http_action: runtimes.http_action_binding(),
             db_action: runtimes.db_action_binding(),
+            direct_tool: runtimes.direct_tool.clone(),
             execution_generation: runtimes.execution_generation(),
             saved_child_registrar: runtimes.saved_child_registrar(),
             root_source_identity: runtimes.root_source_identity(),
@@ -697,11 +719,15 @@ fn saved_code_languages<'a>(
     owned
         .into_iter()
         .filter_map(|branch| match branch {
-            OwnedBranch::Agent(node) => definitions
-                .get(node.id())
-                .map(PipelineDefinition::code_languages)
-                .filter(|languages| !languages.is_empty())
-                .map(|languages| (node.id().to_owned(), languages)),
+            OwnedBranch::Agent(node) => {
+                let prefix = format!("{}/", node.id());
+                let languages: Vec<_> = definitions
+                    .iter()
+                    .filter(|(key, _)| *key == node.id() || key.starts_with(&prefix))
+                    .flat_map(|(_, def)| def.code_languages())
+                    .collect();
+                (!languages.is_empty()).then(|| (node.id().to_owned(), languages))
+            }
             _ => None,
         })
         .collect()
@@ -829,6 +855,23 @@ fn require_db_runtime<'a>(
     Ok(())
 }
 
+/// A Toolkit branch needs the run's direct-tool resolver.
+fn require_toolkit_runtime<'a>(
+    owned: impl IntoIterator<Item = &'a OwnedBranch>,
+    runtimes: &PipelineNodeRuntimes,
+) -> Result<(), PipelineConfigurationError> {
+    if runtimes.direct_tool.is_none()
+        && owned
+            .into_iter()
+            .any(|branch| matches!(branch, OwnedBranch::Toolkit(_)))
+    {
+        return Err(PipelineConfigurationError::Unsupported(
+            "the fixed Parallel Toolkit resolver is unavailable",
+        ));
+    }
+    Ok(())
+}
+
 impl PipelineDefinition {
     /// A Code child: its definition pinned to this compiled definition as a
     /// root Code node is (`bind_code_node`), and the state types it reads. A
@@ -907,6 +950,20 @@ impl PipelineDefinition {
             types,
         }
     }
+
+    /// A direct Toolkit branch and the state types it reads/writes.
+    fn toolkit_child(&self, node: &DirectToolNodeDefinition) -> ToolkitChild {
+        let types: BTreeMap<String, String> = self
+            .state
+            .iter()
+            .filter(|(key, _)| !self.settings.owns_key(key))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        ToolkitChild {
+            node: node.clone(),
+            types,
+        }
+    }
 }
 
 fn reject_nested_parallel(
@@ -937,7 +994,8 @@ fn reject_nested_parallel(
             | OwnedBranch::StateModifier(_)
             | OwnedBranch::Code(_)
             | OwnedBranch::Http(_)
-            | OwnedBranch::Db(_) => None,
+            | OwnedBranch::Db(_)
+            | OwnedBranch::Toolkit(_) => None,
         })
         .collect::<BTreeMap<_, _>>();
     // W3-2b + 5d-3 + 5e-4: a saved pipeline with Code, HTTP, or DB runs as a
@@ -1003,6 +1061,12 @@ pub(super) fn validate_parallel_ownership(
                 Some(PipelineNodeDefinition::Http(node)) => (node.id(), node.transition()),
                 // A DB Action node runs as a branch on its own (5e-4).
                 Some(PipelineNodeDefinition::Db(node)) => (node.id(), node.transition()),
+                // A direct Toolkit node runs as a fixed Parallel branch (never MCP).
+                Some(PipelineNodeDefinition::DirectTool(node))
+                    if node.selection().kind() == DirectToolNodeKind::Toolkit =>
+                {
+                    (node.id(), node.transition())
+                }
                 Some(PipelineNodeDefinition::Router(node)) => {
                     return Err(PipelineConfigurationError::FanoutChildUnsupported {
                         node: node.id().to_owned(),
@@ -1059,6 +1123,40 @@ enum OwnedBranch {
     Http(Box<HttpChild>),
     /// A DB Action node run on its own as a Map item or Parallel branch (5e-4).
     Db(Box<DbChild>),
+    /// A direct Toolkit node run on its own as a fixed Parallel branch.
+    Toolkit(Box<ToolkitChild>),
+}
+
+/// A direct Toolkit child's definition and the state types it reads/writes.
+#[derive(Clone)]
+struct ToolkitChild {
+    node: DirectToolNodeDefinition,
+    types: BTreeMap<String, String>,
+}
+
+impl ToolkitChild {
+    fn read_keys(&self) -> BTreeSet<String> {
+        let mut keys = BTreeSet::new();
+        for key in self.node.input_keys().iter().map(String::as_str) {
+            if key != NODE_ERRORS_KEY {
+                keys.insert(key.to_owned());
+            }
+        }
+        for key in self.node.mapped_variables() {
+            if key != NODE_ERRORS_KEY {
+                keys.insert(key.to_owned());
+            }
+        }
+        for key in self.node.template_keys() {
+            if key != NODE_ERRORS_KEY
+                && (self.types.contains_key(key)
+                    || super::super::direct_tool::builtin_state_type(key).is_some())
+            {
+                keys.insert(key.to_owned());
+            }
+        }
+        keys
+    }
 }
 
 /// An HTTP Request child's definition and the state types it reads/writes.
@@ -1114,6 +1212,7 @@ impl OwnedBranch {
             Self::Code(child) => child.node.id(),
             Self::Http(child) => child.node.id(),
             Self::Db(child) => child.node.id(),
+            Self::Toolkit(child) => child.node.id(),
         }
     }
 
@@ -1125,6 +1224,7 @@ impl OwnedBranch {
             Self::Code(child) => child.node.output_keys(),
             Self::Http(child) => child.node.output_keys(),
             Self::Db(child) => child.node.output_keys(),
+            Self::Toolkit(child) => child.node.output_keys(),
         }
     }
 }
@@ -1149,6 +1249,8 @@ struct CompilerParallelBranches {
     http_action: Option<Arc<PipelineHttpActionBinding>>,
     /// 5e-4: claim-scoped DB action binding (present whenever a DB child exists).
     db_action: Option<Arc<PipelineDbActionBinding>>,
+    /// Direct toolkit resolver (present whenever a Toolkit branch exists).
+    direct_tool: Option<Arc<dyn PipelineDirectToolResolver>>,
     /// 5d-3: Main claim generation for HTTP `effect_id` v3.
     execution_generation: Option<u64>,
     /// 5d-3: claim-scoped registrar for Main's `RegisterSavedChildScope` RPC (0152).
@@ -1787,6 +1889,83 @@ impl CompilerParallelBranches {
             })
     }
 
+    /// A direct Toolkit fixed Parallel branch: runs on its own child thread
+    /// with visit-scoped recovery, strict channel schema, and no root events
+    /// (so branch failures remain branch-scoped rather than killing the root).
+    fn compile_toolkit_branch(
+        &self,
+        child: &ToolkitChild,
+        execution: &ParallelBranchExecution,
+    ) -> Result<CompiledGraph, GraphError> {
+        let definition = &child.node;
+        let admitted = self.node_settings.get(definition.id());
+        let resolver = self.direct_tool.clone().ok_or_else(|| {
+            GraphError::InvalidGraph(
+                "the fixed Parallel Toolkit resolver is unavailable".to_owned(),
+            )
+        })?;
+        let mut direct = DirectToolNode::new(definition.clone(), child.types.clone(), resolver)
+            .with_events(None)
+            .with_execution_deadline(self.execution_deadline);
+        if let Some(authority) = execution.node_recovery() {
+            direct = direct.with_node_recovery(authority);
+        }
+        if let Some(admitted) = admitted {
+            direct = direct.with_settings(admitted.clone(), self.execution_id.clone());
+        }
+        let mut channels = BTreeSet::from([
+            "messages".to_owned(),
+            DIRECT_TOOL_RESUME_STATE_KEY.to_owned(),
+            "_pipeline_blocked".to_owned(),
+            PIPELINE_NODE_EVENT_SCOPE_STATE_KEY.to_owned(),
+            crate::agents::graph::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
+        ]);
+        channels.extend(child.read_keys());
+        channels.extend(
+            definition
+                .output_keys()
+                .iter()
+                .filter(|key| key.as_str() != "messages")
+                .cloned(),
+        );
+        let mut schema = StateSchema::new();
+        for key in channels {
+            if key == DIRECT_TOOL_RESUME_STATE_KEY {
+                schema.channels.insert(key.clone(), Channel::new(&key));
+            } else if admitted.is_some()
+                && key != "messages"
+                && definition.output_keys().contains(&key)
+            {
+                let default = child
+                    .types
+                    .get(&key)
+                    .map(String::as_str)
+                    .or_else(|| super::super::direct_tool::builtin_state_type(&key))
+                    .map_or(serde_json::Value::Null, typed_default);
+                schema
+                    .channels
+                    .insert(key.clone(), Channel::new(&key).with_default(default));
+            } else {
+                schema.channels.insert(key.clone(), Channel::new(&key));
+            }
+        }
+        add_child_settings_channels(&mut schema, admitted);
+        schema
+            .channels
+            .insert("messages".to_owned(), Channel::list("messages"));
+        StateGraph::new(schema)
+            .add_node(execution.wrap_node(direct))
+            .add_edge(START, definition.id())
+            .add_edge(definition.id(), END)
+            .compile()
+            .map(|graph| {
+                graph
+                    .with_checkpointer_arc(execution.checkpointer())
+                    .with_max_concurrency(1)
+                    .with_strict_channels()
+            })
+    }
+
     fn definition(
         &self,
         branch: &crate::agents::graph::ParallelBranchDefinition,
@@ -1827,7 +2006,8 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             Ok(OwnedBranch::StateModifier(_)
                 | OwnedBranch::Code(_)
                 | OwnedBranch::Http(_)
-                | OwnedBranch::Db(_))
+                | OwnedBranch::Db(_)
+                | OwnedBranch::Toolkit(_))
         )
     }
 
@@ -1909,6 +2089,14 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             OwnedBranch::Db(child) => {
                 let mut digest = digest::Context::new(&digest::SHA256);
                 digest.update(b"elitea.graph.fanout.owned-db.v1\0");
+                digest.update(&child.node.config_digest());
+                let mut result = [0; 32];
+                result.copy_from_slice(digest.finish().as_ref());
+                return Ok(fold_settings(child.node.id(), result));
+            }
+            OwnedBranch::Toolkit(child) => {
+                let mut digest = digest::Context::new(&digest::SHA256);
+                digest.update(b"elitea.graph.fanout.owned-toolkit.v1\0");
                 digest.update(&child.node.config_digest());
                 let mut result = [0; 32];
                 result.copy_from_slice(digest.finish().as_ref());
@@ -2015,38 +2203,32 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             // 5d-3: an HTTP child reads its referenced state keys from `parent_view`
             // (with `node_errors` stripped for C4 isolation) and carries its own
             // visit-scoped journal identity so per-child recovery stays isolated.
-            OwnedBranch::Http(child) => {
-                let node = &child.node;
-                let mut input = State::new();
-                for key in node.input_keys() {
-                    if let Some(value) = parent_view.get(key) {
-                        input.insert(key.clone(), value.clone());
-                    }
-                }
-                let visit = http_child_visit(branch.id(), node.id(), &input)?;
-                input.insert(
-                    crate::agents::graph::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
-                    serde_json::Value::String(visit),
-                );
-                Ok(input)
-            }
+            OwnedBranch::Http(child) => project_visit_child_input(
+                branch.id(),
+                child.node.id(),
+                child.node.input_keys().iter().map(String::as_str),
+                parent_view,
+                http_child_visit,
+            ),
             // 5e-4: a DB child reads its referenced state keys from `parent_view`
             // (with `node_errors` stripped for C4 isolation) and carries its own
             // visit-scoped journal identity so per-child recovery stays isolated.
-            OwnedBranch::Db(child) => {
-                let node = &child.node;
-                let mut input = State::new();
-                for key in node.input_keys() {
-                    if let Some(value) = parent_view.get(key) {
-                        input.insert(key.clone(), value.clone());
-                    }
-                }
-                let visit = db_child_visit(branch.id(), node.id(), &input)?;
-                input.insert(
-                    crate::agents::graph::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
-                    serde_json::Value::String(visit),
-                );
-                Ok(input)
+            OwnedBranch::Db(child) => project_visit_child_input(
+                branch.id(),
+                child.node.id(),
+                child.node.input_keys().iter().map(String::as_str),
+                parent_view,
+                db_child_visit,
+            ),
+            OwnedBranch::Toolkit(child) => {
+                let read_keys = child.read_keys();
+                project_visit_child_input(
+                    branch.id(),
+                    child.node.id(),
+                    read_keys.iter().map(String::as_str),
+                    parent_view,
+                    toolkit_child_visit,
+                )
             }
         }
     }
@@ -2067,6 +2249,7 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             OwnedBranch::Code(child) => return self.compile_code_branch(child, &execution),
             OwnedBranch::Http(child) => return self.compile_http_branch(child, &execution),
             OwnedBranch::Db(child) => return self.compile_db_branch(child, &execution),
+            OwnedBranch::Toolkit(child) => return self.compile_toolkit_branch(child, &execution),
         };
         let mut failure_events = None;
         let resolver = match self.events.as_ref() {
@@ -2178,16 +2361,16 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
         state: &State,
     ) -> Result<ParallelBranchTerminal, GraphError> {
         crate::agents::graph::parallel::validate_state(state)?;
-        if state
-            .get("_pipeline_blocked")
-            .and_then(serde_json::Value::as_bool)
-            == Some(true)
-        {
+        if state.get("_pipeline_blocked").is_some_and(|blocked| {
+            blocked.as_bool() == Some(true)
+                || blocked.as_str().is_some_and(|message| !message.is_empty())
+        }) {
             return Ok(ParallelBranchTerminal::Blocked);
         }
+        let definition = self.definition(branch)?;
+        let is_toolkit = matches!(definition, OwnedBranch::Toolkit(_));
         let mut outputs = serde_json::Map::new();
-        for key in self
-            .definition(branch)?
+        for key in definition
             .output_keys()
             .iter()
             .filter(|key| key.as_str() != "messages")
@@ -2197,8 +2380,11 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
                     "a fixed Parallel declared output is missing".to_owned(),
                 )
             })?;
-            if let Some(kind) = self.state_types.get(key)
-                && !state_value_matches(kind, value)
+            if let Some(kind) = self.state_types.get(key).map(String::as_str).or_else(|| {
+                is_toolkit
+                    .then(|| super::super::direct_tool::builtin_state_type(key))
+                    .flatten()
+            }) && !state_value_matches(kind, value)
             {
                 return Err(GraphError::SerializationError(
                     "a fixed Parallel declared output has the wrong type".to_owned(),
@@ -2240,8 +2426,8 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
                     "a Code, HTTP, or DB child has no pause to resume".to_owned(),
                 ));
             }
-            // An LLM branch's pause is its own node's card: no authored catalog.
-            OwnedBranch::Llm(_) | OwnedBranch::StateModifier(_) => {
+            // An LLM or Toolkit branch's pause is its own node's card: no authored catalog.
+            OwnedBranch::Llm(_) | OwnedBranch::StateModifier(_) | OwnedBranch::Toolkit(_) => {
                 return super::super::parallel_cards::child_resume(pause, None, decisions).await;
             }
         };
@@ -2423,6 +2609,45 @@ fn db_child_visit(branch_id: &str, node_id: &str, input: &State) -> Result<Strin
     })?;
     let mut hash = digest::Context::new(&digest::SHA256);
     hash.update(b"elitea.graph.fanout.db-child-visit.v1\0");
+    for field in [branch_id.as_bytes(), node_id.as_bytes(), &bytes] {
+        hash.update(&u64::try_from(field.len()).unwrap_or(u64::MAX).to_be_bytes());
+        hash.update(field);
+    }
+    Ok(crate::sandbox::code_recovery::hex(hash.finish().as_ref()))
+}
+
+fn project_visit_child_input<'a>(
+    branch_id: &str,
+    node_id: &str,
+    keys: impl IntoIterator<Item = &'a str>,
+    parent_view: &State,
+    visit_fn: fn(&str, &str, &State) -> Result<String, GraphError>,
+) -> Result<State, GraphError> {
+    let mut input = State::new();
+    for key in keys {
+        if let Some(value) = parent_view.get(key) {
+            input.insert(key.to_owned(), value.clone());
+        }
+    }
+    let visit = visit_fn(branch_id, node_id, &input)?;
+    input.insert(
+        crate::agents::graph::application::APPLICATION_VISIT_STATE_KEY.to_owned(),
+        serde_json::Value::String(visit),
+    );
+    Ok(input)
+}
+
+fn toolkit_child_visit(
+    branch_id: &str,
+    node_id: &str,
+    input: &State,
+) -> Result<String, GraphError> {
+    let ordered = input.iter().collect::<BTreeMap<_, _>>();
+    let bytes = serde_json::to_vec(&ordered).map_err(|_| {
+        GraphError::SerializationError("a Toolkit child input is not serializable".to_owned())
+    })?;
+    let mut hash = digest::Context::new(&digest::SHA256);
+    hash.update(b"elitea.graph.fanout.toolkit-child-visit.v1\0");
     for field in [branch_id.as_bytes(), node_id.as_bytes(), &bytes] {
         hash.update(&u64::try_from(field.len()).unwrap_or(u64::MAX).to_be_bytes());
         hash.update(field);
