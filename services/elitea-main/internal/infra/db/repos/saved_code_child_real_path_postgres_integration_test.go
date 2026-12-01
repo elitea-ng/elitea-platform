@@ -575,20 +575,26 @@ func TestRealRefusalsStayRefusalsAfterTheDependencyFailureSplitPostgres(t *testi
 
 func TestNestedSavedCodeParentChainedScopesRealPathPostgres(t *testing.T) {
 	const (
-		silverCleanApp   uint64 = 23
-		silverCleanVer   uint64 = 29
-		silverBatchApp   uint64 = 31
-		silverBatchVer   uint64 = 37
-		goldBuildApp     uint64 = 53
-		goldBuildVer     uint64 = 59
-		loadPostgresApp  uint64 = 61
-		loadPostgresVer  uint64 = 67
-		loadMysqlApp     uint64 = 71
-		loadMysqlVer     uint64 = 77
-		httpOnlyApp      uint64 = 81
-		httpOnlyVer      uint64 = 83
-		blockedParentApp uint64 = 91
-		blockedParentVer uint64 = 93
+		silverCleanApp        uint64 = 23
+		silverCleanVer        uint64 = 29
+		silverBatchApp        uint64 = 31
+		silverBatchVer        uint64 = 37
+		goldBuildApp          uint64 = 53
+		goldBuildVer          uint64 = 59
+		loadPostgresApp       uint64 = 61
+		loadPostgresVer       uint64 = 67
+		loadMysqlApp          uint64 = 71
+		loadMysqlVer          uint64 = 77
+		httpOnlyApp           uint64 = 81
+		httpOnlyVer           uint64 = 83
+		blockedParentApp      uint64 = 91
+		blockedParentVer      uint64 = 93
+		agentNativeParentApp  uint64 = 101
+		agentNativeParentVer  uint64 = 103
+		helperAgentApp        uint64 = 105
+		helperAgentVer        uint64 = 107
+		blockedHelperAgentApp uint64 = 109
+		blockedHelperAgentVer uint64 = 111
 	)
 
 	rootYAML := `entry_point: silver_clean
@@ -611,6 +617,10 @@ nodes:
   - id: blocked_parent
     type: agent
     tool: blocked_parent
+    transition: agent_native_parent
+  - id: agent_native_parent
+    type: agent
+    tool: agent_native_parent
     transition: END
 `
 	silverCleanYAML := `entry_point: per_batch
@@ -773,6 +783,33 @@ nodes:
     type: agent
     tool: silver_clean
 `
+	agentNativeParentYAML := `entry_point: helper
+state:
+  entity: str
+  out: str
+  rows: list
+  mapped: list
+nodes:
+  - id: helper
+    type: agent
+    tool: helper_agent
+    transition: outer_map
+  - id: outer_map
+    type: map
+    worker: blocked_scoped_agent
+    source: rows
+    item: entity
+    index: item_index
+    outputs: [out]
+    destination: mapped
+    max_items: 2
+    max_concurrency: 1
+    reduction: ordered_collection
+    transition: END
+  - id: blocked_scoped_agent
+    type: agent
+    tool: blocked_helper_agent
+`
 
 	appTool := func(alias string, app, ver uint64) map[string]any {
 		return map[string]any{
@@ -790,6 +827,7 @@ nodes:
 		appTool("gold_build", goldBuildApp, goldBuildVer),
 		appTool("http_only_parent", httpOnlyApp, httpOnlyVer),
 		appTool("blocked_parent", blockedParentApp, blockedParentVer),
+		appTool("agent_native_parent", agentNativeParentApp, agentNativeParentVer),
 	})
 	var project int64
 	if err := r.w.pool.QueryRow(t.Context(), `SELECT resource_project_id FROM elitea_runtime.execution_jobs WHERE execution_id=$1`, effectsParent).Scan(&project); err != nil {
@@ -815,9 +853,9 @@ nodes:
 	}
 	r.repo.sources = sources
 
-	captureVersion := func(appID, verID uint64, instructions string, tools []map[string]any) string {
+	captureTypedVersion := func(appID, verID uint64, agentType, instructions string, tools []map[string]any) string {
 		t.Helper()
-		payload := map[string]any{"instructions": instructions, "agent_type": "pipeline"}
+		payload := map[string]any{"instructions": instructions, "agent_type": agentType}
 		if tools != nil {
 			payload["tools"] = tools
 		}
@@ -830,6 +868,9 @@ nodes:
 			t.Fatalf("capture (%d,%d): %v", appID, verID, err)
 		}
 		return digest
+	}
+	captureVersion := func(appID, verID uint64, instructions string, tools []map[string]any) string {
+		return captureTypedVersion(appID, verID, "pipeline", instructions, tools)
 	}
 
 	silverBatchDigest := captureVersion(silverBatchApp, silverBatchVer, silverBatchYAML, nil)
@@ -847,6 +888,16 @@ nodes:
 	})
 	blockedParentDigest := captureVersion(blockedParentApp, blockedParentVer, blockedParentYAML, []map[string]any{
 		appTool("silver_clean", silverCleanApp, silverCleanVer),
+	})
+	helperAgentDigest := captureTypedVersion(helperAgentApp, helperAgentVer, "agent", "Run helper.", []map[string]any{
+		appTool("silver_batch", silverBatchApp, silverBatchVer),
+	})
+	blockedHelperAgentDigest := captureTypedVersion(blockedHelperAgentApp, blockedHelperAgentVer, "agent", "Run blocked helper.", []map[string]any{
+		appTool("silver_batch", silverBatchApp, silverBatchVer),
+	})
+	agentNativeParentDigest := captureVersion(agentNativeParentApp, agentNativeParentVer, agentNativeParentYAML, []map[string]any{
+		appTool("helper_agent", helperAgentApp, helperAgentVer),
+		appTool("blocked_helper_agent", blockedHelperAgentApp, blockedHelperAgentVer),
 	})
 
 	agentGraphFamily := func(parentThread, childThread, nodeID string, appID, verID uint64, admitted []string) scope.OriginalFamily {
@@ -903,17 +954,17 @@ nodes:
 		}
 		prepared := []byte(fmt.Sprintf(`{"revision":1,"language":"python","source":"1","input":{"entity":"row-%d"},"image_digest":"sha256:%s","policy_revision":"code-v1","timeout_seconds":10}`, activation, strings.Repeat("9", 64)))
 		req := code.VisitRequest{
-			Schema:                         "elitea.sandbox.original-code-visit-request.v1",
-			ActivationID:                   fmt.Sprintf("%064x", 0xa100+activation),
-			NodeID:                         nodeID,
-			GraphThread:                    thread,
-			Step:                           1,
-			Attempt:                        1,
-			NodeDigest:                     hex.EncodeToString(decl.ConfigurationDigest[:]),
-			OwningYAMLSHA256:               yamlSHA,
-			ConfigurationBase64URL:         base64.RawURLEncoding.EncodeToString([]byte(cfg)),
+			Schema:                        "elitea.sandbox.original-code-visit-request.v1",
+			ActivationID:                  fmt.Sprintf("%064x", 0xa100+activation),
+			NodeID:                        nodeID,
+			GraphThread:                   thread,
+			Step:                          1,
+			Attempt:                       1,
+			NodeDigest:                    hex.EncodeToString(decl.ConfigurationDigest[:]),
+			OwningYAMLSHA256:              yamlSHA,
+			ConfigurationBase64URL:        base64.RawURLEncoding.EncodeToString([]byte(cfg)),
 			PreWorkspacePreparedBase64URL: base64.RawURLEncoding.EncodeToString(prepared),
-			SavedChildScope:                scopeBytes,
+			SavedChildScope:               scopeBytes,
 		}
 		visit, err := r.repo.RegisterOriginalCodeVisit(ctx, r.claim, req)
 		if err != nil {
@@ -1142,17 +1193,17 @@ nodes:
 		{"owned_code", `{"id":"owned_code","type":"code","language":"python","code":{"type":"fixed","value":"2"},"input":["entity"],"output":["out"]}`},
 	} {
 		req := code.VisitRequest{
-			Schema:                         "elitea.sandbox.original-code-visit-request.v1",
-			ActivationID:                   fmt.Sprintf("%064x", 0xc900+len(tc.nodeID)),
-			NodeID:                         tc.nodeID,
-			GraphThread:                    s2MapThread + "/batch_worker",
-			Step:                           1,
-			Attempt:                        1,
-			NodeDigest:                     strings.Repeat("1", 64),
-			OwningYAMLSHA256:               code.Digest([]byte(silverBatchYAML)),
-			ConfigurationBase64URL:         base64.RawURLEncoding.EncodeToString([]byte(tc.cfg)),
+			Schema:                        "elitea.sandbox.original-code-visit-request.v1",
+			ActivationID:                  fmt.Sprintf("%064x", 0xc900+len(tc.nodeID)),
+			NodeID:                        tc.nodeID,
+			GraphThread:                   s2MapThread + "/batch_worker",
+			Step:                          1,
+			Attempt:                       1,
+			NodeDigest:                    strings.Repeat("1", 64),
+			OwningYAMLSHA256:              code.Digest([]byte(silverBatchYAML)),
+			ConfigurationBase64URL:        base64.RawURLEncoding.EncodeToString([]byte(tc.cfg)),
 			PreWorkspacePreparedBase64URL: base64.RawURLEncoding.EncodeToString(preparedDummy),
-			SavedChildScope:                s2MapBytes,
+			SavedChildScope:               s2MapBytes,
 		}
 		if _, err := r.repo.RegisterOriginalCodeVisit(t.Context(), r.claim, req); !refusedRegistration(err) {
 			t.Fatalf("node %q under registered Code scope got %v, want refusal", tc.nodeID, err)
@@ -1235,6 +1286,96 @@ nodes:
 	}
 	if _, err := r.repo.RegisterOriginalCodeVisit(t.Context(), foreignClaim, visitReq); !refusedRegistration(err) {
 		t.Fatalf("foreign execution RegisterOriginalCodeVisit got %v, want refusal", err)
+	}
+
+	// 7. SEC-PR2-01: agent_native under Parent != nil is refused for pipeline parents
+	//    and blocked fan-out ScopedAgents, and admitted for unblocked ScopedAgents.
+	makeAgentNativeReg := func(parentRef scope.Reference, parentThread, tag string) scope.Registration {
+		callName := storage.SavedApplicationCallName(silverBatchApp, silverBatchVer)
+		batch := "batch-native-" + tag
+		call := "call-native-" + tag
+		argsDigest := scope.Digest([]byte("args-native-" + tag))
+		lineage, err := json.Marshal(struct {
+			Schema    string `json:"schema"`
+			Batch     string `json:"original_batch_event_id"`
+			Ordinal   uint32 `json:"original_ordinal"`
+			Call      string `json:"parent_call_id"`
+			Tool      string `json:"tool_name"`
+			Arguments string `json:"arguments_digest"`
+		}{
+			Schema:    "elitea.pipeline.tool-call.v1",
+			Batch:     batch,
+			Ordinal:   1,
+			Call:      call,
+			Tool:      callName,
+			Arguments: argsDigest,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		childThread := durableToolPipelineThread(parentThread, batch, 1, call, callName, argsDigest)
+		return scope.Registration{
+			SchemaVersion: scope.Schema,
+			Parent:        &parentRef,
+			Family: scope.OriginalFamily{
+				Kind:                   "agent_native",
+				ParentThreadID:         parentThread,
+				ChildThreadID:          childThread,
+				NodeID:                 callName,
+				GraphStep:              5,
+				Ordinal:                1,
+				OriginalInvocationID:   "inv-native-" + tag,
+				OriginalCallID:         call,
+				OriginalBatchSHA256:    scope.Digest([]byte(batch)),
+				OriginalLineageWireB64: base64.StdEncoding.EncodeToString(lineage),
+				InputSHA256:            argsDigest,
+				CatalogSHA256:          scope.Digest([]byte("cat-native-" + tag)),
+				AdmittedThreads:        []string{childThread},
+			},
+			Selected: scope.SavedSelector{ApplicationID: silverBatchApp, VersionID: silverBatchVer, FrozenDefinitionSHA256: silverBatchDigest},
+			Purposes: []scope.Purpose{scope.CodeRecovery},
+			Members:  []scope.RequestedMember{{ThreadID: childThread, FrozenDefinitionSHA256: silverBatchDigest}},
+		}
+	}
+
+	// 7a. Negative: pipeline parent in S1 registering agent_native -> scope.ErrDenied.
+	if _, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, makeAgentNativeReg(s1MapRef, s1MapThread, "pipeline")); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("SEC-PR2-01 pipeline parent agent_native got %v, want scope.ErrDenied", err)
+	}
+
+	agentNativeS1Thread := r.root + "/agent_native_parent"
+	agentNativeS1Wire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, scope.Registration{
+		SchemaVersion: scope.Schema,
+		Family: agentGraphFamily(r.root, agentNativeS1Thread, "agent_native_parent", agentNativeParentApp, agentNativeParentVer, []string{
+			agentNativeS1Thread,
+			agentNativeS1Thread + "/blocked_scoped_agent",
+			agentNativeS1Thread + "/helper",
+		}),
+		Selected: scope.SavedSelector{ApplicationID: agentNativeParentApp, VersionID: agentNativeParentVer, FrozenDefinitionSHA256: agentNativeParentDigest},
+		Purposes: []scope.Purpose{scope.CodeRecovery},
+		Members: []scope.RequestedMember{
+			{MemberPath: "", ThreadID: agentNativeS1Thread, FrozenDefinitionSHA256: agentNativeParentDigest},
+			{MemberPath: "helper", ThreadID: agentNativeS1Thread + "/helper", FrozenDefinitionSHA256: helperAgentDigest},
+			{MemberPath: "blocked_scoped_agent", ThreadID: agentNativeS1Thread + "/blocked_scoped_agent", FrozenDefinitionSHA256: blockedHelperAgentDigest},
+		},
+	})
+	if err != nil {
+		t.Fatalf("agent_native_parent S1 failed: %v", err)
+	}
+	agentNativeS1Ref := agentNativeS1Wire.Reference()
+
+	// 7b. Negative: blocked fan-out ScopedAgent registering agent_native -> scope.ErrDenied.
+	if _, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, makeAgentNativeReg(agentNativeS1Ref, agentNativeS1Thread+"/blocked_scoped_agent", "blocked-agent")); !errors.Is(err, scope.ErrDenied) {
+		t.Fatalf("SEC-PR2-01 blocked ScopedAgent agent_native got %v, want scope.ErrDenied", err)
+	}
+
+	// 7c. Positive: unblocked ScopedAgent registering agent_native -> admitted and runs Code visit + intent.
+	helperChildWire, err := scopesRepo.RegisterSavedChild(t.Context(), r.claim, makeAgentNativeReg(agentNativeS1Ref, agentNativeS1Thread+"/helper", "unblocked-agent"))
+	if err != nil {
+		t.Fatalf("unblocked ScopedAgent agent_native failed: %v", err)
+	}
+	if err := submitCodeVisitAndIntentErr(t.Context(), 12, helperChildWire.Family.ChildThreadID, "validate", silverBatchYAML, validateCfg, helperChildWire.Reference()); err != nil {
+		t.Fatalf("unblocked ScopedAgent agent_native Code visit + intent failed: %v", err)
 	}
 
 	waitNoAdvisoryLocks(t, r.w)
