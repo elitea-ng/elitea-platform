@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/oapiserver"
@@ -157,6 +158,15 @@ func ComposedRouter() (Composed, error) {
 		MandateAttachments:         &v2mandateattachments.Handler{},
 		CredentialReferencesAdmin:  &v2credentialreferences.Handler{},
 		ConsoleRoles:               noConsoleRoles{},
+		// The controls of the elevation start (ADR-0059 R2.2c), all
+		// composed as in cmd/elitea-main, so the start and the end routes are
+		// on the driven surface. Their writes reach the refused pool.
+		ElevationStart: api.ElevationStartControls{
+			Events:            securityaudit.FailingAppender{Err: errors.New("no audit store in the surface router")},
+			Notices:           adminaccess.WriteElevationNotices,
+			SessionEnds:       endingSessions{},
+			ProvisionalGrants: func() bool { return true },
+		},
 
 		// Route groups cmd/elitea-main sets that need no external service
 		// here (ADR-0059 #2985; cmd/elitea-main surface_router_fields_test.go
@@ -607,3 +617,9 @@ func (yesRow) Scan(dest ...any) error {
 	}
 	return nil
 }
+
+// endingSessions stands in for the browser session store of production,
+// which ends a session's elevation with the session (R2.11).
+type endingSessions struct{}
+
+func (endingSessions) EndsSessionElevations() bool { return true }

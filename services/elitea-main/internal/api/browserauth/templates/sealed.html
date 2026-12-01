@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Break-glass sign-in</title>
+<style>{{.Style}}</style>
+</head>
+<body>
+<main>
+<h1>Break-glass sign-in</h1>
+<p>For an emergency when single sign-on is not available. A sealed credential works once, starts a short administration session and notifies the administrators.</p>
+{{if .Error}}<p class="error" role="alert">The sign-in was not accepted.</p>{{end}}
+{{if .Busy}}<p class="error" role="alert">The page is busy. Wait a moment and try again.</p>{{end}}
+<form method="post" action="{{.Action}}" autocomplete="off">
+<fieldset>
+<legend>Sealed credential</legend>
+<label for="credential">Credential</label>
+<input id="credential" name="credential" type="password" spellcheck="false" autocapitalize="off" placeholder="bg_…">
+<small>Leave empty if the credential was split between two custodians.</small>
+</fieldset>
+<fieldset>
+<legend>Split credential</legend>
+<label for="selector">Selector</label>
+<input id="selector" name="selector" type="text" spellcheck="false" autocapitalize="off" placeholder="bg_…">
+<label for="half1">Half 1</label>
+<input id="half1" name="half1" type="password" spellcheck="false" autocapitalize="off">
+<label for="half2">Half 2</label>
+<input id="half2" name="half2" type="password" spellcheck="false" autocapitalize="off">
+</fieldset>
+<label for="reason">Reason</label>
+<textarea id="reason" name="reason" maxlength="2000"></textarea>
+<small>Required for a credential that is not bound to you: start with your full name.</small>
+<button type="submit">Sign in</button>
+</form>
+</main>
+</body>
+</html>
