@@ -161,11 +161,7 @@ func decodeLoginSessionRef(head string) int64 {
 // recorded at the edge of the limit, so the check that asked for this sign-in
 // with the same limit passes it instead of asking again in a loop.
 func checkAuthTime(authTime *float64, login oidcLoginState, now time.Time) (time.Time, bool) {
-	var at time.Time
-	if authTime != nil && !math.IsNaN(*authTime) && !math.IsInf(*authTime, 0) && *authTime > 0 {
-		whole, fraction := math.Modf(*authTime)
-		at = time.Unix(int64(whole), int64(fraction*float64(time.Second))).UTC()
-	}
+	at := statedAuthTime(authTime)
 	if !login.limited {
 		return at, true
 	}
@@ -244,4 +240,13 @@ func checkAuthnInstant(authnInstant *time.Time, request samlLoginRequest, skew t
 	}
 	at, ok := checkAuthenticationInstant(at, request.limit, skew, now)
 	return at, ok, ok
+}
+
+// statedAuthTime is the auth_time claim as the provider stated it, or zero.
+func statedAuthTime(authTime *float64) time.Time {
+	if authTime == nil || math.IsNaN(*authTime) || math.IsInf(*authTime, 0) || *authTime <= 0 {
+		return time.Time{}
+	}
+	whole, fraction := math.Modf(*authTime)
+	return time.Unix(int64(whole), int64(fraction*float64(time.Second))).UTC()
 }

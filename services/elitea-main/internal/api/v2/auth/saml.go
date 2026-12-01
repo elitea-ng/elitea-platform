@@ -492,6 +492,8 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		AuthenticatedAt:           authenticatedAt,
 		AuthenticationTimeUnknown: !proven,
 		AuthenticationProven:      proven,
+		// The statement before any skew reading: a step-up compares it.
+		StatedAuthenticatedAt: statedAuthnInstant(assertion.AuthnInstant, proven),
 	}, r) {
 		return
 	}
@@ -829,4 +831,13 @@ func (h *SAMLHandler) writeProvisioningFailure(w http.ResponseWriter, err error,
 		slog.Error("SAML: user provisioning failed", "err", err, "email", email)
 		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
 	}
+}
+
+// statedAuthnInstant is a proven AuthnInstant as the provider stated it, or
+// zero.
+func statedAuthnInstant(authnInstant *time.Time, proven bool) time.Time {
+	if !proven || authnInstant == nil {
+		return time.Time{}
+	}
+	return authnInstant.UTC()
 }

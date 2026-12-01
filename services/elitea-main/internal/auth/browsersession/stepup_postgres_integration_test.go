@@ -123,20 +123,26 @@ func TestOnlyTheBoundLiveSessionOfThePersonIsSteppedUp(t *testing.T) {
 	unknown := f.fresh(at)
 	unknown.AuthenticationTimeUnknown = true
 	older := f.fresh(f.session.AuthenticatedAt.Add(-time.Minute))
+	// The provider repeats the session's own auth_time, and the callback's
+	// clock-skew reading moved it forward: the statement, not the reading,
+	// is compared, so this proves no new authentication.
+	skewed := f.fresh(f.session.AuthenticatedAt.Add(30 * time.Second))
+	skewed.StatedAuthenticatedAt = f.session.AuthenticatedAt
 	for name, c := range map[string]struct {
 		cookie  string
 		ref     int64
 		request NewSession
 	}{
-		"another reference":       {f.cookie, f.session.Ref + 1, f.fresh(at)},
-		"no reference":            {f.cookie, 0, f.fresh(at)},
-		"no cookie":               {"", f.session.Ref, f.fresh(at)},
-		"an unknown cookie":       {CookieValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"), f.session.Ref, f.fresh(at)},
-		"another person":          {f.cookie, f.session.Ref, other},
-		"another plane":           {f.cookie, f.session.Ref, saml},
-		"an unproven time":        {f.cookie, f.session.Ref, unproven},
-		"an unknown time":         {f.cookie, f.session.Ref, unknown},
-		"no newer authentication": {f.cookie, f.session.Ref, older},
+		"another reference":         {f.cookie, f.session.Ref + 1, f.fresh(at)},
+		"no reference":              {f.cookie, 0, f.fresh(at)},
+		"no cookie":                 {"", f.session.Ref, f.fresh(at)},
+		"an unknown cookie":         {CookieValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"), f.session.Ref, f.fresh(at)},
+		"another person":            {f.cookie, f.session.Ref, other},
+		"another plane":             {f.cookie, f.session.Ref, saml},
+		"an unproven time":          {f.cookie, f.session.Ref, unproven},
+		"an unknown time":           {f.cookie, f.session.Ref, unknown},
+		"no newer authentication":   {f.cookie, f.session.Ref, older},
+		"a repeat read by the skew": {f.cookie, f.session.Ref, skewed},
 	} {
 		if _, _, ok, err := f.manager.StepUpCookie(ctx, c.cookie, c.ref, c.request); ok || err != nil {
 			t.Errorf("%s: ok %v, err %v; want no step-up", name, ok, err)

@@ -17,8 +17,9 @@ package browsersession
 //     idle. The verified person must be the session's person, on the same
 //     plane.
 //   - The new authentication time is the provider's proven statement
-//     (auth_time, a ForceAuthn AuthnInstant), and it must be NEWER than the
-//     session's: an answer that proves no new authentication renews nothing.
+//     (auth_time, a ForceAuthn AuthnInstant), and the statement itself (not
+//     its clock-skew reading) must be NEWER than the session's: an answer
+//     that proves no new authentication renews nothing.
 //   - The cookie value (the session's secret identifier) is replaced in the
 //     same write, so an older copy of the cookie names no session any more,
 //     and a value fixed before the sign-in gains nothing.
@@ -95,7 +96,14 @@ func (m *Manager) StepUpCookie(ctx context.Context, cookieValue string, ref int6
 	if at.After(now) {
 		at = now
 	}
-	if !session.AuthenticatedAt.IsZero() && !at.After(session.AuthenticatedAt) {
+	// The provider's own statement, not the skew-shifted reading of it, is
+	// compared: a repeated old auth_time inside the skew is read forward
+	// by up to the skew, and it must not pass for a new authentication.
+	stated := request.StatedAuthenticatedAt.UTC()
+	if request.StatedAuthenticatedAt.IsZero() {
+		stated = request.AuthenticatedAt.UTC()
+	}
+	if !session.AuthenticatedAt.IsZero() && !stated.After(session.AuthenticatedAt) {
 		// No newer authentication: the provider answered from an
 		// authentication the session already holds.
 		return "", 0, false, nil

@@ -619,6 +619,8 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		Email:           claims.Email,
 		Provider:        browsersession.ProviderOIDC,
 		AuthenticatedAt: authenticatedAt,
+		// The statement before any skew reading: a step-up compares it.
+		StatedAuthenticatedAt: statedAuthTime(claims.AuthTime),
 		// No auth_time: the provider did not say when the person last
 		// authenticated, and the sign-in time is not proof of it.
 		AuthenticationTimeUnknown: authenticatedAt.IsZero(),

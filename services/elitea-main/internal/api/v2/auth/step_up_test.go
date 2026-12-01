@@ -193,3 +193,34 @@ func TestALimitedSAMLSignInBindsTheSessionThatStartedIt(t *testing.T) {
 		t.Fatalf("the signed cookie = %+v, want ref %d with the limit", login, session.Ref)
 	}
 }
+
+// The callback hands the step-up the provider's statement as stated, not its
+// clock-skew reading: an old auth_time admitted by the skew alone is read
+// forward, and the statement is what proves (or does not prove) a new
+// authentication.
+func TestTheStepUpIsGivenTheStatedAuthenticationTime(t *testing.T) {
+	now := time.Date(2026, time.December, 1, 9, 0, 0, 0, time.UTC)
+	stated := now.Add(-5*time.Minute - 10*time.Second)
+	raw := float64(stated.Unix())
+	login := oidcLoginState{limited: true, limit: 5 * time.Minute}
+	read, recent := checkAuthTime(&raw, login, now)
+	if !recent {
+		t.Fatal("the skew did not admit the auth_time")
+	}
+	if !read.After(stated) {
+		t.Fatalf("the reading %s is not after the statement %s; the test proves nothing", read, stated)
+	}
+	if got := statedAuthTime(&raw); !got.Equal(stated) {
+		t.Fatalf("statedAuthTime = %s, want %s", got, stated)
+	}
+	if got := statedAuthTime(nil); !got.IsZero() {
+		t.Fatalf("no auth_time gave %s", got)
+	}
+	instant := stated
+	if got := statedAuthnInstant(&instant, true); !got.Equal(stated) {
+		t.Fatalf("statedAuthnInstant = %s, want %s", got, stated)
+	}
+	if got := statedAuthnInstant(&instant, false); !got.IsZero() {
+		t.Fatalf("an unproven AuthnInstant gave %s", got)
+	}
+}
