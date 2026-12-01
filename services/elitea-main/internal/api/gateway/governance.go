@@ -16,6 +16,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // weightSumEpsilon bounds float error when re-verifying that a routing rule's
@@ -238,7 +239,15 @@ func (h *GovernanceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	const q = `INSERT INTO gateway.governance_config (type, section, name, data, enabled)
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id::text, type, section, name, data, enabled, created_at, updated_at`
-	row, err := scanGovernanceRow(h.db.QueryRow(ctx, q, body.Type, body.Section, body.Name, dataBytes, body.Enabled))
+	var row GovernanceRow
+	refused, err := h.change(ctx, w, r, adminaccess.GovernanceCreatePattern, body.Type, "", func(db governanceQuerier) error {
+		var err error
+		row, err = scanGovernanceRow(db.QueryRow(ctx, q, body.Type, body.Section, body.Name, dataBytes, body.Enabled))
+		return err
+	})
+	if refused {
+		return
+	}
 	if err != nil {
 		if isUniqueViolation(err) {
 			writeError(w, http.StatusConflict, "a governance entry with this section/type/name already exists")
@@ -288,7 +297,15 @@ func (h *GovernanceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		WHERE id = $6 AND ` + clause + `
 		RETURNING id::text, type, section, name, data, enabled, created_at, updated_at`
 	args := append([]any{body.Type, body.Section, body.Name, dataBytes, body.Enabled, id}, clauseArgs...)
-	row, err := scanGovernanceRow(h.db.QueryRow(ctx, q, args...))
+	var row GovernanceRow
+	refused, err := h.change(ctx, w, r, adminaccess.GovernanceRowPattern, body.Type, id, func(db governanceQuerier) error {
+		var err error
+		row, err = scanGovernanceRow(db.QueryRow(ctx, q, args...))
+		return err
+	})
+	if refused {
+		return
+	}
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			h.refuseMissedWrite(ctx, w, r, id)
@@ -311,17 +328,95 @@ func (h *GovernanceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	id := chi.URLParam(r, "id")
 	clause, clauseArgs := h.writer(r).storedClause(2)
-	ct, err := h.db.Exec(ctx, `DELETE FROM gateway.governance_config WHERE id = $1 AND `+clause,
-		append([]any{id}, clauseArgs...)...)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "governance entry not found")
-		return
-	}
-	if ct.RowsAffected() == 0 {
+	refused, err := h.change(ctx, w, r, adminaccess.GovernanceRowPattern, "", id, func(db governanceQuerier) error {
+		ct, err := db.Exec(ctx, `DELETE FROM gateway.governance_config WHERE id = $1 AND `+clause,
+			append([]any{id}, clauseArgs...)...)
+		if err == nil && ct.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return err
+	})
+	switch {
+	case refused:
+	case errors.Is(err, pgx.ErrNoRows):
 		h.refuseMissedWrite(ctx, w, r, id)
-		return
+	case errors.Is(err, errGovernanceNotAnnounced):
+		writeError(w, http.StatusInternalServerError, "delete failed")
+	case err != nil:
+		writeError(w, http.StatusNotFound, "governance entry not found")
+	default:
+		w.WriteHeader(http.StatusNoContent)
 	}
-	w.WriteHeader(http.StatusNoContent)
+}
+
+// governanceBeginner is the part of *pgxpool.Pool that opens the transaction
+// of an announced change.
+type governanceBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// errGovernanceNotAnnounced: the write of an elevated caller failed in or
+// around its transaction, so the change and its announcement rolled back.
+var errGovernanceNotAnnounced = errors.New("gateway: the governance change was not made with its announcement")
+
+// change makes one governance write. A caller without an elevation writes as
+// before, with one statement. An elevated caller (ADR-0059 R2.8a/b, issue
+// 3087) is classified here, since the middleware cannot tell a guardrail row
+// from another: in one transaction the stored row is locked and read, the
+// row is a guardrail when the body or the stored row is one
+// (adminaccess.GovernanceRowAction), the elevation rule is applied
+// (adminaccess.RestrictElevation, which arms the announcement of a critical
+// change), the write is made, and the armed announcement runs before the
+// commit. A failed announcement rolls the change back.
+//
+// refused reports that the answer is written already. err is the write's
+// error (pgx.ErrNoRows for a write that matched no row), or
+// errGovernanceNotAnnounced when the transaction failed.
+func (h *GovernanceHandler) change(ctx context.Context, w http.ResponseWriter, r *http.Request,
+	pattern, bodyType, id string, write func(governanceQuerier) error,
+) (refused bool, err error) {
+	if _, elevated := adminaccess.ElevationCallerFrom(r.Context()); !elevated {
+		return false, write(h.db)
+	}
+	beginner, ok := h.db.(governanceBeginner)
+	if !ok {
+		// No transaction, no announcement: the closed failure.
+		writeError(w, http.StatusInternalServerError, "this change cannot be announced, so it was not made")
+		return true, nil
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return false, errGovernanceNotAnnounced
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	action := adminaccess.GovernanceRowAction(bodyType)
+	if id != "" {
+		var stored string
+		switch err := tx.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id::text = $1 FOR UPDATE`,
+			id).Scan(&stored); {
+		case err == nil:
+			if adminaccess.GovernanceRowAction(stored) == adminaccess.OutcomeGuardrail {
+				action = adminaccess.OutcomeGuardrail
+			}
+		case errors.Is(err, pgx.ErrNoRows):
+			// The write misses too, and refuseMissedWrite answers it.
+		default:
+			return false, errGovernanceNotAnnounced
+		}
+	}
+	if adminaccess.RestrictElevation(w, r, r.Method, pattern, action) {
+		return true, nil
+	}
+	if err := write(tx); err != nil {
+		return false, err
+	}
+	if err := securityaudit.RunTransactionHooks(ctx, tx); err != nil {
+		return false, errGovernanceNotAnnounced
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, errGovernanceNotAnnounced
+	}
+	return false, nil
 }
 
 // ValidateCELRequest is the ad-hoc "Validate CEL" action payload.

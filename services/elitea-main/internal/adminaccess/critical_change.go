@@ -18,7 +18,7 @@ package adminaccess
 //     configuration writes behind the global providers);
 //   - a handler that owns its transaction calls
 //     securityaudit.RunTransactionHooks before its commit (the two role
-//     assignment routes).
+//     assignment routes, the gateway governance writes).
 //
 // A failed append or notice write fails the hook, and the change rolls back
 // with it: fail closed on audit. A critical action whose writer does not run
@@ -58,6 +58,13 @@ var CriticalChangeAnnounced = map[string]bool{
 	"POST /api/v2/admin/identity_providers/administration/{key}/rebind": true,
 	"POST /api/v2/admin/scim_clients/administration":                    true,
 	"POST /api/v2/admin/scim_clients/administration/{id}/rotate":        true,
+	// The gateway governance handler classifies the row and runs the hook
+	// before its commit (issue 3087); the project delete runs the change
+	// hook in its deciding transaction.
+	"POST /api/v2/admin/gateway/governance guardrail":        true,
+	"PUT /api/v2/admin/gateway/governance/{id} guardrail":    true,
+	"DELETE /api/v2/admin/gateway/governance/{id} guardrail": true,
+	"DELETE /api/v2/projects/project/{mode}/{projectID}":     true,
 }
 
 // CriticalAnnouncer is what the announcement writes with: the security
