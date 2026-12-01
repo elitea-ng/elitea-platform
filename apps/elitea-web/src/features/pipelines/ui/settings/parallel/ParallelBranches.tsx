@@ -40,12 +40,18 @@ function OwnedAgentSummary({ ownerId, ordinal, disabled }: { readonly ownerId: s
       ? t('pipelines.parallel.llmScope', 'LLM node {{node}} runs as this branch. Edit its prompt and tools on the LLM card.', { node: agent.id })
       : agent.type === 'code'
         ? t('pipelines.parallel.codeScope', 'Code node {{node}} runs as this branch. Edit its code and inputs on the Code card.', { node: agent.id })
-        : t('pipelines.parallel.agentScope', 'Agent {{node}} uses participant {{tool}}. Edit its own input mapping on the Agent card.', { node: agent.id, tool: extensionText(agent['tool']) })}</Typography>
+        : agent.type === 'toolkit'
+          ? t('pipelines.parallel.toolkitScope', 'Toolkit node {{node}} runs {{toolkit}}.{{tool}}. Edit its inputs on the Toolkit card.', {
+            node: agent.id, toolkit: extensionText(agent['toolkit_name']), tool: extensionText(agent['tool']),
+          })
+          : t('pipelines.parallel.agentScope', 'Agent {{node}} uses participant {{tool}}. Edit its own input mapping on the Agent card.', { node: agent.id, tool: extensionText(agent['tool']) })}</Typography>
     <Typography variant="bodySmall">{agent.type === 'code'
       ? t('pipelines.parallel.codeIO', 'Declared inputs: {{inputs}}. Declared outputs: {{outputs}}.', {
         inputs: codeInputs(agent.input), outputs,
       })
-      : t('pipelines.parallel.agentOutputs', 'Declared outputs: {{outputs}}. Task mapping: {{mode}}.', { outputs, mode: extensionText(task['type']) })}</Typography>
+      : agent.type === 'toolkit'
+        ? t('pipelines.parallel.toolkitOutputs', 'Declared outputs: {{outputs}}.', { outputs })
+        : t('pipelines.parallel.agentOutputs', 'Declared outputs: {{outputs}}. Task mapping: {{mode}}.', { outputs, mode: extensionText(task['type']) })}</Typography>
     {agent.transition !== undefined && agent.transition !== null && <BaseBtn variant="text" size="small" className="nodrag nopan nowheel" disabled={disabled} onClick={removeTransition}>
       {t('pipelines.parallel.removeTransition', 'Remove transition from {{node}}', { node: agent.id })}
     </BaseBtn>}

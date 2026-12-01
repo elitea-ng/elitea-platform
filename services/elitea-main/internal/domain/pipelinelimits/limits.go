@@ -194,8 +194,8 @@ func check(instructions string, attached *[]string) error {
 // parallelBranchTypes are the node types a fixed Parallel branch can run
 // (libs/proto/contracts/pipeline-fanout-child-families-v1.json): a saved
 // Agent or pipeline, an inline LLM node, a Code node (W3-2), an HTTP
-// Request node (5d-3), or a DB node (5e-4).
-var parallelBranchTypes = map[string]struct{}{"agent": {}, "llm": {}, "code": {}, "http": {}, "db": {}}
+// Request node (5d-3), a DB node (5e-4), or a Toolkit node.
+var parallelBranchTypes = map[string]struct{}{"agent": {}, "llm": {}, "code": {}, "http": {}, "db": {}, "toolkit": {}}
 
 // routerChildText is the readable reason a direct Router child is refused;
 // the Worker compiler and the Web editor say the same.
@@ -244,7 +244,7 @@ func checkParallelBranches(declared []map[string]*yaml.Node) error {
 				Status: http.StatusBadRequest,
 				Code:   CodeParallelBranchUnsupported,
 				// The Web editor mirrors this text exactly (graphParallelAdmission.helpers.ts).
-				Message: fmt.Sprintf("%s runs node %s as a Parallel branch, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node or a DB node. Put the %s node in a saved pipeline and run that pipeline from an Agent node.",
+				Message: fmt.Sprintf("%s runs node %s as a Parallel branch, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node, a DB node or a Toolkit node. Put the %s node in a saved pipeline and run that pipeline from an Agent node.",
 					nodeLabel(owner["id"]), quoted(target), quoted(nodeType)),
 			}
 		}

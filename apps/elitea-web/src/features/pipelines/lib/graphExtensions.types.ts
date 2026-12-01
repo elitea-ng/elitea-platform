@@ -15,7 +15,7 @@ export interface ExtensionSettingsProps {
  * Worker compiler and Main's save check assert too (W3-2 admits Code; 5d-3 admits HTTP; 5e-4 admits DB).
  */
 export const FANOUT_CHILD_FAMILIES = {
-  parallelBranch: ['agent', 'llm', 'code', 'http', 'db'],
+  parallelBranch: ['agent', 'llm', 'code', 'http', 'db', 'toolkit'],
   mapWorker: ['state_modifier', 'agent', 'llm', 'code', 'http', 'db'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 /** A direct Router child is refused in every layer with this reason. */

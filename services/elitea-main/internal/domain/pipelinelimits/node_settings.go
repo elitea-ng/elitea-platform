@@ -345,7 +345,7 @@ func checkNodeSettings(declared []map[string]*yaml.Node, state *yaml.Node) error
 			if !crosses && isOwned {
 				crosses = sequenceHas(fields["input"], NodeErrorsKey) ||
 					sequenceHas(fields["output"], NodeErrorsKey) ||
-					(nodeType == "llm" && (mappingHasKey(fields["input_mapping"], NodeErrorsKey) || mappingReferencesVariable(fields["input_mapping"], NodeErrorsKey))) ||
+					((nodeType == "llm" || nodeType == "toolkit") && (mappingHasKey(fields["input_mapping"], NodeErrorsKey) || mappingReferencesVariable(fields["input_mapping"], NodeErrorsKey))) ||
 					(nodeType == "http" && httpRequestReferencesStateKey(fields["request"], NodeErrorsKey)) ||
 					(nodeType == "db" && dbStatementsReferenceStateKey(fields["statements"], NodeErrorsKey))
 			}

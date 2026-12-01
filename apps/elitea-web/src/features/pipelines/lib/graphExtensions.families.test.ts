@@ -95,6 +95,20 @@ describe('fan-out child families match the shared contract', () => {
     expect(graphMapIssues(mapWith(dbWorker))).toEqual([]);
   });
 
+  it('admits a Toolkit node as a Parallel branch while refusing MCP Parallel and Toolkit Map worker', () => {
+    expect(graphParallelIssues(withLeftType('toolkit'))).toEqual([]);
+    expect(parallelOwnedAgent(withLeftType('toolkit'), 'extension', 0)?.type).toBe('toolkit');
+    expect(graphParallelIssues(withLeftType('mcp')).length).toBeGreaterThan(0);
+    const toolkitWorker: YamlPipelineNode = {
+      id: 'worker',
+      type: 'toolkit',
+      toolkit_name: 'ETL artifacts',
+      tool: 'create_file',
+      output: ['rendered'],
+    };
+    expect(graphMapIssues(mapWith(toolkitWorker)).length).toBeGreaterThan(0);
+  });
+
   it('refuses a direct Router child in either family with its own text', () => {
     expect(graphParallelIssues(withLeftType('router')).map((issue) => issue.message)).toContain(
       `branches[0].node: Node "Agent_left" is a "router" node, but ${ROUTER_CHILD_TEXT}.`,

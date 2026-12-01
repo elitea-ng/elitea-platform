@@ -234,6 +234,10 @@ impl RawSettingsCatalog {
                                 llm.input_mapping().contains_key(NODE_ERRORS_KEY)
                                     || llm.mapped_variables().any(|key| key == NODE_ERRORS_KEY)
                             }
+                            PipelineNodeDefinition::DirectTool(tool) => {
+                                tool.input_mapping().contains_key(NODE_ERRORS_KEY)
+                                    || tool.mapped_variables().any(|key| key == NODE_ERRORS_KEY)
+                            }
                             _ => false,
                         }));
                 if crosses_boundary {
