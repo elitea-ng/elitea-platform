@@ -153,15 +153,21 @@ func (splitBindings) ProjectRoleNames(context.Context, int) ([]string, error) {
 	return []string{"viewer"}, nil
 }
 
-func (splitBindings) CreateBinding(context.Context, string, int, string) (scimdirectory.Group, error) {
+func (splitBindings) CreateBindingChecked(
+	context.Context, scimdirectory.BindingSpec, scimdirectory.BindingCheck,
+) (scimdirectory.Group, error) {
 	return scimdirectory.Group{ID: 2}, nil
 }
 
-func (splitBindings) UpdateBinding(context.Context, int64, string, int, string) (scimdirectory.Group, error) {
+func (splitBindings) UpdateBindingChecked(
+	context.Context, int64, scimdirectory.BindingSpec, scimdirectory.BindingCheck,
+) (scimdirectory.Group, error) {
 	return scimdirectory.Group{ID: 1}, nil
 }
 
-func (splitBindings) DeleteGroup(context.Context, int64) error { return nil }
+func (splitBindings) DeleteBindingChecked(context.Context, int64, int64, scimdirectory.BindingCheck) error {
+	return nil
+}
 
 /* ── the routes ────────────────────────────────────────────────────────── */
 

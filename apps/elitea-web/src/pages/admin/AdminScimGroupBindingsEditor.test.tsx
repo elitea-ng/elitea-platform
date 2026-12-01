@@ -187,6 +187,30 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     expect(screen.getByText("editor")).toBeInTheDocument();
   });
 
+  it("does not offer to edit a binding to an administration role", async () => {
+    // Until this screen knows the mode (#2622), a save would send no mode and
+    // move the binding to a project, taking the role from every member.
+    const administration = {
+      ...BINDING_TEMPLATE,
+      id: "8",
+      display_name: "LLM Managers",
+      mode: "administration",
+      project_id: 0,
+      project_name: "",
+      role_name: "llm_manager",
+    };
+    useBindingHandlers({ bindings: [administration] });
+    renderAdminRoute(<AdminScimGroupBindingsEditor />);
+
+    const row = await screen.findByTestId("admin-scim-group-binding-8");
+    expect(row).toHaveTextContent("—");
+    expect(row).not.toHaveTextContent("#0");
+    const edit = Array.from(row.querySelectorAll("button")).find(
+      (button) => button.textContent === "Edit",
+    );
+    expect(edit).toBeDisabled();
+  });
+
   it("says who the group granted and who it merely found", async () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
     await screen.findByText("Platform Team");

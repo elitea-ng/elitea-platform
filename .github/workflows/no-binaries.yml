@@ -77,6 +77,12 @@ jobs:
       - name: The critical-actions upgrade note matches the registry
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-critical-actions-note.mjs
+      # The E2E stacks sign in once and run critical actions for up to 40
+      # minutes, so they set a 24h recent-sign-in window (ADR-0059 R4.1); that
+      # value must never reach the chart or a standalone deploy path.
+      - name: The E2E recent-sign-in window stays in the E2E stacks
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-e2e-reauth-window.mjs
       # The break-glass runbook (ADR-0059 R2.10b) keeps the sections an
       # alert, a posture check or the hardening checklist links to on the day
       # the identity provider is down: the drill, the database outage, the
@@ -150,13 +156,14 @@ jobs:
           # check-sunset.mjs is the ADR-0059 sunset check (history-gates runs
           # it); sunset-reminder.mjs is the decision of sunset-reminder.yml.
           # check-critical-actions-note.mjs holds the R1.2b upgrade note to the
-          # action table; it runs above.
+          # action table; it runs above. check-e2e-reauth-window.mjs keeps the
+          # E2E window of R4.1 out of every deploy path; it runs above too.
           # check-break-glass-runbook.mjs holds the R2.10b runbook sections
           # and the links to them; it runs above.
           # action-archive-list.mjs is the action set eng-runner-image.yml
           # bakes into the pool image (the codeload 429 fix); its reader and
           # the runner's cache layout are tested here.
-          for t in check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-break-glass-runbook action-archive-list; do
+          for t in check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

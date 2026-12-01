@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -26,8 +27,12 @@ type Refusal struct {
 	// WaysIn are the ways a caller refused with CodeSelfEscalation can still
 	// be given the permissions (WayInProjectMember, WayInOperatorCommand).
 	WaysIn []string
+	// Bindings are the SCIM group bindings that manage the role of a
+	// CodeRoleManagedByGroup refusal.
+	Bindings []ManagedBinding
 	// Status is the HTTP status of the answer; 0 is 403. The last-administrator
-	// rule answers 409 (CodeLastAdministrator).
+	// rule answers 409 (CodeLastAdministrator), and so does a managed role
+	// (CodeRoleManagedByGroup).
 	Status int
 }
 
@@ -57,6 +62,15 @@ func (r *Refusal) Body() map[string]any {
 	if r.ProjectID > 0 {
 		body["project_id"] = r.ProjectID
 	}
+	if len(r.Bindings) > 0 {
+		bindings := make([]map[string]any, 0, len(r.Bindings))
+		for _, binding := range r.Bindings {
+			bindings = append(bindings, map[string]any{
+				"id": strconv.FormatInt(binding.ID, 10), "display_name": binding.DisplayName,
+			})
+		}
+		body["bindings"] = bindings
+	}
 	if len(r.WaysIn) > 0 {
 		body["ways_in"] = r.WaysIn
 		for _, way := range r.WaysIn {
@@ -75,8 +89,11 @@ func (r *Refusal) Body() map[string]any {
 // with status 403, which does not say that an escalation was refused.
 func Write(w http.ResponseWriter, r *http.Request, refusal *Refusal) {
 	action := RefusalAuditAction
-	if refusal.Code == CodeLastAdministrator {
+	switch refusal.Code {
+	case CodeLastAdministrator:
 		action = LastAdministratorAuditAction
+	case CodeRoleManagedByGroup:
+		action = ManagedRoleAuditAction
 	}
 	annotation := audit.Annotation{
 		Action:     action,

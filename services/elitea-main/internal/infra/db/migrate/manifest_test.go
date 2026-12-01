@@ -1351,7 +1351,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// unreviewed_no_reviewer, one per elevation, backfilled at the migration
 	// for elevations already in that state (issue 2607, ADR-0059 R2.14b). No
 	// permission.
-	require.EqualValues(t, 289, Head(shared))
+	//
+	// 291: shared/0291_scim_administration_role_bindings.sql, a SCIM group
+	// binding can name an administration role: scim_group_bindings.mode
+	// (project or administration), project_id nullable, and a CHECK that keeps
+	// the two shapes apart (issue 2550, ADR-0059 R4.4a). 290 is claimed by an
+	// open pull request. No permission.
+	require.EqualValues(t, 291, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

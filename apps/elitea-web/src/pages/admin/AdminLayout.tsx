@@ -28,6 +28,10 @@
  *
  * Above the page, the break-glass banner (R3.10b, issue 2617) shows on every
  * page of an elevated session, from the same document.
+ *
+ * It also mounts the round trip of a critical action (ADR-0059 R4.1): a
+ * write refused for want of a recent sign-in goes through the sign-in and is
+ * offered again on return (`./useCriticalActionSignIn`).
  */
 import type { ReactNode } from 'react';
 
@@ -41,10 +45,12 @@ import { AdminConsoleStatus } from './AdminConsoleStatus';
 import { AdminNav } from './AdminNav';
 import { visibleConsoleNavAreas } from './adminConsoleAreas';
 import { useAdminConsole, useAdminConsoleRefresh } from './api/adminConsoleApi';
+import { useCriticalActionSignIn } from './useCriticalActionSignIn';
 
 export function AdminLayout(): ReactNode {
   const { status, retry, areasEnabled, itemLevel } = useAdminConsole();
   useAdminConsoleRefresh();
+  const criticalReplay = useCriticalActionSignIn();
   const areas = areasEnabled === true ? visibleConsoleNavAreas(itemLevel) : undefined;
   let navigation: ReactNode;
   if (status !== 'success') navigation = <AdminConsoleStatus status={status} onRetry={retry} />;
@@ -62,6 +68,7 @@ export function AdminLayout(): ReactNode {
           {areas === undefined ? <Outlet /> : <AdminConsoleOutlet itemLevel={itemLevel} areas={areas} />}
         </Box>
       </Box>
+      {criticalReplay}
     </Box>
   );
 }

@@ -233,7 +233,10 @@ func actionRows() []Action {
 		// People and access: SCIM. Split by action (R0.4c): minting, rotating
 		// and deleting a client are trust actions (identity.sso.trust.manage or
 		// super_admin, in the handler); a revoke and the bindings are settings.
-		// A binding write also meets the role rule of #2555.
+		// A binding write also meets the role rule of #2555. A binding to an
+		// ADMINISTRATION role is a trust action, refused in the handler without
+		// identity.sso.trust.manage by a standing role, and refused to every
+		// elevation (R4.4a, issue 2550; api/v2/admin/scim_admin_role_binding.go).
 		post(admin("/scim_clients/administration"), IdentitySSOTrustManage).critical(sealed).tokenAllowed(trustRepair),
 		post(admin("/scim_clients/administration/{id}/rotate"), IdentitySSOTrustManage).critical(sealed).
 			tokenAllowed(trustRepair),

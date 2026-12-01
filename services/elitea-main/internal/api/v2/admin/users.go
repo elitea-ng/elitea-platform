@@ -960,6 +960,10 @@ type centralChange struct {
 // the seed record is an error (500), not a refusal. A refusal names the role
 // that failed.
 //
+//   - A role a SCIM group binding gives (managedRoles) is
+//     removed by nobody here: 409 role_managed_by_group names the binding.
+//     It is decided LAST, so a caller the other rules refuse learns nothing
+//     of the bindings.
 //   - A built-in role whose seed row is marked unassignable (the legacy
 //     `system`) is given to nobody, by any caller (ADR-0059 R0.8a).
 //   - super_admin, given or taken, needs admin.auth.users.super_admin, in
@@ -973,6 +977,30 @@ type centralChange struct {
 //     route reads, so clearing a developer-mode row that the legacy runtime
 //     left behind needs no subset.
 func (h *Handler) checkCentralRoles(
+	ctx context.Context, q adminaccess.ExecQuerier, caller adminaccess.Caller, change centralChange,
+) (*adminaccess.Refusal, error) {
+	if refusal, err := h.checkCentralRoleRules(ctx, q, caller, change); err != nil || refusal != nil {
+		return refusal, err
+	}
+	// A role a SCIM group binding gives is managed by the identity provider
+	// (ADR-0059 R4.4a): no caller removes it here, a global administrator
+	// included. An account delete takes it with the account.
+	if len(change.taken) > 0 && change.changes && !change.deletion {
+		managed, err := managedRoles(ctx, q, int64(change.targetID), change.mode, change.taken)
+		if err != nil {
+			return nil, err
+		}
+		for _, role := range change.taken {
+			if bindings := managed[role]; len(bindings) > 0 {
+				return adminaccess.ManagedByGroup(role, bindings), nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+// checkCentralRoleRules is checkCentralRoles without the managed-role rule.
+func (h *Handler) checkCentralRoleRules(
 	ctx context.Context, q adminaccess.ExecQuerier, caller adminaccess.Caller, change centralChange,
 ) (*adminaccess.Refusal, error) {
 	caller, err := caller.Reload(ctx)
