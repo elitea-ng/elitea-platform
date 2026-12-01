@@ -351,3 +351,37 @@ SELECT $1, unnest($2::text[])`, id, role.Permissions); err != nil {
 	}
 	return pool
 }
+
+// R2.15 on PostgreSQL: the check counts only the sealed credentials that can
+// repair an identity provider (level super_admin, usable, an active
+// account), and only while single sign-on serves.
+func TestThePostureCountsOnlySuperAdminSealedCredentialsOfActiveAccounts(t *testing.T) {
+	pool := isolatedDatabase(t, postureDatabaseURL(t), "elitea_posture_form_admin")
+	previous := registry.CurrentSignInPlanes()
+	t.Cleanup(func() { registry.SetSignInPlanes(previous) })
+	registry.SetSignInPlanes(registry.SignInPlanes{FormSignIn: true, SingleSignOnMounted: true, SingleSignOnFromEnvironment: true})
+
+	active := seedPostureUser(t, pool, "repairer", registry.RoleSuperAdmin)
+	suspended := seedPostureUser(t, pool, "suspended-repairer", registry.RoleSuperAdmin)
+	exec(t, pool, `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended)
+	credential := func(userID int64, level string) {
+		t.Helper()
+		exec(t, pool, `
+INSERT INTO elitea_auth.sealed_credentials (selector, verifier_digest, level, user_id, issued_at, expires_at)
+VALUES (substr(md5(random()::text), 1, 24), '$argon2id$v=19$m=65536,t=3,p=1$c2FsdA$ZGlnZXN0', $1, $2,
+        $3::timestamptz - interval '1 hour', $3::timestamptz + interval '30 days')`, level, userID, postureClock)
+	}
+	credential(active, registry.ElevationLevelAdmin)
+	credential(suspended, registry.ElevationLevelSuperAdmin)
+	if _, state, _, _, _ := postureOf(t, pool).check(t, registry.PostureFormAdminBesideSingleSignOn); state != registry.PostureStatePass {
+		t.Fatalf("an admin-level credential and a suspended super_admin's: %s, want pass", state)
+	}
+	credential(active, registry.ElevationLevelSuperAdmin)
+	_, count, _ := expect(t, postureOf(t, pool), registry.PostureFormAdminBesideSingleSignOn, "warn", registry.PostureStateAttention)
+	if count != 1 {
+		t.Fatalf("counted %d sealed credentials, want 1", count)
+	}
+	// The single sign-on plane not mounted (a Form-only boot): no warning.
+	registry.SetSignInPlanes(registry.SignInPlanes{FormSignIn: true, SingleSignOnFromEnvironment: true})
+	expect(t, postureOf(t, pool), registry.PostureFormAdminBesideSingleSignOn, "warn", registry.PostureStatePass)
+}
