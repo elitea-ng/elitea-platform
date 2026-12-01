@@ -3050,7 +3050,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Register(r, central(adminaccess.AccessBreakglassManage))
 				// The elevation requests (ADR-0059 R2.2b): request, approve,
 				// deny, the caller's own request, the approval queue and the
-				// history. None starts an elevation (R2.2c). Only a browser
+				// history, and the start and the end (R2.2c). Only a browser
 				// session of the kind session or form reaches the gates: a
 				// token, a native session, a run token and a sealed session
 				// answer 403 before any permission is read. The action table

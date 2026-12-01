@@ -11,8 +11,7 @@ package adminaccess
 //	GET  /api/v2/admin/access/elevations/pending               the approval queue
 //	GET  /api/v2/admin/access/elevations                       the history
 //
-// None of them starts an elevation: the start and the end are R2.2c (issue
-// 2597). The rules of the ledger (registry.RequestElevation,
+// The start and the end are R2.2c (issue 2597, start.go). The rules of the ledger (registry.RequestElevation,
 // registry.AnswerElevationRequest) are checked in the transaction; this file
 // adds what only the request knows:
 //
