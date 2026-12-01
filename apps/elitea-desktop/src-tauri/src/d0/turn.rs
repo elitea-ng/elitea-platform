@@ -1565,6 +1565,15 @@ impl AgentHost {
         let _ = self.host_env.set(env);
     }
 
+    /// `workspace_id`'s additional folders (read only; a task worktree has
+    /// its folder's) as its session takes them now.
+    fn read_roots(&self, workspace_id: &str, policy: &LocalWorkPolicy) -> Vec<std::path::PathBuf> {
+        self.trust
+            .get()
+            .map(|store| store.read_roots(workspace_id, policy))
+            .unwrap_or_default()
+    }
+
     /// `workspace_id`'s trust as the rules engine takes it now.
     fn folder_trust(
         &self,
@@ -1609,6 +1618,10 @@ impl AgentHost {
             }
             let trust = self.folder_trust(&id, &workspace.policy);
             workspace.session.set_folder_trust(trust).await;
+            // The same event carries a change of its additional folders.
+            workspace
+                .session
+                .set_read_roots(&self.read_roots(&id, &workspace.policy));
         }
     }
 
@@ -1893,6 +1906,9 @@ impl AgentHost {
             .session
             .rules()
             .set_folder_trust(self.folder_trust(workspace_id, &policy));
+        workspace
+            .session
+            .set_read_roots(&self.read_roots(workspace_id, &policy));
         workspace.session.rules().reset_untrusted_reads(true);
         Ok((
             workspace.session.clone(),
@@ -2345,6 +2361,15 @@ impl AgentHost {
     /// `attachment_remove`: the person took an image off the composer.
     pub fn attachment_remove(&self, workspace_id: &str, token: &str) {
         self.attachments.remove(workspace_id, token);
+    }
+
+    /// Rebind the images held for `parent_id` to a workspace `parent_id`
+    /// hands them to (a task worktree, at `worktree_create` time). The tokens
+    /// stay the same; the images keep living under the new workspace.
+    ///
+    /// Returns how many images were moved.
+    pub fn rebind_unsent_attachments(&self, parent_id: &str, new_id: &str) -> usize {
+        self.attachments.rebind(parent_id, new_id)
     }
 
     fn attachment_workspace(
@@ -3454,6 +3479,8 @@ impl AgentHost {
         // commands start behind the taint gate (decision 5f).
         let trust = self.folder_trust(&request.workspace_id, &workspace.policy);
         session.set_folder_trust(trust).await;
+        // Its additional folders (read only), as the person left them.
+        session.set_read_roots(&self.read_roots(&request.workspace_id, &workspace.policy));
         session
             .rules()
             .reset_untrusted_reads(request.floor_turn.is_some());
@@ -8338,6 +8365,7 @@ mod tests {
             plan_mode: false,
             tools: vec!["read_file".into(), "search_files".into()],
             project: None,
+            additional_folders: Vec::new(),
         };
         let mut tuesday = monday.clone();
         tuesday.today = "2026-10-13".into();

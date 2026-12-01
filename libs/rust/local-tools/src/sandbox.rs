@@ -134,6 +134,11 @@ pub struct SandboxRequest {
     pub deny_globs: Vec<String>,
     /// The canonical workspace root the globs are relative to.
     pub deny_root: Option<PathBuf>,
+    /// More canonical roots the globs are denied under, each relative to
+    /// itself: the session's additional folders ([`crate::read_roots`]),
+    /// readable like the rest of the file system but for what `path_deny`
+    /// names.
+    pub deny_glob_roots: Vec<PathBuf>,
     /// Canonical directories inside a denied one whose contents stay
     /// readable (not writable unless also a writable root): host git's view
     /// of a task worktree, which lives in the host's data directory.
@@ -935,6 +940,18 @@ pub mod seatbelt {
                 }
             }
         }
+        // The additional folders: the same globs, relative to each.
+        for (folder, root) in request.deny_glob_roots.iter().enumerate() {
+            for (index, pattern) in request.deny_globs.iter().enumerate() {
+                if let Some(regex) =
+                    deny_glob_regex(root, pattern, crate::workspace::CASE_INSENSITIVE_FS)
+                {
+                    let name = format!("DENY_GLOB_ROOT_{folder}_{index}");
+                    denied.push((format!("(regex (param \"{name}\"))"), None));
+                    params.push((name, regex));
+                }
+            }
+        }
         if !denied.is_empty() {
             text.push_str("\n; credentials and path_deny: contents neither read nor written\n(deny file-read-data file-write*");
             for (filter, _) in &denied {
@@ -1198,11 +1215,21 @@ pub mod bubblewrap {
     }
 
     struct CacheEntry {
-        key: (Vec<PathBuf>, Option<PathBuf>, Vec<String>, Vec<PathBuf>),
+        key: CacheKey,
         generation: u64,
         at: Instant,
         masks: Masks,
     }
+
+    /// What a walk depends on: the git roots, the workspace, the globs, the
+    /// denied paths and the additional folders.
+    type CacheKey = (
+        Vec<PathBuf>,
+        Option<PathBuf>,
+        Vec<String>,
+        Vec<PathBuf>,
+        Vec<PathBuf>,
+    );
 
     impl std::fmt::Debug for MaskCache {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1253,6 +1280,7 @@ pub mod bubblewrap {
                 request.deny_root.clone(),
                 request.deny_globs.clone(),
                 request.deny_paths.clone(),
+                request.deny_glob_roots.clone(),
             );
             let Ok(mut state) = self.0.lock() else {
                 return Masks::discover_with_limit(request, limit);
@@ -1341,6 +1369,33 @@ pub mod bubblewrap {
         pub hide_files: Vec<PathBuf>,
         /// The walk stopped at its cap: matches past it are not masked.
         pub truncated: bool,
+        /// Additional folders past their own cap, hidden whole (in
+        /// `hide_dirs` too).
+        pub hidden_folders: Vec<PathBuf>,
+    }
+
+    /// How one root is walked.
+    struct Walk<'a> {
+        /// Protect its `.git` entries.
+        git: bool,
+        deny: Option<&'a globset::GlobSet>,
+        /// What the globs are relative to.
+        glob_root: Option<&'a Path>,
+    }
+
+    /// Whether the sandbox can walk `folder` as an additional folder: at
+    /// most [`MAX_WALK_DIRS`] directories. The host checks it when the
+    /// folder is added; one that grows past it is hidden from sandboxed
+    /// commands ([`Masks::hidden_folders`]).
+    #[must_use]
+    pub fn folder_fits(folder: &Path) -> bool {
+        let walk = Walk {
+            git: false,
+            deny: None,
+            glob_root: None,
+        };
+        let mut budget = MAX_WALK_DIRS;
+        Masks::default().walk(folder, &walk, &mut budget)
     }
 
     impl Masks {
@@ -1381,41 +1436,81 @@ pub mod bubblewrap {
             {
                 roots.push(root);
             }
-            let mut visited = 0usize;
-            'roots: for root in roots {
-                let mut pending = vec![root.clone()];
-                while let Some(dir) = pending.pop() {
-                    visited += 1;
-                    if visited > limit {
-                        masks.truncated = true;
-                        break 'roots;
-                    }
-                    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                        let path = entry.path();
-                        let name = entry.file_name().to_string_lossy().into_owned();
-                        let Ok(kind) = entry.file_type() else {
-                            continue;
-                        };
-                        if request.git_roots.contains(root) && is_protected_name(&name) {
-                            masks.git.push(path);
-                            continue;
-                        }
-                        if let (Some(deny), Some(deny_root)) = (&deny, &request.deny_root)
-                            && let Ok(relative) = path.strip_prefix(deny_root)
-                            && deny.is_match(nfc(&relative.to_string_lossy()))
-                        {
-                            masks.hide(&path);
-                            continue;
-                        }
-                        if kind.is_dir() {
-                            pending.push(path);
-                        }
+            // The workspace's roots share `limit`.
+            let mut budget = limit;
+            for root in roots {
+                let walk = Walk {
+                    git: request.git_roots.contains(root),
+                    deny: deny.as_ref(),
+                    glob_root: request.deny_root.as_deref(),
+                };
+                if !masks.walk(root, &walk, &mut budget) {
+                    masks.truncated = true;
+                    break;
+                }
+            }
+            // Each additional folder has its own `limit`, walked only for
+            // the globs (it holds no writable `.git`). A folder past it is
+            // hidden whole: the workspace's commands keep full enforcement.
+            if let Some(deny) = deny.as_ref().filter(|_| !request.deny_globs.is_empty()) {
+                for root in request
+                    .deny_glob_roots
+                    .iter()
+                    .filter(|root| !request.git_roots.contains(root))
+                {
+                    let walk = Walk {
+                        git: false,
+                        deny: Some(deny),
+                        glob_root: Some(root),
+                    };
+                    let mut folder = Self::default();
+                    let mut budget = limit;
+                    if folder.walk(root, &walk, &mut budget) {
+                        masks.hide_dirs.extend(folder.hide_dirs);
+                        masks.hide_files.extend(folder.hide_files);
+                    } else {
+                        masks.hide(root);
+                        masks.hidden_folders.push(root.clone());
                     }
                 }
             }
             masks.git.sort();
             masks.git.dedup();
             masks
+        }
+
+        /// Walk `root` as `walk` says, using up `budget` (one per directory);
+        /// `false` when it ran out.
+        fn walk(&mut self, root: &Path, walk: &Walk<'_>, budget: &mut usize) -> bool {
+            let mut pending = vec![root.to_path_buf()];
+            while let Some(dir) = pending.pop() {
+                let Some(left) = budget.checked_sub(1) else {
+                    return false;
+                };
+                *budget = left;
+                for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                    let path = entry.path();
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    let Ok(kind) = entry.file_type() else {
+                        continue;
+                    };
+                    if walk.git && is_protected_name(&name) {
+                        self.git.push(path);
+                        continue;
+                    }
+                    if let (Some(deny), Some(glob_root)) = (walk.deny, walk.glob_root)
+                        && let Ok(relative) = path.strip_prefix(glob_root)
+                        && deny.is_match(nfc(&relative.to_string_lossy()))
+                    {
+                        self.hide(&path);
+                        continue;
+                    }
+                    if kind.is_dir() {
+                        pending.push(path);
+                    }
+                }
+            }
+            true
         }
 
         fn hide(&mut self, path: &Path) {
@@ -2136,6 +2231,96 @@ mod tests {
         }
     }
 
+    /// The additional folders (read only): `path_deny` is denied under each,
+    /// relative to it, in Seatbelt and bubblewrap; nothing there is writable.
+    #[test]
+    fn path_deny_applies_inside_the_additional_folders() {
+        let dir = tempfile::tempdir().expect("dir");
+        let base = crate::sys::canonicalize(dir.path()).expect("canonical");
+        let (ws, added) = (base.join("ws"), base.join("added"));
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::create_dir_all(added.join("src")).expect("added");
+        std::fs::write(added.join("src/.env"), "x").expect("env");
+        std::fs::write(added.join("src/a.rs"), "x").expect("a");
+        let request = SandboxRequest {
+            writable_roots: vec![ws.clone()],
+            git_roots: vec![ws.clone()],
+            deny_globs: vec![".env".to_owned()],
+            deny_root: Some(ws.clone()),
+            deny_glob_roots: vec![added.clone()],
+            ..SandboxRequest::new(SandboxMode::WorkspaceWrite, false)
+        };
+        let (text, params) = seatbelt::profile(&request);
+        let regex =
+            seatbelt::deny_glob_regex(&added, ".env", crate::workspace::CASE_INSENSITIVE_FS)
+                .expect("glob");
+        assert!(
+            params
+                .iter()
+                .any(|(name, value)| name == "DENY_GLOB_ROOT_0_0" && *value == regex)
+        );
+        assert!(text.contains("(regex (param \"DENY_GLOB_ROOT_0_0\"))"));
+        assert!(
+            !params
+                .iter()
+                .any(|(_, value)| value == &added.display().to_string()),
+            "the folder is not a writable root"
+        );
+
+        let masks = super::bubblewrap::Masks::discover(&request);
+        assert_eq!(masks.hide_files, vec![added.join("src/.env")]);
+        let args = super::bubblewrap::args(&request, &masks, &["cat".to_owned()]).join(" ");
+        assert!(!args.contains(&format!("--bind {0} {0}", added.display())));
+
+        // No globs: the folder is not walked at all.
+        let unwalked = SandboxRequest {
+            deny_globs: Vec::new(),
+            ..request
+        };
+        let masks = super::bubblewrap::Masks::discover_with_limit(&unwalked, 1);
+        assert!(!masks.truncated);
+    }
+
+    #[test]
+    fn an_additional_folder_has_its_own_walk_budget() {
+        let dir = tempfile::tempdir().expect("dir");
+        let base = crate::sys::canonicalize(dir.path()).expect("canonical");
+        let (ws, added) = (base.join("ws"), base.join("added"));
+        std::fs::create_dir_all(ws.join("src")).expect("ws");
+        std::fs::write(ws.join("src/.env"), "x").expect("env");
+        for name in ["a", "b", "c", "d"] {
+            std::fs::create_dir_all(added.join(name)).expect("added");
+        }
+        std::fs::write(added.join("a/.env"), "x").expect("env");
+        let request = SandboxRequest {
+            writable_roots: vec![ws.clone()],
+            git_roots: vec![ws.clone()],
+            deny_globs: vec!["**/.env".to_owned()],
+            deny_root: Some(ws.clone()),
+            deny_glob_roots: vec![added.clone()],
+            ..SandboxRequest::new(SandboxMode::WorkspaceWrite, false)
+        };
+        // The workspace (2 directories) fits; the folder (5) does not.
+        let masks = super::bubblewrap::Masks::discover_with_limit(&request, 3);
+        assert!(
+            !masks.truncated,
+            "the folder does not stop the workspace's commands"
+        );
+        assert_eq!(masks.hide_files, vec![ws.join("src/.env")]);
+        assert_eq!(masks.hidden_folders, vec![added.clone()]);
+        assert!(masks.hide_dirs.contains(&added), "hidden whole");
+        let config = SandboxConfig::default();
+        assert_eq!(
+            super::bubblewrap::enforcement(&request, &masks, &config).expect("full"),
+            Enforcement::Full
+        );
+        // Within its own budget, it is walked for its matches.
+        let masks = super::bubblewrap::Masks::discover_with_limit(&request, 5);
+        assert_eq!(masks.hidden_folders, Vec::<std::path::PathBuf>::new());
+        assert!(masks.hide_files.contains(&added.join("a/.env")));
+        assert!(super::bubblewrap::folder_fits(&added));
+    }
+
     #[test]
     fn globs_translate_to_anchored_regexes() {
         let root = Path::new("/w");
@@ -2371,6 +2556,21 @@ mod tests {
             [] as [std::path::PathBuf; 0]
         );
         assert_eq!(config.masks.walks(), 3, "a different request walks");
+        // Other additional folders: another walk, not the cached masks.
+        let cached = SandboxRequest {
+            deny_globs: vec![".env".to_owned()],
+            ..other
+        };
+        assert_eq!(config.masks.discover(&cached).hide_files.len(), 1);
+        assert_eq!(config.masks.walks(), 4);
+        let added = tempfile::tempdir().expect("added");
+        std::fs::write(added.path().join(".env"), "x").expect("env");
+        let folders = SandboxRequest {
+            deny_glob_roots: vec![crate::sys::canonicalize(added.path()).expect("canonical")],
+            ..cached
+        };
+        assert_eq!(config.masks.discover(&folders).hide_files.len(), 2);
+        assert_eq!(config.masks.walks(), 5, "other folders walk");
     }
 
     /// ADR-0034: inside the workspace runner's container, every request runs

@@ -3,7 +3,6 @@
  * the panel toggle, your prompt, the empty thread's intro, the exchanges,
  * and the notices above the composer.
  */
-import { useMemo } from 'react';
 
 import { Link } from '@tanstack/react-router';
 
@@ -16,22 +15,19 @@ import type { Theme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
-import { composer, describeWorkspaceError, replayView, TurnTranscript, type WorkspaceTurn } from '@/features/workspace';
+import { composer, describeWorkspaceError, TurnTranscript, type WorkspaceTurn } from '@/features/workspace';
 
-import type { CustomCommand, StoredTurn, Workspace } from '@/shared/desktop/workspaceIpc';
+import type { CustomCommand, Workspace } from '@/shared/desktop/workspaceIpc';
 import { t } from '@/shared/i18n';
-import { Markdown } from '@/shared/ui/Markdown';
 import { conversationBubbleSx } from '@/shared/ui/conversation-column';
 import { copyText, modKey, selectInspectorShown, useContextMenu, useDesktopLayout } from '@/widgets/desktop-shell';
 
 import { turnSlots } from './chainSlots';
 import { ProfileAvatar, TurnSideTalk } from './subAgentAvatars';
 import { CompactNotices } from './CompactNotices';
-import { InterruptedNote, type ResumeAction } from './InterruptedNote';
 import type { ForkMode, ForkPoint } from './useForkThread';
 import type { ComposerSkill } from './useAgentSkills';
 import type { SessionCommands } from './useSessionCommands';
-import type { ServerMessage, ThreadHistory } from './useThreadHistory';
 
 /** One thumbnail of a sent prompt, as the composer's image strip takes it. */
 type StripImage = NonNullable<React.ComponentProps<typeof composer.ImageStrip>['images']>[number];
@@ -134,16 +130,16 @@ export function useCopyMenu(): (text: string, event: React.MouseEvent, fork?: Fo
     ]);
 }
 
-type OnFork = ((point: ForkPoint, mode: ForkMode) => void) | undefined;
+export type OnFork = ((point: ForkPoint, mode: ForkMode) => void) | undefined;
 
 /** A turn's fork point: its answer, the last message its `done` event names. */
-function turnForkPoint(turnId: string, done: { messageIds: readonly string[] } | undefined): ForkPoint | null {
+export function turnForkPoint(turnId: string, done: { messageIds: readonly string[] } | undefined): ForkPoint | null {
   const answer = done?.messageIds.at(-1);
   return answer === undefined || answer === '' ? null : { messageId: answer, turnId };
 }
 
 /** What a turn's context menu forks: `undefined` when the thread offers no fork, `null` when this turn cannot be one. */
-const forkAction = (onFork: OnFork, point: ForkPoint | null): ForkItems =>
+export const forkAction = (onFork: OnFork, point: ForkPoint | null): ForkItems =>
   onFork === undefined ? undefined : point === null ? null : { fork: () => onFork(point, 'fork'), rewind: () => onFork(point, 'rewind') };
 
 export function YourPrompt({ text, fork, images }: { text: string; fork?: ForkItems; images?: readonly StripImage[] | undefined }): React.JSX.Element {
@@ -235,91 +231,8 @@ export function ThreadIntro({
   );
 }
 
-const quietSx = (theme: Theme) => ({ color: theme.vars.palette.text.metrics });
-
-/** One recorded turn: its prompt, then its events replayed as the live transcript showed them. */
-function RecordedTurn({ stored, onFork, resume }: { stored: StoredTurn; onFork: OnFork; resume: ResumeAction | undefined }): React.JSX.Element {
-  const copyMenu = useCopyMenu();
-  const view = useMemo(() => replayView(stored.events), [stored.events]);
-  const fork = forkAction(onFork, stored.state === 'running' ? null : turnForkPoint(stored.turn_id, view.done));
-  return (
-    <Box data-testid="history-turn" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-      {view.continuation === undefined && (view.agent?.position ?? 0) === 0 && <YourPrompt text={stored.prompt} fork={fork} images={stored.images} />}
-      <TurnTranscript view={view} busy={false} continuation={view.continuation} onTextContextMenu={(text, event) => copyMenu(text, event, fork)} subAgentAvatar={ProfileAvatar} sideTalk={TurnSideTalk} />
-      {stored.state === 'interrupted' && view.done === undefined && (
-        <InterruptedNote turnId={stored.turn_id} resumable={stored.resumable === true} resume={resume} />
-      )}
-      {stored.events_truncated && (
-        <Typography variant="bodySmall" sx={quietSx}>
-          {t('workspace.history.truncated', 'Part of this turn was too long to keep on this computer.')}
-        </Typography>
-      )}
-    </Box>
-  );
-}
-
-function ServerTurn({ message, onFork }: { message: ServerMessage; onFork: OnFork }): React.JSX.Element {
-  const copyMenu = useCopyMenu();
-  // A thread this computer has no record of forks on the server only (no turn to copy).
-  const fork = forkAction(onFork, { messageId: message.id });
-  if (message.role === 'user') return <YourPrompt text={message.content} fork={fork} />;
-  return (
-    // The chat's own renderer; raw HTML from the model is dropped, not rendered.
-    <Box onContextMenu={(event) => copyMenu(message.content, event, fork)} sx={conversationBubbleSx(false)}>
-      <Markdown renderHtml={false} data-testid="history-answer">
-        {message.content}
-      </Markdown>
-    </Box>
-  );
-}
-
-/** The thread's earlier turns, above this session's: recorded on this computer, else the conversation's messages. */
-export function EarlierTurns({
-  history,
-  shown,
-  onFork,
-  resume,
-}: {
-  history: ThreadHistory;
-  shown: ReadonlySet<string>;
-  /** "Fork from here" on each message; absent = not offered. */
-  onFork?: OnFork;
-  /** Continue on a turn that ran when the app stopped; absent = not offered. */
-  resume?: ResumeAction;
-}): React.JSX.Element | null {
-  switch (history.kind) {
-    case 'loading':
-      return (
-        <Typography variant="bodySmall" component="output" sx={{ alignSelf: 'center' }}>
-          {t('workspace.history.loading', 'Loading earlier messages')}
-        </Typography>
-      );
-    case 'local':
-      return (
-        <>
-          {history.turns
-            .filter((stored) => !shown.has(stored.turn_id))
-            .map((stored) => (
-              <RecordedTurn key={stored.turn_id} stored={stored} onFork={onFork} resume={resume} />
-            ))}
-        </>
-      );
-    case 'server':
-      return (
-        <>
-          {history.messages.map((message) => (
-            <ServerTurn key={message.id} message={message} onFork={onFork} />
-          ))}
-        </>
-      );
-    case 'none':
-    case 'unavailable':
-      return null;
-  }
-}
-
 /** Each turn started here, under the prompt that started it; the last one is live. ("Open in chat" is in the header.) `toolOffer`: a failed tool call's offer by error code ("Trust this folder…" on `sandbox_unavailable`). */
-export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer }: {
+export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer, from = 0 }: {
   turn: WorkspaceTurn;
   prompts: readonly string[];
   /** The thumbnails of each prompt's images, by the same index. */
@@ -329,6 +242,8 @@ export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer
   /** The live turn's "Retry" (its error) and "Continue" (its tool-call stop). */
   live?: { onRetryTurn: () => void; onContinue: () => void };
   toolOffer?: (code: string) => React.ReactNode;
+  /** The first of these turns that is mounted (`ThreadTurns`). */
+  from?: number;
 }): React.JSX.Element {
   const copyMenu = useCopyMenu();
   const turns = [...turn.earlier, ...(turn.turnId === null ? [] : [{ turnId: turn.turnId, view: turn.view }])];
@@ -344,7 +259,7 @@ export function Exchanges({ turn, prompts, promptImages, onFork, live, toolOffer
   });
   return (
     <>
-      {exchanges.map((exchange) => {
+      {exchanges.slice(from).map((exchange) => {
         // A running turn is no fork point: the server would refuse it, and its record is not complete.
         const fork = forkAction(onFork, exchange.live && turn.busy ? null : turnForkPoint(exchange.key, exchange.view.done));
         return (

@@ -43,10 +43,11 @@ export interface TrustEntry extends TrustStatus {
   path: string;
 }
 
-/** `trust://event`: a folder's trust changed (`null`: every folder), or a settings file changed outside the app. */
+/** `trust://event`: a folder's trust or additional folders changed (`null`: every folder), or a settings file changed outside the app. */
 type TrustEvent = { kind: 'changed'; workspace_id: string | null } | { kind: 'tamper'; file: string };
 
-const TRUST_EVENT_CHANNEL = 'trust://event';
+/** The channel of `TrustEvent`; the additional folders' client (`additionalFoldersIpc.ts`) listens on it too. */
+export const TRUST_EVENT_CHANNEL = 'trust://event';
 
 export interface TrustIpc {
   status(workspaceId: string): Promise<TrustStatus>;

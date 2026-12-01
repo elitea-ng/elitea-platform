@@ -19,6 +19,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { AppProviders } from '@/app/providers/AppProviders';
+import { AdditionalFoldersIpcProvider } from '@/features/additional-folders';
 import { TrustIpcProvider } from '@/features/folder-trust';
 import { recordThread, WorkspaceIpcProvider } from '@/features/workspace';
 import { HandoffIpcProvider } from '@/features/workspace-handoff';
@@ -41,7 +42,7 @@ import { AppIpcProvider, DesktopFrame, useActivityFeed, useDesktopLayout } from 
 import { FOLDERS, HarnessChat, installApiStub, Placeholder } from './devHarnessData';
 import { floorHarness } from './devHarnessFloor';
 import { harnessSettingsRoutes } from './devHarnessSettings';
-import { harnessTrustIpc, teamTalkHarness } from './devHarnessTeamTalk';
+import { harnessAdditionalFoldersIpc, harnessTrustIpc, teamTalkHarness } from './devHarnessTeamTalk';
 
 export function mountDesktopHarness(container: HTMLElement): void {
   const params = new URLSearchParams(window.location.search);
@@ -98,6 +99,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
   }
   // Settings › Trusted folders (`&at=/settings/trusted-folders`): two folders, `__harness.trust.revoked` lists each Revoke.
   const trust = harnessTrustIpc();
+  // Thread settings and Settings › Additional folders; `__harness.additionalFolders.calls` lists each command.
+  const additionalFolders = harnessAdditionalFoldersIpc();
   const appIpc = createFakeAppIpc(
     params.get('chrome') === 'mac' || vibrancy ? { ...MACOS_PLATFORM, vibrancy } : BROWSER_PLATFORM,
   );
@@ -173,6 +176,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
     handoffIpc,
     compaction,
     trust,
+    additionalFolders,
     ...floorHarness((event) => ipc.emit(event), turnId),
     ...teamTalkHarness((event) => ipc.emit(event), turnId),
     /** The host summarized a thread in the background while it was idle. */
@@ -260,7 +264,9 @@ export function mountDesktopHarness(container: HTMLElement): void {
             <IndexIpcProvider ipc={indexIpc}>
               <HandoffIpcProvider ipc={handoffIpc}>
                 <TrustIpcProvider ipc={trust}>
-                  <RouterProvider router={router} />
+                  <AdditionalFoldersIpcProvider ipc={additionalFolders}>
+                    <RouterProvider router={router} />
+                  </AdditionalFoldersIpcProvider>
                 </TrustIpcProvider>
               </HandoffIpcProvider>
             </IndexIpcProvider>

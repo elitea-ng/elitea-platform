@@ -19,7 +19,7 @@ pub async fn worktree_create(
     base: Option<String>,
 ) -> Result<Entry, IpcError> {
     Ok(host
-        .create(&workspace_id, &thread_uuid, base.as_deref())
+        .create_for_message(&workspace_id, &thread_uuid, base.as_deref())
         .await?)
 }
 

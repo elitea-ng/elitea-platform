@@ -47,6 +47,7 @@ use crate::mcp::{McpServers, ServerStatus};
 use crate::policy::{LocalWorkPolicy, SandboxMode};
 use crate::process::{KeepAlive, ProcessRegistry};
 use crate::project::{self, ProjectProfile};
+use crate::read_roots::ReadRoots;
 use crate::run_tests;
 use crate::sandbox::{self, Enforcement, SandboxRequest};
 use crate::shell::{self, CommandSpec, ShellConfig};
@@ -811,6 +812,35 @@ fn unstage_denied(
     ))
 }
 
+/// The session's own directories outside the workspace, as given and
+/// canonical: its temporary directory and the build tools' cache. A
+/// command names them without a question ([`ReadRoots`]).
+fn session_dirs(shell: &ShellConfig) -> Vec<PathBuf> {
+    let mut dirs = vec![shell.temp_dir.clone(), shell.cache_root()];
+    let canonical: Vec<PathBuf> = dirs
+        .iter()
+        .filter_map(|dir| crate::sys::canonicalize(dir).ok())
+        .collect();
+    dirs.extend(canonical);
+    dirs
+}
+
+/// A read tool's `path` argument (`.` when it names none).
+fn path_of(args: &Value) -> &str {
+    args.get("path").and_then(Value::as_str).unwrap_or(".")
+}
+
+/// A read outside the workspace that no additional folder holds.
+fn outside_refusal(path: &str) -> ToolError {
+    ToolError::new(
+        ErrorCode::OutsideWorkspace,
+        format!(
+            "`{path}` is outside the workspace and its additional folders; the person can add a \
+             folder for reading in Thread settings"
+        ),
+    )
+}
+
 impl LocalSession {
     /// Open a session.
     ///
@@ -871,6 +901,10 @@ impl LocalSession {
         // A rule's hosts and login answer a network call only where the
         // shell runs it with them (#3005-#3008).
         engine.set_credential_grants(shell.credential_grants);
+        // No additional folders, and no question about paths outside,
+        // until the host gives them ([`Self::set_read_roots`]); the
+        // session's own directories are exempt from the start.
+        engine.set_read_roots(Arc::new(ReadRoots::ungated(session_dirs(&shell))));
         let approvals: Arc<dyn ApprovalChannel> =
             Arc::new(RuleApprovals::new(engine.clone(), config.prompt));
         let checkpoints = Checkpoints::open_with(
@@ -1617,56 +1651,138 @@ impl LocalSession {
         call_id: &str,
         args: Value,
     ) -> ToolResult<Value> {
-        let path = args.get("path").and_then(Value::as_str).unwrap_or(".");
-        let resolved = self.workspace.resolve(path, Intent::Read)?;
+        // `~/…` names a path under the home folder when an additional
+        // folder holds it (the environment section names them so).
+        let mut args = args;
+        if let Some(expanded) = self.engine.read_roots().expand_home(path_of(&args))
+            && let Value::Object(map) = &mut args
+        {
+            map.insert("path".to_owned(), Value::String(expanded));
+        }
+        let path = path_of(&args);
         let mut call = ToolCall::new(spec.kind);
-        call.paths = vec![resolved.display_string()];
+        // A path outside the workspace is read in the additional folder
+        // that holds it (`crate::read_roots`), or refused.
+        let outside = match self.workspace.resolve(path, Intent::Read) {
+            Ok(resolved) => {
+                call.paths = vec![resolved.display_string()];
+                false
+            }
+            Err(error) if error.code() == ErrorCode::OutsideWorkspace => {
+                match self.engine.read_roots().resolve(path) {
+                    // The rules see the path as the folder resolved it
+                    // (no `//`, `.` or `..` to slip past a glob).
+                    Some(Ok((folder, resolved))) => {
+                        call.paths = vec![folder.absolute(&resolved).display().to_string()];
+                        true
+                    }
+                    Some(Err(denied)) => return Err(denied),
+                    None => return Err(outside_refusal(path)),
+                }
+            }
+            Err(error) => return Err(error),
+        };
         self.authorize(call_id, call, spec.name).await?;
         let kind = spec.kind;
         self.blocking(move |this| {
-            let budgets = this.budgets;
-            match kind {
-                ToolKind::ReadFile => files::read(
-                    &this.workspace,
-                    &this.ledger,
-                    args,
-                    budget::bytes(budgets.read_file),
-                    this.vision(),
-                ),
-                ToolKind::ListTree => files::tree(&this.workspace, args),
-                ToolKind::SearchFiles => {
-                    files::search(&this.workspace, args, budget::bytes(budgets.search))
-                }
-                ToolKind::FindFiles => {
-                    files::find_files(&this.workspace, args, budget::bytes(budgets.search))
-                }
-                _ => this.read_document(args, budget::bytes(budgets.document)),
+            if !outside {
+                return this.read_in(&this.workspace, &this.ledger, kind, args);
             }
+            // Resolved again: the folders may have changed while the
+            // person decided. A read there has its own ledger: it never
+            // vouches for a write in the workspace.
+            let roots = this.engine.read_roots();
+            let (folder, _) = roots
+                .resolve(path_of(&args))
+                .ok_or_else(|| outside_refusal(path_of(&args)))??;
+            let mut answer = this.read_in(folder, &ReadLedger::new(), kind, args)?;
+            if let Value::Object(map) = &mut answer {
+                map.insert(
+                    "additional_folder".to_owned(),
+                    Value::String(folder.root().display().to_string()),
+                );
+                map.insert(
+                    "paths_relative_to".to_owned(),
+                    Value::String("additional_folder (read only)".to_owned()),
+                );
+            }
+            Ok(answer)
         })
         .await
     }
 
-    /// `read_document`, with the extractor the host chose.
-    fn read_document(&self, args: Value, max_bytes: usize) -> ToolResult<Value> {
-        match &self.documents {
-            Documents::InProcess => document::read(
-                &self.workspace,
+    /// One read-only file tool in `workspace` (the session's, or an
+    /// additional folder).
+    fn read_in(
+        &self,
+        workspace: &Workspace,
+        ledger: &ReadLedger,
+        kind: ToolKind,
+        args: Value,
+    ) -> ToolResult<Value> {
+        let budgets = self.budgets;
+        match kind {
+            ToolKind::ReadFile => files::read(
+                workspace,
+                ledger,
                 args,
-                &self.spill,
-                max_bytes,
-                &InProcessExtractor,
+                budget::bytes(budgets.read_file),
+                self.vision(),
             ),
+            ToolKind::ListTree => files::tree(workspace, args),
+            ToolKind::SearchFiles => files::search(workspace, args, budget::bytes(budgets.search)),
+            ToolKind::FindFiles => {
+                files::find_files(workspace, args, budget::bytes(budgets.search))
+            }
+            _ => self.read_document(workspace, args, budget::bytes(budgets.document)),
+        }
+    }
+
+    /// `read_document`, with the extractor the host chose.
+    fn read_document(
+        &self,
+        workspace: &Workspace,
+        args: Value,
+        max_bytes: usize,
+    ) -> ToolResult<Value> {
+        match &self.documents {
+            Documents::InProcess => {
+                document::read(workspace, args, &self.spill, max_bytes, &InProcessExtractor)
+            }
             Documents::Custom(extractor) => {
-                document::read(&self.workspace, args, &self.spill, max_bytes, &**extractor)
+                document::read(workspace, args, &self.spill, max_bytes, &**extractor)
             }
             Documents::Sidecar(program) => {
                 // Read-only, no network: the parser gets bytes on stdin and
                 // has nowhere to send anything.
                 let request = self.sandbox_request(SandboxMode::ReadOnly, false)?;
                 let sidecar = SidecarExtractor::new(program, &request, &self.shell.sandbox);
-                document::read(&self.workspace, args, &self.spill, max_bytes, &sidecar)
+                document::read(workspace, args, &self.spill, max_bytes, &sidecar)
             }
         }
+    }
+
+    /// Use `paths` (canonical directories the person granted) as this
+    /// session's additional folders: read only, with the workspace's deny
+    /// rules (`crate::read_roots`). An empty list removes them.
+    ///
+    /// From the first call on, a command that names a path outside the
+    /// workspace and these folders is asked (a host that never calls it,
+    /// such as the cloud runner, keeps its commands as its rules decide).
+    pub fn set_read_roots(&self, paths: &[PathBuf]) {
+        let roots = ReadRoots::open(paths, &self.workspace, session_dirs(&self.shell));
+        if let Ok(mut shared) = self.shell.read_roots.write() {
+            *shared = roots.roots();
+        }
+        self.engine.set_read_roots(Arc::new(roots));
+        // The sandbox's masks hold the folders' `path_deny` matches.
+        self.shell.sandbox.masks.invalidate();
+    }
+
+    /// The canonical roots of the session's additional folders.
+    #[must_use]
+    pub fn read_roots(&self) -> Vec<PathBuf> {
+        self.engine.read_roots().roots()
     }
 
     /// Ask the approval channel about `call`.
@@ -1678,7 +1794,9 @@ impl LocalSession {
     ) -> ToolResult<()> {
         // Its result is content from outside the folder (ADR-0061 decision
         // 5f): once it runs, the turn's host commands are asked.
-        let untrusted = call.tool.reads_untrusted();
+        // So is a read outside the workspace: an additional folder's, or a
+        // path a command names (`crate::read_roots`).
+        let untrusted = call.tool.reads_untrusted() || self.engine.reads_outside(&call);
         let mut payload = json!({ PAYLOAD_KEY: call });
         if let Some(asked) = self.hook_ask(call_id) {
             payload[crate::approvals::HOOK_ASK_PAYLOAD_KEY] = asked;

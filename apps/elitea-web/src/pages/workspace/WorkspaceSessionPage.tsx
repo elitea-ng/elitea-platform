@@ -42,8 +42,10 @@ import { CreateAgentDialog } from './CreateAgentDialog';
 import { HandoffDialogs } from './HandoffControls';
 import { ForkNotices } from './forkNotices';
 import { CONVERSATION_COLUMN as COLUMN } from '@/shared/ui/conversation-column';
+import { TranscriptFollowContext } from '@/shared/ui/transcript-tail';
 
-import { EarlierTurns, Exchanges, ThreadIntro } from './sessionParts';
+import { ThreadTurns } from './earlierTurns';
+import { ThreadIntro } from './sessionParts';
 import { useSessionAgentModels } from './agentModels';
 import { ParticipantsTab } from './ParticipantsTab';
 import { PendingFirstMessage } from './PendingFirstMessage';
@@ -111,7 +113,7 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
   const started = hasStarted(session);
   // The intro stands in for a thread with nothing to show: new, or its history unreadable.
   const nothingEarlier = session.history.kind === 'none' || session.history.kind === 'unavailable';
-  const { scrollRef, contentRef } = useStickToBottom<HTMLDivElement, HTMLDivElement>();
+  const { scrollRef, contentRef, following } = useStickToBottom<HTMLDivElement, HTMLDivElement>();
   const handoff = useThreadHandoff(workspace.id, projectId, conversationId);
   const codingAgent = useLocalCodingAgent(projectId, raw.empty);
   // A thread away from this computer is chatted with on the server (the cloud copy); `cloud` is idle otherwise.
@@ -147,46 +149,45 @@ function BoundSession(props: ThreadSessionInput): React.JSX.Element {
           onCreateAgent={openCreateAgent}
         />
         <Box ref={scrollRef} data-testid="session-transcript" sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-          <Box ref={contentRef} sx={{ ...COLUMN, paddingY: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {handoff.offLaptop ? (
-              <CloudTranscript chat={cloud} />
-            ) : (
-              <>
-              {raw.empty && (
-                <NoAgents
-                  codingAgent={codingAgent}
-                  folderKind={workspace.kind}
-                  busy={busy}
-                  onCreate={session.createAgent}
-                  otherProjects={session.projects.filter((project) => project.id !== projectId)}
-                  onMoveTo={(next) => session.rebind.mutate(next)}
+          <TranscriptFollowContext.Provider value={following}>
+            <Box ref={contentRef} sx={{ ...COLUMN, paddingY: 3, display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {handoff.offLaptop ? (
+                <CloudTranscript chat={cloud} />
+              ) : (
+                <>
+                {raw.empty && (
+                  <NoAgents
+                    codingAgent={codingAgent}
+                    folderKind={workspace.kind}
+                    busy={busy}
+                    onCreate={session.createAgent}
+                    otherProjects={session.projects.filter((project) => project.id !== projectId)}
+                    onMoveTo={(next) => session.rebind.mutate(next)}
+                  />
+                )}
+                {!raw.empty && !started && nothingEarlier && (
+                  <ThreadIntro
+                    workspace={workspace}
+                    conversationId={conversationId}
+                    unavailable={session.history.kind === 'unavailable'}
+                    title={readThreads(workspace.id).find((x) => x.id === conversationId)?.title}
+                  />
+                )}
+                <ForkNotices fork={forking} ipc={ipc} />
+                <McpProposals workspaceId={workspace.id} />
+                <HooksProposals workspaceId={workspace.id} />
+                <ThreadTurns
+                  earlier={{ history: session.history, shown: session.shown, onFork: forking.onFork, resume: { onResume: (turnId) => void turn.resume(turnId), busy, offers: turn.offersResume } }}
+                  current={{ turn, prompts: session.prompts, promptImages: session.promptImages, onFork: forking.onFork, live: { onRetryTurn: () => session.run('retry'), onContinue: commands.continueTurn }, toolOffer: sandboxOffer(workspace) }}
                 />
+                {session.prompts.length === 0 && <PendingFirstMessage slot={session.first} />}
+                <approval.Dialog request={continueRequest} queued={0} onRespond={session.answer} />
+                <plan.Card proposal={turn.view.planProposal} onRespond={session.answer} />
+                <BrowserDownloadCards threadId={conversationId} />
+                </>
               )}
-              {!raw.empty && !started && nothingEarlier && (
-                <ThreadIntro
-                  workspace={workspace}
-                  conversationId={conversationId}
-                  unavailable={session.history.kind === 'unavailable'}
-                  title={readThreads(workspace.id).find((x) => x.id === conversationId)?.title}
-                />
-              )}
-              <ForkNotices fork={forking} ipc={ipc} />
-              <McpProposals workspaceId={workspace.id} />
-              <HooksProposals workspaceId={workspace.id} />
-              <EarlierTurns
-                history={session.history}
-                shown={session.shown}
-                onFork={forking.onFork}
-                resume={{ onResume: (turnId) => void turn.resume(turnId), busy, offers: turn.offersResume }}
-              />
-              <Exchanges turn={turn} prompts={session.prompts} promptImages={session.promptImages} onFork={forking.onFork} live={{ onRetryTurn: () => session.run('retry'), onContinue: commands.continueTurn }} toolOffer={sandboxOffer(workspace)} />
-              {session.prompts.length === 0 && <PendingFirstMessage slot={session.first} />}
-              <approval.Dialog request={continueRequest} queued={0} onRespond={session.answer} />
-              <plan.Card proposal={turn.view.planProposal} onRespond={session.answer} />
-              <BrowserDownloadCards threadId={conversationId} />
-              </>
-            )}
-          </Box>
+            </Box>
+          </TranscriptFollowContext.Provider>
         </Box>
         <Box sx={{ ...COLUMN, flexShrink: 0, paddingTop: 1, paddingBottom: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
           <ThreadComposer ipc={ipc} workspaceId={workspace.id} projectId={projectId} conversationId={conversationId} session={session} turn={turn} handoff={handoff} cloud={cloud} skills={skills} canBranch={workspace.is_git && workspace.parent_id === undefined} models={models} settingsHost={settingsHost} />

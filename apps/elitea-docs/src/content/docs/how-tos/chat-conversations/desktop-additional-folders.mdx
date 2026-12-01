@@ -1,0 +1,83 @@
+---
+title: "Let an agent read additional folders (desktop)"
+description: "How to let a Local work agent in the Elitea desktop app read folders outside its workspace folder, what stays read-only, which commands are asked, and how to remove a folder."
+---
+
+In a **Local work** thread of the Elitea desktop app, the file tools of the agent work inside the folder that you opened. Some work needs more files: a shared library, a second repository or a folder of specifications. Add such a folder as an **additional folder**. The agent can then read it. The agent cannot change it with its file tools.
+
+You add each folder yourself. The agent, the repository and a message cannot add one.
+
+## Add a folder
+
+<Steps>
+1. Open a thread of the folder that must get the permission. In the **Participants** tab of the right sidebar, find **Thread settings** › **Additional folders**.
+2. Select **Add folder…**. Your operating system's folder picker opens.
+3. Choose the folder. If you cancel the picker, nothing changes.
+4. Read the dialog **Allow this folder to work with …?** It shows the full path.
+5. Select **Allow reading**. To add nothing, select **Cancel**.
+</Steps>
+
+The row lists the folder's path. The permission is saved for the workspace folder: every thread of that folder has it, until you remove it. A folder can have at most 16 additional folders.
+
+The row is the same in a sandboxed folder and in a [trusted folder](/how-tos/chat-conversations/desktop-trusted-folders). The app shows it for a thread that runs on your computer.
+
+## Remove a folder
+
+Remove a folder in one of these places:
+
+- **Thread settings** › **Additional folders**: select **×** next to the path.
+- **Settings ▸ Additional folders**: this page lists each folder that has additional folders. Select **×** next to the path that you want to remove.
+
+## Task worktrees
+
+A task worktree uses the list of the folder that it was made from. In a worktree thread, the list is read-only. To change it, open a thread of that folder.
+
+## What the agent can do there
+
+- The agent can read, list and search the files. It can also read documents there.
+- The file tools cannot create, change or delete files there. Writes stay inside the workspace folder.
+- Deny rules apply inside an additional folder too. Your organization's denied paths, the rules for `.git` and the app's protection of credential files stay in force.
+- A sandboxed command can write only where the sandbox lets it write. An additional folder does not add a place to write.
+- In a trusted folder, a command runs as you. The read-only limit does not hold such a command: it can change any file that your account can change.
+
+## Commands that name a path outside the folder
+
+The app looks at each command for paths outside the workspace folder. It reads each word of the command, the value of an option (`-C/path`, `--file=/path`) and the value of `name=value` (`if=/path`). It knows `~`, `$HOME` and `${HOME}`, and it follows links as the system does.
+
+| The command names | What happens |
+| --- | --- |
+| A path in an additional folder | The command follows your rules and the mode, as usual. |
+| A path outside the folder and its additional folders | The app asks before the command runs, also when an **Allow** rule covers the command. **Always allow** is not offered. |
+
+A **Forbidden** rule, an **Ask** rule and your organization's policy stay in force in both cases. **Bypass** mode answers the question about an outside path, as it answers other questions, and [Full auto](/how-tos/chat-conversations/desktop-full-auto) can answer it too. To stop the question for a folder that the agent needs often, add that folder.
+
+System folders for programs, such as `/usr` and `/bin`, and the temporary and build cache folders that the app gives to the session do not cause the question.
+
+<Note>
+This check reads the command as the agent wrote it. A script, a variable, or a program that opens files by itself can read a file that the command does not name. The check is a question to you. It is not a security boundary.
+</Note>
+
+## Content from an additional folder is outside content
+
+When the agent reads an additional folder, or runs a command that names a path outside the workspace folder, the app records that the turn read content from outside the folder. In a [trusted folder](/how-tos/chat-conversations/desktop-trusted-folders), this closes the gate for the rest of the turn: the app asks about each later command that runs without the sandbox and that no rule of yours allows. **Bypass** mode does not answer these questions. You answer them, or [Full auto](/how-tos/chat-conversations/desktop-full-auto) does when you turned it on for the thread. An additional folder removes the question about its path. It does not remove this gate.
+
+## Folders that you cannot add
+
+The app refuses these folders:
+
+- the root of the file system;
+- your home folder itself (you can add a folder inside it);
+- the folders where the app keeps its own data, and a folder that holds one of them;
+- a folder of credentials, such as `~/.ssh` or a folder inside it;
+- the workspace folder itself, or a folder inside it, because the agent can already read it;
+- a folder that holds the workspace folder, because the files of the workspace folder would then have the rules of that folder;
+- a folder inside or around an additional folder that you already added. To use the larger folder, remove the smaller one first;
+- on Linux, a folder that holds more than 20,000 folders. The sandbox must look through each additional folder for denied files, and it cannot look through a larger one.
+
+If an additional folder on Linux grows past this limit later, sandboxed commands cannot see it. The file tools can still read it.
+
+## When the list is not in use
+
+- **A folder shows "Not in use".** The folder is missing, it was moved or replaced, it is inside or around a folder higher in the list, or the app does not allow it any more. The agent cannot read it. Remove it. Add it again if you still need it.
+- **Your organization turned Local work off.** The additional folders are not in use, and you cannot change the list.
+- **The list was cleared.** A settings file of the app changed outside the app, so the app removed the additional folders. The row says so. Add the folders again if you still want them.
