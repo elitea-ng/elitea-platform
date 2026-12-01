@@ -1,5 +1,17 @@
 {
-  "areas": [],
+  "areas": [
+    {
+      "id": "security",
+      "label_key": "pages.admin.console.area.security",
+      "items": [
+        {
+          "id": "break-glass",
+          "label_key": "pages.admin.console.item.break-glass",
+          "level": "write"
+        }
+      ]
+    }
+  ],
   "roles": [
     {
       "name": "emergency_access",

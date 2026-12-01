@@ -597,6 +597,18 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) =>
       page.getByTestId('permission-trimming-table').or(page.getByTestId('permission-trimming-empty')),
   },
+  {
+    // @covers /admin/app/security/break-glass
+    name: 'admin-break-glass',
+    path: '/admin/app/security/break-glass',
+    // The request form (ADR-0059 R3.10a, issue 2541). The admin persona may
+    // ask and asks for nothing, so its own half is the form, which renders
+    // only once `GET .../elevations/mine` resolved. The approval queue below
+    // it lists what the persona journeys leave waiting at that moment, so it
+    // is masked.
+    landmark: (page) => page.getByTestId('break-glass-request-form'),
+    mask: (page) => [page.getByTestId('break-glass-queue')],
+  },
 ];
 
 for (const route of ADMIN_ROUTES) {
@@ -719,6 +731,78 @@ test('@visual admin-account-menu', async ({ page }) => {
   await expect(menu.getByTestId('account-menu-version')).toBeVisible();
   await shootAdmin(page, 'admin-account-menu');
 });
+
+/*
+ * Break-glass (ADR-0059 R3.10a/R3.10b, issues 2541 and 2617): the page of one
+ * request, as the request e-mail links it, and the banner of an elevated
+ * session in both schemes.
+ */
+test('@visual admin-break-glass-request', async ({ page }) => {
+  // @covers /admin/app/break-glass/requests/$requestId
+  // An id no request has: the page says the request no longer waits. A
+  // waiting request would put a person, a reason and a time left on the
+  // screen, which follow the journeys that ran before.
+  await page.goto(BASE_URL + '/admin/app/break-glass/requests/00000000-0000-7000-8000-000000000000', {
+    waitUntil: 'domcontentloaded',
+  });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('break-glass-request-gone')).toBeVisible({ timeout: 20_000 });
+  await noProgressBar(page);
+  await shootAdmin(page, 'admin-break-glass-request');
+});
+
+/**
+ * Serves the console document of this session with an elevation added, so
+ * the banner shows without a second person, a fresh sign-in and a real
+ * elevation of the shared admin persona. The banner reads nothing else.
+ */
+async function serveElevatedDocument(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/console'),
+    async (route) => {
+      const response = await route.fetch();
+      const document = (await response.json()) as Record<string, unknown>;
+      const now = Date.now();
+      await route.fulfill({
+        response,
+        json: {
+          ...document,
+          elevation: {
+            id: '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a',
+            level: 'admin',
+            expires_at: new Date(now + 30 * 60_000).toISOString(),
+            server_time: new Date(now).toISOString(),
+          },
+        },
+      });
+    },
+  );
+}
+
+for (const scheme of ['dark', 'light'] as const) {
+  test(`@visual admin-break-glass-banner${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    await serveElevatedDocument(page);
+    await page.goto(BASE_URL + '/admin/app/security/break-glass', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    const banner = page.getByTestId('break-glass-banner');
+    await expect(banner).toHaveAttribute('data-state', 'active', { timeout: 20_000 });
+    await expect(page.getByTestId('break-glass-request-form')).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot(`admin-break-glass-banner${scheme === 'light' ? '-light' : ''}.png`, {
+      fullPage: false,
+      // The time left moves every second; the queue follows the journeys.
+      mask: [
+        ...adminVolatileRegions(page),
+        page.getByTestId('break-glass-banner-text'),
+        page.getByTestId('break-glass-queue'),
+      ],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
 
 test.describe('short window', () => {
   test.use({ viewport: { width: 1024, height: 600 } });

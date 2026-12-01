@@ -3,11 +3,7 @@
  * and the permission each item is gated on for PRESENTATION only.
  *
  * Split out of `./adminNavItems.ts`, which keeps the nav MODEL (the types and
- * the three functions that read this table). The split is not cosmetic: the
- * item list is an enumeration with one evidence comment per entry, it grows
- * with every ported admin page, and it had reached the 400-line file cap — so
- * the next item could not be added without either deleting somebody's evidence
- * or turning the cap off for the logic beside it.
+ * the functions that read this table), when the list reached the line cap.
  *
  * Read `./adminNavItems.ts`'s header first. It carries the four differences
  * from the reference sidebar and the rule that `permissions` here is
@@ -29,6 +25,7 @@ import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
+import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import MailOutlineIcon from '@mui/icons-material/MailOutlined';
 // The reference imports `@mui/icons-material/PeopleOutline`, which MUI 9 no
 // longer ships under that name; `PeopleOutlineOutlined` is the same glyph.
@@ -48,6 +45,7 @@ import type { ComponentType } from 'react';
 import type { SvgIconProps } from '@mui/material/SvgIcon';
 
 import { t } from '@/shared/i18n';
+import { BREAK_GLASS_PERMISSIONS } from './breakGlassCopy';
 
 export interface AdminNavItem {
   /** Stable id — the test ids and the i18n keys are built from it. */
@@ -83,17 +81,12 @@ export interface AdminNavGroup {
  *
  * ## Every item names a permission THIS platform issues, as well
  *
- * The reference gates four items on legacy SECTION names — `projects`,
- * `projects.projects`, `configuration`, `configuration.roles` — and one on
- * `configuration.service_descriptors`. This platform's own administration mode
- * registers none of them: `001_initial.sql` and `migrations/shared/*` seed
- * fully-qualified names only.
- *
- * An unissued name once hid `projects` and `service-descriptors` from every
- * console, silently: add no gate whose permission no seed grants.
- *
- * Shared migrations 0136 (#6874) and 0172 retire those section names; the
- * resolver matches exact strings, and
+ * The reference gates five items on legacy SECTION names (`projects`,
+ * `projects.projects`, `configuration`, `configuration.roles`,
+ * `configuration.service_descriptors`) that no seed of this platform grants.
+ * One once hid `projects` and `service-descriptors` from every console,
+ * silently: add no gate whose permission no seed grants. Shared migrations
+ * 0136 (#6874) and 0172 retire those names, and
  * `internal/api/router_permission_retired_gate_test.go` fails if a web gate
  * names a retired string again.
  */
@@ -355,6 +348,13 @@ export function navGroups(): readonly AdminNavGroup[] {
           label: t('pages.admin.nav.audit', 'Audit Trail'),
           icon: HistoryOutlinedIcon,
           anyPermission: ['models.admin.audit_trail.view'],
+        },
+        {
+          id: 'break-glass',
+          path: '/security/break-glass',
+          label: t('pages.admin.console.item.break-glass', 'Break-glass'),
+          icon: LockOpenOutlinedIcon,
+          anyPermission: BREAK_GLASS_PERMISSIONS,
         },
         {
           id: 'retention',

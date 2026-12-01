@@ -43,6 +43,7 @@ import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
+import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import MailOutlineIcon from '@mui/icons-material/MailOutlined';
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutlineOutlined';
@@ -208,6 +209,15 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     ),
     item('kill-switch', 'agents_governance', '/kill-switch', t('pages.admin.nav.killSwitch', 'Kill switch'), StopCircleOutlinedIcon),
     item('audit-trail', 'security', '/audit', t('pages.admin.nav.audit', 'Audit Trail'), HistoryOutlinedIcon),
+    // The request e-mail links one request (`adminaccess.ElevationApprovalPath`).
+    item(
+      'break-glass',
+      'security',
+      '/security/break-glass',
+      t('pages.admin.console.item.break-glass', 'Break-glass'),
+      LockOpenOutlinedIcon,
+      { alsoOn: ['/break-glass/requests/$requestId'] },
+    ),
     item('data-retention', 'security', '/retention', t('pages.admin.nav.retention', 'Data retention'), GavelOutlinedIcon),
     item('configuration', 'platform', '/configuration', t('pages.admin.nav.configuration', 'Configuration'), SettingsOutlinedIcon),
     item('features', 'platform', '/features', t('pages.admin.nav.features', 'Features'), TuneOutlinedIcon),

@@ -52,10 +52,10 @@ export const ElevationList = zod
       ),
     rows: zod.array(Elevation),
     approval_level: zod
-      .enum(["admin", "super_admin"])
+      .string()
       .optional()
       .describe(
-        "On the approval queue only: the level an approval by the caller gives. The level is the approver's own (ADR-0059 decision 5, step 3): `super_admin` when the caller holds `admin.auth.users.super_admin` through a standing role, otherwise `admin`. The console shows it before the approver confirms.\n",
+        "On the approval queue only: the level an approval by the caller gives, `admin` or `super_admin`, as the `level` of an elevation. The level is the approver's own (ADR-0059 decision 5, step 3): `super_admin` when the caller holds `admin.auth.users.super_admin` through a standing role, otherwise `admin`. The console shows it before the approver confirms.\n",
       ),
   })
   .describe(

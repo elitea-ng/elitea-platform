@@ -497,6 +497,11 @@ export const getGetAdminConsoleDocumentResponseMock =
             level: "read",
           },
           {
+            id: "break-glass",
+            label_key: "pages.admin.console.item.break-glass",
+            level: "write",
+          },
+          {
             id: "data-retention",
             label_key: "pages.admin.console.item.data-retention",
             level: "write",
