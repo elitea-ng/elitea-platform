@@ -3,12 +3,16 @@
  * issue 2541): the request form, the approval queue and the start step.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider } from '@tanstack/react-router';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
 import type { Elevation } from '@/shared/api/generated/model';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
 import { BreakGlassApprovalQueue } from './BreakGlassApprovalQueue';
@@ -16,6 +20,7 @@ import { BreakGlassOwnRequest } from './BreakGlassOwnRequest';
 import { BreakGlassStartStep, type StartNavigator } from './BreakGlassStartStep';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { serveConsoleLevel } from './__tests__/viewOnly';
+import { createAdminRouter } from './router';
 
 const BASE = '/api/v2/admin/access/elevations';
 
@@ -66,6 +71,7 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
+  delete (window as { admin_ui_config?: unknown }).admin_ui_config;
 });
 
 describe('the request form', () => {
@@ -110,6 +116,24 @@ describe('the request form', () => {
       ticket: 'INC-9',
       duration_minutes: 90,
     });
+  });
+
+  it('starts at the cap when the default is above it, and takes digits only', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`${BASE}/mine`, () =>
+        HttpResponse.json({ request: null, approving_roles: [], default_duration_minutes: 120, max_duration_minutes: 60 }),
+      ),
+    );
+    renderAdminRoute(<BreakGlassOwnRequest />);
+    const duration = await screen.findByTestId('break-glass-duration');
+    expect(duration).toHaveValue(60);
+    await user.type(screen.getByTestId('break-glass-reason'), 'Repair');
+    expect(screen.getByTestId('break-glass-request-submit')).toBeEnabled();
+    // What a browser's number field reports for a typed exponent.
+    fireEvent.change(duration, { target: { value: '1e1' } });
+    expect(screen.getByText('Enter a whole number of minutes, at least 1.')).toBeInTheDocument();
+    expect(screen.getByTestId('break-glass-request-submit')).toBeDisabled();
   });
 
   it('shows the server refusal of a request over the cap', async () => {
@@ -173,6 +197,54 @@ describe('the approval queue', () => {
     // Another person's request is open to an answer.
     const theirs = screen.getByTestId(`break-glass-request-${other.id}`);
     expect(within(theirs).getByTestId('break-glass-approve')).toBeEnabled();
+  });
+
+  it('keeps the answered request and its confirmation when it leaves the queue', async () => {
+    const user = userEvent.setup();
+    const approvals: string[] = [];
+    serveQueue(approvals);
+    // After the answer the queue no longer holds the request.
+    server.use(
+      http.get(`${BASE}/pending`, () =>
+        HttpResponse.json(
+          approvals.length > 0
+            ? { total: 0, rows: [], approval_level: 'super_admin' }
+            : { total: 1, rows: [other], approval_level: 'super_admin' },
+        ),
+      ),
+    );
+    renderAdminRoute(<BreakGlassApprovalQueue withOwn />);
+    const card = await screen.findByTestId(`break-glass-request-${other.id}`);
+    await user.click(within(card).getByTestId('break-glass-approve'));
+    await user.click(within(await screen.findByTestId('break-glass-answer-dialog')).getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByTestId('break-glass-request-answered')).toHaveTextContent('Approved');
+    expect(screen.getByTestId(`break-glass-request-${other.id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId('break-glass-request-gone-note')).not.toBeInTheDocument();
+  });
+
+  it('keeps the refusal of a late answer on screen when the request leaves the queue', async () => {
+    const user = userEvent.setup();
+    let decided = false;
+    serveMine(null);
+    server.use(
+      http.get(`${BASE}/pending`, () =>
+        HttpResponse.json(decided ? { total: 0, rows: [] } : { total: 1, rows: [other], approval_level: 'admin' }),
+      ),
+      http.post(`${BASE}/:id/approve`, () => {
+        decided = true;
+        return HttpResponse.json({ error: 'decided', code: 'elevation_request_decided' }, { status: 409 });
+      }),
+    );
+    renderAdminRoute(<BreakGlassApprovalQueue withOwn />);
+    const card = await screen.findByTestId(`break-glass-request-${other.id}`);
+    await user.click(within(card).getByTestId('break-glass-approve'));
+    const dialog = await screen.findByTestId('break-glass-answer-dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
+    expect(await within(dialog).findByTestId('break-glass-answer-error')).toBeInTheDocument();
+    // Closed, the card says why it takes no answer, with its buttons off.
+    await user.keyboard('{Escape}');
+    expect(await within(card).findByTestId('break-glass-request-gone-note')).toBeInTheDocument();
+    expect(within(card).getByTestId('break-glass-approve')).toBeDisabled();
   });
 
   it('shows the level the approval gives before the approver confirms', async () => {
@@ -286,5 +358,44 @@ describe('the start step', () => {
     expect(await screen.findByTestId('break-glass-start-error')).toHaveTextContent(
       'Start the elevation in the browser session that made the request.',
     );
+  });
+});
+
+describe('the page of one request', () => {
+  const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
+
+  async function mountRequestPage(id: string): Promise<void> {
+    window.history.replaceState(null, '', `/admin/app/break-glass/requests/${id}`);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+          <RouterProvider router={createAdminRouter()} />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('heading', { name: 'Break-glass request' }, { timeout: 10_000 });
+  }
+
+  it('shows a requester the start step of their approved request, and reads no approval queue', async () => {
+    (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions: ['access.breakglass.request'] };
+    const approved = elevation({ state: 'approved', level: 'admin', request_expires_at: null });
+    serveMine(approved);
+    const queueReads: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (new URL(request.url).pathname.endsWith('/elevations/pending')) queueReads.push(request.url);
+    });
+    await mountRequestPage(approved.id);
+    expect(await screen.findByTestId('break-glass-start-step')).toBeInTheDocument();
+    expect(queueReads).toEqual([]);
+    server.events.removeAllListeners();
+  });
+
+  it('says a request that waits no more is gone to a caller who may not approve', async () => {
+    (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions: ['access.breakglass.request'] };
+    serveMine(null);
+    await mountRequestPage('0193a1c4-7a5e-7cc1-9a51-0000000000ff');
+    await waitFor(() => expect(screen.getByTestId('break-glass-request-gone')).toBeInTheDocument());
+    expect(screen.queryByTestId('break-glass-queue-error')).not.toBeInTheDocument();
   });
 });

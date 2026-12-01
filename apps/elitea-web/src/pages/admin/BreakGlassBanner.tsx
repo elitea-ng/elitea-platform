@@ -63,10 +63,9 @@ function anchorOf(elevation: AdminConsoleElevation): ClockAnchor {
 interface CountdownProps {
   readonly elevation: AdminConsoleElevation;
   readonly onExpired: (id: string) => void;
-  readonly onEnded: () => void;
 }
 
-function EndNow({ elevationId, onEnded }: { readonly elevationId: string; readonly onEnded: () => void }) {
+function EndNow({ elevationId }: { readonly elevationId: string }) {
   const access = useAdminWritable(ADMIN_ITEM.breakGlass);
   const end = access.guard(useEndElevation());
   return (
@@ -77,7 +76,7 @@ function EndNow({ elevationId, onEnded }: { readonly elevationId: string; readon
         variant="outlined"
         disabled={end.isPending}
         data-testid="break-glass-banner-end"
-        onClick={() => end.mutate(elevationId, { onSuccess: onEnded })}>
+        onClick={() => end.mutate(elevationId)}>
         {t('pages.admin.breakGlass.banner.endNow', 'End now')}
       </Button>
       {end.isError ? <span data-testid="break-glass-banner-end-error"> {elevationFailureReason(end.error)}</span> : null}
@@ -85,7 +84,7 @@ function EndNow({ elevationId, onEnded }: { readonly elevationId: string; readon
   );
 }
 
-function ElevationCountdown({ elevation, onExpired, onEnded }: CountdownProps): ReactNode {
+function ElevationCountdown({ elevation, onExpired }: CountdownProps): ReactNode {
   const [anchor] = useState(() => anchorOf(elevation));
   const [clientNow, setClientNow] = useState(anchor.client);
   useEffect(() => {
@@ -106,7 +105,7 @@ function ElevationCountdown({ elevation, onExpired, onEnded }: CountdownProps): 
       variant="filled"
       data-testid="break-glass-banner"
       data-state={expiring ? 'expiring' : 'active'}
-      action={<EndNow elevationId={elevation.id} onEnded={onEnded} />}>
+      action={<EndNow elevationId={elevation.id} />}>
       <span data-testid="break-glass-banner-text">
         {expiring
           ? t(
@@ -143,8 +142,8 @@ export function BreakGlassBanner(): ReactNode {
   const { elevation } = useAdminConsole();
   const queryClient = useQueryClient();
   // The elevation that ran out while this console was open: its ended notice
-  // stays until the person dismisses it. An elevation ended with End now
-  // leaves none.
+  // stays until the person dismisses it or another elevation starts. An
+  // elevation ended with End now leaves none: it never ran out.
   const [ranOut, setRanOut] = useState<string | null>(null);
   const onExpired = useCallback(
     (id: string) => {
@@ -153,14 +152,15 @@ export function BreakGlassBanner(): ReactNode {
     },
     [queryClient],
   );
-  const onEnded = useCallback(() => setRanOut(null), []);
   if (elevation !== null && elevation !== undefined) {
+    // A new elevation replaces the ended notice of an earlier one, so its
+    // End now leaves no notice behind (derived state, set while rendering).
+    if (ranOut !== null && ranOut !== elevation.id) setRanOut(null);
     return (
       <ElevationCountdown
         key={`${elevation.id}:${elevation.server_time}`}
         elevation={elevation}
         onExpired={onExpired}
-        onEnded={onEnded}
       />
     );
   }

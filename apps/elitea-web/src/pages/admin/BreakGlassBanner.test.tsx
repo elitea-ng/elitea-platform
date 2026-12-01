@@ -166,6 +166,31 @@ describe('the break-glass banner', () => {
     await waitFor(() => expect(screen.getByTestId('probe-save')).toBeDisabled());
   });
 
+  it('leaves no ended notice after End now of an elevation that followed one that ran out', async () => {
+    const user = userEvent.setup();
+    const ends: string[] = [];
+    const next: AdminConsoleElevation = { ...elevationEndingIn(3600), id: '0193a1c4-7a5e-7cc1-9a51-00000000000b' };
+    const expiry = Date.now() + 2000;
+    server.use(
+      http.get('*/admin/console', () => {
+        if (ends.length > 0) return HttpResponse.json(documentOf(null, null));
+        return HttpResponse.json(documentOf('write', Date.now() >= expiry ? next : elevationEndingIn(2)));
+      }),
+      http.post('*/admin/access/elevations/:id/end', ({ params }) => {
+        ends.push(String(params.id));
+        return HttpResponse.json({ id: String(params.id), state: 'review_pending' });
+      }),
+    );
+    renderConsole();
+    // The first runs out; the document read at its expiry holds the next one.
+    await waitFor(() => expect(screen.getByTestId('break-glass-banner-text')).toHaveTextContent('left.'), {
+      timeout: 5000,
+    });
+    await user.click(screen.getByTestId('break-glass-banner-end'));
+    await waitFor(() => expect(ends).toEqual([next.id]));
+    await waitFor(() => expect(screen.queryByTestId('break-glass-banner')).not.toBeInTheDocument());
+  });
+
   it('shows nothing without an elevation', async () => {
     const calls = serveConsole(documentOf('write', null), documentOf('write', null), () => false);
     renderConsole();

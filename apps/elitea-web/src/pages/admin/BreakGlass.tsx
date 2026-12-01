@@ -37,6 +37,7 @@ import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig
 import { BreakGlassApprovalQueue } from './BreakGlassApprovalQueue';
 import { BreakGlassOwnRequest } from './BreakGlassOwnRequest';
 import { BreakGlassRequestCard } from './BreakGlassRequestCard';
+import { useKeptRows } from './breakGlassKeptRows';
 import { elevationFailureReason, useOwnElevationRequest, usePendingElevationRequests } from './api/adminBreakGlassApi';
 
 /** Whether the console was served a permission, or does not know the list. */
@@ -97,16 +98,39 @@ export function AdminBreakGlass(): ReactNode {
 
 /* ── one request, from the request e-mail ──────────────────────────────── */
 
-function OneRequest({ requestId }: { readonly requestId: string }): ReactNode {
-  const pending = usePendingElevationRequests(true);
+/** The request of the link, when the caller can read it: their own one or one that waits for them. */
+function useLinkedRequest(requestId: string) {
+  const canApprove = mayUse('access.breakglass.approve');
+  const pending = usePendingElevationRequests(canApprove);
   const mine = useOwnElevationRequest(mayUse('access.breakglass.request'));
   const own = mine.data?.request?.id === requestId ? mine.data.request : undefined;
   const waiting = pending.data?.rows.find((row) => row.id === requestId);
-  if (own?.state === 'requested') return <BreakGlassRequestCard request={own} own approvalLevel={undefined} />;
-  if (waiting !== undefined) {
-    return <BreakGlassRequestCard request={waiting} own={false} approvalLevel={pending.data?.approval_level} />;
+  const found = own?.state === 'requested' ? { row: own, own: true } : waiting && { row: waiting, own: false };
+  // Kept while the page is open, so an answer given here stays on screen.
+  const [kept] = useKeptRows(found === undefined ? [] : [found]);
+  return {
+    own,
+    kept,
+    pending,
+    loading: (canApprove && pending.isPending) || mine.isLoading,
+  };
+}
+
+function OneRequest({ requestId }: { readonly requestId: string }): ReactNode {
+  const { own, kept, pending, loading } = useLinkedRequest(requestId);
+  // The caller's own request past its answer: its step (start, active, outcome).
+  if (own !== undefined && own.state !== 'requested') return <BreakGlassOwnRequest />;
+  if (kept !== undefined) {
+    return (
+      <BreakGlassRequestCard
+        request={kept.row}
+        own={kept.own}
+        gone={kept.gone}
+        approvalLevel={kept.own ? undefined : pending.data?.approval_level}
+      />
+    );
   }
-  if (pending.isPending) return <LinearProgress />;
+  if (loading) return <LinearProgress />;
   if (pending.isError) {
     return (
       <Alert severity="error" data-testid="break-glass-queue-error">

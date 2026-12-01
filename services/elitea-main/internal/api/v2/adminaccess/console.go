@@ -311,7 +311,12 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		}
 		// The elevation of THIS session only: the resolution's session
 		// reference, which is 0 for a credential that can hold none (a
-		// token, a native session) and then reads none.
+		// token, a native session) and then reads none. It is the same
+		// reference the resolver grants an elevation's permissions by
+		// (legacyrbac elevationGrants), so a session that resolves to 0
+		// holds no elevated permission either: the document and the access
+		// agree. A request and a start refuse a session reference of 0
+		// (ElevationRequest, ElevationStart), so no such session has one.
 		if resolution.ElevationSessionRef > 0 {
 			now := h.now().UTC()
 			elevation, err := h.elevations.ActiveElevation(r.Context(), resolution.UserID, resolution.ElevationSessionRef, now)

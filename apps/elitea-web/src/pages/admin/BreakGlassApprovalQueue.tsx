@@ -8,6 +8,10 @@
  * its place in time, with Approve disabled and the reason: a request that is
  * missing from the queue reads as lost, one that cannot be approved reads as
  * what it is.
+ *
+ * A request that leaves the queue while the page is open (answered here or
+ * elsewhere, or expired) stays where it was, with its outcome
+ * (`./breakGlassKeptRows.ts`).
  */
 import type { ReactNode } from 'react';
 
@@ -20,6 +24,7 @@ import type { Elevation } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { BreakGlassRequestCard } from './BreakGlassRequestCard';
+import { useKeptRows } from './breakGlassKeptRows';
 import { elevationFailureReason, useOwnElevationRequest, usePendingElevationRequests } from './api/adminBreakGlassApi';
 
 export interface BreakGlassApprovalQueueProps {
@@ -28,7 +33,10 @@ export interface BreakGlassApprovalQueueProps {
 }
 
 /** The queue's rows and the caller's own waiting request, oldest first. */
-function queueRows(pending: readonly Elevation[], own: Elevation | null | undefined): { row: Elevation; own: boolean }[] {
+function queueRows(
+  pending: readonly Elevation[],
+  own: Elevation | null | undefined,
+): { row: Elevation; own: boolean }[] {
   const rows = pending.map((row) => ({ row, own: false }));
   if (own?.state === 'requested' && !pending.some((row) => row.id === own.id)) rows.push({ row: own, own: true });
   return rows.sort((a, b) => a.row.requested_at.localeCompare(b.row.requested_at));
@@ -37,7 +45,7 @@ function queueRows(pending: readonly Elevation[], own: Elevation | null | undefi
 export function BreakGlassApprovalQueue({ withOwn }: BreakGlassApprovalQueueProps): ReactNode {
   const pending = usePendingElevationRequests(true);
   const mine = useOwnElevationRequest(withOwn);
-  const rows = queueRows(pending.data?.rows ?? [], mine.data?.request);
+  const rows = useKeptRows(queueRows(pending.data?.rows ?? [], mine.data?.request));
   return (
     <Stack spacing={2} component="section" data-testid="break-glass-queue">
       <Typography variant="headingSmall" component="h2">
@@ -54,8 +62,14 @@ export function BreakGlassApprovalQueue({ withOwn }: BreakGlassApprovalQueueProp
           {t('pages.admin.breakGlass.queue.empty', 'No request waits for an answer.')}
         </Typography>
       ) : null}
-      {rows.map(({ row, own }) => (
-        <BreakGlassRequestCard key={row.id} request={row} own={own} approvalLevel={pending.data?.approval_level} />
+      {rows.map(({ row, own, gone }) => (
+        <BreakGlassRequestCard
+          key={row.id}
+          request={row}
+          own={own}
+          gone={gone}
+          approvalLevel={pending.data?.approval_level}
+        />
       ))}
     </Stack>
   );

@@ -37,8 +37,9 @@ export interface BreakGlassRequestFormProps {
 
 /** Why the duration cannot be sent, or `undefined` when it can. */
 function durationProblem(value: string, maxMinutes: number): string | undefined {
-  const minutes = Number(value);
-  if (value.trim() === '' || !Number.isInteger(minutes) || minutes < 1) {
+  // Digits only: `Number` also reads `1e1` and `0x10`, which the person did not mean.
+  const minutes = /^\d+$/.test(value.trim()) ? Number(value.trim()) : Number.NaN;
+  if (!Number.isInteger(minutes) || minutes < 1) {
     return t('pages.admin.breakGlass.form.durationWhole', 'Enter a whole number of minutes, at least 1.');
   }
   if (minutes > maxMinutes) {
@@ -56,7 +57,8 @@ export function BreakGlassRequestForm({ defaultMinutes, maxMinutes }: BreakGlass
   const [reasonCode, setReasonCode] = useState<string>(ELEVATION_REASON_CODES[0]);
   const [reason, setReason] = useState('');
   const [ticket, setTicket] = useState('');
-  const [duration, setDuration] = useState(String(defaultMinutes));
+  // A default above the cap (a section saved that way) starts at the cap.
+  const [duration, setDuration] = useState(String(Math.min(defaultMinutes, maxMinutes)));
   const durationError = durationProblem(duration, maxMinutes);
   const ready = reason.trim() !== '' && durationError === undefined && !control.disabled && !create.isPending;
 

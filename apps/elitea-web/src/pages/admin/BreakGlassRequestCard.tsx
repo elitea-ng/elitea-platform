@@ -36,6 +36,8 @@ export interface BreakGlassRequestCardProps {
   readonly approvalLevel: string | undefined;
   /** The caller's own request: it can be read here, never answered. */
   readonly own: boolean;
+  /** The request left the list the page reads: it takes no answer any more. */
+  readonly gone?: boolean;
 }
 
 function RequestFacts({ request }: { readonly request: Elevation }) {
@@ -45,7 +47,11 @@ function RequestFacts({ request }: { readonly request: Elevation }) {
         <Typography variant="headingSmall" component="h3" sx={{ overflowWrap: 'anywhere' }}>
           {request.person.name}
         </Typography>
-        <Chip size="small" label={elevationReasonLabel(request.reason_code)} data-testid="break-glass-request-reason-code" />
+        <Chip
+          size="small"
+          label={elevationReasonLabel(request.reason_code)}
+          data-testid="break-glass-request-reason-code"
+        />
       </Box>
       <Typography variant="bodySmall" color="role.text" sx={{ overflowWrap: 'anywhere' }}>
         {request.person.email}
@@ -54,23 +60,83 @@ function RequestFacts({ request }: { readonly request: Elevation }) {
         {request.reason ?? t('pages.admin.breakGlass.request.reasonWithheld', 'The reason is not shown to you.')}
       </Typography>
       <Typography variant="bodySmall" color="role.text">
-        {t('pages.admin.breakGlass.request.facts', '{{minutes}} minutes · ticket {{ticket}} · {{left}} left to answer', {
-          minutes: request.duration_minutes ?? 0,
-          ticket: request.ticket ?? t('pages.admin.breakGlass.request.noTicket', 'none'),
-          left: formatTimeLeft(request.time_left_seconds),
-        })}
+        {t(
+          'pages.admin.breakGlass.request.facts',
+          '{{minutes}} minutes · ticket {{ticket}} · {{left}} left to answer',
+          {
+            minutes: request.duration_minutes ?? 0,
+            ticket: request.ticket ?? t('pages.admin.breakGlass.request.noTicket', 'none'),
+            left: formatTimeLeft(request.time_left_seconds),
+          },
+        )}
       </Typography>
     </Stack>
   );
 }
 
-export function BreakGlassRequestCard({ request, approvalLevel, own }: BreakGlassRequestCardProps): ReactNode {
+function GoneNotice() {
+  return (
+    <Alert severity="info" data-testid="break-glass-request-gone-note">
+      {t(
+        'pages.admin.breakGlass.requestPage.gone',
+        'This request no longer waits for an answer: somebody answered it, or it expired.',
+      )}
+    </Alert>
+  );
+}
+
+interface CardNoticesProps {
+  readonly approvalLevel: string | undefined;
+  readonly own: boolean;
+  readonly gone: boolean;
+  readonly answered: Elevation | undefined;
+}
+
+/** What the card says above its buttons: the level, why it takes no answer, or the answer given. */
+function CardNotices({ approvalLevel, own, gone, answered }: CardNoticesProps): ReactNode {
+  return (
+    <>
+      {approvalLevel === undefined ? null : (
+        <Typography variant="bodySmall" data-testid="break-glass-approval-level">
+          {t('pages.admin.breakGlass.request.approvalGives', 'Your approval gives the {{level}} level.', {
+            level: elevationLevelLabel(approvalLevel),
+          })}
+        </Typography>
+      )}
+      {own ? (
+        <Alert severity="info" data-testid="break-glass-own-request">
+          {t(
+            'pages.admin.breakGlass.request.own',
+            'This is your own request. You cannot approve it: a second person must.',
+          )}
+        </Alert>
+      ) : null}
+      {gone ? <GoneNotice /> : null}
+      {answered === undefined ? null : (
+        <Alert severity="success" data-testid="break-glass-request-answered">
+          {answered.state === 'approved'
+            ? t('pages.admin.breakGlass.request.approved', 'Approved. The person can now start the elevation.')
+            : t('pages.admin.breakGlass.request.denied', 'Denied. The person sees the reason.')}
+        </Alert>
+      )}
+    </>
+  );
+}
+
+export function BreakGlassRequestCard({
+  request,
+  approvalLevel,
+  own,
+  gone = false,
+}: BreakGlassRequestCardProps): ReactNode {
   const access = useAdminWritable(ADMIN_ITEM.breakGlass);
   const control = useAdminWriteControl();
   const answer = access.guard(useAnswerElevationRequest());
   const [mode, setMode] = useState<'approve' | 'deny' | null>(null);
   const answered = answer.isSuccess ? answer.data : undefined;
-  const disabled = own || control.disabled || answered !== undefined;
+  // Gone with no answer of this page: answered elsewhere, or expired.
+  const goneElsewhere = gone && answered === undefined && answer.isIdle;
+  const disabled = own || control.disabled || answered !== undefined || goneElsewhere;
   const close = (): void => {
     setMode(null);
     answer.reset();
@@ -85,28 +151,12 @@ export function BreakGlassRequestCard({ request, approvalLevel, own }: BreakGlas
     <Paper variant="outlined" sx={{ padding: 2 }} data-testid={`break-glass-request-${request.id}`}>
       <Stack spacing={1.5}>
         <RequestFacts request={request} />
-        {approvalLevel === undefined || own ? null : (
-          <Typography variant="bodySmall" data-testid="break-glass-approval-level">
-            {t('pages.admin.breakGlass.request.approvalGives', 'Your approval gives the {{level}} level.', {
-              level: elevationLevelLabel(approvalLevel),
-            })}
-          </Typography>
-        )}
-        {own ? (
-          <Alert severity="info" data-testid="break-glass-own-request">
-            {t(
-              'pages.admin.breakGlass.request.own',
-              'This is your own request. You cannot approve it: a second person must.',
-            )}
-          </Alert>
-        ) : null}
-        {answered === undefined ? null : (
-          <Alert severity="success" data-testid="break-glass-request-answered">
-            {answered.state === 'approved'
-              ? t('pages.admin.breakGlass.request.approved', 'Approved. The person can now start the elevation.')
-              : t('pages.admin.breakGlass.request.denied', 'Denied. The person sees the reason.')}
-          </Alert>
-        )}
+        <CardNotices
+          approvalLevel={own ? undefined : approvalLevel}
+          own={own}
+          gone={goneElsewhere}
+          answered={answered}
+        />
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
           <Button
             variant="elitea"
@@ -114,7 +164,8 @@ export function BreakGlassRequestCard({ request, approvalLevel, own }: BreakGlas
             size="small"
             disabled={disabled}
             data-testid="break-glass-approve"
-            onClick={() => setMode('approve')}>
+            onClick={() => setMode('approve')}
+          >
             {t('pages.admin.breakGlass.answer.approve', 'Approve')}
           </Button>
           <Button
@@ -123,7 +174,8 @@ export function BreakGlassRequestCard({ request, approvalLevel, own }: BreakGlas
             size="small"
             disabled={disabled}
             data-testid="break-glass-deny"
-            onClick={() => setMode('deny')}>
+            onClick={() => setMode('deny')}
+          >
             {t('pages.admin.breakGlass.answer.deny', 'Deny')}
           </Button>
         </Box>
