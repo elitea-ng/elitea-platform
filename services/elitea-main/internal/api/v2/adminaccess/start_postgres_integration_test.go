@@ -287,6 +287,42 @@ RETURNING ref`, fmt.Sprintf("%032x", uuid.New()), person, l.now).Scan(&otherRef)
 		t.Fatalf("the request role removed: %d %s, want 403 %s", rec.Code, rec.Body, console.CodeElevationRequesterNotEligible)
 	}
 	unstarted(id, 2)
+
+	// A self-approved request (approval off at its request time) and
+	// approval switched back on before the start: no one approved it, so it
+	// cannot start. With approval still off, the same kind of request starts.
+	l.settings.ApprovalRequested = false
+	l.settings.ApprovalOffEffectiveFrom = l.now.Add(-time.Hour)
+	selfApproved := func() (int64, int64, uuid.UUID) {
+		t.Helper()
+		person, ref := seedAccount(t, pool, registry.RoleEmergencyAccess)
+		if _, err := pool.Exec(t.Context(), `
+UPDATE elitea_auth.browser_sessions SET created_at = $2, last_seen_at = $2, expires_at = $2::timestamptz + interval '2 days'
+WHERE ref = $1`, ref, l.now); err != nil {
+			t.Fatal(err)
+		}
+		rec := send(t, h, freshSession(person, ref, l.now), http.MethodPost, "/access/elevations", validRequest)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("self request: %d %s", rec.Code, rec.Body)
+		}
+		return person, ref, uuid.MustParse(decodeView(t, rec.Body.Bytes()).ID)
+	}
+	person, ref, id = selfApproved()
+	events := len(routeEvents(t, pool, id.String()))
+	l.settings.ApprovalRequested = true
+	rec = send(t, h, freshSession(person, ref, l.now), http.MethodPost, startPath(id), "")
+	if rec.Code != http.StatusConflict || refusalCode(t, rec) != console.CodeElevationNotApproved {
+		t.Fatalf("a self-approved request after approval came back on: %d %s, want 409 %s",
+			rec.Code, rec.Body, console.CodeElevationNotApproved)
+	}
+	unstarted(id, events)
+
+	l.settings.ApprovalRequested = false
+	person, ref, id = selfApproved()
+	rec = send(t, h, freshSession(person, ref, l.now), http.MethodPost, startPath(id), "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("a self-approved request with approval still off: %d %s, want 200", rec.Code, rec.Body)
+	}
 }
 
 // With the audit appender failing, the start answers an error and no

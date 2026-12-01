@@ -73,6 +73,13 @@ type ElevationStartRequest struct {
 	// RequestLifetime is the request lifetime of the break_glass section at
 	// At: an approval older than this from its decision cannot start.
 	RequestLifetime time.Duration
+	// ApprovalOff is the EFFECTIVE approval policy at At
+	// (BreakGlassPolicy.ApprovalRequired false). A self-approved request
+	// (ElevationPathSelf) starts only while approval stays off: when an
+	// administrator switches approval back on, a request that no one
+	// approved cannot start. The zero value refuses it, so a caller that
+	// does not read the policy fails closed.
+	ApprovalOff bool
 	// At is the start, from the caller's clock. Required.
 	At time.Time
 	// Source is the event's source ("" is the console); CorrelationID ties
@@ -222,6 +229,10 @@ func startable(request ElevationRecord, start ElevationStartRequest, at time.Tim
 		return ErrElevationAlreadyStarted
 	case request.Decision != ElevationDecisionApproved:
 		return ErrElevationNotApproved
+	case request.Path == ElevationPathSelf && !start.ApprovalOff:
+		// Approved by the policy of its request time only; the policy now
+		// asks for an approver.
+		return fmt.Errorf("%w: approval is required again, so a self-approved request cannot start", ErrElevationNotApproved)
 	case request.Duration <= 0 || request.Level == "":
 		// An approved request always has both (shared 0280); a row without
 		// them cannot say what to start.

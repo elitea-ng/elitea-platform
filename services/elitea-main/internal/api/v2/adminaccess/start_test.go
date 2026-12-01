@@ -7,6 +7,7 @@ package adminaccess_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -56,12 +57,16 @@ func (f *fakeStarts) End(_ context.Context, e registry.ElevationEndRequest) (reg
 
 // startRouter mounts the routes as the production router does.
 func startRouter(starts console.ElevationStartStore, provisional bool, now time.Time) http.Handler {
+	return startRouterWith(&fakeElevations{}, starts, provisional, now)
+}
+
+func startRouterWith(ledger *fakeElevations, starts console.ElevationStartStore, provisional bool, now time.Time) http.Handler {
 	d := requestDirectory()
 	central := func(permissions ...string) func(http.Handler) http.Handler {
 		return apimw.RequireCentralPermissions(d, auth.PermissionModeAdministration, permissions...)
 	}
 	r := chi.NewRouter()
-	console.NewElevationsHandler(&fakeElevations{}, breakGlassSettings, d).
+	console.NewElevationsHandler(ledger, breakGlassSettings, d).
 		WithClock(func() time.Time { return now }).
 		WithStarts(starts, func() bool { return provisional }).
 		Register(r, console.ElevationGates{
@@ -246,5 +251,42 @@ func TestTheHolderOrAnApproverEndsAnElevation(t *testing.T) {
 	rec = callAs(t, startRouter(store, true, requestClock), browser(requester), http.MethodPost, endPath(id))
 	if rec.Code != http.StatusConflict || refusalCode(t, rec) != console.CodeElevationNotActive {
 		t.Fatalf("an elevation that is not active: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The end answers the reason text by the History rule: the holder, the
+// requester and the approver of the request, and a holder of
+// access.breakglass.review read it; another approver who ends it does not.
+func TestTheEndShowsTheReasonByTheHistoryRule(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	active := approvedRequest(id)
+	active.Ticket = "INC-7"
+	active.StartedAt, active.ExpiresAt = requestClock.Add(-time.Minute), requestClock.Add(time.Hour)
+	for _, c := range []struct {
+		name      string
+		caller    int64
+		reviewers map[int64]bool
+		want      bool
+	}{
+		{"the holder", requester, nil, true},
+		{"the approver of the request", approver, nil, true},
+		{"another approver", superAdmin, nil, false},
+		{"another approver who reviews", superAdmin, map[int64]bool{superAdmin: true}, true},
+	} {
+		rec := callAs(t, startRouterWith(&fakeElevations{reviewers: c.reviewers}, &fakeStarts{record: active}, true, requestClock),
+			browser(c.caller), http.MethodPost, endPath(id))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+		var body struct {
+			Reason *string `json:"reason"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if got := body.Reason != nil; got != c.want {
+			t.Errorf("%s: reason shown %v, want %v", c.name, got, c.want)
+		}
 	}
 }

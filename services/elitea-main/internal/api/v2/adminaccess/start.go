@@ -156,6 +156,7 @@ func (h *ElevationsHandler) Start(w http.ResponseWriter, r *http.Request) {
 		UserID:            actor,
 		BrowserSessionRef: principal.BrowserSessionRef,
 		RequestLifetime:   settings.RequestLifetime,
+		ApprovalOff:       !settings.At(now).ApprovalRequired,
 		At:                now,
 		CorrelationID:     correlationID(r.Context()),
 	})
@@ -203,8 +204,20 @@ func (h *ElevationsHandler) End(w http.ResponseWriter, r *http.Request) {
 		h.writeStartError(w, r, err)
 		return
 	}
+	// The reason text follows the History rule: the requester, the holder,
+	// the approver of this request, and a holder of access.breakglass.review
+	// read it. Another approver who ends the elevation does not.
+	reviewer := false
+	if ended.RequesterUserID != actor && ended.UserID != actor && ended.ApproverUserID != actor {
+		if reviewer, err = h.store.HoldsStanding(r.Context(), actor, registry.AccessBreakglassReview); err != nil {
+			h.writeReadError(w, r, err)
+			return
+		}
+	}
 	view, ok := h.views(w, r, []registry.ElevationRecord{ended}, now, settings.RequestLifetime,
-		func(e registry.ElevationRecord) bool { return e.UserID == actor })
+		func(e registry.ElevationRecord) bool {
+			return reviewer || e.RequesterUserID == actor || e.UserID == actor || e.ApproverUserID == actor
+		})
 	if !ok {
 		return
 	}
