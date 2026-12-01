@@ -591,7 +591,6 @@ nodes:
 	}
 	execID := "0123456789abcdef0123456789abcdef"
 	rootThread := app.RootGraphThread("tenant-a", 7, 7, "root-thread")
-	scopeRef := scope.Reference{ScopeID: strings.Repeat("a", 64), Revision: 1, DigestSHA256: strings.Repeat("b", 64)}
 	wire := scope.Wire{
 		SchemaVersion:       scope.Schema,
 		Revision:            1,
@@ -631,7 +630,7 @@ nodes:
 		}},
 	}
 	wire.Canonicalize()
-	scopeRef = wire.Reference()
+	scopeRef := wire.Reference()
 
 	baseStore := &mockScopeStore{
 		claimOK:    true,

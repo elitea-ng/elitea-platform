@@ -43,7 +43,7 @@ func (m *mockHTTPEffectStore) Query(context.Context, string, ...any) (sqlRows, e
 
 func (m *mockHTTPEffectStore) QueryRow(_ context.Context, query string, args ...any) sqlRow {
 	switch {
-	case strings.Contains(query, "FROM elitea_runtime.execution_claims c"):
+	case strings.Contains(query, "FROM elitea_runtime.execution_jobs j") && strings.Contains(query, "JOIN elitea_runtime.execution_claims c") && strings.Contains(query, "FOR SHARE OF j,c"):
 		if !m.claimOK {
 			return valuesRow{err: pgx.ErrNoRows}
 		}
