@@ -895,13 +895,13 @@ type RouterConfig struct {
 	// (ADR-0059 R2.2c, R2.7b; elevation_start_controls.go). A route that
 	// starts one is mounted only when none is missing.
 	ElevationStart ElevationStartControls
-	// ElevationStarts runs the start and the end of an elevation (R2.2c).
-	// Nil writes to the ledger in Pool with ElevationStart's writers.
-	ElevationStarts v2adminconsole.ElevationStartStore
 	// ConsoleElevations reads the caller's active elevation for the
 	// capability document. Nil answers none until the elevation ledger
 	// ships (story R3.10a).
 	ConsoleElevations v2adminconsole.ElevationReader
+	// ElevationStarts runs the start and the end of an elevation (R2.2c).
+	// Nil writes to the ledger in Pool with ElevationStart's writers.
+	ElevationStarts v2adminconsole.ElevationStartStore
 	// AgentIdentityAdmin serves the agent identity binding and mandate admin
 	// API (ADR-0039, issue 1112). The composition root sets it only with
 	// the credential governance flag on; nil mounts none of
