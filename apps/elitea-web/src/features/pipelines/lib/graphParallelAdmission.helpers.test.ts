@@ -94,10 +94,17 @@ describe('strict fixed Parallel admission', () => {
     const value = document();
     const stateModifier = { ...value, nodes: value.nodes?.map((node) => node.id === 'Agent_left' ? { ...node, type: 'state_modifier' } : node) ?? [] };
     expect(graphParallelIssues(stateModifier).map((issue) => issue.message)).toContain(
-      'branches[0].node: Node "Agent_left" is a "state_modifier" node, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node or a DB node. '
+      'branches[0].node: Node "Agent_left" is a "state_modifier" node, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node, a DB node or a Toolkit node. '
         + 'Put the "state_modifier" node in a saved pipeline and run that pipeline from an Agent node.',
     );
     expect(parallelOwnedAgent(stateModifier, 'extension', 0)).toBeUndefined();
+    const mcp = { ...value, nodes: value.nodes?.map((node) => node.id === 'Agent_left' ? { ...node, type: 'mcp' } : node) ?? [] };
+    expect(graphParallelIssues(mcp).map((issue) => issue.message)).toContain(
+      'branches[0].node: Node "Agent_left" is a "mcp" node, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node, a DB node or a Toolkit node. '
+        + 'Put the "mcp" node in a saved pipeline and run that pipeline from an Agent node.',
+    );
+    const toolkit = { ...value, nodes: value.nodes?.map((node) => node.id === 'Agent_left' ? { ...node, type: 'toolkit' } : node) ?? [] };
+    expect(graphParallelIssues(toolkit)).toEqual([]);
   });
   it('withholds child mutation when another node reuses the selected exact Agent identity', () => {
     const value = document();

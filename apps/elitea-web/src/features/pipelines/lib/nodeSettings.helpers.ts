@@ -257,7 +257,7 @@ function ownedFanoutCrossesNodeErrors(node: YamlPipelineNode): boolean {
   if (strings(node.input).includes(NODE_ERRORS_KEY) || strings(node.output).includes(NODE_ERRORS_KEY)) return true;
   if (node.type === 'http' && httpReferencedStateKeys(node).includes(NODE_ERRORS_KEY)) return true;
   if (node.type === 'db' && dbReferencedStateKeys(node).includes(NODE_ERRORS_KEY)) return true;
-  return node.type === 'llm'
+  return (node.type === 'llm' || node.type === 'toolkit')
     && (mappingHasKey(node['input_mapping'], NODE_ERRORS_KEY) || mappingReferencesVariable(node['input_mapping'], NODE_ERRORS_KEY));
 }
 

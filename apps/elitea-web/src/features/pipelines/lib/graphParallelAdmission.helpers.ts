@@ -17,20 +17,20 @@ function validateOwnedAgentTopology(document: YamlPipelineDocument, agent: YamlP
     check.issue(field, 'A parent route cannot target the owned Agent.');
   }
 }
-/** An Agent (saved Agent or Pipeline), an inline LLM node (T-2A D1, FU-247), a Code node (W3-2), an HTTP Request node (5d-3), or a DB node (5e-4). */
+/** An Agent (saved Agent or Pipeline), an inline LLM node (T-2A D1, FU-247), a Code node (W3-2), an HTTP Request node (5d-3), a DB node (5e-4), or a Toolkit node. */
 const BRANCH_NODE_TYPES: ReadonlySet<string | undefined> = new Set(FANOUT_CHILD_FAMILIES.parallelBranch);
 /** A declared node of another kind is named with its kind (Main's PIPELINE_PARALLEL_BRANCH_UNSUPPORTED text). */
 function branchKindMessage(id: string, matches: readonly YamlPipelineNode[]): string {
   const kind = matches.length === 1 ? matches[0]?.type : undefined;
-  if (typeof kind !== 'string') return 'Select one exact declared Agent, LLM, Code, HTTP Request or DB node id.';
+  if (typeof kind !== 'string') return 'Select one exact declared Agent, LLM, Code, HTTP Request, DB or Toolkit node id.';
   if (kind === 'router') return `Node "${id}" is a "router" node, but ${ROUTER_CHILD_TEXT}.`;
-  return `Node "${id}" is a "${kind}" node, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node or a DB node. `
+  return `Node "${id}" is a "${kind}" node, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node, a DB node or a Toolkit node. `
     + `Put the "${kind}" node in a saved pipeline and run that pipeline from an Agent node.`;
 }
 /** yaml.rs::RawParallelBranchDefinition and parallel_compiler.rs::validate_parallel_ownership. */
 function validateOwnedAgent(document: YamlPipelineDocument, owner: YamlPipelineNode, value: unknown, field: string, check: ExtensionValidator): void {
   if (typeof value !== 'string' || !isValidGraphId(value) || value === owner.id) {
-    check.issue(field, 'Select a different declared Agent, LLM, Code, HTTP Request or DB node id.');
+    check.issue(field, 'Select a different declared Agent, LLM, Code, HTTP Request, DB or Toolkit node id.');
     return;
   }
   const matches = (document.nodes ?? []).filter((node) => node.id === value);
