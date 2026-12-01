@@ -97,7 +97,7 @@ Each event is written in the same transaction as the change: if it cannot be wri
 
 ## Sign in with a sealed credential
 
-The sign-in page is `https://<your Elitea host>/auth/break-glass`. It works whether or not the identity provider is healthy: it calls no identity provider, no mail server and no message bus, and the platform does not try to detect an outage first. It is a plain HTML form that renders with scripts blocked and loads nothing from the web app.
+The sign-in page is `https://<your Elitea host>/auth/break-glass`. A success opens the admin console (`/admin/app/`) with the sealed session. It works whether or not the identity provider is healthy: it calls no identity provider, no mail server and no message bus, and the platform does not try to detect an outage first. It is a plain HTML form that renders with scripts blocked and loads nothing from the web app.
 
 <Steps>
 <Step title="Open the page">
@@ -107,7 +107,7 @@ Open `/auth/break-glass` in a browser, over HTTPS. The session cookie has the `_
 Paste the whole credential (`bg_<selector>.<verifier>`) into **Credential**. For a split credential leave that field empty and fill **Selector**, **Half 1** and **Half 2**. One half alone is refused.
 </Step>
 <Step title="Give the reason">
-For a credential bound to you the reason is optional. For an unbound (envelope) credential it is required: start it with your full name, then say why. The reason is stored on the elevation and shown to reviewers. It is never copied into the security audit chain.
+For a credential bound to you the reason is optional. For an unbound (envelope) credential it is required: start it with your full name, then say why. At most 2000 characters. The reason is stored on the elevation and shown to reviewers. It is never copied into the security audit chain.
 </Step>
 <Step title="Sign in">
 A success opens the admin console with a sealed session. The session holds an elevation at the level recorded on the credential, for the **Sealed default duration** of the `break_glass` section (60 minutes by default, at most the **Sealed maximum duration**, 120 by default, which a deployment can raise up to 240). The session ends when the elevation ends. It cannot be extended: a longer repair needs a second credential.
@@ -146,7 +146,8 @@ If the audit event cannot be written, the sign-in fails and the credential stays
 
 - **The database is down.** Sessions, credentials, the attempt limit and the audit chain are all in PostgreSQL. A database outage is a database incident; break-glass does not work then.
 - **The mailer is down.** The sign-in still works. The notices stay pending in the outbox and are sent when the mailer is back; the notice webhook and the alert rules are the backstop.
-- **Main does not start.** Main stops at startup on a bad OIDC configuration in its environment (`load OIDC configuration`). Repair the environment first. A broken identity provider stored in the database does not stop Main: it starts, logs `the stored identity provider is unreadable`, and serves this page while the row is repaired.
+- **Main does not start.** Main stops at startup on an OIDC configuration in its environment that does not parse (`load OIDC configuration`). Repair the environment first. An identity provider that is down does not stop Main: an environment provider that cannot be discovered at startup is logged (`the environment provider could not be discovered at startup`) and discovered again on the next sign-in. A broken identity provider stored in the database does not stop Main either: it starts, logs `the stored identity provider is unreadable`, and serves this page while the row is repaired. With credential governance on, a repaired stored provider marked for Entra is refused until Main restarts, so it never signs anyone in without its governed custody.
+- **Signing out.** Signing out (`/auth/logout`) ends the sealed session and its elevation too, and clears the sealed cookie.
 
 ## End an elevation
 

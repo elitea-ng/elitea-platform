@@ -35,8 +35,15 @@
   refused attempt the limit admitted. A SIEM mapping may need the new action.
 - A stored identity provider whose row does not decode no longer stops Main
   at startup: Main logs `the stored identity provider is unreadable`, mounts
-  the sign-in plane in a degraded state and keeps serving. A bad OIDC
-  configuration in the environment (`load OIDC configuration`) still stops it.
+  the sign-in plane in a degraded state and keeps serving. With credential
+  governance on, a repaired stored provider marked for Entra is refused until
+  the next restart.
+- An environment OIDC provider (`OIDC_ISSUER_URL`) that cannot be discovered
+  at startup no longer stops Main: the failure is logged and discovery is
+  retried on the next sign-in. An OIDC configuration in the environment that
+  does not parse (`load OIDC configuration`) still stops it.
+- Signing out through `/auth/logout` (and the OIDC and SAML logout routes)
+  also ends the browser's sealed session and its elevation.
 
 **No migration.** The page uses the tables of #2520, #2521 and #2519.
 
