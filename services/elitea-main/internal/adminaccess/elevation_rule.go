@@ -150,6 +150,7 @@ var ElevationRuleInHandler = map[Classifier]bool{
 	ClassifyIdentityProvider: true,
 	ClassifyRetention:        true,
 	ClassifyGlobalProvider:   true,
+	ClassifyGovernanceRow:    true,
 }
 
 type elevationCallerKey struct{}
@@ -158,6 +159,16 @@ type elevationCallerKey struct{}
 // applies the rule itself (ElevationRuleInHandler).
 func ContextWithElevationCaller(ctx context.Context, caller ElevationCaller) context.Context {
 	return context.WithValue(ctx, elevationCallerKey{}, caller)
+}
+
+// ElevationCallerFrom answers the elevated caller the middleware recorded on
+// ctx for a handler that applies the rule itself, and false when there is
+// none (the request is not elevated, or the middleware decided already). A
+// handler reads it to know that it must classify and announce in one
+// transaction.
+func ElevationCallerFrom(ctx context.Context) (ElevationCaller, bool) {
+	caller, ok := ctx.Value(elevationCallerKey{}).(ElevationCaller)
+	return caller, ok
 }
 
 // CheckElevationRule is the handler half of the rule: the decision for the

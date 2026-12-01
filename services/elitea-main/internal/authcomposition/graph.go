@@ -69,6 +69,16 @@ type FormGraph struct {
 	formUsers         FormUserReport
 	formSignInEnabled bool
 	formSessions      *browserapi.FormSessions
+	sessionStore      *authsession.PostgresStore
+}
+
+// FormSessionStore is the Form session store, which ends a Form session's
+// elevation with the session (ADR-0059 R2.11). Nil on a nil graph.
+func (g *FormGraph) FormSessionStore() *authsession.PostgresStore {
+	if g == nil {
+		return nil
+	}
+	return g.sessionStore
 }
 
 func NewFormGraph(
@@ -210,6 +220,7 @@ func newFormGraph(
 		browserRoutes:     browserRoutes,
 		formSignInEnabled: dependencies.FormSignInEnabled,
 		formSessions:      formSessions,
+		sessionStore:      sessions,
 		patIssuer:         patIssuer,
 		projectPATIssuer:  projectPATIssuer,
 		patValidator:      patValidator,
@@ -379,6 +390,10 @@ func compiledAttemptConfig(key []byte) authattempt.Config {
 		OIDCCallback: authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
 		SAMLBegin:    authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
 		SAMLACS:      authattempt.Policy{MaxAttempts: 120, Window: time.Minute},
+		// The sealed break-glass sign-in page (ADR-0059 R2.7b), per client
+		// only. Strict: a person holding a real credential needs one or two
+		// tries, and every admitted try may cost one Argon2id comparison.
+		SealedCredential: authattempt.Policy{MaxAttempts: 10, Window: 15 * time.Minute},
 	}
 }
 

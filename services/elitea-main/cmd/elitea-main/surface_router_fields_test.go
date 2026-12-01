@@ -50,6 +50,8 @@ const (
 // internal/api/adminsurface/composed.go, or listed here with a reason a
 // reviewer can check against router.go.
 var surfaceRouterUnsetFields = map[string]string{
+	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
+		"the authentication middleware, that makes no administration decision",
 	"AdminUI": "the admin SPA shell; its administration-mode resolution is a presentation hint injected into " +
 		"the page (adminui resolvePermissions), never a decision, and every route the SPA calls resolves again",
 	"AgentAssertionWellKnown": "the public well-known document of the native agent assertion issuer; " +

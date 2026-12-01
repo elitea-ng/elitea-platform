@@ -32,6 +32,9 @@ const (
 	ElevationsPendingPattern = adminPrefix + "/access/elevations/pending"
 	ElevationApprovePattern  = adminPrefix + "/access/elevations/{elevationID}/approve"
 	ElevationDenyPattern     = adminPrefix + "/access/elevations/{elevationID}/deny"
+	// The start and the early end (R2.2c).
+	ElevationStartPattern = adminPrefix + "/access/elevations/{elevationID}/start"
+	ElevationEndPattern   = adminPrefix + "/access/elevations/{elevationID}/end"
 )
 
 // The review after use (ADR-0059 R2.9a): the review of one elevation, its
@@ -173,6 +176,13 @@ func actionRows() []Action {
 		post(ElevationsPattern, AccessBreakglassRequest).elevation(deny).tokenNever(),
 		post(ElevationApprovePattern, AccessBreakglassApprove).elevation(deny).tokenNever(),
 		post(ElevationDenyPattern, AccessBreakglassApprove).elevation(deny).tokenNever(),
+		// The start (R2.2c) is a ledger write and `deny` under an
+		// elevation: a session holds one elevation, and more time is a new
+		// request. The early end stays `allow`: the holder ends their own
+		// elevation FROM the elevated session, and the ledger admits only
+		// the holder and a standing approver.
+		post(ElevationStartPattern, AccessBreakglassRequest).elevation(deny).tokenNever(),
+		post(ElevationEndPattern, AccessBreakglassRequest).tokenNever(),
 		read(ElevationsMinePattern, AccessBreakglassRequest).tokenNever(),
 		read(ElevationsPendingPattern, AccessBreakglassApprove).tokenNever(),
 		read(ElevationsPattern, AccessRolesView).tokenNever(),

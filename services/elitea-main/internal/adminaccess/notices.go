@@ -183,6 +183,11 @@ const administratorRoleHolder = `EXISTS (
         JOIN public.auth_core__role role ON role.id = assignment.role_id AND role.mode = 'administration'
         WHERE assignment.user_id = account.id AND role.name IN ('` + RoleAdmin + `', '` + RoleSuperAdmin + `'))`
 
+// NoticeWriter writes the notice rows of one event on the transaction of the
+// event (WriteElevationNotices is the production one). The start takes it as
+// a dependency, so a composition without it cannot start an elevation.
+type NoticeWriter func(ctx context.Context, tx pgx.Tx, notice ElevationNotice) (int, error)
+
 // WriteElevationNotices writes the notice rows of one event on tx, the
 // transaction of the event's ledger write, and answers how many it wrote.
 // An error means the caller rolls back, as for any other write of the step;

@@ -92,6 +92,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // ErrProjectNotFound reports a delete for a project id that has no row.
@@ -677,6 +678,12 @@ RETURNING project_id`,
 	}
 	if err := deleteProjectRows(ctx, transaction, projectID); err != nil {
 		return nil, notRemoved("delete project rows", err)
+	}
+	// The change hook of the request, in this transaction: the announcement
+	// of a project delete made under an elevation (ADR-0059 R2.8b, issue
+	// 3087) commits with the delete, and a failed one rolls it back.
+	if err := securityaudit.RunChangeHook(ctx, transaction, strconv.FormatInt(projectID, 10)); err != nil {
+		return nil, notRemoved("announce the change", err)
 	}
 	// Committed even if the request was cancelled meanwhile: a commit cut off by
 	// the client would leave the caller unsure whether the row went.

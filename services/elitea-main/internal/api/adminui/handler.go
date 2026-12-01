@@ -198,7 +198,23 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	// The resolver closes both halves with one query: the administration mode
 	// reads only roles with mode='administration', and the resolver refuses a
 	// suspended user.
-	if principal, ok := h.formSessionPrincipal(r); ok {
+	//  0. The sealed break-glass session (ADR-0059 R2.7b). The console is the
+	//     page the sealed sign-in lands on, and on the administration surface
+	//     a live sealed session wins over the other cookies of the browser, as
+	//     in apimw.Auth (auth_sealed.go). Its permissions are its elevation's
+	//     only (CredentialKindSealed). A sealed cookie that is not a live
+	//     sealed session counts as absent here too.
+	if userID, permissions, access, ok := h.sealedSession(r); ok {
+		cfg.Access = access
+		if userID > 0 {
+			cfg.UserID = userID
+			cfg.Permissions = permissions
+			if email := h.lookupEmail(r.Context(), userID); email != "" {
+				cfg.UserEmail = email
+				cfg.UserName = email
+			}
+		}
+	} else if principal, ok := h.formSessionPrincipal(r); ok {
 		// The session carries an ID and never an address, so the display name
 		// comes from the database — after the resolver has confirmed the user
 		// is real and active, never before.
@@ -390,6 +406,37 @@ func (h *Handler) resolvePermissions(ctx context.Context, userID, sessionRef int
 		return []string{}, accessDenied
 	}
 	return resolution.Permissions, accessFor(resolution.Permissions)
+}
+
+// sealedSession reads the sealed break-glass cookie. ok is false when the
+// browser holds none, the store reads no sealed session, or the cookie is not
+// a live sealed session: the other sources decide then. A store that did not
+// answer is ok with the access "unavailable", never a fall-through to another
+// session the person did not choose for the console.
+func (h *Handler) sealedSession(r *http.Request) (int64, []string, string, bool) {
+	cookie, err := r.Cookie(browsersession.SealedCookieName)
+	if err != nil || cookie.Value == "" {
+		return 0, nil, "", false
+	}
+	sealed, ok := h.cfg.Sessions.(apimw.SealedSessionValidator)
+	if !ok || sealed == nil {
+		return 0, nil, "", false
+	}
+	session, err := sealed.ValidateSealed(r.Context(), cookie.Value)
+	if err != nil {
+		if errors.Is(err, browsersession.ErrNotFound) || errors.Is(err, browsersession.ErrRevoked) ||
+			errors.Is(err, browsersession.ErrExpired) || errors.Is(err, browsersession.ErrIdle) ||
+			errors.Is(err, browsersession.ErrMalformedCookie) || errors.Is(err, browsersession.ErrSealedUnavailable) {
+			return 0, nil, "", false
+		}
+		slog.WarnContext(r.Context(), "admin ui: sealed session store failed", "error", err)
+		return 0, nil, accessUnavailable, true
+	}
+	principal := session.User()
+	principal.BrowserSessionProvider = browsersession.ProviderSealed
+	principal.CredentialKind = auth.CredentialKindSealed
+	userID, permissions, access := h.resolveFormSession(r.Context(), principal)
+	return userID, permissions, access, true
 }
 
 // formSessionPrincipal reads the Form session cookie. A missing, rejected or

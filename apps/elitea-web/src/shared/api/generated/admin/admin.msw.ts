@@ -1313,6 +1313,52 @@ export const getDenyElevationRequestResponseMock = (): Elevation => ({
   time_left_seconds: 0,
 });
 
+export const getStartElevationResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "active",
+  path: "approved",
+  level: "admin",
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  denial_reason_code: null,
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: null,
+  decided_at: "2026-11-25T10:05:00Z",
+  started_at: "2026-11-25T10:08:00Z",
+  expires_at: "2026-11-25T11:08:00Z",
+  ended_at: null,
+  end_reason: null,
+  review_state: null,
+  time_left_seconds: 3600,
+});
+
+export const getEndElevationResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "review_pending",
+  path: "approved",
+  level: "admin",
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  denial_reason_code: null,
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: null,
+  decided_at: "2026-11-25T10:05:00Z",
+  started_at: "2026-11-25T10:08:00Z",
+  expires_at: "2026-11-25T11:08:00Z",
+  ended_at: "2026-11-25T10:30:00Z",
+  end_reason: "holder",
+  review_state: "review_pending",
+  time_left_seconds: 0,
+});
+
 export const getGetElevationReviewResponseMock = (): ElevationReview => ({
   elevation: {
     id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
@@ -5953,6 +5999,58 @@ export const getDenyElevationRequestMockHandler = (
   );
 };
 
+export const getStartElevationMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/start",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartElevationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getEndElevationMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/end",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getEndElevationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetElevationReviewMockHandler = (
   overrideResponse?:
     | ElevationReview
@@ -8895,6 +8993,8 @@ export const getAdminMock = () => [
   getListPendingElevationRequestsMockHandler(),
   getApproveElevationRequestMockHandler(),
   getDenyElevationRequestMockHandler(),
+  getStartElevationMockHandler(),
+  getEndElevationMockHandler(),
   getGetElevationReviewMockHandler(),
   getReviewElevationMockHandler(),
   getAcknowledgeElevationMockHandler(),
