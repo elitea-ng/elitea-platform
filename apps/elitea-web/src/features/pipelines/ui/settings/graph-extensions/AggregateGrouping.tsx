@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import Stack from '@mui/material/Stack';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
-import { extensionRecord, extensionValues, extensionText } from '../../../lib/graphExtensions.helpers';
+import { extensionMissingPolicy, extensionRecord, extensionValues, extensionText } from '../../../lib/graphExtensions.helpers';
 import { ExtensionChoice, ExtensionField } from './ExtensionFields';
 
 interface AggregateGroupingProps {
@@ -23,7 +23,7 @@ export function AggregateGrouping({ value, disabled, change }: AggregateGrouping
       <ExtensionField label={t('pipelines.graphExtensions.groupName', 'Group key name {{index}}', { index: index + 1 })}
         value={extensionText(row['output'])} disabled={disabled} change={(next) => update(index, 'output', next)} />
       <ExtensionChoice label={t('pipelines.graphExtensions.groupMissing', 'Missing group field {{index}}', { index: index + 1 })}
-        value={extensionText(row['missing']) || 'error'} choices={['error', 'null']} disabled={disabled}
+        value={extensionText(extensionMissingPolicy(row['missing'])) || 'error'} choices={['error', 'null']} disabled={disabled}
         change={(next) => update(index, 'missing', next)} />
       <BaseBtn variant="text" size="small" className="nodrag nopan nowheel" disabled={disabled} onClick={() => change(original.filter((_, ordinal) => ordinal !== index))}>
         {t('pipelines.graphExtensions.removeGroup', 'Remove group field {{index}}', { index: index + 1 })}

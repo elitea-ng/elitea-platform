@@ -151,4 +151,13 @@ describe('AggregateNode authored YAML', () => {
     expect(screen.getByRole('combobox', { name: 'Input row layout' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Add group field' })).toBeDisabled();
   });
+  it('displays null rather than error when authored YAML uses unquoted missing: null', async () => {
+    const yaml = authoredExtensionYaml(aggregateNodeYaml.replace(
+      'operations: [{operation: count_rows, output: count}]',
+      'group_by: [{path: /expectation, output: expectation, missing: null}]\n    operations: [{operation: last, output: note, field: {path: /note, missing: null, null: keep}}]',
+    ));
+    const screen = renderExtensionCard(AggregateNode, yaml);
+    expect(await screen.findByRole('combobox', { name: 'Missing group field 1' })).toHaveTextContent('null');
+    expect(screen.getByRole('combobox', { name: 'Missing value 1' })).toHaveTextContent('null');
+  });
 });

@@ -1,6 +1,6 @@
 import type { YamlPipelineDocument, YamlPipelineNode } from './flow-editor/helpers/pipelineFlow.types';
 import type { GraphAdmissionIssue } from './graphAdmission.types';
-import { extensionRecord, extensionRows, extensionText } from './graphExtensions.helpers';
+import { extensionMissingPolicy, extensionRecord, extensionRows, extensionText } from './graphExtensions.helpers';
 import { AGGREGATE_OPERATIONS, SHAPING_LIMITS, shapingLimitKeys, type ExtensionRecord } from './graphExtensions.types';
 import {
   extensionValidator, validateDeclaredExtensionChannel, validateDistinctExtensionNames, validateExtensionBoolean,
@@ -31,7 +31,7 @@ function validateSelection(value: unknown, field: string, missing: readonly stri
   const selection = validateExtensionObject(value, field, ['path', 'output', 'missing'], ['path', 'output'], check);
   validateExtensionPointer(selection['path'], `${field}.path`, check);
   validateShapingName(selection['output'], `${field}.output`, check);
-  if (selection['missing'] !== undefined) validateExtensionEnum(selection['missing'], `${field}.missing`, missing, check);
+  if (selection['missing'] !== undefined) validateExtensionEnum(extensionMissingPolicy(selection['missing']), `${field}.missing`, missing, check);
   return selection;
 }
 function validateRetention(value: unknown, field: string, check: ExtensionValidator, modes: readonly string[] = ['none', 'all', 'only', 'except']): void {
@@ -82,7 +82,7 @@ function selectedFieldIssues(value: unknown, parent: string, operation: string, 
   const integer = operation.endsWith('_int');
   const selected = validateExtensionObject(value, field, ['path', 'missing', 'null'], ['path'], check);
   validateExtensionPointer(selected['path'], `${field}.path`, check);
-  if (selected['missing'] !== undefined) validateExtensionEnum(selected['missing'], `${field}.missing`, ['error', 'null', 'skip'], check);
+  if (selected['missing'] !== undefined) validateExtensionEnum(extensionMissingPolicy(selected['missing']), `${field}.missing`, ['error', 'null', 'skip'], check);
   if (selected['null'] === 'keep' && integer) check.issue(`${field}.null`, 'Integer operations cannot keep null. Select error or skip.');
   else if (selected['null'] !== undefined) validateExtensionEnum(selected['null'], `${field}.null`, integer ? ['error', 'skip'] : ['keep', 'error', 'skip'], check);
 }

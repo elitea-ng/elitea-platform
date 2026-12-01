@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import Stack from '@mui/material/Stack';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
-import { extensionRecord, extensionValues, extensionStrings, extensionText, patchExtensionRecord } from '../../../lib/graphExtensions.helpers';
+import { extensionMissingPolicy, extensionRecord, extensionValues, extensionStrings, extensionText, patchExtensionRecord } from '../../../lib/graphExtensions.helpers';
 import type { ExtensionRecord } from '../../../lib/graphExtensions.types';
 import { ExtensionChoice, ExtensionField } from './ExtensionFields';
 
@@ -39,7 +39,7 @@ export function SplitRetentionFields({ value, defaultMode, disabled, change, cho
         value={extensionText(row['output'])} disabled={disabled}
         change={(output) => change({ ...retain, fields: original.map((entry, ordinal) => ordinal === index ? { ...extensionRecord(entry), output } : entry) })} />
       <ExtensionChoice label={t('pipelines.graphExtensions.retainMissing', 'Missing retained field {{index}}', { index: index + 1 })}
-        value={extensionText(row['missing']) || 'error'} disabled={disabled} choices={['error', 'null', 'skip']}
+        value={extensionText(extensionMissingPolicy(row['missing'])) || 'error'} disabled={disabled} choices={['error', 'null', 'skip']}
         change={(missing) => change({ ...retain, fields: original.map((entry, ordinal) => ordinal === index ? { ...extensionRecord(entry), missing } : entry) })} />
       <BaseBtn variant="text" size="small" className="nodrag nopan nowheel" disabled={disabled} onClick={() => change({ ...retain, fields: original.filter((_, ordinal) => ordinal !== index) })}>
         {t('pipelines.graphExtensions.removeRetainedField', 'Remove retained field {{index}}', { index: index + 1 })}
