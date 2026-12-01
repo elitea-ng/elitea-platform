@@ -86,6 +86,10 @@ func boundSessionRef(manager *browsersession.Manager, r *http.Request, limited b
 // keeps its reference, so an elevation request made in it can be started
 // (ADR-0059 decision 5, "Path 1" step 4; issue 2597). Every other case writes
 // a new session, as an ordinary sign-in does.
+//
+// replaced is the cookie value the step-up retired, or "": what was bound to
+// that value (the Entra custody, by its digest) must be released by it,
+// because no later logout can name it.
 func issueOrStepUpBrowserSession(
 	w http.ResponseWriter,
 	manager *browsersession.Manager,
@@ -94,7 +98,7 @@ func issueOrStepUpBrowserSession(
 	sessionRef int64,
 	request browsersession.NewSession,
 	r *http.Request,
-) bool {
+) (issued bool, replaced string) {
 	if manager != nil && sessionRef > 0 {
 		if cookie, err := r.Cookie(browsersession.CookieName); err == nil && cookie.Value != "" {
 			value, lifetime, stepped, err := manager.StepUpCookie(r.Context(), cookie.Value, sessionRef, request)
@@ -102,15 +106,15 @@ func issueOrStepUpBrowserSession(
 				slog.Error("the browser session could not be re-authenticated",
 					"err", err, "provider", request.Provider, "user_id", request.UserID)
 				http.Error(w, "session could not be created", http.StatusInternalServerError)
-				return false
+				return false, ""
 			}
 			if stepped {
 				browsersession.SetCookie(w, value, secureCookies, lifetime)
-				return true
+				return true, cookie.Value
 			}
 		}
 	}
-	return issueBrowserSession(w, manager, secretKey, secureCookies, request, r)
+	return issueBrowserSession(w, manager, secretKey, secureCookies, request, r), ""
 }
 
 // ensurePersonalProject asks for the caller's personal project at SIGN-IN and

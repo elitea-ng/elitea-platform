@@ -478,7 +478,7 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
 		return
 	}
-	if !issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
+	if issued, _ := issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
 		UserID:   numericUserID,
 		Email:    email,
 		Provider: browsersession.ProviderSAML,
@@ -494,7 +494,7 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		AuthenticationProven:      proven,
 		// The statement before any skew reading: a step-up compares it.
 		StatedAuthenticatedAt: statedAuthnInstant(assertion.AuthnInstant, proven),
-	}, r) {
+	}, r); !issued {
 		return
 	}
 	ensurePersonalProject(h.personalProjects, userID, h.personalProjectWait)

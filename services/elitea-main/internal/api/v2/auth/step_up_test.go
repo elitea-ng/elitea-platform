@@ -131,7 +131,8 @@ func TestTheCallbackRenewsOnlyTheBoundSession(t *testing.T) {
 			r.AddCookie(cookie)
 		}
 		w := httptest.NewRecorder()
-		if !issueOrStepUpBrowserSession(w, manager, "unused-secret", true, ref, request, r) {
+		issued, _ := issueOrStepUpBrowserSession(w, manager, "unused-secret", true, ref, request, r)
+		if !issued {
 			t.Fatalf("the sign-in was refused: %s", w.Body)
 		}
 		return w
@@ -222,5 +223,41 @@ func TestTheStepUpIsGivenTheStatedAuthenticationTime(t *testing.T) {
 	}
 	if got := statedAuthnInstant(&instant, false); !got.IsZero() {
 		t.Fatalf("an unproven AuthnInstant gave %s", got)
+	}
+}
+
+// A step-up retires the session's old cookie value, and the Entra custody is
+// bound to that value's digest: a later logout presents the new value and
+// could never revoke what the old one holds. The callback releases it.
+func TestAStepUpReleasesTheDelegationsOfTheRetiredCookie(t *testing.T) {
+	manager, _ := newSteppingSessions(t)
+	cookie, session := signedInCookie(t, manager, 7)
+	r := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+	r.AddCookie(cookie)
+	w := httptest.NewRecorder()
+	issued, replaced := issueOrStepUpBrowserSession(w, manager, "unused-secret", true, session.Ref,
+		browsersession.NewSession{UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderOIDC,
+			AuthenticatedAt: time.Now().Add(-time.Second), AuthenticationProven: true}, r)
+	if !issued || replaced != cookie.Value {
+		t.Fatalf("issued %v, replaced %q; want the retired value %q", issued, replaced, cookie.Value)
+	}
+
+	custody := &recordingCustody{}
+	h := &OIDCHandler{entraCustody: custody}
+	h.releaseReplacedSession(t.Context(), replaced)
+	if len(custody.revoked) != 1 || browsersession.CookieValue(custody.revoked[0]) != cookie.Value {
+		t.Fatalf("revoked %v, want the retired session's id", custody.revoked)
+	}
+
+	// A sign-in that wrote a new session retires nothing.
+	fresh := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+	issued, replaced = issueOrStepUpBrowserSession(httptest.NewRecorder(), manager, "unused-secret", true, 0,
+		browsersession.NewSession{UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderOIDC}, fresh)
+	if !issued || replaced != "" {
+		t.Fatalf("an ordinary sign-in: issued %v, replaced %q", issued, replaced)
+	}
+	h.releaseReplacedSession(t.Context(), replaced)
+	if len(custody.revoked) != 1 {
+		t.Fatalf("an ordinary sign-in revoked %v", custody.revoked)
 	}
 }

@@ -209,6 +209,25 @@ func (h *SessionHandler) revokeEntraSession(ctx context.Context, cookieValue str
 	}
 }
 
+// releaseReplacedSession revokes the delegations held under a session's
+// RETIRED cookie value: a step-up (issue 2597) replaces the value in place,
+// and a logout revokes by the value it presents, so whatever stays bound to
+// the old one could never be revoked by the person. replaced "" (no step-up)
+// does nothing. The sign-in proceeds whatever it returns.
+func (h *OIDCHandler) releaseReplacedSession(ctx context.Context, replaced string) {
+	if replaced == "" || h.entraCustody == nil {
+		return
+	}
+	sessionID, err := browsersession.ParseCookieValue(replaced)
+	if err != nil {
+		return
+	}
+	if _, err := h.entraCustody.RevokeSession(ctx, sessionID); err != nil {
+		slog.Error("OIDC Entra: the delegations of the re-authenticated session's old cookie could not be revoked",
+			"err", err)
+	}
+}
+
 // entraRefusalReason is a stable reason code for a log line.
 func entraRefusalReason(err error) string {
 	switch {

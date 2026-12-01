@@ -614,7 +614,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
 		return
 	}
-	if !issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
+	issued, replaced := issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
 		UserID:          numericUserID,
 		Email:           claims.Email,
 		Provider:        browsersession.ProviderOIDC,
@@ -627,9 +627,14 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		// auth_time is the provider's statement of the authentication, so
 		// a stated one is proof (shared 0264).
 		AuthenticationProven: !authenticatedAt.IsZero(),
-	}, r) {
+	}, r)
+	if !issued {
 		return
 	}
+	// A step-up retired the old cookie value, and the delegations held
+	// under its digest can no longer be revoked by a logout: release them
+	// now. The step-up's own assertion is retained under the new value.
+	h.releaseReplacedSession(ctx, replaced)
 	if runtime.entra != nil {
 		h.retainAssertion(ctx, runtime, entraIdentity, token.AccessToken,
 			issuedSessionCookie(w.Header()), numericUserID)
