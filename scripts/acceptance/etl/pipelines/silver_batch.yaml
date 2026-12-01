@@ -30,12 +30,13 @@ state:
   order_tags: {type: list}
   country_stats: {type: list}
   reject_summary: {type: list}
-  silver_receipt: {type: dict}
+  silver_receipt: {type: str}
 entry_point: parse_task
 nodes:
   - id: parse_task
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
@@ -66,6 +67,7 @@ nodes:
   - id: validate
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
@@ -175,6 +177,7 @@ nodes:
   - id: normalize
     type: code
     language: typescript
+    structured_output: true
     code:
       type: fixed
       value: |
@@ -300,7 +303,7 @@ nodes:
     code:
       type: fixed
       value: |
-        import json
+        import base64, json, zlib
         c = elitea_state['check']
         rows = elitea_state['silver_rows']
         by_country = {}
@@ -308,16 +311,16 @@ nodes:
             agg = by_country.setdefault(s['country'], {'country': s['country'], 'orders': 0, 'qty': 0, 'net_cents': 0})
             for k in ('orders', 'qty', 'net_cents'):
                 agg[k] += s[k]
-        json.dumps({'batch_no': c['batch_no'], 'rows': c['rows'], 'valid_rows': len(rows), 'quarantined_rows': 0,
-                    'quarantined_lines': c['quarantined_lines'], 'rejects': c['rejects'], 'reject_ppm': c['reject_ppm'],
-                    'cleaning': c['cleaning'], 'route': 'continue',
-                    'reject_list': [[r['order_seq'], r['order_id'], r['batch_no'], r['expectation']]
-                                    for r in elitea_state['reject_rows']],
-                    'reject_summary': elitea_state['reject_summary'],
-                    'order_ids': ';'.join(f"{r['order_seq']}:{r['order_id']}" for r in rows),
-                    'by_country': sorted(by_country.values(), key=lambda x: x['country']),
-                    'tag_counts': elitea_state['tag_counts'], 'tagged_orders': len(elitea_state['order_tags']),
-                    'silver_file': elitea_state['silver_name']}, sort_keys=True)
+        {'batch_no': c['batch_no'], 'rows': c['rows'], 'valid_rows': len(rows), 'quarantined_rows': 0,
+         'quarantined_lines': c['quarantined_lines'], 'rejects': c['rejects'], 'reject_ppm': c['reject_ppm'],
+         'cleaning': c['cleaning'], 'route': 'continue',
+         'reject_list': [[r['order_seq'], r['order_id'], r['batch_no'], r['expectation']]
+                         for r in elitea_state['reject_rows']],
+         'reject_summary_groups': len(elitea_state['reject_summary']),
+         'order_ids': 'z:' + base64.b64encode(zlib.compress(';'.join(f"{r['order_seq']}:{r['order_id']}" for r in rows).encode(), 9)).decode(),
+         'by_country': sorted(by_country.values(), key=lambda x: x['country']),
+         'tag_counts': elitea_state['tag_counts'], 'tagged_orders': len(elitea_state['order_tags']),
+         'silver_file': elitea_state['silver_name']}
     input: [check, silver_rows, reject_rows, reject_summary, country_stats, tag_counts, order_tags, silver_name]
     output: [messages]
     transition: END
@@ -330,15 +333,14 @@ nodes:
     code:
       type: fixed
       value: |
-        import json
         c = elitea_state.get('check') or {'rows': 0, 'rejects': {}, 'cleaning': {}, 'reject_ppm': None,
                                           'quarantined_lines': 0, 'batch_no': elitea_state['batch_no']}
         rejected = sum(c['rejects'].values())
-        json.dumps({'batch_no': c['batch_no'], 'rows': c['rows'], 'valid_rows': 0,
-                    'quarantined_rows': c['rows'] - rejected, 'quarantined_lines': c['quarantined_lines'],
-                    'rejects': c['rejects'], 'reject_ppm': c['reject_ppm'], 'cleaning': c['cleaning'],
-                    'route': 'error_output', 'reject_list': [], 'order_ids': '', 'by_country': [],
-                    'tag_counts': [], 'silver_file': None}, sort_keys=True)
+        {'batch_no': c['batch_no'], 'rows': c['rows'], 'valid_rows': 0,
+         'quarantined_rows': c['rows'] - rejected, 'quarantined_lines': c['quarantined_lines'],
+         'rejects': c['rejects'], 'reject_ppm': c['reject_ppm'], 'cleaning': c['cleaning'],
+         'route': 'error_output', 'reject_list': [], 'order_ids': '', 'by_country': [],
+         'tag_counts': [], 'silver_file': None}
     input: [check, batch_no]
     output: [messages]
     transition: END

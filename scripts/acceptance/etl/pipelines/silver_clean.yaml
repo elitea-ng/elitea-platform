@@ -11,9 +11,7 @@ state:
   run_id: {type: str}
   request: {type: dict}
   batch_items: {type: list}
-  batch_item: {type: dict}
-  batch_index: {type: int}
-  batch_result: {type: dict}
+  batch_result: {type: str}
   batch_results: {type: list, value: []}
   silver_totals: {type: list}
   country_rows: {type: list}
@@ -23,18 +21,20 @@ state:
   dedupe: {type: dict}
   rejects_name: {type: str}
   rejects_csv: {type: str}
-  rejects_receipt: {type: dict}
+  rejects_receipt: {type: str}
 entry_point: parse_bronze
 nodes:
   - id: parse_bronze
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
         import json
         bronze = json.loads(elitea_state['input'])
-        items = bronze.pop('batch_items')
+        items = [json.dumps(it['data'] if isinstance(it, dict) and 'data' in it and 'batch' not in it else it, sort_keys=True)
+                 for it in bronze.pop('batch_items')]
         {'run_id': bronze['run_id'], 'request': bronze, 'batch_items': items}
     input: [input]
     output: [run_id, request, batch_items]
@@ -55,8 +55,9 @@ nodes:
     destination: batch_results
     max_items: 64
     max_concurrency: 8
-    reduction: ordered_collection
-    transition: merge_batches
+    join: append
+    on_error: stop
+    transition: parse_batch_results
 
   # TODO(1.14): the child's answer (JSON text) projected into the dict batch_result.
   - id: batch_worker
@@ -66,6 +67,41 @@ nodes:
       task: {type: variable, value: batch_item}
     input: [batch_item, batch_index]
     output: [batch_result]
+
+  - id: parse_batch_results
+    type: code
+    language: python
+    structured_output: true
+    code:
+      type: fixed
+      value: |
+        import base64, json, zlib
+        def unpack(entry):
+            val = entry.get('outputs', {}).get('batch_result') if isinstance(entry, dict) else entry
+            while isinstance(val, str):
+                s = val.strip()
+                if s.startswith('```'):
+                    s = '\n'.join(s.splitlines()[1:-1]).strip()
+                val = json.loads(s)
+            return val
+        results = [unpack(e) for e in elitea_state['batch_results']]
+        seen, drops, global_rejects = set(), [], []
+        for r in sorted(results, key=lambda x: x['batch_no']):
+            oids = r.get('order_ids', '')
+            raw_oids = zlib.decompress(base64.b64decode(oids[2:])).decode() if oids.startswith('z:') else oids
+            for pair in filter(None, raw_oids.split(';')):
+                seq, order_id = pair.split(':')
+                seq = int(seq)
+                if order_id in seen:
+                    drops.append({'batch_no': r['batch_no'], 'order_seq': seq, 'order_id': order_id})
+                    global_rejects.append([seq, order_id, r['batch_no'], 'unique_order_id_global'])
+                else:
+                    seen.add(order_id)
+            r['order_ids'] = ''
+        {'batch_results': results, 'dedupe': {'drops': drops, 'global_duplicates': len(drops), 'global_rejects': global_rejects}}
+    input: [batch_results]
+    output: [batch_results, dedupe]
+    transition: merge_batches
 
   # Map-reduce join, Aggregate layout plain without group_by: exact integer sums, min/max, first/last, collect with
   # merge_lists (the bounded per-batch reject lists) and skip policies for error-output batches (no silver file).
@@ -158,29 +194,20 @@ nodes:
   - id: dedupe_global
     type: code
     language: python
+    structured_output: true
     code:
       type: fixed
       value: |
-        import json
-        results = sorted(elitea_state['batch_results'], key=lambda r: r['batch_no'])
         totals = elitea_state['silver_totals'][0]
-        seen, drops, reject_list = set(), [], list(totals['reject_list'])
-        for r in results:
-            for pair in filter(None, r['order_ids'].split(';')):
-                seq, order_id = pair.split(':')
-                seq = int(seq)
-                if order_id in seen:
-                    drops.append({'batch_no': r['batch_no'], 'order_seq': seq, 'order_id': order_id})
-                    reject_list.append([seq, order_id, r['batch_no'], 'unique_order_id_global'])
-                else:
-                    seen.add(order_id)
+        d = elitea_state['dedupe']
+        reject_list = list(totals['reject_list']) + list(d.get('global_rejects', []))
         reject_list.sort()
         run_id = elitea_state['run_id']
         lines = ''.join(f'{seq},{oid},{batch},{name}\n' for seq, oid, batch, name in reject_list)
-        {'dedupe': {'drops': drops, 'global_duplicates': len(drops)},
+        {'dedupe': {'drops': d['drops'], 'global_duplicates': d['global_duplicates']},
          'rejects_name': f'reports/rejects-{run_id}.csv',
          'rejects_csv': 'order_seq,order_id,batch_no,expectation\n' + lines}
-    input: [batch_results, silver_totals, run_id]
+    input: [silver_totals, run_id, dedupe]
     output: [dedupe, rejects_name, rejects_csv]
     transition: write_rejects
 
@@ -202,7 +229,6 @@ nodes:
     code:
       type: fixed
       value: |
-        import json
         t, d, request = elitea_state['silver_totals'][0], elitea_state['dedupe'], elitea_state['request']
         rejects = {k: t[k] for k in ('valid_date', 'positive_qty', 'known_currency', 'unique_order_id')}
         rejects['unique_order_id_global'] = d['global_duplicates']
@@ -210,13 +236,13 @@ nodes:
         cleaning = {k: t[k] for k in ('country_normalized', 'channel_normalized', 'amount_trimmed', 'discount_null',
                                       'ship_date_null', 'tags_null', 'note_null')}
         rejected = sum(v for k, v in rejects.items() if k != 'well_formed_line') + t['quarantined_rows']
-        json.dumps({'run_id': request['run_id'], 'bucket': request['bucket'], 'customers': request['customers'],
-                    'rows_well_formed': t['rows_well_formed'], 'rejected_rows': rejected,
-                    'valid_rows': t['valid_rows_before_global'] - d['global_duplicates'], 'rejects': rejects,
-                    'cleaning': cleaning, 'by_country_before_global_dedupe': elitea_state['country_totals'],
-                    'silver_files': t['silver_files'], 'drops': d['drops'],
-                    'routes': elitea_state['routes_summary'],
-                    'rejects_file': elitea_state['rejects_name']}, sort_keys=True)
+        {'run_id': request['run_id'], 'bucket': request['bucket'], 'customers': request['customers'],
+         'rows_well_formed': t['rows_well_formed'], 'rejected_rows': rejected,
+         'valid_rows': t['valid_rows_before_global'] - d['global_duplicates'], 'rejects': rejects,
+         'cleaning': cleaning, 'by_country_before_global_dedupe': elitea_state['country_totals'],
+         'silver_files': t['silver_files'], 'drops': d['drops'],
+         'routes': elitea_state['routes_summary'],
+         'rejects_file': elitea_state['rejects_name']}
     input: [silver_totals, dedupe, request, country_totals, rejects_name, routes_summary]
     output: [messages]
     transition: END
