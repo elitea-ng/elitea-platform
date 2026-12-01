@@ -200,3 +200,40 @@ func TestAGuardrailWriteWhoseAnnouncementFailsIsRolledBack(t *testing.T) {
 		t.Fatalf("%d critical_change events of rolled-back writes", n)
 	}
 }
+
+// The write matches the id as a uuid, so an upper-case or unhyphenated
+// spelling of a guardrail's id changes the guardrail. The classifying read
+// must match it the same way, or that spelling changes a guardrail with no
+// announcement.
+func TestAnotherSpellingOfAGuardrailIDIsStillAnnounced(t *testing.T) {
+	pool, elevation, _ := criticalFixture(t)
+	caller := criticalCaller(elevation, auditAppender(t))
+	const (
+		update = "PUT /api/v2/admin/gateway/governance/{id} guardrail"
+		remove = "DELETE /api/v2/admin/gateway/governance/{id} guardrail"
+	)
+
+	upper := strings.ToUpper(seedGovernanceRow(t, pool, "guardrail", "upper"))
+	w := governanceAs(t, pool, caller, http.MethodPut, "/api/v2/admin/gateway/governance/"+upper, governanceRateLimit)
+	if w.Code != http.StatusOK {
+		t.Fatalf("update by the upper-case id: %d %s", w.Code, w.Body)
+	}
+	if n := criticalNoticesFor(t, pool, elevation, update); n != 3 {
+		t.Fatalf("%d notice rows of the upper-case update, want 3", n)
+	}
+
+	bare := strings.ReplaceAll(seedGovernanceRow(t, pool, "guardrail", "bare"), "-", "")
+	w = governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/admin/gateway/governance/"+bare, "")
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("delete by the unhyphenated id: %d %s", w.Code, w.Body)
+	}
+	if n := criticalNoticesFor(t, pool, elevation, remove); n != 3 {
+		t.Fatalf("%d notice rows of the unhyphenated delete, want 3", n)
+	}
+
+	// An id that is no uuid matches no row: the same 404 as a miss.
+	w = governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/admin/gateway/governance/not-a-uuid", "")
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("delete by a malformed id: %d %s", w.Code, w.Body)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -391,9 +392,18 @@ func (h *GovernanceHandler) change(ctx context.Context, w http.ResponseWriter, r
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	action := adminaccess.GovernanceRowAction(bodyType)
 	if id != "" {
+		// The id is compared as a uuid, the same as the write compares it:
+		// the write matches an upper-case or unhyphenated spelling of the
+		// id, so the classifying read must match it too, or that spelling
+		// would change a guardrail with no announcement.
+		parsed, parseErr := uuid.Parse(id)
+		if parseErr != nil {
+			// No row has this id, and the write fails the same way.
+			return false, pgx.ErrNoRows
+		}
 		var stored string
-		switch err := tx.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id::text = $1 FOR UPDATE`,
-			id).Scan(&stored); {
+		switch err := tx.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id = $1 FOR UPDATE`,
+			parsed).Scan(&stored); {
 		case err == nil:
 			if adminaccess.GovernanceRowAction(stored) == adminaccess.OutcomeGuardrail {
 				action = adminaccess.OutcomeGuardrail
