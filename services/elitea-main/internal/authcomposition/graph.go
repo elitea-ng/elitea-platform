@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/formsignin"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	identityapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
@@ -117,6 +118,10 @@ func newFormGraph(
 	sessions, err := authsession.NewPostgresStore(dependencies.PostgreSQL, authsession.Config{
 		TTL:         cookieLifetime,
 		PreLoginTTL: min(preLoginSessionLifetime, cookieLifetime),
+		// A Form sign-in of an administrator beside single sign-on is
+		// recorded in the transaction that creates the session (ADR-0059
+		// R2.15). A Form-only deployment records nothing.
+		OnSignIn: formsignin.Recorder(),
 	})
 	if err != nil {
 		return nil, composeError("browser session store", err)

@@ -10,7 +10,7 @@ import (
 )
 
 // The registry of R2.14a: stable ids, known severities, fail before warn
-// before info, and the eight checks of the story.
+// before info, and the eight checks of the story and the check of R2.15.
 func TestThePostureRegistryIsValid(t *testing.T) {
 	t.Parallel()
 	checks := adminaccess.PostureChecks()
@@ -22,6 +22,7 @@ func TestThePostureRegistryIsValid(t *testing.T) {
 		adminaccess.PostureBuiltInSetDrift:               adminaccess.PostureFail,
 		adminaccess.PostureInheritTokens:                 adminaccess.PostureWarn,
 		adminaccess.PostureCustomRoleLegacyPermission:    adminaccess.PostureWarn,
+		adminaccess.PostureFormAdminBesideSingleSignOn:   adminaccess.PostureWarn,
 		adminaccess.PostureLegacySystemRoleHeld:          adminaccess.PostureWarn,
 		adminaccess.PostureInitialGlobalAdminsConfigured: adminaccess.PostureWarn,
 		adminaccess.PostureSuperAdminHolders:             adminaccess.PostureInfo,

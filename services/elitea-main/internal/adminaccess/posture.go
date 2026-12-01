@@ -152,6 +152,7 @@ var postureChecks = []PostureCheck{
 	{ID: PostureBuiltInSetDrift, Severity: PostureFail, Run: checkBuiltInSetDrift},
 	{ID: PostureInheritTokens, Severity: PostureWarn, Run: checkInheritTokens},
 	{ID: PostureCustomRoleLegacyPermission, Severity: PostureWarn, Run: checkCustomRoleLegacyPermission},
+	{ID: PostureFormAdminBesideSingleSignOn, Severity: PostureWarn, Run: checkFormAdminBesideSingleSignOn},
 	{ID: PostureLegacySystemRoleHeld, Severity: PostureWarn, Run: checkLegacySystemRoleHeld},
 	{ID: PostureInitialGlobalAdminsConfigured, Severity: PostureWarn, Run: checkInitialGlobalAdmins},
 	{ID: PostureSuperAdminHolders, Severity: PostureInfo, Run: checkSuperAdminHolders},

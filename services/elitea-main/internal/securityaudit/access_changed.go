@@ -87,6 +87,13 @@ const (
 	// ["authenticated_at", "session_secret"]: the session counts as recently
 	// authenticated, and its cookie value was replaced. No set changes.
 	AccessSessionReauthenticated AccessChangeKind = "session_reauthenticated"
+	// AccessBreakGlassFormAdmin: break_glass.refuse_form_admin changed
+	// (ADR-0059 R2.15, issue 2529). Subject configuration_section/break_glass;
+	// Fields ["refuse_form_admin"]; before and after are ["refuse_form_admin"]
+	// while the refusal is on and empty while it is off. ReasonCode is
+	// form_admin_refusal_on or form_admin_refusal_off; the switch-off opens
+	// the Form sessions of administrators beside single sign-on again.
+	AccessBreakGlassFormAdmin AccessChangeKind = "break_glass_form_admin"
 )
 
 var accessChangeKinds = map[AccessChangeKind]bool{
@@ -102,6 +109,7 @@ var accessChangeKinds = map[AccessChangeKind]bool{
 	AccessIdentityTrust:            true,
 	AccessBreakGlassApproval:       true,
 	AccessSessionReauthenticated:   true,
+	AccessBreakGlassFormAdmin:      true,
 }
 
 // Valid reports whether k is a known change kind.
@@ -113,7 +121,7 @@ func AccessChangeKinds() []AccessChangeKind {
 	return []AccessChangeKind{
 		AccessRoleAssignment, AccessRolePermissions, AccessRoleCreated, AccessRoleDeleted, AccessRoleRenamed,
 		AccessProjectPermissionsPushed, AccessTokenScopes, AccessProjectMembership, AccessGlobalProviderRoute,
-		AccessIdentityTrust, AccessBreakGlassApproval, AccessSessionReauthenticated,
+		AccessIdentityTrust, AccessBreakGlassApproval, AccessSessionReauthenticated, AccessBreakGlassFormAdmin,
 	}
 }
 
