@@ -261,3 +261,42 @@ func TestAStepUpReleasesTheDelegationsOfTheRetiredCookie(t *testing.T) {
 		t.Fatalf("an ordinary sign-in revoked %v", custody.revoked)
 	}
 }
+
+// TODAY'S SAML LIMIT, pinned (issue 2597): the identity provider returns a
+// SAML sign-in with a cross-site POST, and the browser does not send the
+// SameSite=Lax session cookie with it. The ACS then cannot present the bound
+// session, so the limited sign-in writes a NEW session with a new reference,
+// and the elevation start in it is refused as another session
+// (elevation_other_session). When a follow-up lets the ACS present the bound
+// session, this test changes with it.
+func TestASAMLReauthenticationWithoutTheSessionCookieWritesANewSession(t *testing.T) {
+	manager, store := newSteppingSessions(t)
+	value, err := manager.Create(t.Context(), browsersession.NewSession{
+		UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderSAML,
+		AuthenticatedAt: time.Now().Add(-time.Hour), AuthenticationProven: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := manager.Validate(t.Context(), value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The cross-site POST of the ACS: no session cookie.
+	r := httptest.NewRequest(http.MethodPost, "/auth/saml/acs", nil)
+	w := httptest.NewRecorder()
+	issued, replaced := issueOrStepUpBrowserSession(w, manager, "unused-secret", true, bound.Ref,
+		browsersession.NewSession{UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderSAML,
+			AuthenticatedAt: time.Now().Add(-time.Second), AuthenticationProven: true}, r)
+	if !issued || replaced != "" {
+		t.Fatalf("issued %v, replaced %q; want a new session and nothing retired", issued, replaced)
+	}
+	fresh, err := manager.Validate(t.Context(), sessionCookieOf(t, w).Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.Ref == bound.Ref || len(store.rows) != 2 {
+		t.Fatalf("the SAML sign-in renewed the bound session (ref %d, %d rows); the limit changed, update the docs",
+			fresh.Ref, len(store.rows))
+	}
+}

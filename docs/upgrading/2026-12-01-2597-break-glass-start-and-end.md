@@ -29,7 +29,26 @@ person and the identity provider proves a newer authentication. The session
 keeps its reference and its expiry; its cookie value is replaced, and the
 security audit event `admin.access.session_reauthenticated` is written in
 the same transaction. Before, every limited sign-in wrote a new session
-(ADR-0059 R1.10a). Every other sign-in still writes a new session.
+(ADR-0059 R1.10a). Every other sign-in still writes a new session. The
+authentication time the provider stated must be newer than the session's; a
+repeated old time does not renew it. The Entra delegations held under the
+replaced cookie value are revoked.
+
+SAML limit: on a SAML deployment, an approved request cannot be started
+yet when the sign-in of its session is older than the window. The SAML
+sign-in returns with a cross-site `POST` that does not carry the session
+cookie, so it cannot renew the session, and the start in the new session
+answers `403 elevation_other_session`. Instead, sign in again with the
+limit first (`/auth/saml/login?max_age=…`), make the request in that new
+session and have it approved, so that the start comes within the window.
+Otherwise use the sealed sign-in or the break-glass runbook.
+
+A sign-out of a Form session now ends the elevation of that session
+(`logout`), as a sign-out of a single sign-on session does. A deployment
+with Form sign-in only now has the start route.
+
+A request made while approval was off cannot start after approval is
+switched on again (`409 elevation_not_approved`).
 
 There is no migration.
 
