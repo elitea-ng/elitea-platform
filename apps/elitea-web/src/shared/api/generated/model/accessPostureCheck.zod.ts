@@ -48,7 +48,7 @@ export const AccessPostureCheck = zod
     id: zod
       .string()
       .describe(
-        "The stable id of the check: `builtin_name_collision`, `builtin_set_drift`, `inherit_tokens`, `custom_role_legacy_permission`, `legacy_system_role_held`, `initial_global_admins_configured`, `super_admin_holders`, `legacy_system_role_exists`. Later releases add checks; a client renders an id it does not know from `text`.\n",
+        "The stable id of the check: `no_emergency_path`, `break_glass_approval_off`, `sealed_without_trusted_proxies`, `sealed_credential_expired`, `no_notice_channel`, `builtin_name_collision`, `builtin_set_drift`, `break_glass_too_few_approvers`, `break_glass_no_independent_reviewer`, `unreviewed_elevations`, `sealed_credential_expiring`, `unbound_sealed_credential`, `inherit_tokens`, `custom_role_legacy_permission`, `legacy_system_role_held`, `initial_global_admins_configured`, `sealed_without_network_range`, `super_admin_holders`, `legacy_system_role_exists`. Later releases add checks; a client renders an id it does not know from `text`.\n",
       ),
     severity: zod
       .string()

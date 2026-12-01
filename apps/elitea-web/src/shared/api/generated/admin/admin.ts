@@ -4836,14 +4836,17 @@ export const getGetAccessPostureUrl = () => {
 };
 
 /**
- * What is wrong with the administration roles and tokens, and what is
- * only worth knowing (ADR-0059 decision 8, R2.14a). Every check has a
+ * What is wrong with the administration roles, the tokens and
+ * break-glass, and what is only worth knowing (ADR-0059 decision 8,
+ * R2.14a and R2.14b). Every check has a
  * severity, `fail`, `warn` or `info`; only a `fail` that does not pass
  * is a failure. The Access page and the Home posture card read it.
  *
  * For a holder of `access.roles.view` (or `admin.auth.users` or
  * `modes.users`, which it narrows): the facts name the people who hold
- * `system` and `super_admin`. A scoped personal access token that holds
+ * `system`, `super_admin` and the break-glass permissions, and the
+ * sealed credentials by id, label, level and dates (never the
+ * selector). A scoped personal access token that holds
  * `access.roles.view` may read it. Computed on every read, no cache.
  * @summary The access posture checks
  */

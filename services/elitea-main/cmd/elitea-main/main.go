@@ -3206,7 +3206,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	go readinessMonitor.Run(monitorCtx)
 	r := api.NewRouter(api.RouterConfig{
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
-		PostureInitialGlobalAdmins:    firstLoginPolicy.InitialGlobalAdmins,
+		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
+		// The break-glass posture checks (ADR-0059 R2.14b): the start-time
+		// configuration they read. The trusted proxy list is the one the
+		// sign-in limiters key on.
+		PostureBreakGlass:             breakGlassPostureSources(os.Getenv, scimClientAddresses.Configured()),
 		RetentionAdmin:                v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
 		ElevationStart:                elevationStartControls(browserSessionStore, formGraph.FormSessionStore()),
 		SealedSignIn:                  sealedSignIn,
