@@ -2,7 +2,8 @@
  * How one entry of the access history reads as a row (ADR-0059 decision 8;
  * R3.17, issue 2621). The server's union of three kinds becomes one shape the
  * table renders. Every word for a server value falls back to the value as the
- * server wrote it, so a value a later server adds is shown, never dropped.
+ * server wrote it, and an entry of a kind a later server adds still has a row:
+ * nothing the server counted is dropped.
  */
 import type {
   AdministrationAccessHistoryEntry,
@@ -14,20 +15,33 @@ import { t } from '@/shared/i18n';
 
 import { adminRoleLabel } from './adminRoleCopy';
 import { reasonCodeLabel } from './adminReasonCodeLabel';
-import type { AccessHistoryKind, AccessHistoryPerson } from './api/adminAccessHistoryApi';
+import type { AccessHistoryPerson } from './api/adminAccessHistoryApi';
+
+/** A line under a row's text; `timed` marks one that holds a time. */
+export interface AccessHistoryLine {
+  readonly text: string;
+  readonly timed?: boolean;
+}
 
 export interface AccessHistoryRow {
   readonly key: string;
-  readonly kind: AccessHistoryKind;
-  /** RFC 3339, as the server wrote it. */
+  /** One of `AccessHistoryKind`, or the word of a kind this build does not know. */
+  readonly kind: string;
+  /** RFC 3339, as the server wrote it; empty when the entry has none. */
   readonly at: string;
   /** Whom the entry is about; null for a central override, which is about a project. */
   readonly subject: AccessHistoryPerson | null;
   readonly subjectText: string | null;
   readonly change: string;
-  readonly details: readonly string[];
+  readonly details: readonly AccessHistoryLine[];
   /** Who did it; null when no person did (bootstrap, migration). */
   readonly actor: AccessHistoryPerson | null;
+  /**
+   * The person the server's person filter keeps this entry for: the account
+   * whose role changed, the person elevated, or the writer of a central
+   * override. Never a grant's actor or an elevation's other people.
+   */
+  readonly filterPerson: AccessHistoryPerson | null;
   readonly source: string;
   readonly reason: readonly string[];
 }
@@ -36,7 +50,7 @@ function labelled(labels: Readonly<Record<string, () => string>>, value: string)
   return labels[value]?.() ?? value;
 }
 
-export function kindLabel(kind: AccessHistoryKind): string {
+export function kindLabel(kind: string): string {
   return labelled(
     {
       role_grant: () => t('pages.admin.accessHistory.kind.roleGrant', 'Role change'),
@@ -93,6 +107,14 @@ export function historyTime(at: string): string {
   return new Date(at).toLocaleString();
 }
 
+function line(text: string): AccessHistoryLine {
+  return { text };
+}
+
+function timedLine(text: string): AccessHistoryLine {
+  return { text, timed: true };
+}
+
 /** A person by name, else address, else id: a deleted account keeps only the id. */
 function person(id: number, name: string | null, email: string | null): AccessHistoryPerson {
   return { id, label: name || email || t('pages.admin.accessHistory.userId', 'User #{{id}}', { id }) };
@@ -104,17 +126,19 @@ function optionalPerson(id: number | null, name: string | null, email: string | 
 
 function grantRow(entry: AdministrationRoleGrant): AccessHistoryRow {
   const values = { role: entry.role_name };
+  const subject = person(entry.user_id, entry.user_name, entry.user_email);
   return {
     key: `role_grant-${entry.id}`,
     kind: 'role_grant',
     at: entry.occurred_at,
-    subject: person(entry.user_id, entry.user_name, entry.user_email),
+    subject,
+    filterPerson: subject,
     subjectText: null,
     change:
       entry.action === 'revoked'
         ? t('pages.admin.accessHistory.change.revoked', 'Removed the role {{role}}', values)
         : t('pages.admin.accessHistory.change.granted', 'Assigned the role {{role}}', values),
-    details: entry.source_ref === null ? [] : [entry.source_ref],
+    details: entry.source_ref === null ? [] : [line(entry.source_ref)],
     actor: optionalPerson(entry.actor_user_id, entry.actor_name, entry.actor_email),
     source: labelled(SOURCES, entry.source),
     reason: entry.reason === null ? [] : [entry.reason],
@@ -122,28 +146,38 @@ function grantRow(entry: AdministrationRoleGrant): AccessHistoryRow {
 }
 
 /** The steps an elevation has taken: who answered it, when it ran, and its review. */
-function elevationSteps(entry: AdministrationElevationHistoryEntry): string[] {
+function elevationSteps(entry: AdministrationElevationHistoryEntry): AccessHistoryLine[] {
   const steps = [
-    t('pages.admin.accessHistory.step.requested', 'Requested {{at}}', { at: historyTime(entry.requested_at) }),
+    timedLine(
+      t('pages.admin.accessHistory.step.requested', 'Requested {{at}}', { at: historyTime(entry.requested_at) }),
+    ),
   ];
   const answered = optionalPerson(entry.approver_user_id, entry.approver_name, entry.approver_email);
   if (answered !== null) {
-    steps.push(t('pages.admin.accessHistory.step.answered', 'Answered by {{who}}', { who: answered.label }));
+    steps.push(line(t('pages.admin.accessHistory.step.answered', 'Answered by {{who}}', { who: answered.label })));
   }
   if (entry.started_at !== null) {
-    steps.push(t('pages.admin.accessHistory.step.started', 'Started {{at}}', { at: historyTime(entry.started_at) }));
+    steps.push(
+      timedLine(t('pages.admin.accessHistory.step.started', 'Started {{at}}', { at: historyTime(entry.started_at) })),
+    );
   }
   if (entry.ended_at !== null) {
     steps.push(
-      t('pages.admin.accessHistory.step.ended', 'Ended {{at}}: {{why}}', {
-        at: historyTime(entry.ended_at),
-        why: labelled(END_REASONS, entry.end_reason ?? ''),
-      }),
+      timedLine(
+        t('pages.admin.accessHistory.step.ended', 'Ended {{at}}: {{why}}', {
+          at: historyTime(entry.ended_at),
+          why: labelled(END_REASONS, entry.end_reason ?? ''),
+        }),
+      ),
     );
   }
   if (entry.review_state !== null) {
     steps.push(
-      t('pages.admin.accessHistory.step.review', 'Review: {{state}}', { state: labelled(STATES, entry.review_state) }),
+      line(
+        t('pages.admin.accessHistory.step.review', 'Review: {{state}}', {
+          state: labelled(STATES, entry.review_state),
+        }),
+      ),
     );
   }
   return steps;
@@ -151,11 +185,13 @@ function elevationSteps(entry: AdministrationElevationHistoryEntry): string[] {
 
 function elevationRow(entry: AdministrationElevationHistoryEntry): AccessHistoryRow {
   const state = labelled(STATES, entry.state);
+  const subject = person(entry.user_id, entry.user_name, entry.user_email);
   return {
     key: `elevation-${entry.id}`,
     kind: 'elevation',
     at: entry.occurred_at,
-    subject: person(entry.user_id, entry.user_name, entry.user_email),
+    subject,
+    filterPerson: subject,
     subjectText: null,
     change:
       entry.level === null
@@ -177,7 +213,8 @@ function elevationRow(entry: AdministrationElevationHistoryEntry): AccessHistory
 
 function overrideRow(entry: AdministrationCentralOverrideEntry): AccessHistoryRow {
   const elevated =
-    entry.elevation_id === null ? [] : [t('pages.admin.accessHistory.underElevation', 'Made under an elevation')];
+    entry.elevation_id === null ? [] : [line(t('pages.admin.accessHistory.underElevation', 'Made under an elevation'))];
+  const writer = optionalPerson(entry.actor_user_id, entry.actor_name, entry.actor_email);
   return {
     key: `central_override-${entry.id}`,
     kind: 'central_override',
@@ -188,15 +225,40 @@ function overrideRow(entry: AdministrationCentralOverrideEntry): AccessHistoryRo
         ? null
         : t('pages.admin.accessHistory.project', 'Project {{id}}', { id: entry.project_id }),
     change: t('pages.admin.accessHistory.change.override', 'Changed a project they are not a member of'),
-    details: [entry.action, ...elevated],
-    actor: optionalPerson(entry.actor_user_id, entry.actor_name, entry.actor_email),
+    details: [line(entry.action), ...elevated],
+    actor: writer,
+    filterPerson: writer,
     source: entry.source === null ? '' : labelled(SOURCES, entry.source),
     reason: entry.reason_code === null ? [] : [reasonCodeLabel(entry.reason_code)],
   };
 }
 
-/** The row of an entry; null for a kind this build does not know. */
-export function accessHistoryRow(entry: AdministrationAccessHistoryEntry): AccessHistoryRow | null {
+/** The row of an entry of a kind a later server added: what every entry has, and no more. */
+function unknownRow(entry: {
+  readonly kind?: unknown;
+  readonly id?: unknown;
+  readonly occurred_at?: unknown;
+}): AccessHistoryRow {
+  const kind = String(entry.kind);
+  return {
+    key: `${kind}-${String(entry.id)}`,
+    kind,
+    at: typeof entry.occurred_at === 'string' ? entry.occurred_at : '',
+    subject: null,
+    subjectText: null,
+    change: t(
+      'pages.admin.accessHistory.change.unknown',
+      'This version of the console cannot show this entry. Reload the page.',
+    ),
+    details: [],
+    actor: null,
+    filterPerson: null,
+    source: '',
+    reason: [],
+  };
+}
+
+export function accessHistoryRow(entry: AdministrationAccessHistoryEntry): AccessHistoryRow {
   switch (entry.kind) {
     case 'role_grant':
       return grantRow(entry);
@@ -205,22 +267,21 @@ export function accessHistoryRow(entry: AdministrationAccessHistoryEntry): Acces
     case 'central_override':
       return overrideRow(entry);
     default:
-      return null;
+      return unknownRow(entry);
   }
 }
 
 /**
- * The choices of the person filter: the chosen person, the role holders and
- * everyone the loaded rows name, once each, by label.
+ * The choices of the person filter: the chosen person, the role holders and the
+ * people the filter keeps a loaded row for, once each, by label.
  */
 export function accessHistoryPeople(
   chosen: AccessHistoryPerson | null,
   holders: readonly AccessHistoryPerson[],
   rows: readonly AccessHistoryRow[],
 ): readonly AccessHistoryPerson[] {
-  const named = rows.flatMap((row) => [row.subject, row.actor]);
   const byId = new Map<number, AccessHistoryPerson>();
-  for (const candidate of [chosen, ...holders, ...named]) {
+  for (const candidate of [chosen, ...holders, ...rows.map((row) => row.filterPerson)]) {
     if (candidate !== null && !byId.has(candidate.id)) byId.set(candidate.id, candidate);
   }
   return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label));

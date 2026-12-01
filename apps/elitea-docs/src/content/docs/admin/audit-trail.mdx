@@ -31,23 +31,49 @@ From the Users page's row menu, the activity drawer filters this same audit data
 
 ## Access history
 
-**Security › Access history**, at `/admin/app/security/access-history`, answers "who changed who can do what". It needs `access.roles.view`, or one of the two broader permissions it narrows, `admin.auth.users` and `modes.users`, so the [Security auditor](/admin/users-and-roles) reads it. The page changes nothing.
+**Security › Access history** answers one question: who changed who can do what? Its address is `/admin/app/security/access-history`. The page changes nothing.
+
+To read it, you need `access.roles.view`. The broader permissions `admin.auth.users` and `modes.users` also open it. The [Security auditor](/admin/users-and-roles) holds `access.roles.view`.
 
 It lists three kinds of entry in one list, newest first:
 
 | Kind | An entry is | What it shows |
 |---|---|---|
-| **Role change** | One administration role assigned to or removed from one account. | The account, the role, who made the change, the time and the source (`console`, `api`, `scim`, `migration`, `bootstrap`, `operator` or `review`: see [the sources](/admin/users-and-roles#role-changes-are-recorded)). |
-| **Elevation** | One [break-glass](/admin/break-glass) elevation, listed at the time it was requested. | The person elevated, who asked and who answered, the level, how it was approved, its state, when it started and ended, its review state and the reason code. |
-| **Central override** | One write into a project by a person who is not a member of it, made with a central permission. These are the audit rows with `central_override`. | The project, the writer, the action, the source, the reason code, and whether it was made under an elevation. |
+| **Role change** | One administration role assigned to, or removed from, one account. | The account, the role, the actor, the time and the [source](/admin/users-and-roles#role-changes-are-recorded). |
+| **Elevation** | One [break-glass](/admin/break-glass) elevation, at the time of its request. | The people, the level, the approval path, the state, the times, the review state and the reason code. |
+| **Central override** | One write into a project by a person who is not its member, with a central permission. | The project, the writer, the action, the source, the reason code and an elevation mark. |
 
-**Reasons.** An elevation entry shows its reason code to everyone who can read the history. Its reason **text** is shown only to a person who holds `access.breakglass.review` through a standing role and is signed in through the browser; an access token, a break-glass session and an elevation never read it here. A central override entry shows the reason code only. A role change shows the note recorded with it, such as the `--reason` of the operator command.
+### Reasons
 
-**Filters.** **Person** narrows the list to entries about one account: the account whose role changed, the person elevated, or the writer of a central override. Select a name in the list to filter to that person. **Kind** keeps one of the three kinds. **From** and **To** keep whole days, in your time zone. **Load older entries** reads the next page.
+Every reader sees the reason code of an elevation. The reason **text** needs more:
 
-**Where the history starts.** Role changes are recorded from the upgrade that added the role history, and central overrides from the upgrade that added the role-use columns below. A change made outside Elitea, such as SQL run by hand against the database, leaves no entry. Central override entries are read from the audit trail, so they last as long as its retention keeps their rows; role changes and elevations are kept.
+- You hold `access.breakglass.review` through a standing role.
+- You are signed in through the browser.
 
-The same list is the API `GET /api/v2/admin/access/history`, with the query parameters `user_id`, `role`, `kind` (`role_grant`, `elevation` or `central_override`), `from` and `to` (RFC 3339; `from` is inside the period, `to` is not), `limit` (1 to 200, default 50) and `cursor`. The answer is `{ "total", "rows", "next_cursor" }`; each row names its `kind`. A `role` filter keeps role changes only.
+An access token and a break-glass session never read the text. An elevation does not give the permission to read it. A central override shows the reason code only. A role change shows the note that was recorded with it, for example the `--reason` of the operator command.
+
+### Filters
+
+- **Person** keeps the entries about one account. That is the account whose role changed, the person elevated, or the writer of a central override. Select such a name in the list to filter to that person.
+- **Kind** keeps one of the three kinds.
+- **From** and **To** keep whole days, in your time zone.
+- **Load older entries** reads the next page.
+
+### What the history holds
+
+Role changes start at the upgrade that added the role history. Central overrides start at the upgrade that added the role-use columns. A change made outside Elitea, such as SQL run by hand, leaves no entry.
+
+Central override entries come from the audit trail. They last as long as audit retention keeps their rows. Role changes and elevations are kept.
+
+### The API
+
+`GET /api/v2/admin/access/history` answers the same list. Its query parameters are:
+
+- `user_id`, `role` and `kind` (`role_grant`, `elevation` or `central_override`). A `role` filter keeps role changes only.
+- `from` and `to`, as RFC 3339 times. `from` is inside the period and `to` is not.
+- `limit` (1 to 200, default 50) and `cursor`.
+
+The answer is `{ "total", "rows", "next_cursor" }`. Each row names its `kind`.
 
 ## What is recorded
 

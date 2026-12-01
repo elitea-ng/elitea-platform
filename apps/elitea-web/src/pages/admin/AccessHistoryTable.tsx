@@ -1,7 +1,8 @@
 /**
- * The table of Admin › Security › Access history (R3.17, issue 2621). A
- * person's name is a control that filters the history to that person.
- * Read-only: nothing here writes.
+ * The table of Admin › Security › Access history (R3.17, issue 2621). The name
+ * the person filter keeps a row for is a control that filters the history to
+ * that person; every other name is text, since filtering by it would take the
+ * row away. Read-only: nothing here writes.
  */
 import type { ReactNode } from 'react';
 
@@ -16,7 +17,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
-import { historyTime, kindLabel, type AccessHistoryRow } from './accessHistoryRows';
+import { historyTime, kindLabel, type AccessHistoryLine, type AccessHistoryRow } from './accessHistoryRows';
 import type { AccessHistoryPerson } from './api/adminAccessHistoryApi';
 
 const NONE = '—';
@@ -25,11 +26,14 @@ const mutedSx = { color: 'role.textMuted' } as const;
 
 interface PersonProps {
   readonly person: AccessHistoryPerson | null;
+  /** The person the filter keeps this row for: only that name filters. */
+  readonly filterPerson: AccessHistoryPerson | null;
   readonly onPick: (person: AccessHistoryPerson) => void;
 }
 
-function Person({ person, onPick }: PersonProps): ReactNode {
+function Person({ person, filterPerson, onPick }: PersonProps): ReactNode {
   if (person === null) return NONE;
+  if (person.id !== filterPerson?.id) return person.label;
   return (
     <Link
       component="button"
@@ -49,10 +53,17 @@ function Person({ person, onPick }: PersonProps): ReactNode {
   );
 }
 
-function Lines({ lines }: { readonly lines: readonly string[] }): ReactNode {
-  return lines.map((line) => (
-    <Typography key={line} variant="bodySmall" component="div" sx={mutedSx}>
-      {line}
+function Lines({ lines }: { readonly lines: readonly AccessHistoryLine[] }): ReactNode {
+  // The index is part of the key: two lines of one row can read the same.
+  return lines.map(({ text, timed }, index) => (
+    <Typography
+      key={`${index}-${text}`}
+      variant="bodySmall"
+      component="div"
+      sx={mutedSx}
+      data-testid={timed === true ? 'admin-access-history-time' : undefined}
+    >
+      {text}
     </Typography>
   ));
 }
@@ -66,11 +77,15 @@ function HistoryRow({ row, onPick }: RowProps): ReactNode {
   return (
     <TableRow data-testid={`access-history-row-${row.key}`} data-kind={row.kind} sx={{ verticalAlign: 'top' }}>
       <TableCell>
-        <span data-testid="admin-access-history-time">{historyTime(row.at)}</span>
+        {row.at === '' ? NONE : <span data-testid="admin-access-history-time">{historyTime(row.at)}</span>}
       </TableCell>
       <TableCell>{kindLabel(row.kind)}</TableCell>
       <TableCell>
-        {row.subject === null ? (row.subjectText ?? NONE) : <Person person={row.subject} onPick={onPick} />}
+        {row.subject === null ? (
+          (row.subjectText ?? NONE)
+        ) : (
+          <Person person={row.subject} filterPerson={row.filterPerson} onPick={onPick} />
+        )}
       </TableCell>
       <TableCell>
         <Typography variant="bodyMedium" component="div">
@@ -79,10 +94,10 @@ function HistoryRow({ row, onPick }: RowProps): ReactNode {
         <Lines lines={row.details} />
       </TableCell>
       <TableCell>
-        <Person person={row.actor} onPick={onPick} />
+        <Person person={row.actor} filterPerson={row.filterPerson} onPick={onPick} />
       </TableCell>
       <TableCell>{row.source || NONE}</TableCell>
-      <TableCell>{row.reason.length === 0 ? NONE : <Lines lines={row.reason} />}</TableCell>
+      <TableCell>{row.reason.length === 0 ? NONE : <Lines lines={row.reason.map((text) => ({ text }))} />}</TableCell>
     </TableRow>
   );
 }

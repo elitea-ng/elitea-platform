@@ -7976,5 +7976,7 @@
   "pages.admin.accessHistory.userId": "User #{{id}}",
   "pages.admin.console.item.access-history": "Access history",
   "pages.admin.console.item.break-glass": "Break-glass",
-  "pages.admin.console.item.security-signals": "Security signals"
+  "pages.admin.console.item.security-signals": "Security signals",
+  "pages.admin.accessHistory.change.unknown": "This version of the console cannot show this entry. Reload the page.",
+  "pages.admin.accessHistory.filter.personHelp": "Whom an entry is about, or who made an override"
 }

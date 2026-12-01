@@ -21,7 +21,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -43,7 +43,13 @@ import {
   adminNavGroups,
   visibleAdminNavGroups,
 } from './adminNavItems';
-import { adminConsoleNavAreas, adminConsoleNavItems, type AdminConsoleNavItem } from './adminConsoleAreas';
+import {
+  adminConsoleNavAreas,
+  adminConsoleNavItems,
+  visibleConsoleNavAreas,
+  type AdminConsoleNavItem,
+} from './adminConsoleAreas';
+import { AdminNav } from './AdminNav';
 import { readPersistedAdminNavCollapsed, useAdminNavCollapsedStore } from './adminNavCollapsed';
 import { adminApiBaseUrl } from './adminUiConfig';
 import registry from './adminPermissionRegistry.json';
@@ -1134,19 +1140,39 @@ describe('the Security area', () => {
     expect(screen.queryByTestId('admin-nav-item-security-signals')).toBeNull();
   }, testTimeout(30_000));
 
-  // The second: the document lists every item. The four signal pages are one
-  // item, so the area shows five.
-  it('shows five items once the document lists the ADR-0058 pages and Break-glass', async () => {
+  // A tab left open through an upgrade: a newer server lists a page this build
+  // does not have. A link would open nothing, so there is none.
+  it('shows no link for a listed item this build has no page for', async () => {
     serveDocument(withSecurityItems(goldenDocument('super_admin'), SECURITY_ITEMS));
     await mountAdmin('/audit');
-    await vi.waitFor(() =>
-      expect(securityLabels()).toEqual([
-        'Security signals',
-        'Audit Trail',
-        'Access history',
-        'Break-glass',
-        'Data retention',
-      ]),
+    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Data retention']));
+  }, testTimeout(30_000));
+
+  // The second capability fixture: the document lists every item, in a build
+  // that has every page. The four signal pages are one item, so the area shows
+  // five.
+  it('shows five items once the ADR-0058 pages and Break-glass ship', async () => {
+    const shipped = adminConsoleNavAreas(adminConsoleNavItems().map((entry) => ({ ...entry, available: true })));
+    const document = withSecurityItems(goldenDocument('super_admin'), SECURITY_ITEMS);
+    const level = (itemId: string) =>
+      document.areas.flatMap((area) => area.items).find((entry) => entry.id === itemId)?.level ?? null;
+    const navigation = createRootRoute({
+      component: () => <AdminNav areas={visibleConsoleNavAreas(level, shipped)} />,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+          <RouterProvider router={createRouter({ routeTree: navigation, history: createMemoryHistory() })} />
+        </ThemeProvider>
+      </QueryClientProvider>,
     );
+    await screen.findByTestId('admin-nav-area-security');
+    expect(securityLabels()).toEqual([
+      'Security signals',
+      'Audit Trail',
+      'Access history',
+      'Break-glass',
+      'Data retention',
+    ]);
   }, testTimeout(30_000));
 });

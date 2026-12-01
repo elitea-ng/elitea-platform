@@ -54,6 +54,7 @@ export function AccessHistoryFilterBar({ filters, people, onChange }: AccessHist
         select
         size="small"
         label={t('pages.admin.accessHistory.filter.person', 'Person')}
+        helperText={t('pages.admin.accessHistory.filter.personHelp', 'Whom an entry is about, or who made an override')}
         value={filters.person}
         onChange={set('person')}
         sx={personSx}

@@ -7,7 +7,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getListAdministrationRoleHistoryResponseMock,
@@ -169,15 +169,80 @@ describe('Access history', () => {
   );
 
   it(
-    'filters to a person picked in the table',
+    'filters to a person picked in the table, and keeps their rows',
     async () => {
       const user = userEvent.setup();
       const queries = serveHistory();
       renderAdminRoute(<AdminAccessHistory />);
       await screen.findByTestId('access-history-table');
-      await user.click(within(row('role_grant-42')).getByRole('button', { name: 'Show only entries about Root' }));
-      await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('1'));
-      expect(screen.getByRole('combobox', { name: 'Person' })).toHaveTextContent('Root');
+      await user.click(within(row('role_grant-42')).getByRole('button', { name: 'Show only entries about Ada Admin' }));
+      await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('11'));
+      expect(screen.getByRole('combobox', { name: 'Person' })).toHaveTextContent('Ada Admin');
+    },
+    testTimeout(20_000),
+  );
+
+  // The server's person filter is whom an entry is about. A name it would not
+  // keep the row for is text: filtering by it would take the row away.
+  it(
+    'offers a filter only on a name the filter keeps the row for',
+    async () => {
+      const user = userEvent.setup();
+      serveHistory();
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByTestId('access-history-table');
+      const grant = within(row('role_grant-42'));
+      expect(grant.getByText('Root')).toBeInTheDocument();
+      expect(grant.getAllByRole('button')).toHaveLength(1);
+      // The writer of a central override is whom it is filtered by.
+      expect(
+        within(row('central_override-9051')).getByRole('button', { name: 'Show only entries about Ada Admin' }),
+      ).toBeInTheDocument();
+      // The choices are the same people: the grant's actor, who is the subject
+      // of no entry, is not one.
+      await user.click(screen.getByRole('combobox', { name: 'Person' }));
+      const options = (await screen.findAllByRole('option')).map((option) => option.textContent);
+      expect(options).toEqual(['Everyone', 'Ada Admin', 'Eli Operator', 'Hana Holder']);
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'keeps a row for a kind this build does not know, and the way to older entries',
+    async () => {
+      const later = { kind: 'access_review', id: 7, occurred_at: '2026-11-25T10:00:00Z' };
+      serveHistory(() => ({
+        total: 2,
+        next_cursor: 'next-1',
+        rows: [later as unknown as AdministrationRoleHistory['rows'][number]],
+      }));
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByTestId('access-history-table');
+      expect(row('access_review-7')).toHaveTextContent('access_review');
+      expect(row('access_review-7')).toHaveTextContent('This version of the console cannot show this entry.');
+      expect(screen.getByTestId('access-history-more')).toBeInTheDocument();
+      expect(screen.queryByTestId('access-history-empty')).not.toBeInTheDocument();
+    },
+    testTimeout(20_000),
+  );
+
+  it(
+    'shows a reason text that reads like its code, and marks every time for the screenshot',
+    async () => {
+      const errors = vi.spyOn(console, 'error');
+      const [, elevation] = EXAMPLE.rows;
+      serveHistory(() => ({
+        total: 1,
+        next_cursor: null,
+        rows: [{ ...elevation!, reason: 'Incident' } as AdministrationRoleHistory['rows'][number]],
+      }));
+      renderAdminRoute(<AdminAccessHistory />);
+      await screen.findByTestId('access-history-table');
+      expect(screen.getAllByText('Incident')).toHaveLength(2);
+      expect(errors.mock.calls.flat().join(' ')).not.toContain('same key');
+      // When, Requested, Started and Ended.
+      expect(screen.getAllByTestId('admin-access-history-time')).toHaveLength(4);
+      errors.mockRestore();
     },
     testTimeout(20_000),
   );

@@ -266,33 +266,38 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
   ];
 }
 
-/** Every area with every item of the table, ungated: the drift tests read it. */
-export function adminConsoleNavAreas(): readonly AdminConsoleNavArea[] {
+/** Every area with every item of `items` (the table), ungated: the drift tests read it. */
+export function adminConsoleNavAreas(
+  items: readonly AdminConsoleNavItem[] = adminConsoleNavItems(),
+): readonly AdminConsoleNavArea[] {
   const labels = areaLabels();
-  const items = adminConsoleNavItems();
   return AREA_ORDER.map((id) => ({ id, label: labels[id], items: items.filter((entry) => entry.area === id) }));
 }
 
 /**
  * Whether the document opens the item: `true`, `false`, or `undefined` while
- * the document is unknown. The document is the answer: an item it lists is
- * open. An unavailable item it does not list is never closed: the server
- * cannot list it yet, so its absence says nothing.
+ * the document is unknown. An unavailable item is never open and never closed:
+ * this build has no page for it, so it shows no link even to a newer server
+ * that lists it (a tab left open through an upgrade), and its absence from the
+ * document says nothing.
  */
 export function consoleItemOpen(entry: AdminConsoleNavItem, level: ConsoleItemLevel): boolean | undefined {
+  if (!entry.available) return undefined;
   const levels = [entry.id, ...(entry.standsFor ?? [])].map((id) => level(id));
   if (levels.some((answer) => answer === 'read' || answer === 'write')) return true;
-  if (!entry.available) return undefined;
   return levels.some((answer) => answer === undefined) ? undefined : false;
 }
 
 /**
  * The areas the document opens, each with the items it opens; an area with
- * none is left out.
+ * none is left out. `table` is this build's areas.
  */
-export function visibleConsoleNavAreas(level: ConsoleItemLevel): readonly AdminConsoleNavArea[] {
+export function visibleConsoleNavAreas(
+  level: ConsoleItemLevel,
+  table: readonly AdminConsoleNavArea[] = adminConsoleNavAreas(),
+): readonly AdminConsoleNavArea[] {
   const shown = (entry: AdminConsoleNavItem): boolean => consoleItemOpen(entry, level) === true;
-  return adminConsoleNavAreas()
+  return table
     .map((area) => ({ ...area, items: area.items.filter(shown) }))
     .filter((area) => area.items.length > 0);
 }

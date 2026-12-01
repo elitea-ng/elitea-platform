@@ -289,11 +289,17 @@ func (h *HistoryHandler) decodeCursor(raw string) (*historyCursor, error) {
 	if err != nil {
 		return nil, errHistoryCursor
 	}
+	// A four-digit year, as every time this route answers: the database
+	// refuses an instant far outside it, which would read as a server fault.
+	at := time.UnixMicro(micros).UTC()
+	if at.Year() < 1 || at.Year() > 9999 {
+		return nil, errHistoryCursor
+	}
 	index := slices.IndexFunc(h.sources, func(source HistorySource) bool { return source.Kind() == parts[1] })
 	if index < 0 || !h.sources[index].ValidID(parts[2]) {
 		return nil, errHistoryCursor
 	}
-	return &historyCursor{at: time.UnixMicro(micros).UTC(), source: index, id: parts[2]}, nil
+	return &historyCursor{at: at, source: index, id: parts[2]}, nil
 }
 
 // parse reads the query. Every error is safe to answer to the caller.

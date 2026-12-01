@@ -86,7 +86,7 @@ WHERE (sqlc.narg(user_id)::bigint IS NULL OR elevation.user_id = sqlc.narg(user_
   AND elevation.requested_at < sqlc.arg(to_time)::timestamptz;
 
 -- The audit rows of the central override (R0.6), served by the partial index
--- of shared 0289. The person filter is the writer. The reason TEXT is not
+-- of shared 0290. The person filter is the writer. The reason TEXT is not
 -- selected: the history shows the reason code only.
 -- name: ListAccessHistoryCentralOverrides :many
 SELECT event.id,

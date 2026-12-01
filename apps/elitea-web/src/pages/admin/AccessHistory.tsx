@@ -106,9 +106,7 @@ export function AdminAccessHistory(): ReactNode {
   const [picked, setPicked] = useState<AccessHistoryPerson | null>(null);
   const history = useAccessHistory(filters);
   const holders = useAccessHistoryHolders();
-  const rows = (history.data?.pages ?? []).flatMap((page) =>
-    page.rows.flatMap((entry) => accessHistoryRow(entry) ?? []),
-  );
+  const rows = (history.data?.pages ?? []).flatMap((page) => page.rows.map(accessHistoryRow));
   const people = accessHistoryPeople(picked, holders, rows);
 
   const change = (next: AccessHistoryFilters): void => {

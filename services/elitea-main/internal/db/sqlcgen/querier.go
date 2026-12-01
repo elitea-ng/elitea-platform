@@ -433,7 +433,7 @@ type Querier interface {
 	IsCurrentUserProjectMember(ctx context.Context, arg IsCurrentUserProjectMemberParams) (bool, error)
 	LinkAuthProviderIfMissing(ctx context.Context, arg LinkAuthProviderIfMissingParams) (int64, error)
 	// The audit rows of the central override (R0.6), served by the partial index
-	// of shared 0289. The person filter is the writer. The reason TEXT is not
+	// of shared 0290. The person filter is the writer. The reason TEXT is not
 	// selected: the history shows the reason code only.
 	ListAccessHistoryCentralOverrides(ctx context.Context, arg ListAccessHistoryCentralOverridesParams) ([]ListAccessHistoryCentralOverridesRow, error)
 	// One entry per elevation, at the time it was requested: that time never

@@ -42,17 +42,19 @@ The areas and items in the sidebar come from the [capability document](#what-the
 
 ## The Security area
 
-**Security** is the Security auditor's home. It is the one place for what happened and who can do what, and holds up to five items:
+**Security** is the home of the Security auditor. It holds up to five items:
 
 | Item | What it is | Who sees it |
 | --- | --- | --- |
-| **Security signals** | One item for the signal overview, the signals, the detection rules and the export. Not in the console yet: it appears when those pages ship. | |
+| **Security signals** | One item for the signal overview, the signals, the detection rules and the export. It appears when those pages ship. | Not in the console yet. |
 | **Audit Trail** | The [record of what happened](/admin/audit-trail), at `/admin/app/audit`. | A role that reads the audit trail. |
-| **Access history** | [Role changes, elevations and central overrides](/admin/audit-trail#access-history), at `/admin/app/security/access-history`. | A role that reads administration roles (`access.roles.view`). |
-| **Break-glass** | The [elevation requests and reviews](/admin/break-glass). Not in the console yet. | |
-| **Data retention** | Retention policies and legal holds, at `/admin/app/retention`. It has no view-only form: it shows only to a holder of `retention.manage` or `legal_hold.manage`, so the Security auditor does not see it. | A platform administrator or another holder of those permissions. |
+| **Access history** | [Role changes, elevations and central overrides](/admin/audit-trail#access-history), at `/admin/app/security/access-history`. | A role that reads administration roles. |
+| **Break-glass** | The [elevation requests and reviews](/admin/break-glass). | Not in the console yet. |
+| **Data retention** | Retention policies and legal holds, at `/admin/app/retention`. It has no view-only form. | A holder of `retention.manage` or `legal_hold.manage`. |
 
-**Credential inventory** is not in this area; it is in **Agents and governance**. A person whose roles open only the Security area lands on its first item. The Security auditor also reads **Access** in **People and access**, so it lands on **Home**, with a card for each of the two areas.
+The Security auditor does not see **Data retention**. **Credential inventory** is not in this area. It is in **Agents and governance**.
+
+A person whose roles open only the Security area lands on its first item. The Security auditor also reads **Access** in **People and access**. So the auditor lands on **Home**, with one card for each of the two areas.
 
 ## Home
 
@@ -90,7 +92,7 @@ While the console reads the capability document, the sidebar shows that it is lo
 
 ### The six areas on an upgraded deployment
 
-The six areas are controlled by **Admin › Features › Administration console › Six labelled areas** (`admin_console_areas`). A new deployment has it on. On a deployment upgraded from a release that already had administrators, the upgrade turns it off for one release, so administrators keep the navigation they know: two unlabelled groups, with **Roles** and **Access history** among the first, and **Tasks** and **Schedules & Tasks** as two items. In that navigation an item is listed when you hold a permission its page accepts. Turn the setting on when you are ready; a later release removes the old navigation.
+The six areas are controlled by **Admin › Features › Administration console › Six labelled areas** (`admin_console_areas`). A new deployment has it on. An upgrade from a release that already had administrators turns it off for one release. Administrators then keep the navigation they know: two unlabelled groups. The first group holds **Roles** and **Access history**. **Tasks** and **Schedules & Tasks** are two items. In that navigation an item is listed when you hold a permission its page accepts. Turn the setting on when you are ready; a later release removes the old navigation.
 
 ## Dangerous actions ask for a reason
 

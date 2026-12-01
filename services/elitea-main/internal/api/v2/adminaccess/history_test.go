@@ -222,6 +222,8 @@ func TestTheAccessHistoryRefusesAQueryItCannotAnswer(t *testing.T) {
 		"from=2026-11-02T00:00:00Z&to=2026-11-01T00:00:00Z",
 		"cursor=nonsense", "cursor=1.elevation.2", "cursor=1.role_grant.x", "cursor=x.role_grant.1",
 		"cursor=1.role_grant.1&offset=1",
+		// Instants no entry has, and the database cannot hold.
+		"cursor=9223372036854775807.role_grant.1", "cursor=-9223372036854775808.role_grant.1",
 	} {
 		if status, _ := readHistory(t, router, *session(1), query); status != http.StatusBadRequest {
 			t.Errorf("?%s = %d, want 400", query, status)

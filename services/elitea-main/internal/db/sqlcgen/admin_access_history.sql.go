@@ -135,7 +135,7 @@ type ListAccessHistoryCentralOverridesRow struct {
 }
 
 // The audit rows of the central override (R0.6), served by the partial index
-// of shared 0289. The person filter is the writer. The reason TEXT is not
+// of shared 0290. The person filter is the writer. The reason TEXT is not
 // selected: the history shows the reason code only.
 func (q *Queries) ListAccessHistoryCentralOverrides(ctx context.Context, arg ListAccessHistoryCentralOverridesParams) ([]ListAccessHistoryCentralOverridesRow, error) {
 	rows, err := q.db.Query(ctx, listAccessHistoryCentralOverrides,
