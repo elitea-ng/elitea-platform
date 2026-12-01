@@ -676,6 +676,7 @@ export const getListAdministrationAccessTokensResponseMock =
         owner_name: "Ada Admin",
         owner_email: "ada@example.com",
         owner_suspended: false,
+        last_used_at: "2026-11-30T10:00:00Z",
       },
       {
         id: 42,
@@ -687,6 +688,7 @@ export const getListAdministrationAccessTokensResponseMock =
         owner_name: "Sam Auditor",
         owner_email: "sam@example.com",
         owner_suspended: false,
+        last_used_at: null,
       },
     ],
   });
