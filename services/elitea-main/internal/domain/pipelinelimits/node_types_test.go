@@ -110,7 +110,7 @@ func parallelOver(secondType string) string {
 // An inline LLM node (FU-247) or any other non-Agent node cannot run as a
 // fixed Parallel branch: refused at save and at start, naming both nodes.
 func TestCheckRefusesAParallelBranchThatIsNotAnAgentOrLLMNode(t *testing.T) {
-	for _, nodeType := range []string{"state_modifier", "toolkit", "printer"} {
+	for _, nodeType := range []string{"state_modifier", "mcp", "printer"} {
 		doc := parallelOver(nodeType)
 		for name, err := range map[string]error{
 			"save":  pipelinelimits.Check(doc),
@@ -136,6 +136,7 @@ func TestCheckAdmitsAgentAndLLMBranchesAndLeavesMalformedBranchesToTheCompiler(t
 	for name, doc := range map[string]string{
 		"agent branches":             parallelOver("agent"),
 		"inline llm branch (FU-247)": parallelOver("llm"),
+		"toolkit branch":             parallelOver("toolkit"),
 		"missing node":               strings.Replace(parallelOver("llm"), "node: second", "node: absent", 1),
 		"non-scalar node":            strings.Replace(parallelOver("llm"), "node: second", "node: [second]", 1),
 		"non-list branches":          strings.Replace(parallelOver("llm"), "[{id: one, node: first}, {id: two, node: second}]", "first", 1),

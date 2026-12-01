@@ -53,6 +53,17 @@ describe('fixed Parallel settings and YAML roundtrip', () => {
     const all = renderExtensionCard(EditableParallelSettings, yaml.replace('    input: [prefix]\n', '    input: []\n'));
     expect(await all.findByText('Declared inputs: all state variables. Declared outputs: note.')).toBeVisible();
   });
+  it('summarises a Toolkit branch by its toolkit, tool and outputs', async () => {
+    const yaml = parallelYaml.replace(
+      "  - id: Agent_right\n    type: agent\n    tool: right_participant\n    input_mapping: {task: {type: fstring, value: 'Keep {prefix}.'}}\n    output: [note]\n",
+      "  - id: Agent_right\n    type: toolkit\n    toolkit_name: ETL artifacts\n    tool: create_file\n    input_mapping: {filename: {type: variable, value: prefix}}\n    output: [note]\n",
+    );
+    expect(yaml).not.toBe(parallelYaml);
+    const screen = renderExtensionCard(EditableParallelSettings, yaml);
+    expect(await screen.findByText('Toolkit node Agent_right runs ETL artifacts.create_file. Edit its inputs on the Toolkit card.')).toBeVisible();
+    expect(screen.getByText('Declared outputs: note.')).toBeVisible();
+    expect(screen.getAllByText(/Task mapping:/u)).toHaveLength(1);
+  });
   it('round-trips On Error and Join as the exact YAML keys and offers merge only with stop', async () => {
     const screen = renderExtensionCard(EditableParallelSettings, parallelYaml);
     const user = userEvent.setup();

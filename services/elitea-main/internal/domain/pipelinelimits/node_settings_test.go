@@ -270,3 +270,53 @@ nodes:
 		})
 	}
 }
+
+func TestNodeSettingsParallelToolkitAdmitsAutomaticAndRefusesNodeErrorsBoundary(t *testing.T) {
+	t.Parallel()
+	admitted := `entry_point: gather
+state:
+  a_out: str
+  b_out: str
+  gathered: {type: list, value: []}
+nodes:
+  - id: gather
+    type: parallel
+    branches:
+      - {id: a, node: tk_a}
+      - {id: b, node: code_b}
+    max_concurrency: 2
+    wait: all
+    output: [gathered]
+    transition: END
+  - id: tk_a
+    type: toolkit
+    toolkit_name: ETL artifacts
+    tool: create_file
+    input_mapping: {filename: {type: fixed, value: report.json}}
+    output: [a_out]
+    settings: {retry_on_fail: true, max_tries: 3, wait_between_tries_ms: 500, on_error: continue, always_output_data: true, execute_once: true, timeout_ms: 5000}
+  - id: code_b
+    type: code
+    code: 'return "ok"'
+    output: [b_out]
+`
+	if err := pipelinelimits.Check(admitted); err != nil {
+		t.Fatalf("admitted parallel toolkit settings refused: %v", err)
+	}
+
+	for name, badMapping := range map[string]string{
+		"key node_errors":      `{node_errors: {type: fixed, value: "x"}}`,
+		"variable node_errors": `{filename: {type: variable, value: node_errors}}`,
+	} {
+		badMapping := badMapping
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			doc := strings.Replace(admitted, `{filename: {type: fixed, value: report.json}}`, badMapping, 1)
+			api := pipelinelimits.Refusal(pipelinelimits.Check(doc))
+			want := "Node tk_a: " + pipelinelimits.NodeSettingsRefusalTexts["node_errors_nested_mapping"]
+			if api == nil || api.Code != pipelinelimits.CodeNodeSettingsInvalid || api.Message != want {
+				t.Fatalf("got %v, want %q", api, want)
+			}
+		})
+	}
+}

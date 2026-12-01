@@ -255,6 +255,28 @@ impl DirectToolNodeDefinition {
         &self.input_mapping
     }
 
+    /// The state keys this node's `variable` mappings read.
+    pub(super) fn mapped_variables(&self) -> impl Iterator<Item = &str> {
+        self.input_mapping
+            .values()
+            .filter_map(|mapping| match mapping {
+                DirectToolInputMapping::Variable(key) => Some(key.as_str()),
+                _ => None,
+            })
+    }
+
+    /// The placeholder keys this node's `fstring` mappings look up, by the
+    /// renderer's own rules (`render_fstring`).
+    pub(super) fn template_keys(&self) -> impl Iterator<Item = &str> {
+        self.input_mapping
+            .values()
+            .filter_map(|mapping| match mapping {
+                DirectToolInputMapping::Template(template) => Some(fstring_keys(template)),
+                _ => None,
+            })
+            .flatten()
+    }
+
     pub(super) const fn structured_output(&self) -> bool {
         self.structured_output
     }
@@ -2316,6 +2338,30 @@ fn ensure_bounded_mapping_value(value: &Value) -> Result<(), DirectToolConfigura
     Ok(())
 }
 
+fn fstring_keys(template: &str) -> Vec<&str> {
+    let mut keys = Vec::new();
+    let mut cursor = 0;
+    while let Some(relative_open) = template[cursor..].find('{') {
+        let open = cursor + relative_open;
+        let Some(relative_end) = template[open + 1..].find('}') else {
+            break;
+        };
+        let end = open + 1 + relative_end;
+        let key = &template[open + 1..end];
+        if valid_output_key(key)
+            && key
+                .bytes()
+                .all(|byte| byte == b'_' || byte.is_ascii_alphanumeric())
+        {
+            keys.push(key);
+            cursor = end + 1;
+        } else {
+            cursor = open + 1;
+        }
+    }
+    keys
+}
+
 fn render_fstring(template: &str, state: &State) -> Result<String, DirectToolExecutionError> {
     let mut rendered = String::with_capacity(template.len());
     let mut cursor = 0;
@@ -2411,7 +2457,7 @@ pub(super) fn ensure_state_type(
     }
 }
 
-fn builtin_state_type(key: &str) -> Option<&'static str> {
+pub(super) fn builtin_state_type(key: &str) -> Option<&'static str> {
     match key {
         "input" | "output" | "result" | "router_output" | "elitea_response" | "printer_output"
         | "session_id" => Some("str"),

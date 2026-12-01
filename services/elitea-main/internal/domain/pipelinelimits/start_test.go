@@ -95,3 +95,38 @@ func TestSaveCheckIgnoresToolAttachment(t *testing.T) {
 		t.Fatalf("a save must not require the toolkit to be attached first: %v", err)
 	}
 }
+
+func TestCheckStartRefusesUnattachedParallelToolkitAndAdmitsWhenAttached(t *testing.T) {
+	doc := `entry_point: gather
+state:
+  joined: list
+  out: str
+nodes:
+  - id: gather
+    type: parallel
+    branches:
+      - {id: one, node: write_report}
+      - {id: two, node: worker_b}
+    max_concurrency: 2
+    wait: all
+    output: [joined]
+    transition: END
+  - id: write_report
+    type: toolkit
+    toolkit_name: ETL artifacts
+    tool: create_file
+    output: [out]
+  - id: worker_b
+    type: llm
+    input_mapping: {task: {type: fixed, value: hi}}
+    output: [out]
+`
+	err := pipelinelimits.CheckStart(doc, []string{"other_toolkit"})
+	api := pipelinelimits.Refusal(err)
+	if api == nil || api.Code != pipelinelimits.CodeToolkitNotAttached || api.Status != http.StatusUnprocessableEntity {
+		t.Fatalf("unattached parallel toolkit: got %v, want %s", err, pipelinelimits.CodeToolkitNotAttached)
+	}
+	if err := pipelinelimits.CheckStart(doc, []string{"ETL artifacts"}); err != nil {
+		t.Fatalf("attached parallel toolkit: got %v, want admitted", err)
+	}
+}

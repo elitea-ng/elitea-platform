@@ -100,15 +100,43 @@ func TestCheckRefusesADirectRouterChildWithItsOwnText(t *testing.T) {
 	}
 }
 
-// D7: the generic branch refusal names Code, HTTP Request and DB, in the exact sentence
+// D7: the generic branch refusal names Code, HTTP Request, DB and Toolkit, in the exact sentence
 // the Web editor shows (graphParallelAdmission.helpers.ts branchKindMessage).
 func TestTheBranchRefusalSentenceNamesCodeAsTheWebEditorDoes(t *testing.T) {
 	var api *apierr.APIError
 	if !errors.As(pipelinelimits.Check(parallelOver("state_modifier")), &api) {
 		t.Fatal("a State Modifier branch was admitted")
 	}
-	const web = `node "second" as a Parallel branch, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node or a DB node. Put the "state_modifier" node in a saved pipeline and run that pipeline from an Agent node.`
+	const web = `node "second" as a Parallel branch, but a branch can only run an Agent node (a saved agent or pipeline), an LLM node, a Code node, an HTTP Request node, a DB node or a Toolkit node. Put the "state_modifier" node in a saved pipeline and run that pipeline from an Agent node.`
 	if !strings.HasSuffix(api.Message, web) {
 		t.Errorf("message %q does not end with the Web sentence", api.Message)
+	}
+}
+
+func TestCheckAdmitsToolkitParallelBranchAndRefusesMcpAndToolkitMapWorker(t *testing.T) {
+	parallelDoc := parallelOver("toolkit")
+	if err := pipelinelimits.Check(parallelDoc); err != nil {
+		t.Errorf("parallel toolkit save: %v", err)
+	}
+	if err := pipelinelimits.CheckStart(parallelDoc, []string{"Research"}); err != nil {
+		t.Errorf("parallel toolkit start: %v", err)
+	}
+
+	for name, tc := range map[string]struct {
+		doc  string
+		code string
+	}{
+		"parallel mcp":       {parallelOver("mcp"), pipelinelimits.CodeParallelBranchUnsupported},
+		"map toolkit worker": {mapOver("toolkit", "    reduction: ordered_collection\n"), pipelinelimits.CodeMapFormUnsupported},
+	} {
+		for phase, err := range map[string]error{
+			"save":  pipelinelimits.Check(tc.doc),
+			"start": pipelinelimits.CheckStart(tc.doc, []string{"Research"}),
+		} {
+			var api *apierr.APIError
+			if !errors.As(err, &api) || api.Code != tc.code {
+				t.Fatalf("%s %s: got %v, want %s", name, phase, err, tc.code)
+			}
+		}
 	}
 }
