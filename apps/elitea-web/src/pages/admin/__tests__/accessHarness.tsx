@@ -23,7 +23,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const GO_TESTDATA = join(process.cwd(), '../../services/elitea-main/internal/api/v2/adminaccess/testdata');
 
 /** A golden of the Go adminaccess tests, the server's own answer. */
-export function golden(path: string): Record<string, unknown> {
+function golden(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(GO_TESTDATA, path), 'utf8')) as Record<string, unknown>;
 }
 

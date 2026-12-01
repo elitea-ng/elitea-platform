@@ -7,7 +7,7 @@ import { t } from '@/shared/i18n';
 
 import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
 
-export const ACCESS_TABS = [
+const ACCESS_TABS = [
   'administrators',
   'roles',
   'compare',
