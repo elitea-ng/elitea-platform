@@ -712,6 +712,12 @@ func entraGovernanceAtBoot(
 	case err == nil:
 	case errors.Is(err, identityproviders.ErrNotFound), identityproviders.IsSchemaMissing(err):
 		return nil, nil
+	case errors.Is(err, identityproviders.ErrUnreadableDefinition):
+		// A broken stored row never stops the boot (ADR-0059 R2.7b,
+		// stored_identity_providers.go): Entra governance waits for the
+		// repair, which needs a restart to take effect here.
+		logger.Error("Entra governance is off: the stored OIDC provider is unreadable", "err", err)
+		return nil, nil
 	default:
 		return nil, fmt.Errorf("read the enabled identity provider for Entra governance: %w", err)
 	}
