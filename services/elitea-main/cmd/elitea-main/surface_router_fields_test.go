@@ -58,6 +58,9 @@ var surfaceRouterUnsetFields = map[string]string{
 		"behind their default-mode gates",
 	"PostureInitialGlobalAdmins": "the configured bootstrap list one access posture check reads; the " +
 		"posture route mounts without it behind the same access.roles.view gate, no permission decision",
+	"PostureBreakGlass": "the start-time configuration the break-glass access posture checks read (sign-in " +
+		"planes, trusted proxies, sealed range, notice webhook); the posture route mounts without it behind " +
+		"the same access.roles.view gate, no permission decision",
 	"AgentToolsCache":         reasonSectionCache,
 	"ApprovalPolicyCache":     reasonSectionCache,
 	"ContentControlsCache":    reasonSectionCache,

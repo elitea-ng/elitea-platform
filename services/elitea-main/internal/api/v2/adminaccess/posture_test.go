@@ -38,6 +38,15 @@ type postureResponse struct {
 				Name  string `json:"name"`
 				Email string `json:"email"`
 			} `json:"people"`
+			Credentials []struct {
+				ID        string    `json:"id"`
+				Label     string    `json:"label"`
+				Level     string    `json:"level"`
+				Unbound   bool      `json:"unbound"`
+				IssuedAt  time.Time `json:"issued_at"`
+				ExpiresAt time.Time `json:"expires_at"`
+			} `json:"credentials"`
+			Elevations []string `json:"elevations"`
 		} `json:"facts"`
 	} `json:"checks"`
 	Failures  int       `json:"failures"`

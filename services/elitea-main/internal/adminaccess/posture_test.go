@@ -9,8 +9,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
-// The registry of R2.14a: stable ids, known severities, fail before warn
-// before info, and the eight checks of the story.
+// The registry of R2.14a and R2.14b: stable ids, known severities, fail
+// before warn before info, and the checks of both stories.
 func TestThePostureRegistryIsValid(t *testing.T) {
 	t.Parallel()
 	checks := adminaccess.PostureChecks()
@@ -18,6 +18,17 @@ func TestThePostureRegistryIsValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]adminaccess.PostureSeverity{
+		adminaccess.PostureNoEmergencyPath:               adminaccess.PostureFail,
+		adminaccess.PostureBreakGlassApprovalOff:         adminaccess.PostureFail,
+		adminaccess.PostureSealedWithoutTrustedProxies:   adminaccess.PostureFail,
+		adminaccess.PostureSealedCredentialExpired:       adminaccess.PostureFail,
+		adminaccess.PostureNoNoticeChannel:               adminaccess.PostureFail,
+		adminaccess.PostureTooFewApprovers:               adminaccess.PostureWarn,
+		adminaccess.PostureNoIndependentReviewer:         adminaccess.PostureWarn,
+		adminaccess.PostureUnreviewedElevations:          adminaccess.PostureWarn,
+		adminaccess.PostureSealedCredentialExpiring:      adminaccess.PostureWarn,
+		adminaccess.PostureUnboundSealedCredential:       adminaccess.PostureWarn,
+		adminaccess.PostureSealedWithoutNetworkRange:     adminaccess.PostureInfo,
 		adminaccess.PostureBuiltInNameCollision:          adminaccess.PostureFail,
 		adminaccess.PostureBuiltInSetDrift:               adminaccess.PostureFail,
 		adminaccess.PostureInheritTokens:                 adminaccess.PostureWarn,
