@@ -447,6 +447,38 @@ jobs:
             -e PWTEST_SHARD_WEIGHTS="${{ matrix.weights }}" \
             mcr.microsoft.com/playwright:v1.62.1-noble \
             npx playwright test --project=${{ matrix.engine }} ${{ matrix.shard && format('--shard={0}', matrix.shard) || '' }}
+      - name: Sealed break-glass sign-in with the identity provider stopped (smoke leg)
+        # ADR-0059 R2.7c (#2601). The journey stops oidc-mock, so it runs
+        # AFTER the leg's own run, on the smoke leg (scripts/ci/e2e-legs.mjs
+        # SMOKE_LEG), the one leg every run of this job has. On a same-repo
+        # pull request this job runs only when reaches-images is true, so
+        # scripts/ci/e2e-lane-filter.sh counts the sealed spec and the sealed
+        # sign-in code as image paths; the native legs cannot stop one service
+        # and do not run it. The nightly run on main always runs it. The Playwright container
+        # has no container runtime, so the verb on the host issues the
+        # credential in the Main container, stops oidc-mock, runs the
+        # `sealed-break-glass` project, checks the database and starts
+        # oidc-mock again whatever happened. `-e E2E_SEALED_CREDENTIAL` with no
+        # value passes the verb's export through without putting the value in
+        # this log. `--reporter=list` and no HTML report: the HTML report
+        # titles each fill with its value, and the leg's report is uploaded.
+        # Its own output directory, so the leg's results are not replaced.
+        if: ${{ matrix.leg == 'chromium-1of2' }}
+        env:
+          COMPOSE_BIN: docker compose
+          E2E_PORT: "8080"
+        run: |
+          bash scripts/e2e-stack.sh sealed-break-glass -- \
+            docker run --rm --network host \
+              -v "$PWD":/work -w /work \
+              -e CI=true \
+              -e E2E_REUSE_STACK=1 \
+              -e E2E_PORT=8080 \
+              -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
+              -e E2E_TZ="${E2E_TZ:-UTC}" \
+              -e E2E_SEALED_CREDENTIAL \
+              mcr.microsoft.com/playwright:v1.62.1-noble \
+              npx playwright test --project=sealed-break-glass --reporter=list --output=playwright-results/sealed-break-glass
       - name: Give the report back to the runner user
         # The container runs as root, so playwright-results/ and
         # playwright-report/ come back root-owned. upload-artifact can still READ

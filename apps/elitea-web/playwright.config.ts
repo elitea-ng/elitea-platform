@@ -319,6 +319,22 @@ const FIXTURE_ISOLATION_JOURNEY = /journeys\/api\/api\.fixture-isolation\.spec\.
  * here, so a new flag-writing journey cannot land in a sharded project by
  * default.
  */
+/*
+ * ── THE SEALED BREAK-GLASS JOURNEY (ADR-0059 R2.7c, #2601) ───────────────
+ *
+ * It signs in with a sealed credential while the identity provider is
+ * STOPPED. So it cannot run beside the other journeys (every OIDC sign-in
+ * would fail while it runs), and it cannot prepare itself: in CI the suite
+ * runs in a container with no container runtime, and the credential is
+ * issued in the Main container, the operator path. `scripts/e2e-stack.sh
+ * sealed-break-glass -- <playwright command>` issues it, stops oidc-mock,
+ * runs the command with this project, checks the database and starts
+ * oidc-mock again in an EXIT trap. ci-web-e2e.yml runs it on the smoke leg,
+ * after the leg's own run. Both engine projects ignore the spec, so nothing
+ * runs it without the verb.
+ */
+const SEALED_BREAK_GLASS_JOURNEY = /journeys\/admin\/break-glass\.sealed\.spec\.ts/;
+
 const PLATFORM_FLAG_JOURNEYS = [
   /journeys\/admin\/admin\.agent-publishing-guardrails\.spec\.ts/,
   /journeys\/admin\/admin\.branding\.spec\.ts/,
@@ -572,6 +588,7 @@ export default defineConfig({
         SUPPORT_JOURNEY,
         EMPTY_TOOLKIT_LIST_JOURNEY,
         FIXTURE_ISOLATION_JOURNEY,
+        SEALED_BREAK_GLASS_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -594,6 +611,7 @@ export default defineConfig({
         SUPPORT_JOURNEY,
         EMPTY_TOOLKIT_LIST_JOURNEY,
         FIXTURE_ISOLATION_JOURNEY,
+        SEALED_BREAK_GLASS_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -659,6 +677,39 @@ export default defineConfig({
       testMatch: PLATFORM_FLAG_JOURNEYS,
       workers: 1,
       fullyParallel: false,
+    },
+
+    /*
+     * ── sealed-break-glass (ADR-0059 R2.7c) ───────────────────────────────
+     *
+     * Only through `scripts/e2e-stack.sh sealed-break-glass` (see
+     * SEALED_BREAK_GLASS_JOURNEY above). No `dependencies`: `setup` signs
+     * in through the identity provider, which is stopped. No storage state:
+     * the journey starts signed out, as a person whose provider is down.
+     * Chromium only: the sealed cookie is `__Host-` and Secure, and the stack
+     * serves http://localhost, which Chromium treats as a secure origin and
+     * WebKit does not. `retries: 0`: a credential works once, so a retry
+     * could only fail.
+     */
+    {
+      name: 'sealed-break-glass',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...JOURNEY_MOTION,
+        storageState: { cookies: [], origins: [] },
+        // Not CHROMIUM_LAUNCH_OPTIONS: --disable-web-security would weaken
+        // the same-origin rules the page's form and cookie depend on.
+        launchOptions: { args: ['--no-sandbox'] },
+        // No artifact may hold the credential: a trace records the typed
+        // value. The field is a password field, so screenshots and video show
+        // dots; they stay for a failure's diagnosis. The HTML report titles
+        // each fill with its value, so CI runs this project with the list
+        // reporter only (ci-web-e2e.yml; shape rule 11 holds it).
+        trace: 'off',
+      },
+      testMatch: SEALED_BREAK_GLASS_JOURNEY,
+      retries: 0,
+      workers: 1,
     },
 
     /*

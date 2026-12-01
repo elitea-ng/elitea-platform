@@ -4,6 +4,9 @@
 #   ./scripts/e2e-stack.sh up       — bring up the full E2E stack (waits for healthy)
 #   ./scripts/e2e-stack.sh seed     — provision oidc-mock users + DB rows
 #   ./scripts/e2e-stack.sh down     — tear down the stack
+#   ./scripts/e2e-stack.sh sealed-break-glass -- <playwright command>
+#                                    — the sealed break-glass journey with the
+#                                      identity provider stopped (compose only)
 #
 # Podman/docker detection:
 #   CI (GitHub Actions ubuntu-latest) has `docker compose` (v2 plugin).
@@ -2964,6 +2967,144 @@ PUBLISH_SQL
     echo "→ Seed complete."
     ;;
 
+  sealed-break-glass)
+    # The sealed break-glass journey (ADR-0059 R2.7c, #2601): sign in with a
+    # sealed credential while the identity provider is DOWN.
+    #
+    #   ./scripts/e2e-stack.sh sealed-break-glass -- <the Playwright command>
+    #
+    # The journey (e2e/journeys/admin/break-glass.sealed.spec.ts, project
+    # `sealed-break-glass`) runs in a container with no container runtime in
+    # CI, so it cannot issue a credential in the Main container or stop the
+    # mock identity provider itself. This verb does both around the command it
+    # is given, and the spec asserts what the browser sees:
+    #
+    #   1. a person of its own (e2e-sealed@autotest.local, no role), and the
+    #      break_glass section's sealed duration at its minimum, 1 minute, so
+    #      the journey can wait out the expiry;
+    #   2. `elitea-main break-glass issue` in the Main container, the operator
+    #      path; the credential goes to the command as E2E_SEALED_CREDENTIAL,
+    #      never to a file or the log;
+    #   3. `stop oidc-mock`, so nothing the journey does can reach it;
+    #   4. the command; then, from the database, the facts the browser cannot
+    #      read: the `started` admin.elevation event with the path `sealed`
+    #      for that person, and its activation notice rows;
+    #   5. ALWAYS (an EXIT trap, a failure included): oidc-mock started and
+    #      answering again, and the duration row removed. Without the first,
+    #      no later sign-in in this stack works.
+    #
+    # Compose only: the native supervisor cannot stop one service.
+    shift
+    [ "${1:-}" = "--" ] && shift
+    if [ "$#" -eq 0 ]; then
+      echo "Usage: $0 sealed-break-glass -- <playwright command…>" >&2
+      exit 2
+    fi
+    if [ "$E2E_STACK" != compose ]; then
+      echo "ERROR: sealed-break-glass needs E2E_STACK=compose: it stops oidc-mock, and the native supervisor stops no single service." >&2
+      exit 2
+    fi
+    SEALED_MAIN=$(stack_container elitea-main "${E2E_PROJECT}.*elitea-main")
+    SEALED_PG=$(stack_container postgres)
+    if [ -z "$SEALED_MAIN" ] || [ -z "$SEALED_PG" ]; then
+      echo "ERROR: could not locate the elitea-main or the postgres container. Is the stack up and seeded?" >&2
+      exit 1
+    fi
+    SEALED_EMAIL="e2e-sealed@autotest.local"
+    SEALED_OIDC="http://localhost:${E2E_OIDC_PORT:-9400}/.well-known/openid-configuration"
+    sealed_psql() { stack_psql "$SEALED_PG" -v ON_ERROR_STOP=1 -U elitea -d elitea -qtA "$@"; }
+
+    sealed_restore() {
+      local status=$?
+      trap - EXIT
+      echo "→ Restoring the identity provider and the break_glass section…"
+      stack_start_service oidc-mock >/dev/null 2>&1 || true
+      local deadline=$(( $(date +%s) + 90 ))
+      until curl -sf "$SEALED_OIDC" >/dev/null 2>&1; do
+        if [ "$(date +%s)" -ge "$deadline" ]; then
+          echo "ERROR: oidc-mock does not answer again after the sealed journey; later sign-ins in this stack fail." >&2
+          status=1
+          break
+        fi
+        sleep 2
+      done
+      sealed_psql -c "DELETE FROM centry.platform_config WHERE section = 'break_glass' AND key = 'sealed_default_minutes' AND updated_by = 'e2e-sealed-journey'" \
+        || status=1
+      exit "$status"
+    }
+    trap sealed_restore EXIT
+
+    echo "→ Preparing the sealed break-glass journey…"
+    SEALED_SINCE=$(sealed_psql <<ENDSQL
+INSERT INTO auth_core__user (email, name) VALUES ('${SEALED_EMAIL}', 'E2E Sealed')
+ON CONFLICT (email) DO NOTHING;
+UPDATE auth_core__user SET suspended = false WHERE email = '${SEALED_EMAIL}';
+INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
+VALUES ('break_glass', 'sealed_default_minutes', '1'::jsonb, now() AT TIME ZONE 'UTC', 'e2e-sealed-journey')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by;
+SELECT clock_timestamp();
+ENDSQL
+)
+    # The credential is printed once, on stdout, on its own line.
+    SEALED_ISSUE=$(stack_exec_main "$SEALED_MAIN" /elitea-main break-glass issue \
+      --user "$SEALED_EMAIL" --label "e2e sealed journey" --expires 1d) || {
+      echo "ERROR: elitea-main break-glass issue failed." >&2
+      exit 1
+    }
+    E2E_SEALED_CREDENTIAL=$(printf '%s\n' "$SEALED_ISSUE" | grep -oE 'bg_[0-9a-f]{24}\.[0-9a-f]{64}' | head -n1 || true)
+    unset SEALED_ISSUE
+    if [ -z "$E2E_SEALED_CREDENTIAL" ]; then
+      echo "ERROR: break-glass issue printed no credential of the form bg_<selector>.<verifier>." >&2
+      exit 1
+    fi
+    export E2E_SEALED_CREDENTIAL
+    echo "  ✓ sealed credential issued for ${SEALED_EMAIL} (the value is not printed)"
+
+    stack_stop_service oidc-mock
+    if curl -sf --max-time 3 "$SEALED_OIDC" >/dev/null 2>&1; then
+      echo "ERROR: oidc-mock still answers after the stop; the journey would not prove anything." >&2
+      exit 1
+    fi
+    echo "  ✓ oidc-mock is stopped"
+
+    SEALED_STATUS=0
+    "$@" || SEALED_STATUS=$?
+    unset E2E_SEALED_CREDENTIAL
+    if [ "$SEALED_STATUS" -ne 0 ]; then
+      echo "ERROR: the sealed break-glass journey failed (exit ${SEALED_STATUS})." >&2
+      exit "$SEALED_STATUS"
+    fi
+
+    # What the journey must have left in the database: one started sealed
+    # elevation of that person since the preparation, with its event and its
+    # activation notices.
+    SEALED_FACTS=$(sealed_psql -v since="$SEALED_SINCE" -v email="$SEALED_EMAIL" <<'ENDSQL'
+WITH person AS (
+    SELECT id FROM auth_core__user WHERE email = :'email'
+), elevation AS (
+    SELECT e.id FROM elitea_auth.admin_elevations e, person
+    WHERE e.user_id = person.id AND e.path = 'sealed' AND e.started_at >= :'since'::timestamptz
+)
+SELECT (SELECT count(*) FROM elevation) || ' ' ||
+       (SELECT count(*) FROM elitea_runtime.security_audit_outbox o, elevation
+        WHERE o.event_type = 'ai.elitea.security.v1.admin.elevation'
+          AND o.event -> 'data' ->> 'action' = 'admin.elevation.started'
+          AND o.event -> 'data' -> 'elevation' ->> 'path' = 'sealed'
+          AND o.event -> 'data' -> 'elevation' ->> 'elevation_id' = elevation.id::text) || ' ' ||
+       (SELECT count(*) FROM elitea_auth.admin_access_notices n, elevation
+        WHERE n.elevation_id = elevation.id AND n.kind = 'activation');
+ENDSQL
+)
+    read -r SEALED_ELEVATIONS SEALED_EVENTS SEALED_NOTICES <<< "$SEALED_FACTS"
+    if [ "${SEALED_ELEVATIONS:-0}" -ne 1 ] || [ "${SEALED_EVENTS:-0}" -ne 1 ] || [ "${SEALED_NOTICES:-0}" -lt 1 ]; then
+      echo "ERROR: after the sealed journey the database holds ${SEALED_ELEVATIONS:-?} sealed elevation(s) of ${SEALED_EMAIL}," >&2
+      echo "  ${SEALED_EVENTS:-?} 'started' event(s) with the path sealed and ${SEALED_NOTICES:-?} activation notice row(s);" >&2
+      echo "  want exactly 1, exactly 1 and at least 1." >&2
+      exit 1
+    fi
+    echo "  ✓ one sealed elevation, its 'started' event (path sealed) and ${SEALED_NOTICES} activation notice row(s)"
+    ;;
+
   logs)
     # Every service's log, for a failure that only the SERVER can explain.
     #
@@ -3040,7 +3181,7 @@ PUBLISH_SQL
     ;;
 
   *)
-    echo "Usage: $0 {up|down|seed|logs [outfile]}" >&2
+    echo "Usage: $0 {up|down|seed|logs [outfile]|sealed-break-glass -- <command…>}" >&2
     exit 1
     ;;
 esac

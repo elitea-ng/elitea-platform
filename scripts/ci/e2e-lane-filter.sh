@@ -118,7 +118,15 @@ SANDBOX='^('\
 # The nightly run on main runs the full compose matrix whatever it says. Only
 # ever too wide, never too narrow: a miss is an image change no pull-request
 # lane builds.
+#
+# The sealed break-glass journey (ADR-0059 R2.7c) runs ONLY on the compose
+# smoke leg: it stops oidc-mock, and the native supervisor cannot stop one
+# service. So the files it proves start that leg too: the spec, the sealed
+# sign-in page, its session and middleware, the credential store and CLI,
+# and the administration surface that decides 200 versus 401.
 IMAGES='(^|/)(Containerfile|Dockerfile)(\.[^/]+)?$|(^|/)\.dockerignore$|'\
+'^apps/elitea-web/e2e/journeys/admin/break-glass\.sealed\.spec\.ts$|'\
+'^services/elitea-main/(cmd/elitea-main/(sealed_signin|break_glass_sealed)\.go|internal/api/sealed_signin\.go|internal/api/browserauth/(sealed[^/]*|templates/sealed\.[a-z]+)|internal/api/middleware/auth_sealed\.go|internal/auth/browsersession/sealed\.go|internal/adminaccess/(sealed[^/]*\.go|administration_surface[^/]*))$|'\
 '^deploy/(docker-compose[^/]*\.ya?ml$|ci/|scripts/(standalone-stack|embedding-path-check|handoff-live|native-conformance)\.sh$)|^docker-bake\.hcl$|'\
 '^apps/elitea-web/(nginx/|docker-entrypoint\.sh$|scripts/((e2e-stack|chat-stream-e2e|deepwiki-e2e|index-stream-e2e)\.sh|lib/(stack-backend|compose-detect|container-lookup)\.sh)$)|'\
 '^\.github/(actions/(stack-images|build-stack-images|pull-stack-images)/|workflows/ci-(web-e2e|build-once)\.yml$)|'\

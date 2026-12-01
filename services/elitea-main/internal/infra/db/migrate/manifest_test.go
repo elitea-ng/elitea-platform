@@ -1345,7 +1345,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (admin) and models.db_action_rules.list (admin, editor, viewer),
 	// including the per-project override rows. No foreign key to
 	// centry.project.
-	require.EqualValues(t, 288, Head(shared))
+	//
+	// 289: shared/0289_admin_elevation_unreviewed_item.sql, the item kind
+	// `unreviewed` of elitea_auth.admin_elevation_items that dates the move to
+	// unreviewed_no_reviewer, one per elevation, backfilled at the migration
+	// for elevations already in that state (issue 2607, ADR-0059 R2.14b). No
+	// permission.
+	require.EqualValues(t, 289, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

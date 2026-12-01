@@ -877,6 +877,11 @@ type RouterConfig struct {
 	// a single-sign-on-only deployment). The access posture warns while it
 	// is configured and a global administrator exists (ADR-0059 R2.14a).
 	PostureInitialGlobalAdmins []string
+	// PostureBreakGlass is the start-time configuration the break-glass
+	// posture checks read (ADR-0059 R2.14b): the sign-in planes, the trusted
+	// proxy list, the sealed network range and the notice webhook. The
+	// router adds the readers of the break_glass section and the Mailer.
+	PostureBreakGlass adminaccess.BreakGlassPostureSources
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -3138,12 +3143,22 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// access.roles.view reads it.
 				postureSources := adminaccess.PostureSources{
 					InitialGlobalAdmins: append([]string(nil), cfg.PostureInitialGlobalAdmins...),
+					BreakGlass:          cfg.PostureBreakGlass,
+				}
+				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
+					postureSources.BreakGlass.MailerConfigured = mailer.Configured
 				}
 				if cfg.Pool != nil {
 					pool := cfg.Pool
 					postureSources.DB = pool
 					postureSources.GlobalAdministratorExists = func(ctx context.Context) (bool, error) {
 						return identityrepo.GlobalAdministratorExists(ctx, pool)
+					}
+					if postureSources.BreakGlass.Approval == nil {
+						postureSources.BreakGlass.Approval = func(ctx context.Context, now time.Time) (adminaccess.BreakGlassApproval, error) {
+							policy, err := platformconfig.LoadBreakGlassPolicy(ctx, pool, now)
+							return policy.PostureApproval(), err
+						}
 					}
 				}
 				v2adminconsole.NewPostureHandler(postureSources).Register(r, requireAccessRolesView)

@@ -5,6 +5,7 @@ package adminaccess_test
 // as inactive with no reconciler pass, and two replicas report one value.
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,5 +77,65 @@ func TestTwoReplicasReportTheSameElevationGauge(t *testing.T) {
 	a, b := gaugeAt(t, first), gaugeAt(t, second)
 	if a != 2 || a != b {
 		t.Fatalf("replica one reports %d, replica two %d; want 2 on both", a, b)
+	}
+}
+
+// The overdue gauge on the real ledger (R2.10b, issue 2605): 0 while an
+// ended elevation's review is inside its review time, 1 one second past it,
+// with no reconciler pass, and 0 again once the review is recorded. Two
+// replicas report the same value.
+func TestTheOverdueGaugeIsComputedFromTheLedger(t *testing.T) {
+	pool := newElevationDatabase(t)
+	clock := elevationClock.Add(time.Minute)
+	times := func(context.Context) (time.Duration, time.Duration, error) {
+		return 72 * time.Hour, 24 * time.Hour, nil
+	}
+	metrics := adminaccess.NewBreakGlassMetrics(pool).WithReviewTimes(times).
+		WithClock(func() time.Time { return clock })
+	other := adminaccess.NewBreakGlassMetrics(pool).WithReviewTimes(times).
+		WithClock(func() time.Time { return clock })
+	overdue := func() int64 {
+		t.Helper()
+		got, err := metrics.OverdueReviews(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if second, err := other.OverdueReviews(t.Context()); err != nil || second != got {
+			t.Fatalf("replica two reports %d (%v), replica one %d", second, err, got)
+		}
+		var b strings.Builder
+		if err := metrics.WriteTextContext(t.Context(), &b); err != nil {
+			t.Fatal(err)
+		}
+		if want := adminaccess.MetricElevationReviewsOverdue + " " + strconv.FormatInt(got, 10) + "\n"; !strings.Contains(b.String(), want) {
+			t.Fatalf("the exposition does not carry %q:\n%s", want, b.String())
+		}
+		return got
+	}
+
+	elevation := startElevation(t, pool, seededStart(t, pool))
+	if got := overdue(); got != 0 {
+		t.Fatalf("an active elevation: %d overdue, want 0", got)
+	}
+	ended, changed := endElevation(t, pool, adminaccess.ElevationEnd{
+		ID: elevation.ID, At: clock, Reason: adminaccess.ElevationEndHolder,
+	})
+	if !changed || ended.ReviewState != adminaccess.ElevationReviewPending {
+		t.Fatalf("premise: the end left the review state %q (changed %v)", ended.ReviewState, changed)
+	}
+	clock = ended.EndedAt.Add(72 * time.Hour).Add(-time.Second)
+	if got := overdue(); got != 0 {
+		t.Fatalf("one second inside the review time: %d overdue, want 0", got)
+	}
+	clock = ended.EndedAt.Add(72 * time.Hour).Add(time.Second)
+	if got := overdue(); got != 1 {
+		t.Fatalf("one second past the review time, no reconciler pass: %d overdue, want 1", got)
+	}
+	if _, err := pool.Exec(t.Context(),
+		`UPDATE elitea_auth.admin_elevations SET review_state = $2 WHERE id = $1`, elevation.ID, adminaccess.ElevationReviewed); err != nil {
+		t.Fatal(err)
+	}
+	if got := overdue(); got != 0 {
+		t.Fatalf("after the review: %d overdue, want 0", got)
 	}
 }

@@ -138,6 +138,29 @@ stack_restart() {
   $COMPOSE_BIN $COMPOSE_F restart "$@"
 }
 
+# stack_stop_service <service>: stop one service and leave it stopped (compose
+# `stop`: `restart: unless-stopped` does not bring it back). Compose only: the
+# native supervisor has no single-service stop, so this refuses there rather
+# than reporting a stop that did not happen.
+stack_stop_service() {
+  if [ "$E2E_STACK" = native ]; then
+    echo "stack_stop_service: compose only (the native supervisor stops no single service)" >&2
+    return 2
+  fi
+  # shellcheck disable=SC2086
+  $COMPOSE_BIN $COMPOSE_F stop "$@"
+}
+
+# stack_start_service <service>: start a stopped service again; does not wait.
+stack_start_service() {
+  if [ "$E2E_STACK" = native ]; then
+    echo "stack_start_service: compose only" >&2
+    return 2
+  fi
+  # shellcheck disable=SC2086
+  $COMPOSE_BIN $COMPOSE_F start "$@"
+}
+
 # stack_ps [--all]: the services and their state, for a log.
 stack_ps() {
   if [ "$E2E_STACK" = native ]; then
