@@ -47,7 +47,7 @@ SELECT 3, id FROM public.auth_core__role WHERE name = $1 AND mode = $2`,
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
 		PrincipalValidator: testPrincipalValidator{},
-		Auth:               AuthDeps{FormSessions: roleUseFormSessions{user: person}},
+		Auth:               AuthDeps{SessionStore: consoleTestSessions, FormSessions: roleUseFormSessions{user: person}},
 	})
 	// The single sign-on plane mounted at boot, no OIDC from the environment:
 	// the database decides whether a provider is configured.

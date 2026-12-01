@@ -632,6 +632,7 @@ func TestSeparationMatrixWritesMatchTheDatabase(t *testing.T) {
 			Pool:               pool,
 			SkillsRepo:         struct{ v2skills.Repository }{},
 			SessionSecret:      consoleTestSessionSecret,
+			Auth:               AuthDeps{SessionStore: consoleTestSessions},
 			AuthValidator:      testTokenValidator{user: user},
 			PrincipalValidator: testPrincipalValidator{},
 		}), user)
