@@ -980,7 +980,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
-	if entraGoverned != nil {
+	if entraGoverned != nil && entraGoverned.Unsettled {
+		oidcOIDCHandler = oidcOIDCHandler.WithEntraUnsettled()
+	} else if entraGoverned != nil {
 		oidcOIDCHandler = oidcOIDCHandler.WithEntraGovernance(entraGoverned.Delegations)
 		oidcSessionHandler = oidcSessionHandler.WithEntraGovernance(entraGoverned.Delegations)
 	}

@@ -686,6 +686,11 @@ func credentialBrokerAtBoot(
 // marked `entra`. Either exchanger may be nil: classic OBO needs a
 // federated credential, Agent OBO an agent blueprint.
 type entraGovernance struct {
+	// Unsettled: governance is on but the stored OIDC provider was
+	// unreadable at boot, so whether it is an Entra provider is unknown
+	// until a restart. Nothing else is built; the OIDC plane refuses a
+	// provider marked `entra` until then (OIDCHandler.WithEntraUnsettled).
+	Unsettled   bool
 	Delegations *delegationstore.Store
 	ClassicOBO  *obo.ClassicOBO
 	AgentOBO    *obo.AgentOBO
@@ -714,10 +719,11 @@ func entraGovernanceAtBoot(
 		return nil, nil
 	case errors.Is(err, identityproviders.ErrUnreadableDefinition):
 		// A broken stored row never stops the boot (ADR-0059 R2.7b,
-		// stored_identity_providers.go): Entra governance waits for the
-		// repair, which needs a restart to take effect here.
-		logger.Error("Entra governance is off: the stored OIDC provider is unreadable", "err", err)
-		return nil, nil
+		// stored_identity_providers.go). Whether the row is an Entra
+		// provider is unknown, so a repaired row marked `entra` is refused
+		// until a restart builds its custody: it never signs in ungoverned.
+		logger.Error("Entra governance is unsettled until a restart: the stored OIDC provider is unreadable", "err", err)
+		return &entraGovernance{Unsettled: true}, nil
 	default:
 		return nil, fmt.Errorf("read the enabled identity provider for Entra governance: %w", err)
 	}

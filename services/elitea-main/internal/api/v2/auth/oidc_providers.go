@@ -155,10 +155,38 @@ func (h *OIDCHandler) runtime(ctx context.Context) (*oidcRuntime, error) {
 			return nil, fmt.Errorf("read the enabled identity provider: %w", err)
 		}
 	}
-	if h.envRuntime != nil {
-		return h.envRuntime, nil
+	if runtime, err := h.environmentRuntime(ctx); runtime != nil || err != nil {
+		return runtime, err
 	}
 	return nil, errNoOIDCProvider
+}
+
+// environmentRuntime is the environment provider's runtime, built now when
+// discovery failed at startup. nil, nil: no environment provider.
+func (h *OIDCHandler) environmentRuntime(ctx context.Context) (*oidcRuntime, error) {
+	h.envMu.Lock()
+	defer h.envMu.Unlock()
+	if h.envRuntime != nil || h.envConfig == nil {
+		return h.envRuntime, nil
+	}
+	client, err := h.identityClient()
+	if err != nil {
+		return nil, err
+	}
+	built, err := newOIDCRuntimeFromEnvironment(ctx, client, h.envConfig)
+	if err != nil {
+		return nil, err
+	}
+	h.envRuntime = built
+	return built, nil
+}
+
+// hasEnvironmentProvider reports whether the environment configures a
+// provider, discovered yet or not.
+func (h *OIDCHandler) hasEnvironmentProvider() bool {
+	h.envMu.Lock()
+	defer h.envMu.Unlock()
+	return h.envRuntime != nil || h.envConfig != nil
 }
 
 // runtimeFor returns the cached runtime for one authored revision, building it
@@ -231,6 +259,9 @@ func (h *OIDCHandler) buildRuntime(
 	client, err := h.identityClient()
 	if err != nil {
 		return nil, err
+	}
+	if h.entraCustody == nil && h.entraUnsettled && document.Entra {
+		return nil, fmt.Errorf("provider %q: %w", provider.Key, ErrEntraUnsettled)
 	}
 	if h.entraCustody != nil && document.Entra {
 		return h.buildEntraRuntime(ctx, client, provider, clientSecret, scopes)
