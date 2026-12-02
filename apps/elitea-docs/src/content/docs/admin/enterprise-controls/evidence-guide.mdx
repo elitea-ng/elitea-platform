@@ -15,9 +15,22 @@ Use this page to answer an auditor's "show me". Each stream below says what it r
 | LLM gateway request log | One row per model call: model, tokens, cost, latency, outcome and run id. Prompt and response text are not stored. | [LLM proxy](/admin/llm-proxy) analytics | Database read | 92 days (`gateway_request_log` class) |
 | Conversations and run events | Messages, tool calls shown in chat, and execution events | The conversation itself | — | Per the `conversation` class (kept unless set) |
 | Suspensions | Every stop and resume, with scope, reason, actor and source | [Runtime safety](/admin/enterprise-controls/runtime-safety) | Audit export | `admin_audit` class |
+| Access review | Who holds each administration role and since when, role changes and break-glass elevations of a period with their review outcome, and tokens with administration access | [Export an access review](/admin/users-and-roles#export-an-access-review) | JSON or CSV download from the Access page; each export is in the audit trail | Not kept: the file is yours to store |
 | Retention and legal hold changes | Policy edits, and holds placed and released | [Audit evidence and retention](/admin/enterprise-controls/audit-evidence-and-retention) | Audit export | `admin_audit` class |
 
 The export schema is documented in [Audit event schema](/reference/audit-event-schema). Every exported event carries its source, its actor and, for chained streams, its chain fields.
+
+## Run an access review
+
+An access review asks who holds administration access, since when, who gave it, which tokens carry it and who used break-glass. To give a reviewer the file:
+
+1. Sign in with a role that holds `access.roles.view`, such as the built-in `security_auditor`, or `entitlements.export`.
+2. Open **Admin › Access** and find **Access review export**.
+3. Pick the first and the last day of the period. The role holders and the tokens are a snapshot of now; the role changes and the elevations are those of the period.
+4. Pick **Everything (JSON)** for one file, or one set as CSV, and select **Download**.
+5. Store the file as your review process requires. Elitea does not keep a copy.
+
+Each export is a record in the [audit trail](/admin/audit-trail) with the period, the sets and the row count of each, so the reviewer can show which file the review used. The fields of each set are in [Export an access review](/admin/users-and-roles#export-an-access-review).
 
 ## Verify that nothing was altered
 
