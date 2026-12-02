@@ -106,7 +106,7 @@ All Go verification ran with `GOWORK=off` matching every `Containerfile` build c
 - `services/elitea-egress-proxy` (`GOWORK=off govulncheck ./...`): **0 vulnerabilities found**.
 - `services/elitea-subapp-host` (`GOWORK=off govulncheck -show verbose ./...`): **0 vulnerabilities affecting code or imported packages**; 1 pre-existing uncalled module-level advisory `GO-2026-5932` (`golang.org/x/crypto@v0.58.0` openpgp, not imported/called).
 - `services/elitea-llm-gateway`:
-  - Source mode (`GOWORK=off govulncheck ./...`) failed to load `go1.27.3` packages because local `/Users/romanmitusov/go/bin/govulncheck` is compiled with Go 1.26 (`package requires newer Go version go1.27`).
+  - Source mode (`GOWORK=off govulncheck ./...`) failed to load `go1.27.3` packages because local `~/go/bin/govulncheck` is compiled with Go 1.26 (`package requires newer Go version go1.27`).
   - Binary mode (`GOWORK=off govulncheck -mode=binary <compiled-gateway-binary>`) scanned the compiled Go 1.27.3 binary and reported **0 new vulnerabilities from PR 1C's dependency additions** (`libs/go/faults`, `libs/go/observability`), alongside **2 pre-existing advisories** outside PR 1C's scope:
     - `GO-2026-6911` (`github.com/mark3labs/mcp-go@v1.5.0`, indirect dep via `bifrost/core@v1.14.1`)
     - `GO-2026-6859` (`net/http@go1.27.3` stdlib patch level)
