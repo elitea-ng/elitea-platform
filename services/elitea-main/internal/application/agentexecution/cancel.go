@@ -3,8 +3,11 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 var (
@@ -92,9 +95,23 @@ func (service *CurrentAgentCancellationService) Cancel(
 	if contextError := ctx.Err(); contextError != nil {
 		return CurrentAgentCancelOutcome{}, contextError
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
-		errors.Is(err, ErrCurrentAgentCancelNotAllowed) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		logExecutionFault(ctx, faults.ExecutionCancelFailed, err,
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("response_message_id", request.ResponseMessageID),
+		)
 		return CurrentAgentCancelOutcome{}, err
 	}
+	if errors.Is(err, ErrCurrentAgentCancelNotAllowed) {
+		logExecutionFault(ctx, faults.ExecutionCancelNotAllowed, err,
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("response_message_id", request.ResponseMessageID),
+		)
+		return CurrentAgentCancelOutcome{}, err
+	}
+	logExecutionFault(ctx, faults.ExecutionCancelFailed, err,
+		slog.Int64("project_id", request.ProjectID),
+		slog.String("response_message_id", request.ResponseMessageID),
+	)
 	return CurrentAgentCancelOutcome{}, ErrCurrentAgentCancelFailed
 }

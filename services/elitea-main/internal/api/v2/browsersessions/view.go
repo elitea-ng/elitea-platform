@@ -57,6 +57,8 @@ import (
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -380,42 +382,43 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// is checked before anything is read or dialled (Accept checks it
 	// again). A native client sends no Origin.
 	if !h.originAllowed(r) {
-		http.Error(w, "origin not allowed", http.StatusForbidden)
+		httperr.Write(w, r, h.logger, http.StatusForbidden, faults.New(faults.BrowsersessionOriginNotAllowed, nil))
 		return
 	}
 	principal, ok := auth.RuntimePrincipalFromContext(r.Context())
 	if !ok {
-		http.Error(w, "authentication required", http.StatusUnauthorized)
+		httperr.Write(w, r, h.logger, http.StatusUnauthorized, faults.New(faults.ApiAuthenticationRequired, nil))
 		return
 	}
 	sessionID := chi.URLParam(r, "session_id")
 	if !browsersession.ValidName(sessionID) {
-		http.Error(w, "browser session not found", http.StatusNotFound)
+		httperr.Write(w, r, h.logger, http.StatusNotFound, faults.New(faults.BrowsersessionNotFound, nil))
 		return
 	}
 	session, found, err := h.sessions.Lookup(r.Context(), sessionID)
 	if err != nil {
-		h.logger.WarnContext(r.Context(), "browser view: session lookup failed", "session_id", sessionID)
-		http.Error(w, "browser session lookup unavailable", http.StatusServiceUnavailable)
+		httperr.Write(w, r, h.logger, http.StatusServiceUnavailable,
+			faults.New(faults.BrowsersessionLookupUnavailable, err, slog.String("session_id", sessionID)))
 		return
 	}
 	if !found {
-		http.Error(w, "browser session not found", http.StatusNotFound)
+		httperr.Write(w, r, h.logger, http.StatusNotFound, faults.New(faults.BrowsersessionNotFound, nil))
 		return
 	}
 	access, err := h.Authorize(r.Context(), session, principal)
 	if err != nil {
-		h.logger.WarnContext(r.Context(), "browser view: authorization failed", "session_id", sessionID)
 		w.Header().Set("Retry-After", "5")
-		http.Error(w, "browser session authorization unavailable", http.StatusServiceUnavailable)
+		httperr.Write(w, r, h.logger, http.StatusServiceUnavailable,
+			faults.New(faults.BrowsersessionAuthorizationUnavailable, err, slog.String("session_id", sessionID)))
 		return
 	}
 	if !access.Watch {
-		http.Error(w, "browser session not found", http.StatusNotFound)
+		httperr.Write(w, r, h.logger, http.StatusNotFound, faults.New(faults.BrowsersessionNotFound, nil))
 		return
 	}
 	if !session.Watchable(h.now()) {
-		http.Error(w, "browser session ended", http.StatusGone)
+		httperr.Write(w, r, h.logger, http.StatusGone,
+			faults.New(faults.BrowsersessionEnded, nil, slog.String("session_id", sessionID)))
 		return
 	}
 	// A plain GET (a browser client asking why its upgrade was refused,
@@ -425,7 +428,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !isWebSocketUpgrade(r) {
 		w.Header().Set("Connection", "Upgrade")
 		w.Header().Set("Upgrade", "websocket")
-		http.Error(w, "a browser view is a WebSocket", http.StatusUpgradeRequired)
+		httperr.Write(w, r, h.logger, http.StatusUpgradeRequired, faults.New(faults.BrowsersessionWebsocketRequired, nil))
 		return
 	}
 	lingering := session.State == browsersession.StateLingering
@@ -434,7 +437,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	key := principal.ID
 	if !h.admit(key) {
 		w.Header().Set("Retry-After", "5")
-		http.Error(w, "too many browser views", http.StatusTooManyRequests)
+		httperr.Write(w, r, h.logger, http.StatusTooManyRequests, faults.New(faults.BrowsersessionTooManyViews, nil))
 		return
 	}
 	defer h.release(key)
@@ -528,17 +531,19 @@ func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, session browser
 				h.logger.WarnContext(r.Context(), "browser view: the ended session row was not updated", "session_id", session.SessionID)
 			}
 		}
-		http.Error(w, "browser session ended", http.StatusGone)
+		httperr.Write(w, r, h.logger, http.StatusGone,
+			faults.New(faults.BrowsersessionEnded, err, slog.String("session_id", session.SessionID)))
 	case errors.Is(err, browsersession.ErrViewBusy):
 		w.Header().Set("Retry-After", "5")
-		http.Error(w, "browser supervisor is busy", http.StatusTooManyRequests)
+		httperr.Write(w, r, h.logger, http.StatusTooManyRequests,
+			faults.New(faults.BrowsersessionSupervisorBusy, err, slog.String("session_id", session.SessionID)))
 	case errors.Is(err, browsersession.ErrViewRefused):
-		h.logger.ErrorContext(r.Context(), "browser view: the supervisor refused Main's view grant",
-			"session_id", session.SessionID, "audience", session.SupervisorAudience)
-		http.Error(w, "browser session unavailable", http.StatusBadGateway)
+		// Supervisor refused Main's view grant (BadGateway -> httperr logs ERROR).
+		httperr.Write(w, r, h.logger, http.StatusBadGateway,
+			faults.New(faults.BrowsersessionUnavailable, err, slog.String("session_id", session.SessionID), slog.String("audience", session.SupervisorAudience)))
 	default:
-		h.logger.WarnContext(r.Context(), "browser view: the supervisor stream did not open", "session_id", session.SessionID)
-		http.Error(w, "browser session unavailable", http.StatusBadGateway)
+		httperr.Write(w, r, h.logger, http.StatusBadGateway,
+			faults.New(faults.BrowsersessionUnavailable, err, slog.String("session_id", session.SessionID)))
 	}
 }
 

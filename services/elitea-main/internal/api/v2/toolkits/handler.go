@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -673,8 +675,8 @@ var toolkitTypeSchemas = map[string]map[string]any{
 // (index_write.go:105), which serves the `{"ok": false, "error": …}` index
 // routes. Use the shape the route already answers with.
 func writeToolkitInternalError(w http.ResponseWriter, r *http.Request, operation, message string, err error) {
-	slog.ErrorContext(r.Context(), operation+": "+message, "error", err)
-	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": message})
+	httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+		faults.New(faults.ToolkitOperationFailed, err, slog.String("operation", operation)))
 }
 
 // ListTypeSchemas serves the toolkit TYPE catalogue: a map of toolkit type name
@@ -1047,7 +1049,7 @@ func (h *Handler) ExportToolkit(w http.ResponseWriter, r *http.Request) {
 		FROM %s.elitea_tools WHERE id = $1`, s), toolkitID).Scan(
 		&name, &toolType, &desc, &settings, &envVars, &meta)
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "toolkit not found"})
+		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
 		return
 	}
 
@@ -1142,7 +1144,7 @@ func (h *Handler) IndexMetaGet(w http.ResponseWriter, r *http.Request) {
 	var createdAt any
 	err := h.pool.QueryRow(ctx, q, indexMetaID).Scan(&id, &name, &status, &progress, &createdAt)
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "name": name, "status": status, "progress": progress, "created_at": createdAt})
@@ -1284,7 +1286,8 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	items, total, err := h.repo.ListToolkitInstances(r.Context(), projectID, filter, page, limit)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to list toolkits"})
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+			faults.New(faults.ToolkitOperationFailed, err, slog.String("operation", "list_toolkits")))
 		return
 	}
 	if items == nil {
@@ -1402,7 +1405,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	toolkitID := chi.URLParam(r, "toolkitID")
 	item, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
 		return
 	}
 	writeJSON(w, http.StatusOK, item)
@@ -1458,7 +1461,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			// read is not saved unjudged.
 			stored, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID)
 			if errors.Is(err, pgx.ErrNoRows) {
-				writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
+				httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.ApiNotFound, err))
 				return
 			}
 			if err != nil {

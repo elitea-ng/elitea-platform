@@ -7,9 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"golang.org/x/net/http/httpguts"
 )
 
@@ -127,6 +130,7 @@ type Service struct {
 	credentials Credentials
 	artifacts   Artifacts
 	transport   Transport
+	logger      *slog.Logger
 }
 
 func New(admit Admitter, rules Rules, effects Effects, credentials Credentials, artifacts Artifacts, transport Transport) (*Service, error) {
@@ -136,39 +140,76 @@ func New(admit Admitter, rules Rules, effects Effects, credentials Credentials, 
 	return &Service{admit: admit, rules: rules, effects: effects, credentials: credentials, artifacts: artifacts, transport: transport}, nil
 }
 
+// WithLogger sets the logger for HTTP action fault lines.
+func (s *Service) WithLogger(logger *slog.Logger) *Service {
+	if s != nil {
+		s.logger = logger
+	}
+	return s
+}
+
+func (s *Service) log() *slog.Logger {
+	if s != nil && s.logger != nil {
+		return s.logger
+	}
+	return slog.Default()
+}
+
 // Execute admits, renders, records and dispatches one attempt at most once.
 func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) {
 	inv, err := ParseInvocation(inv)
 	if err != nil {
+		logHTTPActionFault(ctx, s.log(), slog.LevelWarn, faults.HttpactionRequestInvalid, err, Admission{}, inv)
 		return Receipt{}, err
 	}
 	admitted, err := s.admit.Admit(ctx, inv)
 	if err != nil {
+		code := faults.HttpactionPolicyDenied
+		if errors.Is(err, ErrUnavailable) {
+			code = faults.HttpactionDispatchFailed
+		}
+		logHTTPActionFault(ctx, s.log(), slog.LevelWarn, code, err, Admission{}, inv)
 		return Receipt{}, err
 	}
+	execCtx := withHTTPActionSupportRef(ctx, admitted.ExecutionID)
 	if admitted.ExecutionID == "" || admitted.Generation == 0 || admitted.ProjectID <= 0 || admitted.ActorID <= 0 || admitted.Tools == nil || !admitted.Deadline.After(time.Now()) {
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, ErrUnauthorized, admitted, inv)
 		return Receipt{}, ErrUnauthorized
 	}
 	if inv.ScopeRef == nil {
 		if admitted.SavedChildScope != nil || admitted.SavedChildThread != "" {
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, ErrUnauthorized, admitted, inv)
 			return Receipt{}, ErrUnauthorized
 		}
 	} else {
 		if admitted.SavedChildScope == nil || !admitted.SavedChildScope.Valid() || *admitted.SavedChildScope != *inv.ScopeRef || admitted.SavedChildThread != inv.ThreadID {
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, ErrUnauthorized, admitted, inv)
 			return Receipt{}, ErrUnauthorized
 		}
 	}
 	if existing, found, err := s.effects.Lookup(ctx, admitted, inv); err != nil {
+		code := faults.HttpactionDispatchFailed
+		if errors.Is(err, ErrNonDeterministic) {
+			code = faults.HttpactionRequestInvalid
+		}
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, code, err, admitted, inv)
 		return Receipt{}, err
 	} else if found {
 		return existing, nil
 	}
 	rule, err := s.rules.Rule(ctx, admitted.ProjectID, admitted.Template.Operation)
 	if err != nil {
+		code := faults.HttpactionPolicyDenied
+		if errors.Is(err, ErrUnavailable) {
+			code = faults.HttpactionDispatchFailed
+		}
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, code, err, admitted, inv)
 		return Receipt{}, err
 	}
 	if !admitted.Tools.Permits(rule.Toolkit, rule.Tool) {
-		return Receipt{}, policyDenied()
+		denied := policyDenied()
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, denied, admitted, inv)
+		return Receipt{}, denied
 	}
 	var rendered Rendered
 	if inv.ParsedInputs != nil {
@@ -177,30 +218,40 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 		rendered, err = Render(rule, admitted.Template, inv.Inputs)
 	}
 	if err != nil {
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionRequestInvalid, err, admitted, inv)
 		return Receipt{}, err
 	}
 	admitted.RuleUpdatedBy = rule.UpdatedBy
 	request := rendered.Request
 	retryable := rule.Retryable(request)
 	if inv.Attempt > 0 && !retryable {
-		return Receipt{}, policyDenied()
+		denied := policyDenied()
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, denied, admitted, inv, slog.String("method", request.Method))
+		return Receipt{}, denied
 	}
 	if request.Response.Mode == "artifact" && (s.artifacts == nil || rule.OutputBucket == "") {
-		return Receipt{}, policyDenied()
+		denied := policyDenied()
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, denied, admitted, inv, slog.String("method", request.Method))
+		return Receipt{}, denied
 	}
 	// Resolve bounded bytes and credentials before the effect dispatch fence.
 	body := rendered.Body
 	if request.Body.Kind == "artifact" {
 		if s.artifacts == nil {
-			return Receipt{}, policyDenied()
+			denied := policyDenied()
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, denied, admitted, inv, slog.String("method", request.Method))
+			return Receipt{}, denied
 		}
 		body, err = s.artifacts.Read(ctx, admitted, *request.Body.Reference, MaxResponse)
 		if err != nil {
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, ErrUnauthorized, admitted, inv, slog.String("method", request.Method))
 			return Receipt{}, ErrUnauthorized
 		}
 	}
 	if len(body) > MaxResponse {
-		return Receipt{}, invalidInput()
+		invalid := invalidInput()
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionRequestInvalid, invalid, admitted, inv, slog.String("method", request.Method))
+		return Receipt{}, invalid
 	}
 	headers := make(http.Header, len(request.Headers)+4)
 	for _, header := range request.Headers {
@@ -209,23 +260,30 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 	credentialRevision := ""
 	if request.Credential != nil {
 		if s.credentials == nil {
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, ErrUnauthorized, admitted, inv, slog.String("method", request.Method))
 			return Receipt{}, ErrUnauthorized
 		}
 		credential, err := s.credentials.Resolve(ctx, admitted, request.Credential.ConfigurationID)
 		if err != nil {
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, err, admitted, inv, slog.String("method", request.Method))
 			return Receipt{}, err
 		}
 		defer zero(credential.Headers)
 		if !ValidDigest(credential.Revision) {
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, ErrUnauthorized, admitted, inv, slog.String("method", request.Method))
 			return Receipt{}, ErrUnauthorized
 		}
 		credentialRevision = credential.Revision
 		for name, values := range credential.Headers {
 			if len(values) != 1 || !httpguts.ValidHeaderFieldName(name) || !httpguts.ValidHeaderFieldValue(values[0]) {
-				return Receipt{}, policyDenied()
+				denied := policyDenied()
+				logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, denied, admitted, inv, slog.String("method", request.Method))
+				return Receipt{}, denied
 			}
 			if _, exists := headers[http.CanonicalHeaderKey(name)]; exists {
-				return Receipt{}, policyDenied()
+				denied := policyDenied()
+				logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, denied, admitted, inv, slog.String("method", request.Method))
+				return Receipt{}, denied
 			}
 			headers[http.CanonicalHeaderKey(name)] = values
 		}
@@ -233,12 +291,16 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 	count := 0
 	for name, values := range headers {
 		if len(values) != 1 || !httpguts.ValidHeaderFieldName(name) || !validHeaderValue(values[0]) {
-			return Receipt{}, policyDenied()
+			denied := policyDenied()
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, denied, admitted, inv, slog.String("method", request.Method))
+			return Receipt{}, denied
 		}
 		count += len(name) + len(values[0])
 	}
 	if count > 16384 || len(headers) > 32 {
-		return Receipt{}, invalidInput()
+		invalid := invalidInput()
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionRequestInvalid, invalid, admitted, inv, slog.String("method", request.Method))
+		return Receipt{}, invalid
 	}
 	if request.Body.Kind == "json" {
 		contentType := "application/json"
@@ -268,13 +330,16 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 	defer cancel()
 	outbound, err := http.NewRequestWithContext(dispatchCtx, request.Method, request.URL, bytes.NewReader(body))
 	if err != nil {
-		return Receipt{}, invalidInput()
+		invalid := invalidInput()
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionRequestInvalid, invalid, admitted, inv)
+		return Receipt{}, invalid
 	}
 	outbound.Header = headers
 	outbound.ContentLength = int64(len(body))
 	intent := Intent{EffectID: EffectID(admitted.ExecutionID, admitted.Generation, inv), Rule: rule, RequestWire: rendered.Wire, RequestDigest: rendered.Digest, CredentialRevision: credentialRevision, Retryable: retryable, DispatchDeadline: deadline.Add(artifactWriteTimeout + commitTimeout)}
 	receipt, dispatch, err := s.effects.Begin(ctx, admitted, inv, intent)
 	if err != nil {
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionDispatchFailed, err, admitted, inv, slog.String("method", request.Method))
 		return Receipt{}, err
 	}
 	if !dispatch {
@@ -290,10 +355,14 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 		if errors.Is(callErr, ErrEgressRefused) {
 			receipt.State = "failed"
 			receipt.FailureCode = code(CodePolicyDenied)
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionEgressDenied, callErr, admitted, inv,
+				slog.String("method", request.Method), slog.String("failure_code", CodePolicyDenied))
 			return s.finish(ctx, admitted, receipt)
 		}
 		receipt.State = "uncertain"
 		receipt.FailureCode = code("reconciliation_required")
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionDispatchFailed, callErr, admitted, inv,
+			slog.String("method", request.Method), slog.String("failure_code", "reconciliation_required"), slog.Bool("retryable", retryable))
 		return s.finish(ctx, admitted, receipt)
 	}
 	if response == nil || response.Body == nil || response.StatusCode < 200 || response.StatusCode > 599 {
@@ -302,16 +371,22 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 		}
 		receipt.State = "uncertain"
 		receipt.FailureCode = code("invalid_response")
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionDispatchFailed, nil, admitted, inv,
+			slog.String("method", request.Method), slog.String("failure_code", "invalid_response"))
 		return s.finish(ctx, admitted, receipt)
 	}
 	if response.ContentLength > int64(request.Response.MaxBytes) {
 		closeErr := response.Body.Close()
 		receipt.State = "failed"
 		receipt.FailureCode = code("response_too_large")
+		faultCode := faults.HttpactionResponseLimitExceeded
 		if closeErr != nil {
 			receipt.State = "uncertain"
 			receipt.FailureCode = code("reconciliation_required")
+			faultCode = faults.HttpactionDispatchFailed
 		}
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faultCode, closeErr, admitted, inv,
+			slog.String("method", request.Method), slog.Int("status_code", response.StatusCode), slog.Uint64("max_bytes", request.Response.MaxBytes))
 		return s.finish(ctx, admitted, receipt)
 	}
 	captured, readErr := io.ReadAll(io.LimitReader(response.Body, int64(request.Response.MaxBytes)+1))
@@ -319,11 +394,15 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 	if readErr != nil || closeErr != nil {
 		receipt.State = "uncertain"
 		receipt.FailureCode = code("reconciliation_required")
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionDispatchFailed, errors.Join(readErr, closeErr), admitted, inv,
+			slog.String("method", request.Method), slog.Int("status_code", response.StatusCode), slog.String("failure_code", "reconciliation_required"))
 		return s.finish(ctx, admitted, receipt)
 	}
 	if uint64(len(captured)) > request.Response.MaxBytes {
 		receipt.State = "failed"
 		receipt.FailureCode = code("response_too_large")
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionResponseLimitExceeded, nil, admitted, inv,
+			slog.String("method", request.Method), slog.Int("status_code", response.StatusCode), slog.Uint64("max_bytes", request.Response.MaxBytes))
 		return s.finish(ctx, admitted, receipt)
 	}
 	var descriptor *Artifact
@@ -332,6 +411,8 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 		if s.artifacts == nil || rule.OutputBucket == "" {
 			receipt.State = "failed"
 			receipt.FailureCode = code("response_too_large")
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionResponseLimitExceeded, nil, admitted, inv,
+				slog.String("method", request.Method), slog.Int("status_code", response.StatusCode), slog.Uint64("max_bytes", request.Response.MaxBytes))
 			return s.finish(ctx, admitted, receipt)
 		}
 		artifactDeadline := time.Now().Add(artifactWriteTimeout)
@@ -344,6 +425,8 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 		if saveErr != nil {
 			receipt.State = "uncertain"
 			receipt.FailureCode = code("artifact_unavailable")
+			logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionDispatchFailed, saveErr, admitted, inv,
+				slog.String("method", request.Method), slog.Int("status_code", response.StatusCode), slog.String("failure_code", "artifact_unavailable"))
 			return s.finish(ctx, admitted, receipt)
 		}
 		descriptor = &saved
@@ -352,6 +435,8 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 	if failure != "" {
 		receipt.State = "failed"
 		receipt.FailureCode = code(failure)
+		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionRequestInvalid, nil, admitted, inv,
+			slog.String("method", request.Method), slog.Int("status_code", response.StatusCode), slog.String("failure_code", failure))
 	} else {
 		receipt.State = "completed"
 		receipt.Result = projection
@@ -365,9 +450,49 @@ func (s *Service) finish(ctx context.Context, admitted Admission, receipt Receip
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commitTimeout)
 	defer cancel()
 	if err := s.effects.Commit(commitCtx, admitted, receipt); err != nil {
+		execCtx := withHTTPActionSupportRef(ctx, admitted.ExecutionID)
+		logHTTPActionFault(execCtx, s.log(), slog.LevelError, faults.HttpactionDispatchFailed, err, admitted, Invocation{},
+			slog.String("effect_id", receipt.EffectID), slog.String("state", receipt.State))
 		return Receipt{}, ErrUnavailable
 	}
 	return receipt, nil
+}
+
+func withHTTPActionSupportRef(ctx context.Context, executionID string) context.Context {
+	if executionID == "" || len(executionID) > 128 || strings.ContainsAny(executionID, "\r\n\x00") {
+		return ctx
+	}
+	if faults.SupportRef(ctx) != "" {
+		return ctx
+	}
+	return faults.WithSupportRef(ctx, executionID)
+}
+
+func logHTTPActionFault(
+	ctx context.Context,
+	logger *slog.Logger,
+	level slog.Level,
+	code faults.Code,
+	cause error,
+	admitted Admission,
+	inv Invocation,
+	extra ...slog.Attr,
+) {
+	attrs := make([]slog.Attr, 0, 7+len(extra))
+	if admitted.ExecutionID != "" {
+		attrs = append(attrs, slog.String("execution_id", admitted.ExecutionID), slog.Uint64("generation", admitted.Generation))
+	}
+	if admitted.ProjectID > 0 {
+		attrs = append(attrs, slog.Int64("project_id", admitted.ProjectID))
+	}
+	if inv.NodeID != "" {
+		attrs = append(attrs, slog.String("node_id", inv.NodeID), slog.Uint64("step", inv.Step), slog.Uint64("attempt", uint64(inv.Attempt)))
+	}
+	if fc := FailureCode(cause); fc != "" {
+		attrs = append(attrs, slog.String("failure_code", fc))
+	}
+	attrs = append(attrs, extra...)
+	faults.Log(ctx, logger, level, faults.New(code, cause, attrs...))
 }
 
 func zero(headers http.Header) {

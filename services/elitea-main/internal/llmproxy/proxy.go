@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/hop"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/ssewriter"
@@ -190,7 +191,8 @@ func (p *Proxy) writeResponse(w http.ResponseWriter, r *http.Request, resp *Resp
 			if r.Context().Err() != nil {
 				return
 			}
-			p.logger.Error("llmproxy: the gateway stream broke", "err", err, "path", r.URL.Path)
+			faults.Log(r.Context(), p.logger, slog.LevelError,
+				faults.New(faults.LlmproxyStreamBroken, err, slog.String("path", r.URL.Path)))
 			// As httputil.ReverseProxy does: the head is sent, so the only
 			// honest signal left is to abort the response, not end it cleanly.
 			panic(http.ErrAbortHandler)
@@ -216,13 +218,15 @@ func (p *Proxy) writeHopError(w http.ResponseWriter, r *http.Request, err error)
 	// An audio request the edge stopped (body ceiling, deadline) gets its own
 	// named refusal, not "gateway unavailable".
 	if writeAudioRefusal(w, r, err) {
-		p.logger.Warn("llmproxy: audio request stopped at the edge", "err", err, "path", r.URL.Path)
+		faults.Log(r.Context(), p.logger, slog.LevelWarn,
+			faults.New(faults.LlmproxyAudioLimitExceeded, err, slog.String("path", r.URL.Path)))
 		return
 	}
 	if errors.Is(r.Context().Err(), context.Canceled) {
 		return
 	}
-	p.logger.Error("llmproxy: upstream error", "err", err, "path", r.URL.Path)
+	faults.Log(r.Context(), p.logger, slog.LevelError,
+		faults.New(faults.LlmproxyGatewayUnavailable, err, slog.String("path", r.URL.Path)))
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadGateway)
 	_, _ = w.Write([]byte(`{"error":{"message":"llm gateway unavailable","type":"service_unavailable","code":"upstream_unavailable"}}`))
