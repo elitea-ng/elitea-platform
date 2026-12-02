@@ -300,6 +300,14 @@ The reviewer reviews the drill elevation as `justified` and confirms that a repl
 </Step>
 </Steps>
 
+## List the elevations
+
+```bash
+kubectl -n <ns> exec deploy/elitea-main -- /elitea-main break-glass list --elevations
+```
+
+One line per elevation, newest first: its id, its state, the person, the level, the path and when it was requested. The reason text is never printed. Use it to find the id for [End an elevation](#end-an-elevation) or [Add a note to an elevation](#add-a-note-to-an-elevation). The exit codes are those of the other commands (see [Exit codes](#exit-codes)).
+
 ## End an elevation
 
 <Steps>
