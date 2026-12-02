@@ -17,8 +17,18 @@
  * `./AdminConsoleOutlet` decides that the index is Home: a caller with one
  * area lands on it instead, and a caller with none sees
  * `AdminConsoleNoAccess` below. With the `admin_console_areas` switch off the
- * index keeps rendering Users. The elevation card, "Request elevation" and
- * the break-glass queues are R3.3b (issue 2612).
+ * index keeps rendering Users.
+ *
+ * Break-glass on Home (R3.3b, issue 2612, `./HomeBreakGlass`): the active
+ * elevation of the session, the caller's own request in each state with
+ * "Request elevation", and three more queues: requests to approve, reviews
+ * that wait for the caller, and the open revert list. Each break-glass queue
+ * shows only to a caller who can act on it: the item at `write` AND the
+ * served permission list holding the permission that acts (approve, review,
+ * manage); an unknown list shows none. Who may review is the server's (the
+ * queue route reads the reviewers recorded when each elevation ended). A
+ * caller whose console is Break-glass alone gets the request form as Home
+ * (`./adminHomeRequest`).
  */
 import type { ReactNode } from 'react';
 
@@ -34,7 +44,13 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminSupportContact } from './AdminItemAccessDenied';
 import type { AdminConsoleNavArea, ConsoleItemLevel } from './adminConsoleAreas';
+import { homeIsTheRequest } from './adminHomeRequest';
+import { ADMIN_ITEM } from './adminItemIds';
+import { BREAK_GLASS_PERMISSION, breakGlassHolds } from './breakGlassPermissions';
+import { HomeElevation, HomeEmergencyRequest, HomeOwnRequest } from './HomeBreakGlass';
 import { useAdminAppRequests } from './api/adminAppRequestsApi';
+import { usePendingElevationRequests } from './api/adminBreakGlassApi';
+import { useElevationReverts, useElevationReviewQueue } from './api/adminBreakGlassReviewApi';
 import { useAdminConnectorRequestCount } from './api/adminConnectorRequestsApi';
 import { useDelegationReview } from './api/adminDelegationReviewApi';
 
@@ -66,8 +82,28 @@ function useDelegationsCount(): QueueCount {
   return { count: query.data === undefined ? undefined : query.data.pending + query.data.stale, failed: query.isError };
 }
 
+/** The requests that wait for the caller's answer; Home reads the queue once, without the page's poll. */
+function useElevationApprovalsCount(): QueueCount {
+  const query = usePendingElevationRequests(true, false);
+  return { count: query.data?.total, failed: query.isError };
+}
+
+function useElevationReviewsCount(): QueueCount {
+  const query = useElevationReviewQueue(true);
+  return { count: query.data?.total, failed: query.isError };
+}
+
+function useElevationRevertsCount(): QueueCount {
+  const query = useElevationReverts(true, true);
+  return { count: query.data?.total, failed: query.isError };
+}
+
 interface QueueDefinition {
+  /** The queue's own id, for its test hooks; the item id when the item has one queue. */
+  readonly id: string;
   readonly itemId: string;
+  /** The permission that acts on the queue, when the item opens for more than that one. */
+  readonly permission?: string;
   readonly path: string;
   readonly label: () => string;
   readonly useCount: () => QueueCount;
@@ -75,24 +111,56 @@ interface QueueDefinition {
 
 const QUEUES: readonly QueueDefinition[] = [
   {
+    id: 'app-requests',
     itemId: 'app-requests',
     path: '/app-requests',
     label: () => t('pages.admin.home.queue.appRequests', 'App requests awaiting a decision'),
     useCount: useAppRequestsCount,
   },
   {
+    id: 'connector-requests',
     itemId: 'connector-requests',
     path: '/connector-requests',
     label: () => t('pages.admin.home.queue.connectorRequests', 'Connector requests awaiting a decision'),
     useCount: useConnectorRequestsCount,
   },
   {
+    id: 'delegation-review',
     itemId: 'delegation-review',
     path: '/delegation-review',
     label: () => t('pages.admin.home.queue.delegations', 'Delegations awaiting review'),
     useCount: useDelegationsCount,
   },
+  {
+    id: 'break-glass-approvals',
+    itemId: ADMIN_ITEM.breakGlass,
+    permission: BREAK_GLASS_PERMISSION.approve,
+    path: '/security/break-glass',
+    label: () => t('pages.admin.home.queue.elevationApprovals', 'Elevation requests awaiting your answer'),
+    useCount: useElevationApprovalsCount,
+  },
+  {
+    id: 'break-glass-reviews',
+    itemId: ADMIN_ITEM.breakGlass,
+    permission: BREAK_GLASS_PERMISSION.review,
+    path: '/security/break-glass',
+    label: () => t('pages.admin.home.queue.elevationReviews', 'Elevations awaiting your review'),
+    useCount: useElevationReviewsCount,
+  },
+  {
+    id: 'break-glass-reverts',
+    itemId: ADMIN_ITEM.breakGlass,
+    permission: BREAK_GLASS_PERMISSION.manage,
+    path: '/security/break-glass',
+    label: () => t('pages.admin.home.queue.elevationReverts', 'Changes to revert after an unauthorized elevation'),
+    useCount: useElevationRevertsCount,
+  },
 ];
+
+/** A queue the caller can act on: its item at `write`, and the permission that acts when it names one. */
+function actsOn(queue: QueueDefinition, itemLevel: ConsoleItemLevel): boolean {
+  return itemLevel(queue.itemId) === 'write' && (queue.permission === undefined || breakGlassHolds(queue.permission));
+}
 
 const cardSx = (theme: Theme) => ({
   display: 'flex',
@@ -114,12 +182,12 @@ function QueueCard({ queue }: { readonly queue: QueueDefinition }): ReactNode {
   const state = queue.useCount();
   const label = queue.label();
   return (
-    <Box component="li" sx={cardSx} data-testid={`admin-home-queue-${queue.itemId}`}>
+    <Box component="li" sx={cardSx} data-testid={`admin-home-queue-${queue.id}`}>
       <Typography
         variant="headingSmall"
         component="p"
         sx={{ margin: 0 }}
-        data-testid={`admin-home-queue-count-${queue.itemId}`}
+        data-testid={`admin-home-queue-count-${queue.id}`}
         data-count={state.count ?? ''}
       >
         {countText(state)}
@@ -160,13 +228,30 @@ const gridSx = {
   listStyle: 'none',
 } as const;
 
+/** The page frame, the same for both layouts. */
+const pageSx = { padding: '1rem 1.5rem', gap: '1rem' } as const;
+
 export function AdminHome({ areas, itemLevel }: AdminHomeProps): ReactNode {
-  const queues = QUEUES.filter((queue) => itemLevel(queue.itemId) === 'write');
+  if (homeIsTheRequest(areas)) {
+    return (
+      <DrawerPage sx={pageSx} data-testid="admin-home">
+        <Typography variant="headingLarge" component="h1" sx={{ margin: 0 }}>
+          {t('pages.admin.home.title', 'Home')}
+        </Typography>
+        <HomeElevation />
+        <HomeEmergencyRequest />
+      </DrawerPage>
+    );
+  }
+  const queues = QUEUES.filter((queue) => actsOn(queue, itemLevel));
+  const asks = itemLevel(ADMIN_ITEM.breakGlass) === 'write' && breakGlassHolds(BREAK_GLASS_PERMISSION.request);
   return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '1rem' }} data-testid="admin-home">
+    <DrawerPage sx={pageSx} data-testid="admin-home">
       <Typography variant="headingLarge" component="h1" sx={{ margin: 0 }}>
         {t('pages.admin.home.title', 'Home')}
       </Typography>
+      <HomeElevation />
+      {asks ? <HomeOwnRequest /> : null}
       {queues.length === 0 ? null : (
         <Box component="section" aria-labelledby="admin-home-queues-label" sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <Typography id="admin-home-queues-label" variant="headingMedium" component="h2" sx={{ margin: 0 }}>
@@ -174,7 +259,7 @@ export function AdminHome({ areas, itemLevel }: AdminHomeProps): ReactNode {
           </Typography>
           <Box component="ul" sx={gridSx} data-testid="admin-home-queues">
             {queues.map((queue) => (
-              <QueueCard key={queue.itemId} queue={queue} />
+              <QueueCard key={queue.id} queue={queue} />
             ))}
           </Box>
         </Box>

@@ -156,7 +156,7 @@ describe('the request form', () => {
     serveMine(elevation({}));
     renderAdminRoute(<BreakGlassOwnRequest />);
     expect(await screen.findByTestId('break-glass-own-waiting')).toHaveTextContent(
-      'These roles can approve it: admin, super_admin',
+      'These roles can approve it: Platform administrator, Global administrator',
     );
     expect(screen.queryByTestId('break-glass-request-form')).not.toBeInTheDocument();
   });
