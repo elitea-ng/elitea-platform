@@ -11703,6 +11703,194 @@ components:
       description: >
         NOTE(W2): internal/api/v2/entitlements/handler.go, Handler.Export.
 
+    AccessReviewRoleHolder:
+      type: object
+      required: [user_id, user_name, user_email, user_active, role_name, since, granted_by_user_id, granted_by_email, source]
+      description: >
+        One standing assignment of an administration role at the time of the
+        export (ADR-0059 R4.3). `since`, `granted_by_*` and `source` come from
+        the latest `granted` row of the grant history for the assignment, and
+        are null for an assignment older than the history.
+      properties:
+        user_id: { type: integer, format: int64 }
+        user_name: { type: string }
+        user_email: { type: string }
+        user_active: { type: boolean }
+        role_name: { type: string }
+        since: { type: string, format: date-time, nullable: true }
+        granted_by_user_id: { type: integer, format: int64, nullable: true }
+        granted_by_email: { type: string, nullable: true }
+        source:
+          type: string
+          nullable: true
+          description: console, api, scim, migration, bootstrap, operator or review.
+    AccessReviewRoleChange:
+      type: object
+      required: [id, occurred_at, user_id, user_name, user_email, role_name, role_mode, action, actor_user_id, actor_email, source, source_ref]
+      description: >
+        One row of the grant history in the period (ADR-0059 R0.10). No
+        reason text.
+      properties:
+        id: { type: integer, format: int64 }
+        occurred_at: { type: string, format: date-time }
+        user_id: { type: integer, format: int64 }
+        user_name: { type: string, nullable: true }
+        user_email: { type: string, nullable: true }
+        role_name: { type: string }
+        role_mode: { type: string }
+        action:
+          type: string
+          description: granted or revoked.
+        actor_user_id: { type: integer, format: int64, nullable: true }
+        actor_email: { type: string, nullable: true }
+        source: { type: string }
+        source_ref: { type: string, nullable: true }
+    AccessReviewToken:
+      type: object
+      required: [id, name, owner_id, owner_name, owner_email, owner_suspended, admin_access, admin_scopes, expires, inherit_ends_on]
+      description: >
+        One personal access token with administration access at the time of
+        the export (ADR-0059 R1.3a). No token value, no uuid and no digest.
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, nullable: true }
+        owner_id: { type: integer, format: int64 }
+        owner_name: { type: string }
+        owner_email: { type: string }
+        owner_suspended: { type: boolean }
+        admin_access:
+          type: string
+          description: scoped or inherit.
+        admin_scopes:
+          type: array
+          items: { type: string }
+        expires: { type: string, format: date-time, nullable: true }
+        inherit_ends_on:
+          type: string
+          description: The end date of an `inherit` token once the sunset date is set; empty otherwise.
+    AccessReviewElevation:
+      type: object
+      required: [id, user_id, user_email, requester_user_id, approver_user_id, approver_email, path, level,
+                 reason_code, ticket, requested_at, decision, denial_reason_code, decided_at, started_at,
+                 expires_at, ended_at, end_reason, review_state, review_outcome, reviewed_by_user_id,
+                 reviewed_by_email, reviewed_at, acknowledged]
+      description: >
+        One elevation whose life overlaps the period, with its review
+        outcome (ADR-0059 R2.1 and R2.9). The reason code, never the reason
+        text; the review outcome, never the note.
+      properties:
+        id: { type: string }
+        user_id: { type: integer, format: int64 }
+        user_email: { type: string, nullable: true }
+        requester_user_id: { type: integer, format: int64 }
+        approver_user_id: { type: integer, format: int64, nullable: true }
+        approver_email: { type: string, nullable: true }
+        path: { type: string }
+        level: { type: string, nullable: true }
+        reason_code: { type: string }
+        ticket: { type: string, nullable: true }
+        requested_at: { type: string, format: date-time }
+        decision: { type: string, nullable: true }
+        denial_reason_code: { type: string, nullable: true }
+        decided_at: { type: string, format: date-time, nullable: true }
+        started_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: string, format: date-time, nullable: true }
+        ended_at: { type: string, format: date-time, nullable: true }
+        end_reason: { type: string, nullable: true }
+        review_state:
+          type: string
+          nullable: true
+          description: review_pending, reviewed or unreviewed_no_reviewer.
+        review_outcome:
+          type: string
+          nullable: true
+          description: justified or unauthorized, from the attestation.
+        reviewed_by_user_id: { type: integer, format: int64, nullable: true }
+        reviewed_by_email: { type: string, nullable: true }
+        reviewed_at: { type: string, format: date-time, nullable: true }
+        acknowledged:
+          type: boolean
+          description: A global administrator acknowledged an elevation nobody could review.
+    AccessReviewPeriod:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string, format: date-time, nullable: true }
+        to: { type: string, format: date-time, nullable: true }
+    AccessReviewCounts:
+      type: object
+      description: The rows of each asked set.
+      properties:
+        role_holders: { type: integer }
+        role_history: { type: integer }
+        tokens: { type: integer }
+        elevations: { type: integer }
+    AccessReviewExport:
+      type: object
+      required: [generated_at, period, sets, counts]
+      description: >
+        The access review export as JSON (ADR-0059 R4.3). A set that was not
+        asked for is absent; an asked set with no row is an empty array.
+      properties:
+        generated_at: { type: string, format: date-time }
+        period: { $ref: '#/components/schemas/AccessReviewPeriod' }
+        sets:
+          type: array
+          items: { type: string }
+        counts: { $ref: '#/components/schemas/AccessReviewCounts' }
+        role_holders:
+          type: array
+          items: { $ref: '#/components/schemas/AccessReviewRoleHolder' }
+        role_history:
+          type: array
+          items: { $ref: '#/components/schemas/AccessReviewRoleChange' }
+        tokens:
+          type: array
+          items: { $ref: '#/components/schemas/AccessReviewToken' }
+        elevations:
+          type: array
+          items: { $ref: '#/components/schemas/AccessReviewElevation' }
+    LegacyPermissionRole:
+      type: object
+      required: [name, legacy, proposed, add]
+      description: >
+        A custom administration role that holds a legacy permission
+        (ADR-0059 R4.5), with the narrow set the registry proposes.
+      properties:
+        name: { type: string }
+        legacy:
+          type: array
+          items: { type: string }
+          description: The legacy names the role holds (runtime.plugins, configuration.governance).
+        proposed:
+          type: array
+          items: { type: string }
+          description: The full narrow set that replaces them.
+        add:
+          type: array
+          items: { type: string }
+          description: The proposed names the role does not hold yet; the replacement adds these.
+    LegacyPermissionRoles:
+      type: object
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/LegacyPermissionRole' }
+    LegacyPermissionReplaced:
+      type: object
+      required: [role, removed, added, proposed]
+      properties:
+        role: { type: string }
+        removed:
+          type: array
+          items: { type: string }
+        added:
+          type: array
+          items: { type: string }
+        proposed:
+          type: array
+          items: { type: string }
     AgentRegistryUpdate:
       type: object
       additionalProperties: false
@@ -29603,6 +29791,127 @@ paths:
   # mode has no handler to reach. A {mode} route would have to answer something
   # plausible for a mode that does not exist.
   # ==========================================================================
+  /admin/access/legacy_permissions:
+    get:
+      operationId: listLegacyPermissionRoles
+      summary: The custom roles that hold a legacy permission
+      description: |
+        ADR-0059 decision 2, "Until then" (R4.5): every custom administration
+        role that still holds `runtime.plugins` or `configuration.governance`,
+        which end on the sunset date, with the full narrow set the registry
+        proposes in their place. A built-in role is not listed: the migration
+        of R4.7 replaces its grants, and its set is locked.
+
+        For a holder of `access.roles.view` (or `admin.auth.users` or
+        `modes.users`, which it narrows), like the other Access reads.
+      tags: [admin]
+      responses:
+        '200':
+          description: The custom roles with a legacy permission, by name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyPermissionRoles'
+              example:
+                roles:
+                  - name: plugin_operator
+                    legacy: [runtime.plugins]
+                    proposed: [agents.governance.manage, agents.governance.view, entitlements.export.manage,
+                               identity.sso.settings.manage, identity.sso.view, llm.guardrails.manage,
+                               llm.policy.manage, llm.policy.view, mcp.catalogue.manage, platform.config.manage,
+                               platform.config.view, platform.email.manage, platform.maintenance.manage,
+                               platform.operations.manage, platform.operations.view]
+                    add: [agents.governance.manage, agents.governance.view, entitlements.export.manage,
+                          identity.sso.settings.manage, identity.sso.view, llm.guardrails.manage,
+                          llm.policy.manage, llm.policy.view, mcp.catalogue.manage, platform.config.manage,
+                          platform.email.manage, platform.maintenance.manage, platform.operations.manage,
+                          platform.operations.view]
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: No database
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/access/legacy_permissions/{role}/replace:
+    post:
+      operationId: replaceLegacyPermissions
+      summary: Replace the legacy permissions of one custom role
+      description: |
+        ADR-0059 R4.5: the early replacement. In one matrix edit it removes
+        every legacy permission the role holds and adds exactly the proposed
+        narrow names the role does not hold yet (the set of
+        `GET /admin/access/legacy_permissions`). It writes
+        `admin.access.changed` with the sets before and after.
+
+        It is a matrix edit: behind `configuration.roles.permissions.edit`,
+        critical in the action table (a reason, never under an elevation),
+        and under the rules of the matrix. The caller holds every permission
+        it adds or removes (`role_permission_not_held`); the caller's own
+        role is locked unless the caller is a global administrator
+        (`role_own_set_locked`); a built-in role is locked for everyone
+        (`role_set_locked`). The reason travels in the Elitea-Reason-Code
+        and Elitea-Reason headers.
+      tags: [admin]
+      parameters:
+        - name: role
+          in: path
+          required: true
+          description: The name of the custom administration role.
+          schema: { type: string }
+        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReason'
+      responses:
+        '200':
+          headers:
+            Elitea-Reason-Missing: { $ref: '#/components/headers/EliteaReasonMissing' }
+          description: What the replacement removed and added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyPermissionReplaced'
+              example:
+                role: plugin_operator
+                removed: [runtime.plugins]
+                added: [platform.config.manage, platform.operations.view]
+                proposed: [platform.config.manage, platform.config.view, platform.operations.view]
+        '400': { $ref: '#/components/responses/ReasonInvalid' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The route gate, or a rule of the matrix refused the edit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminRoleRefusal' }
+              example:
+                error: you can grant or revoke only permissions that you hold
+                code: role_permission_not_held
+                role: plugin_operator
+                permissions: [platform.email.manage]
+        '404':
+          description: No administration role has the name.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error: no administration role is named plugin_operator
+        '409':
+          description: >
+            The role holds no legacy permission, or its permissions changed
+            while the replacement was prepared.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error: the role plugin_operator holds no legacy permission
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: No database
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/modes/administration:
     get:
       operationId: listUserModeRoles
@@ -30574,6 +30883,147 @@ paths:
               schema: { type: string }
         '400':
           description: A filter or format that is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The export could not be recorded in the audit trail, or no database
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/entitlements/access_review:
+    get:
+      operationId: exportAccessReview
+      summary: Export the administration access of a period for an access review
+      description: |
+        ADR-0059, Rollout P2 (R4.3): the entitlement export gains the
+        administration access of the platform, in four sets:
+
+        - `role_holders`: who holds an administration role now, since when,
+          who gave it and from which source;
+        - `role_history`: every change of an administration role in the
+          period (the grant history);
+        - `tokens`: the personal access tokens with administration access now,
+          with owner, access, scopes and dates;
+        - `elevations`: the elevations whose life overlaps the period, with
+          the reason code and the review outcome.
+
+        No secret and no free text: no token value, uuid or digest, no reason
+        text, no denial text and no note. JSON carries every asked set
+        (`sets`, all four by default); CSV carries exactly one, with its row
+        count in X-Access-Review-Rows. Both are streamed from one read-only
+        snapshot. Every run writes one audit_events row (the caller, the
+        format, each set with its row count and the period) before the first
+        byte, and is refused with 503 when it cannot.
+
+        For a holder of `access.roles.view` (or `admin.auth.users` or
+        `modes.users`, which it narrows) or `entitlements.export`: the
+        security auditor runs it. It changes nothing.
+      tags: [admin]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          description: json (the default) or csv.
+          schema: { type: string, default: json }
+        - name: sets
+          in: query
+          required: false
+          description: >
+            A comma-separated list of role_holders, role_history, tokens and
+            elevations. JSON defaults to all four; CSV needs exactly one.
+          schema: { type: string }
+        - name: from
+          in: query
+          required: false
+          description: The first instant of the period, RFC 3339 or a date (its first instant in UTC). Open when absent.
+          schema: { type: string }
+        - name: to
+          in: query
+          required: false
+          description: The first instant after the period, RFC 3339 or a date. Open when absent.
+          schema: { type: string }
+      responses:
+        '200':
+          description: The access review
+          headers:
+            X-Access-Review-Rows:
+              description: CSV only. The number of data rows the file holds.
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccessReviewExport' }
+              example:
+                generated_at: '2026-02-01T08:00:00Z'
+                period: { from: '2026-01-01T00:00:00Z', to: '2026-02-01T00:00:00Z' }
+                sets: [role_holders, role_history, tokens, elevations]
+                counts: { role_holders: 1, role_history: 1, tokens: 1, elevations: 1 }
+                role_holders:
+                  - user_id: 14
+                    user_name: Sam Auditor
+                    user_email: sam@example.com
+                    user_active: true
+                    role_name: security_auditor
+                    since: '2026-01-10T09:00:00Z'
+                    granted_by_user_id: 11
+                    granted_by_email: ada@example.com
+                    source: console
+                role_history:
+                  - id: 501
+                    occurred_at: '2026-01-10T09:00:00Z'
+                    user_id: 14
+                    user_name: Sam Auditor
+                    user_email: sam@example.com
+                    role_name: security_auditor
+                    role_mode: administration
+                    action: granted
+                    actor_user_id: 11
+                    actor_email: ada@example.com
+                    source: console
+                    source_ref: null
+                tokens:
+                  - id: 42
+                    name: usage-report
+                    owner_id: 14
+                    owner_name: Sam Auditor
+                    owner_email: sam@example.com
+                    owner_suspended: false
+                    admin_access: scoped
+                    admin_scopes: [access.roles.view]
+                    expires: null
+                    inherit_ends_on: ''
+                elevations:
+                  - id: 0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a
+                    user_id: 11
+                    user_email: ada@example.com
+                    requester_user_id: 11
+                    approver_user_id: 12
+                    approver_email: lee@example.com
+                    path: approved
+                    level: admin
+                    reason_code: incident
+                    ticket: INC-4711
+                    requested_at: '2026-01-15T10:00:00Z'
+                    decision: approved
+                    denial_reason_code: null
+                    decided_at: '2026-01-15T10:05:00Z'
+                    started_at: '2026-01-15T10:06:00Z'
+                    expires_at: '2026-01-15T12:06:00Z'
+                    ended_at: '2026-01-15T11:00:00Z'
+                    end_reason: holder
+                    review_state: reviewed
+                    review_outcome: justified
+                    reviewed_by_user_id: 14
+                    reviewed_by_email: sam@example.com
+                    reviewed_at: '2026-01-16T09:00:00Z'
+                    acknowledged: false
+            text/csv:
+              schema: { type: string }
+        '400':
+          description: A format, set or period that is not valid
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
