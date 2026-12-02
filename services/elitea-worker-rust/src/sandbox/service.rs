@@ -374,7 +374,7 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
                 supervisor
                     .prepare_authorized(&authorization, &prepared)
                     .await
-                    .map_err(|error| service_error(&error))
+                    .map_err(|error| map_prepare_rpc_error(&error))
             })
             .await?;
         Ok(Response::new(preparation_response(outcome)?))
@@ -614,7 +614,7 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
                 supervisor
                     .submit_authorized_with_dependencies(&authorization, &prepared, delivery)
                     .await
-                    .map_err(|error| service_error(&error))
+                    .map_err(|error| map_submit_rpc_error(&error))
             })
             .await?;
         Ok(Response::new(response(outcome)?))
@@ -706,6 +706,26 @@ fn supervisor_error_reason(error: &SupervisorError) -> &'static str {
         SupervisorError::Content(_) => "content_unavailable",
         SupervisorError::Runtime(_) => "runtime_unobservable",
     }
+}
+
+fn map_prepare_rpc_error(error: &SupervisorError) -> Status {
+    elitea_faults::fault!(
+        tracing::Level::ERROR,
+        code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+        event = "sandbox_prepare_rpc_failed",
+        reason = supervisor_error_reason(error)
+    );
+    service_error(error)
+}
+
+fn map_submit_rpc_error(error: &SupervisorError) -> Status {
+    elitea_faults::fault!(
+        tracing::Level::ERROR,
+        code = elitea_faults::codes::SANDBOX_JOB_DISPATCH_FAILED,
+        event = "sandbox_submit_rpc_failed",
+        reason = supervisor_error_reason(error)
+    );
+    service_error(error)
 }
 
 fn service_error(error: &SupervisorError) -> Status {

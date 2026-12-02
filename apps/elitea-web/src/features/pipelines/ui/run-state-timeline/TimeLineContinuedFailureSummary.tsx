@@ -8,11 +8,15 @@
 import type { ReactNode } from 'react';
 import { memo } from 'react';
 
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ErrorOutlineOutlinedIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { handleCopy } from '@/shared/lib/clipboard';
 
 import type { TimelineContinuedFailure } from '../../lib/run-state-timeline/timeline.types';
 
@@ -50,16 +54,39 @@ export const TimeLineContinuedFailureSummary = memo(function TimeLineContinuedFa
           >
             {`${failure.node} · ${t('pipelines.flowEditor.state.failedContinued', 'Failed · continued')}`}
           </Typography>
-          {failure.supportRef && (
+          {failure.code && (
             <Typography
               variant="bodySmall"
               color="text.secondary"
-              data-testid={`pipeline-run-details-continued-failure-ref-${index}`}
+              data-testid={`pipeline-run-details-continued-failure-code-${index}`}
             >
-              {t('pipelines.flowEditor.state.supportRefLabel', 'Support ref: {{ref}}', {
-                ref: failure.supportRef,
-              })}
+              {failure.code}
             </Typography>
+          )}
+          {failure.supportRef && (
+            <>
+              <Typography
+                variant="bodySmall"
+                color="text.secondary"
+                data-testid={`pipeline-run-details-continued-failure-ref-${index}`}
+              >
+                {t('pipelines.flowEditor.state.supportRefLabel', 'Support ref: {{ref}}', {
+                  ref: failure.supportRef,
+                })}
+              </Typography>
+              <Tooltip title={t('pipelines.flowEditor.state.copySupportRef', 'Copy ref')}>
+                <IconButton
+                  size="small"
+                  aria-label={t('pipelines.flowEditor.state.copySupportRef', 'Copy ref')}
+                  data-testid={`pipeline-run-details-continued-failure-copy-${index}`}
+                  onClick={() => {
+                    void handleCopy(failure.supportRef ?? '');
+                  }}
+                >
+                  <ContentCopyIcon fontSize="inherit" />
+                </IconButton>
+              </Tooltip>
+            </>
           )}
           {failure.message && (
             <Typography

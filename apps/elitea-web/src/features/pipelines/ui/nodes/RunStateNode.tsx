@@ -63,6 +63,24 @@ export interface RunStateNodeProps {
   readonly selected?: boolean | undefined;
 }
 
+function runStatusTooltip(
+  avoidTooltip: boolean | undefined,
+  isRefusal: boolean,
+  status: string,
+  failureCode: string | undefined,
+): string {
+  if (avoidTooltip) return '';
+  if (isRefusal) {
+    return failureCode
+      ? t('pipelines.flowEditor.runStateNode.runWasRefusedWithCode', 'Run was refused ({{code}})', { code: failureCode })
+      : t('pipelines.flowEditor.runStateNode.runWasRefused', 'Run was refused');
+  }
+  if (status === FlowEditorConstants.PipelineStatus.Error && failureCode) {
+    return t('pipelines.flowEditor.runStateNode.runFailedWithCode', 'Run failed ({{code}})', { code: failureCode });
+  }
+  return t('pipelines.flowEditor.runStateNode.runIsStatus', 'Run is {{status}}', { status: status.toLowerCase() });
+}
+
 export const RunStateNode = memo(function RunStateNode(props: RunStateNodeProps): ReactNode {
   const { avoidTooltip, data, id, deleteRunNode, onStopRun, yamlJsonObject, editorHeight, editorWidth, selected } = props;
 
@@ -98,13 +116,7 @@ export const RunStateNode = memo(function RunStateNode(props: RunStateNodeProps)
     <>
       <Box sx={styles.wrapper}>
         <Tooltip
-          title={
-            avoidTooltip
-              ? ''
-              : isRefusal
-                ? t('pipelines.flowEditor.runStateNode.runWasRefused', 'Run was refused')
-                : t('pipelines.flowEditor.runStateNode.runIsStatus', 'Run is {{status}}', { status: data.status.toLowerCase() })
-          }
+          title={runStatusTooltip(avoidTooltip, isRefusal, data.status, failureCode)}
           placement="bottom"
         >
           <Box sx={styles.statusIcon}>

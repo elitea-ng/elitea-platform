@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::node_recovery::codec;
 use super::node_recovery::{
     NodeAttemptLedger, NodeAttemptPhase, NodeFailure, NodeFailureClass, NodeRecoveryPolicy,
-    RecoveryDecision,
+    RecoveryDecision, ReplaySafety,
 };
 use super::parallel::ParallelCheckpointAppender;
 use crate::state::StateWriterLease;
@@ -1204,6 +1204,17 @@ impl RecoverableNode {
                             failure.class,
                         );
                     }
+                    elitea_faults::fault!(
+                        tracing::Level::ERROR,
+                        code = elitea_faults::codes::PIPELINE_NODE_RECOVERY_STOPPED,
+                        event = "pipeline_node_recovery_stopped",
+                        node_id = self.body.name(),
+                        graph_thread = context.config.thread_id.as_str(),
+                        graph_step = context.step,
+                        failure_class = ?failure.class,
+                        stop_reason = ?reason,
+                        restored = true
+                    );
                     if failure.class != NodeFailureClass::LeaseLost {
                         self.body
                             .report_restored_terminal_failure(context, failure.class)
@@ -1216,10 +1227,27 @@ impl RecoverableNode {
                 }
                 NodeAttemptPhase::ControlStopped { class, .. } => {
                     journal.ensure_current()?;
+                    elitea_faults::fault!(
+                        tracing::Level::ERROR,
+                        code = elitea_faults::codes::PIPELINE_NODE_RECOVERY_STOPPED,
+                        event = "pipeline_node_recovery_stopped",
+                        node_id = self.body.name(),
+                        graph_thread = context.config.thread_id.as_str(),
+                        graph_step = context.step,
+                        failure_class = ?class,
+                        stop_reason = "ControlStopped",
+                        restored = true
+                    );
                     if class != NodeFailureClass::LeaseLost {
                         self.body
                             .report_restored_terminal_failure(context, class)
                             .await?;
+                    }
+                    if class == NodeFailureClass::Cancelled {
+                        return Err(GraphError::Other(
+                            "pipeline.node_recovery.failed: pipeline.node_recovery.cancelled"
+                                .to_owned(),
+                        ));
                     }
                     return Err(recovery_error("pipeline.node_recovery.failed"));
                 }
@@ -1335,6 +1363,19 @@ impl RecoverableNode {
                             .map_err(policy_error)?
                     };
                     snapshot = journal.append(&snapshot, failed, None).await?;
+                    elitea_faults::fault!(
+                        tracing::Level::WARN,
+                        code = elitea_faults::codes::PIPELINE_NODE_RECOVERY_ATTEMPT_FAILED,
+                        event = "pipeline_node_recovery_attempt_failed",
+                        node_id = self.body.name(),
+                        graph_thread = context.config.thread_id.as_str(),
+                        graph_step = context.step,
+                        attempt = authority.attempt(),
+                        failure_class = ?failure.failure.class,
+                        replay_safety = replay_safety_tag(failure.failure.replay),
+                        decision = recovery_phase_tag(snapshot.ledger.phase()),
+                        terminal_code = failure.terminal_code.unwrap_or("none")
+                    );
                     if let NodeAttemptPhase::Failed(RecoveryDecision::Stop(reason)) =
                         snapshot.ledger.phase()
                     {
@@ -1350,6 +1391,19 @@ impl RecoverableNode {
                             && reason != super::node_recovery::StopReason::OperatorApprovalRequired
                         {
                             journal.ensure_current()?;
+                            elitea_faults::fault!(
+                                tracing::Level::ERROR,
+                                code = elitea_faults::codes::PIPELINE_NODE_RECOVERY_STOPPED,
+                                event = "pipeline_node_recovery_stopped",
+                                node_id = self.body.name(),
+                                graph_thread = context.config.thread_id.as_str(),
+                                graph_step = context.step,
+                                attempt = authority.attempt(),
+                                failure_class = ?failure.failure.class,
+                                stop_reason = ?reason,
+                                terminal_code = failure.terminal_code.unwrap_or("none"),
+                                restored = false
+                            );
                             if let Some(code) = failure.terminal_code {
                                 self.body
                                     .record_terminal_failure_detail(
@@ -1370,6 +1424,9 @@ impl RecoverableNode {
                                 {
                                     return Err(graph_error);
                                 }
+                                return Err(GraphError::Other(format!(
+                                    "pipeline.node_recovery.failed: {code}"
+                                )));
                             }
                             return Err(recovery_error("pipeline.node_recovery.failed"));
                         }
@@ -1475,6 +1532,29 @@ pub(crate) const CHILD_EFFECT_UNKNOWN_CODE: &str = "pipeline.node_recovery.child
 
 pub(crate) fn recovery_error(code: &'static str) -> GraphError {
     GraphError::Other(code.to_owned())
+}
+
+const fn replay_safety_tag(safety: ReplaySafety) -> &'static str {
+    match safety {
+        ReplaySafety::NoExternalEffect => "no_external_effect",
+        ReplaySafety::IdempotentEffectNotCommitted { .. } => "idempotent_effect_not_committed",
+        ReplaySafety::CompletedExternalEffect { .. } => "completed_external_effect",
+        ReplaySafety::UnknownExternalEffect { .. } => "unknown_external_effect",
+        ReplaySafety::Unclassified => "unclassified",
+    }
+}
+
+const fn recovery_phase_tag(phase: NodeAttemptPhase) -> &'static str {
+    match phase {
+        NodeAttemptPhase::Ready => "ready",
+        NodeAttemptPhase::Running => "running",
+        NodeAttemptPhase::Completed { .. } => "completed",
+        NodeAttemptPhase::Failed(RecoveryDecision::RetryAt { .. }) => "retry_at",
+        NodeAttemptPhase::Failed(RecoveryDecision::Reconcile { .. }) => "reconcile",
+        NodeAttemptPhase::Failed(RecoveryDecision::ErrorRoute { .. }) => "error_route",
+        NodeAttemptPhase::Failed(RecoveryDecision::Stop(_)) => "stop",
+        NodeAttemptPhase::ControlStopped { .. } => "control_stopped",
+    }
 }
 
 #[cfg(test)]

@@ -3343,6 +3343,18 @@ pub(super) async fn assemble_pipeline_native(
     .with_execution_generation(plan.generation)
     .with_execution_deadline(plan.execution_deadline()?);
     let printer_catalog = definition.printer_pause_catalog();
+    let printer_family = super::graph::static_pause::PrinterPauseFamily::new(
+        printer_catalog.clone(),
+        node_runtimes
+            .composition_definitions()
+            .map(|definitions| {
+                definitions
+                    .iter()
+                    .map(|(path, definition)| (path.clone(), definition.printer_pause_catalog()))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    );
     let static_catalog = definition.static_pause_catalog();
     let static_family = super::graph::static_pause::StaticPauseFamily::new(
         static_catalog.clone(),
@@ -3356,7 +3368,7 @@ pub(super) async fn assemble_pipeline_native(
             })
             .unwrap_or_default(),
     );
-    let start = promote_printer_pause(start, &state, &plan, &printer_catalog).await?;
+    let start = promote_printer_pause(start, &state, &plan, &printer_family).await?;
     let text_resume = matches!(&start, PipelineNativeStart::Text(_));
     let checkpoint_recovery = matches!(&start, PipelineNativeStart::Checkpoint);
     let entry = match plan.paused_writer.as_ref() {
@@ -3372,7 +3384,7 @@ pub(super) async fn assemble_pipeline_native(
         entry,
         &state,
         &plan,
-        &printer_catalog,
+        &printer_family,
         &static_family,
         &application_tools,
         application_resume.as_ref(),
@@ -3524,7 +3536,7 @@ async fn resolve_pipeline_start(
     mut entry: ContinuationEntry,
     state: &PipelineStateServices,
     plan: &OrdinaryNativeAgentPlan,
-    printer_catalog: &super::graph::PrinterPauseCatalog,
+    printer_family: &super::graph::static_pause::PrinterPauseFamily,
     static_family: &super::graph::static_pause::StaticPauseFamily,
     application_tools: &ApplicationToolPresentationCatalog,
     application_resume: Option<&ApplicationResumeCoordinator>,
@@ -3790,12 +3802,12 @@ async fn resolve_pipeline_start(
             let session = session_for(&mut entry).await?;
             Some(
                 continuation
-                    .resolve_with_family(
+                    .resolve_with_families(
                         session.as_ref(),
                         state.checkpointer.as_ref(),
                         ROOT_AGENT_NAME,
                         plan.session_id.as_ref(),
-                        printer_catalog,
+                        printer_family,
                         static_family,
                         &plan
                             .user_content
@@ -3838,10 +3850,9 @@ async fn promote_printer_pause(
     start: PipelineNativeStart,
     state: &PipelineStateServices,
     plan: &OrdinaryNativeAgentPlan,
-    printer_catalog: &super::graph::PrinterPauseCatalog,
+    printer_family: &super::graph::static_pause::PrinterPauseFamily,
 ) -> Result<PipelineNativeStart, NativeAgentAssemblyError> {
-    use super::graph::resume::PrinterContinuation;
-    if !matches!(start, PipelineNativeStart::Fresh) || printer_catalog.is_empty() {
+    if !matches!(start, PipelineNativeStart::Fresh) || printer_family.is_empty() {
         return Ok(start);
     }
     let session = match state
@@ -3859,32 +3870,30 @@ async fn promote_printer_pause(
         Err(error) if error.code == "session.not_found" => return Ok(start),
         Err(_) => return Err(dependency_unavailable()),
     };
-    match PrinterContinuation::ordinary_message()
-        .resolve(
-            super::graph::resume::PrinterResumeContext::new(
-                session.as_ref(),
-                state.checkpointer.as_ref(),
-                ROOT_AGENT_NAME,
-                plan.session_id.as_ref(),
-                printer_catalog,
-            ),
-            &plan
-                .user_content
-                .parts
-                .iter()
-                .filter_map(|part| match part {
-                    adk_rust::Part::Text { text } => Some(text.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )
-        .await
+    let user_input = plan
+        .user_content
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            adk_rust::Part::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    match super::graph::static_pause::PipelineTextContinuation::probe_printer_pause(
+        session.as_ref(),
+        state.checkpointer.as_ref(),
+        ROOT_AGENT_NAME,
+        plan.session_id.as_ref(),
+        printer_family,
+        &user_input,
+    )
+    .await
     {
-        Ok(_) => Ok(PipelineNativeStart::Text(
+        Ok(true) => Ok(PipelineNativeStart::Text(
             super::graph::static_pause::PipelineTextContinuation::ordinary_message(),
         )),
-        Err(error) if PrinterContinuation::probe_means_fresh_run(&error) => Ok(start),
+        Ok(false) => Ok(start),
         Err(error) => Err(pipeline_resume_error(&error)),
     }
 }
@@ -6206,7 +6215,7 @@ mod fanout_start_tests {
             ContinuationEntry::default(),
             &state,
             &plan,
-            &super::super::graph::PrinterPauseCatalog::default(),
+            &super::super::graph::static_pause::PrinterPauseFamily::default(),
             &super::super::graph::static_pause::StaticPauseFamily::new(
                 super::super::graph::static_pause::StaticPauseCatalog::default(),
                 std::collections::BTreeMap::new(),

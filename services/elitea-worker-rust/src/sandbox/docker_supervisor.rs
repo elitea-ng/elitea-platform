@@ -498,6 +498,15 @@ impl DockerSupervisor {
                 self.runtime
                     .dispatch(&identity)
                     .await
+                    .inspect_err(|_| {
+                        elitea_faults::fault!(
+                            tracing::Level::ERROR,
+                            code = elitea_faults::codes::SANDBOX_JOB_DISPATCH_FAILED,
+                            event = "sandbox_job_dispatch_failed",
+                            stage = "initial_dispatch",
+                            runtime_id = identity.runtime_id().unwrap_or("")
+                        );
+                    })
                     .map_err(SupervisorError::Runtime)?;
             }
             let identity = self.bound_identity(scope).await?;
@@ -528,6 +537,15 @@ impl DockerSupervisor {
                     self.runtime
                         .dispatch(&identity)
                         .await
+                        .inspect_err(|_| {
+                            elitea_faults::fault!(
+                                tracing::Level::ERROR,
+                                code = elitea_faults::codes::SANDBOX_JOB_DISPATCH_FAILED,
+                                event = "sandbox_job_dispatch_failed",
+                                stage = "recover_signal",
+                                runtime_id = identity.runtime_id().unwrap_or("")
+                            );
+                        })
                         .map_err(SupervisorError::Runtime)?;
                     recover_signal = false;
                 }
@@ -565,6 +583,12 @@ impl DockerSupervisor {
         let (phase, code) = if self.ledger.cancellation_requested(scope).await? {
             (Phase::Cancelled, "sandbox.cancelled")
         } else {
+            elitea_faults::fault!(
+                tracing::Level::ERROR,
+                code = elitea_faults::codes::SANDBOX_JOB_FAILED,
+                event = "sandbox_job_expired_failed",
+                failure_code = code
+            );
             (Phase::Failed, code)
         };
         self.ledger.finish(lease, phase, None, Some(code)).await?;
@@ -728,6 +752,12 @@ impl DockerSupervisor {
         // that asked for the run can show the model a compiler diagnostic or
         // an exception (#2223). Never part of `result`.
         let detail = if phase == Phase::Failed {
+            elitea_faults::fault!(
+                tracing::Level::ERROR,
+                code = elitea_faults::codes::SANDBOX_JOB_FAILED,
+                event = "sandbox_job_receipt_failed",
+                failure_code = failure.unwrap_or("sandbox.code_failed")
+            );
             failure_detail(bytes)
         } else {
             None

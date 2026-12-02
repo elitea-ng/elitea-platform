@@ -175,3 +175,28 @@ export const accordionSummarySx: SxProps<Theme> = (theme: Theme) => ({
 });
 
 export const accordionDetailsSx: SxProps<Theme> = { paddingLeft: 0 };
+
+export const failureBannerSx: SxProps<Theme> = (theme: Theme) => ({
+  mx: theme.spacing(3),
+  mt: theme.spacing(0.5),
+  alignSelf: 'stretch',
+});
+
+export const failureBannerHeaderSx: SxProps<Theme> = (theme: Theme) => ({
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: theme.spacing(1),
+});
+
+export const failureBannerCodeSx: SxProps<Theme> = (theme: Theme) => ({
+  fontFamily: theme.typography.fontFamilyMono,
+});
+
+export const failureBannerMetaSx: SxProps<Theme> = (theme: Theme) => ({
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  gap: theme.spacing(1),
+  mt: theme.spacing(0.5),
+});

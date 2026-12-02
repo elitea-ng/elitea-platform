@@ -82,6 +82,16 @@ export function ErrorTrace({ error, defaultExpanded = false, failureCode }: Erro
         <Typography variant="bodySmall" component="p">
           {reason}
         </Typography>
+        {failureCode && (
+          <Typography
+            variant="bodySmall"
+            component="p"
+            data-testid="error-trace-code"
+            sx={{ fontFamily: (theme: Theme) => theme.typography.fontFamilyMono, mt: 0.5 }}
+          >
+            {failureCode}
+          </Typography>
+        )}
       </Alert>
     );
   }
@@ -98,6 +108,16 @@ export function ErrorTrace({ error, defaultExpanded = false, failureCode }: Erro
         <Typography variant="bodySmall" component="p">
           {headline}
         </Typography>
+        {failureCode && (
+          <Typography
+            variant="bodySmall"
+            component="p"
+            data-testid="error-trace-code"
+            sx={{ fontFamily: (theme: Theme) => theme.typography.fontFamilyMono, mt: 0.5 }}
+          >
+            {failureCode}
+          </Typography>
+        )}
       </Alert>
     );
   }
@@ -147,6 +167,17 @@ export function ErrorTrace({ error, defaultExpanded = false, failureCode }: Erro
         >
           {headline}
         </Typography>
+        {failureCode && (
+          <Typography
+            variant="bodySmall"
+            component="span"
+            color="error.main"
+            data-testid="error-trace-code"
+            sx={{ fontFamily: (theme: Theme) => theme.typography.fontFamilyMono }}
+          >
+            {failureCode}
+          </Typography>
+        )}
       </Box>
       {trace && (
         <Box>

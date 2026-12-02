@@ -7,6 +7,7 @@ import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 interface FailureReferenceProps {
   readonly messageId: string;
   readonly code: string | undefined;
+  readonly supportRef?: string | undefined;
 }
 
 /** No code and no stored id (a client-side message): there is nothing a log lookup can use but the time. */
@@ -24,11 +25,16 @@ function NoReference(): ReactNode {
 }
 
 /** Copy public identifiers without copying conversation content or internal traces. */
-export function FailureReference({ messageId, code }: FailureReferenceProps): ReactNode {
+export function FailureReference({ messageId, code, supportRef }: FailureReferenceProps): ReactNode {
   // The welcome message is a client-side placeholder (it carries the index run
   // history's failure as well): its id names nothing a server log could find.
   const realMessageId = messageId === WELCOME_MESSAGE_ID ? undefined : messageId;
-  const reference = [code ? `Error code: ${code}` : undefined, realMessageId ? `Message ID: ${realMessageId}` : undefined]
+  const realSupportRef = supportRef?.trim() ? supportRef.trim() : undefined;
+  const reference = [
+    code ? `Error code: ${code}` : undefined,
+    realSupportRef ? `Support ref: ${realSupportRef}` : undefined,
+    realMessageId ? `Message ID: ${realMessageId}` : undefined,
+  ]
     .filter(Boolean).join('\n');
   if (!reference) return <NoReference />;
   return (
@@ -42,7 +48,7 @@ export function FailureReference({ messageId, code }: FailureReferenceProps): Re
       <Typography variant="bodyMedium" component="p" color="text.secondary">
         {t('chatMessages.error.operatorDiagnostics', 'Share this reference with your administrator. Detailed diagnostics are available to operators in service logs.')}
       </Typography>
-      <Button size="small" onClick={() => { void handleCopy(reference); }}>
+      <Button size="small" data-testid="failure-reference-copy" onClick={() => { void handleCopy(reference); }}>
         {t('chatMessages.error.copyReference', 'Copy error reference')}
       </Button>
     </Box>

@@ -2474,7 +2474,8 @@ fn branch_failure(code: &str) -> ChildFailure {
             super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE => {
                 super::fanout_code_child::CHILD_EFFECT_UNKNOWN_MESSAGE
             }
-            _ => "The branch failed.",
+            _ => elitea_faults::Code::lookup(code)
+                .map_or("The branch failed.", elitea_faults::Code::sentence),
         },
     )
 }
@@ -2715,6 +2716,17 @@ pub(super) fn graph_error_code(error: &GraphError) -> &'static str {
         if let Some(code) = super::agent::model_gateway_code_in_message(inner) {
             return code;
         }
+        // Preserve typed pipeline/graph codes emitted by DB, HTTP, DirectTool,
+        // Application, and node-recovery nodes across fan-out branches.
+        if let Some(code) = super::agent::typed_graph_code_in_message(inner) {
+            return code;
+        }
+    }
+    if let GraphError::Other(message) = error
+        && let Some(code_part) = message.strip_prefix("pipeline.node_recovery.failed: ")
+        && let Some(code) = super::agent::typed_graph_code_in_message(code_part.trim())
+    {
+        return code;
     }
     match error {
         GraphError::InvalidGraph(_) => "graph.invalid",
@@ -2866,7 +2878,15 @@ fn valid_failure_code(code: &str) -> bool {
             | BRANCH_TOOL_UNAVAILABLE_CODE
             | crate::protocol::output::CODE_DEADLINE_INSUFFICIENT_UPSTREAM_CODE
             | super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE
-    )
+            | "pipeline.input_invalid"
+            | "pipeline.input_limit"
+            | "pipeline.result_invalid"
+            | "pipeline.result_limit"
+            | "pipeline.tool_failed"
+            | "pipeline.tool_unavailable"
+            | "pipeline.node_recovery.cancelled"
+            | "pipeline.node_recovery.failed"
+    ) || elitea_faults::Code::lookup(code).is_some()
 }
 
 /// The activation refusal of W3-2 D3: the registered code and sentence.

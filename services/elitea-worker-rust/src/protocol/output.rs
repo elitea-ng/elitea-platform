@@ -917,12 +917,16 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         }
         Some("pipeline.input_invalid") => RuntimeFailureKind::PipelineInputInvalid,
         Some("pipeline.input_limit") => RuntimeFailureKind::PipelineInputLimit,
-        Some("pipeline.tool_unavailable") => RuntimeFailureKind::PipelineToolUnavailable,
+        Some("pipeline.tool_unavailable" | "pipeline.db.marker_table_missing") => {
+            RuntimeFailureKind::PipelineToolUnavailable
+        }
         // FU-291 C5: a durable nested pipeline thread's store was transiently
         // unavailable: a retryable dependency failure, never a refusal.
-        Some(crate::agents::application_pipeline::TOOL_THREAD_UNAVAILABLE_CODE) => {
-            RuntimeFailureKind::DependencyUnavailable
-        }
+        Some(
+            crate::agents::application_pipeline::TOOL_THREAD_UNAVAILABLE_CODE
+            | "pipeline.db.unavailable"
+            | "pipeline.http.unavailable",
+        ) => RuntimeFailureKind::DependencyUnavailable,
         // FU-291 review 3: a member's pipeline call without its nested thread
         // admission is refused typed, never run in memory.
         // Unreachable in production since review A (every member family
@@ -933,16 +937,38 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         }
         // FU-291: an Agent node's call-lineage store reached its bound
         // (`MAX_CALL_LINEAGE`); the bound itself is FU-330.
-        Some(crate::agents::application_tools::CALL_LINEAGE_LIMIT_CODE) => {
-            RuntimeFailureKind::ResourceExhausted
-        }
-        Some("pipeline.tool_failed") => RuntimeFailureKind::PipelineToolFailed,
+        Some(
+            crate::agents::application_tools::CALL_LINEAGE_LIMIT_CODE
+            | "pipeline.node_errors.exhausted"
+            | "graph.recursion_limit",
+        ) => RuntimeFailureKind::ResourceExhausted,
+        Some(
+            "pipeline.tool_failed"
+            | "pipeline.db.failed"
+            | "pipeline.db.timeout"
+            | "pipeline.http.failed"
+            | "pipeline.http.timeout"
+            | "pipeline.toolkit.failed"
+            | "pipeline.toolkit.timeout"
+            | "pipeline.mcp.failed"
+            | "pipeline.mcp.timeout"
+            | "pipeline.application_node.failed",
+        ) => RuntimeFailureKind::PipelineToolFailed,
+        Some("pipeline.node_settings.invalid") => RuntimeFailureKind::InvalidInput,
         Some(FANOUT_MEMBER_FAILED_UPSTREAM_CODE) => RuntimeFailureKind::FanoutMemberFailed,
         Some("pipeline.result_invalid") => RuntimeFailureKind::PipelineResultInvalid,
-        Some("pipeline.result_limit") => RuntimeFailureKind::PipelineResultLimit,
+        Some("pipeline.result_limit" | "pipeline.db.result_too_large") => {
+            RuntimeFailureKind::PipelineResultLimit
+        }
         Some("pipeline.code_failed") => RuntimeFailureKind::PipelineCodeFailed,
-        Some("pipeline.code_authorization_failed") => RuntimeFailureKind::AuthorizationFailed,
-        Some("pipeline.code_cancelled") => RuntimeFailureKind::Cancelled,
+        Some(
+            "pipeline.code_authorization_failed"
+            | "pipeline.db.egress_refused"
+            | "pipeline.http.egress_denied",
+        ) => RuntimeFailureKind::AuthorizationFailed,
+        Some("pipeline.code_cancelled" | "pipeline.node_recovery.cancelled") => {
+            RuntimeFailureKind::Cancelled
+        }
         Some("pipeline.code_preparation_failed") => RuntimeFailureKind::CodePreparationFailed,
         Some("pipeline.code_preparation_cancelled") => RuntimeFailureKind::CodePreparationCancelled,
         Some("pipeline.code_preparation_unconfirmed") => {
@@ -2871,6 +2897,59 @@ mod deadline_admission_failure_tests {
         assert_eq!(
             refused_terminal_replacement(&unregistered),
             Some(RuntimeFailureKind::Internal)
+        );
+    }
+
+    #[test]
+    fn model_failure_maps_preserved_worker_fault_codes() {
+        assert_eq!(
+            model_failure(Some("pipeline.db.egress_refused")),
+            RuntimeFailureKind::AuthorizationFailed
+        );
+        assert_eq!(
+            model_failure(Some("pipeline.http.egress_denied")),
+            RuntimeFailureKind::AuthorizationFailed
+        );
+        assert_eq!(
+            model_failure(Some("pipeline.db.unavailable")),
+            RuntimeFailureKind::DependencyUnavailable
+        );
+        assert_eq!(
+            model_failure(Some("pipeline.http.unavailable")),
+            RuntimeFailureKind::DependencyUnavailable
+        );
+        assert_eq!(
+            model_failure(Some("pipeline.db.result_too_large")),
+            RuntimeFailureKind::PipelineResultLimit
+        );
+        assert_eq!(
+            model_failure(Some("pipeline.db.marker_table_missing")),
+            RuntimeFailureKind::PipelineToolUnavailable
+        );
+        for code in [
+            "pipeline.db.failed",
+            "pipeline.db.timeout",
+            "pipeline.http.failed",
+            "pipeline.http.timeout",
+            "pipeline.toolkit.failed",
+            "pipeline.toolkit.timeout",
+            "pipeline.mcp.failed",
+            "pipeline.mcp.timeout",
+            "pipeline.application_node.failed",
+        ] {
+            assert_eq!(
+                model_failure(Some(code)),
+                RuntimeFailureKind::PipelineToolFailed,
+                "{code}"
+            );
+        }
+        assert_eq!(
+            model_failure(Some("pipeline.node_recovery.cancelled")),
+            RuntimeFailureKind::Cancelled
+        );
+        assert_eq!(
+            model_failure(Some("graph.recursion_limit")),
+            RuntimeFailureKind::ResourceExhausted
         );
     }
 }
