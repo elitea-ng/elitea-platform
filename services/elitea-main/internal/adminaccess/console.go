@@ -167,13 +167,16 @@ var consoleItems = []ConsoleItem{
 	// GET /admin/access/history, gated like GET /admin/access/roles.
 	later("access-history", AreaSecurity, AccessRolesView, AdminAuthUsers, ModesUsers),
 	// Any access.breakglass.* name opens it (decision 6, the state table).
-	later("break-glass", AreaSecurity,
+	// The request, approval and start page and the request e-mail's page
+	// (R3.10a, issue 2541).
+	consoleItem("break-glass", AreaSecurity,
 		AccessBreakglassRequest, AccessBreakglassApprove, AccessBreakglassReview, AccessBreakglassManage),
 	consoleItem("data-retention", AreaSecurity, RetentionManage, LegalHoldManage),
 
 	// Platform.
 	// The break_glass section (R2.2a) is a section of this page, so its
-	// permission opens it until the break-glass screens (R3.10) ship. The
+	// permission opens it: the Break-glass page (R3.10a) has no editor of
+	// the section. The
 	// entitlement_export section is one too: entitlements.export reads it and
 	// entitlements.export.manage saves it (#3026).
 	consoleItem("configuration", AreaPlatform,

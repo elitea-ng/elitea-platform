@@ -47,9 +47,14 @@ export const AdminConsoleElevation = zod
     id: zod.string(),
     level: zod.string(),
     expires_at: zod.iso.datetime({ offset: true }),
+    server_time: zod.iso
+      .datetime({ offset: true })
+      .describe(
+        "The server's clock when the document was written. The console counts down from `expires_at` against it, not against the browser's clock alone.\n",
+      ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:143 — the caller's active elevation (ADR-0059 decision 5).\n",
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:188 — the active elevation of the caller's browser session (ADR-0059 decision 5), read from the elevation ledger. Another session of the same person has none.\n",
   );
 
 export type AdminConsoleElevation = zod.input<typeof AdminConsoleElevation>;

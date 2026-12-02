@@ -49,6 +49,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import Box from '@mui/material/Box';
+import useMediaQuery from '@mui/material/useMediaQuery';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import Tooltip from '@mui/material/Tooltip';
@@ -115,14 +116,17 @@ export interface AdminNavProps {
 }
 
 export function AdminNav({ areas }: AdminNavProps = {}): ReactNode {
+  // At phone width the rail starts narrow, so the page keeps the width
+  // (ADR-0059 decision 9: an approver opens a request e-mail on a phone).
+  const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true });
   const collapsed = useAdminNavCollapsedStore((state) => state.collapsed);
   const setCollapsed = useAdminNavCollapsedStore((state) => state.setCollapsed);
 
   // One-shot hydration on mount — `adminNavCollapsed.ts`'s header explains why
   // the read cannot happen at the store's module scope.
   useEffect(() => {
-    setCollapsed(readPersistedAdminNavCollapsed());
-  }, [setCollapsed]);
+    setCollapsed(phone || readPersistedAdminNavCollapsed());
+  }, [setCollapsed, phone]);
 
   const toggle = useCallback(() => {
     const next = !useAdminNavCollapsedStore.getState().collapsed;

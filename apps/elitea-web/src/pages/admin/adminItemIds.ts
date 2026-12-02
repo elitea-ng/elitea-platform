@@ -51,6 +51,8 @@ export const ADMIN_ITEM = {
   credentialInventory: 'credential-inventory',
   permissionTrimming: 'permission-trimming',
   killSwitch: 'kill-switch',
+  /** Break-glass request, approval and start (R3.10a), and the banner's End now (R3.10b). */
+  breakGlass: 'break-glass',
   dataRetention: 'data-retention',
   configuration: 'configuration',
   features: 'features',

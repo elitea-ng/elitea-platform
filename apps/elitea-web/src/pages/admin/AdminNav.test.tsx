@@ -141,6 +141,10 @@ const SIX_AREA_ONLY_ROUTES = new Set([
   '/models/status',
   '/models/logs',
   '/budgets/alerts',
+  // Break-glass (R3.10a) is an item of the six areas only: the two groups
+  // render unchanged while the switch is off (journey J37g).
+  '/security/break-glass',
+  '/break-glass/requests/$requestId',
 ]);
 
 describe('every nav target is a real route', () => {
@@ -897,7 +901,7 @@ const EVERYTHING = {
     'permission-trimming',
     'kill-switch',
   ],
-  security: ['audit-trail', 'data-retention'],
+  security: ['audit-trail', 'break-glass', 'data-retention'],
   platform: [
     'configuration',
     'features',
@@ -923,7 +927,8 @@ const EXPECTED_AREAS: Record<string, Partial<Record<string, readonly string[]>>>
     models_spend: ['budgets-alerts'],
   },
   // access.roles.view opens Access, at read (R3.6, R3.9a).
-  security_auditor: { people_access: ['access'], security: ['audit-trail'] },
+  // access.breakglass.review opens Break-glass (R3.10a, issue 2541).
+  security_auditor: { people_access: ['access'], security: ['audit-trail', 'break-glass'] },
 };
 
 function renderedAreas(): Record<string, string[]> {
@@ -992,9 +997,9 @@ describe('the six labelled areas', () => {
     }, testTimeout(30_000));
   }
 
-  // Its one name opens Break-glass, whose page has not shipped: the document
-  // opens no area, and the console shows no navigation at all (issue 2533).
-  it('shows the emergency_access persona no navigation', async () => {
+  // Its one name opens Break-glass (R3.10a, issue 2541): one item, and every
+  // other page answers with the denied page (issue 2533).
+  it('shows the emergency_access persona Break-glass alone', async () => {
     serveDocument(goldenDocument('emergency_access'));
     window.history.replaceState(null, '', '/admin/app/projects');
     render(
@@ -1005,7 +1010,17 @@ describe('the six labelled areas', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'projects');
-    expect(screen.queryByTestId('admin-nav')).toBeNull();
+    await vi.waitFor(() => expect(renderedAreas()).toEqual({ security: ['break-glass'] }));
+  }, testTimeout(30_000));
+
+  // The request e-mail links `/admin/app/break-glass/requests/<id>`
+  // (`adminaccess.ElevationApprovalPath`): the link opens the request page,
+  // under the Break-glass item.
+  it('opens the request page at the link of the request e-mail', async () => {
+    serveDocument(goldenDocument('super_admin'));
+    await mountAdmin('/break-glass/requests/0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a');
+    expect(await screen.findByRole('heading', { name: 'Break-glass request' })).toBeInTheDocument();
+    expect(navItem('break-glass')).toHaveAttribute('aria-current', 'page');
   }, testTimeout(30_000));
 
   it('labels each area', async () => {

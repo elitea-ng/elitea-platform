@@ -19,6 +19,11 @@
           "id": "audit-trail",
           "label_key": "pages.admin.console.item.audit-trail",
           "level": "read"
+        },
+        {
+          "id": "break-glass",
+          "label_key": "pages.admin.console.item.break-glass",
+          "level": "write"
         }
       ]
     }

@@ -9,8 +9,8 @@
  * state is a live session, `GET /api/v2/admin/console` answers 200, and the
  * document names exactly the persona's built-in role. The areas each role
  * opens are the server's golden tests (internal/api/v2/adminaccess/testdata);
- * here only the shape a role cannot share with another is asserted: the
- * emergency persona opens no area, every other persona opens one at least.
+ * here only that every persona opens one area at least (the emergency
+ * persona opens Break-glass alone since R3.10a, issue 2541).
  *
  * The second half (ADR-0059 decision 6, R3.2, issue 2532) opens the console
  * in a browser as each persona: the navigation shows exactly the persona's
@@ -51,13 +51,7 @@ for (const persona of ADMIN_PERSONAS) {
         expect.objectContaining({ name: persona.role, built_in: true }),
       ]);
       expect(document.elevation).toBeNull();
-      if (persona.role === 'emergency_access') {
-        // Its one name, access.breakglass.request, opens the Break-glass
-        // item, whose page has not shipped.
-        expect(document.areas).toEqual([]);
-      } else {
-        expect(document.areas.length, `${persona.role} opens at least one area`).toBeGreaterThan(0);
-      }
+      expect(document.areas.length, `${persona.role} opens at least one area`).toBeGreaterThan(0);
     } finally {
       await context.dispose();
     }
@@ -78,7 +72,7 @@ const EVERY_AREA: Readonly<Record<string, readonly string[]>> = {
     'permission-trimming',
     'kill-switch',
   ],
-  security: ['audit-trail', 'data-retention'],
+  security: ['audit-trail', 'break-glass', 'data-retention'],
   platform: [
     'configuration',
     'features',
@@ -106,9 +100,10 @@ const PERSONA_AREAS: Readonly<Record<BuiltInAdminRole, Readonly<Record<string, r
     projects: ['projects', 'app-requests'],
     models_spend: ['budgets-alerts'],
   },
-  security_auditor: { people_access: ['access'], security: ['audit-trail'] },
-  // No area: the no-access page, and no navigation at all.
-  emergency_access: {},
+  // access.breakglass.review opens Break-glass (R3.10a, issue 2541).
+  security_auditor: { people_access: ['access'], security: ['audit-trail', 'break-glass'] },
+  // access.breakglass.request opens Break-glass alone.
+  emergency_access: { security: ['break-glass'] },
 };
 
 for (const persona of ADMIN_PERSONAS) {
@@ -118,14 +113,6 @@ for (const persona of ADMIN_PERSONAS) {
       const page = await context.newPage();
       await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
       const nav = page.getByTestId('admin-nav');
-      if (persona.role === 'emergency_access') {
-        // A document that opens no area: the no-access page with the support
-        // contact, and no navigation (ADR-0059 R3.3a, issue 2533).
-        await expect(page.getByTestId('admin-no-access')).toBeVisible({ timeout: 30_000 });
-        await expect(page.getByTestId('admin-item-denied-contact')).toBeVisible({ timeout: 20_000 });
-        await expect(nav).toHaveCount(0);
-        return;
-      }
       await expect(nav).toBeVisible({ timeout: 30_000 });
 
       const expected = PERSONA_AREAS[persona.role];

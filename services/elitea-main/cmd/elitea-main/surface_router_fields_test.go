@@ -153,8 +153,8 @@ var surfaceRouterUnsetFields = map[string]string{
 	"ToolkitWorkerCapability":    reasonToolkits,
 	"ToolkitRegistry": "the built-in toolkit types the Configuration suggestions list; the suggestions route " +
 		"is decided by its route gate, which Drive reads, and answers 503 without the source",
-	"DBActionGuard":          "the egress guard of the project DB action rules; it refuses a destination, never a caller",
-	"DBActionRules":          "the project DB action rules, gated in the default mode against {projectID}",
+	"DBActionGuard": "the egress guard of the project DB action rules; it refuses a destination, never a caller",
+	"DBActionRules": "the project DB action rules, gated in the default mode against {projectID}",
 	"DelegationGoverned": "whether the governed profile is on, read by the delegation grant store after the " +
 		"route admitted; nil reads off",
 	"DomainEvents":        "the domain event publisher; nil publishes nothing and decides nothing",
