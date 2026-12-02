@@ -25,7 +25,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,7 +76,11 @@ const (
 	LabelRating = "rating:"
 )
 
-var systemActorID = regexp.MustCompile(`^[a-z][a-z_]{0,31}$`)
+// systemActors are the sources of a change made with no person: the
+// first-login bootstrap, the operator command and a SCIM directory push. Any
+// other change without a user principal has an unknown actor, never one
+// named after its source.
+var systemActors = []string{sourceBootstrap, sourceOperator, "scim"}
 
 // DeriveAdminAccessSignal answers the signal one admin.access.changed event
 // gives, and false for an event that gives none (another type, a kind with
@@ -228,7 +231,7 @@ func adminAccessActor(e securityaudit.SecurityEvent) InputActor {
 			return InputActor{Type: "user", UserID: userID, Role: "subject"}
 		}
 	}
-	if source := e.Access.Source; systemActorID.MatchString(source) {
+	if source := e.Access.Source; slices.Contains(systemActors, source) {
 		return InputActor{Type: "system", ID: source, Role: "subject"}
 	}
 	return InputActor{Type: "unknown", Role: "subject"}
@@ -264,7 +267,7 @@ func InstallAdminAccessSignals(ingester *Ingester) (uninstall func()) {
 	if ingester == nil {
 		return func() {}
 	}
-	return securityaudit.InstallAppendObserver(ingester.observeAdminAccess)
+	return securityaudit.InstallAppendObserver(ingester.observeAdminAccess, securityaudit.TypeAdminAccessChanged)
 }
 
 // observeAdminAccess derives and ingests the signal of one appended event.
@@ -277,8 +280,7 @@ func (i *Ingester) observeAdminAccess(ctx context.Context, tx pgx.Tx, e security
 	}
 	if _, err := i.Ingest(ctx, tx, in); err != nil {
 		level := slog.LevelWarn
-		var re *RejectError
-		if errors.As(err, &re) && errors.Is(err, ErrNoDigestKey) {
+		if errors.Is(err, ErrNoDigestKey) {
 			// Expected while the deployment key is absent (#2560): counted
 			// with the reason digest_key.
 			level = slog.LevelDebug

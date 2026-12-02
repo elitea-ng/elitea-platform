@@ -8,9 +8,12 @@ package securitysignal
 // installed. Runs when ELITEA_TEST_DATABASE_URL is set.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -224,17 +227,17 @@ func TestAProducerFailureNeverFailsTheAdminChange(t *testing.T) {
 			t.Cleanup(securityaudit.InstallAppendObserver(func(ctx context.Context, tx pgx.Tx, _ securityaudit.SecurityEvent) error {
 				_, err := tx.Exec(ctx, `SELECT 1/0`)
 				return err
-			}))
+			}, securityaudit.TypeAdminAccessChanged))
 		},
 		"observer panic": func(t *testing.T) {
 			t.Cleanup(securityaudit.InstallAppendObserver(func(context.Context, pgx.Tx, securityaudit.SecurityEvent) error {
 				panic("producer bug")
-			}))
+			}, securityaudit.TypeAdminAccessChanged))
 		},
 		"observer error": func(t *testing.T) {
 			t.Cleanup(securityaudit.InstallAppendObserver(func(context.Context, pgx.Tx, securityaudit.SecurityEvent) error {
 				return errors.New("refused")
-			}))
+			}, securityaudit.TypeAdminAccessChanged))
 		},
 		"no observer installed": func(t *testing.T) {
 			t.Cleanup(securityaudit.InstallAppendObserver(nil))
@@ -295,5 +298,48 @@ func TestARolledBackChangeLeavesNoSignal(t *testing.T) {
 	}
 	if got := adminSignals(t, pool); len(got) != 0 || countAuditEvents(t, pool) != 0 {
 		t.Fatalf("signals %+v after a rollback", got)
+	}
+}
+
+// An observer sees only the event types it named: an append of another type
+// does not call it (and opens no savepoint).
+func TestAnObserverSeesOnlyTheTypesItNamed(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	var seen []securityaudit.EventType
+	t.Cleanup(securityaudit.InstallAppendObserver(func(_ context.Context, _ pgx.Tx, e securityaudit.SecurityEvent) error {
+		seen = append(seen, e.Type)
+		return nil
+	}, securityaudit.TypeAdminAccessChanged))
+	appendAccessChange(t, pool, providerRoute(7, ""))
+	appender, err := securityaudit.NewPostgresAppender("elitea-main/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
+		return appender.Append(context.Background(), tx, securityaudit.SecurityEvent{
+			Type: securityaudit.TypeGrantChanged, Action: "grant.changed", Effect: securityaudit.EffectAllow,
+			Reasons: []string{"source:operator"}, ResourceType: "user", ResourceID: "9",
+		})
+	}); err != nil {
+		t.Fatalf("append grant.changed: %v", err)
+	}
+	if len(seen) != 1 || seen[0] != securityaudit.TypeAdminAccessChanged {
+		t.Fatalf("the observer saw %v, want the admin.access.changed event only", seen)
+	}
+}
+
+// A panic of the observer, which it cannot count itself, is logged.
+func TestAnObserverPanicIsLogged(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	var out bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	t.Cleanup(securityaudit.InstallAppendObserver(func(context.Context, pgx.Tx, securityaudit.SecurityEvent) error {
+		panic("producer bug")
+	}, securityaudit.TypeAdminAccessChanged))
+	id := appendAccessChange(t, pool, providerRoute(7, ""))
+	if got := out.String(); !strings.Contains(got, "append observer failed") || !strings.Contains(got, "panicked") || !strings.Contains(got, id) {
+		t.Fatalf("log %q does not report the panic of event %s", got, id)
 	}
 }

@@ -1,7 +1,11 @@
 package securitysignal
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -190,6 +194,11 @@ func TestAdminAccessActorWithoutAPerson(t *testing.T) {
 		"operator":  {Type: "system", ID: "operator", Role: "subject"},
 		"scim":      {Type: "system", ID: "scim", Role: "subject"},
 		"":          {Type: "unknown", Role: "subject"},
+		// A change by a principal that is not a user is never attributed to
+		// a system named after its source.
+		"console":     {Type: "unknown", Role: "subject"},
+		"api":         {Type: "unknown", Role: "subject"},
+		"provisional": {Type: "unknown", Role: "subject"},
 	} {
 		e := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
 			SubjectType: "user", SubjectID: "9",
@@ -212,5 +221,34 @@ func TestLLMRouteChangedHasNoRaisedRating(t *testing.T) {
 	}
 	if !IsFloorType(TypeLLMRouteChanged) || IsFloorType(TypeAdminRoleChanged) || IsFloorType(TypeAdminMembershipGranted) {
 		t.Fatal("floor types: only the platform.* type of R1.6 is one")
+	}
+}
+
+// Without a deployment key (until #2560) a dropped signal logs at Debug, not
+// Warn: it is expected on every admin change.
+func TestAMissingDeploymentKeyLogsAtDebug(t *testing.T) {
+	for name, tc := range map[string]struct {
+		keys KeySource
+		want string
+	}{
+		"no key":     {nil, "level=DEBUG"},
+		"other failure": {testKeys(), "level=WARN"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			ing := NewIngester(IngesterConfig{Keys: tc.keys, Logger: slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+			e := accessEvent("global_provider", "5", 0, securityaudit.AccessChange{Kind: securityaudit.AccessGlobalProviderRoute, Fields: []string{"created"}})
+			if name == "other failure" {
+				// With a key, a failure for any other reason (here a trace id
+				// the ledger cannot store) is unexpected: Warn.
+				e.CorrelationID = "bad\x00trace"
+			}
+			if err := ing.observeAdminAccess(context.Background(), &recordingTx{}, e); err == nil {
+				t.Fatal("the signal was not refused")
+			}
+			if got := out.String(); !strings.Contains(got, tc.want) || !strings.Contains(got, e.ID) {
+				t.Fatalf("log %q, want %s naming the audit event", got, tc.want)
+			}
+		})
 	}
 }
