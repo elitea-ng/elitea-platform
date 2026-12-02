@@ -33,6 +33,11 @@ import { useSetAdminRoles } from './api/adminUsersApi';
 export interface PendingRoleChange {
   readonly holder: AdministrationRoleHolder;
   readonly roleNames: readonly string[];
+  /**
+   * A role a SCIM group gives that this change also grants directly (issue
+   * 2622); the set is then the person's set unchanged.
+   */
+  readonly directRole?: string;
 }
 
 export interface AccessAdministratorsState {
@@ -49,6 +54,8 @@ export interface AccessAdministratorsState {
   readonly pending: PendingRoleChange | undefined;
   readonly error: string;
   readonly onRequest: (holder: AdministrationRoleHolder, roleNames: readonly string[]) => void;
+  /** Asks for a direct grant of a role a SCIM group gives the holder. */
+  readonly onRequestDirect: (holder: AdministrationRoleHolder, roleName: string) => void;
   readonly onCancel: () => void;
   readonly onConfirm: (reason: AdminReason) => void;
   readonly onDismissError: () => void;
@@ -75,7 +82,12 @@ export function useAccessAdministrators(): AccessAdministratorsState {
       if (change === undefined) return;
       setError('');
       setRoles.mutate(
-        { userId: change.holder.user_id, roleNames: change.roleNames, reason },
+        {
+          userId: change.holder.user_id,
+          roleNames: change.roleNames,
+          ...(change.directRole === undefined ? {} : { directRoleNames: [change.directRole] }),
+          reason,
+        },
         {
           onSettled: () => {
             void queryClient.invalidateQueries({ queryKey: getListAdministrationRoleHoldersQueryKey() });
@@ -104,6 +116,11 @@ export function useAccessAdministrators(): AccessAdministratorsState {
     error,
     onRequest: useCallback(
       (holder: AdministrationRoleHolder, roleNames: readonly string[]) => setPending({ holder, roleNames }),
+      [],
+    ),
+    onRequestDirect: useCallback(
+      (holder: AdministrationRoleHolder, roleName: string) =>
+        setPending({ holder, roleNames: holder.roles.map((role) => role.name), directRole: roleName }),
       [],
     ),
     onCancel: useCallback(() => setPending(undefined), []),

@@ -12,6 +12,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { render, screen } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 
+import { getGetAdministratorRoleSuggestionMockHandler } from '@/shared/api/generated/admin/admin.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
@@ -64,6 +65,9 @@ export function setUpAccess(): void {
     http.get('*/admin/access/role-definitions', () =>
       HttpResponse.json(golden('role-definitions/builtin-roles.golden.json')),
     ),
+    // The narrow role suggestion of an administrator row (issue 2620): the
+    // v2.yaml example.
+    getGetAdministratorRoleSuggestionMockHandler(),
   );
 }
 

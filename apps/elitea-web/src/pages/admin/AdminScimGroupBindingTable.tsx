@@ -79,7 +79,10 @@ function MemberSummary({
  */
 function projectLabel(binding: AdminScimGroupBinding): string {
   if (binding.mode === "administration") {
-    return "—";
+    return t(
+      "pages.admin.scimGroups.table.administration",
+      "No project: an administration role",
+    );
   }
   if (binding.project_name === undefined || binding.project_name === "") {
     return `#${String(binding.project_id)}`;
@@ -151,7 +154,7 @@ export function AdminScimGroupBindingTable({
                 <Button
             variant="elitea" color="tertiary"
                   size="small"
-                  disabled={viewOnly || binding.mode === "administration"}
+                  disabled={viewOnly}
                   onClick={() => {
                     onEdit(binding);
                   }}
