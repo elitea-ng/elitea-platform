@@ -127,6 +127,9 @@ function adminVolatileRegions(page: Page): Locator[] {
     // `When` on the access history, and the elevation steps' times: the wall
     // clock of whenever the stack was seeded.
     page.getByTestId('admin-access-history-time'),
+    // The period of the access review export on Access: it defaults to the
+    // first day of last month and today, so it moves with the date of the run.
+    page.getByTestId('admin-access-review-date'),
   ];
 }
 

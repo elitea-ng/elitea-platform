@@ -55,6 +55,7 @@ reason on every write of it.
 
 | Route | Action | Danger |
 |---|---|---|
+| `POST /api/v2/admin/access/legacy_permissions/{role}/replace` | whole route | critical |
 | `POST /api/v2/admin/auth_users/{mode}` | `delete` | dangerous |
 | `POST /api/v2/admin/auth_users/{mode}` | `set_admin_role` | critical |
 | `DELETE /api/v2/admin/branding/administration` | whole route | dangerous |

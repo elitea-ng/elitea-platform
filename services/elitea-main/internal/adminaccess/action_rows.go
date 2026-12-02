@@ -222,6 +222,9 @@ func actionRows() []Action {
 		// "Apply to Projects": pushes the central matrix onto every shared
 		// project.
 		post(admin("/permissions/{scope}/{mode}"), ConfigurationRolesPermissionsEdit).critical(deny),
+		// The early replacement of the legacy names in one custom role
+		// (R4.5): a matrix edit.
+		post(admin("/access/legacy_permissions/{role}/replace"), ConfigurationRolesPermissionsEdit).critical(deny),
 		// The matrix of every personal or team project at once.
 		put(admin("/user_project_permissions/administration"), ConfigurationRolesUserProjectPermsEdit).critical(deny),
 		post(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesCreate).elevation(deny),

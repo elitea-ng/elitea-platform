@@ -57,6 +57,7 @@ const MARKED_OPERATIONS = [
   'setPlatformRetentionPolicy',
   'setProjectRetentionOverride',
   'deleteProjectRetentionOverride',
+  'replaceLegacyPermissions',
 ] as const;
 
 const REASON_HELPER_RE = /\b(reasonFields|reasonFieldsKeepText|reasonHeaders)\s*\(/;

@@ -2583,11 +2583,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	var (
 		scimEntitlements   scimapi.EntitlementSource
 		adminEntitlements  v2entitlements.Store
+		adminAccessReview  v2entitlements.AccessReviewStore
 		entitlementClients scimapi.EntitlementClientAllowlist
 	)
 	if cfg.Pool != nil {
 		store := dbrepos.NewEntitlements(cfg.Pool)
-		scimEntitlements, adminEntitlements = store, store
+		scimEntitlements, adminEntitlements, adminAccessReview = store, store, store
 		// The SCIM tree is opt-in per client: the `entitlement_export`
 		// section lists who may read it, read on every request.
 		pool := cfg.Pool
@@ -3074,6 +3075,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// The tokens with administration access, with their owners
 				// (ADR-0059 R1.3a): no secret, no digest.
 				r.With(requireAccessRolesView).Get("/access/tokens", adminHandler.AccessTokens)
+				// The custom roles that still hold a legacy name, with the
+				// narrow set that replaces it (ADR-0059 R4.5), and the early
+				// replacement: a matrix edit, behind the matrix gate, under
+				// the rules of the matrix (#2555, R0.8a).
+				r.With(requireAccessRolesView).Get(admin.LegacyPermissionsPath, adminHandler.AccessLegacyPermissions)
+				r.With(central(adminaccess.ConfigurationRolesPermissionsEdit)).
+					Post(admin.LegacyPermissionReplacePath, adminHandler.AccessLegacyPermissionReplace)
 				// The sealed credential list (ADR-0059 R2.17): metadata only,
 				// never a selector, a verifier or a digest, for a holder of
 				// access.breakglass.manage. The action table refuses it to an
@@ -3797,6 +3805,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// JSON pages, behind entitlements.export (shared 0209).
 				r.With(central(entitlementsdomain.ExportPermission)).
 					Get(v2entitlements.AdminPath, v2entitlements.NewHandler(adminEntitlements).Export)
+				// The access review export (ADR-0059 R4.3): the role holders,
+				// the grant history, the tokens with administration access
+				// and the elevations of a period, in a file. The security
+				// auditor runs it through access.roles.view, the gate of the
+				// Access reads it puts in a file; entitlements.export opens it
+				// too. Every run is audited.
+				r.With(central(adminaccess.AccessRolesView, adminaccess.AdminAuthUsers, adminaccess.ModesUsers,
+					entitlementsdomain.ExportPermission)).
+					Get(v2entitlements.AccessReviewPath, v2entitlements.NewAccessReviewHandler(adminAccessReview).Export)
 
 				// The credential inventory and the cross-project permission
 				// trimming report (ADR-0044 decision 5): reads behind

@@ -335,6 +335,21 @@ func (s *AnnotationSlot) Administration() (Administration, bool) {
 	return *s.administration, true
 }
 
+// AdministrationFromContext returns the administration-mode resolution
+// recorded on the request being audited, and whether there was one. A
+// handler that writes its own audit row (an export, which a GET does not
+// otherwise record) reads the acting roles here, so its row is an
+// administration-mode row like the middleware's.
+func AdministrationFromContext(ctx context.Context) (Administration, bool) {
+	slot, _ := ctx.Value(annotationKey{}).(*AnnotationSlot)
+	administration, ok := slot.Administration()
+	if !ok {
+		return Administration{}, false
+	}
+	administration.ActingRoles = append(make([]string, 0, len(administration.ActingRoles)), administration.ActingRoles...)
+	return administration, true
+}
+
 type elevationKey struct{}
 
 // ContextWithElevationID records the elevation the request is made under

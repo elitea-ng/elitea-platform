@@ -20,8 +20,12 @@ import type { AccessPostureFacts } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 
+import { AccessLegacyPermissions } from './AccessLegacyPermissions';
 import { severityOf, type AccessPostureCheck } from './api/adminAccessPostureApi';
 import { postureCheckTitle } from './accessPostureCopy';
+
+/** The check that names the custom roles with a legacy permission (R4.5): it shows them with their replacement. */
+const LEGACY_PERMISSION_CHECK = 'custom_role_legacy_permission';
 
 /** The operator commands a finding can name; they render as copyable code. */
 const COMMAND_PREFIX = 'elitea-main ';
@@ -162,6 +166,7 @@ export function AdminAccessPostureCheck({ check }: { readonly check: AccessPostu
       </Box>
       <FindingText text={check.text} />
       <Facts facts={check.facts} />
+      {check.id === LEGACY_PERMISSION_CHECK && check.state !== 'pass' ? <AccessLegacyPermissions /> : null}
     </Box>
   );
 }

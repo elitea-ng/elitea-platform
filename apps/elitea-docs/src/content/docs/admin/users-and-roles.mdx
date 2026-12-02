@@ -195,6 +195,15 @@ Both legacy names end on a sunset date, at least 90 days after the last replacem
 - A save that adds either to a role that does not hold it is refused with `400` and the code `permission_deprecated`, for every caller, a super admin included. This applies to the Roles matrix and to the personal and team project matrix (`/admin/user_project_permissions`). Removing one is allowed, and cannot be undone from the matrix. Grant the narrow permission instead.
 - No new route or section is gated on either name: a test holds the number of places that name them, and it may only go down.
 
+#### Replace them early in a custom role
+
+The **Roles** tab of Access lists each custom role that holds a legacy name, with the narrow set that replaces it. The same list is under the posture check `custom_role_legacy_permission` while it needs attention. **Replace now** removes the legacy names from the role and adds the narrow set, as one edit of the role matrix. A page that a narrow permission gates stays open to the role's holders. A place that still names only the legacy name closes, so check the role after the replacement. It is a critical action: the dangerous-action dialog asks for the role name and a reason, and the change is an `admin.access.changed` event like any other matrix edit.
+
+- **`GET /api/v2/admin/access/legacy_permissions`** lists the roles: `name`, the `legacy` names it holds, the `proposed` set and the names it would `add` (the proposed names it does not hold yet). Built-in roles are not listed: an upgrade sets their sets. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`.
+- **`POST /api/v2/admin/access/legacy_permissions/{role}/replace`** makes the replacement. It needs `configuration.roles.permissions.edit` and the `Elitea-Reason-Code` header, and the rules of every matrix edit apply: you must hold each name it removes and each name it adds (`403`, `role_permission_not_held`, with the names you lack), and you cannot change a role you hold unless you are a global administrator. A built-in role is refused. A role that holds no legacy name, or whose set changed since it was read, gets `409`. Nothing moves on a refusal.
+
+The proposed set is each narrow name that the registry marks as a part of the legacy name. It can be wider than what the role used: remove what the role does not need after the replacement.
+
 ## Built-in administration roles
 
 Six built-in roles of the central administration mode hold a set of permissions that Elitea defines. The upgrade that adds the four new ones creates them with their sets; it assigns them to nobody. The Users page shows each built-in role by its display name; the Roles matrix still labels each column with the role name.
@@ -337,6 +346,19 @@ Two read routes answer "who holds which administration role" and "who changed it
 Both need `access.roles.view`, or one of the two broader permissions it narrows, `admin.auth.users` and `modes.users`. The built-in `security_auditor` role holds `access.roles.view`, so an auditor reads the holders and the history, but not the user directory: `GET /api/v2/admin/auth_users/administration`, which lists every account with its e-mail address, stays on `admin.auth.users`, and an auditor gets `403` there. The names of administrators appear only in these two reads, because a list of administrators is a target list for phishing.
 
 Replacing an account's role writes two records: the old role `revoked` and the new one `granted`. Removing one of two roles writes one record and leaves the other role as it was. Assigning a role that the account already holds writes nothing and changes nothing. A refused change writes nothing either. Records start at the upgrade that added them: assignments made before it have none. Deleting an account revokes each of its central roles first, with one `revoked` record each that names who deleted it. A change made outside Elitea, such as SQL run by hand against the database, leaves no record.
+
+### Export an access review
+
+The **Administrators** tab of Access exports an access review for a period: every set as one JSON file, or one set as a CSV file. The route is **`GET /api/v2/admin/entitlements/access_review`**, with `format` (`json` or `csv`), `sets` (a comma list; a CSV takes exactly one), and `from` and `to` (RFC 3339 or `YYYY-MM-DD`). A date in `to` is the last day of the period, included; an RFC 3339 time in `to` is the first instant after the period.
+
+| Set | Rows |
+| --- | --- |
+| `role_holders` | Each administration role held now: the account, the role, since when and who granted it. |
+| `role_history` | Each grant and revocation of the period, from the records above. |
+| `tokens` | Each personal access token that has administration access now, an expired one included: its owner, name, access level, scopes and expiry, and whether the owner is suspended. `inherit` tokens also give the date that access ends. Never the token value. |
+| `elevations` | Each break-glass elevation that was open during the period: the account, who asked, the path and level, the reason code and ticket, the decision and the approver, start, expiry and end, how it ended, and its review state and outcome. Never the reason text, the denial text or review notes. |
+
+Reading it needs `access.roles.view` (or `admin.auth.users` or `modes.users`), or `entitlements.export`, so the built-in `security_auditor` role can export it. The sets are read in one consistent snapshot. Every export writes an audit trail record with the format, the sets, the period and the row count of each set, before the first row is sent. If that record cannot be written, the export answers `503` and sends nothing. The record says that an export started and what a whole file holds. It does not say that the file arrived whole: if the download breaks, the file is short of the counts in the record. In a CSV, a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so that a spreadsheet does not run it as a formula. Elitea does not keep the file: store it as your review process requires.
 
 ## Access posture
 
