@@ -13,18 +13,28 @@
 - `libs/proto/contracts/application-composition-limits-v1.json`
 - `libs/proto/contracts/fanout-interrupt-decisions-v1.md`
 - `libs/jsonschema/runtime/v1/fanout-hierarchy.schema.json`
+- `libs/jsonschema/runtime/v1/node-recovery-required.schema.json`
 - `libs/jsonschema/runtime/v1/fixtures/fanout-hierarchy-v1.six-tiers.json`
 - `libs/jsonschema/runtime/v1/fixtures/fanout-hierarchy-v1.invalid.seven-tiers.json` (replaces `fanout-hierarchy-v1.invalid.four-tiers.json`)
 - `services/elitea-main/api/openapi/v2.yaml`
 - `services/elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql`
+- `services/elitea-main/internal/domain/codesandbox/contract.go`
+- `services/elitea-main/internal/domain/codesandbox/contract_test.go`
+- `services/elitea-main/internal/domain/executionchildscope/contract.go`
+- `services/elitea-main/internal/domain/executionchildscope/contract_test.go`
 - `services/elitea-main/internal/domain/executioninterrupt/limits.go`
 - `services/elitea-main/internal/domain/executioninterrupt/schemas/fanout-hierarchy.schema.json`
+- `services/elitea-main/internal/domain/noderecovery/contract.go`
+- `services/elitea-main/internal/domain/noderecovery/contract_test.go`
 - `services/elitea-main/internal/domain/applicationcomposition/composition.go`
 - `services/elitea-main/internal/domain/applicationcomposition/composition_test.go`
 - `services/elitea-main/internal/domain/applicationcomposition/contract_test.go`
+- `services/elitea-main/internal/infra/db/migrate/manifest_test.go`
 - `services/elitea-main/internal/infra/db/repos/agent_graph_checkpoints_migration_test.go`
 - `services/elitea-main/internal/infra/db/repos/agent_nesting.go`
 - `services/elitea-main/internal/infra/db/repos/agent_nesting_test.go`
+- `services/elitea-main/internal/infra/storage/runtime_saved_child_scope.go`
+- `services/elitea-main/internal/infra/storage/runtime_saved_child_scope_test.go`
 - `services/elitea-main/internal/api/v2/eliteacore/participant_composition_postgres_integration_test.go`
 - `libs/rust/agent-runtime/src/delegation.rs`
 - `libs/rust/agent-runtime/src/subagents/mod.rs`
@@ -38,20 +48,28 @@
 - `services/elitea-worker-rust/src/agents/pipeline/composition.rs`
 - `services/elitea-worker-rust/src/agents/pipeline/scoped_applications.rs`
 - `services/elitea-worker-rust/src/agents/pipeline_scoped_tests.rs`
+- `services/elitea-worker-rust/src/agents/pipeline_restart_pg_tests.rs`
 - `services/elitea-worker-rust/src/agents/events.rs`
+- `services/elitea-worker-rust/src/agents/graph/code_trace.rs`
+- `services/elitea-worker-rust/src/agents/graph/code_trace_tests.rs`
 - `services/elitea-worker-rust/src/agents/graph/fanout_frames_tests.rs`
 - `services/elitea-worker-rust/src/agents/graph/node_events.rs`
 - `services/elitea-worker-rust/src/agents/graph/node_events_parallel.rs`
 - `services/elitea-worker-rust/src/agents/graph/node_events_parallel_tests.rs`
+- `services/elitea-worker-rust/src/agents/graph/node_recovery_receipt.rs`
 - `services/elitea-worker-rust/src/agents/graph/parallel.rs`
 - `services/elitea-worker-rust/src/agents/graph/parallel_checkpoint.rs`
+- `services/elitea-worker-rust/src/agents/graph/pipeline_pg_test_support.rs`
 - `services/elitea-worker-rust/src/agents/graph/tool_pipeline_threads.rs`
 - `services/elitea-worker-rust/src/agents/graph/tool_pipeline_threads_tests.rs`
 - `services/elitea-worker-rust/src/agents/ordinary_nested_pause_tests.rs`
 - `services/elitea-worker-rust/src/agents/ordinary_tests.rs`
 - `services/elitea-worker-rust/src/state/postgres_checkpointer.rs`
 - `services/elitea-worker-rust/src/state/postgres_checkpointer/application_children.rs`
+- `services/elitea-worker-rust/src/state/postgres_checkpointer_lock_bound_tests.rs`
+- `services/elitea-worker-rust/src/state/postgres_checkpointer_tests.rs`
 - `services/elitea-worker-rust/src/state/postgres_session.rs`
+- `services/elitea-worker-rust/src/state/postgres_session_tests.rs`
 - `apps/elitea-web/src/features/chat-messages/lib/hitlInterrupts.ts`
 - `apps/elitea-web/src/features/chat-messages/lib/hitlInterrupts.test.ts`
 - `apps/elitea-web/src/features/chat-messages/lib/fanoutFrames.ts`
@@ -61,6 +79,8 @@
 - `apps/elitea-web/src/entities/message/lib/normalise.test.ts`
 - `apps/elitea-web/src/entities/message/lib/toolActions.ts`
 - `apps/elitea-web/src/entities/message/lib/toolActions.test.ts`
+- `apps/elitea-web/src/shared/lib/nodeRecovery.ts`
+- `apps/elitea-web/src/shared/lib/nodeRecovery.test.ts`
 - `apps/elitea-web/src/shared/api/generated/chat/chat.msw.ts`
 - `apps/elitea-web/src/shared/api/generated/model/executionInterruptCard.zod.ts`
 - `services/elitea-worker-rust/docs/source-mapping/acyclic-nesting-dag-memo-20261202.md`
@@ -70,9 +90,9 @@
 
 | Pillar | Mechanism (`path:line`) | Proving Test | Measured / Observed Result |
 |---|---|---|---|
-| **Performance** | Go diamond memoization keyed by `(id, underAgent, underBranch, graphRoot)` with unique `countedHops` and `MaxEdgeTraversals = 64` (`composition.go:426-445,591-670`); Rust `AdmittedSubgraphCache` (`pipeline/composition.rs:68-276`), cross-assembly `counted_agent_hops`/`admitted_agent_versions`/`bound_agent_subgraphs`/`bound_pipeline_subgraphs` (`materialization.rs:94-103,219-390`), `resolved_versions` RPC cache (`application_tools.rs:3743-3910`), and `bind_admitted_saved_pipeline` subtree edge memo (`pipeline.rs:3245-3465`) | `TestDiamondDAGMemoizationAvoidsDoubleChargingHopsAndEnforcesDeepBranchBounds` (`composition_test.go:667-734`); `diamond_reuses_admitted_subgraph_on_identical_grants_and_isolates_differing_grants` (`composition.rs:850-954`); `asymmetric_agent_diamond_deduplicates_hops_without_double_charging` & `pipeline_diamond_bind_avoids_exceeding_edge_traversal_cap` (`materialization_tests.rs:1885-2065`) | Shared diamond children charged once against `MaxApplicationHops` (`32`), `MAX_MATERIALIZATION_VERSION_BYTES` (`4 MiB`), and `resolve_application_version` RPCs across both symmetric and asymmetric diamonds; identical-grant pipeline branches share `Arc<AdmittedSavedPipeline>` (`Arc::ptr_eq` true); dense DAGs bounded at `64` edge visits. |
-| **Durability** | End-to-end 1024-byte checkpoint/session/fanout thread ceiling: `migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql`, `postgres_checkpointer.rs:60` (`MAX_THREAD_BYTES = 1024`, enforced in `CheckpointWriterAuthority`, `SerializedCheckpoint`, and `node_attempts.rs:292,316`), `postgres_session.rs:40` (`MAX_THREAD_BYTES = 1024`), `scoped_applications.rs:32`, `node_events.rs:37`, `events.rs:91,7254-7306` (`MAX_DESCENDANT_THREAD_BYTES = 1024`, `MAX_NESTED_PIPELINE_CHECKPOINTS = 6`), `parallel.rs:132,1010`, `parallel_checkpoint.rs:278`, `tool_pipeline_threads.rs:39` (`1024`), `limits.go:44` (`MaxChildThreadBytes = 1024`), `application_children.rs:160`, `application_activation.rs:96,143,150`, and Web `MAX_AGENT_PATH_TIERS = 6` / `MAX_HIERARCHY_DEPTH = 6` / `MAX_HIERARCHY_CALL_ID_LENGTH = 1024` | `TestAgentGraphCheckpointMigrationWidensThreadIDsTo1024` (`agent_graph_checkpoints_migration_test.go:52-69`); `thread_identity_admits_810_byte_six_tier_thread_and_refuses_over_1024_bytes` (`postgres_checkpointer.rs:2298-2350`); `the_nested_thread_bound_admits_1024_bytes_and_refuses_1025` (`tool_pipeline_threads_tests.rs:101-112`); `six_tier_checkpoint_paths_and_1024_byte_threads_are_admitted_and_seven_refused` (`scoped_applications.rs:2601-2639`); `hitlInterrupts.test.ts`, `normalise.test.ts`, `timelineNormalization.helpers.test.ts` | 6-tier nested checkpoint threads (`810B` 6x128B+UUID up to `1024B`) pass `CheckpointWriterAuthority::for_thread`, `SerializedCheckpoint::new`, event projection, fan-out threads, and `agentstate` DB constraints; `1025B` fails closed; 6-tier HITL/timeline paths project live and restore across reload. |
-| **Resilience** | Synchronized contract bounds (`6/6/4/32/64/128/4 MiB`) + OpenAPI/Zod parity + `repos/agent_nesting.go:20-21` (`6` tiers, `32` hops); strict `ancestors` / `resolving` cycle refusal; Go `walkPipeline` `1 + childSummary.maxPipelineOffset` propagation across `Pipeline -> Agent -> Pipeline` boundaries (`composition.go:873-876`) | `TestBoundsMatchTheSharedContract` (`contract_test.go:18-59`); `TestRuntimeContractSchemasAndFixtures` (`schemas_test.go`); `TestDiamondPipelineAgentPipelineMemoizationEnforcesDepthBounds` (`composition_test.go:730-766`); `TestValidateCurrentApplicationNestingMatchesCurrentTierRules` (`agent_nesting_test.go`); `composition_bounds_match_the_shared_contract` (`materialization_tests.rs:1357-1391`); `depth_four_lets_subagents_nest_to_max_depth_and_refuses_depth_five` (`depth_model_tests.rs`) | Limit (`6` tiers/depth, `4` scopes/subagent depth, `32` hops, `64` edges) passes and limit+1 (`7`, `5`, `33`, `65`) fails closed before provider/model calls; `Pipeline -> Agent -> Pipeline` diamond depth bypass is closed; cycles fail with `BoundCycle` / `APPLICATION_COMPOSITION_INVALID`. |
+| **Performance** | Go diamond memoization keyed by `(id, underAgent, underBranch, graphRoot)` with unique `countedHops` and `MaxEdgeTraversals = 64` (`composition.go:426-445,591-670`) + saved-child scope catalog capture deduplication (`runtime_saved_child_scope.go:208,257-266`); Rust `AdmittedSubgraphCache` (`pipeline/composition.rs:68-276`), cross-assembly `counted_agent_hops`/`admitted_agent_versions`/`bound_agent_subgraphs`/`bound_pipeline_subgraphs` (`materialization.rs:94-103,219-390`), `resolved_versions` RPC cache (`application_tools.rs:3743-3910`), and `bind_admitted_saved_pipeline` subtree edge memo (`pipeline.rs:3245-3465`) | `TestDiamondDAGMemoizationAvoidsDoubleChargingHopsAndEnforcesDeepBranchBounds` (`composition_test.go:667-734`); `TestCaptureSavedChildCatalogSupportsSixTiersAndDiamondDeduplication` (`runtime_saved_child_scope_test.go`); `diamond_reuses_admitted_subgraph_on_identical_grants_and_isolates_differing_grants` (`composition.rs:850-954`); `asymmetric_agent_diamond_deduplicates_hops_without_double_charging` & `pipeline_diamond_bind_avoids_exceeding_edge_traversal_cap` (`materialization_tests.rs:1885-2065`) | Shared diamond children charged once against `MaxApplicationHops`/`MaxAncestors` (`32`), `MAX_MATERIALIZATION_VERSION_BYTES` (`4 MiB`), saved-child catalog reads, and `resolve_application_version` RPCs across symmetric and asymmetric diamonds; identical-grant pipeline branches share `Arc<AdmittedSavedPipeline>` (`Arc::ptr_eq` true); dense DAGs bounded at `64` edge visits. |
+| **Durability** | End-to-end 1024-byte checkpoint/session/recovery/trace/fanout thread ceiling: `migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql` (head `17` checked by `manifest_test.go:1733`, applied in all 5 Worker PG test harnesses), `postgres_checkpointer.rs:60` (`MAX_THREAD_BYTES = 1024` + `node_attempts.rs:292,316`), `postgres_session.rs:40`, `scoped_applications.rs:32`, `node_events.rs:37`, `events.rs:91,7254-7306`, `parallel.rs:132,1010`, `parallel_checkpoint.rs:278`, `tool_pipeline_threads.rs:39`, `node_recovery_receipt.rs:63`, `code_trace.rs:79`, `noderecovery/contract.go:288`, `codesandbox/contract.go:410`, `node-recovery-required.schema.json:42`, `executionchildscope/contract.go:195`, `limits.go:44`, `application_children.rs:160`, `application_activation.rs:96,143,150`, and Web `MAX_AGENT_PATH_TIERS = 6` / `MAX_HIERARCHY_DEPTH = 6` / `MAX_HIERARCHY_CALL_ID_LENGTH = 1024` / `nodeRecovery.ts:19` | `TestEmbeddedHistoriesHaveExpectedHeads` (`manifest_test.go:1733`); `TestAgentGraphCheckpointMigrationWidensThreadIDsTo1024` (`agent_graph_checkpoints_migration_test.go:52-69`); `TestMemberPathSupportsSixTiersAndRefusesSevenTiers` (`executionchildscope/contract_test.go`); `TestNodeRecoveryStrictReceiptCanonicalVector` (`noderecovery/contract_test.go`); `TestWholeCodeContractsAndVisitBounds` (`codesandbox/contract_test.go`); `thread_identity_admits_810_byte_six_tier_thread_and_refuses_over_1024_bytes` (`postgres_checkpointer.rs:2298-2350`); `validates_1024_byte_graph_thread_ceiling` (`node_recovery_receipt.rs`); `code_trace_context_allows_1024_byte_graph_thread_and_rejects_1025` (`code_trace_tests.rs`); `nodeRecovery.test.ts` | 6-tier nested checkpoint, scope `member_path`, node recovery receipt, Code trace, and sandbox visit threads (`810B` 6x128B+UUID up to `1024B`) pass `CheckpointWriterAuthority::for_thread`, `SerializedCheckpoint::new`, schema validators, and `agentstate` DB constraints; `1025B` fails closed; 6-tier HITL/timeline paths project live and restore across reload. |
+| **Resilience** | Synchronized contract bounds (`6/6/4/32/64/128/4 MiB`) + OpenAPI/Zod parity + `repos/agent_nesting.go:20-21` (`6` tiers, `32` hops) + `executionchildscope/contract.go:14-17,191-208` (`32` ancestors, `64` edges, `6` `member_path` tiers, `1024B`) + `runtime_saved_child_scope.go:257-266`; strict `ancestors` / `resolving` cycle refusal; Go `walkPipeline` `1 + childSummary.maxPipelineOffset` propagation across `Pipeline -> Agent -> Pipeline` boundaries (`composition.go:873-876`) | `TestBoundsMatchTheSharedContract` (`contract_test.go:18-59`); `TestRuntimeContractSchemasAndFixtures` (`schemas_test.go`); `TestDiamondPipelineAgentPipelineMemoizationEnforcesDepthBounds` (`composition_test.go:730-766`); `TestValidateCurrentApplicationNestingMatchesCurrentTierRules` (`agent_nesting_test.go`); `TestCaptureSavedChildCatalogSupportsSixTiersAndDiamondDeduplication` (`runtime_saved_child_scope_test.go`); `composition_bounds_match_the_shared_contract` (`materialization_tests.rs:1357-1391`); `depth_four_lets_subagents_nest_to_max_depth_and_refuses_depth_five` (`depth_model_tests.rs`) | Limit (`6` tiers/depth, `4` scopes/subagent depth, `32` hops, `64` edges) passes and limit+1 (`7`, `5`, `33`, `65`) fails closed before provider/model calls; `Pipeline -> Agent -> Pipeline` diamond depth bypass is closed; cycles fail with `BoundCycle` / `APPLICATION_COMPOSITION_INVALID`. |
 | **Security** | Grant-isolated `AdmittedSubgraphCache` (`composition.rs:68-72`) and `bound_agent_subgraphs` / `bound_pipeline_subgraphs` keys `(application_id, version_id, effective_grant_digest, attachments)`; `PipelineHitlData::validate` calls `validate_pipeline_hitl_message` rejecting `\0`/disallowed control chars (`events.rs:4624`); fail-closed dropping of `parent_agent_path > 6` tiers without truncation | `diamond_reuses_admitted_subgraph_on_identical_grants_and_isolates_differing_grants` (`composition.rs:850-954`); `agent_diamond_isolates_differing_narrowed_grants` (`materialization_tests.rs:1939-2007`); `the_member_tier_counts_toward_six_agent_path_tiers` (`events.rs`); `hitlInterrupts.test.ts`; `toolActions.test.ts`; `timelineNormalization.helpers.test.ts` | Differing narrowed grants never share `Arc<AdmittedSavedPipeline>` or `AssembledApplication` (`!Arc::ptr_eq`, isolated `DelegationEvidence` & `refusal`); HITL control chars fail projection; paths `> 6` tiers are dropped whole across Main, Worker, and Web. |
 
 ## Recovery Guarantee Matrix (§2)
@@ -88,20 +108,17 @@
 ## Tests Run
 
 - **Go (`services/elitea-main`):**
-  - `go test -race -count=1 ./internal/domain/... ./internal/runtimecontracts/... ./internal/transport/... ./internal/application/... ./internal/api/v2/agentexecution/... ./internal/infra/db/repos/... ./migrations/...` — **PASS** (`0` failures across all packages).
-  - `go test -c -o /dev/null ./internal/api/v2/eliteacore/...` — **PASS** (compile check for PG integration test update).
+  - `go test -race -count=1 ./internal/infra/db/migrate/... ./internal/domain/executionchildscope/... ./internal/domain/noderecovery/... ./internal/domain/codesandbox/... ./internal/infra/storage/... ./internal/runtimecontracts/... ./internal/domain/applicationcomposition/... ./internal/domain/executioninterrupt/... ./internal/infra/db/repos/...` — **PASS** (all 13 packages passed, `0` failures).
+  - Earlier baseline (`9663a405a`): `go test -race -count=1 ./internal/domain/... ./internal/runtimecontracts/... ./internal/transport/... ./internal/application/... ./internal/api/v2/agentexecution/... ./internal/infra/db/repos/...` (**PASS**) and `go test -c -o /dev/null ./internal/api/v2/eliteacore/...` (**PASS**).
+  - `~/go/bin/govulncheck ./...` — **PASS** (`No vulnerabilities found. Your code is affected by 0 vulnerabilities`; 0 in imported packages, 1 unreached in required modules).
 - **Web (`apps/elitea-web`, Node `24.19.0` / npm `11.17.0`):**
-  - `node scripts/check-generated-client.mjs` — **PASS** (`1395` files compared, exact OpenAPI match after `--write`).
-  - `node scripts/check-spec-examples.mjs` — **PASS** (`288` examples satisfy schemas).
+  - `npx vitest run src/shared/lib/nodeRecovery.test.ts` — **PASS**: `1/1` test file (`31 passed`).
   - `node scripts/style-ratchet-base.mjs` + `npm run theme-gate -- --base ...` — **PASS** (`9` checks + `10-style-ratchet` PASS; `0` regressions).
-  - `npm run typecheck`, `npm run lint -- --deny-warnings`, `node scripts/check-testid-namespace.mjs`, `node scripts/i18n-backfill.mjs --check`, `node scripts/check-stale-disclosure.mjs` — **PASS**.
-  - `npx vitest run src/features/chat-messages/lib/ src/entities/message/lib/ src/features/pipelines/lib/run-state-timeline/` — **PASS**: `50/50` test files passed (`625 passed | 2 expected fail (627)`).
-  - `npm audit --omit=dev` — `0` new dependencies added; reports only `3` pre-existing high advisories (`ws` / `engine.io-client` / `socket.io-client`).
+  - `npm run typecheck`, `npm run lint -- --deny-warnings` (`0` warnings, `0` errors across `7028` files), `node scripts/check-testid-namespace.mjs`, `node scripts/i18n-backfill.mjs --check`, `node scripts/check-stale-disclosure.mjs` — **PASS**.
+  - Earlier baseline (`9663a405a`): `node scripts/check-generated-client.mjs` (`1395` files matched), `node scripts/check-spec-examples.mjs` (`288` examples passed), `npx vitest run src/features/chat-messages/lib/ src/entities/message/lib/ src/features/pipelines/lib/run-state-timeline/` (`50/50` files passed, `625 passed | 2 expected fail (627)`), and `npm audit --omit=dev` (`0` new advisories; `3` pre-existing high advisories on `ws` / `engine.io-client` / `socket.io-client`).
 - **Rust (`libs/rust/agent-runtime`, `services/elitea-worker-rust`):**
-  - `libs/rust/agent-runtime`: `cargo fmt --all -- --check` **PASS**; `cargo clippy --offline --lib --tests -- -D warnings` **PASS**; `cargo test --offline --lib -- delegation subagents application_activation fanout_budget` — **PASS**: `99 passed; 0 failed; 0 ignored; 1861 filtered out`.
-  - `services/elitea-worker-rust`: `cargo fmt --all -- --check` **PASS**; `cargo clippy --offline --locked --lib --tests -- -D warnings` **PASS**; `cargo test --offline --locked --lib -- agents::application_tools agents::pipeline::composition agents::pipeline::scoped_applications agents::pipeline_scoped_tests agents::events agents::graph::node_events agents::graph::fanout agents::graph::parallel agents::graph::tool_pipeline_threads agents::pipeline_tests agents::ordinary_tests agents::ordinary_nested_pause_tests agents::application_pipeline state::postgres_checkpointer state::postgres_session` — **PASS**: `746 passed; 0 failed; 34 ignored; 2657 filtered out` (the 34 ignored tests require `ELITEA_TEST_DATABASE_URL` PostgreSQL instance).
-  - `services/elitea-worker-rust`: `cargo deny --offline --all-features check advisories` — `advisories ok` (exit code `0`).
-- **Go scanner note:** `govulncheck` is not installed on this host (`0` Go dependency changes in this PR).
+  - `libs/rust/agent-runtime`: `cargo fmt --all -- --check` **PASS**; earlier baseline (`9663a405a`): `cargo clippy --offline --lib --tests -- -D warnings` **PASS** and `cargo test --offline --lib -- delegation subagents application_activation fanout_budget` (`99 passed; 0 failed; 0 ignored; 1861 filtered out`).
+  - `services/elitea-worker-rust`: `cargo fmt --all -- --check` **PASS**; `cargo clippy --offline --locked --lib --tests -- -D warnings` **PASS**; `cargo test --offline --locked --lib -- agents::graph::node_recovery_receipt agents::graph::code_trace state::postgres_checkpointer state::postgres_session agents::pipeline::composition agents::application_tools agents::graph::parallel agents::graph::tool_pipeline_threads agents::events` — **PASS**: `286 passed; 0 failed; 30 ignored; 3123 filtered out` (the 30 ignored tests require `ELITEA_TEST_DATABASE_URL` PostgreSQL instance). Earlier baseline (`9663a405a`): broader module filter `746 passed; 0 failed; 34 ignored; 2657 filtered out`, and `cargo deny --offline --all-features check advisories` — `advisories ok` (exit code `0`).
 
 ## Fixtures & Real-Browser Evidence
 

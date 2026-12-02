@@ -285,7 +285,7 @@ func ValidGraphThread(value string) bool {
 }
 
 func safeThread(value string) bool {
-	return len(value) > 0 && len(value) <= 512 && utf8.ValidString(value) && strings.IndexFunc(value, unicode.IsControl) < 0 && !strings.ContainsAny(value, "\u2028\u2029")
+	return len(value) > 0 && len(value) <= 1024 && utf8.ValidString(value) && strings.IndexFunc(value, unicode.IsControl) < 0 && !strings.ContainsAny(value, "\u2028\u2029")
 }
 
 func safeNode(value string) bool {

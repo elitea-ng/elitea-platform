@@ -1764,7 +1764,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 16: agentstate/0016_sandbox_run_failure_detail.sql, the durable copy of
 	// the output a failed Code node ends its run with, so a worker restart
 	// before the terminal keeps it (#2234).
+	// 17: agentstate/0017_widen_checkpoint_thread_ids_1024.sql, widens native
+	// checkpoint and session writer thread_id ceilings to 1024 UTF-8 bytes so
+	// 6-tier nested checkpoint paths persist cleanly.
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 16, Head(agentState))
+	require.EqualValues(t, 17, Head(agentState))
 }

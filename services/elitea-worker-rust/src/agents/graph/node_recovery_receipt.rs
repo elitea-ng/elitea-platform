@@ -60,7 +60,7 @@ impl NodeRecoveryRequiredReceipt {
             || !(1..=16).contains(&self.attempt)
             || !super::yaml::valid_graph_id(&self.node_id)
             || self.graph_thread.is_empty()
-            || self.graph_thread.len() > 512
+            || self.graph_thread.len() > 1024
             || self
                 .graph_thread
                 .chars()
@@ -241,5 +241,15 @@ mod shared_vector_tests {
             valid >= 6 && invalid >= 8,
             "{valid} valid, {invalid} invalid"
         );
+    }
+
+    #[test]
+    fn validates_1024_byte_graph_thread_ceiling() {
+        let raw = std::fs::read(format!("{VECTOR_DIR}/node-recovery-required-v1.json")).unwrap();
+        let mut receipt: NodeRecoveryRequiredReceipt = serde_json::from_slice(&raw).unwrap();
+        receipt.graph_thread = "t".repeat(1024);
+        assert!(receipt.validate(), "1024B graph_thread must be valid");
+        receipt.graph_thread = "t".repeat(1025);
+        assert!(!receipt.validate(), "1025B graph_thread must be rejected");
     }
 }
