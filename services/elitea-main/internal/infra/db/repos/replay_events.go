@@ -36,9 +36,7 @@ func (r *ReplayEventsRepository) Replay(ctx context.Context, projectID, executio
 	if err != nil || executionID == "" || afterCursor > math.MaxInt64 || limit <= 0 || limit > maxReplayBatch {
 		return nil, executionsapi.ErrInvalidEventStream
 	}
-	var prunedThrough, highCursor int64
-	var executionPresent, cursorRecognized bool
-	err = r.store.QueryRow(ctx, `
+	rows, err := r.store.Query(ctx, `
 WITH matching_execution AS MATERIALIZED (
     SELECT execution_id, generation
     FROM elitea_runtime.execution_jobs
@@ -59,107 +57,143 @@ WITH matching_execution AS MATERIALIZED (
     JOIN matching_execution AS m
       ON m.execution_id = s.execution_id
      AND m.generation = s.generation
+), validated AS MATERIALIZED (
+    SELECT b.pruned_through,
+           b.high_cursor,
+           EXISTS (SELECT 1 FROM matching_execution) AS execution_present,
+           ($3::bigint = 0
+            OR $3::bigint = b.pruned_through
+            OR EXISTS (
+                SELECT 1
+                FROM elitea_runtime.execution_replay_events AS r
+                WHERE r.projection_project_id = $1
+                  AND r.execution_id = $2
+                  AND r.cursor = $3
+            )) AS cursor_recognized,
+           CASE
+               WHEN $3::bigint < b.pruned_through THEN b.pruned_through
+               ELSE $3::bigint
+           END AS effective_cursor
+    FROM replay_bounds AS b
+), replay_rows AS (
+    SELECT replay.cursor,
+           replay.event_type,
+           replay.event_bytes,
+           replay.event_digest,
+           CASE
+               WHEN replay.event_type = 'execution.node_event'
+                AND COALESCE(convert_from(replay.event_bytes, 'UTF8')::jsonb ->> 'type', '') IN (
+                    'full_message',
+                    'agent_hitl_interrupt',
+                    'mcp_authorization_required'
+                )
+               THEN EXISTS (
+                   SELECT 1
+                   FROM elitea_runtime.output_inbox AS terminal
+                   WHERE terminal.execution_id = replay.execution_id
+                     AND terminal.generation = replay.generation
+                     AND terminal.payload_type = 'AGENT_EXECUTION_RESULT'
+                     AND terminal.projected_at IS NOT NULL
+               )
+               ELSE TRUE
+           END AS visible,
+           COALESCE(binding.participant_id, 0) AS participant_id,
+           COALESCE(binding.addressed_to, '{}'::integer[]) AS addressed_to
+    FROM validated AS v
+    JOIN elitea_runtime.execution_replay_events AS replay
+      ON replay.projection_project_id = $1
+     AND replay.execution_id = $2
+     AND replay.cursor > v.effective_cursor
+    -- shared/0227: the participant an agent run answers as, stamped on its
+    -- frames by the event handler (ADR-0050 decision 7b).
+    LEFT JOIN elitea_runtime.agent_execution_jobs AS binding
+      ON binding.execution_id = replay.execution_id
+     AND binding.generation = replay.generation
+    WHERE v.execution_present
+      AND v.pruned_through >= 0
+      AND v.high_cursor >= v.pruned_through
+      AND ($3::bigint < v.pruned_through OR ($3::bigint <= v.high_cursor AND v.cursor_recognized))
+      AND v.effective_cursor < v.high_cursor
+      AND ($3::bigint >= v.pruned_through OR $4::int > 1)
+    ORDER BY replay.cursor
+    LIMIT $4
 )
-SELECT replay_bounds.pruned_through,
-       replay_bounds.high_cursor,
-       EXISTS (SELECT 1 FROM matching_execution),
-       $3::bigint = 0
-       OR $3::bigint = replay_bounds.pruned_through
-       OR EXISTS (
-           SELECT 1
-           FROM elitea_runtime.execution_replay_events AS r
-           WHERE r.projection_project_id = $1
-             AND r.execution_id = $2
-             AND r.cursor = $3
-       )
-FROM replay_bounds`,
+SELECT v.pruned_through,
+       v.high_cursor,
+       v.execution_present,
+       v.cursor_recognized,
+       COALESCE(r.cursor, 0),
+       COALESCE(r.event_type, ''),
+       COALESCE(r.event_bytes, ''::bytea),
+       COALESCE(r.event_digest, ''::bytea),
+       COALESCE(r.visible, FALSE),
+       COALESCE(r.participant_id, 0),
+       COALESCE(r.addressed_to, '{}'::integer[])
+FROM validated AS v
+LEFT JOIN replay_rows AS r ON TRUE
+ORDER BY r.cursor NULLS LAST`,
 		projectionProjectID,
 		executionID,
 		int64(afterCursor),
-	).Scan(&prunedThrough, &highCursor, &executionPresent, &cursorRecognized)
-	if err != nil {
-		return nil, fmt.Errorf("query durable execution replay bounds: %w", err)
-	}
-	if !executionPresent || prunedThrough < 0 || highCursor < prunedThrough {
-		return nil, executionsapi.ErrInvalidEventStream
-	}
-
-	effectiveCursor := int64(afterCursor)
-	events := make([]executionsapi.DurableEvent, 0, limit)
-	if effectiveCursor < prunedThrough {
-		resetData, marshalErr := json.Marshal(struct {
-			Reason string `json:"reason"`
-		}{
-			Reason: "progress_retention_window_elapsed",
-		})
-		if marshalErr != nil {
-			return nil, fmt.Errorf("encode execution replay reset: %w", marshalErr)
-		}
-		events = append(events, executionsapi.DurableEvent{
-			Cursor: uint64(prunedThrough),
-			Type:   replayEventReset,
-			Data:   resetData,
-		})
-		effectiveCursor = prunedThrough
-	} else if effectiveCursor > highCursor || !cursorRecognized {
-		return nil, executionsapi.ErrInvalidEventStream
-	}
-	if len(events) == limit {
-		return events, nil
-	}
-	if effectiveCursor == highCursor {
-		return events, nil
-	}
-
-	rows, err := r.store.Query(ctx, `
-SELECT replay.cursor,
-       replay.event_type,
-       replay.event_bytes,
-       replay.event_digest,
-       CASE
-           WHEN replay.event_type = 'execution.node_event'
-            AND COALESCE(convert_from(replay.event_bytes, 'UTF8')::jsonb ->> 'type', '') IN (
-                'full_message',
-                'agent_hitl_interrupt',
-                'mcp_authorization_required'
-            )
-           THEN EXISTS (
-               SELECT 1
-               FROM elitea_runtime.output_inbox AS terminal
-               WHERE terminal.execution_id = replay.execution_id
-                 AND terminal.generation = replay.generation
-                 AND terminal.payload_type = 'AGENT_EXECUTION_RESULT'
-                 AND terminal.projected_at IS NOT NULL
-           )
-           ELSE TRUE
-       END AS visible,
-       COALESCE(binding.participant_id, 0),
-       COALESCE(binding.addressed_to, '{}'::integer[])
-FROM elitea_runtime.execution_replay_events AS replay
--- shared/0227: the participant an agent run answers as, stamped on its
--- frames by the event handler (ADR-0050 decision 7b).
-LEFT JOIN elitea_runtime.agent_execution_jobs AS binding
-  ON binding.execution_id = replay.execution_id
- AND binding.generation = replay.generation
-WHERE replay.projection_project_id = $1
-  AND replay.execution_id = $2
-  AND replay.cursor > $3
-ORDER BY replay.cursor
-LIMIT $4`, projectionProjectID, executionID, effectiveCursor, limit-len(events))
+		limit,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("query durable execution replay: %w", err)
 	}
 	defer rows.Close()
 
+	events := make([]executionsapi.DurableEvent, 0, limit)
+	sawBounds := false
 	for rows.Next() {
-		var cursor int64
+		var prunedThrough, highCursor, cursor, participantID int64
+		var executionPresent, cursorRecognized, visible bool
 		var event executionsapi.DurableEvent
 		var digestBytes []byte
-		var visible bool
-		var participantID int64
 		var addressedTo []int32
-		if err := rows.Scan(&cursor, &event.Type, &event.Data, &digestBytes, &visible, &participantID, &addressedTo); err != nil {
+		if err := rows.Scan(
+			&prunedThrough,
+			&highCursor,
+			&executionPresent,
+			&cursorRecognized,
+			&cursor,
+			&event.Type,
+			&event.Data,
+			&digestBytes,
+			&visible,
+			&participantID,
+			&addressedTo,
+		); err != nil {
 			return nil, fmt.Errorf("scan durable execution replay: %w", err)
+		}
+		if !sawBounds {
+			if !executionPresent || prunedThrough < 0 || highCursor < prunedThrough {
+				return nil, executionsapi.ErrInvalidEventStream
+			}
+			effectiveCursor := int64(afterCursor)
+			if effectiveCursor < prunedThrough {
+				resetData, marshalErr := json.Marshal(struct {
+					Reason string `json:"reason"`
+				}{
+					Reason: "progress_retention_window_elapsed",
+				})
+				if marshalErr != nil {
+					return nil, fmt.Errorf("encode execution replay reset: %w", marshalErr)
+				}
+				events = append(events, executionsapi.DurableEvent{
+					Cursor: uint64(prunedThrough),
+					Type:   replayEventReset,
+					Data:   resetData,
+				})
+			} else if effectiveCursor > highCursor || !cursorRecognized {
+				return nil, executionsapi.ErrInvalidEventStream
+			}
+			sawBounds = true
+			if cursor == 0 || len(events) >= limit {
+				break
+			}
+		}
+		if len(events) >= limit {
+			break
 		}
 		if cursor <= 0 || len(event.Data) == 0 || len(event.Data) > 64*1024 || !json.Valid(event.Data) {
 			return nil, executionsapi.ErrInvalidEventStream
@@ -182,8 +216,8 @@ LIMIT $4`, projectionProjectID, executionID, effectiveCursor, limit-len(events))
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate durable execution replay: %w", err)
 	}
-	if events == nil {
-		return []executionsapi.DurableEvent{}, nil
+	if !sawBounds {
+		return nil, executionsapi.ErrInvalidEventStream
 	}
 	return events, nil
 }
