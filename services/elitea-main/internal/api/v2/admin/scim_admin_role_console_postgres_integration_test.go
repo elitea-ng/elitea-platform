@@ -199,3 +199,61 @@ func TestTheBindableRoleListingFollowsTheSeedAndTheCallerRules(t *testing.T) {
 	require.Equal(t, false, body["caller_may_bind"])
 	require.Equal(t, CodeSCIMAdminBindingTrustRequired, body["caller_refusal_code"])
 }
+
+// elevatedAs answers the elevated resolution for one seeded account.
+type elevatedAs struct {
+	elevatedResolver
+	userID int
+}
+
+func (e elevatedAs) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
+	resolution := e.resolution()
+	resolution.UserID = int64(e.userID)
+	return resolution, nil
+}
+
+// A direct grant is a standing decision: under an elevation it is refused,
+// and nothing is recorded.
+func TestAnElevationCannotGrantAGroupRoleDirectly(t *testing.T) {
+	pool := newRebindCorpusPool(t)
+	ctx := context.Background()
+	seed := consoleHarness{t: t, handler: NewHandler(pool)}
+	caller := seedConsoleAccount(t, ctx, seed, "r44b-elevated@corp.example")
+	person := seedConsoleAccount(t, ctx, seed, "r44b-member@corp.example")
+	store := scimdirectory.NewStore(pool)
+	binding, err := store.CreateBindingChecked(ctx, scimdirectory.BindingSpec{
+		DisplayName: "LLM Managers E", Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager",
+	}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{person})
+	require.NoError(t, err)
+
+	elevation := elevatedAs{
+		elevatedResolver: elevatedResolver{level: adminaccess.ElevationLevelSuperAdmin, path: adminaccess.ElevationPathSealed},
+		userID:           caller,
+	}
+	handler := NewHandler(pool, WithPermissionResolver(elevation))
+	router := chi.NewRouter()
+	id := fmt.Sprint(caller)
+	principal := auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 9}
+	router.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
+		})
+	})
+	router.Post("/admin/auth_users/{mode}", handler.AuthUsersAction)
+	encoded, err := json.Marshal(map[string]any{
+		"action": "set_admin_role", "user_id": person, "role_names": []string{"llm_manager"},
+		"direct_role_names": []string{"llm_manager"},
+	})
+	require.NoError(t, err)
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/admin/auth_users/administration", bytes.NewReader(encoded)))
+	require.Equal(t, http.StatusForbidden, recorder.Code, recorder.Body.String())
+	require.Contains(t, recorder.Body.String(), adminaccess.CodeElevationRestricted)
+
+	var grants int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_role_grants
+		WHERE user_id = $1 AND role_name = 'llm_manager' AND source <> 'scim'`, person).Scan(&grants))
+	require.Zero(t, grants, "no direct grant is recorded")
+}
