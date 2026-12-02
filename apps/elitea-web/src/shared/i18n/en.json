@@ -8338,5 +8338,7 @@
   "pages.admin.scimGroups.dialog.modeAdministration": "An administration role",
   "pages.admin.scimGroups.dialog.modeProject": "A role on one project",
   "pages.admin.scimGroups.saveConfirm.adminBody": "Every member the directory pushes in “{{name}}” holds the administration role {{role}} across the deployment, and the group owner at the identity provider decides who that is. A changed role moves the access the group granted.",
-  "pages.admin.scimGroups.table.administration": "No project: an administration role"
+  "pages.admin.scimGroups.table.administration": "No project: an administration role",
+  "chatMessages.toolModal.loadErrorMessage": "Tool execution details could not be loaded. Please reload the page and try again.",
+  "chatMessages.toolModal.loadErrorTitle": "Failed to load tool details"
 }

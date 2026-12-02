@@ -8,15 +8,11 @@ import type { ErrorInfo, ReactNode } from 'react';
 import { PureComponent, lazy, Suspense, useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
-import Dialog from '@mui/material/Dialog';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
-import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
-import CloseIcon from '@mui/icons-material/Close';
 
 import { t } from '@/shared/i18n';
 import { convertJsonToString } from '@/shared/lib/json';
+import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { fanoutMemberPreview } from '../lib/fanoutMemberDetails';
 import { BudgetUsageLink, toolResultBudgetCode } from './error-trace/BudgetUsageLink';
@@ -52,28 +48,23 @@ export class ToolModalErrorBoundary extends PureComponent<ToolModalErrorBoundary
   override render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <Dialog open onClose={this.handleClose} maxWidth="sm" fullWidth>
-          <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Typography variant="headingMedium" component="span">
-              {t('chatMessages.toolModal.loadErrorTitle', 'Failed to load tool details')}
-            </Typography>
-            <IconButton
-              size="small"
-              aria-label={t('common.closeAriaLabel', 'Close')}
-              onClick={this.handleClose}
+        <BaseModal
+          open
+          variant="simple"
+          title={t('chatMessages.toolModal.loadErrorTitle', 'Failed to load tool details')}
+          onClose={this.handleClose}
+          content={
+            <Typography
+              variant="bodyMedium"
+              sx={{ color: (theme: Theme) => theme.vars.palette.role.text }}
             >
-              <CloseIcon />
-            </IconButton>
-          </DialogTitle>
-          <DialogContent>
-            <Typography variant="bodyMedium" color="text.secondary">
               {t(
                 'chatMessages.toolModal.loadErrorMessage',
                 'Tool execution details could not be loaded. Please reload the page and try again.',
               )}
             </Typography>
-          </DialogContent>
-        </Dialog>
+          }
+        />
       );
     }
     return this.props.children;
