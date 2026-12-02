@@ -6,14 +6,14 @@
 
 ## Business behavior reference & what was deliberately not ported
 
-**Taken from the current platform (`elitea-sdk` / `pylon`)**
+**Taken from the reference behavior**
 
 - Operators and callers can correlate an HTTP error or runtime execution failure with server logs and downstream LLM Gateway calls using one support reference and trace identifier.
 - Invalid requests, missing resources, authorization refusals, egress blocks, and service unavailability return structured HTTP status codes and readable user sentences.
 
 **Deliberately NOT ported**
 
-- **Raw prompt/secret/credential logging or response echo**: legacy Pylon/SDK exception strings and Flask/JSON error bodies sometimes echoed request parameters, upstream credentials, headers, target URLs, stderr, or recovered panic payloads verbatim. Every `faults.Log` / `httperr.Write` site binds only safe typed IDs (`execution_id`, `conversation_id`, `project_id`, `node_id`, `toolkit_id`, `operation`, `status`, `method`, `trace_id`, `support_ref`) and `faults.Panic` rather than raw user prompts, LLM inputs, credentials, headers, bodies, or raw SQL.
+- **Raw prompt/secret/credential logging or response echo**: unredacted exception strings and JSON error bodies must never echo request parameters, upstream credentials, headers, target URLs, stderr, or recovered panic payloads verbatim. Every `faults.Log` / `httperr.Write` site binds only safe typed IDs (`execution_id`, `conversation_id`, `project_id`, `node_id`, `toolkit_id`, `operation`, `status`, `method`, `trace_id`, `support_ref`) and `faults.Panic` rather than raw user prompts, LLM inputs, credentials, headers, bodies, or raw SQL.
 - **Forged client `X-Elitea-Support-Ref` trust**: `stripIdentityHeaders` deletes any client-supplied `X-Elitea-Support-Ref` (`httperr.SupportRefHeader`), `callContext` overwrites `x-elitea-support-ref` with `faults.SupportRef(ctx)` only, and `output/server.go` binds `execution_id` as `support_ref` only **after** `AuthorizeOutput` succeeds.
 - **Raw `http.Error` leakage**: core non-streaming `api/v2` handlers now emit structured `httperr.Write` envelopes (`message`, `code`, `action`, `support_ref`) with server-side cause logging through `logx` / `faults.Log` instead of ad-hoc plain-text errors.
 
