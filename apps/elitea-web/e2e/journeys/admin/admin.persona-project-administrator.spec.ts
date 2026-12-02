@@ -107,11 +107,17 @@ test('the project administrator adds a member and changes a guarded setting of a
   await row.getByRole('button', { name: 'Send to cloud (cloud executor)' }).click();
   const cloud = page.getByTestId('cloud-executor-switch');
   await expect(cloud).toBeVisible({ timeout: 20_000 });
+  // The radios are controlled by the server's state: a choice shows checked
+  // only once the PUT answers, so `check()` (which wants the state changed by
+  // the click itself) races the save. Click, wait for the save, then for the
+  // settled state.
+  const off = cloud.getByRole('radio', { name: 'Off', exact: true });
   const [saved] = await Promise.all([
     page.waitForResponse((r) => r.url().includes(switchUrl.replace(API_BASE, '')) && r.request().method() === 'PUT'),
-    cloud.getByRole('radio', { name: 'Off', exact: true }).check(),
+    off.click(),
   ]);
   expect(saved.status(), await saved.text()).toBe(200);
+  await expect(off).toBeChecked({ timeout: 20_000 });
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   const after = await page.request.get(switchUrl);
