@@ -37,6 +37,8 @@ describe('PageHeader', () => {
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveTextContent('E-mail');
     expect(getByText('The relay')).toBeInTheDocument();
+    // A real CSS colour, not a Typography `color` path that writes none.
+    expect(getComputedStyle(getByText('The relay')).color).toBe('var(--el-palette-role-textMuted)');
   });
 
   it('puts the actions in the title row', () => {

@@ -55,7 +55,7 @@ export function GridTable({
       >
         <Typography
           variant="bodyMedium"
-          color="role.textMuted"
+          sx={messageSx}
         >
           {isLoading ? loadingMessage : emptyMessage}
         </Typography>
@@ -114,5 +114,9 @@ const bodySx: SxProps<Theme> = {
   minHeight: 0,
   overflow: 'auto',
 };
+
+// The colour is in `sx`: Typography's `color` prop takes palette keys only, so
+// `color="role.textMuted"` there would write no CSS.
+const messageSx: SxProps<Theme> = { color: 'role.textMuted' };
 
 const stateSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 6 };

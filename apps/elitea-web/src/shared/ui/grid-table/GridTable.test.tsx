@@ -122,6 +122,7 @@ describe('GridTable', () => {
     unmount();
     const empty = renderWithTheme(<Table rows={[]} />);
     expect(empty.getByText('No tokens')).toBeInTheDocument();
+    expect(getComputedStyle(empty.getByText('No tokens')).color).toBe('var(--el-palette-role-textMuted)');
     expect(empty.queryByRole('table')).toBeNull();
   });
 
