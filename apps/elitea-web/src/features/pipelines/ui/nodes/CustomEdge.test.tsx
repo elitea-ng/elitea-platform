@@ -1,9 +1,10 @@
+import { Profiler } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { RenderResult } from '@testing-library/react';
+import { act, type RenderResult } from '@testing-library/react';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { Position, ReactFlow, ReactFlowProvider, type EdgeProps } from '@xyflow/react';
+import { Position, ReactFlow, ReactFlowProvider, useReactFlow, type EdgeProps } from '@xyflow/react';
 
 import type { FlowEdge } from '../../lib/flow-editor/reactFlowTypes';
 import { CustomEdge } from './CustomEdge';
@@ -115,6 +116,51 @@ describe('CustomEdge', () => {
   it('renders the label text when data.label is present', () => {
     const { getByText } = renderEdge(makeProps({ data: { label: 'Interrupt' } }));
     expect(getByText('Interrupt')).toBeInTheDocument();
+  });
+
+  it('does not re-render when unrelated nodes in the ReactFlow store update (e.g. isPerforming)', () => {
+    let edgeRenderCount = 0;
+    let triggerNodeUpdate: (() => void) | undefined;
+    const stableProps = makeProps({ id: 'edge-stable' });
+
+    function NodeMutator() {
+      const { setNodes } = useReactFlow();
+      triggerNodeUpdate = () => {
+        setNodes(prev =>
+          prev.map(node => (node.id === 'A' ? { ...node, data: { ...node.data, isPerforming: true } } : node)),
+        );
+      };
+      return null;
+    }
+
+    renderWithTheme(
+      <ReactFlowProvider>
+        <ReactFlow
+          defaultNodes={[
+            { id: 'A', position: { x: 0, y: 0 }, data: {} },
+            { id: 'B', position: { x: 100, y: 100 }, data: {} },
+          ]}
+          defaultEdges={[]}
+        />
+        <NodeMutator />
+        <svg>
+          <Profiler
+            id="custom-edge"
+            onRender={() => {
+              edgeRenderCount += 1;
+            }}
+          >
+            <CustomEdge {...stableProps} />
+          </Profiler>
+        </svg>
+      </ReactFlowProvider>,
+    );
+
+    expect(edgeRenderCount).toBe(1);
+    act(() => {
+      triggerNodeUpdate?.();
+    });
+    expect(edgeRenderCount).toBe(1);
   });
 
   // NOTE (coverage gap, disclosed): the `useEffect`'s `svgAncestor` truthy

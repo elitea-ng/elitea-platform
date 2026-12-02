@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -7,6 +7,34 @@ import { marked } from 'marked';
 
 import { combineSx } from '../lib/combineSx';
 import { sanitizeMarkdownHtml } from '../lib/sanitizeMarkdownHtml';
+
+/**
+ * Hoisted singleton renderers/options so streaming Markdown blocks never
+ * allocate a fresh `marked.Renderer` or options object per block or token.
+ */
+const LINK_RENDERER = (() => {
+  const renderer = new marked.Renderer();
+  // Reverse-tabnabbing hardening (R-C1 spirit, matching `TextWithLink`): every
+  // markdown-sourced link opens in a new tab with `rel="noopener noreferrer"`.
+  const defaultLink = renderer.link.bind(renderer);
+  renderer.link = (token) => {
+    const linkHtml = defaultLink(token);
+    return linkHtml.startsWith('<a ')
+      ? linkHtml.replace('<a ', '<a target="_blank" rel="noopener noreferrer" ')
+      : linkHtml;
+  };
+  return renderer;
+})();
+
+const NO_HTML_RENDERER = (() => {
+  const renderer = new marked.Renderer();
+  // Literal HTML in the source is dropped while markdown-native text remains.
+  renderer.html = () => '';
+  return renderer;
+})();
+
+const PARSE_OPTIONS_WITH_HTML = { renderer: LINK_RENDERER, async: false } as const;
+const PARSE_OPTIONS_NO_HTML = { renderer: NO_HTML_RENDERER, async: false } as const;
 
 /** @public shared/ui component API — consumed once a features/widgets/pages caller exists (none does yet in this pass). */
 export interface DefaultMarkdownProps {
@@ -58,7 +86,7 @@ export interface DefaultMarkdownProps {
  * `parseInline` on the FULL original span (this component) and sanitizing
  * the complete, well-formed result once avoids that pairing bug entirely.
  */
-export function DefaultMarkdown({
+export const DefaultMarkdown = memo(function DefaultMarkdown({
   markdown,
   renderHtml = true,
   inline = false,
@@ -66,31 +94,11 @@ export function DefaultMarkdown({
   'data-testid': dataTestId,
 }: DefaultMarkdownProps): ReactNode {
   const html = useMemo(() => {
-    const renderer = new marked.Renderer();
-    if (!renderHtml) {
-      // Literal HTML in the source is dropped; the surrounding markdown-
-      // native text is untouched (marked calls this per raw HTML token, so
-      // "A <b>bold</b> B" becomes "A bold B", matching the baseline's
-      // `removeHTMLTags` behaviour rather than `<script>`-escaping it).
-      renderer.html = () => '';
-    } else {
-      // Reverse-tabnabbing hardening (R-C1 spirit, matching this app's own
-      // `TextWithLink`): every markdown-sourced link opens in a new tab
-      // with `rel="noopener noreferrer"`. Post-processes the default
-      // renderer's own (already href/title-escaped) output instead of
-      // re-deriving the href-cleaning logic marked keeps internal.
-      const defaultLink = renderer.link.bind(renderer);
-      renderer.link = (token) => {
-        const linkHtml = defaultLink(token);
-        return linkHtml.startsWith('<a ')
-          ? linkHtml.replace('<a ', '<a target="_blank" rel="noopener noreferrer" ')
-          : linkHtml;
-      };
-    }
+    const options = renderHtml ? PARSE_OPTIONS_WITH_HTML : PARSE_OPTIONS_NO_HTML;
     const rawHtml = inline
-      ? marked.parseInline(markdown, { renderer, async: false })
+      ? marked.parseInline(markdown, options)
       // marked ends a block with "\n"; under `Markdown`'s `pre-wrap` that newline is a blank line under every paragraph.
-      : marked.parse(markdown, { renderer, async: false }).trimEnd();
+      : marked.parse(markdown, options).trimEnd();
     return sanitizeMarkdownHtml(rawHtml);
   }, [markdown, renderHtml, inline]);
 
@@ -113,4 +121,4 @@ export function DefaultMarkdown({
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
-}
+});
