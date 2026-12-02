@@ -207,6 +207,7 @@ impl PipelineApplicationResolver for SavedPipeline {
             graph: Arc::new(graph),
             variable_types: definition.declared_variable_types(),
             static_pauses: definition.static_pause_catalog(),
+            printer_pauses: definition.printer_pause_catalog(),
             events: None,
             display_name: "Research Agent".to_owned(),
         })
@@ -417,7 +418,9 @@ fn assert_card_frame(pause: &ParallelBranchPause, kind: FanoutCardKind) {
     let (expected, guardrail) = match kind {
         FanoutCardKind::ToolGuard => (CardKind::ToolGuard, "sensitive_tool"),
         FanoutCardKind::HitlNode => (CardKind::HitlNode, "pipeline_hitl"),
-        FanoutCardKind::StaticPause => (CardKind::HitlNode, "pipeline_static"),
+        FanoutCardKind::StaticPause | FanoutCardKind::PrinterPause => {
+            (CardKind::HitlNode, "pipeline_static")
+        }
         FanoutCardKind::AskUser => (CardKind::AskUser, "clarifying_question"),
         FanoutCardKind::DelegatedAuth => (CardKind::DelegatedAuth, "mcp_auth"),
     };
@@ -1259,4 +1262,70 @@ async fn a_delegated_auth_card_names_its_toolkit_only_when_its_pause_stored_it()
         .expect("display")
         .remove("toolkit_id");
     assert_eq!(display, earlier_display, "only the toolkit id is new");
+}
+
+#[tokio::test]
+async fn saved_child_printer_inside_parallel_parks_and_resumes_with_sibling_isolation() {
+    let printer_child = r#"
+state:
+  input: str
+  messages: list
+  answer: str
+entry_point: show
+nodes:
+  - id: show
+    type: printer
+    input_mapping:
+      printer: {type: variable, value: input}
+    transition: tidy
+  - id: tidy
+    type: state_modifier
+    template: "{{ input }}"
+    input: [input]
+    output: [answer]
+    transition: END
+"#;
+    let fixture = Fixture::new(printer_child, PipelineNodeRuntimes::default());
+    let (left, right) = both_paused(&fixture, FanoutCardKind::PrinterPause).await;
+    let left_pause = fixture.pause_of("left").await;
+    let left_parts = crate::agents::graph::parallel_cards::card_parts(&left_pause).unwrap();
+    assert!(
+        !left_parts
+            .display
+            .message
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}')),
+        "fanout card display.message must reject control characters: {:?}",
+        left_parts.display.message
+    );
+    assert!(left_parts.display.message.len() <= 8192);
+    assert!(left_parts.display.message.contains("deployment"));
+    assert!(!left_parts.display.message.contains("How to proceed?"));
+    let guidance = left_parts
+        .display
+        .policy_message
+        .as_deref()
+        .expect("printer card guidance is populated separately in policy_message");
+    assert!(
+        !guidance
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}')),
+        "fanout card display.policy_message must reject control characters: {guidance:?}"
+    );
+    assert!(guidance.len() <= 2048);
+    assert!(guidance.contains("How to proceed?"));
+    assert_wrong_action_refused(&fixture, "left", "approve").await;
+    let older = fixture.pause_of("right").await;
+    answer_right_first(&fixture, &right, "continue", Some("ship printer fix")).await;
+    // Left sibling must stay paused untouched while right completed.
+    assert!(!fixture.child_settled("left").await);
+    let leaf = fixture
+        .store
+        .load(&format!("{}/workerB", Fixture::thread("right")))
+        .await
+        .unwrap()
+        .expect("the right child's pipeline checkpoint");
+    assert_eq!(leaf.state["answer"], json!("ship printer fix"));
+    assert_older_pause_refused(&fixture, &older, "continue", "again").await;
+    finish(&fixture, &left, "continue", Some("roll back printer")).await;
 }

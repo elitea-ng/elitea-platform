@@ -135,6 +135,29 @@ describe('ApplicationAnswer approvals placement', () => {
     fireEvent.click(screen.getByTestId('chat-static-pause-continue-button'));
     expect(onContinue).toHaveBeenCalledExactlyOnceWith(undefined);
   });
+
+  it('displays printer card output on ledger hitl_node continue cards and resumes on Continue', () => {
+    const onHitlResume = vi.fn();
+    const answer = answerWith([
+      {
+        type: 'hitl',
+        interrupt_id: 'printer-pause-alpha',
+        ledger_kind: 'hitl_node',
+        guardrail_type: 'pipeline_static',
+        node_name: 'show',
+        message: 'ALPHA_PRINTER: review Alpha draft and continue.',
+        policy_message: 'Alpha paused at printer.',
+        available_actions: ['continue'],
+      },
+    ]);
+    renderAnswer(answer, onHitlResume);
+    const card = screen.getByTestId('chat-static-pause-panel');
+    expect(screen.getByTestId('chat-static-pause-content').textContent).toBe('ALPHA_PRINTER: review Alpha draft and continue.');
+    expect(screen.getByTestId('chat-static-pause-guidance').textContent).toBe('Alpha paused at printer.');
+    expect(card.textContent).not.toContain('Execution paused at static interrupt.');
+    fireEvent.click(screen.getByTestId('chat-static-pause-continue-button'));
+    expect(onHitlResume).toHaveBeenCalledWith({ action: 'continue', interruptId: 'printer-pause-alpha' });
+  });
 });
 
 describe('a fan-out sign-in card (FU-250)', () => {

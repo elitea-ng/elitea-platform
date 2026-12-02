@@ -19,6 +19,8 @@ import { CheckedIcon } from '@/shared/ui/icons/checked-icon';
 /** @public Props for `StaticPauseCard`. */
 export interface StaticPauseCardProps {
   readonly nodeName: string;
+  readonly message?: string | undefined;
+  readonly guidance?: string | undefined;
   readonly disabled?: boolean;
   readonly error?: string | undefined;
   readonly onContinue: () => void;
@@ -36,15 +38,48 @@ const styles = {
     alignItems: 'flex-start',
   }),
   message: (theme: Theme) => ({ color: theme.vars.palette.text.secondary }),
+  printerContent: (theme: Theme) => ({
+    color: theme.vars.palette.role.text,
+    borderLeft: '2px solid',
+    borderColor: theme.vars.palette.divider,
+    paddingLeft: 1.5,
+    width: '100%',
+    wordBreak: 'break-word',
+  }),
+  guidance: (theme: Theme) => ({
+    color: theme.vars.palette.role.textMuted,
+    borderTop: '1px solid',
+    borderColor: theme.vars.palette.divider,
+    paddingTop: 1,
+    width: '100%',
+  }),
   buttons: { display: 'flex', gap: '0.625rem', alignItems: 'center', flexWrap: 'wrap' },
 } as const;
 
-export function StaticPauseCard({ disabled = false, error, onContinue }: StaticPauseCardProps): ReactNode {
+export function StaticPauseCard({ message, guidance, disabled = false, error, onContinue }: StaticPauseCardProps): ReactNode {
+  const printerMessage =
+    typeof message === 'string' && message.trim() !== '' && message !== 'Execution paused. Reply to continue.'
+      ? message
+      : undefined;
+  const guidanceText = typeof guidance === 'string' && guidance.trim() !== '' ? guidance : undefined;
   return (
     <Box data-testid="chat-static-pause-panel" sx={styles.container}>
-      <Typography variant="bodyMedium" component="p" sx={styles.message}>
-        {t('features.chatMessages.staticPause.message', 'Execution paused at static interrupt. Choose the action to proceed or type the continuation message in chat.')}
-      </Typography>
+      {printerMessage ? (
+        <>
+          <Typography data-testid="chat-static-pause-content" variant="bodyMedium" component="div" sx={styles.printerContent}>
+            {printerMessage}
+          </Typography>
+          {guidanceText && (
+            <Typography data-testid="chat-static-pause-guidance" variant="bodySmall" component="p" sx={styles.guidance}>
+              {guidanceText}
+            </Typography>
+          )}
+        </>
+      ) : (
+        <Typography variant="bodyMedium" component="p" sx={styles.message}>
+          {t('features.chatMessages.staticPause.message', 'Execution paused at static interrupt. Choose the action to proceed or type the continuation message in chat.')}
+        </Typography>
+      )}
       {error && (
         <Typography variant="bodySmall" component="p" role="alert" sx={{ color: 'error.main' }}>
           {error}

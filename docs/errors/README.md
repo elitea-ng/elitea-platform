@@ -126,10 +126,12 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `graph.execution_failed` | Pipeline graph execution stopped with a node or runtime error. | Read the node error lines for this support reference to see which node stopped the graph. | operator | no | elitea-worker-rust |
 | `graph.fanout.agent_tool_pipeline_unsupported` | A Map item or Parallel branch runs a saved Agent whose saved pipeline tool holds a Code or Agent node, or is reached through another Agent, so the pipeline was refused before it started. | Nothing on the platform; the author removes that node from the pipeline tool, or attaches the pipeline to the Agent directly. | operator | no | elitea-worker-rust |
 | `graph.fanout.child_failed` | A Map item or Parallel branch failed; this line names its own code, its fixed sentence and a safe cause chain, so the fan-out failure can be traced to one item. | Find the item by item and item_ref (the support_ref of its failed join entry); member_code and cause say why it failed. | operator | n/a | elitea-worker-rust |
 | `graph.fanout.code_below_root` | A Map or Parallel whose worker or branch is a Code node sits inside a saved child pipeline, so the pipeline was refused before it started: fan-out Code runs only in the started pipeline for now. | Nothing on the platform; the author moves the Map or Parallel into the started pipeline, or runs the Code inside a child pipeline without a fan-out. | operator | no | elitea-worker-rust |
 | `graph.fanout.deadline_insufficient` | A fan-out node with Code items was refused before it started because its items cannot finish before the run's deadline. | Nothing on the platform; the user lowers the item count or raises the node's concurrency, or the run is given more time. | operator | no | elitea-worker-rust |
+| `graph.recursion_limit` | Pipeline execution stopped because it reached the graph recursion limit. | Check the pipeline graph for unbounded loops or excessive cycles before running again. | both | no | elitea-worker-rust |
 
 ### httpaction
 
@@ -186,6 +188,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `pipeline.aggregate.failed` | The Aggregate node could not aggregate this input. | Check the node's source and aggregation settings against the state it reads, then run the pipeline again. | user | no | elitea-worker-rust |
+| `pipeline.application_node.failed` | The saved Agent or pipeline node failed during child execution. | Check the child failure line and support reference for the inner node error. | operator | no | elitea-worker-rust |
 | `pipeline.code.deadline_insufficient` | A Code attempt was refused before it started because the run's remaining time is shorter than the Code timeout plus the observation margin. | Nothing when the run was near its end; when cause is slot_wait, the Worker was full, so raise code_slots together with the Supervisor's concurrency. | operator | no | elitea-worker-rust |
 | `pipeline.code.failed` | The Code node could not complete this execution. | Check the node's code, inputs and limits, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.code.main_retrying` | Main answered a Code visit or intent call with a retryable failure, so the Worker sends the same idempotent call again until the attempt's deadline. | Nothing when it is rare; main_code names Main's registered cause when Main gave one (for example code.registration_contended), otherwise reason says how the call failed. | operator | yes | elitea-worker-rust |
@@ -193,10 +196,16 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `pipeline.code.slot_waited` | A Code attempt waited more than a second for a slot because this Worker was already running as many Code attempts on that Supervisor as its code_slots allow. | Nothing when it is rare; if it repeats, raise code_slots together with the Supervisor's concurrency. | operator | n/a | elitea-worker-rust |
 | `pipeline.code.supervisor_busy` | The sandbox Supervisor answered busy to a Code attempt, so the attempt keeps its slot and retries with backoff until the Supervisor has room. | Nothing when it is rare; if it repeats, more Worker slots share the Supervisor than its concurrency allows, so lower code_slots or raise the concurrency. | operator | yes | elitea-worker-rust |
 | `pipeline.code.timeout` | The Code node exceeded its execution timeout. | Increase the node's timeout or optimize the code, then run the pipeline again. | user | yes | elitea-worker-rust |
+| `pipeline.db.egress_refused` | The DB node could not run because database egress or authorization was refused. | Check the database egress allowlist, policy, and credentials for this project. | both | no | elitea-worker-rust |
 | `pipeline.db.failed` | The DB node could not complete this database operation. | Check the DB action rule, SQL statements, parameters, and target database state, then run the pipeline again. | user | no | elitea-worker-rust |
+| `pipeline.db.marker_table_missing` | The DB node stopped because the target database is missing the idempotency marker table. | Provision the idempotency marker table in the target database, then run the pipeline again. | both | no | elitea-worker-rust |
+| `pipeline.db.result_too_large` | The DB node stopped because its query result exceeded the size limit. | Narrow the query filter or row limit, then run the pipeline again. | both | no | elitea-worker-rust |
 | `pipeline.db.timeout` | The DB node exceeded its execution timeout. | Increase the node timeout within the 120 second limit or optimize the SQL statements, then run the pipeline again. | user | yes | elitea-worker-rust |
+| `pipeline.db.unavailable` | The DB node could not reach its database dependency. | Check target database connectivity and retry the pipeline. | both | yes | elitea-worker-rust |
+| `pipeline.http.egress_denied` | The HTTP Request node was refused by egress or authorization policy. | Check the HTTP egress policy, target host allowlist, and credentials. | both | no | elitea-worker-rust |
 | `pipeline.http.failed` | The HTTP Request node could not complete this call. | Check the HTTP action rule, inputs, and target service response, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.http.timeout` | The HTTP Request node exceeded its execution timeout. | Increase the node timeout within the 30 second limit or check the target service response time, then run the pipeline again. | user | yes | elitea-worker-rust |
+| `pipeline.http.unavailable` | The HTTP Request node could not reach Main or the target service. | Check Main's HTTP action service and target availability, then retry the pipeline. | both | yes | elitea-worker-rust |
 | `pipeline.llm.failed` | The LLM node could not complete this model call. | Check the model configuration and prompt inputs, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.llm.rate_limited` | The model gateway rate limit stopped the LLM node. | Wait briefly or raise the node's retry settings, then run the pipeline again. | user | yes | elitea-worker-rust |
 | `pipeline.llm.timeout` | The LLM node exceeded its execution timeout. | Increase the node's timeout or simplify the prompt, then run the pipeline again. | user | yes | elitea-worker-rust |
@@ -205,7 +214,9 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `pipeline.mcp.timeout` | The MCP tool node exceeded its execution timeout. | Increase the node's timeout or check the MCP server response time, then run the pipeline again. | user | yes | elitea-worker-rust |
 | `pipeline.node.failed_continued` | A pipeline node failed and its settings recorded the failure in node_errors, so the run went on. | Nothing for the platform; read the node_errors entry with the same support reference to see which node failed. | operator | n/a | elitea-worker-rust |
 | `pipeline.node_errors.exhausted` | This run already recorded the most node failures one run may hold, so the next failure stopped the run instead of continuing. | Fix the node that keeps failing, or stop it from looping, then run the pipeline again. | both | no | elitea-worker-rust |
+| `pipeline.node_recovery.attempt_failed` | A recoverable pipeline node attempt failed and recorded its recovery decision. | Inspect the node_id, failure_class, and recovery decision; retries or error routes continue automatically when configured. | operator | n/a | elitea-worker-rust |
 | `pipeline.node_recovery.child_effect_unknown` | A Code item of a Map or Parallel was interrupted after it may have started and no owner proof showed its effect, so it ended typed and was not run again. | Find the item by its support_ref in the run's failed join entry and check the target system for its effect; the run's other items are unaffected. | operator | no | elitea-worker-rust |
+| `pipeline.node_recovery.stopped` | A recoverable pipeline node reached a terminal stop and ended execution. | Read the preceding attempt failure and terminal_code for this support reference before retrying. | operator | no | elitea-worker-rust |
 | `pipeline.node_settings.invalid` | A node's settings block in this pipeline is invalid, so the Worker refused to compile the pipeline. | Fix the node's settings in the pipeline editor; the editor and Main name the node and the setting. | operator | no | elitea-worker-rust |
 | `pipeline.recovery.agent_definition_changed` | A checkpoint reclaim found that the saved Agent a root Agent node runs is no longer the definition its stopped step started with, so the run ended typed and the changed Agent did not run. | Nothing to repair on the platform; the saved Agent's version was edited during the run, so the user starts the run again with the current version. | operator | no | elitea-worker-rust |
 | `pipeline.recovery.agent_definition_unproven` | A checkpoint reclaim could not prove which saved Agent version a root Agent node's stopped step started with, so the run ended typed and nothing was repeated. | Nothing to repair on the platform; the step was started by an older Worker or Main gave no definition digest, so the version could not be proven and the user starts the run again. | operator | no | elitea-worker-rust |
@@ -297,6 +308,18 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `runtime.result_refused` | The index result was refused by the platform. | Read Main's lines for this support reference to see why the index result was refused. | user | no | elitea-worker-rust |
 | `runtime.toolkit_run_authorization_failed` | The platform could not authorize this tool run's credentials or context. | Check the tool run's credentials and context in Main's lines for this support reference. | user | no | elitea-worker-rust |
 | `runtime.unsupported_capability` | Configuration type is not supported. | Check that the Worker version supports this configuration type; upgrade the Worker if it is older than Main. | user | no | elitea-worker-rust |
+
+### sandbox
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `sandbox.job.dispatch_failed` | The sandbox supervisor could not dispatch or observe the code runtime. | Check the container or Kubernetes runtime health and ledger connectivity, then reconcile. | operator | yes | elitea-worker-rust |
+| `sandbox.job.failed` | The sandbox code job failed or exceeded a runtime limit. | Inspect the job failure_code and runtime limits for this execution. | operator | no | elitea-worker-rust |
+| `sandbox.kubernetes.job_failed` | A Kubernetes sandbox job operation failed or timed out. | Check Kubernetes pod status, RuntimeClass isolation, and API connectivity. | operator | yes | elitea-worker-rust |
+| `sandbox.material.prepare_failed` | Sandbox material preparation failed before execution. | Check the sandbox material manifest and workspace volume permissions. | operator | no | elitea-worker-rust |
+| `sandbox.preparation.failed` | Sandbox dependency preparation failed and could not produce a verified bundle. | Check dependency declarations, preparation network policy, and supervisor logs for this run. | operator | no | elitea-worker-rust |
+| `sandbox.preparation.invalid_receipt` | Sandbox dependency preparation produced an invalid receipt or bundle metadata. | Inspect the preparation marker and supervisor receipt before retrying preparation. | operator | no | elitea-worker-rust |
+| `sandbox.supervisor.exit_failed` | The sandbox supervisor exited with an error. | Check the supervisor configuration, runtime profile, and container health. | operator | no | elitea-worker-rust |
 
 ### toolkit
 

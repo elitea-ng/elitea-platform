@@ -440,6 +440,150 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.db.egress_refused",
+      "sentence": "The DB node could not run because database egress or authorization was refused.",
+      "action": "Check the database egress allowlist, policy, and credentials for this project.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.db.unavailable",
+      "sentence": "The DB node could not reach its database dependency.",
+      "action": "Check target database connectivity and retry the pipeline.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.db.result_too_large",
+      "sentence": "The DB node stopped because its query result exceeded the size limit.",
+      "action": "Narrow the query filter or row limit, then run the pipeline again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.db.marker_table_missing",
+      "sentence": "The DB node stopped because the target database is missing the idempotency marker table.",
+      "action": "Provision the idempotency marker table in the target database, then run the pipeline again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.http.egress_denied",
+      "sentence": "The HTTP Request node was refused by egress or authorization policy.",
+      "action": "Check the HTTP egress policy, target host allowlist, and credentials.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.http.unavailable",
+      "sentence": "The HTTP Request node could not reach Main or the target service.",
+      "action": "Check Main's HTTP action service and target availability, then retry the pipeline.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.node_recovery.attempt_failed",
+      "sentence": "A recoverable pipeline node attempt failed and recorded its recovery decision.",
+      "action": "Inspect the node_id, failure_class, and recovery decision; retries or error routes continue automatically when configured.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.node_recovery.stopped",
+      "sentence": "A recoverable pipeline node reached a terminal stop and ended execution.",
+      "action": "Read the preceding attempt failure and terminal_code for this support reference before retrying.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.application_node.failed",
+      "sentence": "The saved Agent or pipeline node failed during child execution.",
+      "action": "Check the child failure line and support reference for the inner node error.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "graph.recursion_limit",
+      "sentence": "Pipeline execution stopped because it reached the graph recursion limit.",
+      "action": "Check the pipeline graph for unbounded loops or excessive cycles before running again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "graph.execution_failed",
+      "sentence": "Pipeline graph execution stopped with a node or runtime error.",
+      "action": "Read the node error lines for this support reference to see which node stopped the graph.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "sandbox.preparation.failed",
+      "sentence": "Sandbox dependency preparation failed and could not produce a verified bundle.",
+      "action": "Check dependency declarations, preparation network policy, and supervisor logs for this run.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "sandbox.preparation.invalid_receipt",
+      "sentence": "Sandbox dependency preparation produced an invalid receipt or bundle metadata.",
+      "action": "Inspect the preparation marker and supervisor receipt before retrying preparation.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "sandbox.supervisor.exit_failed",
+      "sentence": "The sandbox supervisor exited with an error.",
+      "action": "Check the supervisor configuration, runtime profile, and container health.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "sandbox.material.prepare_failed",
+      "sentence": "Sandbox material preparation failed before execution.",
+      "action": "Check the sandbox material manifest and workspace volume permissions.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "sandbox.job.failed",
+      "sentence": "The sandbox code job failed or exceeded a runtime limit.",
+      "action": "Inspect the job failure_code and runtime limits for this execution.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "sandbox.job.dispatch_failed",
+      "sentence": "The sandbox supervisor could not dispatch or observe the code runtime.",
+      "action": "Check the container or Kubernetes runtime health and ledger connectivity, then reconcile.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "sandbox.kubernetes.job_failed",
+      "sentence": "A Kubernetes sandbox job operation failed or timed out.",
+      "action": "Check Kubernetes pod status, RuntimeClass isolation, and API connectivity.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-worker-rust"
     }
   ]
 }

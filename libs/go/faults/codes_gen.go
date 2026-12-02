@@ -100,6 +100,8 @@ const (
 	ExecutionTaskNotFound Code = "execution.task_not_found"
 	// Main could not read the agent task status.
 	ExecutionTaskStatusUnavailable Code = "execution.task_status_unavailable"
+	// Pipeline graph execution stopped with a node or runtime error.
+	GraphExecutionFailed Code = "graph.execution_failed"
 	// A Map item or Parallel branch runs a saved Agent whose saved pipeline tool holds a Code or Agent node, or is reached through another Agent, so the pipeline was refused before it started.
 	GraphFanoutAgentToolPipelineUnsupported Code = "graph.fanout.agent_tool_pipeline_unsupported"
 	// A Map item or Parallel branch failed; this line names its own code, its fixed sentence and a safe cause chain, so the fan-out failure can be traced to one item.
@@ -108,6 +110,8 @@ const (
 	GraphFanoutCodeBelowRoot Code = "graph.fanout.code_below_root"
 	// A fan-out node with Code items was refused before it started because its items cannot finish before the run's deadline.
 	GraphFanoutDeadlineInsufficient Code = "graph.fanout.deadline_insufficient"
+	// Pipeline execution stopped because it reached the graph recursion limit.
+	GraphRecursionLimit Code = "graph.recursion_limit"
 	// An HTTP action dispatch or durability step failed with an uncertain or unavailable outcome.
 	HttpactionDispatchFailed Code = "httpaction.dispatch_failed"
 	// An HTTP action request was refused by Main's outbound egress policy.
@@ -150,6 +154,8 @@ const (
 	OutputRuntimeFailureRecorded Code = "output.runtime_failure_recorded"
 	// The Aggregate node could not aggregate this input.
 	PipelineAggregateFailed Code = "pipeline.aggregate.failed"
+	// The saved Agent or pipeline node failed during child execution.
+	PipelineApplicationNodeFailed Code = "pipeline.application_node.failed"
 	// A Code attempt was refused before it started because the run's remaining time is shorter than the Code timeout plus the observation margin.
 	PipelineCodeDeadlineInsufficient Code = "pipeline.code.deadline_insufficient"
 	// The Code node could not complete this execution.
@@ -164,14 +170,26 @@ const (
 	PipelineCodeSupervisorBusy Code = "pipeline.code.supervisor_busy"
 	// The Code node exceeded its execution timeout.
 	PipelineCodeTimeout Code = "pipeline.code.timeout"
+	// The DB node could not run because database egress or authorization was refused.
+	PipelineDbEgressRefused Code = "pipeline.db.egress_refused"
 	// The DB node could not complete this database operation.
 	PipelineDbFailed Code = "pipeline.db.failed"
+	// The DB node stopped because the target database is missing the idempotency marker table.
+	PipelineDbMarkerTableMissing Code = "pipeline.db.marker_table_missing"
+	// The DB node stopped because its query result exceeded the size limit.
+	PipelineDbResultTooLarge Code = "pipeline.db.result_too_large"
 	// The DB node exceeded its execution timeout.
 	PipelineDbTimeout Code = "pipeline.db.timeout"
+	// The DB node could not reach its database dependency.
+	PipelineDbUnavailable Code = "pipeline.db.unavailable"
+	// The HTTP Request node was refused by egress or authorization policy.
+	PipelineHttpEgressDenied Code = "pipeline.http.egress_denied"
 	// The HTTP Request node could not complete this call.
 	PipelineHttpFailed Code = "pipeline.http.failed"
 	// The HTTP Request node exceeded its execution timeout.
 	PipelineHttpTimeout Code = "pipeline.http.timeout"
+	// The HTTP Request node could not reach Main or the target service.
+	PipelineHttpUnavailable Code = "pipeline.http.unavailable"
 	// The LLM node could not complete this model call.
 	PipelineLlmFailed Code = "pipeline.llm.failed"
 	// The model gateway rate limit stopped the LLM node.
@@ -188,8 +206,12 @@ const (
 	PipelineNodeFailedContinued Code = "pipeline.node.failed_continued"
 	// This run already recorded the most node failures one run may hold, so the next failure stopped the run instead of continuing.
 	PipelineNodeErrorsExhausted Code = "pipeline.node_errors.exhausted"
+	// A recoverable pipeline node attempt failed and recorded its recovery decision.
+	PipelineNodeRecoveryAttemptFailed Code = "pipeline.node_recovery.attempt_failed"
 	// A Code item of a Map or Parallel was interrupted after it may have started and no owner proof showed its effect, so it ended typed and was not run again.
 	PipelineNodeRecoveryChildEffectUnknown Code = "pipeline.node_recovery.child_effect_unknown"
+	// A recoverable pipeline node reached a terminal stop and ended execution.
+	PipelineNodeRecoveryStopped Code = "pipeline.node_recovery.stopped"
 	// A node's settings block in this pipeline is invalid, so the Worker refused to compile the pipeline.
 	PipelineNodeSettingsInvalid Code = "pipeline.node_settings.invalid"
 	// A checkpoint reclaim found that the saved Agent a root Agent node runs is no longer the definition its stopped step started with, so the run ended typed and the changed Agent did not run.
@@ -352,6 +374,20 @@ const (
 	RuntimeToolkitRunAuthorizationFailed Code = "runtime.toolkit_run_authorization_failed"
 	// Configuration type is not supported.
 	RuntimeUnsupportedCapability Code = "runtime.unsupported_capability"
+	// The sandbox supervisor could not dispatch or observe the code runtime.
+	SandboxJobDispatchFailed Code = "sandbox.job.dispatch_failed"
+	// The sandbox code job failed or exceeded a runtime limit.
+	SandboxJobFailed Code = "sandbox.job.failed"
+	// A Kubernetes sandbox job operation failed or timed out.
+	SandboxKubernetesJobFailed Code = "sandbox.kubernetes.job_failed"
+	// Sandbox material preparation failed before execution.
+	SandboxMaterialPrepareFailed Code = "sandbox.material.prepare_failed"
+	// Sandbox dependency preparation failed and could not produce a verified bundle.
+	SandboxPreparationFailed Code = "sandbox.preparation.failed"
+	// Sandbox dependency preparation produced an invalid receipt or bundle metadata.
+	SandboxPreparationInvalidReceipt Code = "sandbox.preparation.invalid_receipt"
+	// The sandbox supervisor exited with an error.
+	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
 	// The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.
 	ToolkitOauthDiscoveryFailed Code = "toolkit.oauth_discovery_failed"
 	// The server failed to complete the toolkit request.

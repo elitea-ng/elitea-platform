@@ -2983,7 +2983,8 @@ impl PipelineDefinition {
         .with_saved_child_scope(
             runtimes.saved_child_scope_provider().cloned(),
             require_scope_ref,
-        );
+        )
+        .with_events(runtimes.events.clone());
         let mut wrapper = super::node_recovery_runtime::RecoverableNode::new(
             Arc::new(attempt),
             node.config_digest(),
@@ -3077,7 +3078,8 @@ impl PipelineDefinition {
         .with_saved_child_scope(
             runtimes.saved_child_scope_provider().cloned(),
             require_scope_ref,
-        );
+        )
+        .with_events(runtimes.events.clone());
         let mut wrapper = super::node_recovery_runtime::RecoverableNode::new(
             Arc::new(attempt),
             node.config_digest(),

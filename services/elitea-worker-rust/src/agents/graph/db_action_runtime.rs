@@ -30,6 +30,7 @@ use elitea_agent_runtime::toolkits::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::node_events::PipelineNodeEventSender;
 use super::node_recovery::{NodeFailure, NodeFailureClass, ReplaySafety};
 use super::node_recovery_owner::{
     DB_RECEIPT_AUDIENCE, NodeRecoveryOwnerProof, NodeRecoveryOwnerProofKind,
@@ -335,6 +336,7 @@ pub(crate) struct DbActionAttempt {
     /// 5e-4: when true, a missing/denied scope provider fails closed (`AuthorizationDenied`,
     /// 0 DB dials) rather than ever falling back to root authority.
     require_scope_ref: bool,
+    events: Option<PipelineNodeEventSender>,
 }
 
 impl DbActionAttempt {
@@ -369,7 +371,13 @@ impl DbActionAttempt {
             scope_retry_base_ms: DEFAULT_SCOPE_RETRY_BASE_MS,
             scope_provider: None,
             require_scope_ref: false,
+            events: None,
         }
+    }
+
+    pub(crate) fn with_events(mut self, events: Option<PipelineNodeEventSender>) -> Self {
+        self.events = events;
+        self
     }
 
     /// 5e-4: bind the saved-child scope provider for fan-out/nested DB execution.
@@ -598,7 +606,9 @@ impl DbActionAttempt {
                     NodeFailureClass::InvalidConfiguration,
                     ReplaySafety::NoExternalEffect,
                 ),
-                terminal_code: Some("db.marker_table_missing"),
+                terminal_code: Some(
+                    elitea_faults::codes::PIPELINE_DB_MARKER_TABLE_MISSING.as_str(),
+                ),
                 failure_detail: None,
                 retry_after_ms: None,
             });
@@ -683,7 +693,9 @@ impl DbActionAttempt {
                             NodeFailureClass::InvalidConfiguration,
                             ReplaySafety::NoExternalEffect,
                         ),
-                        terminal_code: Some("db.marker_table_missing"),
+                        terminal_code: Some(
+                            elitea_faults::codes::PIPELINE_DB_MARKER_TABLE_MISSING.as_str(),
+                        ),
                         failure_detail: None,
                         retry_after_ms: None,
                     });
@@ -792,7 +804,9 @@ impl DbActionAttempt {
                                     NodeFailureClass::InvalidConfiguration,
                                     ReplaySafety::NoExternalEffect,
                                 ),
-                                terminal_code: Some("db.marker_table_missing"),
+                                terminal_code: Some(
+                                    elitea_faults::codes::PIPELINE_DB_MARKER_TABLE_MISSING.as_str(),
+                                ),
                                 failure_detail: None,
                                 retry_after_ms: None,
                             });
@@ -898,6 +912,32 @@ impl DbActionAttempt {
         }
         Ok(())
     }
+    async fn report_terminal_stop(
+        &self,
+        context: &NodeContext,
+        code: &'static str,
+        class: NodeFailureClass,
+    ) -> Result<(), GraphError> {
+        let fault_code = db_fault_for(Some(code), class);
+        elitea_faults::fault!(
+            tracing::Level::ERROR,
+            code = fault_code,
+            event = "pipeline_db_node_failed",
+            node_id = self.definition.id(),
+            graph_thread = context.config.thread_id.as_str(),
+            graph_step = context.step,
+            failure_class = ?class,
+            error_code = code,
+            execution_id = self.execution_id.as_str(),
+            support_ref = self.execution_id.as_str()
+        );
+        if let Some(events) = &self.events {
+            events.send_execution_failure(code).await.map_err(|_| {
+                GraphError::Other("The pipeline failure channel closed.".to_owned())
+            })?;
+        }
+        Ok(())
+    }
 }
 
 #[async_trait]
@@ -913,6 +953,60 @@ impl NodeAttemptBody for DbActionAttempt {
     }
 
     async fn execute_attempt_reported(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+    ) -> Result<NodeOutput, NodeAttemptReportedFailure> {
+        self.execute_attempt_inner(context, authority)
+            .await
+            .map_err(with_db_terminal_code)
+    }
+
+    async fn report_terminal_failure(
+        &self,
+        context: &NodeContext,
+        _: &NodeAttemptAuthority,
+        code: &'static str,
+    ) -> Result<(), GraphError> {
+        self.report_terminal_stop(context, code, NodeFailureClass::Unknown)
+            .await
+    }
+
+    async fn report_terminal_failure_classified(
+        &self,
+        context: &NodeContext,
+        _: &NodeAttemptAuthority,
+        code: &'static str,
+        class: NodeFailureClass,
+    ) -> Result<(), GraphError> {
+        self.report_terminal_stop(context, code, class).await
+    }
+
+    async fn report_restored_terminal_failure(
+        &self,
+        context: &NodeContext,
+        class: NodeFailureClass,
+    ) -> Result<(), GraphError> {
+        let fault_code = db_fault_for(None, class);
+        let code = if class == NodeFailureClass::Cancelled {
+            "pipeline.node_recovery.cancelled"
+        } else {
+            fault_code.as_str()
+        };
+        self.report_terminal_stop(context, code, class).await
+    }
+
+    fn retry_deadline_budget(&self) -> Option<(u64, u64)> {
+        let deadline = self.execution_deadline?;
+        let remaining_ms = deadline
+            .checked_duration_since(tokio::time::Instant::now())
+            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        Some((remaining_ms, 1))
+    }
+}
+
+impl DbActionAttempt {
+    async fn execute_attempt_inner(
         &self,
         context: &NodeContext,
         authority: &NodeAttemptAuthority,
@@ -977,14 +1071,6 @@ impl NodeAttemptBody for DbActionAttempt {
             DbActionMode::Read => self.run_read(&bound, started).await,
             DbActionMode::Write => self.run_write(context, authority, &bound, started).await,
         }
-    }
-
-    fn retry_deadline_budget(&self) -> Option<(u64, u64)> {
-        let deadline = self.execution_deadline?;
-        let remaining_ms = deadline
-            .checked_duration_since(tokio::time::Instant::now())
-            .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
-        Some((remaining_ms, 1))
     }
 }
 
@@ -1264,59 +1350,123 @@ fn project_db_output(
     Ok(NodeOutput::new().with_update(output_key, value))
 }
 
+fn db_fault_for(
+    terminal_code: Option<&'static str>,
+    class: NodeFailureClass,
+) -> elitea_faults::Code {
+    use elitea_faults::codes;
+    match terminal_code {
+        Some(code) if code == codes::PIPELINE_DB_RESULT_TOO_LARGE.as_str() => {
+            codes::PIPELINE_DB_RESULT_TOO_LARGE
+        }
+        Some(code) if code == codes::PIPELINE_DB_MARKER_TABLE_MISSING.as_str() => {
+            codes::PIPELINE_DB_MARKER_TABLE_MISSING
+        }
+        Some(code) if code == codes::PIPELINE_DB_EGRESS_REFUSED.as_str() => {
+            codes::PIPELINE_DB_EGRESS_REFUSED
+        }
+        Some(code) if code == codes::PIPELINE_DB_UNAVAILABLE.as_str() => {
+            codes::PIPELINE_DB_UNAVAILABLE
+        }
+        Some(code) if code == codes::PIPELINE_DB_TIMEOUT.as_str() => codes::PIPELINE_DB_TIMEOUT,
+        _ => match class {
+            NodeFailureClass::AuthorizationDenied | NodeFailureClass::AuthenticationDenied => {
+                codes::PIPELINE_DB_EGRESS_REFUSED
+            }
+            NodeFailureClass::DependencyUnavailable => codes::PIPELINE_DB_UNAVAILABLE,
+            NodeFailureClass::AttemptTimeout | NodeFailureClass::DeadlineInsufficient => {
+                codes::PIPELINE_DB_TIMEOUT
+            }
+            _ => codes::PIPELINE_DB_FAILED,
+        },
+    }
+}
+
+fn with_db_terminal_code(mut reported: NodeAttemptReportedFailure) -> NodeAttemptReportedFailure {
+    if reported.terminal_code.is_none() {
+        let code = if reported.failure.class == NodeFailureClass::Cancelled {
+            "pipeline.node_recovery.cancelled"
+        } else {
+            db_fault_for(None, reported.failure.class).as_str()
+        };
+        reported.terminal_code = Some(code);
+    }
+    reported
+}
+
 fn map_read_error(error: DbActionError) -> NodeAttemptReportedFailure {
+    use elitea_faults::codes;
+    let reported = |failure: NodeFailure, code: &'static str| NodeAttemptReportedFailure {
+        failure,
+        terminal_code: Some(code),
+        failure_detail: None,
+        retry_after_ms: None,
+    };
     match error {
         DbActionError::PolicyDenied
         | DbActionError::EgressRefused
-        | DbActionError::Authorization => NodeFailure::new(
-            NodeFailureClass::AuthorizationDenied,
-            ReplaySafety::NoExternalEffect,
-        )
-        .into(),
-        DbActionError::Authentication => NodeFailure::new(
-            NodeFailureClass::AuthenticationDenied,
-            ReplaySafety::NoExternalEffect,
-        )
-        .into(),
+        | DbActionError::Authorization => reported(
+            NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_DB_EGRESS_REFUSED.as_str(),
+        ),
+        DbActionError::Authentication => reported(
+            NodeFailure::new(
+                NodeFailureClass::AuthenticationDenied,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_DB_EGRESS_REFUSED.as_str(),
+        ),
         DbActionError::InvalidConfiguration
         | DbActionError::NotFound
-        | DbActionError::MarkerTableMissing => NodeFailure::new(
-            NodeFailureClass::InvalidConfiguration,
-            ReplaySafety::NoExternalEffect,
-        )
-        .into(),
-        DbActionError::InvalidInput | DbActionError::UnsupportedType => NodeFailure::new(
-            NodeFailureClass::InvalidInput,
-            ReplaySafety::NoExternalEffect,
-        )
-        .into(),
-        DbActionError::ResultTooLarge => NodeAttemptReportedFailure {
-            failure: NodeFailure::new(
+        | DbActionError::MarkerTableMissing => reported(
+            NodeFailure::new(
+                NodeFailureClass::InvalidConfiguration,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_DB_FAILED.as_str(),
+        ),
+        DbActionError::InvalidInput | DbActionError::UnsupportedType => reported(
+            NodeFailure::new(
+                NodeFailureClass::InvalidInput,
+                ReplaySafety::NoExternalEffect,
+            ),
+            "pipeline.input_invalid",
+        ),
+        DbActionError::ResultTooLarge => reported(
+            NodeFailure::new(
                 NodeFailureClass::InvalidResult,
                 ReplaySafety::NoExternalEffect,
             ),
-            terminal_code: Some("db.result_too_large"),
-            failure_detail: None,
-            retry_after_ms: None,
-        },
-        DbActionError::StatementTimeout => NodeFailure::new(
-            NodeFailureClass::AttemptTimeout,
-            ReplaySafety::NoExternalEffect,
-        )
-        .into(),
-        DbActionError::DependencyUnavailable => NodeFailure::new(
-            NodeFailureClass::DependencyUnavailable,
-            ReplaySafety::NoExternalEffect,
-        )
-        .into(),
-        DbActionError::Cancelled => {
-            NodeFailure::new(NodeFailureClass::Cancelled, ReplaySafety::NoExternalEffect).into()
-        }
-        DbActionError::InvalidResponse | DbActionError::UnknownOutcome => NodeFailure::new(
-            NodeFailureClass::InvalidResult,
-            ReplaySafety::NoExternalEffect,
-        )
-        .into(),
+            codes::PIPELINE_DB_RESULT_TOO_LARGE.as_str(),
+        ),
+        DbActionError::StatementTimeout => reported(
+            NodeFailure::new(
+                NodeFailureClass::AttemptTimeout,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_DB_TIMEOUT.as_str(),
+        ),
+        DbActionError::DependencyUnavailable => reported(
+            NodeFailure::new(
+                NodeFailureClass::DependencyUnavailable,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_DB_UNAVAILABLE.as_str(),
+        ),
+        DbActionError::Cancelled => reported(
+            NodeFailure::new(NodeFailureClass::Cancelled, ReplaySafety::NoExternalEffect),
+            "pipeline.node_recovery.cancelled",
+        ),
+        DbActionError::InvalidResponse | DbActionError::UnknownOutcome => reported(
+            NodeFailure::new(
+                NodeFailureClass::InvalidResult,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_DB_FAILED.as_str(),
+        ),
     }
 }
 
@@ -1327,7 +1477,7 @@ fn map_write_precommit_error(error: DbActionError) -> NodeAttemptReportedFailure
                 NodeFailureClass::InvalidConfiguration,
                 ReplaySafety::NoExternalEffect,
             ),
-            terminal_code: Some("db.marker_table_missing"),
+            terminal_code: Some(elitea_faults::codes::PIPELINE_DB_MARKER_TABLE_MISSING.as_str()),
             failure_detail: None,
             retry_after_ms: None,
         },

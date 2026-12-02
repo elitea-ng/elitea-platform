@@ -42,7 +42,12 @@ async fn main() -> ExitCode {
         ) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                tracing::error!(event="sandbox_material_failed", reason=%error);
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::SANDBOX_MATERIAL_PREPARE_FAILED,
+                    event = "sandbox_material_failed",
+                    reason = %error
+                );
                 ExitCode::FAILURE
             }
         }
@@ -50,7 +55,12 @@ async fn main() -> ExitCode {
         match process::run_profiles(&paths).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                tracing::error!(event="sandbox_supervisor_exit", reason=%error);
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::SANDBOX_SUPERVISOR_EXIT_FAILED,
+                    event = "sandbox_supervisor_exit",
+                    reason = %error
+                );
                 ExitCode::FAILURE
             }
         }

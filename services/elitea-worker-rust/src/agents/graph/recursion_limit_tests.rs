@@ -219,6 +219,7 @@ fn compile_child_participant(
         alias.to_owned(),
         ResolvedApplicationParticipant::Pipeline {
             static_pauses,
+            printer_pauses: def.printer_pause_catalog(),
             graph: compiled,
             variable_types: BTreeMap::new(),
             events: None,
