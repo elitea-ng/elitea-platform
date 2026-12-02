@@ -21,9 +21,9 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
 // modelLookup is the outcome of mapping a caller's model id for one project.
@@ -229,9 +229,11 @@ func (h *Handler) mapModel(
 	// the mapping rewrites both arguments, and the resolved name is the one the
 	// provider actually saw.
 	defer func() {
+		ctx.SetValue(gatewaycodes.ResolvedProviderKey(), string(*provider))
 		requestlog.FromContext(ctx).SetModel(string(*provider), *model)
 	}()
 	if h.models == nil {
+		ctx.SetValue(gatewaycodes.ResolvedProviderKey(), string(*provider))
 		publishRequestModel(ctx, *model)
 		// No model map is not an exemption from governance: a deployment that
 		// forwards every model unchanged still has authored allowlists and
@@ -268,6 +270,7 @@ func (h *Handler) mapModel(
 			p = mo.credentialProvider
 		}
 		*provider, *model = p, mdl
+		ctx.SetValue(gatewaycodes.ResolvedProviderKey(), string(*provider))
 		// Pin the credential for the account package. Absent means "the model
 		// named no credential", which keeps the whole provider set on offer.
 		if link, ok := mo.linkedCredential(); ok {

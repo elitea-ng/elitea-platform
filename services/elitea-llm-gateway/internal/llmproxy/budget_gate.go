@@ -28,6 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 )
 
@@ -206,11 +207,47 @@ func (h *Handler) checkBudget(
 	if v.allow {
 		return true
 	}
+	h.writeBudgetVerdictRefusal(w, ctx, "", v)
+	return false
+}
+
+// writeBudgetVerdictRefusal records non-blank refusal metadata onto ctx and
+// writes the OpenAI-shaped refusal envelope (plus Retry-After when set).
+func (h *Handler) writeBudgetVerdictRefusal(w http.ResponseWriter, ctx context.Context, provider string, v budgetVerdict) {
+	resolved := provider
+	if resolved == "" {
+		resolved = gatewaycodes.ResolvedProvider(ctx)
+	}
+	providerStr := gatewaycodes.NormalizeProvider(resolved)
+	errCode := v.refusalCode
+	if errCode == "" {
+		errCode = v.code
+	}
+	reason := v.reason
+	if reason == "" {
+		switch {
+		case v.errType == "rate_limit_error" && errCode == gatewaycodes.CodeRateLimitExceeded:
+			reason = gatewaycodes.ReasonPolicyRateLimitExceeded
+		case v.errType == budgetErrorType:
+			reason = gatewaycodes.ReasonBudgetExceeded
+		case errCode != "":
+			reason = errCode
+		default:
+			reason = v.errType
+		}
+	}
+	gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
+		HTTPStatus: v.status,
+		ErrorType:  v.errType,
+		ErrorCode:  errCode,
+		Reason:     reason,
+		Provider:   providerStr,
+		GRPCCode:   grpcCodeForHTTPStatus(v.status),
+	})
 	if v.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.FormatInt(int64(v.retryAfter/time.Second)+1, 10))
 	}
 	writeBudgetRefusal(w, v)
-	return false
 }
 
 // writeBudgetRefusal writes a refusal verdict. A gate-decided budget refusal
@@ -241,6 +278,11 @@ type budgetVerdict struct {
 	errType string
 	message string
 	code    string
+	// reason and refusalCode carry internal refusal telemetry when the OpenAI
+	// HTTP envelope mandates a fixed code (e.g., loop breaker returns HTTP
+	// rate_limit_exceeded per spec §2.5 while logs/trailers record loop_breaker_open).
+	reason      string
+	refusalCode string
 	// scope is set only on a budget refusal the gate decided: "project" or
 	// "member". See budgetScopeFieldProject.
 	scope      string
@@ -348,14 +390,22 @@ func (h *Handler) admissionVerdictEstimate(ctx context.Context, model string, mo
 				consult = h.loopGuard.observe
 			}
 			if ok, retryAfter := consult(projectID, model); !ok {
-				h.logger.Warn("loop breaker: circuit open for (project, model) tuple — possible circular routing",
-					"project_id", projectID, "model", model, "retry_after", retryAfter)
+				providerStr := gatewaycodes.NormalizeProvider(gatewaycodes.ResolvedProvider(ctx))
+				h.logger.WarnContext(ctx, "loop breaker: circuit open for (project, model) tuple — possible circular routing",
+					"project_id", projectID,
+					"model", model,
+					"provider", providerStr,
+					"reason", gatewaycodes.ReasonLoopBreaker,
+					"error_code", gatewaycodes.CodeLoopBreaker,
+					"retry_after", retryAfter)
 				return budgetVerdict{
-					status:     http.StatusTooManyRequests,
-					errType:    "rate_limit_error",
-					message:    "Too many requests for this (project, model) pair; possible circular routing. Retry later.",
-					code:       "rate_limit_exceeded",
-					retryAfter: retryAfter,
+					status:      http.StatusTooManyRequests,
+					errType:     "rate_limit_error",
+					message:     "Too many requests for this (project, model) pair; possible circular routing. Retry later.",
+					code:        "rate_limit_exceeded",
+					reason:      gatewaycodes.ReasonLoopBreaker,
+					refusalCode: gatewaycodes.CodeLoopBreaker,
+					retryAfter:  retryAfter,
 				}
 			}
 		}

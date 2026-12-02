@@ -58,6 +58,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/apps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/cancelbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-subapp-host/internal/spi"
@@ -84,9 +85,24 @@ func main() {
 	}
 }
 
-func run(logger *slog.Logger) error {
+func run(logger *slog.Logger) (runErr error) {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
+
+	obsProvider, err := observability.New(ctx, observability.ConfigFromEnv("elitea-subapp-host", ""))
+	if err != nil {
+		return fmt.Errorf("initialize observability: %w", err)
+	}
+	defer func() {
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer shutdownCancel()
+		if err := obsProvider.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("shut down observability", "error", err)
+			if runErr == nil {
+				runErr = fmt.Errorf("shut down observability: %w", err)
+			}
+		}
+	}()
 
 	host, err := composeHost(os.LookupEnv)
 	if err != nil {

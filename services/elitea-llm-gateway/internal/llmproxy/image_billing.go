@@ -33,9 +33,7 @@ import (
 	"context"
 	"expvar"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 
@@ -223,10 +221,7 @@ func (h *Handler) checkImageBudget(w http.ResponseWriter, ctx context.Context, p
 	if v.scope != "" {
 		imageBudgetRefused.Add(1)
 	}
-	if v.retryAfter > 0 {
-		w.Header().Set("Retry-After", strconv.FormatInt(int64(v.retryAfter/time.Second)+1, 10))
-	}
-	writeBudgetRefusal(w, v)
+	h.writeBudgetVerdictRefusal(w, ctx, provider, v)
 	return quote, false
 }
 

@@ -3,6 +3,9 @@ package llmproxy
 import (
 	"net/http"
 
+	"google.golang.org/grpc/codes"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/hopmarker"
 )
 
@@ -112,9 +115,20 @@ func (h *Handler) HopGuard(next http.Handler) http.Handler {
 			// runs before signature verification, so it is the claim on the
 			// request, not a checked fact. It is here because it is the field
 			// an operator needs to find the offending credential.
-			h.logger.Warn("hop marker: refusing a request that already transited this gateway — circular routing",
+			h.logger.WarnContext(r.Context(), "hop marker: refusing a request that already transited this gateway — circular routing",
 				"path", r.URL.Path,
-				"claimed_project_id", r.Header.Get(headerProjectID))
+				"claimed_project_id", r.Header.Get(headerProjectID),
+				"provider", gatewaycodes.ProviderGateway,
+				"reason", gatewaycodes.ReasonCircularRouting,
+				"error_code", gatewaycodes.CodeCircularRouting)
+			gatewaycodes.RecordRefusal(r.Context(), gatewaycodes.Refusal{
+				HTTPStatus: http.StatusBadRequest,
+				ErrorType:  "invalid_request_error",
+				ErrorCode:  gatewaycodes.CodeCircularRouting,
+				Reason:     gatewaycodes.ReasonCircularRouting,
+				Provider:   gatewaycodes.ProviderGateway,
+				GRPCCode:   codes.InvalidArgument,
+			})
 			writeError(w, http.StatusBadRequest, "invalid_request_error", hopRefusalMessage, hopRefusalCode)
 			return
 		}
