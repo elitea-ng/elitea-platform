@@ -10,6 +10,13 @@ package securitysignal
 // and break_glass; ADR-0059 R2.4 (#2518) adds terminal for its own type.
 // platform.llm_route_changed has no raised fact, so its closed set is
 // {default, break_glass}. The OCSF class of each type is ADR-0058's (#2627).
+//
+// None of the three coalesces (NoCoalesce): each signal is one access change
+// with its own audit event and severity, and the default dedup key (type,
+// project, actor, ...) would fold two different changes by one administrator,
+// or a break_glass change under a medium one, into one window. ADR-0059 R2.4
+// (#2518) reuses the flag where it fits; its admin_local_signin keeps its
+// one-day per-person window by design.
 
 // The type names.
 const (
@@ -38,6 +45,7 @@ var adminAccessTypesV1 = []Type{
 		Name:         TypeAdminRoleChanged,
 		Title:        "Administrative role or its permission set changed",
 		Dispositions: []Disposition{observed},
+		NoCoalesce:   true,
 		Attribute:    &Attribute{Name: RatingAttribute, Values: []string{RatingDefault, RatingRaised, RatingBreakGlass}},
 		Severity: []SeverityRow{
 			{Disposition: observed, Value: RatingDefault, Severity: SeverityMedium},
@@ -49,6 +57,7 @@ var adminAccessTypesV1 = []Type{
 		Name:         TypeAdminMembershipGranted,
 		Title:        "Project membership written through a central permission by an actor who is not a member",
 		Dispositions: []Disposition{observed},
+		NoCoalesce:   true,
 		Attribute:    &Attribute{Name: RatingAttribute, Values: []string{RatingDefault, RatingRaised, RatingBreakGlass}},
 		Severity: []SeverityRow{
 			{Disposition: observed, Value: RatingDefault, Severity: SeverityMedium},
@@ -60,6 +69,7 @@ var adminAccessTypesV1 = []Type{
 		Name:         TypeLLMRouteChanged,
 		Title:        "Endpoint, credential or keyless identity of a global provider changed",
 		Dispositions: []Disposition{observed},
+		NoCoalesce:   true,
 		Attribute:    &Attribute{Name: RatingAttribute, Values: []string{RatingDefault, RatingBreakGlass}},
 		Severity: []SeverityRow{
 			{Disposition: observed, Value: RatingDefault, Severity: SeverityHigh},

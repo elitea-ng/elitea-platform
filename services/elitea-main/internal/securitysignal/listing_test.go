@@ -69,7 +69,11 @@ func TestListingNamesEveryTypeOnce(t *testing.T) {
 		t.Fatalf("%d listed, %d registered", len(listing.Types), len(Builtin().Types()))
 	}
 	for _, lt := range listing.Types {
-		if lt.Floor != IsFloorType(lt.Type) || len(lt.Severity) == 0 || lt.WindowS != 60 {
+		window := int64(60)
+		if lt.NoCoalesce {
+			window = 0
+		}
+		if lt.Floor != IsFloorType(lt.Type) || len(lt.Severity) == 0 || lt.WindowS != window {
 			t.Errorf("%s: %+v", lt.Type, lt)
 		}
 	}

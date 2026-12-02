@@ -419,3 +419,25 @@ func TestLookupAnswersUnknowns(t *testing.T) {
 		t.Fatalf("the registry changed through a lookup: %s", s)
 	}
 }
+
+func TestNoCoalesceTypesSetNoWindow(t *testing.T) {
+	base := Type{Name: "test.no_window", Title: "t", Dispositions: []Disposition{observed},
+		Severity: uniform(SeverityLow, observed), NoCoalesce: true}
+	if err := NewRegistry().Register(base); err != nil {
+		t.Fatalf("a type that never coalesces was refused: %v", err)
+	}
+	withWindow := base
+	withWindow.Window = time.Minute
+	withKey := base
+	withKey.Key = KeySubject
+	for name, typ := range map[string]Type{"window": withWindow, "key": withKey} {
+		if err := NewRegistry().Register(typ); !errors.Is(err, ErrInvalidType) {
+			t.Errorf("a type that never coalesces with a %s was registered: %v", name, err)
+		}
+	}
+	for _, name := range []string{TypeAdminRoleChanged, TypeAdminMembershipGranted, TypeLLMRouteChanged} {
+		if typ, _ := Builtin().Lookup(name); !typ.NoCoalesce {
+			t.Errorf("%s coalesces", name)
+		}
+	}
+}

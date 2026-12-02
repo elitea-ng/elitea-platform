@@ -15,6 +15,9 @@
   - `platform.llm_route_changed`: `high`; a floor type.
   - Each is `critical` (rating `break_glass`) when the change was made under
     an elevation. A review confirmation is not: the reviewer is not elevated.
+- These three types never coalesce: each change is its own ledger row, with
+  its own severity (`no_coalesce: true`, `window_seconds: 0` in
+  `signal-taxonomy.json`).
 - A signal names its audit event in the label `audit_event:<event id>` and
   carries `rating:<value>`. It is never derived from `grant.changed`.
 - A signal that cannot be recorded is counted on

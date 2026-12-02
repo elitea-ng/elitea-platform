@@ -231,7 +231,7 @@ func TestAMissingDeploymentKeyLogsAtDebug(t *testing.T) {
 		keys KeySource
 		want string
 	}{
-		"no key":     {nil, "level=DEBUG"},
+		"no key":        {nil, "level=DEBUG"},
 		"other failure": {testKeys(), "level=WARN"},
 	} {
 		t.Run(name, func(t *testing.T) {
