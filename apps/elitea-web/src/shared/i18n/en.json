@@ -7902,5 +7902,7 @@
   "pipelines.dbAction.statementHeading": "Statement {{index}}",
   "pipelines.dbAction.statements": "SQL statements",
   "pipelines.nodeSettings.httpTimeoutMsHelp": "1000 to 30000 ms",
-  "pipelines.nodeSettings.dbTimeoutMsHelp": "1000 to 120000 ms"
+  "pipelines.nodeSettings.dbTimeoutMsHelp": "1000 to 120000 ms",
+  "shared.ui.gridTable.empty": "No data",
+  "shared.ui.gridTable.loading": "Loading..."
 }

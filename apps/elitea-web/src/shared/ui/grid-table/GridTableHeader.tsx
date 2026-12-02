@@ -47,7 +47,9 @@ export function GridTableHeader<Row>({
   testIdPrefix,
 }: GridTableHeaderProps<Row>): ReactNode {
   return (
-    <Box component="thead">
+    <Box
+      component="thead"
+    >
       <Box
         component="tr"
         sx={headerSx(gridTemplateColumns)}
@@ -70,7 +72,7 @@ export function GridTableHeader<Row>({
         {columns.map((column, index) => {
           const active = sort?.field === column.field;
           const sortable = column.sortable === true && onSort !== undefined;
-          const ariaSort = ariaSortOf(sortable && active ? sort?.direction : undefined);
+          const ariaSort = sortable ? ariaSortOf(active ? sort?.direction : undefined) : undefined;
           const label = (
             <Typography
               variant="labelMedium"
@@ -114,7 +116,11 @@ export function GridTableHeader<Row>({
   );
 }
 
-/** `aria-sort` of a header cell: the direction of the sorted column, `none` for any other. */
+/**
+ * `aria-sort` of a sortable header cell: the direction of the sorted column,
+ * `none` for another sortable one. A column that cannot be sorted gets no
+ * `aria-sort`, so a screen reader does not call it sortable.
+ */
 function ariaSortOf(direction: SortDirection | undefined): 'ascending' | 'descending' | 'none' {
   if (direction === undefined) return 'none';
   return direction === 'desc' ? 'descending' : 'ascending';
