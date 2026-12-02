@@ -15,7 +15,7 @@ package securitysignal
 // (ADR-0058 "Legal hold on a surrogate subject"): UserFor does not resolve
 // it, SurrogateFor refuses it, and Append refuses a new signal that names it
 // with ErrSubjectErasurePending. What to do with such a signal is ingest's
-// policy (E0.4a), not the ledger's.
+// policy (E0.4a, ingest.go): it is stored with the person withheld.
 
 import (
 	"context"

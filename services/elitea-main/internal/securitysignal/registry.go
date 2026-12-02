@@ -15,6 +15,15 @@
 // whose mapping is pending erasure under a legal hold with the distinct
 // ErrSubjectErasurePending: what happens to such a signal is ingest's policy,
 // and ingest must not drop it silently.
+//
+// Ingest (decision 4, issue #2328, ingest.go) is the one door into the
+// ledger: Ingester.Ingest inside the caller's transaction and
+// Ingester.IngestBatch for drain loops. It owns the project ownership rule,
+// attribution from the execution id, idempotency on the event id, and the
+// erasure-pending policy decided by the owner for #2328: a signal that names
+// a person pending erasure is stored with the person withheld (actor
+// {unknown, erased-subject}, no provenance author, dedup key with no
+// subject), never dropped and never linked to the held mapping.
 package securitysignal
 
 import (
