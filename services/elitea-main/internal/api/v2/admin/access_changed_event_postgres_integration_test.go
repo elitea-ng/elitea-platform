@@ -23,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -215,6 +216,47 @@ func TestARoleAssignmentNamesTheLockedRolesItTouched(t *testing.T) {
 		t.Fatalf("changing custom roles: %+v, want no locked_roles", events[2].Access)
 	}
 	requireChainsVerify(t, env.pool, 0)
+}
+
+// The roles API refuses to edit a locked set, so a locked role_permissions
+// event comes from the operator reset (cmd/elitea-main); the lookup it uses
+// is the matrix's too. Built with the subject the matrix save builds, it
+// names a built-in role of either mode locked and a custom role not.
+func TestARolePermissionsChangeNamesALockedRoleOfEitherMode(t *testing.T) {
+	env := newEscalationEnvironment(t)
+	ctx := context.Background()
+	seedBuiltIn(t, env.pool, "admin")
+	if _, err := env.pool.Exec(ctx, `
+INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
+SELECT id, name, mode, 'as_found', 'test' FROM public.auth_core__role WHERE mode = 'default' AND name = 'viewer'`); err != nil {
+		t.Fatalf("seed the default viewer: %v", err)
+	}
+	for _, tc := range []struct {
+		mode, role string
+		locked     bool
+	}{
+		{"administration", "admin", true},
+		{"default", "viewer", true},
+		{"administration", "empty_role", false},
+	} {
+		change, err := adminaccess.WithLockedRoles(ctx, env.pool, securityaudit.AdminAccessChanged{
+			SubjectType: "role", SubjectID: adminaccess.RoleSubjectID(tc.mode, tc.role),
+			Change: securityaudit.AccessChange{Kind: securityaudit.AccessRolePermissions, Mode: tc.mode},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := setOf(change.Change.LockedRoles...); (got == tc.role) != tc.locked || (!tc.locked && got != "") {
+			t.Fatalf("%s:%s locked_roles = %q, want locked %v", tc.mode, tc.role, got, tc.locked)
+		}
+	}
+	// And the matrix still refuses the locked set, so no such event is
+	// written through it.
+	expectStatus(t, saveCell(t, env.as(escalationSuper), centralMatrix, "models.alpha.view", "admin", true),
+		http.StatusForbidden)
+	if events := accessEvents(t, env.pool); len(events) != 0 {
+		t.Fatalf("a refused edit wrote %+v", events)
+	}
 }
 
 // A permission edit of a custom role names no locked role, and its sets

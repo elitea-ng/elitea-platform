@@ -13,6 +13,9 @@ event (shared 0183 outbox, `elitea.audit.v1` export), no migration:
 - The operator command `elitea-main admin-role` now appends
   `admin.access.changed` with the source `operator` and no actor:
   `role_assignment` for `grant` and `revoke`, `role_permissions` for `reset`.
+  A revoke or reset that `--override-last-administrator` let through has
+  `fields: ["override_last_administrator"]` (the `grant.changed` event says
+  the same with `critical` and `override:last_administrator`).
   It still appends the `ai.elitea.security.v1.grant.changed` event it wrote
   before, in the same transaction; if either append fails the command
   changes nothing and exits `1`. Its output and other exit codes are
@@ -30,7 +33,12 @@ re-encodes to the bytes it was chained with and still verifies
 (`elitea-main security-audit verify`).
 
 **Rollback.** The previous release's verifier refuses an event with a field it
-does not know, so after a rollback `security-audit verify` reports a break at
-the first event this release wrote with `locked_roles` (a locked-role
-assignment or an operator reset). The events are intact; verify them with
-this release or later.
+does not know (a guard against a tampered row gaining a field), so after a
+rollback `security-audit verify` reports a break at the first event this
+release wrote with `locked_roles` (an assignment of a built-in role, a SCIM
+admin-role change, or any operator command). That report is expected, not
+tampering: the event at the reported position carries
+`details.access.locked_roles`, and the chain verifies end to end with this
+release or later. Do not act on it as an incident; re-run the verification
+with this release's image (`elitea-main security-audit verify`) before
+treating any break after a rollback as real.

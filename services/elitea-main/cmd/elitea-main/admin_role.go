@@ -416,7 +416,7 @@ func adminRoleGrantTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]s
 	if err != nil {
 		return nil, err
 	}
-	if err := appendOperatorRoleAssignment(ctx, tx, user.id, before); err != nil {
+	if err := appendOperatorRoleAssignment(ctx, tx, user.id, before, nil); err != nil {
 		return nil, err
 	}
 	lines := []string{fmt.Sprintf("granted %s to %s; history row %d; security audit event %s",
@@ -475,7 +475,7 @@ func adminRoleRevokeTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]
 	if err != nil {
 		return nil, err
 	}
-	if err := appendOperatorRoleAssignment(ctx, tx, user.id, before); err != nil {
+	if err := appendOperatorRoleAssignment(ctx, tx, user.id, before, overrideFields(refusal != nil)); err != nil {
 		return nil, err
 	}
 	lines := []string{fmt.Sprintf("revoked %s from %s; history row %d; security audit event %s",
@@ -618,10 +618,11 @@ DELETE FROM public.auth_core__role_permission WHERE role_id = $1 AND permission 
 	}
 	if err := appendOperatorAccessChange(ctx, tx, securityaudit.AdminAccessChanged{
 		SubjectType: "role",
-		SubjectID:   adminaccess.ModeAdministration + ":" + req.role,
+		SubjectID:   adminaccess.RoleSubjectID(adminaccess.ModeAdministration, req.role),
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessRolePermissions, Mode: adminaccess.ModeAdministration,
 			Source: rolegrants.SourceOperator, Before: sortedNames(before), After: sortedNames(after),
+			Fields: overrideFields(refusal != nil),
 		},
 	}); err != nil {
 		return nil, err
@@ -649,7 +650,7 @@ var adminRoleAccessAppender = func() (securityaudit.Appender, error) {
 // appendOperatorRoleAssignment appends the role_assignment event of a grant
 // or a revoke: before is the person's administration roles read before the
 // change, after is read here, in the same transaction.
-func appendOperatorRoleAssignment(ctx context.Context, tx pgx.Tx, userID int64, before []string) error {
+func appendOperatorRoleAssignment(ctx context.Context, tx pgx.Tx, userID int64, before, fields []string) error {
 	after, err := adminaccess.UserCentralRoles(ctx, tx, int(userID), adminaccess.ModeAdministration)
 	if err != nil {
 		return err
@@ -660,8 +661,25 @@ func appendOperatorRoleAssignment(ctx context.Context, tx pgx.Tx, userID int64, 
 		Change: securityaudit.AccessChange{
 			Kind: securityaudit.AccessRoleAssignment, Mode: adminaccess.ModeAdministration,
 			Source: rolegrants.SourceOperator, Before: sortedNames(before), After: sortedNames(after),
+			Fields: fields,
 		},
 	})
+}
+
+// overrideLastAdministratorField is the Fields entry of an operator change
+// that --override-last-administrator let through: the deployment lost its
+// last administrator (or the last of a level). The grant.changed event says
+// the same with its critical severity and reason; this event carries it so a
+// consumer of admin.access.changed alone sees it.
+const overrideLastAdministratorField = "override_last_administrator"
+
+// overrideFields is the Fields of an operator change: the override entry
+// when the last-administrator rule was overridden, none otherwise.
+func overrideFields(overridden bool) []string {
+	if !overridden {
+		return nil
+	}
+	return []string{overrideLastAdministratorField}
 }
 
 // appendOperatorAccessChange appends change with no actor (the operator is

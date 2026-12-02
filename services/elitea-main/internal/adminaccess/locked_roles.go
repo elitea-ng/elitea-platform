@@ -15,6 +15,11 @@ import (
 // of a direct grant (issue 2622).
 const DirectGrantField = "direct_grant:"
 
+// RoleSubjectID is the SubjectID of a central role's admin.access.changed
+// event (subject type "role"): "<mode>:<name>". Every producer builds it here
+// and touchedCentralRoles reads it back, so the two cannot drift.
+func RoleSubjectID(mode, name string) string { return mode + ":" + name }
+
 // WithLockedRoles completes the admin.access.changed event of change with
 // the locked roles it touched (securityaudit.AccessChange.LockedRoles), read
 // in q, the transaction of the change, so the fact is the one the change
@@ -66,7 +71,7 @@ func touchedCentralRoles(change securityaudit.AdminAccessChanged) (string, []str
 		if change.SubjectType != "role" {
 			return "", nil
 		}
-		name, ok := strings.CutPrefix(change.SubjectID, c.Mode+":")
+		name, ok := strings.CutPrefix(change.SubjectID, RoleSubjectID(c.Mode, ""))
 		if !ok || name == "" {
 			return "", nil
 		}

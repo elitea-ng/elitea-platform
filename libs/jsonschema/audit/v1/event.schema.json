@@ -1080,7 +1080,7 @@
             "minLength": 1,
             "maxLength": 256
           },
-          "description": "The fields a provider or trust change changed, never their values; project_role_copies on a role delete or rename that also reached the project copies; roles_assigned on a push that gave the role to every member."
+          "description": "The fields a provider or trust change changed, never their values; project_role_copies on a role delete or rename that also reached the project copies; roles_assigned on a push that gave the role to every member; override_last_administrator on an operator role change that removed the last administrator."
         },
         "elevation_id": {
           "type": "string",

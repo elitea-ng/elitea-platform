@@ -68,3 +68,20 @@ func TestTouchedCentralRoles(t *testing.T) {
 		})
 	}
 }
+
+// Every producer builds a role subject with RoleSubjectID, and the lookup
+// reads the name back from it, in every mode and for a name with a colon.
+func TestRoleSubjectIDRoundTrips(t *testing.T) {
+	for _, tc := range []struct{ mode, name string }{
+		{ModeAdministration, RoleAdmin}, {"default", "viewer"}, {"developer", "a:b"},
+	} {
+		change := securityaudit.AdminAccessChanged{
+			SubjectType: "role", SubjectID: RoleSubjectID(tc.mode, tc.name),
+			Change: securityaudit.AccessChange{Kind: securityaudit.AccessRolePermissions, Mode: tc.mode},
+		}
+		mode, names := touchedCentralRoles(change)
+		if mode != tc.mode || !slices.Equal(names, []string{tc.name}) {
+			t.Fatalf("%s/%s read back as %q %v", tc.mode, tc.name, mode, names)
+		}
+	}
+}

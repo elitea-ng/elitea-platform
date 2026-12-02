@@ -32,6 +32,7 @@ type operatorEvent struct {
 		Source      string   `json:"source"`
 		Before      []string `json:"before"`
 		After       []string `json:"after"`
+		Fields      []string `json:"fields"`
 		LockedRoles []string `json:"locked_roles"`
 	}
 }
@@ -121,6 +122,9 @@ func TestAdminRoleAppendsAnOperatorAccessChangedEventPerChange(t *testing.T) {
 
 	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(id, 10), "admin").expect(t, adminRoleExitOK, "granted admin")
 	granted := requirePair(t, operatorEvents(t, pool))
+	if len(granted.access.Fields) != 0 {
+		t.Fatalf("a grant without the override carries fields %v", granted.access.Fields)
+	}
 	if granted.subject != subject || granted.access.Kind != "role_assignment" ||
 		len(granted.access.Before) != 0 || !slices.Equal(granted.access.After, []string{"admin"}) ||
 		!slices.Equal(granted.access.LockedRoles, []string{"admin"}) {

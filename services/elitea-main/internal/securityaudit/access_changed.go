@@ -149,7 +149,10 @@ type AccessChange struct {
 	Before []string
 	After  []string
 	// Fields names the fields a provider or trust change changed ("issuer",
-	// "secret", "base_url", "deleted", "created"), never their values.
+	// "secret", "base_url", "deleted", "created"), never their values. On an
+	// operator role_assignment or role_permissions change it is
+	// ["override_last_administrator"] when --override-last-administrator let
+	// the change remove the last administrator.
 	Fields []string
 	// Source is the grant history source of a role assignment (R0.10), and
 	// "operator" on the role_permissions event of the operator command's

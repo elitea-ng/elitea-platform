@@ -1035,7 +1035,7 @@ func (h *Handler) appendRolePermissionChanges(
 		change := securityaudit.AdminAccessChanged{
 			ActorUserID: caller.UserID,
 			SubjectType: "role",
-			SubjectID:   mode + ":" + role,
+			SubjectID:   adminaccess.RoleSubjectID(mode, role),
 			Change: securityaudit.AccessChange{
 				Kind: securityaudit.AccessRolePermissions, Mode: mode,
 				Before: sortedSet(before[role]), After: sortedSet(after),
