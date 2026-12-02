@@ -103,17 +103,24 @@ func lookupRun(ctx context.Context, tx pgx.Tx, executionID string) (runFacts, er
 
 // attributionOf decides signal.attribution and what of the run is attached. A
 // caller's stale_lease, reconciled or unresolved is kept and never
-// upgraded. A run of another project than the owning one is not attached
-// (its conversation and release are not copied into this partition) and the
-// signal is unresolved; the platform partition may name any run.
+// upgraded. A run of another project than the one the producer named is not
+// attached (its conversation and release are not copied) and the signal is
+// unresolved.
 func attributionOf(p prepared, f runFacts) (string, bool) {
-	attach := f.known && (p.projectID == 0 || f.projectID == p.projectID)
+	// The run is attached only when the producer named the run's own
+	// project; in the platform partition too, so a platform signal never
+	// carries a conversation or release of a project it does not name.
+	attach := f.known && p.in.ProjectID > 0 && f.projectID == p.in.ProjectID
 	value := p.in.Attribution
 	if value == "" || value == AttributionResolved {
 		value = AttributionResolved
 		if p.in.ExecutionID != "" && !attach {
 			value = AttributionUnresolved
 		}
+	}
+	if value == AttributionUnresolved {
+		// unresolved means nothing of the run is attached.
+		attach = false
 	}
 	return value, attach
 }
@@ -157,11 +164,10 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			if target == nil {
 				target = &Target{Type: "application", ID: app}
 			}
-			if target.ID == app {
-				target.ReleaseID = ""
-				if f.releaseID != nil {
-					target.ReleaseID = formatID(*f.releaseID)
-				}
+			// Only an application target gets the run's release; a release
+			// a producer named is kept when Main's record has none.
+			if target.Type == "application" && target.ID == app && f.releaseID != nil {
+				target.ReleaseID = formatID(*f.releaseID)
 			}
 		}
 	}
@@ -271,31 +277,25 @@ func classify(err error) error {
 	}
 }
 
-// store writes one prepared signal under a savepoint.
+// store writes one prepared signal. Every statement, the reads included,
+// runs under a savepoint, so a failure of any of them leaves the caller's
+// transaction usable and writes nothing.
 func (i *Ingester) store(ctx context.Context, tx pgx.Tx, p prepared) (Row, Outcome, error) {
-	if row, ok, err := lookupEvent(ctx, tx, p.in.EventID); err != nil {
-		return Row{}, Outcome{}, err
-	} else if ok {
-		return row, Outcome{Duplicate: true}, nil
-	}
-	facts, err := lookupRun(ctx, tx, p.in.ExecutionID)
-	if err != nil {
-		return Row{}, Outcome{}, err
-	}
 	for attempt := 0; ; attempt++ {
-		row, withheld, err := i.appendOne(ctx, tx, p, facts)
+		row, out, err := i.storeOnce(ctx, tx, p)
 		if err == nil {
-			return row, Outcome{Withheld: withheld}, nil
+			return row, out, nil
 		}
 		switch {
 		case errors.Is(err, ErrDuplicateEvent):
-			// A concurrent ingest of the same event id committed first.
-			stored, ok, lerr := lookupEvent(ctx, tx, p.in.EventID)
+			// A concurrent ingest of the same event id committed first; a
+			// new statement under READ COMMITTED sees its row.
+			stored, ok, lerr := i.readEvent(ctx, tx, p.in.EventID)
 			if lerr != nil {
 				return Row{}, Outcome{}, lerr
 			}
 			if !ok {
-				return Row{}, Outcome{}, fmt.Errorf("%w: duplicate event id is not readable", ErrAppendFailed)
+				return Row{}, Outcome{}, fmt.Errorf("%w: the duplicate event id is not visible (ingest needs a READ COMMITTED transaction)", ErrAppendFailed)
 			}
 			return stored, Outcome{Duplicate: true}, nil
 		case errors.Is(err, ErrSubjectErasurePending) && attempt == 0:
@@ -308,29 +308,54 @@ func (i *Ingester) store(ctx context.Context, tx pgx.Tx, p prepared) (Row, Outco
 	}
 }
 
-// appendOne builds and appends one entry under a savepoint, so a failure
-// leaves the caller's transaction usable and writes nothing.
-func (i *Ingester) appendOne(ctx context.Context, tx pgx.Tx, p prepared, facts runFacts) (Row, bool, error) {
+// readEvent is lookupEvent under its own savepoint.
+func (i *Ingester) readEvent(ctx context.Context, tx pgx.Tx, eventID string) (Row, bool, error) {
+	var (
+		row Row
+		ok  bool
+	)
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+		var err error
+		row, ok, err = lookupEvent(ctx, sp, eventID)
+		return err
+	})
+	return row, ok, err
+}
+
+// storeOnce is one attempt under one savepoint: the idempotency read, the
+// run facts, the entry and the append.
+func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, Outcome, error) {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
-		return Row{}, false, fmt.Errorf("%w: savepoint: %w", ErrAppendFailed, err)
+		return Row{}, Outcome{}, fmt.Errorf("%w: savepoint: %w", ErrAppendFailed, err)
 	}
-	e, withheld, err := i.entry(ctx, sp, p, facts)
-	var row Row
-	if err == nil {
-		row, err = i.appender.Append(ctx, sp, e)
-	}
+	row, out, err := func() (Row, Outcome, error) {
+		stored, ok, err := lookupEvent(ctx, sp, p.in.EventID)
+		if err != nil || ok {
+			return stored, Outcome{Duplicate: ok}, err
+		}
+		facts, err := lookupRun(ctx, sp, p.in.ExecutionID)
+		if err != nil {
+			return Row{}, Outcome{}, err
+		}
+		e, withheld, err := i.entry(ctx, sp, p, facts)
+		if err != nil {
+			return Row{}, Outcome{}, err
+		}
+		row, err := i.appender.Append(ctx, sp, e)
+		return row, Outcome{Withheld: withheld}, err
+	}()
 	if err == nil {
 		if err = sp.Commit(ctx); err == nil {
-			if withheld {
+			if out.Withheld {
 				i.logWithheld(ctx, row)
 			}
-			return row, withheld, nil
+			return row, out, nil
 		}
 		err = fmt.Errorf("%w: release savepoint: %w", ErrAppendFailed, err)
 	}
 	_ = sp.Rollback(ctx)
-	return Row{}, false, err
+	return Row{}, Outcome{}, err
 }
 
 func (i *Ingester) logWithheld(ctx context.Context, row Row) {
@@ -418,9 +443,11 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 		fresh = append(fresh, k)
 		entries = append(entries, e)
 	}
-	appended, err := i.appender.AppendAll(ctx, sp, entries)
-	if err != nil {
-		return fail(err)
+	var appended []Row
+	if len(entries) > 0 {
+		if appended, err = i.appender.AppendAll(ctx, sp, entries); err != nil {
+			return fail(err)
+		}
 	}
 	if err := sp.Commit(ctx); err != nil {
 		return false, fmt.Errorf("%w: release savepoint: %w", ErrAppendFailed, err)

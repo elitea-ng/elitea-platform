@@ -493,3 +493,70 @@ func TestIngestBatchFallsBackPerInputOnARefusal(t *testing.T) {
 		t.Fatal("the refused input was stored")
 	}
 }
+
+// sqlFailingOverride fails with a database error inside its savepoint.
+type sqlFailingOverride struct{}
+
+func (sqlFailingOverride) SeverityOverride(ctx context.Context, tx pgx.Tx, _ int64, _ string, _ Disposition, _ string) (Severity, bool, error) {
+	var n int
+	err := tx.QueryRow(ctx, `SELECT 1/0`).Scan(&n)
+	return "", false, err
+}
+
+func TestIngestFailuresLeaveTheTransactionUsable(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	failing := NewIngester(IngesterConfig{Keys: testKeys(), Overrides: sqlFailingOverride{}})
+	ing := newTestIngester()
+	// A urn-form event id: uuid.Parse accepts it, a ::uuid cast does not.
+	urn := validInput()
+	urn.EventID = "urn:uuid:" + uuid.NewString()
+	good := validInput()
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := failing.Ingest(ctx, tx, validInput()); err == nil || errors.Is(err, ErrRejected) {
+			return fmt.Errorf("a failing override store: %v", err)
+		}
+		row, err := ing.Ingest(ctx, tx, urn)
+		if err != nil {
+			return fmt.Errorf("urn event id: %w", err)
+		}
+		if row.EventID != strings.TrimPrefix(urn.EventID, "urn:uuid:") {
+			return fmt.Errorf("event id stored as %q", row.EventID)
+		}
+		_, err = ing.Ingest(ctx, tx, good)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if countSignals(t, pool, `event_id = $1::uuid`, good.EventID) != 1 {
+		t.Fatal("the signal after a failure was not stored")
+	}
+	// The redelivery in canonical form is a duplicate of the urn-form one.
+	again := urn
+	again.EventID = strings.TrimPrefix(urn.EventID, "urn:uuid:")
+	if _, out := ingestOne(t, pool, ing, again); !out.Duplicate {
+		t.Fatal("the canonical form of a stored urn event id was not a duplicate")
+	}
+}
+
+func TestIngestBatchOfRedeliveriesOnly(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	ing := newTestIngester()
+	a, b := validInput(), validInput()
+	rowA, _ := ingestOne(t, pool, ing, a)
+	rowB, _ := ingestOne(t, pool, ing, b)
+	var results []BatchResult
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
+		results, err = ing.IngestBatch(ctx, tx, []Input{a, b, a})
+		return err
+	}); err != nil {
+		t.Fatalf("batch of redeliveries: %v", err)
+	}
+	for k, want := range []int64{rowA.ID, rowB.ID, rowA.ID} {
+		if !results[k].Outcome.Duplicate || results[k].Row.ID != want {
+			t.Fatalf("result %d: %+v", k, results[k])
+		}
+	}
+}

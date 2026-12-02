@@ -45,6 +45,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -258,8 +260,11 @@ type Outcome struct {
 	Withheld bool
 }
 
-// Ingest stores one signal inside the caller's transaction (READ COMMITTED,
-// the default, which SurrogateFor needs) and returns its row. A second
+// Ingest stores one signal inside the caller's transaction and returns its
+// row. The transaction must be READ COMMITTED (the default): SurrogateFor and
+// the duplicate-race re-read need each statement to see what other
+// transactions committed; under REPEATABLE READ or SERIALIZABLE a concurrent
+// redelivery fails with ErrAppendFailed instead of returning the stored row. A second
 // ingest of an event id returns the first row and writes nothing. On error
 // nothing is written and the transaction is still usable.
 func (i *Ingester) Ingest(ctx context.Context, tx pgx.Tx, in Input) (Row, error) {
@@ -293,8 +298,8 @@ type BatchResult struct {
 	Err error
 }
 
-// IngestBatch stores several signals in the caller's transaction, for the
-// drain loops. A refused input gets its own Err and does not stop the
+// IngestBatch stores several signals in the caller's transaction (READ
+// COMMITTED, as for Ingest), for the drain loops. A refused input gets its own Err and does not stop the
 // others. The returned error is a database failure: then nothing of the
 // batch is written. The new rows are appended with AppendAll, which locks
 // the partitions in ascending order.
@@ -309,6 +314,13 @@ func (i *Ingester) IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) (
 		p, err := i.prepare(ctx, tx, in)
 		if err != nil {
 			if !errors.Is(err, ErrRejected) {
+				// Count what this batch was offered before failing it.
+				i.countErr(ctx, err)
+				for _, r := range results[:n] {
+					if r.Err != nil {
+						i.countErr(ctx, r.Err)
+					}
+				}
 				return nil, err
 			}
 			results[n].Err = err
@@ -389,7 +401,17 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	}
 	effective := def
 	if i.overrides != nil {
-		o, ok, err := i.overrides.SeverityOverride(ctx, tx, projectID, t.Name, in.Disposition, in.AttributeValue)
+		var (
+			o  Severity
+			ok bool
+		)
+		// Under a savepoint: a failing override read leaves the caller's
+		// transaction usable.
+		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+			var err error
+			o, ok, err = i.overrides.SeverityOverride(ctx, sp, projectID, t.Name, in.Disposition, in.AttributeValue)
+			return err
+		})
 		if err != nil {
 			return prepared{}, fmt.Errorf("%w: severity override: %w", ErrAppendFailed, err)
 		}
@@ -404,6 +426,13 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	}
 	if _, err := currentDigestKey(i.keys); err != nil {
 		return prepared{}, reject("digest_key", err)
+	}
+	// The one form the database stores, so no statement can refuse a value
+	// that the checks above accepted (uuid.Parse also takes urn and brace
+	// forms that a ::uuid cast does not).
+	in.EventID = uuid.MustParse(in.EventID).String()
+	if in.ConversationID != "" {
+		in.ConversationID = uuid.MustParse(in.ConversationID).String()
 	}
 	origin := in.Origin
 	if origin == "" {
@@ -446,8 +475,14 @@ func checkInputShape(in Input) error {
 	} else if a.ID != "" && !notAPersonsIdentity(a.Type, a.ID) {
 		return bad("actor.id")
 	}
-	if len(in.ExecutionID) > 128 {
+	if in.Time.Year() < 2000 || in.Time.Year() > 9999 {
+		return bad("time")
+	}
+	if len(in.ExecutionID) > 128 || !plainText(in.ExecutionID) {
 		return bad("execution_id")
+	}
+	if len(in.ClientKey) > 64 || !plainText(in.ClientKey) {
+		return bad("client_key")
 	}
 	if in.ConversationID != "" {
 		if _, err := uuid.Parse(in.ConversationID); err != nil {
@@ -507,6 +542,20 @@ func (i *Ingester) countOutcome(ctx context.Context, out Outcome) {
 	default:
 		i.metrics.count(ctx, resultIngested, "")
 	}
+}
+
+// plainText reports valid UTF-8 with no control character: what a text
+// column and the chained JSON hold without refusal or escaping surprises.
+func plainText(s string) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }
 
 // formatID is a positive id in decimal.

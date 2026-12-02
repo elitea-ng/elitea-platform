@@ -41,9 +41,24 @@ func (r *recordingTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row 
 	return errRow{}
 }
 
+// Begin opens a recorded savepoint on the same recorder.
 func (r *recordingTx) Begin(context.Context) (pgx.Tx, error) {
 	r.calls = append(r.calls, "SAVEPOINT")
-	return nil, errors.New("recordingTx: no database")
+	return r, nil
+}
+
+func (r *recordingTx) Commit(context.Context) error   { return nil }
+func (r *recordingTx) Rollback(context.Context) error { return nil }
+
+// statements are the recorded calls other than savepoints.
+func (r *recordingTx) statements() []string {
+	var out []string
+	for _, c := range r.calls {
+		if c != "SAVEPOINT" {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 type errRow struct{}
@@ -116,6 +131,8 @@ func TestIngestRejectsCountsAndWritesNothing(t *testing.T) {
 		{"a person named by a string id", func(in *Input) { in.Actor.ID = "someone@example.com" }, nil, testKeys(), "entry", ErrInvalidEntry},
 		{"a system actor with a numeric id", func(in *Input) { in.Actor = InputActor{Type: "system", ID: "42"} }, nil, testKeys(), "entry", ErrInvalidEntry},
 		{"an attribution ingest does not know", func(in *Input) { in.Attribution = "trusted" }, nil, testKeys(), "entry", ErrInvalidEntry},
+		{"an execution id a text column refuses", func(in *Input) { in.ExecutionID = "exec\x00id" }, nil, testKeys(), "entry", ErrInvalidEntry},
+		{"a client key that is not text", func(in *Input) { in.ClientKey = "\xff\xfe" }, nil, testKeys(), "entry", ErrInvalidEntry},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -129,8 +146,8 @@ func TestIngestRejectsCountsAndWritesNothing(t *testing.T) {
 			if !errors.Is(err, ErrRejected) || !errors.Is(err, c.cause) {
 				t.Fatalf("want a refusal with %v, got %v", c.cause, err)
 			}
-			if len(tx.calls) != 0 {
-				t.Fatalf("a refused signal touched the transaction: %q", tx.calls)
+			if st := tx.statements(); len(st) != 0 {
+				t.Fatalf("a refused signal ran statements: %q", st)
 			}
 			if got := ingestCounts(t, reader); got["rejected/"+c.reason] != 1 || len(got) != 1 {
 				t.Fatalf("counter: %v, want rejected/%s once", got, c.reason)
@@ -242,16 +259,76 @@ func TestAttributionIsNeverUpgraded(t *testing.T) {
 		{"", "exec", 4, runFacts{}, AttributionUnresolved, false},
 		{"", "exec", 4, known, AttributionResolved, true},
 		{"", "exec", 5, known, AttributionUnresolved, false},
-		{"", "exec", 0, known, AttributionResolved, true},
+		// A platform-partition signal: attached only when the producer named
+		// the run's project.
+		{"", "exec", 0, known, AttributionUnresolved, false},
 		{AttributionStaleLease, "exec", 4, known, AttributionStaleLease, true},
 		{AttributionReconciled, "exec", 4, known, AttributionReconciled, true},
-		{AttributionUnresolved, "exec", 4, known, AttributionUnresolved, true},
+		{AttributionUnresolved, "exec", 4, known, AttributionUnresolved, false},
+	}
+	// A platform signal that names the run's project (partition 0, project 4).
+	if got, attach := attributionOf(prepared{in: Input{ExecutionID: "exec", ProjectID: 4}, projectID: 0}, known); got != AttributionResolved || !attach {
+		t.Errorf("a platform signal naming the run's project: %q/%v", got, attach)
 	}
 	for _, c := range cases {
-		p := prepared{in: Input{Attribution: c.caller, ExecutionID: c.execution}, projectID: c.projectID}
+		p := prepared{in: Input{Attribution: c.caller, ExecutionID: c.execution, ProjectID: c.projectID}, projectID: c.projectID}
 		got, attach := attributionOf(p, c.facts)
 		if got != c.want || attach != c.attach {
 			t.Errorf("caller %q execution %q project %d: got %q/%v, want %q/%v", c.caller, c.execution, c.projectID, got, attach, c.want, c.attach)
 		}
+	}
+}
+
+type failingOverride struct{}
+
+func (failingOverride) SeverityOverride(context.Context, pgx.Tx, int64, string, Disposition, string) (Severity, bool, error) {
+	return "", false, errors.New("override store is down")
+}
+
+func TestIngestBatchCountsEverythingWhenItFails(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Overrides: failingOverride{}, Meter: meter})
+	bad := validInput()
+	bad.Type = "content.not_a_type"
+	if _, err := ing.IngestBatch(context.Background(), &recordingTx{}, []Input{bad, validInput()}); err == nil || errors.Is(err, ErrRejected) {
+		t.Fatalf("want a failure, got %v", err)
+	}
+	if got := ingestCounts(t, reader); got["rejected/type"] != 1 || got["failed/"] != 1 {
+		t.Fatalf("counter: %v", got)
+	}
+}
+
+func TestOnlyAnApplicationTargetGetsTheRunsRelease(t *testing.T) {
+	ing := NewIngester(IngesterConfig{Keys: testKeys()})
+	app, release := int64(42), int64(8)
+	facts := runFacts{known: true, projectID: 7, applicationID: &app, releaseID: &release}
+	for _, c := range []struct {
+		target *Target
+		want   string
+	}{
+		{nil, "8"},
+		{&Target{Type: "application", ID: "42"}, "8"},
+		{&Target{Type: "toolkit", ID: "42"}, ""},
+		{&Target{Type: "application", ID: "43", ReleaseID: "3"}, "3"},
+	} {
+		in := validInput()
+		in.Actor = InputActor{Type: "system", ID: "elitea-main"}
+		in.ExecutionID, in.Target = "exec", c.target
+		e, _, err := ing.entry(context.Background(), nil, prepared{in: in, projectID: 7, severity: SeverityHigh, defaultSeverity: SeverityHigh, origin: OriginServer}, facts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Target == nil || e.Target.ReleaseID != c.want {
+			t.Errorf("target %+v: got %+v, want release %q", c.target, e.Target, c.want)
+		}
+	}
+	// Main has no release for the run: the producer's stays.
+	in := validInput()
+	in.Actor = InputActor{Type: "system", ID: "elitea-main"}
+	in.ExecutionID, in.Target = "exec", &Target{Type: "application", ID: "42", ReleaseID: "5"}
+	e, _, err := ing.entry(context.Background(), nil, prepared{in: in, projectID: 7, origin: OriginServer}, runFacts{known: true, projectID: 7, applicationID: &app})
+	if err != nil || e.Target.ReleaseID != "5" {
+		t.Fatalf("producer release dropped: %+v %v", e.Target, err)
 	}
 }

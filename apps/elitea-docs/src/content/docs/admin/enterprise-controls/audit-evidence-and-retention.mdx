@@ -171,11 +171,11 @@ Ownership follows the project of the control, never the project of the person. A
 | Value | Meaning |
 | --- | --- |
 | `resolved` | The run is known (or the signal names no run), and its agent, release and conversation are attached. |
-| `unresolved` | The execution id is not a run Elitea knows, or the run belongs to a different project than the one that owns the signal. Nothing of that run is attached, so one project's signals never carry another project's conversation or release. |
+| `unresolved` | The execution id is not a run Elitea knows, or the run belongs to a different project than the one the signal names. Nothing of the run is attached, so a signal never carries the conversation or release of a project it does not name. This also holds in the platform partition: a platform signal gets a run's details only when it names that run's project. |
 | `stale_lease` | A worker reported the signal after its run lease ended. It is stored, not refused. |
 | `reconciled` | The signal was rebuilt from a stored table row and was never delivered as a signed message. |
 
-The ingest step never upgrades the value a producer sets. A `stale_lease` or `reconciled` signal stays that way even when the run is known.
+The ingest step never upgrades the value a producer sets. A `stale_lease` or `reconciled` signal stays that way even when the run is known, and a signal a producer marks `unresolved` gets nothing of the run attached. The release goes only on an agent (application) target; a release the producer named is kept when Elitea's run record has none.
 
 **Checks.** A signal is refused, and nothing of it is written, when its type is not in [Security signal types](/reference/security-signal-types), when the type cannot have its disposition, when its severity is neither the registry value nor the deployment's override, or when its detector has not been declared. The stored severity is always the effective one. An override can never set a floor type (every `platform.*` type, and the break-glass types) below its registry value. The same refusal applies while the deployment key for keyed digests is missing: no signal is recorded until the key is in place.
 
