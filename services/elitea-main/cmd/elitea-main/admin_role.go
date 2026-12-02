@@ -25,7 +25,12 @@ package main
 // role name. Every write takes adminaccess.LockRoleWrites first, like every
 // other role write. grant and revoke write one grant history row (source
 // `operator`) and one security audit event per change; reset writes one
-// `critical` event with the sets before and after. Output is one line per
+// `critical` event with the sets before and after. Each change also appends
+// one admin.access.changed event with the source `operator` in the same
+// transaction (ADR-0059 R1.5; a role_assignment for grant and revoke, a
+// role_permissions for reset), which is the event the access signals of
+// R1.6 derive from; the grant_changed event stays for the consumers that
+// read it, and no consumer derives a signal from both. Output is one line per
 // change, with the history row id and the event id, and never a secret.
 //
 // Exit codes: 0 done (or nothing to change), 1 failed and nothing changed
@@ -53,6 +58,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -383,6 +389,10 @@ func adminRoleGrantTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]s
 	if marker == adminaccess.MarkerUnassignable || (marker == "" && req.role == adminaccess.RoleSystem) {
 		return nil, refusedError("%q is a locked built-in role that is never assigned", req.role)
 	}
+	before, err := adminaccess.UserCentralRoles(ctx, tx, int(user.id), adminaccess.ModeAdministration)
+	if err != nil {
+		return nil, err
+	}
 	granted, err := rolegrants.Grant(ctx, tx, user.id, adminaccess.ModeAdministration, req.role, operatorOrigin(req))
 	if errors.Is(err, rolegrants.ErrReservedAccount) {
 		return nil, refusedError("%s is the reserved break-glass account, which holds no role", user.label())
@@ -406,6 +416,9 @@ func adminRoleGrantTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]s
 	if err != nil {
 		return nil, err
 	}
+	if err := appendOperatorRoleAssignment(ctx, tx, user.id, before); err != nil {
+		return nil, err
+	}
 	lines := []string{fmt.Sprintf("granted %s to %s; history row %d; security audit event %s",
 		req.role, user.label(), historyID, record.EventID)}
 	if user.suspended {
@@ -423,6 +436,10 @@ func adminRoleRevokeTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]
 		return nil, err
 	}
 	guard, err := adminaccess.BeginLastAdministratorGuard(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	before, err := adminaccess.UserCentralRoles(ctx, tx, int(user.id), adminaccess.ModeAdministration)
 	if err != nil {
 		return nil, err
 	}
@@ -456,6 +473,9 @@ func adminRoleRevokeTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]
 		Severity: severity, Reasons: reasons,
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := appendOperatorRoleAssignment(ctx, tx, user.id, before); err != nil {
 		return nil, err
 	}
 	lines := []string{fmt.Sprintf("revoked %s from %s; history row %d; security audit event %s",
@@ -596,6 +616,16 @@ DELETE FROM public.auth_core__role_permission WHERE role_id = $1 AND permission 
 	if err != nil {
 		return nil, err
 	}
+	if err := appendOperatorAccessChange(ctx, tx, securityaudit.AdminAccessChanged{
+		SubjectType: "role",
+		SubjectID:   adminaccess.ModeAdministration + ":" + req.role,
+		Change: securityaudit.AccessChange{
+			Kind: securityaudit.AccessRolePermissions, Mode: adminaccess.ModeAdministration,
+			Source: rolegrants.SourceOperator, Before: sortedNames(before), After: sortedNames(after),
+		},
+	}); err != nil {
+		return nil, err
+	}
 	lines := make([]string, 0, len(added)+len(removed)+1)
 	for _, name := range added {
 		lines = append(lines, fmt.Sprintf("%s: added %s", req.role, name))
@@ -606,6 +636,58 @@ DELETE FROM public.auth_core__role_permission WHERE role_id = $1 AND permission 
 	lines = append(lines, fmt.Sprintf("reset %s to its declared set (%d permissions); security audit event %s (critical)",
 		req.role, len(after), record.EventID))
 	return lines, nil
+}
+
+/* ── the admin.access.changed event ───────────────────────────────────── */
+
+// adminRoleAccessAppender is the appender of the command's admin.access.changed
+// events; a test replaces it to fault-inject an append.
+var adminRoleAccessAppender = func() (securityaudit.Appender, error) {
+	return securityaudit.NewPostgresAppender(adminRoleAuditSource)
+}
+
+// appendOperatorRoleAssignment appends the role_assignment event of a grant
+// or a revoke: before is the person's administration roles read before the
+// change, after is read here, in the same transaction.
+func appendOperatorRoleAssignment(ctx context.Context, tx pgx.Tx, userID int64, before []string) error {
+	after, err := adminaccess.UserCentralRoles(ctx, tx, int(userID), adminaccess.ModeAdministration)
+	if err != nil {
+		return err
+	}
+	return appendOperatorAccessChange(ctx, tx, securityaudit.AdminAccessChanged{
+		SubjectType: "user",
+		SubjectID:   strconv.FormatInt(userID, 10),
+		Change: securityaudit.AccessChange{
+			Kind: securityaudit.AccessRoleAssignment, Mode: adminaccess.ModeAdministration,
+			Source: rolegrants.SourceOperator, Before: sortedNames(before), After: sortedNames(after),
+		},
+	})
+}
+
+// appendOperatorAccessChange appends change with no actor (the operator is
+// a person with access to the workload, whom the platform cannot name) and
+// the locked roles it touched, in tx: a failed append rolls the change and
+// its grant_changed event back.
+func appendOperatorAccessChange(ctx context.Context, tx pgx.Tx, change securityaudit.AdminAccessChanged) error {
+	change, err := adminaccess.WithLockedRoles(ctx, tx, change)
+	if err != nil {
+		return err
+	}
+	appender, err := adminRoleAccessAppender()
+	if err != nil {
+		return err
+	}
+	if err := appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(change)); err != nil {
+		return fmt.Errorf("append the admin.access.changed event: %w", err)
+	}
+	return nil
+}
+
+// sortedNames is a sorted copy of names without duplicates, never nil.
+func sortedNames(names []string) []string {
+	out := append([]string{}, names...)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 /* ── list ──────────────────────────────────────────────────────────────── */
