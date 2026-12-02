@@ -174,7 +174,7 @@ To add one:
 
 Nothing enforces the table yet. The token refusal, the elevation restriction, the reason and recent authentication for a `critical` action read it in later ADR-0059 stories.
 
-The two sunset date constants of ADR-0059 decision 2, `adminaccess.ReplacementShippedOn` and `adminaccess.SunsetAfter`, are in the same package. They stay empty until the last replacement of the legacy names ships.
+The two sunset date constants of ADR-0059 decision 2, `adminaccess.ReplacementShippedOn` and `adminaccess.SunsetAfter`, are in the same package. R3.15 (#2579) set them: `2026-12-01` and `2027-03-01`.
 
 ### Add a separation matrix row
 
@@ -209,11 +209,15 @@ Both are `YYYY-MM-DD` and are set together, in one pull request (R3.15). The che
 
 The removal is therefore one pull request that removes every legacy item (R4.2, R4.7 and R4.8 on one branch): removing one early fails case 3, and keeping one past the grace period fails case 4.
 
-The detection table at the top of the script lists the marker of each item and each replacement: the declaration of a constant the owning story adds (name and value, so a comment that quotes a removed name does not count), found over the package's non-test Go files. A story that owes a marker (R2.7, R3.8) adds the constant the table names and sets its row's `landed` to `true`. A landed legacy row that finds nothing is a removal. While `SunsetAfter` is empty the test requires every landed row to match the real tree, so a rename cannot read as a removal. A commit whose tree has no `registry.go` predates the rule and passes.
+The detection table at the top of the script lists the marker of each item and each replacement: the declaration of a constant the owning story adds (name and value, so a comment that quotes a removed name does not count), found over the package's non-test Go files. A story that owes a marker (R2.7, R3.8) adds the constant the table names and sets its row's `landed` to `true`. Both markers are landed: `adminaccess.SealedSignInRoute` (the route of the sealed sign-in page, which `browserauth.SealedSignInPath` uses) and `adminaccess.ReasonMissingHeader`. A landed legacy row that finds nothing is a removal. Before `SunsetAfter` the test requires every landed row to match the real tree, so a rename cannot read as a removal; a landed replacement row must always match.
+
+Once `ReplacementShippedOn` is set, the check also verifies the record of R3.15 in the script (`REPLACEMENT_MERGES`, `REPLACEMENT_RELEASE`): both merge commits are in the history of the commit under test, the later one's committer day (UTC) is `ReplacementShippedOn`, and the recorded release, when set, is a stable tag that holds both. The release stays empty until semantic-release cuts the first stable release after the replacements; case 3 finds that release from the tags by itself either way.
+
+`.github/workflows/sunset-reminder.yml` reads the clock: from 30 days before `SunsetAfter` (2027-01-30) its daily run opens one removal issue in the ADR-0059 milestone, linking R4.2, R4.7 and R4.8. A commit whose tree has no `registry.go` predates the rule and passes.
 
 The date is the committer date of the commit under test. On a pull request that is the merge commit GitHub made when the branch or its base last moved, so re-running an old run gives the old answer; a push or a change on `main` gives a new date. On the nightly run it is the last merge on `main`.
 
-Run it locally from the repository root (the release floor needs the full history and the tags, so a shallow clone is refused when the legacy items are gone):
+Run it locally from the repository root (the release floor and the record need the full history and the tags, so a shallow clone is refused once the date is set):
 
 ```bash
 node scripts/ci/check-sunset.mjs              # HEAD

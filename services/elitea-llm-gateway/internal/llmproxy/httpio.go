@@ -1,6 +1,7 @@
 package llmproxy
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,7 +11,9 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"google.golang.org/grpc/codes"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
@@ -113,7 +116,7 @@ func statusAndType(bErr *schemas.BifrostError) (int, string, string) {
 		status = *bErr.StatusCode
 	}
 
-	var errType, code string
+	var errType, code, msg string
 	if bErr.Error != nil {
 		if bErr.Error.Type != nil {
 			errType = *bErr.Error.Type
@@ -121,6 +124,11 @@ func statusAndType(bErr *schemas.BifrostError) (int, string, string) {
 		if bErr.Error.Code != nil {
 			code = *bErr.Error.Code
 		}
+		msg = bErr.Error.Message
+	}
+
+	if r, ok := gatewaycodes.LookupAccountReason(msg); ok {
+		return r.HTTPStatus, r.ErrorType, r.ErrorCode
 	}
 
 	// Normalise the well-known governance/infra classes to the platform's
@@ -182,9 +190,24 @@ func isBudgetError(status int, errType, code string) bool {
 
 // writeOpenAIError maps a bifrost error to the OpenAI-shaped error body.
 func (h *Handler) writeOpenAIError(w http.ResponseWriter, bErr *schemas.BifrostError) {
-	h.logProviderRefusal(bErr)
+	h.writeOpenAIErrorContext(context.Background(), w, bErr)
+}
+
+// writeOpenAIErrorContext maps a bifrost error to the OpenAI-shaped error body
+// with request context for support_ref, provider/reason/error_code logging,
+// and gRPC refusal attribution.
+func (h *Handler) writeOpenAIErrorContext(ctx context.Context, w http.ResponseWriter, bErr *schemas.BifrostError) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	h.logProviderRefusalContext(ctx, bErr)
 	body := openAIErrorBody(bErr)
-	status, _, _ := statusAndType(bErr)
+	status, errType, code := statusAndType(bErr)
+	if sink, ok := w.(requestlog.ErrorCodeSetter); ok {
+		sink.SetErrorCode(orDefault(code, errType))
+	}
+	r := refusalFromBifrostError(ctx, bErr, status, errType, code)
+	gatewaycodes.RecordRefusal(ctx, r)
 	writeJSON(w, status, body)
 }
 
@@ -196,7 +219,11 @@ func openAIErrorBody(bErr *schemas.BifrostError) openAIError {
 	status, errType, code := statusAndType(bErr)
 	message := ""
 	if bErr.Error != nil {
-		message = sanitiseUpstreamMessage(bErr.Error.Message, status)
+		if r, ok := gatewaycodes.LookupAccountReason(bErr.Error.Message); ok {
+			message = r.Message
+		} else {
+			message = sanitiseUpstreamMessage(bErr.Error.Message, status)
+		}
 	}
 	return openAIError{Error: openAIErrorFields{Message: message, Type: errType, Code: code}}
 }
@@ -295,7 +322,7 @@ func setElapsedHeader(w http.ResponseWriter, overhead time.Duration) {
 // maxRefusalFieldBytes bounds each provider-reported field in the refusal log.
 const maxRefusalFieldBytes = 64
 
-// logProviderRefusal records why a request was refused, with fixed fields
+// logProviderRefusalContext records why a request was refused, with fixed fields
 // only: the status, the provider's error type, code and parameter path, the
 // provider and the model. Each provider-reported field is bounded and reduced
 // to a token charset. The message and the request or response body never
@@ -303,55 +330,126 @@ const maxRefusalFieldBytes = 64
 //
 // Without it, the request log keeps only the status class ("client_error"),
 // and an upstream refusal cannot be told apart from a gateway one.
-func (h *Handler) logProviderRefusal(bErr *schemas.BifrostError) {
-	if bErr == nil || h.logger == nil {
+func (h *Handler) logProviderRefusalContext(ctx context.Context, bErr *schemas.BifrostError) {
+	if bErr == nil {
 		return
 	}
-	status := 0
-	if bErr.StatusCode != nil {
-		status = *bErr.StatusCode
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	var errType, code, param string
+	status, normType, normCode := statusAndType(bErr)
+	var rawType, rawCode, param, msg string
 	if bErr.Error != nil {
 		if bErr.Error.Type != nil {
-			errType = *bErr.Error.Type
+			rawType = *bErr.Error.Type
 		}
 		if bErr.Error.Code != nil {
-			code = *bErr.Error.Code
+			rawCode = *bErr.Error.Code
 		}
 		if p, ok := bErr.Error.Param.(string); ok {
 			param = p
 		}
+		msg = bErr.Error.Message
 	}
-	h.logger.Warn("provider refused the request",
+	provider := resolveBifrostProvider(ctx, bErr)
+	ri := bErr.ExtraFields.RoutingInfo
+	model := ri.Model
+	if model == "" && ri.IsFallback && ri.PrimaryModel != nil {
+		model = *ri.PrimaryModel
+	}
+	if model == "" {
+		model = ri.RequestedModel
+	}
+
+	logErrType := orDefault(rawType, normType)
+	logErrCode := orDefault(rawCode, orDefault(normCode, logErrType))
+	logReason := orDefault(rawCode, orDefault(normCode, logErrType))
+	if r, ok := gatewaycodes.LookupAccountReason(msg); ok {
+		logErrType = r.ErrorType
+		logErrCode = r.ErrorCode
+		logReason = r.Reason
+	}
+	gatewaycodes.RecordRefusal(ctx, refusalFromBifrostError(ctx, bErr, status, normType, normCode))
+
+	if h.logger == nil {
+		return
+	}
+	h.logger.WarnContext(ctx, "provider refused the request",
 		"event", "llm_provider_refusal",
 		"status", status,
 		"gateway_origin", bErr.IsBifrostError,
-		"error_type", refusalToken(errType),
-		"error_code", refusalToken(code),
+		"error_type", refusalToken(logErrType),
+		"error_code", refusalToken(logErrCode),
+		"reason", refusalToken(logReason),
 		"error_param", refusalToken(param),
-		"provider", refusalToken(string(bErr.ExtraFields.RoutingInfo.Provider)),
-		"model", refusalToken(bErr.ExtraFields.RoutingInfo.Model))
+		"provider", refusalToken(provider),
+		"model", refusalToken(model))
+}
+
+func resolveBifrostProvider(ctx context.Context, bErr *schemas.BifrostError) string {
+	if bErr != nil {
+		ri := bErr.ExtraFields.RoutingInfo
+		if ri.Provider != "" {
+			return gatewaycodes.NormalizeProvider(string(ri.Provider))
+		}
+		if ri.IsFallback && ri.PrimaryProvider != nil && *ri.PrimaryProvider != "" {
+			return gatewaycodes.NormalizeProvider(string(*ri.PrimaryProvider))
+		}
+		if ri.RequestedProvider != "" {
+			return gatewaycodes.NormalizeProvider(string(ri.RequestedProvider))
+		}
+	}
+	if p := gatewaycodes.ResolvedProvider(ctx); p != "" {
+		return gatewaycodes.NormalizeProvider(p)
+	}
+	return gatewaycodes.ProviderGateway
+}
+
+func refusalFromBifrostError(ctx context.Context, bErr *schemas.BifrostError, httpStatus int, errType, code string) gatewaycodes.Refusal {
+	provider := resolveBifrostProvider(ctx, bErr)
+	if bErr != nil && bErr.Error != nil {
+		if r, ok := gatewaycodes.LookupAccountReason(bErr.Error.Message); ok {
+			return r.WithProvider(provider)
+		}
+	}
+	reason := orDefault(code, errType)
+	if bErr != nil && bErr.Error != nil && bErr.Error.Code != nil && *bErr.Error.Code != "" {
+		reason = *bErr.Error.Code
+	}
+	return gatewaycodes.Refusal{
+		HTTPStatus: httpStatus,
+		ErrorType:  errType,
+		ErrorCode:  orDefault(code, errType),
+		Reason:     reason,
+		Provider:   provider,
+		GRPCCode:   grpcCodeForHTTPStatus(httpStatus),
+	}
+}
+
+func grpcCodeForHTTPStatus(httpStatus int) codes.Code {
+	switch httpStatus {
+	case http.StatusBadRequest:
+		return codes.InvalidArgument
+	case http.StatusUnauthorized:
+		return codes.Unauthenticated
+	case http.StatusPaymentRequired, http.StatusForbidden:
+		return codes.PermissionDenied
+	case http.StatusNotFound:
+		return codes.NotFound
+	case http.StatusTooManyRequests:
+		return codes.ResourceExhausted
+	case http.StatusNotImplemented:
+		return codes.Unimplemented
+	case http.StatusServiceUnavailable:
+		return codes.Unavailable
+	default:
+		return codes.Internal
+	}
 }
 
 // refusalToken keeps a provider-reported identifier only when it is a short
 // token ([A-Za-z0-9_.:/[\]-], at most maxRefusalFieldBytes). Anything else is
 // replaced by a fixed marker, so free text can never pass through.
 func refusalToken(value string) string {
-	if value == "" {
-		return ""
-	}
-	if len(value) > maxRefusalFieldBytes {
-		return "redacted"
-	}
-	for i := 0; i < len(value); i++ {
-		c := value[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case c == '_' || c == '.' || c == ':' || c == '/' || c == '-' || c == '[' || c == ']':
-		default:
-			return "redacted"
-		}
-	}
-	return value
+	return gatewaycodes.Token(value)
 }

@@ -7,9 +7,6 @@
 import { exportEntitlements } from '@/shared/api/generated/admin/admin';
 import { filenameFromContentDisposition, triggerBlobDownload } from '@/shared/lib/download';
 
-/** The permission the export route requires (administration mode). */
-export const ENTITLEMENTS_EXPORT_PERMISSION = 'entitlements.export';
-
 /**
  * Downloads every entitlement row as CSV (`format=csv`), under the server's
  * filename when it names one. Rejects when the server refuses (eliteaFetch

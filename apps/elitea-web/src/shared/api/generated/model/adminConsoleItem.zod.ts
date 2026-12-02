@@ -61,7 +61,7 @@ export const AdminConsoleItem = zod
       ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:149 — one console item and the roles that grant it, by role name. It names no person.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:173 — one console item and the roles that grant it, by role name. It names no person.\n",
   );
 
 export type AdminConsoleItem = zod.input<typeof AdminConsoleItem>;

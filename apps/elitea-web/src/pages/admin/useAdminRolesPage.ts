@@ -31,8 +31,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 
 import { t } from '@/shared/i18n';
 
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
-import { adminUiShowsControlFor } from './adminUiConfig';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
+import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
 import { deprecatedGrants, type DeprecatedGrants } from './deprecatedGrants';
 import {
@@ -172,6 +172,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
 
   const matrixQuery = usePermissionMatrix(target);
   const access = useAdminWritable(ADMIN_ITEM.access);
+  const editsMatrix = useAdminConsole().holdsAction(ADMIN_ACTION.rolePermissionsEdit) === true;
   const saveMatrix = access.guard(useSavePermissionMatrix());
   const syncMatrix = access.guard(useSyncPermissionMatrix());
   const confirm = useAdminDangerousConfirm();
@@ -293,7 +294,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
   );
 
   // The matrix writes under permissions.edit, narrower than the item (R3.4b).
-  const canEdit = access.writable && adminUiShowsControlFor(ADMIN_ACTION_PERMISSION.rolePermissionsEdit);
+  const canEdit = access.writable && editsMatrix;
 
   return {
     activeTab,

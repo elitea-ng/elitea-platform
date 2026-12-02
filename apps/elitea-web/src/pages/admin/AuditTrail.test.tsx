@@ -181,10 +181,6 @@ function useAuditHandlers(): void {
   );
 }
 
-/** The permission list the Go adminui handler injects for a valid session. */
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
 
 async function switchToSpans(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(screen.getByRole('tab', { name: 'Spans' }));
@@ -194,13 +190,11 @@ async function switchToSpans(user: ReturnType<typeof userEvent.setup>): Promise<
 beforeEach(() => {
   recorded = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions(['models.admin.audit_trail.view']);
   useAuditHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('Admin › Audit Trail', () => {

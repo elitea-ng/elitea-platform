@@ -53,6 +53,7 @@
       ]
     }
   ],
+  "actions": [],
   "roles": [
     {
       "name": "llm_manager",
@@ -60,6 +61,5 @@
       "built_in": true
     }
   ],
-  "elevation": null,
-  "admin_console_areas": true
+  "elevation": null
 }

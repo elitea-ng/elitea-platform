@@ -3,10 +3,12 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -134,23 +136,19 @@ func (handler *currentApplicationTaskHandler) status(writer http.ResponseWriter,
 	projectID, validProject := positiveCanonicalID(chi.URLParam(request, "projectID"))
 	user, authenticated := auth.UserFromContext(request.Context())
 	if !authenticated {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 	actorUserID, owningUser := user.OwningUserID()
 	if !owningUser {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 	// Legacy's `?meta=yes` / `?result=yes` expansions are refused rather than
 	// silently ignored. See the contract note in the application package.
 	if truthyCurrentApplicationTaskFlag(request.URL.Query().Get("meta")) ||
 		truthyCurrentApplicationTaskFlag(request.URL.Query().Get("result")) {
-		writeError(
-			writer,
-			http.StatusBadRequest,
-			"Task meta and task result are not served on this transport; read the response message items",
-		)
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ExecutionTaskExpansionUnsupported, nil)
 		return
 	}
 	requestModel := agentexecutionapp.CurrentAgentTaskStatusRequest{
@@ -159,12 +157,12 @@ func (handler *currentApplicationTaskHandler) status(writer http.ResponseWriter,
 		ResponseMessageID: chi.URLParam(request, "responseMessageID"),
 	}
 	if !validProject || requestModel.Validate() != nil {
-		writeError(writer, http.StatusBadRequest, "Invalid agent task status request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 		return
 	}
 	outcome, err := handler.reader.Status(request.Context(), requestModel)
 	if err != nil {
-		writeCurrentApplicationTaskStatusError(writer, err)
+		writeCurrentApplicationTaskStatusError(writer, request, err, requestModel.ResponseMessageID)
 		return
 	}
 	writeJSON(writer, http.StatusOK, currentApplicationTaskStatusResponse{
@@ -186,17 +184,21 @@ func truthyCurrentApplicationTaskFlag(raw string) bool {
 	}
 }
 
-func writeCurrentApplicationTaskStatusError(writer http.ResponseWriter, err error) {
+func writeCurrentApplicationTaskStatusError(writer http.ResponseWriter, request *http.Request, err error, responseMessageID string) {
 	switch {
 	case errors.Is(err, agentexecutionapp.ErrInvalidCurrentAgentTaskStatus):
-		writeError(writer, http.StatusBadRequest, "Invalid agent task status request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err,
+			slog.String("response_message_id", responseMessageID))
 	case errors.Is(err, agentexecutionapp.ErrCurrentAgentTaskStatusNotFound):
 		// Absent, foreign project, or another actor's run — one answer, so the
 		// route cannot enumerate a project's response messages.
-		writeError(writer, http.StatusNotFound, "Task not found")
+		writeRequestFault(writer, request, http.StatusNotFound, faults.ExecutionTaskNotFound, err,
+			slog.String("response_message_id", responseMessageID))
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		writeError(writer, http.StatusGatewayTimeout, "Agent task status request timed out")
+		writeRequestFault(writer, request, http.StatusGatewayTimeout, faults.ApiGatewayTimeout, err,
+			slog.String("response_message_id", responseMessageID))
 	default:
-		writeError(writer, http.StatusBadGateway, "Error occurred while reading task status")
+		writeRequestFault(writer, request, http.StatusBadGateway, faults.ExecutionTaskStatusUnavailable, err,
+			slog.String("response_message_id", responseMessageID))
 	}
 }

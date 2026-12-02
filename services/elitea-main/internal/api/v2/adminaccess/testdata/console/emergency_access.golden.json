@@ -12,6 +12,9 @@
       ]
     }
   ],
+  "actions": [
+    "break_glass_request"
+  ],
   "roles": [
     {
       "name": "emergency_access",
@@ -19,6 +22,5 @@
       "built_in": true
     }
   ],
-  "elevation": null,
-  "admin_console_areas": true
+  "elevation": null
 }

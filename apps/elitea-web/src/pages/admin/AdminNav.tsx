@@ -1,18 +1,12 @@
 /**
  * The admin SPA's left-hand navigation (issue #225).
  *
- * `./adminNavItems.ts` owns the items, the permission filtering and the
- * active-route rule, and its header records every deliberate departure from the
- * reference sidebar (`frontends/admin_ui/frontend/src/components/Layout/
- * Sidebar.jsx`). This file is the chrome around them: header, two groups either
- * side of a divider with the second bottom-aligned, the user footer, and the
- * collapse toggle that hangs off the right edge.
- *
- * (The model is `adminNavItems.ts`, not `adminNav.ts`: macOS and Windows
- * filesystems are case-insensitive, so `adminNav.ts` and `AdminNav.tsx` collide
- * during module resolution — vite resolved the import to the wrong one of the
- * pair, and the failure surfaced as a nonsense "cannot resolve @mui/icons"
- * error attributed to a file with the other's extension.)
+ * `./adminConsoleAreas.ts` owns the six labelled areas and their items, and
+ * the capability document decides which of them a caller sees (ADR-0059
+ * decision 6). This file is the chrome around them: header, Home, the areas
+ * each under its label, the user footer, and the collapse toggle that hangs
+ * off the right edge. The two unlabelled groups the console showed before the
+ * areas are gone (R4.9, issue 2623).
  *
  * ## The socket-connected dot is deliberately NOT here
  *
@@ -41,7 +35,7 @@
  * `color-contrast` disabled and would not catch a regression.
  */
 import type { ReactNode } from 'react';
-import { Fragment, useCallback, useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 
 import { Link, useRouterState } from '@tanstack/react-router';
 
@@ -62,8 +56,7 @@ import { t } from '@/shared/i18n';
 import { AdminNavDivider, focusRing } from './AdminNavChrome';
 import { AdminNavFooter } from './AdminNavFooter';
 import { AdminNavHeader } from './AdminNavHeader';
-import { consoleNavItemForRoute, type AdminConsoleNavArea } from './adminConsoleAreas';
-import { activeAdminNavItemId, visibleAdminNavGroups, type AdminNavItem } from './adminNavItems';
+import { consoleNavItemForRoute, type AdminConsoleNavArea, type AdminConsoleNavItem } from './adminConsoleAreas';
 import {
   COLLAPSED_SIDE_BAR_WIDTH_REM,
   SIDE_BAR_WIDTH_REM,
@@ -91,14 +84,7 @@ import {
 const ADMIN_NAV_WIDTH = SIDE_BAR_WIDTH_REM;
 const ADMIN_NAV_COLLAPSED_WIDTH = COLLAPSED_SIDE_BAR_WIDTH_REM;
 
-/** A run of links: an unlabelled group, or a labelled area (R3.2). */
-interface AdminNavSection {
-  readonly id: string;
-  readonly label?: string;
-  readonly items: readonly AdminNavLinkItem[];
-}
-
-type AdminNavLinkItem = Pick<AdminNavItem, 'id' | 'path' | 'label' | 'icon'>;
+type AdminNavLinkItem = Pick<AdminConsoleNavItem, 'id' | 'path' | 'label' | 'icon'>;
 
 const HOME_ITEM_ID = 'home';
 
@@ -107,15 +93,11 @@ function homeItem(): AdminNavLinkItem {
 }
 
 export interface AdminNavProps {
-  /**
-   * The six labelled areas the capability document opens (ADR-0059 decision
-   * 6, R3.2). Absent: the two unlabelled groups of `./adminNavGroups`, which
-   * render while the `admin_console_areas` switch is off.
-   */
-  readonly areas?: readonly AdminConsoleNavArea[] | undefined;
+  /** The labelled areas the capability document opens (ADR-0059 decision 6, R3.2). */
+  readonly areas: readonly AdminConsoleNavArea[];
 }
 
-export function AdminNav({ areas }: AdminNavProps = {}): ReactNode {
+export function AdminNav({ areas }: AdminNavProps): ReactNode {
   // At phone width the rail starts narrow, so the page keeps the width
   // (ADR-0059 decision 9: an approver opens a request e-mail on a phone).
   const phone = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'), { noSsr: true });
@@ -144,17 +126,14 @@ export function AdminNav({ areas }: AdminNavProps = {}): ReactNode {
    * `select` also keeps the subscription on a stable primitive, so an unrelated
    * router-state change cannot re-render the nav.
    */
-  const labelled = areas !== undefined;
   const activeId = useRouterState({
     select: (state) => {
-      const matched = state.matches.map((match) => match.routeId);
-      if (!labelled) return activeAdminNavItemId(matched);
-      // The index is Home under the six areas (R3.3a, issue 2533).
-      return (matched as readonly string[]).includes('/') ? HOME_ITEM_ID : consoleNavItemForRoute(matched)?.id;
+      const matched: readonly string[] = state.matches.map((match) => match.routeId);
+      // The index is Home (R3.3a, issue 2533).
+      return matched.includes('/') ? HOME_ITEM_ID : consoleNavItemForRoute(matched)?.id;
     },
   });
 
-  const groups: readonly AdminNavSection[] = areas ?? visibleAdminNavGroups();
   const width = collapsed ? ADMIN_NAV_COLLAPSED_WIDTH : ADMIN_NAV_WIDTH;
 
   return (
@@ -189,52 +168,37 @@ export function AdminNav({ areas }: AdminNavProps = {}): ReactNode {
       >
         {/* Home, the console's index, for a caller it is a page for: one with
             more than one area (a caller with one lands on that area instead). */}
-        {labelled && groups.length > 1 ? (
+        {areas.length > 1 ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', padding: '0.5rem 0.75rem 0' }}>
             <AdminNavLink item={homeItem()} active={activeId === HOME_ITEM_ID} collapsed={collapsed} />
           </Box>
         ) : null}
-        {groups.map((group, index) => (
-          <Fragment key={group.id}>
-            {index > 0 && !labelled && <AdminNavDivider />}
-            <Box
-              component={labelled ? 'section' : 'div'}
-              aria-labelledby={labelled ? `admin-nav-area-label-${group.id}` : undefined}
-              data-testid={labelled ? `admin-nav-area-${group.id}` : undefined}
-              sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.5rem',
-                padding: '0.5rem 0.75rem',
-                boxSizing: 'border-box',
-                maxWidth: '100%',
-                // The reference bottom-aligns its second group. Growing the FIRST
-                // group's container is what pushes everything after it down; the
-                // divider then sits directly above the bottom group, as it does
-                // there. When permissions leave only ONE group, it grows instead
-                // and the footer stays pinned to the bottom either way.
-                // The six areas stack from the top, each under its label.
-                ...(index === 0 && !labelled ? { flex: 1 } : {}),
-              }}
-            >
-              {group.label !== undefined && (
-                <AdminNavAreaLabel
-                  id={`admin-nav-area-label-${group.id}`}
-                  label={group.label}
-                  collapsed={collapsed}
-                  first={index === 0}
-                />
-              )}
-              {group.items.map((item) => (
-                <AdminNavLink
-                  key={item.id}
-                  item={item}
-                  active={item.id === activeId}
-                  collapsed={collapsed}
-                />
-              ))}
-            </Box>
-          </Fragment>
+        {/* The areas stack from the top, each under its label. */}
+        {areas.map((area, index) => (
+          <Box
+            key={area.id}
+            component="section"
+            aria-labelledby={`admin-nav-area-label-${area.id}`}
+            data-testid={`admin-nav-area-${area.id}`}
+            sx={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+              padding: '0.5rem 0.75rem',
+              boxSizing: 'border-box',
+              maxWidth: '100%',
+            }}
+          >
+            <AdminNavAreaLabel
+              id={`admin-nav-area-label-${area.id}`}
+              label={area.label}
+              collapsed={collapsed}
+              first={index === 0}
+            />
+            {area.items.map((item) => (
+              <AdminNavLink key={item.id} item={item} active={item.id === activeId} collapsed={collapsed} />
+            ))}
+          </Box>
         ))}
       </Box>
 
@@ -345,16 +309,9 @@ function AdminNavLink({ item, active, collapsed }: AdminNavLinkProps): ReactNode
           padding: '0.5rem',
           height: '2rem',
           // MUI's own ListItemButton root sets `flex-grow: 1` — it is built for
-          // a row inside a List. Here the items sit in a COLUMN whose first
-          // group is `flex: 1` (so the second group bottom-aligns), and on the
+          // a row inside a List. Here the items sit in a COLUMN, and on the
           // column's main axis that grow makes every item absorb a share of the
-          // leftover height. `height: '2rem'` above then never holds: flex-grow
-          // resolves the main size and the declared height is only a basis, so
-          // the rail rendered as evenly-spread items with large gaps between
-          // them rather than a compact 2rem list.
-          //
-          // Pinned here rather than in the container: the container's `flex: 1`
-          // is deliberate and load-bearing for the bottom-aligned group.
+          // leftover height, so `height: '2rem'` above would never hold.
           flexGrow: 0,
           flexShrink: 0,
           borderRadius: theme.vars.shape.radiusMd,

@@ -4,16 +4,14 @@
  * Configuration page"; R3.6, issue 2537).
  *
  * The server still declares the `identity_providers`, `native_clients` and
- * `microsoft_apps` managed surfaces until R4.9 (issue 2623), so the sections
- * keep their row in the Configuration list. The row is a link to the page,
- * and a section opened by default shows a card that points there: one editor
- * per surface, in one place.
+ * `microsoft_apps` managed surfaces, so the sections keep their row in the
+ * Configuration list. The row is a link to the page, and a section opened by
+ * default shows a card that points there: one editor per surface, in one
+ * place. The Configuration page mounts no editor for them (R4.9, issue 2623).
  *
- * The LLM gateway editor (`llm_proxy`) moved the same way under the six-area
- * navigation (R3.5a, issue 2535): its tabs are the pages of Models and spend,
- * and its row opens the first of them. With the `admin_console_areas` switch
- * off the editor still mounts in Configuration, so the section moves only
- * when the switch is known to be on.
+ * The LLM gateway editor (`llm_proxy`) moved the same way (R3.5a, issue
+ * 2535): its tabs are the pages of Models and spend, and its row opens the
+ * first of them.
  */
 import { Link } from '@tanstack/react-router';
 
@@ -23,7 +21,6 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
-import { useAdminConsole } from './api/adminConsoleApi';
 import { IDENTITY_PROVIDERS_MANAGED_SURFACE } from './api/adminIdentityProvidersApi';
 import { LLM_PROXY_MANAGED_SURFACE } from './api/adminLlmProxyApi';
 import { MICROSOFT_APPS_MANAGED_SURFACE } from './api/adminMicrosoftAppsApi';
@@ -34,6 +31,7 @@ import { useAdminItemAccess } from './adminWriteAccess';
 type MovedPath = '/identity-providers' | '/client-applications' | '/models/providers';
 
 const MOVED_SURFACES: Readonly<Record<string, MovedPath>> = {
+  [LLM_PROXY_MANAGED_SURFACE]: '/models/providers',
   [IDENTITY_PROVIDERS_MANAGED_SURFACE]: '/identity-providers',
   [NATIVE_CLIENTS_MANAGED_SURFACE]: '/client-applications',
   [MICROSOFT_APPS_MANAGED_SURFACE]: '/client-applications',
@@ -41,18 +39,10 @@ const MOVED_SURFACES: Readonly<Record<string, MovedPath>> = {
 
 type Section = { readonly managed_surface?: string } | undefined;
 
-/** The page a section moved to, when it moved; `areas` is the `admin_console_areas` switch. */
-function movedPath(section: Section, areas: boolean | undefined): MovedPath | undefined {
-  const surface = section?.managed_surface;
-  if (surface === undefined) return undefined;
-  if (surface === LLM_PROXY_MANAGED_SURFACE) return areas === true ? '/models/providers' : undefined;
-  return MOVED_SURFACES[surface];
-}
-
 /** The page a section moved to, when it moved. */
-export function useMovedSectionPath(): (section: Section) => MovedPath | undefined {
-  const { areasEnabled } = useAdminConsole();
-  return (section) => movedPath(section, areasEnabled);
+export function movedSectionPath(section: Section): MovedPath | undefined {
+  const surface = section?.managed_surface;
+  return surface === undefined ? undefined : MOVED_SURFACES[surface];
 }
 
 const MOVED_ITEMS: Readonly<Record<MovedPath, string>> = {

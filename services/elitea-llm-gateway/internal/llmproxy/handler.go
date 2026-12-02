@@ -756,15 +756,15 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 	// is written. A blocked answer is still billed below.
 	if bErr == nil && resp != nil {
 		if v := h.applyOutputGuardrails(ctx, provider, model, chatResponseTargets(resp)); v != nil {
-			writeGuardrailRefusal(w, v)
+			h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 		} else {
-			h.writeUnary(w, resp, bErr)
+			h.writeUnaryContext(ctx, w, resp, bErr)
 		}
 	} else {
 		// Write the response FIRST (client-visible), then bill asynchronously.
 		// updateUsage spawns a bounded goroutine so the HTTP response latency
 		// does not include the NATS billing round-trip (FIX #18).
-		h.writeUnary(w, resp, bErr)
+		h.writeUnaryContext(ctx, w, resp, bErr)
 	}
 	if bErr == nil && resp != nil {
 		in, out := usageFromChatResponse(resp)
@@ -838,7 +838,7 @@ func (h *Handler) Embeddings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, bErr := h.router.EmbeddingRequest(ctx, bifReq)
-	h.writeUnary(w, resp, bErr)
+	h.writeUnaryContext(ctx, w, resp, bErr)
 	if bErr == nil && resp != nil {
 		in, out := usageFromEmbeddingResponse(resp)
 		h.updateUsage(ctx, provider, model, in, out, identityProjectFromCtx(ctx), identityUserFromCtx(ctx))
@@ -932,7 +932,7 @@ func (h *Handler) ImageGeneration(w http.ResponseWriter, r *http.Request) {
 
 	resp, bErr := h.router.ImageGenerationRequest(ctx, bifReq)
 	// Write the response first, then bill asynchronously (FIX #18).
-	h.writeUnary(w, resp, bErr)
+	h.writeUnaryContext(ctx, w, resp, bErr)
 	if bErr == nil && resp != nil {
 		// Bill the images actually returned: token usage when the provider
 		// reported it, else the catalog per-image price, else the flagged
@@ -998,13 +998,13 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 		// Fix round-3 #4: spec §2.5 mandates OpenAI-shaped errors on ALL /llm
 		// routes, including /llm/v1/messages. Use writeOpenAIError, not
 		// writeAnthropicError, so the error body is {"error":{message,type,code}}.
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	// Write the response first, then bill asynchronously (FIX #18). The
 	// output guardrails run before the write; a blocked answer is billed.
 	if v := h.applyOutputGuardrails(ctx, provider, model, responsesResponseTargets(resp)); v != nil {
-		writeGuardrailRefusal(w, v)
+		h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 	} else {
 		writeJSON(w, http.StatusOK, anthropic.ToAnthropicResponsesResponse(ctx, resp))
 	}
@@ -1040,7 +1040,7 @@ func (h *Handler) CountTokens(w http.ResponseWriter, r *http.Request) {
 	resp, bErr := h.router.CountTokensRequest(ctx, bifReq)
 	if bErr != nil {
 		// Fix round-3 #4: spec §2.5 — OpenAI-shaped errors on ALL /llm routes.
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	writeJSON(w, http.StatusOK, anthropic.ToAnthropicCountTokensResponse(resp))
@@ -1142,11 +1142,11 @@ func (h *Handler) MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 
 // ---- shared response helpers ----
 
-// writeUnary marshals a successful bifrost response as JSON, or maps a
+// writeUnaryContext marshals a successful bifrost response as JSON, or maps a
 // *schemas.BifrostError to an OpenAI-shaped error body with the right status.
-func (h *Handler) writeUnary(w http.ResponseWriter, resp interface{}, bErr *schemas.BifrostError) {
+func (h *Handler) writeUnaryContext(ctx context.Context, w http.ResponseWriter, resp interface{}, bErr *schemas.BifrostError) {
 	if bErr != nil {
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -1165,11 +1165,11 @@ func (h *Handler) writeGuardedUnary(
 ) {
 	if bErr == nil && resp != nil {
 		if v := h.applyOutputGuardrails(ctx, provider, model, targets()); v != nil {
-			writeGuardrailRefusal(w, v)
+			h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 			return
 		}
 	}
-	h.writeUnary(w, resp, bErr)
+	h.writeUnaryContext(ctx, w, resp, bErr)
 }
 
 // streamOpenAI writes the OpenAI SSE framing: each chunk is a data-only frame,
@@ -1197,7 +1197,7 @@ func (h *Handler) streamOpenAI(
 ) {
 	if bErr != nil {
 		sc.cancel()
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if ch == nil {
@@ -1246,7 +1246,7 @@ func (h *Handler) streamOpenAI(
 			continue
 		}
 		if chunk.BifrostError != nil {
-			h.logProviderRefusal(chunk.BifrostError)
+			h.logProviderRefusalContext(ctx, chunk.BifrostError)
 			data, _ := json.Marshal(openAIErrorBody(chunk.BifrostError))
 			_ = sw.Data(string(data))
 			s.settleEarly(lossReasonProviderError)
@@ -1258,6 +1258,7 @@ func (h *Handler) streamOpenAI(
 		// The output guardrails filter the content deltas in place. A block
 		// ends the stream with the refusal as the error event.
 		if v := gs.chatChunk(ctx, chunk.BifrostChatResponse); v != nil {
+			h.logGuardrailRefusal(ctx, provider, model, v)
 			_ = sw.Data(guardrailErrorJSON(v))
 			s.settleEarly(lossReasonGuardrail)
 			return
@@ -1276,6 +1277,7 @@ func (h *Handler) streamOpenAI(
 	// Release the text the guardrails still hold.
 	extra, blocked := gs.finishChat(ctx)
 	if blocked != nil {
+		h.logGuardrailRefusal(ctx, provider, model, blocked)
 		_ = sw.Data(guardrailErrorJSON(blocked))
 		s.settleClean()
 		return
@@ -1310,7 +1312,7 @@ func (h *Handler) streamResponses(
 ) {
 	if bErr != nil {
 		sc.cancel()
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if ch == nil {
@@ -1353,7 +1355,7 @@ func (h *Handler) streamResponses(
 			continue
 		}
 		if chunk.BifrostError != nil {
-			h.logProviderRefusal(chunk.BifrostError)
+			h.logProviderRefusalContext(ctx, chunk.BifrostError)
 			data, _ := json.Marshal(openAIErrorBody(chunk.BifrostError))
 			_ = sw.Event("error", string(data))
 			s.settleEarly(lossReasonProviderError)
@@ -1367,6 +1369,7 @@ func (h *Handler) streamResponses(
 		sr := chunk.BifrostResponsesStreamResponse
 		before, drop, blocked := gs.responsesEvent(ctx, sr)
 		if blocked != nil {
+			h.logGuardrailRefusal(ctx, provider, model, blocked)
 			_ = sw.Event("error", guardrailErrorJSON(blocked))
 			s.settleEarly(lossReasonGuardrail)
 			return
@@ -1394,6 +1397,7 @@ func (h *Handler) streamResponses(
 	}
 	leftover, blocked := gs.finishResponses(ctx)
 	if blocked != nil {
+		h.logGuardrailRefusal(ctx, provider, model, blocked)
 		_ = sw.Event("error", guardrailErrorJSON(blocked))
 		s.settleClean()
 		return
@@ -1428,7 +1432,7 @@ func (h *Handler) streamAnthropic(
 		// Fix round-3 #4: spec §2.5 — OpenAI-shaped errors on ALL /llm routes,
 		// including the Anthropic /v1/messages streaming pre-error path.
 		sc.cancel()
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if ch == nil {
@@ -1469,6 +1473,7 @@ func (h *Handler) streamAnthropic(
 			continue
 		}
 		if chunk.BifrostError != nil {
+			h.logProviderRefusalContext(ctx, chunk.BifrostError)
 			// ToAnthropicResponsesStreamError returns a complete
 			// "event: error\ndata: ...\n\n" frame.
 			_ = sw.Raw(anthropic.ToAnthropicResponsesStreamError(chunk.BifrostError))
@@ -1483,6 +1488,7 @@ func (h *Handler) streamAnthropic(
 		sr := chunk.BifrostResponsesStreamResponse
 		before, drop, blocked := gs.responsesEvent(ctx, sr)
 		if blocked != nil {
+			h.logGuardrailRefusal(ctx, provider, model, blocked)
 			_ = sw.Event("error", anthropicGuardrailErrorJSON(blocked))
 			s.settleEarly(lossReasonGuardrail)
 			return
@@ -1501,6 +1507,7 @@ func (h *Handler) streamAnthropic(
 	}
 	leftover, blocked := gs.finishResponses(ctx)
 	if blocked != nil {
+		h.logGuardrailRefusal(ctx, provider, model, blocked)
 		_ = sw.Event("error", anthropicGuardrailErrorJSON(blocked))
 		s.settleClean()
 		return

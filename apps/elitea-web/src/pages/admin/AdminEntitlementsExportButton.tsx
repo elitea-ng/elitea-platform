@@ -4,9 +4,9 @@
  * and its agents, with the governance capabilities each role carries, for an
  * identity governance tool's access review.
  *
- * Rendered only for an operator whose injected admin permissions include
- * `entitlements.export` (presentation only — the route is gated server-side
- * and every export is audited there).
+ * Rendered only for an operator whose capability document holds the
+ * `entitlements_export` action (presentation only — the route is gated
+ * server-side on `entitlements.export` and every export is audited there).
  */
 import { useState } from 'react';
 
@@ -17,14 +17,15 @@ import Snackbar from '@mui/material/Snackbar';
 
 import { t } from '@/shared/i18n';
 
-import { adminUiShowsControlFor } from './adminUiConfig';
-import { downloadEntitlementsCsv, ENTITLEMENTS_EXPORT_PERMISSION } from './api/adminEntitlementsApi';
+import { useAdminConsole } from './api/adminConsoleApi';
+import { downloadEntitlementsCsv } from './api/adminEntitlementsApi';
 
 export function AdminEntitlementsExportButton() {
   const [exporting, setExporting] = useState(false);
   const [failed, setFailed] = useState(false);
+  const holds = useAdminConsole().holdsAction('entitlements_export') === true;
 
-  if (!adminUiShowsControlFor(ENTITLEMENTS_EXPORT_PERMISSION)) return null;
+  if (!holds) return null;
 
   const onExport = () => {
     setFailed(false);

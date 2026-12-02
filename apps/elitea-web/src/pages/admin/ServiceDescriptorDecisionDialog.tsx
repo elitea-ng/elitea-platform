@@ -47,7 +47,7 @@ import {
   useDeactivateServiceDescriptor,
   type AdminServiceDescriptor,
 } from './api/adminServiceDescriptorsApi';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 
 /**
@@ -77,7 +77,7 @@ export function ServiceDescriptorDecisionDialog({
   onClose,
 }: ServiceDescriptorDecisionDialogProps) {
   const access = useAdminWritable(ADMIN_ITEM.serviceDescriptors);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.descriptorActivate).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.descriptorActivate).disabled;
   const activate = access.guard(useActivateServiceDescriptor());
   const deactivate = access.guard(useDeactivateServiceDescriptor());
 

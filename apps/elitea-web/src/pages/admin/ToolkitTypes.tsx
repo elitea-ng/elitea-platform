@@ -45,7 +45,7 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import { ToolkitTypeBulkDialog } from './ToolkitTypeBulkDialog';
 import { ToolkitTypeDecisionDialog } from './ToolkitTypeDecisionDialog';
@@ -148,7 +148,7 @@ export function AdminToolkitTypes() {
 }
 
 function ToolkitTypesPage() {
-  const writeControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.toolkitTypeManage);
+  const writeControl = useAdminActionControl(ADMIN_ACTION.toolkitTypeManage);
   const query = useAdminToolkitTypes();
 
   const [search, setSearch] = useState('');

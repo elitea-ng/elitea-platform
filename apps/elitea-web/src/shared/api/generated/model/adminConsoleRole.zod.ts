@@ -49,7 +49,7 @@ export const AdminConsoleRole = zod
     built_in: zod.boolean(),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:137 — an administration role, by name. `built_in` is the deployment's seed record, not the name; `display_name` is set for a built-in role only.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:157 — an administration role, by name. `built_in` is the deployment's seed record, not the name; `display_name` is set for a built-in role only.\n",
   );
 
 export type AdminConsoleRole = zod.input<typeof AdminConsoleRole>;

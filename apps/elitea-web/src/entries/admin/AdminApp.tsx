@@ -16,20 +16,20 @@
  * importing `app/*` — `entries/*` sits outside that layer chain, which is
  * exactly why `main.tsx` could always import `AppProviders` directly.
  *
- * `hasAnyAdminNavAccess()` reads the same server-injected, presentation-only
- * `admin_ui_config.permissions` the sidebar already filters on (see
- * `pages/admin/adminNavItems.ts` and `pages/admin/adminUiConfig.ts`'s headers
- * for why that is safe to gate RENDERING on: the server is still the only
- * thing that gates a mutation). The router is built lazily, and only when
- * access is granted, so a refused caller never even constructs the route
- * tree.
+ * The gate reads the handler's injected `access` state (granted, denied,
+ * unauthenticated, unavailable), the one statement about the caller the
+ * console needs before its first request (`pages/admin/adminUiConfig.ts`).
+ * It gates RENDERING only: the server is still the only thing that gates a
+ * request, and what the console shows once mounted comes from the capability
+ * document alone (ADR-0059 decision 6). The router is built lazily, and only
+ * when access is granted, so a refused caller never even constructs the
+ * route tree.
  */
 import { lazy, Suspense, useState } from 'react';
 
 import { RouterProvider } from '@tanstack/react-router';
 
 import { AppProviders } from '@/app/providers';
-import { hasAnyAdminNavAccess } from '@/pages/admin/adminNavItems';
 import { AdminRefusalLazy } from '@/pages/admin/AdminRefusalLazy';
 import { adminUiAccess, adminUiUserId } from '@/pages/admin/adminUiConfig';
 import { createAdminRouter } from '@/pages/admin/router';
@@ -44,13 +44,11 @@ import { createAdminRouter } from '@/pages/admin/router';
 const ThemePreferenceSync = lazy(() => import('@/app/ThemePreferenceSync'));
 
 /**
- * What the boot gate shows. The handler's `access` reason decides when it was
- * injected; an older handler (or dev/tests) injects none, and then the
- * permission list alone decides, as it always did.
+ * What the boot gate shows: the handler's `access` reason. A page the handler
+ * did not serve injects none, and that fails closed.
  */
 function resolveGate(): 'router' | 'denied' | 'unauthenticated' | 'unavailable' {
-  const access = adminUiAccess();
-  if (access === undefined) return hasAnyAdminNavAccess() ? 'router' : 'denied';
+  const access = adminUiAccess() ?? 'denied';
   return access === 'granted' ? 'router' : access;
 }
 

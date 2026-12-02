@@ -38,8 +38,10 @@ import (
 	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"google.golang.org/grpc/codes"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 )
 
@@ -189,6 +191,7 @@ func (h *Handler) applyRouting(
 		"to_provider", target.Provider, "to_model", target.Model)
 	*provider = schemas.ModelProvider(target.Provider)
 	*model = target.Model
+	ctx.SetValue(gatewaycodes.ResolvedProviderKey(), string(*provider))
 	ctx.SetValue(account.ContextKeyLinkedCredential, account.LinkedCredential{})
 	publishRequestModel(ctx, *model)
 }
@@ -243,13 +246,23 @@ func (h *Handler) checkModelAllowlist(
 	if !dec.Restricted || dec.Allowed {
 		return true
 	}
+	providerStr := gatewaycodes.NormalizeProvider(sub.Provider)
 	h.logger.WarnContext(ctx, "governance: model is not permitted for this project by the authored allowlist",
-		"project_id", sub.ProjectID, "provider", sub.Provider, "model", sub.Model,
+		"project_id", sub.ProjectID, "provider", providerStr, "model", sub.Model,
+		"reason", gatewaycodes.ReasonModelNotPermitted, "error_code", gatewaycodes.CodeModelNotPermitted,
 		"rules", strings.Join(dec.Rules, ","))
+	gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
+		HTTPStatus: http.StatusForbidden,
+		ErrorType:  "permission_error",
+		ErrorCode:  gatewaycodes.CodeModelNotPermitted,
+		Reason:     gatewaycodes.ReasonModelNotPermitted,
+		Provider:   providerStr,
+		GRPCCode:   codes.PermissionDenied,
+	})
 	writeError(w, http.StatusForbidden, "permission_error",
 		fmt.Sprintf("model %q on provider %q is not permitted for this project by the LLM governance policy",
 			model, string(provider)),
-		"model_not_permitted")
+		gatewaycodes.CodeModelNotPermitted)
 	return false
 }
 
@@ -278,14 +291,25 @@ func (h *Handler) checkMCPAllowlist(
 	if !dec.Restricted || len(dec.Denied) == 0 {
 		return true
 	}
+	providerStr := gatewaycodes.NormalizeProvider(sub.Provider)
 	h.logger.WarnContext(ctx, "governance: request names MCP servers the authored allowlist does not permit",
-		"project_id", sub.ProjectID, "rule", dec.Rule,
+		"project_id", sub.ProjectID, "provider", providerStr, "model", sub.Model,
+		"reason", gatewaycodes.ReasonMCPServerNotPermitted, "error_code", gatewaycodes.CodeMCPServerNotPermitted,
+		"rule", dec.Rule,
 		"denied", strings.Join(dec.Denied, ","),
 		"allowed", strings.Join(dec.Allowlist, ","))
+	gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
+		HTTPStatus: http.StatusForbidden,
+		ErrorType:  "permission_error",
+		ErrorCode:  gatewaycodes.CodeMCPServerNotPermitted,
+		Reason:     gatewaycodes.ReasonMCPServerNotPermitted,
+		Provider:   providerStr,
+		GRPCCode:   codes.PermissionDenied,
+	})
 	writeError(w, http.StatusForbidden, "permission_error",
 		fmt.Sprintf("MCP server(s) %s are not permitted for this project by the LLM governance policy",
 			strings.Join(dec.Denied, ", ")),
-		"mcp_server_not_permitted")
+		gatewaycodes.CodeMCPServerNotPermitted)
 	return false
 }
 
@@ -313,7 +337,10 @@ func (h *Handler) rateVerdict(ctx context.Context, model string, mode admissionM
 	sub := h.rateSubject(ctx, snap, "", model)
 	dec := h.rateLimiter.AdmitAll(ctx, snap.RateLimits(sub), sub, mode == admissionArrival)
 	if !dec.Allowed {
+		providerStr := gatewaycodes.NormalizeProvider(gatewaycodes.ResolvedProvider(ctx))
 		h.logger.WarnContext(ctx, "governance: authored rate limit refused the request",
+			"provider", providerStr, "model", model,
+			"reason", gatewaycodes.ReasonPolicyRateLimitExceeded, "error_code", gatewaycodes.CodeRateLimitExceeded,
 			"rule", dec.Rule, "class", dec.Class.String(), "bucket", dec.Bucket,
 			"limit", dec.Limit, "observed", dec.Observed, "project_id", sub.ProjectID,
 			"user_id", sub.UserID, "agent_project_id", sub.Agent.ProjectID, "agent_id", sub.Agent.ApplicationID)
@@ -322,7 +349,7 @@ func (h *Handler) rateVerdict(ctx context.Context, model string, mode admissionM
 			errType: "rate_limit_error",
 			message: fmt.Sprintf("the LLM governance policy limits this %s to %d %s per minute; retry after the window resets",
 				dec.Class.String(), dec.Limit, dec.Bucket),
-			code:       "rate_limit_exceeded",
+			code:       gatewaycodes.CodeRateLimitExceeded,
 			retryAfter: dec.RetryAfter,
 		}
 	}

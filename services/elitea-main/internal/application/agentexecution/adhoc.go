@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -156,6 +158,22 @@ func (request CurrentAdhocStartRequest) Validate() error {
 }
 
 func (service *CurrentApplicationStartService) StartCurrentAdhoc(
+	ctx context.Context,
+	request CurrentAdhocStartRequest,
+) (CurrentApplicationStartOutcome, error) {
+	outcome, err := service.startCurrentAdhoc(ctx, request)
+	if err != nil {
+		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("conversation_uuid", request.ConversationUUID),
+			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("question_id", request.QuestionID),
+		)
+	}
+	return outcome, err
+}
+
+func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	ctx context.Context,
 	request CurrentAdhocStartRequest,
 ) (CurrentApplicationStartOutcome, error) {

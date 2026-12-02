@@ -169,6 +169,7 @@ ELITEA_CONFIGURATIONS_MUTATION_ENABLED false
 ELITEA_AI_PROJECT_ID 1
 ELITEA_APPLICATION_SKILLS_ENABLED true
 ELITEA_INDEX_TYPES_ENABLED true
+LLM_GATEWAY_URL https://elitea-llm-gateway-grpc:8443
 EXPECTED
 
 # No capability is held dark by this suite any more.

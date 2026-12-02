@@ -27,18 +27,27 @@ export interface UseChatBoxVersioningResult {
   readonly handleSelectVersion: (version: VersionSummary) => Promise<void>;
 }
 
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
 /** Builds the `updateParticipantSettings` payload from a fetched version's details — extracted to keep `handleSelectVersion`'s complexity down. */
-function buildVersionSettings(
+export function buildVersionSettings(
   versionDetails: Record<string, unknown>,
   version: VersionSummary,
   participant: Participant,
 ): Record<string, unknown> {
   const versionMeta = versionDetails['meta'] as Record<string, unknown> | undefined;
+  const agentType =
+    nonEmptyString(versionDetails['agent_type']) ??
+    nonEmptyString(participant.entitySettings?.agentType) ??
+    nonEmptyString(participant.agentType);
   return {
     version_id: version.id,
     variables: versionDetails['variables'] ?? [],
     llm_settings: versionDetails['llm_settings'] ?? participant.entitySettings?.llmSettings ?? {},
     ...(versionMeta?.['icon_meta'] !== undefined ? { icon_meta: versionMeta['icon_meta'] } : {}),
+    ...(agentType !== undefined ? { agent_type: agentType } : {}),
   };
 }
 

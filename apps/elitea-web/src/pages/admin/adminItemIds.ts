@@ -5,31 +5,37 @@
  * the capability document gives that item. A Configuration tab that stands
  * for its own item (R3.5a, issue 2535; R3.6, issue 2537) reads that item.
  */
+import type { AdminConsoleAction } from './api/adminConsoleApi';
+
 /**
- * The permissions of actions narrower than their page's item, for
- * `useAdminActionControl`. The names are the server's (`internal/adminaccess`).
+ * The actions narrower than their page's item, for `useAdminActionControl`:
+ * the capability document's action ids (`internal/adminaccess/console_actions.go`),
+ * which name no permission (R4.9, issue 2623).
  */
-export const ADMIN_ACTION_PERMISSION = {
-  usersManage: 'admin.auth.users',
-  roleCreate: 'configuration.roles.roles.create',
-  roleRename: 'configuration.roles.roles.edit',
-  roleDelete: 'configuration.roles.roles.delete',
-  rolePermissionsEdit: 'configuration.roles.permissions.edit',
-  projectCreate: 'projects.projects.project.create',
-  projectDelete: 'projects.projects.project.delete',
-  projectsEdit: 'projects.projects.projects.edit',
-  toolkitTypeManage: 'toolkit_catalogue.type.manage',
-  mcpCatalogueManage: 'mcp.catalogue.manage',
-  retentionManage: 'retention.manage',
-  legalHoldManage: 'legal_hold.manage',
-  operationsManage: 'platform.operations.manage',
-  descriptorActivate: 'provider_hub.descriptor.activate',
-  nativeClients: 'configuration.native_clients',
-  microsoftApps: 'configuration.microsoft_apps',
-  /** A guardrail row of LLM Governance; the legacy `configuration.governance` is its alternative. */
-  guardrailsManage: 'llm.guardrails.manage',
-  governanceLegacy: 'configuration.governance',
-} as const;
+export const ADMIN_ACTION = {
+  usersManage: 'users_manage',
+  roleCreate: 'role_create',
+  roleRename: 'role_rename',
+  roleDelete: 'role_delete',
+  rolePermissionsEdit: 'role_permissions_edit',
+  projectCreate: 'project_create',
+  projectDelete: 'project_delete',
+  projectsEdit: 'projects_edit',
+  toolkitTypeManage: 'toolkit_type_manage',
+  mcpCatalogueManage: 'mcp_catalogue_manage',
+  retentionManage: 'retention_manage',
+  legalHoldManage: 'legal_hold_manage',
+  operationsManage: 'operations_manage',
+  descriptorActivate: 'descriptor_activate',
+  nativeClients: 'native_clients_manage',
+  microsoftApps: 'microsoft_apps_manage',
+  /** A guardrail row of LLM Governance (the server also accepts the legacy governance name). */
+  guardrailsManage: 'guardrails_manage',
+  schedulesEdit: 'schedules_edit',
+  secretsCreate: 'secrets_create',
+  secretsEdit: 'secrets_edit',
+  secretsDelete: 'secrets_delete',
+} as const satisfies Record<string, AdminConsoleAction>;
 
 export const ADMIN_ITEM = {
   users: 'users',

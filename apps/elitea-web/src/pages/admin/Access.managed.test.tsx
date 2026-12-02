@@ -14,7 +14,7 @@ import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
 
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
-import { mountAdmin, setPermissions, setUpAccess, tearDownAccess } from './__tests__/accessHarness';
+import { mountAdmin, setActions, setUpAccess, tearDownAccess } from './__tests__/accessHarness';
 
 const T = testTimeout(30_000);
 
@@ -60,7 +60,7 @@ afterEach(tearDownAccess);
 describe('Access › Administrators › managed by a group', () => {
   it('names the group and the binding, and offers no removal of the role', async () => {
     const user = userEvent.setup();
-    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage'], CALLER);
     await mountAdmin('/access');
 
     const line = await screen.findByTestId(`admin-access-managed-${KIM.user_id}-llm_manager`);
@@ -76,7 +76,7 @@ describe('Access › Administrators › managed by a group', () => {
 
   it('keeps the group role managed on an unrelated change', async () => {
     const user = userEvent.setup();
-    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage'], CALLER);
     await mountAdmin('/access');
 
     const cell = await screen.findByTestId(`admin-access-holder-roles-${KIM.user_id}`);
@@ -92,7 +92,7 @@ describe('Access › Administrators › managed by a group', () => {
 
   it('grants the group role directly through the critical dialog', async () => {
     const user = userEvent.setup();
-    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage'], CALLER);
     await mountAdmin('/access');
 
     await user.click(await screen.findByTestId(`admin-access-grant-directly-${KIM.user_id}-llm_manager`));
@@ -112,7 +112,7 @@ describe('Access › Administrators › managed by a group', () => {
 
   it('says when the role is also granted directly, and offers no second grant', async () => {
     alsoDirect = true;
-    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage'], CALLER);
     await mountAdmin('/access');
     const line = await screen.findByTestId(`admin-access-managed-${KIM.user_id}-llm_manager`);
     expect(line).toHaveTextContent('Also granted directly');
@@ -120,7 +120,7 @@ describe('Access › Administrators › managed by a group', () => {
   }, T);
 
   it('disables the direct grant for a caller who cannot write users', async () => {
-    setPermissions(['access.roles.view'], CALLER);
+    setActions(['access_read', 'access_review_export'], CALLER);
     await mountAdmin('/access');
     expect(await screen.findByTestId(`admin-access-grant-directly-${KIM.user_id}-llm_manager`)).toBeDisabled();
   }, T);
