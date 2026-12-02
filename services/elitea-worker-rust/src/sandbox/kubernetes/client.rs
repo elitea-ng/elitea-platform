@@ -948,7 +948,13 @@ mod tests {
         let identity = PodIdentity::new(&[1; 32], &[2; 32]);
         let patches = Arc::new(AtomicUsize::new(0));
         let seen = patches.clone();
-        let pod_a = terminated_pod(&identity, "original", "20", &[super::super::FINALIZER], None);
+        let pod_a = terminated_pod(
+            &identity,
+            "original",
+            "20",
+            &[super::super::FINALIZER],
+            None,
+        );
         let client = Client::new(
             tower::service_fn(move |request: http::Request<kube::client::Body>| {
                 let pod = pod_a.clone();
@@ -976,8 +982,13 @@ mod tests {
         // Replacement UID observed during 409 retry fails closed immediately.
         let patches = Arc::new(AtomicUsize::new(0));
         let seen = patches.clone();
-        let original_pod =
-            terminated_pod(&identity, "original", "21", &[super::super::FINALIZER], None);
+        let original_pod = terminated_pod(
+            &identity,
+            "original",
+            "21",
+            &[super::super::FINALIZER],
+            None,
+        );
         let replacement_pod = terminated_pod(
             &identity,
             "replacement",
@@ -1025,7 +1036,13 @@ mod tests {
         let patches = Arc::new(AtomicUsize::new(0));
         let d_seen = deletes.clone();
         let p_seen = patches.clone();
-        let pod_a = terminated_pod(&identity, "original", "30", &[super::super::FINALIZER], None);
+        let pod_a = terminated_pod(
+            &identity,
+            "original",
+            "30",
+            &[super::super::FINALIZER],
+            None,
+        );
         let client = Client::new(
             tower::service_fn(move |request: http::Request<kube::client::Body>| {
                 let d_seen = d_seen.clone();

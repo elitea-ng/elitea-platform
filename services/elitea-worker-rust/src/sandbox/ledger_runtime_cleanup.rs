@@ -217,18 +217,33 @@ mod tests {
         assert_eq!(p.len(), MAX_EXCLUDED_SCOPES);
         assert_eq!(k.len(), MAX_EXCLUDED_SCOPES);
         assert_eq!(t[0], "tenant-0");
-        assert_eq!(t[MAX_EXCLUDED_SCOPES - 1], format!("tenant-{}", MAX_EXCLUDED_SCOPES - 1));
+        assert_eq!(
+            t[MAX_EXCLUDED_SCOPES - 1],
+            format!("tenant-{}", MAX_EXCLUDED_SCOPES - 1)
+        );
     }
 
     #[test]
     fn argument_validators_reject_out_of_bounds_inputs() {
         assert!(matches!(validate_runtime_id(""), Err(LedgerError::Invalid)));
-        assert!(matches!(validate_runtime_id("a b"), Err(LedgerError::Invalid)));
+        assert!(matches!(
+            validate_runtime_id("a b"),
+            Err(LedgerError::Invalid)
+        ));
         assert!(validate_runtime_id("kube:ns:pod:uid").is_ok());
 
-        assert!(matches!(validate_pending_query_bounds("", 1), Err(LedgerError::Invalid)));
-        assert!(matches!(validate_pending_query_bounds("owner\0", 1), Err(LedgerError::Invalid)));
-        assert!(matches!(validate_pending_query_bounds("owner", 0), Err(LedgerError::Invalid)));
+        assert!(matches!(
+            validate_pending_query_bounds("", 1),
+            Err(LedgerError::Invalid)
+        ));
+        assert!(matches!(
+            validate_pending_query_bounds("owner\0", 1),
+            Err(LedgerError::Invalid)
+        ));
+        assert!(matches!(
+            validate_pending_query_bounds("owner", 0),
+            Err(LedgerError::Invalid)
+        ));
         assert!(matches!(
             validate_pending_query_bounds("owner", MAX_RUNTIME_CLEANUP_BATCH + 1),
             Err(LedgerError::Invalid)

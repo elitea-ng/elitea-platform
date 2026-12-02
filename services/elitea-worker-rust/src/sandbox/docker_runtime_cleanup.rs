@@ -1,6 +1,6 @@
 //! Bounded background sweeper for stopped sandbox runtimes whose initial cleanup failed.
-use crate::sandbox::ledger::{ExcludedRuntimeCleanupScope, MAX_EXCLUDED_SCOPES};
 use super::{DockerSupervisor, JobScope, Phase, SupervisorError, WorkspaceRuntimeReceipt};
+use crate::sandbox::ledger::{ExcludedRuntimeCleanupScope, MAX_EXCLUDED_SCOPES};
 use adk_sandbox::workspace::docker::CodeJobIdentity;
 use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tokio::time::Instant;
@@ -200,7 +200,9 @@ impl DockerSupervisor {
     /// # Errors
     /// Returns a persistence error while discovering the bounded ledger batch.
     pub(crate) async fn reconcile_stopped_runtime_cleanup(&self) -> Result<(), SupervisorError> {
-        let busy = self.reconcile_in_memory_runtime_cleanup(Instant::now()).await;
+        let busy = self
+            .reconcile_in_memory_runtime_cleanup(Instant::now())
+            .await;
         if !busy {
             self.reconcile_db_runtime_cleanup().await?;
         }
@@ -215,11 +217,7 @@ impl DockerSupervisor {
         let Some(runtime_id) = identity.runtime_id() else {
             return;
         };
-        if let Err(error) = self
-            .ledger
-            .confirm_runtime_cleanup(scope, runtime_id)
-            .await
-        {
+        if let Err(error) = self.ledger.confirm_runtime_cleanup(scope, runtime_id).await {
             tracing::warn!(
                 operation = "sandbox.runtime_cleanup",
                 job = ?identity,
@@ -230,8 +228,9 @@ impl DockerSupervisor {
     }
 
     async fn reconcile_in_memory_runtime_cleanup(&self, now: Instant) -> bool {
-        for (scope, identity, workspace_receipt) in
-            self.pending_cleanups.due_entries(now, RUNTIME_CLEANUP_BATCH)
+        for (scope, identity, workspace_receipt) in self
+            .pending_cleanups
+            .due_entries(now, RUNTIME_CLEANUP_BATCH)
         {
             let Ok(_permit) = self.stop_capacity.try_acquire() else {
                 return true;
@@ -421,7 +420,9 @@ mod tests {
             let remaining = self.fail_remaining.load(Ordering::SeqCst);
             if remaining > 0 {
                 self.fail_remaining.fetch_sub(1, Ordering::SeqCst);
-                return Err(SandboxError::ExecutionFailed("transient 409 conflict".into()));
+                return Err(SandboxError::ExecutionFailed(
+                    "transient 409 conflict".into(),
+                ));
             }
             Ok(())
         }
@@ -444,7 +445,10 @@ mod tests {
             fn code_job_timeout(&self) -> Duration {
                 self.0.code_job_timeout()
             }
-            async fn instance(&self, job: &CodeJobIdentity) -> Result<Option<String>, SandboxError> {
+            async fn instance(
+                &self,
+                job: &CodeJobIdentity,
+            ) -> Result<Option<String>, SandboxError> {
                 self.0.instance(job).await
             }
             async fn exists(&self, job: &CodeJobIdentity) -> Result<bool, SandboxError> {
@@ -463,7 +467,10 @@ mod tests {
             async fn dispatch(&self, job: &CodeJobIdentity) -> Result<(), SandboxError> {
                 self.0.dispatch(job).await
             }
-            async fn receipt(&self, job: &CodeJobIdentity) -> Result<Option<Vec<u8>>, SandboxError> {
+            async fn receipt(
+                &self,
+                job: &CodeJobIdentity,
+            ) -> Result<Option<Vec<u8>>, SandboxError> {
                 self.0.receipt(job).await
             }
             async fn terminate(&self, job: &CodeJobIdentity) -> Result<(), SandboxError> {
@@ -500,18 +507,36 @@ mod tests {
 
         queue.record_pending(scope.clone(), identity.clone(), None, now);
         // Duplicate insert does not reset or duplicate entry.
-        queue.record_pending(scope.clone(), identity.clone(), None, now + Duration::from_secs(10));
+        queue.record_pending(
+            scope.clone(),
+            identity.clone(),
+            None,
+            now + Duration::from_secs(10),
+        );
         assert_eq!(queue.len(), 1);
         assert_eq!(queue.due_entries(now, 32).len(), 1);
 
         // First retry failure backs off by MIN_RETRY_DELAY (2s), second by 4s.
         queue.record_retry_failure(scope.clone(), identity.clone(), None, now);
-        assert!(queue.due_entries(now + Duration::from_secs(1), 32).is_empty());
+        assert!(
+            queue
+                .due_entries(now + Duration::from_secs(1), 32)
+                .is_empty()
+        );
         assert_eq!(queue.due_entries(now + Duration::from_secs(2), 32).len(), 1);
         assert_eq!(queue.tracked_excluded_scopes(MAX_EXCLUDED_SCOPES).len(), 1);
 
-        queue.record_retry_failure(scope.clone(), identity.clone(), None, now + Duration::from_secs(2));
-        assert!(queue.due_entries(now + Duration::from_secs(5), 32).is_empty());
+        queue.record_retry_failure(
+            scope.clone(),
+            identity.clone(),
+            None,
+            now + Duration::from_secs(2),
+        );
+        assert!(
+            queue
+                .due_entries(now + Duration::from_secs(5), 32)
+                .is_empty()
+        );
         assert_eq!(queue.due_entries(now + Duration::from_secs(6), 32).len(), 1);
 
         queue.clear(&scope);
@@ -583,8 +608,18 @@ mod tests {
         let scope_a = JobScope::new("tenant-a".into(), 1, shared_key, [2; 32]).unwrap();
         let scope_c = JobScope::new("tenant-c".into(), 3, [9_u8; 32], [3; 32]).unwrap();
 
-        queue.record_pending(scope_b.clone(), scope_b.runtime_identity().unwrap(), None, now);
-        queue.record_pending(scope_a.clone(), scope_a.runtime_identity().unwrap(), None, now);
+        queue.record_pending(
+            scope_b.clone(),
+            scope_b.runtime_identity().unwrap(),
+            None,
+            now,
+        );
+        queue.record_pending(
+            scope_a.clone(),
+            scope_a.runtime_identity().unwrap(),
+            None,
+            now,
+        );
         queue.record_retry_failure(
             scope_c.clone(),
             scope_c.runtime_identity().unwrap(),
@@ -647,7 +682,11 @@ mod tests {
         assert_eq!(supervisor.pending_cleanups.len(), 0);
 
         // Both best-effort DB confirmation and per-item DB reconcile tolerate unreachable DB errors.
-        supervisor.confirm_cleanup_best_effort(&scope, &identity).await;
-        supervisor.reconcile_one_db_scope(scope, Instant::now()).await;
+        supervisor
+            .confirm_cleanup_best_effort(&scope, &identity)
+            .await;
+        supervisor
+            .reconcile_one_db_scope(scope, Instant::now())
+            .await;
     }
 }
