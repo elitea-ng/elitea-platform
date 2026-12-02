@@ -62,7 +62,11 @@ type fakeElevations struct {
 	pendingTotal   int
 	pendingExclude int64
 	history        []registry.ElevationRecord
-	reviewers      map[int64]bool
+	// awaiting is the review queue per reviewer; awaitingAsked records
+	// whom the store was asked for.
+	awaiting      map[int64][]registry.ElevationRecord
+	awaitingAsked []int64
+	reviewers     map[int64]bool
 	// superAdmins hold admin.auth.users.super_admin through a standing role.
 	superAdmins map[int64]bool
 }
@@ -98,6 +102,11 @@ func (f *fakeElevations) Pending(_ context.Context, _ time.Time, _ time.Duration
 
 func (f *fakeElevations) History(_ context.Context, limit, offset int) ([]registry.ElevationRecord, int, error) {
 	return f.history, len(f.history), nil
+}
+
+func (f *fakeElevations) AwaitingReview(_ context.Context, reviewer int64, _, _ int) ([]registry.ElevationRecord, int, error) {
+	f.awaitingAsked = append(f.awaitingAsked, reviewer)
+	return f.awaiting[reviewer], len(f.awaiting[reviewer]), nil
 }
 
 func (f *fakeElevations) People(_ context.Context, ids []int64) (map[int64]console.Person, error) {
@@ -514,5 +523,63 @@ func TestTheHistoryHidesTheReasonText(t *testing.T) {
 	}
 	if rec := call(t, h, browser(auditor), http.MethodGet, "/access/elevations?limit=500", ``); rec.Code != http.StatusBadRequest {
 		t.Fatalf("a limit over the bound: %d", rec.Code)
+	}
+}
+
+// awaiting_review=true answers the caller's own review queue (R3.3b): the
+// store is asked for the caller and nobody else, every row carries its
+// reason (the caller reviews it), and a value other than true or false is a
+// 400.
+func TestTheHistoryAnswersTheCallersReviewQueue(t *testing.T) {
+	t.Parallel()
+	row := registry.ElevationRecord{ID: uuid.New(), UserID: requester, RequesterUserID: requester, ApproverUserID: approver,
+		Path: registry.ElevationPathApproved, ReasonCode: registry.ElevationReasonIncident, Reason: "queue reason",
+		Decision: registry.ElevationDecisionApproved, Level: registry.ElevationLevelAdmin,
+		RequestedAt: requestClock.Add(-3 * time.Hour), DecidedAt: requestClock.Add(-170 * time.Minute),
+		StartedAt: requestClock.Add(-160 * time.Minute), ExpiresAt: requestClock.Add(-100 * time.Minute),
+		EndedAt: requestClock.Add(-120 * time.Minute), ReviewState: registry.ElevationReviewPending}
+	d := requestDirectory()
+	d.roles["viewer_role"] = []string{registry.AccessRolesView}
+	const viewer int64 = 6
+	d.users[viewer] = []string{"viewer_role"}
+	// The viewer was recorded as a reviewer and later lost the standing
+	// review permission: the queue is the record, and so is the reason.
+	store := &fakeElevations{
+		history:  []registry.ElevationRecord{{ID: uuid.New(), UserID: bystander, RequesterUserID: bystander}},
+		awaiting: map[int64][]registry.ElevationRecord{viewer: {row}},
+	}
+	h := requestRouter(store, d, requestClock)
+
+	rec := call(t, h, browser(viewer), http.MethodGet, "/access/elevations?awaiting_review=true&limit=1", ``)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("queue: %d %s", rec.Code, rec.Body)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`"total":1`, row.ID.String(), `"state":"review_pending"`, "queue reason"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("queue lacks %s: %s", want, body)
+		}
+	}
+	if got := store.awaitingAsked; len(got) != 1 || got[0] != viewer {
+		t.Errorf("the store was asked for %v, want [%d]", got, viewer)
+	}
+
+	// The auditor has no queue: an empty list, never the history.
+	rec = call(t, h, browser(auditor), http.MethodGet, "/access/elevations?awaiting_review=true", ``)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"total":0,"rows":[]`) {
+		t.Fatalf("an empty queue: %d %s", rec.Code, rec.Body)
+	}
+	// false is the history.
+	rec = call(t, h, browser(auditor), http.MethodGet, "/access/elevations?awaiting_review=false", ``)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), row.ID.String()) || !strings.Contains(rec.Body.String(), `"total":1`) {
+		t.Fatalf("awaiting_review=false: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, h, browser(auditor), http.MethodGet, "/access/elevations?awaiting_review=yes", ``); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), console.CodeElevationRequestInvalid) {
+		t.Fatalf("awaiting_review=yes: %d %s", rec.Code, rec.Body)
+	}
+	// The route gate still applies.
+	if rec := call(t, h, browser(bystander), http.MethodGet, "/access/elevations?awaiting_review=true", ``); rec.Code != http.StatusForbidden {
+		t.Fatalf("a caller without access.roles.view: %d", rec.Code)
 	}
 }

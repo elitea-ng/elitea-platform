@@ -6022,6 +6022,12 @@ export const getListElevationsUrl = (params?: ListElevationsParams) => {
  * `access.breakglass.review` through a standing role, the requester,
  * the person elevated and the approver; to anyone else `reason` is
  * null and the reason code is the list's.
+ *
+ * With `awaiting_review=true` the list is the caller's review queue
+ * instead (ADR-0059 R3.3b, the Home queue): the elevations in
+ * `review_pending` whose reviewers, recorded when they ended, include
+ * the caller, oldest end first. Eligibility is that record, not the
+ * caller's current roles, and every row carries its reason text.
  * @summary The history of elevation requests and elevations
  */
 export const listElevations = async (
