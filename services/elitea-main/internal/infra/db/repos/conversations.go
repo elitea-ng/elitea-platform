@@ -1563,8 +1563,7 @@ func (r *ConversationsRepo) UpdateEntitySettings(ctx context.Context, projectID,
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(settings)
-	if err != nil {
+	if _, err := json.Marshal(settings); err != nil {
 		return apierr.BadRequest("invalid participant settings")
 	}
 	// FU-244: switching an agent or pipeline participant to another version is
@@ -1617,7 +1616,7 @@ func (r *ConversationsRepo) UpdateEntitySettings(ctx context.Context, projectID,
 		}
 	}
 	persistedSettings := mergePreservedAgentType(settings, existingSettings, resolvedAgentType)
-	data, err = json.Marshal(persistedSettings)
+	data, err := json.Marshal(persistedSettings)
 	if err != nil {
 		return apierr.BadRequest("invalid participant settings")
 	}
