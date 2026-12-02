@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -289,7 +291,8 @@ func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) {
 
 	sse, err := ssewriter.New(w)
 	if err != nil {
-		http.Error(w, "streaming not supported", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+			faults.New(faults.EventsStreamUnsupported, err, slog.String("project_id", projectID)))
 		return
 	}
 
@@ -311,7 +314,8 @@ func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) {
 		channel := f.channel(projectID)
 		evCh, cancel, err := h.source.Raw(ctx, channel)
 		if err != nil {
-			http.Error(w, "event source unavailable", http.StatusInternalServerError)
+			httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+				faults.New(faults.EventsSourceUnavailable, err, slog.String("project_id", projectID), slog.String("channel", channel)))
 			return
 		}
 		defer cancel()

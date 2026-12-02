@@ -1,9 +1,8 @@
 /**
  * The old Configuration anchors of the LLM gateway editor (ADR-0059 R3.5a,
  * issue 2535). A bookmark of `/configuration#llm_proxy`, or of one tab of it
- * (`#llm_proxy/usage`), opens the page that tab became under the six-area
- * navigation; `./AdminConsoleOutlet` redirects. The tab keys are the ones the
- * editor's tabs use (`./AdminLlmProxyEditor.tsx`).
+ * (`#llm_proxy/usage`), opens the page that tab became; `./AdminConsoleOutlet`
+ * redirects. The tab keys are the ones the removed editor's tabs used.
  */
 const GATEWAY_TAB_ROUTES: Readonly<Record<string, string>> = {
   status: '/models/status',

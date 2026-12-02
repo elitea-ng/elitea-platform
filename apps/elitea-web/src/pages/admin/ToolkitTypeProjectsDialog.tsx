@@ -28,7 +28,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import {
   toolkitTypeFailureReason,
@@ -47,7 +47,7 @@ export interface ToolkitTypeProjectsDialogProps {
 export function ToolkitTypeProjectsDialog({ toolkitType, onClose }: ToolkitTypeProjectsDialogProps) {
   // The exceptions are listed at read too; adding and revoking are disabled.
   const access = useAdminWritable(ADMIN_ITEM.toolkits);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.toolkitTypeManage).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.toolkitTypeManage).disabled;
   const saveGrant = access.guard(useSaveToolkitTypeGrant());
   const revokeGrant = access.guard(useRevokeToolkitTypeGrant());
 

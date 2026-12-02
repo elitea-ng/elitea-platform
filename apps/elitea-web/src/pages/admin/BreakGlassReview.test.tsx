@@ -23,7 +23,7 @@ import { server } from '@/test/setup';
 
 import { ELEVATION_REVIEW_EXAMPLE } from '../../../e2e/fixtures/elevationReviewExample';
 
-import { serveConsoleLevel } from './__tests__/viewOnly';
+import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
@@ -91,7 +91,6 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
-  delete (window as { admin_ui_config?: unknown }).admin_ui_config;
   server.events.removeAllListeners();
 });
 
@@ -198,7 +197,7 @@ describe('who records the outcome', () => {
 
   it('lets the security auditor record a justified outcome that confirms a grant', async () => {
     const user = userEvent.setup();
-    (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions: ['access.breakglass.review', 'access.roles.view'] };
+    serveConsoleLevelActions('write', ['break-glass'], ['break_glass_review', 'access_read']);
     let reviewed = false;
     const bodies: unknown[] = [];
     server.use(
@@ -236,7 +235,7 @@ describe('who records the outcome', () => {
 describe('an unauthorized outcome', () => {
   it('confirms nothing: the confirm controls turn off and the revert list is shown', async () => {
     const user = userEvent.setup();
-    (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions: ['access.breakglass.review'] };
+    serveConsoleLevelActions('write', ['break-glass'], ['break_glass_review']);
     const flagged = EXAMPLE.changes.rows[0]!;
     const unauthorized: ElevationReview = {
       ...getReviewElevationResponseMock(),

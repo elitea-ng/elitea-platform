@@ -31,7 +31,7 @@ import { server } from '@/test/setup';
 import { AdminProjects } from './Projects';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
 /**
  * Measured against the Go handler in
@@ -151,13 +151,6 @@ function useAdminProjectHandlers(): void {
   );
 }
 
-/** Every permission the page's controls read, for the default-granted case. */
-const ALL_PROJECT_PERMISSIONS = [
-  'projects.projects.projects.view',
-  'projects.projects.projects.edit',
-  'projects.projects.project.create',
-  'projects.projects.project.delete',
-];
 
 /** Tick one project's selection checkbox, by the name in its row. */
 async function selectRow(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
@@ -166,10 +159,6 @@ async function selectRow(user: ReturnType<typeof userEvent.setup>, name: string)
   await user.click(within(row).getByRole('checkbox'));
 }
 
-/** The permission list the Go adminui handler injects for a valid session. */
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
 
 function writes(): RecordedRequest[] {
   return recorded.filter((entry) => entry.method !== 'GET');
@@ -184,13 +173,11 @@ function dataRows(): HTMLElement[] {
 beforeEach(() => {
   recorded = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions(ALL_PROJECT_PERMISSIONS);
   useAdminProjectHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
   // The export tests stub URL.createObjectURL and anchor clicks; leaking those
   // into a later file would make its downloads silently no-op.
   vi.restoreAllMocks();
@@ -670,8 +657,7 @@ describe('Admin › Projects', () => {
   // The item is `write` for any of Edit, Create or Delete, so each action
   // still needs its own permission: disabled, no longer hidden, without it.
   it('enables create and disables delete, suspend and members when only create is granted', async () => {
-    grantAdminUiPermissions(['projects.projects.projects.view', 'projects.projects.project.create']);
-    serveConsoleLevel('write', 'projects');
+    serveConsoleLevelActions('write', ['projects'], ['project_create']);
     renderAdminRoute(<AdminProjects />);
     await screen.findByText('atlas');
 

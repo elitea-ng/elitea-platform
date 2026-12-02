@@ -19,7 +19,8 @@ import { BreakGlassApprovalQueue } from './BreakGlassApprovalQueue';
 import { BreakGlassOwnRequest } from './BreakGlassOwnRequest';
 import { BreakGlassStartStep, type StartNavigator } from './BreakGlassStartStep';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { serveConsoleLevel } from './__tests__/viewOnly';
+import { consoleGolden } from './__tests__/consoleActions';
+import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
 const BASE = '/api/v2/admin/access/elevations';
@@ -71,7 +72,6 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
-  delete (window as { admin_ui_config?: unknown }).admin_ui_config;
 });
 
 describe('the request form', () => {
@@ -378,7 +378,7 @@ describe('the page of one request', () => {
   }
 
   it('shows a requester the start step of their approved request, and reads no approval queue', async () => {
-    (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions: ['access.breakglass.request'] };
+    serveConsoleLevelActions('write', ['break-glass'], ['break_glass_request']);
     const approved = elevation({ state: 'approved', level: 'admin', request_expires_at: null });
     serveMine(approved);
     const queueReads: string[] = [];
@@ -391,8 +391,29 @@ describe('the page of one request', () => {
     server.events.removeAllListeners();
   });
 
+  it('says nothing is gone to an approver before the console document answers', async () => {
+    const waiting = elevation({ id: '0193a1c4-7a5e-7cc1-9a51-000000000003' });
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    serveMine(null);
+    server.use(
+      http.get('*/admin/console', async () => {
+        await answered;
+        return HttpResponse.json(consoleGolden('admin'));
+      }),
+      http.get(`${BASE}/pending`, () => HttpResponse.json({ total: 1, rows: [waiting], approval_level: 'super_admin' })),
+    );
+    await mountRequestPage(waiting.id);
+    expect(screen.queryByTestId('break-glass-request-gone')).not.toBeInTheDocument();
+    answer();
+    expect(await screen.findByTestId(`break-glass-request-${waiting.id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId('break-glass-request-gone')).not.toBeInTheDocument();
+  });
+
   it('says a request that waits no more is gone to a caller who may not approve', async () => {
-    (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions: ['access.breakglass.request'] };
+    serveConsoleLevelActions('write', ['break-glass'], ['break_glass_request']);
     serveMine(null);
     await mountRequestPage('0193a1c4-7a5e-7cc1-9a51-0000000000ff');
     await waitFor(() => expect(screen.getByTestId('break-glass-request-gone')).toBeInTheDocument());

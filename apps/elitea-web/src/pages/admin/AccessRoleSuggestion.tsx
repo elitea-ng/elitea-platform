@@ -26,10 +26,8 @@ import type { AdministratorRoleSuggestion, SuggestedAction } from '@/shared/api/
 import { t } from '@/shared/i18n';
 
 import { adminRoleLabel } from './adminRoleCopy';
-import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
+import { useAdminConsole } from './api/adminConsoleApi';
 
-/** The permission of the audit trail reads, which the suggestion route also needs. */
-const AUDIT_TRAIL_VIEW = 'models.admin.audit_trail.view';
 
 function actionNames(actions: readonly SuggestedAction[]): string {
   return actions.map((action) => `${action.method} ${action.route}`).join('; ');
@@ -71,9 +69,11 @@ function basis(suggestion: AdministratorRoleSuggestion): string {
 }
 
 export function AccessRoleSuggestion({ userId }: { readonly userId: number }): ReactNode {
+  // The suggestion route also needs the audit trail read; unknown, the server decides.
+  const mayRead = useAdminConsole().holdsAction('audit_trail_view') !== false;
   const query = useGetAdministratorRoleSuggestion(userId, {
     query: {
-      enabled: !adminUiPermissionsKnown() || adminUiShowsControlFor(AUDIT_TRAIL_VIEW),
+      enabled: mayRead,
       select: (response) => (response.status === 200 ? response.data : undefined),
     },
   });

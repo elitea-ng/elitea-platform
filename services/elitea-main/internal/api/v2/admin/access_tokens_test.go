@@ -48,6 +48,17 @@ func applyCredentialLastUse(t *testing.T, env escalationEnvironment) {
 			t.Fatalf("apply %q: %v", statement, err)
 		}
 	}
+	// The end date of an inherit token reads the notice delivery (R3.15b):
+	// the token lifecycle table and its delivery column.
+	for _, name := range []string{"shared/0125_token_lifecycle.sql", "shared/0278_token_lifecycle_inherit_notice.sql"} {
+		file, err := migrations.Files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := env.pool.Exec(t.Context(), string(file)); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
+	}
 }
 
 // Acceptance: a holder of only access.roles.view reads the listing; a caller
@@ -101,9 +112,10 @@ func TestTheTokenListingIsForTheAccessReaderAndCarriesNoSecret(t *testing.T) {
 		scoped.LastUsedAt == nil || *scoped.LastUsedAt != "2026-11-30T10:00:00Z" {
 		t.Fatalf("scoped row = %+v", scoped)
 	}
-	// The sunset date is not set yet, so an inherit token states no end.
-	if inherit.AdminAccess != "inherit" || len(inherit.AdminScopes) != 0 || inherit.InheritEndsOn != nil ||
-		inherit.LastUsedAt != nil {
+	// The sunset date is set (#2579) and no notice was delivered, so an
+	// inherit token ends on the sunset date.
+	if inherit.AdminAccess != "inherit" || len(inherit.AdminScopes) != 0 || inherit.InheritEndsOn == nil ||
+		*inherit.InheritEndsOn != adminaccess.InheritEndsOn() || inherit.LastUsedAt != nil {
 		t.Fatalf("inherit row = %+v", inherit)
 	}
 	var shape []map[string]json.RawMessage

@@ -7,11 +7,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
@@ -608,6 +610,22 @@ func (turn *CurrentContinueTurn) Clone() *CurrentContinueTurn {
 }
 
 func (service *CurrentApplicationStartService) ContinueCurrentAgent(
+	ctx context.Context,
+	request CurrentContinuationRequest,
+) (CurrentApplicationStartOutcome, error) {
+	outcome, err := service.continueCurrentAgent(ctx, request)
+	if err != nil {
+		logExecutionFault(ctx, faults.ExecutionResumeFailed, err,
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("conversation_uuid", request.ConversationUUID),
+			slog.String("response_message_id", request.ResponseMessageID),
+			slog.String("continuation_kind", string(request.normalizedKind())),
+		)
+	}
+	return outcome, err
+}
+
+func (service *CurrentApplicationStartService) continueCurrentAgent(
 	ctx context.Context,
 	request CurrentContinuationRequest,
 ) (CurrentApplicationStartOutcome, error) {

@@ -113,13 +113,11 @@ function auditUrls(): string[] {
 beforeEach(() => {
   requestedUrls = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  window.admin_ui_config = { permissions: [], vite_server_url: '/api/v2' };
   useDrawerHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('Admin › Projects › activity drawer', () => {

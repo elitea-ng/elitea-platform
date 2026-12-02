@@ -119,12 +119,16 @@ function expectedCards(document: ConsoleDocument): Record<string, string[]> {
   return Object.fromEntries(document.areas.map((area) => [area.id, area.items.map((entry) => entry.id)]));
 }
 
+/** The break-glass queues a holder of every break-glass action decides (R3.3b). */
+const BREAK_GLASS_QUEUES = ['break-glass-approvals', 'break-glass-reviews', 'break-glass-reverts'];
+
 const QUEUES_AT_WRITE: Record<string, readonly string[]> = {
-  super_admin: ['app-requests', 'connector-requests', 'delegation-review'],
-  admin: ['app-requests', 'connector-requests', 'delegation-review'],
+  super_admin: ['app-requests', 'connector-requests', 'delegation-review', ...BREAK_GLASS_QUEUES],
+  admin: ['app-requests', 'connector-requests', 'delegation-review', ...BREAK_GLASS_QUEUES],
   llm_manager: [],
   project_administrator: ['app-requests'],
-  security_auditor: [],
+  // The auditor reviews elevations and decides nothing else.
+  security_auditor: ['break-glass-reviews'],
 };
 
 beforeEach(() => {
@@ -211,7 +215,7 @@ describe('Admin › Home', () => {
     serveDocument(readOnly);
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
-    expect(renderedQueues()).toEqual(['app-requests', 'delegation-review']);
+    expect(renderedQueues()).toEqual(['app-requests', 'delegation-review', ...BREAK_GLASS_QUEUES]);
     // The page itself stays on its area's card: reading it is still open.
     expect(screen.getByTestId('admin-home-item-connector-requests')).toBeInTheDocument();
   }, testTimeout(30_000));

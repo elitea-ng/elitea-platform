@@ -57,7 +57,7 @@ export const AdminConsoleItemAccess = zod
       ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:131 — one item the caller can open.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:151 — one item the caller can open.\n",
   );
 
 export type AdminConsoleItemAccess = zod.input<typeof AdminConsoleItemAccess>;

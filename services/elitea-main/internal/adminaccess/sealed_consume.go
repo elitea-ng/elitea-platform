@@ -18,6 +18,13 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
+// SealedSignInRoute is the route of the sealed break-glass sign-in page,
+// GET to render and POST to submit (browserauth.SealedSignInPath is this
+// constant). It is the replacement marker of R2.7 that the sunset check
+// reads (scripts/ci/check-sunset.mjs, row "sealed sign-in route"): keep the
+// declaration in this form, a rename reads as the replacement being gone.
+const SealedSignInRoute = "/auth/break-glass"
+
 // SealedSignInRefusedAction is the Action of the decision event a refused
 // sealed sign-in writes (effect deny). Its reason codes are the cause
 // (`cause:<SealedRefusal>`) and a keyed digest of the client

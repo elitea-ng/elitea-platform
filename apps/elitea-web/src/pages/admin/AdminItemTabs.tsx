@@ -9,8 +9,7 @@
  *    `/models/status`, which decision 6 gives no item of its own;
  *  - "Budgets and alerts" (R3.5a): `/budgets` and `/budgets/alerts`.
  *
- * `./AdminConsoleOutlet` mounts a strip under the six-area navigation only.
- * With the `admin_console_areas` switch off, each page looks as it did.
+ * `./AdminConsoleOutlet` mounts the strip.
  */
 import type { ReactNode } from 'react';
 

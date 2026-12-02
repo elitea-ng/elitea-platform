@@ -22,9 +22,6 @@
  * Access (R3.6, R3.9) opens the role definitions; the permission matrix of
  * `/roles` is its tab for a holder of the matrix permission, so Access is
  * active on `/roles` too.
- *
- * The two-group navigation of `./adminNavGroups` renders while the
- * `admin_console_areas` switch is off; story R4.9 (issue 2623) removes it.
  */
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';

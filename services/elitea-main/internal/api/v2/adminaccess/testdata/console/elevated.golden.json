@@ -12,6 +12,9 @@
       ]
     }
   ],
+  "actions": [
+    "break_glass_request"
+  ],
   "roles": [
     {
       "name": "emergency_access",
@@ -24,6 +27,5 @@
     "level": "admin",
     "expires_at": "2026-11-25T11:08:00Z",
     "server_time": "2026-11-25T10:08:00Z"
-  },
-  "admin_console_areas": true
+  }
 }

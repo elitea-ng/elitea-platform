@@ -13,10 +13,7 @@ import { t } from "@/shared/i18n";
 
 import { pickIdAndUuid } from "../ChatBox.helpers";
 import { useOneConversationCreate } from "./useOneConversationCreate";
-import {
-  NO_STREAM_TRANSPORT,
-  type StreamStartOutcome,
-} from "./useChatBoxHandlers.helpers";
+import { NO_STREAM_TRANSPORT, type StreamStartOutcome } from "./useChatBoxHandlers.helpers";
 import {
   adhocParticipants,
   buildChatStreamContext,
@@ -33,6 +30,7 @@ import {
   type UploadAttachmentsOutcome,
 } from "./useChatBoxSend.helpers";
 import { addressedIdsOf, isPeopleOnlyPayload, NO_TARGET, startParticipantId, targetForAddressed, type ResolvedTarget } from "./useChatBoxSend.floor";
+import { useResolveSendUnattendedGrant } from "./useChatBoxSend.unattended";
 
 /** @public Params for `useChatBoxSend`. */
 export interface UseChatBoxSendParams {
@@ -170,6 +168,7 @@ export function useChatBoxSend(
   });
   const { startDetailed, resumeDetailed, regenerateDetailed } = transport;
   const requireTestTransport = useEditorTestTransport(params.editorTest, transport);
+  const resolveUnattendedGrant = useResolveSendUnattendedGrant(projectIdString, unattended);
 
   const startStreamedExecution = useCallback(
     async ({
@@ -202,7 +201,7 @@ export function useChatBoxSend(
       )
         return requireTestTransport(NO_STREAM_TRANSPORT);
       const targetParticipantId = sendTarget.participantId;
-      const grant = unattended?.();
+      const grant = await resolveUnattendedGrant(sendTarget.participant);
       const bodyParams = {
         mcpTokens: await getExecutionTokens(projectIdString),
         conversationUuid,
@@ -239,7 +238,7 @@ export function useChatBoxSend(
       modelRequest,
       getInternalToolsForSend,
       routing,
-      unattended,
+      resolveUnattendedGrant,
     ],
   );
 

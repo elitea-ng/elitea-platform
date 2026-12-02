@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
@@ -308,7 +309,8 @@ func (s *RuntimeFailureService) IngestFailure(ctx context.Context, frame Runtime
 		go func() {
 			defer func() {
 				if r := recover(); r != nil {
-					slog.Error("output: runtime failure observer panicked", "recovered", r, "execution_id", executionID)
+					faults.Log(faults.WithSupportRef(observerCtx, executionID), slog.Default(), slog.LevelError,
+						faults.Panic(r, slog.String("execution_id", executionID)))
 				}
 			}()
 			observer(observerCtx, executionID, safeMessage)

@@ -76,8 +76,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate —
- * see `./adminUiConfig`. The listing is gated server-side on
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. The listing is gated server-side on
  * `runtime.airun.serviceproviders` and the two registration verbs on
  * `provider_hub.descriptor.register`, the permissions the legacy originals
  * declare, resolved in `administration` mode. Activation is gated separately on
