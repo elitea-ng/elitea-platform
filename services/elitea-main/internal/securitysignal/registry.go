@@ -6,6 +6,15 @@
 // detected or refused something that may be abuse. Main is the only writer of
 // the ledger. This package holds no transport: producers reach it through
 // the ingest of ADR-0058 E0.4, which is a Go call.
+//
+// People (decision 7, issue #2327): the ledger and its chain name a person
+// only by a random surrogate from elitea_runtime.security_signal_subjects
+// (subjects.go), and every stable tag of a person or an artifact is a keyed
+// digest with the deployment key (digest.go). Append refuses a person field
+// that is not a surrogate the table issued (ErrInvalidEntry), and a surrogate
+// whose mapping is pending erasure under a legal hold with the distinct
+// ErrSubjectErasurePending: what happens to such a signal is ingest's policy,
+// and ingest must not drop it silently.
 package securitysignal
 
 import (

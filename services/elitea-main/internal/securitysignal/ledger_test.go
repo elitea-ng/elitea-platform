@@ -30,6 +30,24 @@ func TestAppendRefusesAnEntryThatDoesNotFitTheLedger(t *testing.T) {
 		"actor id is an email":  func(e *Entry) { e.Actor.ID = "alice@example.com" },
 		"author is an email":    func(e *Entry) { e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: "bob@example.com"} },
 		"author is a user id":   func(e *Entry) { e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: "7"} },
+		"unknown actor type":    func(e *Entry) { e.Actor.Type = "person" },
+		"user actor is not a surrogate": func(e *Entry) {
+			e.Actor.ID = "alice"
+		},
+		"principal actor is a user id": func(e *Entry) { e.Actor.Type, e.Actor.ID = "principal", "42" },
+		"surrogate not in canonical form": func(e *Entry) {
+			e.Actor.ID = strings.ToUpper(testSurrogate)
+		},
+		"agent actor is an email": func(e *Entry) { e.Actor.Type, e.Actor.ID = "agent", "bob@example.com" },
+		"author is not a surrogate": func(e *Entry) {
+			e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: "bob"}
+		},
+		"clear client key digest": func(e *Entry) { e.ClientKeyDigest = "203.0.113.7" },
+		"clear dedup key":         func(e *Entry) { e.Signal.DedupKey = "access.authz_denied|42" },
+		"clear provenance digest": func(e *Entry) {
+			e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Digest: strings.Repeat("a", 64)}
+		},
+		"clear evidence digest": func(e *Entry) { e.Signal.Evidence = &SignalEvidence{Digest: "sha256:abc"} },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -78,5 +96,23 @@ func TestCanonicalFormIsTheStoredForm(t *testing.T) {
 	// The clear client key is a side column, never in the chained form.
 	if bytes.Contains(a, []byte(e.ClientKey)) {
 		t.Fatal("the clear client key is in the chained form")
+	}
+}
+
+func TestAgentAndSystemActorsNeedNoSurrogate(t *testing.T) {
+	for _, a := range []Actor{{Type: "agent", ID: "application:42"}, {Type: "system", ID: "scheduler"}} {
+		e := testEntry(3, 1)
+		e.Actor = a
+		if err := e.validate(); err != nil {
+			t.Fatalf("%s actor refused: %v", a.Type, err)
+		}
+		if len(e.subjectSurrogates()) != 0 {
+			t.Fatalf("%s actor is checked against the subjects table", a.Type)
+		}
+	}
+	e := testEntry(3, 1)
+	e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: testSurrogate}
+	if got := e.subjectSurrogates(); len(got) != 2 || got[0].name != "actor.id" || got[1].name != "signal.provenance.author" {
+		t.Fatalf("subject fields: %+v", got)
 	}
 }
