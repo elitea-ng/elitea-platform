@@ -3,8 +3,10 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -77,12 +79,12 @@ func (handler *currentAgentCancelHandler) cancel(writer http.ResponseWriter, req
 	projectID, validProject := positiveCanonicalID(chi.URLParam(request, "projectID"))
 	user, authenticated := auth.UserFromContext(request.Context())
 	if !authenticated {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 	actorUserID, owningUser := user.OwningUserID()
 	if !owningUser {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 	responseMessageID := agentexecutionapp.CanonicalCurrentAgentResponseMessageID(
@@ -94,28 +96,32 @@ func (handler *currentAgentCancelHandler) cancel(writer http.ResponseWriter, req
 		ResponseMessageID: responseMessageID,
 	}
 	if !validProject || requestModel.Validate() != nil {
-		writeError(writer, http.StatusBadRequest, "Invalid agent cancellation request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 		return
 	}
 	if _, err := handler.canceller.Cancel(request.Context(), requestModel); err != nil {
-		writeCurrentAgentCancelError(writer, err)
+		writeCurrentAgentCancelError(writer, request, err, responseMessageID)
 		return
 	}
 	writer.WriteHeader(http.StatusNoContent)
 }
 
-func writeCurrentAgentCancelError(writer http.ResponseWriter, err error) {
+func writeCurrentAgentCancelError(writer http.ResponseWriter, request *http.Request, err error, responseMessageID string) {
 	switch {
 	case errors.Is(err, agentexecutionapp.ErrInvalidCurrentAgentCancel):
-		writeError(writer, http.StatusBadRequest, "Invalid agent cancellation request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err,
+			slog.String("response_message_id", responseMessageID))
 	case errors.Is(err, agentexecutionapp.ErrCurrentAgentCancelNotAllowed):
 		// The repository deliberately does not disclose whether a response is
 		// absent, already terminal, stale, or owned by another actor. Do not turn
 		// that safe ambiguity into a false claim that another user owns the run.
-		writeError(writer, http.StatusConflict, "Message is not active or cannot be stopped by this user")
+		writeRequestFault(writer, request, http.StatusConflict, faults.ExecutionCancelNotAllowed, err,
+			slog.String("response_message_id", responseMessageID))
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		writeError(writer, http.StatusGatewayTimeout, "Agent cancellation request timed out")
+		writeRequestFault(writer, request, http.StatusGatewayTimeout, faults.ApiGatewayTimeout, err,
+			slog.String("response_message_id", responseMessageID))
 	default:
-		writeError(writer, http.StatusBadGateway, "Error occurred while stopping task")
+		writeRequestFault(writer, request, http.StatusBadGateway, faults.ExecutionCancelFailed, err,
+			slog.String("response_message_id", responseMessageID))
 	}
 }

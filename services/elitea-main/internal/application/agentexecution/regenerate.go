@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
@@ -196,6 +198,22 @@ func (turn *CurrentRegenerateTurn) Clone() *CurrentRegenerateTurn {
 }
 
 func (service *CurrentApplicationStartService) RegenerateCurrentAgent(
+	ctx context.Context,
+	request CurrentRegenerationRequest,
+) (CurrentApplicationStartOutcome, error) {
+	outcome, err := service.regenerateCurrentAgent(ctx, request)
+	if err != nil {
+		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("conversation_uuid", request.ConversationUUID),
+			slog.String("response_message_id", request.ResponseMessageID),
+			slog.String("question_id", request.QuestionID),
+		)
+	}
+	return outcome, err
+}
+
+func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	ctx context.Context,
 	request CurrentRegenerationRequest,
 ) (CurrentApplicationStartOutcome, error) {

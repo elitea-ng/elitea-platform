@@ -5,14 +5,14 @@
  * The capability document opens the Break-glass item alone, and the caller
  * may ask for an elevation: there is nothing else in the console, so Home is
  * the request form, not a redirect to the item. The test reads the items the
- * document opens and the served permission list, never a role name, so a
- * custom role that holds only `access.breakglass.request` gets the same Home.
+ * document opens and its actions, never a role name, so a custom role that
+ * holds only `access.breakglass.request` gets the same Home.
  */
 import type { AdminConsoleNavArea } from './adminConsoleAreas';
 import { ADMIN_ITEM } from './adminItemIds';
-import { BREAK_GLASS_PERMISSION, breakGlassMayUse } from './breakGlassPermissions';
+import { BREAK_GLASS_ACTION, type ConsoleActionAccess } from './breakGlassPermissions';
 
-export function homeIsTheRequest(areas: readonly AdminConsoleNavArea[]): boolean {
+export function homeIsTheRequest(areas: readonly AdminConsoleNavArea[], access: ConsoleActionAccess): boolean {
   const items = areas.flatMap((area) => area.items);
-  return items.length === 1 && items[0]?.id === ADMIN_ITEM.breakGlass && breakGlassMayUse(BREAK_GLASS_PERMISSION.request);
+  return items.length === 1 && items[0]?.id === ADMIN_ITEM.breakGlass && access.mayUse(BREAK_GLASS_ACTION.request);
 }

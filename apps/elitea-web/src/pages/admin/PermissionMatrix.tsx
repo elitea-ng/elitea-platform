@@ -36,7 +36,7 @@ import { t } from '@/shared/i18n';
 
 import type { PermissionMatrixRow } from './api/adminRolesApi';
 import { PermissionCellRow, PermissionGroupRow, humaniseRole } from './PermissionMatrixRows';
-import { ADMIN_ACTION_PERMISSION } from './adminItemIds';
+import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import { isLockedGrant, type DeprecatedGrants } from './deprecatedGrants';
 
@@ -113,8 +113,8 @@ export const PermissionMatrix = memo(function PermissionMatrix({
   deleteHandlerFor,
 }: PermissionMatrixProps) {
   const [expansion, setExpansion] = useState<ExpansionState>({ search: '', groups: new Set() });
-  const renameControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.roleRename);
-  const deleteControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.roleDelete);
+  const renameControl = useAdminActionControl(ADMIN_ACTION.roleRename);
+  const deleteControl = useAdminActionControl(ADMIN_ACTION.roleDelete);
 
   const grouped = useMemo(() => groupRows(rows, search), [rows, search]);
   const expanded = useMemo(

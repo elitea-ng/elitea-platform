@@ -114,10 +114,6 @@ function useAdminUserHandlers(): void {
   );
 }
 
-/** The permission list the Go adminui handler injects for a valid session. */
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
 
 function writes(): RecordedRequest[] {
   return recorded.filter((entry) => entry.method !== 'GET');
@@ -126,13 +122,11 @@ function writes(): RecordedRequest[] {
 beforeEach(() => {
   recorded = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions(['admin.auth.users', 'admin.auth.users.super_admin']);
   useAdminUserHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
   // The export tests stub URL.createObjectURL and anchor clicks; leaking those
   // into a later file would make its downloads silently no-op.
   vi.restoreAllMocks();

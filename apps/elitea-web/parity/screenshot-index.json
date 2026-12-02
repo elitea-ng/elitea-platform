@@ -609,6 +609,66 @@
     },
     {
       "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the Global administrator (super_admin) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-global-admin-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the Platform administrator (admin) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-platform-admin-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the LLM manager (llm_manager) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-llm-manager-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the Project administrator (project_administrator) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-project-administrator-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the Security auditor (security_auditor) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-security-auditor-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home of the Emergency access (emergency_access) persona (ADR-0059 R3.3b, R3.13b): the elevation request form with the sealed sign-in runbook, and a navigation of one item.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-emergency-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/users",
       "targetComponent": "src/pages/admin/Users.tsx",
       "theme": "dark",

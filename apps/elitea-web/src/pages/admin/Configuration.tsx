@@ -119,8 +119,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate —
- * see `./adminUiConfig`. The server decides per section (ADR-0059 R0.5): a
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. The server decides per section (ADR-0059 R0.5): a
  * section opens on its narrow read or write permission alone, or on
  * `runtime.plugins` with its `required_permission`. The schema list it serves
  * names only the sections the caller can open, so this page renders that list
@@ -142,16 +142,14 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 import { AdminEmailEditor } from './AdminEmailEditor';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
-import { AdminLlmProxyEditor } from './AdminLlmProxyEditor';
 import { AdminMcpServersEditor } from './AdminMcpServersEditor';
 import { BrandingSectionCard } from './BrandingSectionCard';
 import { EMAIL_MANAGED_SURFACE } from './api/adminEmailApi';
-import { LLM_PROXY_MANAGED_SURFACE } from './api/adminLlmProxyApi';
 import { MCP_SERVERS_MANAGED_SURFACE } from './api/adminMcpServersApi';
 import {
   ConfigurationMovedSection,
   movedSectionRow,
-  useMovedSectionPath,
+  movedSectionPath,
   useMovedSectionReach,
 } from './ConfigurationMovedSection';
 import { ConfigurationSectionActions } from './ConfigurationSectionActions';
@@ -177,7 +175,6 @@ import { useAdminConfigurationPage, type AdminConfigurationPageState } from './u
  */
 const MANAGED_SECTION_EDITORS: Readonly<Record<string, ComponentType>> = {
   [MCP_SERVERS_MANAGED_SURFACE]: AdminMcpServersEditor,
-  [LLM_PROXY_MANAGED_SURFACE]: AdminLlmProxyEditor,
   [EMAIL_MANAGED_SURFACE]: AdminEmailEditor,
 };
 
@@ -215,9 +212,7 @@ function managedEditorFor(
   return surface === undefined ? undefined : MANAGED_SECTION_EDITORS[surface];
 }
 
-type MovedPathOf = ReturnType<typeof useMovedSectionPath>;
-
-function SectionBody({ state, movedPath }: { readonly state: AdminConfigurationPageState; readonly movedPath: MovedPathOf }) {
+function SectionBody({ state }: { readonly state: AdminConfigurationPageState }) {
   if (state.activeSection === undefined) {
     return (
       <Typography variant="bodyMedium" color="text.secondary">
@@ -230,8 +225,9 @@ function SectionBody({ state, movedPath }: { readonly state: AdminConfigurationP
   // check. The section keeps its `unavailable_reason` — it is still true of the
   // plugin-config value endpoints, which cannot serve this data — so a build
   // that does not recognise the surface still explains itself.
-  // The identity and client editors have pages of their own (R3.6).
-  const moved = movedPath(state.activeSection);
+  // The gateway, identity and client editors have pages of their own (R3.5a,
+  // R3.6); Configuration mounts none of them (R4.9, issue 2623).
+  const moved = movedSectionPath(state.activeSection);
   if (moved !== undefined) return <ConfigurationMovedSection path={moved} />;
   const ManagedEditor = managedEditorFor(state.activeSection);
   if (ManagedEditor !== undefined) {
@@ -336,7 +332,6 @@ export function AdminConfiguration() {
 function ConfigurationPage() {
   const state = useAdminConfigurationPage();
   const reaches = useMovedSectionReach();
-  const movedPath = useMovedSectionPath();
 
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
@@ -373,19 +368,19 @@ function ConfigurationPage() {
           sections={state.sections}
           activeId={state.activeSection?.id}
           // A moved section's row is the old anchor: it opens the page (R3.6).
-          rowProps={(section) => movedSectionRow(movedPath(section), () => state.onSelectSection(section.id), reaches)}
+          rowProps={(section) => movedSectionRow(movedSectionPath(section), () => state.onSelectSection(section.id), reaches)}
           // Which sections this deployment serves, before a click. A section
           // with its own editor or page is available, not marked.
           secondary={(section) =>
             section.unavailable_reason === undefined ||
             managedEditorFor(section) !== undefined ||
-            movedPath(section) !== undefined
+            movedSectionPath(section) !== undefined
               ? undefined
               : t('pages.admin.configuration.sectionUnavailable', 'Not available here')
           }
         />
         <Box sx={{ flex: '1 1 24rem', minWidth: '18rem' }}>
-          <SectionBody state={state} movedPath={movedPath} />
+          <SectionBody state={state} />
         </Box>
       </Box>
     </DrawerPage>

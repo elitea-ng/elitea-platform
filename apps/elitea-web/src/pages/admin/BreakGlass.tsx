@@ -14,10 +14,9 @@
  *    the e-mail's, so it stays stable. An approver may open it on a phone, so
  *    the page fits 390 pixels with no horizontal scroll (decision 9).
  *
- * Which halves a caller sees follows the permission list the console was
- * served with (`window.admin_ui_config.permissions`), as presentation only:
- * when that list is unknown both halves show, and the server answers each
- * call for itself. The server refuses an approval of the caller's own
+ * Which halves a caller sees follows the actions of the capability document
+ * (`./breakGlassPermissions`), as presentation only: when the document cannot
+ * be read both halves show, and the server answers each call for itself. The server refuses an approval of the caller's own
  * request and every call of a caller without the permission.
  */
 import type { ReactNode } from 'react';
@@ -42,7 +41,7 @@ import { BreakGlassOwnRequest } from './BreakGlassOwnRequest';
 import { BreakGlassRequestCard } from './BreakGlassRequestCard';
 import { BreakGlassRevertList } from './BreakGlassReverts';
 import { useKeptRows } from './breakGlassKeptRows';
-import { breakGlassMayUse as mayUse, elevationListMayUse } from './breakGlassPermissions';
+import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
 import { elevationFailureReason, useOwnElevationRequest, usePendingElevationRequests } from './api/adminBreakGlassApi';
 
 const pageSx = { padding: { xs: 2, sm: 3 }, gap: 2 } as const;
@@ -61,7 +60,7 @@ function Heading({ title }: { readonly title: string }) {
 /** What elevations left behind (R3.11): the reviews, the revert list and the history. */
 function ElevationRecords({ canReview, canManage }: { readonly canReview: boolean; readonly canManage: boolean }) {
   // The review queue and the history read the elevation list, which needs its own permission.
-  const canList = elevationListMayUse();
+  const canList = useConsoleActionAccess().elevationListMayUse;
   return (
     <Stack spacing={2} data-testid="break-glass-records">
       {canReview && canList ? <BreakGlassReviewQueue /> : null}
@@ -72,10 +71,11 @@ function ElevationRecords({ canReview, canManage }: { readonly canReview: boolea
 }
 
 function BreakGlassPage(): ReactNode {
-  const canRequest = mayUse('access.breakglass.request');
-  const canApprove = mayUse('access.breakglass.approve');
-  const canReview = mayUse('access.breakglass.review');
-  const canManage = mayUse('access.breakglass.manage');
+  const { mayUse } = useConsoleActionAccess();
+  const canRequest = mayUse(BREAK_GLASS_ACTION.request);
+  const canApprove = mayUse(BREAK_GLASS_ACTION.approve);
+  const canReview = mayUse(BREAK_GLASS_ACTION.review);
+  const canManage = mayUse(BREAK_GLASS_ACTION.manage);
   return (
     <DrawerPage sx={pageSx}>
       <Heading title={t('pages.admin.breakGlass.title', 'Break-glass')} />
@@ -113,9 +113,10 @@ export function AdminBreakGlass(): ReactNode {
 
 /** The request of the link, when the caller can read it: their own one or one that waits for them. */
 function useLinkedRequest(requestId: string) {
-  const canApprove = mayUse('access.breakglass.approve');
+  const { mayUse, pending: accessPending } = useConsoleActionAccess();
+  const canApprove = mayUse(BREAK_GLASS_ACTION.approve);
   const pending = usePendingElevationRequests(canApprove);
-  const mine = useOwnElevationRequest(mayUse('access.breakglass.request'));
+  const mine = useOwnElevationRequest(mayUse(BREAK_GLASS_ACTION.request));
   const own = mine.data?.request?.id === requestId ? mine.data.request : undefined;
   const waiting = pending.data?.rows.find((row) => row.id === requestId);
   const found = own?.state === 'requested' ? { row: own, own: true } : waiting && { row: waiting, own: false };
@@ -125,7 +126,8 @@ function useLinkedRequest(requestId: string) {
     own,
     kept,
     pending,
-    loading: (canApprove && pending.isPending) || mine.isLoading,
+    // Until the document answers, no query has run: "gone" would be a guess.
+    loading: accessPending || (canApprove && pending.isPending) || mine.isLoading,
   };
 }
 

@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/grpcrecover"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 )
 
@@ -100,8 +101,16 @@ func NewServer(addr string, tlsConfig *tls.Config, allow Allowlist, service *Ser
 	}
 	server := grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(tlsConfig)),
-		grpc.ChainUnaryInterceptor(allow.UnaryInterceptor()),
-		grpc.ChainStreamInterceptor(allow.StreamInterceptor()),
+		grpc.ChainUnaryInterceptor(
+			grpcrecover.UnaryServerInterceptor(service.logger),
+			allow.UnaryInterceptor(),
+			observabilityUnaryInterceptor(service.logger),
+		),
+		grpc.ChainStreamInterceptor(
+			grpcrecover.StreamServerInterceptor(service.logger),
+			allow.StreamInterceptor(),
+			observabilityStreamInterceptor(service.logger),
+		),
 		grpc.MaxRecvMsgSize(maxRecvMessage),
 		grpc.MaxSendMsgSize(maxSendMessage),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{

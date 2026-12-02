@@ -7,12 +7,16 @@
  * like a complete short one. The row has to say which it is; that is the whole
  * reason the reducer carries the flag this file renders.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
+import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { ActionView } from './ActionView';
+import { ActionView, ToolModalErrorBoundary } from './ActionView';
+
+installCodeMirrorTestPolyfills();
 
 describe('ActionView', () => {
   it('says so when a chunked tool output did not arrive whole', () => {
@@ -73,5 +77,53 @@ describe('ActionView', () => {
       />,
     );
     expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('wrote report.json');
+  });
+
+  it('does not mount ToolModal or stringify complex inputs while closed across many rows, and lazy-mounts on click', async () => {
+    const serializeSpy = vi.fn(() => ({ nested: 'value' }));
+    const actions = Array.from({ length: 50 }, (_, index) => ({
+      name: `tool_${index}`,
+      toolInputs: { toJSON: serializeSpy },
+      toolOutputs: 'ok',
+    }));
+
+    renderWithTheme(
+      <div>
+        {actions.map(action => (
+          <ActionView key={action.name} action={action} />
+        ))}
+      </div>,
+    );
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.querySelectorAll('.cm-content')).toHaveLength(0);
+    expect(serializeSpy).not.toHaveBeenCalled();
+
+    const rows = screen.getAllByTestId('chat-tool-action');
+    await userEvent.click(rows[0]!);
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(serializeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('catches a modal render/chunk failure in ToolModalErrorBoundary and lets the user close it cleanly', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onClose = vi.fn();
+    function Bomb(): never {
+      throw new Error('chunk fetch failed');
+    }
+    try {
+      renderWithTheme(
+        <ToolModalErrorBoundary onClose={onClose}>
+          <Bomb />
+        </ToolModalErrorBoundary>,
+      );
+
+      expect(screen.getByText('Failed to load tool details')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

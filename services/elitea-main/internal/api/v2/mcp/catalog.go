@@ -27,6 +27,9 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
@@ -426,14 +429,9 @@ func (p postgresToolSource) toolkitTools(
 		return nil, err
 	}
 	defer rows.Close()
-	type toolkitRow struct {
-		id                             int64
-		name, toolkitType, description string
-		selected                       []byte
-	}
-	var instances []toolkitRow
+	var instances []toolkitCatalogRow
 	for rows.Next() {
-		var row toolkitRow
+		var row toolkitCatalogRow
 		if err := rows.Scan(&row.id, &row.name, &row.toolkitType, &row.description, &row.selected); err != nil {
 			return nil, err
 		}
@@ -449,40 +447,107 @@ func (p postgresToolSource) toolkitTools(
 	rows.Close()
 	discoveryCtx, cancel := context.WithTimeout(ctx, externalSchemaDeadline)
 	defer cancel()
-	var tools []Tool
-	schemaBytes := 0
-	for _, row := range instances {
+	return assembleToolkitTools(discoveryCtx, schema, access.actorID, instances, p.toolkitInstanceSchemas)
+}
+
+const (
+	externalCatalogDiscoveryConcurrency = 8
+	maxExternalCatalogTools             = 4096
+)
+
+type toolkitCatalogRow struct {
+	id                             int64
+	name, toolkitType, description string
+	selected                       []byte
+}
+
+type toolkitSchemaResolver func(
+	ctx context.Context,
+	schema string,
+	actorID, toolkitID int64,
+	toolkitType string,
+) (map[string]map[string]any, map[string]bool, bool, error)
+
+func assembleToolkitTools(
+	ctx context.Context,
+	schema string,
+	actorID int64,
+	instances []toolkitCatalogRow,
+	resolve toolkitSchemaResolver,
+) ([]Tool, error) {
+	if len(instances) == 0 {
+		return nil, nil
+	}
+	type instanceToolsResult struct {
+		tools       []Tool
+		schemaBytes int
+	}
+	perInstance := make([]instanceToolsResult, len(instances))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(externalCatalogDiscoveryConcurrency)
+	var totalBytes atomic.Int64
+	var totalTools atomic.Int64
+
+	for index, row := range instances {
 		selected := selectedToolNames(row.selected)
 		if len(selected) == 0 {
 			continue
 		}
-		argumentSchemas, available, live, err := p.toolkitInstanceSchemas(discoveryCtx, schema, access.actorID, row.id, row.toolkitType)
-		if err != nil {
-			return nil, err
-		}
-		for _, tool := range selected {
-			if live && !available[tool] {
-				continue
-			}
-			inputSchema := unknownToolkitToolSchema()
-			if value, found := argumentSchemas[tool]; found {
-				inputSchema = value
-			}
-			encoded, err := json.Marshal(inputSchema)
+		group.Go(func() error {
+			argumentSchemas, available, live, err := resolve(groupCtx, schema, actorID, row.id, row.toolkitType)
 			if err != nil {
-				return nil, errExternalSchemaInvalid
+				return err
 			}
-			schemaBytes += len(encoded)
-			if schemaBytes > maxExternalSchemaBytes || len(tools) >= 4096 {
-				return nil, errExternalCatalogLimit
+			instanceTools := make([]Tool, 0, len(selected))
+			instanceBytes := 0
+			for _, tool := range selected {
+				if live && !available[tool] {
+					continue
+				}
+				inputSchema := unknownToolkitToolSchema()
+				if value, found := argumentSchemas[tool]; found {
+					inputSchema = value
+				}
+				encoded, err := json.Marshal(inputSchema)
+				if err != nil {
+					return errExternalSchemaInvalid
+				}
+				instanceBytes += len(encoded)
+				if instanceBytes > maxExternalSchemaBytes || len(instanceTools) >= maxExternalCatalogTools {
+					return errExternalCatalogLimit
+				}
+				instanceTools = append(instanceTools, Tool{
+					Name:        toolIdentifier(row.name + "_" + tool),
+					Description: fmt.Sprintf("Tool '%s' from toolkit type '%s'. Toolkit description: %s", tool, row.toolkitType, row.description),
+					InputSchema: inputSchema, toolkitID: row.id, toolkitToolName: tool,
+					toolkitType: guardrails.CanonicalKey(row.toolkitType),
+				})
 			}
-			tools = append(tools, Tool{
-				Name:        toolIdentifier(row.name + "_" + tool),
-				Description: fmt.Sprintf("Tool '%s' from toolkit type '%s'. Toolkit description: %s", tool, row.toolkitType, row.description),
-				InputSchema: inputSchema, toolkitID: row.id, toolkitToolName: tool,
-				toolkitType: guardrails.CanonicalKey(row.toolkitType),
-			})
+			if totalBytes.Add(int64(instanceBytes)) > maxExternalSchemaBytes ||
+				totalTools.Add(int64(len(instanceTools))) > maxExternalCatalogTools {
+				return errExternalCatalogLimit
+			}
+			perInstance[index] = instanceToolsResult{
+				tools:       instanceTools,
+				schemaBytes: instanceBytes,
+			}
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	var tools []Tool
+	schemaBytes := 0
+	for _, item := range perInstance {
+		if len(item.tools) == 0 {
+			continue
 		}
+		schemaBytes += item.schemaBytes
+		if schemaBytes > maxExternalSchemaBytes || len(tools)+len(item.tools) > maxExternalCatalogTools {
+			return nil, errExternalCatalogLimit
+		}
+		tools = append(tools, item.tools...)
 	}
 	return rejectAmbiguousToolkitNames(tools), nil
 }

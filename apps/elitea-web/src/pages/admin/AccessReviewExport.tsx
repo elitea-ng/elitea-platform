@@ -22,11 +22,8 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
-import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
+import { useAdminConsole } from './api/adminConsoleApi';
 import { ACCESS_REVIEW_SETS, downloadAccessReview, type AccessReviewSet } from './api/adminAccessReportsApi';
-
-/** The names the server's gate accepts. */
-const EXPORT_PERMISSIONS = ['access.roles.view', 'admin.auth.users', 'modes.users', 'entitlements.export'];
 
 /** What to download: every set as JSON, or one set as CSV. */
 type ExportChoice = 'all' | AccessReviewSet;
@@ -49,9 +46,6 @@ function choiceLabel(choice: ExportChoice): string {
   }
 }
 
-function showsExport(): boolean {
-  return !adminUiPermissionsKnown() || EXPORT_PERMISSIONS.some((name) => adminUiShowsControlFor(name));
-}
 
 /** The first day of the month before today, for the default period. */
 function defaultFrom(today: Date): string {
@@ -64,7 +58,9 @@ export function AccessReviewExport(): ReactNode {
   const [choice, setChoice] = useState<ExportChoice>('all');
   const [exporting, setExporting] = useState(false);
   const [failed, setFailed] = useState(false);
-  if (!showsExport()) return null;
+  // Shown unless the document says the caller may not export; the server decides.
+  const mayExport = useAdminConsole().holdsAction('access_review_export') !== false;
+  if (!mayExport) return null;
 
   const periodValid = fromDay === '' || toDay === '' || fromDay <= toDay;
   const onExport = (): void => {

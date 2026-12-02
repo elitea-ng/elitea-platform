@@ -50,7 +50,7 @@ func (h *Handler) ImageEdit(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, bErr := h.router.ImageEditRequest(ctx, bifReq)
-	h.writeUnary(w, resp, bErr)
+	h.writeUnaryContext(ctx, w, resp, bErr)
 	if bErr == nil && resp != nil {
 		h.billImageResponse(ctx, provider, model, spec, quote, resp)
 	}
@@ -88,7 +88,7 @@ func (h *Handler) ImageVariation(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp, bErr := h.router.ImageVariationRequest(ctx, bifReq)
-	h.writeUnary(w, resp, bErr)
+	h.writeUnaryContext(ctx, w, resp, bErr)
 	if bErr == nil && resp != nil {
 		h.billImageResponse(ctx, provider, model, spec, quote, resp)
 	}

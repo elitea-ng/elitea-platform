@@ -37,13 +37,10 @@
  *
  * ## Six labelled areas (ADR-0059 decision 6, R3.2, issue 2532)
  *
- * A new install, which the E2E stack is, has the capability document's
- * `admin_console_areas` switch on: the navigation is six labelled areas, each
- * listing the items the document opens, and "Tasks" and "Schedules & Tasks"
- * are one item whose page links both. J37g turns the switch off in its own
- * page only (it rewrites that page's document read, so no other journey sees
- * it) and asserts the two unlabelled groups an upgraded deployment keeps for
- * one release.
+ * The navigation is six labelled areas, each listing the items the capability
+ * document opens, and "Tasks" and "Schedules & Tasks" are one item whose page
+ * links both. The two unlabelled groups an upgrade kept for one release, and
+ * the switch that kept them, are gone (R4.9, issue 2623).
  */
 import { test as adminTest, expect, type Page } from '@playwright/test';
 
@@ -138,35 +135,6 @@ const AREAS = [
   { id: 'agents_governance', label: 'Agents and governance' },
   { id: 'security', label: 'Security' },
   { id: 'platform', label: 'Platform' },
-] as const;
-
-/**
- * The two unlabelled groups an upgraded deployment keeps while the switch is
- * off, in their order: what J37g asserts.
- */
-const TWO_GROUP_ITEMS = [
-  ['users', 'roles', 'access', 'access-history', 'identity-providers', 'scim', 'projects', 'secrets', 'app-requests'],
-  [
-    'configuration',
-    'client-applications',
-    'branding',
-    'email',
-    'features',
-    'service-descriptors',
-    'toolkit-types',
-    'governance',
-    'agent-registry',
-    'connector-requests',
-    'delegation-review',
-    'credential-inventory',
-    'permission-trimming',
-    'budgets',
-    'audit',
-    'retention',
-    'tasks',
-    'kill-switch',
-    'schedules',
-  ],
 ] as const;
 
 /** The ONE `goto` in this file: the landing page an operator actually opens. */
@@ -334,43 +302,4 @@ adminTest('J37f: every admin page renders on the one type scale', async ({ page 
     });
     await expectTypeScale(page, item.path);
   }
-});
-
-/*
- * The switch off: an upgraded deployment keeps the two unlabelled groups for
- * one release (the upgrade note says so). The switch is a platform setting,
- * and writing it would change the console of every journey running beside
- * this one, so this page alone reads a document whose switch is off: the
- * route answers the server's own document with the one field changed.
- */
-adminTest('J37g: with admin_console_areas off, the two unlabelled groups render unchanged', async ({ page }) => {
-  await page.route('**/api/v2/admin/console', async (route) => {
-    const response = await route.fetch();
-    const document = (await response.json()) as Record<string, unknown>;
-    expect(document['admin_console_areas'], 'a new install has the six areas on').toBe(true);
-    await route.fulfill({ response, json: { ...document, admin_console_areas: false } });
-  });
-  await openAdminLanding(page);
-  const nav = page.getByRole('navigation', { name: 'Admin navigation' });
-
-  await expect(nav.getByTestId(/^admin-nav-area-/)).toHaveCount(0);
-  const links = nav.getByRole('link');
-  await expect(links).toHaveCount(TWO_GROUP_ITEMS.flat().length);
-  const ids = await links.evaluateAll((anchors) => anchors.map((anchor) => anchor.getAttribute('data-testid')));
-  expect(ids).toEqual(TWO_GROUP_ITEMS.flat().map((id) => `admin-nav-item-${id}`));
-  await expect(nav.getByText('Schedules & Tasks')).toBeVisible();
-
-  // Both groups' pages still open by clicking, Roles among them: since R3.9b
-  // (issue 2615) its address opens the Matrix tab of Access.
-  await nav.getByTestId('admin-nav-item-roles').click();
-  await page.waitForURL((url) => url.pathname === '/admin/app/access' && url.search === '?tab=matrix', {
-    timeout: 20_000,
-  });
-  await expect(page.getByRole('heading', { level: 1, name: 'Access', exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('table', { name: 'Permission matrix' })).toBeVisible({ timeout: 20_000 });
-  await nav.getByTestId('admin-nav-item-tasks').click();
-  await page.waitForURL((url) => url.pathname === '/admin/app/tasks', { timeout: 20_000 });
-  await expect(page.getByRole('heading', { level: 1, name: 'Tasks', exact: true })).toBeVisible({ timeout: 20_000 });
-  // The Tasks page shows no Schedules/Tasks strip with the switch off.
-  await expect(page.getByTestId('admin-schedules-tasks-tabs')).toHaveCount(0);
 });

@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/protobuf/proto"
 
@@ -390,6 +392,11 @@ func (s *AdmissionService) Submit(
 		Floor:                     request.Floor.Clone(),
 	})
 	if err != nil {
+		logExecutionFault(withExecutionSupportRef(ctx, executionID), faults.ExecutionLaunchFailed, err,
+			slog.String("execution_id", executionID),
+			slog.String("capability_id", request.CapabilityID),
+			slog.String("project_id", request.Identity.ResourceProjectID),
+		)
 		return executionapp.AdmissionOutcome{}, fmt.Errorf("admit agent execution: %w", err)
 	}
 	if outcome.ExecutionID == "" || outcome.CommandID == "" ||

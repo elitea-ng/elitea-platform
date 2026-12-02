@@ -1,4 +1,5 @@
-import { act, renderHook } from '@testing-library/react';
+import { createElement, memo, Profiler, useState } from 'react';
+import { act, render, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { installWebStorageShim } from '../../../../../test/webstorage';
@@ -215,5 +216,108 @@ describe('useRunEvent', () => {
       error: 'Execution authorization failed.',
       failureCode: 'AUTHORIZATION_FAILED',
     });
+  });
+
+  it('skips setFlowNodes cloning when active node is unchanged and clones only transitioning nodes on switch', () => {
+    const initialNodes: FlowNode[] = Array.from({ length: 50 }, (_, index) => ({
+      id: `node-${index}`,
+      type: 'agent',
+      position: { x: index * 10, y: 0 },
+      data: {},
+    }));
+    const { setFlowNodes, getNodes } = makeStatefulSetFlowNodes(initialNodes);
+    const { result } = renderHook(() =>
+      useRunEvent(setFlowNodes, { nodes: initialNodes.map(n => ({ id: n.id })) }),
+    );
+
+    act(() => result.current.onRcvAgentEvent({ type: 'agent_start', response_metadata: {} }));
+    const afterStart = getNodes();
+    expect(afterStart).toBe(initialNodes);
+
+    act(() =>
+      result.current.onRcvAgentEvent({
+        type: 'agent_llm_start',
+        response_metadata: { metadata: { langgraph_node: 'node-0' }, tool_run_id: 'r0' },
+      }),
+    );
+    const afterNode0 = getNodes();
+    expect(afterNode0[0]?.data.isPerforming).toBe(true);
+    for (let i = 1; i < 50; i++) {
+      expect(afterNode0[i]).toBe(initialNodes[i]);
+    }
+
+    // Unhandled high-frequency chunk or same-node completion must not clone any node.
+    act(() => {
+      result.current.onRcvAgentEvent({ type: 'agent_llm_chunk', response_metadata: {} });
+      result.current.onRcvAgentEvent({
+        type: 'agent_llm_end',
+        response_metadata: { metadata: { langgraph_node: 'node-0' }, tool_run_id: 'r0' },
+      });
+    });
+    expect(getNodes()).toBe(afterNode0);
+
+    // Transitioning node-0 -> node-1 only clones node-0 and node-1; nodes 2..49 keep exact references.
+    act(() =>
+      result.current.onRcvAgentEvent({
+        type: 'agent_llm_start',
+        response_metadata: { metadata: { langgraph_node: 'node-1' }, tool_run_id: 'r1' },
+      }),
+    );
+    const afterNode1 = getNodes();
+    expect(afterNode1[0]?.data.isPerforming).toBeUndefined();
+    expect(afterNode1[1]?.data.isPerforming).toBe(true);
+    for (let i = 2; i < 50; i++) {
+      expect(afterNode1[i]).toBe(afterNode0[i]);
+    }
+  });
+
+  it('does not re-render unrelated memoized node cards when one node becomes active', () => {
+    const renderCounts: Record<string, number> = { 'node-0': 0, 'node-1': 0, 'node-2': 0, 'node-3': 0 };
+    const NodeCardStub = memo(function NodeCardStub({ node }: { readonly node: FlowNode }) {
+      renderCounts[node.id] = (renderCounts[node.id] ?? 0) + 1;
+      return createElement('div', { 'data-testid': `card-${node.id}` }, String(Boolean(node.data.isPerforming)));
+    });
+
+    const initialNodes: FlowNode[] = ['node-0', 'node-1', 'node-2', 'node-3'].map(id => ({
+      id,
+      type: 'agent',
+      position: { x: 0, y: 0 },
+      data: {},
+    }));
+
+    let emitEvent: ((event: Parameters<ReturnType<typeof useRunEvent>['onRcvAgentEvent']>[0]) => void) | undefined;
+
+    function CanvasHarness() {
+      const [nodes, setNodes] = useState<FlowNode[]>(initialNodes);
+      const { onRcvAgentEvent } = useRunEvent(setNodes, { nodes: initialNodes.map(n => ({ id: n.id })) });
+      emitEvent = onRcvAgentEvent;
+      return createElement(
+        Profiler,
+        { id: 'canvas', onRender: () => undefined },
+        nodes.map(node => createElement(NodeCardStub, { key: node.id, node })),
+      );
+    }
+
+    render(createElement(CanvasHarness));
+    expect(renderCounts).toEqual({ 'node-0': 1, 'node-1': 1, 'node-2': 1, 'node-3': 1 });
+
+    act(() => {
+      emitEvent?.({ type: 'agent_start', response_metadata: {} });
+    });
+    act(() => {
+      emitEvent?.({ type: 'agent_llm_start', response_metadata: { metadata: { langgraph_node: 'node-0' }, tool_run_id: 'r0' } });
+    });
+    expect(renderCounts['node-0']).toBe(2);
+    expect(renderCounts['node-1']).toBe(1);
+    expect(renderCounts['node-2']).toBe(1);
+    expect(renderCounts['node-3']).toBe(1);
+
+    act(() => {
+      emitEvent?.({ type: 'agent_llm_start', response_metadata: { metadata: { langgraph_node: 'node-1' }, tool_run_id: 'r1' } });
+    });
+    expect(renderCounts['node-0']).toBe(3);
+    expect(renderCounts['node-1']).toBe(2);
+    expect(renderCounts['node-2']).toBe(1);
+    expect(renderCounts['node-3']).toBe(1);
   });
 });

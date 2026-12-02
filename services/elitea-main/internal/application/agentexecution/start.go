@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -409,6 +411,22 @@ func NewCurrentApplicationStartService(
 }
 
 func (service *CurrentApplicationStartService) StartCurrentApplication(
+	ctx context.Context,
+	request CurrentApplicationStartRequest,
+) (CurrentApplicationStartOutcome, error) {
+	outcome, err := service.startCurrentApplication(ctx, request)
+	if err != nil {
+		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("conversation_uuid", request.ConversationUUID),
+			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("question_id", request.QuestionID),
+		)
+	}
+	return outcome, err
+}
+
+func (service *CurrentApplicationStartService) startCurrentApplication(
 	ctx context.Context,
 	request CurrentApplicationStartRequest,
 ) (CurrentApplicationStartOutcome, error) {

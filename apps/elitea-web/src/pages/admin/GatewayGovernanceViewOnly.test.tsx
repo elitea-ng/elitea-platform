@@ -14,7 +14,7 @@ import { server } from '@/test/setup';
 
 import { AdminGatewayGovernance } from './GatewayGovernance';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
 const ROWS = [
   { id: 'g1', type: 'budget', section: 'governance', name: 'team-budget', data: {}, enabled: true },
@@ -28,7 +28,6 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
-  delete (window as { admin_ui_config?: unknown }).admin_ui_config;
 });
 
 describe('Admin › LLM Governance › view only', () => {
@@ -63,11 +62,7 @@ describe('Admin › LLM Governance › view only', () => {
   // guardrails. The control is disabled, never hidden; the 403 is the server's
   // (admin.llm-manager.spec.ts asserts both on the running stack).
   it('disables the guardrail preset for a writer without llm.guardrails.manage', async () => {
-    serveConsoleLevel('write', 'llm-governance');
-    (window as { admin_ui_config?: unknown }).admin_ui_config = {
-      permissions: ['llm.policy.view', 'llm.policy.manage'],
-      user_name: 'llm@example.com',
-    };
+    serveConsoleLevelActions('write', ['llm-governance'], []);
     renderAdminRoute(<AdminGatewayGovernance />);
 
     await screen.findByText('team-budget');
@@ -75,14 +70,12 @@ describe('Admin › LLM Governance › view only', () => {
     expect(screen.getByTestId('governance-guardrail-preset')).toBeDisabled();
   });
 
-  it('keeps the guardrail preset for a holder of llm.guardrails.manage or the legacy name', async () => {
-    serveConsoleLevel('write', 'llm-governance');
-    for (const permissions of [['llm.guardrails.manage'], ['configuration.governance']]) {
-      (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions, user_name: 'ops@example.com' };
-      const view = renderAdminRoute(<AdminGatewayGovernance />);
-      await screen.findByText('team-budget');
-      await waitFor(() => expect(screen.getByTestId('governance-guardrail-preset')).toBeEnabled());
-      view.unmount();
-    }
+  // The server's action table maps both llm.guardrails.manage and the legacy
+  // configuration.governance to `guardrails_manage` (console_actions_test.go).
+  it('keeps the guardrail preset for a holder of the guardrails_manage action', async () => {
+    serveConsoleLevelActions('write', ['llm-governance'], ['guardrails_manage']);
+    renderAdminRoute(<AdminGatewayGovernance />);
+    await screen.findByText('team-budget');
+    await waitFor(() => expect(screen.getByTestId('governance-guardrail-preset')).toBeEnabled());
   });
 });

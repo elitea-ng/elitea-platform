@@ -217,7 +217,6 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/platform_routines/administration/{id} -
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_schemas/{mode} -
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_suggestions/{mode}/{key} -
-allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section admin_console
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agents
@@ -260,7 +259,6 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section voice_features
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section web_search
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section worker_egress
-allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section admin_console
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agents

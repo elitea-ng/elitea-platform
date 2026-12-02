@@ -33,6 +33,12 @@
       ]
     }
   ],
+  "actions": [
+    "access_read",
+    "access_review_export",
+    "audit_trail_view",
+    "break_glass_review"
+  ],
   "roles": [
     {
       "name": "security_auditor",
@@ -40,6 +46,5 @@
       "built_in": true
     }
   ],
-  "elevation": null,
-  "admin_console_areas": true
+  "elevation": null
 }

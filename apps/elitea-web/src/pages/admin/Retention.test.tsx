@@ -16,7 +16,7 @@ import { server } from '@/test/setup';
 import { AdminRetention } from './Retention';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
 interface RecordedRequest {
   readonly method: string;
@@ -94,7 +94,6 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('AdminRetention - policies', () => {
@@ -223,8 +222,7 @@ describe('AdminRetention - view only', () => {
 // for either of its permissions, so each tab checks its own.
 describe('AdminRetention - one permission of two', () => {
   it('lets a legal-hold manager place holds while the retention policy stays disabled', async () => {
-    serveConsoleLevel('write', 'data-retention');
-    window.admin_ui_config = { permissions: ['legal_hold.manage'], vite_server_url: '/api/v2' };
+    serveConsoleLevelActions('write', ['data-retention'], ['legal_hold_manage']);
     const user = userEvent.setup();
     renderAdminRoute(<AdminRetention />);
 

@@ -71,6 +71,12 @@ export interface ChatBoxAttachmentsGate {
   readonly gated: boolean;
   /** The target's `version_details`, or `undefined` when it has none (not an agent, or not fetched yet). */
   readonly versionDetails: unknown;
+  /** Top-level fetched details for the target (for `agent_type` checks), or `undefined`. */
+  readonly participantDetails: unknown;
+  /** True while a versioned target's details are still resolving (before details settle). */
+  readonly isResolvingDetails: boolean;
+  /** True when fetching a versioned target's details failed. */
+  readonly isDetailsFailed: boolean;
 }
 
 export function useChatBoxAttachmentsGate({ target: resolved, isAgentsPage }: UseChatBoxAttachmentsGateParams): ChatBoxAttachmentsGate {
@@ -79,12 +85,24 @@ export function useChatBoxAttachmentsGate({ target: resolved, isAgentsPage }: Us
   // `null` when the target is not a versioned entity: the details hook throws
   // `assertNever` for a toolkit/MCP/user row, and there is nothing to gate on
   // for a plain-model conversation anyway.
-  const { activeParticipantDetails } = useActiveParticipantDetails({
+  const { activeParticipantDetails, isLoadingDetails, isDetailsFailed } = useActiveParticipantDetails({
     activeParticipant: gated ? (target as Record<string, unknown>) : null,
   });
   const internalTools = useMemo(() => readInternalTools(activeParticipantDetails), [activeParticipantDetails]);
 
   const gate = shouldDisableParticipantAttachments(toParticipant(target), internalTools);
   const versionDetails = gated ? activeParticipantDetails['version_details'] : undefined;
-  return useMemo(() => ({ gated: gate, versionDetails }), [gate, versionDetails]);
+  const participantDetails = gated ? activeParticipantDetails : undefined;
+  const failed = gated && isDetailsFailed;
+  const resolving = gated && !failed && (isLoadingDetails || versionDetails === undefined);
+  return useMemo(
+    () => ({
+      gated: gate,
+      versionDetails,
+      participantDetails,
+      isResolvingDetails: resolving,
+      isDetailsFailed: failed,
+    }),
+    [gate, versionDetails, participantDetails, resolving, failed],
+  );
 }

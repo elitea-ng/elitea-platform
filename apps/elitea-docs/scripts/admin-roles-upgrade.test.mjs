@@ -126,10 +126,14 @@ describe('the administrative roles upgrade page (ADR-0059 R3.14)', () => {
     assert.ok(checkUpgradePage(broken, ANCHORS, noteExists).some((f) => f.includes('2000-01-01-1-none.md')));
   });
 
-  it('names the sunset as a date that is still to be set', () => {
-    // Either still to be set, or named as a calendar date once #2579 sets it.
+  it('names the sunset date of the registry', () => {
+    // #2579 set SunsetAfter; the page names that date, not "to be set".
+    const registry = readFileSync(fileURLToPath(new URL('services/elitea-main/internal/adminaccess/registry.go', REPO)), 'utf8');
+    const sunsetAfter = /\bSunsetAfter\s*=\s*"(\d{4}-\d{2}-\d{2})"/.exec(registry)?.[1];
+    assert.ok(sunsetAfter, 'registry.go sets SunsetAfter');
     const sunset = sections(page).get('The sunset date') ?? '';
-    assert.match(sunset, /\bto be set\b|\b\d{4}-\d{2}-\d{2}\b/);
+    assert.ok(sunset.includes(sunsetAfter), `"## The sunset date" names ${sunsetAfter}`);
+    assert.doesNotMatch(sunset, /\bto be set\b/);
   });
 
   it('lists every ADR-0059 upgrade note in its table', () => {

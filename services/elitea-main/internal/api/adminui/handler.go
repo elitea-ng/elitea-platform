@@ -48,9 +48,9 @@ type Config struct {
 	//
 	// It is required, not optional, on any deployment that has one. The cookie
 	// no longer carries claims: after 0117 its value is an opaque identifier,
-	// so the HMAC reader below finds nothing in it and this page falls back to
-	// an empty permission list — the exact empty-sidebar defect this file's
-	// comment records, reintroduced from the other side. A nil value keeps the
+	// so the HMAC reader below finds nothing in it and this page would mark a
+	// signed-in operator unauthenticated — the missing-identity defect this
+	// file's comment records, reintroduced from the other side. A nil value keeps the
 	// pre-0117 behaviour for a deployment that composes no store.
 	Sessions BrowserSessions
 
@@ -98,22 +98,22 @@ func (h *Handler) Routes() chi.Router {
 }
 
 type adminUIConfig struct {
-	ViteServerURL string   `json:"vite_server_url"`
-	ViteBaseURI   string   `json:"vite_base_uri"`
-	UserID        any      `json:"user_id"`
-	UserName      string   `json:"user_name"`
-	UserEmail     string   `json:"user_email"`
-	Permissions   []string `json:"permissions"`
-	// Access says WHY `permissions` is what it is, because an empty list alone
-	// cannot: it is injected for a user who holds no administration role, for
-	// a caller with no (or an expired) session, and for a lookup that failed.
-	// The SPA treats those three differently (refuse / sign in / try again).
-	// Presentation only, like `permissions`: every admin route re-checks.
+	ViteServerURL string `json:"vite_server_url"`
+	ViteBaseURI   string `json:"vite_base_uri"`
+	UserID        any    `json:"user_id"`
+	UserName      string `json:"user_name"`
+	UserEmail     string `json:"user_email"`
+	// Access is the one statement about the caller the console needs before
+	// its first request: whether to mount at all. It tells apart a user who
+	// holds no administration role, a caller with no (or an expired) session,
+	// and a lookup that failed, which the SPA treats differently (refuse /
+	// sign in / try again). Presentation only: every admin route re-checks.
+	//
+	// The flat permission list that used to ride beside it is gone (ADR-0059
+	// decision 6, R4.9, issue 2623): what the console shows comes from the
+	// capability document (GET /api/v2/admin/console), which the server
+	// computes from the registry the gates use, and nothing else.
 	Access string `json:"access"`
-	// Roles is always empty. The resolver reports permissions only, and no
-	// bundle reads this field. It stays in the payload so an older admin
-	// bundle that reads `roles` gets an empty list, never "super_admin".
-	Roles []string `json:"roles"`
 }
 
 // The four values of adminUIConfig.Access.
@@ -152,30 +152,25 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	cfg := adminUIConfig{
 		ViteServerURL: h.cfg.ViteServerURL,
 		ViteBaseURI:   h.cfg.BasePath,
-		Permissions:   []string{},
-		Roles:         []string{},
 		// No identity found yet. Every branch below that finds one overwrites it.
 		Access: accessUnauthenticated,
 	}
 
-	// Read the operator from the request, then resolve the permissions that
-	// operator really holds.
+	// Read the operator from the request, then resolve whether that operator
+	// really holds any administration permission.
 	//
 	// TWO credential sources, in the order apimw.Auth reads them. Reading only
-	// the second is what emptied the admin sidebar:
+	// the second once lost the operator on a Form deployment:
 	//
 	//  1. The Form session. A Form deployment logs a browser in at
 	//     /auth/login, which stores an opaque server-side session under
 	//     `elitea_browser_auth` — a different cookie, with a different shape,
 	//     from a different store. No `elitea_session` cookie exists on that
-	//     browser at all, so source 2 found nothing, the handler injected
-	//     `permissions: []`, and the SPA hid every nav item it has:
-	//     `adminNavItems.ts` shows an item only when the injected list carries
-	//     one of its permissions. The operator got a sidebar containing nothing
-	//     but their own avatar, and ten implemented pages reachable only by
-	//     typing a URL. `user_name` was empty for the same reason, which is why
-	//     the footer read the generic fallback "Admin" rather than an address —
-	//     one cause, both symptoms. This source used to be the X-Auth-*
+	//     browser at all, so source 2 found nothing and the page carried no
+	//     identity: the console of that time showed an empty sidebar, and
+	//     `user_name` was empty, so the footer read the generic fallback
+	//     "Admin" rather than an address. Today the same miss would mark the
+	//     operator `unauthenticated` and the console would not mount. This source used to be the X-Auth-*
 	//     projection an authenticating edge copied onto the request; that edge
 	//     plane is gone (#1359) and the cookie is read here instead.
 	//
@@ -204,11 +199,10 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	//     in apimw.Auth (auth_sealed.go). Its permissions are its elevation's
 	//     only (CredentialKindSealed). A sealed cookie that is not a live
 	//     sealed session counts as absent here too.
-	if userID, permissions, access, ok := h.sealedSession(r); ok {
+	if userID, access, ok := h.sealedSession(r); ok {
 		cfg.Access = access
 		if userID > 0 {
 			cfg.UserID = userID
-			cfg.Permissions = permissions
 			if email := h.lookupEmail(r.Context(), userID); email != "" {
 				cfg.UserEmail = email
 				cfg.UserName = email
@@ -218,11 +212,10 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 		// The session carries an ID and never an address, so the display name
 		// comes from the database — after the resolver has confirmed the user
 		// is real and active, never before.
-		userID, permissions, access := h.resolveFormSession(r.Context(), principal)
+		userID, access := h.resolveFormSession(r.Context(), principal)
 		cfg.Access = access
 		if userID > 0 {
 			cfg.UserID = userID
-			cfg.Permissions = permissions
 			if email := h.lookupEmail(r.Context(), userID); email != "" {
 				cfg.UserEmail = email
 				cfg.UserName = email
@@ -231,9 +224,9 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	} else if cookie, err := r.Cookie("elitea_session"); err == nil {
 		// SOURCE 2 IS NOW TWO SHAPES, and the prefix decides which. After
 		// shared migration 0117 the cookie carries an opaque identifier and no
-		// claims at all, so reading only the HMAC form would leave every
-		// OIDC-authenticated operator with an empty sidebar — the same defect
-		// the comment above records, from the other side.
+		// claims at all, so reading only the HMAC form would lose every
+		// OIDC-authenticated operator — the same defect the comment above
+		// records, from the other side.
 		userID, ref, email, state := h.sessionIdentity(r, cookie.Value)
 		cfg.Access = state
 		if state == "" {
@@ -249,7 +242,7 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 			// guards for no reason.
 			if userID > 0 {
 				cfg.UserID = userID
-				cfg.Permissions, cfg.Access = h.resolvePermissions(r.Context(), userID, ref)
+				cfg.Access = h.resolveAccess(r.Context(), userID, ref)
 			}
 		}
 	}
@@ -287,10 +280,10 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 
 	// This page is per-operator and must never be replayed to another one.
 	//
-	// It carries the signed-in operator's address and the exact list of
-	// administration-mode permissions they hold. Until the Form session
+	// It carries the signed-in operator's address and whether they hold any
+	// administration permission. Until the Form session
 	// source above existed, the runtime deployment received a byte-identical
-	// payload on every load — empty permissions, empty name — so a cache could
+	// payload on every load — no access, empty name — so a cache could
 	// not leak anything. It can now: with no directive and no validator, a
 	// shared proxy or the browser's own disk cache may store this response and
 	// serve it after a logout, or to the next person on the machine, who then
@@ -340,7 +333,7 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 //   - `script-src 'self'` denies a foreign script origin, so a bootstrap
 //     loader cannot pull the real payload from an attacker host.
 //   - `connect-src 'self'` denies the exfiltration leg. Script running in
-//     this page reaches the operator's permissions, address and session; with
+//     this page reaches the operator's address and session; with
 //     no route off the origin, reading them is worth much less.
 //   - `base-uri 'none'` stops an injected <base> from re-pointing every
 //     relative asset and API path; `object-src 'none'` removes the plugin
@@ -373,19 +366,18 @@ func spaContentSecurityPolicy(inlineScript string) string {
 	}, "; ")
 }
 
-// resolvePermissions returns the administration-mode permissions of one user.
-//
-// It returns an empty list on ANY error, a refusal included. The injected list
-// is a presentation hint for the admin SPA, so an empty list hides controls.
-// It never grants anything: every admin route resolves the permissions again.
+// resolveAccess answers whether one user holds any administration-mode
+// permission: granted, denied, or unavailable when the resolver failed. It is
+// a presentation hint for the admin SPA's boot gate and grants nothing: every
+// admin route resolves the permissions again.
 //
 // The principal is the browser session the cookie named (kind `session`, with
 // the server-side row's reference, 0 for the legacy signed cookie): since
 // ADR-0059 R1.2a the credential decides the administration set, and a
 // principal without a kind resolves none.
-func (h *Handler) resolvePermissions(ctx context.Context, userID, sessionRef int64) ([]string, string) {
+func (h *Handler) resolveAccess(ctx context.Context, userID, sessionRef int64) string {
 	if h.cfg.Resolver == nil {
-		return []string{}, accessUnavailable
+		return accessUnavailable
 	}
 	resolution, err := h.cfg.Resolver.ResolvePermissions(
 		ctx,
@@ -400,12 +392,9 @@ func (h *Handler) resolvePermissions(ctx context.Context, userID, sessionRef int
 	if err != nil {
 		slog.DebugContext(ctx, "admin ui: permission resolution refused or failed",
 			"user_id", userID, "error", err)
-		return []string{}, classifyResolverError(err)
+		return classifyResolverError(err)
 	}
-	if resolution.Permissions == nil {
-		return []string{}, accessDenied
-	}
-	return resolution.Permissions, accessFor(resolution.Permissions)
+	return accessFor(resolution.Permissions)
 }
 
 // sealedSession reads the sealed break-glass cookie. ok is false when the
@@ -413,30 +402,30 @@ func (h *Handler) resolvePermissions(ctx context.Context, userID, sessionRef int
 // a live sealed session: the other sources decide then. A store that did not
 // answer is ok with the access "unavailable", never a fall-through to another
 // session the person did not choose for the console.
-func (h *Handler) sealedSession(r *http.Request) (int64, []string, string, bool) {
+func (h *Handler) sealedSession(r *http.Request) (int64, string, bool) {
 	cookie, err := r.Cookie(browsersession.SealedCookieName)
 	if err != nil || cookie.Value == "" {
-		return 0, nil, "", false
+		return 0, "", false
 	}
 	sealed, ok := h.cfg.Sessions.(apimw.SealedSessionValidator)
 	if !ok || sealed == nil {
-		return 0, nil, "", false
+		return 0, "", false
 	}
 	session, err := sealed.ValidateSealed(r.Context(), cookie.Value)
 	if err != nil {
 		if errors.Is(err, browsersession.ErrNotFound) || errors.Is(err, browsersession.ErrRevoked) ||
 			errors.Is(err, browsersession.ErrExpired) || errors.Is(err, browsersession.ErrIdle) ||
 			errors.Is(err, browsersession.ErrMalformedCookie) || errors.Is(err, browsersession.ErrSealedUnavailable) {
-			return 0, nil, "", false
+			return 0, "", false
 		}
 		slog.WarnContext(r.Context(), "admin ui: sealed session store failed", "error", err)
-		return 0, nil, accessUnavailable, true
+		return 0, accessUnavailable, true
 	}
 	principal := session.User()
 	principal.BrowserSessionProvider = browsersession.ProviderSealed
 	principal.CredentialKind = auth.CredentialKindSealed
-	userID, permissions, access := h.resolveFormSession(r.Context(), principal)
-	return userID, permissions, access, true
+	userID, access := h.resolveFormSession(r.Context(), principal)
+	return userID, access, true
 }
 
 // formSessionPrincipal reads the Form session cookie. A missing, rejected or
@@ -454,8 +443,8 @@ func (h *Handler) formSessionPrincipal(r *http.Request) (auth.User, bool) {
 	return principal, true
 }
 
-// resolveFormSession resolves the permissions of the Form session's
-// principal.
+// resolveFormSession resolves the Form session's principal and whether it
+// holds any administration-mode permission.
 //
 // It hands the WHOLE principal to the resolver rather than a bare numeric ID,
 // so the resolver — the component that cross-checks the ids and reports the
@@ -463,10 +452,10 @@ func (h *Handler) formSessionPrincipal(r *http.Request) (auth.User, bool) {
 //
 // The returned user ID is 0 whenever the resolver refused or failed — an
 // absent, suspended or unmatched principal — and the caller then injects no
-// identity, not a partial one. The third value is the Access reason.
-func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (int64, []string, string) {
+// identity, not a partial one. The second value is the Access reason.
+func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (int64, string) {
 	if h.cfg.Resolver == nil {
-		return 0, nil, accessUnavailable
+		return 0, accessUnavailable
 	}
 	resolution, err := h.cfg.Resolver.ResolvePermissions(
 		ctx, principal, auth.PermissionModeAdministration, "",
@@ -476,16 +465,12 @@ func (h *Handler) resolveFormSession(ctx context.Context, principal auth.User) (
 		// user, and the line only has to say that this branch refused.
 		slog.DebugContext(ctx, "admin ui: Form session permission resolution refused or failed",
 			"error", err)
-		return 0, nil, classifyResolverError(err)
+		return 0, classifyResolverError(err)
 	}
 	if resolution.UserID <= 0 {
-		return 0, nil, accessDenied
+		return 0, accessDenied
 	}
-	permissions := resolution.Permissions
-	if permissions == nil {
-		permissions = []string{}
-	}
-	return resolution.UserID, permissions, accessFor(permissions)
+	return resolution.UserID, accessFor(resolution.Permissions)
 }
 
 // lookupEmail returns the operator's address, or "" when there is no lookup
@@ -532,9 +517,9 @@ func sessionClaimUserID(claims map[string]any) (int64, bool) {
 // browsersession.LooksServerSide for why the two cannot be confused.
 //
 // A refused session yields no identity and no reason. This page is the admin
-// SPA's shell, not an API: it degrades to the empty permission list, which
-// hides every control, and the operator is sent to the login start by the
-// SPA's own session probe.
+// SPA's shell, not an API: it degrades to "unauthenticated", which mounts no
+// console, and the operator is sent to the login start by the SPA's own
+// session probe.
 //
 // The third value is "" when a session was read, and otherwise the Access
 // reason: a session the store answered is gone (missing, revoked, expired,
