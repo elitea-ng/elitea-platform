@@ -90,6 +90,7 @@ export function AccessReviewExport(): ReactNode {
       </Typography>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1 }}>
         <TextField
+          data-testid="admin-access-review-date"
           label={t('pages.admin.access.review.from', 'From')}
           type="date"
           size="small"
@@ -98,6 +99,7 @@ export function AccessReviewExport(): ReactNode {
           slotProps={{ inputLabel: { shrink: true }, htmlInput: { 'data-testid': 'admin-access-review-from' } }}
         />
         <TextField
+          data-testid="admin-access-review-date"
           label={t('pages.admin.access.review.to', 'To (included)')}
           type="date"
           size="small"
