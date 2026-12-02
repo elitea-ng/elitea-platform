@@ -86,6 +86,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
+import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 
@@ -152,11 +153,11 @@ const ADMIN_SCREENSHOT_STYLE = fileURLToPath(new URL('./admin-screenshot.css', i
  * so its visibility is the inverse of the collapsed state, read off the real
  * DOM rather than off `localStorage`.
  */
-async function adminShellSettled(page: Page): Promise<void> {
+async function adminShellSettled(page: Page, navLabel = 'Schedules and tasks'): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
-  await expect(
-    page.getByRole('navigation', { name: 'Admin navigation' }).getByText('Schedules and tasks'),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('navigation', { name: 'Admin navigation' }).getByText(navLabel)).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 /**
@@ -623,7 +624,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // it lists what the persona journeys leave waiting at that moment, so it
     // is masked.
     landmark: (page) => page.getByTestId('break-glass-request-form'),
-    mask: (page) => [page.getByTestId('break-glass-queue')],
+    // The records below the form (R3.11: the reviews, the revert list and
+    // the history) list what the journeys left behind as well.
+    mask: (page) => [page.getByTestId('break-glass-queue'), page.getByTestId('break-glass-records')],
   },
 ];
 
@@ -659,11 +662,11 @@ for (const route of ADMIN_ROUTES) {
  * what MUI's `colorSchemeSelector` resolves against, so polling it is polling
  * the thing the stylesheet keys off.
  */
-async function useLightScheme(page: Page): Promise<void> {
+async function useLightScheme(page: Page, navLabel?: string): Promise<void> {
   await keepThemeOffTheServer(page);
   await page.evaluate(() => window.localStorage.setItem('el-mode', 'light'));
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await adminShellSettled(page);
+  await adminShellSettled(page, navLabel);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-el-scheme')), {
       timeout: 10_000,
@@ -815,10 +818,63 @@ for (const scheme of ['dark', 'light'] as const) {
     await settle(page);
     await expect(page).toHaveScreenshot(`admin-break-glass-banner${scheme === 'light' ? '-light' : ''}.png`, {
       fullPage: false,
-      // The queue follows what the journeys leave waiting.
-      mask: [...adminVolatileRegions(page), page.getByTestId('break-glass-queue')],
+      // The queue and the records follow what the journeys leave behind.
+      mask: [...adminVolatileRegions(page), page.getByTestId('break-glass-queue'), page.getByTestId('break-glass-records')],
       stylePath: ADMIN_SCREENSHOT_STYLE,
       ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
+ * The review after use (ADR-0059 R3.11, issue 2542): one review, served from
+ * the `v2.yaml` example of `getElevationReview` so the elevation, its
+ * changes, its grant and its reviewers are the same on every run; the ledger
+ * of the e2e stack follows the journeys that ran before.
+ */
+const REVIEW_EXAMPLE_ID = ELEVATION_REVIEW_EXAMPLE.elevation.id;
+
+test('@visual admin-break-glass-review', async ({ page }) => {
+  // @covers /admin/app/break-glass/reviews/$elevationId
+  const review = ELEVATION_REVIEW_EXAMPLE;
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/access/elevations/${REVIEW_EXAMPLE_ID}/review`),
+    (route) => route.fulfill({ json: review }),
+  );
+  await page.goto(BASE_URL + `/admin/app/break-glass/reviews/${REVIEW_EXAMPLE_ID}`, { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('break-glass-review-changes')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('break-glass-review-form')).toBeVisible();
+  await noProgressBar(page);
+  await shootAdmin(page, 'admin-break-glass-review');
+});
+
+/*
+ * Home of the emergency persona (ADR-0059 R3.3b, issue 2612): `emergency_access`
+ * opens Break-glass alone, so Home is the request form with the sealed
+ * sign-in runbook. The persona's own request follows the break-glass journeys,
+ * so the page is served "no request" for the shot.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  test.describe(`emergency persona (${scheme})`, () => {
+    test.use({ storageState: STORAGE_STATE.personas.emergency_access });
+
+    test(`@visual admin-home-emergency${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+      await page.route(
+        (url) => url.pathname.endsWith('/api/v2/admin/access/elevations/mine'),
+        (route) =>
+          route.fulfill({
+            json: { request: null, approving_roles: ['admin', 'super_admin'], default_duration_minutes: 60, max_duration_minutes: 240 },
+          }),
+      );
+      await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+      // The persona's console has one item: its expanded rail shows "Break-glass", not "Schedules and tasks".
+      await adminShellSettled(page, 'Break-glass');
+      if (scheme === 'light') await useLightScheme(page, 'Break-glass');
+      await expect(page.getByTestId('admin-home-emergency')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId('break-glass-request-form')).toBeVisible({ timeout: 20_000 });
+      await noProgressBar(page);
+      await shootAdmin(page, `admin-home-emergency${scheme === 'light' ? '-light' : ''}`);
     });
   });
 }

@@ -69,7 +69,14 @@ const OWNER = 'adminDangerousAction.ts';
  * (ADR-0059 decision 5, R3.10a): a field of the elevation the person types,
  * not the reason of a dangerous action, which no file of these builds.
  */
-const ELEVATION_REASON_FILES = new Set(['BreakGlassRequestCard.tsx', 'BreakGlassRequestForm.tsx', 'adminBreakGlassApi.ts']);
+const ELEVATION_REASON_FILES = new Set([
+  'BreakGlassRequestCard.tsx',
+  'BreakGlassRequestForm.tsx',
+  'adminBreakGlassApi.ts',
+  // The elevation list and the review read the reason code of an elevation (R3.11).
+  'BreakGlassElevations.tsx',
+  'BreakGlassReviewSummary.tsx',
+]);
 
 const SOURCE_RE = /\.(ts|tsx)$/;
 const TEST_RE = /\.(test|spec|stories)\.(ts|tsx)$/;

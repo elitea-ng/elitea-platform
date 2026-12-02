@@ -36,7 +36,7 @@ const MINE_KEY = getGetOwnElevationRequestQueryKey();
  * this is the success; the check keeps the error bodies of the generated
  * union out of the type.
  */
-function bodyOf<R extends { readonly status: number; readonly data: unknown }, S extends R['status']>(
+export function bodyOf<R extends { readonly status: number; readonly data: unknown }, S extends R['status']>(
   response: R,
   status: S,
 ): Extract<R, { status: S }>['data'] {
@@ -56,8 +56,12 @@ export function useOwnElevationRequest(enabled: boolean) {
   });
 }
 
-/** The requests that wait for the caller's answer, and the level an approval gives. */
-export function usePendingElevationRequests(enabled: boolean) {
+/**
+ * The requests that wait for the caller's answer, and the level an approval
+ * gives. `poll: false` (Home's count) reads the queue when the page mounts
+ * and polls no faster than the capability document.
+ */
+export function usePendingElevationRequests(enabled: boolean, poll = true) {
   return useQuery({
     queryKey: PENDING_KEY,
     queryFn: async (): Promise<ElevationList> => bodyOf(await listPendingElevationRequests(), 200),
@@ -65,7 +69,7 @@ export function usePendingElevationRequests(enabled: boolean) {
     retry: false,
     // A request waits 30 minutes by default; a queue open on a phone should
     // see a new one without a reload.
-    refetchInterval: 30_000,
+    refetchInterval: poll ? 30_000 : false,
   });
 }
 
@@ -129,7 +133,7 @@ export function useEndElevation() {
 /* ── refusals ──────────────────────────────────────────────────────────── */
 
 /** The refusal's `code` (v2.yaml ElevationRefusal), or `undefined` for any other failure. */
-function elevationRefusalCode(error: unknown): string | undefined {
+export function elevationRefusalCode(error: unknown): string | undefined {
   if (!(error instanceof EliteaApiError) || error.failure.kind !== 'http') return undefined;
   const body = error.failure.body;
   if (typeof body !== 'object' || body === null) return undefined;
@@ -183,6 +187,23 @@ const REFUSALS: Readonly<Record<string, () => string>> = {
   elevation_end_forbidden: () =>
     t('pages.admin.breakGlass.refusal.endForbidden', 'Only the holder or an approver can end this elevation.'),
   elevation_not_active: () => t('pages.admin.breakGlass.refusal.notActive', 'The elevation is not active.'),
+  // The review after use (R2.9a; R3.11, issue 2542).
+  elevation_reviewer_involved: () =>
+    t(
+      'pages.admin.breakGlass.refusal.reviewerInvolved',
+      'You held, asked for or approved this elevation, so someone else reviews it.',
+    ),
+  elevation_reviewer_not_eligible: () =>
+    t(
+      'pages.admin.breakGlass.refusal.reviewerNotEligible',
+      'Only the reviewers recorded when the elevation ended can record its review.',
+    ),
+  elevation_not_reviewable: () =>
+    t(
+      'pages.admin.breakGlass.refusal.notReviewable',
+      'This elevation does not wait for a review: it has not ended, or someone reviewed it already.',
+    ),
+  revert_not_found: () => t('pages.admin.breakGlass.refusal.revertNotFound', 'This entry of the revert list does not exist.'),
 };
 
 /** A sentence for the failure: the refusal's own, the server's `error`, or a generic one. */

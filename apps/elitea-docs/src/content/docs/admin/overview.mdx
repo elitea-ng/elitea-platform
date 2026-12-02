@@ -65,10 +65,15 @@ The console opens on **Home**, at `/admin/app`, and **Home** at the top of the s
 | App requests awaiting a decision | can decide App Requests |
 | Connector requests awaiting a decision | can decide Connector requests |
 | Delegations awaiting review | can decide Delegations awaiting review |
+| Elevation requests awaiting your answer | can change Break-glass and hold `access.breakglass.approve` |
+| Elevations awaiting your review | can change Break-glass and hold `access.breakglass.review` and can read the list of elevations |
+| Changes to revert after an unauthorized elevation | can change Break-glass and hold `access.breakglass.manage` |
 
 Each queue shows how many requests wait in it and links to its page. A queue you can only view is not shown, since nothing in it waits for you. When a count cannot be read, Home says so instead of showing zero.
 
-If your roles open only one area, the console skips Home and opens that area's first item. If they open no area, the console shows a page that says you have no administration access and whom to ask: your deployment's IT support contact, or otherwise the people who manage the deployment. That page has no sidebar and names no administrator.
+Home also shows the elevation of your browser session and, when you may ask for one, your own break-glass request (see [Break-glass access](/admin/break-glass#on-home)).
+
+If your roles open only one area, the console skips Home and opens that area's first item. The exception is a role that opens Break-glass alone (Emergency access): its Home is the break-glass request form. If they open no area, the console shows a page that says you have no administration access and whom to ask: your deployment's IT support contact, or otherwise the people who manage the deployment. That page has no sidebar and names no administrator.
 
 If you type the address of a page your roles do not open, the console shows an access-denied page for that item instead. It names the item, lists the roles that open it, and says whom to ask: the IT support contact your deployment has set, or otherwise the people who manage the deployment. It never names an administrator. If the roles cannot be read, the page says so rather than claiming that no role opens the item.
 

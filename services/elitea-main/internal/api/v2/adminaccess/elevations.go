@@ -110,6 +110,9 @@ type ElevationStore interface {
 	// requests), at most limit rows, and the size of the whole queue.
 	Pending(ctx context.Context, now time.Time, lifetime time.Duration, exclude int64, limit int) ([]registry.ElevationRecord, int, error)
 	History(ctx context.Context, limit, offset int) ([]registry.ElevationRecord, int, error)
+	// AwaitingReview reads the review queue of reviewer: the elevations in
+	// review_pending that recorded reviewer as a reviewer when they ended.
+	AwaitingReview(ctx context.Context, reviewer int64, limit, offset int) ([]registry.ElevationRecord, int, error)
 	People(ctx context.Context, ids []int64) (map[int64]Person, error)
 	// HoldsStanding reports whether the person holds permission through a
 	// standing role.
@@ -174,6 +177,11 @@ func (p *PostgresElevations) Pending(ctx context.Context, now time.Time, lifetim
 // History implements ElevationStore.
 func (p *PostgresElevations) History(ctx context.Context, limit, offset int) ([]registry.ElevationRecord, int, error) {
 	return registry.ElevationHistory(ctx, p.pool, limit, offset)
+}
+
+// AwaitingReview implements ElevationStore.
+func (p *PostgresElevations) AwaitingReview(ctx context.Context, reviewer int64, limit, offset int) ([]registry.ElevationRecord, int, error) {
+	return registry.ElevationsAwaitingReview(ctx, p.pool, reviewer, limit, offset)
 }
 
 // HoldsStanding implements ElevationStore.
@@ -577,7 +585,8 @@ func (h *ElevationsHandler) Pending(w http.ResponseWriter, r *http.Request) {
 	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: max(total, len(views)), Rows: views, ApprovalLevel: level})
 }
 
-// History answers the ledger newest first, paged by limit and offset.
+// History answers the ledger newest first, paged by limit and offset. With
+// awaiting_review=true it answers the caller's review queue instead (R3.3b).
 func (h *ElevationsHandler) History(w http.ResponseWriter, r *http.Request) {
 	_, actor, ok := h.caller(w, r)
 	if !ok {
@@ -585,6 +594,14 @@ func (h *ElevationsHandler) History(w http.ResponseWriter, r *http.Request) {
 	}
 	limit, offset, ok := pageOf(w, r)
 	if !ok {
+		return
+	}
+	awaiting, ok := awaitingReviewOf(w, r)
+	if !ok {
+		return
+	}
+	if awaiting {
+		h.awaitingReview(w, r, actor, limit, offset)
 		return
 	}
 	reviewer, err := h.store.HoldsStanding(r.Context(), actor, registry.AccessBreakglassReview)
@@ -610,7 +627,42 @@ func (h *ElevationsHandler) History(w http.ResponseWriter, r *http.Request) {
 	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: total, Rows: views})
 }
 
+// awaitingReview answers the elevations whose review waits for actor: in
+// review_pending, with actor among the reviewers recorded when they ended
+// (R2.9a). The caller is a recorded reviewer of every row, and a reviewer
+// reads the reason in the review, so every row carries its reason text.
+func (h *ElevationsHandler) awaitingReview(w http.ResponseWriter, r *http.Request, actor int64, limit, offset int) {
+	settings, ok := h.readSettings(w, r)
+	if !ok {
+		return
+	}
+	queue, total, err := h.store.AwaitingReview(r.Context(), actor, limit, offset)
+	if err != nil {
+		h.writeReadError(w, r, err)
+		return
+	}
+	views, ok := h.views(w, r, queue, h.now().UTC(), settings.RequestLifetime, func(registry.ElevationRecord) bool { return true })
+	if !ok {
+		return
+	}
+	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: total, Rows: views})
+}
+
 /* ── helpers ───────────────────────────────────────────────────────────── */
+
+// awaitingReviewOf reads the awaiting_review query parameter: absent is
+// false, and anything but true or false is a 400.
+func awaitingReviewOf(w http.ResponseWriter, r *http.Request) (bool, bool) {
+	switch r.URL.Query().Get("awaiting_review") {
+	case "", "false":
+		return false, true
+	case "true":
+		return true, true
+	default:
+		writeElevationRefusal(w, http.StatusBadRequest, CodeElevationRequestInvalid, "awaiting_review must be true or false")
+		return false, false
+	}
+}
 
 // caller answers the principal and its account, or writes the refusal.
 func (h *ElevationsHandler) caller(w http.ResponseWriter, r *http.Request) (auth.User, int64, bool) {

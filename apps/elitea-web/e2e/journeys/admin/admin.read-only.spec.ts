@@ -11,7 +11,10 @@
  * search, tabs and paging stay enabled).
  *
  * The review outcome form (R3.11, issue 2542) is the one write the auditor
- * holds; it is not merged, so the exception list is empty.
+ * holds. It is on the page of one review (`/break-glass/reviews/<id>`), which
+ * no navigation item is and so the walk never opens; the Break-glass page
+ * the walk does open lists the reviews with links only. The exception list
+ * stays empty.
  *
  * Read-only: it changes nothing, so both engines run it in parallel.
  */
@@ -34,7 +37,7 @@ test.use({ storageState: STORAGE_STATE.personas.security_auditor });
 const WRITE_CONTROL =
   /^(?!(?:get|put|post|patch|delete)\s+\/)\s*(?:bulk\s+|re-?|un)?(save|create|new|add|edit|delete|remove|clear|revoke|approve|reject|deny|invite|import|upload|reset|enable|disable|suspend|resume|rotate|grant|sync|adopt|publish|rename|bind|manage|test|validate|set|apply to)\b/i;
 
-/** Write controls the auditor may use: the review outcome form, once R3.11 ships. */
+/** Write controls the auditor may use on a walked page: none (the review form is on its own page). */
 const ALLOWED_WRITES: readonly RegExp[] = [];
 
 /** A row checkbox of a plain table or an MUI X data grid; the grid's select-all box is excluded. */
