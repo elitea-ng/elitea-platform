@@ -21,16 +21,20 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
 const (
-	accessReader    = "r010b-reader@autotest.local"
-	accessAuditor   = "r010b-auditor@autotest.local"
-	accessNobody    = "r010b-nobody@autotest.local"
-	accessRoles     = "/admin/access/roles"
-	accessHistory   = "/admin/access/history"
+	accessReader  = "r010b-reader@autotest.local"
+	accessAuditor = "r010b-auditor@autotest.local"
+	accessNobody  = "r010b-nobody@autotest.local"
+	accessRoles   = "/admin/access/roles"
+	accessHistory = "/admin/access/history"
+	// grantsOnly is the history's role grant source. This fixture has no admin
+	// audit table; internal/api/v2/adminaccess tests the union of the sources.
+	grantsOnly      = "kind=role_grant"
 	accessTokens    = "/admin/access/tokens"
 	accessDirectory = "/admin/auth_users/administration?limit=100&offset=0"
 )
@@ -53,7 +57,8 @@ func (e escalationEnvironment) gatedAccessRouter(email string) chi.Router {
 	})
 	accessGate := central(adminaccess.AccessRolesView, adminaccess.AdminAuthUsers, adminaccess.ModesUsers)
 	router.With(accessGate).Get(accessRoles, handler.AccessRoles)
-	router.With(accessGate).Get(accessHistory, handler.AccessHistory)
+	history := console.NewHistoryHandler(console.NewPostgresHistorySources(e.pool, nil), nil)
+	router.With(accessGate).Get(accessHistory, history.History)
 	router.With(accessGate).Get(accessTokens, handler.AccessTokens)
 	router.With(central(adminaccess.AdminAuthUsers)).Get("/admin/auth_users/{mode}", handler.AuthUsers)
 	return router
@@ -135,7 +140,7 @@ func TestTheAccessHistoryNamesWhoGrantedARoleWhenAndFromWhere(t *testing.T) {
 		forUser(setRoles(), plain)), http.StatusOK)
 
 	recorder := adminDo(t, env.gatedAccessRouter(accessAuditor), http.MethodGet,
-		fmt.Sprintf("%s?user_id=%d", accessHistory, plain), nil)
+		fmt.Sprintf("%s?%s&user_id=%d", accessHistory, grantsOnly, plain), nil)
 	expectStatus(t, recorder, http.StatusOK)
 	total, rows := decodeRows[accessGrant](t, recorder.Body.Bytes())
 	if total != 2 || len(rows) != 2 {
@@ -163,14 +168,14 @@ func TestTheAccessHistoryNamesWhoGrantedARoleWhenAndFromWhere(t *testing.T) {
 
 	// The role filter, and a page of one.
 	recorder = adminDo(t, env.gatedAccessRouter(accessAuditor), http.MethodGet,
-		fmt.Sprintf("%s?role=%s&limit=1", accessHistory, adminaccess.RoleLLMManager), nil)
+		fmt.Sprintf("%s?%s&role=%s&limit=1", accessHistory, grantsOnly, adminaccess.RoleLLMManager), nil)
 	expectStatus(t, recorder, http.StatusOK)
 	total, rows = decodeRows[accessGrant](t, recorder.Body.Bytes())
 	if total != 2 || len(rows) != 1 || rows[0].Action != "revoked" {
 		t.Fatalf("role filter = %d %+v, want total 2 and the newest row", total, rows)
 	}
 	recorder = adminDo(t, env.gatedAccessRouter(accessAuditor), http.MethodGet,
-		accessHistory+"?role=no_such_role", nil)
+		accessHistory+"?"+grantsOnly+"&role=no_such_role", nil)
 	expectStatus(t, recorder, http.StatusOK)
 	if total, rows = decodeRows[accessGrant](t, recorder.Body.Bytes()); total != 0 || len(rows) != 0 {
 		t.Fatalf("an unknown role lists %d %+v", total, rows)
@@ -189,7 +194,7 @@ func TestTheAccessReadsAreForTheAuditorAndNotTheDirectory(t *testing.T) {
 	for _, email := range []string{accessReader, accessAuditor} {
 		reader := env.gatedAccessRouter(email)
 		expectStatus(t, adminDo(t, reader, http.MethodGet, accessRoles, nil), http.StatusOK)
-		expectStatus(t, adminDo(t, reader, http.MethodGet, accessHistory, nil), http.StatusOK)
+		expectStatus(t, adminDo(t, reader, http.MethodGet, accessHistory+"?"+grantsOnly, nil), http.StatusOK)
 		expectStatus(t, adminDo(t, reader, http.MethodGet, accessDirectory, nil), http.StatusForbidden)
 	}
 

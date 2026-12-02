@@ -141,6 +141,22 @@ type AuthCoreUserRole struct {
 	RoleID int32 `db:"role_id" json:"role_id"`
 }
 
+type CentryAuditEvent struct {
+	ID              int32              `db:"id" json:"id"`
+	Timestamp       pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
+	UserID          *int32             `db:"user_id" json:"user_id"`
+	UserEmail       *string            `db:"user_email" json:"user_email"`
+	ProjectID       *int32             `db:"project_id" json:"project_id"`
+	Action          string             `db:"action" json:"action"`
+	HttpMethod      *string            `db:"http_method" json:"http_method"`
+	HttpRoute       *string            `db:"http_route" json:"http_route"`
+	StatusCode      *int16             `db:"status_code" json:"status_code"`
+	ElevationID     pgtype.UUID        `db:"elevation_id" json:"elevation_id"`
+	CredentialKind  *string            `db:"credential_kind" json:"credential_kind"`
+	CentralOverride *bool              `db:"central_override" json:"central_override"`
+	ReasonCode      *string            `db:"reason_code" json:"reason_code"`
+}
+
 type CentryNotification struct {
 	ID        int32              `db:"id" json:"id"`
 	Uuid      pgtype.UUID        `db:"uuid" json:"uuid"`
@@ -368,6 +384,29 @@ type Configuration struct {
 	AuthorID    *int32           `db:"author_id" json:"author_id"`
 	CreatedAt   pgtype.Timestamp `db:"created_at" json:"created_at"`
 	UpdatedAt   pgtype.Timestamp `db:"updated_at" json:"updated_at"`
+}
+
+type EliteaAuthAdminElevation struct {
+	ID                pgtype.UUID        `db:"id" json:"id"`
+	UserID            int64              `db:"user_id" json:"user_id"`
+	BrowserSessionRef int64              `db:"browser_session_ref" json:"browser_session_ref"`
+	Level             *string            `db:"level" json:"level"`
+	Path              string             `db:"path" json:"path"`
+	ReasonCode        string             `db:"reason_code" json:"reason_code"`
+	Reason            string             `db:"reason" json:"reason"`
+	Ticket            *string            `db:"ticket" json:"ticket"`
+	RequesterUserID   int64              `db:"requester_user_id" json:"requester_user_id"`
+	ApproverUserID    *int64             `db:"approver_user_id" json:"approver_user_id"`
+	RequestedAt       pgtype.Timestamptz `db:"requested_at" json:"requested_at"`
+	Decision          *string            `db:"decision" json:"decision"`
+	DecidedAt         pgtype.Timestamptz `db:"decided_at" json:"decided_at"`
+	StartedAt         pgtype.Timestamptz `db:"started_at" json:"started_at"`
+	ExpiresAt         pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
+	EndedAt           pgtype.Timestamptz `db:"ended_at" json:"ended_at"`
+	EndReason         *string            `db:"end_reason" json:"end_reason"`
+	ReviewState       *string            `db:"review_state" json:"review_state"`
+	DurationMinutes   *int32             `db:"duration_minutes" json:"duration_minutes"`
+	DenialReasonCode  *string            `db:"denial_reason_code" json:"denial_reason_code"`
 }
 
 type EliteaAuthAdminRoleGrant struct {

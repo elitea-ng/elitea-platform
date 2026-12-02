@@ -48,6 +48,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
+import MuiLink from '@mui/material/Link';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
@@ -58,6 +59,7 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminBulkInviteDialog } from './AdminBulkInviteDialog';
+import { accessTabHref } from './accessTabs';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminEntitlementsExportButton } from './AdminEntitlementsExportButton';
 import { AdminUserDevicesDrawer } from './AdminUserDevicesDrawer';
@@ -190,6 +192,13 @@ function UsersPage() {
       </Box>
 
       <AdminViewOnlyNotice />
+
+      <Typography variant="bodySmall" color="role.text">
+        {t('pages.admin.users.accessHint', 'Every administrator, with all of their roles, is listed on the Access page:')}{' '}
+        <MuiLink href={accessTabHref('administrators')} data-testid="admin-users-access-link">
+          {t('pages.admin.nav.access', 'Access')}
+        </MuiLink>
+      </Typography>
 
       <Tabs value={state.activeTab} onChange={state.onTabChange} sx={{ minHeight: '2.5rem' }}>
         <Tab

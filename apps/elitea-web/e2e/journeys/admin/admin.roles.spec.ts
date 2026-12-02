@@ -42,6 +42,8 @@ const PROBE_GROUP = 'e2e.roles';
 async function openRoles(page: Page): Promise<void> {
   const response = await page.goto(BASE_URL + '/admin/app/roles', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the roles route, not 404').toBeLessThan(400);
+  // The matrix is the Matrix tab of Access since R3.9b (issue 2615); the old address opens it.
+  await expect(page).toHaveURL(/\/admin\/app\/access\?tab=matrix$/, { timeout: 20_000 });
   await expect(page.getByRole('table', { name: 'Permission matrix' })).toBeVisible({ timeout: 20_000 });
 }
 
@@ -117,6 +119,10 @@ adminTest('J30: the matrix lists database-only permissions and separates its tab
   // `super_admin` is an administration-mode role and is not defined for
   // `default`, so a read that ignored its path would show it in both.
   await expect(page.getByRole('columnheader', { name: 'super admin' })).toBeVisible();
+  // A seeded role's set is locked (ADR-0059 R0.7): its column says so, and the
+  // custom role's does not.
+  await expect(page.getByTestId('admin-roles-locked-super_admin')).toBeVisible();
+  await expect(page.getByTestId(`admin-roles-locked-${CUSTOM_ROLE}`)).toHaveCount(0);
   const [standardListing] = await Promise.all([
     page.waitForResponse(
       (r) =>
@@ -189,6 +195,26 @@ adminTest('J30b: granting a permission survives a reload, and revoking it takes 
   await expect(customCell(), 'the revoke must survive a full reload').not.toBeChecked();
   // The seeded grant on `viewer` is untouched — the write is keyed on the role.
   await expect(page.getByRole('checkbox', { name: `viewer: ${SEEDED_PROBE}` })).toBeChecked();
+});
+
+adminTest('J30c: Access lists the administrators with their roles, and each role as console pages', async ({ page }) => {
+  const response = await page.goto(BASE_URL + '/admin/app/access', { waitUntil: 'domcontentloaded' });
+  expect(response?.status()).toBeLessThan(400);
+
+  // From the SERVER: the admin persona holds an administration role, so the
+  // holders listing (GET /admin/access/roles) has its row, with its roles in
+  // the same picker the Users page uses.
+  await expect(page.getByTestId('admin-access-tab-administrators')).toHaveAttribute('aria-selected', 'true');
+  const persona = page.getByRole('row').filter({ hasText: 'e2e-admin@autotest.local' });
+  await expect(persona).toBeVisible({ timeout: 20_000 });
+  await expect(persona.getByRole('combobox', { name: 'Administration roles' })).not.toHaveText('None');
+
+  await page.getByTestId('admin-access-tab-roles').click();
+  await expect(page).toHaveURL(/\?tab=roles$/);
+  await expect(page.getByTestId('admin-access-item-super_admin-users')).toHaveAttribute('data-level', 'write');
+  await expect(page.getByTestId('admin-access-locked-super_admin')).toBeVisible();
+
+  await checkA11y(page);
 });
 
 /*

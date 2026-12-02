@@ -649,6 +649,16 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/access-history",
+      "targetComponent": "src/pages/admin/AccessHistory.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Access history (ADR-0059 R3.17): role changes, break-glass elevations and central overrides in one list, newest first, with the person, kind and period filters.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-access-history-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/identity-providers",
       "targetComponent": "src/pages/admin/IdentityProviders.tsx",
       "theme": "dark",

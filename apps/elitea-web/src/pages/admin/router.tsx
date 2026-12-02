@@ -47,6 +47,7 @@ import { t } from '@/shared/i18n';
 import { lazyRouteComponent } from '@/shared/lib/chunk-load-guard';
 
 import { AdminLayout } from './AdminLayout';
+import { AdminRolesRedirect } from './AdminRolesRedirect'; // `/roles` opens the Matrix tab of Access
 
 const ADMIN_BASE_PATH = '/admin/app';
 
@@ -69,7 +70,6 @@ function AdminRoutePending() {
 const AdminUsers = lazyRouteComponent(() => import('./Users'), 'AdminUsers');
 const AdminAuditTrail = lazyRouteComponent(() => import('./AuditTrail'), 'AdminAuditTrail');
 const AdminRetention = lazyRouteComponent(() => import('./Retention'), 'AdminRetention');
-const AdminRoles = lazyRouteComponent(() => import('./Roles'), 'AdminRoles');
 const AdminProjects = lazyRouteComponent(() => import('./Projects'), 'AdminProjects');
 const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets');
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
@@ -119,6 +119,7 @@ const AdminLlmUsage = lazyRouteComponent(() => import('./ModelsSpendPages'), 'Ad
 const AdminLlmStatus = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmStatus');
 const AdminLlmLogs = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmLogs');
 const AdminBudgetAlerts = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminBudgetAlerts');
+const AdminAccessHistory = lazyRouteComponent(() => import('./AccessHistory'), 'AdminAccessHistory');
 
 /**
  * The root route renders `AdminLayout` — the nav plus an `<Outlet/>` — rather
@@ -156,7 +157,7 @@ const retentionRoute = createRoute({
   component: AdminRetention,
 });
 
-const rolesRoute = pageRoute('/roles', AdminRoles);
+const rolesRoute = pageRoute('/roles', AdminRolesRedirect);
 
 const projectsRoute = pageRoute('/projects', AdminProjects);
 
@@ -321,6 +322,8 @@ const llmUsageRoute = pageRoute('/models/usage', AdminLlmUsage);
 const llmStatusRoute = pageRoute('/models/status', AdminLlmStatus);
 const llmLogsRoute = pageRoute('/models/logs', AdminLlmLogs);
 const budgetAlertsRoute = pageRoute('/budgets/alerts', AdminBudgetAlerts);
+// Security (R3.17): the access history. `/audit` and `/retention` keep their paths.
+const accessHistoryRoute = pageRoute('/security/access-history', AdminAccessHistory);
 
 const adminRouteTree = rootRoute.addChildren([
   brandingRoute,
@@ -361,6 +364,7 @@ const adminRouteTree = rootRoute.addChildren([
   llmStatusRoute,
   llmLogsRoute,
   budgetAlertsRoute,
+  accessHistoryRoute,
 ]);
 
 export function createAdminRouter(): AnyRouter {

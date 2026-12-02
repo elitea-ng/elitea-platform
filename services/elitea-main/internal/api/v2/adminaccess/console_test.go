@@ -411,7 +411,7 @@ func TestConsoleItemUnknownAndUnavailable(t *testing.T) {
 	if rec := serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/no-such-item"); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown item: status %d, want 404", rec.Code)
 	}
-	rec := serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/access-history")
+	rec := serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/security-signals")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"available":false`) {
 		t.Errorf("an item that ships later: status %d, body %s; want 200 with available false", rec.Code, rec.Body)
 	}

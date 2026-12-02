@@ -108,6 +108,7 @@ const ITEMS = [
   },
   { area: 'agents_governance', id: 'kill-switch', heading: 'Kill switch', path: '/admin/app/kill-switch' },
   { area: 'security', id: 'audit-trail', heading: 'Audit Trail', path: '/admin/app/audit' },
+  { area: 'security', id: 'access-history', heading: 'Access history', path: '/admin/app/security/access-history' },
   { area: 'security', id: 'break-glass', heading: 'Break-glass', path: '/admin/app/security/break-glass' },
   { area: 'security', id: 'data-retention', heading: 'Data retention', path: '/admin/app/retention' },
   { area: 'platform', id: 'configuration', heading: 'Configuration', path: '/admin/app/configuration' },
@@ -144,7 +145,7 @@ const AREAS = [
  * off, in their order: what J37g asserts.
  */
 const TWO_GROUP_ITEMS = [
-  ['users', 'roles', 'access', 'identity-providers', 'scim', 'projects', 'secrets', 'app-requests'],
+  ['users', 'roles', 'access', 'access-history', 'identity-providers', 'scim', 'projects', 'secrets', 'app-requests'],
   [
     'configuration',
     'client-applications',
@@ -359,10 +360,14 @@ adminTest('J37g: with admin_console_areas off, the two unlabelled groups render 
   expect(ids).toEqual(TWO_GROUP_ITEMS.flat().map((id) => `admin-nav-item-${id}`));
   await expect(nav.getByText('Schedules & Tasks')).toBeVisible();
 
-  // Both groups' pages still open by clicking, Roles among them.
+  // Both groups' pages still open by clicking, Roles among them: since R3.9b
+  // (issue 2615) its address opens the Matrix tab of Access.
   await nav.getByTestId('admin-nav-item-roles').click();
-  await page.waitForURL((url) => url.pathname === '/admin/app/roles', { timeout: 20_000 });
-  await expect(page.getByRole('heading', { level: 1, name: 'Roles', exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.waitForURL((url) => url.pathname === '/admin/app/access' && url.search === '?tab=matrix', {
+    timeout: 20_000,
+  });
+  await expect(page.getByRole('heading', { level: 1, name: 'Access', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('table', { name: 'Permission matrix' })).toBeVisible({ timeout: 20_000 });
   await nav.getByTestId('admin-nav-item-tasks').click();
   await page.waitForURL((url) => url.pathname === '/admin/app/tasks', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Tasks', exact: true })).toBeVisible({ timeout: 20_000 });

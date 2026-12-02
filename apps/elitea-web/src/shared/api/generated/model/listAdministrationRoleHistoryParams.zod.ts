@@ -47,18 +47,24 @@ export const listAdministrationRoleHistoryParamsLimitMax = 200;
 
 export const listAdministrationRoleHistoryParamsOffsetDefault = 0;
 export const listAdministrationRoleHistoryParamsOffsetMin = 0;
+export const listAdministrationRoleHistoryParamsOffsetMax = 10000;
 
 export const ListAdministrationRoleHistoryParams = zod.object({
   user_id: zod.int().min(1).optional(),
   role: zod.string().optional(),
+  kind: zod.enum(["role_grant", "elevation", "central_override"]).optional(),
+  from: zod.iso.datetime({ offset: true }).optional(),
+  to: zod.iso.datetime({ offset: true }).optional(),
   limit: zod
     .int()
     .min(1)
     .max(listAdministrationRoleHistoryParamsLimitMax)
     .default(listAdministrationRoleHistoryParamsLimitDefault),
+  cursor: zod.string().optional(),
   offset: zod
     .int()
     .min(listAdministrationRoleHistoryParamsOffsetMin)
+    .max(listAdministrationRoleHistoryParamsOffsetMax)
     .default(listAdministrationRoleHistoryParamsOffsetDefault),
 });
 

@@ -124,6 +124,9 @@ function adminVolatileRegions(page: Page): Locator[] {
     // window, then a use count and a locale date of the last use, all of which
     // follow when the stack seeded its agents and what earlier journeys ran.
     page.getByTestId('permission-trimming-usage'),
+    // `When` on the access history, and the elevation steps' times: the wall
+    // clock of whenever the stack was seeded.
+    page.getByTestId('admin-access-history-time'),
   ];
 }
 
@@ -239,9 +242,19 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/access
     name: 'admin-access',
     path: '/admin/app/access',
-    // A role row: the table mounts only once the role definitions resolved
-    // (the loading branch is a progress bar), and super_admin is always there.
-    landmark: (page) => page.getByTestId('admin-access-role-super_admin'),
+    // The Administrators tab (R3.9b): a holder row mounts only once both the
+    // holders and the role definitions resolved (the loading branch is a
+    // progress bar), and the admin persona always holds a role.
+    landmark: (page) => page.getByRole('main').getByText('e2e-admin@autotest.local').first(),
+    light: true,
+  },
+  {
+    // @covers /admin/app/security/access-history
+    name: 'admin-access-history',
+    path: '/admin/app/security/access-history',
+    // The first read answers with rows or with none; both render only after it.
+    // The times are the moment the stack was seeded, so they are masked.
+    landmark: (page) => page.getByTestId('access-history-table').or(page.getByTestId('access-history-empty')),
   },
   {
     // @covers /admin/app/identity-providers

@@ -1,5 +1,6 @@
 /**
- * Admin › Roles — the platform permission matrix (unit A14, issue #200).
+ * Admin › Access › Matrix — the platform permission matrix (unit A14, issue
+ * 200; the Matrix tab of Access since ADR-0059 R3.9b, issue 2615).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/RolesPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query
@@ -56,7 +57,6 @@ import Typography from '@mui/material/Typography';
 
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
-import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { RoleNameDialog } from './AdminRoleDialogs';
@@ -184,6 +184,7 @@ function RolesBody({ state }: { readonly state: AdminRolesPageState }) {
       deprecated={state.deprecated}
       search={state.search}
       readOnly={!state.canEdit}
+      lockedRoles={state.lockedRoles}
       onChange={state.onChange}
       renameHandlerFor={state.renameHandlerFor}
       deleteHandlerFor={state.deleteHandlerFor}
@@ -191,7 +192,10 @@ function RolesBody({ state }: { readonly state: AdminRolesPageState }) {
   );
 }
 
-/** The page under the read-only wrapper (R3.4b, issue 2613). */
+/**
+ * The matrix under the read-only wrapper (R3.4b, issue 2613). Since R3.9b
+ * (issue 2615) it is the Matrix tab of Access, and `/roles` opens that tab.
+ */
 export function AdminRoles() {
   return (
     <AdminWritable itemId={ADMIN_ITEM.access}>
@@ -204,7 +208,10 @@ function RolesPage() {
   const state = useAdminRolesPage();
 
   return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
+    <Box
+      sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, minHeight: 0 }}
+      data-testid="admin-roles-matrix"
+    >
       <Box
         sx={{
           display: 'flex',
@@ -214,8 +221,8 @@ function RolesPage() {
           flexWrap: 'wrap',
         }}
       >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.roles.title', 'Roles')}
+        <Typography variant="headingMedium" component="h2">
+          {t('pages.admin.access.matrix', 'Permission matrix')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <SimpleSearchBar
@@ -295,6 +302,6 @@ function RolesPage() {
         />
       ) : null}
       {state.confirmDialog}
-    </DrawerPage>
+    </Box>
   );
 }
