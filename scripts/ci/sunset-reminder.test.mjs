@@ -130,14 +130,41 @@ test('the REST client lists the workflow\'s issues in any state, page by page, e
 });
 
 test('the date of the registry (#2579): 31 days before it nothing, 30 days before it one issue, then none', async () => {
+  // The real date over a fixture tree that still holds a legacy item, so the
+  // removal (which deletes them from the real tree) does not break this test.
   const { sunsetAfter } = parseConstants(fs.readFileSync(path.join(REPO, REGISTRY), 'utf8'));
   assert.ok(sunsetAfter, 'R3.15 set SunsetAfter');
-  const before = (days) => new Date((dayNumber(sunsetAfter) - days) * 86_400_000).toISOString().slice(0, 10);
-  const github = fakeGitHub();
-  assert.equal((await run({ root: REPO, today: before(31), github })).open, false);
-  assert.equal(github.issues.length, 0);
-  assert.equal((await run({ root: REPO, today: before(30), github })).open, true);
-  assert.equal((await run({ root: REPO, today: before(29), github })).open, false);
-  assert.equal(github.issues.length, 1);
-  assert.equal(github.issues[0].title, title(sunsetAfter));
+  const root = tree(sunsetAfter);
+  try {
+    const before = (days) => new Date((dayNumber(sunsetAfter) - days) * 86_400_000).toISOString().slice(0, 10);
+    const github = fakeGitHub();
+    assert.equal((await run({ root, today: before(31), github })).open, false);
+    assert.equal(github.issues.length, 0);
+    assert.equal((await run({ root, today: before(30), github })).open, true);
+    assert.equal((await run({ root, today: before(29), github })).open, false);
+    assert.equal(github.issues.length, 1);
+    assert.equal(github.issues[0].title, title(sunsetAfter));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the REST client files the issue in the milestone of that title, and without one when it is missing', async () => {
+  const posted = [];
+  const client = (milestones) =>
+    restClient({
+      token: 't',
+      repository: 'o/r',
+      fetchImpl: async (url, init = {}) => {
+        if (init.method === 'POST') posted.push(JSON.parse(init.body));
+        const json = url.includes('/milestones?') ? milestones : {};
+        return { ok: true, json: async () => json, text: async () => '' };
+      },
+    });
+  await client([{ number: 3, title: 'Other' }, { number: 4, title: MILESTONE }]).create({ title: 'x', body: 'y', milestone: MILESTONE });
+  await client([{ number: 3, title: 'Other' }]).create({ title: 'x', body: 'y', milestone: MILESTONE });
+  assert.deepEqual(posted, [
+    { title: 'x', body: 'y', milestone: 4 },
+    { title: 'x', body: 'y' },
+  ]);
 });

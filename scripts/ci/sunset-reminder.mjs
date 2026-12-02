@@ -26,8 +26,12 @@ import { dayNumber, foundOnDisk, LEGACY_ITEMS, parseConstants, REGISTRY } from '
 export const REMIND_DAYS = 30;
 /** The login of the workflow token, the author of the issue. */
 export const CREATOR = 'github-actions[bot]';
-/** The milestone the issue is filed in: ADR-0059's (milestone 4). */
-export const MILESTONE = 4;
+/**
+ * The milestone the issue is filed in, by title (ADR-0059's). The REST client
+ * resolves it to its number when it creates the issue, and files the issue
+ * without a milestone when no milestone has this title, rather than failing.
+ */
+export const MILESTONE = 'Administrative roles, break-glass and persona console (ADR-0059)';
 
 export const title = (sunsetAfter) => `Sunset on ${sunsetAfter}: remove the legacy administration items (ADR-0059)`;
 
@@ -99,7 +103,13 @@ export function restClient({ token, repository, fetchImpl = fetch }) {
         if (items.length < 100 || titles.length) return titles;
       }
     },
-    async create(issue) {
+    async create({ milestone, ...issue }) {
+      if (milestone) {
+        const milestones = await call(`${api}/repos/${repository}/milestones?state=all&per_page=100`);
+        const found = milestones.find((m) => m.title === milestone);
+        if (found) issue.milestone = found.number;
+        else console.log(`::warning::sunset reminder: no milestone "${milestone}"; the issue is opened without one`);
+      }
       await call(`${api}/repos/${repository}/issues`, { method: 'POST', body: JSON.stringify(issue), headers: { 'content-type': 'application/json' } });
     },
   };
