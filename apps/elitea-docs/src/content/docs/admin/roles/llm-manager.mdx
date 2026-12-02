@@ -1,0 +1,40 @@
+---
+title: "LLM manager"
+description: "The narrow role for the LLM gateway (llm_manager): providers, models, prices, routing, usage, budgets and alerts, what it cannot reach, and how to assign it."
+---
+
+The **LLM manager** is the built-in administration role `llm_manager`. It runs the LLM gateway and its spend, and nothing else on the platform.
+
+## What it can do
+
+| Permission | Allows |
+| --- | --- |
+| `llm.catalogue.view`, `llm.catalogue.manage` | Read and edit the global providers, the platform models, the default model, model prices and tool prices; check, revalidate and adopt provider models. A credential value is never shown. |
+| `llm.policy.view`, `llm.policy.manage` | Read the gateway governance rules; edit the routing and throttle rules and the breaker section. |
+| `llm.usage.view` | Read the gateway status, usage, request logs and budget alerts. |
+| `llm.alerts.manage` | Edit budget alerts. |
+| `models.admin.project_budgets.view`, `models.admin.project_budgets.edit` | Read and set the budgets of every project. |
+| `projects.projects.projects.view` | Read the project list, to pick the project of a budget. |
+
+In the console it sees two areas:
+
+- **Models and spend**: all seven items. **Usage** and **Logs** are view only.
+- **Projects**: **Projects**, view only.
+
+Home shows one card for each area. Changing a global provider's endpoint, credential or type is a critical action: the console asks for a recent sign-in and a reason, and the change is announced at once when it is made under a break-glass elevation. See [LLM proxy](/admin/llm-proxy) and [Budgets and LLM governance](/admin/budgets-and-governance) for the pages.
+
+## What it cannot do
+
+The server refuses the role on every write route for users, roles, identity providers, SCIM, tokens, project members, branding, e-mail, maintenance, retention, the kill switch, the agent registry, delegation reviews, worker egress and guardrails. The [separation matrix](/admin/users-and-roles#what-each-role-cannot-do) pins those answers in CI.
+
+- **Guardrails are not part of the role.** Editing guardrail rules and the guardrail sections needs `llm.guardrails.manage`, which only the two administrator roles hold. A deployment that wants the LLM manager to edit guardrails creates a custom role with the role's set and `llm.guardrails.manage`.
+- **No project content.** The project list is a list; the role opens no project.
+- **No administration through a token without scopes.** A personal access token of an LLM manager carries no administration rights unless it was given scopes from a browser session (see [Administration scopes on a token](/admin/authentication#administration-scopes-on-a-token)), and no token makes a critical change such as a provider's route.
+
+## How to assign it
+
+- **In the console.** Tick **LLM manager** in the person's role picker on **People and access › Users**, or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). The caller needs `admin.auth.users` and must hold every permission of the role: a global or platform administrator does. Nobody gives a role to themselves. It is a critical action: the console asks for a recent sign-in and a reason.
+- **From a directory group.** A global administrator can bind a SCIM group to `llm_manager`, and the identity provider then decides who holds it. See [Bind SCIM groups to an administration role](/admin/authentication#bind-scim-groups-to-an-administration-role).
+- **From the command line.** `elitea-main admin-role grant <e-mail> llm_manager` (see [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line)).
+
+A person can hold the role beside others, for example with the Security auditor role; they hold the union of the sets.
