@@ -12,6 +12,7 @@ POST	/api/v2/admin/access/elevations/{elevationID}/end	-	none	false	allow	never
 GET	/api/v2/admin/access/elevations/{elevationID}/review	-	none	false	allow	never
 POST	/api/v2/admin/access/elevations/{elevationID}/review	-	none	false	deny	never
 POST	/api/v2/admin/access/elevations/{elevationID}/start	-	none	false	deny	never
+POST	/api/v2/admin/access/legacy_permissions/{role}/replace	-	critical	true	deny	never
 GET	/api/v2/admin/access/posture	-	none	false	allow	allowed
 GET	/api/v2/admin/access/reverts	-	none	false	allow	never
 POST	/api/v2/admin/access/reverts/{itemID}/handled	-	none	false	deny	never

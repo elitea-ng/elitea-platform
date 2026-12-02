@@ -55,6 +55,7 @@ import type {
 
 import type {
   AccessPosture,
+  AccessReviewExport,
   AccessRoleComparison,
   AccessRoleDefinitions,
   AdminAuthUsersActionRequest,
@@ -136,6 +137,7 @@ import type {
   ExecutionSuspensionCreate,
   ExecutionSuspensionList,
   ExecutionSuspensionResume,
+  ExportAccessReviewParams,
   ExportEntitlementsParams,
   ExternalAgentIdentity,
   ExternalAgentIdentityCreate,
@@ -148,6 +150,8 @@ import type {
   GlobalUserInviteResult,
   ImportBrandingPackageBody,
   ImportBrandingPackageParams,
+  LegacyPermissionReplaced,
+  LegacyPermissionRoles,
   LegalHold,
   LegalHoldCreate,
   LegalHoldListResponse,
@@ -9166,6 +9170,493 @@ export function useMarkElevationRevertHandled<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type listLegacyPermissionRolesResponse200 = {
+  data: LegacyPermissionRoles;
+  status: 200;
+};
+
+export type listLegacyPermissionRolesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listLegacyPermissionRolesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listLegacyPermissionRolesResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type listLegacyPermissionRolesResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listLegacyPermissionRolesResponseSuccess =
+  listLegacyPermissionRolesResponse200 & {
+    headers: Headers;
+  };
+export type listLegacyPermissionRolesResponseError = (
+  | listLegacyPermissionRolesResponse401
+  | listLegacyPermissionRolesResponse403
+  | listLegacyPermissionRolesResponse500
+  | listLegacyPermissionRolesResponse503
+) & {
+  headers: Headers;
+};
+
+export type listLegacyPermissionRolesResponse =
+  | listLegacyPermissionRolesResponseSuccess
+  | listLegacyPermissionRolesResponseError;
+
+export const getListLegacyPermissionRolesUrl = () => {
+  return `/admin/access/legacy_permissions`;
+};
+
+/**
+ * ADR-0059 decision 2, "Until then" (R4.5): every custom administration
+ * role that still holds `runtime.plugins` or `configuration.governance`,
+ * which end on the sunset date, with the full narrow set the registry
+ * proposes in their place. A built-in role is not listed: the migration
+ * of R4.7 replaces its grants, and its set is locked.
+ *
+ * For a holder of `access.roles.view` (or `admin.auth.users` or
+ * `modes.users`, which it narrows), like the other Access reads.
+ * @summary The custom roles that hold a legacy permission
+ */
+export const listLegacyPermissionRoles = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listLegacyPermissionRolesResponse> => {
+  return eliteaFetch<listLegacyPermissionRolesResponse>(
+    getListLegacyPermissionRolesUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListLegacyPermissionRolesQueryKey = () => {
+  return [`/admin/access/legacy_permissions`] as const;
+};
+
+export const getListLegacyPermissionRolesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListLegacyPermissionRolesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listLegacyPermissionRoles>>
+  > = ({ signal }) => listLegacyPermissionRoles({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListLegacyPermissionRolesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listLegacyPermissionRoles>>
+>;
+export type ListLegacyPermissionRolesQueryError =
+  N401Response | N403Response | N500Response | ErrorResponse;
+
+export function useListLegacyPermissionRoles<
+  TData = Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+          TError,
+          Awaited<ReturnType<typeof listLegacyPermissionRoles>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListLegacyPermissionRoles<
+  TData = Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+          TError,
+          Awaited<ReturnType<typeof listLegacyPermissionRoles>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListLegacyPermissionRoles<
+  TData = Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The custom roles that hold a legacy permission
+ */
+
+export function useListLegacyPermissionRoles<
+  TData = Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+  TError = N401Response | N403Response | N500Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listLegacyPermissionRoles>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListLegacyPermissionRolesQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type replaceLegacyPermissionsResponse200 = {
+  data: LegacyPermissionReplaced;
+  status: 200;
+};
+
+export type replaceLegacyPermissionsResponse400 = {
+  data: ReasonInvalidResponse;
+  status: 400;
+};
+
+export type replaceLegacyPermissionsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type replaceLegacyPermissionsResponse403 = {
+  data: AdminRoleRefusal;
+  status: 403;
+};
+
+export type replaceLegacyPermissionsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type replaceLegacyPermissionsResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type replaceLegacyPermissionsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type replaceLegacyPermissionsResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type replaceLegacyPermissionsResponseSuccess =
+  replaceLegacyPermissionsResponse200 & {
+    headers: Headers;
+  };
+export type replaceLegacyPermissionsResponseError = (
+  | replaceLegacyPermissionsResponse400
+  | replaceLegacyPermissionsResponse401
+  | replaceLegacyPermissionsResponse403
+  | replaceLegacyPermissionsResponse404
+  | replaceLegacyPermissionsResponse409
+  | replaceLegacyPermissionsResponse500
+  | replaceLegacyPermissionsResponse503
+) & {
+  headers: Headers;
+};
+
+export type replaceLegacyPermissionsResponse =
+  | replaceLegacyPermissionsResponseSuccess
+  | replaceLegacyPermissionsResponseError;
+
+export const getReplaceLegacyPermissionsUrl = (role: string) => {
+  return `/admin/access/legacy_permissions/${role}/replace`;
+};
+
+/**
+ * ADR-0059 R4.5: the early replacement. In one matrix edit it removes
+ * every legacy permission the role holds and adds exactly the proposed
+ * narrow names the role does not hold yet (the set of
+ * `GET /admin/access/legacy_permissions`). It writes
+ * `admin.access.changed` with the sets before and after.
+ *
+ * It is a matrix edit: behind `configuration.roles.permissions.edit`,
+ * critical in the action table (a reason, never under an elevation),
+ * and under the rules of the matrix. The caller holds every permission
+ * it adds or removes (`role_permission_not_held`); the caller's own
+ * role is locked unless the caller is a global administrator
+ * (`role_own_set_locked`); a built-in role is locked for everyone
+ * (`role_set_locked`). The reason travels in the Elitea-Reason-Code
+ * and Elitea-Reason headers.
+ * @summary Replace the legacy permissions of one custom role
+ */
+export const replaceLegacyPermissions = async (
+  role: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<replaceLegacyPermissionsResponse> => {
+  return eliteaFetch<replaceLegacyPermissionsResponse>(
+    getReplaceLegacyPermissionsUrl(role),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getReplaceLegacyPermissionsQueryKey = (role: string) => {
+  return ["POST", `/admin/access/legacy_permissions/${role}/replace`] as const;
+};
+
+export const getReplaceLegacyPermissionsQueryOptions = <
+  TData = Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdminRoleRefusal
+    | ErrorResponse
+    | N500Response,
+>(
+  role: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getReplaceLegacyPermissionsQueryKey(role);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof replaceLegacyPermissions>>
+  > = ({ signal }) =>
+    replaceLegacyPermissions(role, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: role !== null && role !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReplaceLegacyPermissionsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof replaceLegacyPermissions>>
+>;
+export type ReplaceLegacyPermissionsQueryError =
+  | ReasonInvalidResponse
+  | N401Response
+  | AdminRoleRefusal
+  | ErrorResponse
+  | N500Response;
+
+export function useReplaceLegacyPermissions<
+  TData = Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdminRoleRefusal
+    | ErrorResponse
+    | N500Response,
+>(
+  role: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+          TError,
+          Awaited<ReturnType<typeof replaceLegacyPermissions>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReplaceLegacyPermissions<
+  TData = Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdminRoleRefusal
+    | ErrorResponse
+    | N500Response,
+>(
+  role: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+          TError,
+          Awaited<ReturnType<typeof replaceLegacyPermissions>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReplaceLegacyPermissions<
+  TData = Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdminRoleRefusal
+    | ErrorResponse
+    | N500Response,
+>(
+  role: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Replace the legacy permissions of one custom role
+ */
+
+export function useReplaceLegacyPermissions<
+  TData = Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+  TError =
+    | ReasonInvalidResponse
+    | N401Response
+    | AdminRoleRefusal
+    | ErrorResponse
+    | N500Response,
+>(
+  role: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof replaceLegacyPermissions>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getReplaceLegacyPermissionsQueryOptions(role, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type listUserModeRolesResponse200 = {
   data: ModeRoleListing;
   status: 200;
@@ -13385,6 +13876,262 @@ export function useExportEntitlements<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getExportEntitlementsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type exportAccessReviewResponse200ApplicationJson = {
+  data: AccessReviewExport;
+  status: 200;
+};
+
+export type exportAccessReviewResponse200TextCsv = {
+  data: string;
+  status: 200;
+};
+
+export type exportAccessReviewResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type exportAccessReviewResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type exportAccessReviewResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type exportAccessReviewResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type exportAccessReviewResponseSuccess = (
+  | exportAccessReviewResponse200ApplicationJson
+  | exportAccessReviewResponse200TextCsv
+) & {
+  headers: Headers;
+};
+export type exportAccessReviewResponseError = (
+  | exportAccessReviewResponse400
+  | exportAccessReviewResponse401
+  | exportAccessReviewResponse403
+  | exportAccessReviewResponse503
+) & {
+  headers: Headers;
+};
+
+export type exportAccessReviewResponse =
+  exportAccessReviewResponseSuccess | exportAccessReviewResponseError;
+
+export const getExportAccessReviewUrl = (params?: ExportAccessReviewParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/entitlements/access_review?${stringifiedParams}`
+    : `/admin/entitlements/access_review`;
+};
+
+/**
+ * ADR-0059, Rollout P2 (R4.3): the entitlement export gains the
+ * administration access of the platform, in four sets:
+ *
+ * - `role_holders`: who holds an administration role now, since when,
+ *   who gave it and from which source;
+ * - `role_history`: every change of an administration role in the
+ *   period (the grant history);
+ * - `tokens`: the personal access tokens with administration access now,
+ *   with owner, access, scopes and dates;
+ * - `elevations`: the elevations whose life overlaps the period, with
+ *   the reason code and the review outcome.
+ *
+ * No secret and no free text: no token value, uuid or digest, no reason
+ * text, no denial text and no note. JSON carries every asked set
+ * (`sets`, all four by default); CSV carries exactly one, with its row
+ * count in X-Access-Review-Rows. Both are streamed from one read-only
+ * snapshot. Every run writes one audit_events row (the caller, the
+ * format, each set with its row count and the period) before the first
+ * byte, and is refused with 503 when it cannot.
+ *
+ * For a holder of `access.roles.view` (or `admin.auth.users` or
+ * `modes.users`, which it narrows) or `entitlements.export`: the
+ * security auditor runs it. It changes nothing.
+ * @summary Export the administration access of a period for an access review
+ */
+export const exportAccessReview = async (
+  params?: ExportAccessReviewParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<exportAccessReviewResponse> => {
+  return eliteaFetch<exportAccessReviewResponse>(
+    getExportAccessReviewUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getExportAccessReviewQueryKey = (
+  params?: ExportAccessReviewParams,
+) => {
+  return [
+    `/admin/entitlements/access_review`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getExportAccessReviewQueryOptions = <
+  TData = Awaited<ReturnType<typeof exportAccessReview>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: ExportAccessReviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAccessReview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getExportAccessReviewQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof exportAccessReview>>
+  > = ({ signal }) => exportAccessReview(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof exportAccessReview>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ExportAccessReviewQueryResult = NonNullable<
+  Awaited<ReturnType<typeof exportAccessReview>>
+>;
+export type ExportAccessReviewQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useExportAccessReview<
+  TData = Awaited<ReturnType<typeof exportAccessReview>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params: undefined | ExportAccessReviewParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAccessReview>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportAccessReview>>,
+          TError,
+          Awaited<ReturnType<typeof exportAccessReview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExportAccessReview<
+  TData = Awaited<ReturnType<typeof exportAccessReview>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: ExportAccessReviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAccessReview>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof exportAccessReview>>,
+          TError,
+          Awaited<ReturnType<typeof exportAccessReview>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useExportAccessReview<
+  TData = Awaited<ReturnType<typeof exportAccessReview>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: ExportAccessReviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAccessReview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Export the administration access of a period for an access review
+ */
+
+export function useExportAccessReview<
+  TData = Awaited<ReturnType<typeof exportAccessReview>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  params?: ExportAccessReviewParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof exportAccessReview>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getExportAccessReviewQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

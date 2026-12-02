@@ -6,9 +6,12 @@
  * One item, with tabs, the selected one in the URL (`?tab=`):
  *
  *  - Administrators: every holder of an administration role with all their
- *    roles, and the change of that set (`./AccessAdministrators`);
+ *    roles, and the change of that set (`./AccessAdministrators`), with the
+ *    access review export under it (`./AccessReviewExport`, R4.3);
  *  - Roles: each role as the console items it opens, with its seed status
- *    (`./AccessRoles`); Compare: two roles side by side (`./AccessCompare`);
+ *    (`./AccessRoles`), and the custom roles that still hold a legacy
+ *    permission (`./AccessLegacyPermissions`, R4.5);
+ *  - Compare: two roles side by side (`./AccessCompare`);
  *  - Tokens: the personal access tokens with administration access
  *    (`./AccessTokens`);
  *  - Break-glass account: the reserved account and the sealed credentials,
@@ -39,6 +42,8 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 import { AccessAdministrators } from './AccessAdministrators';
 import { AccessBreakGlass } from './AccessBreakGlass';
 import { AccessCompare } from './AccessCompare';
+import { AccessLegacyPermissions } from './AccessLegacyPermissions';
+import { AccessReviewExport } from './AccessReviewExport';
 import { AccessRoles } from './AccessRoles';
 import { accessTabLabel, accessTabLocation, MATRIX_TAB, showsBreakGlassTab, visibleAccessTabs, type AccessTab } from './accessTabs';
 import { AccessTokens } from './AccessTokens';
@@ -50,9 +55,19 @@ import { AdminRoles } from './Roles';
 function TabBody({ tab }: { readonly tab: AccessTab }): ReactNode {
   switch (tab) {
     case 'administrators':
-      return <AccessAdministrators />;
+      return (
+        <>
+          <AccessAdministrators />
+          <AccessReviewExport />
+        </>
+      );
     case 'roles':
-      return <AccessRoles />;
+      return (
+        <>
+          <AccessRoles />
+          <AccessLegacyPermissions />
+        </>
+      );
     case 'compare':
       return <AccessCompare />;
     case 'tokens':
