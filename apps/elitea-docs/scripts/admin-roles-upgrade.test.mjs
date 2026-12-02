@@ -46,7 +46,7 @@ const TOPICS = [
 ];
 
 /** A version or a release number: the page names none. */
-const VERSION = /\b(?:v|version\s+|release\s+)\d+\.\d+|\b\d+\.\d+\.\d+\b/i;
+const VERSION = /\bv\d+\.\d+|\b(?:release|version)\s+v?\d+|\b\d+\.\d+\.\d+\b/i;
 
 /** The `## ` sections of an MDX page outside code fences: heading -> body. */
 export function sections(text) {
@@ -118,15 +118,29 @@ describe('the administrative roles upgrade page (ADR-0059 R3.14)', () => {
   });
 
   it('fails on a version, and on a link to a note that does not exist', () => {
-    const versioned = page.replace('The date is to be set.', 'It ends in release 2.4.');
-    assert.ok(checkUpgradePage(versioned, ANCHORS, noteExists).some((f) => f.startsWith('names a version')));
+    for (const sentence of ['It ends in release 2.4.', 'Fixed in release 12.', 'See version 3.', 'Since v1.2.', 'Since 1.2.3.']) {
+      const versioned = `${page}\n${sentence}\n`;
+      assert.ok(checkUpgradePage(versioned, ANCHORS, noteExists).some((f) => f.startsWith('names a version')), sentence);
+    }
     const broken = `${page}\n[x](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2000-01-01-1-none.md)\n`;
     assert.ok(checkUpgradePage(broken, ANCHORS, noteExists).some((f) => f.includes('2000-01-01-1-none.md')));
   });
 
   it('names the sunset as a date that is still to be set', () => {
-    const sunset = sections(page).get('The sunset date');
-    assert.match(sunset, /The date is to be set\./);
+    // Either still to be set, or named as a calendar date once #2579 sets it.
+    const sunset = sections(page).get('The sunset date') ?? '';
+    assert.match(sunset, /\bto be set\b|\b\d{4}-\d{2}-\d{2}\b/);
+  });
+
+  it('lists every ADR-0059 upgrade note in its table', () => {
+    // The page says it lists every note of the programme: a new note whose
+    // title names ADR-0059 needs its row.
+    const linked = new Set([...page.matchAll(NOTE_LINK)].map((m) => m[1]));
+    const missing = readdirSync(UPGRADING)
+      .filter((name) => /^\d{4}-\d{2}-\d{2}-\d+-.+\.md$/.test(name) && !/-2545-/.test(name))
+      .filter((name) => /\bADR-0059\b/.test(readFileSync(`${UPGRADING}${name}`, 'utf8').split('\n')[0]))
+      .filter((name) => !linked.has(name));
+    assert.deepEqual(missing, [], 'add a row to "Every upgrade note of the programme"');
   });
 
   it('has its own upgrade note, which points at the page', () => {
