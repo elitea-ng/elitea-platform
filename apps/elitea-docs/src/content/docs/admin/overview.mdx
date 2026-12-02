@@ -85,7 +85,7 @@ A role can open a page to read it without being able to change it. On such a pag
 
 The level comes from the same capability document as the sidebar: each item is open to you to read or to change. If the console cannot read the document, it does not turn a page read-only; the server answers each change for itself, as before. If it cannot read the roles that can change the page, the notice says the page is view only without naming a role.
 
-Every page of the console that can change something has this mode; a page with nothing to change, such as **Agent registry**, **Audit Trail** or **Access history**, has no notice. An action whose permission is narrower than its page is checked on its own: on **Data retention**, for example, a role that holds only `legal_hold.manage` can place and release legal holds while the retention policy stays disabled. Some parts of a page have their own level, so you can be able to change one part and only read another:
+Every page of the console that can change something has this mode; a page with nothing to change, such as **Agent registry**, **Audit Trail** or **Access history**, has no notice. An action whose permission is narrower than its page is checked on its own, from the actions the capability document lists: on **Data retention**, for example, a role that holds only `legal_hold.manage` can place and release legal holds while the retention policy stays disabled. Some parts of a page have their own level, so you can be able to change one part and only read another:
 
 - Each LLM Proxy tab (providers and models, models and pricing, tool prices, budget alerts).
 - The **Identity providers** and **SCIM** pages. On both, the trust controls have a level of their own: adding, deleting, turning on or off a provider and changing its issuer, metadata, certificates, secret or identity attributes, and creating, rotating or deleting a SCIM client, need `identity.sso.trust.manage` or a global administrator. A role with only `identity.sso.settings.manage`, and the platform administrator, see those controls disabled with a notice that says so, and keep the provider's name, scopes and login domains, revoking a SCIM client, and the group bindings.
@@ -95,9 +95,9 @@ A control that used to be hidden from a role that cannot use it, such as **New r
 
 While the console reads the capability document, the sidebar shows that it is loading. If the read fails, the sidebar says so and offers **Try again**; it never shows an empty menu for a failed read.
 
-### The six areas on an upgraded deployment
+### The earlier navigation is gone
 
-The six areas are controlled by **Admin › Features › Administration console › Six labelled areas** (`admin_console_areas`). A new deployment has it on. An upgrade from a release that already had administrators turns it off for one release. Administrators then keep the navigation they know: two unlabelled groups. The first group holds **Roles** and **Access history**. **Tasks** and **Schedules & Tasks** are two items. In that navigation an item is listed when you hold a permission its page accepts. Turn the setting on when you are ready; a later release removes the old navigation.
+Every deployment shows the six areas. The earlier navigation, two unlabelled groups, and the **Admin › Features › Administration console** setting that kept it on an upgraded deployment were removed after one release.
 
 ## Dangerous actions ask for a reason
 
@@ -161,14 +161,16 @@ There is no LiteLLM section. LiteLLM has been replaced by a standalone gateway s
 
 ## What each page can and cannot decide
 
-`window`-injected permission flags in the console are presentation only: they decide what the sidebar shows, never what a request is allowed to do. Every read and write is re-authorized on the server against the actual permission that route requires. A typed URL to a page your account cannot use still reaches it — and still gets refused there.
+What the console shows is presentation only: it decides what the sidebar and the pages show, never what a request is allowed to do. Every read and write is re-authorized on the server against the actual permission that route requires. A typed URL to a page your account cannot use shows the access-denied page, and the server refuses the request itself.
+
+The page the server sends carries only whether you may open the console at all; it carries no list of permissions.
 
 ## What the console shows follows your roles
 
-The server states what the console may show in one capability document, `GET /api/v2/admin/console`. It lists the six areas of the console (People and access, Projects, Models and spend, Agents and governance, Security and Platform), the items of each area that your roles open, and for each item whether you can change it (`write`) or only look at it (`read`). It also lists your administration roles, and carries `admin_console_areas`, the setting that turns the six areas on. An item that none of your roles opens is not in the document, and an area with no such item is not either.
+The server states what the console may show in one capability document, `GET /api/v2/admin/console`. It lists the six areas of the console (People and access, Projects, Models and spend, Agents and governance, Security and Platform), the items of each area that your roles open, and for each item whether you can change it (`write`) or only look at it (`read`). It also lists the actions your roles hold that are narrower than their item, such as `project_delete` or `legal_hold_manage`, by ids that name no permission, and your administration roles. An item that none of your roles opens is not in the document, and an area with no such item is not either.
 
 The document is computed from the same permission table that the server's checks use, so the console and the server cannot disagree about what a role may do. It names roles, never permissions and never people. If you hold no administration role, the document is empty rather than refused, so the console can tell "you have no access" apart from "the request failed".
 
 `GET /api/v2/admin/console/items/{item_id}` names the roles, built-in and custom, that open one item, so a page you cannot open can tell you which role to ask for. It names no administrator.
 
-The sidebar's six areas are drawn from this document. Like the permission list described above, it only decides what to show: the server still checks every request.
+The sidebar's six areas are drawn from this document, and the console reads nothing else to decide what to show. The document only decides what to show: the server still checks every request.

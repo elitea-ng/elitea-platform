@@ -35,8 +35,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate —
- * see `./adminUiConfig`. Both writes are gated server-side on
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. Both writes are gated server-side on
  * `configuration.roles.permissions.edit` and the read on `…view`, resolved from
  * `auth_core__user_role` per request.
  *
@@ -61,7 +61,7 @@ import { t } from '@/shared/i18n';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { RoleNameDialog } from './AdminRoleDialogs';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import { PermissionMatrix } from './PermissionMatrix';
 import { useAdminRolesPage, type AdminRolesPageState } from './useAdminRolesPage';
@@ -117,8 +117,8 @@ function roleWriteText(message: string | undefined): string | undefined {
 const headerActionSx = { whiteSpace: 'nowrap', flexShrink: 0 } as const;
 
 function RolesActions({ state }: { readonly state: AdminRolesPageState }) {
-  const createControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.roleCreate);
-  const applyControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.rolePermissionsEdit);
+  const createControl = useAdminActionControl(ADMIN_ACTION.roleCreate);
+  const applyControl = useAdminActionControl(ADMIN_ACTION.rolePermissionsEdit);
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
       {state.isDirty ? null : (

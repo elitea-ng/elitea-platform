@@ -1,7 +1,7 @@
 /**
  * Test harness of the Access page (R3.9b, R3.9c; issues 2615 and 2616): the
  * REAL admin router (the page keeps its tab in the URL), the console
- * document of the global administrator, and the injected permission list.
+ * document of the global administrator, with the actions a test names.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,6 +17,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
+import type { AdminConsoleAction } from '../api/adminConsoleApi';
 import { createAdminRouter } from '../router';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
@@ -29,14 +30,25 @@ function golden(path: string): Record<string, unknown> {
 }
 
 interface AdminUiConfigWindow {
-  admin_ui_config?: { permissions?: readonly string[]; user_name?: string; user_id?: number };
+  admin_ui_config?: { user_name?: string; user_id?: number };
 }
 
-/** The injected permission list; `undefined` for a config that carries none. */
-export function setPermissions(permissions: readonly string[] | undefined, userId?: number): void {
-  const base = { user_name: 'ops@example.com', ...(userId === undefined ? {} : { user_id: userId }) };
-  (window as unknown as AdminUiConfigWindow).admin_ui_config =
-    permissions === undefined ? base : { ...base, permissions };
+/** The signed-in operator the handler injects. */
+function setOperator(userId?: number): void {
+  (window as unknown as AdminUiConfigWindow).admin_ui_config = {
+    user_name: 'ops@example.com',
+    ...(userId === undefined ? {} : { user_id: userId }),
+  };
+}
+
+/** The global administrator's document with exactly `actions`, and the operator. */
+export function setActions(actions: readonly AdminConsoleAction[], userId?: number): void {
+  setOperator(userId);
+  server.use(
+    http.get('*/admin/console', () =>
+      HttpResponse.json({ ...golden('console/super_admin.golden.json'), actions: [...actions] }),
+    ),
+  );
 }
 
 /** Mounts the admin router at `path`; `gcTime` is the client default (0: no cache between mounts). */
@@ -59,7 +71,7 @@ export async function mountAdmin(path: string, gcTime = 0): Promise<void> {
 /** Before each test: the global administrator's document, and the role definitions golden. */
 export function setUpAccess(): void {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
-  setPermissions(undefined);
+  setOperator();
   server.use(
     http.get('*/admin/console', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
     http.get('*/admin/access/role-definitions', () =>

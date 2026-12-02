@@ -27,8 +27,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate —
- * see `./adminUiConfig`. All four reads are gated SERVER-side on
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. All four reads are gated SERVER-side on
  * `models.admin.audit_trail.view`, resolved from the database per request. This
  * page's own permission check only decides whether rendering it is worth doing;
  * a caller without the permission gets 403s either way.

@@ -20,7 +20,8 @@ import { server } from '@/test/setup';
 import { AdminRoles } from './Roles';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
+import { serveConsoleActions } from './__tests__/consoleActions';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
 interface RecordedRequest {
   readonly method: string;
@@ -112,11 +113,6 @@ function useRolesHandlers(): void {
   );
 }
 
-/** The permission list the Go adminui handler injects for a valid session. */
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
-
 async function expandGroup(user: ReturnType<typeof userEvent.setup>, group: string): Promise<void> {
   await user.click(await screen.findByRole('button', { name: `Expand permission group: ${group}` }));
 }
@@ -131,16 +127,13 @@ beforeEach(() => {
   adminReads = 0;
   adminRowsAfterFirstRead = ADMIN_ROWS;
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions([
-    'configuration.roles.permissions.view',
-    'configuration.roles.permissions.edit',
-  ]);
+  // A matrix editor without the role writes (New role, rename, delete).
+  serveConsoleActions(['role_permissions_view', 'role_permissions_edit']);
   useRolesHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('Admin › Roles', () => {
@@ -538,12 +531,7 @@ describe('Admin › Roles', () => {
 
   it('keeps the controls enabled for a role that writes the access item', async () => {
     const user = userEvent.setup();
-    grantAdminUiPermissions([
-      'configuration.roles.permissions.view',
-      'configuration.roles.permissions.edit',
-      'configuration.roles.roles.create',
-    ]);
-    serveConsoleLevel('write', 'access');
+    serveConsoleLevelActions('write', ['access'], ['role_permissions_view', 'role_permissions_edit', 'role_create']);
     renderAdminRoute(<AdminRoles />);
 
     await expandGroup(user, 'models.alpha');
@@ -556,7 +544,7 @@ describe('Admin › Roles', () => {
   // narrower one is disabled, not hidden, for a caller without it.
   it('disables New role for a writer without roles.create, and keeps the matrix editable', async () => {
     const user = userEvent.setup();
-    serveConsoleLevel('write', 'access');
+    serveConsoleLevelActions('write', ['access'], ['role_permissions_view', 'role_permissions_edit']);
     renderAdminRoute(<AdminRoles />);
 
     await expandGroup(user, 'models.alpha');

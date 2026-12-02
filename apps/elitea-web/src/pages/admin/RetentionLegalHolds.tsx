@@ -31,7 +31,7 @@ import type { LegalHold, LegalHoldCreate } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import {
   retentionFailureReason,
@@ -69,7 +69,7 @@ function positiveId(value: string): number | undefined {
 
 function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.legalHoldManage).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.legalHoldManage).disabled;
   const create = access.guard(useCreateLegalHold());
   const [scope, setScope] = useState<HoldScope>('project');
   const [projectId, setProjectId] = useState('');
@@ -191,7 +191,7 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
 
 function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null; readonly onClose: () => void }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.legalHoldManage).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.legalHoldManage).disabled;
   const release = access.guard(useReleaseLegalHold());
   const [error, setError] = useState('');
 
@@ -241,7 +241,7 @@ export function RetentionLegalHolds() {
   const [creating, setCreating] = useState(false);
   const [releasing, setReleasing] = useState<LegalHold | null>(null);
   const holds = useLegalHolds(activeOnly);
-  const viewOnly = useAdminActionControl(ADMIN_ACTION_PERMISSION.legalHoldManage).disabled;
+  const viewOnly = useAdminActionControl(ADMIN_ACTION.legalHoldManage).disabled;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>

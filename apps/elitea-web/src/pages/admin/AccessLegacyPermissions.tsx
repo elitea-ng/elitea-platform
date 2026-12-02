@@ -27,12 +27,9 @@ import type { LegacyPermissionRole } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { useReplaceLegacyPermissions } from './api/adminAccessReportsApi';
-import { ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
-
-/** The permission of the matrix edit, which the server's gate asks for. */
-const MATRIX_EDIT = 'configuration.roles.permissions.edit';
 
 /** The action table key of the replacement. */
 const REPLACE_ACTION = 'POST /api/v2/admin/access/legacy_permissions/{role}/replace' as const;
@@ -54,7 +51,7 @@ interface RoleCardProps {
 }
 
 function RoleCard({ role, onReplace, pending }: RoleCardProps): ReactNode {
-  const control = useAdminActionControl(MATRIX_EDIT);
+  const control = useAdminActionControl(ADMIN_ACTION.rolePermissionsEdit);
   const button = (
     <span>
       <Button

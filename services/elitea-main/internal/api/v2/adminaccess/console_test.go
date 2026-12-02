@@ -447,6 +447,39 @@ func TestConsoleCarriesNoNavigationSwitch(t *testing.T) {
 	}
 }
 
+// The spec's enum of AdminConsoleDocument.actions is the action table: the
+// console types its controls from the enum, so an action the table adds or
+// drops without the spec would be a control keyed on nothing.
+func TestConsoleActionsEnumMatchesTheTable(t *testing.T) {
+	t.Parallel()
+	spec, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "api", "openapi", "v2.yaml"))
+	if err != nil {
+		t.Fatalf("read the spec: %v", err)
+	}
+	source := string(spec)
+	start := strings.Index(source, "internal/adminaccess/console_actions.go")
+	if start < 0 {
+		t.Fatal("the spec no longer describes AdminConsoleDocument.actions")
+	}
+	rest := source[start:]
+	open := strings.Index(rest, "enum: [")
+	end := strings.Index(rest[open:], "]")
+	if open < 0 || end < 0 {
+		t.Fatal("AdminConsoleDocument.actions has no enum")
+	}
+	var enum []string
+	for _, id := range strings.Split(rest[open+len("enum: ["):open+end], ",") {
+		enum = append(enum, strings.TrimSpace(id))
+	}
+	var table []string
+	for _, action := range registry.ConsoleActions() {
+		table = append(table, action.ID)
+	}
+	if !slices.Equal(enum, table) {
+		t.Errorf("the spec's action enum %v differs from the table %v", enum, table)
+	}
+}
+
 // ledger is a fake elevation ledger: one active elevation per (person,
 // session), as elitea_auth.admin_elevations binds it.
 type ledger map[[2]int64]console.Elevation

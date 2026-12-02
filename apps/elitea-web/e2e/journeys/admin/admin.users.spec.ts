@@ -42,8 +42,8 @@ interface AdminUIConfig {
   readonly vite_server_url?: string;
   readonly vite_base_uri?: string;
   readonly user_email?: string;
-  readonly permissions?: readonly string[];
-  readonly roles?: readonly string[];
+  readonly access?: string;
+  readonly [key: string]: unknown;
 }
 
 /** Seeded by `scripts/e2e-stack.sh seed`. */
@@ -164,6 +164,13 @@ adminTest('J27: the admin SPA is served with injected config and lists database 
   );
   expect(config, 'window.admin_ui_config must be injected by adminui/handler.go').toBeDefined();
   expect(config?.vite_base_uri, 'vite_base_uri must name the admin base path').toContain('/admin');
+  expect(config?.access, 'the handler marks the admin persona granted').toBe('granted');
+  // R4.9 (issue 2623): the page carries no permission list; the console reads
+  // only the capability document.
+  expect(Object.keys(config ?? {}), 'no permission list is injected').not.toEqual(
+    expect.arrayContaining(['permissions']),
+  );
+  expect(Object.keys(config ?? {})).not.toEqual(expect.arrayContaining(['roles']));
 
   // The listing must come from the DATABASE. Both personas are seeded rows in
   // auth_core__user, and neither string appears anywhere in the bundle — the

@@ -25,7 +25,7 @@ import type { NativeClient } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { isEditableNativeClient } from './adminNativeClientForm';
-import { ADMIN_ACTION_PERMISSION } from './adminItemIds';
+import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 
 function SourceCell({ client }: { readonly client: NativeClient }) {
@@ -62,7 +62,7 @@ export interface NativeClientTableProps {
 
 export function NativeClientTable({ clients, busyIds, onEdit, onToggleEnabled, onRemove }: NativeClientTableProps) {
   // View-only mode (R3.4b, issue 2613): every row control is disabled, not hidden.
-  const viewOnly = useAdminActionControl(ADMIN_ACTION_PERMISSION.nativeClients).disabled;
+  const viewOnly = useAdminActionControl(ADMIN_ACTION.nativeClients).disabled;
   return (
     <TableContainer>
       <Table

@@ -137,10 +137,6 @@ function useAppRequestHandlers(): void {
   );
 }
 
-/** The permission list the Go adminui handler injects for a valid session. */
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
 
 function writes(): RecordedRequest[] {
   return recorded.filter((entry) => entry.method === 'PUT');
@@ -177,13 +173,11 @@ beforeEach(() => {
   listBody = () => HttpResponse.json({ rows: REQUESTS, total: REQUESTS.length });
   decisionBody = () => HttpResponse.json({ id: 501 });
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions(['admin.moderation', 'admin.moderation.edit']);
   useAppRequestHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('AdminAppRequests — the queue', () => {

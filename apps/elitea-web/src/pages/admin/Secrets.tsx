@@ -37,8 +37,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate —
- * see `./adminUiConfig`. Every read and every write is authorised server-side on
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. Every read and every write is authorised server-side on
  * each request against `configuration.secrets.secret.{view,create,edit,delete}`
  * resolved from `auth_core__user_role` in `administration` mode.
  */

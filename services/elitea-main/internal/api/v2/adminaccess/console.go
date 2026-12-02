@@ -133,7 +133,11 @@ func (h *Handler) Register(r chi.Router, middlewares ...func(http.Handler) http.
 /* ── the wire shapes (v2.yaml AdminConsoleDocument, AdminConsoleItem) ──── */
 
 type documentBody struct {
-	Areas     []areaBody     `json:"areas"`
+	Areas []areaBody `json:"areas"`
+	// Actions are the ids of the console actions the caller holds
+	// (adminaccess.ConsoleActions), sorted: the controls narrower than their
+	// item (R4.9, issue 2623).
+	Actions   []string       `json:"actions"`
 	Roles     []roleBody     `json:"roles"`
 	Elevation *elevationBody `json:"elevation"`
 }
@@ -222,7 +226,7 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the console capability document is not configured")
 		return
 	}
-	body := documentBody{Areas: []areaBody{}, Roles: []roleBody{}}
+	body := documentBody{Areas: []areaBody{}, Actions: []string{}, Roles: []roleBody{}}
 	// No administration route gate admits a native device session
 	// (ADR-0059 decision 7), and the gates refuse it before resolving
 	// anything: so does the document, with no role and no elevation, since
@@ -254,6 +258,7 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		}
 		body.Areas = append(body.Areas, out)
 	}
+	body.Actions = registry.ConsoleActionsHeld(held)
 	if resolution.UserID > 0 {
 		// The roles are the ones the resolution acted with
 		// (PermissionResolution.Roles), from the same query as the areas: a

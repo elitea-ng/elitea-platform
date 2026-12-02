@@ -34,7 +34,7 @@ import { useAdminWritable, useAdminWriteControl } from './adminWriteAccess';
 import { ADMIN_ITEM } from './adminItemIds';
 import { formatTimestamp } from './auditFormat';
 import { BreakGlassPager } from './BreakGlassPager';
-import { BREAK_GLASS_PERMISSION, breakGlassMayUse } from './breakGlassPermissions';
+import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
 import { elevationFailureReason } from './api/adminBreakGlassApi';
 import {
   BREAK_GLASS_PAGE_SIZE,
@@ -79,7 +79,7 @@ function HandledCell({ entry, canMark }: { readonly entry: ElevationRevert; read
 
 /** The entries as a table: the change, the holder, when the entry opened, and its handling. */
 export function BreakGlassRevertTable({ rows }: { readonly rows: readonly ElevationRevert[] }): ReactNode {
-  const canMark = breakGlassMayUse(BREAK_GLASS_PERMISSION.manage);
+  const canMark = useConsoleActionAccess().mayUse(BREAK_GLASS_ACTION.manage);
   return (
     <TableContainer>
       <Table size="small" aria-label={t('pages.admin.breakGlass.reverts.label', 'Revert list')} data-testid="break-glass-reverts">

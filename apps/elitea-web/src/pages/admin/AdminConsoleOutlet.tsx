@@ -36,6 +36,7 @@ import {
   type ConsoleItemLevel,
 } from './adminConsoleAreas';
 import { homeIsTheRequest } from './adminHomeRequest';
+import { useConsoleActionAccess } from './breakGlassPermissions';
 import { gatewayAnchorRoute } from './configurationAnchors';
 
 const AdminHome = lazy(() => import('./Home').then((module) => ({ default: module.AdminHome })));
@@ -69,7 +70,8 @@ function RoutedPage({ leaf }: { readonly leaf: string | undefined }): ReactNode 
  * stays on Home, which is then the request form (R3.3b, `./adminHomeRequest`).
  */
 function ConsoleIndex({ itemLevel, areas }: AdminConsoleOutletProps): ReactNode {
-  const only = areas.length === 1 && !homeIsTheRequest(areas) ? areas[0]?.items[0] : undefined;
+  const access = useConsoleActionAccess();
+  const only = areas.length === 1 && !homeIsTheRequest(areas, access) ? areas[0]?.items[0] : undefined;
   if (only !== undefined) return <Navigate to={only.path} replace />;
   return (
     <Suspense fallback={null}>

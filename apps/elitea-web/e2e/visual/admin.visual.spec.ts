@@ -21,11 +21,10 @@
  * `routes.visual.spec.ts`'s `shellSettled()` waits on a permission-gated sidebar
  * link and the resolved project name, because the main app's sidebar renders
  * SHORTER while `GET /auth/permissions/...` is in flight. The admin nav has no
- * such hazard and the difference is structural, not incidental:
- * `adminNavItems.visibleAdminNavGroups()` filters on
- * `window.admin_ui_config.permissions`, which the Go adminui handler substitutes
- * into the HTML at request time (`src/pages/admin/adminUiConfig.ts`). There is
- * no query behind the nav, so it is at full length on first paint.
+ * such hazard: the nav renders nothing until the capability document
+ * (`GET /admin/console`) answers, and then every area it opens at once (R4.9,
+ * issue 2623). `adminShellSettled()` waits for an item of the last area, so a
+ * shot never catches the nav before the document.
  *
  * What DOES vary is the rail width: `adminNavCollapsed.ts` persists the
  * collapsed flag in `localStorage['el.admin.nav.collapsed']`. Each test builds a

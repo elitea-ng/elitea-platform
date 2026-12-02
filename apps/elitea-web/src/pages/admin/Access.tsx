@@ -50,6 +50,7 @@ import { AccessTokens } from './AccessTokens';
 import { AdminAccessPosture } from './AdminAccessPosture';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
+import { useAdminConsole } from './api/adminConsoleApi';
 import { AdminRoles } from './Roles';
 
 function TabBody({ tab }: { readonly tab: AccessTab }): ReactNode {
@@ -124,7 +125,7 @@ function AccessTabs({ tab, visible }: AccessTabsProps): ReactNode {
 
 export function AdminAccess(): ReactNode {
   const search: { readonly tab?: unknown } = useSearch({ strict: false });
-  const visible = visibleAccessTabs();
+  const visible = visibleAccessTabs(useAdminConsole().holdsAction);
   const tab = selectedTab(search.tab, visible);
   return (
     <AdminWritable itemId={ADMIN_ITEM.access}>

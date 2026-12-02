@@ -39,6 +39,11 @@
       ]
     }
   ],
+  "actions": [
+    "project_create",
+    "project_delete",
+    "projects_edit"
+  ],
   "roles": [
     {
       "name": "project_administrator",

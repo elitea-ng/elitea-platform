@@ -38,6 +38,7 @@ function parse(file) {
   const slug = relative(CONTENT, file).replace(/\\/g, '/').replace(/\.mdx?$/, '');
   return {
     slug: slug === 'index' ? '' : slug,
+    body,
     title: field('title'),
     description: field('description'),
     h1: [...prose.matchAll(/^#(?!#)\s+(.+)$/gm)].map((m) => m[1]),
@@ -108,16 +109,19 @@ describe('docs content', () => {
     }
   });
 
-  // ADR-0059 R3.2 (issue 2532): the six areas are off on an upgraded
-  // deployment, so the page that tells an operator to turn them on and the
-  // upgrade note that says why must both exist and name the same setting.
-  it('the admin console areas switch is documented and has its upgrade note', () => {
-    const notes = readdirSync(join(ROOT, '../../docs/upgrading')).filter((f) => /^\d{4}-\d{2}-\d{2}-2532-/.test(f));
-    assert.equal(notes.length, 1, `one upgrade note for issue 2532, found ${notes.join(', ') || 'none'}`);
+  // ADR-0059 R4.9 (issue 2623): the six areas are the only navigation. The
+  // upgrade note says the switch and the old navigation are gone, and the
+  // admin pages no longer tell anyone to turn the switch on.
+  it('the removed admin console areas switch has its upgrade note and no page names it', () => {
+    const notes = readdirSync(join(ROOT, '../../docs/upgrading')).filter((f) => /^\d{4}-\d{2}-\d{2}-2623-/.test(f));
+    assert.equal(notes.length, 1, `one upgrade note for issue 2623, found ${notes.join(', ') || 'none'}`);
     const note = readFileSync(join(ROOT, '../../docs/upgrading', notes[0]), 'utf8');
+    assert.match(note, /admin_console_areas/);
     const overview = readFileSync(join(CONTENT, 'admin/overview.mdx'), 'utf8');
-    for (const text of [note, overview]) assert.match(text, /admin_console_areas/);
     assert.match(overview, /^## Six labelled areas$/m);
+    for (const page of pages) {
+      assert.doesNotMatch(page.body, /Administration console › Six labelled areas/, `${page.slug} still names the removed setting`);
+    }
   });
 
   it('every <Screenshot id> is in shots.manifest.ts', () => {

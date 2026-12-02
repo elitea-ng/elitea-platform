@@ -17,6 +17,7 @@
       ]
     }
   ],
+  "actions": [],
   "roles": [
     {
       "name": "identity_settings",
