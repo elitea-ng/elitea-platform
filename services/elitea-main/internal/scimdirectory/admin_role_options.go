@@ -48,6 +48,8 @@ func AdministrationRoleOptions(ctx context.Context, q adminaccess.Querier) ([]Ad
 		`SELECT to_regclass('elitea_auth.admin_role_seeds') IS NOT NULL`).Scan(&seeded); err != nil {
 		return nil, fmt.Errorf("scimdirectory: look for the built-in role record: %w", err)
 	}
+	// Without the built-in record no role is built-in, so no role is
+	// bindable: the same answer the write gives (bindableAdministrationRole).
 	marker := `NULL::text`
 	join := ``
 	if seeded {

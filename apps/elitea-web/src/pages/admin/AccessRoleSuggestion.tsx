@@ -13,7 +13,9 @@
  * beside it.
  *
  * The read needs the audit trail permission as well: a caller without it
- * sees no line.
+ * sees no line, and the page sends no request for it (one per row would
+ * only be refused). When the page cannot read the caller's permissions, it
+ * asks, and the server decides.
  */
 import type { ReactNode } from 'react';
 
@@ -24,6 +26,10 @@ import type { AdministratorRoleSuggestion, SuggestedAction } from '@/shared/api/
 import { t } from '@/shared/i18n';
 
 import { adminRoleLabel } from './adminRoleCopy';
+import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
+
+/** The permission of the audit trail reads, which the suggestion route also needs. */
+const AUDIT_TRAIL_VIEW = 'models.admin.audit_trail.view';
 
 function actionNames(actions: readonly SuggestedAction[]): string {
   return actions.map((action) => `${action.method} ${action.route}`).join('; ');
@@ -66,7 +72,10 @@ function basis(suggestion: AdministratorRoleSuggestion): string {
 
 export function AccessRoleSuggestion({ userId }: { readonly userId: number }): ReactNode {
   const query = useGetAdministratorRoleSuggestion(userId, {
-    query: { select: (response) => (response.status === 200 ? response.data : undefined) },
+    query: {
+      enabled: !adminUiPermissionsKnown() || adminUiShowsControlFor(AUDIT_TRAIL_VIEW),
+      select: (response) => (response.status === 200 ? response.data : undefined),
+    },
   });
   const suggestion = query.data;
   if (suggestion === undefined) return null;

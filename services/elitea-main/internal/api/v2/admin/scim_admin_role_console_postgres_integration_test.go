@@ -19,15 +19,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 type consoleHarness struct {
@@ -115,6 +118,24 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 	}
 	require.NoError(t, rows.Err())
 	require.Equal(t, "console", sources[len(sources)-1], "the direct grant is recorded with the console source")
+	// The set did not change, and the direct grant is still a security audit
+	// event of its own.
+	var directEvents []consoleAccessEvent
+	for _, event := range consoleAccessEvents(t, pool) {
+		if event.Subject == fmt.Sprintf("user/%d", direct) && slices.Contains(event.Access.Fields, "direct_grant:llm_manager") {
+			directEvents = append(directEvents, event)
+		}
+	}
+	require.Len(t, directEvents, 1)
+	require.Equal(t, "role_assignment", directEvents[0].Access.Kind)
+	require.Equal(t, directEvents[0].Access.Before, directEvents[0].Access.After)
+	require.Equal(t, "console", directEvents[0].Access.Source)
+	// The unrelated change of the neutral member writes no direct grant.
+	for _, event := range consoleAccessEvents(t, pool) {
+		if event.Subject == fmt.Sprintf("user/%d", neutral) {
+			require.Empty(t, event.Access.Fields, "an unrelated change records no direct grant")
+		}
+	}
 
 	// The Access listing names the binding, and the second source of the
 	// direct member only.
@@ -198,6 +219,13 @@ func TestTheBindableRoleListingFollowsTheSeedAndTheCallerRules(t *testing.T) {
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	require.Equal(t, false, body["caller_may_bind"])
 	require.Equal(t, CodeSCIMAdminBindingTrustRequired, body["caller_refusal_code"])
+
+	// A caller whose own permissions cannot be read gets that refusal, not a
+	// listing that reads as "you may not bind".
+	unresolved := consoleHarness{t: t, handler: NewHandler(pool)}
+	status, body = unresolved.call(root, http.MethodGet, "/admin"+SCIMGroupBindingAdministrationRolesPath, nil)
+	require.NotEqual(t, http.StatusOK, status, "%v", body)
+	require.Contains(t, fmt.Sprint(body), adminaccess.CodeCallerUnresolved)
 }
 
 // elevatedAs answers the elevated resolution for one seeded account.
@@ -256,4 +284,89 @@ func TestAnElevationCannotGrantAGroupRoleDirectly(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_role_grants
 		WHERE user_id = $1 AND role_name = 'llm_manager' AND source <> 'scim'`, person).Scan(&grants))
 	require.Zero(t, grants, "no direct grant is recorded")
+}
+
+// consoleAccessEvent is the access part of one admin.access.changed event of
+// the outbox, with its subject.
+type consoleAccessEvent struct {
+	Subject string
+	Access  struct {
+		Kind   string   `json:"kind"`
+		Source string   `json:"source"`
+		Before []string `json:"before"`
+		After  []string `json:"after"`
+		Fields []string `json:"fields"`
+	}
+}
+
+func consoleAccessEvents(t *testing.T, pool *pgxpool.Pool) []consoleAccessEvent {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT event FROM elitea_runtime.security_audit_outbox
+		WHERE event_type = $1 ORDER BY seq`, string(securityaudit.TypeAdminAccessChanged))
+	require.NoError(t, err)
+	defer rows.Close()
+	var events []consoleAccessEvent
+	for rows.Next() {
+		var raw []byte
+		require.NoError(t, rows.Scan(&raw))
+		var envelope struct {
+			Subject string `json:"subject"`
+			Data    struct {
+				Access json.RawMessage `json:"access"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &envelope))
+		event := consoleAccessEvent{Subject: envelope.Subject}
+		require.NoError(t, json.Unmarshal(envelope.Data.Access, &event.Access))
+		events = append(events, event)
+	}
+	require.NoError(t, rows.Err())
+	return events
+}
+
+// A role held before the grant history existed has no history row: the group
+// does not take it away, so the listing says it is also direct.
+func TestARoleWithNoHistoryReadsAsDirect(t *testing.T) {
+	pool := newRebindCorpusPool(t)
+	ctx := context.Background()
+	h := consoleHarness{t: t, handler: NewHandler(pool, WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))}
+	h.root = seedConsoleAccount(t, ctx, h, "r44b-root4@corp.example", "super_admin")
+	older := seedConsoleAccount(t, ctx, h, "r44b-older@corp.example", "llm_manager")
+	var rows int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_role_grants
+		WHERE user_id = $1 AND role_name = 'llm_manager' AND action = 'granted'`, older).Scan(&rows))
+	require.Zero(t, rows, "the seed writes no history row")
+
+	store := scimdirectory.NewStore(pool)
+	binding, err := store.CreateBindingChecked(ctx, scimdirectory.BindingSpec{
+		DisplayName: "LLM Managers H", Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager",
+	}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{older})
+	require.NoError(t, err)
+
+	var scimRows int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_role_grants
+		WHERE user_id = $1 AND role_name = 'llm_manager' AND action = 'granted'`, older).Scan(&scimRows))
+	status, body := h.call(h.root, http.MethodGet, "/admin/access/roles", nil)
+	require.Equal(t, http.StatusOK, status, "%v", body)
+	var alsoDirect any
+	for _, row := range body["rows"].([]any) {
+		holder := row.(map[string]any)
+		if int(holder["user_id"].(float64)) != older {
+			continue
+		}
+		for _, role := range holder["roles"].([]any) {
+			if role.(map[string]any)["name"] == "llm_manager" {
+				alsoDirect = role.(map[string]any)["also_direct"]
+			}
+		}
+	}
+	// The listing agrees with what the group's removal does.
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, nil)
+	require.NoError(t, err)
+	held, err := adminaccess.UserCentralRoles(ctx, pool, older, adminaccess.ModeAdministration)
+	require.NoError(t, err)
+	require.Equal(t, slices.Contains(held, "llm_manager"), alsoDirect, "history rows after the push: %d", scimRows)
+	require.Equal(t, true, alsoDirect)
 }

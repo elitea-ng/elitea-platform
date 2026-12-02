@@ -25,11 +25,13 @@ package admin
 // audit action, as the identity provider trust gate does.
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
@@ -124,13 +126,26 @@ type administrationRoleOptionView struct {
 // reason. It decides nothing: the write applies both rules again.
 func (h *Handler) SCIMGroupBindingAdministrationRoles(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})
+		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return
+	}
+	// The caller first: a caller whose own permissions cannot be read gets
+	// that refusal, not a listing that reads as "you may not bind".
+	callerCode := ""
+	caller, refusal := adminaccess.ResolveCaller(r, h.resolver)
+	if refusal != nil && refusal.Code == adminaccess.CodeCallerUnresolved {
+		adminaccess.Write(w, r, refusal)
+		return
+	}
+	if refusal != nil {
+		callerCode = refusal.Code
+	} else if refusal := administrationBindingRule(caller, ""); refusal != nil {
+		callerCode = refusal.Code
 	}
 	options, err := scimdirectory.AdministrationRoleOptions(r.Context(), h.pool)
 	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable,
-			map[string]any{"error": "the administration roles could not be read"})
+		slog.ErrorContext(r.Context(), "admin: the bindable administration roles could not be read", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "the administration roles could not be read")
 		return
 	}
 	views := make([]administrationRoleOptionView, 0, len(options))
@@ -139,12 +154,6 @@ func (h *Handler) SCIMGroupBindingAdministrationRoles(w http.ResponseWriter, r *
 			Name: option.Name, DisplayName: option.DisplayName, Bindable: option.Bindable,
 			Code: option.Code, Reason: option.Reason,
 		})
-	}
-	callerCode := ""
-	if caller, refusal := adminaccess.ResolveCaller(r, h.resolver); refusal != nil {
-		callerCode = refusal.Code
-	} else if refusal := administrationBindingRule(caller, ""); refusal != nil {
-		callerCode = refusal.Code
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"caller_may_bind":     callerCode == "",

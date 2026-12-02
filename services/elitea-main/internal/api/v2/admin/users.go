@@ -676,6 +676,13 @@ func (h *Handler) setAdminRole(w http.ResponseWriter, r *http.Request, body auth
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
 		return
 	}
+	// A direct grant of a role a group gives leaves the set as it was, so
+	// the event above is not written: it has its own (issue 2622).
+	if err := h.appendDirectGrants(ctx, transaction, r, caller.UserID, targetID, mode, confirmed, origin.Source); err != nil {
+		slog.ErrorContext(ctx, "admin: the direct grant could not be recorded", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
+		return
+	}
 	// The roles given provisionally are recorded too, with the source
 	// `provisional`.
 	if err := h.appendProvisionalRoles(ctx, transaction, r, caller, targetID, provisional); err != nil {

@@ -165,6 +165,21 @@ describe('Access › Administrators', () => {
     expect(line).toHaveTextContent('Not matched to a permission: POST /api/v2/admin/legacy_route.');
   }, T);
 
+  it('sends no suggestion request for a caller without the audit trail permission', async () => {
+    let asked = 0;
+    server.use(
+      http.get('*/admin/access/roles/:userId/suggestion', () => {
+        asked += 1;
+        return HttpResponse.json({}, { status: 403 });
+      }),
+    );
+    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    await mountAdmin('/access');
+    await screen.findByTestId(`admin-access-holder-roles-${CALLER}`);
+    expect(screen.queryByTestId(`admin-access-suggestion-${CALLER}`)).toBeNull();
+    expect(asked).toBe(0);
+  }, T);
+
   it('offers no change to a caller who cannot write users', async () => {
     setPermissions(['access.roles.view'], CALLER);
     await mountAdmin('/access');

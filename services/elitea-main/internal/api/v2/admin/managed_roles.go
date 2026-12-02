@@ -62,8 +62,10 @@ ORDER BY role.name, binding.id`, userID, roles)
 type managedAssignment struct {
 	bindings []adminaccess.ManagedBinding
 	// direct is true when the role also has another source: the latest
-	// `granted` history row of it is not from SCIM (rolegrants), so it stays
-	// when the person leaves the group.
+	// `granted` history row of it is not from SCIM (rolegrants), or it has no
+	// such row (it predates the history), so it stays when the person leaves
+	// the group. The same rule as the removal (scimdirectory
+	// adminRoleHasOtherSource).
 	direct bool
 }
 
@@ -87,7 +89,7 @@ SELECT member.user_id, role.name, binding.id, binding.display_name,
                    AND grant_row.role_mode = 'administration'
                    AND grant_row.role_name = role.name
                    AND grant_row.action = 'granted'
-                 ORDER BY grant_row.id DESC LIMIT 1), false)
+                 ORDER BY grant_row.id DESC LIMIT 1), true)
 FROM elitea_auth.scim_group_members AS member
 JOIN elitea_auth.scim_group_bindings AS binding ON binding.id = member.binding_id
 JOIN public.auth_core__role AS role ON role.id = member.role_id

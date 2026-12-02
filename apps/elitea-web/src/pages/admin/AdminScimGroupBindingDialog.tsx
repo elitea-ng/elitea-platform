@@ -146,14 +146,36 @@ interface TargetProps {
   readonly draft: DraftFields;
   readonly administration: AdminScimAdministrationRoles | undefined;
   readonly administrationLoading: boolean;
+  /** The administration roles could not be read. */
+  readonly administrationFailed: boolean;
   readonly onMode: (mode: AdminScimGroupBindingMode) => void;
   readonly onProject: (projectId: string) => void;
   readonly onRole: (role: string) => void;
 }
 
 /** The target: a project role, or (for a caller who may) an administration role. */
-function BindingTarget({ draft, administration, administrationLoading, onMode, onProject, onRole }: TargetProps) {
+function BindingTarget({
+  draft,
+  administration,
+  administrationLoading,
+  administrationFailed,
+  onMode,
+  onProject,
+  onRole,
+}: TargetProps) {
   const mayBind = administration?.callerMayBind === true;
+  // An administration binding waits for the server's answer: a lock shown
+  // while it loads, or after it failed, would claim the caller may not.
+  if (draft.mode === "administration" && administration === undefined) {
+    return administrationFailed ? (
+      <Alert severity="error" data-testid="admin-scim-binding-admin-failed">
+        {t(
+          "pages.admin.scimGroups.dialog.adminFailed",
+          "The administration roles could not be read. Close the dialog and try again.",
+        )}
+      </Alert>
+    ) : null;
+  }
   if (draft.mode === "administration" && !mayBind) {
     return (
       <Alert severity="info" data-testid="admin-scim-binding-admin-locked">
@@ -286,6 +308,7 @@ export function AdminScimGroupBindingDialog({
             draft={draft}
             administration={administrationQuery.data}
             administrationLoading={administrationQuery.isLoading}
+            administrationFailed={administrationQuery.isError}
             onMode={(next) => {
               setMode(next);
               // A role of one target is no role of the other.

@@ -149,6 +149,23 @@ describe("Admin › SCIM group bindings › administration role", () => {
     expect(screen.getByTestId("admin-scim-binding-save")).toBeDisabled();
   });
 
+  it("says the roles could not be read, rather than locking the binding, when the listing fails", async () => {
+    serve(true, [ADMIN_BINDING]);
+    server.use(
+      http.get("*/admin/scim_group_bindings/administration/administration_roles", () =>
+        HttpResponse.json({ error: "down" }, { status: 500 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminScimGroupBindingsEditor />);
+
+    const row = await screen.findByTestId("admin-scim-group-binding-8");
+    await user.click(within(row).getByRole("button", { name: "Edit" }));
+    expect(await screen.findByTestId("admin-scim-binding-admin-failed")).toBeInTheDocument();
+    expect(screen.queryByTestId("admin-scim-binding-admin-locked")).toBeNull();
+    expect(screen.getByTestId("admin-scim-binding-save")).toBeDisabled();
+  });
+
   it("sends the mode when a holder edits an administration binding", async () => {
     serve(true, [ADMIN_BINDING]);
     const user = userEvent.setup();
