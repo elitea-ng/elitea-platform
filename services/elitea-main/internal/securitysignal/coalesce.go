@@ -35,9 +35,14 @@ package securitysignal
 //   - A folded signal writes no ledger row, so the event-id idempotency of
 //     the ledger cannot see it. A redelivered folded signal is recognised by
 //     its notice reference when it carries one (unique), and otherwise only
-//     while its event id is among the 20 folded ids. Past that a redelivery
-//     is counted again: count is at least the number of distinct later
-//     signals, never fewer.
+//     while its event id is among the 20 folded ids of its window or of the
+//     key's previous window (a redelivery just after the window rolled
+//     over). Past that a redelivery is counted again (or, in a later window,
+//     written as a new first row): the counts are at least the number of
+//     distinct signals, never fewer. A reference that provably belongs to
+//     another signal (another event id on the ledger row, or a window that
+//     lists all its folded ids and not this one) does not make a duplicate:
+//     the signal is stored without it.
 //   - A window the sweeper already closed takes no more folds: a late signal
 //     for it (replica clock skew) is written to the ledger on its own.
 //
@@ -153,6 +158,12 @@ SELECT id, closed_at IS NOT NULL, partition,
   FROM elitea_runtime.security_signal_windows
  WHERE window_key = $1 AND window_start = $2`
 
+// previousWindowHoldsSQL finds the event id among the folded ids of the
+// key's previous window.
+const previousWindowHoldsSQL = `
+SELECT id FROM elitea_runtime.security_signal_windows
+ WHERE window_key = $1 AND window_start = $2 AND $3::text::uuid = ANY (folded_event_ids)`
+
 // windowDecision is what the window said about one signal.
 type windowDecision struct {
 	windowID int64
@@ -182,6 +193,18 @@ func decide(ctx context.Context, tx pgx.Tx, w windowSpec, e Entry) (windowDecisi
 	)
 	err := tx.QueryRow(ctx, upsertWindowSQL, w.key, w.start, w.end, partition, e.ProjectID, e.Signal.Type,
 		e.EventID, e.Time, runID, conversationID).Scan(&id, &inserted)
+	if err == nil && inserted {
+		// A redelivery of a signal folded into the key's previous window,
+		// arriving after the window rolled over, is not a new first row.
+		var previous int64
+		perr := tx.QueryRow(ctx, previousWindowHoldsSQL, w.key, w.start.Add(-w.end.Sub(w.start)), e.EventID).Scan(&previous)
+		switch {
+		case perr == nil:
+			return windowDecision{}, &foldedDuplicateError{windowID: previous}
+		case !errors.Is(perr, pgx.ErrNoRows):
+			return windowDecision{}, fmt.Errorf("%w: read previous coalescing window: %w", ErrAppendFailed, perr)
+		}
+	}
 	if err == nil {
 		return windowDecision{windowID: id, first: inserted}, nil
 	}
@@ -291,6 +314,9 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 	specs := make([]windowSpec, len(entries))
 	var order []int
 	for k, e := range entries {
+		// Every partition of the batch, a summary's too, is locked before
+		// any window row.
+		projects = append(projects, e.ProjectID)
 		if ps[k].in.Summary != nil {
 			decisions[k] = windowDecision{first: true}
 			continue
@@ -301,7 +327,6 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 		}
 		specs[k] = w
 		order = append(order, k)
-		projects = append(projects, e.ProjectID)
 	}
 	sort.Slice(projects, func(a, b int) bool { return projects[a] < projects[b] })
 	for n, project := range projects {

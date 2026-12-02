@@ -318,9 +318,17 @@ func (i *Ingester) store(ctx context.Context, tx pgx.Tx, p prepared) (Row, Outco
 			errors.As(err, &fd)
 			return Row{}, Outcome{Duplicate: true, Coalesced: true, WindowID: fd.windowID}, nil
 		case errors.Is(err, errDuplicateReference):
-			// The notice reference is stored: this signal was handled
-			// before under another delivery. Report where it went.
-			return i.referencedDuplicate(ctx, tx, p.in.NoticeReference)
+			// The notice reference is stored. A redelivery of the signal
+			// that holds it is a duplicate; another signal that reuses it
+			// (a producer fault) is stored without it, never dropped.
+			row, out, dup, err := i.referencedDuplicate(ctx, tx, p.in.EventID, p.in.NoticeReference)
+			if err != nil || dup {
+				return row, out, err
+			}
+			i.logger.WarnContext(ctx, "security signal notice reference belongs to another signal; stored without it",
+				"event_id", p.in.EventID)
+			p.in.NoticeReference = ""
+			continue
 		case errors.Is(err, ErrSubjectErasurePending) && attempt == 0:
 			// The person was marked between SurrogateFor and the append's
 			// lock; the next attempt withholds them.
@@ -331,41 +339,51 @@ func (i *Ingester) store(ctx context.Context, tx pgx.Tx, p prepared) (Row, Outco
 	}
 }
 
-// referencedDuplicate reports a redelivery found by its notice reference:
-// the stored ledger row, or the window it was folded into.
-func (i *Ingester) referencedDuplicate(ctx context.Context, tx pgx.Tx, reference string) (Row, Outcome, error) {
+// referencedDuplicate decides whether a signal whose notice reference is
+// already stored is a redelivery. dup true: the stored ledger row, or the
+// window it was folded into. dup false: the reference provably belongs to
+// another signal (the ledger row has another event id, or the window holds
+// every folded event id, count <= 20, and not this one). Past the folded
+// cap a window cannot tell, and the reference decides: a redelivery
+// (ADR-0058 E0.5a, owner decision of 2026-12-02).
+func (i *Ingester) referencedDuplicate(ctx context.Context, tx pgx.Tx, eventID, reference string) (Row, Outcome, bool, error) {
 	var (
-		ref Reference
-		ok  bool
+		row  Row
+		ref  Reference
+		ok   bool
+		held bool
 	)
 	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
 		var err error
-		ref, ok, err = ResolveReference(ctx, sp, reference)
-		return err
-	})
-	if err != nil {
-		return Row{}, Outcome{}, fmt.Errorf("%w: %w", ErrAppendFailed, err)
-	}
-	if !ok {
-		return Row{}, Outcome{}, fmt.Errorf("%w: the stored notice reference is not visible (ingest needs a READ COMMITTED transaction)", ErrAppendFailed)
-	}
-	if ref.WindowID != 0 {
-		return Row{}, Outcome{Duplicate: true, Coalesced: true, WindowID: ref.WindowID}, nil
-	}
-	var row Row
-	err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-		var err error
+		if ref, ok, err = ResolveReference(ctx, sp, reference); err != nil || !ok {
+			return err
+		}
+		if ref.WindowID != 0 {
+			return sp.QueryRow(ctx, windowHoldsEventSQL, ref.WindowID, eventID).Scan(&held)
+		}
 		row, ok, err = lookupEventByID(ctx, sp, ref.SignalID)
 		return err
 	})
-	if err != nil {
-		return Row{}, Outcome{}, err
+	switch {
+	case err != nil:
+		return Row{}, Outcome{}, false, fmt.Errorf("%w: notice reference: %w", ErrAppendFailed, err)
+	case !ok:
+		return Row{}, Outcome{}, false, fmt.Errorf("%w: the stored notice reference or its signal is not visible (ingest needs a READ COMMITTED transaction)", ErrAppendFailed)
+	case ref.WindowID != 0:
+		return Row{}, Outcome{Duplicate: true, Coalesced: true, WindowID: ref.WindowID}, held, nil
+	case row.EventID != eventID:
+		return Row{}, Outcome{}, false, nil
+	default:
+		return row, Outcome{Duplicate: true}, true, nil
 	}
-	if !ok {
-		return Row{}, Outcome{}, fmt.Errorf("%w: the referenced signal is not visible", ErrAppendFailed)
-	}
-	return row, Outcome{Duplicate: true}, nil
 }
+
+// windowHoldsEventSQL: the event id is the window's first or folded one, or
+// the window folded more than its 20 listed ids and cannot tell.
+const windowHoldsEventSQL = `
+SELECT first_event_id = $2::text::uuid OR $2::text::uuid = ANY (folded_event_ids) OR count > cardinality(folded_event_ids)
+  FROM elitea_runtime.security_signal_windows
+ WHERE id = $1`
 
 // readEvent is lookupEvent under its own savepoint.
 func (i *Ingester) readEvent(ctx context.Context, tx pgx.Tx, eventID string) (Row, bool, error) {
@@ -421,7 +439,7 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 	if err == nil {
 		if err = sp.Commit(ctx); err == nil {
 			if out.Withheld {
-				i.logWithheld(ctx, row, out.WindowID)
+				i.logWithheld(ctx, p.in.EventID, PartitionFor(p.projectID), out.WindowID)
 			}
 			return row, out, nil
 		}
@@ -431,10 +449,10 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 	return Row{}, Outcome{}, err
 }
 
-func (i *Ingester) logWithheld(ctx context.Context, row Row, windowID int64) {
-	// Ids only: the event, its partition or its window, never the person.
-	i.logger.DebugContext(ctx, "security signal stored with its person withheld (pending erasure)",
-		"event_id", row.EventID, "partition", row.Partition, "window_id", windowID)
+func (i *Ingester) logWithheld(ctx context.Context, eventID, partition string, windowID int64) {
+	// Ids only: the event, its partition and its window, never the person.
+	i.logger.DebugContext(ctx, "security signal recorded with its person withheld (pending erasure)",
+		"event_id", eventID, "partition", partition, "window_id", windowID)
 }
 
 // storeAll writes the prepared inputs of a batch: one AppendAll under a
@@ -559,14 +577,15 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 		out := Outcome{Withheld: withheld[k], WindowID: d.windowID, Coalesced: !d.first && !d.standalone}
 		rows[k], outs[k] = rowOf[j], out
 		if withheld[k] {
-			i.logWithheld(ctx, rowOf[j], d.windowID)
+			i.logWithheld(ctx, freshPrepared[j].in.EventID, PartitionFor(freshPrepared[j].projectID), d.windowID)
 		}
 	}
 	// A repeat of an event id inside the batch is a duplicate of its first.
 	for k, n := range ready {
 		id := uuid.MustParse(all[n].in.EventID).String()
 		if first := firstOf[id]; first != k {
-			rows[k], outs[k] = rows[first], Outcome{Duplicate: true}
+			// A repeat of a folded first carries its window.
+			rows[k], outs[k] = rows[first], Outcome{Duplicate: true, Coalesced: outs[first].Coalesced, WindowID: outs[first].WindowID}
 		}
 	}
 	return true, nil

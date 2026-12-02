@@ -6,9 +6,11 @@ package securitysignal
 // sleeps.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 )
 
 // testClock is a settable ingest clock.
@@ -550,11 +553,16 @@ func TestCoalesceConcurrentBatchesDoNotDeadlock(t *testing.T) {
 	// keys of one partition in opposite orders. (Single ingests over
 	// several partitions in one transaction lock partitions in call order,
 	// as before coalescing; AppendAll and IngestBatch are the ordered way.)
+	// Two more batches each mix a raw signal and a summary in opposite
+	// partitions: a summary's partition is locked with the others, before
+	// any window row.
 	orders := [][]Input{
 		{keyed(7, "1"), keyed(9, "2"), keyed(7, "3"), keyed(9, "4")},
 		{keyed(9, "4"), keyed(7, "3"), keyed(9, "2"), keyed(7, "1")},
 		{keyed(7, "1"), keyed(7, "3")},
 		{keyed(7, "3"), keyed(7, "1")},
+		{keyed(9, "5"), summaryOf(keyed(3, "9"))},
+		{keyed(3, "6"), summaryOf(keyed(9, "9"))},
 	}
 	const rounds = 25
 	var (
@@ -562,7 +570,7 @@ func TestCoalesceConcurrentBatchesDoNotDeadlock(t *testing.T) {
 		mu   sync.Mutex
 		errs []error
 	)
-	for g := range 4 {
+	for g := range len(orders) {
 		wg.Go(func() {
 			for range rounds {
 				err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
@@ -571,7 +579,7 @@ func TestCoalesceConcurrentBatchesDoNotDeadlock(t *testing.T) {
 						in.EventID = uuid.NewString()
 						inputs = append(inputs, in)
 					}
-					if g >= 2 {
+					if g == 2 || g == 3 {
 						for _, in := range inputs {
 							if _, err := ing.Ingest(context.Background(), tx, in); err != nil {
 								return err
@@ -608,11 +616,113 @@ func TestCoalesceConcurrentBatchesDoNotDeadlock(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("concurrent batches: %v", errs[0])
 	}
-	if n := countSignals(t, pool, `true`); n != 4 {
-		t.Fatalf("%d ledger rows, want one per window key (4)", n)
+	// One first row per window key (6) and every summary.
+	if n, want := countSignals(t, pool, `true`), 6+2*rounds; n != want {
+		t.Fatalf("%d ledger rows, want %d", n, want)
 	}
-	if want := 12*rounds - 4; countRows(t, pool, `SELECT sum(count)::int FROM elitea_runtime.security_signal_windows`) != want {
+	if want := 14*rounds - 6; countRows(t, pool, `SELECT sum(count)::int FROM elitea_runtime.security_signal_windows`) != want {
 		t.Fatalf("folded count is not %d", want)
+	}
+}
+
+func summaryOf(in Input) Input {
+	in.Summary = &Summary{Count: 3, Folded: []string{uuid.NewString()}}
+	return in
+}
+
+func TestCoalesceRedeliveryAfterTheWindowRolledOver(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	start := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	clock := newTestClock(start.Add(10 * time.Second))
+	ing := coalescingIngester(t, clock, nil)
+	_, first := mustIngest(t, pool, ing, equalInput(1))
+	folded := equalInput(2)
+	mustIngest(t, pool, ing, folded)
+	clock.Set(start.Add(90 * time.Second))
+	if _, out := mustIngest(t, pool, ing, folded); !out.Duplicate || !out.Coalesced || out.WindowID != first.WindowID {
+		t.Fatalf("a folded signal redelivered in the next window: %+v", out)
+	}
+	if n := countSignals(t, pool, `true`); n != 1 {
+		t.Fatalf("%d ledger rows, want 1", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_windows`); n != 1 {
+		t.Fatalf("%d windows, want 1 (the redelivery opened none)", n)
+	}
+	// A new signal in the next window still opens it.
+	if _, out := mustIngest(t, pool, ing, equalInput(3)); out.Coalesced || out.Duplicate {
+		t.Fatalf("a new signal in the next window: %+v", out)
+	}
+}
+
+func TestCoalesceBatchRepeatOfAFoldedEventCarriesItsWindow(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	clock := newTestClock(time.Date(2026, 12, 2, 9, 0, 10, 0, time.UTC))
+	ing := coalescingIngester(t, clock, nil)
+	a, b := equalInput(1), equalInput(2)
+	var results []BatchResult
+	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
+		var err error
+		results, err = ing.IngestBatch(context.Background(), tx, []Input{a, b, b})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	window := results[0].Outcome.WindowID
+	if !results[1].Outcome.Coalesced || results[1].Outcome.WindowID != window {
+		t.Fatalf("b: %+v", results[1].Outcome)
+	}
+	if o := results[2].Outcome; !o.Duplicate || !o.Coalesced || o.WindowID != window {
+		t.Fatalf("the repeat of a folded b: %+v", o)
+	}
+	if w := windowByID(t, pool, window); w.count != 1 {
+		t.Fatalf("window count %d, want 1", w.count)
+	}
+}
+
+func TestCoalesceReusedNoticeReferenceNeverDropsASignal(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	clock := newTestClock(time.Date(2026, 12, 2, 9, 0, 10, 0, time.UTC))
+	ing := coalescingIngester(t, clock, nil)
+	ref := uuid.NewString()
+	first := equalInput(1)
+	first.NoticeReference = ref
+	firstRow, firstOut := mustIngest(t, pool, ing, first)
+
+	// A reference of a ledger row reused by another signal: stored
+	// without the reference (here folded), the reference keeps its row.
+	other := equalInput(2)
+	other.NoticeReference = ref
+	if _, out := mustIngest(t, pool, ing, other); out.Duplicate || !out.Coalesced {
+		t.Fatalf("a signal reusing a ledger row's reference: %+v", out)
+	}
+	if r, _, _ := ResolveReference(context.Background(), pool, ref); r.SignalID != firstRow.ID {
+		t.Fatalf("the reference moved: %+v", r)
+	}
+
+	// A reference of a window that lists every folded id, reused by a
+	// signal it does not hold: folded without the reference.
+	windowRef := uuid.NewString()
+	folded := equalInput(3)
+	folded.NoticeReference = windowRef
+	mustIngest(t, pool, ing, folded)
+	reuse := equalInput(4)
+	reuse.NoticeReference = windowRef
+	if _, out := mustIngest(t, pool, ing, reuse); out.Duplicate || !out.Coalesced {
+		t.Fatalf("a signal reusing a window's reference: %+v", out)
+	}
+	if w := windowByID(t, pool, firstOut.WindowID); w.count != 3 {
+		t.Fatalf("window count %d, want 3", w.count)
+	}
+
+	// Past the folded cap the window cannot tell: the reference decides,
+	// a redelivery (documented).
+	for k := 5; k < 30; k++ {
+		mustIngest(t, pool, ing, equalInput(k))
+	}
+	late := equalInput(31)
+	late.NoticeReference = windowRef
+	if _, out := mustIngest(t, pool, ing, late); !out.Duplicate || !out.Coalesced {
+		t.Fatalf("a reference past the cap: %+v", out)
 	}
 }
 
@@ -755,5 +865,30 @@ SELECT column_name || ' ' || data_type FROM information_schema.columns
 	want := []string{"reference uuid", "signal_id bigint", "window_id bigint", "created_at timestamp with time zone"}
 	if !slices.Equal(cols, want) {
 		t.Fatalf("columns %v, want %v", cols, want)
+	}
+}
+
+func TestCoalesceWithheldFoldIsLoggedAndCountedAsWithheld(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	clock := newTestClock(time.Date(2026, 12, 2, 9, 0, 10, 0, time.UTC))
+	var logs bytes.Buffer
+	reader := sdkmetric.NewManualReader()
+	ing := NewIngester(IngesterConfig{
+		Keys: testKeys(), Registry: coalescingRegistry(t), Now: clock.Now,
+		Logger: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Meter:  sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"),
+	})
+	markErasurePending(t, pool, 41)
+	first, second := validInput(), validInput()
+	first.Actor.UserID, second.Actor.UserID = 41, 41
+	mustIngest(t, pool, ing, first)
+	if _, out := mustIngest(t, pool, ing, second); !out.Coalesced || !out.Withheld {
+		t.Fatalf("the second withheld signal: %+v", out)
+	}
+	if !bytes.Contains(logs.Bytes(), []byte(`"event_id":"`+second.EventID+`","partition":"7"`)) {
+		t.Fatalf("the folded withheld signal is not logged with its ids: %s", logs.String())
+	}
+	if got := ingestCounts(t, reader); got["subject_withheld/"] != 2 || got["coalesced/"] != 0 {
+		t.Fatalf("counts %v, want both as subject_withheld", got)
 	}
 }

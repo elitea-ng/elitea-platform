@@ -25,11 +25,14 @@ hand, and anyone who alerts on `elitea_security_signal_ingest_total`.
 
 **What to do.**
 
-- Nothing on upgrade. The tables are new and empty, so the migration is fast
-  and takes no lock on an existing table.
+- Nothing on upgrade. The tables are new and empty, so the migration is
+  fast. Creating their foreign keys briefly locks
+  `elitea_runtime.security_signals` against writes: signal writes wait for
+  the migration's transaction, which takes well under a second.
 - Back up and restore both tables together with
   `elitea_runtime.security_signals`. Without its window rows, a ledger
   holds only the first signal of each flood and loses the count of the rest.
 - An alert that sums `result="ingested"` to count detections should also add
   `result="coalesced"`: a folded signal is a real detection that wrote no
-  ledger row.
+  ledger row. A folded signal whose person is pending erasure is counted
+  as `subject_withheld`, as before.

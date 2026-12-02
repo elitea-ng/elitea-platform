@@ -577,10 +577,12 @@ func (i *Ingester) countOutcome(ctx context.Context, out Outcome) {
 	switch {
 	case out.Duplicate:
 		i.metrics.count(ctx, resultDuplicate, "")
+	case out.Withheld:
+		// Before coalesced: subject_withheld counts every signal that named
+		// a person pending erasure, folded or not.
+		i.metrics.count(ctx, resultSubjectWithheld, "")
 	case out.Coalesced:
 		i.metrics.count(ctx, resultCoalesced, "")
-	case out.Withheld:
-		i.metrics.count(ctx, resultSubjectWithheld, "")
 	default:
 		i.metrics.count(ctx, resultIngested, "")
 	}
