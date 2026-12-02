@@ -5434,6 +5434,61 @@ pub(crate) fn pipeline_mcp_auth_event_binding(
     pipeline_mcp_auth_event_binding_from_payload(event, &payload, root_agent_name, thread_id)
 }
 
+/// Sanitizes a child pause text for `fanout-interrupt-card.v1`'s closed
+/// single-line `display.message` contract (`<= 8192` bytes, no control chars
+/// or Unicode line/paragraph separators).
+fn fanout_card_display_message(raw: &str, fallback: &str) -> String {
+    const MAX_CARD_MESSAGE_BYTES: usize = 8192;
+    let normalized = match raw.rsplit_once("\n\n-----\n") {
+        Some((body, tail)) => {
+            let clean_tail = tail
+                .trim()
+                .strip_prefix('*')
+                .and_then(|rest| rest.strip_suffix('*'))
+                .unwrap_or(tail)
+                .trim();
+            if body.trim().is_empty() {
+                clean_tail.to_owned()
+            } else if clean_tail.is_empty() {
+                body.to_owned()
+            } else {
+                format!("{body} — {clean_tail}")
+            }
+        }
+        None => raw.to_owned(),
+    };
+    let mut cleaned = String::with_capacity(normalized.len().min(MAX_CARD_MESSAGE_BYTES));
+    let mut prev_space = true;
+    for ch in normalized.chars() {
+        if matches!(ch, '\r' | '\n' | '\t' | ' ' | '\u{2028}' | '\u{2029}') {
+            if !prev_space {
+                cleaned.push(' ');
+                prev_space = true;
+            }
+            continue;
+        }
+        if ch.is_control() {
+            continue;
+        }
+        cleaned.push(ch);
+        prev_space = false;
+    }
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return fallback.to_owned();
+    }
+    let mut end = trimmed.len().min(MAX_CARD_MESSAGE_BYTES);
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    let bounded = trimmed[..end].trim_end();
+    if bounded.is_empty() {
+        fallback.to_owned()
+    } else {
+        bounded.to_owned()
+    }
+}
+
 /// The card a fan-out child's replayed pause shows (contract §4), bound by the
 /// same typed bindings the root path uses and in the same order as
 /// `parallel_cards::child_card`. The digest covers the full private pending
@@ -5614,7 +5669,7 @@ pub(crate) fn fanout_card_parts(
     let pending = binding.public_proof(event)?;
     let display = CardDisplay {
         guardrail_type: "pipeline_static",
-        message: binding.output().to_owned(),
+        message: fanout_card_display_message(binding.output(), STATIC_PAUSE_MESSAGE),
         node_name: Some(binding.node_name().to_owned()),
         ..CardDisplay::default()
     };

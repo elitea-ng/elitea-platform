@@ -1289,6 +1289,16 @@ nodes:
     let (left, right) = both_paused(&fixture, FanoutCardKind::PrinterPause).await;
     let left_pause = fixture.pause_of("left").await;
     let left_parts = crate::agents::graph::parallel_cards::card_parts(&left_pause).unwrap();
+    assert!(
+        !left_parts
+            .display
+            .message
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}')),
+        "fanout card display.message must reject control characters: {:?}",
+        left_parts.display.message
+    );
+    assert!(left_parts.display.message.len() <= 8192);
     assert!(left_parts.display.message.contains("deployment"));
     assert_wrong_action_refused(&fixture, "left", "approve").await;
     let older = fixture.pause_of("right").await;

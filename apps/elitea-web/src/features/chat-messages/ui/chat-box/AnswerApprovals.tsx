@@ -86,6 +86,7 @@ export function AnswerApprovals({
         <StaticPauseCard
           key={interruptId || `hitl-${index}`}
           nodeName={interrupt.node_name ?? ''}
+          message={interrupt.message}
           disabled={disabled}
           onContinue={() => onHitlResume?.({ action: 'continue', interruptId })}
         />
