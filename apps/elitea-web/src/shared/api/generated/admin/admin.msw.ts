@@ -58,6 +58,7 @@ import type {
   AdministrationAccessTokens,
   AdministrationRoleHistory,
   AdministrationRoleHolders,
+  AdministratorRoleSuggestion,
   AgentIdentityBinding,
   AgentIdentityBindingListResponse,
   AgentRegistryList,
@@ -614,8 +615,20 @@ export const getListAdministrationRoleHoldersResponseMock =
         email: "ada@example.com",
         suspended: false,
         roles: [
-          { name: "admin", built_in: true, marker: "declared" },
-          { name: "llm_manager", built_in: true, marker: "declared" },
+          {
+            name: "admin",
+            built_in: true,
+            marker: "declared",
+            managed_by: [],
+            also_direct: false,
+          },
+          {
+            name: "llm_manager",
+            built_in: true,
+            marker: "declared",
+            managed_by: [{ id: 7, display_name: "LLM Managers" }],
+            also_direct: false,
+          },
         ],
       },
       {
@@ -624,11 +637,40 @@ export const getListAdministrationRoleHoldersResponseMock =
         email: "sam@example.com",
         suspended: false,
         roles: [
-          { name: "compliance_reader", built_in: false, marker: null },
-          { name: "security_auditor", built_in: true, marker: "declared" },
+          {
+            name: "compliance_reader",
+            built_in: false,
+            marker: null,
+            managed_by: [],
+            also_direct: false,
+          },
+          {
+            name: "security_auditor",
+            built_in: true,
+            marker: "declared",
+            managed_by: [],
+            also_direct: false,
+          },
         ],
       },
     ],
+  });
+
+export const getGetAdministratorRoleSuggestionResponseMock =
+  (): AdministratorRoleSuggestion => ({
+    user_id: 11,
+    period_days: 90,
+    since: "2026-09-02T10:00:00Z",
+    row_cap: 5000,
+    truncated: false,
+    oldest_action: "2026-10-14T08:30:00Z",
+    reads_recorded: false,
+    actions: 42,
+    state: "covered",
+    roles: [{ name: "llm_manager", display_name: "LLM manager" }],
+    permissions: ["llm.catalogue.manage", "llm.policy.manage"],
+    outside: [],
+    unknown: [],
   });
 
 export const getListAdministrationRoleHistoryResponseMock =
@@ -5867,6 +5909,32 @@ export const getListAdministrationRoleHoldersMockHandler = (
   );
 };
 
+export const getGetAdministratorRoleSuggestionMockHandler = (
+  overrideResponse?:
+    | AdministratorRoleSuggestion
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AdministratorRoleSuggestion> | AdministratorRoleSuggestion),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/roles/:userId/suggestion",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAdministratorRoleSuggestionResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListAdministrationRoleHistoryMockHandler = (
   overrideResponse?:
     | AdministrationRoleHistory
@@ -9244,6 +9312,7 @@ export const getAdminMock = () => [
   getGetAdminConsoleDocumentMockHandler(),
   getGetAdminConsoleItemMockHandler(),
   getListAdministrationRoleHoldersMockHandler(),
+  getGetAdministratorRoleSuggestionMockHandler(),
   getListAdministrationRoleHistoryMockHandler(),
   getListAdministrationAccessTokensMockHandler(),
   getGetAccessPostureMockHandler(),

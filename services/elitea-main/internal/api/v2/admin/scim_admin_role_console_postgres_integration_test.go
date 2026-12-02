@@ -1,0 +1,201 @@
+package admin
+
+// The console half of administration roles from SCIM groups (ADR-0059 R4.4b,
+// issue 2622), against a database built from the bootstrap schema and the
+// shipped shared corpus:
+//
+//   - set_admin_role keeps a role a group gives NEUTRAL when it is only in
+//     the set: an unrelated change does not make it a direct grant, and the
+//     group still takes it away;
+//   - `direct_role_names` grants it directly (a second source): it then
+//     survives the group;
+//   - GET /admin/access/roles names the binding and the second source;
+//   - the bindable role listing answers the seed rule and the caller rule.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/stretchr/testify/require"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
+)
+
+type consoleHarness struct {
+	t       *testing.T
+	handler *Handler
+	root    int
+}
+
+func (h consoleHarness) call(principalID int, method, target string, body any) (int, map[string]any) {
+	h.t.Helper()
+	id := fmt.Sprint(principalID)
+	principal := auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}
+	router := chi.NewRouter()
+	router.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
+		})
+	})
+	router.Post("/admin/auth_users/{mode}", h.handler.AuthUsersAction)
+	router.Get("/admin/access/roles", h.handler.AccessRoles)
+	router.Get("/admin"+SCIMGroupBindingAdministrationRolesPath, h.handler.SCIMGroupBindingAdministrationRoles)
+	var encoded []byte
+	if body != nil {
+		var err error
+		encoded, err = json.Marshal(body)
+		require.NoError(h.t, err)
+	}
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(method, target, bytes.NewReader(encoded)))
+	var decoded map[string]any
+	require.NoError(h.t, json.Unmarshal(recorder.Body.Bytes(), &decoded), recorder.Body.String())
+	return recorder.Code, decoded
+}
+
+func seedConsoleAccount(t *testing.T, ctx context.Context, h consoleHarness, email string, roles ...string) int {
+	t.Helper()
+	pool := h.handler.pool
+	var id int
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
+		VALUES ($1, $1) RETURNING id`, email).Scan(&id))
+	for _, role := range roles {
+		_, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user_role (user_id, role_id)
+			SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = $2`, id, role)
+		require.NoError(t, err)
+	}
+	return id
+}
+
+func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T) {
+	pool := newRebindCorpusPool(t)
+	ctx := context.Background()
+	h := consoleHarness{t: t, handler: NewHandler(pool, WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))}
+	h.root = seedConsoleAccount(t, ctx, h, "r44b-root@corp.example", "super_admin")
+	neutral := seedConsoleAccount(t, ctx, h, "r44b-neutral@corp.example", "project_administrator")
+	direct := seedConsoleAccount(t, ctx, h, "r44b-direct@corp.example", "project_administrator")
+
+	store := scimdirectory.NewStore(pool)
+	binding, err := store.CreateBindingChecked(ctx, scimdirectory.BindingSpec{
+		DisplayName: "LLM Managers", Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager",
+	}, nil)
+	require.NoError(t, err)
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{neutral, direct})
+	require.NoError(t, err)
+
+	// An unrelated change of the neutral member's set: project_administrator
+	// goes, the group role is only kept.
+	status, body := h.call(h.root, http.MethodPost, "/admin/auth_users/administration", map[string]any{
+		"action": "set_admin_role", "user_id": neutral, "role_names": []string{"llm_manager"},
+	})
+	require.Equal(t, http.StatusOK, status, "%v", body)
+	// The direct member: the same set, and llm_manager granted directly.
+	status, body = h.call(h.root, http.MethodPost, "/admin/auth_users/administration", map[string]any{
+		"action": "set_admin_role", "user_id": direct, "role_names": []string{"llm_manager", "project_administrator"},
+		"direct_role_names": []string{"llm_manager"},
+	})
+	require.Equal(t, http.StatusOK, status, "%v", body)
+	var sources []string
+	rows, err := pool.Query(ctx, `SELECT source FROM elitea_auth.admin_role_grants
+		WHERE user_id = $1 AND role_name = 'llm_manager' AND action = 'granted' ORDER BY id`, direct)
+	require.NoError(t, err)
+	for rows.Next() {
+		var source string
+		require.NoError(t, rows.Scan(&source))
+		sources = append(sources, source)
+	}
+	require.NoError(t, rows.Err())
+	require.Equal(t, "console", sources[len(sources)-1], "the direct grant is recorded with the console source")
+
+	// The Access listing names the binding, and the second source of the
+	// direct member only.
+	status, body = h.call(h.root, http.MethodGet, "/admin/access/roles", nil)
+	require.Equal(t, http.StatusOK, status, "%v", body)
+	roleOf := func(user int, name string) map[string]any {
+		for _, row := range body["rows"].([]any) {
+			holder := row.(map[string]any)
+			if int(holder["user_id"].(float64)) != user {
+				continue
+			}
+			for _, role := range holder["roles"].([]any) {
+				if role.(map[string]any)["name"] == name {
+					return role.(map[string]any)
+				}
+			}
+		}
+		t.Fatalf("user %d holds no %s", user, name)
+		return nil
+	}
+	neutralRole := roleOf(neutral, "llm_manager")
+	require.Len(t, neutralRole["managed_by"], 1)
+	require.Equal(t, "LLM Managers", neutralRole["managed_by"].([]any)[0].(map[string]any)["display_name"])
+	require.Equal(t, false, neutralRole["also_direct"])
+	require.Equal(t, true, roleOf(direct, "llm_manager")["also_direct"])
+	require.Empty(t, roleOf(direct, "project_administrator")["managed_by"])
+
+	// Removing both from the group: the neutral member loses the role, the
+	// direct member keeps it.
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, nil)
+	require.NoError(t, err)
+	held, err := adminaccess.UserCentralRoles(ctx, pool, neutral, adminaccess.ModeAdministration)
+	require.NoError(t, err)
+	require.NotContains(t, held, "llm_manager")
+	held, err = adminaccess.UserCentralRoles(ctx, pool, direct, adminaccess.ModeAdministration)
+	require.NoError(t, err)
+	require.Contains(t, held, "llm_manager")
+}
+
+func TestDirectRoleNamesMustBeInTheSet(t *testing.T) {
+	pool := newRebindCorpusPool(t)
+	ctx := context.Background()
+	h := consoleHarness{t: t, handler: NewHandler(pool, WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))}
+	h.root = seedConsoleAccount(t, ctx, h, "r44b-root2@corp.example", "super_admin")
+	person := seedConsoleAccount(t, ctx, h, "r44b-person@corp.example", "llm_manager")
+	status, body := h.call(h.root, http.MethodPost, "/admin/auth_users/administration", map[string]any{
+		"action": "set_admin_role", "user_id": person, "role_names": []string{"llm_manager"},
+		"direct_role_names": []string{"security_auditor"},
+	})
+	require.Equal(t, http.StatusBadRequest, status, "%v", body)
+}
+
+func TestTheBindableRoleListingFollowsTheSeedAndTheCallerRules(t *testing.T) {
+	pool := newRebindCorpusPool(t)
+	ctx := context.Background()
+	h := consoleHarness{t: t, handler: NewHandler(pool, WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))}
+	root := seedConsoleAccount(t, ctx, h, "r44b-root3@corp.example", "super_admin")
+	platform := seedConsoleAccount(t, ctx, h, "r44b-admin@corp.example", "admin")
+	// A custom role that uses no built-in name.
+	_, err := pool.Exec(ctx, `INSERT INTO public.auth_core__role (name, mode) VALUES ('r44b_custom', 'administration')`)
+	require.NoError(t, err)
+
+	status, body := h.call(root, http.MethodGet, "/admin"+SCIMGroupBindingAdministrationRolesPath, nil)
+	require.Equal(t, http.StatusOK, status, "%v", body)
+	require.Equal(t, true, body["caller_may_bind"])
+	byName := map[string]map[string]any{}
+	for _, role := range body["roles"].([]any) {
+		byName[role.(map[string]any)["name"].(string)] = role.(map[string]any)
+	}
+	require.Equal(t, true, byName["llm_manager"]["bindable"])
+	require.Equal(t, "LLM manager", byName["llm_manager"]["display_name"])
+	for _, top := range []string{"super_admin", "admin"} {
+		require.Equal(t, false, byName[top]["bindable"], top)
+		require.Equal(t, scimdirectory.NotBindableTopRole, byName[top]["code"], top)
+		require.NotEmpty(t, byName[top]["reason"], top)
+	}
+	require.Equal(t, scimdirectory.NotBindableCustom, byName["r44b_custom"]["code"])
+
+	// A platform administrator does not hold identity.sso.trust.manage.
+	status, body = h.call(platform, http.MethodGet, "/admin"+SCIMGroupBindingAdministrationRolesPath, nil)
+	require.Equal(t, http.StatusOK, status, "%v", body)
+	require.Equal(t, false, body["caller_may_bind"])
+	require.Equal(t, CodeSCIMAdminBindingTrustRequired, body["caller_refusal_code"])
+}

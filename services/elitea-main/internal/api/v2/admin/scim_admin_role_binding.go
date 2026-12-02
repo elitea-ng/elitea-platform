@@ -30,6 +30,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
 // The refusal codes of an administration binding. Clients key their message
@@ -95,4 +96,59 @@ func writeBindingRefusal(w http.ResponseWriter, r *http.Request, refusal *admina
 		return
 	}
 	adminaccess.Write(w, r, refusal)
+}
+
+// SCIMGroupBindingAdministrationRolesPath is the route of the roles a binding
+// may give, relative to the /api/v2/admin group (issue 2622). A static
+// segment: chi matches it ahead of `{id}`.
+const SCIMGroupBindingAdministrationRolesPath = "/scim_group_bindings/administration/administration_roles"
+
+type administrationRoleOptionView struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Bindable    bool   `json:"bindable"`
+	// Code and Reason are "" for a bindable role.
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
+}
+
+// SCIMGroupBindingAdministrationRoles answers
+// `GET /admin/scim_group_bindings/administration/administration_roles`: every
+// administration role, with whether a group may give it and why not
+// (scimdirectory.AdministrationRoleOptions), and whether the CALLER may write
+// a binding to one (administrationBindingRule with no role): a standing holder
+// of identity.sso.trust.manage, not under an elevation.
+//
+// The console uses it to offer the administration target only to a caller who
+// may write it, and to show the roles no group may give as disabled with the
+// reason. It decides nothing: the write applies both rules again.
+func (h *Handler) SCIMGroupBindingAdministrationRoles(w http.ResponseWriter, r *http.Request) {
+	if h.pool == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})
+		return
+	}
+	options, err := scimdirectory.AdministrationRoleOptions(r.Context(), h.pool)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable,
+			map[string]any{"error": "the administration roles could not be read"})
+		return
+	}
+	views := make([]administrationRoleOptionView, 0, len(options))
+	for _, option := range options {
+		views = append(views, administrationRoleOptionView{
+			Name: option.Name, DisplayName: option.DisplayName, Bindable: option.Bindable,
+			Code: option.Code, Reason: option.Reason,
+		})
+	}
+	callerCode := ""
+	if caller, refusal := adminaccess.ResolveCaller(r, h.resolver); refusal != nil {
+		callerCode = refusal.Code
+	} else if refusal := administrationBindingRule(caller, ""); refusal != nil {
+		callerCode = refusal.Code
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"caller_may_bind":     callerCode == "",
+		"caller_refusal_code": callerCode,
+		"roles":               views,
+	})
 }

@@ -23149,6 +23149,18 @@ components:
             `set_admin_role`, the set form: the administration roles the
             account holds after the request, `[]` for none. Duplicates are
             ignored.
+        direct_role_names:
+          type: array
+          maxItems: 32
+          items: { type: string }
+          description: >
+            `set_admin_role` only (ADR-0059 R4.4b): roles of the set that the
+            caller also grants directly. It changes only a role a SCIM group
+            binding already gives the account: that role gets a direct grant,
+            so it stays when the account leaves the group. A role a group
+            gives that is only in the set stays managed by the group. A name
+            outside the set is a 400; under an elevation such a grant is a 403
+            `elevation_restricted`.
         reason_code:
           $ref: '#/components/schemas/ActionReasonCode'
         reason:
@@ -23310,7 +23322,7 @@ components:
 
     AdministrationRoleHolderRole:
       type: object
-      required: [name, built_in, marker]
+      required: [name, built_in, marker, managed_by, also_direct]
       description: >
         NOTE(W2): internal/api/v2/admin/access_read.go:33-41.
       properties:
@@ -23324,6 +23336,33 @@ components:
           description: >
             The built-in record's marker, `declared`, `as_found` or
             `unassignable`; null for a custom role.
+        managed_by:
+          type: array
+          description: >
+            ADR-0059 R4.4b: the SCIM group bindings that give the role, `[]`
+            for a role no group gives. The assignment routes refuse to remove
+            a role a group gives (409 `role_managed_by_group`): the person
+            leaves the group at the identity provider, or a global
+            administrator deletes the binding.
+          items: { $ref: '#/components/schemas/ManagedRoleBinding' }
+        also_direct:
+          type: boolean
+          description: >
+            True for a role a group gives that also has a direct grant (its
+            latest grant is not from SCIM): the role stays when the person
+            leaves the group. Always false for a role no group gives.
+
+    ManagedRoleBinding:
+      type: object
+      required: [id, display_name]
+      description: >
+        NOTE(W2): internal/api/v2/admin/access_read.go (accessManagedBinding).
+        One SCIM group binding that gives an administration role.
+      properties:
+        id: { type: integer, format: int64 }
+        display_name:
+          type: string
+          description: The group name at the identity provider.
 
     AdministrationRoleHolder:
       type: object
@@ -23350,6 +23389,108 @@ components:
         rows:
           type: array
           items: { $ref: '#/components/schemas/AdministrationRoleHolder' }
+
+    SuggestedNarrowRole:
+      type: object
+      required: [name, display_name]
+      description: >
+        NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestedRoleBody).
+        A built-in narrow role of a suggestion.
+      properties:
+        name: { type: string }
+        display_name: { type: string }
+
+    SuggestedAction:
+      type: object
+      required: [method, route, action, permissions, count]
+      description: >
+        NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestedActionBody).
+        One recorded administrative action of a suggestion: the method, the
+        matched route pattern and the action label of the audit rows, never
+        a request body or a target.
+      properties:
+        method: { type: string }
+        route:
+          type: string
+          description: The matched route pattern, with its placeholders.
+        action:
+          type: string
+          description: The action label the audit rows recorded.
+        permissions:
+          type: array
+          items: { type: string }
+          description: >
+            The permission the action needed: one when the action table
+            resolves it, each candidate for a route of several actions whose
+            row does not say which, `[]` for an action the table does not know.
+        count:
+          type: integer
+          description: The number of audit rows of this action.
+
+    AdministratorRoleSuggestion:
+      type: object
+      required: [user_id, period_days, since, row_cap, truncated, oldest_action, reads_recorded,
+                 actions, state, roles, permissions, outside, unknown]
+      description: >
+        NOTE(W2): internal/api/v2/adminaccess/suggestion.go (suggestionBody).
+        Which built-in narrow roles would cover the person's recent
+        administrative actions (ADR-0059 R3.16). It assigns nothing.
+      properties:
+        user_id: { type: integer, format: int64 }
+        period_days:
+          type: integer
+          description: The period of the audit rows read, in days (90).
+        since:
+          type: string
+          format: date-time
+          description: The start of the period.
+        row_cap:
+          type: integer
+          description: The most audit rows one answer reads (the latest ones).
+        truncated:
+          type: boolean
+          description: >
+            True when the period holds more rows than `row_cap`: the answer is
+            based on the latest `row_cap` actions only, from `oldest_action`.
+        oldest_action:
+          type: string
+          format: date-time
+          nullable: true
+          description: The time of the oldest row read; null when none was read.
+        reads_recorded:
+          type: boolean
+          description: >
+            Always false: the audit trail records changes and refusals, not
+            successful reads, so the answer is about what the person changed.
+        actions:
+          type: integer
+          description: The number of audit rows the answer is based on.
+        state:
+          type: string
+          description: >
+            `covered` (the roles hold every permission the known actions
+            needed), `not_covered` (see `outside`), `no_actions` (no
+            administrative action in the period) or `unresolved` (actions,
+            none of which the action table knows). (Not an enum: its members
+            would collide with other enums of the Go generator.)
+        roles:
+          type: array
+          description: The smallest set of narrow roles that covers the actions; `[]` unless `covered`.
+          items: { $ref: '#/components/schemas/SuggestedNarrowRole' }
+        permissions:
+          type: array
+          items: { type: string }
+          description: The permissions the known actions needed, sorted.
+        outside:
+          type: array
+          description: The actions whose permission no narrow role holds.
+          items: { $ref: '#/components/schemas/SuggestedAction' }
+        unknown:
+          type: array
+          description: >
+            The actions the action table does not resolve to one permission.
+            They are counted in `actions` and listed here, never dropped.
+          items: { $ref: '#/components/schemas/SuggestedAction' }
 
     AdminConsoleRole:
       type: object
@@ -28195,7 +28336,9 @@ paths:
         administration role is not listed: this is not the user directory
         (no paging over every user, no search). A role is `built_in` when the
         deployment records it as a built-in role, with the record's `marker`;
-        a custom role has `built_in: false` and `marker: null`.
+        a custom role has `built_in: false` and `marker: null`. A role that a
+        SCIM group binding gives names its bindings in `managed_by`
+        (ADR-0059 R4.4b).
       tags: [admin]
       responses:
         '200':
@@ -28212,18 +28355,82 @@ paths:
                     email: ada@example.com
                     suspended: false
                     roles:
-                      - { name: admin, built_in: true, marker: declared }
-                      - { name: llm_manager, built_in: true, marker: declared }
+                      - { name: admin, built_in: true, marker: declared, managed_by: [], also_direct: false }
+                      - name: llm_manager
+                        built_in: true
+                        marker: declared
+                        managed_by:
+                          - { id: 7, display_name: LLM Managers }
+                        also_direct: false
                   - user_id: 14
                     name: Sam Auditor
                     email: sam@example.com
                     suspended: false
                     roles:
-                      - { name: compliance_reader, built_in: false, marker: null }
-                      - { name: security_auditor, built_in: true, marker: declared }
+                      - { name: compliance_reader, built_in: false, marker: null, managed_by: [], also_direct: false }
+                      - { name: security_auditor, built_in: true, marker: declared, managed_by: [], also_direct: false }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
+
+  /admin/access/roles/{user_id}/suggestion:
+    get:
+      operationId: getAdministratorRoleSuggestion
+      summary: Which narrow role would cover a person's recent actions
+      description: |
+        ADR-0059 R3.16: from the person's administration-mode audit rows of
+        the last 90 days (the latest 5000 at most), the permissions those
+        actions needed by the action table, and the smallest set of built-in
+        narrow roles (every built-in role with a declared set except
+        `super_admin` and `admin`) that holds them. A refused request (401,
+        403) is not counted. An action the table does not know is counted
+        and listed in `unknown`. It assigns nothing.
+
+        It reads another person's audit history, so it needs the audit trail
+        permission `models.admin.audit_trail.view` and the gate of the other
+        Access reads (`access.roles.view`, or `admin.auth.users` or
+        `modes.users`, which it narrows).
+      tags: [admin]
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: The suggestion
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdministratorRoleSuggestion'
+              example:
+                user_id: 11
+                period_days: 90
+                since: '2026-09-02T10:00:00Z'
+                row_cap: 5000
+                truncated: false
+                oldest_action: '2026-10-14T08:30:00Z'
+                reads_recorded: false
+                actions: 42
+                state: covered
+                roles:
+                  - { name: llm_manager, display_name: LLM manager }
+                permissions: [llm.catalogue.manage, llm.policy.manage]
+                outside: []
+                unknown: []
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No account has that id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: No database
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /admin/access/history:
     get:

@@ -34,6 +34,7 @@ GET /api/v2/admin/access/posture
 GET /api/v2/admin/access/role-definitions
 GET /api/v2/admin/access/role-definitions/compare
 GET /api/v2/admin/access/roles
+GET /api/v2/admin/access/roles/{user_id}/suggestion
 GET /api/v2/admin/access/sealed_credentials
 GET /api/v2/admin/access/tokens
 GET /api/v2/admin/agent_identities
@@ -91,6 +92,7 @@ GET /api/v2/admin/roles/administration/{projectID}
 GET /api/v2/admin/roles/{mode}/{projectID}
 GET /api/v2/admin/scim_clients/administration
 GET /api/v2/admin/scim_group_bindings/administration
+GET /api/v2/admin/scim_group_bindings/administration/administration_roles
 GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}
 GET /api/v2/admin/system_info/{mode}
 GET /api/v2/admin/toolkit_types/administration
