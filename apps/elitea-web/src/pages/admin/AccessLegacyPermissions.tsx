@@ -27,7 +27,8 @@ import type { LegacyPermissionRole } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { useReplaceLegacyPermissions } from './api/adminAccessReportsApi';
-import { useAdminActionControl } from './adminWriteAccess';
+import { ADMIN_ITEM } from './adminItemIds';
+import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { useAdminDangerousConfirm } from './useAdminDangerousConfirm';
 
 /** The permission of the matrix edit, which the server's gate asks for. */
@@ -109,7 +110,9 @@ function useLegacyReplace(): {
   readonly pending: boolean;
   readonly error: string | undefined;
 } {
-  const replace = useReplaceLegacyPermissions();
+  // The read-only wrapper of the Access item: at `read` nothing is sent.
+  const access = useAdminWritable(ADMIN_ITEM.access);
+  const replace = access.guard(useReplaceLegacyPermissions());
   const confirm = useAdminDangerousConfirm();
   const [error, setError] = useState<string | undefined>(undefined);
   const ask = (role: LegacyPermissionRole): void => {
