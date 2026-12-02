@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -699,5 +702,301 @@ func TestHTTP_PackageFileLifecycleHeadersAndImportExport(t *testing.T) {
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
 		t.Fatalf("expected zip export, got status=%d content-type=%q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
+// patchEntryUncompressedSize rewrites the central-directory uncompressed-size field on the targeted
+// entry so archive/zip reports an under-reported UncompressedSize64 header while the compressed
+// payload still decompresses past the cumulative budget or bomb threshold.
+func patchEntryUncompressedSize(t *testing.T, raw []byte, targetName string, reportedSize uint32) []byte {
+	t.Helper()
+	out := bytes.Clone(raw)
+	eocdSig := []byte{0x50, 0x4b, 0x05, 0x06}
+	eocdIdx := bytes.LastIndex(out, eocdSig)
+	if eocdIdx < 0 || eocdIdx+22 > len(out) {
+		t.Fatalf("missing ZIP EOCD record")
+	}
+	cdOffset := int(binary.LittleEndian.Uint32(out[eocdIdx+16 : eocdIdx+20]))
+	pos := cdOffset
+	found := false
+	for pos+46 <= eocdIdx {
+		if string(out[pos:pos+4]) != "PK\x01\x02" {
+			t.Fatalf("unexpected central directory signature at %d", pos)
+		}
+		nameLen := int(binary.LittleEndian.Uint16(out[pos+28 : pos+30]))
+		extraLen := int(binary.LittleEndian.Uint16(out[pos+30 : pos+32]))
+		commentLen := int(binary.LittleEndian.Uint16(out[pos+32 : pos+34]))
+		entryName := string(out[pos+46 : pos+46+nameLen])
+		if entryName == targetName {
+			binary.LittleEndian.PutUint32(out[pos+24:pos+28], reportedSize)
+			found = true
+		}
+		pos += 46 + nameLen + extraLen + commentLen
+	}
+	if !found {
+		t.Fatalf("target entry %q not found in ZIP", targetName)
+	}
+	return out
+}
+
+// makeBoundedRatioBytes generates n bytes that deflate roughly ~8x (well below the 200x bomb
+// threshold while keeping raw ZIP archives well below MaxUploadZIPBytes).
+func makeBoundedRatioBytes(n int, seed uint64) []byte {
+	buf := make([]byte, n)
+	x := seed | 1
+	for off := 0; off < len(buf); off += 32768 {
+		end := off + 4096
+		if end > len(buf) {
+			end = len(buf)
+		}
+		for i := off; i+8 <= end; i += 8 {
+			x ^= x << 13
+			x ^= x >> 7
+			x ^= x << 17
+			binary.LittleEndian.PutUint64(buf[i:i+8], x)
+		}
+	}
+	return buf
+}
+
+func makeBoundedRatioASCII(n int, seed uint64) []byte {
+	buf := bytes.Repeat([]byte{'a'}, n)
+	x := seed | 1
+	for off := 0; off < len(buf); off += 32768 {
+		end := off + 4096
+		if end > len(buf) {
+			end = len(buf)
+		}
+		for i := off; i < end; i++ {
+			x = x*6364136223846793005 + 1442695040888963407
+			buf[i] = byte('a' + ((x >> 32) % 26))
+		}
+	}
+	return buf
+}
+
+func TestReadSkillAndPluginZIP_CumulativeBudgetAndForgedHeaderSizes(t *testing.T) {
+	validSkillMD := []byte("---\nname: budget-skill\ndescription: budget test\n---\nBody\n")
+	chunkA := makeBoundedRatioBytes(8*1024*1024, 1)
+	chunkB := makeBoundedRatioBytes(8*1024*1024, 2)
+	chunkC := makeBoundedRatioBytes(8*1024*1024, 3)
+	chunkD := makeBoundedRatioBytes(8*1024*1024, 4)
+
+	t.Run("ReadSkillZIP enforces cumulative remainingBudget when SKILL.md + pkgFiles exceed MaxPackageSizeBytes", func(t *testing.T) {
+		largeMD := append([]byte("---\nname: budget-skill\ndescription: budget test\n---\n"), makeBoundedRatioASCII(8*1024*1024, 9)...)
+		raw := buildRawZIP(t, []struct {
+			name          string
+			body          []byte
+			mode          os.FileMode
+			externalAttrs uint32
+			flags         uint16
+			method        uint16
+			dir           bool
+		}{
+			{name: "SKILL.md", body: largeMD, mode: 0o644},
+			{name: "assets/a.bin", body: chunkA, mode: 0o644},
+			{name: "assets/b.bin", body: chunkB, mode: 0o644},
+			{name: "assets/c.bin", body: chunkC, mode: 0o644},
+		})
+		_, _, err := handler.ReadSkillZIP(raw)
+		if err == nil {
+			t.Fatal("expected cumulative remainingBudget overflow error")
+		}
+		var ae *apierr.APIError
+		if !errors.As(err, &ae) || ae.Status != http.StatusBadRequest || !strings.Contains(err.Error(), "30.0 MB limit") {
+			t.Fatalf("expected 400 BadRequest mentioning 30.0 MB limit, got %v", err)
+		}
+	})
+
+	t.Run("ReadSkillZIP rejects forged under-reported header sizes", func(t *testing.T) {
+		raw := buildRawZIP(t, []struct {
+			name          string
+			body          []byte
+			mode          os.FileMode
+			externalAttrs uint32
+			flags         uint16
+			method        uint16
+			dir           bool
+		}{
+			{name: "SKILL.md", body: validSkillMD, mode: 0o644},
+			{name: "assets/a.bin", body: chunkA, mode: 0o644},
+			{name: "assets/b.bin", body: chunkB, mode: 0o644},
+			{name: "assets/c.bin", body: chunkC, mode: 0o644},
+			{name: "assets/d.bin", body: chunkD, mode: 0o644},
+		})
+		forged := patchEntryUncompressedSize(t, raw, "assets/d.bin", 64)
+		_, _, err := handler.ReadSkillZIP(forged)
+		if err == nil {
+			t.Fatal("expected forged-header ZIP entry to fail closed")
+		}
+		var ae *apierr.APIError
+		if !errors.As(err, &ae) || ae.Status != http.StatusBadRequest {
+			t.Fatalf("expected 400 BadRequest for forged-header entry, got %v", err)
+		}
+	})
+
+	t.Run("ReadPluginZIP rejects forged under-reported command header pushing archive past budget", func(t *testing.T) {
+		pluginJSON := []byte(`{"name":"big-plugin"}`)
+		cmdHeader := "---\ndescription: Large command\n---\n"
+		largeCmd := append([]byte(cmdHeader), makeBoundedRatioASCII(7*1024*1024, 5)...)
+		raw := buildRawZIP(t, []struct {
+			name          string
+			body          []byte
+			mode          os.FileMode
+			externalAttrs uint32
+			flags         uint16
+			method        uint16
+			dir           bool
+		}{
+			{name: ".claude-plugin/plugin.json", body: pluginJSON, mode: 0o644},
+			{name: "skills/alpha/SKILL.md", body: validSkillMD, mode: 0o644},
+			{name: "skills/alpha/assets/a.bin", body: chunkA, mode: 0o644},
+			{name: "skills/alpha/assets/b.bin", body: chunkB, mode: 0o644},
+			{name: "skills/alpha/assets/c.bin", body: chunkC, mode: 0o644},
+			{name: "commands/huge.md", body: largeCmd, mode: 0o644},
+		})
+		forged := patchEntryUncompressedSize(t, raw, "commands/huge.md", 64)
+		_, _, err := handler.ReadPluginZIP(forged)
+		if err == nil {
+			t.Fatal("expected ReadPluginZIP forged-header rejection")
+		}
+		var ae *apierr.APIError
+		if !errors.As(err, &ae) || ae.Status != http.StatusBadRequest {
+			t.Fatalf("expected 400 BadRequest for ReadPluginZIP forged-header command, got %v", err)
+		}
+	})
+
+	t.Run("ReadSkillZIP rejects high-ratio entry with forged small header size", func(t *testing.T) {
+		zeros := bytes.Repeat([]byte{0}, 2*1024*1024)
+		raw := buildRawZIP(t, []struct {
+			name          string
+			body          []byte
+			mode          os.FileMode
+			externalAttrs uint32
+			flags         uint16
+			method        uint16
+			dir           bool
+		}{
+			{name: "SKILL.md", body: validSkillMD, mode: 0o644},
+			{name: "assets/bomb.bin", body: zeros, mode: 0o644},
+		})
+		forged := patchEntryUncompressedSize(t, raw, "assets/bomb.bin", 16)
+		_, _, err := handler.ReadSkillZIP(forged)
+		var ae *apierr.APIError
+		if err == nil || !errors.As(err, &ae) || ae.Status != http.StatusBadRequest {
+			t.Fatalf("expected 400 BadRequest forged-header high-ratio rejection, got %v", err)
+		}
+	})
+}
+
+func TestValidateRunSettings_RejectsUnknownKeysAndNonFiniteFloats(t *testing.T) {
+	if _, err := handler.ValidateRunSettings(map[string]any{"unknown_top": 1}); err == nil {
+		t.Fatal("expected unknown top-level key to fail")
+	}
+	if _, err := handler.ValidateRunSettings(map[string]any{
+		"llm_settings": map[string]any{"unknown_nested": true},
+	}); err == nil {
+		t.Fatal("expected unknown llm_settings key to fail")
+	}
+	if _, err := handler.ValidateRunSettings(map[string]any{
+		"model_selection": map[string]any{"unknown_sel": "x"},
+	}); err == nil {
+		t.Fatal("expected unknown model_selection key to fail")
+	}
+	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if _, err := handler.ValidateRunSettings(map[string]any{
+			"llm_settings": map[string]any{"temperature": bad},
+		}); err == nil {
+			t.Fatalf("expected non-finite temperature %v to fail", bad)
+		}
+	}
+	if clean, err := handler.ValidateRunSettings(map[string]any{
+		"llm_settings": map[string]any{"temperature": 0.5, "max_tokens": 1024},
+	}); err != nil || clean == nil {
+		t.Fatalf("expected valid run_settings to pass, got err=%v", err)
+	}
+}
+
+func TestNULByteRejection_MarkdownCommandArchiveAndImport(t *testing.T) {
+	withNulMD := "---\nname: valid-name\ndescription: valid desc\n---\nHello\x00world\n"
+	if _, err := handler.ParseAndValidateSkillMarkdown(withNulMD); err == nil {
+		t.Fatal("expected ParseAndValidateSkillMarkdown to reject NUL bytes")
+	}
+	cmdWithNul := "---\ndescription: cmd\n---\nBody\x00\n"
+	if _, err := handler.CommandToSkillDocument("my-cmd", cmdWithNul); err == nil {
+		t.Fatal("expected CommandToSkillDocument to reject NUL bytes")
+	}
+
+	raw := buildRawZIP(t, []struct {
+		name          string
+		body          []byte
+		mode          os.FileMode
+		externalAttrs uint32
+		flags         uint16
+		method        uint16
+		dir           bool
+	}{
+		{name: "SKILL.md", body: []byte(withNulMD), mode: 0o644},
+	})
+	if _, _, err := handler.ReadSkillZIP(raw); err == nil {
+		t.Fatal("expected ReadSkillZIP to reject SKILL.md with NUL byte")
+	}
+
+	// HTTP Import of .md with NUL byte -> 400 Bad Request
+	repo := &mockSkillRepo{}
+	filesRepo := newMockPackageFilesRepo()
+	h := handler.NewHandler(repo, handler.WithPackageFiles(filesRepo))
+	r := mountPackageFileRouter(h)
+	var mp bytes.Buffer
+	mw := multipart.NewWriter(&mp)
+	fw, _ := mw.CreateFormFile("file", "skill.md")
+	_, _ = fw.Write([]byte(withNulMD))
+	_ = mw.Close()
+	req := httptest.NewRequest(http.MethodPost, "/elitea_core/skill_import/prompt_lib/1", &mp)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for .md import with NUL byte, got %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHTTP_CreateAndCreateVersionBodyCapAndExportRowID(t *testing.T) {
+	repo := &mockSkillRepo{}
+	filesRepo := newMockPackageFilesRepo()
+	h := handler.NewHandler(repo, handler.WithPackageFiles(filesRepo))
+
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7", Email: "u@example.com"})))
+		})
+	})
+	r.Post("/elitea_core/skills/prompt_lib/{projectID}", h.Create)
+	r.Post("/elitea_core/skills/prompt_lib/{projectID}/{skillID}/versions", h.CreateVersion)
+	r.Get("/elitea_core/skill_export/prompt_lib/{projectID}/{skillID}", h.Export)
+	r.Get("/elitea_core/skill_export/prompt_lib/{projectID}/{skillID}/{versionID}", h.Export)
+
+	oversized := `{"name":"x","description":"y","instructions":"` + strings.Repeat("a", (1<<20)+64) + `"}`
+	for _, url := range []string{"/elitea_core/skills/prompt_lib/1", "/elitea_core/skills/prompt_lib/1/2/versions"} {
+		req := httptest.NewRequest(http.MethodPost, url, strings.NewReader(oversized))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("%s oversized JSON status=%d, want 413; body=%s", url, rec.Code, rec.Body.String())
+		}
+	}
+
+	for _, badExport := range []string{
+		"/elitea_core/skill_export/prompt_lib/1/not-an-int",
+		"/elitea_core/skill_export/prompt_lib/1/2/not-an-int",
+	} {
+		req := httptest.NewRequest(http.MethodGet, badExport, nil)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s invalid rowID status=%d, want 400; body=%s", badExport, rec.Code, rec.Body.String())
+		}
 	}
 }

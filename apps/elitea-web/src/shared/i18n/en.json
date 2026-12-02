@@ -8387,5 +8387,8 @@
   "skills.files.downloadError": "Failed to download package file.",
   "skills.files.readError": "Failed to read package file.",
   "skills.files.folderHeading": "{{folder}}/ ({{count}})",
-  "skills.files.relativePathPlaceholder": "guide.md"
+  "skills.files.relativePathPlaceholder": "guide.md",
+  "skills.files.tooLarge": "File exceeds the 10 MB per-file limit.",
+  "skills.import.failed": "Failed to import skill.",
+  "skills.import.tooLarge": "Import file exceeds the 32 MB limit."
 }

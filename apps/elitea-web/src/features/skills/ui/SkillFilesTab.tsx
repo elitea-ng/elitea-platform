@@ -17,6 +17,7 @@ import { SkillFileRenameModal, SkillFilesFolderList, SkillFilesToolbar } from '.
 
 const EMPTY_FILES: readonly SkillPackageFile[] = [];
 const CLOSED_EDITOR = { mode: 'view' as const, file: undefined, initialText: '', loading: false };
+const MAX_PACKAGE_FILE_BYTES = 10 * 1024 * 1024;
 
 export interface SkillFilesTabProps {
   readonly projectId: string;
@@ -62,6 +63,10 @@ export function SkillFilesTab({
     event.target.value = '';
     setError(undefined);
     for (const file of selected) {
+      if (file.size > MAX_PACKAGE_FILE_BYTES) {
+        setError(t('skills.files.tooLarge', 'File exceeds the 10 MB per-file limit.'));
+        break;
+      }
       try {
         await filesHook.put.mutateAsync({ path: `${uploadFolder}/${file.name}`, payload: file });
       } catch (cause) {
@@ -136,6 +141,9 @@ export function SkillFilesTab({
         readOnly={readOnly}
         onClose={() => setEditorState(undefined)}
         onSave={async (targetPath, nextText) => {
+          if (new TextEncoder().encode(nextText).length > MAX_PACKAGE_FILE_BYTES) {
+            throw new Error(t('skills.files.tooLarge', 'File exceeds the 10 MB per-file limit.'));
+          }
           await filesHook.put.mutateAsync({ path: targetPath, payload: nextText });
           setEditorState(undefined);
         }}

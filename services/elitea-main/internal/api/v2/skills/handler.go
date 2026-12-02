@@ -499,9 +499,19 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpdateBytes)
 
 	var req createRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			apierr.Write(w, &apierr.APIError{
+				Status:  http.StatusRequestEntityTooLarge,
+				Code:    "payload_too_large",
+				Message: "request body exceeds maximum allowed size",
+			})
+			return
+		}
 		apierr.Write(w, apierr.BadRequest("invalid request body"))
 		return
 	}
@@ -557,9 +567,19 @@ type createVersionRequest struct {
 func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	skillID := chi.URLParam(r, "skillID")
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpdateBytes)
 
 	var req createVersionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			apierr.Write(w, &apierr.APIError{
+				Status:  http.StatusRequestEntityTooLarge,
+				Code:    "payload_too_large",
+				Message: "request body exceeds maximum allowed size",
+			})
+			return
+		}
 		apierr.Write(w, apierr.BadRequest("invalid request body"))
 		return
 	}
@@ -952,7 +972,7 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	r.Body = http.MaxBytesReader(w, r.Body, MaxImportUploadBytes+64*1024)
 
-	raw, filename, isBinary, err := readImportPayload(r)
+	raw, filename, _, err := readImportPayload(r)
 	if err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
@@ -984,7 +1004,7 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 		h.importPackageArchive(w, r, projectID, authorID, raw)
 		return
 	}
-	if isBinary && !utf8.Valid(raw) {
+	if !IsTextContent(raw) {
 		apierr.Write(w, apierr.BadRequest("could not read file as UTF-8 text"))
 		return
 	}
@@ -1123,6 +1143,11 @@ type skillWithNotice struct {
 func readImportPayload(r *http.Request) (raw []byte, filename string, isBinary bool, err error) {
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/") {
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
 		if parseErr := r.ParseMultipartForm(MaxImportUploadBytes); parseErr != nil {
 			var maxErr *http.MaxBytesError
 			if errors.As(parseErr, &maxErr) {
@@ -1171,8 +1196,22 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	var files []SkillPackageFileData
 	var err error
 	if h.files != nil {
+		var cleanSkillID string
+		cleanSkillID, err = rowID(skillID, "skill_id")
+		if err != nil {
+			apierr.Write(w, apierr.BadRequest(err.Error()))
+			return
+		}
+		var cleanVersionID string
+		if versionID != "" {
+			cleanVersionID, err = rowID(versionID, "version_id")
+			if err != nil {
+				apierr.Write(w, apierr.BadRequest(err.Error()))
+				return
+			}
+		}
 		var pkg SkillExportPackage
-		pkg, err = h.files.ExportVersionPackage(r.Context(), projectID, skillID, versionID)
+		pkg, err = h.files.ExportVersionPackage(r.Context(), projectID, cleanSkillID, cleanVersionID)
 		sk = pkg.Skill
 		files = pkg.Files
 	} else if versionID != "" {
@@ -1338,6 +1377,11 @@ func (h *Handler) PutFile(w http.ResponseWriter, r *http.Request) {
 
 	var data []byte
 	if strings.HasPrefix(contentType, "multipart/") {
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
 		if parseErr := r.ParseMultipartForm(maxBody); parseErr != nil {
 			var maxErr *http.MaxBytesError
 			if errors.As(parseErr, &maxErr) {

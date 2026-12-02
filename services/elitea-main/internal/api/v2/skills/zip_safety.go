@@ -139,20 +139,37 @@ func openValidatedZIP(raw []byte) (*zip.Reader, []*zip.File, error) {
 	return zr, members, nil
 }
 
-func readZIPMemberBytes(f *zip.File) ([]byte, error) {
+func isUTF8TextNoNUL(b []byte) bool {
+	return bytes.IndexByte(b, 0) < 0 && utf8.Valid(b)
+}
+
+func readZIPMemberBytes(f *zip.File, remainingBudget *int64) ([]byte, error) {
 	// Compute strict runtime inflation ceiling to defeat forged headers.
-	maxAllowed := uint64(MaxFileSizeBytes)
+	perFileMax := uint64(MaxFileSizeBytes)
 	comp := f.CompressedSize64
 	if comp < 1 {
 		comp = 1
 	}
+	ratioCap := uint64(MaxFileSizeBytes)
 	if comp <= ^uint64(0)/MaxCompressionRatio {
-		ratioCap := comp * MaxCompressionRatio
-		if ratioCap < CompressionBombMinBytes {
-			ratioCap = CompressionBombMinBytes
+		c := comp * MaxCompressionRatio
+		if c < CompressionBombMinBytes {
+			c = CompressionBombMinBytes
 		}
-		if ratioCap < maxAllowed {
-			maxAllowed = ratioCap
+		if c < ratioCap {
+			ratioCap = c
+		}
+	}
+	readLimit := perFileMax
+	if ratioCap < readLimit {
+		readLimit = ratioCap
+	}
+	if remainingBudget != nil {
+		if *remainingBudget <= 0 {
+			return nil, apierr.BadRequest(fmt.Sprintf("package files exceed %s limit", describeSize(MaxPackageSizeBytes)))
+		}
+		if uint64(*remainingBudget) < readLimit {
+			readLimit = uint64(*remainingBudget)
 		}
 	}
 
@@ -162,12 +179,22 @@ func readZIPMemberBytes(f *zip.File) ([]byte, error) {
 	}
 	defer func() { _ = rc.Close() }()
 
-	data, err := io.ReadAll(io.LimitReader(rc, int64(maxAllowed)+1))
+	data, err := io.ReadAll(io.LimitReader(rc, int64(readLimit)+1))
 	if err != nil {
 		return nil, apierr.BadRequest(fmt.Sprintf("%q could not be read from the ZIP", f.Name))
 	}
-	if uint64(len(data)) > maxAllowed {
+	actual := uint64(len(data))
+	if actual > ratioCap {
+		return nil, apierr.BadRequest(fmt.Sprintf("%q exceeds safe compression ratio", f.Name))
+	}
+	if actual > perFileMax {
 		return nil, apierr.BadRequest(fmt.Sprintf("%q exceeds safe uncompressed size limit", f.Name))
+	}
+	if remainingBudget != nil {
+		if int64(actual) > *remainingBudget {
+			return nil, apierr.BadRequest(fmt.Sprintf("package files exceed %s limit", describeSize(MaxPackageSizeBytes)))
+		}
+		*remainingBudget -= int64(actual)
 	}
 	return data, nil
 }
@@ -199,7 +226,7 @@ func findSkillMD(members []*zip.File) (*zip.File, error) {
 	return found[0], nil
 }
 
-func readSkillPackageFromMembers(skillMD *zip.File, pkgFiles []*zip.File, rootPrefix string) (string, []SkillPackageFileData, error) {
+func readSkillPackageFromMembers(skillMD *zip.File, pkgFiles []*zip.File, rootPrefix string, remainingBudget *int64) (string, []SkillPackageFileData, error) {
 	if len(pkgFiles) > MaxPackageFiles {
 		return "", nil, apierr.BadRequest(fmt.Sprintf("a skill version can hold at most %d files", MaxPackageFiles))
 	}
@@ -211,12 +238,12 @@ func readSkillPackageFromMembers(skillMD *zip.File, pkgFiles []*zip.File, rootPr
 		}
 	}
 
-	mdBytes, err := readZIPMemberBytes(skillMD)
+	mdBytes, err := readZIPMemberBytes(skillMD, remainingBudget)
 	if err != nil {
 		return "", nil, err
 	}
 	mdBytes = bytes.TrimPrefix(mdBytes, []byte{0xEF, 0xBB, 0xBF})
-	if !utf8.Valid(mdBytes) {
+	if !isUTF8TextNoNUL(mdBytes) {
 		return "", nil, apierr.BadRequest(fmt.Sprintf("%q is not valid UTF-8 text", skillMD.Name))
 	}
 	skillText := string(mdBytes)
@@ -227,7 +254,7 @@ func readSkillPackageFromMembers(skillMD *zip.File, pkgFiles []*zip.File, rootPr
 	entries := make([]SkillPackageFileData, 0, len(pkgFiles))
 	for _, f := range pkgFiles {
 		relPath := strings.TrimPrefix(f.Name, rootPrefix)
-		data, err := readZIPMemberBytes(f)
+		data, err := readZIPMemberBytes(f, remainingBudget)
 		if err != nil {
 			return "", nil, err
 		}
@@ -265,7 +292,8 @@ func ReadSkillZIP(raw []byte) (string, []SkillPackageFileData, error) {
 		}
 		pkgFiles = append(pkgFiles, f)
 	}
-	return readSkillPackageFromMembers(skillMD, pkgFiles, root)
+	remaining := MaxPackageSizeBytes
+	return readSkillPackageFromMembers(skillMD, pkgFiles, root, &remaining)
 }
 
 func findPluginRoot(members []*zip.File) (string, bool, error) {
@@ -341,6 +369,7 @@ func ReadPluginZIP(raw []byte) ([]ParsedPluginSkill, bool, error) {
 		return nil, true, apierr.BadRequest(fmt.Sprintf("plugin skills and commands exceed %s limit", describeSize(MaxPackageSizeBytes)))
 	}
 
+	remaining := MaxPackageSizeBytes
 	var packages []ParsedPluginSkill
 	for _, skillMD := range relevant {
 		if !isPluginSkillMD(skillMD.Name, skillsDir) {
@@ -353,7 +382,7 @@ func ReadPluginZIP(raw []byte) ([]ParsedPluginSkill, bool, error) {
 				files = append(files, f)
 			}
 		}
-		mdText, entries, err := readSkillPackageFromMembers(skillMD, files, folder)
+		mdText, entries, err := readSkillPackageFromMembers(skillMD, files, folder, &remaining)
 		if err != nil {
 			return nil, true, apierr.BadRequest(fmt.Sprintf("%q: %s", skillMD.Name, err.Error()))
 		}
@@ -372,12 +401,12 @@ func ReadPluginZIP(raw []byte) ([]ParsedPluginSkill, bool, error) {
 		if !isPluginCommand(cmd.Name, commandsDir) {
 			continue
 		}
-		cmdBytes, err := readZIPMemberBytes(cmd)
+		cmdBytes, err := readZIPMemberBytes(cmd, &remaining)
 		if err != nil {
 			return nil, true, apierr.BadRequest(fmt.Sprintf("%q: %s", cmd.Name, err.Error()))
 		}
 		cmdBytes = bytes.TrimPrefix(cmdBytes, []byte{0xEF, 0xBB, 0xBF})
-		if !utf8.Valid(cmdBytes) {
+		if !isUTF8TextNoNUL(cmdBytes) {
 			return nil, true, apierr.BadRequest(fmt.Sprintf("%q is not valid UTF-8 text", cmd.Name))
 		}
 		doc, err := CommandToSkillDocument(strings.TrimPrefix(cmd.Name, commandsDir), string(cmdBytes))

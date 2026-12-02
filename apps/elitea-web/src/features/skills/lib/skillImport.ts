@@ -4,6 +4,7 @@ import type { SkillDraft } from '../model/types';
 
 const FRONTMATTER_PATTERN = /^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/;
 const ALLOWED_PACKAGE_ROOTS = new Set(['references', 'scripts', 'assets']);
+export const MAX_IMPORT_FILE_BYTES = 32 * 1024 * 1024;
 
 function unquote(value: string): string {
   const trimmed = value.trim();
@@ -81,6 +82,9 @@ function findPluginSkillNames(entries: readonly JSZip.JSZipObject[]): readonly s
 }
 
 export async function inspectSkillImportFile(file: File): Promise<SkillImportPreview> {
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    throw new Error('Import file exceeds the 32 MB limit.');
+  }
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.md')) {
     const draft = parseSkillMarkdown(await file.text());

@@ -224,3 +224,81 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 		t.Fatalf("ExportVersionPackage: %+v err=%v", exp, err)
 	}
 }
+
+func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *testing.T) {
+	pool := newSkillsTestPool(t)
+	store := newMemSkillObjectStore()
+	repo := NewSkillsRepo(pool).WithObjectStore(store)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	defer cancel()
+
+	skillA, err := repo.Create(ctx, "1", skills.Skill{
+		AuthorID:     1,
+		Name:         "source-skill-a",
+		Description:  "A",
+		Instructions: "A base",
+	})
+	if err != nil {
+		t.Fatalf("Create A: %v", err)
+	}
+	skillB, err := repo.Create(ctx, "1", skills.Skill{
+		AuthorID:     1,
+		Name:         "target-skill-b",
+		Description:  "B",
+		Instructions: "B base",
+	})
+	if err != nil {
+		t.Fatalf("Create B: %v", err)
+	}
+	verA := skillA.VersionDetails.ID
+	secretEntry, err := repo.PutVersionFile(ctx, "1", skillA.ID, verA, "references/secret.md", []byte("only-in-A\n"))
+	if err != nil {
+		t.Fatalf("PutVersionFile A: %v", err)
+	}
+
+	// Cross-skill source_version_id must fail closed whether instructions are empty or non-empty.
+	for _, instr := range []string{"", "explicit override"} {
+		_, crossErr := repo.CreateVersion(ctx, "1", skillB.ID, skills.VersionCreateInput{
+			Name:            "stolen-" + instr,
+			AuthorID:        1,
+			SourceVersionID: verA,
+			Instructions:    instr,
+		})
+		if crossErr == nil {
+			t.Fatalf("expected cross-skill CreateVersion with instructions=%q to fail", instr)
+		}
+		var ae *apierr.APIError
+		if !errors.As(crossErr, &ae) || ae.Status != http.StatusNotFound {
+			t.Fatalf("expected 404 NotFound for cross-skill source_version_id, got %v", crossErr)
+		}
+	}
+	if bFiles, listErr := repo.ListVersionFiles(ctx, "1", skillB.ID, skillB.VersionDetails.ID); listErr != nil || len(bFiles) != 0 {
+		t.Fatalf("expected zero files on skill B, got %+v err=%v", bFiles, listErr)
+	}
+
+	// Same-skill clone -> RestoreVersion -> DeleteVersion -> Delete releases all ref counts cleanly.
+	vA2, err := repo.CreateVersion(ctx, "1", skillA.ID, skills.VersionCreateInput{
+		Name:            "v2",
+		AuthorID:        1,
+		SourceVersionID: verA,
+	})
+	if err != nil {
+		t.Fatalf("CreateVersion A v2: %v", err)
+	}
+	if _, err := repo.RestoreVersion(ctx, "1", skillA.ID, verA); err != nil {
+		t.Fatalf("RestoreVersion A: %v", err)
+	}
+	if err := repo.DeleteVersion(ctx, "1", skillA.ID, vA2.VersionDetails.ID); err != nil {
+		t.Fatalf("DeleteVersion A v2: %v", err)
+	}
+	if err := repo.Delete(ctx, "1", skillA.ID); err != nil {
+		t.Fatalf("Delete skill A: %v", err)
+	}
+	var refCount int
+	if err := pool.QueryRow(ctx, "SELECT ref_count FROM p_1.skill_file_content_refs WHERE project_id = '1' AND sha256 = $1", secretEntry.SHA256).Scan(&refCount); err != nil {
+		t.Fatalf("query ref_count after Delete: %v", err)
+	}
+	if refCount != 0 {
+		t.Fatalf("expected ref_count=0 after Delete skill A, got %d", refCount)
+	}
+}

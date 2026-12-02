@@ -3,6 +3,7 @@ package skills
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -230,6 +231,9 @@ func splitMarkdownFrontmatter(content string) (string, string, error) {
 // ParseAndValidateSkillMarkdown parses SKILL.md and validates all Agent Skills
 // Spec fields, ELITEA metadata keys, and instruction length.
 func ParseAndValidateSkillMarkdown(content string) (ParsedSkillDocument, error) {
+	if !utf8.ValidString(content) || strings.ContainsRune(content, 0) {
+		return ParsedSkillDocument{}, apierr.BadRequest("skill Markdown must be valid UTF-8 text without NUL bytes")
+	}
 	fmStr, body, err := splitMarkdownFrontmatter(content)
 	if err != nil {
 		return ParsedSkillDocument{}, err
@@ -385,6 +389,11 @@ func ValidateRunSettings(rs map[string]any) (map[string]any, error) {
 	if rs == nil {
 		return nil, nil
 	}
+	for k := range rs {
+		if k != "ignore_project_context" && k != "llm_settings" {
+			return nil, apierr.BadRequest(fmt.Sprintf("unknown run_settings field %q", k))
+		}
+	}
 	if v, ok := rs["ignore_project_context"]; ok && v != nil {
 		if _, isBool := v.(bool); !isBool {
 			return nil, apierr.BadRequest(`run_settings.ignore_project_context must be a boolean`)
@@ -394,6 +403,11 @@ func ValidateRunSettings(rs map[string]any) (map[string]any, error) {
 		llmMap, isMap := rawLLM.(map[string]any)
 		if !isMap {
 			return nil, apierr.BadRequest(`run_settings.llm_settings must be an object`)
+		}
+		for k := range llmMap {
+			if !knownRunSettingsFields[k] || k == "ignore_project_context" {
+				return nil, apierr.BadRequest(fmt.Sprintf("unknown run_settings.llm_settings field %q", k))
+			}
 		}
 		if v, ok := llmMap["model_name"]; ok && v != nil {
 			if _, isStr := v.(string); !isStr {
@@ -407,12 +421,23 @@ func ValidateRunSettings(rs map[string]any) (map[string]any, error) {
 		}
 		if v, ok := llmMap["temperature"]; ok && v != nil {
 			if _, okNum := asFloat64(v); !okNum {
-				return nil, apierr.BadRequest(`run_settings.llm_settings.temperature must be a number`)
+				return nil, apierr.BadRequest(`run_settings.llm_settings.temperature must be a finite number`)
 			}
 		}
 		if v, ok := llmMap["max_tokens"]; ok && v != nil {
 			if _, okInt := asInt(v); !okInt {
 				return nil, apierr.BadRequest(`run_settings.llm_settings.max_tokens must be an integer`)
+			}
+		}
+		if v, ok := llmMap["selection"]; ok && v != nil {
+			selMap, okSel := v.(map[string]any)
+			if !okSel {
+				return nil, apierr.BadRequest(`run_settings.llm_settings.selection must be an object`)
+			}
+			if mode, exists := selMap["mode"]; exists && mode != nil {
+				if _, okMode := mode.(string); !okMode {
+					return nil, apierr.BadRequest(`run_settings.llm_settings.selection.mode must be a string`)
+				}
 			}
 		}
 	}
@@ -438,6 +463,9 @@ func ListUnusedFrontmatterKeys(passthrough map[string]any) []string {
 // CommandToSkillDocument converts a Claude plugin commands/*.md file into a
 // validated ParsedSkillDocument.
 func CommandToSkillDocument(relPath, content string) (ParsedSkillDocument, error) {
+	if !utf8.ValidString(content) || strings.ContainsRune(content, 0) {
+		return ParsedSkillDocument{}, apierr.BadRequest("command Markdown must be valid UTF-8 text without NUL bytes")
+	}
 	cleaned := strings.TrimPrefix(content, "\ufeff")
 	trimmed := strings.TrimSpace(cleaned)
 	var rawFM map[string]any
@@ -822,21 +850,29 @@ func truncateRunes(s string, max int) string {
 }
 
 func asFloat64(v any) (float64, bool) {
+	var out float64
 	switch n := v.(type) {
 	case float64:
-		return n, true
+		out = n
 	case float32:
-		return float64(n), true
+		out = float64(n)
 	case int:
 		return float64(n), true
 	case int64:
 		return float64(n), true
 	case json.Number:
 		f, err := n.Float64()
-		return f, err == nil
+		if err != nil {
+			return 0, false
+		}
+		out = f
 	default:
 		return 0, false
 	}
+	if math.IsNaN(out) || math.IsInf(out, 0) {
+		return 0, false
+	}
+	return out, true
 }
 
 func asInt(v any) (int, bool) {

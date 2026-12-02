@@ -147,4 +147,30 @@ describe('SkillFilesTab', () => {
     expect(screen.queryByTestId('skill-files-upload-button')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete assets/logo.png' })).not.toBeInTheDocument();
   });
+
+  it('rejects uploads exceeding the 10 MB per-file limit before hitting the network', async () => {
+    const user = userEvent.setup();
+    let putCalled = false;
+    server.use(
+      http.get(`${BASE}/elitea_core/skill_files/prompt_lib/:projectId/:skillId/:versionId`, () =>
+        HttpResponse.json({ files: [] }),
+      ),
+      http.put(`${BASE}/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/*`, () => {
+        putCalled = true;
+        return HttpResponse.json({});
+      }),
+    );
+
+    renderWithProviders(
+      <SkillFilesTab projectId="p1" skillId="s1" versionId="v1" readOnly={false} />,
+    );
+    await screen.findByTestId('skill-files-upload-button');
+    const uploadInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const oversized = new File(['x'], 'large.bin', { type: 'application/octet-stream' });
+    Object.defineProperty(oversized, 'size', { value: 10 * 1024 * 1024 + 1 });
+    await user.upload(uploadInput, oversized);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('10 MB');
+    expect(putCalled).toBe(false);
+  });
 });

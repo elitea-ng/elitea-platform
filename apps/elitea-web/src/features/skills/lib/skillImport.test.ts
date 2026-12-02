@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 
-import { inspectSkillImportFile, parseSkillMarkdown } from './skillImport';
+import { inspectSkillImportFile, MAX_IMPORT_FILE_BYTES, parseSkillMarkdown } from './skillImport';
 
 describe('parseSkillMarkdown', () => {
   it('parses quoted metadata, tags, and the Markdown body', () => {
@@ -65,5 +65,11 @@ describe('inspectSkillImportFile', () => {
       fileCount: 3,
       pluginSkills: ['alpha', 'audit'],
     });
+  });
+
+  it('rejects files larger than MAX_IMPORT_FILE_BYTES before reading', async () => {
+    const oversized = new File(['x'], 'huge.zip', { type: 'application/zip' });
+    Object.defineProperty(oversized, 'size', { value: MAX_IMPORT_FILE_BYTES + 1 });
+    await expect(inspectSkillImportFile(oversized)).rejects.toThrow('32 MB');
   });
 });

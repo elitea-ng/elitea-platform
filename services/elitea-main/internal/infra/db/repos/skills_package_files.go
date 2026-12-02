@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -86,12 +87,19 @@ func listVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, versionID string) (
 	return out, rows.Err()
 }
 
+const skillFilesLockNamespace int32 = 0x534B464C // 'SKFL'
+
+func skillFilesAdvisoryKeys(pid int64) (int32, int32) {
+	return skillFilesLockNamespace ^ int32(uint64(pid)>>32), int32(uint64(pid) & 0xffffffff)
+}
+
 func acquireSkillFilesWriteLock(ctx context.Context, tx pgx.Tx, projectID string) (int64, error) {
 	pid, err := strconv.ParseInt(projectID, 10, 64)
 	if err != nil || pid <= 0 {
 		return 0, apierr.BadRequest("invalid project id")
 	}
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(hashtext('skill-files'), $1)`, pid); err != nil {
+	k1, k2 := skillFilesAdvisoryKeys(pid)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1::int4, $2::int4)`, k1, k2); err != nil {
 		return 0, fmt.Errorf("skills: acquire file write lock: %w", err)
 	}
 	return pid, nil
@@ -142,16 +150,42 @@ func recomputeManifestInTx(ctx context.Context, tx pgx.Tx, s, versionID string) 
 	return nil
 }
 
-func copyVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID string, sourceVersionID, targetVersionID int) error {
+func incrementSortedContentRefsInTx(ctx context.Context, tx pgx.Tx, s string, projectID int64, refCounts map[string]int64) error {
+	if len(refCounts) == 0 {
+		return nil
+	}
+	shas := make([]string, 0, len(refCounts))
+	for sha := range refCounts {
+		shas = append(shas, sha)
+	}
+	sort.Strings(shas)
+	for _, sha := range shas {
+		if err := incrementContentRefInTx(ctx, tx, s, projectID, sha, refCounts[sha]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID, skillID string, sourceVersionID, targetVersionID int) error {
 	pid, err := acquireSkillFilesWriteLock(ctx, tx, projectID)
 	if err != nil {
 		return err
 	}
+	var targetOwned int
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skill_versions WHERE id = $1 AND skill_id = $2`, s), targetVersionID, skillID).Scan(&targetOwned); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apierr.NotFound("target skill version not found")
+		}
+		return fmt.Errorf("skills: verify target version ownership: %w", err)
+	}
+
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
-		SELECT path, path_lower, size_bytes, sha256, content_type, is_text
-		FROM %s.skill_version_files
-		WHERE skill_version_id = $1
-		ORDER BY path ASC`, s), sourceVersionID)
+		SELECT svf.path, svf.path_lower, svf.size_bytes, svf.sha256, svf.content_type, svf.is_text
+		FROM %s.skill_version_files svf
+		JOIN %s.skill_versions sv ON sv.id = svf.skill_version_id
+		WHERE svf.skill_version_id = $1 AND sv.skill_id = $2
+		ORDER BY svf.path ASC`, s, s), sourceVersionID, skillID)
 	if err != nil {
 		return fmt.Errorf("skills: read source version files: %w", err)
 	}
@@ -188,12 +222,7 @@ func copyVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID string, s
 		}
 		refCounts[fc.sha]++
 	}
-	for sha, delta := range refCounts {
-		if err := incrementContentRefInTx(ctx, tx, s, pid, sha, delta); err != nil {
-			return err
-		}
-	}
-	return nil
+	return incrementSortedContentRefsInTx(ctx, tx, s, pid, refCounts)
 }
 
 func releaseVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID, versionID string) error {
@@ -205,7 +234,8 @@ func releaseVersionFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID, versi
 		SELECT sha256, COUNT(*)
 		FROM %s.skill_version_files
 		WHERE skill_version_id = $1
-		GROUP BY sha256`, s), versionID)
+		GROUP BY sha256
+		ORDER BY sha256 ASC`, s), versionID)
 	if err != nil {
 		return fmt.Errorf("skills: read version file refs: %w", err)
 	}
@@ -245,7 +275,8 @@ func releaseSkillFilesInTx(ctx context.Context, tx pgx.Tx, s, projectID, skillID
 		FROM %s.skill_version_files svf
 		JOIN %s.skill_versions sv ON sv.id = svf.skill_version_id
 		WHERE sv.skill_id = $1
-		GROUP BY svf.sha256`, s, s), skillID)
+		GROUP BY svf.sha256
+		ORDER BY svf.sha256 ASC`, s, s), skillID)
 	if err != nil {
 		return fmt.Errorf("skills: read skill file refs: %w", err)
 	}
@@ -492,6 +523,11 @@ func (r *SkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, ver
 	if err != nil {
 		return skills.SkillFileEntry{}, err
 	}
+	// Re-verify under the shared file-write lock so a concurrent orphan sweep
+	// cannot delete a blob between pre-staging and DB commit.
+	if err := r.stageContent(ctx, projectID, []skills.SkillPackageFileData{built}); err != nil {
+		return skills.SkillFileEntry{}, err
+	}
 
 	existing, err := listVersionFilesInTx(ctx, tx, s, versionID)
 	if err != nil {
@@ -531,11 +567,20 @@ func (r *SkillsRepo) PutVersionFile(ctx context.Context, projectID, skillID, ver
 			return skills.SkillFileEntry{}, err
 		}
 	} else if replacedSHA != saved.SHA256 {
-		if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
-			return skills.SkillFileEntry{}, err
-		}
-		if err := decrementContentRefInTx(ctx, tx, s, pid, replacedSHA, 1); err != nil {
-			return skills.SkillFileEntry{}, err
+		if saved.SHA256 < replacedSHA {
+			if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
+				return skills.SkillFileEntry{}, err
+			}
+			if err := decrementContentRefInTx(ctx, tx, s, pid, replacedSHA, 1); err != nil {
+				return skills.SkillFileEntry{}, err
+			}
+		} else {
+			if err := decrementContentRefInTx(ctx, tx, s, pid, replacedSHA, 1); err != nil {
+				return skills.SkillFileEntry{}, err
+			}
+			if err := incrementContentRefInTx(ctx, tx, s, pid, saved.SHA256, 1); err != nil {
+				return skills.SkillFileEntry{}, err
+			}
 		}
 	}
 
@@ -703,6 +748,9 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 	if err != nil {
 		return nil, err
 	}
+	if err := r.stageContent(ctx, projectID, allFiles); err != nil {
+		return nil, err
+	}
 
 	createdIDs := make([]string, 0, len(pkgs))
 	for _, pkg := range pkgs {
@@ -736,10 +784,8 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 				}
 				refCounts[f.Entry.SHA256]++
 			}
-			for sha, delta := range refCounts {
-				if err := incrementContentRefInTx(ctx, tx, s, pid, sha, delta); err != nil {
-					return nil, err
-				}
+			if err := incrementSortedContentRefsInTx(ctx, tx, s, pid, refCounts); err != nil {
+				return nil, err
 			}
 		}
 		createdIDs = append(createdIDs, skID)
@@ -806,8 +852,9 @@ func (r *SkillsRepo) SweepOrphanSkillFiles(ctx context.Context, projectID string
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	k1, k2 := skillFilesAdvisoryKeys(pid)
 	var locked bool
-	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtext('skill-files'), $1)`, pid).Scan(&locked); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1::int4, $2::int4)`, k1, k2).Scan(&locked); err != nil {
 		return skills.SweepResult{}, fmt.Errorf("skills: sweep lock: %w", err)
 	}
 	if !locked {

@@ -865,13 +865,14 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Confirmed up front: the unique-violation path below cannot tell "no
-	// such skill" apart from "duplicate version name" — both raise 23505 on
-	// FOREIGN KEY vs UNIQUE respectively, but a missing skill_id fails the
-	// FK, and reporting a name conflict for a skill that does not exist
-	// would be the wrong 409.
+	if _, err := acquireSkillFilesWriteLock(ctx, tx, projectID); err != nil {
+		return skills.Skill{}, err
+	}
+
+	// Confirmed up front: lock the owning skill row so concurrent version
+	// creates/restores/deletes serialize cleanly in parent -> child order.
 	var exists int
-	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills WHERE id = $1`, s), skillID).Scan(&exists); err != nil {
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills WHERE id = $1 FOR UPDATE`, s), skillID).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return skills.Skill{}, apierr.NotFound("skill not found")
 		}
@@ -884,20 +885,51 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	runSettings := input.RunSettings
 	var parentID *int
 	var sourceManifestSHA string
-	if instructions == "" {
+	if input.SourceVersionID != "" {
+		srcParsed, parseErr := strconv.Atoi(input.SourceVersionID)
+		if parseErr != nil || srcParsed <= 0 {
+			return skills.Skill{}, apierr.BadRequest("invalid source_version_id")
+		}
+		var srcID int
+		var srcInstructions, srcManifest string
+		var srcFM, srcRS map[string]any
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`
+			SELECT id, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings
+			FROM %s.skill_versions
+			WHERE id = $1 AND skill_id = $2
+			FOR UPDATE`, s), srcParsed, skillID).Scan(&srcID, &srcInstructions, &srcManifest, &srcFM, &srcRS); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return skills.Skill{}, apierr.NotFound(fmt.Sprintf("source skill version %s not found for skill %s", input.SourceVersionID, skillID))
+			}
+			return skills.Skill{}, fmt.Errorf("skills: create version: read source: %w", err)
+		}
+		if instructions == "" {
+			instructions = srcInstructions
+			if len(tags) == 0 {
+				cloned, err := sourceVersionTags(ctx, tx, s, srcID)
+				if err != nil {
+					return skills.Skill{}, err
+				}
+				tags = cloned
+			}
+		}
+		if frontmatter == nil {
+			frontmatter = srcFM
+		}
+		if runSettings == nil {
+			runSettings = srcRS
+		}
+		sourceManifestSHA = strings.TrimSpace(srcManifest)
+		parentID = &srcID
+	} else if instructions == "" {
 		var srcID int
 		var srcManifest string
 		var srcFM, srcRS map[string]any
-		var q string
-		var args []any
-		if input.SourceVersionID != "" {
-			q = fmt.Sprintf(`SELECT id, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings FROM %s.skill_versions WHERE id = $1 AND skill_id = $2`, s)
-			args = []any{input.SourceVersionID, skillID}
-		} else {
-			q = fmt.Sprintf(`SELECT id, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings FROM %s.skill_versions WHERE skill_id = $1 AND name = 'base'`, s)
-			args = []any{skillID}
-		}
-		if err := tx.QueryRow(ctx, q, args...).Scan(&srcID, &instructions, &srcManifest, &srcFM, &srcRS); err != nil {
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`
+			SELECT id, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings
+			FROM %s.skill_versions
+			WHERE skill_id = $1 AND name = 'base'
+			FOR UPDATE`, s), skillID).Scan(&srcID, &instructions, &srcManifest, &srcFM, &srcRS); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return skills.Skill{}, apierr.NotFound("source skill version not found")
 			}
@@ -918,22 +950,6 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		}
 		sourceManifestSHA = strings.TrimSpace(srcManifest)
 		parentID = &srcID
-	} else if input.SourceVersionID != "" {
-		if parsed, err := strconv.Atoi(input.SourceVersionID); err == nil {
-			parentID = &parsed
-			var srcManifest string
-			var srcFM, srcRS map[string]any
-			if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(manifest_sha256, ''), frontmatter_json, run_settings FROM %s.skill_versions WHERE id = $1 AND skill_id = $2`, s),
-				parsed, skillID).Scan(&srcManifest, &srcFM, &srcRS); err == nil {
-				sourceManifestSHA = strings.TrimSpace(srcManifest)
-				if frontmatter == nil {
-					frontmatter = srcFM
-				}
-				if runSettings == nil {
-					runSettings = srcRS
-				}
-			}
-		}
 	}
 
 	fmJSON, err := marshalNullableJSONB(frontmatter)
@@ -966,7 +982,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		return skills.Skill{}, err
 	}
 	if parentID != nil {
-		if err := copyVersionFilesInTx(ctx, tx, s, projectID, *parentID, newID); err != nil {
+		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, *parentID, newID); err != nil {
 			return skills.Skill{}, err
 		}
 	}
@@ -1136,8 +1152,20 @@ func (r *SkillsRepo) DeleteVersion(ctx context.Context, projectID, skillID, vers
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if _, err := acquireSkillFilesWriteLock(ctx, tx, projectID); err != nil {
+		return err
+	}
+
+	var meta map[string]any
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.skills WHERE id = $1 FOR UPDATE`, s), skillID).Scan(&meta); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apierr.NotFound("skill not found")
+		}
+		return fmt.Errorf("skills: delete version: read skill: %w", err)
+	}
+
 	var name, status string
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT name, status FROM %s.skill_versions WHERE id = $1 AND skill_id = $2`, s),
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT name, status FROM %s.skill_versions WHERE id = $1 AND skill_id = $2 FOR UPDATE`, s),
 		versionID, skillID).Scan(&name, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apierr.NotFound(fmt.Sprintf("skill version %s not found for skill %s", versionID, skillID))
@@ -1152,10 +1180,6 @@ func (r *SkillsRepo) DeleteVersion(ctx context.Context, projectID, skillID, vers
 		return apierr.Conflict("Unpublish first. Cannot delete a published version.")
 	}
 
-	var meta map[string]any
-	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.skills WHERE id = $1`, s), skillID).Scan(&meta); err != nil {
-		return fmt.Errorf("skills: delete version: read skill: %w", err)
-	}
 	if defaultID, ok := meta["default_version_id"].(string); ok && defaultID == versionID {
 		return apierr.BadRequest("cannot delete the default version; set a different default first")
 	}
@@ -1197,37 +1221,81 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var instructions string
-	var srcManifest string
-	var srcFM, srcRS map[string]any
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings FROM %s.skill_versions WHERE id = $1 AND skill_id = $2`, s),
-		versionID, skillID).Scan(&instructions, &srcManifest, &srcFM, &srcRS)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if _, err := acquireSkillFilesWriteLock(ctx, tx, projectID); err != nil {
+		return skills.Skill{}, err
+	}
+	var skillExists int
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills WHERE id = $1 FOR UPDATE`, s), skillID).Scan(&skillExists); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return skills.Skill{}, apierr.NotFound("skill not found")
+		}
+		return skills.Skill{}, fmt.Errorf("skills: restore version: read skill: %w", err)
+	}
+
+	sourceID, parseErr := strconv.Atoi(versionID)
+	if parseErr != nil || sourceID <= 0 {
+		return skills.Skill{}, apierr.BadRequest("invalid version_id")
+	}
+
+	// Lock source and base rows in deterministic ascending ID order to avoid AB-BA deadlocks.
+	lockRows, err := tx.Query(ctx, fmt.Sprintf(`
+		SELECT id, name, status, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings
+		FROM %s.skill_versions
+		WHERE skill_id = $1 AND (id = $2 OR name = 'base')
+		ORDER BY id ASC
+		FOR UPDATE`, s), skillID, sourceID)
+	if err != nil {
+		return skills.Skill{}, fmt.Errorf("skills: restore version: lock versions: %w", err)
+	}
+	var (
+		foundSource, foundBase bool
+		instructions           string
+		srcManifest            string
+		srcFM, srcRS           map[string]any
+		baseID                 int
+		baseStatus             string
+	)
+	for lockRows.Next() {
+		var rowID int
+		var rowName, rowStatus, rowInstr, rowManifest string
+		var rowFM, rowRS map[string]any
+		if err := lockRows.Scan(&rowID, &rowName, &rowStatus, &rowInstr, &rowManifest, &rowFM, &rowRS); err != nil {
+			lockRows.Close()
+			return skills.Skill{}, fmt.Errorf("skills: restore version: scan version: %w", err)
+		}
+		if rowID == sourceID {
+			foundSource = true
+			instructions = rowInstr
+			srcManifest = rowManifest
+			srcFM = rowFM
+			srcRS = rowRS
+		}
+		if rowName == "base" {
+			foundBase = true
+			baseID = rowID
+			baseStatus = rowStatus
+		}
+	}
+	if err := lockRows.Err(); err != nil {
+		lockRows.Close()
+		return skills.Skill{}, fmt.Errorf("skills: restore version: iterate versions: %w", err)
+	}
+	lockRows.Close()
+
+	if !foundSource {
 		return skills.Skill{}, apierr.NotFound(fmt.Sprintf("skill version %s not found for skill %s", versionID, skillID))
 	}
-	if err != nil {
-		return skills.Skill{}, fmt.Errorf("skills: restore version: read source: %w", err)
+	if !foundBase {
+		return skills.Skill{}, apierr.NotFound("skill not found")
+	}
+	if baseStatus == "published" {
+		return skills.Skill{}, apierr.Conflict("Unpublish first. Cannot restore over a published base version.")
 	}
 	tags, err := sourceVersionTags(ctx, tx, s, versionID)
 	if err != nil {
 		return skills.Skill{}, err
 	}
 
-	var baseID int
-	var baseStatus string
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id, status FROM %s.skill_versions WHERE skill_id = $1 AND name = 'base'`, s),
-		skillID).Scan(&baseID, &baseStatus)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return skills.Skill{}, apierr.NotFound("skill not found")
-	}
-	if err != nil {
-		return skills.Skill{}, fmt.Errorf("skills: restore version: read base: %w", err)
-	}
-	if baseStatus == "published" {
-		return skills.Skill{}, apierr.Conflict("Unpublish first. Cannot restore over a published base version.")
-	}
-
-	sourceID, _ := strconv.Atoi(versionID)
 	fmJSON, err := marshalNullableJSONB(srcFM)
 	if err != nil {
 		return skills.Skill{}, err
@@ -1257,7 +1325,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.skill_version_files WHERE skill_version_id = $1`, s), baseID); err != nil {
 			return skills.Skill{}, fmt.Errorf("skills: restore version: clear base files: %w", err)
 		}
-		if err := copyVersionFilesInTx(ctx, tx, s, projectID, sourceID, baseID); err != nil {
+		if err := copyVersionFilesInTx(ctx, tx, s, projectID, skillID, sourceID, baseID); err != nil {
 			return skills.Skill{}, err
 		}
 	}
@@ -1311,29 +1379,50 @@ func (r *SkillsRepo) SetDefaultVersion(ctx context.Context, projectID, skillID, 
 func (r *SkillsRepo) Delete(ctx context.Context, projectID, skillID string) error {
 	s := schema(projectID)
 
-	// Guard: a skill with a published version cannot be deleted (#249).
-	//
-	// The cascade below would take the source rows with it while the copy in
-	// the public catalog survived — and unpublishing is keyed off the source
-	// skill, so the author would be left with an entry they can see in the
-	// catalog and no longer have any way to retract. Same guard, same reason
-	// and same wording as applications
-	// (internal/api/v2/applications/handler.go:669-681).
-	var publishedCount int
-	if err := r.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT COUNT(*) FROM %s.skill_versions WHERE skill_id = $1 AND status = 'published'`, s),
-		skillID).Scan(&publishedCount); err != nil {
-		return fmt.Errorf("skills: delete: check published versions: %w", err)
-	}
-	if publishedCount > 0 {
-		return apierr.BadRequest("Unpublish first. Cannot delete skill with published versions.")
-	}
-
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("skills: delete: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := acquireSkillFilesWriteLock(ctx, tx, projectID); err != nil {
+		return err
+	}
+	var skillExists int
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skills WHERE id = $1 FOR UPDATE`, s), skillID).Scan(&skillExists); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apierr.NotFound("skill not found")
+		}
+		return fmt.Errorf("skills: delete: lock skill: %w", err)
+	}
+
+	// Guard: a skill with a published version cannot be deleted (#249).
+	// Checked inside the serialized transaction while holding FOR UPDATE on
+	// ordered version rows so a concurrent publish cannot race past delete.
+	verRows, err := tx.Query(ctx, fmt.Sprintf(
+		`SELECT status FROM %s.skill_versions WHERE skill_id = $1 ORDER BY id ASC FOR UPDATE`, s), skillID)
+	if err != nil {
+		return fmt.Errorf("skills: delete: lock versions: %w", err)
+	}
+	publishedCount := 0
+	for verRows.Next() {
+		var status string
+		if scanErr := verRows.Scan(&status); scanErr != nil {
+			verRows.Close()
+			return fmt.Errorf("skills: delete: scan version status: %w", scanErr)
+		}
+		if status == "published" {
+			publishedCount++
+		}
+	}
+	if err := verRows.Err(); err != nil {
+		verRows.Close()
+		return fmt.Errorf("skills: delete: iterate versions: %w", err)
+	}
+	verRows.Close()
+	if publishedCount > 0 {
+		return apierr.BadRequest("Unpublish first. Cannot delete skill with published versions.")
+	}
 
 	if err := releaseSkillFilesInTx(ctx, tx, s, projectID, skillID); err != nil {
 		return err

@@ -10,11 +10,22 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
-import { inspectSkillImportFile, type SkillImportPreview } from '../lib/skillImport';
+import { inspectSkillImportFile, MAX_IMPORT_FILE_BYTES, type SkillImportPreview } from '../lib/skillImport';
 
 export interface SkillImportButtonProps {
   readonly isImporting: boolean;
   readonly onImport: (file: File) => Promise<void>;
+}
+
+function validateImportSelection(file: File): string | undefined {
+  const lower = file.name.toLowerCase();
+  if (!lower.endsWith('.md') && !lower.endsWith('.zip') && !lower.endsWith('.skill')) {
+    return t('skills.import.onlySupported', 'Only .md, .zip, or .skill files can be imported.');
+  }
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    return t('skills.import.tooLarge', 'Import file exceeds the 32 MB limit.');
+  }
+  return undefined;
 }
 
 export function SkillImportButton({ isImporting, onImport }: SkillImportButtonProps): ReactNode {
@@ -26,9 +37,9 @@ export function SkillImportButton({ isImporting, onImport }: SkillImportButtonPr
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    const lower = file.name.toLowerCase();
-    if (!lower.endsWith('.md') && !lower.endsWith('.zip') && !lower.endsWith('.skill')) {
-      setError(t('skills.import.onlySupported', 'Only .md, .zip, or .skill files can be imported.'));
+    const selectionError = validateImportSelection(file);
+    if (selectionError) {
+      setError(selectionError);
       return;
     }
     try {
@@ -37,6 +48,19 @@ export function SkillImportButton({ isImporting, onImport }: SkillImportButtonPr
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('skills.import.invalid', 'Invalid skill file.'));
     }
+  };
+
+  const handleConfirm = (): void => {
+    if (!pending) return;
+    void onImport(pending.file)
+      .then(() => {
+        setPending(undefined);
+        setError(undefined);
+      })
+      .catch((cause: unknown) => {
+        setPending(undefined);
+        setError(cause instanceof Error ? cause.message : t('skills.import.failed', 'Failed to import skill.'));
+      });
   };
 
   return (
@@ -65,10 +89,7 @@ export function SkillImportButton({ isImporting, onImport }: SkillImportButtonPr
         open={pending !== undefined}
         title={t('skills.import.title', 'Import skill')}
         onClose={() => setPending(undefined)}
-        onConfirm={() => {
-          if (!pending) return;
-          void onImport(pending.file).then(() => setPending(undefined));
-        }}
+        onConfirm={handleConfirm}
         actions={{
           confirmText: t('skills.import.confirm', 'Import'),
           confirming: isImporting,
