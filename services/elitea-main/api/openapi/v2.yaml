@@ -29229,6 +29229,12 @@ paths:
         `access.breakglass.review` through a standing role, the requester,
         the person elevated and the approver; to anyone else `reason` is
         null and the reason code is the list's.
+
+        With `awaiting_review=true` the list is the caller's review queue
+        instead (ADR-0059 R3.3b, the Home queue): the elevations in
+        `review_pending` whose reviewers, recorded when they ended, include
+        the caller, oldest end first. Eligibility is that record, not the
+        caller's current roles, and every row carries its reason text.
       tags: [admin]
       parameters:
         - name: limit
@@ -29240,6 +29246,14 @@ paths:
           in: query
           required: false
           schema: { type: integer, minimum: 0, default: 0 }
+        - name: awaiting_review
+          in: query
+          required: false
+          description: >
+            true answers only the elevations whose review waits for the
+            caller; any value other than true or false is a 400
+            (`elevation_request_invalid`).
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: One page of the history, with the total
@@ -29271,7 +29285,7 @@ paths:
                     review_state: null
                     time_left_seconds: 0
         '400':
-          description: The limit or the offset is not valid (`elevation_request_invalid`).
+          description: The limit, the offset or awaiting_review is not valid (`elevation_request_invalid`).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ElevationRefusal' }
@@ -29817,7 +29831,7 @@ paths:
                 review: null
                 reviewer_changes: []
                 changes:
-                  total: 1
+                  total: 2
                   rows:
                     - id: 90211
                       at: '2026-11-25T10:12:00Z'
@@ -29830,6 +29844,17 @@ paths:
                       entity_id: 7
                       entity_name: primary
                       flagged: true
+                    - id: 90207
+                      at: '2026-11-25T10:08:00Z'
+                      user_id: 12
+                      action: platform.setting.update
+                      method: PUT
+                      route: /api/v2/admin/plugin_config_values/administration/{plugin}
+                      status: 200
+                      entity_type: null
+                      entity_id: null
+                      entity_name: null
+                      flagged: false
                 reverts: []
                 provisional_grants:
                   - id: 0193a1c4-9b2e-7d01-8c11-4a5e6f7a8b9c

@@ -2,10 +2,13 @@
  * Admin › Security › Break-glass (ADR-0059 decision 5, "Path 1"; decision 6,
  * "Break-glass on screen"; R3.10a, issue 2541).
  *
- * Two pages:
+ * The pages:
  *
  *  - `/security/break-glass`: the caller's own request (the form, the
- *    request that waits, the start step) and the approval queue.
+ *    request that waits, the start step), the approval queue and, since
+ *    R3.11 (issue 2542), the reviews that wait for the caller, the revert
+ *    list and every elevation with its state. One review is at
+ *    `/break-glass/reviews/$elevationId` (`./BreakGlassReview`).
  *  - `/break-glass/requests/$requestId`: ONE request, as the approver opens it
  *    from the request e-mail (`adminaccess.ElevationApprovalPath`). The URL is
  *    the e-mail's, so it stays stable. An approver may open it on a phone, so
@@ -33,17 +36,14 @@ import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
-import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
 import { BreakGlassApprovalQueue } from './BreakGlassApprovalQueue';
+import { BreakGlassElevationHistory, BreakGlassReviewQueue } from './BreakGlassElevations';
 import { BreakGlassOwnRequest } from './BreakGlassOwnRequest';
 import { BreakGlassRequestCard } from './BreakGlassRequestCard';
+import { BreakGlassRevertList } from './BreakGlassReverts';
 import { useKeptRows } from './breakGlassKeptRows';
+import { breakGlassMayUse as mayUse, elevationListMayUse } from './breakGlassPermissions';
 import { elevationFailureReason, useOwnElevationRequest, usePendingElevationRequests } from './api/adminBreakGlassApi';
-
-/** Whether the console was served a permission, or does not know the list. */
-function mayUse(permission: string): boolean {
-  return !adminUiPermissionsKnown() || adminUiShowsControlFor(permission);
-}
 
 const pageSx = { padding: { xs: 2, sm: 3 }, gap: 2 } as const;
 
@@ -58,9 +58,24 @@ function Heading({ title }: { readonly title: string }) {
   );
 }
 
+/** What elevations left behind (R3.11): the reviews, the revert list and the history. */
+function ElevationRecords({ canReview, canManage }: { readonly canReview: boolean; readonly canManage: boolean }) {
+  // The review queue and the history read the elevation list, which needs its own permission.
+  const canList = elevationListMayUse();
+  return (
+    <Stack spacing={2} data-testid="break-glass-records">
+      {canReview && canList ? <BreakGlassReviewQueue /> : null}
+      {canManage ? <BreakGlassRevertList /> : null}
+      {canList ? <BreakGlassElevationHistory /> : null}
+    </Stack>
+  );
+}
+
 function BreakGlassPage(): ReactNode {
   const canRequest = mayUse('access.breakglass.request');
   const canApprove = mayUse('access.breakglass.approve');
+  const canReview = mayUse('access.breakglass.review');
+  const canManage = mayUse('access.breakglass.manage');
   return (
     <DrawerPage sx={pageSx}>
       <Heading title={t('pages.admin.breakGlass.title', 'Break-glass')} />
@@ -76,12 +91,10 @@ function BreakGlassPage(): ReactNode {
       <AdminViewOnlyNotice />
       {canRequest ? <BreakGlassOwnRequest /> : null}
       {canApprove ? <BreakGlassApprovalQueue withOwn={canRequest} /> : null}
-      {canRequest || canApprove ? null : (
+      {canReview || canManage ? <ElevationRecords canReview={canReview} canManage={canManage} /> : null}
+      {canRequest || canApprove || canReview || canManage ? null : (
         <Alert severity="info" data-testid="break-glass-nothing">
-          {t(
-            'pages.admin.breakGlass.nothing',
-            'Your roles let you review elevations or manage the break-glass settings, not ask for or approve one.',
-          )}
+          {t('pages.admin.breakGlass.nothingAtAll', 'Your roles open this page but no part of break-glass.')}
         </Alert>
       )}
     </DrawerPage>

@@ -5,7 +5,8 @@
  *
  * It reads the caller's latest request (`GET /admin/access/elevations/mine`)
  * and shows the step that request is at. A denied or expired request shows
- * its outcome above a new form.
+ * its outcome above a new form. Home (R3.3b, `./HomeBreakGlass`) shows the
+ * same steps, with a link to this page in place of the form.
  */
 import type { ReactNode } from 'react';
 
@@ -17,24 +18,25 @@ import Typography from '@mui/material/Typography';
 import type { Elevation, OwnElevationRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
+import { adminRoleLabel } from './adminRoleCopy';
 import { BreakGlassRequestForm } from './BreakGlassRequestForm';
 import { BreakGlassStartStep } from './BreakGlassStartStep';
 import { elevationFailureReason, useOwnElevationRequest } from './api/adminBreakGlassApi';
 import { elevationDenialLabel, elevationLevelLabel, formatTimeLeft } from './breakGlassCopy';
 
-function Waiting({ request, roles }: { readonly request: Elevation; readonly roles: readonly string[] }) {
+export function BreakGlassOwnWaiting({ request, roles }: { readonly request: Elevation; readonly roles: readonly string[] }) {
   return (
     <Alert severity="info" data-testid="break-glass-own-waiting">
       {t(
         'pages.admin.breakGlass.own.waiting',
         'Your request waits for a second person to approve it: {{left}} left. These roles can approve it: {{roles}}.',
-        { left: formatTimeLeft(request.time_left_seconds), roles: roles.join(', ') },
+        { left: formatTimeLeft(request.time_left_seconds), roles: roles.map((name) => adminRoleLabel(name)).join(', ') },
       )}
     </Alert>
   );
 }
 
-function Active({ request }: { readonly request: Elevation }) {
+export function BreakGlassOwnActive({ request }: { readonly request: Elevation }) {
   return (
     <Alert severity="warning" data-testid="break-glass-own-active">
       {t(
@@ -47,7 +49,7 @@ function Active({ request }: { readonly request: Elevation }) {
 }
 
 /** The outcome of the latest request, above a new form; `null` when there is nothing to say. */
-function Outcome({ request }: { readonly request: Elevation | null }) {
+export function BreakGlassOwnOutcome({ request }: { readonly request: Elevation | null }) {
   if (request?.state === 'denied') {
     return (
       <Alert severity="warning" data-testid="break-glass-own-denied">
@@ -74,16 +76,16 @@ function Step({ mine }: { readonly mine: OwnElevationRequest }): ReactNode {
   const { request } = mine;
   switch (request?.state) {
     case 'requested':
-      return <Waiting request={request} roles={mine.approving_roles} />;
+      return <BreakGlassOwnWaiting request={request} roles={mine.approving_roles} />;
     case 'approved':
       return <BreakGlassStartStep request={request} />;
     case 'active':
-      return <Active request={request} />;
+      return <BreakGlassOwnActive request={request} />;
     case undefined:
     default:
       return (
         <Stack spacing={2}>
-          <Outcome request={request ?? null} />
+          <BreakGlassOwnOutcome request={request ?? null} />
           <BreakGlassRequestForm defaultMinutes={mine.default_duration_minutes} maxMinutes={mine.max_duration_minutes} />
         </Stack>
       );

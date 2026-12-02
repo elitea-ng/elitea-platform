@@ -5,7 +5,8 @@
  * A typed URL whose item the capability document does not open shows the
  * access-denied page for that item instead of the page. The index route is
  * Home (R3.3a, issue 2533): a caller with exactly one area lands on its first
- * item instead, and a caller with none sees the no-access page (the layout
+ * item instead (unless Home is the break-glass request, R3.3b), and a caller
+ * with none sees the no-access page (the layout
  * shows no navigation beside it). An item that spans pages
  * ("Schedules and tasks", Usage, "Budgets and alerts") shows its pages under
  * a strip that links them (`./AdminItemTabs`).
@@ -34,6 +35,7 @@ import {
   type AdminConsoleNavArea,
   type ConsoleItemLevel,
 } from './adminConsoleAreas';
+import { homeIsTheRequest } from './adminHomeRequest';
 import { gatewayAnchorRoute } from './configurationAnchors';
 
 const AdminHome = lazy(() => import('./Home').then((module) => ({ default: module.AdminHome })));
@@ -61,9 +63,13 @@ function RoutedPage({ leaf }: { readonly leaf: string | undefined }): ReactNode 
   );
 }
 
-/** The index: the no-access page, the one area's first item, or Home. */
+/**
+ * The index: the no-access page, the one area's first item, or Home. A caller
+ * whose document opens Break-glass alone and who may ask for an elevation
+ * stays on Home, which is then the request form (R3.3b, `./adminHomeRequest`).
+ */
 function ConsoleIndex({ itemLevel, areas }: AdminConsoleOutletProps): ReactNode {
-  const only = areas.length === 1 ? areas[0]?.items[0] : undefined;
+  const only = areas.length === 1 && !homeIsTheRequest(areas) ? areas[0]?.items[0] : undefined;
   if (only !== undefined) return <Navigate to={only.path} replace />;
   return (
     <Suspense fallback={null}>
