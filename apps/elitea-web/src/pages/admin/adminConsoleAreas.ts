@@ -209,14 +209,15 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     ),
     item('kill-switch', 'agents_governance', '/kill-switch', t('pages.admin.nav.killSwitch', 'Kill switch'), StopCircleOutlinedIcon),
     item('audit-trail', 'security', '/audit', t('pages.admin.nav.audit', 'Audit Trail'), HistoryOutlinedIcon),
-    // The request e-mail links one request (`adminaccess.ElevationApprovalPath`).
+    // The request e-mail links one request (`adminaccess.ElevationApprovalPath`);
+    // one review after use is a page of its own (R3.11).
     item(
       'break-glass',
       'security',
       '/security/break-glass',
       t('pages.admin.console.item.break-glass', 'Break-glass'),
       LockOpenOutlinedIcon,
-      { alsoOn: ['/break-glass/requests/$requestId'] },
+      { alsoOn: ['/break-glass/requests/$requestId', '/break-glass/reviews/$elevationId'] },
     ),
     item('data-retention', 'security', '/retention', t('pages.admin.nav.retention', 'Data retention'), GavelOutlinedIcon),
     item('configuration', 'platform', '/configuration', t('pages.admin.nav.configuration', 'Configuration'), SettingsOutlinedIcon),

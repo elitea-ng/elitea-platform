@@ -79,9 +79,11 @@
  * project runs only against the standalone E2E stack, whose Postgres volume is
  * created and seeded by that script.
  */
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { expect, type Locator, type Page } from '@playwright/test';
+import { load } from 'js-yaml';
 
 import { test } from './lib/test';
 
@@ -607,7 +609,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // it lists what the persona journeys leave waiting at that moment, so it
     // is masked.
     landmark: (page) => page.getByTestId('break-glass-request-form'),
-    mask: (page) => [page.getByTestId('break-glass-queue')],
+    // The records below the form (R3.11: the reviews, the revert list and
+    // the history) list what the journeys left behind as well.
+    mask: (page) => [page.getByTestId('break-glass-queue'), page.getByTestId('break-glass-records')],
   },
 ];
 
@@ -799,10 +803,71 @@ for (const scheme of ['dark', 'light'] as const) {
     await settle(page);
     await expect(page).toHaveScreenshot(`admin-break-glass-banner${scheme === 'light' ? '-light' : ''}.png`, {
       fullPage: false,
-      // The queue follows what the journeys leave waiting.
-      mask: [...adminVolatileRegions(page), page.getByTestId('break-glass-queue')],
+      // The queue and the records follow what the journeys leave behind.
+      mask: [...adminVolatileRegions(page), page.getByTestId('break-glass-queue'), page.getByTestId('break-glass-records')],
       stylePath: ADMIN_SCREENSHOT_STYLE,
       ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
+ * The review after use (ADR-0059 R3.11, issue 2542): one review, served from
+ * the `v2.yaml` example of `getElevationReview` so the elevation, its
+ * changes, its grant and its reviewers are the same on every run; the ledger
+ * of the e2e stack follows the journeys that ran before.
+ */
+const REVIEW_EXAMPLE_ID = '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a';
+const SPEC = fileURLToPath(new URL('../../../../services/elitea-main/api/openapi/v2.yaml', import.meta.url));
+
+/** The 200 example of `getElevationReview` in the contract. */
+function reviewExample(): unknown {
+  const spec = load(readFileSync(SPEC, 'utf8')) as {
+    paths: Record<string, { get: { responses: Record<string, { content: Record<string, { example: unknown }> }> } }>;
+  };
+  return spec.paths['/admin/access/elevations/{elevationID}/review']!.get.responses['200']!.content['application/json']!.example;
+}
+
+test('@visual admin-break-glass-review', async ({ page }) => {
+  // @covers /admin/app/break-glass/reviews/$elevationId
+  const review = reviewExample();
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/access/elevations/${REVIEW_EXAMPLE_ID}/review`),
+    (route) => route.fulfill({ json: review }),
+  );
+  await page.goto(BASE_URL + `/admin/app/break-glass/reviews/${REVIEW_EXAMPLE_ID}`, { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('break-glass-review-changes')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('break-glass-review-form')).toBeVisible();
+  await noProgressBar(page);
+  await shootAdmin(page, 'admin-break-glass-review');
+});
+
+/*
+ * Home of the emergency persona (ADR-0059 R3.3b, issue 2612): `emergency_access`
+ * opens Break-glass alone, so Home is the request form with the sealed
+ * sign-in runbook. The persona's own request follows the break-glass journeys,
+ * so the page is served "no request" for the shot.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  test.describe(`emergency persona (${scheme})`, () => {
+    test.use({ storageState: STORAGE_STATE.personas.emergency_access });
+
+    test(`@visual admin-home-emergency${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+      await page.route(
+        (url) => url.pathname.endsWith('/api/v2/admin/access/elevations/mine'),
+        (route) =>
+          route.fulfill({
+            json: { request: null, approving_roles: ['admin', 'super_admin'], default_duration_minutes: 60, max_duration_minutes: 240 },
+          }),
+      );
+      await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+      await adminShellSettled(page);
+      if (scheme === 'light') await useLightScheme(page);
+      await expect(page.getByTestId('admin-home-emergency')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId('break-glass-request-form')).toBeVisible({ timeout: 20_000 });
+      await noProgressBar(page);
+      await shootAdmin(page, `admin-home-emergency${scheme === 'light' ? '-light' : ''}`);
     });
   });
 }

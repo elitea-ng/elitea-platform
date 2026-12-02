@@ -1395,7 +1395,7 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
   review: null,
   reviewer_changes: [],
   changes: {
-    total: 1,
+    total: 2,
     rows: [
       {
         id: 90211,
@@ -1409,6 +1409,19 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
         entity_id: 7,
         entity_name: "primary",
         flagged: true,
+      },
+      {
+        id: 90207,
+        at: "2026-11-25T10:08:00Z",
+        user_id: 12,
+        action: "platform.setting.update",
+        method: "PUT",
+        route: "/api/v2/admin/plugin_config_values/administration/{plugin}",
+        status: 200,
+        entity_type: null,
+        entity_id: null,
+        entity_name: null,
+        flagged: false,
       },
     ],
   },

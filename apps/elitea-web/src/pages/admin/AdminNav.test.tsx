@@ -145,6 +145,8 @@ const SIX_AREA_ONLY_ROUTES = new Set([
   // render unchanged while the switch is off (journey J37g).
   '/security/break-glass',
   '/break-glass/requests/$requestId',
+  // One review after use (R3.11), under the same item.
+  '/break-glass/reviews/$elevationId',
 ]);
 
 describe('every nav target is a real route', () => {

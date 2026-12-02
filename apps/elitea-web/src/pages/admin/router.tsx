@@ -104,6 +104,8 @@ const AdminEmail = lazyRouteComponent(() => import('./Email'), 'AdminEmail');
 // Break-glass, since R3.10a (issue 2541).
 const AdminBreakGlass = lazyRouteComponent(() => import('./BreakGlass'), 'AdminBreakGlass');
 const AdminBreakGlassRequest = lazyRouteComponent(() => import('./BreakGlass'), 'AdminBreakGlassRequest');
+// One review after use, since R3.11 (issue 2542).
+const AdminBreakGlassReview = lazyRouteComponent(() => import('./BreakGlassReview'), 'AdminBreakGlassReview');
 // People and access, and Platform, since R3.6 (issue 2537).
 const AdminAccess = lazyRouteComponent(() => import('./Access'), 'AdminAccess');
 const AdminIdentityProviders = lazyRouteComponent(() => import('./IdentityProviders'), 'AdminIdentityProviders');
@@ -309,6 +311,7 @@ const clientApplicationsRoute = pageRoute('/client-applications', AdminClientApp
 // (`adminaccess.ElevationApprovalPath`); sent e-mails hold that path.
 const breakGlassRoute = pageRoute('/security/break-glass', AdminBreakGlass);
 const breakGlassRequestRoute = pageRoute('/break-glass/requests/$requestId', AdminBreakGlassRequest);
+const breakGlassReviewRoute = pageRoute('/break-glass/reviews/$elevationId', AdminBreakGlassReview);
 
 // Models and spend (R3.5a): `./ModelsSpendPages.tsx`; `/configuration#llm_proxy` redirects.
 const llmProvidersRoute = pageRoute('/models/providers', AdminLlmProviders);
@@ -334,6 +337,7 @@ const adminRouteTree = rootRoute.addChildren([
   killSwitchRoute,
   breakGlassRoute,
   breakGlassRequestRoute,
+  breakGlassReviewRoute,
   appRequestsRoute,
   configurationRoute,
   serviceDescriptorsRoute,
