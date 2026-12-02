@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maximhq/bifrost/core/schemas"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -153,7 +154,7 @@ func TestSupportRefAndTraceContextExtractedFromGRPCMetadata(t *testing.T) {
 }
 
 func TestMalformedSupportRefIsRejectedAndReplaced(t *testing.T) {
-	for _, bad := range []string{"bad\nref", "has space", "bad/slash", strings.Repeat("a", maxSupportRefBytes+1)} {
+	for _, bad := range []string{"bad\nref", "has space", "bad/slash", strings.Repeat("a", gatewaycodes.MaxSupportRefBytes+1)} {
 		ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(SupportRefMetadataKey, bad))
 		ref, fromMD := ExtractSupportRef(ctx)
 		if fromMD {
@@ -329,5 +330,96 @@ func TestPolicyRefusalOverGRPCAttachesProviderReasonErrorCodeAndSupportRef(t *te
 	}
 	if c, _ := spanAttr(span, "elitea.error_code"); c != gatewaycodes.CodeModelNotPermitted {
 		t.Errorf("span elitea.error_code = %q, want %s", c, gatewaycodes.CodeModelNotPermitted)
+	}
+}
+
+type mockMessagesStreamErrRouter struct {
+	llmproxy.LLMRouter
+	bErr *schemas.BifrostError
+}
+
+func (m *mockMessagesStreamErrRouter) ResponsesStreamRequest(_ *schemas.BifrostContext, _ *schemas.BifrostResponsesRequest) (chan *schemas.BifrostStreamChunk, *schemas.BifrostError) {
+	return nil, m.bErr
+}
+
+// TestStreamingAnthropicPreStreamRefusalAttachesProviderReasonErrorCodeAndSupportRef
+// proves /llm/v1/messages (stream: true) hitting streamAnthropic's pre-stream
+// bErr branch preserves support_ref and gatewaycodes.RecordRefusal on spans and trailers.
+func TestStreamingAnthropicPreStreamRefusalAttachesProviderReasonErrorCodeAndSupportRef(t *testing.T) {
+	sr := installTestTracer(t)
+	var logBuf bytes.Buffer
+	logger := slog.New(logx.Wrap(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelInfo}), nil))
+
+	secret := []byte("0123456789abcdef0123456789abcdef")
+	router := &mockMessagesStreamErrRouter{
+		bErr: &schemas.BifrostError{
+			IsBifrostError: true,
+			Error: &schemas.ErrorField{
+				Message: "account: credential cfg-9: " + gatewaycodes.ReasonEgressNotAllowed,
+			},
+			ExtraFields: schemas.BifrostErrorExtraFields{
+				RoutingInfo: schemas.RoutingInfo{Provider: schemas.Anthropic, Model: "claude-3-5-sonnet"},
+			},
+		},
+	}
+	h := llmproxy.NewHandler(router, logger, secret)
+
+	pki := newTestPKI(t)
+	srv := startTestServerWithLogger(t, pki, api.NewRouter(h), logger)
+	client := dialTestClient(t, srv, pki.clientTLS(t, "elitea-main"))
+
+	signed := http.Header{}
+	llmproxy.SignIdentityHeaders(signed, secret, "42", "u1", "", "")
+	ctx := metadata.AppendToOutgoingContext(testContext(t),
+		"x-elitea-project-id", "42",
+		"x-elitea-user-id", "u1",
+		"x-elitea-identity-signature", signed.Get("X-Elitea-Identity-Signature"),
+		SupportRefMetadataKey, "sr-streamanth12345",
+	)
+	var trailer metadata.MD
+	stream, err := client.Messages(ctx, &gatewayv1.MessagesRequest{Request: &gatewayv1.HttpRequest{
+		Head: head(http.MethodPost, "/llm/v1/messages", "Content-Type", "application/json"),
+		Body: []byte(`{"model":"anthropic/claude-3-5-sonnet","stream":true,"max_tokens":16,"messages":[{"role":"user","content":"STREAM_SECRET_PROMPT"}]}`),
+	}}, grpc.Trailer(&trailer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	respHead, body := readStream(t, func() (*gatewayv1.ResponseFrame, error) {
+		m, rerr := stream.Recv()
+		return m.GetFrame(), rerr
+	})
+	if respHead.GetStatusCode() != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body=%s", respHead.GetStatusCode(), body)
+	}
+	if strings.Contains(logBuf.String(), "STREAM_SECRET_PROMPT") || strings.Contains(string(body), "cfg-9") {
+		t.Fatalf("prompt or credential id leaked: body=%s log=%s", body, logBuf.String())
+	}
+
+	if got := trailer.Get(TrailerProviderKey); len(got) != 1 || got[0] != "anthropic" {
+		t.Errorf("trailer %s = %v, want [anthropic]", TrailerProviderKey, got)
+	}
+	if got := trailer.Get(TrailerErrorReasonKey); len(got) != 1 || got[0] != gatewaycodes.ReasonEgressNotAllowed {
+		t.Errorf("trailer %s = %v, want [%s]", TrailerErrorReasonKey, got, gatewaycodes.ReasonEgressNotAllowed)
+	}
+	if got := trailer.Get(TrailerErrorCodeKey); len(got) != 1 || got[0] != gatewaycodes.CodeEgressNotAllowed {
+		t.Errorf("trailer %s = %v, want [%s]", TrailerErrorCodeKey, got, gatewaycodes.CodeEgressNotAllowed)
+	}
+	if got := trailer.Get(TrailerSupportRefKey); len(got) != 1 || got[0] != "sr-streamanth12345" {
+		t.Errorf("trailer %s = %v, want [sr-streamanth12345]", TrailerSupportRefKey, got)
+	}
+
+	spans := sr.Ended()
+	if len(spans) == 0 {
+		t.Fatal("expected ended OTel span")
+	}
+	span := spans[len(spans)-1]
+	if p, _ := spanAttr(span, "elitea.provider"); p != "anthropic" {
+		t.Errorf("span elitea.provider = %q, want anthropic", p)
+	}
+	if r, _ := spanAttr(span, "elitea.error_reason"); r != gatewaycodes.ReasonEgressNotAllowed {
+		t.Errorf("span elitea.error_reason = %q, want %s", r, gatewaycodes.ReasonEgressNotAllowed)
+	}
+	if c, _ := spanAttr(span, "elitea.error_code"); c != gatewaycodes.CodeEgressNotAllowed {
+		t.Errorf("span elitea.error_code = %q, want %s", c, gatewaycodes.CodeEgressNotAllowed)
 	}
 }

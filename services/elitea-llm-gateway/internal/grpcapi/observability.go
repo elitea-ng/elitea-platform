@@ -34,8 +34,6 @@ const (
 	TrailerProviderKey    = "x-elitea-provider"
 	TrailerErrorReasonKey = "x-elitea-error-reason"
 	TrailerErrorCodeKey   = "x-elitea-error-code"
-
-	maxSupportRefBytes = 128
 )
 
 var defaultPropagator = propagation.NewCompositeTextMapPropagator(
@@ -52,28 +50,12 @@ func ExtractSupportRef(ctx context.Context) (ref string, fromMetadata bool) {
 	if ok {
 		for _, key := range []string{SupportRefMetadataKey, ExecutionIDMetadataKey} {
 			vals := md.Get(key)
-			if len(vals) == 1 && validSupportRef(vals[0]) {
+			if len(vals) == 1 && gatewaycodes.ValidSupportRef(vals[0]) {
 				return vals[0], true
 			}
 		}
 	}
 	return faults.NewSupportRef(), false
-}
-
-func validSupportRef(s string) bool {
-	if s == "" || len(s) > maxSupportRefBytes {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case c == '_', c == '-', c == '.', c == ':':
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 // ExtractTraceContext extracts W3C TraceContext / Baggage propagation fields

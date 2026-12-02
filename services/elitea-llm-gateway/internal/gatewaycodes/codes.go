@@ -117,7 +117,30 @@ const (
 
 // maxTokenBytes bounds token fields emitted into logs, spans, and gRPC
 // ErrorInfo metadata so arbitrary free text cannot propagate.
-const maxTokenBytes = 64
+// MaxSupportRefBytes bounds x-elitea-support-ref across HTTP, logs, and gRPC
+// metadata/ErrorInfo.
+const (
+	maxTokenBytes      = 64
+	MaxSupportRefBytes = 128
+)
+
+// ValidSupportRef reports whether s is a non-empty bounded support reference
+// composed solely of safe identifier bytes ([A-Za-z0-9_.:-]).
+func ValidSupportRef(s string) bool {
+	if s == "" || len(s) > MaxSupportRefBytes {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case c == '_', c == '-', c == '.', c == ':':
+		default:
+			return false
+		}
+	}
+	return true
+}
 
 // Refusal describes one typed gateway refusal with non-blank provider, reason,
 // and error_code fields across HTTP, gRPC, and structured logs.
@@ -182,8 +205,8 @@ func (r Refusal) GRPCStatus(supportRef string) *status.Status {
 		"provider":   r.NonBlankProvider(),
 		"error_code": r.NonBlankErrorCode(),
 	}
-	if ref := Token(supportRef); ref != "" && ref != "redacted" {
-		meta["support_ref"] = ref
+	if ValidSupportRef(supportRef) {
+		meta["support_ref"] = supportRef
 	}
 	detailed, err := st.WithDetails(&errdetails.ErrorInfo{
 		Reason:   r.NonBlankReason(),

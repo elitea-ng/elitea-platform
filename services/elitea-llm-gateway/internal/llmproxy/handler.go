@@ -1436,7 +1436,7 @@ func (h *Handler) streamAnthropic(
 		// Fix round-3 #4: spec §2.5 — OpenAI-shaped errors on ALL /llm routes,
 		// including the Anthropic /v1/messages streaming pre-error path.
 		sc.cancel()
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if ch == nil {

@@ -9,12 +9,15 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/hopmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
@@ -272,6 +275,126 @@ func TestPolicyAndGuardrailRefusalsNeverLeaveProviderReasonOrErrorCodeBlank(t *t
 		if line["provider"] != gatewaycodes.ProviderGateway || line["reason"] != gatewaycodes.ReasonCircularRouting ||
 			line["error_code"] != gatewaycodes.CodeCircularRouting || line["support_ref"] != "sr-hopguard123456" {
 			t.Fatalf("unexpected log fields: %v", line)
+		}
+	})
+
+	t.Run("audio budget and unpriced refusals record provider reason error_code", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(logx.Wrap(slog.NewJSONHandler(&logBuf, nil), nil))
+
+		gate := &fakeBudgetChecker{
+			checkVerdict: failmode.Decision{Verdict: failmode.Block402, State: failmode.StateNATSHealthy},
+			updated:      make(chan struct{}),
+		}
+		hBudget := newTestHandler(&trackingRouter{}, logger, nil,
+			WithBudgetGate(gate, &fakeCostEstimator{totalNano: 100}))
+		reqBudget := audioBudgetRequest(t, "/llm/v1/audio/speech")
+		ctxBudget := gatewaycodes.WithRefusalRecorder(faults.WithSupportRef(reqBudget.Context(), "sr-audiobudget12"))
+		recBudget := httptest.NewRecorder()
+		hBudget.route().ServeHTTP(recBudget, reqBudget.WithContext(ctxBudget))
+		if recBudget.Code != http.StatusPaymentRequired {
+			t.Fatalf("status = %d, want 402; body=%s", recBudget.Code, recBudget.Body.String())
+		}
+		gotBudget, ok := gatewaycodes.RecordedRefusal(ctxBudget)
+		if !ok || gotBudget.Provider != "openai" || gotBudget.Reason != gatewaycodes.ReasonBudgetExceeded ||
+			gotBudget.ErrorCode != budgetCodeProject {
+			t.Fatalf("recorded audio budget refusal = %+v, ok=%v", gotBudget, ok)
+		}
+
+		// audio_unpriced (501)
+		hUnpriced := newTestHandler(&trackingRouter{}, logger, nil,
+			WithBudgetGate(&fakeBudgetChecker{
+				checkVerdict: failmode.Decision{Verdict: failmode.Allow, Budgeted: true, State: failmode.StateNATSHealthy},
+				updated:      make(chan struct{}),
+			}, &audioUnpricedEstimator{fakeCostEstimator{source: cost.SourceDefault}}))
+		reqUnpriced := audioBudgetRequest(t, "/llm/v1/audio/speech")
+		ctxUnpriced := gatewaycodes.WithRefusalRecorder(faults.WithSupportRef(reqUnpriced.Context(), "sr-audiounpriced"))
+		recUnpriced := httptest.NewRecorder()
+		hUnpriced.route().ServeHTTP(recUnpriced, reqUnpriced.WithContext(ctxUnpriced))
+		if recUnpriced.Code != http.StatusNotImplemented {
+			t.Fatalf("status = %d, want 501; body=%s", recUnpriced.Code, recUnpriced.Body.String())
+		}
+		gotUnpriced, ok := gatewaycodes.RecordedRefusal(ctxUnpriced)
+		if !ok || gotUnpriced.Provider != "openai" || gotUnpriced.Reason != "AUDIO_UNPRICED" ||
+			gotUnpriced.ErrorCode != "audio_unpriced" {
+			t.Fatalf("recorded audio_unpriced refusal = %+v, ok=%v", gotUnpriced, ok)
+		}
+		line := decodeLastLogLine(t, &logBuf)
+		if line["provider"] != "openai" || line["reason"] != "AUDIO_UNPRICED" ||
+			line["error_code"] != "audio_unpriced" || line["support_ref"] != "sr-audiounpriced" {
+			t.Fatalf("unexpected audio_unpriced log fields: %v", line)
+		}
+	})
+
+	t.Run("image budget refusal records provider reason error_code", func(t *testing.T) {
+		gate := &fakeBudgetChecker{
+			checkVerdict: failmode.Decision{Verdict: failmode.Block402, State: failmode.StateNATSHealthy},
+			updated:      make(chan struct{}),
+		}
+		h := newTestHandler(&trackingRouter{}, nil, nil,
+			WithBudgetGate(gate, &fakeCostEstimator{totalNano: 100}))
+		req := httptest.NewRequest(http.MethodPost, "/llm/v1/images/generations",
+			strings.NewReader(`{"model":"openai/dall-e-3","prompt":"cat"}`))
+		req.Header.Set(headerProjectID, "42")
+		ctx := gatewaycodes.WithRefusalRecorder(req.Context())
+		rec := httptest.NewRecorder()
+		h.route().ServeHTTP(rec, req.WithContext(ctx))
+		if rec.Code != http.StatusPaymentRequired {
+			t.Fatalf("status = %d, want 402; body=%s", rec.Code, rec.Body.String())
+		}
+		got, ok := gatewaycodes.RecordedRefusal(ctx)
+		if !ok || got.Provider != "openai" || got.Reason != gatewaycodes.ReasonBudgetExceeded ||
+			got.ErrorCode != budgetCodeProject {
+			t.Fatalf("recorded image refusal = %+v, ok=%v", got, ok)
+		}
+	})
+
+	t.Run("loop breaker refusal logs ReasonLoopBreaker/CodeLoopBreaker while keeping HTTP rate_limit_exceeded", func(t *testing.T) {
+		var logBuf bytes.Buffer
+		logger := slog.New(logx.Wrap(slog.NewJSONHandler(&logBuf, nil), nil))
+		router := &trackingRouter{}
+		router.chatResp = &schemas.BifrostChatResponse{ID: "ok"}
+		clk := &testClock{t: time.Unix(1_700_000_000, 0)}
+		h := newTestHandler(router, logger, nil,
+			WithLoopBreakerClock(testLoopParams(), clk.now))
+
+		makeReq := func(ctx context.Context) *http.Request {
+			r := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions",
+				strings.NewReader(`{"model":"openai/gpt-4o","messages":[{"role":"user","content":"hi"}]}`))
+			r.Header.Set(headerProjectID, "42")
+			return r.WithContext(ctx)
+		}
+		for i := 0; i < testLoopThreshold-1; i++ {
+			first := httptest.NewRecorder()
+			h.Chat(first, makeReq(context.Background()))
+			if first.Code != http.StatusOK {
+				t.Fatalf("request %d status = %d, want 200; body=%s", i+1, first.Code, first.Body.String())
+			}
+		}
+		logBuf.Reset()
+
+		ctx := gatewaycodes.WithRefusalRecorder(faults.WithSupportRef(context.Background(), "sr-loopbreak1234"))
+		second := httptest.NewRecorder()
+		h.Chat(second, makeReq(ctx))
+		if second.Code != http.StatusTooManyRequests {
+			t.Fatalf("second status = %d, want 429; body=%s", second.Code, second.Body.String())
+		}
+		var body openAIError
+		if err := json.Unmarshal(second.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		if body.Error.Code != "rate_limit_exceeded" {
+			t.Errorf("HTTP body error.code = %q, want rate_limit_exceeded", body.Error.Code)
+		}
+		line := decodeLastLogLine(t, &logBuf)
+		if line["provider"] != "openai" || line["reason"] != gatewaycodes.ReasonLoopBreaker ||
+			line["error_code"] != gatewaycodes.CodeLoopBreaker || line["support_ref"] != "sr-loopbreak1234" {
+			t.Fatalf("unexpected loop breaker log fields: %v", line)
+		}
+		got, ok := gatewaycodes.RecordedRefusal(ctx)
+		if !ok || got.Provider != "openai" || got.Reason != gatewaycodes.ReasonLoopBreaker ||
+			got.ErrorCode != gatewaycodes.CodeLoopBreaker {
+			t.Fatalf("recorded loop breaker refusal = %+v, ok=%v", got, ok)
 		}
 	})
 }

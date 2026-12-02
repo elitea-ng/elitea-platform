@@ -65,7 +65,7 @@ func main() {
 
 	level := new(slog.LevelVar)
 	level.Set(parseLevel(cfg.LogLevel))
-	logger := slog.New(logx.Wrap(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}), describeForLog))
+	logger := slog.New(logx.Wrap(newPostgresRedactingHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})), describeForLog))
 	slog.SetDefault(logger)
 
 	// A configuration value that must never fall back to a default is wrong:

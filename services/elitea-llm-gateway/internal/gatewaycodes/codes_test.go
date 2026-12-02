@@ -49,6 +49,29 @@ func TestRefusalGRPCStatusCarriesNonBlankErrorInfo(t *testing.T) {
 	if info.GetMetadata()["support_ref"] != "sr-0123456789abcdef" {
 		t.Errorf("metadata[support_ref] = %q, want sr-0123456789abcdef", info.GetMetadata()["support_ref"])
 	}
+
+	// Valid 128-byte support_ref must be preserved in ErrorInfo metadata,
+	// matching grpcapi's 128-byte limit; 129 bytes or unsafe chars are dropped.
+	maxRef := "sr-" + strings.Repeat("a", MaxSupportRefBytes-3)
+	stMax := r.GRPCStatus(maxRef)
+	var maxInfo *errdetails.ErrorInfo
+	for _, d := range stMax.Details() {
+		if ei, ok := d.(*errdetails.ErrorInfo); ok {
+			maxInfo = ei
+			break
+		}
+	}
+	if maxInfo.GetMetadata()["support_ref"] != maxRef {
+		t.Errorf("128-byte metadata[support_ref] = %q, want %q", maxInfo.GetMetadata()["support_ref"], maxRef)
+	}
+	stOver := r.GRPCStatus("sr-" + strings.Repeat("a", MaxSupportRefBytes))
+	for _, d := range stOver.Details() {
+		if ei, ok := d.(*errdetails.ErrorInfo); ok {
+			if got := ei.GetMetadata()["support_ref"]; got != "" {
+				t.Errorf("overlong metadata[support_ref] = %q, want empty", got)
+			}
+		}
+	}
 }
 
 func TestLookupAccountReasonAndTokenRedaction(t *testing.T) {
