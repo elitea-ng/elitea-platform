@@ -97,6 +97,7 @@ export function BlockWithCommentControl({
   return (
     <Box sx={inlineBoxSx}>
       <TextField
+        variant="standard"
         multiline
         minRows={2}
         maxRows={6}
@@ -112,7 +113,7 @@ export function BlockWithCommentControl({
           'Tell the agent why this call is blocked and what to do instead. Press ⌘/Ctrl+Enter to send.',
         )}
         slotProps={{
-          input: { sx: inlineInputSx },
+          input: { disableUnderline: true, sx: inlineInputSx },
           htmlInput: { maxLength: MAX_COMMENT_LENGTH, 'data-testid': textareaTestId },
         }}
       />
@@ -156,7 +157,7 @@ export const inlineInputSx: SxProps<Theme> = (theme) => ({
   border: `1px solid ${theme.vars.palette.role.borderStrong}`,
   color: theme.vars.palette.role.text,
   '&.Mui-focused': {
-    borderColor: theme.vars.palette.role.primary,
+    borderColor: theme.vars.palette.role.signal,
   },
 });
 

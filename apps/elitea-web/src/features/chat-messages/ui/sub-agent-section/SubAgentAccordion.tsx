@@ -83,7 +83,7 @@ const styles = {
     },
     '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
   }),
-  spinner: (theme: Theme) => ({ color: theme.vars.palette.role.primary, flexShrink: 0 }),
+  spinner: (theme: Theme) => ({ color: theme.vars.palette.role.signal, flexShrink: 0 }),
   details: (theme: Theme) => ({
     pt: 1,
     pb: 1,

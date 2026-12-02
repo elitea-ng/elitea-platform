@@ -55,6 +55,7 @@ const optionButtonSx = (theme: Theme, isPicked: boolean) => ({
   justifyContent: 'flex-start',
   textAlign: 'left',
   minWidth: 0,
+  height: 'auto',
   px: isPicked ? 1.5 : 0.5,
   py: 0,
   minHeight: '1.5rem',
@@ -67,21 +68,13 @@ const optionButtonSx = (theme: Theme, isPicked: boolean) => ({
         color: theme.vars.palette.role.text,
         backgroundColor: 'transparent',
         '&:hover': { backgroundColor: 'transparent' },
+        '&.Mui-disabled': { color: theme.vars.palette.role.textDisabled },
       }),
 });
 
 const customInputSx = (theme: Theme) => ({
   borderRadius: theme.vars.shape.radiusSm,
   backgroundColor: theme.vars.palette.role.surface,
-  '& .MuiOutlinedInput-notchedOutline': {
-    borderColor: theme.vars.palette.role.borderStrong,
-  },
-  '&:hover .MuiOutlinedInput-notchedOutline': {
-    borderColor: theme.vars.palette.role.textMuted,
-  },
-  '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
-    borderColor: theme.vars.palette.role.primary,
-  },
 });
 
 /** One question: its header, its text, its option rows and its free-text field. */
@@ -160,6 +153,7 @@ export function QuestionRow({ question, index, disabled, picked, text, onPick, o
                     size="small"
                     variant={isPicked ? 'contained' : 'text'}
                     color="primary"
+                    aria-pressed={isPicked}
                     onClick={(event) => {
                       event.stopPropagation();
                       onPick(label);
@@ -192,8 +186,10 @@ export function QuestionRow({ question, index, disabled, picked, text, onPick, o
           onChange={(event) => onText(event.target.value)}
           disabled={disabled}
           placeholder={t('chatMessages.hitlAnswer.otherPlaceholder', 'Type another answer…')}
-          slotProps={{ htmlInput: { 'data-testid': `hitl-answer-other-${index}` } }}
-          sx={customInputSx}
+          slotProps={{
+            input: { sx: customInputSx },
+            htmlInput: { 'data-testid': `hitl-answer-other-${index}` },
+          }}
         />
       )}
     </Box>

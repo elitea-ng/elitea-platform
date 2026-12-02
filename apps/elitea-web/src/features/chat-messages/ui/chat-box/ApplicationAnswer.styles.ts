@@ -64,7 +64,7 @@ export const swarmAgentBadgeSx: SxProps<Theme> = (theme) => ({
   borderRadius: theme.vars.shape.radiusPill,
   backgroundColor: theme.vars.palette.role.selected,
   border: `1px solid ${theme.vars.palette.role.border}`,
-  color: theme.vars.palette.role.primary,
+  color: theme.vars.palette.role.signal,
 });
 
 /** Accordion framing for settled swarm-child summaries. */
@@ -94,11 +94,11 @@ export const thinkingSlotSx = {
     borderBottom: `1px solid ${theme.vars.palette.role.border}`,
     pb: 1,
     '&.Mui-expanded': { margin: 0 },
-    '& .MuiAccordion-heading': { display: 'inline-block' },
   }),
   summary: (theme: Theme) => ({
-    width: 'auto',
+    width: 'fit-content',
     minHeight: '1.75rem',
+    '&.Mui-expanded': { minHeight: '1.75rem' },
     borderRadius: theme.vars.shape.radiusPill,
     px: 1.5,
     py: 0.5,

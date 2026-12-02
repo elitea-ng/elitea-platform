@@ -32,12 +32,12 @@ function replyActionSx(theme: Theme, pressed = false) {
     height: '1.75rem',
     padding: 0,
     borderRadius: theme.vars.shape.radiusSm,
-    color: pressed ? theme.vars.palette.role.primary : theme.vars.palette.role.textMuted,
+    color: pressed ? theme.vars.palette.role.signal : theme.vars.palette.role.textMuted,
     transition: 'background-color 120ms ease, color 120ms ease',
     '& svg': { width: '1rem', height: '1rem' },
     '&:hover': {
       background: theme.vars.palette.role.hover,
-      color: pressed ? theme.vars.palette.role.primaryHover : theme.vars.palette.role.text,
+      color: pressed ? theme.vars.palette.role.signal : theme.vars.palette.role.text,
     },
   } as const;
 }

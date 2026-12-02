@@ -74,6 +74,7 @@ describe('ChatHitlActions — the ask_user clarification card', () => {
       'Which environment should I target?',
     );
     expect(screen.getByTestId('hitl-answer-option-0-0').textContent).toBe('Staging');
+    expect(screen.getByTestId('hitl-answer-option-0-0').getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('hitl-answer-option-0-1').textContent).toBe('Production');
 
     // Nothing chosen yet: submitting an empty answer would resume the run with
@@ -81,6 +82,8 @@ describe('ChatHitlActions — the ask_user clarification card', () => {
     expect(screen.getByTestId('hitl-answer-submit').hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(screen.getByTestId('hitl-answer-option-0-0'));
+    expect(screen.getByTestId('hitl-answer-option-0-0').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('hitl-answer-option-0-1').getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(screen.getByTestId('hitl-answer-submit'));
 
     expect(onHitlResume).toHaveBeenCalledTimes(1);

@@ -103,8 +103,12 @@ export interface ActionViewProps {
 function statusToneColor(theme: Theme, status: string | undefined, isError: boolean): string {
   if (isError) return theme.vars.palette.role.danger;
   if (status === 'complete') return theme.vars.palette.role.success;
-  if (status === 'processing' || status === 'running') return theme.vars.palette.role.primary;
+  if (status === 'processing' || status === 'running') return theme.vars.palette.role.signal;
   return theme.vars.palette.role.textMuted;
+}
+
+function errorWashSurface(theme: Theme): string {
+  return `color-mix(in srgb, ${theme.vars.palette.role.danger} 10%, ${theme.vars.palette.role.elevated})`;
 }
 
 /**
@@ -158,7 +162,7 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
                 : theme.vars.palette.role.border
           }`,
           backgroundColor: isError
-            ? theme.vars.palette.background.wrongBkg
+            ? errorWashSurface(theme)
             : isSelected
               ? theme.vars.palette.role.selected
               : theme.vars.palette.role.elevated,
@@ -168,7 +172,7 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
           overflow: 'hidden',
           transition: 'background-color 120ms ease, border-color 120ms ease',
           '&:hover': {
-            backgroundColor: isError ? theme.vars.palette.background.wrongBkg : theme.vars.palette.role.hover,
+            backgroundColor: isError ? errorWashSurface(theme) : theme.vars.palette.role.hover,
             borderColor: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.borderStrong,
           },
         })}
@@ -177,7 +181,7 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
           <Typography
             variant="labelSmall"
             sx={(theme: Theme) => ({
-              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.primary,
+              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.signal,
               fontWeight: 600,
               minWidth: 0,
               overflow: 'hidden',
