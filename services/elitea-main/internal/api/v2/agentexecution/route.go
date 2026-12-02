@@ -443,7 +443,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	}
 	if err != nil {
 		writeStartRequestError(writer, request, err,
-			slog.String("operation", "Accepted agent execution start request"),
+			slog.String("operation", "Rejected agent execution start request"),
 			slog.String("contract", contract),
 			slog.Int64("project_id", projectID),
 			slog.String("conversation_uuid", conversationID),
@@ -546,9 +546,8 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 	)
 	if err != nil {
 		writeStartRequestError(writer, request, err,
-			slog.String("operation", "Accepted agent execution regeneration request"),
+			slog.String("operation", "Rejected agent execution regeneration request"),
 			slog.Int64("project_id", projectID),
-			slog.String("conversation_uuid", body.ConversationUUID),
 			slog.String("response_message_id", responseMessageID),
 		)
 		return
@@ -708,9 +707,9 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 	)
 	if err != nil {
 		writeStartRequestError(writer, request, err,
-			slog.String("operation", "Accepted agent execution continuation request"),
+			slog.String("operation", "Rejected agent execution continuation request"),
 			slog.Int64("project_id", projectID),
-			slog.String("conversation_uuid", body.ConversationUUID),
+			slog.String("conversation_uuid", conversationID),
 			slog.String("continuation_kind", string(continuation.Kind)),
 			slog.String("response_message_id", body.MessageID),
 		)

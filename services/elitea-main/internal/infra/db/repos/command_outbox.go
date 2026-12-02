@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -118,7 +119,28 @@ func outboxTraceContext(ctx context.Context) (string, string) {
 	}
 	carrier := propagation.MapCarrier{}
 	propagation.TraceContext{}.Inject(ctx, carrier)
-	return carrier.Get("traceparent"), carrier.Get("tracestate")
+	tp := strings.TrimSpace(carrier.Get("traceparent"))
+	if !validOutboxHeaderValue(tp, executiondomain.MaxTraceparentBytes) {
+		return "", ""
+	}
+	ts := strings.TrimSpace(carrier.Get("tracestate"))
+	if !validOutboxHeaderValue(ts, executiondomain.MaxTraceStateBytes) {
+		ts = ""
+	}
+	return tp, ts
+}
+
+func validOutboxHeaderValue(value string, maxBytes int) bool {
+	if value == "" || len(value) > maxBytes {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		b := value[i]
+		if b < 0x20 || b > 0x7e {
+			return false
+		}
+	}
+	return true
 }
 
 func persistOutboxTraceContext(ctx context.Context, tx sqlExecutor, outboxID string) error {

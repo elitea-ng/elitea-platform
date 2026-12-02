@@ -1682,10 +1682,10 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
                 .await;
             tracing::Span::current().record("stage", "admission");
             tracing::info!(
-                event = "agent_assembly_started",
+                event = "agent_runner_redeem_started",
                 execution_kind = ?assembly.request().kind,
                 session_backend = self.sessions.name(),
-                "Assembling direct agent execution session"
+                "Redeeming execution authority and building direct agent runner"
             );
             let redeemed = self
                 .redeem_for_runner(assembly, tool_policy.as_ref())

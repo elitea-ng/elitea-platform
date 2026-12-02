@@ -30,15 +30,26 @@ function NoReference(): ReactNode {
   );
 }
 
+const MAX_REFERENCE_ID_LENGTH = 128;
+const SAFE_REFERENCE_ID_PATTERN = /^[A-Za-z0-9_.:-]+$/;
+
+function safeIdentifier(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed.length > MAX_REFERENCE_ID_LENGTH || !SAFE_REFERENCE_ID_PATTERN.test(trimmed)) {
+    return undefined;
+  }
+  return trimmed;
+}
+
 /** Copy public identifiers without copying conversation content or internal traces. */
 export function FailureReference({ messageId, code, supportRef, executionId }: FailureReferenceProps): ReactNode {
   // The welcome message is a client-side placeholder (it carries the index run
   // history's failure as well): its id names nothing a server log could find.
-  const trimmedMessageId = messageId.trim();
+  const trimmedMessageId = safeIdentifier(messageId);
   const realMessageId = trimmedMessageId && trimmedMessageId !== WELCOME_MESSAGE_ID ? trimmedMessageId : undefined;
-  const realCode = code?.trim() ? code.trim() : undefined;
-  const realSupportRef = supportRef?.trim() ? supportRef.trim() : undefined;
-  const realExecutionId = executionId?.trim() ? executionId.trim() : undefined;
+  const realCode = safeIdentifier(code);
+  const realSupportRef = safeIdentifier(supportRef);
+  const realExecutionId = safeIdentifier(executionId);
   const reference = [
     realCode ? `Error code: ${realCode}` : undefined,
     realSupportRef ? `Support ref: ${realSupportRef}` : undefined,

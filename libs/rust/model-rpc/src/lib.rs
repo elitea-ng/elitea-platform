@@ -136,6 +136,23 @@ impl std::fmt::Debug for ModelRequest {
     }
 }
 
+const MAX_SUPPORT_REF_BYTES: usize = 128;
+
+/// Returns whether `value` matches the gateway `ValidSupportRef` contract
+/// (`1..=128` bytes of `[A-Za-z0-9_.:-]`).
+#[must_use]
+pub fn is_valid_support_ref(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_SUPPORT_REF_BYTES
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
+}
+
+fn sanitize_support_ref(value: Option<String>) -> Option<String> {
+    value.filter(|candidate| is_valid_support_ref(candidate))
+}
+
 impl ModelRequest {
     /// Read a request as the HTTP callers built it: the bearer from
     /// `authorization`, the selector and execution id from the `/llm`
@@ -175,7 +192,8 @@ impl ModelRequest {
             })
             .collect::<Result<_, _>>()?;
         let execution_id = text("x-elitea-execution-id")?;
-        let support_ref = text("x-elitea-support-ref")?.or_else(|| execution_id.clone());
+        let support_ref = sanitize_support_ref(text("x-elitea-support-ref")?)
+            .or_else(|| sanitize_support_ref(execution_id.clone()));
         Ok(Self {
             bearer,
             project_id: text("x-project-id")?,
@@ -217,7 +235,7 @@ impl ModelRequest {
         if let Some(support_ref) = self
             .support_ref
             .as_deref()
-            .filter(|value| !value.is_empty())
+            .filter(|value| is_valid_support_ref(value))
             && let Ok(value) = MetadataValue::try_from(support_ref)
         {
             request.metadata_mut().insert("x-elitea-support-ref", value);
@@ -658,6 +676,20 @@ mod tests {
                 .and_then(|v| v.to_str().ok()),
             Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
         );
+
+        let mut bad_headers = HeaderMap::new();
+        bad_headers.insert("x-elitea-execution-id", HeaderValue::from_static("exec-2"));
+        bad_headers.insert(
+            "x-elitea-support-ref",
+            HeaderValue::from_static("sr bad space/invalid"),
+        );
+        let fallback_req = ModelRequest::from_http_parts(&bad_headers, Bytes::new())
+            .expect("invalid support_ref falls back cleanly");
+        assert_eq!(fallback_req.support_ref.as_deref(), Some("exec-2"));
+        assert!(!super::is_valid_support_ref(""));
+        assert!(!super::is_valid_support_ref(&"a".repeat(129)));
+        assert!(!super::is_valid_support_ref("sr/bad"));
+        assert!(super::is_valid_support_ref("sr-ok_1:v2.0"));
     }
 
     #[test]

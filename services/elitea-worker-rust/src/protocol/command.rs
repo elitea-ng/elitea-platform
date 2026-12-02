@@ -96,7 +96,8 @@ const MAX_SIGNED_ENVELOPE_BYTES: usize = 48 * 1024;
 const MAX_WORKER_COMMAND_BYTES: usize = 32 * 1024;
 const MAX_INPUT_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_SAFE_STRING_BYTES: usize = 256;
-const MAX_TRACE_STATE_BYTES: usize = 512;
+const MAX_TRACE_PARENT_BYTES: usize = 128;
+const MAX_TRACE_STATE_BYTES: usize = MAX_SAFE_STRING_BYTES;
 const INPUT_BUNDLE_MEDIA_TYPE: &str = "application/x-protobuf";
 const ED25519_DOMAIN: &[u8] = b"elitea.runtime.worker-command.ed25519.v1\0";
 
@@ -1031,6 +1032,11 @@ fn validate_common_command_strings(
     {
         return Err(ProtocolError::ResourceExhausted(
             "a worker command reference exceeds the string limit",
+        ));
+    }
+    if command.traceparent.len() > MAX_TRACE_PARENT_BYTES {
+        return Err(ProtocolError::ResourceExhausted(
+            "the worker command trace parent exceeds the string limit",
         ));
     }
     if command.tracestate.len() > MAX_TRACE_STATE_BYTES {

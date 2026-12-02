@@ -109,4 +109,21 @@ describe('ErrorTrace', () => {
       'Error code: INTERNAL\nSupport ref: sr-feedbeef12345678\nExecution ID: exec-xyz-789\nMessage ID: msg-100',
     );
   });
+
+  it('filters malformed, multi-line, or oversized identifiers from FailureReference', () => {
+    renderWithTheme(
+      <FailureReference
+        messageId={'msg-1\nforged'}
+        code="BAD CODE!"
+        supportRef={'s'.repeat(129)}
+        executionId="exec_ok-1:v2.0"
+      />,
+    );
+
+    const refBox = screen.getByTestId('failure-reference');
+    expect(refBox).toHaveTextContent('Execution ID: exec_ok-1:v2.0');
+    expect(refBox).not.toHaveTextContent('Error code:');
+    expect(refBox).not.toHaveTextContent('Support ref:');
+    expect(refBox).not.toHaveTextContent('Message ID:');
+  });
 });

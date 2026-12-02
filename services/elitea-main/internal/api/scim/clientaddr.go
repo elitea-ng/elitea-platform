@@ -70,6 +70,16 @@ func NewClientAddressResolver(cidrs []string) (*ClientAddressResolver, error) {
 // Configured reports whether any trusted proxy CIDR is set.
 func (r *ClientAddressResolver) Configured() bool { return r != nil && len(r.trusted) > 0 }
 
+// TrustsPeer reports whether request's direct socket peer falls inside a
+// configured trusted proxy CIDR.
+func (r *ClientAddressResolver) TrustsPeer(request *http.Request) bool {
+	if !r.Configured() || request == nil {
+		return false
+	}
+	peer, ok := parseAddress(request.RemoteAddr)
+	return ok && r.isTrusted(peer)
+}
+
 // Resolve returns the caller address and whether it is the real client.
 func (r *ClientAddressResolver) Resolve(request *http.Request) (string, bool) {
 	if !r.Configured() || request == nil {

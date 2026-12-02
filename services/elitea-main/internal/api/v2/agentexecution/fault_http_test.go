@@ -18,6 +18,10 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestStartRoute_NormalizesHTTPErrorsWithSupportRefAndHidesSecrets(t *testing.T) {
@@ -191,5 +195,62 @@ func TestStartRoute_LogsNarrativeActionContextWithoutLeakingPrompt(t *testing.T)
 		line["execution_id"] != "exec-http-123" ||
 		line["support_ref"] == "" {
 		t.Fatalf("unexpected route narrative log: %v", line)
+	}
+}
+
+func TestStartRoute_UntrustedTraceparentDoesNotParentOutboxTrace(t *testing.T) {
+	prevTP := otel.GetTracerProvider()
+	tp := sdktrace.NewTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() {
+		_ = tp.Shutdown(context.Background())
+		otel.SetTracerProvider(prevTP)
+	})
+
+	useCase := &currentStartUseCaseStub{
+		outcome: agentexecutionapp.CurrentApplicationStartOutcome{
+			ExecutionID:       "exec-http-untrusted-trace",
+			CommandID:         "cmd-http-untrusted-trace",
+			ResponseMessageID: "10000000-0000-4000-8000-000000000101",
+			Created:           true,
+		},
+	}
+	var seenCtx context.Context
+	permissions := currentStartPermissionResolverFunc(func(
+		ctx context.Context, _ auth.User, _, _ string,
+	) (auth.PermissionResolution, error) {
+		seenCtx = ctx
+		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+	})
+	route := apimw.OtelMiddleware(apimw.SupportRef(newCurrentStartRoute(t, useCase, permissions)))
+
+	const forgedTraceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
+	req := currentStartRequest(validCurrentStartBody())
+	req.RemoteAddr = "198.51.100.44:54321"
+	req.Header.Set("traceparent", "00-"+forgedTraceHex+"-00f067aa0ba902b7-01")
+	req.Header.Set("tracestate", "attacker=forged")
+	rec := httptest.NewRecorder()
+	route.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body = %s", rec.Code, rec.Body.String())
+	}
+	if seenCtx == nil {
+		t.Fatal("permission check never received request context")
+	}
+	sc := trace.SpanContextFromContext(seenCtx)
+	if !sc.IsValid() {
+		t.Fatal("expected valid root span context on start route")
+	}
+	if sc.TraceID().String() == forgedTraceHex {
+		t.Fatalf("untrusted caller trace_id %s propagated into start route", forgedTraceHex)
+	}
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(seenCtx, carrier)
+	if strings.Contains(carrier.Get("traceparent"), forgedTraceHex) {
+		t.Fatalf("forged traceparent propagated to carrier: %q", carrier.Get("traceparent"))
+	}
+	if carrier.Get("tracestate") != "" {
+		t.Fatalf("untrusted tracestate propagated to carrier: %q", carrier.Get("tracestate"))
 	}
 }

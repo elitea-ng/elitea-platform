@@ -1227,7 +1227,7 @@ func (h *Handler) streamOpenAI(
 		// (observed from bifrost's responses-stream path); ranging over it
 		// would hang the request forever. Surface it as a 502 instead.
 		sc.cancel()
-		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening chat stream", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening chat stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return
@@ -1342,7 +1342,7 @@ func (h *Handler) streamResponses(
 		// (observed from bifrost's responses-stream path); ranging over it
 		// would hang the request forever. Surface it as a 502 instead.
 		sc.cancel()
-		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening chat stream", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening responses stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return
@@ -1460,7 +1460,7 @@ func (h *Handler) streamAnthropic(
 	if ch == nil {
 		// Router contract violation (nil chan + nil error) — see streamResponses.
 		sc.cancel()
-		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening chat stream", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening Anthropic messages stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return
