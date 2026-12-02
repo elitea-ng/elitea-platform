@@ -18,7 +18,13 @@ import Typography from '@mui/material/Typography';
 
 import { DrawerPage } from '../settings/DrawerPage';
 
-const frameSx = { paddingY: 2, paddingX: 3, gap: 1.5 } as const;
+// `overflow: auto` over DrawerPage's `scroll`: a page that fits shows no
+// empty scrollbar tracks where the platform draws classic scrollbars.
+const frameSx = { paddingY: 2, paddingX: 3, gap: 1.5, overflow: 'auto' } as const;
+
+// The header spaces its own lines with the frame's gap, so it reads the same
+// inside PageFrame and anywhere else.
+const headerSx = { display: 'flex', flexDirection: 'column', gap: 1.5 } as const;
 
 const rowSx = {
   display: 'flex',
@@ -51,9 +57,16 @@ export interface PageHeaderProps {
   actions?: React.ReactNode;
 }
 
+/** `null`, `undefined`, `false` and `''` render nothing in React: no row, no line. */
+function isEmpty(node: React.ReactNode): boolean {
+  return node === null || node === undefined || node === false || node === '';
+}
+
 /**
- * The title, an optional actions row and an optional subtitle. It renders
- * them as children of the frame, so the frame's gap spaces them.
+ * The title, an optional actions row and an optional subtitle, in one block
+ * with the frame's gap between its lines. A conditional prop
+ * (`actions={canCreate && <Button />}`) that renders nothing adds no row and
+ * no line.
  */
 export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
   const heading = (
@@ -62,18 +75,18 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
     </Typography>
   );
   return (
-    <>
-      {actions === undefined ? heading : (
+    <Box sx={headerSx}>
+      {isEmpty(actions) ? heading : (
         <Box sx={rowSx}>
           {heading}
           {actions}
         </Box>
       )}
-      {subtitle === undefined ? null : (
+      {isEmpty(subtitle) ? null : (
         <Typography variant="bodySmall" color="role.text">
           {subtitle}
         </Typography>
       )}
-    </>
+    </Box>
   );
 }
