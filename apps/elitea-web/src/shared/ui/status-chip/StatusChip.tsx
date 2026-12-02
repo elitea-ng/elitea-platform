@@ -21,17 +21,28 @@ import { toneColor, type StatusTone } from './tone';
  */
 export type StatusChipVariant = 'label' | 'chip' | 'text' | 'icon';
 
-export interface StatusChipProps {
+interface StatusChipBaseProps {
   readonly tone: StatusTone;
   /** The word for the state. With `variant="icon"` only screen readers get it. */
   readonly label: ReactNode;
   /** A `16px` icon drawn in `currentColor`; without one the status shows a dot. */
   readonly icon?: ReactNode;
-  readonly variant?: StatusChipVariant;
-  /** `label` only: the word in `role.textMuted`, for a state that is over (the legacy «Expired»). */
-  readonly muted?: boolean;
   readonly 'data-testid'?: string | undefined;
 }
+
+/**
+ * `muted` belongs to the `label` variant only, so the type refuses it on the
+ * others instead of ignoring it.
+ */
+export type StatusChipProps = StatusChipBaseProps &
+  (
+    | {
+        readonly variant?: 'label';
+        /** The word in `role.textMuted`, for a state that is over (the legacy «Expired»). */
+        readonly muted?: boolean;
+      }
+    | { readonly variant: Exclude<StatusChipVariant, 'label'>; readonly muted?: never }
+  );
 
 /**
  * The status of ELITEA NG (ADR-0062 decision 4, the status family): one component for a state shown by colour.
@@ -106,8 +117,7 @@ export function StatusChip({
       <Typography
         component="span"
         variant={variant === 'label' ? 'bodySmall' : 'labelSmall'}
-        color={variant === 'text' ? 'inherit' : muted && variant === 'label' ? 'role.textMuted' : 'role.text'}
-        sx={wordSx}
+        sx={[wordSx, wordColorSx(variant, muted)]}
       >
         {label}
       </Typography>
@@ -129,7 +139,8 @@ const markSx: SystemStyleObject<Theme> = {
 const rowSx: SystemStyleObject<Theme> = { display: 'inline-flex', alignItems: 'center', gap: 1, minWidth: 0, maxWidth: '100%' };
 
 // Legacy schedule chip: `1.625rem` high, the outline `border.lines` (= `role.border`) on the outlined chip's fill
-// `background.eliteaDefault`, the theme's `radiusLg` pill; MUI's small-chip icon inset `4px`, the label padded `8px`.
+// `background.eliteaDefault` (= `role.bg`, the same colour in both schemes; a shared component reads roles), the
+// theme's `radiusLg` pill; MUI's small-chip icon inset `4px`, the label padded `8px`.
 const chipSx: (theme: Theme) => SystemStyleObject<Theme> = (theme: Theme) => ({
   boxSizing: 'border-box',
   height: '1.625rem',
@@ -138,7 +149,7 @@ const chipSx: (theme: Theme) => SystemStyleObject<Theme> = (theme: Theme) => ({
   paddingRight: 1,
   border: `0.0625rem solid ${theme.vars.palette.role.border}`,
   borderRadius: theme.vars.shape.radiusLg,
-  background: theme.vars.palette.background.eliteaDefault,
+  background: theme.vars.palette.role.bg,
 });
 
 // Legacy `text`: no outline and no fill, the word in the tone's colour (a neutral one in body text), `4px` from the
@@ -147,8 +158,22 @@ const textSx: SystemStyleObject<Theme> = { gap: 0.5, color: 'var(--status-word)'
 
 const wordSx: SystemStyleObject<Theme> = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
 
-// Legacy: a `20px` box around the icon.
+/**
+ * The word's colour, in `sx`: MUI's `Typography` `color` prop takes only palette keys (`primary`, `textSecondary`),
+ * so a path such as `role.text` there writes no CSS and the word would inherit its parent's colour. `text` keeps the
+ * row's `--status-word`.
+ */
+function wordColorSx(variant: StatusChipVariant, muted: boolean): (theme: Theme) => SystemStyleObject<Theme> {
+  return (theme: Theme) => {
+    if (variant === 'text') return { color: 'inherit' };
+    return { color: muted && variant === 'label' ? theme.vars.palette.role.textMuted : theme.vars.palette.role.text };
+  };
+}
+
+// Legacy: a `20px` box around the icon. `relative` holds the hidden word (absolute) inside the box, so it adds no
+// scroll extent to a far-away positioned ancestor.
 const iconOnlySx: SystemStyleObject<Theme> = {
+  position: 'relative',
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',

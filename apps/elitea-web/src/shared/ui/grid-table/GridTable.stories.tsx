@@ -32,6 +32,10 @@ const COLUMNS: readonly GridTableColumn<Secret>[] = [
   { field: 'updated', label: 'Updated', sortable: true, width: '8rem' },
 ];
 
+// Stable hook inputs: `sortRows` and the page's ids are memoised on them.
+const SORT_COMPARATORS = { updated: SortComparators.date };
+const secretId = (row: Secret): string => row.id;
+
 interface DemoProps {
   readonly rows: readonly Secret[];
   readonly selectable: boolean;
@@ -39,8 +43,8 @@ interface DemoProps {
 
 /** A screen's composition: the hooks own the sort and the selection, the parts draw them. */
 function Demo({ rows, selectable }: DemoProps) {
-  const { sort, handleSort, sortRows } = useTableSort<Secret>({ comparators: { updated: SortComparators.date } });
-  const selection = useRowSelection({ rows, getRowId: (row) => row.id });
+  const { sort, handleSort, sortRows } = useTableSort<Secret>({ comparators: SORT_COMPARATORS });
+  const selection = useRowSelection({ rows, getRowId: secretId });
   const { visibleColumns, gridTemplateColumns } = useResponsiveColumns({ columns: COLUMNS, showCheckbox: selectable });
   return (
     <GridTable

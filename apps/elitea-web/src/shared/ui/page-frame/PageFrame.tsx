@@ -18,7 +18,19 @@ import Typography from '@mui/material/Typography';
 
 import { DrawerPage } from '../settings/DrawerPage';
 
-const frameSx = { paddingY: 2, paddingX: 3, gap: 1.5 } as const;
+// `overflow: auto` over DrawerPage's `scroll`: a page that fits shows no
+// empty scrollbar tracks where the platform draws classic scrollbars.
+const frameSx = { paddingY: 2, paddingX: 3, gap: 1.5, overflow: 'auto' } as const;
+
+// The header spaces its own lines with the frame's gap, so it reads the same
+// inside PageFrame and anywhere else.
+const headerSx = { display: 'flex', flexDirection: 'column', gap: 1.5 } as const;
+
+// The colour is in `sx`: Typography's `color` prop takes palette keys only
+// (`textSecondary`), so a path there writes no CSS. The admin copies wrote
+// `color="text.secondary"` and so drew the inherited `text.primary`, the
+// colour of `role.textMuted`; the subtitle keeps that colour.
+const subtitleSx = { color: 'role.textMuted' } as const;
 
 const rowSx = {
   display: 'flex',
@@ -45,15 +57,22 @@ export function PageFrame({ children }: PageFrameProps) {
 export interface PageHeaderProps {
   /** The page's one `h1`. */
   title: React.ReactNode;
-  /** One line under the title, in the strong text role (`role.text`). */
+  /** One line under the title, in the muted text role (`role.textMuted`). */
   subtitle?: React.ReactNode;
   /** Controls on the right of the title (search, buttons); they wrap under it when narrow. */
   actions?: React.ReactNode;
 }
 
+/** `null`, `undefined`, `false` and `''` render nothing in React: no row, no line. */
+function isEmpty(node: React.ReactNode): boolean {
+  return node === null || node === undefined || node === false || node === '';
+}
+
 /**
- * The title, an optional actions row and an optional subtitle. It renders
- * them as children of the frame, so the frame's gap spaces them.
+ * The title, an optional actions row and an optional subtitle, in one block
+ * with the frame's gap between its lines. A conditional prop
+ * (`actions={canCreate && <Button />}`) that renders nothing adds no row and
+ * no line.
  */
 export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
   const heading = (
@@ -62,18 +81,18 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
     </Typography>
   );
   return (
-    <>
-      {actions === undefined ? heading : (
+    <Box sx={headerSx}>
+      {isEmpty(actions) ? heading : (
         <Box sx={rowSx}>
           {heading}
           {actions}
         </Box>
       )}
-      {subtitle === undefined ? null : (
-        <Typography variant="bodySmall" color="role.text">
+      {isEmpty(subtitle) ? null : (
+        <Typography variant="bodySmall" sx={subtitleSx}>
           {subtitle}
         </Typography>
       )}
-    </>
+    </Box>
   );
 }

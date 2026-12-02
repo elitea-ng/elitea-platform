@@ -45,6 +45,7 @@ import {
 } from '@/shared/ui/grid-table';
 import {
   maskedTokenValue,
+  sortTokensByName,
   tokenProjectKey,
   useDeleteTokenMutation,
   useListTokensQuery,
@@ -165,7 +166,8 @@ export const TokensTable = memo(function TokensTable({
   const { data: tokens = [], isFetching } = useListTokensQuery({
     enabled: !!personalProjectId,
   });
-  const deleteMutation = useDeleteTokenMutation();
+  // `mutateAsync` is stable across renders; the whole mutation result is not.
+  const { mutateAsync: deleteToken } = useDeleteTokenMutation();
   const theme = useTheme();
   const styles = tokensTableStyles(theme);
   const { sort, handleSort, sortRows } = useTableSort<PersonalAccessToken>({
@@ -183,7 +185,9 @@ export const TokensTable = memo(function TokensTable({
     );
   }, [tokens, search]);
 
-  const sortedTokens = useMemo(() => sortRows(filteredTokens), [sortRows, filteredTokens]);
+  // Names first, then the column: the sort is stable, so tokens with the same
+  // expiry (every "Never") stay A to Z.
+  const sortedTokens = useMemo(() => sortRows(sortTokensByName(filteredTokens)), [sortRows, filteredTokens]);
 
   /* ── columns ──────────────────────────────────────────────────────── */
 
@@ -211,7 +215,7 @@ export const TokensTable = memo(function TokensTable({
               return (
                 <ActionsCell
                   token={row}
-                  onDelete={(uuid) => deleteMutation.mutateAsync(uuid)}
+                  onDelete={deleteToken}
                   onPreview={onPreviewToken ?? (() => {})}
                   showPreview={showPreview}
                 />
@@ -219,7 +223,7 @@ export const TokensTable = memo(function TokensTable({
           }
         },
       })),
-    [tokens, projectNames, deleteMutation, onPreviewToken, showPreview],
+    [tokens, projectNames, deleteToken, onPreviewToken, showPreview],
   );
   const { visibleColumns, gridTemplateColumns } = useResponsiveColumns({ columns });
 

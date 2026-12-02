@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
@@ -14,7 +14,7 @@ export interface GridTableRowProps<Row> {
   readonly gridTemplateColumns: string;
   /** The row's checkbox; absent means the table has no checkbox column. */
   readonly select?: GridTableRowSelect | undefined;
-  /** Makes the whole row clickable (open the item). */
+  /** Makes the whole row clickable (open the item); the row is then focusable and opens on Enter or Space. */
   readonly onClick?: (() => void) | undefined;
   readonly 'data-testid'?: string | undefined;
   /** `<prefix>-column-value-<field>` on each cell. */
@@ -48,8 +48,11 @@ export function GridTableRow<Row>({
       component="tr"
       data-testid={dataTestId}
       data-selected={select?.checked === true ? 'true' : undefined}
+      aria-selected={select === undefined ? undefined : select.checked}
+      tabIndex={onClick === undefined ? undefined : 0}
       sx={rowSx(gridTemplateColumns, onClick !== undefined)}
       onClick={onClick}
+      onKeyDown={onClick === undefined ? undefined : (event: KeyboardEvent<HTMLElement>) => openOnKey(event, onClick)}
     >
       {select !== undefined && (
         <Box
@@ -84,8 +87,21 @@ export function GridTableRow<Row>({
   );
 }
 
+/**
+ * Enter or Space on the focused row itself opens it, as a click does. A key
+ * pressed in a control inside the row (a button, a checkbox) is that
+ * control's own.
+ */
+function openOnKey(event: KeyboardEvent<HTMLElement>, onClick: () => void): void {
+  if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+  event.preventDefault();
+  onClick();
+}
+
 function CellContent<Row>({ column, row }: { readonly column: GridTableColumn<Row>; readonly row: Row }): ReactNode {
-  const content = column.render === undefined ? textOf((row as Record<string, unknown>)[column.field]) : column.render(row);
+  const value = column.render === undefined ? fieldValue((row as Record<string, unknown>)[column.field]) : column.render(row);
+  // An empty value shows "-" whether it came from the row or from `render`.
+  const content = isEmptyValue(value) ? '-' : value;
   if (typeof content !== 'string') return content;
   return (
     <TypographyWithConditionalTooltip
@@ -99,11 +115,15 @@ function CellContent<Row>({ column, row }: { readonly column: GridTableColumn<Ro
   );
 }
 
-/** The legacy `value ?? '-'`, for a value that is text or a number. */
-function textOf(value: unknown): string {
-  if (typeof value === 'string' && value !== '') return value;
+/** `row[field]` as cell content: text or a number; anything else has no default look. */
+function fieldValue(value: unknown): ReactNode {
   if (typeof value === 'number') return String(value);
-  return '-';
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** The legacy `value ?? '-'`: nothing to show, or an empty string. */
+function isEmptyValue(value: unknown): boolean {
+  return value === null || value === undefined || value === false || value === '';
 }
 
 function rowSx(gridTemplateColumns: string, clickable: boolean): SxProps<Theme> {
@@ -115,6 +135,7 @@ function rowSx(gridTemplateColumns: string, clickable: boolean): SxProps<Theme> 
     minHeight: '2.5rem',
     flexShrink: 0,
     cursor: clickable ? 'pointer' : 'default',
+    '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.signal}`, outlineOffset: '-0.125rem' },
     borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
     transition: 'background-color 0.2s ease',
     '&:hover, &[data-selected="true"]': { backgroundColor: theme.vars.palette.role.hover },

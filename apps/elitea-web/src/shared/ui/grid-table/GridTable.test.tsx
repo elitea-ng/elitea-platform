@@ -67,12 +67,62 @@ describe('GridTable', () => {
     expect(getByRole('button', { name: 'Delete beta' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['an empty string', ''],
+    ['null', null],
+    ['undefined', undefined],
+  ])('shows "-" when a column render gives %s', (_, empty) => {
+    const columns: GridTableColumn<Token>[] = [{ field: 'name', label: 'Name', render: () => empty }];
+    const { getByRole } = renderWithTheme(
+      <GridTable>
+        <GridTableBody>
+          <GridTableRow
+            row={ROWS[0] as Token}
+            columns={columns}
+            gridTemplateColumns="1fr"
+          />
+        </GridTableBody>
+      </GridTable>,
+    );
+    expect(getByRole('cell')).toHaveTextContent('-');
+  });
+
+  it('opens a clickable row from the keyboard, not from a control inside it', () => {
+    const onClick = vi.fn();
+    const { getByRole } = renderWithTheme(
+      <GridTable>
+        <GridTableBody>
+          <GridTableRow
+            row={ROWS[0] as Token}
+            columns={COLUMNS}
+            gridTemplateColumns="1fr 1fr 5rem"
+            onClick={onClick}
+          />
+        </GridTableBody>
+      </GridTable>,
+    );
+    const row = getByRole('row');
+    expect(row).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(row, { key: 'Enter' });
+    fireEvent.keyDown(row, { key: ' ' });
+    fireEvent.keyDown(row, { key: 'a' });
+    expect(onClick).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(getByRole('button', { name: 'Delete beta' }), { key: 'Enter' });
+    expect(onClick).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a row that opens nothing out of the tab order', () => {
+    const { getAllByRole } = renderWithTheme(<Table />);
+    expect(getAllByRole('row')[1]).not.toHaveAttribute('tabindex');
+  });
+
   it('shows "-" for an empty value and the empty message for no rows', () => {
     const { getAllByRole, unmount } = renderWithTheme(<Table />);
     expect(getAllByRole('cell').map((cell) => cell.textContent)).toContain('-');
     unmount();
     const empty = renderWithTheme(<Table rows={[]} />);
     expect(empty.getByText('No tokens')).toBeInTheDocument();
+    expect(getComputedStyle(empty.getByText('No tokens')).color).toBe('var(--el-palette-role-textMuted)');
     expect(empty.queryByRole('table')).toBeNull();
   });
 
@@ -81,6 +131,8 @@ describe('GridTable', () => {
     const { getByRole } = renderWithTheme(<Table onSort={onSort} />);
     expect(getByRole('columnheader', { name: 'Name' })).toHaveAttribute('aria-sort', 'descending');
     expect(getByRole('columnheader', { name: 'Expires' })).toHaveAttribute('aria-sort', 'none');
+    // A column that cannot be sorted is not announced as sortable.
+    expect(getByRole('columnheader', { name: 'Actions' })).not.toHaveAttribute('aria-sort');
     expect(getByRole('columnheader', { name: 'Actions' }).querySelector('button')).toBeNull();
     fireEvent.click(getByRole('button', { name: 'Expires' }));
     expect(onSort).toHaveBeenCalledWith('expires');
@@ -121,6 +173,21 @@ describe('useTableSort', () => {
     expect(result.current.sortRows(rows).map((row) => row.v)).toEqual([null, 2, 1]);
   });
 
+  it('keeps sortRows the same between renders when no comparators are given', () => {
+    const { result, rerender } = renderHook(() => useTableSort<Token>());
+    const first = result.current.sortRows;
+    rerender();
+    expect(result.current.sortRows).toBe(first);
+  });
+
+  it('sorts a column of mixed numbers and text one way', () => {
+    const rows = [{ v: 'b' }, { v: 10 }, { v: 'a' }, { v: 2 }];
+    const { result } = renderHook(() => useTableSort<{ v: string | number }>({ defaultField: 'v' }));
+    const once = result.current.sortRows(rows).map((row) => row.v);
+    expect(result.current.sortRows([...rows].reverse()).map((row) => row.v)).toEqual(once);
+    expect(once).toEqual([2, 10, 'a', 'b']);
+  });
+
   it('compares numbers given as text', () => {
     expect(SortComparators.number('10', 9)).toBeGreaterThan(0);
     expect(SortComparators.number('x', 0)).toBe(0);
@@ -144,6 +211,12 @@ describe('useRowSelection', () => {
     expect(result.current.selectedIds).toEqual(['z', 'a', 'b', 'c']);
     expect(result.current.selectAll('Select all').checked).toBe(true);
     act(() => {
+      result.current.toggleAll();
+    });
+    expect(result.current.selectedIds).toEqual(['z']);
+    // Two toggles before a render go one way and back.
+    act(() => {
+      result.current.toggleAll();
       result.current.toggleAll();
     });
     expect(result.current.selectedIds).toEqual(['z']);

@@ -29,21 +29,31 @@ function toNumber(value: unknown): number {
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
+/** Two numbers by value; anything else as case-insensitive text, so a mixed column still sorts one way. */
+function compareValues(a: unknown, b: unknown): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  return String(a).toLowerCase().localeCompare(String(b).toLowerCase());
+}
+
 function compareDefault(aValue: unknown, bValue: unknown, direction: SortDirection): number {
   // An empty value goes last when ascending and first when descending, as in the legacy hook.
   if (aValue == null && bValue == null) return 0;
   if (aValue == null) return direction === 'asc' ? 1 : -1;
   if (bValue == null) return direction === 'asc' ? -1 : 1;
-  const a = typeof aValue === 'string' ? aValue.toLowerCase() : aValue;
-  const b = typeof bValue === 'string' ? bValue.toLowerCase() : bValue;
-  const result = typeof a === 'string' && typeof b === 'string' ? a.localeCompare(b) : Number(a) - Number(b);
+  const result = compareValues(aValue, bValue);
   return direction === 'asc' ? result : -result;
 }
+
+/** One object for every caller without comparators, so `sortRows` keeps its identity between renders. */
+const NO_COMPARATORS: Readonly<Record<string, never>> = {};
 
 export interface UseTableSortOptions<Row> {
   readonly defaultField?: string;
   readonly defaultDirection?: SortDirection;
-  /** A comparator per field, for values that are not plain text or numbers. */
+  /**
+   * A comparator per field, for values that are not plain text or numbers. Keep
+   * the object stable (a module constant): `sortRows` changes with it.
+   */
   readonly comparators?: Readonly<Record<string, SortComparator<Row>>>;
 }
 
@@ -56,7 +66,7 @@ export interface UseTableSortOptions<Row> {
 export function useTableSort<Row extends object>({
   defaultField = 'name',
   defaultDirection = 'asc',
-  comparators = {},
+  comparators = NO_COMPARATORS,
 }: UseTableSortOptions<Row> = {}) {
   const [sort, setSort] = useState<GridTableSort>({ field: defaultField, direction: defaultDirection });
 

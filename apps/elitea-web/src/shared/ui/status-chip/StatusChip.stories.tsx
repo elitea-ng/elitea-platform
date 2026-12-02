@@ -38,8 +38,7 @@ function Demo({ variant, withIcons }: DemoProps) {
           tone={state.tone}
           label={state.label}
           icon={withIcons ? iconOf(state.icon) : undefined}
-          variant={variant}
-          muted={variant === 'label' && state.tone === 'neutral'}
+          {...(variant === 'label' ? { variant, muted: state.tone === 'neutral' } : { variant })}
           data-testid={`status-${state.tone}`}
         />
       ))}
