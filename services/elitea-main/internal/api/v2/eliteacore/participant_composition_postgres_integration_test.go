@@ -2,7 +2,7 @@ package eliteacore_test
 
 // FU-244, PLAN §8.8: a conversation runs an agent or pipeline participant as a
 // root, so adding one and switching its version are refused when the saved
-// composition breaks a bound (a cycle, more than 3 agent levels), with the
+// composition breaks a bound (a cycle, more than 6 agent levels), with the
 // typed composition refusal; nothing is written.
 //
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
@@ -73,16 +73,21 @@ func TestAddingAParticipantWhoseCompositionBreaksABoundIsRefused(t *testing.T) {
 	conversation := seedCompositionConversation(t, pool)
 	ctx := context.Background()
 
-	// Three levels: allowed.
-	top, middle, leaf := seedComposedVersion(t, pool, "Top"), seedComposedVersion(t, pool, "Middle"), seedComposedVersion(t, pool, "Leaf")
-	attachForTest(t, pool, top, middle, "Middle")
-	attachForTest(t, pool, middle, leaf, "Leaf")
-	if _, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(top)}); err != nil {
-		t.Fatalf("three agent levels must be addable: %v", err)
+	// Six levels: allowed.
+	chain := make([]composedVersion, applicationcomposition.MaxAgentTiers)
+	for i := range chain {
+		chain[i] = seedComposedVersion(t, pool, fmt.Sprintf("Tier %d", i+1))
 	}
-	// Four levels: refused, nothing mapped.
+	for i := 0; i+1 < len(chain); i++ {
+		attachForTest(t, pool, chain[i], chain[i+1], fmt.Sprintf("Tier %d", i+2))
+	}
+	top, middle, leaf := chain[0], chain[1], chain[len(chain)-1]
+	if _, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(top)}); err != nil {
+		t.Fatalf("six agent levels must be addable: %v", err)
+	}
+	// Seven levels: refused, nothing mapped.
 	root := seedComposedVersion(t, pool, "Root")
-	attachForTest(t, pool, root, top, "Top")
+	attachForTest(t, pool, root, top, "Tier 1")
 	_, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(root)})
 	expectCompositionRefusal(t, err)
 	// A cycle: refused.

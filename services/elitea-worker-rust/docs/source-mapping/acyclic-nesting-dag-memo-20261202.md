@@ -47,7 +47,10 @@
 - `services/elitea-main/internal/infra/storage/runtime_saved_child_scope.go`
 - `services/elitea-main/internal/infra/storage/runtime_saved_child_scope_test.go`
 - `services/elitea-main/internal/api/v2/agentexecution/node_recovery_test.go`
+- `services/elitea-main/internal/api/v2/applications/delete_version_replacement_postgres_integration_test.go`
+- `services/elitea-main/internal/api/v2/eliteacore/application_composition_postgres_integration_test.go`
 - `services/elitea-main/internal/api/v2/eliteacore/participant_composition_postgres_integration_test.go`
+- `services/elitea-main/internal/api/v2/eliteacore/publish_validation_rules_postgres_integration_test.go`
 - `libs/rust/agent-runtime/src/delegation.rs`
 - `libs/rust/agent-runtime/src/subagents/mod.rs`
 - `libs/rust/agent-runtime/src/subagents/depth_model_tests.rs`
@@ -91,6 +94,7 @@
 - `services/elitea-worker-rust/src/state/postgres_checkpointer_tests.rs`
 - `services/elitea-worker-rust/src/state/postgres_session.rs`
 - `services/elitea-worker-rust/src/state/postgres_session_tests.rs`
+- `apps/elitea-web/e2e/journeys/api/api.publish-subagents.spec.ts`
 - `apps/elitea-web/src/features/chat-messages/lib/hitlInterrupts.ts`
 - `apps/elitea-web/src/features/chat-messages/lib/hitlInterrupts.test.ts`
 - `apps/elitea-web/src/features/chat-messages/lib/fanoutFrames.ts`
@@ -129,14 +133,15 @@
 ## Tests Run
 
 - **Go (`services/elitea-main`):**
+  - `go test -c ./internal/api/v2/eliteacore && rm -f eliteacore.test` — **PASS**.
+  - `go test -c ./internal/api/v2/applications && rm -f applications.test` — **PASS**.
   - `go vet ./...` — **PASS**.
-  - `go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.7.2 --config api/openapi/oapi-codegen.yaml api/openapi/v2.yaml` — regenerated `internal/api/generated/api.gen.go`, idempotent on re-run (`git diff --exit-code -- internal/api/generated/api.gen.go` exit `0`).
-  - `go test -race -count=1 ./internal/application/httpaction/... ./internal/runtimecontracts/... ./internal/api/v2/agentexecution/... ./internal/api/...` — **PASS** on `httpaction`, `runtimecontracts`, `agentexecution`, `api`, and all `internal/api/*` unit packages (`internal/api/v2/eliteacore` failed solely on `TestBlueprintsImportRoundTrip` because local `blueprints` fixtures are absent outside CI).
-  - Earlier baselines: `47092cdba`: `go test -race -count=1 ./internal/api/v2/agentexecution/... ./internal/infra/db/repos/... ./internal/infra/storage/... ./internal/infra/db/migrate/... ./internal/domain/... ./internal/runtimecontracts/...` (**PASS**); `7bb7c8f20`: `~/go/bin/govulncheck ./...` (**PASS**, 0 vulnerabilities affecting code); `9663a405a`: `go test -race -count=1 ./internal/transport/... ./internal/application/...` (**PASS**).
+  - `go test -race -count=1 ./internal/api/v2/applications/... ./internal/domain/applicationcomposition/...` — **PASS** (`applications` `1.376s`, `applicationcomposition` `1.478s`).
+  - Earlier baselines: `841c2c5a8`: `oapi-codegen` idempotency (`git diff --exit-code -- internal/api/generated/api.gen.go` exit `0`) and `go test -race -count=1 ./internal/application/httpaction/... ./internal/runtimecontracts/... ./internal/api/v2/agentexecution/... ./internal/api/...` (**PASS** across `httpaction`, `runtimecontracts`, `agentexecution`, `api`, and all `internal/api/*` unit packages; `eliteacore` failed solely on `TestBlueprintsImportRoundTrip` because local `blueprints` fixtures are absent outside CI); `47092cdba`: `go test -race -count=1 ./internal/infra/db/repos/... ./internal/infra/storage/... ./internal/infra/db/migrate/... ./internal/domain/...` (**PASS**); `7bb7c8f20`: `~/go/bin/govulncheck ./...` (**PASS**, 0 vulnerabilities affecting code); `9663a405a`: `go test -race -count=1 ./internal/transport/... ./internal/application/...` (**PASS**).
 - **Web (`apps/elitea-web`, Node `24.19.0` / npm `11.17.0`):**
-  - `node scripts/check-generated-client.mjs` — **PASS** (`1395 files compared`, exact OpenAPI match; no Web regen needed).
-  - `7bb7c8f20`: `npx vitest run src/shared/lib/nodeRecovery.test.ts` (`1/1` file, `31 passed`), `style-ratchet-base` + `theme-gate` (`9` checks + `10-style-ratchet` PASS), `typecheck`, `lint -- --deny-warnings` (`0` warnings/errors on `7028` files), `check-testid-namespace.mjs`, `i18n-backfill.mjs --check`, `check-stale-disclosure.mjs` — **PASS**.
-  - Earlier baseline (`9663a405a`): `check-spec-examples.mjs` (`288` examples), `npx vitest run src/features/chat-messages/lib/ src/entities/message/lib/ src/features/pipelines/lib/run-state-timeline/` (`50/50` files, `625 passed | 2 expected fail`), `npm audit --omit=dev` (`0` new advisories; `3` pre-existing high advisories on `ws` / `engine.io-client` / `socket.io-client`).
+  - `npm run typecheck` — **PASS**.
+  - `npm run lint -- --deny-warnings` — **PASS** (`0` warnings, `0` errors across `7028` files in `7.0s`, covering `e2e/journeys/api/api.publish-subagents.spec.ts`).
+  - Earlier baselines: `841c2c5a8`: `node scripts/check-generated-client.mjs` (`1395 files compared` OK); `7bb7c8f20`: `npx vitest run src/shared/lib/nodeRecovery.test.ts` (`1/1` file, `31 passed`), `style-ratchet-base` + `theme-gate` (`9` checks + `10-style-ratchet` PASS), `check-testid-namespace.mjs`, `i18n-backfill.mjs --check`, `check-stale-disclosure.mjs` (**PASS**); `9663a405a`: `check-spec-examples.mjs` (`288` examples), `npx vitest run src/features/chat-messages/lib/ src/entities/message/lib/ src/features/pipelines/lib/run-state-timeline/` (`50/50` files, `625 passed | 2 expected fail`), `npm audit --omit=dev` (`0` new advisories; `3` pre-existing high advisories on `ws` / `engine.io-client` / `socket.io-client`).
 - **Rust (`libs/rust/agent-runtime`, `services/elitea-worker-rust`):**
   - `libs/rust/agent-runtime`: `cargo fmt --all -- --check` **PASS**; `cargo clippy --offline --lib --tests -- -D warnings` **PASS**; `cargo test --offline --lib -- graph::http_action delegation subagents application_activation fanout_budget` — **PASS**: `107 passed; 0 failed; 0 ignored; 1854 filtered out`.
   - `services/elitea-worker-rust`: `cargo fmt --all -- --check` **PASS**; `cargo clippy --offline --locked --lib --tests -- -D warnings` **PASS**; `cargo test --offline --locked --lib -- agents::graph::code_runtime agents::graph::fanout_turn agents::graph::node_recovery_runtime sandbox::code_recovery agents::application_pipeline agents::graph::node_recovery_receipt agents::graph::code_trace state::postgres_checkpointer state::postgres_session agents::pipeline::composition agents::application_tools agents::graph::parallel agents::graph::tool_pipeline_threads agents::events` — **PASS**: `416 passed; 0 failed; 33 ignored; 2994 filtered out` (the 33 ignored tests require `ELITEA_TEST_DATABASE_URL` PostgreSQL instance). Earlier baseline (`9663a405a`): broader module filter `746 passed; 0 failed; 34 ignored; 2657 filtered out`, and `cargo deny --offline --all-features check advisories` — `advisories ok` (exit code `0`).
