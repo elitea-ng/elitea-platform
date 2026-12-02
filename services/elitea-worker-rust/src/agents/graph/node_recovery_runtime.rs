@@ -40,7 +40,7 @@ impl NodeAttemptActivation {
     ) -> Result<Self, GraphError> {
         if !super::yaml::valid_graph_id(node)
             || context.config.thread_id.is_empty()
-            || context.config.thread_id.len() > 512
+            || context.config.thread_id.len() > 1024
         {
             return Err(recovery_error("pipeline.node_recovery.invalid_activation"));
         }
