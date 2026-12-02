@@ -89,15 +89,15 @@ Stories: R0.8 ([#2488](https://github.com/elitea-ng/elitea-platform/blob/main/do
 
 Stories: R0.2 ([#2491](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2491-narrow-administration-permissions.md)), R0.6b ([#2585](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2585-central-project-settings-override.md), [#3024](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-3024-reviewed-configuration-routes-central-settings.md)).
 
-## The six-area navigation is off on upgrade
+## The six-area navigation replaces the old one
 
-**What changed.** The admin console lists its pages in six labelled areas (People and access, Projects, Models and spend, Agents and governance, Security, Platform), with a Home per role, view-only pages and the pages each role opens. The setting **Admin › Features › Administration console › Six labelled areas** (`admin_console_areas`) turns the areas on. A new deployment has it on. An upgrade of a deployment that already has administrators writes it **off** for one release, so administrators keep the two unlabelled groups they know.
+**What changed.** The admin console lists its pages in six labelled areas (People and access, Projects, Models and spend, Agents and governance, Security, Platform), with a Home per role, view-only pages and the pages each role opens. For one release, an upgrade of a deployment that already had administrators kept the earlier navigation, two unlabelled groups, behind a setting under **Admin › Features**. The setting and the old navigation are now removed: every deployment shows the six areas, and migration 0293 deletes the stored setting. The admin page no longer carries the administrator's permission list; the console reads only its capability document.
 
-**Who is affected.** Every administrator of an upgraded deployment.
+**Who is affected.** Administrators of a deployment that still had the old navigation, and scripts that read the removed setting or the permission list from the admin page.
 
-**What to do.** Tell your administrators, then turn the setting on. A later release removes the setting and the old navigation. See [Six labelled areas](/admin/overview#six-labelled-areas).
+**What to do.** Tell your administrators that every page keeps its address under the six areas. A script reads the capability document, `GET /api/v2/admin/console`, instead. See [Six labelled areas](/admin/overview#six-labelled-areas).
 
-Stories: R3.2 ([#2532](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2532-admin-console-areas-flag.md)); the pages that moved: R3.5a ([#2535](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2535-llm-gateway-pages-moved.md)), R3.6 ([#2537](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2537-identity-and-client-pages-moved.md)), R3.7 ([#2538](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2538-configuration-page-by-area.md)).
+Stories: R3.2 ([#2532](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2532-admin-console-areas-flag.md)), R4.9 ([#2623](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-02-2623-admin-console-old-navigation-removed.md)); the pages that moved: R3.5a ([#2535](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2535-llm-gateway-pages-moved.md)), R3.6 ([#2537](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2537-identity-and-client-pages-moved.md)), R3.7 ([#2538](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2538-configuration-page-by-area.md)).
 
 ## Identity trust belongs to the global administrator
 
@@ -271,6 +271,7 @@ One row per upgrade note, by story. A story's note says what changed in that sto
 | R4.3 | #2549 | [Access review export (#2549)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2549-access-review-export.md) |
 | R4.4a | #2550 | [Administration roles from SCIM groups (#2550)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2550-administration-roles-from-scim-groups.md) |
 | R4.5 | #2551 | [Replace the legacy permissions of custom roles (#2551)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2551-replace-legacy-permissions-in-custom-roles.md) |
+| R4.9 | #2623 | [Admin console: the old navigation and the injected permission list are gone (#2623, ADR-0059 R4.9)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-02-2623-admin-console-old-navigation-removed.md) |
 | Fix before the ADR | #2558 | [Accounts are bound to their identity provider (issue 2558)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2558-idp-issuer-binding.md) |
 | Fix before the ADR | #2559 | [Security: only a sign-in can create a personal access token (#2559)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2559-token-mint-credential-kind.md) |
 | Follow-up | #2922 | [Deleting an account records the revocation of its roles (#2922, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2922-account-delete-records-role-revocations.md) |
