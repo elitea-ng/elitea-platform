@@ -162,6 +162,9 @@ func (a *PostgresAppender) AppendRecord(ctx context.Context, tx pgx.Tx, e Securi
 		// that bypassed the head lock does that. Fail; never fork the chain.
 		return Record{}, fmt.Errorf("%w: partition head moved during the append", ErrAppendFailed)
 	}
+	// Derived records (append_observer.go): best-effort, under a savepoint,
+	// never a failure of this append.
+	observeAppend(ctx, tx, e)
 	return record, nil
 }
 
