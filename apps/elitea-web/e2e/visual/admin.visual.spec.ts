@@ -879,6 +879,41 @@ for (const scheme of ['dark', 'light'] as const) {
   });
 }
 
+/*
+ * Home and navigation of each built-in role (ADR-0059 R3.13b, issue 2618),
+ * each as the persona that holds that role alone (`fixtures/adminPersonas`).
+ * The emergency persona's Home is the request form, above. The landmark is
+ * the persona's first area card; the queue counts follow what other specs
+ * leave behind, so they are hidden (`admin-screenshot.css`), and the shot
+ * waits until none still reads "Counting…", whose width differs from a count.
+ */
+const PERSONA_HOMES = [
+  { role: 'super_admin', shot: 'admin-home-global-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
+  { role: 'admin', shot: 'admin-home-platform-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
+  { role: 'llm_manager', shot: 'admin-home-llm-manager', firstArea: 'projects', navLabel: 'Tool prices' },
+  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'App Requests' },
+  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit Trail' },
+] as const;
+
+for (const persona of PERSONA_HOMES) {
+  test.describe(`${persona.role} persona`, () => {
+    test.use({ storageState: STORAGE_STATE.personas[persona.role] });
+
+    test(`@visual ${persona.shot}`, async ({ page }) => {
+      // @covers /admin/app/
+      await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+      await adminShellSettled(page, persona.navLabel);
+      await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId(`admin-home-area-${persona.firstArea}`)).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('[data-testid^="admin-home-queue-count-"]', { hasText: 'Counting' })).toHaveCount(0, {
+        timeout: 20_000,
+      });
+      await noProgressBar(page);
+      await shootAdmin(page, persona.shot);
+    });
+  });
+}
+
 test.describe('short window', () => {
   test.use({ viewport: { width: 1024, height: 600 } });
 
