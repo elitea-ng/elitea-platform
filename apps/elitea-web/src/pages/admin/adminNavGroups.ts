@@ -30,6 +30,7 @@ import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import MailOutlineIcon from '@mui/icons-material/MailOutlined';
+import ManageHistoryOutlinedIcon from '@mui/icons-material/ManageHistoryOutlined';
 // The reference imports `@mui/icons-material/PeopleOutline`, which MUI 9 no
 // longer ships under that name; `PeopleOutlineOutlined` is the same glyph.
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutlineOutlined';
@@ -124,6 +125,14 @@ export function navGroups(): readonly AdminNavGroup[] {
           anyPermission: ['access.roles.view', 'admin.auth.users', 'modes.users'],
         },
         {
+          id: 'access-history',
+          path: '/security/access-history',
+          label: t('pages.admin.console.item.access-history', 'Access history'),
+          icon: ManageHistoryOutlinedIcon,
+          // ADR-0059 R3.17: an Access read, gated like the item above.
+          anyPermission: ['access.roles.view', 'admin.auth.users', 'modes.users'],
+        },
+        {
           id: 'identity-providers',
           path: '/identity-providers',
           label: t('pages.admin.nav.identityProviders', 'Identity providers'),
@@ -142,10 +151,8 @@ export function navGroups(): readonly AdminNavGroup[] {
           path: '/projects',
           label: t('pages.admin.nav.projects', 'Projects'),
           icon: FolderOutlinedIcon,
-          // `projects.projects.projects.view` is the permission `router.go`
-          // resolves for the admin project listing this item opens. The legacy
-          // section names `projects` and `projects.projects` are retired
-          // (shared/0136, shared/0172): no code checks them.
+          // `router.go` resolves this name for the admin project listing. The
+          // legacy section names are retired (shared/0136, shared/0172).
           anyPermission: ['projects.projects.projects.view'],
         },
         {
@@ -216,11 +223,9 @@ export function navGroups(): readonly AdminNavGroup[] {
           path: '/branding',
           label: t('pages.admin.nav.branding', 'Branding'),
           icon: PaletteOutlinedIcon,
-          // `configuration.branding` is what every branding route is gated on
-          // server-side (`internal/api/router.go`), granted to the two
-          // administration-mode admin roles by migration 0109 (ADR-0024
-          // decision 5). The resolver matches exact strings, so no prefix
-          // such as the retired bare `configuration` node stands in for it.
+          // `configuration.branding` gates every branding route; migration 0109
+          // grants it to both admin roles (ADR-0024 decision 5). The resolver
+          // matches exact strings, never the retired bare `configuration`.
           anyPermission: ['configuration.branding'],
         },
         {
@@ -342,11 +347,9 @@ export function navGroups(): readonly AdminNavGroup[] {
           path: '/budgets',
           label: t('pages.admin.nav.budgets', 'Budgets'),
           icon: AccountBalanceWalletOutlinedIcon,
-          // The exact permission `internal/api/router.go` gates every
-          // administration-mode budget read on (`requireBudgetsView`), and one
-          // that IS issued: shared migration 0062 grants it to both the `admin`
-          // and `super_admin` administration roles. See this module's header on
-          // why a name nothing grants is a nav item that disappears for good.
+          // The permission `internal/api/router.go` gates every administration
+          // budget read on (`requireBudgetsView`); shared migration 0062 grants
+          // it to `admin` and `super_admin` (this module's header says why).
           anyPermission: ['models.admin.project_budgets.view'],
         },
         {
@@ -369,11 +372,9 @@ export function navGroups(): readonly AdminNavGroup[] {
           path: '/tasks',
           label: t('pages.admin.nav.tasks', 'Tasks'),
           icon: PlayCircleOutlineOutlinedIcon,
-          // `runtime.plugins` is what both background-job routes are gated on
-          // server-side, and it is the string the LEGACY Tasks page declares
-          // (legacy/plugins/admin/module.py:392-421). Shared migration 0060
-          // grants it, so this item cannot disappear for want of a grant.
-          // ADR-0059 R0.4a: the routes accept `platform.operations.view` too.
+          // `runtime.plugins` gates both background-job routes, as the LEGACY
+          // Tasks page declares (legacy/plugins/admin/module.py:392-421); shared
+          // migration 0060 grants it. R0.4a: `platform.operations.view` too.
           anyPermission: ['runtime.plugins', 'platform.operations.view'],
         },
         {
@@ -381,9 +382,8 @@ export function navGroups(): readonly AdminNavGroup[] {
           path: '/kill-switch',
           label: t('pages.admin.nav.killSwitch', 'Kill switch'),
           icon: StopCircleOutlinedIcon,
-          // The permission every suspension route is gated on server-side
-          // (`central("safety.suspend")`); shared migration 0194 grants it to
-          // the administration `admin` and `super_admin` roles.
+          // `central("safety.suspend")` gates every suspension route; shared
+          // migration 0194 grants it to `admin` and `super_admin`.
           anyPermission: ['safety.suspend'],
         },
         {

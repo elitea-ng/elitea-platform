@@ -23292,12 +23292,13 @@ components:
 
     AdministrationRoleGrant:
       type: object
-      required: [id, user_id, user_name, user_email, role_name, role_mode, action,
+      required: [kind, id, user_id, user_name, user_email, role_name, role_mode, action,
                  actor_user_id, actor_name, actor_email, occurred_at, reason, source, source_ref]
       description: >
-        NOTE(W2): internal/api/v2/admin/access_read.go:120-135 — one row of
-        elitea_auth.admin_role_grants (shared 0260).
+        NOTE(W2): internal/api/v2/adminaccess/history_sources.go (roleGrantEntry)
+        — one row of elitea_auth.admin_role_grants (shared 0260).
       properties:
+        kind: { type: string, enum: [role_grant] }
         id: { type: integer, format: int64 }
         user_id: { type: integer }
         user_name: { type: string, nullable: true }
@@ -23325,18 +23326,129 @@ components:
           nullable: true
           description: A reference within the source, such as a SCIM binding id.
 
+    AdministrationElevationHistoryEntry:
+      type: object
+      required: [kind, id, occurred_at, user_id, user_name, user_email, actor_user_id,
+                 actor_name, actor_email, approver_user_id, approver_name, approver_email,
+                 level, path, state, reason_code, reason, requested_at, started_at,
+                 ended_at, end_reason, review_state]
+      description: >
+        NOTE(W2): internal/api/v2/adminaccess/history_sources.go (elevationEntry)
+        — one break-glass elevation of the ledger (elitea_auth.admin_elevations).
+      properties:
+        kind: { type: string, enum: [elevation] }
+        id: { type: string, format: uuid }
+        occurred_at:
+          type: string
+          format: date-time
+          description: The time of the request, which orders the entry.
+        user_id: { type: integer, format: int64, description: The person elevated. }
+        user_name: { type: string, nullable: true }
+        user_email: { type: string, nullable: true }
+        actor_user_id: { type: integer, format: int64, description: Who asked. }
+        actor_name: { type: string, nullable: true }
+        actor_email: { type: string, nullable: true }
+        approver_user_id:
+          type: integer
+          format: int64
+          nullable: true
+          description: Who approved or denied; null on the self and sealed paths and while undecided.
+        approver_name: { type: string, nullable: true }
+        approver_email: { type: string, nullable: true }
+        level:
+          type: string
+          nullable: true
+          description: '`admin` or `super_admin`; null until approved.'
+        path:
+          type: string
+          description: '`approved`, `self` or `sealed`.'
+        state:
+          type: string
+          description: >
+            `requested`, `approved`, `denied`, `request_expired`, `active`,
+            `ended`, `expired`, `review_pending`, `reviewed` or
+            `unreviewed_no_reviewer`.
+        reason_code:
+          type: string
+          description: '`incident`, `identity_outage`, `recovery` or `other`.'
+        reason:
+          type: string
+          nullable: true
+          description: >
+            The reason text; null unless the caller is a browser session of a
+            standing holder of `access.breakglass.review`.
+        requested_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, nullable: true }
+        ended_at: { type: string, format: date-time, nullable: true }
+        end_reason: { type: string, nullable: true }
+        review_state:
+          type: string
+          nullable: true
+          description: '`review_pending`, `reviewed` or `unreviewed_no_reviewer`; null before the end.'
+
+    AdministrationCentralOverrideEntry:
+      type: object
+      required: [kind, id, occurred_at, actor_user_id, actor_name, actor_email, source,
+                 credential_kind, action, http_method, http_route, status_code,
+                 project_id, elevation_id, reason_code]
+      description: >
+        NOTE(W2): internal/api/v2/adminaccess/history_sources.go
+        (centralOverrideEntry) — one admin audit row with central_override
+        (centry.audit_events).
+      properties:
+        kind: { type: string, enum: [central_override] }
+        id: { type: integer, description: The id of the admin audit row. }
+        occurred_at: { type: string, format: date-time }
+        actor_user_id: { type: integer, nullable: true }
+        actor_name: { type: string, nullable: true }
+        actor_email: { type: string, nullable: true }
+        source:
+          type: string
+          nullable: true
+          description: >
+            `console` for a browser session, `scim` for a SCIM client, `api`
+            for any other credential; null when the credential was not
+            recorded.
+        credential_kind:
+          type: string
+          nullable: true
+          description: The `credential_kind` of the audit row.
+        action: { type: string }
+        http_method: { type: string, nullable: true }
+        http_route: { type: string, nullable: true }
+        status_code: { type: integer, nullable: true }
+        project_id: { type: integer, nullable: true, description: The project written into. }
+        elevation_id: { type: string, format: uuid, nullable: true }
+        reason_code: { type: string, nullable: true }
+
+    AdministrationAccessHistoryEntry:
+      oneOf:
+        - $ref: '#/components/schemas/AdministrationRoleGrant'
+        - $ref: '#/components/schemas/AdministrationElevationHistoryEntry'
+        - $ref: '#/components/schemas/AdministrationCentralOverrideEntry'
+      discriminator:
+        propertyName: kind
+        mapping:
+          role_grant: '#/components/schemas/AdministrationRoleGrant'
+          elevation: '#/components/schemas/AdministrationElevationHistoryEntry'
+          central_override: '#/components/schemas/AdministrationCentralOverrideEntry'
+
     AdministrationRoleHistory:
       type: object
-      required: [total, rows]
+      required: [total, rows, next_cursor]
       description: >
-        NOTE(W2): internal/api/v2/admin/access_read.go:224.
+        NOTE(W2): internal/api/v2/adminaccess/history.go (accessHistoryBody).
       properties:
         total:
           type: integer
-          description: The rows that match the filter, over every page.
+          description: The entries that match the filter, over every page.
         rows:
           type: array
-          items: { $ref: '#/components/schemas/AdministrationRoleGrant' }
+          items: { $ref: '#/components/schemas/AdministrationAccessHistoryEntry' }
+        next_cursor:
+          type: string
+          nullable: true
+          description: The cursor of the next page; null on the last one.
 
     BrandingAsset:
       type: object
@@ -27920,33 +28032,79 @@ paths:
   /admin/access/history:
     get:
       operationId: listAdministrationRoleHistory
-      summary: Read the grant history of central roles
+      summary: Read the access history
       description: |
-        `elitea_auth.admin_role_grants`, newest first: who was granted or lost
-        which central role, by whom, when and from which source (`console`,
-        `api`, `scim`, `migration`, `bootstrap`, `operator` or `review`). The
-        account and actor names are read from the accounts and are null once
-        an account is deleted; the ids stay.
+        One list, newest first, of three kinds of entry, told apart by
+        `kind`:
+
+        - `role_grant`: a central role granted or revoked
+          (`elitea_auth.admin_role_grants`), by whom, when and from which
+          source (`console`, `api`, `scim`, `migration`, `bootstrap`,
+          `operator` or `review`);
+        - `elevation`: one break-glass elevation, at the time it was
+          requested, with its state, its start, its end and its review state;
+        - `central_override`: a write into a project the writer is not a
+          member of, admitted by a central permission (an admin audit row with
+          `central_override`).
+
+        An elevation entry carries the reason code. Its reason text is null
+        unless the caller is a browser session (kind `session` or `form`) of a
+        person who holds `access.breakglass.review` through a standing role. A
+        central override entry never carries a reason text.
+
+        The account and actor names are read from the accounts and are null
+        once an account is deleted; the ids stay.
+
+        Pages: `limit` and `cursor` (pass the `next_cursor` of the page
+        before). `offset` still pages the same list, up to 10000, and is not
+        combined with a cursor.
       tags: [admin]
       parameters:
         - name: user_id
           in: query
           required: false
           schema: { type: integer, minimum: 1 }
-          description: Only the changes to this account's roles.
+          description: >
+            Only the entries about this person: the account whose role
+            changed, the person elevated, or the writer of a central
+            override.
         - name: role
           in: query
           required: false
           schema: { type: string }
-          description: Only the changes of this role name.
+          description: >
+            Only the changes of this role name. Only role grants carry a role,
+            so the other kinds are left out.
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [role_grant, elevation, central_override]
+          description: Only the entries of this kind.
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+          description: Only the entries at or after this instant.
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+          description: Only the entries before this instant.
         - name: limit
           in: query
           required: false
           schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string }
+          description: The `next_cursor` of the page before; opaque.
         - name: offset
           in: query
           required: false
-          schema: { type: integer, minimum: 0, default: 0 }
+          schema: { type: integer, minimum: 0, maximum: 10000, default: 0 }
       responses:
         '200':
           description: One page of the history
@@ -27955,9 +28113,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/AdministrationRoleHistory'
               example:
-                total: 2
+                total: 3
+                next_cursor: null
                 rows:
-                  - id: 42
+                  - kind: central_override
+                    id: 9051
+                    occurred_at: '2026-11-24T14:05:00Z'
+                    actor_user_id: 11
+                    actor_name: Ada Admin
+                    actor_email: ada@example.com
+                    source: console
+                    credential_kind: session
+                    action: PUT /api/v2/configurations/configuration/{projectID}/{configID}
+                    http_method: PUT
+                    http_route: /api/v2/configurations/configuration/{projectID}/{configID}
+                    status_code: 200
+                    project_id: 42
+                    elevation_id: null
+                    reason_code: recovery
+                  - kind: elevation
+                    id: 6f1c2a3e-8b4d-4f5a-9c6b-7d8e9f0a1b2c
+                    occurred_at: '2026-11-23T22:00:00Z'
+                    user_id: 17
+                    user_name: Eli Operator
+                    user_email: eli@example.com
+                    actor_user_id: 17
+                    actor_name: Eli Operator
+                    actor_email: eli@example.com
+                    approver_user_id: 1
+                    approver_name: Root
+                    approver_email: root@example.com
+                    level: admin
+                    path: approved
+                    state: review_pending
+                    reason_code: incident
+                    reason: null
+                    requested_at: '2026-11-23T22:00:00Z'
+                    started_at: '2026-11-23T22:04:00Z'
+                    ended_at: '2026-11-23T22:40:00Z'
+                    end_reason: holder
+                    review_state: review_pending
+                  - kind: role_grant
+                    id: 42
                     user_id: 11
                     user_name: Ada Admin
                     user_email: ada@example.com
@@ -27970,20 +28167,6 @@ paths:
                     occurred_at: '2026-11-23T09:30:00Z'
                     reason: null
                     source: console
-                    source_ref: null
-                  - id: 41
-                    user_id: 11
-                    user_name: Ada Admin
-                    user_email: ada@example.com
-                    role_name: super_admin
-                    role_mode: administration
-                    action: granted
-                    actor_user_id: null
-                    actor_name: null
-                    actor_email: null
-                    occurred_at: '2026-11-20T08:00:00Z'
-                    reason: null
-                    source: bootstrap
                     source_ref: null
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }

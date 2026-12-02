@@ -117,6 +117,7 @@ const AdminLlmUsage = lazyRouteComponent(() => import('./ModelsSpendPages'), 'Ad
 const AdminLlmStatus = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmStatus');
 const AdminLlmLogs = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmLogs');
 const AdminBudgetAlerts = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminBudgetAlerts');
+const AdminAccessHistory = lazyRouteComponent(() => import('./AccessHistory'), 'AdminAccessHistory');
 
 /**
  * The root route renders `AdminLayout` — the nav plus an `<Outlet/>` — rather
@@ -318,6 +319,8 @@ const llmUsageRoute = pageRoute('/models/usage', AdminLlmUsage);
 const llmStatusRoute = pageRoute('/models/status', AdminLlmStatus);
 const llmLogsRoute = pageRoute('/models/logs', AdminLlmLogs);
 const budgetAlertsRoute = pageRoute('/budgets/alerts', AdminBudgetAlerts);
+// Security (R3.17): the access history. `/audit` and `/retention` keep their paths.
+const accessHistoryRoute = pageRoute('/security/access-history', AdminAccessHistory);
 
 const adminRouteTree = rootRoute.addChildren([
   brandingRoute,
@@ -357,6 +360,7 @@ const adminRouteTree = rootRoute.addChildren([
   llmStatusRoute,
   llmLogsRoute,
   budgetAlertsRoute,
+  accessHistoryRoute,
 ]);
 
 export function createAdminRouter(): AnyRouter {
