@@ -272,6 +272,9 @@ type AccessChangeDetails struct {
 	ElevationID string                   `json:"elevation_id,omitempty"`
 	ReasonCode  string                   `json:"reason_code,omitempty"`
 	Membership  *AccessMembershipDetails `json:"membership,omitempty"`
+	// LockedRoles are the locked roles the change touched (ADR-0059 R1.6
+	// prerequisite); absent on an event written before the field existed.
+	LockedRoles []string `json:"locked_roles,omitempty"`
 }
 
 // AccessMembershipDetails are the facts of a central membership write.

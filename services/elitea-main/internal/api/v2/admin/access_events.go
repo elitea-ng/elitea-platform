@@ -52,6 +52,10 @@ func (h *Handler) appendAccessChange(ctx context.Context, tx pgx.Tx, r *http.Req
 	if h.accessAudit == nil {
 		return errNoAccessAppender
 	}
+	change, err := adminaccess.WithLockedRoles(ctx, tx, change)
+	if err != nil {
+		return err
+	}
 	return h.accessAudit.Append(ctx, tx, securityaudit.NewAdminAccessChanged(accessevent.FromRequest(r.Context(), change)))
 }
 
@@ -143,7 +147,7 @@ func (h *Handler) appendDirectGrants(
 	}
 	fields := make([]string, 0, len(roles))
 	for _, role := range sortedSet(roles) {
-		fields = append(fields, directGrantField+role)
+		fields = append(fields, adminaccess.DirectGrantField+role)
 	}
 	held = sortedSet(held)
 	return h.appendAccessChange(ctx, tx, r, securityaudit.AdminAccessChanged{
@@ -157,8 +161,6 @@ func (h *Handler) appendDirectGrants(
 	})
 }
 
-// directGrantField prefixes a role in the Fields of a direct grant event.
-const directGrantField = "direct_grant:"
 
 // sortedSet is a sorted copy of names without duplicates or empty names,
 // never nil.

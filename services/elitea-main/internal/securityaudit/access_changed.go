@@ -151,7 +151,9 @@ type AccessChange struct {
 	// Fields names the fields a provider or trust change changed ("issuer",
 	// "secret", "base_url", "deleted", "created"), never their values.
 	Fields []string
-	// Source is the grant history source of a role assignment (R0.10).
+	// Source is the grant history source of a role assignment (R0.10), and
+	// "operator" on the role_permissions event of the operator command's
+	// reset (`elitea-main admin-role reset`).
 	Source string
 	// Mode is the role mode of a role kind ("administration", "default").
 	Mode string
@@ -162,6 +164,17 @@ type AccessChange struct {
 	ReasonCode string
 	// Membership is set on AccessProjectMembership only.
 	Membership *MembershipFacts
+	// LockedRoles names, sorted, the roles the change touched that were
+	// locked when it was made: central roles with a built-in record (a row
+	// in elitea_auth.admin_role_seeds, adminaccess.StoredRole.Locked). On
+	// AccessRoleAssignment the touched roles are those assigned or removed
+	// and those of a direct grant; on AccessRolePermissions the subject
+	// role. Empty on every other kind: the roles API refuses to rename or
+	// delete a locked role, a new role has no record, and a project role is
+	// never locked. A consumer rates the change from this fact (ADR-0059
+	// R1.6) and never re-reads role state, which may have changed since.
+	// Added after R1.5: an event written before it has no locked_roles.
+	LockedRoles []string
 }
 
 // MembershipFacts are what R1.6 rates a central membership write by.
@@ -186,6 +199,9 @@ type accessData struct {
 	ElevationID string          `json:"elevation_id,omitempty"`
 	ReasonCode  string          `json:"reason_code,omitempty"`
 	Membership  *membershipData `json:"membership,omitempty"`
+	// LockedRoles is appended after the R1.5 fields and omitted when empty,
+	// so an event without it encodes to the bytes it was chained with.
+	LockedRoles []string `json:"locked_roles,omitempty"`
 }
 
 type membershipData struct {
@@ -207,6 +223,7 @@ func (c *AccessChange) data() *accessData {
 		Fields:      c.Fields,
 		ElevationID: c.ElevationID,
 		ReasonCode:  c.ReasonCode,
+		LockedRoles: c.LockedRoles,
 	}
 	if c.Membership != nil {
 		d.Membership = &membershipData{
@@ -249,8 +266,11 @@ func (c *AccessChange) validate(e SecurityEvent) error {
 			return err
 		}
 	}
+	if len(c.LockedRoles) > 0 && c.Kind != AccessRoleAssignment && c.Kind != AccessRolePermissions {
+		return fmt.Errorf("%w: locked roles belong to a role assignment or a role permissions change only", ErrInvalidEvent)
+	}
 	for name, set := range map[string][]string{
-		"before": c.Before, "after": c.After, "fields": c.Fields,
+		"before": c.Before, "after": c.After, "fields": c.Fields, "locked_roles": c.LockedRoles,
 	} {
 		if len(set) > maxAccessSetItems {
 			return fmt.Errorf("%w: access.%s exceeds %d items", ErrInvalidEvent, name, maxAccessSetItems)
