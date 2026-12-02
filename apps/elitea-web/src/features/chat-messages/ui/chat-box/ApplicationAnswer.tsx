@@ -334,13 +334,7 @@ export function ApplicationAnswer({
             </>
           )}
 
-          {!!exception && (
-            <FailureReference
-              messageId={messageId}
-              code={answer.failureCode}
-              supportRef={answer.taskId ?? answer.threadId}
-            />
-          )}
+          {!!exception && <FailureReference messageId={messageId} code={answer.failureCode} supportRef={answer.taskId ?? answer.threadId} />}
 
           <ApplicationAnswerApprovals
             model={approvals}

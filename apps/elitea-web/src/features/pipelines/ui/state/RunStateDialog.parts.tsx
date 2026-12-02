@@ -45,6 +45,7 @@ import {
   failureBannerCodeSx,
   failureBannerHeaderSx,
   failureBannerMetaSx,
+  failureBannerMetaTextSx,
   failureBannerSx,
   runStatusContainerSx,
   runStatusTextSx,
@@ -158,7 +159,7 @@ export function RunFailureBanner({ failureCode, rawMessage, supportRef }: RunFai
         <Box sx={failureBannerMetaSx}>
           <Typography
             variant="bodySmall"
-            color="text.secondary"
+            sx={failureBannerMetaTextSx}
             data-testid="pipeline-run-details-error-support-ref"
           >
             {t('pipelines.flowEditor.state.supportRefLabel', 'Support ref: {{ref}}', {

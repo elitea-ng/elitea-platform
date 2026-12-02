@@ -171,9 +171,11 @@ export function ErrorTrace({ error, defaultExpanded = false, failureCode }: Erro
           <Typography
             variant="bodySmall"
             component="span"
-            color="error.main"
             data-testid="error-trace-code"
-            sx={{ fontFamily: (theme: Theme) => theme.typography.fontFamilyMono }}
+            sx={(theme: Theme) => ({
+              color: theme.vars.palette.role.danger,
+              fontFamily: theme.typography.fontFamilyMono,
+            })}
           >
             {failureCode}
           </Typography>

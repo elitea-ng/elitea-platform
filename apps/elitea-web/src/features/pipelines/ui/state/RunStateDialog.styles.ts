@@ -200,3 +200,7 @@ export const failureBannerMetaSx: SxProps<Theme> = (theme: Theme) => ({
   gap: theme.spacing(1),
   mt: theme.spacing(0.5),
 });
+
+export const failureBannerMetaTextSx: SxProps<Theme> = (theme: Theme) => ({
+  color: theme.vars.palette.role.textMuted,
+});

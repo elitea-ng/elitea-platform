@@ -57,7 +57,7 @@ export const TimeLineContinuedFailureSummary = memo(function TimeLineContinuedFa
           {failure.code && (
             <Typography
               variant="bodySmall"
-              color="text.secondary"
+              sx={(theme) => ({ color: theme.vars.palette.role.textMuted })}
               data-testid={`pipeline-run-details-continued-failure-code-${index}`}
             >
               {failure.code}
@@ -67,7 +67,7 @@ export const TimeLineContinuedFailureSummary = memo(function TimeLineContinuedFa
             <>
               <Typography
                 variant="bodySmall"
-                color="text.secondary"
+                sx={(theme) => ({ color: theme.vars.palette.role.textMuted })}
                 data-testid={`pipeline-run-details-continued-failure-ref-${index}`}
               >
                 {t('pipelines.flowEditor.state.supportRefLabel', 'Support ref: {{ref}}', {
@@ -91,7 +91,7 @@ export const TimeLineContinuedFailureSummary = memo(function TimeLineContinuedFa
           {failure.message && (
             <Typography
               variant="bodySmall"
-              color="text.secondary"
+              sx={(theme) => ({ color: theme.vars.palette.role.textMuted })}
             >
               {failure.message}
             </Typography>
