@@ -1,0 +1,379 @@
+package securitysignal
+
+// Coalescing windows (ADR-0058 decision 4, story E0.5a, issue #2329).
+//
+// A flood of equal signals must not fill the chain or a sink's licence, and
+// the rules must still see every signal. For one raw signal, in this order
+// and inside the ingest savepoint of the caller's transaction:
+//
+//  1. the rule counters see it (RuleCounters, a hook that E1.14 fills);
+//  2. the first signal of a window key in a window is written to the ledger,
+//     chained and ready to export, and opens the window row;
+//  3. every later signal of the key in the window only updates that row (the
+//     count, last_seen and the folded lists of at most 20 event ids, run ids
+//     and conversation ids) and writes no ledger row; its notice reference
+//     resolves to the window;
+//  4. the sweeper (E0.5b) closes the window and writes one summary signal
+//     (Input.Summary), which is never coalesced itself.
+//
+// Decisions (owner, 2026-12-02, reversible):
+//   - Windows are fixed and aligned on the epoch clock in UTC:
+//     [k*W, (k+1)*W). A one-day window is a UTC calendar day. A signal
+//     exactly at an edge belongs to the next window only, and a window that
+//     ended but is not swept yet never blocks the next one: the row key is
+//     the window key plus the window start.
+//   - The window is chosen by Main's ingest clock (IngesterConfig.Now), not
+//     by the producer's signal time, so a late batch cannot reopen an old
+//     window. first_seen and last_seen record signal times.
+//   - The window key is the dedup key (which holds the client key for a
+//     signal with no subject), or for a type whose registry key is
+//     KeySubject a keyed digest of the type, the owning partition and the
+//     subject surrogate. Both hold the owning partition, so a window never
+//     folds another project's ids. A signal whose person is withheld
+//     (pending erasure) has no surrogate and uses its no-subject dedup key:
+//     there is no per-person window for it.
+//   - A folded signal writes no ledger row, so the event-id idempotency of
+//     the ledger cannot see it. A redelivered folded signal is recognised by
+//     its notice reference when it carries one (unique), and otherwise only
+//     while its event id is among the 20 folded ids. Past that a redelivery
+//     is counted again: count is at least the number of distinct later
+//     signals, never fewer.
+//   - A window the sweeper already closed takes no more folds: a late signal
+//     for it (replica clock skew) is written to the ledger on its own.
+//
+// Locks: every writer locks the partition head before a window row, and a
+// batch locks its partitions in ascending order and then its window rows in
+// ascending key order, so coalescing adds no new deadlock between writers.
+// Nothing lives in memory: a replica that stops loses nothing.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+// RuleCounters sees every raw signal before coalescing (ADR-0058 decision 4
+// step 1; the counters are E1.14's). It runs inside the ingest savepoint:
+// an error rejects nothing but fails the ingest, and leaves the caller's
+// transaction usable. A summary signal is not a raw signal and is not
+// observed.
+type RuleCounters interface {
+	ObserveSignal(ctx context.Context, tx pgx.Tx, e Entry) error
+}
+
+// ErrInvalidReference refuses a notice reference that is not a uuid.
+var ErrInvalidReference = errors.New("security signal notice reference is not a 128-bit uuid")
+
+// errDuplicateReference: the notice reference is already stored, so this
+// signal was handled before (a redelivery). The savepoint is rolled back.
+var errDuplicateReference = errors.New("security signal notice reference already stored")
+
+// foldedDuplicateError: the event id is already folded into the window (a
+// redelivery). The savepoint is rolled back.
+type foldedDuplicateError struct{ windowID int64 }
+
+func (e *foldedDuplicateError) Error() string {
+	return fmt.Sprintf("security signal already folded into window %d", e.windowID)
+}
+
+// windowSpec is the window one signal falls in.
+type windowSpec struct {
+	key        string
+	start, end time.Time
+}
+
+// windowStart is the start of the aligned window of length w that holds now:
+// a multiple of w since the Unix epoch, in UTC.
+func windowStart(now time.Time, w time.Duration) time.Time {
+	n, d := now.UnixNano(), w.Nanoseconds()
+	k := n / d
+	if n%d < 0 {
+		k--
+	}
+	return time.Unix(0, k*d).UTC()
+}
+
+// windowOf is the window of an entry at the ingest clock's now.
+func (i *Ingester) windowOf(p prepared, e Entry, now time.Time) (windowSpec, error) {
+	w, keyKind, err := i.registry.WindowFor(e.Signal.Type)
+	if err != nil {
+		return windowSpec{}, reject("type", err)
+	}
+	key := e.Signal.DedupKey
+	if keyKind == KeySubject && personActor(e.Actor.Type) && e.Actor.ID != "" {
+		if key, err = subjectWindowKey(i.keys, e.Signal.Type, p.projectID, e.Actor.ID); err != nil {
+			return windowSpec{}, reject("digest_key", err)
+		}
+	}
+	start := windowStart(now, w)
+	return windowSpec{key: key, start: start, end: start.Add(w)}, nil
+}
+
+// upsertWindowSQL decides first or fold in one statement: two replicas
+// racing on one new key serialise on the unique (window_key, window_start),
+// and exactly one inserts. The update is refused (no row returned) for a
+// closed window and for an event id the window already holds.
+const upsertWindowSQL = `
+INSERT INTO elitea_runtime.security_signal_windows AS w
+    (window_key, window_start, window_end, partition, project_id, signal_type,
+     first_event_id, first_seen, last_seen)
+VALUES ($1, $2, $3, $4, $5, $6, $7::text::uuid, $8, $8)
+ON CONFLICT (window_key, window_start) DO UPDATE SET
+    count = w.count + 1,
+    first_seen = LEAST(w.first_seen, EXCLUDED.first_seen),
+    last_seen = GREATEST(w.last_seen, EXCLUDED.last_seen),
+    folded_event_ids = CASE WHEN cardinality(w.folded_event_ids) < 20
+        THEN array_append(w.folded_event_ids, EXCLUDED.first_event_id)
+        ELSE w.folded_event_ids END,
+    folded_run_ids = CASE WHEN $9::text IS NOT NULL AND cardinality(w.folded_run_ids) < 20
+                           AND NOT ($9::text = ANY (w.folded_run_ids))
+        THEN array_append(w.folded_run_ids, $9::text)
+        ELSE w.folded_run_ids END,
+    folded_conversation_ids = CASE WHEN $10::text IS NOT NULL AND cardinality(w.folded_conversation_ids) < 20
+                                    AND NOT ($10::text::uuid = ANY (w.folded_conversation_ids))
+        THEN array_append(w.folded_conversation_ids, $10::text::uuid)
+        ELSE w.folded_conversation_ids END,
+    updated_at = clock_timestamp()
+ WHERE w.closed_at IS NULL
+   AND w.partition = EXCLUDED.partition
+   AND w.first_event_id <> EXCLUDED.first_event_id
+   AND NOT (EXCLUDED.first_event_id = ANY (w.folded_event_ids))
+RETURNING id, (xmax = 0) AS inserted`
+
+// windowStateSQL explains a refused update; the row is locked by the
+// refused upsert, so it cannot change before this read.
+const windowStateSQL = `
+SELECT id, closed_at IS NOT NULL, partition,
+       first_event_id = $3::text::uuid OR $3::text::uuid = ANY (folded_event_ids)
+  FROM elitea_runtime.security_signal_windows
+ WHERE window_key = $1 AND window_start = $2`
+
+// windowDecision is what the window said about one signal.
+type windowDecision struct {
+	windowID int64
+	// first: the signal opened the window and goes to the ledger.
+	first bool
+	// standalone: the window is closed; the signal goes to the ledger and
+	// is not part of any window.
+	standalone bool
+}
+
+// decide upserts the window row of one entry. The caller holds the entry's
+// partition head lock.
+func decide(ctx context.Context, tx pgx.Tx, w windowSpec, e Entry) (windowDecision, error) {
+	partition := PartitionFor(e.ProjectID)
+	var runID, conversationID *string
+	if c := e.Correlation; c != nil {
+		if c.CorrelationID != "" {
+			runID = &c.CorrelationID
+		}
+		if c.ConversationID != "" {
+			conversationID = &c.ConversationID
+		}
+	}
+	var (
+		id       int64
+		inserted bool
+	)
+	err := tx.QueryRow(ctx, upsertWindowSQL, w.key, w.start, w.end, partition, e.ProjectID, e.Signal.Type,
+		e.EventID, e.Time, runID, conversationID).Scan(&id, &inserted)
+	if err == nil {
+		return windowDecision{windowID: id, first: inserted}, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return windowDecision{}, fmt.Errorf("%w: coalescing window: %w", ErrAppendFailed, err)
+	}
+	var (
+		closed, held bool
+		owner        string
+	)
+	if err := tx.QueryRow(ctx, windowStateSQL, w.key, w.start, e.EventID).Scan(&id, &closed, &owner, &held); err != nil {
+		return windowDecision{}, fmt.Errorf("%w: read coalescing window: %w", ErrAppendFailed, err)
+	}
+	switch {
+	case held:
+		return windowDecision{}, &foldedDuplicateError{windowID: id}
+	case owner != partition:
+		// The key holds the owning partition, so this needs a forged row.
+		return windowDecision{}, fmt.Errorf("%w: coalescing window %d belongs to another partition", ErrAppendFailed, id)
+	case closed:
+		return windowDecision{standalone: true}, nil
+	default:
+		return windowDecision{}, fmt.Errorf("%w: coalescing window %d refused an open fold", ErrAppendFailed, id)
+	}
+}
+
+const insertReferenceSQL = `
+INSERT INTO elitea_runtime.security_signal_references (reference, signal_id, window_id, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (reference) DO NOTHING
+RETURNING 1`
+
+// referenceRow is one row of security_signal_references: two ids and a
+// time. No field can hold a user id or an address (coalesce_test.go).
+type referenceRow struct {
+	Reference uuid.UUID
+	SignalID  *int64
+	WindowID  *int64
+	CreatedAt time.Time
+}
+
+// writeReference stores a notice reference for a ledger row (signalID) or a
+// window (windowID). An empty reference writes nothing.
+func writeReference(ctx context.Context, tx pgx.Tx, reference string, signalID, windowID int64, at time.Time) error {
+	if reference == "" {
+		return nil
+	}
+	r := referenceRow{Reference: uuid.MustParse(reference), CreatedAt: at.UTC()}
+	if signalID != 0 {
+		r.SignalID = &signalID
+	} else {
+		r.WindowID = &windowID
+	}
+	var one int
+	err := tx.QueryRow(ctx, insertReferenceSQL, r.Reference, r.SignalID, r.WindowID, r.CreatedAt).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errDuplicateReference
+	}
+	if err != nil {
+		return fmt.Errorf("%w: notice reference: %w", ErrAppendFailed, err)
+	}
+	return nil
+}
+
+// observe runs the rule counter hook for a raw signal.
+func (i *Ingester) observe(ctx context.Context, tx pgx.Tx, p prepared, e Entry) error {
+	if i.counters == nil || p.in.Summary != nil {
+		return nil
+	}
+	if err := i.counters.ObserveSignal(ctx, tx, e); err != nil {
+		return fmt.Errorf("%w: rule counters: %w", ErrAppendFailed, err)
+	}
+	return nil
+}
+
+// coalesceOne runs steps 1 to 3 for a single signal. It returns the window
+// decision; a summary signal is never coalesced (zero decision, first).
+func (i *Ingester) coalesceOne(ctx context.Context, tx pgx.Tx, p prepared, e Entry) (windowDecision, error) {
+	if err := i.observe(ctx, tx, p, e); err != nil {
+		return windowDecision{}, err
+	}
+	if p.in.Summary != nil {
+		return windowDecision{first: true}, nil
+	}
+	w, err := i.windowOf(p, e, i.now())
+	if err != nil {
+		return windowDecision{}, err
+	}
+	if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(e.ProjectID)); err != nil {
+		return windowDecision{}, err
+	}
+	return decide(ctx, tx, w, e)
+}
+
+// coalesceBatch runs steps 1 to 3 for the new entries of a batch: the hook
+// in input order, the partition heads in ascending order, then the window
+// rows in ascending key order (stable, so the first of a key in the batch
+// opens its window).
+func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, entries []Entry) ([]windowDecision, error) {
+	decisions := make([]windowDecision, len(entries))
+	for k := range entries {
+		if err := i.observe(ctx, tx, ps[k], entries[k]); err != nil {
+			return nil, err
+		}
+	}
+	projects := make([]int64, 0, len(entries))
+	specs := make([]windowSpec, len(entries))
+	var order []int
+	for k, e := range entries {
+		if ps[k].in.Summary != nil {
+			decisions[k] = windowDecision{first: true}
+			continue
+		}
+		w, err := i.windowOf(ps[k], e, i.now())
+		if err != nil {
+			return nil, err
+		}
+		specs[k] = w
+		order = append(order, k)
+		projects = append(projects, e.ProjectID)
+	}
+	sort.Slice(projects, func(a, b int) bool { return projects[a] < projects[b] })
+	for n, project := range projects {
+		if n > 0 && projects[n-1] == project {
+			continue
+		}
+		if err := i.appender.lockPartitionHead(ctx, tx, PartitionFor(project)); err != nil {
+			return nil, err
+		}
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		x, y := specs[order[a]], specs[order[b]]
+		if x.key != y.key {
+			return x.key < y.key
+		}
+		return x.start.Before(y.start)
+	})
+	for _, k := range order {
+		d, err := decide(ctx, tx, specs[k], entries[k])
+		if err != nil {
+			return nil, err
+		}
+		decisions[k] = d
+	}
+	return decisions, nil
+}
+
+// Reference is what a notice reference resolves to: a ledger signal, or a
+// coalescing window (and the window's summary once the sweeper wrote it).
+type Reference struct {
+	// SignalID is the ledger row, or 0 for a window.
+	SignalID int64
+	// WindowID is the coalescing window, or 0 for a ledger row.
+	WindowID int64
+	// SummarySignalID is the window's summary signal, 0 until the sweeper
+	// (E0.5b) writes it.
+	SummarySignalID int64
+	// Partition owns the signal or the window: a reader resolves a
+	// reference only for a partition it may view (E5.2).
+	Partition string
+	CreatedAt time.Time
+}
+
+// Querier is what ResolveReference reads through: a pool, a connection or a
+// transaction.
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+const resolveReferenceSQL = `
+SELECT COALESCE(r.signal_id, 0), COALESCE(r.window_id, 0), COALESCE(w.summary_signal_id, 0),
+       COALESCE(s.partition, w.partition), r.created_at
+  FROM elitea_runtime.security_signal_references r
+  LEFT JOIN elitea_runtime.security_signals s ON s.id = r.signal_id
+  LEFT JOIN elitea_runtime.security_signal_windows w ON w.id = r.window_id
+ WHERE r.reference = $1`
+
+// ResolveReference looks a notice reference up. ok is false when no signal
+// or window holds it. It does no access check: the read API (E5.2) scopes by
+// Reference.Partition.
+func ResolveReference(ctx context.Context, q Querier, reference string) (Reference, bool, error) {
+	ref, err := uuid.Parse(reference)
+	if err != nil {
+		return Reference{}, false, ErrInvalidReference
+	}
+	var r Reference
+	err = q.QueryRow(ctx, resolveReferenceSQL, ref).Scan(&r.SignalID, &r.WindowID, &r.SummarySignalID, &r.Partition, &r.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Reference{}, false, nil
+	}
+	if err != nil {
+		return Reference{}, false, fmt.Errorf("resolve security signal reference: %w", err)
+	}
+	return r, true, nil
+}

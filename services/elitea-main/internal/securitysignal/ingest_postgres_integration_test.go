@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -101,7 +102,12 @@ VALUES ($1, $2, $3, $4::uuid)`, []any{executionID, projectID, applicationID, con
 	}
 }
 
-func newTestIngester() *Ingester { return NewIngester(IngesterConfig{Keys: testKeys()}) }
+// newTestIngester is the ingester of the tests that are about ingest and
+// not about coalescing: its clock moves past the longest window on every
+// read, so each signal opens its own window and goes to the ledger.
+func newTestIngester() *Ingester {
+	return NewIngester(IngesterConfig{Keys: testKeys(), Now: steppingClock(MaxWindow + time.Second)})
+}
 
 func TestIngestDuplicateEventIDGivesOneRow(t *testing.T) {
 	pool := newLedgerPool(t, 16)
@@ -506,7 +512,7 @@ func (sqlFailingOverride) SeverityOverride(ctx context.Context, tx pgx.Tx, _ int
 func TestIngestFailuresLeaveTheTransactionUsable(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
-	failing := NewIngester(IngesterConfig{Keys: testKeys(), Overrides: sqlFailingOverride{}})
+	failing := NewIngester(IngesterConfig{Keys: testKeys(), Overrides: sqlFailingOverride{}, Now: steppingClock(MaxWindow + time.Second)})
 	ing := newTestIngester()
 	// A urn-form event id: uuid.Parse accepts it, a ::uuid cast does not.
 	urn := validInput()

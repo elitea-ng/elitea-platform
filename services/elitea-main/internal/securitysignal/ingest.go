@@ -195,7 +195,14 @@ type Input struct {
 	// digest, and kept in clear in the side column only for a signal with
 	// no person subject.
 	ClientKey string
-	Summary   *Summary
+	// Summary marks a summary signal of a closed window (the sweeper,
+	// E0.5b): it is never coalesced and the rule counters do not see it.
+	Summary *Summary
+	// NoticeReference is the blocked notice's reference (E6.x): a random
+	// 128-bit value written as a uuid, never the event id. It resolves to
+	// the ledger row, or to the window when the signal is folded
+	// (ResolveReference). Empty when the signal has no notice.
+	NoticeReference string
 }
 
 // SeverityOverrides gives the deployment's and the project's severity
@@ -217,6 +224,11 @@ type IngesterConfig struct {
 	// Meter may be nil for the global meter.
 	Meter  metric.Meter
 	Logger *slog.Logger
+	// Counters is the rule counter hook (E1.14); nil means none.
+	Counters RuleCounters
+	// Now is the ingest clock that picks a signal's coalescing window;
+	// nil means time.Now. Tests set it.
+	Now func() time.Time
 }
 
 // Ingester is the one door into the ledger.
@@ -227,6 +239,8 @@ type Ingester struct {
 	appender  *Appender
 	metrics   ingestMetrics
 	logger    *slog.Logger
+	counters  RuleCounters
+	now       func() time.Time
 }
 
 // NewIngester builds the ingester.
@@ -237,9 +251,13 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
 	return &Ingester{
 		registry: cfg.Registry, keys: cfg.Keys, overrides: cfg.Overrides,
 		appender: NewAppender(cfg.Meter), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
+		counters: cfg.Counters, now: cfg.Now,
 	}
 }
 
@@ -248,6 +266,7 @@ const (
 	resultIngested        = "ingested"
 	resultSubjectWithheld = "subject_withheld"
 	resultDuplicate       = "duplicate"
+	resultCoalesced       = "coalesced"
 	resultRejected        = "rejected"
 	resultFailed          = "failed"
 )
@@ -255,9 +274,17 @@ const (
 // Outcome says what one ingest did.
 type Outcome struct {
 	// Duplicate: the event id was already stored; Row is the stored row.
+	// With Coalesced, the signal was already folded into WindowID (a
+	// redelivery) and Row is empty.
 	Duplicate bool
 	// Withheld: a person pending erasure was withheld from the signal.
 	Withheld bool
+	// Coalesced: the signal was folded into the open window WindowID and
+	// wrote no ledger row; Row is empty.
+	Coalesced bool
+	// WindowID is the window the signal opened (a first row) or was folded
+	// into; 0 for a summary signal and for a late signal of a closed window.
+	WindowID int64
 }
 
 // Ingest stores one signal inside the caller's transaction and returns its
@@ -434,6 +461,9 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if in.ConversationID != "" {
 		in.ConversationID = uuid.MustParse(in.ConversationID).String()
 	}
+	if in.NoticeReference != "" {
+		in.NoticeReference = uuid.MustParse(in.NoticeReference).String()
+	}
 	origin := in.Origin
 	if origin == "" {
 		origin = OriginServer
@@ -520,6 +550,16 @@ func checkInputShape(in Input) error {
 	if s := in.Summary; s != nil && (s.Count < 1 || len(s.Folded) > maxFolded) {
 		return bad("summary")
 	}
+	if in.NoticeReference != "" {
+		ref, err := uuid.Parse(in.NoticeReference)
+		if err != nil {
+			return reject("entry", fmt.Errorf("%w: notice_reference", ErrInvalidReference))
+		}
+		// A summary has no notice; a reference is never the event id.
+		if ev, _ := uuid.Parse(in.EventID); ref == ev || in.Summary != nil {
+			return bad("notice_reference")
+		}
+	}
 	return nil
 }
 
@@ -537,6 +577,8 @@ func (i *Ingester) countOutcome(ctx context.Context, out Outcome) {
 	switch {
 	case out.Duplicate:
 		i.metrics.count(ctx, resultDuplicate, "")
+	case out.Coalesced:
+		i.metrics.count(ctx, resultCoalesced, "")
 	case out.Withheld:
 		i.metrics.count(ctx, resultSubjectWithheld, "")
 	default:

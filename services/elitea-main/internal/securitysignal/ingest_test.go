@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -68,6 +69,13 @@ func (errRow) Scan(...any) error { return errors.New("recordingTx: no database")
 type staticKeys []DigestKey
 
 func (k staticKeys) DigestKeys() ([]DigestKey, error) { return k, nil }
+
+// steppingClock is an ingest clock that moves by step on every read.
+func steppingClock(step time.Duration) func() time.Time {
+	var n atomic.Int64
+	base := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	return func() time.Time { return base.Add(time.Duration(n.Add(1)) * step) }
+}
 
 func testKeys() staticKeys {
 	return staticKeys{{ID: "k1", Secret: []byte(strings.Repeat("s", 32)), Created: time.Unix(1, 0)}}

@@ -17,13 +17,28 @@ SELECT id, partition, epoch, partition_seq, event_id::text, canonical, prev_hash
   FROM elitea_runtime.security_signals
  WHERE event_id = $1::text::uuid`
 
+// selectEventByIDSQL reads a stored row by its ledger id.
+const selectEventByIDSQL = `
+SELECT id, partition, epoch, partition_seq, event_id::text, canonical, prev_hash, hash, recorded_at
+  FROM elitea_runtime.security_signals
+ WHERE id = $1`
+
 // lookupEvent returns the stored row of an event id, if any.
 func lookupEvent(ctx context.Context, tx pgx.Tx, eventID string) (Row, bool, error) {
+	return scanEvent(tx.QueryRow(ctx, selectEventSQL, eventID))
+}
+
+// lookupEventByID returns the stored row of a ledger id, if any.
+func lookupEventByID(ctx context.Context, tx pgx.Tx, id int64) (Row, bool, error) {
+	return scanEvent(tx.QueryRow(ctx, selectEventByIDSQL, id))
+}
+
+func scanEvent(r pgx.Row) (Row, bool, error) {
 	var (
 		row        Row
 		prev, hash []byte
 	)
-	err := tx.QueryRow(ctx, selectEventSQL, eventID).Scan(&row.ID, &row.Partition, &row.Epoch, &row.PartitionSeq,
+	err := r.Scan(&row.ID, &row.Partition, &row.Epoch, &row.PartitionSeq,
 		&row.EventID, &row.Canonical, &prev, &hash, &row.RecordedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Row{}, false, nil
@@ -298,6 +313,14 @@ func (i *Ingester) store(ctx context.Context, tx pgx.Tx, p prepared) (Row, Outco
 				return Row{}, Outcome{}, fmt.Errorf("%w: the duplicate event id is not visible (ingest needs a READ COMMITTED transaction)", ErrAppendFailed)
 			}
 			return stored, Outcome{Duplicate: true}, nil
+		case errors.As(err, new(*foldedDuplicateError)):
+			var fd *foldedDuplicateError
+			errors.As(err, &fd)
+			return Row{}, Outcome{Duplicate: true, Coalesced: true, WindowID: fd.windowID}, nil
+		case errors.Is(err, errDuplicateReference):
+			// The notice reference is stored: this signal was handled
+			// before under another delivery. Report where it went.
+			return i.referencedDuplicate(ctx, tx, p.in.NoticeReference)
 		case errors.Is(err, ErrSubjectErasurePending) && attempt == 0:
 			// The person was marked between SurrogateFor and the append's
 			// lock; the next attempt withholds them.
@@ -306,6 +329,42 @@ func (i *Ingester) store(ctx context.Context, tx pgx.Tx, p prepared) (Row, Outco
 			return Row{}, Outcome{}, classify(err)
 		}
 	}
+}
+
+// referencedDuplicate reports a redelivery found by its notice reference:
+// the stored ledger row, or the window it was folded into.
+func (i *Ingester) referencedDuplicate(ctx context.Context, tx pgx.Tx, reference string) (Row, Outcome, error) {
+	var (
+		ref Reference
+		ok  bool
+	)
+	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+		var err error
+		ref, ok, err = ResolveReference(ctx, sp, reference)
+		return err
+	})
+	if err != nil {
+		return Row{}, Outcome{}, fmt.Errorf("%w: %w", ErrAppendFailed, err)
+	}
+	if !ok {
+		return Row{}, Outcome{}, fmt.Errorf("%w: the stored notice reference is not visible (ingest needs a READ COMMITTED transaction)", ErrAppendFailed)
+	}
+	if ref.WindowID != 0 {
+		return Row{}, Outcome{Duplicate: true, Coalesced: true, WindowID: ref.WindowID}, nil
+	}
+	var row Row
+	err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+		var err error
+		row, ok, err = lookupEventByID(ctx, sp, ref.SignalID)
+		return err
+	})
+	if err != nil {
+		return Row{}, Outcome{}, err
+	}
+	if !ok {
+		return Row{}, Outcome{}, fmt.Errorf("%w: the referenced signal is not visible", ErrAppendFailed)
+	}
+	return row, Outcome{Duplicate: true}, nil
 }
 
 // readEvent is lookupEvent under its own savepoint.
@@ -323,7 +382,8 @@ func (i *Ingester) readEvent(ctx context.Context, tx pgx.Tx, eventID string) (Ro
 }
 
 // storeOnce is one attempt under one savepoint: the idempotency read, the
-// run facts, the entry and the append.
+// run facts, the entry, the rule counters and the window (coalesce.go), and
+// the append of a first row with its notice reference.
 func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, Outcome, error) {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
@@ -342,13 +402,26 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 		if err != nil {
 			return Row{}, Outcome{}, err
 		}
+		d, err := i.coalesceOne(ctx, sp, p, e)
+		if err != nil {
+			return Row{}, Outcome{}, err
+		}
+		at := i.now()
+		if !d.first && !d.standalone {
+			err := writeReference(ctx, sp, p.in.NoticeReference, 0, d.windowID, at)
+			return Row{}, Outcome{Withheld: withheld, Coalesced: true, WindowID: d.windowID}, err
+		}
 		row, err := i.appender.Append(ctx, sp, e)
-		return row, Outcome{Withheld: withheld}, err
+		if err != nil {
+			return Row{}, Outcome{}, err
+		}
+		err = writeReference(ctx, sp, p.in.NoticeReference, row.ID, 0, at)
+		return row, Outcome{Withheld: withheld, WindowID: d.windowID}, err
 	}()
 	if err == nil {
 		if err = sp.Commit(ctx); err == nil {
 			if out.Withheld {
-				i.logWithheld(ctx, row)
+				i.logWithheld(ctx, row, out.WindowID)
 			}
 			return row, out, nil
 		}
@@ -358,10 +431,10 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 	return Row{}, Outcome{}, err
 }
 
-func (i *Ingester) logWithheld(ctx context.Context, row Row) {
-	// Ids only: the event and its partition, never the person.
+func (i *Ingester) logWithheld(ctx context.Context, row Row, windowID int64) {
+	// Ids only: the event, its partition or its window, never the person.
 	i.logger.DebugContext(ctx, "security signal stored with its person withheld (pending erasure)",
-		"event_id", row.EventID, "partition", row.Partition)
+		"event_id", row.EventID, "partition", row.Partition, "window_id", windowID)
 }
 
 // storeAll writes the prepared inputs of a batch: one AppendAll under a
@@ -409,12 +482,14 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 	fail := func(err error) (bool, error) {
 		_ = sp.Rollback(ctx)
 		if errors.Is(err, ErrDuplicateEvent) || errors.Is(err, ErrSubjectErasurePending) ||
-			errors.Is(err, ErrInvalidEntry) || errors.Is(err, ErrRejected) {
+			errors.Is(err, ErrInvalidEntry) || errors.Is(err, ErrRejected) ||
+			errors.Is(err, errDuplicateReference) || errors.As(err, new(*foldedDuplicateError)) {
 			return false, nil
 		}
 		return false, err
 	}
 	withheld := map[int]bool{}
+	var freshPrepared []prepared
 	for k, n := range ready {
 		p := all[n]
 		id := uuid.MustParse(p.in.EventID).String()
@@ -442,10 +517,37 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 		withheld[k] = w
 		fresh = append(fresh, k)
 		entries = append(entries, e)
+		freshPrepared = append(freshPrepared, p)
+	}
+	decisions, err := i.coalesceBatch(ctx, sp, freshPrepared, entries)
+	if err != nil {
+		return fail(err)
+	}
+	at := i.now()
+	var (
+		toAppend []Entry
+		appendOf []int // indexes into fresh of toAppend
+	)
+	for j, d := range decisions {
+		if d.first || d.standalone {
+			toAppend = append(toAppend, entries[j])
+			appendOf = append(appendOf, j)
+			continue
+		}
+		if err := writeReference(ctx, sp, freshPrepared[j].in.NoticeReference, 0, d.windowID, at); err != nil {
+			return fail(err)
+		}
 	}
 	var appended []Row
-	if len(entries) > 0 {
-		if appended, err = i.appender.AppendAll(ctx, sp, entries); err != nil {
+	if len(toAppend) > 0 {
+		if appended, err = i.appender.AppendAll(ctx, sp, toAppend); err != nil {
+			return fail(err)
+		}
+	}
+	rowOf := make([]Row, len(fresh))
+	for n, j := range appendOf {
+		rowOf[j] = appended[n]
+		if err := writeReference(ctx, sp, freshPrepared[j].in.NoticeReference, appended[n].ID, 0, at); err != nil {
 			return fail(err)
 		}
 	}
@@ -453,9 +555,11 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 		return false, fmt.Errorf("%w: release savepoint: %w", ErrAppendFailed, err)
 	}
 	for j, k := range fresh {
-		rows[k], outs[k] = appended[j], Outcome{Withheld: withheld[k]}
+		d := decisions[j]
+		out := Outcome{Withheld: withheld[k], WindowID: d.windowID, Coalesced: !d.first && !d.standalone}
+		rows[k], outs[k] = rowOf[j], out
 		if withheld[k] {
-			i.logWithheld(ctx, appended[j])
+			i.logWithheld(ctx, rowOf[j], d.windowID)
 		}
 	}
 	// A repeat of an event id inside the batch is a duplicate of its first.
