@@ -109,7 +109,7 @@ test('the project administrator adds a member and changes a guarded setting of a
   await expect(cloud).toBeVisible({ timeout: 20_000 });
   const [saved] = await Promise.all([
     page.waitForResponse((r) => r.url().includes(switchUrl.replace(API_BASE, '')) && r.request().method() === 'PUT'),
-    cloud.getByRole('radio', { name: 'Off' }).check(),
+    cloud.getByRole('radio', { name: 'Off', exact: true }).check(),
   ]);
   expect(saved.status(), await saved.text()).toBe(200);
 
