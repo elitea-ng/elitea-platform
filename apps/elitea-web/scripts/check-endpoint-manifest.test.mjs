@@ -1021,7 +1021,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 624 -> 625 (issue 2620, ADR-0059 R3.16, 2026-12-02): getAdministratorRoleSuggestion. The
 // Access page calls it through pages/admin, like the other Access reads, so
 // MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 625;
+// 625 -> 630 (skills package files): listSkillFiles, getSkillFile, putSkillFile, renameSkillFile,
+// deleteSkillFile; MANIFEST_ENTRY_COUNT moved 408 -> 413 alongside them.
+const GENERATED_OPERATION_COUNT = 630;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

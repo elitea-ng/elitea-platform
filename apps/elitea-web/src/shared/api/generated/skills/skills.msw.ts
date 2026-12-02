@@ -62,6 +62,9 @@ import type {
   Skill,
   SkillDraft,
   SkillForkPayload,
+  SkillPackageFile,
+  SkillPackageFileDeleteResponse,
+  SkillPackageFileListResponse,
   SkillTrustStatus,
   SkillValidationResult,
   SkillsList,
@@ -2270,6 +2273,80 @@ export const getExportSkillResponseMock = (): string => faker.word.sample();
 export const getExportSkillVersionResponseMock = (): string =>
   faker.word.sample();
 
+export const getListSkillFilesResponseMock = (
+  overrideResponse: Partial<Extract<SkillPackageFileListResponse, object>> = {},
+): SkillPackageFileListResponse => ({
+  files: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    path: "references/guide.md",
+    path_lower: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    size: 256,
+    sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    content_type: "text/markdown",
+    is_text: true,
+    created_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+  })),
+  ...overrideResponse,
+});
+
+export const getGetSkillFileResponseMock = (): ArrayBuffer =>
+  new ArrayBuffer(faker.number.int({ min: 1, max: 64 }));
+
+export const getPutSkillFileResponseMock = (
+  overrideResponse: Partial<Extract<SkillPackageFile, object>> = {},
+): SkillPackageFile => ({
+  id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  path: "references/guide.md",
+  path_lower: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  size: 256,
+  sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  content_type: "text/markdown",
+  is_text: true,
+  created_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getRenameSkillFileResponseMock = (
+  overrideResponse: Partial<Extract<SkillPackageFile, object>> = {},
+): SkillPackageFile => ({
+  id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  path: "references/guide.md",
+  path_lower: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  size: 256,
+  sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  content_type: "text/markdown",
+  is_text: true,
+  created_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  ...overrideResponse,
+});
+
+export const getDeleteSkillFileResponseMock = (
+  overrideResponse: Partial<
+    Extract<SkillPackageFileDeleteResponse, object>
+  > = {},
+): SkillPackageFileDeleteResponse => ({ ok: true, ...overrideResponse });
+
 export const getListAgentsWithSkillResponseMock = (
   overrideResponse: Partial<Extract<ListAgentsWithSkill200, object>> = {},
 ): ListAgentsWithSkill200 => ({
@@ -3220,6 +3297,144 @@ export const getExportSkillVersionMockHandler = (
   );
 };
 
+export const getListSkillFilesMockHandler = (
+  overrideResponse?:
+    | SkillPackageFileListResponse
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) =>
+        Promise<SkillPackageFileListResponse> | SkillPackageFileListResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/skill_files/prompt_lib/:projectId/:skillId/:versionId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListSkillFilesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetSkillFileMockHandler = (
+  overrideResponse?:
+    | ArrayBuffer
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ArrayBuffer> | ArrayBuffer),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/:path",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      const binaryBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSkillFileResponseMock();
+      return HttpResponse.arrayBuffer(
+        binaryBody instanceof ArrayBuffer ? binaryBody : new ArrayBuffer(0),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/octet-stream" },
+        },
+      );
+    },
+    options,
+  );
+};
+
+export const getPutSkillFileMockHandler = (
+  overrideResponse?:
+    | SkillPackageFile
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<SkillPackageFile> | SkillPackageFile),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/:path",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPutSkillFileResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getRenameSkillFileMockHandler = (
+  overrideResponse?:
+    | SkillPackageFile
+    | ((
+        info: Parameters<Parameters<typeof http.patch>[1]>[0],
+      ) => Promise<SkillPackageFile> | SkillPackageFile),
+  options?: RequestHandlerOptions,
+) => {
+  return http.patch(
+    "*/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/:path",
+    async (info: Parameters<Parameters<typeof http.patch>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRenameSkillFileResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteSkillFileMockHandler = (
+  overrideResponse?:
+    | SkillPackageFileDeleteResponse
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) =>
+        | Promise<SkillPackageFileDeleteResponse>
+        | SkillPackageFileDeleteResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/:path",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDeleteSkillFileResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListAgentsWithSkillMockHandler = (
   overrideResponse?:
     | ListAgentsWithSkill200
@@ -3281,5 +3496,10 @@ export const getSkillsMock = () => [
   getImportSkillMockHandler(),
   getExportSkillMockHandler(),
   getExportSkillVersionMockHandler(),
+  getListSkillFilesMockHandler(),
+  getGetSkillFileMockHandler(),
+  getPutSkillFileMockHandler(),
+  getRenameSkillFileMockHandler(),
+  getDeleteSkillFileMockHandler(),
   getListAgentsWithSkillMockHandler(),
 ];

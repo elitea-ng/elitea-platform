@@ -19627,6 +19627,59 @@ components:
         skill-update handler, which read no `version_id` key and wrote the
         skill's own name to "" on every call.
 
+    SkillPackageFile:
+      type: object
+      required: [path, size, sha256, content_type, is_text]
+      properties:
+        id: { type: integer, format: int64 }
+        path:
+          type: string
+          description: Normalized POSIX relative path under references/, scripts/, or assets/.
+          example: references/guide.md
+        path_lower: { type: string }
+        size:
+          type: integer
+          format: int64
+          example: 256
+        sha256:
+          type: string
+          example: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+        content_type:
+          type: string
+          example: text/markdown
+        is_text:
+          type: boolean
+          example: true
+        created_at: { type: string, format: date-time }
+      description: Metadata for one supporting package file stored on a skill version.
+
+    SkillPackageFileListResponse:
+      type: object
+      required: [files]
+      properties:
+        files:
+          type: array
+          items: { $ref: '#/components/schemas/SkillPackageFile' }
+      description: List of package files attached to a skill version.
+
+    SkillPackageFileRenameRequest:
+      type: object
+      required: [new_path]
+      properties:
+        new_path:
+          type: string
+          example: references/handbook.md
+      description: Target normalized POSIX relative path for renaming a skill package file.
+
+    SkillPackageFileDeleteResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          example: true
+      description: Confirmation payload returned when a skill package file is deleted.
+
     # ---- Skill publishing (#249) -----------------------------------------
 
     SkillFieldError:
@@ -54637,6 +54690,147 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+
+  /elitea_core/skill_files/prompt_lib/{project_id}/{skill_id}/{version_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: skill_id
+        in: path
+        required: true
+        schema: { type: integer }
+      - name: version_id
+        in: path
+        required: true
+        schema: { type: integer }
+
+    get:
+      operationId: listSkillFiles
+      summary: List package files for a skill version
+      description: Lists validated references/, scripts/, and assets/ files on a skill version.
+      tags: [skills]
+      responses:
+        '200':
+          description: Package files list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillPackageFileListResponse'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '503':
+          description: Skill package storage is not configured.
+
+  /elitea_core/skill_file/prompt_lib/{project_id}/{skill_id}/{version_id}/{path}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: skill_id
+        in: path
+        required: true
+        schema: { type: integer }
+      - name: version_id
+        in: path
+        required: true
+        schema: { type: integer }
+      - name: path
+        in: path
+        required: true
+        schema: { type: string }
+
+    get:
+      operationId: getSkillFile
+      summary: Download a skill package file
+      description: Streams the raw bytes of a validated skill package file with sandbox CSP and nosniff headers.
+      tags: [skills]
+      responses:
+        '200':
+          description: Package file content
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '503':
+          description: Skill package storage is not configured.
+
+    put:
+      operationId: putSkillFile
+      summary: Upload or update a skill package file
+      description: |
+        NOTE: internal/api/v2/skills/handler.go PutFile. Also accepts JSON
+        `{"content": "..."}` for inline text edits, while multipart upload is
+        documented here so orval keeps single-shape request types.
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Stored package file metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillPackageFile'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '409': { $ref: '#/components/responses/409' }
+        '503':
+          description: Skill package storage is not configured.
+
+    patch:
+      operationId: renameSkillFile
+      summary: Rename or move a skill package file within allowed folders
+      tags: [skills]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillPackageFileRenameRequest'
+      responses:
+        '200':
+          description: Updated package file metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillPackageFile'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '409': { $ref: '#/components/responses/409' }
+        '503':
+          description: Skill package storage is not configured.
+
+    delete:
+      operationId: deleteSkillFile
+      summary: Delete a skill package file from a draft version
+      tags: [skills]
+      responses:
+        '200':
+          description: Package file deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillPackageFileDeleteResponse'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404': { $ref: '#/components/responses/404' }
+        '409': { $ref: '#/components/responses/409' }
+        '503':
+          description: Skill package storage is not configured.
 
   /elitea_core/agents_with_skill/prompt_lib/{project_id}/{skill_id}:
     parameters:
