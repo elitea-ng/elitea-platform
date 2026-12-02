@@ -48,9 +48,9 @@ type Config struct {
 	//
 	// It is required, not optional, on any deployment that has one. The cookie
 	// no longer carries claims: after 0117 its value is an opaque identifier,
-	// so the HMAC reader below finds nothing in it and this page falls back to
-	// an empty permission list — the exact empty-sidebar defect this file's
-	// comment records, reintroduced from the other side. A nil value keeps the
+	// so the HMAC reader below finds nothing in it and this page would mark a
+	// signed-in operator unauthenticated — the missing-identity defect this
+	// file's comment records, reintroduced from the other side. A nil value keeps the
 	// pre-0117 behaviour for a deployment that composes no store.
 	Sessions BrowserSessions
 
@@ -98,11 +98,11 @@ func (h *Handler) Routes() chi.Router {
 }
 
 type adminUIConfig struct {
-	ViteServerURL string   `json:"vite_server_url"`
-	ViteBaseURI   string   `json:"vite_base_uri"`
-	UserID        any      `json:"user_id"`
-	UserName      string   `json:"user_name"`
-	UserEmail     string   `json:"user_email"`
+	ViteServerURL string `json:"vite_server_url"`
+	ViteBaseURI   string `json:"vite_base_uri"`
+	UserID        any    `json:"user_id"`
+	UserName      string `json:"user_name"`
+	UserEmail     string `json:"user_email"`
 	// Access is the one statement about the caller the console needs before
 	// its first request: whether to mount at all. It tells apart a user who
 	// holds no administration role, a caller with no (or an expired) session,
@@ -160,20 +160,17 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	// really holds any administration permission.
 	//
 	// TWO credential sources, in the order apimw.Auth reads them. Reading only
-	// the second is what emptied the admin sidebar:
+	// the second once lost the operator on a Form deployment:
 	//
 	//  1. The Form session. A Form deployment logs a browser in at
 	//     /auth/login, which stores an opaque server-side session under
 	//     `elitea_browser_auth` — a different cookie, with a different shape,
 	//     from a different store. No `elitea_session` cookie exists on that
-	//     browser at all, so source 2 found nothing, the handler injected
-	//     `permissions: []`, and the SPA hid every nav item it has:
-	//     `adminNavItems.ts` shows an item only when the injected list carries
-	//     one of its permissions. The operator got a sidebar containing nothing
-	//     but their own avatar, and ten implemented pages reachable only by
-	//     typing a URL. `user_name` was empty for the same reason, which is why
-	//     the footer read the generic fallback "Admin" rather than an address —
-	//     one cause, both symptoms. This source used to be the X-Auth-*
+	//     browser at all, so source 2 found nothing and the page carried no
+	//     identity: the console of that time showed an empty sidebar, and
+	//     `user_name` was empty, so the footer read the generic fallback
+	//     "Admin" rather than an address. Today the same miss would mark the
+	//     operator `unauthenticated` and the console would not mount. This source used to be the X-Auth-*
 	//     projection an authenticating edge copied onto the request; that edge
 	//     plane is gone (#1359) and the cookie is read here instead.
 	//
@@ -227,9 +224,9 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	} else if cookie, err := r.Cookie("elitea_session"); err == nil {
 		// SOURCE 2 IS NOW TWO SHAPES, and the prefix decides which. After
 		// shared migration 0117 the cookie carries an opaque identifier and no
-		// claims at all, so reading only the HMAC form would leave every
-		// OIDC-authenticated operator with an empty sidebar — the same defect
-		// the comment above records, from the other side.
+		// claims at all, so reading only the HMAC form would lose every
+		// OIDC-authenticated operator — the same defect the comment above
+		// records, from the other side.
 		userID, ref, email, state := h.sessionIdentity(r, cookie.Value)
 		cfg.Access = state
 		if state == "" {

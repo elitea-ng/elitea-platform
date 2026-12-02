@@ -113,7 +113,7 @@ export function AdminBreakGlass(): ReactNode {
 
 /** The request of the link, when the caller can read it: their own one or one that waits for them. */
 function useLinkedRequest(requestId: string) {
-  const { mayUse } = useConsoleActionAccess();
+  const { mayUse, pending: accessPending } = useConsoleActionAccess();
   const canApprove = mayUse(BREAK_GLASS_ACTION.approve);
   const pending = usePendingElevationRequests(canApprove);
   const mine = useOwnElevationRequest(mayUse(BREAK_GLASS_ACTION.request));
@@ -126,7 +126,8 @@ function useLinkedRequest(requestId: string) {
     own,
     kept,
     pending,
-    loading: (canApprove && pending.isPending) || mine.isLoading,
+    // Until the document answers, no query has run: "gone" would be a guess.
+    loading: accessPending || (canApprove && pending.isPending) || mine.isLoading,
   };
 }
 

@@ -76,6 +76,9 @@ test('the platform administrator reaches Home and changes a Configuration sectio
     await page.getByRole('button', { name: /^Credential Review/ }).click();
     await expect(page.getByLabel(FIELD)).toHaveValue(String(changed), { timeout: 20_000 });
   } finally {
+    // Saves are per-key upserts with no delete, so a key that was never
+    // stored is written back at its code default: the same value, now
+    // stored. CI builds the E2E database fresh for each run.
     if (restore !== undefined) {
       await page.request.put(SECTION_URL, { data: { values: { stale_after_days: restore } } });
     }

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getGetAccessPostureMockHandler,
+  getGetAdminConsoleDocumentResponseMock,
   getGetAdministratorRoleSuggestionMockHandler,
   getGetAdministratorRoleSuggestionResponseMock,
   getListSealedCredentialsMockHandler,
@@ -239,6 +240,34 @@ describe('Access › Break-glass account', () => {
     // Metadata only: nothing that looks like a credential is on the page.
     expect(screen.getByTestId('admin-access-page').textContent).not.toMatch(/bg_|selector|verifier|digest/i);
     expect(screen.queryByTestId('admin-access-break-glass-hidden')).toBeNull();
+  }, T);
+
+  // A deep link waits for the document: no other tab is chosen or read first.
+  it('opens a deep link to the tab once the document answers, choosing no other tab before', async () => {
+    setActions(['break_glass_manage']);
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const reads: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      const path = new URL(request.url).pathname;
+      if (path.includes('/admin/access/') && !path.endsWith('/sealed_credentials')) reads.push(path);
+    });
+    server.use(
+      getListSealedCredentialsMockHandler(),
+      http.get('*/admin/console', async () => {
+        await answered;
+        return HttpResponse.json({ ...getGetAdminConsoleDocumentResponseMock(), actions: ['break_glass_manage'] });
+      }),
+    );
+    await mountAdmin('/access?tab=break-glass', 0, 'admin-access-loading');
+    expect(screen.queryByTestId('admin-access-break-glass-hidden')).toBeNull();
+    expect(screen.queryByTestId('admin-access-tab-administrators')).toBeNull();
+    answer();
+    expect(await screen.findByTestId('admin-access-break-glass-account')).toBeInTheDocument();
+    expect(reads).toEqual([]);
+    server.events.removeAllListeners();
   }, T);
 
   it('says the account does not exist yet when no credential is unbound', async () => {

@@ -51,8 +51,11 @@ export function setActions(actions: readonly AdminConsoleAction[], userId?: numb
   );
 }
 
-/** Mounts the admin router at `path`; `gcTime` is the client default (0: no cache between mounts). */
-export async function mountAdmin(path: string, gcTime = 0): Promise<void> {
+/**
+ * Mounts the admin router at `path`; `gcTime` is the client default (0: no
+ * cache between mounts), and `settled` the test id it waits for.
+ */
+export async function mountAdmin(path: string, gcTime = 0, settled = 'admin-nav'): Promise<void> {
   window.history.replaceState(null, '', `/admin/app${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
@@ -65,7 +68,7 @@ export async function mountAdmin(path: string, gcTime = 0): Promise<void> {
       </ThemeProvider>
     </QueryClientProvider>,
   );
-  await screen.findByTestId('admin-nav');
+  await screen.findByTestId(settled);
 }
 
 /** Before each test: the global administrator's document, and the role definitions golden. */

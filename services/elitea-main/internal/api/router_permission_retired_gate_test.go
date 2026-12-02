@@ -151,12 +151,63 @@ var (
 	// A literal handed to a hook: `useHasPermission(projectId, '...')`.
 	webPermissionHook = regexp.MustCompile(`\buseHas\w*Permission\(\s*[^,()]*,\s*'([^']+)'`)
 	webQuotedLiteral  = regexp.MustCompile(`'([^']+)'`)
-	// Comments are dropped before the literals are paired: an apostrophe in
-	// prose ("the server's") would otherwise pair with the next quote and
-	// shift every literal after it, so the constants file read as nothing.
-	webBlockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	webLineComment  = regexp.MustCompile(`(?m)^\s*//.*$`)
 )
+
+// stripWebComments drops comments before the literals are paired: an
+// apostrophe in prose ("the server's") would otherwise pair with the next
+// quote and shift every literal after it. It tracks string literals, so a
+// `/*` or `//` inside a string is kept and hides no code.
+func stripWebComments(source string) string {
+	var out strings.Builder
+	var quote byte
+	for i := 0; i < len(source); i++ {
+		c := source[i]
+		switch {
+		case quote != 0:
+			out.WriteByte(c)
+			if c == '\\' && i+1 < len(source) {
+				i++
+				out.WriteByte(source[i])
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+			out.WriteByte(c)
+		case c == '/' && i+1 < len(source) && source[i+1] == '/':
+			for i < len(source) && source[i] != '\n' {
+				i++
+			}
+			if i < len(source) {
+				out.WriteByte('\n')
+			}
+		case c == '/' && i+1 < len(source) && source[i+1] == '*':
+			end := strings.Index(source[i+2:], "*/")
+			if end < 0 {
+				return out.String()
+			}
+			i += end + 3
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return out.String()
+}
+
+// webGateLiterals answers the permission strings one non-constants source
+// hands to a gate list or a permission hook.
+func webGateLiterals(source string) []string {
+	var names []string
+	for _, list := range webPermissionList.FindAllStringSubmatch(source, -1) {
+		for _, literal := range webQuotedLiteral.FindAllStringSubmatch(list[1], -1) {
+			names = append(names, literal[1])
+		}
+	}
+	for _, hook := range webPermissionHook.FindAllStringSubmatch(source, -1) {
+		names = append(names, hook[1])
+	}
+	return names
+}
 
 // webPermissionLiterals collects the permission strings the web app gates on.
 //
@@ -186,7 +237,7 @@ func webPermissionLiterals(t *testing.T, srcRoot string) []webPermissionUse {
 			strings.Contains(name, ".gen.") || strings.Contains(name, ".msw.") {
 			return nil
 		}
-		source := webLineComment.ReplaceAllString(webBlockComment.ReplaceAllString(readFile(t, path), ""), "")
+		source := stripWebComments(readFile(t, path))
 		relative, _ := filepath.Rel(srcRoot, path)
 		if path == constants {
 			for _, literal := range webQuotedLiteral.FindAllStringSubmatch(source, -1) {
@@ -195,13 +246,8 @@ func webPermissionLiterals(t *testing.T, srcRoot string) []webPermissionUse {
 			}
 			return nil
 		}
-		for _, list := range webPermissionList.FindAllStringSubmatch(source, -1) {
-			for _, literal := range webQuotedLiteral.FindAllStringSubmatch(list[1], -1) {
-				uses = append(uses, webPermissionUse{file: relative, name: literal[1]})
-			}
-		}
-		for _, hook := range webPermissionHook.FindAllStringSubmatch(source, -1) {
-			uses = append(uses, webPermissionUse{file: relative, name: hook[1]})
+		for _, name := range webGateLiterals(source) {
+			uses = append(uses, webPermissionUse{file: relative, name: name})
 		}
 		return nil
 	})
@@ -233,6 +279,24 @@ func TestWebPermissionScanReadsTheConstants(t *testing.T) {
 		if !found[want] {
 			t.Errorf("the web scan did not read %q from shared/lib/permissions.ts", want)
 		}
+	}
+}
+
+// The gate patterns match the shapes they exist for, though no web source
+// uses a literal there today (every gate names a constant): a pattern that
+// stopped matching would otherwise let a retired literal through unseen.
+// The comment stripper keeps code after a `/*` inside a string.
+func TestWebGatePatternsMatch(t *testing.T) {
+	t.Parallel()
+
+	source := stripWebComments(`const marker = '/*';
+const gate = { anyPermission: ['a.list'] }; // the server's own
+/* requirePermission(['commented.out']) */
+const held = useHasProjectPermission(projectId, 'b.hook');
+const tail = "*/";`)
+	got := webGateLiterals(source)
+	if !slices.Equal(got, []string{"a.list", "b.hook"}) {
+		t.Errorf("gate literals = %v, want [a.list b.hook]", got)
 	}
 }
 

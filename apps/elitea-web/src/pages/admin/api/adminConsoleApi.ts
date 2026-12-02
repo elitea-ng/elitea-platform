@@ -144,7 +144,9 @@ export function useAdminConsole(): AdminConsole {
     },
     areaLevel: (areaId) => (known === undefined ? undefined : levelOfArea(known, areaId)),
     itemLevel: (itemId) => (known === undefined ? undefined : levelOfItem(known, itemId)),
-    // A document without the list (an older server) knows no action.
+    // Unknown (`undefined`) while the document is, and for a document without
+    // the list (an older server): page controls then stay enabled and the
+    // server decides, and Home shows no queue (it needs `true`).
     holdsAction: (action) => known?.actions?.includes(action),
     roles: known?.roles,
     elevation: known === undefined ? undefined : known.elevation,

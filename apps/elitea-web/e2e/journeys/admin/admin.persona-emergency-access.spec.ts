@@ -70,13 +70,15 @@ test('the emergency persona lands on the request form and files an elevation req
       page.getByTestId('break-glass-request-submit').click(),
     ]);
     expect(asked.status(), await asked.text()).toBe(201);
+    // Recorded at once, so the finally settles it whatever fails next.
+    open = { id: ((await asked.json()) as { id: string }).id, state: 'requested' };
     // Home now shows the request waiting, in place of the form.
     await expect(page.getByTestId('admin-home-emergency').getByTestId('break-glass-own-waiting')).toBeVisible({
       timeout: 20_000,
     });
     const mine = (await (await page.request.get(mineUrl)).json()) as OwnRequest;
     expect(mine.request?.state).toBe('requested');
-    open = mine.request;
+    expect(mine.request?.id).toBe(open.id);
 
     /* ── the refusal ─────────────────────────────────────────────────── */
     await expectTypedUrlRefused(page, '/users', 'users', 'Platform administrator');

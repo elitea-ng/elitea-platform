@@ -39,6 +39,8 @@ export interface ConsoleActionAccess {
   readonly elevationListMayUse: boolean;
   /** The caller may read the elevation list, by a known document. */
   readonly elevationListHolds: boolean;
+  /** The first read of the document has not answered: a page waits rather than concluding. */
+  readonly pending: boolean;
 }
 
 /** The two readings of one document answer; `pending` while the first read has not answered. */
@@ -50,6 +52,7 @@ function consoleActionAccess(holdsAction: HoldsAction, pending = false): Console
     holds,
     elevationListMayUse: mayUse(ELEVATION_LIST_ACTION),
     elevationListHolds: holds(ELEVATION_LIST_ACTION),
+    pending,
   };
 }
 

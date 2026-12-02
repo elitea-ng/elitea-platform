@@ -120,7 +120,19 @@ describe('docs content', () => {
     const overview = readFileSync(join(CONTENT, 'admin/overview.mdx'), 'utf8');
     assert.match(overview, /^## Six labelled areas$/m);
     for (const page of pages) {
-      assert.doesNotMatch(page.body, /Administration console › Six labelled areas/, `${page.slug} still names the removed setting`);
+      assert.doesNotMatch(
+        page.body,
+        /admin_console_areas|Administration console › Six labelled areas/,
+        `${page.slug} still names the removed setting`,
+      );
+    }
+    // A dated What's new entry may name the setting, as a record, only if it
+    // says the setting was removed.
+    for (const file of readdirSync(WHATS_NEW).filter((f) => f.endsWith('.md'))) {
+      const text = readFileSync(join(WHATS_NEW, file), 'utf8');
+      if (/Features › Administration console|admin_console_areas/.test(text)) {
+        assert.match(text, /was removed/, `${file} tells readers to use the removed setting`);
+      }
     }
   });
 

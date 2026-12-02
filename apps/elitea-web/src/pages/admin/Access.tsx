@@ -32,6 +32,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import LinearProgress from '@mui/material/LinearProgress';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
@@ -123,10 +124,39 @@ function AccessTabs({ tab, visible }: AccessTabsProps): ReactNode {
   );
 }
 
+function AccessBody({ visible, tab }: { readonly visible: readonly AccessTab[]; readonly tab: AccessTab | undefined }): ReactNode {
+  return (
+    <>
+      {showsBreakGlassTab(visible) ? null : (
+        <Typography variant="bodySmall" color="role.text" data-testid="admin-access-break-glass-hidden">
+          {t(
+            'pages.admin.access.breakGlassHidden',
+            'The reserved break-glass account and the sealed credentials are shown only to holders of access.breakglass.manage.',
+          )}
+        </Typography>
+      )}
+      {tab === undefined ? (
+        <Alert severity="info" data-testid="admin-access-no-tab">
+          {t(
+            'pages.admin.access.noTab',
+            'Your roles open this page, but none of its views: reading them needs access.roles.view or the permission matrix permission.',
+          )}
+        </Alert>
+      ) : (
+        <AccessTabs tab={tab} visible={visible} />
+      )}
+    </>
+  );
+}
+
 export function AdminAccess(): ReactNode {
   const search: { readonly tab?: unknown } = useSearch({ strict: false });
-  const visible = visibleAccessTabs(useAdminConsole().holdsAction);
-  const tab = selectedTab(search.tab, visible);
+  const { holdsAction, status } = useAdminConsole();
+  const visible = visibleAccessTabs(holdsAction);
+  // No tab is chosen before the document answers: a deep link to a tab the
+  // document opens would otherwise land on another one and read it first.
+  const pending = status === 'pending';
+  const tab = pending ? undefined : selectedTab(search.tab, visible);
   return (
     <AdminWritable itemId={ADMIN_ITEM.access}>
       <DrawerPage sx={{ padding: '1rem 1.5rem', gap: 1.5 }} data-testid="admin-access-page" data-tab={tab ?? ''}>
@@ -139,24 +169,7 @@ export function AdminAccess(): ReactNode {
             'Who holds which administration role, what each role can do, and the credentials that carry administration access.',
           )}
         </Typography>
-        {showsBreakGlassTab(visible) ? null : (
-          <Typography variant="bodySmall" color="role.text" data-testid="admin-access-break-glass-hidden">
-            {t(
-              'pages.admin.access.breakGlassHidden',
-              'The reserved break-glass account and the sealed credentials are shown only to holders of access.breakglass.manage.',
-            )}
-          </Typography>
-        )}
-        {tab === undefined ? (
-          <Alert severity="info" data-testid="admin-access-no-tab">
-            {t(
-              'pages.admin.access.noTab',
-              'Your roles open this page, but none of its views: reading them needs access.roles.view or the permission matrix permission.',
-            )}
-          </Alert>
-        ) : (
-          <AccessTabs tab={tab} visible={visible} />
-        )}
+        {pending ? <LinearProgress data-testid="admin-access-loading" /> : <AccessBody visible={visible} tab={tab} />}
       </DrawerPage>
     </AdminWritable>
   );

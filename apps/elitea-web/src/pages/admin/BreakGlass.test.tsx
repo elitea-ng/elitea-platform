@@ -19,6 +19,7 @@ import { BreakGlassApprovalQueue } from './BreakGlassApprovalQueue';
 import { BreakGlassOwnRequest } from './BreakGlassOwnRequest';
 import { BreakGlassStartStep, type StartNavigator } from './BreakGlassStartStep';
 import { renderAdminRoute } from './__tests__/testRouter';
+import { consoleGolden } from './__tests__/consoleActions';
 import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
@@ -388,6 +389,27 @@ describe('the page of one request', () => {
     expect(await screen.findByTestId('break-glass-start-step')).toBeInTheDocument();
     expect(queueReads).toEqual([]);
     server.events.removeAllListeners();
+  });
+
+  it('says nothing is gone to an approver before the console document answers', async () => {
+    const waiting = elevation({ id: '0193a1c4-7a5e-7cc1-9a51-000000000003' });
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    serveMine(null);
+    server.use(
+      http.get('*/admin/console', async () => {
+        await answered;
+        return HttpResponse.json(consoleGolden('admin'));
+      }),
+      http.get(`${BASE}/pending`, () => HttpResponse.json({ total: 1, rows: [waiting], approval_level: 'super_admin' })),
+    );
+    await mountRequestPage(waiting.id);
+    expect(screen.queryByTestId('break-glass-request-gone')).not.toBeInTheDocument();
+    answer();
+    expect(await screen.findByTestId(`break-glass-request-${waiting.id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId('break-glass-request-gone')).not.toBeInTheDocument();
   });
 
   it('says a request that waits no more is gone to a caller who may not approve', async () => {
