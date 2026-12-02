@@ -1050,7 +1050,7 @@
         "source": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9_.:-]{0,127}$",
-          "description": "The grant history source of a role assignment: console, api, scim, migration, bootstrap, operator or review."
+          "description": "The grant history source of a role assignment: console, api, scim, migration, bootstrap, operator, review or provisional; operator also on the role_permissions event of the operator command's reset."
         },
         "before": {
           "type": "array",
@@ -1080,7 +1080,7 @@
             "minLength": 1,
             "maxLength": 256
           },
-          "description": "The fields a provider or trust change changed, never their values; project_role_copies on a role delete or rename that also reached the project copies; roles_assigned on a push that gave the role to every member."
+          "description": "The fields a provider or trust change changed, never their values; project_role_copies on a role delete or rename that also reached the project copies; roles_assigned on a push that gave the role to every member; override_last_administrator on an operator role change that removed the last administrator."
         },
         "elevation_id": {
           "type": "string",
@@ -1111,6 +1111,16 @@
               "type": "boolean"
             }
           }
+        },
+        "locked_roles": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "description": "The roles the change touched that were locked (had a built-in record) when it was made, sorted: the roles assigned, removed or directly granted on role_assignment, the subject role on role_permissions. Absent when none, on every other kind, and on an event written before the field existed. A consumer rates the change from it and never re-reads role state."
         }
       }
     },

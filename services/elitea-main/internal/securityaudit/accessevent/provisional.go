@@ -57,6 +57,10 @@ func AppendProvisionalRoles(
 			ElevationID: adminaccess.ProvisionalElevationID(caller),
 		},
 	})
+	change, err = adminaccess.WithLockedRoles(ctx, tx, change)
+	if err != nil {
+		return err
+	}
 	return appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(change))
 }
 

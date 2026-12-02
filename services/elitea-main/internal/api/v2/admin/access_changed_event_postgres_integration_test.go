@@ -23,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -47,6 +48,7 @@ type accessEventRow struct {
 			MemberHoldsAdminRole bool `json:"member_holds_admin_role"`
 			Bulk                 bool `json:"bulk"`
 		} `json:"membership"`
+		LockedRoles []string `json:"locked_roles"`
 	}
 }
 
@@ -178,6 +180,104 @@ func TestARolePermissionEditAppendsOneAccessChangedEvent(t *testing.T) {
 	if setOf(event.Access.Before...) != setOf(before...) ||
 		setOf(event.Access.After...) != setOf(append(before, "models.alpha.view")...) {
 		t.Fatalf("access = %+v, before %v", event.Access, before)
+	}
+	requireChainsVerify(t, env.pool, 0)
+}
+
+// The event names the locked roles a change touched, read in the change's
+// transaction (the fact R1.6 rates by): a built-in role assigned or removed
+// is named, a custom role is not, and an event that touched no locked role
+// has no locked_roles at all.
+func TestARoleAssignmentNamesTheLockedRolesItTouched(t *testing.T) {
+	env := newEscalationEnvironment(t)
+	seedBuiltIn(t, env.pool, "admin")
+	plain, other := env.ids[escalationPlainTarget], env.ids[escalationMatrix]
+	setRole := func(userID int, role string) {
+		t.Helper()
+		expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
+			map[string]any{"action": "set_admin_role", "user_id": userID, "role_name": role}), http.StatusOK)
+	}
+
+	setRole(plain, "admin")      // assigns the built-in admin
+	setRole(plain, "empty_role") // replaces it with a custom role: admin is removed
+	setRole(other, "empty_role") // replaces matrix_editor: custom roles only
+
+	events := accessEvents(t, env.pool)
+	if len(events) != 3 {
+		t.Fatalf("events = %+v, want three", events)
+	}
+	if setOf(events[0].Access.After...) != "admin" || setOf(events[0].Access.LockedRoles...) != "admin" {
+		t.Fatalf("assigning the built-in admin: %+v, want locked_roles [admin]", events[0].Access)
+	}
+	if setOf(events[1].Access.Before...) != "admin" || setOf(events[1].Access.LockedRoles...) != "admin" {
+		t.Fatalf("removing the built-in admin: %+v, want locked_roles [admin]", events[1].Access)
+	}
+	if setOf(events[2].Access.Before...) != "matrix_editor" || events[2].Access.LockedRoles != nil {
+		t.Fatalf("changing custom roles: %+v, want no locked_roles", events[2].Access)
+	}
+	requireChainsVerify(t, env.pool, 0)
+}
+
+// The roles API refuses to edit a locked set, so a locked role_permissions
+// event comes from the operator reset (cmd/elitea-main); the lookup it uses
+// is the matrix's too. Built with the subject the matrix save builds, it
+// names a built-in role of either mode locked and a custom role not.
+func TestARolePermissionsChangeNamesALockedRoleOfEitherMode(t *testing.T) {
+	env := newEscalationEnvironment(t)
+	ctx := context.Background()
+	seedBuiltIn(t, env.pool, "admin")
+	if _, err := env.pool.Exec(ctx, `
+INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
+SELECT id, name, mode, 'as_found', 'test' FROM public.auth_core__role WHERE mode = 'default' AND name = 'viewer'`); err != nil {
+		t.Fatalf("seed the default viewer: %v", err)
+	}
+	for _, tc := range []struct {
+		mode, role string
+		locked     bool
+	}{
+		{"administration", "admin", true},
+		{"default", "viewer", true},
+		{"administration", "empty_role", false},
+	} {
+		change, err := adminaccess.WithLockedRoles(ctx, env.pool, securityaudit.AdminAccessChanged{
+			SubjectType: "role", SubjectID: adminaccess.RoleSubjectID(tc.mode, tc.role),
+			Change: securityaudit.AccessChange{Kind: securityaudit.AccessRolePermissions, Mode: tc.mode},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := setOf(change.Change.LockedRoles...); (got == tc.role) != tc.locked || (!tc.locked && got != "") {
+			t.Fatalf("%s:%s locked_roles = %q, want locked %v", tc.mode, tc.role, got, tc.locked)
+		}
+	}
+	// And the matrix still refuses the locked set, so no such event is
+	// written through it.
+	expectStatus(t, saveCell(t, env.as(escalationSuper), centralMatrix, "models.alpha.view", "admin", true),
+		http.StatusForbidden)
+	if events := accessEvents(t, env.pool); len(events) != 0 {
+		t.Fatalf("a refused edit wrote %+v", events)
+	}
+}
+
+// A permission edit of a custom role names no locked role, and its sets
+// carry what R1.6 derives "adds security.signals.reidentify" from: after
+// minus before.
+func TestACustomRolePermissionEditCarriesTheAddedPermission(t *testing.T) {
+	env := newEscalationEnvironment(t)
+	expectStatus(t, saveCell(t, env.as(escalationSuper), centralMatrix, "models.alpha.view", "empty_role", true),
+		http.StatusOK)
+	event := requireOneAccessEvent(t, env.pool)
+	if event.Subject != "role/administration:empty_role" || event.Access.LockedRoles != nil {
+		t.Fatalf("event = %+v, want the custom role and no locked_roles", event)
+	}
+	var added []string
+	for _, name := range event.Access.After {
+		if !slices.Contains(event.Access.Before, name) {
+			added = append(added, name)
+		}
+	}
+	if setOf(added...) != "models.alpha.view" {
+		t.Fatalf("after minus before = %v, want the permission added", added)
 	}
 	requireChainsVerify(t, env.pool, 0)
 }

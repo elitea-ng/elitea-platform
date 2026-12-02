@@ -341,6 +341,10 @@ func (s *Store) appendAdminRoleChange(ctx context.Context, tx pgx.Tx, member int
 		// does. A push carries none: its actor is the identity provider.
 		change = accessevent.FromRequest(ctx, change)
 	}
+	change, err = adminaccess.WithLockedRoles(ctx, tx, change)
+	if err != nil {
+		return err
+	}
 	return appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(change))
 }
 

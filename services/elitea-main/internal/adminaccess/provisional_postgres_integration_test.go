@@ -210,6 +210,11 @@ WHERE user_id = $1 AND role_name = $2 AND action = 'granted'`, grantee, adminacc
 		!strings.Contains(events[0], ended.ID.String()) || !strings.Contains(events[0], fmt.Sprintf(`"user:%d"`, auditor)) {
 		t.Fatalf("the confirmation's access events = %v, want one role_assignment by the reviewer under the elevation", events)
 	}
+	// admin is built-in, so the confirmation names it locked (the fact R1.6
+	// rates the change by).
+	if !strings.Contains(events[0], `"locked_roles": ["admin"]`) {
+		t.Fatalf("the confirmation's access event does not name admin locked: %s", events[0])
+	}
 	// The row's one permitted update is the confirmation, once.
 	if _, err := pool.Exec(t.Context(), `
 UPDATE elitea_auth.admin_provisional_grants SET confirmed_by = $2 WHERE id = $1`, grants[0].ID, grantee); err == nil {

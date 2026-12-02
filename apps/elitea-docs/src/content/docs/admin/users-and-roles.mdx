@@ -357,7 +357,7 @@ The source says how the change was made:
 
 ### Security audit events
 
-Each change of who holds what is also a chained security audit event, `admin.access.changed`, that your SIEM receives through the [audit export](/reference/audit-event-schema#adminaccesschanged): a role assigned or removed, a role's permission set edited, a role created or deleted, a membership written by a bulk invite, a global provider's route changed, and a change of identity trust. The event names the actor, the subject and the sets before and after by name. It carries a reason code when one was given, never the reason text. It is written in the same transaction as the change, so a change whose event cannot be written fails and nothing moves.
+Each change of who holds what is also a chained security audit event, `admin.access.changed`, that your SIEM receives through the [audit export](/reference/audit-event-schema#adminaccesschanged): a role assigned or removed (by the operator command `elitea-main admin-role` too), a role's permission set edited or reset, a role created or deleted, a membership written by a bulk invite, a global provider's route changed, and a change of identity trust. The event names the actor, the subject and the sets before and after by name, and which of the roles it touched were locked built-in roles when it was made (`locked_roles`). It carries a reason code when one was given, never the reason text. It is written in the same transaction as the change, so a change whose event cannot be written fails and nothing moves.
 
 ### Read the holders and the history
 

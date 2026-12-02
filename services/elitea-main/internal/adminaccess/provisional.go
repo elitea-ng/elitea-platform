@@ -418,6 +418,10 @@ SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role WHERE project_i
 		change.Change.Kind, change.Change.Mode = securityaudit.AccessProjectMembership, ""
 		change.Change.Membership = &securityaudit.MembershipFacts{ActorIsMember: member, MemberHoldsAdminRole: len(held) > 0}
 	}
+	change, err = WithLockedRoles(ctx, tx, change)
+	if err != nil {
+		return fmt.Errorf("confirm the provisional grant: %w", err)
+	}
 	if err := appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(change)); err != nil {
 		return fmt.Errorf("confirm the provisional grant: append the access event: %w", err)
 	}

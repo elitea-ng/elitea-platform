@@ -869,6 +869,15 @@ func TestAGroupChangeAddsAndRemovesTheAdministrationRoleWithHistory(t *testing.T
 	ref := fmt.Sprint(binding.ID)
 	require.Equal(t, []string{"granted|scim|" + ref, "revoked|scim|" + ref}, history)
 	require.Equal(t, 2, accessEvents(t, pool, alice))
+	// llm_manager is built-in, so both events name it locked (the fact R1.6
+	// rates the change by).
+	var locked []string
+	require.NoError(t, pool.QueryRow(ctx, `
+		SELECT array_agg(COALESCE(event->'data'->'access'->>'locked_roles', 'none') ORDER BY seq)
+		  FROM elitea_runtime.security_audit_outbox
+		 WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'
+		   AND event->>'subject' = $1`, fmt.Sprintf("user/%d", alice)).Scan(&locked))
+	require.Equal(t, []string{`["llm_manager"]`, `["llm_manager"]`}, locked)
 }
 
 // A person removed from the group keeps the role a console grant also gives,
