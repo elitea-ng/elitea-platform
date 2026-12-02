@@ -151,6 +151,40 @@ Security signals (ADR-0058) are stored in their own ledger, `elitea_runtime.secu
 
 **A legal hold wins over erasure.** While an active `user` hold names the person, deleting the account keeps the mapping row and marks it as pending erasure, so the held signals stay findable for the hold. Such a row serves the hold and nothing else: it does not resolve for an export, a notification or an ordinary console view, and no new signal may name it. The row is deleted when the last hold that names the person is released. The deletion and hold steps come with later releases; this release creates the mapping and its marker.
 
+### How a signal is recorded: which project owns it, and its attribution
+
+Every producer records a signal through one ingest step in Elitea. That step checks the signal, decides which partition owns it, and links it to its run.
+
+**Which project owns a signal.**
+
+| Signal | Owning partition |
+| --- | --- |
+| A control fired inside a project | That project, whatever project the person who triggered it belongs to |
+| A signal with no project (a failed sign-in, for example) | The platform partition |
+| A derived signal that spans several projects | The platform partition |
+| Every `platform.*` signal | The platform partition |
+
+Ownership follows the project of the control, never the project of the person. A person from another project appears in the owning project's signals only as their surrogate, the same pseudonym they have everywhere in the ledger. No partition ever holds a user id. Only platform viewers and platform sinks receive the signals of the platform partition.
+
+**Attribution.** A signal that names a run (its execution id) gets the run's agent, the agent's release and the conversation from Elitea's own run records. `signal.attribution` says how far that link could be made:
+
+| Value | Meaning |
+| --- | --- |
+| `resolved` | The run is known (or the signal names no run), and its agent, release and conversation are attached. |
+| `unresolved` | The execution id is not a run Elitea knows, or the run belongs to a different project than the one the signal names. Nothing of the run is attached, so a signal never carries the conversation or release of a project it does not name. This also holds in the platform partition: a platform signal gets a run's details only when it names that run's project. |
+| `stale_lease` | A worker reported the signal after its run lease ended. It is stored, not refused. |
+| `reconciled` | The signal was rebuilt from a stored table row and was never delivered as a signed message. |
+
+The ingest step never upgrades the value a producer sets. A `stale_lease` or `reconciled` signal stays that way even when the run is known, and a signal a producer marks `unresolved` gets nothing of the run attached. The release goes only on an agent (application) target; a release the producer named is kept when Elitea's run record has none.
+
+**Checks.** A signal is refused, and nothing of it is written, when its type is not in [Security signal types](/reference/security-signal-types), when the type cannot have its disposition, when its severity is neither the registry value nor the deployment's override, or when its detector has not been declared. The stored severity is always the effective one. An override can never set a floor type (every `platform.*` type, and the break-glass types) below its registry value. The same refusal applies while the deployment key for keyed digests is missing: no signal is recorded until the key is in place.
+
+**Redelivery is harmless.** Every signal has an event id. A second delivery of the same id, including one that arrives at the same moment from another replica, stores nothing and returns the row that is already there. A signal is written in the same database transaction as the fact it reports where there is one, so a rolled-back change leaves no signal and no move of the chain head behind. A refused or failed signal never fails or delays the request or the run it reports on.
+
+**A person pending erasure.** When a signal names a person whose account was deleted while a legal hold keeps their mapping row, the signal is still recorded, but without the person. The actor becomes `unknown` with the fixed id `erased-subject`, the content author is left empty, and the grouping key is built as for a signal with no person. The detection stays in its project's signals, and the held person cannot be found through it. The held mapping keeps serving only the hold.
+
+**Counting.** The metric `elitea_security_signal_ingest_total` counts every signal offered to ingest by `result`: `ingested`, `subject_withheld`, `duplicate`, `rejected` (with a bounded `reason`: `type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `digest_key`) or `failed` (a database error). A count is taken when the ingest step returns, so a signal whose surrounding transaction later rolls back is still counted.
+
 ## Retention and legal hold
 
 ### The risk this control addresses
