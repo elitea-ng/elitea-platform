@@ -442,9 +442,23 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		)
 	}
 	if err != nil {
-		writeStartRequestError(writer, request, err, slog.String("contract", contract))
+		writeStartRequestError(writer, request, err,
+			slog.String("operation", "Accepted agent execution start request"),
+			slog.String("contract", contract),
+			slog.Int64("project_id", projectID),
+			slog.String("conversation_uuid", conversationID),
+		)
 		return
 	}
+	slog.InfoContext(request.Context(), "Accepted agent execution start request",
+		slog.Int64("project_id", projectID),
+		slog.String("conversation_uuid", conversationID),
+		slog.String("contract", contract),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", outcome.ResponseMessageID),
+		slog.Bool("created", outcome.Created),
+	)
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id":             outcome.ExecutionID,
 		"execution_id":        outcome.ExecutionID,
@@ -531,9 +545,22 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		},
 	)
 	if err != nil {
-		writeStartRequestError(writer, request, err, slog.String("response_message_id", responseMessageID))
+		writeStartRequestError(writer, request, err,
+			slog.String("operation", "Accepted agent execution regeneration request"),
+			slog.Int64("project_id", projectID),
+			slog.String("conversation_uuid", body.ConversationUUID),
+			slog.String("response_message_id", responseMessageID),
+		)
 		return
 	}
+	slog.InfoContext(request.Context(), "Accepted agent execution regeneration request",
+		slog.Int64("project_id", projectID),
+		slog.String("conversation_uuid", body.ConversationUUID),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", outcome.ResponseMessageID),
+		slog.Bool("created", outcome.Created),
+	)
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id": outcome.ExecutionID, "execution_id": outcome.ExecutionID,
 		"command_id": outcome.CommandID, "response_message_id": outcome.ResponseMessageID,
@@ -680,9 +707,24 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 		continuation,
 	)
 	if err != nil {
-		writeStartRequestError(writer, request, err, slog.String("response_message_id", body.MessageID))
+		writeStartRequestError(writer, request, err,
+			slog.String("operation", "Accepted agent execution continuation request"),
+			slog.Int64("project_id", projectID),
+			slog.String("conversation_uuid", body.ConversationUUID),
+			slog.String("continuation_kind", string(continuation.Kind)),
+			slog.String("response_message_id", body.MessageID),
+		)
 		return
 	}
+	slog.InfoContext(request.Context(), "Accepted agent execution continuation request",
+		slog.Int64("project_id", projectID),
+		slog.String("conversation_uuid", body.ConversationUUID),
+		slog.String("continuation_kind", string(continuation.Kind)),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", outcome.ResponseMessageID),
+		slog.Bool("created", outcome.Created),
+	)
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id": outcome.ExecutionID, "execution_id": outcome.ExecutionID,
 		"command_id": outcome.CommandID, "response_message_id": outcome.ResponseMessageID,

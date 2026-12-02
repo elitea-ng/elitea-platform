@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/propagation"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
@@ -111,13 +112,42 @@ func newCommandOutboxRepository(store sharedStore, expectedStream string) (*Comm
 	}, nil
 }
 
+func outboxTraceContext(ctx context.Context) (string, string) {
+	if ctx == nil {
+		return "", ""
+	}
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	return carrier.Get("traceparent"), carrier.Get("tracestate")
+}
+
+func persistOutboxTraceContext(ctx context.Context, tx sqlExecutor, outboxID string) error {
+	traceparent, tracestate := outboxTraceContext(ctx)
+	if traceparent == "" && tracestate == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `
+UPDATE elitea_runtime.command_outbox
+SET traceparent = $2,
+    tracestate = $3
+WHERE outbox_id = $1`,
+		outboxID,
+		traceparent,
+		tracestate,
+	); err != nil {
+		return fmt.Errorf("persist command outbox trace context: %w", err)
+	}
+	return nil
+}
+
 func insertCommandOutbox(ctx context.Context, tx sqlExecutor, policy ExecutionDispatchPolicy, record executiondomain.Admission, timing admissionTiming) error {
+	traceparent, tracestate := outboxTraceContext(ctx)
 	if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.command_outbox (
     outbox_id, execution_id, generation, stream_name, dispatch_ordinal,
     resource_class, isolation_class, priority, deadline, limits_revision,
     traceparent, tracestate, created_at
-) VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, '', '', $10)`,
+) VALUES ($1, $2, $3, $4, 1, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		record.Outbox.ID,
 		record.Outbox.ExecutionID,
 		int64(record.Outbox.Generation),
@@ -127,6 +157,8 @@ INSERT INTO elitea_runtime.command_outbox (
 		int32(policy.Priority),
 		timing.Deadline,
 		policy.LimitsRevision,
+		traceparent,
+		tracestate,
 		timing.AdmittedAt,
 	); err != nil {
 		return fmt.Errorf("insert command outbox: %w", err)

@@ -17,9 +17,12 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 // tracesPath is the OTLP/HTTP path for the traces signal. The spec fixes it,
@@ -119,19 +122,36 @@ type Provider struct {
 // otel.Tracer(...) and otelhttp middleware anywhere in the process pick it up
 // without threading the Provider through every call site.
 //
+// When Enabled is false or no OTLP endpoint is configured, New installs no-op
+// trace and metric providers instead of defaulting to localhost:4318.
+//
 // Call Shutdown on process exit to flush telemetry data.
 func New(ctx context.Context, cfg Config) (*Provider, error) {
+	if len(otel.GetTextMapPropagator().Fields()) == 0 {
+		otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+			propagation.TraceContext{},
+			propagation.Baggage{},
+		))
+	}
+
 	if !cfg.Enabled {
 		slog.Info("observability: OTel disabled, using no-op providers")
+		otel.SetTracerProvider(tracenoop.NewTracerProvider())
+		otel.SetMeterProvider(metricnoop.NewMeterProvider())
 		return &Provider{cfg: cfg}, nil
 	}
 
-	var opts []otlptracehttp.Option
-	endpoint := cfg.tracesEndpoint()
-	if endpoint != "" {
-		opts = append(opts, otlptracehttp.WithEndpointURL(endpoint))
+	endpoint := strings.TrimSpace(cfg.tracesEndpoint())
+	if endpoint == "" {
+		slog.Info("observability: OTLP endpoint unset, using no-op trace and metric exporters",
+			"service", cfg.ServiceName,
+		)
+		otel.SetTracerProvider(tracenoop.NewTracerProvider())
+		otel.SetMeterProvider(metricnoop.NewMeterProvider())
+		return &Provider{cfg: cfg}, nil
 	}
-	exporter, err := otlptracehttp.New(ctx, opts...)
+
+	exporter, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(endpoint))
 	if err != nil {
 		return nil, fmt.Errorf("observability: create OTLP trace exporter: %w", err)
 	}

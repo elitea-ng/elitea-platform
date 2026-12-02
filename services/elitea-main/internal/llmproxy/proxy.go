@@ -98,6 +98,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Body:     r.Body,
 		Identity: p.identity(r),
 	}
+	// Once ExecutionVerifier admits an execution id, bind it as the support_ref
+	// so Gateway logs correlate with Worker and browser FailureReference.
+	if ref := safeSupportRefMetadata(req.Identity.ExecutionID); ref != "" {
+		r = r.WithContext(faults.WithSupportRef(r.Context(), ref))
+	}
 	// A model call whose execution id does not verify keeps going without it
 	// (the id is dropped, the call is not attributed). A metered tool call
 	// may not: its spend exists only to land on a run, and a worker that

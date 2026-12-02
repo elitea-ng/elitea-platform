@@ -1295,6 +1295,13 @@ impl RecoverableNode {
                 attempt,
                 recovering_started,
             );
+            tracing::info!(
+                node = self.body.name(),
+                attempt,
+                recovering = recovering_started,
+                step = context.step,
+                "Dispatching pipeline node execution attempt"
+            );
             // A default-policy node keeps its pre-existing first identity. A later
             // attempt exists only as a platform re-run after a lost runtime and
             // uses the ordinal identity Main derives the same way.

@@ -149,6 +149,11 @@ impl DockerSupervisor {
             .try_acquire()
             .map_err(|_| SupervisorError::Busy)?;
         let scope = authorization.scope();
+        tracing::info!(
+            event = "sandbox_preparation_started",
+            language = ?request.language(),
+            "Admitting sandbox dependency preparation request"
+        );
         let record = self.ledger.reserve(scope).await?;
         if !matches!(record.phase, Phase::Reserved | Phase::Dispatched) {
             return self.preparation_terminal(scope, record).await;

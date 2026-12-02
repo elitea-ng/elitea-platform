@@ -164,6 +164,7 @@ func (service *CurrentApplicationStartService) StartCurrentAdhoc(
 	outcome, err := service.startCurrentAdhoc(ctx, request)
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
+			slog.String("operation", "Admitting adhoc model execution turn"),
 			slog.Int64("project_id", request.ProjectID),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.Int64("target_participant_id", request.TargetParticipantID),
@@ -338,6 +339,16 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		service.notifyMentionedUsers(ctx, request.mentionRequest())
 	}
 	service.beginRunBrief(ctx, chain, outcome.ExecutionID, request.UserInput)
+	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
+		"Admitting adhoc model execution turn",
+		slog.Int64("project_id", request.ProjectID),
+		slog.String("conversation_uuid", request.ConversationUUID),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", responseMessageID),
+		slog.String("trigger_origin", string(request.TriggerOrigin)),
+		slog.Bool("created", outcome.Created),
+	)
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: responseMessageID, Created: outcome.Created,

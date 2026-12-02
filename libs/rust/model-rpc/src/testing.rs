@@ -77,6 +77,14 @@ impl Bridge {
                     .map_err(|_| Status::invalid_argument("authorization"))?,
             );
         }
+        for key in ["x-elitea-support-ref", "traceparent", "tracestate"] {
+            if let Some(value) = metadata.get(key)
+                && let Ok(text) = value.to_str()
+                && !text.is_empty()
+            {
+                request = request.header(key, text);
+            }
+        }
         if let Some(call) = call {
             if !call.project_id.is_empty() {
                 request = request.header("x-project-id", &call.project_id);

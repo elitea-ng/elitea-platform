@@ -149,3 +149,47 @@ func TestStartRoute_BadRequestPreservesLegacyErrorMessageWithSupportRef(t *testi
 		})
 	}
 }
+
+func TestStartRoute_LogsNarrativeActionContextWithoutLeakingPrompt(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(logx.New(&logs, logx.Options{Level: slog.LevelInfo}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	useCase := &currentStartUseCaseStub{
+		outcome: agentexecutionapp.CurrentApplicationStartOutcome{
+			ExecutionID:       "exec-http-123",
+			CommandID:         "cmd-http-123",
+			ResponseMessageID: "10000000-0000-4000-8000-000000000099",
+			Created:           true,
+		},
+	}
+	permissions := currentStartPermissionResolverFunc(func(
+		_ context.Context, _ auth.User, _, _ string,
+	) (auth.PermissionResolution, error) {
+		return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+	})
+	route := apimw.SupportRef(newCurrentStartRoute(t, useCase, permissions))
+
+	const secretPrompt = "PRIVATE_USER_PROMPT_ROUTE_SECRET"
+	body := strings.Replace(validCurrentStartBody(), `"user_input":"hello"`, `"user_input":"`+secretPrompt+`"`, 1)
+	req := currentStartRequest(body)
+	rec := httptest.NewRecorder()
+	route.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200, body = %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(logs.String(), secretPrompt) {
+		t.Fatalf("route log leaked user prompt: %s", logs.String())
+	}
+	var line map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSpace(logs.String())), &line); err != nil {
+		t.Fatalf("unmarshal log %q: %v", logs.String(), err)
+	}
+	if line["msg"] != "Accepted agent execution start request" ||
+		line["execution_id"] != "exec-http-123" ||
+		line["support_ref"] == "" {
+		t.Fatalf("unexpected route narrative log: %v", line)
+	}
+}

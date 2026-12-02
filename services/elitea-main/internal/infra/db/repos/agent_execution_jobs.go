@@ -903,6 +903,9 @@ WHERE execution_id = $1 AND generation = $2`,
 	); err != nil {
 		return executionapp.AdmissionOutcome{}, nil, fmt.Errorf("insert agent command outbox: %w", err)
 	}
+	if err := persistOutboxTraceContext(ctx, pgxExecutor{queryer: tx}, admission.Record.Outbox.ID); err != nil {
+		return executionapp.AdmissionOutcome{}, nil, err
+	}
 	facts := recordFacts(admission.Record, timing.AdmittedAt, agentApplicationVersionID(admission))
 	facts.applicationID, facts.governed = admission.ApplicationID(), admission.GovernedCredentials
 	if facts.applicationVersionID > 0 {

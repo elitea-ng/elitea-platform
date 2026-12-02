@@ -1654,6 +1654,12 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
             // Admission also constructs the command-bound projection/session
             // plan, so deterministic local failures happen before PAT issuance.
             tracing::Span::current().record("stage", "admission");
+            tracing::info!(
+                event = "agent_assembly_started",
+                execution_kind = ?assembly.request().kind,
+                session_backend = self.sessions.name(),
+                "Assembling direct agent execution session"
+            );
             let tool_policy = policy_for_guardrails(
                 assembly.request().payload.toolkit_guardrails.as_ref(),
                 &self.tool_policy,
@@ -1675,6 +1681,12 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
                 .resolve_attachment_contents(self.platform.as_ref(), true)
                 .await;
             tracing::Span::current().record("stage", "admission");
+            tracing::info!(
+                event = "agent_assembly_started",
+                execution_kind = ?assembly.request().kind,
+                session_backend = self.sessions.name(),
+                "Assembling direct agent execution session"
+            );
             let redeemed = self
                 .redeem_for_runner(assembly, tool_policy.as_ref())
                 .await?;

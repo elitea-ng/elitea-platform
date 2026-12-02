@@ -1998,3 +1998,69 @@ fn a_soul_with_a_capability_key_is_refused() {
         assert!(OrdinaryNoToolProfile::validate(&request).is_err(), "{soul}");
     }
 }
+
+#[test]
+fn pipeline_static_resume_v1_is_admitted_under_continuation_and_rejections_carry_causes() {
+    let mut request = ordinary_request(AgentExecutionKind::Application);
+    set_application_agent_type(&mut request, "pipeline");
+    set_application_instructions(&mut request, "nodes: []");
+    request.payload.should_continue = true;
+    request.payload.user_input = UserInput::Text("continue".to_owned());
+    request.payload.meta.insert(
+        crate::agents::graph::static_pause::PIPELINE_STATIC_RESUME_META_KEY.to_owned(),
+        json!({
+            "revision": 1,
+            "pause_id": format!("pipeline-static:sha256:{}", "a".repeat(64)),
+        }),
+    );
+
+    OrdinaryNoToolProfile::validate_pipeline_shell(&request, true)
+        .expect("valid pipeline_static_resume_v1 must be admitted under Continuation");
+
+    let fresh_err = OrdinaryNoToolProfile::validate_pipeline_shell(&request, false).unwrap_err();
+    assert_eq!(
+        fresh_err.code(),
+        NativeAgentAssemblyErrorCode::UnsupportedCapability
+    );
+    let fresh_cause = fresh_err
+        .cause()
+        .expect("fresh rejection must carry a cause");
+    assert_eq!(fresh_cause.code(), "native_agent.unsupported_profile");
+    assert!(
+        fresh_cause
+            .detail()
+            .is_some_and(|d| d.contains("payload.meta")),
+        "unexpected cause detail: {:?}",
+        fresh_cause.detail()
+    );
+
+    request.payload.meta.insert(
+        crate::agents::graph::static_pause::PIPELINE_STATIC_RESUME_META_KEY.to_owned(),
+        json!({}),
+    );
+    let malformed_err = OrdinaryNoToolProfile::validate_pipeline_shell(&request, true).unwrap_err();
+    assert_eq!(
+        malformed_err.code(),
+        NativeAgentAssemblyErrorCode::UnsupportedCapability
+    );
+    assert!(
+        malformed_err
+            .cause()
+            .and_then(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::detail)
+            .is_some_and(|d| d.contains("payload.meta"))
+    );
+
+    let mut vision = ordinary_request(AgentExecutionKind::Application);
+    vision.payload.supports_vision = true;
+    let vision_err = OrdinaryNoToolProfile::validate(&vision).unwrap_err();
+    assert_eq!(
+        vision_err.code(),
+        NativeAgentAssemblyErrorCode::UnsupportedCapability
+    );
+    assert_eq!(
+        vision_err
+            .cause()
+            .and_then(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::detail),
+        Some("supports_vision flag is not admitted")
+    );
+}

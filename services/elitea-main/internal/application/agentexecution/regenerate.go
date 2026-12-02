@@ -204,6 +204,7 @@ func (service *CurrentApplicationStartService) RegenerateCurrentAgent(
 	outcome, err := service.regenerateCurrentAgent(ctx, request)
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
+			slog.String("operation", "Regenerating agent execution response"),
 			slog.Int64("project_id", request.ProjectID),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.String("response_message_id", request.ResponseMessageID),
@@ -259,6 +260,16 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
+	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
+		"Regenerating agent execution response",
+		slog.Int64("project_id", request.ProjectID),
+		slog.String("conversation_uuid", target.ConversationUUID),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", request.ResponseMessageID),
+		slog.String("capability_id", capabilityID),
+		slog.Bool("created", outcome.Created),
+	)
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: request.ResponseMessageID, Created: outcome.Created,

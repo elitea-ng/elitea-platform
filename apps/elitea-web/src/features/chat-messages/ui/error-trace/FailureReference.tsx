@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Box, Button, Typography } from '@mui/material';
+import type { Theme } from '@mui/material/styles';
 import { t } from '@/shared/i18n';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
@@ -8,6 +9,7 @@ interface FailureReferenceProps {
   readonly messageId: string;
   readonly code: string | undefined;
   readonly supportRef?: string | undefined;
+  readonly executionId?: string | undefined;
 }
 
 /** No code and no stored id (a client-side message): there is nothing a log lookup can use but the time. */
@@ -17,7 +19,11 @@ function NoReference(): ReactNode {
       <Typography component="summary" variant="bodyMedium" sx={{ cursor: 'pointer' }}>
         {t('chatMessages.error.supportDetails', 'Details for support')}
       </Typography>
-      <Typography variant="bodyMedium" component="p" color="text.secondary">
+      <Typography
+        variant="bodyMedium"
+        component="p"
+        sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}
+      >
         {t('chatMessages.error.noReference', 'No error reference is available for this failure. Contact your administrator and say when it happened.')}
       </Typography>
     </Box>
@@ -25,14 +31,18 @@ function NoReference(): ReactNode {
 }
 
 /** Copy public identifiers without copying conversation content or internal traces. */
-export function FailureReference({ messageId, code, supportRef }: FailureReferenceProps): ReactNode {
+export function FailureReference({ messageId, code, supportRef, executionId }: FailureReferenceProps): ReactNode {
   // The welcome message is a client-side placeholder (it carries the index run
   // history's failure as well): its id names nothing a server log could find.
-  const realMessageId = messageId === WELCOME_MESSAGE_ID ? undefined : messageId;
+  const trimmedMessageId = messageId.trim();
+  const realMessageId = trimmedMessageId && trimmedMessageId !== WELCOME_MESSAGE_ID ? trimmedMessageId : undefined;
+  const realCode = code?.trim() ? code.trim() : undefined;
   const realSupportRef = supportRef?.trim() ? supportRef.trim() : undefined;
+  const realExecutionId = executionId?.trim() ? executionId.trim() : undefined;
   const reference = [
-    code ? `Error code: ${code}` : undefined,
+    realCode ? `Error code: ${realCode}` : undefined,
     realSupportRef ? `Support ref: ${realSupportRef}` : undefined,
+    realExecutionId ? `Execution ID: ${realExecutionId}` : undefined,
     realMessageId ? `Message ID: ${realMessageId}` : undefined,
   ]
     .filter(Boolean).join('\n');
@@ -45,7 +55,11 @@ export function FailureReference({ messageId, code, supportRef }: FailureReferen
       <Typography component="pre" variant="bodySmall" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', my: 1 }}>
         {reference}
       </Typography>
-      <Typography variant="bodyMedium" component="p" color="text.secondary">
+      <Typography
+        variant="bodyMedium"
+        component="p"
+        sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}
+      >
         {t('chatMessages.error.operatorDiagnostics', 'Share this reference with your administrator. Detailed diagnostics are available to operators in service logs.')}
       </Typography>
       <Button size="small" data-testid="failure-reference-copy" onClick={() => { void handleCopy(reference); }}>

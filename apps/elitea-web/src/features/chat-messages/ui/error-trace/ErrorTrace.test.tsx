@@ -81,4 +81,32 @@ describe('ErrorTrace', () => {
       'Error code: DEPENDENCY_UNAVAILABLE\nSupport ref: exec-abc-123\nMessage ID: msg-99',
     );
   });
+
+  it('displays and copies executionId alongside supportRef, code, and messageId in FailureReference', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    renderWithTheme(
+      <FailureReference
+        messageId="msg-100"
+        code="INTERNAL"
+        supportRef="sr-feedbeef12345678"
+        executionId="exec-xyz-789"
+      />,
+    );
+
+    const refBox = screen.getByTestId('failure-reference');
+    expect(refBox).toHaveTextContent('Error code: INTERNAL');
+    expect(refBox).toHaveTextContent('Support ref: sr-feedbeef12345678');
+    expect(refBox).toHaveTextContent('Execution ID: exec-xyz-789');
+    expect(refBox).toHaveTextContent('Message ID: msg-100');
+
+    fireEvent.click(screen.getByTestId('failure-reference-copy'));
+    expect(writeText).toHaveBeenCalledWith(
+      'Error code: INTERNAL\nSupport ref: sr-feedbeef12345678\nExecution ID: exec-xyz-789\nMessage ID: msg-100',
+    );
+  });
 });

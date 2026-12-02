@@ -90,6 +90,14 @@ func (service *CurrentAgentCancellationService) Cancel(
 
 	outcome, err := service.store.CancelCurrentAgent(ctx, request)
 	if err == nil {
+		logExecutionAction(ctx,
+			"Cancelling agent execution response",
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("response_message_id", request.ResponseMessageID),
+			slog.Bool("deleted", outcome.Deleted),
+			slog.Bool("salvaged", outcome.Salvaged),
+			slog.Bool("replay", outcome.Replay),
+		)
 		return outcome, nil
 	}
 	if contextError := ctx.Err(); contextError != nil {
@@ -97,6 +105,7 @@ func (service *CurrentAgentCancellationService) Cancel(
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		logExecutionFault(ctx, faults.ExecutionCancelFailed, err,
+			slog.String("operation", "Cancelling agent execution response"),
 			slog.Int64("project_id", request.ProjectID),
 			slog.String("response_message_id", request.ResponseMessageID),
 		)
@@ -104,12 +113,14 @@ func (service *CurrentAgentCancellationService) Cancel(
 	}
 	if errors.Is(err, ErrCurrentAgentCancelNotAllowed) {
 		logExecutionFault(ctx, faults.ExecutionCancelNotAllowed, err,
+			slog.String("operation", "Cancelling agent execution response"),
 			slog.Int64("project_id", request.ProjectID),
 			slog.String("response_message_id", request.ResponseMessageID),
 		)
 		return CurrentAgentCancelOutcome{}, err
 	}
 	logExecutionFault(ctx, faults.ExecutionCancelFailed, err,
+		slog.String("operation", "Cancelling agent execution response"),
 		slog.Int64("project_id", request.ProjectID),
 		slog.String("response_message_id", request.ResponseMessageID),
 	)

@@ -600,3 +600,34 @@ func TestImageEditReadsTheBodyOnDemandAndRefusesASecondHead(t *testing.T) {
 		t.Fatalf("a second head = %v, want InvalidArgument", err)
 	}
 }
+
+func TestModelServicePropagatesTraceparentFromIncomingMetadata(t *testing.T) {
+	pki := grpcauthtest.NewPKI(t)
+	var seenTraceparent string
+	var seenExecutionID string
+	address := start(t, pki, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenTraceparent = r.Header.Get("Traceparent")
+		seenExecutionID = r.Header.Get("X-Elitea-Execution-Id")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+
+	const wantTP = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	ctx := metadata.AppendToOutgoingContext(bearer(context.Background(), goodToken), "traceparent", wantTP)
+	resp, err := client(t, address, pki.ClientTLS(t, workerName)).Embeddings(ctx, &llmv1.EmbeddingsRequest{
+		Call: &llmv1.ModelCall{ProjectId: "7", ExecutionId: "exec-model-123"},
+		Body: []byte(`{"input":"hi"}`),
+	})
+	if err != nil {
+		t.Fatalf("Embeddings: %v", err)
+	}
+	if string(resp.GetBody()) != `{"ok":true}` {
+		t.Fatalf("body = %s", resp.GetBody())
+	}
+	if seenTraceparent != wantTP {
+		t.Fatalf("Traceparent header = %q, want %q", seenTraceparent, wantTP)
+	}
+	if seenExecutionID != "exec-model-123" {
+		t.Fatalf("X-Elitea-Execution-Id = %q, want exec-model-123", seenExecutionID)
+	}
+}

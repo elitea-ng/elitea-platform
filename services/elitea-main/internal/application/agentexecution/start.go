@@ -417,6 +417,7 @@ func (service *CurrentApplicationStartService) StartCurrentApplication(
 	outcome, err := service.startCurrentApplication(ctx, request)
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
+			slog.String("operation", "Admitting application agent execution turn"),
 			slog.Int64("project_id", request.ProjectID),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.Int64("target_participant_id", request.TargetParticipantID),
@@ -632,6 +633,18 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if outcome.Created {
 		service.notifyMentionedUsers(ctx, request)
 	}
+	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
+		"Admitting application agent execution turn",
+		slog.Int64("project_id", request.ProjectID),
+		slog.String("conversation_uuid", request.ConversationUUID),
+		slog.Int64("application_id", target.ApplicationID),
+		slog.Int64("application_version_id", target.ApplicationVersionID),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", responseMessageID),
+		slog.String("trigger_origin", string(request.TriggerOrigin)),
+		slog.Bool("created", outcome.Created),
+	)
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: responseMessageID, Created: outcome.Created,

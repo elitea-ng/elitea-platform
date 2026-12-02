@@ -24,6 +24,7 @@ use crate::agents::request::AgentExecutionPayload;
 
 pub(crate) const STATIC_PAUSE_METADATA_KEY: &str = "elitea.pipeline.static_pause";
 pub(crate) const STATIC_PAUSE_SCHEMA: &str = "elitea.pipeline.static-pause.v1";
+pub(crate) const PIPELINE_STATIC_RESUME_META_KEY: &str = "pipeline_static_resume_v1";
 pub(crate) const PRINTER_CHILD_GUARDRAIL_TYPE: &str = "pipeline_printer";
 pub(crate) const STATIC_PAUSE_MESSAGE: &str = "Pipeline paused. Type a message to continue.";
 pub(crate) const STATIC_TEXT_RESUME_STATE_KEY: &str = "__elitea_static_text_resume_v1";
@@ -277,7 +278,7 @@ impl PipelineTextContinuation {
         let printer = PrinterContinuation::from_payload(payload)?;
         let expected_pause_id = payload
             .meta
-            .get("pipeline_static_resume_v1")
+            .get(PIPELINE_STATIC_RESUME_META_KEY)
             .map(|raw| {
                 let object = raw.as_object().ok_or_else(PipelineResumeError::invalid)?;
                 let id = object

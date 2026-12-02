@@ -235,3 +235,45 @@ async fn dropping_the_stream_cancels_the_handler() {
         .await
         .expect("the handler's stream was not dropped after the client cancelled");
 }
+
+#[tokio::test]
+async fn support_ref_and_trace_headers_propagate_over_http2_rpc() {
+    let app = Router::new().fallback(|request: Request| async move {
+        let headers = request.headers();
+        let summary = format!(
+            "{}|{}|{}|{}",
+            headers
+                .get("x-elitea-execution-id")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default(),
+            headers
+                .get("x-elitea-support-ref")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default(),
+            headers
+                .get("traceparent")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default(),
+            headers
+                .get("tracestate")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default(),
+        );
+        ([("content-type", "application/json")], summary).into_response()
+    });
+    let origin = serve(with_model_service(app, "/llm/v1")).await;
+    let mut models = client(origin).await;
+    let mut req = request("good", b"{}");
+    req.execution_id = Some("exec-rpc-1".to_owned());
+    req.support_ref = Some("sr-rpc-1".to_owned());
+    req.traceparent = Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01".to_owned());
+    req.tracestate = Some("rojo=00f067aa0ba902b7".to_owned());
+    let response = call(&mut models, Route::Embeddings, req)
+        .await
+        .expect("call");
+    assert_eq!(response.status, StatusCode::OK);
+    assert_eq!(
+        read(response).await,
+        b"exec-rpc-1|sr-rpc-1|00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01|rojo=00f067aa0ba902b7"
+    );
+}

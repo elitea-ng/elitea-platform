@@ -14,6 +14,7 @@ import (
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
 	"google.golang.org/protobuf/proto"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestAgentProducerBuildsReferenceOnlyCommandsForBothCurrentSemantics(t *testing.T) {
@@ -206,5 +207,41 @@ func validAgentTransportDispatch() agentexecutionapp.AgentExecutionDispatch {
 		ClientStreamID:        "conversation-1",
 		ClientMessageID:       "response-1",
 		SIOEvent:              "chat_predict",
+	}
+}
+
+func TestAgentProducerInjectsTraceparentFromContextWhenUnset(t *testing.T) {
+	appender := &appenderStub{}
+	producer, err := NewAgentExecutionProducer(validAgentProducerConfig(), &signerStub{}, appender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
+	ctx := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID:    traceID,
+		SpanID:     spanID,
+		TraceFlags: trace.FlagsSampled,
+	}))
+
+	dispatch := validAgentTransportDispatch()
+	prepared, err := producer.PrepareAgentExecution(ctx, dispatch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := producer.AppendPrepared(ctx, dispatch.OutboxID, prepared); err != nil {
+		t.Fatal(err)
+	}
+	var envelope runtimev1.SignedWorkerCommandEnvelopeV1
+	if err := proto.Unmarshal(appender.value, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	var command runtimev1.WorkerCommandV1
+	if err := proto.Unmarshal(envelope.GetWorkerCommandBytes(), &command); err != nil {
+		t.Fatal(err)
+	}
+	wantTP := "00-" + traceID.String() + "-" + spanID.String() + "-01"
+	if command.GetTraceparent() != wantTP {
+		t.Fatalf("WorkerCommandV1.Traceparent = %q, want %q", command.GetTraceparent(), wantTP)
 	}
 }

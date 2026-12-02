@@ -105,6 +105,13 @@ pub struct ModelRequest {
     pub project_id: Option<String>,
     /// The run the spend is attributed to (`X-Elitea-Execution-Id`).
     pub execution_id: Option<String>,
+    /// Support reference propagated to Main/Gateway (`x-elitea-support-ref`),
+    /// defaulting to `execution_id` when present.
+    pub support_ref: Option<String>,
+    /// Optional W3C `traceparent` for distributed trace correlation.
+    pub traceparent: Option<String>,
+    /// Optional W3C `tracestate`.
+    pub tracestate: Option<String>,
     /// The body's Content-Type: required for an image edit (the multipart
     /// boundary), ignored otherwise.
     pub content_type: Option<String>,
@@ -121,6 +128,8 @@ impl std::fmt::Debug for ModelRequest {
             .field("bearer", &"<redacted>")
             .field("project_id", &self.project_id)
             .field("execution_id", &self.execution_id)
+            .field("support_ref", &self.support_ref)
+            .field("trace_context_present", &self.traceparent.is_some())
             .field("content_type", &self.content_type)
             .field("body_bytes", &self.body.len())
             .finish_non_exhaustive()
@@ -165,10 +174,15 @@ impl ModelRequest {
                     .map_err(|_| CallError::Malformed("anthropic-beta is not text"))
             })
             .collect::<Result<_, _>>()?;
+        let execution_id = text("x-elitea-execution-id")?;
+        let support_ref = text("x-elitea-support-ref")?.or_else(|| execution_id.clone());
         Ok(Self {
             bearer,
             project_id: text("x-project-id")?,
-            execution_id: text("x-elitea-execution-id")?,
+            execution_id,
+            support_ref,
+            traceparent: text("traceparent")?,
+            tracestate: text("tracestate")?,
             content_type: text("content-type")?,
             anthropic_version: text("anthropic-version")?,
             anthropic_beta,
@@ -199,6 +213,27 @@ impl ModelRequest {
         let mut request = tonic::Request::new(message);
         if let Some(bearer) = self.bearer_metadata()? {
             request.metadata_mut().insert("authorization", bearer);
+        }
+        if let Some(support_ref) = self
+            .support_ref
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            && let Ok(value) = MetadataValue::try_from(support_ref)
+        {
+            request.metadata_mut().insert("x-elitea-support-ref", value);
+        }
+        if let Some(traceparent) = self
+            .traceparent
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            && let Ok(value) = MetadataValue::try_from(traceparent)
+        {
+            request.metadata_mut().insert("traceparent", value);
+        }
+        if let Some(tracestate) = self.tracestate.as_deref().filter(|value| !value.is_empty())
+            && let Ok(value) = MetadataValue::try_from(tracestate)
+        {
+            request.metadata_mut().insert("tracestate", value);
         }
         Ok(request)
     }
@@ -590,8 +625,39 @@ mod tests {
         assert_eq!(request.bearer, "tok-123");
         assert_eq!(request.project_id.as_deref(), Some("7"));
         assert_eq!(request.execution_id.as_deref(), Some("exec"));
+        assert_eq!(request.support_ref.as_deref(), Some("exec"));
         assert_eq!(request.anthropic_beta, ["a", "b"]);
         assert!(!format!("{request:?}").contains("tok-123"));
+    }
+
+    #[test]
+    fn support_ref_and_trace_headers_propagate_to_grpc_metadata() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-elitea-execution-id", HeaderValue::from_static("exec-1"));
+        headers.insert(
+            "x-elitea-support-ref",
+            HeaderValue::from_static("sr-override-1"),
+        );
+        headers.insert(
+            "traceparent",
+            HeaderValue::from_static("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"),
+        );
+        let request = ModelRequest::from_http_parts(&headers, Bytes::new()).expect("valid headers");
+        let grpc_req = request.tonic_request(()).expect("grpc request");
+        assert_eq!(
+            grpc_req
+                .metadata()
+                .get("x-elitea-support-ref")
+                .and_then(|v| v.to_str().ok()),
+            Some("sr-override-1")
+        );
+        assert_eq!(
+            grpc_req
+                .metadata()
+                .get("traceparent")
+                .and_then(|v| v.to_str().ok()),
+            Some("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+        );
     }
 
     #[test]

@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -112,7 +113,8 @@ func OtelMiddleware(next http.Handler) http.Handler {
 		// with a bounded name and replace it with the registered chi pattern only
 		// after routing completes.
 		method := normalizedHTTPMethod(r.Method)
-		ctx, span := tracer.Start(r.Context(), method+" request")
+		parentCtx := propagation.TraceContext{}.Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+		ctx, span := tracer.Start(parentCtx, method+" request")
 		defer span.End()
 
 		activeRequests.Add(ctx, 1)

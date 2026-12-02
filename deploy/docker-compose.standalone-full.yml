@@ -540,6 +540,7 @@ services:
       # exists. That is right for a cluster and wrong for a laptop.
       # Set it to "auto" to reproduce the cluster posture.
       LLM_BUDGET_REQUIRE_ENFORCEMENT: "${LLM_BUDGET_REQUIRE_ENFORCEMENT:-off}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
       # TLS material for the gRPC listener. It always requires a client cert;
       # the gateway refuses to start without all three files.
       GATEWAY_TLS_CERT_FILE: /run/certs/gateway-server.crt
@@ -1507,6 +1508,7 @@ services:
       ELITEA_DEEPWIKI_CALLBACK_CA_FILE: /run/elitea-subapp/runtime-ca.crt
       ELITEA_DEEPWIKI_CALLBACK_CERT_FILE: /run/elitea-subapp/subapp-callback-client.crt
       ELITEA_DEEPWIKI_CALLBACK_KEY_FILE: /run/elitea-subapp/subapp-callback-client.key
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
     expose:
       - "9443"
     volumes:
@@ -1696,6 +1698,7 @@ services:
       ELITEA_INVENTORY_CALLBACK_CA_FILE: /run/elitea-subapp/runtime-ca.crt
       ELITEA_INVENTORY_CALLBACK_CERT_FILE: /run/elitea-subapp/subapp-callback-client.crt
       ELITEA_INVENTORY_CALLBACK_KEY_FILE: /run/elitea-subapp/subapp-callback-client.key
+      OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
     expose:
       - "9443"
     volumes:

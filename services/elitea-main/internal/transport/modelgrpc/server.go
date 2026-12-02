@@ -309,6 +309,13 @@ func newRequest(ctx context.Context, path string, call *llmv1.ModelCall, content
 	if executionID != "" {
 		request.Header.Set(headerExecutionID, executionID)
 	}
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		for _, key := range []string{"traceparent", "tracestate"} {
+			if vals := md.Get(key); len(vals) == 1 && vals[0] != "" && len(vals[0]) <= maxSelectorBytes && HeaderSafe(vals[0]) {
+				request.Header.Set(key, vals[0])
+			}
+		}
+	}
 	return request, nil
 }
 

@@ -69,3 +69,10 @@ func logExecutionFault(ctx context.Context, code faults.Code, err error, attrs .
 	}
 	faults.Log(ctx, slog.Default(), executionFaultLevel(err), faults.New(code, err, attrs...))
 }
+
+func logExecutionAction(ctx context.Context, message string, attrs ...slog.Attr) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	slog.Default().LogAttrs(ctx, slog.LevelInfo, message, attrs...)
+}
