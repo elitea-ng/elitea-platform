@@ -18,9 +18,15 @@ const IMPORTS = "import { Typography } from '@mui/material';\n";
 const CASES = [
   ['component="h1" on Typography', 'export const A = () => <Typography variant="headingLarge" component="h1">x</Typography>;', 'src/pages/admin', 1],
   ['component={"h1"}', 'export const A = () => <Typography component={"h1"}>x</Typography>;', 'src/features/foo/ui', 1],
+  ['component={`h1`}', 'export const A = () => <Typography component={`h1`}>x</Typography>;', 'src/features/foo/ui', 1],
+  ['component h1 in a conditional', "export const A = ({ c }) => <Typography component={c ? 'h1' : 'h2'}>x</Typography>;", 'src/features/foo/ui', 1],
   ['a native h1', 'export const A = () => <h1>x</h1>;', 'src/features/foo/ui', 1],
+  ['headingLarge renders an h1 by the theme mapping', 'export const A = () => <Typography variant="headingLarge">x</Typography>;', 'src/features/foo/ui', 1],
+  ['MUI variant h1', 'export const A = () => <Typography variant="h1">x</Typography>;', 'src/features/foo/ui', 1],
+  ['headingLarge with component h1 counts once', 'export const A = () => <Typography variant="headingLarge" component="h1">x</Typography>;', 'src/features/foo/ui', 1],
+  ['headingLarge as an h2 is not a page title', 'export const A = () => <Typography variant="headingLarge" component="h2">x</Typography>;', 'src/features/foo/ui', 0],
   ['an h2 is not a page title', 'export const A = () => <Typography component="h2">x</Typography>;', 'src/features/foo/ui', 0],
-  ['a heading variant without h1', 'export const A = () => <Typography variant="headingLarge">x</Typography>;', 'src/features/foo/ui', 0],
+  ['a smaller heading variant', 'export const A = () => <Typography variant="headingMedium">x</Typography>;', 'src/features/foo/ui', 0],
   ['PageHeader itself in shared/ui', 'export const A = () => <Typography component="h1">x</Typography>;', 'src/shared/ui/page-frame', 0],
 ];
 
