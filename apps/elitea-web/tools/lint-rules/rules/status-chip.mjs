@@ -14,18 +14,24 @@
  *   import { Chip } from '@mui/material'          (any local name)
  *   import Chip from '@mui/material/Chip'
  *   import { Chip } from '@mui/material/Chip'
- *   <Chip color="success" />   <Chip color={tone} />   <Chip color="default" /> is not counted
+ *   import * as Mui from '@mui/material'          (`<Mui.Chip>`)
+ *   <Chip color="success" />   <Chip color={tone} />
+ * Not counted: <Chip color="default" />, <Chip color={undefined} /> (MUI's
+ * default too), and a colour MUI cannot see from the attribute (a spread).
  * shared/ui is exempt in scripts/style-ratchet.oxlintrc.json.
  */
 const MESSAGE = '[status-chip] a status comes from StatusChip (shared/ui/status-chip); if it is not enough, extend StatusChip';
 
-function isChipImport(node) {
+/** The local names an import binds to MUI's Chip; `namespaces` gets `import * as M` of `@mui/material`. */
+function chipNames(node, namespaces) {
   const source = node.source.value;
   if (source !== '@mui/material' && source !== '@mui/material/Chip') return [];
   if (node.importKind === 'type') return [];
   const names = [];
   for (const spec of node.specifiers) {
     if (spec.importKind === 'type') continue;
+    if (spec.type === 'ImportNamespaceSpecifier' && source === '@mui/material') namespaces.add(spec.local.name);
+    if (spec.type === 'ImportNamespaceSpecifier' && source === '@mui/material/Chip') namespaces.add(`${spec.local.name}#default`);
     if (spec.type === 'ImportDefaultSpecifier' && source === '@mui/material/Chip') names.push(spec.local.name);
     if (spec.type === 'ImportSpecifier') {
       const imported = spec.imported.type === 'Identifier' ? spec.imported.name : spec.imported.value;
@@ -40,9 +46,21 @@ function isDefaultColour(value) {
   if (value.type === 'Literal') return value.value === 'default';
   if (value.type === 'JSXExpressionContainer') {
     const e = value.expression;
+    if (e.type === 'Identifier' && e.name === 'undefined') return true;
     return (e.type === 'Literal' && e.value === 'default') || (e.type === 'TemplateLiteral' && e.expressions.length === 0 && e.quasis[0]?.value.cooked === 'default');
   }
   return false;
+}
+
+/** A JSX name bound to MUI's Chip: a local name, or `Namespace.Chip` of `import * as Namespace`. */
+function isChip(name, chips, namespaces) {
+  if (name.type === 'JSXIdentifier') return chips.has(name.name);
+  return (
+    name.type === 'JSXMemberExpression' &&
+    name.object.type === 'JSXIdentifier' &&
+    ((namespaces.has(name.object.name) && name.property.name === 'Chip') ||
+      (namespaces.has(`${name.object.name}#default`) && name.property.name === 'default'))
+  );
 }
 
 export const statusChip = {
@@ -53,12 +71,13 @@ export const statusChip = {
   },
   create(context) {
     const chips = new Set();
+    const namespaces = new Set();
     return {
       ImportDeclaration(node) {
-        for (const name of isChipImport(node)) chips.add(name);
+        for (const name of chipNames(node, namespaces)) chips.add(name);
       },
       JSXOpeningElement(node) {
-        if (node.name.type !== 'JSXIdentifier' || !chips.has(node.name.name)) return;
+        if (!isChip(node.name, chips, namespaces)) return;
         const colour = node.attributes.find((a) => a.type === 'JSXAttribute' && a.name.type === 'JSXIdentifier' && a.name.name === 'color');
         if (colour && !isDefaultColour(colour.value)) context.report({ node: colour, message: MESSAGE });
       },

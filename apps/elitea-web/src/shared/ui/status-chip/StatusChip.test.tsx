@@ -44,6 +44,8 @@ describe('StatusChip', () => {
     expect(chip).toHaveTextContent('Failed');
     expect(chip).toHaveAttribute('data-tone', 'danger');
     expect(chip).toHaveAttribute('data-variant', 'chip');
+    // The fill is a role (the colour of the legacy `background.eliteaDefault`), not a legacy id.
+    expect(getComputedStyle(chip).background).toContain('--el-palette-role-bg');
   });
 
   it('text: no outline', () => {
@@ -71,6 +73,29 @@ describe('StatusChip', () => {
     const word = screen.getByText('Expired');
     expect(getComputedStyle(word).position).toBe('absolute');
     expect(getComputedStyle(word).overflow).toBe('hidden');
+    // The box holds the hidden word, so it adds no scroll extent further out.
+    expect(getComputedStyle(screen.getByTestId('s')).position).toBe('relative');
+  });
+
+  it('label: the word in role.text, muted in role.textMuted; other variants refuse muted', () => {
+    renderWithTheme(
+      <>
+        <StatusChip
+          tone="neutral"
+          label="Expired"
+          muted
+        />
+        <StatusChip
+          tone="neutral"
+          label="Never"
+        />
+      </>,
+    );
+    expect(getComputedStyle(screen.getByText('Expired')).color).toBe('var(--el-palette-role-textMuted)');
+    expect(getComputedStyle(screen.getByText('Never')).color).toBe('var(--el-palette-role-text)');
+    // @ts-expect-error `muted` is for the label variant only.
+    const refused = <StatusChip tone="neutral" label="Expired" variant="chip" muted />;
+    expect(refused).toBeTruthy();
   });
 });
 
