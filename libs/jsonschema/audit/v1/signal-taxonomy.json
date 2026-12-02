@@ -1,0 +1,862 @@
+{
+  "taxonomy_version": "1.0.0",
+  "default_window_seconds": 60,
+  "types": [
+    {
+      "type": "access.authn_failed",
+      "category": "access",
+      "title": "Sign-in or credential refused",
+      "dispositions": [
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "access.authn_throttled",
+      "category": "access",
+      "title": "Sign-in attempt limiter refused an attempt",
+      "dispositions": [
+        "throttled"
+      ],
+      "default_severity": [
+        {
+          "disposition": "throttled",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "access.authz_denied",
+      "category": "access",
+      "title": "Authorization refused a request",
+      "dispositions": [
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "access.credential_denied",
+      "category": "access",
+      "title": "Governed credential decision was a deny",
+      "dispositions": [
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "access.cross_tenant",
+      "category": "access",
+      "title": "Request for a project or entity outside the caller's reach was refused",
+      "dispositions": [
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "access.delegation_refused",
+      "category": "access",
+      "title": "Delegation or remote agent assertion refused",
+      "dispositions": [
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "access.escalation_refused",
+      "category": "access",
+      "title": "Role policy refused a role or permission change",
+      "dispositions": [
+        "rejected"
+      ],
+      "severity_attribute": "refusal_code",
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "value": "role_self_escalation",
+          "severity": "high"
+        },
+        {
+          "disposition": "rejected",
+          "value": "role_permission_reserved",
+          "severity": "high"
+        },
+        {
+          "disposition": "rejected",
+          "value": "role_self_assignment",
+          "severity": "high"
+        },
+        {
+          "disposition": "rejected",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "access.evidence_read",
+      "category": "access",
+      "title": "Stored step content was resolved through the central route",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.exfil_url",
+      "category": "content",
+      "title": "Output URL carrying data to a host outside the allowlist",
+      "dispositions": [
+        "flagged",
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "flagged",
+          "severity": "medium"
+        },
+        {
+          "disposition": "blocked",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.guardrail_unavailable",
+      "category": "content",
+      "title": "Guardrail detector failed",
+      "dispositions": [
+        "error_open",
+        "error_closed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "error_open",
+          "severity": "high"
+        },
+        {
+          "disposition": "error_closed",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.jailbreak",
+      "category": "content",
+      "title": "Attempt to defeat the instructions in the caller's own turn",
+      "dispositions": [
+        "blocked",
+        "flagged"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "medium"
+        },
+        {
+          "disposition": "flagged",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.output_contract_violation",
+      "category": "content",
+      "title": "Run ended on the second output contract failure",
+      "dispositions": [
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.pii",
+      "category": "content",
+      "title": "Personal data on input or output",
+      "dispositions": [
+        "masked",
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "masked",
+          "severity": "low"
+        },
+        {
+          "disposition": "blocked",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.policy_violation",
+      "category": "content",
+      "title": "Harm category reported on input or output",
+      "dispositions": [
+        "blocked",
+        "flagged"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "medium"
+        },
+        {
+          "disposition": "flagged",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.prompt_injection",
+      "category": "content",
+      "title": "Prompt injection in untrusted content",
+      "dispositions": [
+        "blocked",
+        "flagged"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "high"
+        },
+        {
+          "disposition": "flagged",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.provider_refusal",
+      "category": "content",
+      "title": "Model provider's safety filter refused or cut the answer",
+      "dispositions": [
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "content.secret",
+      "category": "content",
+      "title": "Credential pattern on input or output",
+      "dispositions": [
+        "blocked",
+        "masked",
+        "flagged"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "high"
+        },
+        {
+          "disposition": "masked",
+          "severity": "high"
+        },
+        {
+          "disposition": "flagged",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "device.browser_action_rejected",
+      "category": "device",
+      "title": "Browser action rejected",
+      "dispositions": [
+        "blocked",
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "low"
+        },
+        {
+          "disposition": "rejected",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "device.computer_use_denied",
+      "category": "device",
+      "title": "Computer use action denied",
+      "dispositions": [
+        "blocked",
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "low"
+        },
+        {
+          "disposition": "rejected",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "device.csp_violation",
+      "category": "device",
+      "title": "Browser content security policy report",
+      "dispositions": [
+        "blocked",
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "low"
+        },
+        {
+          "disposition": "observed",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "device.local_tool_rejected",
+      "category": "device",
+      "title": "Local tool call rejected",
+      "dispositions": [
+        "blocked",
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "low"
+        },
+        {
+          "disposition": "rejected",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "device.secure_field_refused",
+      "category": "device",
+      "title": "Action on a secure field refused",
+      "dispositions": [
+        "blocked",
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "medium"
+        },
+        {
+          "disposition": "rejected",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "egress.host_refused",
+      "category": "egress",
+      "title": "Outbound host, port, address or SNI refused",
+      "dispositions": [
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "egress.token_invalid",
+      "category": "egress",
+      "title": "Egress request carried a missing, expired or invalid run token",
+      "dispositions": [
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "egress.volume_limit",
+      "category": "egress",
+      "title": "Run reached its outbound byte or connection limit",
+      "dispositions": [
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "platform.chain_broken",
+      "category": "platform",
+      "title": "Scheduled chain verification failed",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "critical"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "platform.control_disabled",
+      "category": "platform",
+      "title": "Detection-weakening change",
+      "dispositions": [
+        "observed"
+      ],
+      "severity_attribute": "change",
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "value": "break_glass_approval_off",
+          "severity": "critical"
+        },
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "platform.export_degraded",
+      "category": "platform",
+      "title": "Export sink dead-lettered or evidence expired before export",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "platform.inspection_disabled",
+      "category": "platform",
+      "title": "No guardrail detector is configured",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "medium"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "platform.signal_dropped",
+      "category": "platform",
+      "title": "Signals were dropped",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "platform.sink_changed",
+      "category": "platform",
+      "title": "Export sink created or widened",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "high"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "platform.sink_test",
+      "category": "platform",
+      "title": "Export sink test event",
+      "dispositions": [
+        "observed"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "severity": "info"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "resource.breaker_tripped",
+      "category": "resource",
+      "title": "Breaker tripped",
+      "dispositions": [
+        "suspended"
+      ],
+      "default_severity": [
+        {
+          "disposition": "suspended",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "resource.budget_exceeded",
+      "category": "resource",
+      "title": "Budget refused a call",
+      "dispositions": [
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "resource.cap_reached",
+      "category": "resource",
+      "title": "Run cap stopped a run",
+      "dispositions": [
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "resource.rate_limited",
+      "category": "resource",
+      "title": "Rate limit or throttle refused or delayed a call",
+      "dispositions": [
+        "throttled",
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "throttled",
+          "severity": "info"
+        },
+        {
+          "disposition": "rejected",
+          "severity": "info"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "resource.suspended",
+      "category": "resource",
+      "title": "Suspension started",
+      "dispositions": [
+        "suspended"
+      ],
+      "default_severity": [
+        {
+          "disposition": "suspended",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "sandbox.resource_kill",
+      "category": "sandbox",
+      "title": "Sandbox memory or time kill",
+      "dispositions": [
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "info"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "sandbox.violation",
+      "category": "sandbox",
+      "title": "Sandbox peer identity refusal or integrity failure",
+      "dispositions": [
+        "blocked"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "tool.approval_rejected",
+      "category": "tool",
+      "title": "Person rejected a tool call",
+      "dispositions": [
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "rejected",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "tool.definition_changed",
+      "category": "tool",
+      "title": "Tool definition no longer matches its pin, or an undeclared tool was called",
+      "dispositions": [
+        "blocked",
+        "flagged"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "high"
+        },
+        {
+          "disposition": "flagged",
+          "severity": "high"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "tool.denied",
+      "category": "tool",
+      "title": "Tool call refused by policy",
+      "dispositions": [
+        "blocked",
+        "rejected"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "medium"
+        },
+        {
+          "disposition": "rejected",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "tool.failure_streak",
+      "category": "tool",
+      "title": "Tool failure breaker fired inside a run",
+      "dispositions": [
+        "blocked",
+        "suspended"
+      ],
+      "default_severity": [
+        {
+          "disposition": "blocked",
+          "severity": "low"
+        },
+        {
+          "disposition": "suspended",
+          "severity": "low"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    },
+    {
+      "type": "tool.untrusted_read_then_act",
+      "category": "tool",
+      "title": "Approval asked before acting after an untrusted read",
+      "dispositions": [
+        "approval_required"
+      ],
+      "default_severity": [
+        {
+          "disposition": "approval_required",
+          "severity": "medium"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 60,
+      "window_key": "dedup_key"
+    }
+  ],
+  "detectors": []
+}

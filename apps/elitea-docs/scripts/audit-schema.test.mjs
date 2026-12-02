@@ -10,6 +10,10 @@ const PAGE_TEXT = readFileSync(PAGE, 'utf8');
 
 // Read the schema straight from the repo, not the docs.
 const SCHEMA = JSON.parse(readFileSync(new URL('../../../libs/jsonschema/audit/v1/event.schema.json', import.meta.url), 'utf8'));
+// The published signal registry listing (internal/securitysignal keeps it
+// equal to the registry in code).
+const TAXONOMY = JSON.parse(readFileSync(new URL('../../../libs/jsonschema/audit/v1/signal-taxonomy.json', import.meta.url), 'utf8'));
+const TYPES_PAGE_TEXT = readFileSync(join(ROOT, 'src/content/docs/reference/security-signal-types.mdx'), 'utf8');
 
 describe('audit event schema page', () => {
   it('states the unknown-field rule', () => {
@@ -36,5 +40,25 @@ describe('audit event schema page', () => {
   it('names delivery_seq and the checkpoint event', () => {
     assert.ok(PAGE_TEXT.includes('delivery_seq'), 'the reference page does not mention delivery_seq');
     assert.ok(PAGE_TEXT.includes('chain.checkpoint'), 'the reference page does not document chain.checkpoint');
+  });
+});
+
+describe('security signal types page', () => {
+  it('states the taxonomy version of the published listing', () => {
+    assert.ok(TYPES_PAGE_TEXT.includes(`taxonomy version ${TAXONOMY.taxonomy_version}`), 'the types page does not state the listing version');
+    assert.ok(PAGE_TEXT.includes(`taxonomy version ${TAXONOMY.taxonomy_version}`), 'the schema page does not state the listing version');
+    assert.ok(PAGE_TEXT.includes('/reference/security-signal-types'), 'the schema page does not link the types page');
+  });
+
+  it('lists every registered type with its floor flag', () => {
+    assert.ok(TAXONOMY.types.length >= 40, 'the listing lost its types');
+    for (const type of TAXONOMY.types) {
+      const row = TYPES_PAGE_TEXT.split('\n').find((line) => line.startsWith(`| \`${type.type}\` |`));
+      assert.ok(row, `the types page does not list ${type.type}`);
+      assert.ok(row.trimEnd().endsWith(type.floor ? '| yes |' : '| no |'), `${type.type}: the floor column disagrees with the listing`);
+      for (const r of type.default_severity) {
+        assert.ok(row.includes(`\`${r.severity}\``), `${type.type}: severity ${r.severity} is not on the page`);
+      }
+    }
   });
 });

@@ -80,6 +80,7 @@ export const homeTab: NavTab = {
         { kind: 'page', slug: 'reference/pipeline-node-reference', title: 'Pipeline node reference' },
         { kind: 'page', slug: 'reference/agent-file-format', title: 'Agent and team file format' },
         { kind: 'page', slug: 'reference/audit-event-schema', title: 'Audit event schema' },
+        { kind: 'page', slug: 'reference/security-signal-types', title: 'Security signal types' },
       ],
     },
   ],
