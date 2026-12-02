@@ -143,21 +143,27 @@ export const inlineBoxSx: SxProps<Theme> = {
   width: '100%',
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  marginTop: '0.125rem',
+  gap: 1,
+  mt: 0.5,
 };
 
 /** @public Shared with `EditControl`. */
 export const inlineInputSx: SxProps<Theme> = (theme) => ({
-  padding: '0.5rem 0.625rem',
-  backgroundColor: theme.vars.palette.background.secondary,
-  color: theme.vars.palette.text.primary,
+  px: 1.5,
+  py: 1,
+  borderRadius: theme.vars.shape.radiusSm,
+  backgroundColor: theme.vars.palette.role.surface,
+  border: `1px solid ${theme.vars.palette.role.borderStrong}`,
+  color: theme.vars.palette.role.text,
+  '&.Mui-focused': {
+    borderColor: theme.vars.palette.role.primary,
+  },
 });
 
 /** @public Shared with `EditControl`. */
 export const inlineActionsSx: SxProps<Theme> = {
   display: 'flex',
-  gap: '0.5rem',
+  gap: 1,
   alignItems: 'center',
   justifyContent: 'flex-end',
 };

@@ -329,31 +329,39 @@ export function ChatContinue({
 
 const confirmationContainerSx: SxProps<Theme> = (theme) => ({
   width: '100%',
+  boxSizing: 'border-box',
   display: 'flex',
   flexDirection: 'column',
-  padding: '0.75rem 1rem 1rem 1rem',
-  gap: '0.75rem',
+  p: 2,
+  gap: 1.5,
   borderRadius: theme.vars.shape.radiusMd,
-  backgroundColor: theme.vars.palette.background.chatContinueBackground,
+  backgroundColor: theme.vars.palette.role.elevated,
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  boxShadow: theme.vars.palette.boxShadow.aiAnswer,
   alignItems: 'flex-start',
 });
 const authorizationContainerSx: SxProps<Theme> = (theme) => ({
   width: '100%',
+  boxSizing: 'border-box',
   display: 'flex',
   flexDirection: 'column',
-  padding: '0.625rem 0.75rem',
-  gap: '0.5rem',
+  p: 2,
+  gap: 1.5,
   borderRadius: theme.vars.shape.radiusMd,
-  background: theme.vars.palette.background.chatContinueBackground,
-  border: `0.0625rem solid ${theme.vars.palette.warning.main}`,
+  backgroundColor: theme.vars.palette.role.elevated,
+  border: `1px solid ${theme.vars.palette.role.warning}`,
+  borderLeft: `3px solid ${theme.vars.palette.role.warning}`,
+  boxShadow: theme.vars.palette.boxShadow.aiAnswer,
   alignItems: 'flex-start',
 });
-const authorizationTitleSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.warning.main });
-const secondaryTextSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.secondary });
+const authorizationTitleSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.role.warning });
+const secondaryTextSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.role.textMuted });
 const detailsWrapperSx: SxProps<Theme> = (theme) => ({
   width: '100%',
+  boxSizing: 'border-box',
   borderRadius: theme.vars.shape.radiusSm,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  backgroundColor: theme.vars.palette.role.surface,
   overflow: 'hidden',
 });
 const detailsHeaderSx: SxProps<Theme> = (theme) => ({
@@ -362,13 +370,28 @@ const detailsHeaderSx: SxProps<Theme> = (theme) => ({
   border: 'none',
   textAlign: 'left',
   font: 'inherit',
-  padding: '0.375rem 0.625rem',
+  px: 1.5,
+  py: 1,
   cursor: 'pointer',
   userSelect: 'none',
-  backgroundColor: theme.vars.palette.action.hover,
+  backgroundColor: theme.vars.palette.role.surface,
+  transition: 'background-color 120ms ease',
+  '&:hover': { backgroundColor: theme.vars.palette.role.hover },
 });
-const detailsListSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.25rem', padding: '0.5rem 0.625rem' };
-const detailsRowSx: SxProps<Theme> = { display: 'flex', gap: '0.5rem', alignItems: 'flex-start' };
-const detailsLabelSx: SxProps<Theme> = (theme) => ({ fontWeight: 600, color: theme.vars.palette.text.secondary, flexShrink: 0 });
-const detailsValueSx: SxProps<Theme> = (theme) => ({ fontWeight: 400, color: theme.vars.palette.text.primary, overflowWrap: 'anywhere' });
-const buttonContainerSx: SxProps<Theme> = { display: 'flex', gap: '0.5rem', alignItems: 'center' };
+const detailsListSx: SxProps<Theme> = (theme) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 0.5,
+  px: 1.5,
+  py: 1,
+  borderTop: `1px solid ${theme.vars.palette.role.border}`,
+});
+const detailsRowSx: SxProps<Theme> = { display: 'flex', gap: 1, alignItems: 'flex-start' };
+const detailsLabelSx: SxProps<Theme> = (theme) => ({ fontWeight: 600, color: theme.vars.palette.role.textMuted, flexShrink: 0 });
+const detailsValueSx: SxProps<Theme> = (theme) => ({
+  fontWeight: 400,
+  fontFamily: theme.typography.fontFamilyMono,
+  color: theme.vars.palette.role.text,
+  overflowWrap: 'anywhere',
+});
+const buttonContainerSx: SxProps<Theme> = { display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', pt: 0.5 };

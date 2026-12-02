@@ -232,4 +232,20 @@ describe('ChatHitlActions — the ask_user clarification card', () => {
     expect(screen.queryByTestId('hitl-answer-submit')).toBeNull();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
   });
+
+  it('visibly displays option descriptions and selects an option when clicking its description row', () => {
+    const onHitlResume = vi.fn();
+    renderCard(ASK_USER_INTERRUPT, onHitlResume);
+
+    const description = screen.getByText('the shared pre-production stack');
+    expect(description).toBeVisible();
+    // Clicking the description inside the option card selects the option without
+    // polluting the button's own label text.
+    expect(screen.getByTestId('hitl-answer-option-0-0').textContent).toBe('Staging');
+    fireEvent.click(description);
+    expect(screen.getByTestId('hitl-answer-option-0-0').className).toContain('MuiButton-contained');
+    fireEvent.click(screen.getByTestId('hitl-answer-submit'));
+    const payload = onHitlResume.mock.calls[0]?.[0] as HitlResumePayload;
+    expect(JSON.parse(payload.value ?? '')).toEqual({ environment: 'Staging' });
+  });
 });

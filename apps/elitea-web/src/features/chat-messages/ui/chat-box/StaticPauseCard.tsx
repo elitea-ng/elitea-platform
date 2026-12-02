@@ -29,31 +29,40 @@ export interface StaticPauseCardProps {
 const styles = {
   container: (theme: Theme) => ({
     width: '100%',
+    boxSizing: 'border-box',
     display: 'flex',
     flexDirection: 'column',
-    padding: '0.875rem 1rem 0.9375rem',
-    gap: '0.75rem',
+    p: 2,
+    gap: 1.5,
     borderRadius: theme.vars.shape.radiusMd,
-    background: theme.vars.palette.background.chatContinueBackground,
+    backgroundColor: theme.vars.palette.role.elevated,
+    border: `1px solid ${theme.vars.palette.role.border}`,
+    borderLeft: `3px solid ${theme.vars.palette.role.signal}`,
+    boxShadow: theme.vars.palette.boxShadow.aiAnswer,
     alignItems: 'flex-start',
   }),
-  message: (theme: Theme) => ({ color: theme.vars.palette.text.secondary }),
+  message: (theme: Theme) => ({ color: theme.vars.palette.role.text }),
   printerContent: (theme: Theme) => ({
     color: theme.vars.palette.role.text,
-    borderLeft: '2px solid',
-    borderColor: theme.vars.palette.divider,
-    paddingLeft: 1.5,
+    backgroundColor: theme.vars.palette.role.surface,
+    border: `1px solid ${theme.vars.palette.role.border}`,
+    borderLeft: `2px solid ${theme.vars.palette.role.signal}`,
+    borderRadius: theme.vars.shape.radiusSm,
+    px: 1.5,
+    py: 1,
+    boxSizing: 'border-box',
     width: '100%',
+    whiteSpace: 'pre-wrap',
     wordBreak: 'break-word',
   }),
   guidance: (theme: Theme) => ({
     color: theme.vars.palette.role.textMuted,
-    borderTop: '1px solid',
-    borderColor: theme.vars.palette.divider,
-    paddingTop: 1,
+    borderTop: `1px solid ${theme.vars.palette.role.border}`,
+    pt: 1,
     width: '100%',
   }),
-  buttons: { display: 'flex', gap: '0.625rem', alignItems: 'center', flexWrap: 'wrap' },
+  error: (theme: Theme) => ({ color: theme.vars.palette.role.danger }),
+  buttons: { display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', pt: 0.5 },
 } as const;
 
 export function StaticPauseCard({ message, guidance, disabled = false, error, onContinue }: StaticPauseCardProps): ReactNode {
@@ -81,7 +90,7 @@ export function StaticPauseCard({ message, guidance, disabled = false, error, on
         </Typography>
       )}
       {error && (
-        <Typography variant="bodySmall" component="p" role="alert" sx={{ color: 'error.main' }}>
+        <Typography variant="bodySmall" component="p" role="alert" sx={styles.error}>
           {error}
         </Typography>
       )}

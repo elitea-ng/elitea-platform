@@ -23,6 +23,9 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo } from 'react';
 
+import Box from '@mui/material/Box';
+import type { SxProps, Theme } from '@mui/material/styles';
+
 import { AnswerMessageItems } from './AnswerMessageItems';
 import type { AnswerItem } from './AnswerMessageItems';
 import { SelectableAnswerText } from './SelectableAnswerText';
@@ -76,6 +79,28 @@ export interface AnswerContentProps {
   readonly onCreateCanvasFromSelection?: ((payload: AnswerCanvasSelection) => void) | undefined;
 }
 
+const answerProseSx: SxProps<Theme> = (theme) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 1.5,
+  width: '100%',
+  color: theme.vars.palette.role.text,
+  '& p': { margin: 0 },
+  '& p + p': { marginTop: 1 },
+  '& ul, & ol': { marginY: 0.5, paddingLeft: 3 },
+  '& blockquote': {
+    margin: 0,
+    paddingLeft: 1.5,
+    borderLeft: `3px solid ${theme.vars.palette.role.borderStrong}`,
+    color: theme.vars.palette.role.textMuted,
+  },
+  '& hr': {
+    border: 'none',
+    borderTop: `1px solid ${theme.vars.palette.role.border}`,
+    marginY: 1.5,
+  },
+});
+
 export function AnswerContent({
   content,
   items,
@@ -101,7 +126,7 @@ export function AnswerContent({
   const selectionHandler = onCreateCanvasFromSelection !== undefined && !isStreaming ? onSelectionCanvas : undefined;
 
   return (
-    <>
+    <Box sx={answerProseSx}>
       {!!content && !hasTextItems && (
         <SelectableAnswerText
           content={content}
@@ -121,6 +146,6 @@ export function AnswerContent({
           {...(selectionHandler !== undefined ? { onCreateCanvasFromSelection: selectionHandler } : {})}
         />
       )}
-    </>
+    </Box>
   );
 }

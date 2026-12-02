@@ -123,4 +123,19 @@ describe('ApplicationAnswerThinking', () => {
     );
     expect(completedSerialize).toHaveBeenCalledTimes(1);
   });
+
+  it('renders each tool step with a separate status badge alongside the step name', () => {
+    renderWithTheme(
+      <ApplicationAnswerThinking
+        actions={actions([
+          { id: 'c1', type: 'tool', name: 'lookup', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'found' },
+        ])}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Thought for/ }));
+    const row = screen.getByTestId('chat-tool-action');
+    expect(row.getAttribute('data-tool-action-name')).toBe('lookup');
+    expect(within(row).getByText('lookup')).toBeVisible();
+    expect(within(row).getByText('complete')).toBeVisible();
+  });
 });

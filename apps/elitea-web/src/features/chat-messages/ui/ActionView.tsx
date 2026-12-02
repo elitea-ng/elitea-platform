@@ -100,6 +100,13 @@ export interface ActionViewProps {
   readonly isSelected?: boolean;
 }
 
+function statusToneColor(theme: Theme, status: string | undefined, isError: boolean): string {
+  if (isError) return theme.vars.palette.role.danger;
+  if (status === 'complete') return theme.vars.palette.role.success;
+  if (status === 'processing' || status === 'running') return theme.vars.palette.role.primary;
+  return theme.vars.palette.role.textMuted;
+}
+
 /**
  * `ActionView` — renders a single tool action (thinking step, tool call,
  * or LLM response) in the streaming or completed state. Clicking it opens
@@ -138,33 +145,68 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
         data-testid="chat-tool-action"
         data-tool-action-name={action.name ?? ''}
         onClick={handleClick}
-        sx={{
-          p: 1,
+        sx={(theme: Theme) => ({
+          px: 1.5,
+          py: 1,
           mb: 0.5,
-          borderRadius: 0.5,
-          border: isSelected ? '1px solid' : '1px solid transparent',
-          borderColor: isError ? 'error.main' : isSelected ? 'primary.main' : 'transparent',
-          backgroundColor: isError ? 'error.lighter' : isSelected ? 'action.selected' : 'transparent',
+          borderRadius: theme.vars.shape.radiusMd,
+          border: `1px solid ${
+            isError
+              ? theme.vars.palette.role.danger
+              : isSelected
+                ? theme.vars.palette.role.primary
+                : theme.vars.palette.role.border
+          }`,
+          backgroundColor: isError
+            ? theme.vars.palette.background.wrongBkg
+            : isSelected
+              ? theme.vars.palette.role.selected
+              : theme.vars.palette.role.elevated,
           cursor: 'pointer',
-          fontFamily: (theme: Theme) => theme.typography.fontFamilyMono,
-          fontSize: (theme: Theme) => theme.typography.bodySmall.fontSize,
+          fontFamily: theme.typography.fontFamilyMono,
+          fontSize: theme.typography.bodySmall.fontSize,
           overflow: 'hidden',
-        }}
+          transition: 'background-color 120ms ease, border-color 120ms ease',
+          '&:hover': {
+            backgroundColor: isError ? theme.vars.palette.background.wrongBkg : theme.vars.palette.role.hover,
+            borderColor: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.borderStrong,
+          },
+        })}
       >
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
+          <Typography
+            variant="labelSmall"
+            sx={(theme: Theme) => ({
+              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.primary,
+              fontWeight: 600,
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            })}
+          >
+            {action.name || action.type || 'Action'}
+          </Typography>
+          {action.status && (
+            <Typography
+              variant="labelSmall"
+              component="span"
+              sx={(theme: Theme) => ({
+                flexShrink: 0,
+                px: 1,
+                borderRadius: theme.vars.shape.radiusPill,
+                border: `1px solid ${theme.vars.palette.role.border}`,
+                backgroundColor: theme.vars.palette.role.surface,
+                color: statusToneColor(theme, action.status, isError),
+              })}
+            >
+              {action.status}
+            </Typography>
+          )}
+        </Box>
         <Typography
           variant="bodySmall"
-          sx={{
-            display: 'block',
-            color: isError ? 'error.main' : 'primary.main',
-            fontWeight: 600,
-            mb: 0.25,
-          }}
-        >
-          {action.name || action.type || 'Action'}
-        </Typography>
-        <Typography
-          variant="bodySmall"
-          sx={{
+          sx={(theme: Theme) => ({
             // Clamped rather than free-flowing since a reasoning model's row
             // holds its ENTIRE chain of thought (`lib/chatStreamReasoning.ts`),
             // which is hundreds of lines and would bury the answer under its
@@ -175,10 +217,10 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
             WebkitBoxOrient: 'vertical',
             WebkitLineClamp: 8,
             overflow: 'hidden',
-            color: 'text.secondary',
+            color: theme.vars.palette.role.textMuted,
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-word',
-          }}
+          })}
         >
           {displayText || '...'}
         </Typography>
@@ -189,7 +231,7 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
           <Typography
             data-testid="chat-tool-action-partial-output"
             variant="bodySmall"
-            sx={{ display: 'block', mt: 0.25, color: 'warning.main', fontWeight: 600 }}
+            sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.warning, fontWeight: 600 })}
           >
             {t('chatMessages.actionView.partialOutput', 'Partial output — some of this result did not arrive.')}
           </Typography>

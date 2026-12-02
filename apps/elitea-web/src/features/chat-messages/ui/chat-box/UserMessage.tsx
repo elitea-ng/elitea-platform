@@ -10,7 +10,6 @@ import type { ChangeEvent, ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import type { Theme } from '@mui/material/styles';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -21,7 +20,7 @@ import { UserMessageActions } from './UserMessageActions';
 import { TEXT_MESSAGE_ITEM_TYPE, findAttachmentItems, findQuestionItem, getItemTextContent } from './UserMessage.items';
 
 import { t } from '@/shared/i18n';
-import { conversationBubbleSx } from '@/shared/ui/conversation-column';
+import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
 import { ContinuedAutomaticallyLabel } from './UnattendedMarkers';
@@ -48,12 +47,30 @@ function userMessageContainerSx(isOwn: boolean) {
 
 /**
  * The bubble the question sits in, hugging its text up to 80% of the column:
- * the selection accent tint for the reader's own, the composer's neutral fill
- * for anyone else's. No shadow, no border.
+ * custom-crafted tinted card for the reader's own message, neutral surface
+ * card for anyone else's.
  */
 function userMessageBodySx(isOwn: boolean) {
-  const bubble = conversationBubbleSx(isOwn, '80%');
-  return (theme: Theme) => ({ ...bubble(theme), position: 'relative' } as const);
+  return (theme: Theme) =>
+    ({
+      width: 'fit-content',
+      maxWidth: '80%',
+      boxSizing: 'border-box',
+      position: 'relative',
+      backgroundColor: isOwn ? theme.vars.palette.role.selected : theme.vars.palette.role.surface,
+      border: `1px solid ${
+        isOwn
+          ? `color-mix(in srgb, ${theme.vars.palette.role.primary} 28%, ${theme.vars.palette.role.border})`
+          : theme.vars.palette.role.border
+      }`,
+      color: theme.vars.palette.role.text,
+      borderRadius: theme.vars.shape.radiusMd,
+      paddingX: 2,
+      paddingY: 1.5,
+      boxShadow: theme.vars.palette.boxShadow.aiAnswer,
+      '& p:first-of-type': { marginTop: 0 },
+      '& p:last-child': { marginBottom: 0 },
+    }) as const;
 }
 
 /** baseline `styles.textContent`. */
@@ -252,9 +269,9 @@ export function UserMessage({
     >
       {authorCaption !== '' && (
         <Typography
-          variant="bodySmall"
+          variant="labelSmall"
           data-testid="chat-message-author"
-          sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, maxWidth: '80%' })}
+          sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, maxWidth: '80%' })}
           noWrap
         >
           {authorCaption}
@@ -271,10 +288,11 @@ export function UserMessage({
             size="small"
             variant="standard"
             slotProps={{ input: { disableUnderline: true } }}
-            sx={(theme) => ({
+            sx={(theme: Theme) => ({
               borderRadius: theme.vars.shape.radiusMd,
-              border: `1px solid ${theme.vars.palette.border.userMessageEditor}`,
-              background: theme.vars.palette.background.userInputBackground,
+              border: `1px solid ${theme.vars.palette.role.primary}`,
+              backgroundColor: theme.vars.palette.role.elevated,
+              color: theme.vars.palette.role.text,
               px: 1.5,
               py: 1,
             })}
@@ -288,7 +306,7 @@ export function UserMessage({
             />
           )}
           <Box sx={{ display: 'flex', flexDirection: 'row-reverse', gap: 1, mt: 1 }}>
-            <Button
+            <BaseBtn
               size="small"
               variant="contained"
               // issue 980: BLANK ONLY. `value === resolvedContent` used to disable it
@@ -302,14 +320,14 @@ export function UserMessage({
               onClick={handleSubmit}
             >
               {t('features.chatMessages.saveAndApply', 'Save and apply')}
-            </Button>
-            <Button
+            </BaseBtn>
+            <BaseBtn
               size="small"
-              variant="outlined"
+              variant="secondary"
               onClick={handleCancel}
             >
               {t('features.chatMessages.cancel', 'Cancel')}
-            </Button>
+            </BaseBtn>
           </Box>
         </Box>
       ) : (
@@ -329,9 +347,13 @@ export function UserMessage({
           {message.interjected === true && (
             <Typography
               variant="labelSmall"
-              color="text.secondary"
               data-testid="chat-message-interjected"
-              sx={{ display: 'block', mt: 0.5 }}
+              sx={(theme: Theme) => ({
+                display: 'block',
+                mt: 0.5,
+                color: theme.vars.palette.role.textMuted,
+                fontStyle: 'italic',
+              })}
             >
               {t('features.chatMessages.sentWhileRunning', 'Sent while running')}
             </Typography>
@@ -358,10 +380,9 @@ export function UserMessage({
       {attachmentError !== null && (
         <Typography
           variant="bodySmall"
-          color="error"
           role="alert"
           data-testid="attachment-error"
-          sx={{ mt: 0.5 }}
+          sx={(theme: Theme) => ({ mt: 0.5, color: theme.vars.palette.role.danger })}
         >
           {attachmentError}
         </Typography>
