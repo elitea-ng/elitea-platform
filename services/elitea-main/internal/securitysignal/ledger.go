@@ -406,6 +406,25 @@ WITH appended AS (
 SELECT appended.id, appended.recorded_at, (SELECT count(*) FROM moved)
   FROM appended`
 
+// lockPartitionHead creates and locks a partition's head row, as Append
+// does first, without appending. Coalescing (E0.5a) takes it before a window
+// row, so every writer locks a partition head before any window row and a
+// fold never waits on a window while holding nothing an append needs. The
+// lock is held until the caller's transaction ends; a later Append in the
+// same transaction locks the row again at no cost.
+func (a *Appender) lockPartitionHead(ctx context.Context, tx pgx.Tx, partition string) error {
+	started := time.Now()
+	_, err := tx.Exec(ctx, createHeadSQL, partition)
+	if err == nil {
+		_, err = tx.Exec(ctx, lockHeadSQL, partition)
+	}
+	recordHeadLockWait(ctx, a.headLockWait, partition, err, time.Since(started))
+	if err != nil {
+		return fmt.Errorf("%w: lock partition head: %w", ErrAppendFailed, err)
+	}
+	return nil
+}
+
 // Appender writes ledger rows. Ingest (E0.4) is its only production caller.
 type Appender struct {
 	headLockWait metric.Float64Histogram

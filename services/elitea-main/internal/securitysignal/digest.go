@@ -45,6 +45,9 @@ const (
 const (
 	dedupLabel  = "elitea.security_signal.dedup.v1"
 	digestLabel = "elitea.security_signal.digest.v1"
+	// windowSubjectLabel keys the coalescing window of a type whose registry
+	// key is KeySubject (E0.5a).
+	windowSubjectLabel = "elitea.security_signal.window.subject.v1"
 )
 
 // Purposes of a digest under the digest label.
@@ -195,6 +198,18 @@ func DedupKey(ks KeySource, f DedupFields) (string, error) {
 		return "", err
 	}
 	return keyedValue(key, dedupLabel, f.values()...), nil
+}
+
+// subjectWindowKey is the coalescing window key of a subject-keyed type: the
+// type, the owning partition and the subject surrogate, made with the
+// current deployment key. The partition keeps one window inside one owning
+// project, so a window never folds another project's ids.
+func subjectWindowKey(ks KeySource, signalType string, projectID int64, subject string) (string, error) {
+	key, err := currentDigestKey(ks)
+	if err != nil {
+		return "", err
+	}
+	return keyedValue(key, windowSubjectLabel, signalType, strconv.FormatInt(projectID, 10), subject), nil
 }
 
 // ContentDigest is the keyed digest of an untrusted part or a stored
