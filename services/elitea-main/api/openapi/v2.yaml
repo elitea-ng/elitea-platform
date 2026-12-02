@@ -23496,7 +23496,7 @@ components:
       type: object
       required: [name, built_in]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/console.go:137 — an
+        NOTE(W2): internal/api/v2/adminaccess/console.go:157 — an
         administration role, by name. `built_in` is the deployment's seed
         record, not the name; `display_name` is set for a built-in role only.
       properties:
@@ -23508,7 +23508,7 @@ components:
       type: object
       required: [id, label_key, level]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/console.go:131 — one item the
+        NOTE(W2): internal/api/v2/adminaccess/console.go:151 — one item the
         caller can open.
       properties:
         id:
@@ -23528,7 +23528,7 @@ components:
       type: object
       required: [id, label_key, items]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/console.go:125 — one area with
+        NOTE(W2): internal/api/v2/adminaccess/console.go:145 — one area with
         at least one item the caller can open.
       properties:
         id:
@@ -23546,7 +23546,7 @@ components:
       type: object
       required: [id, level, expires_at, server_time]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/console.go:188 — the active
+        NOTE(W2): internal/api/v2/adminaccess/console.go:163 — the active
         elevation of the caller's browser session (ADR-0059 decision 5),
         read from the elevation ledger. Another session of the same person
         has none.
@@ -23564,16 +23564,27 @@ components:
 
     AdminConsoleDocument:
       type: object
-      required: [areas, roles, elevation, admin_console_areas]
+      required: [areas, actions, roles, elevation]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/console.go:119 — the console
+        NOTE(W2): internal/api/v2/adminaccess/console.go:135 — the console
         capability document (ADR-0059 decision 6). It names areas, items,
-        levels and roles, never a permission and never a person.
+        levels, actions and roles, never a permission and never a person.
       properties:
         areas:
           type: array
           description: Empty when the caller holds no administration permission.
           items: { $ref: '#/components/schemas/AdminConsoleArea' }
+        actions:
+          type: array
+          description: >
+            The console actions the caller holds, sorted: the controls that
+            are narrower than their item, such as Delete on Projects
+            (internal/adminaccess/console_actions.go, R4.9, issue 2623). The
+            console disables a control whose action is absent. Empty when the
+            caller holds no administration permission.
+          items:
+            type: string
+            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, toolkit_type_manage, users_manage]
         roles:
           type: array
           description: The caller's administration roles, built-in roles first.
@@ -23583,20 +23594,12 @@ components:
             - $ref: '#/components/schemas/AdminConsoleElevation'
           nullable: true
           description: The active elevation, null when there is none.
-        admin_console_areas:
-          type: boolean
-          description: >
-            The platform setting of the same name (ADR-0059 R3.2, issue 2532),
-            the same for every caller: true when the console renders its six
-            labelled areas, false when it keeps the two unlabelled groups. On
-            by default; an upgraded deployment starts with it off for one
-            release.
 
     AdminConsoleGrantingRole:
       type: object
       required: [name, built_in, level]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/console.go:158 — a role that
+        NOTE(W2): internal/api/v2/adminaccess/console.go:182 — a role that
         opens the item, at the level it opens it.
       properties:
         name: { type: string }
@@ -23610,7 +23613,7 @@ components:
       type: object
       required: [id, area, label_key, area_label_key, available, granting_roles]
       description: >
-        NOTE(W2): internal/api/v2/adminaccess/console.go:149 — one console
+        NOTE(W2): internal/api/v2/adminaccess/console.go:173 — one console
         item and the roles that grant it, by role name. It names no person.
       properties:
         id: { type: string }
@@ -28249,9 +28252,8 @@ paths:
         as no administration route gate admits one. `elevation` is null until
         the elevation ledger ships. The document is a statement of what the
         server will answer, not an enforcement: every route keeps its own gate.
-        It supersedes the permission names the admin SPA reads today
-        (`window.admin_ui_config.permissions` and the checked-in
-        adminPermissionRegistry.json); those go when the console reads this.
+        It is the only statement of what the admin console shows: the SPA
+        reads no permission list (ADR-0059 R4.9, issue 2623).
       tags: [admin]
       responses:
         '200':
@@ -28263,25 +28265,25 @@ paths:
               examples:
                 super_admin:
                   summary: Global administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null, "admin_console_areas": true}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
                 admin:
                   summary: Platform administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null, "admin_console_areas": true}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
                 llm_manager:
                   summary: LLM manager
-                  value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null, "admin_console_areas": true}
+                  value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "actions": [], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null}
                 project_administrator:
                   summary: Project administrator (all projects)
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "read"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "read"}]}], "roles": [{"name": "project_administrator", "display_name": "Project administrator (all projects)", "built_in": true}], "elevation": null, "admin_console_areas": true}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "read"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "read"}]}], "actions": ["project_create", "project_delete", "projects_edit"], "roles": [{"name": "project_administrator", "display_name": "Project administrator (all projects)", "built_in": true}], "elevation": null}
                 security_auditor:
                   summary: Security auditor
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "access", "label_key": "pages.admin.console.item.access", "level": "read"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "roles": [{"name": "security_auditor", "display_name": "Security auditor", "built_in": true}], "elevation": null, "admin_console_areas": true}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "access", "label_key": "pages.admin.console.item.access", "level": "read"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_review"], "roles": [{"name": "security_auditor", "display_name": "Security auditor", "built_in": true}], "elevation": null}
                 emergency_access:
                   summary: Emergency access
-                  value: {"areas": [{"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "roles": [{"name": "emergency_access", "display_name": "Emergency access", "built_in": true}], "elevation": null, "admin_console_areas": true}
+                  value: {"areas": [{"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["break_glass_request"], "roles": [{"name": "emergency_access", "display_name": "Emergency access", "built_in": true}], "elevation": null}
                 no_administration_role:
                   summary: A signed-in user with no administration permission
-                  value: {"areas": [], "roles": [], "elevation": null, "admin_console_areas": true}
+                  value: {"areas": [], "actions": [], "roles": [], "elevation": null}
         '401': { $ref: '#/components/responses/401' }
         '500': { $ref: '#/components/responses/500' }
         '503':

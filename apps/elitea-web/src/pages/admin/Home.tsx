@@ -16,8 +16,7 @@
  *
  * `./AdminConsoleOutlet` decides that the index is Home: a caller with one
  * area lands on it instead, and a caller with none sees
- * `AdminConsoleNoAccess` below. With the `admin_console_areas` switch off the
- * index keeps rendering Users.
+ * `AdminConsoleNoAccess` below.
  *
  * Break-glass on Home (R3.3b, issue 2612, `./HomeBreakGlass`): the active
  * elevation of the session, the caller's own request in each state with
@@ -46,7 +45,7 @@ import { AdminSupportContact } from './AdminItemAccessDenied';
 import type { AdminConsoleNavArea, ConsoleItemLevel } from './adminConsoleAreas';
 import { homeIsTheRequest } from './adminHomeRequest';
 import { ADMIN_ITEM } from './adminItemIds';
-import { BREAK_GLASS_PERMISSION, breakGlassHolds, elevationListHolds } from './breakGlassPermissions';
+import { BREAK_GLASS_ACTION, useConsoleActionAccess, type ConsoleActionAccess } from './breakGlassPermissions';
 import { HomeElevation, HomeEmergencyRequest, HomeOwnRequest } from './HomeBreakGlass';
 import { useAdminAppRequests } from './api/adminAppRequestsApi';
 import { usePendingElevationRequests } from './api/adminBreakGlassApi';
@@ -103,7 +102,7 @@ interface QueueDefinition {
   readonly id: string;
   readonly itemId: string;
   /** Whether the caller holds what the queue needs, when the item opens for more than that. */
-  readonly holds?: () => boolean;
+  readonly holds?: (access: ConsoleActionAccess) => boolean;
   readonly path: string;
   readonly label: () => string;
   readonly useCount: () => QueueCount;
@@ -134,7 +133,7 @@ const QUEUES: readonly QueueDefinition[] = [
   {
     id: 'break-glass-approvals',
     itemId: ADMIN_ITEM.breakGlass,
-    holds: () => breakGlassHolds(BREAK_GLASS_PERMISSION.approve),
+    holds: (access) => access.holds(BREAK_GLASS_ACTION.approve),
     path: '/security/break-glass',
     label: () => t('pages.admin.home.queue.elevationApprovals', 'Elevation requests awaiting your answer'),
     useCount: useElevationApprovalsCount,
@@ -142,7 +141,7 @@ const QUEUES: readonly QueueDefinition[] = [
   {
     id: 'break-glass-reviews',
     itemId: ADMIN_ITEM.breakGlass,
-    holds: () => breakGlassHolds(BREAK_GLASS_PERMISSION.review) && elevationListHolds(),
+    holds: (access) => access.holds(BREAK_GLASS_ACTION.review) && access.elevationListHolds,
     path: '/security/break-glass',
     label: () => t('pages.admin.home.queue.elevationReviews', 'Elevations awaiting your review'),
     useCount: useElevationReviewsCount,
@@ -150,7 +149,7 @@ const QUEUES: readonly QueueDefinition[] = [
   {
     id: 'break-glass-reverts',
     itemId: ADMIN_ITEM.breakGlass,
-    holds: () => breakGlassHolds(BREAK_GLASS_PERMISSION.manage),
+    holds: (access) => access.holds(BREAK_GLASS_ACTION.manage),
     path: '/security/break-glass',
     label: () => t('pages.admin.home.queue.elevationReverts', 'Changes to revert after an unauthorized elevation'),
     useCount: useElevationRevertsCount,
@@ -158,8 +157,8 @@ const QUEUES: readonly QueueDefinition[] = [
 ];
 
 /** A queue the caller can act on: its item at `write`, and what it needs held. */
-function actsOn(queue: QueueDefinition, itemLevel: ConsoleItemLevel): boolean {
-  return itemLevel(queue.itemId) === 'write' && (queue.holds?.() ?? true);
+function actsOn(queue: QueueDefinition, itemLevel: ConsoleItemLevel, access: ConsoleActionAccess): boolean {
+  return itemLevel(queue.itemId) === 'write' && (queue.holds?.(access) ?? true);
 }
 
 const cardSx = (theme: Theme) => ({
@@ -232,7 +231,8 @@ const gridSx = {
 const pageSx = { padding: '1rem 1.5rem', gap: '1rem' } as const;
 
 export function AdminHome({ areas, itemLevel }: AdminHomeProps): ReactNode {
-  if (homeIsTheRequest(areas)) {
+  const access = useConsoleActionAccess();
+  if (homeIsTheRequest(areas, access)) {
     return (
       <DrawerPage sx={pageSx} data-testid="admin-home">
         <Typography variant="headingLarge" component="h1" sx={{ margin: 0 }}>
@@ -243,8 +243,8 @@ export function AdminHome({ areas, itemLevel }: AdminHomeProps): ReactNode {
       </DrawerPage>
     );
   }
-  const queues = QUEUES.filter((queue) => actsOn(queue, itemLevel));
-  const asks = itemLevel(ADMIN_ITEM.breakGlass) === 'write' && breakGlassHolds(BREAK_GLASS_PERMISSION.request);
+  const queues = QUEUES.filter((queue) => actsOn(queue, itemLevel, access));
+  const asks = itemLevel(ADMIN_ITEM.breakGlass) === 'write' && access.holds(BREAK_GLASS_ACTION.request);
   return (
     <DrawerPage sx={pageSx} data-testid="admin-home">
       <Typography variant="headingLarge" component="h1" sx={{ margin: 0 }}>

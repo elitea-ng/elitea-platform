@@ -2,12 +2,12 @@
  * The admin layout over the console capability document (ADR-0059 R3.1b,
  * issue 2611).
  *
- * The document carries the `admin_console_areas` switch (R3.2, issue 2532),
- * so until it answers the navigation is unknown: a pending read shows a
- * loading state and a failed read shows an error with a retry control and no
- * navigation item, never an empty navigation, which would read as "no
- * access". Once it answers, the switch picks the six labelled areas or the
- * two unlabelled groups.
+ * The navigation is drawn from the document alone, so until it answers the
+ * navigation is unknown: a pending read shows a loading state and a failed
+ * read shows an error with a retry control and no navigation item, never an
+ * empty navigation, which would read as "no access". Once it answers, the
+ * six labelled areas render; the two unlabelled groups are gone (R4.9, issue
+ * 2623).
  */
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -38,19 +38,13 @@ installWebStorageShim();
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-interface AdminUiConfigWindow {
-  admin_ui_config?: { permissions?: readonly string[]; access?: string };
-}
-
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
-  (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: ['admin.auth.users'] };
 });
 
 afterEach(() => {
   resetGeneratedClient();
   window.localStorage.clear();
-  delete (window as unknown as AdminUiConfigWindow).admin_ui_config;
 });
 
 async function mountLayout(): Promise<void> {
@@ -126,20 +120,22 @@ describe('AdminLayout when the server refuses the document itself', () => {
 });
 
 describe('AdminLayout once the document answers', () => {
-  it('renders the six labelled areas when the switch is on', async () => {
-    server.use(getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), admin_console_areas: true }));
+  it('renders the six labelled areas', async () => {
+    server.use(getGetAdminConsoleDocumentMockHandler(getGetAdminConsoleDocumentResponseMock()));
     await mountLayout();
 
     expect(await screen.findByTestId('admin-nav-area-people_access')).toBeInTheDocument();
     expect(screen.getByTestId('admin-nav-item-users')).toBeInTheDocument();
   });
 
-  it('renders the two unlabelled groups when the switch is off', async () => {
-    server.use(getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), admin_console_areas: false }));
+  it('renders no navigation for a document that opens no item', async () => {
+    server.use(
+      getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), areas: [], roles: [] }),
+    );
     await mountLayout();
 
-    expect(await screen.findByTestId('admin-nav')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-nav-item-users')).toBeInTheDocument();
-    expect(screen.queryAllByTestId(/^admin-nav-area-/)).toHaveLength(0);
+    await waitFor(() => expect(screen.queryByTestId('admin-console-loading')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('admin-nav')).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId(/^admin-nav-item-/)).toHaveLength(0);
   });
 });

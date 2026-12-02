@@ -6,7 +6,7 @@
   { "topic": "self-assignment", "heading": "Nobody changes their own administration roles" },
   { "topic": "subset rule for custom roles", "heading": "Custom roles hand out only what they hold" },
   { "topic": "projects.settings.* for administrators", "heading": "Administrators reach the guarded settings of every project" },
-  { "topic": "navigation flag", "heading": "The six-area navigation is off on upgrade" },
+  { "topic": "navigation flag", "heading": "The six-area navigation replaces the old one" },
   { "topic": "identity trust for the global administrator", "heading": "Identity trust belongs to the global administrator" },
   { "topic": "token scopes from a browser session", "heading": "Token scopes are set from a browser session" },
   { "topic": "tokens on critical actions", "heading": "Tokens are refused on critical actions" },

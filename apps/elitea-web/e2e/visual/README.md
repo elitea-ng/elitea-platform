@@ -135,11 +135,11 @@ They are separate files because they need different things, not for tidiness:
   `internal/api/e2e_seed_persona_parity_test.go` fail otherwise.
 - **A different shell guard.** `shellSettled()` exists because the main app's
   sidebar is permission-FILTERED and renders shorter while
-  `GET /auth/permissions/...` is in flight. The admin nav has no query behind it
-  at all — it filters on `window.admin_ui_config.permissions`, which the Go
-  handler substitutes into the HTML at request time — so `adminShellSettled()`
-  asserts something else instead: that the SPA mounted and the rail is expanded
-  (its collapsed flag is persisted in `localStorage`).
+  `GET /auth/permissions/...` is in flight. The admin nav renders nothing until
+  the capability document answers and then all of its areas at once, so
+  `adminShellSettled()` asserts something else instead: that the SPA mounted, an
+  item of the document's last area is shown and the rail is expanded (its
+  collapsed flag is persisted in `localStorage`).
 
 Shared helpers (`settle()`, the base mask list, the diff tolerance) live in
 `lib/settle.ts`. They are NOT imported from `routes.visual.spec.ts`: importing a

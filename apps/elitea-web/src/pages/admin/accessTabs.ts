@@ -5,7 +5,7 @@
  */
 import { t } from '@/shared/i18n';
 
-import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
+import type { HoldsAction } from './breakGlassPermissions';
 
 const ACCESS_TABS = [
   'administrators',
@@ -19,34 +19,24 @@ const ACCESS_TABS = [
 
 export type AccessTab = (typeof ACCESS_TABS)[number];
 
-/** The permission that reads the sealed credential list, the break-glass tab's only source. */
-const BREAK_GLASS_MANAGE = 'access.breakglass.manage';
-/** The names that open the Access reads: role holders, definitions, tokens and posture (one gate). */
-const ACCESS_READ = ['access.roles.view', 'admin.auth.users', 'modes.users'] as const;
-/** The permission that reads the matrix. */
-const MATRIX_VIEW = 'configuration.roles.permissions.view';
-
-function holdsAny(names: readonly string[]): boolean {
-  return names.some((name) => adminUiShowsControlFor(name));
-}
-
 /**
- * Whether the caller is shown a tab. When the injected list is not the
- * caller's, a tab shows and the server decides, except Break-glass: its read
- * is a security audit event, so it shows only for a stated holder.
+ * Whether the caller is shown a tab, from the capability document's actions.
+ * While the document is unknown a tab shows and the server decides, except
+ * Break-glass: reading the sealed credential list is a security audit event,
+ * so it shows only for a stated holder of `break_glass_manage`.
  */
-function showsTab(tab: AccessTab, known: boolean): boolean {
+function showsTab(tab: AccessTab, holds: HoldsAction): boolean {
   switch (tab) {
     case 'break-glass':
-      return adminUiShowsControlFor(BREAK_GLASS_MANAGE);
+      return holds('break_glass_manage') === true;
     case 'matrix':
-      return !known || adminUiShowsControlFor(MATRIX_VIEW);
+      return holds('role_permissions_view') !== false;
     case 'administrators':
     case 'posture':
     case 'roles':
     case 'compare':
     case 'tokens':
-      return !known || holdsAny(ACCESS_READ);
+      return holds('access_read') !== false;
   }
 }
 
@@ -58,9 +48,8 @@ export function showsBreakGlassTab(visible: readonly AccessTab[]): boolean {
   return visible.includes('break-glass');
 }
 
-export function visibleAccessTabs(): AccessTab[] {
-  const known = adminUiPermissionsKnown();
-  return ACCESS_TABS.filter((tab) => showsTab(tab, known));
+export function visibleAccessTabs(holds: HoldsAction): AccessTab[] {
+  return ACCESS_TABS.filter((tab) => showsTab(tab, holds));
 }
 
 export function accessTabLabel(tab: AccessTab): string {

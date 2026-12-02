@@ -18,8 +18,8 @@ import { t } from '@/shared/i18n';
 
 import type { AdminUserRowActions } from './AdminUsersTable';
 import type { AdminReason } from './adminDangerousAction';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
-import { adminUiShowsControlFor } from './adminUiConfig';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
+import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
 import { downloadCsv, fetchAllPages } from './adminCsv';
 import { buildAdminUsersCsv } from './adminUsersCsv';
@@ -180,7 +180,8 @@ export function useAdminUsersPage(): AdminUsersPageState {
   // At `read` the controls are disabled (R3.4b, issue 2613), and the picker
   // lists only what each person holds.
   const access = useAdminWritable(ADMIN_ITEM.users);
-  const rolesQuery = useAdministrationRoles({ enabled: access.writable && adminUiShowsControlFor(ADMIN_ACTION_PERMISSION.usersManage) });
+  const managesUsers = useAdminConsole().holdsAction(ADMIN_ACTION.usersManage) === true;
+  const rolesQuery = useAdministrationRoles({ enabled: access.writable && managesUsers });
 
   const listQuery = useAdminUsers({
     limit: ADMIN_USERS_PAGE_SIZE,

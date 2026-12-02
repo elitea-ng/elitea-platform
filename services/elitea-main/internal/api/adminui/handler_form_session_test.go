@@ -76,7 +76,7 @@ func serveFormSession(t *testing.T, cfg Config, signIn string) adminUIConfig {
 	return injected
 }
 
-func TestServeSPA_FormSessionGetsTheOperatorsPermissions(t *testing.T) {
+func TestServeSPA_FormSessionGetsTheOperatorsAccess(t *testing.T) {
 	t.Parallel()
 
 	granted := []string{"admin.auth.users", "models.admin.audit_trail.view"}
@@ -100,13 +100,8 @@ func TestServeSPA_FormSessionGetsTheOperatorsPermissions(t *testing.T) {
 
 	injected := serveFormSession(t, cfg, "42")
 
-	if len(injected.Permissions) != len(granted) {
-		t.Fatalf("permissions = %v, want %v", injected.Permissions, granted)
-	}
-	for i, permission := range granted {
-		if injected.Permissions[i] != permission {
-			t.Errorf("permissions[%d] = %q, want %q", i, injected.Permissions[i], permission)
-		}
+	if injected.Access != accessGranted {
+		t.Fatalf("access = %q, want granted for a holder of %v", injected.Access, granted)
 	}
 	if injected.UserID != float64(42) {
 		t.Errorf("user_id = %v, want 42", injected.UserID)
@@ -178,8 +173,8 @@ func TestServeSPA_UnprovenFormSessionGetsNothing(t *testing.T) {
 
 			injected := serveFormSession(t, cfg, "1")
 
-			if len(injected.Permissions) != 0 {
-				t.Errorf("permissions = %v, want none", injected.Permissions)
+			if injected.Access == accessGranted {
+				t.Errorf("access = %q, want none", injected.Access)
 			}
 			if injected.UserID != nil {
 				t.Errorf("user_id = %v, want none", injected.UserID)
@@ -208,8 +203,8 @@ func TestServeSPA_FormSessionRefusedByResolverInjectsNoIdentity(t *testing.T) {
 
 	injected := serveFormSession(t, cfg, "42")
 
-	if len(injected.Permissions) != 0 {
-		t.Errorf("permissions = %v, want none", injected.Permissions)
+	if injected.Access == accessGranted {
+		t.Errorf("access = %q, want none", injected.Access)
 	}
 	if injected.UserID != nil || injected.UserEmail != "" || injected.UserName != "" {
 		t.Errorf("injected identity = %+v, want none", injected)
@@ -235,8 +230,8 @@ func TestServeSPA_FormSessionSurvivesAnEmailLookupFailure(t *testing.T) {
 
 	injected := serveFormSession(t, cfg, "42")
 
-	if len(injected.Permissions) != 1 || injected.Permissions[0] != "admin.auth.users" {
-		t.Errorf("permissions = %v, want [admin.auth.users]", injected.Permissions)
+	if injected.Access != accessGranted {
+		t.Errorf("access = %q, want [admin.auth.users]", injected.Access)
 	}
 	if injected.UserName != "" {
 		t.Errorf("user_name = %q, want empty so the SPA uses its own fallback", injected.UserName)
@@ -259,8 +254,8 @@ func TestServeSPA_SessionCookieStillResolvesWithoutAFormCookie(t *testing.T) {
 
 	injected := serveAdminIndex(t, cfg, validCookie(t))
 
-	if len(injected.Permissions) != 1 || injected.Permissions[0] != "admin.auth.users" {
-		t.Errorf("permissions = %v, want [admin.auth.users]", injected.Permissions)
+	if injected.Access != accessGranted {
+		t.Errorf("access = %q, want [admin.auth.users]", injected.Access)
 	}
 	if injected.UserEmail != "member@example.com" {
 		t.Errorf("user_email = %q, want member@example.com", injected.UserEmail)

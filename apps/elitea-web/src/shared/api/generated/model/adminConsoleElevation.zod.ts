@@ -54,7 +54,7 @@ export const AdminConsoleElevation = zod
       ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:188 — the active elevation of the caller's browser session (ADR-0059 decision 5), read from the elevation ledger. Another session of the same person has none.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:163 — the active elevation of the caller's browser session (ADR-0059 decision 5), read from the elevation ledger. Another session of the same person has none.\n",
   );
 
 export type AdminConsoleElevation = zod.input<typeof AdminConsoleElevation>;

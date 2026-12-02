@@ -24,7 +24,7 @@ import { t } from '@/shared/i18n';
 
 import { OverrideForm, classLabel, errorMessage, parseDays, retentionRequest } from './RetentionOverrideForm';
 import { useAdminDangerousConfirm, type AdminDangerousRequest } from './useAdminDangerousConfirm';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { useDeleteProjectOverride, useSetPlatformPolicy } from './api/adminRetentionApi';
 
@@ -65,7 +65,7 @@ function PlatformRow({
   readonly ask: (request: AdminDangerousRequest) => void;
 }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.retentionManage).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.retentionManage).disabled;
   const save = access.guard(useSetPlatformPolicy());
   const [minDays, setMinDays] = useState(String(policy.min_age_days));
   const [maxDays, setMaxDays] = useState(policy.max_age_days === null ? '' : String(policy.max_age_days));
@@ -156,7 +156,7 @@ function PlatformRow({
 
 export function RetentionPolicies({ policies }: { readonly policies: readonly RetentionPolicy[] }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.retentionManage).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.retentionManage).disabled;
   const removeOverride = access.guard(useDeleteProjectOverride());
   const confirm = useAdminDangerousConfirm();
   const [error, setError] = useState('');

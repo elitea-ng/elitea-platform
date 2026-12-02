@@ -29,8 +29,8 @@
  *
  * Every route this page calls is gated server-side on
  * `configuration.branding` (`internal/api/router.go`).
- * `window.admin_ui_config.permissions` hides the nav item and never gates
- * anything — see `./adminUiConfig`.
+ * What the console shows comes from the capability document
+ * (`./api/adminConsoleApi`), presentation only.
  */
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';

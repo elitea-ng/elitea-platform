@@ -1,8 +1,9 @@
 /**
  * The index route of the console through the REAL admin router (ADR-0059
  * decision 6; R3.3a, issue 2533): a caller whose document opens exactly one
- * area lands on that area's first item instead of Home, and with the
- * `admin_console_areas` switch off the index keeps rendering Users.
+ * area lands on that area's first item instead of Home. A document from an
+ * older server that still says `admin_console_areas: false` changes nothing:
+ * the switch is gone (R4.9, issue 2623).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -80,13 +81,12 @@ describe('the index route', () => {
     expect(screen.getByTestId('admin-nav').querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   }, testTimeout(30_000));
 
-  it('keeps rendering Users while the six-area switch is off', async () => {
+  it('renders Home and the six areas for a document that still carries the removed switch off', async () => {
     server.use(
-      http.get('*/admin/console', () => HttpResponse.json({ ...golden('super_admin'), admin_console_areas: false })),
+      http.get('*/admin/console', () => HttpResponse.json({ ...golden('security_auditor'), admin_console_areas: false })),
     );
     mountAdmin('/');
-    expect(await screen.findByTestId('admin-nav', undefined, { timeout: 10_000 })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Users' }, { timeout: 10_000 })).toBeInTheDocument();
-    expect(screen.queryByTestId('admin-home')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
+    expect(screen.getByTestId('admin-nav-area-security')).toBeInTheDocument();
   }, testTimeout(30_000));
 });

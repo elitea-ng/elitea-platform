@@ -106,7 +106,7 @@ func validCookie(t *testing.T) string {
 	})
 }
 
-func TestServeSPA_UserWithNoAdminRoleGetsNoPermissions(t *testing.T) {
+func TestServeSPA_UserWithNoAdminRoleIsDenied(t *testing.T) {
 	t.Parallel()
 
 	var seenPrincipal auth.User
@@ -121,11 +121,8 @@ func TestServeSPA_UserWithNoAdminRoleGetsNoPermissions(t *testing.T) {
 
 	injected := serveAdminIndex(t, cfg, validCookie(t))
 
-	if len(injected.Permissions) != 0 {
-		t.Fatalf("permissions = %v, want none", injected.Permissions)
-	}
-	if len(injected.Roles) != 0 {
-		t.Fatalf("roles = %v, want none", injected.Roles)
+	if injected.Access != accessDenied {
+		t.Fatalf("access = %q, want denied", injected.Access)
 	}
 	if seenPrincipal.UserID != "42" {
 		t.Errorf("resolver saw user %q, want \"42\"", seenPrincipal.UserID)
@@ -143,7 +140,7 @@ func TestServeSPA_UserWithNoAdminRoleGetsNoPermissions(t *testing.T) {
 	}
 }
 
-func TestServeSPA_SuspendedOrRefusedUserGetsNoPermissions(t *testing.T) {
+func TestServeSPA_SuspendedOrRefusedUserIsNotGranted(t *testing.T) {
 	t.Parallel()
 
 	// The resolver refuses a suspended user with auth.ErrPermissionDenied.
@@ -153,8 +150,8 @@ func TestServeSPA_SuspendedOrRefusedUserGetsNoPermissions(t *testing.T) {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	})}
 
-	if injected := serveAdminIndex(t, cfg, validCookie(t)); len(injected.Permissions) != 0 {
-		t.Fatalf("permissions = %v, want none for a refused principal", injected.Permissions)
+	if injected := serveAdminIndex(t, cfg, validCookie(t)); injected.Access == accessGranted {
+		t.Fatalf("access = %q, want none for a refused principal", injected.Access)
 	}
 }
 
@@ -167,8 +164,8 @@ func TestServeSPA_ResolverFailureGrantsNothing(t *testing.T) {
 		return auth.PermissionResolution{}, errors.New("database unavailable")
 	})}
 
-	if injected := serveAdminIndex(t, cfg, validCookie(t)); len(injected.Permissions) != 0 {
-		t.Fatalf("permissions = %v, want none when the resolver fails", injected.Permissions)
+	if injected := serveAdminIndex(t, cfg, validCookie(t)); injected.Access == accessGranted {
+		t.Fatalf("access = %q, want none when the resolver fails", injected.Access)
 	}
 }
 
@@ -176,12 +173,12 @@ func TestServeSPA_ResolverFailureGrantsNothing(t *testing.T) {
 func TestServeSPA_NilResolverGrantsNothing(t *testing.T) {
 	t.Parallel()
 
-	if injected := serveAdminIndex(t, Config{}, validCookie(t)); len(injected.Permissions) != 0 {
-		t.Fatalf("permissions = %v, want none with no resolver configured", injected.Permissions)
+	if injected := serveAdminIndex(t, Config{}, validCookie(t)); injected.Access == accessGranted {
+		t.Fatalf("access = %q, want none with no resolver configured", injected.Access)
 	}
 }
 
-func TestServeSPA_AdminGetsTheResolvedPermissions(t *testing.T) {
+func TestServeSPA_AdminIsGranted(t *testing.T) {
 	t.Parallel()
 
 	granted := []string{"admin.auth.users", "configuration.roles.roles.delete"}
@@ -192,13 +189,8 @@ func TestServeSPA_AdminGetsTheResolvedPermissions(t *testing.T) {
 	})}
 
 	injected := serveAdminIndex(t, cfg, validCookie(t))
-	if len(injected.Permissions) != len(granted) {
-		t.Fatalf("permissions = %v, want %v", injected.Permissions, granted)
-	}
-	for i, want := range granted {
-		if injected.Permissions[i] != want {
-			t.Fatalf("permissions = %v, want %v", injected.Permissions, granted)
-		}
+	if injected.Access != accessGranted {
+		t.Fatalf("access = %q, want granted for a holder of %v", injected.Access, granted)
 	}
 }
 
@@ -214,8 +206,8 @@ func TestServeSPA_AnonymousRequestResolvesNothing(t *testing.T) {
 	})}
 
 	injected := serveAdminIndex(t, cfg, "")
-	if len(injected.Permissions) != 0 {
-		t.Fatalf("permissions = %v, want none", injected.Permissions)
+	if injected.Access == accessGranted {
+		t.Fatalf("access = %q, want none", injected.Access)
 	}
 	if injected.UserID != nil {
 		t.Fatalf("user_id = %v, want null", injected.UserID)

@@ -1363,7 +1363,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// admin_elevations newest first (issue 2621, ADR-0059 R3.17). No
 	// permission. 290 stays a gap: an added migration must sit above the
 	// base head (scripts/database/check-migration-version.sh).
-	require.EqualValues(t, 292, Head(shared))
+	//
+	// 293: shared/0293_admin_console_areas_removed.sql, deletes the row
+	// admin_console.admin_console_areas that 0273 wrote, now that the console's
+	// six areas are its only navigation (issue 2623, ADR-0059 R4.9). Data
+	// only. No permission.
+	require.EqualValues(t, 293, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

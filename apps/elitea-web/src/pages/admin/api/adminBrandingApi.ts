@@ -16,8 +16,8 @@
  * failure; `useMutation` does neither.
  *
  * Every route is gated server-side on `configuration.branding`
- * (`internal/api/router.go`). `window.admin_ui_config.permissions` hides the
- * nav item and gates nothing — see `../adminUiConfig`.
+ * (`internal/api/router.go`). The capability document decides what the
+ * console shows and gates nothing.
  */
 import {
   useMutation,

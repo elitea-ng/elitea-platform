@@ -33,8 +33,8 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { t } from '@/shared/i18n';
 
-import { adminUiShowsControlFor } from './adminUiConfig';
-import { ADMIN_ITEM } from './adminItemIds';
+import { useAdminConsole } from './api/adminConsoleApi';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import {
   adminSecretFailureReason,
@@ -67,10 +67,6 @@ function isInternalSecretName(name: string): boolean {
  * therefore renders for an editor and its reads are refused, which is why the
  * server's reason is surfaced rather than a generic failure.
  */
-const PERMISSION_SECRETS_LIST = 'configuration.secrets.secret.list';
-const PERMISSION_SECRETS_CREATE = 'configuration.secrets.secret.create';
-const PERMISSION_SECRETS_EDIT = 'configuration.secrets.secret.edit';
-const PERMISSION_SECRETS_DELETE = 'configuration.secrets.secret.delete';
 
 export interface AdminSecretsPageState {
   readonly activeTab: number;
@@ -137,9 +133,13 @@ export function useAdminSecretsPage(): AdminSecretsPageState {
   const create = access.guard(useCreateAdminSecret());
   const update = access.guard(useUpdateAdminSecret());
   const remove = access.guard(useDeleteAdminSecret());
-  const createControl = useAdminActionControl(PERMISSION_SECRETS_CREATE);
-  const editControl = useAdminActionControl(PERMISSION_SECRETS_EDIT);
-  const deleteControl = useAdminActionControl(PERMISSION_SECRETS_DELETE);
+  const createControl = useAdminActionControl(ADMIN_ACTION.secretsCreate);
+  const editControl = useAdminActionControl(ADMIN_ACTION.secretsEdit);
+  const deleteControl = useAdminActionControl(ADMIN_ACTION.secretsDelete);
+  // The reveal route reads the value with `…secret.view` (the `secrets_reveal`
+  // action). The injected list used to be probed for `…secret.list`, a name
+  // no administration role carries, so the reveal never showed.
+  const canReveal = useAdminConsole().holdsAction('secrets_reveal') === true;
 
   const secrets = useMemo(() => listQuery.data ?? [], [listQuery.data]);
 
@@ -235,12 +235,7 @@ export function useAdminSecretsPage(): AdminSecretsPageState {
     errorMessage,
     savedMessage,
 
-    // The reveal is gated server-side on `…secret.view`; the SPA config
-    // advertises `…secret.list`, and the two are different grants. Rendering the
-    // toggle on the strictly weaker one and letting the server refuse is the
-    // honest ordering — hiding it on a permission the config does not carry
-    // would hide the affordance from callers who do hold `.view`.
-    canReveal: adminUiShowsControlFor(PERMISSION_SECRETS_LIST),
+    canReveal,
     createDisabled: createControl.disabled,
     editDisabled: editControl.disabled,
     deleteDisabled: deleteControl.disabled,

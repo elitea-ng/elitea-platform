@@ -9,20 +9,16 @@
  * router never mounts for a refused caller", and a test that builds the
  * router itself cannot see that gate skip its own construction.
  *
- * `window.admin_ui_config.permissions` is the ONLY source this reads (there
- * is no live "my administration permissions" endpoint — see `adminUiConfig.ts`
- * and `services/elitea-main/internal/api/adminui/handler.go`: the Go handler
- * injects it once into the served HTML, before this bundle's script tag, so
- * there is nothing here for msw to intercept). Both "denied" cases below —
- * an explicit empty list and a wholly absent config — assert the SAME
- * outcome, because the server already fails closed to `[]` on any resolver
- * error (`handler.go`'s `resolvePermissions`): a client that told those two
- * cases apart would have to invent a distinction the server does not make.
+ * `window.admin_ui_config.access` is the ONLY source the gate reads: the Go
+ * handler (`services/elitea-main/internal/api/adminui/handler.go`) injects it
+ * once into the served HTML, before this bundle's script tag, so there is
+ * nothing here for msw to intercept. A wholly absent config fails closed, the
+ * same as "denied". The injected permission list is gone (ADR-0059 R4.9,
+ * issue 2623): a list the page still carried is never read.
  */
 import { cleanup, configure, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { adminNavGroups } from '@/pages/admin/adminNavItems';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 
 import { AdminApp } from './AdminApp';
@@ -34,8 +30,6 @@ import { testTimeout } from '@/test/timeouts';
 // coverage instrumentation.
 configure({ asyncUtilTimeout: testTimeout(5_000) });
 vi.setConfig({ testTimeout: testTimeout(30_000) });
-
-const ALL_PERMISSIONS = adminNavGroups().flatMap((group) => group.items.flatMap((item) => item.anyPermission));
 
 interface AdminUiConfigWindow {
   admin_ui_config?: { permissions?: readonly string[]; access?: string };
@@ -54,8 +48,8 @@ afterEach(() => {
 });
 
 describe('AdminApp boot gate', () => {
-  it('mounts the admin router and sidebar for a caller with an admin permission', async () => {
-    (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: ALL_PERMISSIONS };
+  it('mounts the admin router and sidebar for a granted caller', async () => {
+    (window as unknown as AdminUiConfigWindow).admin_ui_config = { access: 'granted' };
 
     render(<AdminApp />);
 
@@ -63,8 +57,8 @@ describe('AdminApp boot gate', () => {
     expect(screen.queryByTestId('admin-access-denied')).not.toBeInTheDocument();
   });
 
-  it('renders the 403 page, not the router, for a caller with an empty permission list', async () => {
-    (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: [] };
+  it('renders the 403 page, not the router, for a denied caller', async () => {
+    (window as unknown as AdminUiConfigWindow).admin_ui_config = { access: 'denied' };
 
     render(<AdminApp />);
 
@@ -75,10 +69,17 @@ describe('AdminApp boot gate', () => {
   });
 
   it('renders the 403 page for a caller the handler never resolved at all', async () => {
-    // No `window.admin_ui_config` at all — `readAdminUiConfig()`'s EMPTY
-    // fallback. This is what a permission-resolution failure looks like from
-    // this bundle's side (handler.go returns `[]` on every error), so it must
-    // fail the same way as an explicit empty list, not render the console.
+    // No `window.admin_ui_config` at all: a page the handler did not serve.
+    // It fails closed, the same as "denied", never the console.
+    render(<AdminApp />);
+
+    expect(await screen.findByTestId('admin-access-denied')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-nav')).not.toBeInTheDocument();
+  });
+
+  it('reads no permission list: a list without "granted" access never mounts the console', async () => {
+    (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: ['admin.auth.users'] };
+
     render(<AdminApp />);
 
     expect(await screen.findByTestId('admin-access-denied')).toBeInTheDocument();
@@ -86,7 +87,7 @@ describe('AdminApp boot gate', () => {
   });
 
   it('never constructs the admin route tree for a refused caller', async () => {
-    (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: [] };
+    (window as unknown as AdminUiConfigWindow).admin_ui_config = { access: 'denied' };
 
     render(<AdminApp />);
     await screen.findByTestId('admin-access-denied');
@@ -103,16 +104,13 @@ describe('AdminApp boot gate', () => {
     });
 
     it('"granted" mounts the console', async () => {
-      (window as unknown as AdminUiConfigWindow).admin_ui_config = {
-        permissions: ALL_PERMISSIONS,
-        access: 'granted',
-      };
+      (window as unknown as AdminUiConfigWindow).admin_ui_config = { access: 'granted' };
       render(<AdminApp />);
       expect(await screen.findByTestId('admin-nav')).toBeInTheDocument();
     });
 
-    it('"denied" shows the Nice Try page even for a non-empty list it would otherwise trust', async () => {
-      (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: [], access: 'denied' };
+    it('"denied" shows the Nice Try page', async () => {
+      (window as unknown as AdminUiConfigWindow).admin_ui_config = { access: 'denied' };
       render(<AdminApp />);
       expect(await screen.findByRole('heading', { name: 'Nice Try, Hacker!' })).toBeInTheDocument();
     });
@@ -120,7 +118,7 @@ describe('AdminApp boot gate', () => {
     it('"unauthenticated" is a sign-in problem: no hacker copy, no console', async () => {
       // `auth_retry` is the loop guard: it keeps this test from navigating.
       window.history.replaceState(null, '', '/admin/app/users?auth_retry=1');
-      (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: [], access: 'unauthenticated' };
+      (window as unknown as AdminUiConfigWindow).admin_ui_config = { access: 'unauthenticated' };
       render(<AdminApp />);
 
       expect(await screen.findByTestId('admin-sign-in-redirect')).toBeInTheDocument();
@@ -129,7 +127,7 @@ describe('AdminApp boot gate', () => {
     });
 
     it('"unavailable" is neutral: no hacker copy and no countdown', async () => {
-      (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: [], access: 'unavailable' };
+      (window as unknown as AdminUiConfigWindow).admin_ui_config = { access: 'unavailable' };
       render(<AdminApp />);
 
       expect(await screen.findByRole('heading', { name: "We couldn't check your permissions" })).toBeInTheDocument();
