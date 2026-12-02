@@ -43,7 +43,9 @@ import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
+import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import MailOutlineIcon from '@mui/icons-material/MailOutlined';
+import ManageHistoryOutlinedIcon from '@mui/icons-material/ManageHistoryOutlined';
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined';
 import PeopleOutlineIcon from '@mui/icons-material/PeopleOutlineOutlined';
 import PolicyOutlinedIcon from '@mui/icons-material/PolicyOutlined';
@@ -51,6 +53,7 @@ import PriceChangeOutlinedIcon from '@mui/icons-material/PriceChangeOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined';
+import SensorsOutlinedIcon from '@mui/icons-material/SensorsOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
 import SyncAltOutlinedIcon from '@mui/icons-material/SyncAltOutlined';
@@ -84,7 +87,7 @@ export interface AdminConsoleNavItem {
   readonly alsoOn?: readonly string[];
   /** Document items whose page is still a tab of this one. */
   readonly standsFor?: readonly string[];
-  /** False while the server table leaves the item out of the document. */
+  /** False while the server table leaves the item out of the document, and this build has no page for it. */
   readonly available: boolean;
 }
 
@@ -207,7 +210,37 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       ContentCutOutlinedIcon,
     ),
     item('kill-switch', 'agents_governance', '/kill-switch', t('pages.admin.nav.killSwitch', 'Kill switch'), StopCircleOutlinedIcon),
+    // Security, the auditor's home (R3.12, issue 2543). Security signals has a
+    // reserved path and no page yet: the story that ships it declares its route
+    // and marks it available, as the server does (`AdminNav.test.tsx` holds the
+    // two together). The Overview, Signals,
+    // Rules and Export pages of ADR-0058 become tabs of the one signals item,
+    // under `/security/signals/`.
+    item(
+      'security-signals',
+      'security',
+      '/security/signals',
+      t('pages.admin.console.item.security-signals', 'Security signals'),
+      SensorsOutlinedIcon,
+      { available: false },
+    ),
     item('audit-trail', 'security', '/audit', t('pages.admin.nav.audit', 'Audit Trail'), HistoryOutlinedIcon),
+    item(
+      'access-history',
+      'security',
+      '/security/access-history',
+      t('pages.admin.console.item.access-history', 'Access history'),
+      ManageHistoryOutlinedIcon,
+    ),
+    // The request e-mail links one request (`adminaccess.ElevationApprovalPath`).
+    item(
+      'break-glass',
+      'security',
+      '/security/break-glass',
+      t('pages.admin.console.item.break-glass', 'Break-glass'),
+      LockOpenOutlinedIcon,
+      { alsoOn: ['/break-glass/requests/$requestId'] },
+    ),
     item('data-retention', 'security', '/retention', t('pages.admin.nav.retention', 'Data retention'), GavelOutlinedIcon),
     item('configuration', 'platform', '/configuration', t('pages.admin.nav.configuration', 'Configuration'), SettingsOutlinedIcon),
     item('features', 'platform', '/features', t('pages.admin.nav.features', 'Features'), TuneOutlinedIcon),
@@ -239,17 +272,20 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
   ];
 }
 
-/** Every area with every item of the table, ungated: the drift tests read it. */
-export function adminConsoleNavAreas(): readonly AdminConsoleNavArea[] {
+/** Every area with every item of `items` (the table), ungated: the drift tests read it. */
+export function adminConsoleNavAreas(
+  items: readonly AdminConsoleNavItem[] = adminConsoleNavItems(),
+): readonly AdminConsoleNavArea[] {
   const labels = areaLabels();
-  const items = adminConsoleNavItems();
   return AREA_ORDER.map((id) => ({ id, label: labels[id], items: items.filter((entry) => entry.area === id) }));
 }
 
 /**
  * Whether the document opens the item: `true`, `false`, or `undefined` while
- * the document is unknown. An unavailable item is never closed: the document
- * cannot list it, so its absence says nothing.
+ * the document is unknown. An unavailable item is never open and never closed:
+ * this build has no page for it, so it shows no link even to a newer server
+ * that lists it (a tab left open through an upgrade), and its absence from the
+ * document says nothing.
  */
 export function consoleItemOpen(entry: AdminConsoleNavItem, level: ConsoleItemLevel): boolean | undefined {
   if (!entry.available) return undefined;
@@ -260,11 +296,14 @@ export function consoleItemOpen(entry: AdminConsoleNavItem, level: ConsoleItemLe
 
 /**
  * The areas the document opens, each with the items it opens; an area with
- * none is left out.
+ * none is left out. `table` is this build's areas.
  */
-export function visibleConsoleNavAreas(level: ConsoleItemLevel): readonly AdminConsoleNavArea[] {
+export function visibleConsoleNavAreas(
+  level: ConsoleItemLevel,
+  table: readonly AdminConsoleNavArea[] = adminConsoleNavAreas(),
+): readonly AdminConsoleNavArea[] {
   const shown = (entry: AdminConsoleNavItem): boolean => consoleItemOpen(entry, level) === true;
-  return adminConsoleNavAreas()
+  return table
     .map((area) => ({ ...area, items: area.items.filter(shown) }))
     .filter((area) => area.items.length > 0);
 }

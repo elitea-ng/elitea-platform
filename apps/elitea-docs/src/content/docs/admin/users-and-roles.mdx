@@ -284,7 +284,7 @@ The server refuses a change that breaks a rule with `403` and a `code`:
 | `role_self_escalation` | the change would widen your own permissions in a project |
 | `role_caller_unresolved` | your own permissions could not be read, so the change was refused |
 
-The body also names the `role` and the `permissions`. The Roles page shows that reason in place of a generic error. Each refusal is in the Audit Trail with the action `role.escalation_refused`.
+The body also names the `role` and the `permissions`. The Matrix and Administrators tabs of Access show that reason in place of a generic error. Each refusal is in the Audit Trail with the action `role.escalation_refused`.
 
 <Note>
 Nobody can change the permissions of a built-in role through the console or the API, a super admin included (see [Built-in administration roles](#built-in-administration-roles)). The accounts in `identity.initial_global_admins` (`ELITEA_INITIAL_GLOBAL_ADMINS`) get `super_admin` on their first sign-in, but only while no active account holds `super_admin` (see [The first global administrator](/admin/authentication#the-first-global-administrator)).
@@ -329,10 +329,10 @@ Each change of who holds what is also a chained security audit event, `admin.acc
 
 ### Read the holders and the history
 
-Two read routes answer "who holds which administration role" and "who changed it, when and how". The **Administrators** tab of Access shows the first.
+Two read routes answer "who holds which administration role" and "who changed it, when and how". The **Administrators** tab of Access shows the first; [Security › Access history](/admin/audit-trail#access-history) shows the second.
 
 - **`GET /api/v2/admin/access/roles`** lists every account that holds at least one administration role, once, with all its roles. Each role says whether it is built-in (`built_in`, with the built-in record's `marker`) or custom. Accounts without an administration role are not listed.
-- **`GET /api/v2/admin/access/history`** lists the records below, newest first. Filter with `user_id` and `role`, page with `limit` (up to 200, default 50) and `offset`. Each row names the account, the role and mode, `granted` or `revoked`, the actor, the time and the source.
+- **`GET /api/v2/admin/access/history`** lists the records below, newest first, as entries of the kind `role_grant`. The same list holds elevations and central overrides: see [Access history](/admin/audit-trail#access-history). Filter with `user_id`, `role`, `kind`, `from` and `to`. Page with `limit` (up to 200, default 50) and `cursor`, the `next_cursor` of the page before. `offset` still works, up to 10000. A role entry names the account, the role and mode, `granted` or `revoked`, the actor, the time and the source.
 
 Both need `access.roles.view`, or one of the two broader permissions it narrows, `admin.auth.users` and `modes.users`. The built-in `security_auditor` role holds `access.roles.view`, so an auditor reads the holders and the history, but not the user directory: `GET /api/v2/admin/auth_users/administration`, which lists every account with its e-mail address, stays on `admin.auth.users`, and an auditor gets `403` there. The names of administrators appear only in these two reads, because a list of administrators is a target list for phishing.
 

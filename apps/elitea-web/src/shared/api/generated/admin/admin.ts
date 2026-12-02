@@ -4377,12 +4377,31 @@ export const getListAdministrationRoleHistoryUrl = (
 };
 
 /**
- * `elitea_auth.admin_role_grants`, newest first: who was granted or lost
- * which central role, by whom, when and from which source (`console`,
- * `api`, `scim`, `migration`, `bootstrap`, `operator` or `review`). The
- * account and actor names are read from the accounts and are null once
- * an account is deleted; the ids stay.
- * @summary Read the grant history of central roles
+ * One list, newest first, of three kinds of entry, told apart by
+ * `kind`:
+ *
+ * - `role_grant`: a central role granted or revoked
+ *   (`elitea_auth.admin_role_grants`), by whom, when and from which
+ *   source (`console`, `api`, `scim`, `migration`, `bootstrap`,
+ *   `operator` or `review`);
+ * - `elevation`: one break-glass elevation, at the time it was
+ *   requested, with its state, its start, its end and its review state;
+ * - `central_override`: a write into a project the writer is not a
+ *   member of, admitted by a central permission (an admin audit row with
+ *   `central_override`).
+ *
+ * An elevation entry carries the reason code. Its reason text is null
+ * unless the caller is a browser session (kind `session` or `form`) of a
+ * person who holds `access.breakglass.review` through a standing role. A
+ * central override entry never carries a reason text.
+ *
+ * The account and actor names are read from the accounts and are null
+ * once an account is deleted; the ids stay.
+ *
+ * Pages: `limit` and `cursor` (pass the `next_cursor` of the page
+ * before). `offset` still pages the same list, up to 10000, and is not
+ * combined with a cursor.
+ * @summary Read the access history
  */
 export const listAdministrationRoleHistory = async (
   params?: ListAdministrationRoleHistoryParams,
@@ -4516,7 +4535,7 @@ export function useListAdministrationRoleHistory<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Read the grant history of central roles
+ * @summary Read the access history
  */
 
 export function useListAdministrationRoleHistory<
@@ -6421,6 +6440,7 @@ export const getListPendingElevationRequestsUrl = () => {
  * caller's own requests are left out, since nobody answers their own.
  * The reason text is in every row: the answer depends on it. For a
  * holder of `access.breakglass.approve`, in a browser session.
+ * `approval_level` is the level the caller's approval gives.
  * @summary The requests waiting for an answer
  */
 export const listPendingElevationRequests = async (

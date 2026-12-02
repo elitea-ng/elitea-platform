@@ -497,6 +497,11 @@ export const getGetAdminConsoleDocumentResponseMock =
             level: "read",
           },
           {
+            id: "break-glass",
+            label_key: "pages.admin.console.item.break-glass",
+            level: "write",
+          },
+          {
             id: "data-retention",
             label_key: "pages.admin.console.item.data-retention",
             level: "write",
@@ -625,9 +630,54 @@ export const getListAdministrationRoleHoldersResponseMock =
 
 export const getListAdministrationRoleHistoryResponseMock =
   (): AdministrationRoleHistory => ({
-    total: 2,
+    total: 3,
+    next_cursor: null,
     rows: [
       {
+        kind: "central_override",
+        id: 9051,
+        occurred_at: "2026-11-24T14:05:00Z",
+        actor_user_id: 11,
+        actor_name: "Ada Admin",
+        actor_email: "ada@example.com",
+        source: "console",
+        credential_kind: "session",
+        action:
+          "PUT /api/v2/configurations/configuration/{projectID}/{configID}",
+        http_method: "PUT",
+        http_route:
+          "/api/v2/configurations/configuration/{projectID}/{configID}",
+        status_code: 200,
+        project_id: 42,
+        elevation_id: null,
+        reason_code: "recovery",
+      },
+      {
+        kind: "elevation",
+        id: "6f1c2a3e-8b4d-4f5a-9c6b-7d8e9f0a1b2c",
+        occurred_at: "2026-11-23T22:00:00Z",
+        user_id: 17,
+        user_name: "Eli Operator",
+        user_email: "eli@example.com",
+        actor_user_id: 17,
+        actor_name: "Eli Operator",
+        actor_email: "eli@example.com",
+        approver_user_id: 1,
+        approver_name: "Root",
+        approver_email: "root@example.com",
+        level: "admin",
+        path: "approved",
+        state: "review_pending",
+        reason_code: "incident",
+        reason: null,
+        requested_at: "2026-11-23T22:00:00Z",
+        started_at: "2026-11-23T22:04:00Z",
+        ended_at: "2026-11-23T22:40:00Z",
+        end_reason: "holder",
+        review_state: "review_pending",
+      },
+      {
+        kind: "role_grant",
         id: 42,
         user_id: 11,
         user_name: "Ada Admin",
@@ -641,22 +691,6 @@ export const getListAdministrationRoleHistoryResponseMock =
         occurred_at: "2026-11-23T09:30:00Z",
         reason: null,
         source: "console",
-        source_ref: null,
-      },
-      {
-        id: 41,
-        user_id: 11,
-        user_name: "Ada Admin",
-        user_email: "ada@example.com",
-        role_name: "super_admin",
-        role_mode: "administration",
-        action: "granted",
-        actor_user_id: null,
-        actor_name: null,
-        actor_email: null,
-        occurred_at: "2026-11-20T08:00:00Z",
-        reason: null,
-        source: "bootstrap",
         source_ref: null,
       },
     ],
@@ -1237,6 +1271,8 @@ export const getGetOwnElevationRequestResponseMock =
       time_left_seconds: 1200,
     },
     approving_roles: ["admin", "super_admin"],
+    default_duration_minutes: 60,
+    max_duration_minutes: 240,
   });
 
 export const getListPendingElevationRequestsResponseMock =
@@ -1267,6 +1303,7 @@ export const getListPendingElevationRequestsResponseMock =
         time_left_seconds: 1500,
       },
     ],
+    approval_level: "admin",
   });
 
 export const getApproveElevationRequestResponseMock = (): Elevation => ({

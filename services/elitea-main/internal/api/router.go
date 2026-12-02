@@ -905,8 +905,8 @@ type RouterConfig struct {
 	// ElevationStart is complete.
 	SealedSignIn *SealedSignInComposition
 	// ConsoleElevations reads the caller's active elevation for the
-	// capability document. Nil answers none until the elevation ledger
-	// ships (story R3.10a).
+	// capability document. Nil reads the elevation ledger in Pool (story
+	// R3.10a, issue 2541); with no Pool either, it answers none.
 	ConsoleElevations v2adminconsole.ElevationReader
 	// ElevationStarts runs the start and the end of an elevation (R2.2c).
 	// Nil writes to the ledger in Pool with ElevationStart's writers.
@@ -3051,7 +3051,26 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				requireAccessRolesView := central(adminaccess.AccessRolesView,
 					adminaccess.AdminAuthUsers, adminaccess.ModesUsers)
 				r.With(requireAccessRolesView).Get("/access/roles", adminHandler.AccessRoles)
-				r.With(requireAccessRolesView).Get("/access/history", adminHandler.AccessHistory)
+				// The access history (R0.10b, R3.17): role changes, elevations
+				// and central overrides in one list, from the registered
+				// sources. The elevation reason text only for a standing
+				// holder of access.breakglass.review.
+				historySettings := cfg.BreakGlassSettings
+				var historyHolds v2adminconsole.StandingPermissionReader
+				if cfg.Pool != nil {
+					pool := cfg.Pool
+					if historySettings == nil {
+						historySettings = func(ctx context.Context) (platformconfig.BreakGlassSettings, error) {
+							return platformconfig.LoadBreakGlassSettings(ctx, pool)
+						}
+					}
+					historyHolds = func(ctx context.Context, userID int64, permission string) (bool, error) {
+						return adminaccess.HoldsStandingPermission(ctx, pool, userID, permission)
+					}
+				}
+				v2adminconsole.NewHistoryHandler(
+					v2adminconsole.NewPostgresHistorySources(cfg.Pool, historySettings), historyHolds).
+					Register(r, requireAccessRolesView)
 				// The tokens with administration access, with their owners
 				// (ADR-0059 R1.3a): no secret, no digest.
 				r.With(requireAccessRolesView).Get("/access/tokens", adminHandler.AccessTokens)
@@ -3762,7 +3781,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if cfg.Pool != nil {
 					consoleAreas = v2adminconsole.NewPlatformFlags(cfg.Pool)
 				}
-				v2adminconsole.NewHandler(permissionResolver, consoleRoles, cfg.ConsoleElevations).
+				// The elevation of the caller's session, from the ledger
+				// (R3.10a): the banner counts down from it.
+				consoleElevations := cfg.ConsoleElevations
+				if consoleElevations == nil && cfg.Pool != nil {
+					consoleElevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
+				}
+				v2adminconsole.NewHandler(permissionResolver, consoleRoles, consoleElevations).
 					WithAreasFlag(consoleAreas).
 					Register(r, apimw.MarkAdministrationRoute)
 

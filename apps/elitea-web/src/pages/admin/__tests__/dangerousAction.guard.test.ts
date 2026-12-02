@@ -63,6 +63,12 @@ const REASON_HELPER_RE = /\b(reasonFields|reasonFieldsKeepText|reasonHeaders)\s*
 const DIALOG_RE = /<AdminDangerousActionDialog\b|\buseAdminDangerousConfirm\s*\(/;
 const KEY_RE = /['"`]((?:GET|POST|PUT|PATCH|DELETE) \/api\/[^'"`]*)['"`]/g;
 const OWNER = 'adminDangerousAction.ts';
+/**
+ * Files whose `reason_code` is the reason of a break-glass request or denial
+ * (ADR-0059 decision 5, R3.10a): a field of the elevation the person types,
+ * not the reason of a dangerous action, which no file of these builds.
+ */
+const ELEVATION_REASON_FILES = new Set(['BreakGlassRequestCard.tsx', 'BreakGlassRequestForm.tsx', 'adminBreakGlassApi.ts']);
 
 const SOURCE_RE = /\.(ts|tsx)$/;
 const TEST_RE = /\.(test|spec|stories)\.(ts|tsx)$/;
@@ -175,6 +181,9 @@ function undialogedCallers(pages: ReadonlyMap<string, string>, hooks: ReadonlySe
     .map(([path]) => relative(ADMIN_DIR, path));
 }
 
+/** Writing a reason: the field outside a property read, an assignment to it, or its header. */
+const BUILDS_REASON = /(?<!\.)\breason_code\b|\.reason_code\s*=(?!=)|Elitea-Reason/;
+
 describe('the dangerous-action guard', () => {
   const sources = readSources();
   const keys = new Set(Object.keys(registry.actions));
@@ -211,9 +220,20 @@ describe('the dangerous-action guard', () => {
 
   it('builds the reason in one module', () => {
     const builders = [...sources.pages, ...sources.api]
-      .filter(([path, source]) => basename(path) !== OWNER && /\breason_code\b|Elitea-Reason/.test(source))
+      .filter(([path]) => basename(path) !== OWNER && !ELEVATION_REASON_FILES.has(basename(path)))
+      .filter(([, source]) => BUILDS_REASON.test(source))
       .map(([path]) => relative(ADMIN_DIR, path));
     expect(builders).toEqual([]);
+  });
+
+  it('tells building a reason from reading the code of a recorded one', () => {
+    for (const written of ["{ reason_code: code }", '{ reason_code }', 'body.reason_code = code;', "'Elitea-Reason-Code'"]) {
+      expect(BUILDS_REASON.test(written), written).toBe(true);
+    }
+    // The access history shows the reason code of a recorded action.
+    for (const read of ['label(entry.reason_code)', 'entry.reason_code === null']) {
+      expect(BUILDS_REASON.test(read), read).toBe(false);
+    }
   });
 
   it('sends a reason with every call of a marked generated operation', () => {

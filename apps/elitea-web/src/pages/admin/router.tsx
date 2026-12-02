@@ -101,6 +101,9 @@ const AdminPermissionTrimming = lazyRouteComponent(() => import('./PermissionTri
 const AdminBudgets = lazyRouteComponent(() => import('./Budgets'), 'AdminBudgets');
 const AdminBranding = lazyRouteComponent(() => import('./Branding'), 'AdminBranding');
 const AdminEmail = lazyRouteComponent(() => import('./Email'), 'AdminEmail');
+// Break-glass, since R3.10a (issue 2541).
+const AdminBreakGlass = lazyRouteComponent(() => import('./BreakGlass'), 'AdminBreakGlass');
+const AdminBreakGlassRequest = lazyRouteComponent(() => import('./BreakGlass'), 'AdminBreakGlassRequest');
 // People and access, and Platform, since R3.6 (issue 2537).
 const AdminAccess = lazyRouteComponent(() => import('./Access'), 'AdminAccess');
 const AdminIdentityProviders = lazyRouteComponent(() => import('./IdentityProviders'), 'AdminIdentityProviders');
@@ -114,6 +117,7 @@ const AdminLlmUsage = lazyRouteComponent(() => import('./ModelsSpendPages'), 'Ad
 const AdminLlmStatus = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmStatus');
 const AdminLlmLogs = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminLlmLogs');
 const AdminBudgetAlerts = lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminBudgetAlerts');
+const AdminAccessHistory = lazyRouteComponent(() => import('./AccessHistory'), 'AdminAccessHistory');
 
 /**
  * The root route renders `AdminLayout` — the nav plus an `<Outlet/>` — rather
@@ -121,6 +125,10 @@ const AdminBudgetAlerts = lazyRouteComponent(() => import('./ModelsSpendPages'),
  * reachable only by typing a URL; nothing in the SPA linked any of them.
  */
 const rootRoute = createRootRoute({ component: AdminLayout });
+
+/** A page under the root, with no options of its own. */
+const pageRoute = (path: string, component: typeof AdminAccess) =>
+  createRoute({ getParentRoute: () => rootRoute, path, component });
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -147,35 +155,15 @@ const retentionRoute = createRoute({
   component: AdminRetention,
 });
 
-const rolesRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/roles',
-  component: AdminRolesRedirect,
-});
+const rolesRoute = pageRoute('/roles', AdminRolesRedirect);
 
-const projectsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/projects',
-  component: AdminProjects,
-});
+const projectsRoute = pageRoute('/projects', AdminProjects);
 
-const secretsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/secrets',
-  component: AdminSecrets,
-});
+const secretsRoute = pageRoute('/secrets', AdminSecrets);
 
-const configurationRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/configuration',
-  component: AdminConfiguration,
-});
+const configurationRoute = pageRoute('/configuration', AdminConfiguration);
 
-const featuresRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/features',
-  component: AdminFeatures,
-});
+const featuresRoute = pageRoute('/features', AdminFeatures);
 
 const schedulesRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -281,17 +269,9 @@ const credentialInventoryRoute = createRoute({
   component: AdminCredentialInventory,
 });
 
-const permissionTrimmingRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/permission-trimming',
-  component: AdminPermissionTrimming,
-});
+const permissionTrimmingRoute = pageRoute('/permission-trimming', AdminPermissionTrimming);
 
-const budgetsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/budgets',
-  component: AdminBudgets,
-});
+const budgetsRoute = pageRoute('/budgets', AdminBudgets);
 
 /**
  * Admin › Branding (ADR-0024 WP4). The `branding` section of the platform
@@ -322,12 +302,14 @@ const emailRoute = createRoute({
  * Client applications (ADR-0059 decision 6, R3.6). The identity and client
  * editors used to be sections of Configuration, whose rows now link here.
  */
-const pageRoute = (path: string, component: typeof AdminAccess) =>
-  createRoute({ getParentRoute: () => rootRoute, path, component });
 const accessRoute = pageRoute('/access', AdminAccess);
 const identityProvidersRoute = pageRoute('/identity-providers', AdminIdentityProviders);
 const scimRoute = pageRoute('/scim', AdminScim);
 const clientApplicationsRoute = pageRoute('/client-applications', AdminClientApplications);
+// Break-glass (R3.10a): one request is at the request e-mail's link
+// (`adminaccess.ElevationApprovalPath`); sent e-mails hold that path.
+const breakGlassRoute = pageRoute('/security/break-glass', AdminBreakGlass);
+const breakGlassRequestRoute = pageRoute('/break-glass/requests/$requestId', AdminBreakGlassRequest);
 
 // Models and spend (R3.5a): `./ModelsSpendPages.tsx`; `/configuration#llm_proxy` redirects.
 const llmProvidersRoute = pageRoute('/models/providers', AdminLlmProviders);
@@ -337,6 +319,8 @@ const llmUsageRoute = pageRoute('/models/usage', AdminLlmUsage);
 const llmStatusRoute = pageRoute('/models/status', AdminLlmStatus);
 const llmLogsRoute = pageRoute('/models/logs', AdminLlmLogs);
 const budgetAlertsRoute = pageRoute('/budgets/alerts', AdminBudgetAlerts);
+// Security (R3.17): the access history. `/audit` and `/retention` keep their paths.
+const accessHistoryRoute = pageRoute('/security/access-history', AdminAccessHistory);
 
 const adminRouteTree = rootRoute.addChildren([
   brandingRoute,
@@ -351,6 +335,8 @@ const adminRouteTree = rootRoute.addChildren([
   schedulesRoute,
   tasksRoute,
   killSwitchRoute,
+  breakGlassRoute,
+  breakGlassRequestRoute,
   appRequestsRoute,
   configurationRoute,
   serviceDescriptorsRoute,
@@ -374,6 +360,7 @@ const adminRouteTree = rootRoute.addChildren([
   llmStatusRoute,
   llmLogsRoute,
   budgetAlertsRoute,
+  accessHistoryRoute,
 ]);
 
 export function createAdminRouter(): AnyRouter {

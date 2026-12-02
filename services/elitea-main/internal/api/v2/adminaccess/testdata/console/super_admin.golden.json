@@ -139,6 +139,16 @@
           "level": "read"
         },
         {
+          "id": "access-history",
+          "label_key": "pages.admin.console.item.access-history",
+          "level": "write"
+        },
+        {
+          "id": "break-glass",
+          "label_key": "pages.admin.console.item.break-glass",
+          "level": "write"
+        },
+        {
           "id": "data-retention",
           "label_key": "pages.admin.console.item.data-retention",
           "level": "write"
