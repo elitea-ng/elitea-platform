@@ -91,6 +91,11 @@ function useBindingHandlers(
         });
       },
     ),
+    // The administration targets (issue 2622): this caller may not bind one.
+    http.get(
+      "*/admin/scim_group_bindings/administration/administration_roles",
+      () => HttpResponse.json({ caller_may_bind: false, caller_refusal_code: "scim_admin_binding_trust_required", roles: [] }),
+    ),
     http.get("*/admin/scim_group_bindings/administration", ({ request }) => {
       recorded.push({ method: "GET", url: request.url, body: null });
       const url = new URL(request.url);
@@ -187,9 +192,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     expect(screen.getByText("editor")).toBeInTheDocument();
   });
 
-  it("does not offer to edit a binding to an administration role", async () => {
-    // Until this screen knows the mode (#2622), a save would send no mode and
-    // move the binding to a project, taking the role from every member.
+  it("lists a binding to an administration role with no project", async () => {
     const administration = {
       ...BINDING_TEMPLATE,
       id: "8",
@@ -203,12 +206,8 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     const row = await screen.findByTestId("admin-scim-group-binding-8");
-    expect(row).toHaveTextContent("—");
+    expect(row).toHaveTextContent("No project: an administration role");
     expect(row).not.toHaveTextContent("#0");
-    const edit = Array.from(row.querySelectorAll("button")).find(
-      (button) => button.textContent === "Edit",
-    );
-    expect(edit).toBeDisabled();
   });
 
   it("says who the group granted and who it merely found", async () => {
@@ -253,6 +252,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     expect(created?.method).toBe("POST");
     expect(created?.body).toEqual({
       display_name: "Finance",
+      mode: "project",
       project_id: 12,
       role_name: "viewer",
       reason_code: "incident",

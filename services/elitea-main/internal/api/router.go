@@ -3052,6 +3052,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				requireAccessRolesView := central(adminaccess.AccessRolesView,
 					adminaccess.AdminAuthUsers, adminaccess.ModesUsers)
 				r.With(requireAccessRolesView).Get("/access/roles", adminHandler.AccessRoles)
+				// Which narrow role would cover a person's recent actions
+				// (ADR-0059 R3.16, issue 2620). It reads that person's audit
+				// rows, so it needs the audit trail permission too: both gates
+				// apply. It assigns nothing.
+				var suggestions v2adminconsole.SuggestionReader
+				if cfg.Pool != nil {
+					suggestions = v2adminconsole.NewPostgresSuggestions(cfg.Pool)
+				}
+				v2adminconsole.NewSuggestionHandler(suggestions).Register(r,
+					requireAccessRolesView, central(adminaccess.ModelsAdminAuditTrailView))
 				// The access history (R0.10b, R3.17): role changes, elevations
 				// and central overrides in one list, from the registered
 				// sources. The elevation reason text only for a standing
@@ -3293,6 +3303,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(requireSCIMBindingsView).
 					Get("/scim_group_bindings/administration/project_roles/{projectID}",
 						adminHandler.SCIMGroupBindingProjectRoles)
+				// The administration roles a binding may give, and whether the
+				// caller may write such a binding (ADR-0059 R4.4b, issue
+				// 2622), for the editor's target control. Role names only.
+				r.With(requireSCIMBindingsView).
+					Get(admin.SCIMGroupBindingAdministrationRolesPath, adminHandler.SCIMGroupBindingAdministrationRoles)
 				r.With(requireSCIMBindingsEdit).
 					Post("/scim_group_bindings/administration", adminHandler.SCIMGroupBindingCreate)
 				r.With(requireSCIMBindingsEdit).

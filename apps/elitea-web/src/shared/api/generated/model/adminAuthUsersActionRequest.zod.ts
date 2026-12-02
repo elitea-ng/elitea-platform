@@ -45,6 +45,8 @@ import { ActionReasonCode } from "./actionReasonCode.zod";
 
 export const adminAuthUsersActionRequestRoleNamesMax = 32;
 
+export const adminAuthUsersActionRequestDirectRoleNamesMax = 32;
+
 export const adminAuthUsersActionRequestReasonMax = 2000;
 
 export const AdminAuthUsersActionRequest = zod
@@ -78,6 +80,13 @@ export const AdminAuthUsersActionRequest = zod
       .optional()
       .describe(
         "`set_admin_role`, the set form: the administration roles the account holds after the request, `[]` for none. Duplicates are ignored.\n",
+      ),
+    direct_role_names: zod
+      .array(zod.string())
+      .max(adminAuthUsersActionRequestDirectRoleNamesMax)
+      .optional()
+      .describe(
+        "`set_admin_role` only (ADR-0059 R4.4b): roles of the set that the caller also grants directly. It changes only a role a SCIM group binding already gives the account: that role gets a direct grant, so it stays when the account leaves the group. A role a group gives that is only in the set stays managed by the group. A name outside the set is a 400; under an elevation such a grant is a 403 `elevation_restricted`.\n",
       ),
     reason_code: ActionReasonCode.optional(),
     reason: zod

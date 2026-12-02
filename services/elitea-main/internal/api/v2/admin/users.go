@@ -256,6 +256,14 @@ type authUsersActionRequest struct {
 	// RoleNames is the set form: the user's administration roles after the
 	// request, [] for none. A request with both forms is a 400.
 	RoleNames json.RawMessage `json:"role_names"`
+	// DirectRoleNames (set_admin_role only, ADR-0059 R4.4b, issue 2622) are
+	// roles of the request's set that the caller ALSO grants directly. It
+	// matters only for a role a SCIM group binding already gives: such a
+	// role gets a direct grant (a second source), so it stays when the
+	// person leaves the group. A managed role that is only in the set is
+	// kept as it is, managed by the group. Optional; a name outside the set
+	// is a 400.
+	DirectRoleNames []string `json:"direct_role_names"`
 }
 
 // AuthUsersAction serves `POST /admin/auth_users/{mode}` — the single endpoint
@@ -511,6 +519,11 @@ func (h *Handler) setAdminRole(w http.ResponseWriter, r *http.Request, body auth
 		apierr.WriteStatus(w, http.StatusBadRequest, problem)
 		return
 	}
+	direct, problem := requestedDirectRoles(body.DirectRoleNames, requested)
+	if problem != "" {
+		apierr.WriteStatus(w, http.StatusBadRequest, problem)
+		return
+	}
 
 	held, err := h.userAdministrationRoles(ctx, targetID)
 	if err != nil {
@@ -583,9 +596,31 @@ func (h *Handler) setAdminRole(w http.ResponseWriter, r *http.Request, body auth
 		return
 	}
 	given, taken = roleDifference(held, requested)
+	// A managed role of direct_role_names that the person holds gets a
+	// direct grant: it is checked as a role given, as POST /admin/modes
+	// checks a managed role it gives again. Any other role of the set that
+	// the person keeps is not touched, so an unrelated change never turns a
+	// role a group gives into a direct grant.
+	confirmed, err := confirmedDirectRoles(ctx, transaction, targetID, mode, held, direct)
+	if err != nil {
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to read current role")
+		return
+	}
+	if len(confirmed) > 0 && caller.Elevated {
+		// That grant would be provisional, and would end with the
+		// elevation: a direct grant is a standing decision.
+		writeBindingRefusal(w, r, &adminaccess.Refusal{
+			Code: adminaccess.CodeElevationRestricted,
+			Message: "an elevation cannot grant directly a role a group gives: a standing administrator " +
+				"does it without an elevation",
+			Role: confirmed[0],
+		})
+		return
+	}
+	checked := sortedSet(append(slices.Clone(given), confirmed...))
 	refusal, err := h.checkCentralRoles(ctx, transaction, caller, centralChange{
-		mode: mode, given: given, taken: taken, targetID: targetID,
-		changes: len(given)+len(taken) > 0,
+		mode: mode, given: checked, taken: taken, targetID: targetID,
+		changes: len(given)+len(taken)+len(confirmed) > 0,
 	})
 	if err != nil {
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to read current role")
@@ -617,6 +652,14 @@ func (h *Handler) setAdminRole(w http.ResponseWriter, r *http.Request, body auth
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
 		return
 	}
+	// The direct grants of the managed roles: rolegrants records the second
+	// source with this request's origin (one `granted` history row each).
+	for _, role := range confirmed {
+		if _, err := rolegrants.Grant(ctx, transaction, int64(targetID), mode, role, origin); err != nil {
+			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
+			return
+		}
+	}
 	// The last-administrator rule (issue 2500), measured after the change in
 	// this transaction: a set that takes the last holder's role is a 409.
 	if refusal, err := lastAdministrator.Check(ctx, transaction); err != nil {
@@ -630,6 +673,13 @@ func (h *Handler) setAdminRole(w http.ResponseWriter, r *http.Request, body auth
 	// append rolls the change back (ADR-0059 R1.5).
 	if err := h.appendRoleAssignment(ctx, transaction, r, caller.UserID, targetID, mode, held, origin.Source); err != nil {
 		slog.ErrorContext(ctx, "admin: the role change could not be recorded", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
+		return
+	}
+	// A direct grant of a role a group gives leaves the set as it was, so
+	// the event above is not written: it has its own (issue 2622).
+	if err := h.appendDirectGrants(ctx, transaction, r, caller.UserID, targetID, mode, confirmed, origin.Source); err != nil {
+		slog.ErrorContext(ctx, "admin: the direct grant could not be recorded", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to update role")
 		return
 	}
@@ -711,6 +761,55 @@ func requestedAdminRoles(body authUsersActionRequest) ([]string, bool, string) {
 	}
 	slices.Sort(set)
 	return slices.Compact(set), false, ""
+}
+
+// requestedDirectRoles reads direct_role_names: trimmed, sorted, without
+// duplicates, each a role of requested. It answers the text of a 400 when a
+// name is empty or outside the set.
+func requestedDirectRoles(names []string, requested []string) ([]string, string) {
+	if len(names) > maxAssignedRoles {
+		return nil, fmt.Sprintf("direct_role_names holds at most %d roles", maxAssignedRoles)
+	}
+	direct := make([]string, 0, len(names))
+	for _, name := range names {
+		trimmed := strings.TrimSpace(name)
+		if trimmed == "" {
+			return nil, "direct_role_names must not hold an empty name"
+		}
+		if !slices.Contains(requested, trimmed) {
+			return nil, fmt.Sprintf("direct_role_names holds %q, which is not in the role set", trimmed)
+		}
+		direct = append(direct, trimmed)
+	}
+	slices.Sort(direct)
+	return slices.Compact(direct), ""
+}
+
+// confirmedDirectRoles answers the roles of direct that the person holds and
+// a SCIM group binding gives: the ones a direct grant changes.
+func confirmedDirectRoles(
+	ctx context.Context, q adminaccess.Querier, userID int, mode string, held, direct []string,
+) ([]string, error) {
+	var kept []string
+	for _, role := range direct {
+		if slices.Contains(held, role) {
+			kept = append(kept, role)
+		}
+	}
+	if len(kept) == 0 {
+		return nil, nil
+	}
+	managed, err := managedRoles(ctx, q, int64(userID), mode, kept)
+	if err != nil {
+		return nil, err
+	}
+	var confirmed []string
+	for _, role := range kept {
+		if len(managed[role]) > 0 {
+			confirmed = append(confirmed, role)
+		}
+	}
+	return confirmed, nil
 }
 
 // roleDifference is what a request for `requested` changes on a user who

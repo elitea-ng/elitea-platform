@@ -52,6 +52,8 @@ You can also set the roles through the API.
 
 - `role_name`, the single form existing automation uses: it replaces every role with that one role (`null` for none).
 
+With `role_names`, you can also send `direct_role_names`: roles of the set that a [SCIM group binding](/admin/authentication#bind-scim-groups-to-an-administration-role) already gives the person, to grant them directly too. Each such role gets a role change record with the source `console` (or `api` for an access token), so the person keeps it after leaving the group. The set does not change, so the security audit event `admin.access.changed` of the kind `role_assignment` has the same `before` and `after`, and `fields` names each role as `direct_grant:<role>`. A name that is not in `role_names` is a `400`. The same rules apply as to any role you give, and no elevation can send it. Without `direct_role_names`, a role the group gives stays managed by the group.
+
 A request with both is a `400`, and so is a role the deployment does not define (the answer names it). The server applies the difference: a role in both the old and the new set is not touched, and each role given or taken writes one [record](#role-changes-are-recorded). Every [rule](#no-escalation) applies to each role given or taken, and if one role fails, nothing is written and the refusal names that role. The answer carries `role_names`, the person's roles after the change.
 
 From a browser session, these requests answer `401` with the code `reauthentication_required` when the sign-in is older than the limit. A personal access token is refused on them with `403` (see [Tokens and critical actions](/admin/authentication#tokens-and-critical-actions)).
@@ -92,6 +94,27 @@ The security auditor reads every tab but Break-glass account and Matrix, view on
 Each row is one person with every administration role they hold. Open the picker, tick or untick roles, and close it; changing administration roles is a critical action, so a dialog asks for a reason and the person's address before anything is sent. The change needs `admin.auth.users`: without it the picker is disabled.
 
 The picker lists every role the server describes, built-in and custom, except an empty built-in role (`editor` and `viewer` while they hold nothing). A role you may not give or take from that person is shown disabled with the server's reason: only a global administrator assigns `super_admin`; the legacy `system` role is never assigned; you do not hold every permission of the role (the [no-escalation](#no-escalation) rules); or, on your own row, you cannot change your own administration roles (only a global administrator can). The page decides none of this: it shows the answer of `GET /api/v2/admin/access/role-definitions`, and the write still checks for itself.
+
+#### A role that a group gives
+
+A role that a [SCIM group binding](/admin/authentication#bind-scim-groups-to-an-administration-role) gives the person has a line under the picker: the role, then the group and the binding id. The picker shows the role disabled, with the reason, so you cannot remove it here. Remove the person from the group at the identity provider, or delete the binding. A change of other roles keeps the role and keeps it managed by the group.
+
+**Grant directly** asks for a direct grant of the role as well. It is a critical action: the dialog asks for a reason and the person's address, and the change is recorded like any role change. After it, the line says **Also granted directly**, and the person keeps the role when they leave the group. The answer of `GET /api/v2/admin/access/roles` carries this in `managed_by` (each binding, `id` and `display_name`) and `also_direct` for each role.
+
+#### Which narrow role would cover the actions
+
+For each holder of `admin` or `super_admin`, the row shows which [built-in narrow roles](#built-in-administration-roles) together cover the person's recent administrative actions. Use it to move a person from a broad role to narrow ones. The page offers no control to assign the suggestion: make the change with the picker.
+
+The answer comes from `GET /api/v2/admin/access/roles/{user_id}/suggestion`. It reads the person's audit trail rows of the last 90 days that were done with administration access. It does not read refused requests. Each action is matched to the permission that its route needs. The answer gives:
+
+- `state`: `covered` with the smallest set of narrow roles in `roles`, `not_covered` with the actions that no narrow role allows in `outside`, `no_actions`, or `unresolved`.
+- `actions`, `period_days` and `since`: what the answer is based on.
+- `truncated`: the answer reads at most the latest 5000 actions (`row_cap`). When it is `true`, the page says that it is based on the latest actions only, since `oldest_action`.
+- `unknown`: actions that could not be matched to a permission. They are listed, never dropped.
+
+Only changes are in the audit trail, not reads, so a person who only reads pages shows `no_actions` (`reads_recorded` is `false`). The answer has no request bodies and no targets: only the method, the route, the action name and a count.
+
+The route needs `access.roles.view` (or `admin.auth.users` or `modes.users`) **and** `models.admin.audit_trail.view`, the permission of the audit trail, because the answer reads another administrator's audit history. A caller without the audit trail permission sees no line.
 
 ### Roles and Compare
 

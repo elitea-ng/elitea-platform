@@ -32,6 +32,20 @@ type accessRoleHolderRole struct {
 	// Marker is the seed row's marker (declared, as_found, unassignable),
 	// null for a custom role.
 	Marker *string `json:"marker"`
+	// ManagedBy are the SCIM group bindings that give the role (ADR-0059
+	// R4.4b, issue 2622). Empty for a role no group gives. The assignment
+	// routes refuse to remove a managed role (role_managed_by_group).
+	ManagedBy []accessManagedBinding `json:"managed_by"`
+	// AlsoDirect is true for a managed role that also has another source
+	// (the latest grant of it is not from SCIM): it stays when the person
+	// leaves the group. Always false for a role no group gives.
+	AlsoDirect bool `json:"also_direct"`
+}
+
+// accessManagedBinding is one SCIM group binding that gives a role.
+type accessManagedBinding struct {
+	ID          int64  `json:"id"`
+	DisplayName string `json:"display_name"`
 }
 
 // accessRoleHolder is one person who holds at least one administration role.
@@ -109,6 +123,25 @@ ORDER BY lower(COALESCE(account.name, account.email, '')), account.id, role.name
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list role holders: %w", err)
+	}
+	rows.Close()
+	managed, err := managedAssignments(ctx, h.pool)
+	if err != nil {
+		return nil, err
+	}
+	for i := range holders {
+		for j := range holders[i].Roles {
+			role := &holders[i].Roles[j]
+			role.ManagedBy = []accessManagedBinding{}
+			assignment := managed[holders[i].UserID][role.Name]
+			if assignment == nil {
+				continue
+			}
+			role.AlsoDirect = assignment.direct
+			for _, binding := range assignment.bindings {
+				role.ManagedBy = append(role.ManagedBy, accessManagedBinding{ID: binding.ID, DisplayName: binding.DisplayName})
+			}
+		}
 	}
 	return holders, nil
 }

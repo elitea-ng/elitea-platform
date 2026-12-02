@@ -26,7 +26,10 @@ import type { AccessRoleDefinition, AdministrationRoleHolder } from '@/shared/ap
 import { t } from '@/shared/i18n';
 
 import { assignmentRefusals, assignmentRoles, offeredOnAccess } from './accessAssignment';
+import { withManagedRefusals } from './accessManaged';
+import { AccessManagedRoles } from './AccessManagedRoles';
 import { AccessReadState } from './accessRead';
+import { AccessRoleSuggestion } from './AccessRoleSuggestion';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { adminUiUserId } from './adminUiConfig';
 import { AdminUserRolesSelect } from './AdminUserRolesSelect';
@@ -38,9 +41,18 @@ interface HolderRowProps {
   readonly state: AccessAdministratorsState;
 }
 
+/**
+ * The suggestion line is for a holder of an administrator role (issue 2620):
+ * it names no access, it only picks which rows show the line.
+ */
+function holdsAdministratorRole(holder: AdministrationRoleHolder): boolean {
+  return holder.roles.some((role) => role.name === 'super_admin' || role.name === 'admin');
+}
+
 function HolderRow({ holder, definitions, state }: HolderRowProps): ReactNode {
   const isCaller = adminUiUserId() === String(holder.user_id);
   const held = holder.roles.map((role) => role.name);
+  const disabled = state.control.disabled || state.savingUserId === holder.user_id;
   return (
     <TableRow data-testid={`admin-access-holder-${holder.user_id}`}>
       <TableCell>
@@ -53,6 +65,7 @@ function HolderRow({ holder, definitions, state }: HolderRowProps): ReactNode {
         {holder.suspended ? (
           <Chip size="small" label={t('pages.admin.access.holders.suspended', 'Suspended')} sx={{ marginTop: 0.5 }} />
         ) : null}
+        {holdsAdministratorRole(holder) ? <AccessRoleSuggestion userId={holder.user_id} /> : null}
       </TableCell>
       <TableCell sx={{ minWidth: '16rem' }} data-testid={`admin-access-holder-roles-${holder.user_id}`}>
         <Tooltip title={state.control.reason ?? ''}>
@@ -61,12 +74,17 @@ function HolderRow({ holder, definitions, state }: HolderRowProps): ReactNode {
               held={held}
               roles={assignmentRoles(definitions)}
               offered={offeredOnAccess}
-              refusals={assignmentRefusals(definitions, isCaller)}
-              disabled={state.control.disabled || state.savingUserId === holder.user_id}
+              refusals={withManagedRefusals(assignmentRefusals(definitions, isCaller), holder)}
+              disabled={disabled}
               onSave={(roleNames) => state.onRequest(holder, roleNames)}
             />
           </span>
         </Tooltip>
+        <AccessManagedRoles
+          holder={holder}
+          disabled={disabled}
+          onGrantDirectly={(role) => state.onRequestDirect(holder, role.name)}
+        />
       </TableCell>
     </TableRow>
   );
@@ -100,6 +118,19 @@ function HoldersTable({ state }: { readonly state: AccessAdministratorsState }):
 }
 
 function changeDialog(pending: PendingRoleChange) {
+  if (pending.directRole !== undefined) {
+    return {
+      action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role' as const,
+      title: t('pages.admin.access.managed.dialogTitle', 'Grant a group role directly'),
+      change: t(
+        'pages.admin.access.managed.dialogChange',
+        'The person keeps the role {{role}} when they leave the identity provider group: it gets a direct grant beside the group. Their other roles do not change.',
+        { role: pending.directRole },
+      ),
+      target: pending.holder.email,
+      confirmLabel: t('pages.admin.access.managed.dialogConfirm', 'Grant directly'),
+    };
+  }
   return {
     action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role' as const,
     title: t('pages.admin.users.dangerous.rolesTitle', 'Change administration roles'),

@@ -97,3 +97,7 @@ internal/api/v2/admin/scim_admin_role_binding.go | func administrationBindingRul
 internal/api/v2/admin/scim_admin_role_binding.go | func administrationBindingRule | const:adminaccess.RoleAdmin | 1 | kept | As above: admin is the second seed role a group never gives (issue 2550).
 internal/scimdirectory/admin_roles.go | func bindableAdministrationRole | const:adminaccess.RoleSuperAdmin | 1 | kept | The store's own check of the issue 2550 rule, at the write and at every push: super_admin is never bound. The seed-row test that follows refuses custom roles, including a custom role that took a built-in name.
 internal/scimdirectory/admin_roles.go | func bindableAdministrationRole | const:adminaccess.RoleAdmin | 1 | kept | As above, for admin.
+internal/adminaccess/narrow_role_suggestion.go | func NarrowRoles | const:RoleSuperAdmin | 1 | kept | Issue 2620: the narrow role suggestion names the built-in roles other than the two administrator roles; it lists roles from the registry, it decides no access.
+internal/adminaccess/narrow_role_suggestion.go | func NarrowRoles | const:RoleAdmin | 1 | kept | As above, for admin.
+internal/scimdirectory/admin_role_options.go | func classifyOption | const:adminaccess.RoleSuperAdmin | 1 | kept | Issue 2622: the binding editor lists the answers of the issue 2550 rule (scimdirectory.bindableAdministrationRole); it decides nothing, the write applies the rule again.
+internal/scimdirectory/admin_role_options.go | func classifyOption | const:adminaccess.RoleAdmin | 1 | kept | As above, for admin.

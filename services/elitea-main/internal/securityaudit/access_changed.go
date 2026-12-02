@@ -24,6 +24,9 @@ const (
 	// role assigned or removed). Subject user; before and after are the
 	// person's roles of the mode; Source is the grant history source of
 	// R0.10 (console, api, scim, migration, bootstrap, operator, review).
+	// A direct grant of a role a SCIM group already gives (issue 2622)
+	// leaves the set unchanged: before equals after, and Fields names each
+	// role as "direct_grant:<role>".
 	AccessRoleAssignment AccessChangeKind = "role_assignment"
 	// AccessRolePermissions: a role's permission set was edited. Subject
 	// role; before and after are its permissions.

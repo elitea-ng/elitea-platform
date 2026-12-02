@@ -69,6 +69,7 @@ import type {
   AdministrationRoleHistory,
   AdministrationRoleHolders,
   AdministrationUserDeleteParams,
+  AdministratorRoleSuggestion,
   AgentIdentityBinding,
   AgentIdentityBindingCreate,
   AgentIdentityBindingListResponse,
@@ -4163,7 +4164,9 @@ export const getListAdministrationRoleHoldersUrl = () => {
  * administration role is not listed: this is not the user directory
  * (no paging over every user, no search). A role is `built_in` when the
  * deployment records it as a built-in role, with the record's `marker`;
- * a custom role has `built_in: false` and `marker: null`.
+ * a custom role has `built_in: false` and `marker: null`. A role that a
+ * SCIM group binding gives names its bindings in `managed_by`
+ * (ADR-0059 R4.4b).
  * @summary List the holders of administration roles
  */
 export const listAdministrationRoleHolders = async (
@@ -4311,6 +4314,243 @@ export function useListAdministrationRoleHolders<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getListAdministrationRoleHoldersQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getAdministratorRoleSuggestionResponse200 = {
+  data: AdministratorRoleSuggestion;
+  status: 200;
+};
+
+export type getAdministratorRoleSuggestionResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getAdministratorRoleSuggestionResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getAdministratorRoleSuggestionResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getAdministratorRoleSuggestionResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getAdministratorRoleSuggestionResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getAdministratorRoleSuggestionResponseSuccess =
+  getAdministratorRoleSuggestionResponse200 & {
+    headers: Headers;
+  };
+export type getAdministratorRoleSuggestionResponseError = (
+  | getAdministratorRoleSuggestionResponse401
+  | getAdministratorRoleSuggestionResponse403
+  | getAdministratorRoleSuggestionResponse404
+  | getAdministratorRoleSuggestionResponse500
+  | getAdministratorRoleSuggestionResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAdministratorRoleSuggestionResponse =
+  | getAdministratorRoleSuggestionResponseSuccess
+  | getAdministratorRoleSuggestionResponseError;
+
+export const getGetAdministratorRoleSuggestionUrl = (userId: number) => {
+  return `/admin/access/roles/${userId}/suggestion`;
+};
+
+/**
+ * ADR-0059 R3.16: from the person's administration-mode audit rows of
+ * the last 90 days (the latest 5000 at most), the permissions those
+ * actions needed by the action table, and the smallest set of built-in
+ * narrow roles (every built-in role with a declared set except
+ * `super_admin` and `admin`) that holds them. A refused request (401,
+ * 403) is not counted. An action the table does not know is counted
+ * and listed in `unknown`. It assigns nothing.
+ *
+ * It reads another person's audit history, so it needs the audit trail
+ * permission `models.admin.audit_trail.view` and the gate of the other
+ * Access reads (`access.roles.view`, or `admin.auth.users` or
+ * `modes.users`, which it narrows).
+ * @summary Which narrow role would cover a person's recent actions
+ */
+export const getAdministratorRoleSuggestion = async (
+  userId: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getAdministratorRoleSuggestionResponse> => {
+  return eliteaFetch<getAdministratorRoleSuggestionResponse>(
+    getGetAdministratorRoleSuggestionUrl(userId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAdministratorRoleSuggestionQueryKey = (userId: number) => {
+  return [`/admin/access/roles/${userId}/suggestion`] as const;
+};
+
+export const getGetAdministratorRoleSuggestionQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+  TError = N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  userId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAdministratorRoleSuggestionQueryKey(userId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>
+  > = ({ signal }) =>
+    getAdministratorRoleSuggestion(userId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: userId !== null && userId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAdministratorRoleSuggestionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>
+>;
+export type GetAdministratorRoleSuggestionQueryError =
+  N401Response | N403Response | ErrorResponse | N500Response;
+
+export function useGetAdministratorRoleSuggestion<
+  TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+  TError = N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  userId: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+          TError,
+          Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAdministratorRoleSuggestion<
+  TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+  TError = N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  userId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+          TError,
+          Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAdministratorRoleSuggestion<
+  TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+  TError = N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  userId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Which narrow role would cover a person's recent actions
+ */
+
+export function useGetAdministratorRoleSuggestion<
+  TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+  TError = N401Response | N403Response | ErrorResponse | N500Response,
+>(
+  userId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAdministratorRoleSuggestionQueryOptions(
+    userId,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

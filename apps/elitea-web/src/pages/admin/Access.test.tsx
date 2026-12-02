@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getGetAccessPostureMockHandler,
+  getGetAdministratorRoleSuggestionMockHandler,
+  getGetAdministratorRoleSuggestionResponseMock,
   getListSealedCredentialsMockHandler,
   getListSealedCredentialsResponseMock,
 } from '@/shared/api/generated/admin/admin.msw';
@@ -29,6 +31,11 @@ const CALLER = 11;
 const LEE = { user_id: 21, name: 'Lee Ops', email: 'lee@example.com', suspended: false };
 
 let holderRoles: string[] = ['security_auditor'];
+
+/** A built-in role as `GET /admin/access/roles` answers it, given by no group. */
+function heldRole(name: string) {
+  return { name, built_in: true, marker: 'declared', managed_by: [], also_direct: false };
+}
 let posted: unknown[] = [];
 
 function serveHolders(): void {
@@ -42,9 +49,9 @@ function serveHolders(): void {
             name: 'Ada Admin',
             email: 'ada@example.com',
             suspended: false,
-            roles: [{ name: 'admin', built_in: true, marker: 'declared' }],
+            roles: [heldRole('admin')],
           },
-          { ...LEE, roles: holderRoles.map((name) => ({ name, built_in: true, marker: 'declared' })) },
+          { ...LEE, roles: holderRoles.map(heldRole) },
         ],
       }),
     ),
@@ -121,6 +128,56 @@ describe('Access › Administrators', () => {
     const admin = await screen.findByTestId('admin-role-option-admin');
     expect(admin).toHaveAttribute('aria-disabled', 'true');
     expect(admin).toHaveTextContent('You cannot change your own administration roles.');
+  }, T);
+
+  it('shows the narrow role suggestion of an administrator, with no control to assign it', async () => {
+    setPermissions(['access.roles.view', 'admin.auth.users', 'models.admin.audit_trail.view'], CALLER);
+    await mountAdmin('/access');
+
+    // The v2.yaml example: 42 actions, covered by the LLM manager.
+    const line = await screen.findByTestId(`admin-access-suggestion-${CALLER}`);
+    expect(line).toHaveTextContent('Recent actions are covered by: LLM manager.');
+    expect(line).toHaveTextContent('Based on 42 actions in the last 90 days.');
+    expect(within(line).queryByRole('button')).toBeNull();
+    // Only a holder of an administrator role has the line.
+    expect(screen.queryByTestId(`admin-access-suggestion-${LEE.user_id}`)).toBeNull();
+  }, T);
+
+  it('says when the suggestion rests on the latest actions only, and names what it could not match', async () => {
+    setPermissions(['access.roles.view', 'models.admin.audit_trail.view'], CALLER);
+    server.use(
+      getGetAdministratorRoleSuggestionMockHandler({
+        ...getGetAdministratorRoleSuggestionResponseMock(),
+        state: 'not_covered',
+        roles: [],
+        truncated: true,
+        actions: 5000,
+        oldest_action: '2026-11-20T08:00:00Z',
+        outside: [{ method: 'PUT', route: '/api/v2/admin/identity_providers/administration/{key}', action: 'PUT', permissions: ['identity.sso.settings.manage'], count: 1 }],
+        unknown: [{ method: 'POST', route: '/api/v2/admin/legacy_route', action: 'POST', permissions: [], count: 2 }],
+      }),
+    );
+    await mountAdmin('/access');
+    const line = await screen.findByTestId(`admin-access-suggestion-${CALLER}`);
+    expect(line).toHaveTextContent('not covered by a narrow role');
+    expect(line).toHaveTextContent('PUT /api/v2/admin/identity_providers/administration/{key}');
+    expect(line).toHaveTextContent('Based on the latest 5000 actions only, since 2026-11-20.');
+    expect(line).toHaveTextContent('Not matched to a permission: POST /api/v2/admin/legacy_route.');
+  }, T);
+
+  it('sends no suggestion request for a caller without the audit trail permission', async () => {
+    let asked = 0;
+    server.use(
+      http.get('*/admin/access/roles/:userId/suggestion', () => {
+        asked += 1;
+        return HttpResponse.json({}, { status: 403 });
+      }),
+    );
+    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    await mountAdmin('/access');
+    await screen.findByTestId(`admin-access-holder-roles-${CALLER}`);
+    expect(screen.queryByTestId(`admin-access-suggestion-${CALLER}`)).toBeNull();
+    expect(asked).toBe(0);
   }, T);
 
   it('offers no change to a caller who cannot write users', async () => {

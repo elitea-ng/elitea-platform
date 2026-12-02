@@ -19,3 +19,10 @@
 [data-testid^='admin-home-queue-count-'] {
   visibility: hidden !important;
 }
+
+/* The narrow role suggestion on Access (issue 2620) loads after the table and
+   follows the actions the other journeys left in the audit trail: not shown,
+   so neither its text nor its arrival moves the rows that are compared. */
+[data-testid^='admin-access-suggestion-'] {
+  display: none !important;
+}

@@ -74,6 +74,7 @@ allowed allowed refused refused refused refused restricted restricted write   PO
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/role-definitions -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/role-definitions/compare -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/roles -
+allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/roles/{user_id}/suggestion -
 allowed allowed refused refused refused refused restricted restricted read    GET /api/v2/admin/access/sealed_credentials -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/tokens -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/agent_identities -
@@ -322,6 +323,7 @@ allowed allowed refused refused refused refused allowed    allowed    write   PO
 allowed refused refused refused refused refused restricted restricted write   POST /api/v2/admin/scim_clients/administration/{id}/rotate -
 allowed allowed refused allowed refused refused allowed    allowed    read    GET /api/v2/admin/scim_group_bindings/administration -
 allowed allowed refused refused refused refused restricted restricted write   POST /api/v2/admin/scim_group_bindings/administration -
+allowed allowed refused allowed refused refused allowed    allowed    read    GET /api/v2/admin/scim_group_bindings/administration/administration_roles -
 allowed allowed refused allowed refused refused allowed    allowed    read    GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID} -
 allowed allowed refused refused refused refused restricted restricted write   DELETE /api/v2/admin/scim_group_bindings/administration/{id} -
 allowed allowed refused refused refused refused restricted restricted write   PUT /api/v2/admin/scim_group_bindings/administration/{id} -

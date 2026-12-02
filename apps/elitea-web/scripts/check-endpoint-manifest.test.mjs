@@ -1018,7 +1018,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 621 -> 624 (issues 2549 and 2551, ADR-0059 R4.3 and R4.5, 2026-12-01): exportAccessReview,
 // listLegacyPermissionRoles and replaceLegacyPermissions. The Access page calls them through
 // pages/admin, like the other Access reads, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 624;
+// 624 -> 625 (issue 2620, ADR-0059 R3.16, 2026-12-02): getAdministratorRoleSuggestion. The
+// Access page calls it through pages/admin, like the other Access reads, so
+// MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 625;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
