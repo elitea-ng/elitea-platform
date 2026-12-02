@@ -1368,7 +1368,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// admin_console.admin_console_areas that 0273 wrote, now that the console's
 	// six areas are its only navigation (issue 2623, ADR-0059 R4.9). Data
 	// only. No permission.
-	require.EqualValues(t, 293, Head(shared))
+	//
+	// 294: shared/0294_security_signal_ledger.sql, the security signal
+	// ledger: elitea_runtime.security_signals with its own hash chain per
+	// (partition, epoch), the head table security_signal_heads, the
+	// append-only and delete-guard triggers, and the delete seam
+	// security_signal_row_deletable (issue 2326, ADR-0058 E0.2). No
+	// permission.
+	require.EqualValues(t, 294, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

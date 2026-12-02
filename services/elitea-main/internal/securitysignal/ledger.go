@@ -1,0 +1,384 @@
+package securitysignal
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"go.opentelemetry.io/otel/metric"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+)
+
+// CanonicalForm names the chained form of a ledger row. It is the first
+// field of every canonical document, so a later form is told apart.
+const CanonicalForm = "elitea.security_signal.v1"
+
+// PlatformPartition is the partition of a signal with no project, a derived
+// signal that spans projects and every platform.* signal.
+const PlatformPartition = "0"
+
+// PartitionFor is the chain partition of a project: its id, or "0" for the
+// platform partition (project 0), as in the security audit.
+func PartitionFor(projectID int64) string { return strconv.FormatInt(projectID, 10) }
+
+// Actor is who the signal is about. ID is a subject surrogate, never a user
+// id or an email (ADR-0058 decision 7; the surrogate service is E0.3).
+type Actor struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+	// Role is "subject" (the actor did the thing) or "affected" (the
+	// actor's run met the thing).
+	Role string `json:"role,omitempty"`
+}
+
+// Target is what the signal is about: an agent and its release.
+type Target struct {
+	Type      string `json:"type,omitempty"`
+	ID        string `json:"id,omitempty"`
+	ReleaseID string `json:"release_id,omitempty"`
+}
+
+// Correlation ties the signal to a run and a trace.
+type Correlation struct {
+	// CorrelationID is the execution id.
+	CorrelationID  string `json:"correlation_id,omitempty"`
+	ConversationID string `json:"conversation_id,omitempty"`
+	TraceID        string `json:"trace_id,omitempty"`
+}
+
+// Signal is the signal object of the envelope (ADR-0058 decision 1), as the
+// ledger chains it. Its JSON names are the envelope's.
+type Signal struct {
+	Type            string            `json:"type"`
+	TaxonomyVersion string            `json:"taxonomy_version"`
+	Category        string            `json:"category"`
+	Severity        Severity          `json:"severity"`
+	DefaultSeverity Severity          `json:"default_severity,omitempty"`
+	Confidence      Confidence        `json:"confidence,omitempty"`
+	Disposition     Disposition       `json:"disposition,omitempty"`
+	Detector        *SignalDetector   `json:"detector,omitempty"`
+	Provenance      *SignalProvenance `json:"provenance,omitempty"`
+	Locator         *SignalLocator    `json:"locator,omitempty"`
+	Attribution     string            `json:"attribution,omitempty"`
+	Labels          []string          `json:"labels,omitempty"`
+	Count           int64             `json:"count,omitempty"`
+	FirstSeen       string            `json:"first_seen,omitempty"`
+	LastSeen        string            `json:"last_seen,omitempty"`
+	Folded          []string          `json:"folded,omitempty"`
+	DedupKey        string            `json:"dedup_key,omitempty"`
+	Origin          string            `json:"origin,omitempty"`
+	Evidence        *SignalEvidence   `json:"evidence,omitempty"`
+}
+
+// SignalDetector is the detector of a signal.
+type SignalDetector struct {
+	Component string `json:"component"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+}
+
+// SignalProvenance is where the content of a signal came from. Author is a
+// subject surrogate; Digest is a keyed digest.
+type SignalProvenance struct {
+	Kind         string `json:"kind"`
+	Toolkit      string `json:"toolkit,omitempty"`
+	MCPServer    string `json:"mcp_server,omitempty"`
+	DocumentID   string `json:"document_id,omitempty"`
+	URLHost      string `json:"url_host,omitempty"`
+	Author       string `json:"author,omitempty"`
+	SelfSupplied *bool  `json:"self_supplied,omitempty"`
+	Digest       string `json:"digest,omitempty"`
+	Claimed      *bool  `json:"claimed,omitempty"`
+}
+
+// SignalLocator is the content-free locator of a matched span.
+type SignalLocator struct {
+	StepRef   string `json:"step_ref,omitempty"`
+	PartIndex *int   `json:"part_index,omitempty"`
+	ByteStart *int   `json:"byte_start,omitempty"`
+	ByteEnd   *int   `json:"byte_end,omitempty"`
+}
+
+// SignalEvidence is the digest of a whole stored artifact and its reference.
+type SignalEvidence struct {
+	Digest string `json:"digest,omitempty"`
+	Ref    string `json:"ref,omitempty"`
+}
+
+// Entry is one signal to append. Ingest (E0.4) builds it: it has already
+// checked the type against the registry, resolved the owning project and
+// replaced the actor by a surrogate.
+type Entry struct {
+	EventID string
+	Time    time.Time
+	// ProjectID owns the signal; 0 is the platform partition.
+	ProjectID   int64
+	Actor       Actor
+	Target      *Target
+	Correlation *Correlation
+	// ClientKeyDigest is the keyed digest of the client key; it is chained.
+	ClientKeyDigest string
+	// ClientKey is the clear client key; a side column, not chained.
+	ClientKey string
+	Signal    Signal
+}
+
+// Canonical is the chained form of a ledger row: what the hash covers.
+// Field order is the JSON order and is part of the form.
+type Canonical struct {
+	Form            string       `json:"form"`
+	Partition       string       `json:"partition"`
+	Epoch           int64        `json:"epoch"`
+	PartitionSeq    int64        `json:"partition_seq"`
+	EventID         string       `json:"event_id"`
+	Time            string       `json:"time"`
+	ProjectID       int64        `json:"project_id"`
+	Actor           Actor        `json:"actor"`
+	Target          *Target      `json:"target,omitempty"`
+	Correlation     *Correlation `json:"correlation,omitempty"`
+	ClientKeyDigest string       `json:"client_key_digest,omitempty"`
+	Signal          Signal       `json:"signal"`
+}
+
+// Row is one stored ledger row.
+type Row struct {
+	ID           int64
+	Partition    string
+	Epoch        int64
+	PartitionSeq int64
+	EventID      string
+	Canonical    []byte
+	PrevHash     securityaudit.Hash
+	Hash         securityaudit.Hash
+	RecordedAt   time.Time
+}
+
+// ErrNoTransaction refuses an append outside a transaction.
+var ErrNoTransaction = errors.New("security signal append requires a transaction")
+
+// ErrInvalidEntry refuses an entry that does not fit the ledger. Its text
+// names the field, never the value.
+var ErrInvalidEntry = errors.New("security signal entry is invalid")
+
+// ErrDuplicateEvent reports an event id the ledger already holds. The
+// transaction is aborted; ingest (E0.4) checks for the event id first.
+var ErrDuplicateEvent = errors.New("security signal event id is already stored")
+
+// ErrAppendFailed wraps every database failure of an append.
+var ErrAppendFailed = errors.New("security signal append failed")
+
+// timeLayout is the canonical time: UTC, six fractional digits (the
+// precision of timestamptz), so
+// the same instant always gives the same bytes.
+const timeLayout = "2006-01-02T15:04:05.000000Z"
+
+// maxCanonicalBytes is the ledger column's bound.
+const maxCanonicalBytes = 65536
+
+func (e Entry) validate() error {
+	bad := func(field string) error { return fmt.Errorf("%w: %s", ErrInvalidEntry, field) }
+	if _, err := uuid.Parse(e.EventID); err != nil {
+		return bad("event_id")
+	}
+	if e.Time.IsZero() {
+		return bad("time")
+	}
+	if e.ProjectID < 0 {
+		return bad("project_id")
+	}
+	s := e.Signal
+	if len(s.Type) > maxTypeName || !typeNamePattern.MatchString(s.Type) {
+		return bad("signal.type")
+	}
+	if s.Type == "platform.sink_test" {
+		// The sink test event is sent to one sink and is never a ledger
+		// row (ADR-0058 decision 1).
+		return bad("signal.type (platform.sink_test is not stored)")
+	}
+	if category, _, _ := strings.Cut(s.Type, "."); s.Category != category {
+		return bad("signal.category")
+	}
+	if strings.TrimSpace(s.TaxonomyVersion) == "" || len(s.TaxonomyVersion) > 32 {
+		return bad("signal.taxonomy_version")
+	}
+	if !s.Severity.Valid() {
+		return bad("signal.severity")
+	}
+	if s.DefaultSeverity != "" && !s.DefaultSeverity.Valid() {
+		return bad("signal.default_severity")
+	}
+	if s.Disposition != "" && !s.Disposition.Valid() {
+		return bad("signal.disposition")
+	}
+	if s.Confidence != "" && !s.Confidence.Valid() {
+		return bad("signal.confidence")
+	}
+	if e.Actor.Type == "" || e.Actor.ID == "" {
+		return bad("actor")
+	}
+	if c := e.Correlation; c != nil {
+		if c.ConversationID != "" {
+			if _, err := uuid.Parse(c.ConversationID); err != nil {
+				return bad("correlation.conversation_id")
+			}
+		}
+		if len(c.CorrelationID) > 128 {
+			return bad("correlation.correlation_id")
+		}
+	}
+	if len(e.ClientKey) > 64 {
+		return bad("client_key")
+	}
+	return nil
+}
+
+// normalized gives every value the one form the database stores, so the
+// chained form and the queryable columns agree byte for byte: ids in their
+// lower-case hyphenated form, the time in UTC at the microsecond precision of
+// timestamptz. validate has accepted the ids.
+func (e Entry) normalized() Entry {
+	e.EventID = uuid.MustParse(e.EventID).String()
+	e.Time = e.Time.UTC().Truncate(time.Microsecond)
+	if e.Correlation != nil {
+		c := *e.Correlation
+		if c.ConversationID != "" {
+			c.ConversationID = uuid.MustParse(c.ConversationID).String()
+		}
+		e.Correlation = &c
+	}
+	return e
+}
+
+// canonical is the chained form of e at one chain position.
+func (e Entry) canonical(partition string, epoch, partitionSeq int64) ([]byte, error) {
+	raw, err := json.Marshal(Canonical{
+		Form: CanonicalForm, Partition: partition, Epoch: epoch, PartitionSeq: partitionSeq,
+		EventID: e.EventID, Time: e.Time.Format(timeLayout),
+		ProjectID: e.ProjectID, Actor: e.Actor, Target: e.Target, Correlation: e.Correlation,
+		ClientKeyDigest: e.ClientKeyDigest, Signal: e.Signal,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: canonical form: %w", ErrInvalidEntry, err)
+	}
+	if len(raw) > maxCanonicalBytes {
+		return nil, fmt.Errorf("%w: canonical form is larger than %d bytes", ErrInvalidEntry, maxCanonicalBytes)
+	}
+	return raw, nil
+}
+
+// lockHeadSQL creates the partition head on first use and locks it. ON
+// CONFLICT DO UPDATE takes the row lock, so two first writers of a
+// partition serialise here instead of both reading last_seq 0.
+const lockHeadSQL = `
+INSERT INTO elitea_runtime.security_signal_heads AS head (partition)
+VALUES ($1)
+ON CONFLICT (partition) DO UPDATE SET partition = head.partition
+RETURNING head.epoch, head.last_seq, head.last_hash`
+
+// insertSignalSQL appends the row and moves the head in one statement.
+const insertSignalSQL = `
+WITH appended AS (
+    INSERT INTO elitea_runtime.security_signals
+        (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
+         occurred_at, conversation_id, execution_id, canonical, prev_hash, hash, client_key)
+    VALUES ($1, $2, $3, $4::text::uuid, $5, $6, $7, $8, $9, $10::text::uuid, $11, $12, $13, $14, $15)
+    RETURNING id, recorded_at
+), moved AS (
+    UPDATE elitea_runtime.security_signal_heads
+       SET last_seq = $3, last_hash = $14, updated_at = clock_timestamp()
+     WHERE partition = $1 AND epoch = $2 AND last_seq = $3::bigint - 1
+    RETURNING 1
+)
+SELECT appended.id, appended.recorded_at, (SELECT count(*) FROM moved)
+  FROM appended`
+
+// Appender writes ledger rows. Ingest (E0.4) is its only production caller.
+type Appender struct {
+	headLockWait metric.Float64Histogram
+}
+
+// NewAppender builds the appender; meter may be nil for the global meter.
+func NewAppender(meter metric.Meter) *Appender {
+	return &Appender{headLockWait: newHeadLockWait(meter)}
+}
+
+// Append chains e after its partition's head, in the current epoch, inside
+// the caller's transaction: one head-row lock, prev_hash, hash, the row and
+// the head move. An error means nothing is written, and the caller's
+// transaction must be rolled back.
+func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) {
+	if tx == nil {
+		return Row{}, ErrNoTransaction
+	}
+	if err := e.validate(); err != nil {
+		return Row{}, err
+	}
+	e = e.normalized()
+	partition := PartitionFor(e.ProjectID)
+	var (
+		epoch, lastSeq int64
+		lastHash       []byte
+	)
+	started := time.Now()
+	err := tx.QueryRow(ctx, lockHeadSQL, partition).Scan(&epoch, &lastSeq, &lastHash)
+	recordHeadLockWait(ctx, a.headLockWait, partition, err, time.Since(started))
+	if err != nil {
+		return Row{}, fmt.Errorf("%w: lock partition head: %w", ErrAppendFailed, err)
+	}
+	if len(lastHash) != len(securityaudit.Hash{}) {
+		return Row{}, fmt.Errorf("%w: partition head hash has length %d", ErrAppendFailed, len(lastHash))
+	}
+	var prev securityaudit.Hash
+	copy(prev[:], lastHash)
+
+	seq := lastSeq + 1
+	canonical, err := e.canonical(partition, epoch, seq)
+	if err != nil {
+		return Row{}, err
+	}
+	hash := securityaudit.ChainHash(prev, canonical)
+	row := Row{
+		Partition: partition, Epoch: epoch, PartitionSeq: seq, EventID: e.EventID,
+		Canonical: canonical, PrevHash: prev, Hash: hash,
+	}
+	var conversationID, executionID *string
+	if c := e.Correlation; c != nil {
+		if c.ConversationID != "" {
+			conversationID = &c.ConversationID
+		}
+		if c.CorrelationID != "" {
+			executionID = &c.CorrelationID
+		}
+	}
+	var clientKey *string
+	if e.ClientKey != "" {
+		clientKey = &e.ClientKey
+	}
+	var moved int64
+	err = tx.QueryRow(ctx, insertSignalSQL,
+		partition, epoch, seq, row.EventID, e.ProjectID, e.Signal.Type, e.Signal.Category,
+		string(e.Signal.Severity), e.Time, conversationID, executionID, canonical,
+		prev[:], hash[:], clientKey,
+	).Scan(&row.ID, &row.RecordedAt, &moved)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "security_signals_event_id_key" {
+			return Row{}, ErrDuplicateEvent
+		}
+		return Row{}, fmt.Errorf("%w: insert signal: %w", ErrAppendFailed, err)
+	}
+	if moved != 1 {
+		// The head moved under a lock this transaction holds: only a writer
+		// that bypassed the head lock does that. Fail; never fork a chain.
+		return Row{}, fmt.Errorf("%w: partition head moved during the append", ErrAppendFailed)
+	}
+	return row, nil
+}
