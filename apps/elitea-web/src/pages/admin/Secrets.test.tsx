@@ -37,6 +37,7 @@ import { server } from '@/test/setup';
 
 import { AdminSecrets } from './Secrets';
 import { renderAdminRoute } from './__tests__/testRouter';
+import { serveConsoleActions } from './__tests__/consoleActions';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 /**
@@ -89,17 +90,7 @@ function useSecretHandlers(
   );
 }
 
-/** The permission list the Go adminui handler injects for a valid session. */
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
 
-const ALL_SECRET_PERMISSIONS = [
-  'configuration.secrets.secret.list',
-  'configuration.secrets.secret.create',
-  'configuration.secrets.secret.edit',
-  'configuration.secrets.secret.delete',
-];
 
 function writes(): RecordedRequest[] {
   return recorded.filter((entry) => entry.method !== 'GET' && entry.method !== 'GET_ONE');
@@ -108,13 +99,11 @@ function writes(): RecordedRequest[] {
 beforeEach(() => {
   recorded = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions(ALL_SECRET_PERMISSIONS);
   useSecretHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 async function findUserSecretRow(): Promise<HTMLElement> {
@@ -160,7 +149,8 @@ describe('Admin › Secrets', () => {
     // Nothing plaintext on screen from the listing alone.
     expect(screen.queryByText(REVEALED)).not.toBeInTheDocument();
 
-    await user.click(within(row).getByRole('button', { name: /show|reveal/i }));
+    // The reveal shows once the document grants `secrets_reveal`.
+    await user.click(await within(row).findByRole('button', { name: /show|reveal/i }));
 
     expect(await screen.findByText(REVEALED)).toBeInTheDocument();
     const reveals = recorded.filter((entry) => entry.method === 'GET_ONE');
@@ -317,10 +307,10 @@ describe('Admin › Secrets', () => {
     expect(within(dialog).getByLabelText(/Secret name/)).toHaveValue('new_marker');
   });
 
-  // R3.4b (issue 2613): a write the config does not advertise is shown
+  // R3.4b (issue 2613): a write the document does not grant is shown
   // disabled, no longer hidden.
-  it('disables the write controls the config does not advertise, and still lists', async () => {
-    grantAdminUiPermissions(['configuration.secrets.secret.list']);
+  it('disables the write controls the document does not grant, and still lists', async () => {
+    serveConsoleActions(['secrets_reveal']);
     renderAdminRoute(<AdminSecrets />);
 
     expect(await screen.findByText('shared_marker')).toBeInTheDocument();

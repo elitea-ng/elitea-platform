@@ -58,9 +58,9 @@ function documentOf(level: 'write' | null, elevation: AdminConsoleElevation | nu
             },
           ]),
     ],
+    actions: [],
     roles: [{ name: 'emergency_access', display_name: 'Emergency access', built_in: true }],
     elevation,
-    admin_console_areas: true,
   };
 }
 

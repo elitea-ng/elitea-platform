@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 // GovernedRefusalErrorCode is the `error_code` a governed refusal settles a
@@ -73,8 +75,12 @@ func (service *CurrentApplicationStartService) settleGovernedRefusal(
 	})
 	switch {
 	case err != nil && !errors.Is(err, context.Canceled):
-		slog.ErrorContext(ctx, "settle a refused governed continuation",
-			"response_message_id", request.ResponseMessageID, "code", refusal.Code, "err", err)
+		faults.Log(ctx, slog.Default(), slog.LevelError, faults.New(
+			faults.ExecutionPauseFailed,
+			err,
+			slog.String("response_message_id", request.ResponseMessageID),
+			slog.String("refusal_code", refusal.Code),
+		))
 	case err == nil && !settled:
 		slog.InfoContext(ctx, "a refused governed continuation found no paused turn to settle",
 			"response_message_id", request.ResponseMessageID, "code", refusal.Code)

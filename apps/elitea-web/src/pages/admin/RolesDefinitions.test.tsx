@@ -112,17 +112,7 @@ function useRoleDefinitionHandlers(): void {
   );
 }
 
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
 
-const ALL_ROLE_PERMISSIONS = [
-  'configuration.roles.permissions.view',
-  'configuration.roles.permissions.edit',
-  'configuration.roles.roles.create',
-  'configuration.roles.roles.edit',
-  'configuration.roles.roles.delete',
-];
 
 function lastWrite(method: string): RecordedRequest | undefined {
   return [...recorded].reverse().find((entry) => entry.method === method);
@@ -133,13 +123,11 @@ beforeEach(() => {
   adminRows = BASE_ROWS;
   roleWriteResponse = null;
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions(ALL_ROLE_PERMISSIONS);
   useRoleDefinitionHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('Admin › Roles › role definitions', () => {

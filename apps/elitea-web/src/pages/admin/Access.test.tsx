@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getGetAccessPostureMockHandler,
+  getGetAdminConsoleDocumentResponseMock,
   getGetAdministratorRoleSuggestionMockHandler,
   getGetAdministratorRoleSuggestionResponseMock,
   getListSealedCredentialsMockHandler,
@@ -22,7 +23,7 @@ import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
 
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
-import { mountAdmin, setPermissions, setUpAccess, tearDownAccess } from './__tests__/accessHarness';
+import { mountAdmin, setActions, setUpAccess, tearDownAccess } from './__tests__/accessHarness';
 
 const T = testTimeout(30_000);
 
@@ -81,7 +82,7 @@ async function openPicker(user: ReturnType<typeof userEvent.setup>, userId: numb
 describe('Access › Administrators', () => {
   it('assigns two roles to one person and shows both', async () => {
     const user = userEvent.setup();
-    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage'], CALLER);
     await mountAdmin('/access');
 
     await openPicker(user, LEE.user_id);
@@ -104,7 +105,7 @@ describe('Access › Administrators', () => {
 
   it('shows a role the caller may not give disabled, with the server reason', async () => {
     const user = userEvent.setup();
-    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage'], CALLER);
     await mountAdmin('/access');
 
     await openPicker(user, LEE.user_id);
@@ -121,7 +122,7 @@ describe('Access › Administrators', () => {
 
   it('disables every role in the caller’s own row with the self-assignment reason', async () => {
     const user = userEvent.setup();
-    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage'], CALLER);
     await mountAdmin('/access');
 
     await openPicker(user, CALLER);
@@ -131,7 +132,7 @@ describe('Access › Administrators', () => {
   }, T);
 
   it('shows the narrow role suggestion of an administrator, with no control to assign it', async () => {
-    setPermissions(['access.roles.view', 'admin.auth.users', 'models.admin.audit_trail.view'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage', 'audit_trail_view'], CALLER);
     await mountAdmin('/access');
 
     // The v2.yaml example: 42 actions, covered by the LLM manager.
@@ -144,7 +145,7 @@ describe('Access › Administrators', () => {
   }, T);
 
   it('says when the suggestion rests on the latest actions only, and names what it could not match', async () => {
-    setPermissions(['access.roles.view', 'models.admin.audit_trail.view'], CALLER);
+    setActions(['access_read', 'access_review_export', 'audit_trail_view'], CALLER);
     server.use(
       getGetAdministratorRoleSuggestionMockHandler({
         ...getGetAdministratorRoleSuggestionResponseMock(),
@@ -173,7 +174,7 @@ describe('Access › Administrators', () => {
         return HttpResponse.json({}, { status: 403 });
       }),
     );
-    setPermissions(['access.roles.view', 'admin.auth.users'], CALLER);
+    setActions(['access_read', 'access_review_export', 'users_manage'], CALLER);
     await mountAdmin('/access');
     await screen.findByTestId(`admin-access-holder-roles-${CALLER}`);
     expect(screen.queryByTestId(`admin-access-suggestion-${CALLER}`)).toBeNull();
@@ -181,7 +182,7 @@ describe('Access › Administrators', () => {
   }, T);
 
   it('offers no change to a caller who cannot write users', async () => {
-    setPermissions(['access.roles.view'], CALLER);
+    setActions(['access_read', 'access_review_export'], CALLER);
     await mountAdmin('/access');
     const cell = await screen.findByTestId(`admin-access-holder-roles-${LEE.user_id}`);
     expect(within(cell).getByRole('combobox', { name: 'Administration roles' })).toHaveAttribute(
@@ -203,7 +204,7 @@ describe('Access › Matrix', () => {
 
   it('is shown to a holder of the matrix permission, with a seeded role locked', async () => {
     const user = userEvent.setup();
-    setPermissions(['access.roles.view', 'configuration.roles.permissions.view', 'configuration.roles.permissions.edit']);
+    setActions(['access_read', 'access_review_export', 'role_permissions_view', 'role_permissions_edit']);
     server.use(http.get('*/admin/permissions/administration/administration', () => HttpResponse.json(MATRIX)));
     await mountAdmin('/access');
 
@@ -217,7 +218,7 @@ describe('Access › Matrix', () => {
   }, T);
 
   it('is not offered to a caller without the matrix permission', async () => {
-    setPermissions(['access.roles.view']);
+    setActions(['access_read', 'access_review_export']);
     await mountAdmin('/access');
     await screen.findByTestId('admin-access-tab-administrators');
     expect(screen.queryByTestId('admin-access-tab-matrix')).toBeNull();
@@ -226,7 +227,7 @@ describe('Access › Matrix', () => {
 
 describe('Access › Break-glass account', () => {
   it('shows the reserved account and the sealed credentials to a holder of access.breakglass.manage, no secret', async () => {
-    setPermissions(['access.roles.view', 'access.breakglass.manage']);
+    setActions(['access_read', 'access_review_export', 'break_glass_manage']);
     server.use(getListSealedCredentialsMockHandler());
     await mountAdmin('/access?tab=break-glass');
 
@@ -241,8 +242,36 @@ describe('Access › Break-glass account', () => {
     expect(screen.queryByTestId('admin-access-break-glass-hidden')).toBeNull();
   }, T);
 
+  // A deep link waits for the document: no other tab is chosen or read first.
+  it('opens a deep link to the tab once the document answers, choosing no other tab before', async () => {
+    setActions(['break_glass_manage']);
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const reads: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      const path = new URL(request.url).pathname;
+      if (path.includes('/admin/access/') && !path.endsWith('/sealed_credentials')) reads.push(path);
+    });
+    server.use(
+      getListSealedCredentialsMockHandler(),
+      http.get('*/admin/console', async () => {
+        await answered;
+        return HttpResponse.json({ ...getGetAdminConsoleDocumentResponseMock(), actions: ['break_glass_manage'] });
+      }),
+    );
+    await mountAdmin('/access?tab=break-glass', 0, 'admin-access-loading');
+    expect(screen.queryByTestId('admin-access-break-glass-hidden')).toBeNull();
+    expect(screen.queryByTestId('admin-access-tab-administrators')).toBeNull();
+    answer();
+    expect(await screen.findByTestId('admin-access-break-glass-account')).toBeInTheDocument();
+    expect(reads).toEqual([]);
+    server.events.removeAllListeners();
+  }, T);
+
   it('says the account does not exist yet when no credential is unbound', async () => {
-    setPermissions(['access.roles.view', 'access.breakglass.manage']);
+    setActions(['access_read', 'access_review_export', 'break_glass_manage']);
     const bound = getListSealedCredentialsResponseMock().rows.filter((row) => !row.unbound);
     server.use(http.get('*/admin/access/sealed_credentials', () => HttpResponse.json({ total: bound.length, rows: bound })));
     await mountAdmin('/access?tab=break-glass');
@@ -258,7 +287,7 @@ describe('Access › Break-glass account', () => {
         return HttpResponse.json(getListSealedCredentialsResponseMock());
       }),
     );
-    setPermissions(['access.roles.view', 'access.breakglass.manage']);
+    setActions(['access_read', 'access_review_export', 'break_glass_manage']);
     // A client that keeps queries cached: the tab itself must drop its copy.
     await mountAdmin('/access?tab=break-glass', 5 * 60_000);
     await screen.findByTestId('admin-access-break-glass-account');
@@ -278,7 +307,7 @@ describe('Access › Break-glass account', () => {
         return HttpResponse.json({ total: 0, rows: [] });
       }),
     );
-    setPermissions(['access.roles.view']);
+    setActions(['access_read', 'access_review_export']);
     await mountAdmin('/access?tab=break-glass');
     expect(await screen.findByTestId('admin-access-break-glass-hidden')).toHaveTextContent('access.breakglass.manage');
     expect(screen.queryByTestId('admin-access-tab-break-glass')).toBeNull();
@@ -291,7 +320,7 @@ describe('Access › Break-glass account', () => {
 describe('Access › tab history and empty state', () => {
   it('adds a history entry per tab click, so Back returns to the previous tab', async () => {
     const user = userEvent.setup();
-    setPermissions(['access.roles.view']);
+    setActions(['access_read', 'access_review_export']);
     await mountAdmin('/access');
     await user.click(await screen.findByTestId('admin-access-tab-roles'));
     await vi.waitFor(() => expect(window.location.search).toBe('?tab=roles'));
@@ -300,7 +329,7 @@ describe('Access › tab history and empty state', () => {
   }, T);
 
   it('shows no tab and no matrix to a caller whose roles open none of the views', async () => {
-    setPermissions(['audit.trail.view']);
+    setActions([]);
     await mountAdmin('/access');
     expect(await screen.findByTestId('admin-access-no-tab')).toBeInTheDocument();
     expect(screen.queryByTestId('admin-access-tabs')).toBeNull();
@@ -310,7 +339,7 @@ describe('Access › tab history and empty state', () => {
 
 describe('Access › Posture', () => {
   it('mounts the posture list for a holder of access.roles.view', async () => {
-    setPermissions(['access.roles.view']);
+    setActions(['access_read', 'access_review_export']);
     server.use(getGetAccessPostureMockHandler());
     await mountAdmin('/access?tab=posture');
     expect(await screen.findByTestId('admin-access-posture-list')).toBeInTheDocument();

@@ -3798,12 +3798,6 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if consoleRoles == nil && cfg.Pool != nil {
 					consoleRoles = v2adminconsole.NewPostgresRoles(cfg.Pool)
 				}
-				// The six-area navigation switch (R3.2) rides in the
-				// document, read from centry.platform_config.
-				var consoleAreas v2adminconsole.AreasFlag
-				if cfg.Pool != nil {
-					consoleAreas = v2adminconsole.NewPlatformFlags(cfg.Pool)
-				}
 				// The elevation of the caller's session, from the ledger
 				// (R3.10a): the banner counts down from it.
 				consoleElevations := cfg.ConsoleElevations
@@ -3811,7 +3805,6 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					consoleElevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
 				}
 				v2adminconsole.NewHandler(permissionResolver, consoleRoles, consoleElevations).
-					WithAreasFlag(consoleAreas).
 					Register(r, apimw.MarkAdministrationRoute)
 
 				// The entitlement export (ADR-0044 decision 5, #1501): who

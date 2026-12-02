@@ -82,11 +82,27 @@ export const LEGACY_ITEMS = [
 
 /** The replacements: when both are in the code, the date must be set. */
 export const REPLACEMENTS = [
-  // R2.7 (#2521) owes this constant: the pattern of the sealed sign-in route.
-  { id: 'sealed sign-in route', story: 'R2.7 (#2521)', dir: ADMINACCESS, pattern: String.raw`SealedSignInRoute[[:space:]]*=[[:space:]]*"`, landed: false },
+  // R2.7 (#2521), internal/adminaccess/sealed_consume.go: the route of the sealed sign-in page.
+  { id: 'sealed sign-in route', story: 'R2.7 (#2521)', dir: ADMINACCESS, pattern: String.raw`SealedSignInRoute[[:space:]]*=[[:space:]]*"`, landed: true },
   // R3.8a (#2539), internal/adminaccess/reason.go: the header a request without a reason gets.
   { id: 'reason handling', story: 'R3.8 (#2539)', dir: ADMINACCESS, pattern: String.raw`ReasonMissingHeader[[:space:]]*=[[:space:]]*"Elitea-Reason-Missing"`, landed: true },
 ];
+
+// ── The record of R3.15 (#2579) ──────────────────────────────────────────────
+// The merge commits that shipped the last story of each replacement. The later
+// one's committer day (UTC) is ReplacementShippedOn: R2.7c (#2601) merged
+// after R3.8b (#2614).
+export const REPLACEMENT_MERGES = [
+  { story: 'R2.7c (#2601)', pr: 3179, sha: '389f64fac653e337d2ce55e41f55b5b154fa1120' },
+  { story: 'R3.8b (#2614)', pr: 3083, sha: '7fb2048c97f8bcfd448079df6770bea6ea7e14b4' },
+];
+
+// The first stable release (vX.Y.Z) whose tree holds both merges: the base of
+// the release backstop (case 3 needs MIN_STABLE_MINORS stable minors after
+// it). Empty until semantic-release cuts it; issue 3199 records it then. Case 3
+// does not wait for it: it finds that release from the tags itself, and with
+// none it fails the removal.
+export const REPLACEMENT_RELEASE = '';
 
 // ── Dates (no clock) ─────────────────────────────────────────────────────────
 
@@ -255,6 +271,47 @@ export function inspect(root, rev = 'HEAD') {
 }
 
 /**
+ * The record of R3.15 against the history of `rev`, where `shipped` is the
+ * commit's ReplacementShippedOn: each merge of `merges` is in the commit's
+ * history, the later one's committer day (UTC) is `shipped`, and `release`,
+ * when set, is a stable tag whose commit holds both merges. Answers the list
+ * of failures; empty passes. It needs the full history: a shallow clone is
+ * refused rather than read as "not an ancestor".
+ */
+export function checkRecord(root, rev, { shipped, merges = REPLACEMENT_MERGES, release = REPLACEMENT_RELEASE }) {
+  if (!shipped) return [];
+  if (git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true') {
+    throw new Error('the clone is shallow: the merges of the replacements cannot be found (fetch-depth: 0)');
+  }
+  const problems = [];
+  const contains = (tip, sha) => git(root, ['merge-base', '--is-ancestor', sha, tip], { allowFail: true }) !== null;
+  const days = [];
+  for (const merge of merges) {
+    if (git(root, ['cat-file', '-e', `${merge.sha}^{commit}`], { allowFail: true }) === null || !contains(rev, merge.sha)) {
+      problems.push(`record: the merge of ${merge.story} (${merge.sha.slice(0, 12)}) is not in the history of ${rev}`);
+      continue;
+    }
+    days.push(utcDay(git(root, ['log', '-1', '--format=%cI', merge.sha]).trim()));
+  }
+  if (days.length === merges.length) {
+    const later = days.sort().at(-1);
+    if (later !== shipped) problems.push(`record: ReplacementShippedOn is ${shipped}, but the later merge of the replacements is dated ${later} (UTC)`);
+  }
+  if (release) {
+    if (!stableVersion(release)) {
+      problems.push(`record: the release ${release} is not a stable tag vX.Y.Z`);
+    } else if (git(root, ['rev-parse', '--verify', '--quiet', `refs/tags/${release}^{commit}`], { allowFail: true }) === null) {
+      problems.push(`record: the release tag ${release} does not exist`);
+    } else {
+      for (const merge of merges) {
+        if (!contains(`refs/tags/${release}`, merge.sha)) problems.push(`record: the release ${release} does not contain the merge of ${merge.story}`);
+      }
+    }
+  }
+  return problems;
+}
+
+/**
  * Whether `pattern` matches a non-test Go file directly in `dir` of a checked
  * out tree (the reminder reads its sparse checkout; it has no history).
  */
@@ -288,7 +345,12 @@ if (isMain) {
     console.log(`sunset check: ${rev} has no ${REGISTRY}; it predates the rule, nothing to check`);
     process.exit(0);
   }
-  const problems = decide(state);
+  let problems = decide(state);
+  try {
+    problems = problems.concat(checkRecord(root, state.sha, { shipped: state.replacementShippedOn }));
+  } catch (err) {
+    problems.push(err.message);
+  }
   for (const p of problems) console.log(`::error::sunset check: ${p}`);
   if (problems.length) process.exit(1);
   console.log(

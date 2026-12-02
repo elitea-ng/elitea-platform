@@ -433,10 +433,9 @@ ON CONFLICT (email) DO NOTHING;
 -- names the journeys need beyond it live on the custom role
 -- `e2e_admin_extras` below, which only the admin persona holds.
 --
--- Note what none of this changes: `window.admin_ui_config.permissions` is
--- hardcoded by adminui/handler.go and was always present. The rows below are
--- what the SERVER resolves per request, and they are the only thing that
--- authorises anything.
+-- The rows below are what the SERVER resolves per request, and they are the
+-- only thing that authorises anything; the console shows what the capability
+-- document derives from them.
 INSERT INTO auth_core__role_permission (role_id, permission)
 SELECT r.id, p.permission
 FROM auth_core__role r

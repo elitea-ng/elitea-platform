@@ -82,7 +82,6 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('Admin › Users → Devices', () => {
@@ -100,7 +99,6 @@ describe('Admin › Users → Devices', () => {
   });
 
   it('opens for the clicked user, lists live and revoked devices, and revokes after confirming', async () => {
-    window.admin_ui_config = { permissions: ['admin.auth.users'], vite_server_url: '/api/v2' };
     const user = userEvent.setup();
     renderAdminRoute(<AdminUsers />);
     await screen.findByText('Cy Client');
@@ -133,7 +131,6 @@ describe('Admin › Users → Devices', () => {
   });
   // Regression: a failed revoke showed the server's machine word.
   it('reports a failed revoke in words, not the server code', async () => {
-    window.admin_ui_config = { permissions: ['admin.auth.users'], vite_server_url: '/api/v2' };
     server.use(
       http.delete('*/admin/native_devices/administration/:deviceId', () =>
         HttpResponse.json({ error: 'store_unavailable' }, { status: 503 }),
@@ -157,7 +154,6 @@ describe('Admin › Users → Devices', () => {
   // revoked sessions pushed a still-live, idle device past row 200: it was not
   // listed, could not be revoked here, and nothing said the list was cut.
   it('always lists every live device, and says when older revoked history is cut', async () => {
-    window.admin_ui_config = { permissions: ['admin.auth.users'], vite_server_url: '/api/v2' };
     const live = { ...DEVICES[0]!, device_name: 'Forgotten tablet', last_seen_at: '2026-01-01T00:00:00Z' };
     const history = Array.from({ length: 250 }, (_, i) => ({
       ...DEVICES[1]!,

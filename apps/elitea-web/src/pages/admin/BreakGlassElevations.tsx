@@ -29,7 +29,7 @@ import type { Elevation } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { formatTimestamp } from './auditFormat';
-import { BREAK_GLASS_PERMISSION, breakGlassMayUse } from './breakGlassPermissions';
+import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
 import { elevationLevelLabel, elevationReasonLabel } from './breakGlassCopy';
 import { BreakGlassPager } from './BreakGlassPager';
 import { REVIEWABLE_STATES, elevationPathLabel, elevationStateLabel } from './breakGlassReviewCopy';
@@ -42,8 +42,9 @@ export function elevationReviewPath(id: string): string {
 }
 
 function ReviewLink({ row }: { readonly row: Elevation }) {
+  const access = useConsoleActionAccess();
   // The review route answers holders of access.breakglass.review only.
-  if (!REVIEWABLE_STATES.has(row.state) || !breakGlassMayUse(BREAK_GLASS_PERMISSION.review)) return '—';
+  if (!REVIEWABLE_STATES.has(row.state) || !access.mayUse(BREAK_GLASS_ACTION.review)) return '—';
   return (
     <Link component={RouterLink} to={elevationReviewPath(row.id)} data-testid={`break-glass-review-link-${row.id}`}>
       {t('pages.admin.breakGlass.elevations.openReview', 'Open review')}

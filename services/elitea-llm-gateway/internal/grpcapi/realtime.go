@@ -23,25 +23,33 @@ import (
 	"sync"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
 )
 
 // Realtime serves one realtime session. It is not counted by Drain: a session
 // is ended by the handler's CloseRealtimeSessions, in its own shutdown phase.
 func (s *Service) Realtime(stream gatewayv1.GatewayService_RealtimeServer) error {
+	streamCtx := stream.Context()
 	if s.draining.Load() {
-		return status.Error(codes.Unavailable, "the gateway is shutting down; retry against another replica")
+		return gatewaycodes.Refusal{
+			GRPCCode:  codes.Unavailable,
+			ErrorCode: gatewaycodes.CodeServiceUnavailable,
+			Reason:    gatewaycodes.ReasonGatewayDraining,
+			Provider:  gatewaycodes.ProviderGateway,
+			Message:   "the gateway is shutting down; retry against another replica",
+		}.GRPCStatus(faults.SupportRef(streamCtx)).Err()
 	}
 	first, err := stream.Recv()
 	if err != nil {
-		return status.Error(codes.InvalidArgument, "the handshake frame is required")
+		return invalidGRPCArgument(streamCtx, "the handshake frame is required")
 	}
 	open := first.GetOpen()
 	if open == nil {
-		return status.Error(codes.InvalidArgument, "the first frame must be the handshake")
+		return invalidGRPCArgument(streamCtx, "the first frame must be the handshake")
 	}
 	b := &realtimeBridge{stream: stream}
 	w := newStreamWriter(func(f *gatewayv1.ResponseFrame) error {
@@ -55,12 +63,12 @@ func (s *Service) Realtime(stream gatewayv1.GatewayService_RealtimeServer) error
 	})
 	w.upgrade = true
 	b.w = w
-	ctx := llmproxy.WithRealtimeAcceptor(stream.Context(), b.accept)
+	ctx := llmproxy.WithRealtimeAcceptor(streamCtx, b.accept)
 	req, err := newRequest(ctx, routeRealtime, open, nil, 0)
 	if err != nil {
 		return err
 	}
-	if err := serveHTTP(s.llm, w, req); err != nil {
+	if err := serveHTTP(s.logger, s.llm, w, req); err != nil {
 		return err
 	}
 	return w.finish()

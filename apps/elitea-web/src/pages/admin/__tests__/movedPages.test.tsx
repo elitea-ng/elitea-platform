@@ -41,12 +41,7 @@ function withoutItems(...itemIds: readonly string[]): Record<string, unknown> {
 }
 
 interface AdminUiConfigWindow {
-  admin_ui_config?: { permissions?: readonly string[]; user_name?: string };
-}
-
-function setPermissions(permissions: readonly string[] | undefined): void {
-  const config = permissions === undefined ? { user_name: 'ops@example.com' } : { permissions, user_name: 'ops@example.com' };
-  (window as unknown as AdminUiConfigWindow).admin_ui_config = config;
+  admin_ui_config?: { user_name?: string };
 }
 
 async function mountAdmin(path: string): Promise<void> {
@@ -67,7 +62,7 @@ async function mountAdmin(path: string): Promise<void> {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
-  setPermissions(undefined);
+  (window as unknown as AdminUiConfigWindow).admin_ui_config = { user_name: 'ops@example.com' };
   server.use(
     http.get('*/admin/console', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
     http.get('*/admin/access/role-definitions', () =>
@@ -180,6 +175,30 @@ describe('the Configuration sections whose editors moved', () => {
     await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/client-applications'));
   }, testTimeout(30_000));
 
+  // Configuration mounts no editor for a surface that has a page of its own
+  // (R4.9, issue 2623): each one's row and card point to that page.
+  for (const [surface, page] of [
+    ['llm_proxy', 'Providers and models'],
+    ['identity_providers', 'Identity providers'],
+    ['native_clients', 'Client applications'],
+    ['microsoft_apps', 'Client applications'],
+  ] as const) {
+    it(`mounts no editor for ${surface}, only the card to ${page}`, async () => {
+      server.use(
+        http.get('*/admin/plugin_config_schemas/administration', () =>
+          HttpResponse.json({
+            sections: [{ id: surface, title: surface, managed_surface: surface, unavailable_reason: 'elsewhere', fields: [] }],
+          }),
+        ),
+      );
+      await mountAdmin('/configuration');
+
+      expect(await screen.findByTestId('admin-configuration-moved')).toHaveTextContent(page);
+      expect(screen.queryByTestId('llm-proxy-tabs')).toBeNull();
+      expect(screen.queryByTestId('admin-configuration-unavailable')).toBeNull();
+    }, testTimeout(30_000));
+  }
+
   // A caller whose document opens Configuration but not Identity providers:
   // the row stays a plain row, and the card says why.
   it('does not link a caller to a page its roles do not open', async () => {
@@ -218,7 +237,12 @@ describe('Access', () => {
 
   // `/roles` was the matrix page; it opens the Matrix tab of Access (R3.9b, issue 2615).
   it('opens the Matrix tab from the old /roles address', async () => {
-    setPermissions(['access.roles.view', 'configuration.roles.permissions.view']);
+    const document = golden('console/super_admin.golden.json');
+    server.use(
+      http.get('*/admin/console', () =>
+        HttpResponse.json({ ...document, actions: ['access_read', 'access_review_export', 'role_permissions_view'] }),
+      ),
+    );
     server.use(
       http.get('*/admin/permissions/administration/administration', () =>
         HttpResponse.json({ total: 1, rows: [{ name: 'models.alpha.view', admin: true }] }),

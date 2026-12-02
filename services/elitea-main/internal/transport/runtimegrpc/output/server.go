@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
@@ -23,7 +24,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/depfailure"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/nodeevent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/workloadauth"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -188,6 +192,8 @@ func (s *Server) Publish(stream grpc.BidiStreamingServer[runtimev1.ExecutionOutp
 		return err
 	}
 
+	streamCtx := extractOutputTraceContext(stream.Context())
+
 	for {
 		message, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -200,41 +206,67 @@ func (s *Server) Publish(stream grpc.BidiStreamingServer[runtimev1.ExecutionOutp
 		identity := message.GetIdentity()
 		wireFence := message.GetFence()
 		if identity == nil || wireFence == nil {
+			faults.Log(streamCtx, slog.Default(), slog.LevelWarn, faults.New(
+				faults.OutputFrameRejected,
+				outputapp.ErrInvalidValidationOutput,
+				appendOutputTraceAttrs(streamCtx,
+					slog.String("event_type", message.GetEventType().String()),
+					slog.Uint64("sequence", message.GetSequence()),
+				)...,
+			))
 			if err := stream.Send(rejectionAck(message, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION, "The output frame is malformed.", false)); err != nil {
 				return err
 			}
 			return nil
 		}
-		workloadIdentity, err := s.authorizer.AuthorizeOutput(stream.Context(), wireFence.GetWorkloadSessionId(), wireFence.GetProducerId())
+		workloadIdentity, err := s.authorizer.AuthorizeOutput(streamCtx, wireFence.GetWorkloadSessionId(), wireFence.GetProducerId())
 		if err != nil || workloadIdentity == "" {
 			// Refused either way, before any ingest. Only an unreadable session
 			// registry (a database restart or recovery) is retryable, so the
 			// Worker resends this exact frame within its lease (FU-275).
 			code, safeMessage, retryable := runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_AUTHENTICATION_FAILED, "The output workload session is not accepted.", false
+			faultCode := faults.OutputAuthorizationFailed
 			if workloadauth.SessionStoreUnavailable(err) {
 				code, safeMessage, retryable = runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE, "The output workload session store is temporarily unavailable.", true
+				faultCode = faults.WorkloadSessionStoreUnavailable
 			}
+			faults.Log(streamCtx, slog.Default(), slog.LevelWarn, faults.New(
+				faultCode,
+				err,
+				appendOutputTraceAttrs(streamCtx,
+					slog.Uint64("generation", identity.GetGeneration()),
+					slog.String("event_type", message.GetEventType().String()),
+					slog.Uint64("sequence", message.GetSequence()),
+				)...,
+			))
 			if err := stream.Send(rejectionAck(message, code, safeMessage, retryable)); err != nil {
 				return err
 			}
 			return nil
 		}
 
-		outcome, err := s.ingestMessage(stream.Context(), message, workloadIdentity)
+		msgCtx := withVerifiedExecutionSupportRef(streamCtx, identity.GetExecutionId())
+		outcome, err := s.ingestMessage(msgCtx, message, workloadIdentity)
 		if err != nil {
 			code, safeMessage, retryable := safeOutputError(err)
-			slog.WarnContext(
-				stream.Context(),
-				"runtime output frame rejected",
-				"execution_id", identity.GetExecutionId(),
-				"generation", identity.GetGeneration(),
-				"event_type", message.GetEventType().String(),
-				"sequence", message.GetSequence(),
-				"handoff_watermark", message.GetClaimHandoffWatermark(),
-				"terminal", message.GetTerminal(),
-				"error_code", code.String(),
-				"cause", err,
-			)
+			level := slog.LevelWarn
+			if code == runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_INTERNAL {
+				level = slog.LevelError
+			}
+			faults.Log(msgCtx, slog.Default(), level, faults.New(
+				faults.OutputFrameRejected,
+				err,
+				appendOutputTraceAttrs(msgCtx,
+					slog.String("execution_id", identity.GetExecutionId()),
+					slog.Uint64("generation", identity.GetGeneration()),
+					slog.String("event_type", message.GetEventType().String()),
+					slog.Uint64("sequence", message.GetSequence()),
+					slog.Uint64("handoff_watermark", message.GetClaimHandoffWatermark()),
+					slog.Bool("terminal", message.GetTerminal()),
+					slog.String("error_code", code.String()),
+					slog.Bool("retryable", retryable),
+				)...,
+			))
 			ack := rejectionAck(message, code, safeMessage, retryable)
 			if errors.Is(err, outputapp.ErrOutputCancelled) {
 				// This exact, fully bound response is the output linearization
@@ -254,6 +286,17 @@ func (s *Server) Publish(stream grpc.BidiStreamingServer[runtimev1.ExecutionOutp
 			return nil
 		}
 		if outcome.CommittedSequence != message.GetSequence() {
+			faults.Log(msgCtx, slog.Default(), slog.LevelWarn, faults.New(
+				faults.OutputFrameRejected,
+				outputapp.ErrInvalidValidationOutput,
+				appendOutputTraceAttrs(msgCtx,
+					slog.String("execution_id", identity.GetExecutionId()),
+					slog.Uint64("generation", identity.GetGeneration()),
+					slog.String("event_type", message.GetEventType().String()),
+					slog.Uint64("sequence", message.GetSequence()),
+					slog.Uint64("committed_sequence", outcome.CommittedSequence),
+				)...,
+			))
 			if err := stream.Send(rejectionAck(message, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION, "The durable output sequence is not contiguous.", false)); err != nil {
 				return err
 			}
@@ -295,7 +338,11 @@ func (s *Server) ingestMessage(ctx context.Context, message *runtimev1.Execution
 		if err != nil {
 			return outputapp.ProjectionOutcome{}, err
 		}
-		return s.failures.IngestFailure(ctx, frame)
+		outcome, err := s.failures.IngestFailure(ctx, frame)
+		if err == nil {
+			logRuntimeFailureRecorded(ctx, frame)
+		}
+		return outcome, err
 	case runtimev1.ExecutionOutputEventTypeV1_EXECUTION_OUTPUT_EVENT_TYPE_V1_INDEX_INGEST_RESULT:
 		if s.indexes == nil {
 			return outputapp.ProjectionOutcome{}, outputapp.ErrInvalidIndexIngestOutput
@@ -1517,3 +1564,76 @@ func rejectionAck(frame *runtimev1.ExecutionOutputFrameV1, code runtimev1.Runtim
 }
 
 var _ runtimev1.ExecutionOutputServiceServer = (*Server)(nil)
+
+type outputMetadataCarrier metadata.MD
+
+func (c outputMetadataCarrier) Get(key string) string {
+	vals := metadata.MD(c).Get(strings.ToLower(key))
+	if len(vals) == 0 {
+		return ""
+	}
+	return vals[0]
+}
+
+func (c outputMetadataCarrier) Set(key, val string) {
+	metadata.MD(c).Set(strings.ToLower(key), val)
+}
+
+func (c outputMetadataCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for k := range c {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func extractOutputTraceContext(ctx context.Context) context.Context {
+	md, ok := metadata.FromIncomingContext(ctx)
+	if !ok {
+		return ctx
+	}
+	return propagation.TraceContext{}.Extract(ctx, outputMetadataCarrier(md))
+}
+
+func withVerifiedExecutionSupportRef(ctx context.Context, executionID string) context.Context {
+	if executionID == "" || len(executionID) > 128 || strings.ContainsAny(executionID, "\r\n\x00") {
+		return ctx
+	}
+	if faults.SupportRef(ctx) != "" {
+		return ctx
+	}
+	return faults.WithSupportRef(ctx, executionID)
+}
+
+func appendOutputTraceAttrs(ctx context.Context, attrs ...slog.Attr) []slog.Attr {
+	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
+		attrs = append(attrs, slog.String("trace_id", sc.TraceID().String()))
+	}
+	return attrs
+}
+
+func logRuntimeFailureRecorded(ctx context.Context, frame outputapp.RuntimeFailureFrame) {
+	level := slog.LevelWarn
+	switch frame.Failure.Code {
+	case "CANCELLED":
+		level = slog.LevelInfo
+	case "INTERNAL", "PROTOCOL_VIOLATION", "INCOMPATIBLE_VERSION", "STALE_FENCE":
+		level = slog.LevelError
+	}
+	attrs := []slog.Attr{
+		slog.String("execution_id", frame.Fence.ExecutionID),
+		slog.Uint64("generation", frame.Fence.Generation),
+		slog.String("command_id", frame.Fence.CommandID),
+		slog.String("runtime_code", frame.Failure.Code),
+		slog.Bool("retryable", frame.Failure.Retryable),
+		slog.Uint64("sequence", frame.Sequence),
+	}
+	if frame.Failure.Cap != "" {
+		attrs = append(attrs, slog.String("cap", frame.Failure.Cap))
+	}
+	faults.Log(ctx, slog.Default(), level, faults.New(
+		faults.OutputRuntimeFailureRecorded,
+		nil,
+		appendOutputTraceAttrs(ctx, attrs...)...,
+	))
+}

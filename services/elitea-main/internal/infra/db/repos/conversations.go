@@ -431,7 +431,8 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 		       COALESCE(av.meta->>'withdrawn_from_name', ''),
 		       av.application_id,
 		       CASE WHEN jsonb_typeof(av.avatar_pack) = 'object' THEN av.avatar_pack::text END,
-		       (SELECT a.name FROM %[1]s.applications a WHERE a.id = av.application_id)
+		       (SELECT a.name FROM %[1]s.applications a WHERE a.id = av.application_id),
+		       COALESCE(av.agent_type, '')
 		FROM %[1]s.application_versions av
 		WHERE av.id = ANY($1::int[])`, s), versionIDs)
 	if err != nil {
@@ -447,21 +448,23 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 		// name is the application's CURRENT name (#2096, #2118). A participant
 		// stores the name it had when it was attached; a later rename never
 		// reached it, so the rail and the chat kept showing the creation name.
-		name string
+		name      string
+		agentType string
 	}
 	resolved := map[int32]publication{}
 	for rows.Next() {
 		var versionID int32
-		var status, name, withdrawnFrom string
+		var status, name, withdrawnFrom, agentType string
 		var applicationID *int64
 		var rawPack, applicationName *string
-		if err := rows.Scan(&versionID, &status, &name, &withdrawnFrom, &applicationID, &rawPack, &applicationName); err != nil {
+		if err := rows.Scan(&versionID, &status, &name, &withdrawnFrom, &applicationID, &rawPack, &applicationName, &agentType); err != nil {
 			continue
 		}
 		state := publication{
 			status: status,
 			withdrawn: status != applicationVersionStatusPublished &&
 				(withdrawnFrom != "" || strings.Contains(name, withdrawnVersionNameMarker)),
+			agentType: strings.TrimSpace(agentType),
 		}
 		if applicationID != nil {
 			state.application = *applicationID
@@ -490,12 +493,13 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 			continue
 		}
 		for _, i := range indexes {
+			if items[i].Meta == nil {
+				items[i].Meta = map[string]any{}
+			}
 			items[i].Meta["version_status"] = state.status
 			items[i].Meta["version_withdrawn"] = state.withdrawn
+			applyResolvedAgentType(&items[i], s, state.application, state.agentType)
 			if state.name != "" && participantOwnsVersion(items[i], s, state.application) {
-				if items[i].Meta == nil {
-					items[i].Meta = map[string]any{}
-				}
 				if items[i].EntityMeta == nil {
 					items[i].EntityMeta = map[string]any{}
 				}
@@ -514,6 +518,44 @@ func (r *ConversationsRepo) enrichAgentParticipantPublication(
 			}
 		}
 	}
+}
+
+// applyResolvedAgentType enriches `entity_settings.agent_type` from the owned
+// application version when missing/empty in the mapping JSONB, without
+// overwriting an explicit value or touching cross-project participants.
+func applyResolvedAgentType(item *conversations.Participant, s string, application int64, agentType string) {
+	trimmed := strings.TrimSpace(agentType)
+	if item == nil || trimmed == "" || !participantOwnsVersion(*item, s, application) {
+		return
+	}
+	if item.EntitySettings == nil {
+		item.EntitySettings = map[string]any{}
+	}
+	if existing, ok := item.EntitySettings["agent_type"].(string); ok && strings.TrimSpace(existing) != "" {
+		return
+	}
+	item.EntitySettings["agent_type"] = trimmed
+}
+
+// mergePreservedAgentType returns a shallow clone of `settings` with
+// `agent_type` preserved from `resolvedAgentType` (preferred) or `existing`
+// when missing/blank in `settings`.
+func mergePreservedAgentType(settings, existing map[string]any, resolvedAgentType string) map[string]any {
+	merged := make(map[string]any, len(settings)+1)
+	for k, v := range settings {
+		merged[k] = v
+	}
+	if current, ok := merged["agent_type"].(string); ok && strings.TrimSpace(current) != "" {
+		return merged
+	}
+	if trimmed := strings.TrimSpace(resolvedAgentType); trimmed != "" {
+		merged["agent_type"] = trimmed
+		return merged
+	}
+	if prev, ok := existing["agent_type"].(string); ok && strings.TrimSpace(prev) != "" {
+		merged["agent_type"] = strings.TrimSpace(prev)
+	}
+	return merged
 }
 
 // participantAvatarPackKey is the persona key the avatar pack is served
@@ -827,6 +869,7 @@ func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv c
 	if err := tx.Commit(ctx); err != nil {
 		return conversations.Conversation{}, fmt.Errorf("conversations: create commit: %w", err)
 	}
+	r.enrichAgentParticipantPublication(ctx, s, c.Participants)
 	c.ProjectID = projectID
 	c.CreatedBy = strconv.FormatInt(access.ActorID, 10)
 	c.Meta = decodeConversationMeta(metaBytes)
@@ -1520,8 +1563,7 @@ func (r *ConversationsRepo) UpdateEntitySettings(ctx context.Context, projectID,
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(settings)
-	if err != nil {
+	if _, err := json.Marshal(settings); err != nil {
 		return apierr.BadRequest("invalid participant settings")
 	}
 	// FU-244: switching an agent or pipeline participant to another version is
@@ -1534,25 +1576,49 @@ func (r *ConversationsRepo) UpdateEntitySettings(ctx context.Context, projectID,
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var entityName string
-	var entityMeta []byte
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT p.entity_name, p.entity_meta::text
+	var entityMeta, existingSettingsRaw []byte
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT p.entity_name, p.entity_meta::text, COALESCE(pm.entity_settings, '{}'::jsonb)::text
 		FROM %s.chat_participant_mapping AS pm JOIN %s.chat_participants AS p ON p.id = pm.participant_id
 		WHERE pm.conversation_id = $1 AND pm.participant_id = $2
-		FOR UPDATE OF pm`, s, s), id, participantID).Scan(&entityName, &entityMeta)
+		FOR UPDATE OF pm`, s, s), id, participantID).Scan(&entityName, &entityMeta, &existingSettingsRaw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apierr.NotFound("participant not found")
 	}
 	if err != nil {
 		return fmt.Errorf("conversations: update entity settings: participant: %w", err)
 	}
+	var meta map[string]any
+	if len(entityMeta) > 0 {
+		_ = json.Unmarshal(entityMeta, &meta)
+	}
+	var existingSettings map[string]any
+	if len(existingSettingsRaw) > 0 {
+		_ = json.Unmarshal(existingSettingsRaw, &existingSettings)
+	}
 	if _, switches := settings["version_id"]; switches {
-		var meta map[string]any
-		if err := json.Unmarshal(entityMeta, &meta); err != nil {
-			return fmt.Errorf("conversations: update entity settings: participant meta: %w", err)
+		if meta == nil {
+			return fmt.Errorf("conversations: update entity settings: participant meta: invalid JSON")
 		}
 		if err := checkParticipantComposition(ctx, tx, s, entityName, meta, settings); err != nil {
 			return err
 		}
+	}
+	var resolvedAgentType string
+	if entityName == participantEntityApplication && meta != nil {
+		versionID, hasVersion := participantVersionID(settings)
+		if !hasVersion {
+			versionID, hasVersion = participantVersionID(existingSettings)
+		}
+		appID, okApp := positiveInteger(meta["id"])
+		project, okProject := positiveInteger(meta["project_id"])
+		if hasVersion && okApp && okProject && schema(strconv.FormatInt(project, 10)) == s {
+			_ = tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(agent_type, '') FROM %s.application_versions WHERE id = $1 AND application_id = $2`, s), versionID, appID).Scan(&resolvedAgentType)
+		}
+	}
+	persistedSettings := mergePreservedAgentType(settings, existingSettings, resolvedAgentType)
+	data, err := json.Marshal(persistedSettings)
+	if err != nil {
+		return apierr.BadRequest("invalid participant settings")
 	}
 	q := fmt.Sprintf(`UPDATE %s.chat_participant_mapping SET entity_settings = $1 WHERE conversation_id = $2 AND participant_id = $3`, s)
 	if _, err := tx.Exec(ctx, q, data, id, participantID); err != nil {

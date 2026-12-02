@@ -25,7 +25,7 @@ import type { AccessRoleDefinition, AdministrationRoleHolder } from '@/shared/ap
 import { t } from '@/shared/i18n';
 
 import type { AdminReason } from './adminDangerousAction';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable, type AdminWriteControlState } from './adminWriteAccess';
 import { permissionMatrixFailureReason } from './api/adminRolesApi';
 import { useSetAdminRoles } from './api/adminUsersApi';
@@ -71,7 +71,7 @@ export function useAccessAdministrators(): AccessAdministratorsState {
   });
   const access = useAdminWritable(ADMIN_ITEM.access);
   const setRoles = access.guard(useSetAdminRoles());
-  const control = useAdminActionControl(ADMIN_ACTION_PERMISSION.usersManage);
+  const control = useAdminActionControl(ADMIN_ACTION.usersManage);
   const [pending, setPending] = useState<PendingRoleChange | undefined>(undefined);
   const [error, setError] = useState('');
 
