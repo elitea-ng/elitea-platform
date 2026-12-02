@@ -26,6 +26,12 @@ const frameSx = { paddingY: 2, paddingX: 3, gap: 1.5, overflow: 'auto' } as cons
 // inside PageFrame and anywhere else.
 const headerSx = { display: 'flex', flexDirection: 'column', gap: 1.5 } as const;
 
+// The colour is in `sx`: Typography's `color` prop takes palette keys only
+// (`textSecondary`), so a path there writes no CSS. The admin copies wrote
+// `color="text.secondary"` and so drew the inherited `text.primary`, the
+// colour of `role.textMuted`; the subtitle keeps that colour.
+const subtitleSx = { color: 'role.textMuted' } as const;
+
 const rowSx = {
   display: 'flex',
   justifyContent: 'space-between',
@@ -51,7 +57,7 @@ export function PageFrame({ children }: PageFrameProps) {
 export interface PageHeaderProps {
   /** The page's one `h1`. */
   title: React.ReactNode;
-  /** One line under the title, in the strong text role (`role.text`). */
+  /** One line under the title, in the muted text role (`role.textMuted`). */
   subtitle?: React.ReactNode;
   /** Controls on the right of the title (search, buttons); they wrap under it when narrow. */
   actions?: React.ReactNode;
@@ -83,7 +89,7 @@ export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
         </Box>
       )}
       {isEmpty(subtitle) ? null : (
-        <Typography variant="bodySmall" color="role.text">
+        <Typography variant="bodySmall" sx={subtitleSx}>
           {subtitle}
         </Typography>
       )}
