@@ -1300,6 +1300,20 @@ nodes:
     );
     assert!(left_parts.display.message.len() <= 8192);
     assert!(left_parts.display.message.contains("deployment"));
+    assert!(!left_parts.display.message.contains("How to proceed?"));
+    let guidance = left_parts
+        .display
+        .policy_message
+        .as_deref()
+        .expect("printer card guidance is populated separately in policy_message");
+    assert!(
+        !guidance
+            .chars()
+            .any(|ch| ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}')),
+        "fanout card display.policy_message must reject control characters: {guidance:?}"
+    );
+    assert!(guidance.len() <= 2048);
+    assert!(guidance.contains("How to proceed?"));
     assert_wrong_action_refused(&fixture, "left", "approve").await;
     let older = fixture.pause_of("right").await;
     answer_right_first(&fixture, &right, "continue", Some("ship printer fix")).await;

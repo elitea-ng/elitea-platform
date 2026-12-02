@@ -5434,32 +5434,12 @@ pub(crate) fn pipeline_mcp_auth_event_binding(
     pipeline_mcp_auth_event_binding_from_payload(event, &payload, root_agent_name, thread_id)
 }
 
-/// Sanitizes a child pause text for `fanout-interrupt-card.v1`'s closed
-/// single-line `display.message` contract (`<= 8192` bytes, no control chars
-/// or Unicode line/paragraph separators).
-fn fanout_card_display_message(raw: &str, fallback: &str) -> String {
-    const MAX_CARD_MESSAGE_BYTES: usize = 8192;
-    let normalized = match raw.rsplit_once("\n\n-----\n") {
-        Some((body, tail)) => {
-            let clean_tail = tail
-                .trim()
-                .strip_prefix('*')
-                .and_then(|rest| rest.strip_suffix('*'))
-                .unwrap_or(tail)
-                .trim();
-            if body.trim().is_empty() {
-                clean_tail.to_owned()
-            } else if clean_tail.is_empty() {
-                body.to_owned()
-            } else {
-                format!("{body} — {clean_tail}")
-            }
-        }
-        None => raw.to_owned(),
-    };
-    let mut cleaned = String::with_capacity(normalized.len().min(MAX_CARD_MESSAGE_BYTES));
+/// Sanitizes one text field for `fanout-interrupt-card.v1` (`<= max_bytes`
+/// UTF-8 bytes, no control chars or Unicode line/paragraph separators).
+fn sanitize_card_text(raw: &str, max_bytes: usize) -> Option<String> {
+    let mut cleaned = String::with_capacity(raw.len().min(max_bytes));
     let mut prev_space = true;
-    for ch in normalized.chars() {
+    for ch in raw.chars() {
         if matches!(ch, '\r' | '\n' | '\t' | ' ' | '\u{2028}' | '\u{2029}') {
             if !prev_space {
                 cleaned.push(' ');
@@ -5475,17 +5455,41 @@ fn fanout_card_display_message(raw: &str, fallback: &str) -> String {
     }
     let trimmed = cleaned.trim();
     if trimmed.is_empty() {
-        return fallback.to_owned();
+        return None;
     }
-    let mut end = trimmed.len().min(MAX_CARD_MESSAGE_BYTES);
+    let mut end = trimmed.len().min(max_bytes);
     while end > 0 && !trimmed.is_char_boundary(end) {
         end -= 1;
     }
     let bounded = trimmed[..end].trim_end();
-    if bounded.is_empty() {
-        fallback.to_owned()
-    } else {
-        bounded.to_owned()
+    (!bounded.is_empty()).then(|| bounded.to_owned())
+}
+
+/// Splits Printer pause output (`"<body>\n\n-----\n*<final_message>*"`) into
+/// separate user-facing card content (`display.message`, `<= 8192` bytes) and
+/// continuation guidance (`display.policy_message`, `<= 2048` bytes).
+fn fanout_printer_display_parts(raw: &str, fallback: &str) -> (String, Option<String>) {
+    const MAX_CARD_MESSAGE_BYTES: usize = 8192;
+    const MAX_CARD_POLICY_MESSAGE_BYTES: usize = 2048;
+    match raw.rsplit_once("\n\n-----\n") {
+        Some((body, tail)) => {
+            let content = sanitize_card_text(body, MAX_CARD_MESSAGE_BYTES);
+            let clean_tail = tail
+                .trim()
+                .strip_prefix('*')
+                .and_then(|rest| rest.strip_suffix('*'))
+                .unwrap_or(tail);
+            let guidance = sanitize_card_text(clean_tail, MAX_CARD_POLICY_MESSAGE_BYTES);
+            if let Some(message) = content {
+                (message, guidance)
+            } else {
+                (guidance.unwrap_or_else(|| fallback.to_owned()), None)
+            }
+        }
+        None => (
+            sanitize_card_text(raw, MAX_CARD_MESSAGE_BYTES).unwrap_or_else(|| fallback.to_owned()),
+            None,
+        ),
     }
 }
 
@@ -5667,10 +5671,13 @@ pub(crate) fn fanout_card_parts(
     }
     let binding = pipeline_printer_event_binding(event, root_agent_name, thread_id)?;
     let pending = binding.public_proof(event)?;
+    let (message, policy_message) =
+        fanout_printer_display_parts(binding.output(), STATIC_PAUSE_MESSAGE);
     let display = CardDisplay {
         guardrail_type: "pipeline_static",
-        message: fanout_card_display_message(binding.output(), STATIC_PAUSE_MESSAGE),
+        message,
         node_name: Some(binding.node_name().to_owned()),
+        policy_message,
         ..CardDisplay::default()
     };
     parts(
