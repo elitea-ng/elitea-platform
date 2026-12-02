@@ -1381,7 +1381,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.security_signal_subjects, with its erasure_pending
 	// marker and a trigger that keeps the mapping immutable (issue 2327,
 	// ADR-0058 E0.3). No permission.
-	require.EqualValues(t, 295, Head(shared))
+	//
+	// 296: shared/0296_security_signal_coalescing.sql, the coalescing
+	// windows elitea_runtime.security_signal_windows (one row per window key
+	// and aligned window start: count, first and last seen, the folded
+	// lists of at most 20 ids) and the notice reference index
+	// security_signal_references (two ids and a time) (issue 2329, ADR-0058
+	// E0.5a). No permission.
+	require.EqualValues(t, 296, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

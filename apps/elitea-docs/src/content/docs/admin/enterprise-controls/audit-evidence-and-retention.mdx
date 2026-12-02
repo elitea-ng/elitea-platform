@@ -183,7 +183,28 @@ The ingest step never upgrades the value a producer sets. A `stale_lease` or `re
 
 **A person pending erasure.** When a signal names a person whose account was deleted while a legal hold keeps their mapping row, the signal is still recorded, but without the person. The actor becomes `unknown` with the fixed id `erased-subject`, the content author is left empty, and the grouping key is built as for a signal with no person. The detection stays in its project's signals, and the held person cannot be found through it. The held mapping keeps serving only the hold.
 
-**Counting.** The metric `elitea_security_signal_ingest_total` counts every signal offered to ingest by `result`: `ingested`, `subject_withheld`, `duplicate`, `rejected` (with a bounded `reason`: `type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `digest_key`) or `failed` (a database error). A count is taken when the ingest step returns, so a signal whose surrounding transaction later rolls back is still counted.
+**Counting.** The metric `elitea_security_signal_ingest_total` counts every signal offered to ingest by `result`: `ingested`, `subject_withheld`, `duplicate`, `coalesced` (folded into a window, see below; a folded signal whose person is pending erasure counts as `subject_withheld`), `rejected` (with a bounded `reason`: `type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `digest_key`) or `failed` (a database error). A count is taken when the ingest step returns, so a signal whose surrounding transaction later rolls back is still counted.
+
+### Coalescing: the first row, the window row and the summary
+
+A flood of equal signals, such as one client's repeated refusals, must not fill the ledger or an external sink's licence, and the detection rules must still see every signal. Signals are therefore coalesced per **window**:
+
+1. Every signal first passes the detection rule counters, so a rule sees each one.
+2. **The first row.** The first signal of a grouping key in a window is written to the ledger at once, chained and ready to export. It opens a **window row** in `elitea_runtime.security_signal_windows`.
+3. **The window row.** Every later signal with the same key in the same window writes no ledger row. It only updates the window row: a count, the time it was last seen, and the first 20 event ids, run ids and conversation ids of the signals folded into it. The count goes on past 20.
+4. **The summary.** When the window has ended, a sweeper closes it and writes one summary signal with the count and the folded ids. The sweeper comes with a later release; until then window rows stay open and nothing is lost, because the window state is in the database and not in the memory of one replica.
+
+**Windows are fixed and aligned to UTC.** The default window is 60 seconds: 09:00:00 to 09:01:00, then 09:01:00 to 09:02:00, and so on. A signal at exactly 09:01:00 belongs to the second window only. A signal type can set its own window, up to 7 days, and its own key: a one-day window is a UTC calendar day, and a per-person key gives one row per person per day (the administrators' local sign-in signal uses this). Elitea's own clock picks the window when the signal is recorded, not the time the producer put on the signal, so a late batch never reopens an old window. The window row keeps the signals' own first and last times.
+
+**The grouping key.** The default key is `signal.dedup_key`: the type, the owning project, the person's surrogate, the agent, the detector and the disposition, and for a signal with no signed-in person the limiter's client key, so two clients never share a window. A per-person key is a keyed hash of the type, the owning project and the person's surrogate. Both hold the owning project, so a window never carries ids of another project. A signal whose person is pending erasure is grouped as a signal with no person; the held person gets no window of their own.
+
+**Replicas.** Every replica of Elitea writes to the same window row. When two replicas record the first signal of a key at the same moment, exactly one of them writes the first row; the other's signal is folded.
+
+**Notice references.** A person who is refused can be shown a reference, a random 128-bit value that is never the event id. `elitea_runtime.security_signal_references` maps each reference to the first row or to the window, so the reference of the hundredth refusal still resolves, to the window and later to its summary. The table holds two ids and a time and nothing else: no user id and no address. Deleting a ledger row or a window removes its references.
+
+**Redelivery and the count.** A folded signal writes no ledger row, so a second delivery of it is recognised by its notice reference when it has one, or while its event id is among the 20 folded ids of its window or of the key's previous window. Past that, a second delivery of a folded signal without a reference is counted again, or recorded as the first row of a later window: the counts are at least the number of distinct signals, never fewer. A reference that is shown to belong to another signal never makes a signal a duplicate: that signal is recorded without the reference.
+
+Retention of window rows and references follows the `security_signal` class, and they are deleted with a project's signals; both come with later releases.
 
 ## Retention and legal hold
 

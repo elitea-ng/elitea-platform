@@ -50,7 +50,8 @@ func recordHeadLockWait(ctx context.Context, histogram metric.Float64Histogram, 
 
 // metricIngest counts ingest results. The Prometheus exporter writes it as
 // elitea_security_signal_ingest_total. Labels are bounded: result is
-// ingested, subject_withheld, duplicate, rejected or failed; reason is the
+// ingested, subject_withheld, duplicate, coalesced (folded into a window,
+// no ledger row), rejected or failed; reason is the
 // refusal's bounded reason (type, disposition, attribute, severity,
 // detector, entry, digest_key) or empty. A count is taken when ingest
 // returns; a caller's transaction that later rolls back does not undo it.

@@ -31,7 +31,9 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 			applyBootstrapSchema(t, pool)
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			if err := migrate.New(pool, withoutFile{FS: migrations.Files, hidden: signalLedgerFile}).ApplyShared(ctx); err != nil {
+			// 0296 references the ledger, so it is held back with it.
+			corpus := withoutFile{FS: withoutFile{FS: migrations.Files, hidden: signalCoalescingFile}, hidden: signalLedgerFile}
+			if err := migrate.New(pool, corpus).ApplyShared(ctx); err != nil {
 				t.Fatalf("apply the shared corpus without %s: %v", signalLedgerFile, err)
 			}
 			var present bool
