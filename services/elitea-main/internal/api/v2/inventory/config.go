@@ -5,11 +5,11 @@ package inventory
 
 import (
 	"fmt"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 )
 
@@ -51,13 +51,7 @@ type SourcesConfig struct {
 // DefaultCallbackTokenTTL, and an unset allowlist is a fail-closed refusal
 // rather than a silent permit.
 func SourcesFromEnv(lookup func(string) (string, bool)) (SourcesConfig, error) {
-	if lookup == nil {
-		lookup = os.LookupEnv
-	}
-	get := func(key string) string {
-		value, _ := lookup(key)
-		return strings.TrimSpace(value)
-	}
+	get, lookup := facade.EnvLookup(lookup)
 	cfg := SourcesConfig{
 		GitEgress:        material.ParseGitEgress(get(GitAllowlistEnv), GitAllowlistEnv),
 		SourceTypes:      DefaultSourceTypes,

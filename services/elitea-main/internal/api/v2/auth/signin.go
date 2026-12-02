@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
@@ -38,9 +40,8 @@ func issueBrowserSession(
 		// policy clamped it, so the cookie never outlives its row.
 		value, lifetime, err := manager.CreateCookie(r.Context(), request)
 		if err != nil {
-			slog.Error("the browser session could not be created",
-				"err", err, "provider", request.Provider, "user_id", request.UserID)
-			http.Error(w, "session could not be created", http.StatusInternalServerError)
+			httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+				faults.New(faults.AuthSessionCreateFailed, err, slog.String("provider", request.Provider), slog.Int64("user_id", request.UserID)))
 			return false
 		}
 		browsersession.SetCookie(w, value, secureCookies, lifetime)
@@ -103,9 +104,8 @@ func issueOrStepUpBrowserSession(
 		if cookie, err := r.Cookie(browsersession.CookieName); err == nil && cookie.Value != "" {
 			value, lifetime, stepped, err := manager.StepUpCookie(r.Context(), cookie.Value, sessionRef, request)
 			if err != nil {
-				slog.Error("the browser session could not be re-authenticated",
-					"err", err, "provider", request.Provider, "user_id", request.UserID)
-				http.Error(w, "session could not be created", http.StatusInternalServerError)
+				httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+					faults.New(faults.AuthSessionCreateFailed, err, slog.String("provider", request.Provider), slog.Int64("user_id", request.UserID)))
 				return false, ""
 			}
 			if stepped {

@@ -49,6 +49,41 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `agent_progress.output_rejected` | Main refused this run's progress update, so the turn will be recovered from its last checkpoint. | Read the cause; if Main keeps refusing updates for new runs, check the Worker and Main versions. | operator | no | elitea-worker-rust |
 | `agent_progress.output_unavailable` | Main's output service did not answer a progress update, so the update is kept and sent again. | Check Main's runtime listener; the Worker reconnects on its own. | operator | yes | elitea-worker-rust |
 
+### api
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `api.authentication_required` | Authentication is required to access this resource. | Sign in or provide a valid credential and try again. | user | no | elitea-main |
+| `api.forbidden` | You do not have permission to perform this action. | Ask a project or platform administrator to grant the required permission. | user | no | elitea-main |
+| `api.gateway_timeout` | The request timed out while waiting for the backend operation. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `api.invalid_request` | The request is invalid or malformed. | Check the request path, query parameters, headers, and JSON body, then try again. | user | no | elitea-main |
+| `api.not_found` | The requested resource was not found. | Check the identifier and project, then try again. | user | no | elitea-main |
+
+### auth
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `auth.saml_missing_cookie` | The assertion request has a missing or invalid login request cookie. | Restart single sign-on from the login page. | user | no | elitea-main |
+| `auth.saml_missing_response` | The assertion request is missing SAMLResponse. | Restart single sign-on from the identity provider. | user | no | elitea-main |
+| `auth.session_create_failed` | The browser session could not be created. | Try signing in again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `auth.sso_unavailable` | Single sign-on is not available right now. | Check identity provider configuration and database health, then try again. | both | yes | elitea-main |
+| `auth.too_many_attempts` | Too many sign-in attempts were made from this client. | Wait for the retry window to elapse before signing in again. | user | yes | elitea-main |
+| `auth.user_provisioning_failed` | User provisioning failed during single sign-on. | Report the support reference to an administrator to check identity provider attributes and account status. | both | no | elitea-main |
+
+### browsersession
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `browsersession.authorization_unavailable` | Browser session authorization is temporarily unavailable. | Check PostgreSQL and permission resolution health, then try again. | both | yes | elitea-main |
+| `browsersession.ended` | This browser session has already ended. | Start a new run if you need a live browser view. | user | no | elitea-main |
+| `browsersession.lookup_unavailable` | The browser session store is temporarily unavailable. | Check PostgreSQL connectivity and try again. | both | yes | elitea-main |
+| `browsersession.not_found` | The browser session was not found. | Check the session identifier and confirm the run is still active. | user | no | elitea-main |
+| `browsersession.origin_not_allowed` | The request origin is not allowed to view this browser session. | Open the browser view from an allowed platform origin. | user | no | elitea-main |
+| `browsersession.supervisor_busy` | The browser supervisor is busy and cannot open another view right now. | Wait a few seconds and try again. | both | yes | elitea-main |
+| `browsersession.too_many_views` | Too many browser session views are currently open for this user. | Close an existing browser view and wait before retrying. | user | yes | elitea-main |
+| `browsersession.unavailable` | The browser session supervisor could not be reached or refused the view. | Check the browser supervisor service and Main logs using the support reference. | both | yes | elitea-main |
+| `browsersession.websocket_required` | A browser session view requires a WebSocket upgrade request. | Connect using a WebSocket client. | user | no | elitea-main |
+
 ### code
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -64,6 +99,29 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `dependency.database_unavailable` | Main lost its database; requests that need it fail and Workers get retryable answers until it is back. | Check PostgreSQL and PgBouncer; Main resumes on its own when the database answers again. | operator | yes | elitea-main |
 | `dependency.nats_unavailable` | Main lost NATS; admitted runs wait in the outbox and claimed runs continue. | Check the NATS server; Main reconnects on its own. | operator | yes | elitea-main |
 
+### events
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `events.source_unavailable` | The project event source is temporarily unavailable. | Check NATS connectivity and Main logs using the support reference. | both | yes | elitea-main |
+| `events.stream_unsupported` | The response writer does not support server-sent event streaming. | Check that no buffering proxy or middleware strips streaming support. | operator | no | elitea-main |
+
+### execution
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `execution.cancel_failed` | Main could not stop the agent execution. | Check whether the execution is still running and try again; if it persists, report the support reference. | both | yes | elitea-main |
+| `execution.cancel_not_allowed` | Message is not active or cannot be stopped by this user. | Refresh the conversation to confirm the run's current status. | user | no | elitea-main |
+| `execution.capacity_busy` | The service is busy processing other requests, so the execution could not be admitted. | Wait a few seconds and try again. | user | yes | elitea-main |
+| `execution.idempotency_conflict` | The agent execution request conflicts with an existing turn. | Use a new request identifier for a new turn or retry with the original payload. | user | no | elitea-main |
+| `execution.launch_failed` | Main could not launch the agent execution. | Read the cause and support reference; if the request was valid, check Main's database and admission dependencies. | both | n/a | elitea-main |
+| `execution.node_recovery_unavailable` | Node recovery is unavailable for this request. | Refresh the conversation and check whether the failed node can still be recovered. | user | n/a | elitea-main |
+| `execution.pause_failed` | Main could not record or settle a pause on the agent execution. | Read the cause and support reference, and check Main's database and credential delegation store. | operator | yes | elitea-main |
+| `execution.resume_failed` | Main could not resume or continue the paused agent execution. | Refresh the conversation state and try again; if it repeats, report the support reference. | both | n/a | elitea-main |
+| `execution.task_expansion_unsupported` | Task meta and task result are not served on this transport; read the response message items. | Remove the meta and result query parameters and read the response message items instead. | user | no | elitea-main |
+| `execution.task_not_found` | Task not found. | Check the task identifier and project, then try again. | user | no | elitea-main |
+| `execution.task_status_unavailable` | Main could not read the agent task status. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+
 ### graph
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -73,12 +131,55 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `graph.fanout.code_below_root` | A Map or Parallel whose worker or branch is a Code node sits inside a saved child pipeline, so the pipeline was refused before it started: fan-out Code runs only in the started pipeline for now. | Nothing on the platform; the author moves the Map or Parallel into the started pipeline, or runs the Code inside a child pipeline without a fan-out. | operator | no | elitea-worker-rust |
 | `graph.fanout.deadline_insufficient` | A fan-out node with Code items was refused before it started because its items cannot finish before the run's deadline. | Nothing on the platform; the user lowers the item count or raises the node's concurrency, or the run is given more time. | operator | no | elitea-worker-rust |
 
+### httpaction
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `httpaction.dispatch_failed` | An HTTP action dispatch or durability step failed with an uncertain or unavailable outcome. | Check the target service, database, and artifact storage; reconcile non-retryable effects before re-running. | operator | n/a | elitea-main |
+| `httpaction.egress_denied` | An HTTP action request was refused by Main's outbound egress policy. | Check the target host against the HTTP action egress allowlist and ensure no private or loopback destination is used. | both | no | elitea-main |
+| `httpaction.policy_denied` | Main refused an HTTP action because the guardrail policy, credential, or retry rule denied it. | Check the agent's toolkit policy, the action rule configuration, and the referenced credential permissions. | both | no | elitea-main |
+| `httpaction.request_invalid` | An HTTP action invocation failed request validation or response projection. | Check the HTTP action rule template, inputs, and expected response contract. | both | no | elitea-main |
+| `httpaction.response_limit_exceeded` | An HTTP action response exceeded the configured byte limit or could not be stored as an artifact. | Raise the rule's response limit or configure an output artifact bucket for large payloads. | both | no | elitea-main |
+
 ### internal
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `internal.panic` | A component crashed on an unexpected condition; the request or task it was handling failed. | Report the support reference to the platform team; the log line holds the bounded stack. | both | n/a | all |
 | `internal.unexpected` | An unexpected error stopped this request. | Try again; if it repeats, report the support reference to the platform team. | both | n/a | all |
+
+### inventory
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `inventory.not_enabled` | Inventory is not enabled in this deployment. | Ask an administrator to configure the Inventory service if it is needed. | user | no | elitea-main |
+
+### llmproxy
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `llmproxy.audio_limit_exceeded` | Main stopped an audio model request at the edge because it exceeded size, concurrency, or deadline bounds. | Reduce the audio payload size or concurrent audio requests and try again. | both | no | elitea-main |
+| `llmproxy.gateway_unavailable` | Main could not reach the LLM gateway for this model request. | Check the LLM gateway service health, mTLS certificates, and support reference in both Main and gateway logs. | operator | yes | elitea-main |
+| `llmproxy.realtime_accept_failed` | Main failed to upgrade the realtime WebSocket connection after the LLM gateway accepted it. | Check ingress WebSocket headers and support_ref in Main logs. | operator | yes | elitea-main |
+| `llmproxy.stream_broken` | The LLM gateway response stream ended unexpectedly before completion. | Search Main and LLM gateway logs by support_ref to inspect the interrupted model call. | operator | yes | elitea-main |
+
+### mcp
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `mcp.authentication_unavailable` | Authentication lookup is temporarily unavailable for this MCP request. | Check Main's database and try again. | both | yes | elitea-main |
+| `mcp.resume_cursor_unavailable` | The MCP resume cursor is expired, invalid, or not available to this caller. | Start a fresh MCP tool call instead of resuming the expired stream. | user | no | elitea-main |
+| `mcp.resume_lookup_unavailable` | The MCP tool catalog could not be read while resuming the stream. | Try reconnecting shortly; if it repeats, check Main's database. | both | yes | elitea-main |
+| `mcp.sse_required` | Resuming an MCP tool stream requires an event-stream Accept header. | Send Accept for event-stream when reconnecting with a resume cursor. | user | no | elitea-main |
+| `mcp.toolkit_observation_unavailable` | Toolkit run observation is not available on this server. | Retry later or start a fresh MCP tool call. | both | yes | elitea-main |
+
+### output
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `output.authorization_failed` | Main refused a Worker output stream because its workload session could not be authorized. | Check the Worker workload identity and session state, then inspect Main logs around the run. | operator | no | elitea-main |
+| `output.frame_rejected` | Main rejected an execution output frame from a Worker. | Read error_code and cause; retryable rejections heal within the Worker lease, while protocol or binding mismatches require checking Main and Worker versions. | operator | n/a | elitea-main |
+| `output.runtime_failure_recorded` | A Worker reported a terminal runtime failure for an execution, and Main recorded it. | Read runtime_code and search Worker logs by support_ref to inspect the execution failure. | operator | n/a | elitea-main |
 
 ### pipeline
 
@@ -202,6 +303,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `toolkit.oauth_discovery_failed` | The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider. | Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. | both | no | elitea-main |
+| `toolkit.operation_failed` | The server failed to complete the toolkit request. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `toolkit.settings_unresolved` | The toolkit's settings could not be resolved, so the request could not run. | Check the toolkit's credentials and configuration, then reload the page. | both | yes | elitea-main |
 
 ### workload

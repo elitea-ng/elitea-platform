@@ -30,6 +30,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
@@ -133,7 +135,7 @@ func NewRoute(
 // returns a readable 503 rather than taking the process down.
 func (route *Route) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if route == nil || route.handler == nil {
-		http.Error(w, "Inventory is not enabled in this deployment.", http.StatusServiceUnavailable)
+		facade.WriteDisabled(w, r, faults.InventoryNotEnabled)
 		return
 	}
 	route.handler.ServeHTTP(w, r)

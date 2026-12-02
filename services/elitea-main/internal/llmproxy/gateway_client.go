@@ -34,11 +34,15 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 )
 
@@ -129,6 +133,7 @@ func NewGatewayClient(cfg GatewayClientConfig) (*GatewayClient, error) {
 			Timeout:             10 * time.Second,
 			PermitWithoutStream: true,
 		}),
+		grpc.WithStatsHandler(otelgrpc.NewClientHandler(otelgrpc.WithPropagators(gatewayPropagator{}))),
 		grpc.WithChainUnaryInterceptor(callerContextUnary),
 		grpc.WithChainStreamInterceptor(callerContextStream),
 	)
@@ -296,21 +301,89 @@ func fromWireHeaders(headers []*gatewayv1.HttpHeader) http.Header {
 	return h
 }
 
-// callContext adds the identity tuple to ctx as metadata, signed under the
-// client's secret by the same scheme as the X-Elitea-* headers.
+// MetadataSupportRef is the gRPC metadata key carrying Main's server-generated
+// support reference (or execution_id) to elitea-llm-gateway for cross-service
+// log correlation.
+const MetadataSupportRef = "x-elitea-support-ref"
+
+var defaultGatewayPropagator = propagation.NewCompositeTextMapPropagator(
+	propagation.TraceContext{},
+	propagation.Baggage{},
+)
+
+type gatewayPropagator struct{}
+
+func (gatewayPropagator) active() propagation.TextMapPropagator {
+	if global := otel.GetTextMapPropagator(); len(global.Fields()) > 0 {
+		return global
+	}
+	return defaultGatewayPropagator
+}
+
+func (p gatewayPropagator) Inject(ctx context.Context, carrier propagation.TextMapCarrier) {
+	p.active().Inject(ctx, carrier)
+}
+
+func (p gatewayPropagator) Extract(ctx context.Context, carrier propagation.TextMapCarrier) context.Context {
+	return p.active().Extract(ctx, carrier)
+}
+
+func (p gatewayPropagator) Fields() []string {
+	return p.active().Fields()
+}
+
+type metadataCarrier metadata.MD
+
+func (c metadataCarrier) Get(key string) string {
+	vals := metadata.MD(c).Get(strings.ToLower(key))
+	if len(vals) == 0 {
+		return ""
+	}
+	return vals[0]
+}
+
+func (c metadataCarrier) Set(key, val string) {
+	metadata.MD(c).Set(strings.ToLower(key), val)
+}
+
+func (c metadataCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for k := range c {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func safeSupportRefMetadata(ref string) string {
+	if ref == "" || len(ref) > maxExecutionIDLen || strings.ContainsAny(ref, "\r\n\x00") {
+		return ""
+	}
+	return ref
+}
+
+// callContext adds the signed identity tuple, server support_ref, and OTel
+// trace context to ctx as outgoing gRPC metadata.
 func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Context {
+	var md metadata.MD
+	if existing, ok := metadata.FromOutgoingContext(ctx); ok {
+		md = existing.Copy()
+	} else {
+		md = metadata.MD{}
+	}
+	delete(md, MetadataSupportRef)
+	if ref := safeSupportRefMetadata(faults.SupportRef(ctx)); ref != "" {
+		md.Set(MetadataSupportRef, ref)
+	}
 	h := http.Header{}
 	SignIdentityHeaders(h, c.secret, id.ProjectID, id.UserID, id.TenantID, id.ExecutionID)
-	pairs := make([]string, 0, 2*len(h))
 	for name, values := range h {
-		for _, v := range values {
-			pairs = append(pairs, strings.ToLower(name), v)
-		}
+		md.Set(strings.ToLower(name), values...)
 	}
-	if len(pairs) == 0 {
+	gatewayPropagator{}.Inject(ctx, metadataCarrier(md))
+	if len(md) == 0 {
 		return ctx
 	}
-	return metadata.AppendToOutgoingContext(ctx, pairs...)
+	return metadata.NewOutgoingContext(ctx, md)
 }
 
 func requestHead(req *Request, method, path string, keepUpgrade bool) *gatewayv1.HttpRequestHead {
@@ -643,7 +716,7 @@ func (c *GatewayClient) ListProviderVoices(ctx context.Context, req *Request) (*
 }
 
 func (c *GatewayClient) GovernanceStatus(ctx context.Context) (*Response, error) {
-	resp, err := c.client.GovernanceStatus(ctx, &gatewayv1.GovernanceStatusRequest{})
+	resp, err := c.client.GovernanceStatus(c.callContext(ctx, Identity{}), &gatewayv1.GovernanceStatusRequest{})
 	return unaryResponse(resp.GetResponse(), err)
 }
 
