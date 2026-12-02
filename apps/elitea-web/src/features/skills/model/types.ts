@@ -1,5 +1,24 @@
 import type { Skill as GeneratedSkill } from '@/shared/api/generated/model';
 
+export interface SkillPackageFile {
+  readonly id?: number;
+  readonly path: string;
+  readonly path_lower?: string;
+  readonly size: number;
+  readonly sha256: string;
+  readonly content_type: string;
+  readonly is_text: boolean;
+  readonly created_at?: string;
+}
+
+export type SkillFrontmatter = Readonly<Record<string, unknown>>;
+
+export interface SkillRunSettings {
+  readonly ignore_project_context?: boolean;
+  readonly llm_settings?: Readonly<Record<string, unknown>>;
+  readonly [key: string]: unknown;
+}
+
 export interface SkillVersion {
   readonly id?: string | number;
   readonly name: string;
@@ -24,6 +43,10 @@ export interface SkillVersion {
    * on the response instead of rippling a spec edit through two codegens.
    */
   readonly author?: { readonly id?: string; readonly name?: string; readonly email?: string };
+  readonly manifest_sha256?: string;
+  readonly frontmatter_json?: SkillFrontmatter;
+  readonly run_settings?: SkillRunSettings;
+  readonly files?: readonly SkillPackageFile[];
 }
 
 /**
@@ -45,6 +68,7 @@ export interface SkillVersion {
 export interface SkillRecord extends Omit<GeneratedSkill, 'versions' | 'version_details'> {
   readonly versions?: readonly SkillVersion[];
   readonly version_details?: SkillVersion;
+  readonly unused_frontmatter_keys?: readonly string[];
 }
 
 export interface SkillDraft {
@@ -67,4 +91,14 @@ export interface SkillWriteInput {
   readonly description: string;
   readonly instructions: string;
   readonly tags: readonly string[];
+  readonly frontmatter_json?: SkillFrontmatter;
+  readonly run_settings?: SkillRunSettings;
 }
+
+export interface SkillPluginImportResponse {
+  readonly skills: readonly SkillRecord[];
+}
+
+export type SkillImportResponse =
+  | (SkillRecord & { readonly notice?: string })
+  | SkillPluginImportResponse;

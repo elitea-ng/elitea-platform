@@ -723,7 +723,7 @@ func TestSkillUpdate_FlatShapePopulatesInstructionsAndTags(t *testing.T) {
 
 // ---- Import -------------------------------------------------------------------
 
-const validSkillMD = "---\nname: Code Reviewer\ndescription: Reviews code for bugs\ntags:\n  - quality\n  - review\n---\nAlways check for security issues."
+const validSkillMD = "---\nname: code-reviewer\ndescription: Reviews code for bugs\ntags:\n  - quality\n  - review\n---\nAlways check for security issues."
 
 func TestSkillImport_MultipartSuccess(t *testing.T) {
 	repo := &mockSkillRepo{}
@@ -743,7 +743,7 @@ func TestSkillImport_MultipartSuccess(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&skill); err != nil {
 		t.Fatalf("failed to decode response: %v", err)
 	}
-	if skill.Name != "Code Reviewer" || skill.Description != "Reviews code for bugs" {
+	if skill.Name != "code-reviewer" || skill.Description != "Reviews code for bugs" {
 		t.Errorf("unexpected skill: %+v", skill)
 	}
 	if skill.Instructions != "Always check for security issues." {
@@ -801,7 +801,7 @@ func TestSkillImport_MissingFrontmatter(t *testing.T) {
 
 func TestSkillImport_DuplicateNameReusesAndNotices(t *testing.T) {
 	repo := &mockSkillRepo{skills: []handler.Skill{
-		{ID: "existing-1", Name: "Code Reviewer", Description: "old desc"},
+		{ID: "existing-1", Name: "code-reviewer", Description: "old desc"},
 	}}
 	r := setupSkillsRouter(repo)
 
@@ -845,7 +845,7 @@ file was exported from.
 func TestSkillExportOfNamedVersionThenImportProducesBaseWithInstructions(t *testing.T) {
 	repo := &mockSkillRepo{skills: []handler.Skill{
 		{
-			ID: "s-1", Name: "Reviewer Notes", Description: "Guidance for reviewers",
+			ID: "s-1", Name: "reviewer-notes", Description: "Guidance for reviewers",
 			Versions: []handler.SkillVersion{
 				{ID: "v-base", Name: "base", Instructions: "base body"},
 				{ID: "v-2", Name: "v2", Instructions: "the v2 instructions body"},

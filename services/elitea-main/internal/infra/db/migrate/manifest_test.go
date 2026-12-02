@@ -1746,7 +1746,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// partial index on chat_conversations (author_id,
 	// meta->>'client_request_id') for the idempotent create (#3077). No
 	// permission.
-	require.EqualValues(t, 255, Head(tenant))
+	//
+	// 256: tenant/0256_skill_package_files_and_spec.sql, skill_version_files,
+	// skill_file_content_refs, and skill_versions.{manifest_sha256,
+	// frontmatter_json, run_settings} for skill package bundles and Agent
+	// Skills Spec frontmatter. No permission.
+	require.EqualValues(t, 256, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
