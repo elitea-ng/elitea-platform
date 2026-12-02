@@ -9,6 +9,46 @@ Break-glass access gives a person the administration permissions of the `admin` 
 This release ships the policy, the ledger, its housekeeping, the routes that request, approve, start and end an elevation, the [console pages](#in-the-console) that call them, the banner of an elevated session, the [review page](#the-review-page), the break-glass cards of [Home](#on-home), and the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential).
 </Note>
 
+## For operators
+
+Break-glass has two paths. Both end in an elevation of one session, both run out by themselves, and both are reviewed afterwards. The roles involved have their own pages: [Emergency access](/admin/roles/emergency-access) asks, the [Platform administrator](/admin/roles/platform-administrator) and the [Global administrator](/admin/roles/global-administrator) approve, and the [Security auditor](/admin/roles/security-auditor) reviews.
+
+**Before the day.** The [posture checks](#posture-checks) on the **Posture** tab of Access say what is missing. In short:
+
+- outbound e-mail or the [notice webhook](#who-is-told), so that every use is announced;
+- two people who can approve, since nobody approves their own request;
+- a Security auditor who will not use break-glass, so that every elevation has an independent reviewer;
+- at least one sealed credential of the level `super_admin`, in custody, when single sign-on is the only way to sign in, and the trusted proxy list set;
+- a [quarterly drill](/deployment/break-glass-runbook#quarterly-drill) of the sealed path.
+
+**The online path**, while single sign-on works:
+
+1. A holder of `access.breakglass.request` asks on **Security › Break-glass**, with a reason code, a reason and a duration ([Requesting and approving](#requesting-and-approving)).
+2. A second person with `access.breakglass.approve` approves it at their own level, or denies it with a reason code. With approval switched off, the platform approves at the `admin` level at once.
+3. The person starts it in the same browser session, after a recent sign-in ([Starting and ending](#starting-and-ending)). A banner shows the level and the time left.
+4. It ends with **End now**, by an approver, by an operator command, with the session or the person, or when its time runs out.
+5. A reviewer who was not involved records the review within the review time (72 hours by default) ([The review after use](#the-review-after-use)).
+
+**The sealed path**, when single sign-on is down:
+
+1. Ahead of time, an operator issues sealed credentials from the main workload and gives them to their custodians ([Sealed credentials](/deployment/break-glass-runbook#sealed-credentials)).
+2. On the day, the person signs in at `/auth/break-glass` with the credential and a reason ([Sign in with a sealed credential](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential)). The credential works once; the operator who issued it chose its level. The [sealed session](#sealed-sessions) reaches the administration surface only.
+3. It ends like an online elevation, and its review is due within 24 hours. The review asks whether a replacement credential was issued: issue it before the review.
+
+**The commands.** They run inside the main workload (`kubectl -n <ns> exec deploy/elitea-main -- /elitea-main …`), read the database directly, and are not reachable over HTTP or gRPC: access to the workload is the control.
+
+| Command | Does | Reference |
+| --- | --- | --- |
+| `break-glass issue` | Issue a sealed credential, bound to a person or unbound for an envelope, at the `admin` or `super_admin` level, whole or split into two halves | [Issue a credential](/deployment/break-glass-runbook#issue-a-credential) |
+| `break-glass list` | List the sealed credentials (metadata only) | [List the credentials](/deployment/break-glass-runbook#list-the-credentials) |
+| `break-glass revoke <id>…` | Revoke sealed credentials | [Revoke a credential](/deployment/break-glass-runbook#revoke-a-credential) |
+| `break-glass list --elevations` | List the elevations, newest first | [Add a note to an elevation](/deployment/break-glass-runbook#add-a-note-to-an-elevation) |
+| `break-glass end <id>…`, `break-glass end --all` | End elevations, when the console is what was taken or cannot be reached | [End an elevation](/deployment/break-glass-runbook#end-an-elevation) |
+| `break-glass note <id>` | Attach a note to an elevation, in any state | [Add a note to an elevation](/deployment/break-glass-runbook#add-a-note-to-an-elevation) |
+| `admin-role grant`, `revoke`, `list`, `reset` | Give or take an administration role, or repair a built-in set, when no administrator can | [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line) |
+
+**The review and the drill.** The review is an attestation: `justified`, which can confirm what the elevated person gave to others, or `unauthorized`, which tells every administrator and opens a revert list. The [break-glass runbook](/deployment/break-glass-runbook) has the alerts, the notice webhook and the quarterly drill that proves the sealed path works with the identity provider out of the loop.
+
 ## Settings
 
 The **Break-glass** section of **Configuration** holds the policy. Only a holder of `access.breakglass.manage` sees it or changes it. Changing it is a `critical` action: it is refused under an elevation and refused to every personal access token.

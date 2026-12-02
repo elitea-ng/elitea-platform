@@ -1,0 +1,43 @@
+---
+title: "Emergency access"
+description: "The role of a person who may ask for break-glass (emergency_access): what the request gives and does not give, the sealed path when single sign-on is down, and how to assign it."
+---
+
+The **Emergency access** role is the built-in administration role `emergency_access`. It holds one permission, `access.breakglass.request`: its holder may ask for a [break-glass elevation](/admin/break-glass). It gives no administration right by itself.
+
+Use it for the people who need administrator access only in an incident, in place of a standing `admin` role.
+
+## What it can do
+
+- **Ask for an elevation.** In the console the role opens one item, **Security › Break-glass**, and its Home is the request form: a reason code, the reason, an optional ticket and a duration up to the online maximum (240 minutes by default). Every holder of `access.breakglass.approve` except the person who asked gets an e-mail with a link to the approval page.
+- **Start an approved elevation** in the browser session that made the request, after a recent sign-in. The elevation gives that one session the permissions of the approver's level (`admin`, or `super_admin` when the approver is a global administrator) until it ends or runs out. A banner shows the level and the time left, with **End now**.
+- **Follow the request.** Home and the Break-glass page show the time left to an answer and the roles that can approve it, never a person; a denial with its reason code; an expiry.
+
+The whole path, its limits and its records are in [Break-glass access](/admin/break-glass#requesting-and-approving).
+
+## What it cannot do
+
+- **Approve its own request**, or any request: approving needs `access.breakglass.approve`.
+- **Extend an elevation.** More time is a new request after the elevation ends.
+- **Use the elevation elsewhere.** Another browser session, a personal access token, a desktop or mobile session and a run token get nothing from it. A token, a native session and a sealed session cannot request.
+- **Make the elevation permanent.** Under an elevation a person cannot change their own roles, remove the people who approve or review it, or switch off the controls that watch it; what they give to other people is provisional until a reviewer confirms it. See [What an elevation cannot do](/admin/break-glass#what-an-elevation-cannot-do).
+- **Open project content.** An elevation gives permissions, not the role name `super_admin`, so it opens no project.
+- **Review its own elevation.** Every elevation is reviewed after it ends by someone who was not involved.
+
+## When single sign-on is down
+
+The online request needs a browser session, which needs the identity provider. When the provider is down, the way in is a **sealed credential**: an operator issues it ahead of time from the main workload, bound to a person or as an envelope, and the person signs in with it at `/auth/break-glass`. A sealed credential works once, and starts an elevation at the level the operator chose when issuing it. The Home of an Emergency access holder links to it.
+
+Holding this role is not needed for the sealed path, and the sealed path is not part of the role: issuing, keeping and using sealed credentials is the operator procedure of the [break-glass runbook](/deployment/break-glass-runbook#sealed-credentials).
+
+## How to assign it
+
+- **In the console.** Tick **Emergency access** in the person's role picker on **People and access › Users**, or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). The caller needs `admin.auth.users` and must hold `access.breakglass.request`: a global or platform administrator does. Nobody gives a role to themselves, and an elevated person cannot change their own eligibility. It is a critical action: the console asks for a recent sign-in and a reason.
+- **From a directory group.** A global administrator can bind a SCIM group to `emergency_access`. See [Bind SCIM groups to an administration role](/admin/authentication#bind-scim-groups-to-an-administration-role).
+- **From the command line.** `elitea-main admin-role grant <e-mail> emergency_access` (see [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line)).
+
+`access.breakglass.request` is seeded-only: no custom role can be given it, so this role (or `admin` and `super_admin`, which hold it too) is the only way to make a person eligible.
+
+<Note>
+An approver must be someone other than the requester. The posture check `break_glass_too_few_approvers` warns when fewer than two people hold `access.breakglass.approve`. With approval switched off by a global administrator, a request is approved at once at the `admin` level, and it stays loud and reviewed.
+</Note>
