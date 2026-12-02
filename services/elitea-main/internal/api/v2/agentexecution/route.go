@@ -255,7 +255,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	projectID, ok := positiveCanonicalID(chi.URLParam(request, "projectID"))
 	contract := request.URL.Query().Get("execution_contract")
 	if !ok || (contract != CurrentApplicationStartContract && contract != CurrentAdhocStartContract) {
-		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 	conversationID := chi.URLParam(request, "conversationID")
@@ -284,12 +284,12 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 			writeRequestFault(writer, request, http.StatusRequestEntityTooLarge, faults.ApiInvalidRequest, err)
 			return
 		}
-		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err)
+		writeInvalidExecutionRequestFault(writer, request, err)
 		return
 	}
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err)
+		writeInvalidExecutionRequestFault(writer, request, err)
 		return
 	}
 	if body.ProjectID != projectID || body.ConversationUUID != conversationID ||
@@ -305,7 +305,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// somebody was told.
 	mentioned, ok := parseMentionedUserIDs(body.UserIDs, body.UserIDsCamel)
 	if !ok {
-		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 	// A filepath that does not split into a non-empty bucket and a non-empty
@@ -316,7 +316,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// their file.
 	attachments, ok := parseStartAttachments(body.Payload.Attachments)
 	if !ok {
-		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 
@@ -325,7 +325,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// may read the project's skills.
 	projectSkillIDs, ok := parseProjectSkillPicks(body.Payload.Skills)
 	if !ok {
-		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 	if len(projectSkillIDs) > 0 {
@@ -339,7 +339,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	}
 
 	if !validStartAddressedTo(body.AddressedTo) {
-		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 	origin := startTriggerOrigin(user)
@@ -730,7 +730,7 @@ func writeStartRequestError(writer http.ResponseWriter, request *http.Request, e
 		})
 	case errors.Is(err, agentexecutionapp.ErrInvalidCurrentAgentStart),
 		errors.Is(err, agentexecutionapp.ErrInvalidAgentAdmission):
-		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err, attrs...)
+		writeInvalidExecutionRequestFault(writer, request, err, attrs...)
 	case pipelinelimits.Refusal(err) != nil:
 		writePipelineLimit(writer, pipelinelimits.Refusal(err))
 	case applicationcomposition.Refusal(err) != nil:
@@ -1158,6 +1158,23 @@ func positiveCanonicalID(raw string) (int64, bool) {
 
 func writeRequestFault(writer http.ResponseWriter, request *http.Request, status int, code faults.Code, err error, attrs ...slog.Attr) {
 	httperr.Write(writer, request, slog.Default(), status, faults.New(code, err, attrs...))
+}
+
+func writeInvalidExecutionRequestFault(writer http.ResponseWriter, request *http.Request, err error, attrs ...slog.Attr) {
+	ctx := context.Background()
+	if request != nil {
+		ctx = request.Context()
+	}
+	faults.Log(ctx, slog.Default(), slog.LevelWarn, faults.New(faults.ApiInvalidRequest, err, attrs...))
+	ref := faults.SupportRef(ctx)
+	if ref != "" {
+		writer.Header().Set(httperr.SupportRefHeader, ref)
+	}
+	writeJSON(writer, http.StatusBadRequest, httperr.Body{
+		Error:      "Invalid agent execution request",
+		Code:       faults.ApiInvalidRequest.String(),
+		SupportRef: ref,
+	})
 }
 
 func writeJSON(writer http.ResponseWriter, status int, value any) {
