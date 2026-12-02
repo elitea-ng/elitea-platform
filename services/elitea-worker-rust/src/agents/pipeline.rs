@@ -1897,6 +1897,11 @@ impl PipelineNativeAgentAssembler {
                     .platform
                     .as_ref()
                     .ok_or_else(unsupported_pipeline_runtime)?;
+                let root_delegation = super::application_tools::root_delegation_scope(
+                    &runtime_context,
+                    super::request::AgentExecutionKind::Application,
+                    &toolsets,
+                );
                 composition::admit_root_composition(
                     platform,
                     &runtime_context,
@@ -1906,6 +1911,7 @@ impl PipelineNativeAgentAssembler {
                     tool_policy.as_ref(),
                     &profile,
                     &toolsets,
+                    &root_delegation,
                 )
                 .await?
             } else {
@@ -3136,6 +3142,7 @@ async fn admit_saved_pipeline_child(
         identity,
         project_id,
         fallback,
+        runtime.materialization.delegation(),
     )
     .await?;
     // The pipeline-as-tool refusal is a tool result: checked here, where the
@@ -3217,7 +3224,10 @@ fn bind_admitted_saved_pipeline<'a>(
             admitted.revision.application_id,
             admitted.revision.version_id,
         ))?;
-        runtime.materialization.admit_version(&admitted.version)?;
+        runtime.materialization.admit_pipeline_version_once(
+            (admitted.revision.application_id, admitted.revision.version_id),
+            &admitted.version,
+        )?;
         // ADR-0044 decision 3: the saved pipeline runs with the intersection
         // of its grants and its caller's. A refusal here is a node of a graph:
         // a pipeline-as-tool's own composition is checked before this

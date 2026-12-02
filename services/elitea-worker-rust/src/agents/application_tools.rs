@@ -91,7 +91,8 @@ pub(crate) use static_resume::{
     install_static_application_resume, prepare_static_application_resume,
 };
 
-pub(in crate::agents) const MAX_APPLICATION_HOPS: usize = 25;
+pub(in crate::agents) const MAX_APPLICATION_HOPS: usize = 32;
+pub(in crate::agents) const MAX_EDGE_TRAVERSALS: usize = 64;
 /// The one child `agent_type` this worker compiles as a nested `LlmAgent`.
 const SUPPORTED_APPLICATION_AGENT_TYPE: &str = "agent";
 /// The child `agent_type` compiled as a checkpointed graph tool (#973).
@@ -99,7 +100,7 @@ pub(crate) const PIPELINE_APPLICATION_AGENT_TYPE: &str = "pipeline";
 /// Upper bound on the children one notice names, so a version with a hundred
 /// unsupported references cannot write a hundred lines into the transcript.
 const MAX_SKIPPED_APPLICATION_CHILDREN: usize = 8;
-const MAX_AGENT_TIERS: usize = 3;
+const MAX_AGENT_TIERS: usize = 6;
 pub(super) const MAX_APPLICATION_TASK_BYTES: usize = 240 * 1_024;
 const MAX_AGENT_DESCRIPTION_BYTES: usize = 4 * 1_024;
 const MAX_DESCRIPTION_CAPABILITIES: usize = 16;
@@ -3652,7 +3653,9 @@ pub(crate) async fn materialize_application_tools(
         mcp_tokens: dependencies.mcp_tokens,
         applications: HashMap::new(),
         resolving: HashSet::new(),
+        counted_hops: HashSet::new(),
         hops: 0,
+        edges: 0,
         event_sender: dependencies.event_sender,
         resume: dependencies.resume,
         model_scopes: dependencies.model_scopes,
@@ -3737,7 +3740,9 @@ struct ApplicationAssemblyState<'a> {
     /// with different grants or attachment ceilings is narrowed for each.
     applications: HashMap<(ApplicationIdentity, String, bool), AssembledApplication>,
     resolving: HashSet<ApplicationIdentity>,
+    counted_hops: HashSet<ApplicationIdentity>,
     hops: usize,
+    edges: usize,
     event_sender: Option<ApplicationEventSender>,
     resume: Option<ApplicationResumeCoordinator>,
     model_scopes: Option<ModelScopeSessions>,
@@ -3777,8 +3782,8 @@ impl ApplicationAssemblyState<'_> {
                 error_code = tracing::field::Empty,
             );
             let result = async {
-                self.hops = self.hops.saturating_add(1);
-                if self.hops > MAX_APPLICATION_HOPS {
+                self.edges = self.edges.saturating_add(1);
+                if self.edges > MAX_EDGE_TRAVERSALS {
                     return Err(composition_bound(
                         resource_exhausted(),
                         bound::APPLICATION_HOPS,
@@ -3800,15 +3805,27 @@ impl ApplicationAssemblyState<'_> {
                 }) {
                     return Err(invalid_configuration());
                 }
-                let next_path = self.materialization.enter_agent(identity)?;
                 let cache_key = (
                     identity,
                     self.materialization.delegation().cache_key(),
                     self.caller_attachments_enabled,
                 );
-                if let Some(application) = self.applications.get(&cache_key) {
+                let cached = self.applications.get(&cache_key).cloned();
+                let next_path = self
+                    .materialization
+                    .enter_agent_with_hop(identity, cached.is_none())?;
+                if let Some(application) = cached {
                     tracing::Span::current().record("cache_hit", true);
-                    return Ok(application.clone());
+                    return Ok(application);
+                }
+                if self.counted_hops.insert(identity) {
+                    self.hops = self.hops.saturating_add(1);
+                    if self.hops > MAX_APPLICATION_HOPS {
+                        return Err(composition_bound(
+                            resource_exhausted(),
+                            bound::APPLICATION_HOPS,
+                        ));
+                    }
                 }
                 tracing::Span::current().record("cache_hit", false);
                 if !self.resolving.insert(identity) {

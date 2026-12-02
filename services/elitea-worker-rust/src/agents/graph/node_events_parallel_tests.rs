@@ -136,9 +136,28 @@ fn hashed_edge_is_sidecar_only_and_local_scopes_keep_static_bounds() {
         .unwrap()
         .with_parent(Some(local))
         .unwrap();
+    // Combined depth 4 fits within MAX_PIPELINE_COMPOSITION_DEPTH (6).
+    assert!(
+        binding(Some(nested_parent.clone()))
+            .validate_local(Some(&local_inner))
+            .is_ok()
+    );
+    // Combined depth 7 exceeds MAX_PIPELINE_COMPOSITION_DEPTH (6) and is refused.
+    let deep_local = ["l3", "l4", "l5", "l6"].into_iter().fold(
+        (local_inner, "hashed-branch/owned/inner".to_owned()),
+        |(acc, mut path), seg| {
+            path.push('/');
+            path.push_str(seg);
+            let next = PipelineNodeEventScope::new(seg, seg, &path)
+                .unwrap()
+                .with_parent(Some(acc))
+                .unwrap();
+            (next, path)
+        },
+    ).0;
     assert!(
         binding(Some(nested_parent))
-            .validate_local(Some(&local_inner))
+            .validate_local(Some(&deep_local))
             .is_err()
     );
 }

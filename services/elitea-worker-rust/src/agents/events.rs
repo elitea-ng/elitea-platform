@@ -103,7 +103,7 @@ const PIPELINE_TOOL_HITL_SCHEMA: &str = "elitea.graph.tool-confirmation.v1";
 const PIPELINE_MCP_AUTH_SCHEMA: &str = "elitea.graph.mcp-authorization.v1";
 const PIPELINE_CLARIFYING_SCHEMA: &str = "elitea.graph.clarifying-question.v1";
 const MAX_PIPELINE_HITL_MESSAGE_BYTES: usize = 8 * 1024;
-const MAX_NESTED_PIPELINE_CHECKPOINTS: usize = 3;
+const MAX_NESTED_PIPELINE_CHECKPOINTS: usize = 6;
 const MAX_PIPELINE_INTERRUPT_MESSAGE_BYTES: usize = MAX_PIPELINE_HITL_MESSAGE_BYTES
     + MAX_NESTED_PIPELINE_CHECKPOINTS * (MAX_PIPELINE_NODE_IDENTITY_BYTES + 2);
 const MAX_PIPELINE_NODE_IDENTITY_BYTES: usize = 128;
@@ -7767,7 +7767,7 @@ mod fanout_member_tier_tests {
     }
 
     #[test]
-    fn the_member_tier_counts_toward_three_agent_path_tiers() {
+    fn the_member_tier_counts_toward_six_agent_path_tiers() {
         let prefix = vec![AgentPathTier {
             name: "Coordinator".to_owned(),
             call_id: "call_coordinator".to_owned(),
@@ -7779,23 +7779,29 @@ mod fanout_member_tier_tests {
             object.insert("parent_agent_path".to_owned(), Value::Array(tiers));
             overlay_hierarchy_object(&mut object, &prefix).map(|()| object)
         };
-        // Coordinator, member (ordinal 64) and one nested agent: three tiers.
-        let three = with(vec![
+        // Coordinator, member (ordinal 64) and four nested agents: six tiers.
+        let six = with(vec![
             tier(&member, 64),
-            json!({"name": "Sub", "call_id": "call_sub"}),
+            json!({"name": "Sub1", "call_id": "call_sub_1"}),
+            json!({"name": "Sub2", "call_id": "call_sub_2"}),
+            json!({"name": "Sub3", "call_id": "call_sub_3"}),
+            json!({"name": "Leaf", "call_id": "call_leaf"}),
         ])
-        .expect("three tiers fit");
-        assert_eq!(three["parent_agent_path"].as_array().map(Vec::len), Some(3));
-        assert_eq!(three["parent_agent_path"][1]["sibling_ordinal"], 64);
-        assert_eq!(three["parent_agent_call_id"], "call_sub");
+        .expect("six tiers fit");
+        assert_eq!(six["parent_agent_path"].as_array().map(Vec::len), Some(6));
+        assert_eq!(six["parent_agent_path"][1]["sibling_ordinal"], 64);
+        assert_eq!(six["parent_agent_call_id"], "call_leaf");
         assert!(
             with(vec![
                 tier(&member, 2),
-                json!({"name": "Sub", "call_id": "call_sub"}),
+                json!({"name": "Sub1", "call_id": "call_sub_1"}),
+                json!({"name": "Sub2", "call_id": "call_sub_2"}),
+                json!({"name": "Sub3", "call_id": "call_sub_3"}),
+                json!({"name": "Sub4", "call_id": "call_sub_4"}),
                 json!({"name": "Leaf", "call_id": "call_leaf"}),
             ])
             .is_err(),
-            "a fourth tier is refused"
+            "a seventh tier is refused"
         );
     }
 }

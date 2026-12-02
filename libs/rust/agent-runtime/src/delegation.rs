@@ -79,7 +79,7 @@ pub use notice::{
 };
 
 /// The depth a run may delegate to when the administrator set none.
-pub const DEFAULT_MAX_DEPTH: u32 = 4;
+pub const DEFAULT_MAX_DEPTH: u32 = 6;
 /// The smallest maximum an administrator may set.
 pub const MIN_MAX_DEPTH: u32 = 1;
 /// The largest maximum an administrator may set.

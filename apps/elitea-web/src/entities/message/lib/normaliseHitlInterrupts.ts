@@ -13,7 +13,7 @@ import type { AssistantMessage } from '../model/types';
 import type { HitlInterruptRawWire, MessageGroupWire } from './wire';
 
 /** The Worker's ancestry bounds (`MAX_AGENT_PATH_TIERS`, `MAX_CONTEXT_TEXT_BYTES`, the 512-byte tool identity). */
-const MAX_AGENT_PATH_TIERS = 3;
+const MAX_AGENT_PATH_TIERS = 6;
 const MAX_AGENT_NAME_CHARS = 2048;
 const MAX_AGENT_CALL_ID_CHARS = 512;
 /** `elitea.graph.parallel-interrupt.v1` is a reconcile-only summary, never a card. */

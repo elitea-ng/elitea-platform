@@ -719,7 +719,7 @@ async fn second_ordinary_graph_scope_produces_bounded_exact_activation_chain() {
     assert_eq!(fixture.models.lock().unwrap().len(), 2);
 }
 #[tokio::test]
-async fn third_ordinary_graph_scope_is_refused_before_provider_effects() {
+async fn fourth_ordinary_graph_scope_admits_and_fifth_is_refused_before_provider_effects() {
     let mut input = two_scope_versions();
     input.insert(
         (35, 45),
@@ -729,16 +729,57 @@ async fn third_ordinary_graph_scope_is_refused_before_provider_effects() {
             vec![reference((36, 46), "agent", "worker")],
         ),
     );
-    input.insert((36, 46), version("agent", "Leaf", vec![]));
-    let fixture = Fixture::new(input);
+    input.insert(
+        (36, 46),
+        version(
+            "agent",
+            "Scope3",
+            vec![reference((37, 47), "pipeline", "inner")],
+        ),
+    );
+    input.insert(
+        (37, 47),
+        version(
+            "pipeline",
+            DELEGATE_GRAPH,
+            vec![reference((38, 48), "agent", "worker")],
+        ),
+    );
+    input.insert(
+        (38, 48),
+        version(
+            "agent",
+            "Scope4",
+            vec![reference((39, 49), "pipeline", "inner")],
+        ),
+    );
+    input.insert((39, 49), version("pipeline", STATIC_GRAPH, vec![]));
+    let four_fixture = Fixture::new(input.clone());
+    let (runtime, skipped) = four_fixture
+        .build(reference((31, 41), "pipeline", "outer"))
+        .await
+        .expect("four ordinary graph scopes must assemble");
+    assert!(runtime.is_some());
+    assert_eq!(skipped, []);
+
+    input.insert(
+        (39, 49),
+        version(
+            "pipeline",
+            DELEGATE_GRAPH,
+            vec![reference((40, 50), "agent", "worker")],
+        ),
+    );
+    input.insert((40, 50), version("agent", "Leaf", vec![]));
+    let five_fixture = Fixture::new(input);
     assert_refused_as_composition_bound(
-        fixture
+        five_fixture
             .build(reference((31, 41), "pipeline", "outer"))
             .await,
         super::bound::ORDINARY_GRAPH_SCOPES,
     );
-    assert!(fixture.models.lock().unwrap().is_empty());
-    assert!(!fixture.reads.lock().unwrap().contains(&(36, 46)));
+    assert!(five_fixture.models.lock().unwrap().is_empty());
+    assert!(!five_fixture.reads.lock().unwrap().contains(&(40, 50)));
 }
 #[tokio::test]
 async fn second_scope_mixed_cycle_is_refused_before_provider_effects() {
@@ -762,28 +803,22 @@ async fn second_scope_mixed_cycle_is_refused_before_provider_effects() {
     assert_eq!(fixture.reads.lock().unwrap().last(), Some(&(31, 41)));
 }
 #[tokio::test]
-async fn second_scope_mixed_graph_depth_is_refused_before_provider_effects() {
+async fn mixed_graph_depth_past_six_is_refused_before_provider_effects() {
     let mut input = two_scope_versions();
-    input.insert(
-        (30, 40),
-        version(
-            "pipeline",
-            DELEGATE_GRAPH,
-            vec![reference((31, 41), "pipeline", "worker")],
-        ),
-    );
-    input.insert(
-        (29, 39),
-        version(
-            "pipeline",
-            DELEGATE_GRAPH,
-            vec![reference((30, 40), "pipeline", "worker")],
-        ),
-    );
+    // Chain 6 more pipelines above (31, 41): (25, 35) -> ... -> (30, 40) -> (31, 41) -> ...
+    // Total pipeline depth reaches > MAX_PIPELINE_COMPOSITION_DEPTH (6).
+    for step in 0..6_u64 {
+        let id = (25 + step, 35 + step);
+        let next = (26 + step, 36 + step);
+        input.insert(
+            id,
+            version("pipeline", DELEGATE_GRAPH, vec![reference(next, "pipeline", "worker")]),
+        );
+    }
     let fixture = Fixture::new(input);
     assert_refused_as_composition_bound(
         fixture
-            .build(reference((29, 39), "pipeline", "outer"))
+            .build(reference((25, 35), "pipeline", "outer"))
             .await,
         super::bound::PIPELINE_DEPTH,
     );

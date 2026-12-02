@@ -22,7 +22,7 @@ const (
 	// MaxAvailableActions caps the actions one card offers.
 	MaxAvailableActions = 4
 	// MaxHierarchyTiers caps parent_agent_path.
-	MaxHierarchyTiers = 3
+	MaxHierarchyTiers = 6
 	// MaxFanoutOrdinal is the largest member ordinal (Map). Parallel stops at 16.
 	MaxFanoutOrdinal = 64
 	// MaxFetchDecisions caps the decisions one private fetch returns.

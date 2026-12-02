@@ -91,7 +91,7 @@ func TestAgentTiersAdmitTheLimitAndRefuseOneMore(t *testing.T) {
 	}
 	violation := check(t, agentChain(applicationcomposition.MaxAgentTiers+1), 1)
 	expect(t, violation, applicationcomposition.BoundAgentTiers)
-	if !strings.Contains(violation.Error(), `"Agent 1" → "Agent 2" → "Agent 3" → "Agent 4"`) {
+	if !strings.Contains(violation.Error(), `"Agent 1" → "Agent 2" → "Agent 3" → "Agent 4" → "Agent 5" → "Agent 6" → "Agent 7"`) {
 		t.Fatalf("the refusal names the path: %s", violation)
 	}
 }
@@ -178,7 +178,7 @@ func TestOrdinaryGraphScopesAdmitTheLimitAndRefuseOneMore(t *testing.T) {
 	}
 	violation := check(t, scopeChain(applicationcomposition.MaxOrdinaryGraphScopes+1), 10)
 	expect(t, violation, applicationcomposition.BoundGraphScopes)
-	if !strings.Contains(violation.Error(), `Agent node "node_a15" of pipeline "Scope 2"`) {
+	if !strings.Contains(violation.Error(), `Agent node "node_a19" of pipeline "Scope 4"`) {
 		t.Fatalf("the refusal names the node: %s", violation)
 	}
 }
@@ -386,23 +386,28 @@ func TestEachVersionIsReadAtMostOnceWithinTheHopBudget(t *testing.T) {
 	}
 }
 
-// PLAN §8.8: Orchestrator → Sub-orchestrator → Leaf, with several
-// sub-orchestrators on one level, is the limit; a leaf with its own agent
-// below any of them is one level too many.
+// PLAN §8.8: 6-tier acyclic nesting with several sub-orchestrators on one
+// level is the limit; a 7th tier below any of them is one level too many.
 func TestSeveralSubOrchestratorsOnOneLevelAreAllowed(t *testing.T) {
 	source := fakeSource{
-		1: agent("Orchestrator", 2, 3),
-		2: agent("Research", 4, 5), 3: agent("Writing", 6),
-		4: agent("Search"), 5: agent("Summarize"), 6: agent("Draft"),
+		1:  agent("Orchestrator", 2, 3),
+		2:  agent("Research", 4, 5),
+		3:  agent("Writing", 6),
+		4:  agent("Search"),
+		5:  agent("Summarize"),
+		6:  agent("Draft", 8),
+		8:  agent("Review", 9),
+		9:  agent("Polish", 10),
+		10: agent("Publish"),
 	}
 	if violation := check(t, source, 1); violation != nil {
-		t.Fatalf("three levels with parallel sub-orchestrators must save: %v", violation)
+		t.Fatalf("six levels with parallel sub-orchestrators must save: %v", violation)
 	}
-	source[6] = agent("Draft", 7)
-	source[7] = agent("Spell check")
+	source[10] = agent("Publish", 11)
+	source[11] = agent("Spell check")
 	violation := check(t, source, 1)
 	expect(t, violation, applicationcomposition.BoundAgentTiers)
-	if !strings.Contains(violation.Error(), `"Orchestrator" → "Writing" → "Draft" → "Spell check"`) {
+	if !strings.Contains(violation.Error(), `"Orchestrator" → "Writing" → "Draft" → "Review" → "Polish" → "Publish" → "Spell check"`) {
 		t.Fatalf("the refusal names the level: %s", violation)
 	}
 }
@@ -441,7 +446,8 @@ func TestChatToolFitOffersOnlyWhatFitsBelowTheChatModel(t *testing.T) {
 	}{
 		{"a leaf agent", agentChain(1), 1, true},
 		{"an orchestrator of leaves", agentChain(2), 2, true},
-		{"a three-level agent runs only when selected", agentChain(3), applicationcomposition.MaxAgentTiers, false},
+		{"a three-level agent fits below the chat model", agentChain(3), 3, true},
+		{"a max-tier agent runs only when selected", agentChain(applicationcomposition.MaxAgentTiers), applicationcomposition.MaxAgentTiers, false},
 		{"an empty pipeline consumes no tier", fakeSource{1: pipeline("Flow")}, 0, true},
 		{"a pipeline of orchestrators", fakeSource{1: pipeline("Flow", 2), 2: agent("Planner", 3), 3: agent("Leaf")}, 2, true},
 		{"an agent through a pipeline", fakeSource{1: agent("Planner", 2), 2: pipeline("Flow", 3), 3: agent("Leaf")}, 2, true},
@@ -609,23 +615,32 @@ func (s ancestrySource) Parents(_ context.Context, ids []applicationcomposition.
 // Review round 2 (C): a change below can push an ancestor past a bound although
 // the changed version alone fits; every version that attaches it is checked.
 func TestCheckWithAncestorsRefusesAChangeThatPushesAnAncestorPastTheLimit(t *testing.T) {
-	source := ancestrySource{fakeSource{1: agent("Agent 1", 2), 2: agent("Agent 2", 3), 3: agent("Agent 3"), 4: agent("Agent 4")}}
-	// Agent 3 attaching Agent 4 is two levels from Agent 3, but four from Agent 1.
-	changed := agent("Agent 3", 4)
-	err := applicationcomposition.CheckWithAncestors(context.Background(), source, id(3), &changed)
+	source := ancestrySource{fakeSource{
+		1: agent("Agent 1", 2), 2: agent("Agent 2", 3), 3: agent("Agent 3", 4),
+		4: agent("Agent 4", 5), 5: agent("Agent 5", 6), 6: agent("Agent 6"), 7: agent("Agent 7"),
+	}}
+	// Agent 6 attaching Agent 7 is two levels from Agent 6, but seven from Agent 1.
+	changed := agent("Agent 6", 7)
+	err := applicationcomposition.CheckWithAncestors(context.Background(), source, id(6), &changed)
 	var violation *applicationcomposition.Violation
 	if !errors.As(err, &violation) || violation.Bound != applicationcomposition.BoundAgentTiers ||
-		!strings.Contains(violation.Error(), `"Agent 1" → "Agent 2" → "Agent 3" → "Agent 4"`) {
+		!strings.Contains(violation.Error(), `"Agent 1" → "Agent 2" → "Agent 3" → "Agent 4" → "Agent 5" → "Agent 6" → "Agent 7"`) {
 		t.Fatalf("err = %v", err)
 	}
-	// The same change one level higher up fits: three levels from Agent 1.
-	source = ancestrySource{fakeSource{1: agent("Agent 1", 2), 2: agent("Agent 2"), 4: agent("Agent 4")}}
-	changed = agent("Agent 2", 4)
-	if err := applicationcomposition.CheckWithAncestors(context.Background(), source, id(2), &changed); err != nil {
-		t.Fatalf("three levels must fit: %v", err)
+	// The same change one level higher up fits: six levels from Agent 1.
+	source = ancestrySource{fakeSource{
+		1: agent("Agent 1", 2), 2: agent("Agent 2", 3), 3: agent("Agent 3", 4),
+		4: agent("Agent 4", 5), 5: agent("Agent 5"), 7: agent("Agent 7"),
+	}}
+	changed = agent("Agent 5", 7)
+	if err := applicationcomposition.CheckWithAncestors(context.Background(), source, id(5), &changed); err != nil {
+		t.Fatalf("six levels must fit: %v", err)
 	}
 	// Without an ancestry the version is checked alone.
-	if err := applicationcomposition.CheckWithAncestors(context.Background(), fakeSource{1: agent("Agent 1", 2), 2: agent("Agent 2", 3), 3: agent("Agent 3"), 4: agent("Agent 4")}, id(3), &changed); err != nil {
+	if err := applicationcomposition.CheckWithAncestors(context.Background(), fakeSource{
+		1: agent("Agent 1", 2), 2: agent("Agent 2", 3), 3: agent("Agent 3", 4),
+		4: agent("Agent 4", 5), 5: agent("Agent 5", 6), 6: agent("Agent 6"), 7: agent("Agent 7"),
+	}, id(6), &changed); err != nil {
 		t.Fatalf("no ancestry: %v", err)
 	}
 }
@@ -646,4 +661,68 @@ func TestReadPipelineCountsAMapOwnedLLMWorker(t *testing.T) {
 			t.Fatalf("%s worker: inline LLM children = %d, want %d", workerType, branches, want)
 		}
 	}
+}
+
+func TestDiamondDAGMemoizationAvoidsDoubleChargingHopsAndEnforcesDeepBranchBounds(t *testing.T) {
+	// Root -> Left -> Shared -> (L1..L20) and Root -> Right -> Shared -> (L1..L20).
+	// Un-memoized walks 44 hops (> MaxApplicationHops = 32); memoized walks 23 unique nodes.
+	source := fakeSource{}
+	var sharedLeaves []int64
+	for n := int64(10); n < 30; n++ {
+		source[n] = agent(fmt.Sprintf("Leaf %d", n))
+		sharedLeaves = append(sharedLeaves, n)
+	}
+	source[4] = agent("Shared", sharedLeaves...)
+	source[2] = pipeline("Left", 4)
+	source[3] = pipeline("Right", 4)
+	source[1] = pipeline("Root", 2, 3)
+	if violation := check(t, source, 1); violation != nil {
+		t.Fatalf("diamond DAG within unique hop budget must save: %v", violation)
+	}
+
+	// Memoized subtree still refuses when reached from a deeper branch that pushes past MaxAgentTiers.
+	deepTier := fakeSource{
+		1:  agent("Root", 2, 3),
+		2:  agent("Shallow", 8),
+		3:  agent("D2", 4),
+		4:  agent("D3", 5),
+		5:  agent("D4", 6),
+		6:  agent("D5", 8), // D5 is tier 5; Shared(8) -> Leaf(9) reaches tier 7 > 6
+		8:  agent("Shared", 9),
+		9:  agent("Leaf"),
+	}
+	violation := check(t, deepTier, 1)
+	expect(t, violation, applicationcomposition.BoundAgentTiers)
+	if !strings.Contains(violation.Error(), `"Root" → "D2" → "D3" → "D4" → "D5" → "Shared" → "Leaf"`) {
+		t.Fatalf("expected full path on cached tier refusal, got: %s", violation)
+	}
+
+	// Memoized pipeline subtree still refuses when a deeper branch pushes past MaxPipelineDepth.
+	deepPipe := fakeSource{
+		1:  pipeline("Root", 2, 3),
+		2:  pipeline("Shallow", 8),
+		3:  pipeline("P2", 4),
+		4:  pipeline("P3", 5),
+		5:  pipeline("P4", 6),
+		6:  pipeline("P5", 7),
+		7:  pipeline("P6", 8),
+		8:  pipeline("Shared", 9),
+		9:  pipeline("SLeaf"),
+	}
+	expect(t, check(t, deepPipe, 1), applicationcomposition.BoundPipelineDepth)
+
+	// Edge traversal cap (MaxEdgeTraversals = 64) still bounds dense DAGs with <= 32 unique nodes.
+	dense := fakeSource{}
+	var sinks []int64
+	for s := int64(20); s < 25; s++ {
+		dense[s] = agent(fmt.Sprintf("Sink %d", s))
+		sinks = append(sinks, s)
+	}
+	var parents []int64
+	for n := int64(2); n <= 15; n++ {
+		dense[n] = pipeline(fmt.Sprintf("P%d", n), sinks...)
+		parents = append(parents, n)
+	}
+	dense[1] = agent("Root", parents...)
+	expect(t, check(t, dense, 1), applicationcomposition.BoundHops)
 }

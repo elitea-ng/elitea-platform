@@ -162,9 +162,19 @@ func TestTheParticipantReadFlagsAnAgentThatRunsOnlyWhenSelected(t *testing.T) {
 	conversation := seedCompositionConversation(t, pool)
 	ctx := context.Background()
 
-	top, middle, leaf := seedComposedVersion(t, pool, "Top"), seedComposedVersion(t, pool, "Middle"), seedComposedVersion(t, pool, "Leaf")
-	attachForTest(t, pool, top, middle, "Middle")
-	attachForTest(t, pool, middle, leaf, "Leaf")
+	chain := make([]composedVersion, applicationcomposition.MaxAgentTiers)
+	chain[0] = seedComposedVersion(t, pool, "Top")
+	for i := 1; i < len(chain)-2; i++ {
+		chain[i] = seedComposedVersion(t, pool, fmt.Sprintf("Tier%d", i+1))
+	}
+	middle := seedComposedVersion(t, pool, "Middle")
+	leaf := seedComposedVersion(t, pool, "Leaf")
+	chain[len(chain)-2] = middle
+	chain[len(chain)-1] = leaf
+	for i := 0; i+1 < len(chain); i++ {
+		attachForTest(t, pool, chain[i], chain[i+1], fmt.Sprintf("Child%d", i+1))
+	}
+	top := chain[0]
 	if _, err := repo.AddParticipants(ctx, "1", conversation, []map[string]any{participantBody(top), participantBody(middle), participantBody(leaf)}); err != nil {
 		t.Fatalf("add: %v", err)
 	}

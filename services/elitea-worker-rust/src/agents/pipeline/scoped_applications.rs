@@ -29,8 +29,8 @@ const EVENT_SCOPE_SCHEMA: &str = "elitea.pipeline.application-event-scope.v1";
 const ACTIVATION_SCHEMA: &str = "elitea.pipeline.application-activation.v1";
 const CALL_DOMAIN: &[u8] = b"elitea.pipeline.application-call.v2\0";
 const MAX_SCOPE_METADATA_BYTES: usize = 4 * 1024;
-const MAX_CHECKPOINT_THREAD_BYTES: usize = 480;
-pub(crate) const MAX_ORDINARY_GRAPH_SCOPES: usize = 2;
+const MAX_CHECKPOINT_THREAD_BYTES: usize = 1024;
+pub(crate) const MAX_ORDINARY_GRAPH_SCOPES: usize = 4;
 pub(crate) const ACTIVATION_CHAIN_KEY: &str = "elitea.pipeline.application-chain.v1";
 pub(crate) const LOCAL_PROJECTION_KEY: &str = "elitea.pipeline.application-local-projection.v1";
 const MAX_CHAIN_BYTES: usize = 12 * 1024;
@@ -2595,5 +2595,46 @@ mod tests {
                 .await
         );
         assert_eq!(serde_json::to_vec(&outer_events).unwrap(), stored_outer);
+    }
+
+    #[test]
+    fn six_tier_checkpoint_paths_and_1024_byte_threads_are_admitted_and_seven_refused() {
+        assert_eq!(MAX_CHECKPOINT_THREAD_BYTES, 1024);
+        assert_eq!(MAX_ORDINARY_GRAPH_SCOPES, 4);
+        let six_path = "a/b/c/d/e/f";
+        let seven_path = "a/b/c/d/e/f/g";
+        assert!(valid_path(six_path, false));
+        assert!(!valid_path(seven_path, false));
+
+        // 6 nested 128-byte node IDs + 36-byte root UUID + 6 slashes = 810 bytes (<= 1024).
+        let node = "n".repeat(128);
+        let thread_810 = format!("01900000-0000-7000-8000-000000000001/{node}/{node}/{node}/{node}/{node}/{node}");
+        assert_eq!(thread_810.len(), 810);
+        assert!(valid_identity(&thread_810));
+        assert!(valid_identity(&"x".repeat(MAX_CHECKPOINT_THREAD_BYTES)));
+        assert!(!valid_identity(&"x".repeat(MAX_CHECKPOINT_THREAD_BYTES + 1)));
+
+        // PipelineNodeEventScope also admits 6 nested scopes up to 1024 bytes and refuses 7.
+        let mut scope =
+            crate::agents::graph::PipelineNodeEventScope::new("call-1", "a1", "root/n1").unwrap();
+        let mut thread = "root/n1".to_owned();
+        for tier in 2..=6 {
+            let _ = std::fmt::Write::write_fmt(&mut thread, format_args!("/n{tier}"));
+            scope = crate::agents::graph::PipelineNodeEventScope::new(
+                &format!("call-{tier}"),
+                &format!("a{tier}"),
+                &thread,
+            )
+            .unwrap()
+            .with_parent(Some(scope))
+            .unwrap();
+        }
+        thread.push_str("/n7");
+        assert!(
+            crate::agents::graph::PipelineNodeEventScope::new("call-7", "a7", &thread)
+                .unwrap()
+                .with_parent(Some(scope))
+                .is_err()
+        );
     }
 }

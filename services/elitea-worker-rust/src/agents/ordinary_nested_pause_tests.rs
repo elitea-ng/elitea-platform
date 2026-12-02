@@ -580,12 +580,84 @@ async fn a_pipeline_pause_below_the_deepest_agent_tier_round_trips() {
     deepest_tier_round_trip().await;
 }
 
+fn over_owner_path_bound_runtime_context(
+    calls: Arc<AtomicUsize>,
+    paths: Arc<Mutex<Vec<String>>>,
+) -> super::RuntimeContextClient {
+    let responses = VecDeque::from([
+        runtime_context_response(&serde_json::json!({
+            "schema_version": "elitea.runtime.elitea-client-token.v1",
+            "project_id": 17,
+            "token": TOKEN,
+        })),
+        application_version_response(
+            31,
+            41,
+            nested_agent_version(
+                "Delegate the review.",
+                "orchestrator-model",
+                23,
+                vec![super::stored_application_reference(
+                    45,
+                    32,
+                    42,
+                    "review-agent",
+                )],
+            ),
+        ),
+        application_version_response(
+            32,
+            42,
+            nested_agent_version(
+                "Run the review pipeline.",
+                "reviewer-model",
+                24,
+                vec![stored_pipeline_reference(46, 33, 43, "review-pipeline")],
+            ),
+        ),
+        application_version_response(
+            33,
+            43,
+            pipeline_version(
+                WRAPPER_PIPELINE_YAML,
+                &[stored_pipeline_reference(47, 34, 44, "gate-pipeline")],
+            ),
+        ),
+        application_version_response(
+            34,
+            44,
+            pipeline_version(
+                WRAPPER_PIPELINE_YAML,
+                &[stored_pipeline_reference(48, 35, 45, "gate-pipeline")],
+            ),
+        ),
+        application_version_response(
+            35,
+            45,
+            pipeline_version(
+                WRAPPER_PIPELINE_YAML,
+                &[stored_pipeline_reference(49, 36, 46, "gate-pipeline")],
+            ),
+        ),
+        application_version_response(
+            36,
+            46,
+            pipeline_version(
+                WRAPPER_PIPELINE_YAML,
+                &[stored_pipeline_reference(50, 37, 47, "gate-pipeline")],
+            ),
+        ),
+        application_version_response(37, 47, pipeline_version(GATE_PIPELINE_YAML, &[])),
+    ]);
+    runtime_context_client_from(responses, calls, paths)
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_pause_past_the_owner_path_bound_is_skipped_before_the_run() {
-    // root → agent → agent → pipeline → pipeline → `hitl`: inside the default
-    // delegation depth of four, but a fourth owner tier, which no card can
-    // name. The wrapper is skipped and named before any model call; the
-    // reviewer runs without it and nothing pauses.
+    // root → agent → agent → pipeline (depth 3) → 3 wrappers → `hitl` (depth 7):
+    // inside a high delegation policy, but past MAX_AGENT_PATH_TIERS (6), which
+    // no card can name. The wrapper is skipped and named before any model call;
+    // the reviewer runs without it and nothing pauses.
     let (model_gateway, captured) = test_model_gateway_client(
         vec![
             model_response_for(
@@ -603,15 +675,28 @@ async fn a_pause_past_the_owner_path_bound_is_skipped_before_the_run() {
         test_model_gateway_config(),
     )
     .expect("model gateway");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let paths = Arc::new(Mutex::new(Vec::new()));
+    let runtime = over_owner_path_bound_runtime_context(calls, paths);
     let assembler = OrdinaryNativeAgentAssembler::new(
-        platform_client(third_tier_pipeline_runtime_context(1, true)),
+        platform_client(runtime),
         Arc::new(ModelFacade::from_gateway(model_gateway)),
         empty_tool_policy(),
     );
+    let policy = elitea_agent_runtime::delegation::DelegationPolicy::new(
+        elitea_agent_runtime::delegation::MAX_MAX_DEPTH,
+        elitea_agent_runtime::delegation::NarrowingMode::Enforce,
+        [],
+    )
+    .expect("deep policy");
     let mut request = ordinary_request(AgentExecutionKind::Application);
     attach_nested_agent(&mut request);
-    let (frames, paused, full) =
-        drain(&assembler, &request, test_runtime_context_authority()).await;
+    let (frames, paused, full) = drain(
+        &assembler,
+        &request,
+        test_runtime_context_authority().with_delegation_policy_for_test(policy),
+    )
+    .await;
     assert!(!paused, "{frames:#?}");
     assert_eq!(full.as_deref(), Some("root without the gate"));
     let captured = captured.lock().expect("captured");

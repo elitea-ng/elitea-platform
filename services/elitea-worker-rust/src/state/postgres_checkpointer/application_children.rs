@@ -157,7 +157,7 @@ pub(super) fn admitted_application_paths(
     }
     for path in paths {
         let components = path.split('/').collect::<Vec<_>>();
-        if components.len() > 3
+        if components.len() > crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH
             || components.iter().any(|component| {
                 component.is_empty()
                     || matches!(*component, "." | "..")
@@ -810,10 +810,13 @@ mod tests {
             "child",
             "child/grandchild",
             "child/grandchild/leaf",
+            "child/grandchild/leaf/l4",
+            "child/grandchild/leaf/l4/l5",
+            "child/grandchild/leaf/l4/l5/l6",
             "sibling",
         ]
         .map(str::to_owned);
-        assert_eq!(admitted_application_paths(&paths).unwrap().len(), 4);
+        assert_eq!(admitted_application_paths(&paths).unwrap().len(), 7);
         for invalid in [
             vec!["child/grandchild"],
             vec!["child", "child"],
@@ -825,7 +828,10 @@ mod tests {
                 "child",
                 "child/grandchild",
                 "child/grandchild/leaf",
-                "child/grandchild/leaf/deeper",
+                "child/grandchild/leaf/l4",
+                "child/grandchild/leaf/l4/l5",
+                "child/grandchild/leaf/l4/l5/l6",
+                "child/grandchild/leaf/l4/l5/l6/deeper",
             ],
         ] {
             assert!(
