@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -68,9 +69,14 @@ func TestNodeEventsRepositoryProjectsThroughLiveAuthorityAndReplayLog(t *testing
 		t.Fatal("node event did not serialize the retained sequence state")
 	}
 	query := executor.rowCalls[3]
-	for _, evidence := range []string{"ranked_progress", "deleted_progress", "output_inbox", "execution_replay_events", "execution_replay_state", "r.projection_project_id = $4", "c.initial_output_watermark = $18"} {
+	for _, evidence := range []string{"output_inbox", "execution_replay_events", "execution_replay_state", "c.initial_output_watermark = $18"} {
 		if !strings.Contains(query.sql, evidence) {
 			t.Fatalf("node event projection SQL is missing %q", evidence)
+		}
+	}
+	for _, unexpected := range []string{"ranked_progress", "deleted_progress", "DELETE FROM elitea_runtime.execution_replay_events"} {
+		if strings.Contains(query.sql, unexpected) {
+			t.Fatalf("non-threshold node event append unexpectedly included %q", unexpected)
 		}
 	}
 	if strings.Contains(query.sql, "FOR UPDATE") {
@@ -354,5 +360,94 @@ func testNodeEventFrame() outputapp.NodeEventFrame {
 		PayloadDigest:       runtimedomain.SHA256(encoded),
 		EncodedEvent:        encoded,
 		BrowserData:         []byte(`{"type":"agent_index_data_status"}`),
+	}
+}
+
+func TestNodeEventsRepositoryPrunesOnlyAtThresholdOrCap(t *testing.T) {
+	tests := []struct {
+		name           string
+		sequence       uint64
+		retainedEvents int64
+		retainedBytes  int64
+		wantPrune      bool
+	}{
+		{
+			name:           "non-threshold append skips prune CTE",
+			sequence:       5,
+			retainedEvents: 4,
+			retainedBytes:  256,
+			wantPrune:      false,
+		},
+		{
+			name:           "interval sequence with zero retained skips prune CTE",
+			sequence:       uint64(defaultReplayPruneInterval),
+			retainedEvents: 0,
+			retainedBytes:  0,
+			wantPrune:      false,
+		},
+		{
+			name:           "interval sequence with retained events runs prune CTE",
+			sequence:       uint64(defaultReplayPruneInterval),
+			retainedEvents: 10,
+			retainedBytes:  512,
+			wantPrune:      true,
+		},
+		{
+			name:           "event count cap triggers prune CTE",
+			sequence:       7,
+			retainedEvents: defaultMaxProgressEvents,
+			retainedBytes:  1024,
+			wantPrune:      true,
+		},
+		{
+			name:           "byte cap triggers prune CTE",
+			sequence:       7,
+			retainedEvents: 5,
+			retainedBytes:  defaultMaxProgressBytes,
+			wantPrune:      true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			frame := testNodeEventFrame()
+			frame.Sequence = test.sequence
+			frame.EventID = fmt.Sprintf("%s:%d", frame.Fence.CommandID, test.sequence)
+			frame.LogicalOutputID = outputapp.NodeEventLogicalOutputID(frame.Fence.ExecutionID, test.sequence)
+
+			prevSeq := int64(test.sequence - 1)
+			prevEventID := ""
+			var prevBytes, prevDigest []byte
+			var prevCursor int64
+			if prevSeq > 0 {
+				prevEventID = fmt.Sprintf("%s:%d", frame.Fence.CommandID, prevSeq)
+				prevBytes = []byte(`{"prev":true}`)
+				d := runtimedomain.SHA256(prevBytes)
+				prevDigest = d[:]
+				prevCursor = 16
+			}
+			executor := &scriptedExecutor{rowResults: []scriptedRow{
+				{err: pgx.ErrNoRows},
+				{values: []any{"claim-node-1"}},
+				{values: []any{prevSeq, prevEventID, prevBytes, prevDigest, prevCursor, int64(0), test.retainedEvents, test.retainedBytes}},
+				{values: []any{int64(17), "claim-node-1", "RUNNING", executiondomain.IndexIngestCapability, false, false}},
+			}}
+			repository, err := newNodeEventsRepository(&scriptedStore{scriptedExecutor: executor})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := repository.ProjectNodeEvent(context.Background(), frame); err != nil {
+				t.Fatalf("ProjectNodeEvent: %v", err)
+			}
+			if len(executor.rowCalls) != 4 {
+				t.Fatalf("query count = %d, want 4", len(executor.rowCalls))
+			}
+			sql := executor.rowCalls[3].sql
+			hasDelete := strings.Contains(sql, "DELETE FROM elitea_runtime.execution_replay_events")
+			hasRanked := strings.Contains(sql, "ranked_progress AS MATERIALIZED")
+			if hasDelete != test.wantPrune || hasRanked != test.wantPrune {
+				t.Fatalf("prune CTE presence = (delete=%t, ranked=%t), want %t", hasDelete, hasRanked, test.wantPrune)
+			}
+		})
 	}
 }

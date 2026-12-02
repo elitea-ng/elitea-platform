@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -25,11 +27,78 @@ import (
 )
 
 type ApplicationsRepo struct {
-	pool *pgxpool.Pool
+	pool                     *pgxpool.Pool
+	marketplaceListingsReady atomic.Bool
+	lifecycleRegistryReady   atomic.Bool
+	entityToolIDReady        sync.Map
+	memoryOrphansReady       sync.Map
 }
 
 func NewApplicationsRepo(pool *pgxpool.Pool) *ApplicationsRepo {
 	return &ApplicationsRepo{pool: pool}
+}
+
+func (r *ApplicationsRepo) hasMarketplaceListings(ctx context.Context, q sqlExecutor) (bool, error) {
+	if r.marketplaceListingsReady.Load() {
+		return true, nil
+	}
+	var ready bool
+	if err := q.QueryRow(ctx, `SELECT to_regclass('elitea_marketplace.listing_versions') IS NOT NULL`).Scan(&ready); err != nil {
+		return false, fmt.Errorf("applications: list marketplace probe: %w", err)
+	}
+	if ready {
+		r.marketplaceListingsReady.Store(true)
+	}
+	return ready, nil
+}
+
+func (r *ApplicationsRepo) hasLifecycleRegistry(ctx context.Context, q sqlExecutor) (bool, error) {
+	if r.lifecycleRegistryReady.Load() {
+		return true, nil
+	}
+	var ready bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM information_schema.columns
+		WHERE table_schema = 'elitea_lifecycle' AND table_name = 'agent_registry' AND column_name = 'probation_reviewed_at')`).Scan(&ready); err != nil {
+		return false, fmt.Errorf("applications: list registry probe: %w", err)
+	}
+	if ready {
+		r.lifecycleRegistryReady.Store(true)
+	}
+	return ready, nil
+}
+
+func (r *ApplicationsRepo) hasEntityToolID(ctx context.Context, q sqlExecutor, schema string) (bool, error) {
+	if _, ok := r.entityToolIDReady.Load(schema); ok {
+		return true, nil
+	}
+	var ready bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema = $1 AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'
+		)`, schema).Scan(&ready); err != nil {
+		return false, err
+	}
+	if ready {
+		r.entityToolIDReady.Store(schema, struct{}{})
+	}
+	return ready, nil
+}
+
+func (r *ApplicationsRepo) hasMemoryOrphans(ctx context.Context, q sqlExecutor, schema string) (bool, error) {
+	if _, ok := r.memoryOrphansReady.Load(schema); ok {
+		return true, nil
+	}
+	var orphans *string
+	if err := q.QueryRow(ctx, `SELECT to_regclass($1)::text`, schema+".agent_memory_orphans").Scan(&orphans); err != nil {
+		return false, fmt.Errorf("applications: delete: probe agent_memory_orphans: %w", err)
+	}
+	if orphans != nil {
+		r.memoryOrphansReady.Store(schema, struct{}{})
+		return true, nil
+	}
+	return false, nil
 }
 
 const (
@@ -200,7 +269,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		return empty, fmt.Errorf("applications: folder access: %w", err)
 	}
 	// Select one stable version for list metadata. Filters match the whole application.
-	join := fmt.Sprintf(` JOIN LATERAL (SELECT v.* FROM %s.application_versions v
+	join := fmt.Sprintf(` JOIN LATERAL (SELECT v.meta, v.agent_type, v.author_id FROM %s.application_versions v
  WHERE v.application_id=a.id ORDER BY v.id ASC LIMIT 1) av ON TRUE`, s)
 	args := []any{}
 	conditions := []string{}
@@ -318,9 +387,9 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// A database that has not run shared 0250 has no listings to compare with,
 	// and a statement that names a missing table fails at parse time even when
 	// its branch is never taken, so the comparison is left out there.
-	var hasListings bool
-	if err := r.pool.QueryRow(ctx, `SELECT to_regclass('elitea_marketplace.listing_versions') IS NOT NULL`).Scan(&hasListings); err != nil {
-		return empty, fmt.Errorf("applications: list marketplace probe: %w", err)
+	hasListings, err := r.hasMarketplaceListings(ctx, pgxExecutor{queryer: r.pool})
+	if err != nil {
+		return empty, err
 	}
 	if !hasListings {
 		updateSQL = "false"
@@ -333,11 +402,9 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	probationOnSQL, probationUntilSQL := "false", "''"
 	// The columns arrive with shared 0237, after the table (0204), so the probe
 	// names the column the query reads.
-	var hasRegistry bool
-	if err := r.pool.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM information_schema.columns
-		WHERE table_schema = 'elitea_lifecycle' AND table_name = 'agent_registry' AND column_name = 'probation_reviewed_at')`).Scan(&hasRegistry); err != nil {
-		return empty, fmt.Errorf("applications: list registry probe: %w", err)
+	hasRegistry, err := r.hasLifecycleRegistry(ctx, pgxExecutor{queryer: r.pool})
+	if err != nil {
+		return empty, err
 	}
 	if projectNumber, convErr := strconv.ParseInt(req.ProjectID, 10, 64); hasRegistry && convErr == nil {
 		probation := fmt.Sprintf(`FROM elitea_lifecycle.agent_registry reg
@@ -777,11 +844,11 @@ func (r *ApplicationsRepo) Delete(ctx context.Context, projectID, applicationID 
 		return err
 	}
 	for _, copyID := range copies {
-		if err := deleteApplicationRows(ctx, tx, s, projectID, copyID); err != nil {
+		if err := r.deleteApplicationRows(ctx, tx, s, projectID, copyID); err != nil {
 			return err
 		}
 	}
-	if err := deleteApplicationRows(ctx, tx, s, projectID, applicationID); err != nil {
+	if err := r.deleteApplicationRows(ctx, tx, s, projectID, applicationID); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -789,7 +856,7 @@ func (r *ApplicationsRepo) Delete(ctx context.Context, projectID, applicationID 
 
 // deleteApplicationRows deletes one application and every row it owns, inside
 // the caller's transaction.
-func deleteApplicationRows(ctx context.Context, tx pgx.Tx, s, projectID, applicationID string) error {
+func (r *ApplicationsRepo) deleteApplicationRows(ctx context.Context, tx pgx.Tx, s, projectID, applicationID string) error {
 	// Imported tenants preserve non-cascading foreign keys. Delete owned rows
 	// explicitly and atomically for both imported and native schemas.
 	var applicationTools *string
@@ -834,12 +901,11 @@ func deleteApplicationRows(ctx context.Context, tx pgx.Tx, s, projectID, applica
 	// at Main's boot, so a tenant may not carry tenant/0171 yet (a 42P01
 	// inside this transaction would abort the delete). It names the
 	// validated schema, not a hand-built one.
-	var orphans *string
-	if err := tx.QueryRow(ctx, `SELECT to_regclass($1)::text`,
-		s+".agent_memory_orphans").Scan(&orphans); err != nil {
-		return fmt.Errorf("applications: delete: probe agent_memory_orphans: %w", err)
+	hasOrphans, err := r.hasMemoryOrphans(ctx, pgxExecutor{queryer: tx}, s)
+	if err != nil {
+		return err
 	}
-	if orphans != nil {
+	if hasOrphans {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.agent_memory_orphans (application_id)
 SELECT $1::bigint
@@ -1048,7 +1114,7 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 			}
 		}
 		if v.CopyToolsFromVersionID > 0 {
-			return copyVersionTools(ctx, tx, s, v.CopyToolsFromVersionID, created.ID)
+			return r.copyVersionTools(ctx, tx, s, v.CopyToolsFromVersionID, created.ID)
 		}
 		return nil
 	})
@@ -1066,13 +1132,9 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 // (internal/api/v2/eliteacore/publish_core.go). entity_id arrives with tenant
 // migration 0125, which an older tenant may not have run yet — the same shape
 // check the MCP version backup makes (internal/api/v2/mcp/internal_applications_version.go).
-func copyVersionTools(ctx context.Context, tx pgx.Tx, schema string, sourceVersionID int32, targetVersionID string) error {
-	var hasEntityID bool
-	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM information_schema.columns
-			WHERE table_schema = $1 AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'
-		)`, schema).Scan(&hasEntityID); err != nil {
+func (r *ApplicationsRepo) copyVersionTools(ctx context.Context, tx pgx.Tx, schema string, sourceVersionID int32, targetVersionID string) error {
+	hasEntityID, err := r.hasEntityToolID(ctx, pgxExecutor{queryer: tx}, schema)
+	if err != nil {
 		return err
 	}
 	columns, values := "entity_version_id, entity_type, tool_id, selected_tools, created_at",
@@ -1081,7 +1143,7 @@ func copyVersionTools(ctx context.Context, tx pgx.Tx, schema string, sourceVersi
 		columns, values = "entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at",
 			"target.id, mapping.entity_id, mapping.entity_type, mapping.tool_id, mapping.selected_tools, now() AT TIME ZONE 'UTC'"
 	}
-	_, err := tx.Exec(ctx, fmt.Sprintf(`
+	_, err = tx.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.entity_tool_mapping (%s)
 		SELECT %s
 		FROM %s.application_versions AS source
