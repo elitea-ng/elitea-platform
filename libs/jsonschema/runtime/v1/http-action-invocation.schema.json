@@ -28,7 +28,7 @@
     },
     "thread_id": {
       "type": "string",
-      "maxLength": 512,
+      "maxLength": 1024,
       "minLength": 1
     },
     "step": {

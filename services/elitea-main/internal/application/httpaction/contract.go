@@ -31,6 +31,7 @@ const MaxRequest = 384 * 1024
 const MaxInvocation = 768 * 1024
 const MaxResponse = 2 * 1024 * 1024
 const MaxInline = 512 * 1024
+const MaxThreadIDBytes = 1024
 
 // MaxAttempts bounds the attempt index of one activation; it mirrors the
 // Worker's MAX_NODE_ATTEMPTS (libs/rust/agent-runtime graph/node_recovery.rs).
@@ -195,7 +196,7 @@ func BindingBytes(value string) [32]byte {
 // digest, and that activation_id is VisitID(thread, node, step, binding). It
 // returns the invocation with Inputs set to the canonical inputs bytes.
 func ParseInvocation(inv Invocation) (Invocation, error) {
-	if inv.SchemaVersion != Schema || !validFrozenID(inv.NodeID) || inv.ThreadID == "" || len(inv.ThreadID) > 512 || !utf8.ValidString(inv.ThreadID) || !ValidDigest(inv.ActivationID) || !ValidDigest(inv.BindingDigest) || !ValidDigest(inv.InputsDigest) || inv.Attempt >= MaxAttempts || inv.Step > math.MaxInt64 {
+	if inv.SchemaVersion != Schema || !validFrozenID(inv.NodeID) || inv.ThreadID == "" || len(inv.ThreadID) > MaxThreadIDBytes || !utf8.ValidString(inv.ThreadID) || !ValidDigest(inv.ActivationID) || !ValidDigest(inv.BindingDigest) || !ValidDigest(inv.InputsDigest) || inv.Attempt >= MaxAttempts || inv.Step > math.MaxInt64 {
 		return Invocation{}, invalidInput()
 	}
 	if len(inv.InputsB64) > base64.StdEncoding.EncodedLen(MaxInputsBytes) {

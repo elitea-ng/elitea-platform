@@ -28,7 +28,7 @@ It has these fields:
 | `generation` | Canonical positive decimal string for the signed output generation |
 | `activation_id` | Lowercase SHA-256 hexadecimal Code activation identifier |
 | `node_id` | Admitted graph node identifier; at most 128 bytes |
-| `graph_thread_id` | Original durable graph thread; 1–512 bytes; no control characters |
+| `graph_thread_id` | Original durable graph thread; 1–1024 bytes; no control characters |
 | `graph_step` | Canonical unsigned decimal string |
 | `language` | `python`, `javascript`, `typescript`, or `rust` |
 | `phase` | `preparation`, `hydration`, or `execution` |
