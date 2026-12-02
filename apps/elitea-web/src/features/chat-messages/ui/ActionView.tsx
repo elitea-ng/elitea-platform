@@ -4,11 +4,16 @@
  *
  * Port of `apps/elitea-ui/src/components/Chat/ActionView.jsx`.
  */
-import type { ReactNode } from 'react';
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import type { ErrorInfo, ReactNode } from 'react';
+import { PureComponent, lazy, Suspense, useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
+import Dialog from '@mui/material/Dialog';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
+import CloseIcon from '@mui/icons-material/Close';
 
 import { t } from '@/shared/i18n';
 import { convertJsonToString } from '@/shared/lib/json';
@@ -19,6 +24,61 @@ import { PullRequestLink } from './PullRequestLink';
 import type { Theme } from '@mui/material/styles';
 
 const LazyToolModal = lazy(() => import('./ToolModal').then((module) => ({ default: module.ToolModal })));
+
+interface ToolModalErrorBoundaryProps {
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}
+interface ToolModalErrorBoundaryState {
+  readonly hasError: boolean;
+}
+
+export class ToolModalErrorBoundary extends PureComponent<ToolModalErrorBoundaryProps, ToolModalErrorBoundaryState> {
+  override state: ToolModalErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ToolModalErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    // Graceful degradation below; keeps the parent chat message list intact if the lazy modal chunk fails.
+  }
+
+  private handleClose = (): void => {
+    this.setState({ hasError: false });
+    this.props.onClose();
+  };
+
+  override render(): ReactNode {
+    if (this.state.hasError) {
+      return (
+        <Dialog open onClose={this.handleClose} maxWidth="sm" fullWidth>
+          <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Typography variant="headingMedium" component="span">
+              {t('chatMessages.toolModal.loadErrorTitle', 'Failed to load tool details')}
+            </Typography>
+            <IconButton
+              size="small"
+              aria-label={t('common.closeAriaLabel', 'Close')}
+              onClick={this.handleClose}
+            >
+              <CloseIcon />
+            </IconButton>
+          </DialogTitle>
+          <DialogContent>
+            <Typography variant="bodyMedium" color="text.secondary">
+              {t(
+                'chatMessages.toolModal.loadErrorMessage',
+                'Tool execution details could not be loaded. Please reload the page and try again.',
+              )}
+            </Typography>
+          </DialogContent>
+        </Dialog>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 /** @public Props for `ActionView`. */
 export interface ActionViewProps {
@@ -150,13 +210,15 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
         {isError ? null : <PullRequestLink name={action.name} output={formattedOutputs} />}
       </Box>
       {isModalOpen ? (
-        <Suspense fallback={null}>
-          <LazyToolModal
-            open={isModalOpen}
-            onClose={handleClose}
-            toolAction={action}
-          />
-        </Suspense>
+        <ToolModalErrorBoundary onClose={handleClose}>
+          <Suspense fallback={null}>
+            <LazyToolModal
+              open={isModalOpen}
+              onClose={handleClose}
+              toolAction={action}
+            />
+          </Suspense>
+        </ToolModalErrorBoundary>
       ) : null}
     </>
   );

@@ -14,7 +14,7 @@ import userEvent from '@testing-library/user-event';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { ActionView } from './ActionView';
+import { ActionView, ToolModalErrorBoundary } from './ActionView';
 
 installCodeMirrorTestPolyfills();
 
@@ -104,5 +104,26 @@ describe('ActionView', () => {
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(serializeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('catches a modal render/chunk failure in ToolModalErrorBoundary and lets the user close it cleanly', async () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const onClose = vi.fn();
+    function Bomb(): never {
+      throw new Error('chunk fetch failed');
+    }
+    try {
+      renderWithTheme(
+        <ToolModalErrorBoundary onClose={onClose}>
+          <Bomb />
+        </ToolModalErrorBoundary>,
+      );
+
+      expect(screen.getByText('Failed to load tool details')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

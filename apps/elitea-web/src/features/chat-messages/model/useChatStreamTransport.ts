@@ -93,7 +93,12 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   const runEpochRef = useRef(0);
   const executionRef = useRef<string | undefined>(undefined); // the run's id, stamped as `taskId` (its cloud browser's session, #1598)
   const hydrationEpochRef = useRef<number | undefined>(undefined);
-  const { enqueue: enqueueBatch, flush: flushPendingBatch, cancel: cancelPendingBatch } = useChatStreamBatch(setChatHistory, contextRef);
+  const { enqueue: enqueueBatch, flush: flushPendingBatch, cancel: cancelPendingBatch } = useChatStreamBatch(
+    setChatHistory,
+    contextRef,
+    ownerRef,
+    activeConversationRef,
+  );
 
   /** The seeded message a reattach replays into, until its first frame (#6654). */
   const pendingReplay = usePendingReplay();
@@ -159,7 +164,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       const terminal = isObserverTerminalFrame(identifiedFrame, generationRef.current);
       // Coalesce high-frequency text/tool deltas per animation frame, while flushing synchronously on lifecycle/pause/terminal boundaries.
       if (!terminal && isBatchableDeltaFrame(identifiedFrame)) {
-        enqueueBatch(entry);
+        enqueueBatch(entry, ownerRef.current);
         return;
       }
       flushPendingBatch();

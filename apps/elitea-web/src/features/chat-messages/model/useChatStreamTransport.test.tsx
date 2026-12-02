@@ -6,6 +6,7 @@
  * test is therefore evidence that a real recorded run renders through the real
  * SSE seam — not that a hand-written frame satisfies a hand-written reducer.
  */
+import { useLayoutEffect } from "react";
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -2045,5 +2046,65 @@ describe('requestAnimationFrame SSE delta batching and synchronous flush', () =>
     });
     expect(history.current[0]?.content).toBe('partial-before-error');
     expect(history.current[0]?.exception).toContain('stream failed');
+  });
+
+  it('discards queued conversation-A rAF deltas if conversationUuid switches to B before passive useEffect detach runs', async () => {
+    okStart();
+    const pendingCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+      pendingCallbacks.push(cb);
+      return pendingCallbacks.length;
+    });
+    const cancelSpy = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+
+    try {
+      const api: { current: UseChatStreamTransportResult | undefined } = { current: undefined };
+      const first: { current: readonly ChatMessage[] } = { current: [pendingAssistant()] };
+      const second: { current: readonly ChatMessage[] } = { current: [] };
+
+      function RacingProbe({
+        conversationUuid,
+        target,
+      }: {
+        readonly conversationUuid: string;
+        readonly target: { current: readonly ChatMessage[] };
+      }): null {
+        api.current = useChatStreamTransport({
+          conversationUuid,
+          setChatHistory: (updater) => {
+            target.current = updater(target.current);
+          },
+          context: { name: 'Agent', now: () => '2026-08-13T00:00:00.000Z' },
+        });
+        // Runs synchronously after render commit and BEFORE passive useEffect detach():
+        // simulates a queued rAF firing during the A -> B switch window.
+        useLayoutEffect(() => {
+          if (conversationUuid === 'uuid-2') {
+            while (pendingCallbacks.length > 0) {
+              pendingCallbacks.shift()?.(0);
+            }
+          }
+        }, [conversationUuid]);
+        return null;
+      }
+
+      const { rerender } = render(<RacingProbe conversationUuid="uuid-1" target={first} />);
+      await started(api);
+
+      act(() => {
+        registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', content: 'stale-from-A' }));
+      });
+      expect(pendingCallbacks).toHaveLength(1);
+      expect(first.current[0]?.content).toBe('');
+
+      rerender(<RacingProbe conversationUuid="uuid-2" target={second} />);
+
+      expect(second.current).toEqual([]);
+      expect(first.current[0]?.content).toBe('');
+      expect(registry.getOpen()).toHaveLength(0);
+    } finally {
+      rafSpy.mockRestore();
+      cancelSpy.mockRestore();
+    }
   });
 });
