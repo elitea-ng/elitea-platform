@@ -8,7 +8,9 @@ package migrations_test
 
 import (
 	"context"
+	"io/fs"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,9 +44,19 @@ func TestSecurityLedgerAppliesAtTheHeadAndOnAnEmptyDatabase(t *testing.T) {
 			}
 			return pool
 		},
-		"empty database": func(t *testing.T) *pgxpool.Pool {
+		"empty database, ledgered runner": func(t *testing.T) *pgxpool.Pool {
+			// A database with nothing in it, and a corpus of this one file:
+			// 0294 needs no earlier migration.
 			pool := newEmptyDatabase(t)
-			execMigrationFile(t, pool, signalLedgerMigration)
+			body, err := fs.ReadFile(migrations.Files, signalLedgerMigration)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if err := migrate.New(pool, fstest.MapFS{signalLedgerMigration: {Data: body}}).ApplyShared(ctx); err != nil {
+				t.Fatalf("apply 0294 alone through the runner: %v", err)
+			}
 			return pool
 		},
 	} {
