@@ -7,7 +7,7 @@
  * see `ApplicationAnswer.tsx`'s module doc).
  */
 import type { ReactNode, SyntheticEvent } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
@@ -65,13 +65,7 @@ function classifyWrapper(action: SubAgentGroupable, name: string): 'paused' | 'a
 
 const TERMINAL_STATUSES = new Set(['complete', 'error', 'cancelled']);
 
-function toActionViewAction(action: SubAgentGroupable, inSubAgent = false): ActionViewProps['action'] {
-  const draft = asDraft(action);
-  // Inside a sub-agent group a saved child's `{response}` envelope shows as
-  // the child's own result (`subAgentActionOutputText`).
-  const toolOutputs = draft.toolOutputs === undefined
-    ? undefined
-    : inSubAgent ? subAgentActionOutputText(draft.toolOutputs) : convertJsonToString(draft.toolOutputs);
+function toActionViewAction(draft: ToolActionDraft, toolOutputs: string | undefined): ActionViewProps['action'] {
   return {
     type: draft.type,
     status: draft.status,
@@ -88,6 +82,20 @@ function toActionViewAction(action: SubAgentGroupable, inSubAgent = false): Acti
     ...(draft.traceMessageGroupId !== undefined ? { traceMessageGroupId: draft.traceMessageGroupId } : {}),
   };
 }
+
+const ActionRow = memo(function ActionRow({ action, inSubAgent = false }: {
+  readonly action: SubAgentGroupable;
+  readonly inSubAgent?: boolean;
+}): ReactNode {
+  const draft = asDraft(action);
+  // Memoize payload formatting per raw `toolOutputs` reference so completed rows skip `JSON.stringify` while sibling actions stream.
+  const toolOutputs = useMemo(() => {
+    if (draft.toolOutputs === undefined) return undefined;
+    return inSubAgent ? subAgentActionOutputText(draft.toolOutputs) : convertJsonToString(draft.toolOutputs);
+  }, [draft.toolOutputs, inSubAgent]);
+  const viewAction = useMemo(() => toActionViewAction(draft, toolOutputs), [draft, toolOutputs]);
+  return <ActionView action={viewAction} />;
+});
 
 export function swarmChildContent(action: SubAgentGroupable): string {
   const draft = asDraft(action);
@@ -277,7 +285,7 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
         paused={isPaused(block)}
       >
         {block.actions.map((action, actionIndex) => (
-          <ActionView key={`${block.instanceKey}-${actionKey(action, actionIndex)}`} action={toActionViewAction(action, true)} />
+          <ActionRow key={`${block.instanceKey}-${actionKey(action, actionIndex)}`} action={action} inSubAgent />
         ))}
       </SubAgentAccordion>
     );
@@ -285,7 +293,7 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
   const single = (block: PartitionedBlock, index: number): ReactNode => {
     if (block.kind === 'coord') {
       return block.actions.map((action, actionIndex) => (
-        <ActionView key={`coord-${index}-${actionKey(action, actionIndex)}`} action={toActionViewAction(action)} />
+        <ActionRow key={`coord-${index}-${actionKey(action, actionIndex)}`} action={action} />
       ));
     }
     return instance(block);
@@ -363,6 +371,7 @@ export function ApplicationAnswerThinking({
     [actions],
   );
   const decorated = useMemo(() => decorate(blocks, subAgentTypeByName), [blocks, subAgentTypeByName]);
+  const duration = useMemo(() => thoughtDuration(actions), [actions]);
 
   if (!actions.length) return null;
 
@@ -377,7 +386,7 @@ export function ApplicationAnswerThinking({
       slotSx={{ root: { width: '100%' }, ...thinkingSlotSx }}
       items={[
         {
-          title: t('features.chatMessages.thoughtFor', 'Thought for {{duration}}', { duration: thoughtDuration(actions) }),
+          title: t('features.chatMessages.thoughtFor', 'Thought for {{duration}}', { duration }),
           content: (
             <Box sx={{ width: '100%' }}>
               <ThinkBlocks blocks={blocks} decorated={decorated} isStreaming={isStreaming} tools={tools} pendingInstanceKeys={pendingInstanceKeys} />

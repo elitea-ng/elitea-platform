@@ -40,14 +40,13 @@ import { memo, useEffect } from 'react';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, useNodes, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react';
 
 import type { FlowEdge } from '../../lib/flow-editor/reactFlowTypes';
 
 export const CustomEdge = memo(function CustomEdge(props: EdgeProps<FlowEdge>): ReactNode {
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected } = props;
   const theme = useTheme();
-  const nodes = useNodes();
 
   useEffect(() => {
     // Find the edge element and its nearest SVG ancestor to set z-index.
@@ -58,14 +57,10 @@ export const CustomEdge = memo(function CustomEdge(props: EdgeProps<FlowEdge>): 
     }
   }, [id, selected]);
 
-  // `getBezierPath`'s public type doesn't declare `borderRadius`/`offset`/
-  // `nodes` (baseline: `flowEditor.helpers.js`-adjacent React Flow
-  // internals usage) -- same disclosed gap as `node.helpers.tsx`'s own
-  // `@mui/x-data-grid/internals` note: the baseline relies on an
-  // undocumented extra param this pinned `@xyflow/react` version still
-  // accepts at runtime (obstacle-avoiding bezier routing) but does not
-  // type. Built via bracket assignment, not an inline object literal --
-  // see the module doc comment's `ad-hoc-radius` note.
+  // `@xyflow/system`'s `getBezierPath` only reads endpoint coordinates,
+  // handle positions, and optional `curvature` (it ignores `nodes`); dropping
+  // the legacy `useNodes()` subscription prevents every `CustomEdge` from
+  // re-rendering whenever an unrelated node updates (e.g. `isPerforming`).
   const bezierExtraParams: Record<string, unknown> = {
     sourceX,
     sourceY,
@@ -76,7 +71,6 @@ export const CustomEdge = memo(function CustomEdge(props: EdgeProps<FlowEdge>): 
   };
   bezierExtraParams['borderRadius'] = 12;
   bezierExtraParams['offset'] = 100;
-  bezierExtraParams['nodes'] = nodes;
 
   const [fallbackPath, fallbackLabelX, fallbackLabelY] = getBezierPath(
     bezierExtraParams as Parameters<typeof getBezierPath>[0],

@@ -18,7 +18,7 @@
  *    carries no `toolOutputs`, which is how `ActionView` already treats the
  *    two fields for its own preview line.
  */
-import { useContext, type ReactNode } from 'react';
+import { useContext, useMemo, type ReactNode } from 'react';
 
 import Dialog from '@mui/material/Dialog';
 import DialogContent from '@mui/material/DialogContent';
@@ -109,17 +109,30 @@ const styles = {
  */
 export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactNode {
   const projectId = useContext(CodeDebugProjectContext);
-  const ownInput = toolPayloadText(toolAction.toolInputs);
-  const ownOutput = toolPayloadText(toolAction.toolOutputs ?? toolAction.content);
+  const ownInput = useMemo(
+    () => (open ? toolPayloadText(toolAction.toolInputs) : ''),
+    [open, toolAction.toolInputs],
+  );
+  const ownOutput = useMemo(
+    () => (open ? toolPayloadText(toolAction.toolOutputs ?? toolAction.content) : ''),
+    [open, toolAction.toolOutputs, toolAction.content],
+  );
   // Only a RESTORED pin with nothing of its own asks for anything: a live step
   // carries its body and no row identity, so this never fires for one.
   const detail = useTraceStepDetail(toolAction, open && ownInput === '' && ownOutput === '');
-  const resolvedInput = ownInput === '' && detail !== undefined ? toolPayloadText(detail.toolInputs) : ownInput;
-  const resolvedOutput = ownOutput === '' && detail !== undefined ? detail.output : ownOutput;
-  const inputText = resolvedInput || fanoutMemberFallbackInput(toolAction.toolMeta);
-  const outputText =
-    resolvedOutput ||
-    fanoutMemberFallbackOutput(toolAction.toolMeta, toolAction.status, Boolean(toolAction.isError));
+  const inputText = useMemo(() => {
+    if (!open) return '';
+    const resolvedInput = ownInput === '' && detail !== undefined ? toolPayloadText(detail.toolInputs) : ownInput;
+    return resolvedInput || fanoutMemberFallbackInput(toolAction.toolMeta);
+  }, [detail, open, ownInput, toolAction.toolMeta]);
+  const outputText = useMemo(() => {
+    if (!open) return '';
+    const resolvedOutput = ownOutput === '' && detail !== undefined ? detail.output : ownOutput;
+    return (
+      resolvedOutput ||
+      fanoutMemberFallbackOutput(toolAction.toolMeta, toolAction.status, Boolean(toolAction.isError))
+    );
+  }, [detail, open, ownOutput, toolAction.isError, toolAction.status, toolAction.toolMeta]);
 
   return (
     <Dialog
