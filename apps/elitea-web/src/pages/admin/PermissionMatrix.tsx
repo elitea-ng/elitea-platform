@@ -19,8 +19,10 @@ import { Fragment, memo, useCallback, useMemo, useState } from 'react';
 
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -45,6 +47,8 @@ export interface PermissionMatrixProps {
   readonly deprecated?: DeprecatedGrants;
   readonly search: string;
   readonly readOnly: boolean;
+  /** Role columns whose set is locked: shown as locked, never editable (ADR-0059 R0.7). */
+  readonly lockedRoles?: ReadonlySet<string> | undefined;
   readonly onChange: (updater: (rows: readonly PermissionMatrixRow[]) => PermissionMatrixRow[]) => void;
   /**
    * Role DEFINITION controls, per column (gap G9). Returning `undefined` for a
@@ -103,6 +107,7 @@ export const PermissionMatrix = memo(function PermissionMatrix({
   deprecated,
   search,
   readOnly,
+  lockedRoles,
   onChange,
   renameHandlerFor,
   deleteHandlerFor,
@@ -201,6 +206,19 @@ export const PermissionMatrix = memo(function PermissionMatrix({
                     <Typography variant="labelMedium" sx={{ textTransform: 'capitalize' }}>
                       {humaniseRole(role)}
                     </Typography>
+                    {lockedRoles?.has(role) ? (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        icon={<LockOutlinedIcon fontSize="inherit" />}
+                        label={t('pages.admin.roles.locked', 'Locked')}
+                        title={t(
+                          'pages.admin.roles.lockedHint',
+                          'A built-in role: its permissions are set by the platform and cannot be changed here.',
+                        )}
+                        data-testid={`admin-roles-locked-${role}`}
+                      />
+                    ) : null}
                     {onRename || onDelete ? (
                       <Box sx={{ display: 'flex', gap: '0.125rem' }}>
                         {onRename ? (
@@ -249,6 +267,7 @@ export const PermissionMatrix = memo(function PermissionMatrix({
                 onToggleGroupRole={onToggleGroupRole}
                 deprecated={deprecated}
                 readOnly={readOnly}
+                lockedRoles={lockedRoles}
               />
               {expanded.has(groupName)
                 ? permissions.map((permission) => (
@@ -259,6 +278,7 @@ export const PermissionMatrix = memo(function PermissionMatrix({
                       deprecatedHolders={deprecated?.get(permission.name)}
                       onToggle={onToggle}
                       readOnly={readOnly}
+                      lockedRoles={lockedRoles}
                     />
                   ))
                 : null}
