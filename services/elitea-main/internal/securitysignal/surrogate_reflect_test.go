@@ -46,7 +46,7 @@ var stringFields = map[string]struct{ class, reason string }{
 
 	"Actor.Type": {classEnum, "actorTypes"},
 	"Actor.ID": {classSurrogate, "an issued surrogate for a person (user, principal); " +
-		"an agent or system reference, refused when it is a numeric id or an email"},
+		"an agent's application id, or a system reference refused when it is a number; never an email"},
 	"Actor.Role": {classEnum, "subject or affected"},
 
 	"Target.Type":      {classEnum, "the target kind (application)"},

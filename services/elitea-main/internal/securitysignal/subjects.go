@@ -64,6 +64,14 @@ const selectUserBySurrogateSQL = `
 SELECT user_id FROM elitea_runtime.security_signal_subjects
  WHERE surrogate = $1::text::uuid AND NOT erasure_pending`
 
+// lockSubjectUserSQL serialises the creation and the deletion of one user's
+// mapping row for the rest of the transaction, so an erasure cannot miss a
+// row that a concurrent first use has inserted but not yet committed. It
+// runs as its own statement, so the statement that follows takes a new
+// snapshot (READ COMMITTED) and sees what the lock holder committed.
+const lockSubjectUserSQL = `
+SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_subject:' || $1::bigint::text, 0))`
+
 const deleteSubjectSQL = `
 DELETE FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`
 
@@ -78,10 +86,14 @@ func newSurrogate() (string, error) {
 }
 
 // subjectFor is the get-or-create of the mapping row, erasure-pending rows
-// included. It is safe under concurrent callers in READ COMMITTED: two
-// first writers both insert-or-skip on the user id's primary key, the loser
-// waits for the winner's commit, and the read that follows (a new statement,
-// so a new snapshot) sees the winner's row.
+// included. It is safe under concurrent callers in READ COMMITTED (the
+// default): a first use takes the user's advisory lock, which Delete takes
+// too, and then inserts or skips on the user id's primary key; a loser waits
+// for the winner's commit, and the read that follows (a new statement, so a
+// new snapshot) sees the winner's row. Under REPEATABLE READ or SERIALIZABLE
+// the transaction's snapshot cannot see a row another transaction created
+// meanwhile, so a concurrent first use fails with ErrSubjectFailed instead
+// of returning that row.
 func subjectFor(ctx context.Context, tx pgx.Tx, userID int64) (string, bool, error) {
 	if tx == nil {
 		return "", false, ErrNoTransaction
@@ -101,6 +113,9 @@ func subjectFor(ctx context.Context, tx pgx.Tx, userID int64) (string, bool, err
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return "", false, fmt.Errorf("%w: read: %w", ErrSubjectFailed, err)
 		}
+		if _, err := tx.Exec(ctx, lockSubjectUserSQL, userID); err != nil {
+			return "", false, fmt.Errorf("%w: lock: %w", ErrSubjectFailed, err)
+		}
 		candidate, err := newSurrogate()
 		if err != nil {
 			return "", false, fmt.Errorf("%w: random surrogate: %w", ErrSubjectFailed, err)
@@ -115,14 +130,14 @@ func subjectFor(ctx context.Context, tx pgx.Tx, userID int64) (string, bool, err
 		// Skipped: another writer inserted this user, or the surrogate
 		// collided. Read again.
 	}
-	return "", false, fmt.Errorf("%w: no mapping after three attempts", ErrSubjectFailed)
+	return "", false, fmt.Errorf("%w: no mapping after three attempts (the transaction must be READ COMMITTED)", ErrSubjectFailed)
 }
 
 // SurrogateFor returns the user's surrogate, creating the mapping row on
 // first use, inside the caller's transaction. The same user always gets the
 // same surrogate, also under concurrent callers; two users never share one.
 // ErrSubjectErasurePending: the user was deleted and the row is kept only
-// for a legal hold.
+// for a legal hold. The transaction must be READ COMMITTED (see subjectFor).
 func SurrogateFor(ctx context.Context, tx pgx.Tx, userID int64) (string, error) {
 	surrogate, pending, err := subjectFor(ctx, tx, userID)
 	if err != nil {
@@ -156,12 +171,20 @@ func UserFor(ctx context.Context, db queryRower, surrogate string) (int64, error
 // Delete removes the user's mapping row: the erasure of the user's
 // signals. Signals written earlier keep their surrogate and still verify;
 // it resolves to nobody. Deleting a user with no row is not an error.
+// It takes the user's advisory lock first, so a first use of the user that
+// is in flight in another transaction commits before the delete reads, and
+// its row is deleted too. A use that starts after the delete creates a new,
+// unrelated surrogate: the deletion path (E0.7d1) deletes the user in the
+// same transaction so that no new signal resolves the user afterwards.
 func Delete(ctx context.Context, tx pgx.Tx, userID int64) error {
 	if tx == nil {
 		return ErrNoTransaction
 	}
 	if userID <= 0 {
 		return ErrInvalidUserID
+	}
+	if _, err := tx.Exec(ctx, lockSubjectUserSQL, userID); err != nil {
+		return fmt.Errorf("%w: lock: %w", ErrSubjectFailed, err)
 	}
 	if _, err := tx.Exec(ctx, deleteSubjectSQL, userID); err != nil {
 		return fmt.Errorf("%w: delete: %w", ErrSubjectFailed, err)

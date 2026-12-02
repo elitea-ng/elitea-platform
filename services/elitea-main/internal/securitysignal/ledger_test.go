@@ -38,7 +38,9 @@ func TestAppendRefusesAnEntryThatDoesNotFitTheLedger(t *testing.T) {
 		"surrogate not in canonical form": func(e *Entry) {
 			e.Actor.ID = strings.ToUpper(testSurrogate)
 		},
-		"agent actor is an email": func(e *Entry) { e.Actor.Type, e.Actor.ID = "agent", "bob@example.com" },
+		"agent actor is an email":   func(e *Entry) { e.Actor.Type, e.Actor.ID = "agent", "bob@example.com" },
+		"system actor is a number":  func(e *Entry) { e.Actor.Type, e.Actor.ID = "system", "42" },
+		"unknown actor is a number": func(e *Entry) { e.Actor.Type, e.Actor.ID = "unknown", "42" },
 		"author is not a surrogate": func(e *Entry) {
 			e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: "bob"}
 		},
@@ -100,7 +102,7 @@ func TestCanonicalFormIsTheStoredForm(t *testing.T) {
 }
 
 func TestAgentAndSystemActorsNeedNoSurrogate(t *testing.T) {
-	for _, a := range []Actor{{Type: "agent", ID: "application:42"}, {Type: "system", ID: "scheduler"}} {
+	for _, a := range []Actor{{Type: "agent", ID: "42"}, {Type: "agent", ID: "application:42"}, {Type: "system", ID: "scheduler"}} {
 		e := testEntry(3, 1)
 		e.Actor = a
 		if err := e.validate(); err != nil {

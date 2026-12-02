@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -282,5 +283,86 @@ SELECT column_name FROM information_schema.columns
 		if !slices.Contains(known, c) {
 			t.Errorf("ledger column %s is new: add it to this list only if it cannot hold a user id or an email", c)
 		}
+	}
+}
+
+// blocksUntil runs op in the background, checks that it is still waiting
+// after a short pause, runs release, and returns op's error.
+func blocksUntil(t *testing.T, op func() error, release func()) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- op() }()
+	select {
+	case err := <-done:
+		t.Fatalf("the operation did not wait for the other transaction: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	release()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(30 * time.Second):
+		t.Fatal("the operation never finished")
+		return nil
+	}
+}
+
+// TestDeleteWaitsForAFirstUseInFlight: an erasure that runs while another
+// transaction is creating the user's mapping waits for it and deletes the
+// row it commits; it never reports success with the row left behind.
+func TestDeleteWaitsForAFirstUseInFlight(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	first, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Rollback(ctx) }()
+	if _, err := SurrogateFor(ctx, first, 6001); err != nil {
+		t.Fatal(err)
+	}
+	err = blocksUntil(t, func() error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, 6001) })
+	}, func() {
+		if err := first.Commit(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	if err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	var rows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = 6001`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("mapping rows after erasure: %d %v", rows, err)
+	}
+}
+
+// TestAnAppendHoldsOffTheErasureMarker: while an append that names a
+// surrogate is open, marking that subject erasure_pending waits for it, so
+// no signal commits after the marker naming the subject.
+func TestAnAppendHoldsOffTheErasureMarker(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	s := surrogateFor(t, pool, 7001)
+	appending, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = appending.Rollback(ctx) }()
+	e := testEntry(5, 1)
+	e.Actor.ID = s
+	if _, err := NewAppender(nil).Append(ctx, appending, e); err != nil {
+		t.Fatal(err)
+	}
+	err = blocksUntil(t, func() error {
+		_, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 7001`)
+		return err
+	}, func() {
+		if err := appending.Commit(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	if err != nil {
+		t.Fatalf("marking the subject: %v", err)
 	}
 }

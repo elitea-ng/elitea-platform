@@ -237,7 +237,7 @@ func (e Entry) validate() error {
 		if !surrogateForm(e.Actor.ID) {
 			return bad("actor.id (a person is named by a subject surrogate)")
 		}
-	} else if e.Actor.ID == "" || !notAPersonsIdentity(e.Actor.ID) {
+	} else if e.Actor.ID == "" || !notAPersonsIdentity(e.Actor.Type, e.Actor.ID) {
 		return bad("actor.id")
 	}
 	if p := s.Provenance; p != nil {
@@ -297,13 +297,18 @@ var actorTypes = map[string]bool{"user": true, "principal": true, "agent": true,
 // subject surrogate (ADR-0058 decision 7).
 func personActor(actorType string) bool { return actorType == "user" || actorType == "principal" }
 
-// notAPersonsIdentity refuses the two shapes a person's identity has in this
-// platform, a numeric user id and an email address, in the id of an actor
-// that is not a person (an agent, the system): the chained form can never be
-// corrected or erased, so such a value must not get in.
-func notAPersonsIdentity(id string) bool {
+// notAPersonsIdentity refuses, in the id of an actor that is not a person,
+// the shapes a person's identity has in this platform: the chained form can
+// never be corrected or erased, so such a value must not get in. An email is
+// refused for every type. A bare number is refused for a system or unknown
+// actor, where it could only be a user id; an agent's id is its numeric
+// application id, so it may be a number.
+func notAPersonsIdentity(actorType, id string) bool {
 	if strings.Contains(id, "@") || len(id) > 128 {
 		return false
+	}
+	if actorType == "agent" {
+		return true
 	}
 	if _, err := strconv.ParseUint(id, 10, 64); err == nil {
 		return false
@@ -326,12 +331,14 @@ func (e Entry) subjectSurrogates() []subjectField {
 
 type subjectField struct{ name, surrogate string }
 
-// lockSubjectSQL reads a surrogate's mapping row and holds a key-share lock
-// on it until the append's transaction ends, so the row cannot be erased
-// between this check and the commit.
+// lockSubjectSQL reads a surrogate's mapping row and holds a share lock on
+// it until the append's transaction ends, so between this check and the
+// commit the row can be neither deleted (erasure) nor marked
+// erasure_pending: FOR SHARE conflicts with both, where FOR KEY SHARE would
+// let the marker's UPDATE through.
 const lockSubjectSQL = `
 SELECT erasure_pending FROM elitea_runtime.security_signal_subjects
- WHERE surrogate = $1::text::uuid FOR KEY SHARE`
+ WHERE surrogate = $1::text::uuid FOR SHARE`
 
 // checkSubjects refuses a subject field whose surrogate the subjects table
 // did not issue (ErrInvalidEntry), or whose mapping is kept only for a
