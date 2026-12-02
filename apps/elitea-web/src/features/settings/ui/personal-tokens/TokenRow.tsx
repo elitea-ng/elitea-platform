@@ -4,7 +4,7 @@
  * Combines ExpiryCell, DeleteTokenConfirm, and ActionsCell from the original
  * TokensTable into a cohesive module.
  */
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
@@ -19,52 +19,60 @@ import { OpenEyeIcon } from '@/shared/ui/icons/open-eye-icon';
 import { AttentionIcon } from '@/shared/ui/icons/attention-icon';
 import { RemoveIcon } from '@/shared/ui/icons/remove-icon';
 import { SuccessIcon } from '@/shared/ui/icons/success-icon';
-import { StatusChip } from '@/shared/ui/status-chip';
+import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
 import { tokenRowStyles } from './TokenRow.styles';
 
 /* ── expiry cell ───────────────────────────────────────────────────────── */
+
+type TokenExpiryStatus = ReturnType<typeof tokenExpiryStatus>;
+
+/**
+ * The legacy ExpiryInDays: a success icon while the token is valid, an attention icon for the last 7 days, a
+ * remove icon in the disabled colour once it has expired; the word muted only then.
+ */
+const EXPIRY_LOOK: Record<TokenExpiryStatus, { tone: StatusTone; icon: ReactNode; muted: boolean; label: () => string }> = {
+  never: { tone: 'success', icon: <SuccessIcon />, muted: false, label: () => t('entities.token.expiry.never', 'Never') },
+  safe: { tone: 'success', icon: <SuccessIcon />, muted: false, label: () => t('entities.token.expiry.safe', 'Safe') },
+  warning: { tone: 'warning', icon: <AttentionIcon />, muted: false, label: () => t('entities.token.expiry.warning', 'Warning') },
+  expired: { tone: 'neutral', icon: <RemoveIcon />, muted: true, label: () => t('entities.token.expiry.expired', 'Expired') },
+};
+
+/** How often a token that can still change state (safe, warning) reads the clock again. */
+const EXPIRY_RECHECK_MS = 60_000;
+
+/**
+ * The expiry status, kept current while the page stays open: a token that is safe or in its warning days reads
+ * the clock again every minute, so it turns to warning or expired without waiting for a refetch.
+ */
+function useExpiryStatus(expires: string | null): TokenExpiryStatus {
+  const [now, setNow] = useState(() => Date.now());
+  const status = tokenExpiryStatus(expires, now);
+  useEffect(() => {
+    if (status === 'never' || status === 'expired') return undefined;
+    const timer = window.setTimeout(() => setNow(Date.now()), EXPIRY_RECHECK_MS);
+    return () => window.clearTimeout(timer);
+  }, [status, now]);
+  return status;
+}
 
 export const ExpiryCell = memo(function ExpiryCell({
   expires,
 }: {
   expires: string | null;
 }) {
-  const now = Date.now();
-  const status = tokenExpiryStatus(expires, now);
-
-  const statusLabel = useMemo(() => {
-    if (status === 'never') return t('entities.token.expiry.never', 'Never');
-    if (status === 'safe') return t('entities.token.expiry.safe', 'Safe');
-    if (status === 'warning') return t('entities.token.expiry.warning', 'Warning');
-    return t('entities.token.expiry.expired', 'Expired');
-  }, [status]);
-
-  // The legacy ExpiryInDays: a success icon while the token is valid, an attention icon for the last 7 days,
-  // a remove icon in the disabled colour once it has expired; the word muted only then.
-  if (status === 'warning') {
-    return (
-      <StatusChip
-        tone="warning"
-        icon={<AttentionIcon />}
-        label={statusLabel}
-      />
-    );
-  }
-  if (status === 'expired') {
-    return (
-      <StatusChip
-        tone="neutral"
-        icon={<RemoveIcon />}
-        label={statusLabel}
-        muted
-      />
-    );
-  }
-  return (
+  const look = EXPIRY_LOOK[useExpiryStatus(expires)];
+  return look.muted ? (
     <StatusChip
-      tone="success"
-      icon={<SuccessIcon />}
-      label={statusLabel}
+      tone={look.tone}
+      icon={look.icon}
+      label={look.label()}
+      muted
+    />
+  ) : (
+    <StatusChip
+      tone={look.tone}
+      icon={look.icon}
+      label={look.label()}
     />
   );
 });
