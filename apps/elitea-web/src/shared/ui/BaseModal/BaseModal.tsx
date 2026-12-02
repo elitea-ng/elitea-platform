@@ -34,6 +34,12 @@ export interface ModalHeaderOptions {
   /** `variant="complex"` only: extra controls rendered in the header, right-aligned. */
   actions?: ReactNode;
   closeButtonDataTestId?: string;
+  /**
+   * Disables the header's close button, e.g. while a confirm is in flight
+   * and closing would hide its outcome. Escape and the backdrop still call
+   * `onClose`: a caller that must stay open ignores it meanwhile.
+   */
+  closeDisabled?: boolean;
 }
 
 /** @public */
@@ -140,7 +146,9 @@ function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): Re
         id="base-modal-title"
         variant="headingMedium"
         component="h2"
-        sx={{ color: 'text.secondary' }}
+        // A title can carry a long unbroken token (a folder path): it wraps
+        // instead of running past the paper.
+        sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}
       >
         {title}
       </Typography>
@@ -165,7 +173,9 @@ function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): Re
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        height: '3.75rem',
+        // A floor, not a fixed height: a one-line title gives the same row, and
+        // a title that wraps grows the row instead of spilling over the content.
+        minHeight: '3.75rem',
         gap: (theme: Theme) => theme.spacing(1),
       }}
     >
@@ -192,6 +202,7 @@ function ModalHeader({ title, header, isSimple, onClose }: ModalHeaderProps): Re
           variant="text"
           aria-label={t('shared.ui.baseModal.close', 'Close')}
           data-testid={header?.closeButtonDataTestId}
+          disabled={header?.closeDisabled === true}
           startIcon={<CloseIcon />}
           onClick={onClose}
         />
@@ -223,10 +234,14 @@ function contentSx(isSimple: boolean, isFullscreen: boolean, hasActions: boolean
   return (theme: Theme) => ({
     width: '100%',
     overflow: 'auto' as const,
-    maxHeight: isFullscreen ? 'none' : 'calc(100vh - 23.75rem)',
+    // A simple dialog's content takes the paper's height (MUI caps the paper
+    // at the viewport) less its header and actions, so a short window or a
+    // title that wraps does not leave a sliver of content above the buttons.
+    maxHeight: isFullscreen || isSimple ? 'none' : 'calc(100vh - 23.75rem)',
     boxSizing: 'border-box' as const,
     color: theme.vars.palette.text.secondary,
     ...(isFullscreen ? { flex: 1, minHeight: 0 } : {}),
+    ...(isSimple ? { flex: '1 1 auto', minHeight: 0 } : {}),
     ...(isSimple
       ? { background: 'transparent' }
       : {
