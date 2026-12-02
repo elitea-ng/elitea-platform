@@ -114,7 +114,7 @@ The route exists only when every control of an elevation is in place in the depl
 
 ## In the console
 
-**Security › Break-glass** (`/admin/app/security/break-glass`) shows each person the parts their permissions allow: a holder of `access.breakglass.request` sees their own request, a holder of `access.breakglass.approve` sees the requests that wait for an answer, and a holder of both sees both. A holder of `access.breakglass.review` sees the reviews that wait for them and every elevation with its state; a holder of `access.breakglass.manage` sees the [revert list](#the-revert-list) and every elevation. The server answers each call for itself.
+**Security › Break-glass** (`/admin/app/security/break-glass`) shows each person the parts their permissions allow: a holder of `access.breakglass.request` sees their own request, a holder of `access.breakglass.approve` sees the requests that wait for an answer, and a holder of both sees both. A holder of `access.breakglass.review` sees the reviews that wait for them and every elevation with its state; a holder of `access.breakglass.manage` sees the [revert list](#the-revert-list) and every elevation. The list of elevations also needs `access.roles.view`, or one of the two broader permissions it narrows (`admin.auth.users`, `modes.users`); the Security auditor, Platform administrator and Global administrator roles have it. The server answers each call for itself.
 
 **Your elevation.** With no open request, the page shows the request form: the reason code, the reason, an optional ticket and the duration. The duration starts at the online default and the form refuses a value above the online maximum, which it names. There is no extension. While the request waits, the page shows the time left and the roles that can approve it. After a denial, it shows the reason code of the denial above a new form, and after an expiry, the same for the expiry.
 
@@ -160,7 +160,7 @@ Home (`/admin/app/`) shows the break-glass state of the person who opens it:
 
 - **This session's elevation**, when the session holds one: its level and the time left.
 - **Your elevation**, for a holder of `access.breakglass.request`: the request that waits for an approver (the time left and the roles that can approve it, never a person), a denial with its reason code, a request that expired unanswered, or the start step of an approved request. After a denial or an expiry, and with no request, it links to the request form.
-- **Three queues** among the others: **Elevation requests awaiting your answer** (for a holder of `access.breakglass.approve`), **Elevations awaiting your review** (`access.breakglass.review`) and **Changes to revert after an unauthorized elevation** (`access.breakglass.manage`). A queue shows only to a person who can act on it.
+- **Three queues** among the others: **Elevation requests awaiting your answer** (for a holder of `access.breakglass.approve`), **Elevations awaiting your review** (`access.breakglass.review`, and a permission that reads the list of elevations) and **Changes to revert after an unauthorized elevation** (`access.breakglass.manage`). A queue shows only to a person who can act on it.
 
 A person whose roles open nothing but Break-glass (the **Emergency access** role) gets the request form as Home, with a link to the sealed sign-in of the runbook for when single sign-on is down and the form cannot complete.
 

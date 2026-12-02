@@ -46,7 +46,7 @@ import { AdminSupportContact } from './AdminItemAccessDenied';
 import type { AdminConsoleNavArea, ConsoleItemLevel } from './adminConsoleAreas';
 import { homeIsTheRequest } from './adminHomeRequest';
 import { ADMIN_ITEM } from './adminItemIds';
-import { BREAK_GLASS_PERMISSION, breakGlassHolds } from './breakGlassPermissions';
+import { BREAK_GLASS_PERMISSION, breakGlassHolds, elevationListHolds } from './breakGlassPermissions';
 import { HomeElevation, HomeEmergencyRequest, HomeOwnRequest } from './HomeBreakGlass';
 import { useAdminAppRequests } from './api/adminAppRequestsApi';
 import { usePendingElevationRequests } from './api/adminBreakGlassApi';
@@ -102,8 +102,8 @@ interface QueueDefinition {
   /** The queue's own id, for its test hooks; the item id when the item has one queue. */
   readonly id: string;
   readonly itemId: string;
-  /** The permission that acts on the queue, when the item opens for more than that one. */
-  readonly permission?: string;
+  /** Whether the caller holds what the queue needs, when the item opens for more than that. */
+  readonly holds?: () => boolean;
   readonly path: string;
   readonly label: () => string;
   readonly useCount: () => QueueCount;
@@ -134,7 +134,7 @@ const QUEUES: readonly QueueDefinition[] = [
   {
     id: 'break-glass-approvals',
     itemId: ADMIN_ITEM.breakGlass,
-    permission: BREAK_GLASS_PERMISSION.approve,
+    holds: () => breakGlassHolds(BREAK_GLASS_PERMISSION.approve),
     path: '/security/break-glass',
     label: () => t('pages.admin.home.queue.elevationApprovals', 'Elevation requests awaiting your answer'),
     useCount: useElevationApprovalsCount,
@@ -142,7 +142,7 @@ const QUEUES: readonly QueueDefinition[] = [
   {
     id: 'break-glass-reviews',
     itemId: ADMIN_ITEM.breakGlass,
-    permission: BREAK_GLASS_PERMISSION.review,
+    holds: () => breakGlassHolds(BREAK_GLASS_PERMISSION.review) && elevationListHolds(),
     path: '/security/break-glass',
     label: () => t('pages.admin.home.queue.elevationReviews', 'Elevations awaiting your review'),
     useCount: useElevationReviewsCount,
@@ -150,16 +150,16 @@ const QUEUES: readonly QueueDefinition[] = [
   {
     id: 'break-glass-reverts',
     itemId: ADMIN_ITEM.breakGlass,
-    permission: BREAK_GLASS_PERMISSION.manage,
+    holds: () => breakGlassHolds(BREAK_GLASS_PERMISSION.manage),
     path: '/security/break-glass',
     label: () => t('pages.admin.home.queue.elevationReverts', 'Changes to revert after an unauthorized elevation'),
     useCount: useElevationRevertsCount,
   },
 ];
 
-/** A queue the caller can act on: its item at `write`, and the permission that acts when it names one. */
+/** A queue the caller can act on: its item at `write`, and what it needs held. */
 function actsOn(queue: QueueDefinition, itemLevel: ConsoleItemLevel): boolean {
-  return itemLevel(queue.itemId) === 'write' && (queue.permission === undefined || breakGlassHolds(queue.permission));
+  return itemLevel(queue.itemId) === 'write' && (queue.holds?.() ?? true);
 }
 
 const cardSx = (theme: Theme) => ({

@@ -174,6 +174,8 @@ describe('who records the outcome', () => {
       expect(outcomeRadios().every((radio) => radio.disabled)).toBe(true);
       expect(screen.getByTestId('break-glass-review-note')).toBeDisabled();
       expect(screen.getByTestId('break-glass-review-submit')).toBeDisabled();
+      // No review was read, so the page claims nothing about the grants.
+      expect(screen.queryByTestId('break-glass-review-grants')).not.toBeInTheDocument();
     });
   }
 

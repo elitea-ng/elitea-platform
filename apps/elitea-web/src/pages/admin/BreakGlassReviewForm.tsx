@@ -44,7 +44,8 @@ const OUTCOMES = ['justified', 'unauthorized'] as const;
 type Replacement = '' | 'yes' | 'no';
 
 export interface BreakGlassReviewFormProps {
-  readonly grants: readonly ElevationProvisionalGrant[];
+  /** The provisional grants; `undefined` when the review could not be read, so none are claimed. */
+  readonly grants: readonly ElevationProvisionalGrant[] | undefined;
   /** The elevation came from a sealed sign-in: the review says whether a replacement was issued. */
   readonly sealed: boolean;
   /** Why the caller cannot record the review, or `undefined` when they can. */
@@ -177,7 +178,9 @@ export function BreakGlassReviewForm({ grants, sealed, blocked, busy, error, onS
   return (
     <Box component="form" noValidate onSubmit={submit} data-testid="break-glass-review-form">
       <Stack spacing={2} sx={{ maxWidth: '48rem' }}>
-        <ProvisionalGrants grants={grants} confirmed={confirmed} disabled={disabled || outcome === 'unauthorized'} onToggle={toggle} />
+        {grants === undefined ? null : (
+          <ProvisionalGrants grants={grants} confirmed={confirmed} disabled={disabled || outcome === 'unauthorized'} onToggle={toggle} />
+        )}
         <Typography variant="headingSmall" component="h2">
           {t('pages.admin.breakGlass.review.outcome', 'Outcome')}
         </Typography>

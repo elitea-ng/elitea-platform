@@ -245,7 +245,7 @@ describe('the caller’s own request on Home', () => {
 describe('the break-glass queues on Home', () => {
   it('shows each queue with its count to a caller who can act on all three', async () => {
     serveDocument(golden('super_admin'));
-    servePermissions('access.breakglass.approve', 'access.breakglass.review', 'access.breakglass.manage');
+    servePermissions('access.breakglass.approve', 'access.breakglass.review', 'access.breakglass.manage', 'access.roles.view');
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home-queues', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual(BREAK_GLASS_QUEUES);
@@ -264,6 +264,14 @@ describe('the break-glass queues on Home', () => {
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home-queues', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual(['break-glass-reviews']);
+  }, testTimeout(30_000));
+
+  it('shows no reviews to a reviewer without the permission of the elevation list', async () => {
+    serveDocument(golden('security_auditor'));
+    servePermissions('access.breakglass.review', 'models.admin.audit_trail.view');
+    mountAdmin('/');
+    expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
+    expect(renderedBreakGlassQueues()).toEqual([]);
   }, testTimeout(30_000));
 
   it('shows none to a caller who cannot act: no permission, an unknown list, or the item at read', async () => {

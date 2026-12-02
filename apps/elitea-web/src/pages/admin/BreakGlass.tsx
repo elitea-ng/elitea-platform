@@ -42,7 +42,7 @@ import { BreakGlassOwnRequest } from './BreakGlassOwnRequest';
 import { BreakGlassRequestCard } from './BreakGlassRequestCard';
 import { BreakGlassRevertList } from './BreakGlassReverts';
 import { useKeptRows } from './breakGlassKeptRows';
-import { breakGlassMayUse as mayUse } from './breakGlassPermissions';
+import { breakGlassMayUse as mayUse, elevationListMayUse } from './breakGlassPermissions';
 import { elevationFailureReason, useOwnElevationRequest, usePendingElevationRequests } from './api/adminBreakGlassApi';
 
 const pageSx = { padding: { xs: 2, sm: 3 }, gap: 2 } as const;
@@ -55,6 +55,19 @@ function Heading({ title }: { readonly title: string }) {
     <Typography variant="headingLarge" component="h1">
       {title}
     </Typography>
+  );
+}
+
+/** What elevations left behind (R3.11): the reviews, the revert list and the history. */
+function ElevationRecords({ canReview, canManage }: { readonly canReview: boolean; readonly canManage: boolean }) {
+  // The review queue and the history read the elevation list, which needs its own permission.
+  const canList = elevationListMayUse();
+  return (
+    <Stack spacing={2} data-testid="break-glass-records">
+      {canReview && canList ? <BreakGlassReviewQueue /> : null}
+      {canManage ? <BreakGlassRevertList /> : null}
+      {canList ? <BreakGlassElevationHistory /> : null}
+    </Stack>
   );
 }
 
@@ -78,14 +91,7 @@ function BreakGlassPage(): ReactNode {
       <AdminViewOnlyNotice />
       {canRequest ? <BreakGlassOwnRequest /> : null}
       {canApprove ? <BreakGlassApprovalQueue withOwn={canRequest} /> : null}
-      {canReview || canManage ? (
-        // What elevations left behind: the reviews, the revert list and the history (R3.11).
-        <Stack spacing={2} data-testid="break-glass-records">
-          {canReview ? <BreakGlassReviewQueue /> : null}
-          {canManage ? <BreakGlassRevertList /> : null}
-          <BreakGlassElevationHistory />
-        </Stack>
-      ) : null}
+      {canReview || canManage ? <ElevationRecords canReview={canReview} canManage={canManage} /> : null}
       {canRequest || canApprove || canReview || canManage ? null : (
         <Alert severity="info" data-testid="break-glass-nothing">
           {t('pages.admin.breakGlass.nothingAtAll', 'Your roles open this page but no part of break-glass.')}

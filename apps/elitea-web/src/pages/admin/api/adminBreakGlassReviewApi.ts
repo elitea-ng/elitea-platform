@@ -50,8 +50,8 @@ export function useElevationHistory(enabled: boolean, offset: number) {
 }
 
 /** The elevations whose review waits for the caller, oldest end first. */
-export function useElevationReviewQueue(enabled: boolean) {
-  const params = { awaiting_review: true, limit: BREAK_GLASS_PAGE_SIZE, offset: 0 };
+export function useElevationReviewQueue(enabled: boolean, offset = 0) {
+  const params = { awaiting_review: true, limit: BREAK_GLASS_PAGE_SIZE, offset };
   return useQuery({
     queryKey: getListElevationsQueryKey(params),
     queryFn: async (): Promise<ElevationList> => bodyOf(await listElevations(params), 200),

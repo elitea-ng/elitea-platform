@@ -129,7 +129,7 @@ function ReviewBody({ elevationId }: { readonly elevationId: string }): ReactNod
     // The holder, the requester and the approver: no review to read, and no outcome to record.
     return (
       <BreakGlassReviewForm
-        grants={[]}
+        grants={undefined}
         sealed={false}
         blocked={elevationFailureReason(review.error)}
         busy={false}

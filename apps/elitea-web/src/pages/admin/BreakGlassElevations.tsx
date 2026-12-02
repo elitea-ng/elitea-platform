@@ -29,6 +29,7 @@ import type { Elevation } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { formatTimestamp } from './auditFormat';
+import { BREAK_GLASS_PERMISSION, breakGlassMayUse } from './breakGlassPermissions';
 import { elevationLevelLabel, elevationReasonLabel } from './breakGlassCopy';
 import { BreakGlassPager } from './BreakGlassPager';
 import { REVIEWABLE_STATES, elevationPathLabel, elevationStateLabel } from './breakGlassReviewCopy';
@@ -41,7 +42,8 @@ export function elevationReviewPath(id: string): string {
 }
 
 function ReviewLink({ row }: { readonly row: Elevation }) {
-  if (!REVIEWABLE_STATES.has(row.state)) return '—';
+  // The review route answers holders of access.breakglass.review only.
+  if (!REVIEWABLE_STATES.has(row.state) || !breakGlassMayUse(BREAK_GLASS_PERMISSION.review)) return '—';
   return (
     <Link component={RouterLink} to={elevationReviewPath(row.id)} data-testid={`break-glass-review-link-${row.id}`}>
       {t('pages.admin.breakGlass.elevations.openReview', 'Open review')}
@@ -90,7 +92,8 @@ function ElevationTable({ rows, label }: { readonly rows: readonly Elevation[]; 
 
 /** The reviews that wait for the caller; nothing when there are none. */
 export function BreakGlassReviewQueue(): ReactNode {
-  const queue = useElevationReviewQueue(true);
+  const [offset, setOffset] = useState(0);
+  const queue = useElevationReviewQueue(true, offset);
   if (queue.isError) {
     return (
       <Alert severity="error" data-testid="break-glass-review-queue-error">
@@ -109,6 +112,14 @@ export function BreakGlassReviewQueue(): ReactNode {
       <ElevationTable
         rows={queue.data.rows}
         label={t('pages.admin.breakGlass.elevations.waitingLabel', 'Elevations waiting for your review')}
+      />
+      <BreakGlassPager
+        offset={offset}
+        pageSize={BREAK_GLASS_PAGE_SIZE}
+        shown={queue.data.rows.length}
+        total={queue.data.total}
+        onOffset={setOffset}
+        testId="break-glass-review-queue-pager"
       />
     </Stack>
   );
