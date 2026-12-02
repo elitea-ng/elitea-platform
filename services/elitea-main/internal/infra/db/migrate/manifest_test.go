@@ -1375,7 +1375,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// append-only and delete-guard triggers, and the delete seam
 	// security_signal_row_deletable (issue 2326, ADR-0058 E0.2). No
 	// permission.
-	require.EqualValues(t, 294, Head(shared))
+	//
+	// 295: shared/0295_security_signal_subjects.sql, the user to random
+	// surrogate mapping of the signal ledger,
+	// elitea_runtime.security_signal_subjects, with its erasure_pending
+	// marker and a trigger that keeps the mapping immutable (issue 2327,
+	// ADR-0058 E0.3). No permission.
+	require.EqualValues(t, 295, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

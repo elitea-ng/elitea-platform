@@ -107,8 +107,19 @@ func newLedgerPool(t *testing.T, maxConns int32) *pgxpool.Pool {
 		defer dropPool.Close()
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate) VALUES ($1, $2)`,
+		testSubjectUserID, testSurrogate); err != nil {
+		t.Fatalf("issue the test surrogate: %v", err)
+	}
 	return pool
 }
+
+// testSurrogate is the subject of testEntry; newLedgerPool issues it to
+// testSubjectUserID.
+const (
+	testSurrogate     = "5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47"
+	testSubjectUserID = int64(1)
+)
 
 // testEntry is a valid entry of one project.
 func testEntry(projectID int64, n int) Entry {
@@ -121,12 +132,12 @@ func testEntry(projectID int64, n int) Entry {
 		EventID:   uuid.NewString(),
 		Time:      time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC).Add(time.Duration(n) * time.Millisecond),
 		ProjectID: projectID,
-		Actor:     Actor{Type: "user", ID: uuid.NewString(), Role: "subject"},
+		Actor:     Actor{Type: "user", ID: testSurrogate, Role: "subject"},
 		Target:    &Target{Type: "application", ID: "42", ReleaseID: "8"},
 		Correlation: &Correlation{
 			CorrelationID: fmt.Sprintf("exec-%d", n), ConversationID: uuid.NewString(),
 		},
-		ClientKeyDigest: "k1:0123456789abcdef",
+		ClientKeyDigest: "k1:" + strings.Repeat("0123456789abcdef", 4),
 		ClientKey:       "203.0.113.7",
 		Signal: Signal{
 			Type: typ, TaxonomyVersion: TaxonomyVersion, Category: category,

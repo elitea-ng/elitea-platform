@@ -30,8 +30,9 @@ const PlatformPartition = "0"
 // platform partition (project 0), as in the security audit.
 func PartitionFor(projectID int64) string { return strconv.FormatInt(projectID, 10) }
 
-// Actor is who the signal is about. ID is a subject surrogate, never a user
-// id or an email (ADR-0058 decision 7; the surrogate service is E0.3).
+// Actor is who the signal is about. For a person (type "user" or
+// "principal") ID is a surrogate that the subjects table issued, never a
+// user id or an email (ADR-0058 decision 7, subjects.go).
 type Actor struct {
 	Type string `json:"type"`
 	ID   string `json:"id"`
@@ -227,11 +228,34 @@ func (e Entry) validate() error {
 		// (ADR-0058 decision 4, "Which project owns a signal").
 		return bad("project_id (a platform signal belongs to the platform partition)")
 	}
-	if e.Actor.Type == "" || e.Actor.ID == "" || !surrogateShaped(e.Actor.ID) {
+	if !actorTypes[e.Actor.Type] {
+		return bad("actor.type")
+	}
+	if personActor(e.Actor.Type) {
+		// A person is named by an issued surrogate only; Append checks
+		// that the subjects table issued it.
+		if !surrogateForm(e.Actor.ID) {
+			return bad("actor.id (a person is named by a subject surrogate)")
+		}
+	} else if e.Actor.ID == "" || !notAPersonsIdentity(e.Actor.Type, e.Actor.ID) {
 		return bad("actor.id")
 	}
-	if p := s.Provenance; p != nil && p.Author != "" && !surrogateShaped(p.Author) {
-		return bad("signal.provenance.author")
+	if p := s.Provenance; p != nil {
+		if p.Author != "" && !surrogateForm(p.Author) {
+			return bad("signal.provenance.author (a subject surrogate)")
+		}
+		if p.Digest != "" && !keyedShaped(p.Digest) {
+			return bad("signal.provenance.digest (a keyed digest)")
+		}
+	}
+	if ev := s.Evidence; ev != nil && ev.Digest != "" && !keyedShaped(ev.Digest) {
+		return bad("signal.evidence.digest (a keyed digest)")
+	}
+	if s.DedupKey != "" && !keyedShaped(s.DedupKey) {
+		return bad("signal.dedup_key (a keyed digest)")
+	}
+	if e.ClientKeyDigest != "" && !keyedShaped(e.ClientKeyDigest) {
+		return bad("client_key_digest (a keyed digest)")
 	}
 	if c := e.Correlation; c != nil {
 		if c.ConversationID != "" {
@@ -266,19 +290,74 @@ func (e Entry) normalized() Entry {
 	return e
 }
 
-// surrogateShaped refuses the two shapes a person's identity has in this
-// platform, a numeric user id and an email address, in a field that must
-// hold a subject surrogate: the chained form can never be corrected or
-// erased, so such a value must not get in. The full surrogate check
-// (a value the surrogate table issued) comes with E0.3.
-func surrogateShaped(id string) bool {
+// actorTypes is the closed set of actor.type of elitea.audit.v1.
+var actorTypes = map[string]bool{"user": true, "principal": true, "agent": true, "system": true, "unknown": true}
+
+// personActor reports an actor type that names a person, whose id must be a
+// subject surrogate (ADR-0058 decision 7).
+func personActor(actorType string) bool { return actorType == "user" || actorType == "principal" }
+
+// notAPersonsIdentity refuses, in the id of an actor that is not a person,
+// the shapes a person's identity has in this platform: the chained form can
+// never be corrected or erased, so such a value must not get in. An email is
+// refused for every type. A bare number is refused for a system or unknown
+// actor, where it could only be a user id; an agent's id is its numeric
+// application id, so it may be a number.
+func notAPersonsIdentity(actorType, id string) bool {
 	if strings.Contains(id, "@") || len(id) > 128 {
 		return false
+	}
+	if actorType == "agent" {
+		return true
 	}
 	if _, err := strconv.ParseUint(id, 10, 64); err == nil {
 		return false
 	}
 	return true
+}
+
+// subjectSurrogates are the values of e that must be surrogates the
+// subjects table issued: a person actor's id and the provenance author.
+func (e Entry) subjectSurrogates() []subjectField {
+	var out []subjectField
+	if personActor(e.Actor.Type) {
+		out = append(out, subjectField{"actor.id", e.Actor.ID})
+	}
+	if p := e.Signal.Provenance; p != nil && p.Author != "" {
+		out = append(out, subjectField{"signal.provenance.author", p.Author})
+	}
+	return out
+}
+
+type subjectField struct{ name, surrogate string }
+
+// lockSubjectSQL reads a surrogate's mapping row and holds a share lock on
+// it until the append's transaction ends, so between this check and the
+// commit the row can be neither deleted (erasure) nor marked
+// erasure_pending: FOR SHARE conflicts with both, where FOR KEY SHARE would
+// let the marker's UPDATE through.
+const lockSubjectSQL = `
+SELECT erasure_pending FROM elitea_runtime.security_signal_subjects
+ WHERE surrogate = $1::text::uuid FOR SHARE`
+
+// checkSubjects refuses a subject field whose surrogate the subjects table
+// did not issue (ErrInvalidEntry), or whose mapping is kept only for a
+// legal hold (ErrSubjectErasurePending, which ingest handles).
+func checkSubjects(ctx context.Context, tx pgx.Tx, e Entry) error {
+	for _, f := range e.subjectSurrogates() {
+		var pending bool
+		err := tx.QueryRow(ctx, lockSubjectSQL, f.surrogate).Scan(&pending)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%w: %s (not a surrogate the subjects table issued)", ErrInvalidEntry, f.name)
+		}
+		if err != nil {
+			return fmt.Errorf("%w: check subject: %w", ErrAppendFailed, err)
+		}
+		if pending {
+			return fmt.Errorf("%w: %s", ErrSubjectErasurePending, f.name)
+		}
+	}
+	return nil
 }
 
 // canonical is the chained form of e at one chain position.
@@ -342,6 +421,12 @@ func NewAppender(meter metric.Meter) *Appender {
 // the head move. An error means nothing is written, and the caller's
 // transaction must be rolled back.
 //
+// A person actor's id and the provenance author must be surrogates the
+// subjects table issued (SurrogateFor); anything else is ErrInvalidEntry.
+// A surrogate whose mapping is pending erasure under a legal hold is
+// refused with ErrSubjectErasurePending: ingest (E0.4a) owns what happens to
+// such a signal and must not drop it silently.
+//
 // The head lock is held until the caller's transaction ends. A transaction
 // that appends to several partitions must lock them in ascending partition
 // order, or two such transactions can deadlock: use AppendAll for that.
@@ -353,6 +438,9 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		return Row{}, err
 	}
 	e = e.normalized()
+	if err := checkSubjects(ctx, tx, e); err != nil {
+		return Row{}, err
+	}
 	partition := PartitionFor(e.ProjectID)
 	var (
 		epoch, lastSeq int64
