@@ -43,6 +43,10 @@ type accessToken struct {
 	OwnerName      string `json:"owner_name"`
 	OwnerEmail     string `json:"owner_email"`
 	OwnerSuspended bool   `json:"owner_suspended"`
+	// LastUsedAt is when the token was last seen authenticating, from the
+	// credential inventory's last-use record (shared 0208; accurate to the
+	// recorder's flush, about an hour). Null when it was never seen.
+	LastUsedAt *time.Time `json:"last_used_at"`
 }
 
 // AccessTokens serves `GET /admin/access/tokens`.
@@ -109,9 +113,12 @@ const accessTokenFilter = `token.uuid IS NOT NULL AND token.admin_access <> 'non
 func (h *Handler) accessTokens(ctx context.Context, limit, offset int) ([]accessToken, error) {
 	rows, err := h.pool.Query(ctx, `
 SELECT token.id, token.name, token.expires, token.admin_access, token.admin_scopes,
-       account.id, COALESCE(account.name, account.email, ''), COALESCE(account.email, ''), account.suspended
+       account.id, COALESCE(account.name, account.email, ''), COALESCE(account.email, ''), account.suspended,
+       used.last_used_at
 FROM public.auth_core__token AS token
 JOIN public.auth_core__user AS account ON account.id = token.user_id
+LEFT JOIN elitea_identity.credential_last_use AS used
+       ON used.kind = 'pat' AND used.credential_id = token.id::text
 WHERE `+accessTokenFilter+`
 ORDER BY token.admin_access, lower(COALESCE(account.name, account.email, '')), account.id, token.id
 LIMIT $1 OFFSET $2`, limit, offset)
@@ -122,12 +129,16 @@ LIMIT $1 OFFSET $2`, limit, offset)
 		var token accessToken
 		var expires *time.Time
 		err := row.Scan(&token.ID, &token.Name, &expires, &token.AdminAccess, &token.AdminScopes,
-			&token.OwnerID, &token.OwnerName, &token.OwnerEmail, &token.OwnerSuspended)
+			&token.OwnerID, &token.OwnerName, &token.OwnerEmail, &token.OwnerSuspended, &token.LastUsedAt)
 		if expires != nil {
 			// auth_core__token.expires is TIMESTAMP without time zone, written
 			// in UTC by the token routes.
 			value := expires.UTC()
 			token.Expires = &value
+		}
+		if token.LastUsedAt != nil {
+			value := token.LastUsedAt.UTC()
+			token.LastUsedAt = &value
 		}
 		if token.AdminScopes == nil {
 			token.AdminScopes = []string{}

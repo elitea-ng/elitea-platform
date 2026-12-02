@@ -73,6 +73,8 @@ interface AdminRolesMatrixState {
    * with the roles that hold it on the server: only those may keep it.
    */
   readonly deprecated: DeprecatedGrants;
+  /** The role columns whose set is locked (built-in, ADR-0059 R0.7). */
+  readonly lockedRoles: ReadonlySet<string>;
   readonly isFetching: boolean;
   readonly isDirty: boolean;
   readonly isSaving: boolean;
@@ -177,6 +179,8 @@ export function useAdminRolesPage(): AdminRolesPageState {
 
   const serverRows = matrixQuery.data?.rows;
   const deprecatedList = matrixQuery.data?.deprecated;
+  const lockedList = matrixQuery.data?.locked;
+  const lockedRoles = useMemo(() => new Set(lockedList ?? []), [lockedList]);
   const deprecated = useMemo(
     () => deprecatedGrants(deprecatedList ?? [], serverRows ?? []),
     [deprecatedList, serverRows],
@@ -297,6 +301,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
     rows,
     roles: orderRoles(rows),
     deprecated,
+    lockedRoles,
     isFetching: matrixQuery.isFetching,
     isDirty,
     isSaving: saveMatrix.isPending,

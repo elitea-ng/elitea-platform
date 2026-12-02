@@ -66,6 +66,12 @@ export const AdministrationAccessToken = zod
     owner_name: zod.string(),
     owner_email: zod.string(),
     owner_suspended: zod.boolean(),
+    last_used_at: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe(
+        "When the token was last seen authenticating, from the credential inventory's last-use record (accurate to about an hour). Null when it was never seen.\n",
+      ),
   })
   .describe(
     "NOTE(W2): internal/api/v2/admin/access_tokens.go (accessToken). No token value, no masked hint, no digest and no uuid.\n",

@@ -2,7 +2,7 @@
 
 **What changed.** A new read, `GET /api/v2/admin/entitlements/access_review`, exports an access review (ADR-0059
 R4.3): the sets `role_holders`, `role_history`, `tokens` and `elevations`, as one JSON document or one set as CSV,
-for a period given by `from` and `to`. The Access page has a control that downloads it. Each export writes a row to
+for a period given by `from` and `to`. The Administrators tab of Access has a control that downloads it. Each export writes a row to
 the audit trail (`centry.audit_events`, entity type `access_review`) before it sends data, and answers `503` when
 that row cannot be written. No migration.
 

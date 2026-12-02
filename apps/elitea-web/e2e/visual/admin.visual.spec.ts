@@ -241,9 +241,11 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/access
     name: 'admin-access',
     path: '/admin/app/access',
-    // A role row: the table mounts only once the role definitions resolved
-    // (the loading branch is a progress bar), and super_admin is always there.
-    landmark: (page) => page.getByTestId('admin-access-role-super_admin'),
+    // The Administrators tab (R3.9b): a holder row mounts only once both the
+    // holders and the role definitions resolved (the loading branch is a
+    // progress bar), and the admin persona always holds a role.
+    landmark: (page) => page.getByRole('main').getByText('e2e-admin@autotest.local').first(),
+    light: true,
   },
   {
     // @covers /admin/app/security/access-history

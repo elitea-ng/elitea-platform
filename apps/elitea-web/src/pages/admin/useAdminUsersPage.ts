@@ -111,15 +111,30 @@ export interface AdminUsersPageState {
  * past the complexity budget, and an un-resolved query defaulting to
  * "empty page, zero counts" is a fact about the RESPONSE, not about the hook.
  */
+/**
+ * The reserved break-glass account (ADR-0059 decision 5). The server's Users
+ * listing already leaves it out (R2.6b, the system-user predicate); the page
+ * drops it too (matched without regard to case, as the server does), so a
+ * server that has not caught up does not list it here.
+ * Access is the one page that shows it (R3.9c, issue 2616).
+ */
+const RESERVED_BREAK_GLASS_EMAIL = 'break-glass@centry.user';
+
 function readListing(data: AdminUsersPage | undefined): {
   rows: readonly AdminUserRow[];
   total: number;
   counts: { readonly platform: number; readonly system: number };
 } {
+  const all = data?.rows ?? [];
+  const rows = all.filter((row) => row.email.toLowerCase() !== RESERVED_BREAK_GLASS_EMAIL);
+  // A server that still lists it counts it as a platform user (it matches no
+  // system-user pattern): take it out of the total and that count too.
+  const hidden = all.length - rows.length;
+  const counts = data?.counts ?? { platform: 0, system: 0 };
   return {
-    rows: data?.rows ?? [],
-    total: data?.total ?? 0,
-    counts: data?.counts ?? { platform: 0, system: 0 },
+    rows,
+    total: Math.max(0, (data?.total ?? 0) - hidden),
+    counts: { ...counts, platform: Math.max(0, counts.platform - hidden) },
   };
 }
 

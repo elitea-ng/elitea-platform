@@ -4636,9 +4636,9 @@ export const getListAdministrationAccessTokensUrl = (
 
 /**
  * Every personal access token whose `admin_access` is not `none`
- * (ADR-0059 R1.3a), with its owner: `scoped` tokens with their scopes,
- * and `inherit` tokens with the date they end once the sunset date is
- * set. The Access page reads it.
+ * (ADR-0059 R1.3a), with its owner and when it was last used: `scoped`
+ * tokens with their scopes, and `inherit` tokens with the date they end
+ * once the sunset date is set. The Access page reads it.
  *
  * NO SECRET: no token value, no masked hint, no digest and no uuid. A
  * row is named by its id.

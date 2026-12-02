@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 type listedAccessToken struct {
@@ -21,6 +22,32 @@ type listedAccessToken struct {
 	InheritEndsOn *string  `json:"inherit_ends_on"`
 	OwnerID       int      `json:"owner_id"`
 	OwnerEmail    string   `json:"owner_email"`
+	LastUsedAt    *string  `json:"last_used_at"`
+}
+
+// applyCredentialLastUse creates the credential inventory's last-use table
+// as shared 0208 declares it, without the rest of that migration (its
+// permission grants would change the role fixture).
+func applyCredentialLastUse(t *testing.T, env escalationEnvironment) {
+	t.Helper()
+	file, err := migrations.Files.ReadFile("shared/0208_credential_inventory.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(file)
+	start := strings.Index(source, "CREATE TABLE IF NOT EXISTS elitea_identity.credential_last_use")
+	if start < 0 {
+		t.Fatal("shared 0208 no longer declares elitea_identity.credential_last_use")
+	}
+	end := strings.Index(source[start:], ");")
+	if end < 0 {
+		t.Fatal("shared 0208's credential_last_use statement has no end")
+	}
+	for _, statement := range []string{"CREATE SCHEMA IF NOT EXISTS elitea_identity", source[start : start+end+2]} {
+		if _, err := env.pool.Exec(t.Context(), statement); err != nil {
+			t.Fatalf("apply %q: %v", statement, err)
+		}
+	}
 }
 
 // Acceptance: a holder of only access.roles.view reads the listing; a caller
@@ -30,6 +57,7 @@ func TestTheTokenListingIsForTheAccessReaderAndCarriesNoSecret(t *testing.T) {
 	// The auth_core baseline projection carries admin_access and admin_scopes
 	// (shared 0265).
 	env := newAccessEnvironment(t)
+	applyCredentialLastUse(t, env)
 	owner := env.ids[escalationSuper]
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__token (uuid, user_id, name, admin_access, admin_scopes) VALUES
@@ -38,6 +66,10 @@ func TestTheTokenListingIsForTheAccessReaderAndCarriesNoSecret(t *testing.T) {
 			('33333333-3333-4333-8333-333333333333', $1, 'ci-none', 'none', '{}')`,
 		// A native device session anchor (uuid NULL) is never listed.
 		`INSERT INTO public.auth_core__token (uuid, user_id, name, admin_access) VALUES (NULL, $1, 'device', 'inherit')`,
+		// The scoped token was seen authenticating; the inherit one never was.
+		`INSERT INTO elitea_identity.credential_last_use (kind, credential_id, last_used_at)
+			SELECT 'pat', id::text, '2026-11-30T10:00:00Z' FROM public.auth_core__token
+			WHERE name = 'ci-scoped' AND user_id = $1`,
 	} {
 		if _, err := env.pool.Exec(t.Context(), statement, owner); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -65,11 +97,13 @@ func TestTheTokenListingIsForTheAccessReaderAndCarriesNoSecret(t *testing.T) {
 	}
 	scoped, inherit := byName["ci-scoped"], byName["ci-inherit"]
 	if scoped.AdminAccess != "scoped" || strings.Join(scoped.AdminScopes, ",") != adminaccess.AdminAuthUsers ||
-		scoped.OwnerID != owner || scoped.OwnerEmail != escalationSuper || scoped.InheritEndsOn != nil {
+		scoped.OwnerID != owner || scoped.OwnerEmail != escalationSuper || scoped.InheritEndsOn != nil ||
+		scoped.LastUsedAt == nil || *scoped.LastUsedAt != "2026-11-30T10:00:00Z" {
 		t.Fatalf("scoped row = %+v", scoped)
 	}
 	// The sunset date is not set yet, so an inherit token states no end.
-	if inherit.AdminAccess != "inherit" || len(inherit.AdminScopes) != 0 || inherit.InheritEndsOn != nil {
+	if inherit.AdminAccess != "inherit" || len(inherit.AdminScopes) != 0 || inherit.InheritEndsOn != nil ||
+		inherit.LastUsedAt != nil {
 		t.Fatalf("inherit row = %+v", inherit)
 	}
 	var shape []map[string]json.RawMessage
@@ -84,7 +118,7 @@ func TestTheTokenListingIsForTheAccessReaderAndCarriesNoSecret(t *testing.T) {
 		for key := range row {
 			switch key {
 			case "id", "name", "expires", "admin_access", "admin_scopes", "inherit_ends_on",
-				"owner_id", "owner_name", "owner_email", "owner_suspended":
+				"owner_id", "owner_name", "owner_email", "owner_suspended", "last_used_at":
 			default:
 				t.Fatalf("the listing has the unexpected field %q", key)
 			}
