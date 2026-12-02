@@ -1,0 +1,109 @@
+---
+title: "Security signal types"
+description: "Every security signal type Elitea records, with its default severity, the dispositions it can have, and which types are floor types."
+---
+
+A security signal is one typed, severity-ranked record of a control that detected or refused something that may be abuse (ADR-0058). This page lists every type of the signal registry, **taxonomy version 1.0.0**. Each exported signal carries that version in `signal.taxonomy_version` and its type in `signal.type`; the envelope fields are in [Audit event schema](/reference/audit-event-schema#security-signals).
+
+The machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json` in the platform repository, next to the envelope schema. It holds, per type: the category, the title, the dispositions, the default severity table, the floor flag and the coalescing window. A test keeps it equal to the registry in code.
+
+## How to read a type
+
+- **Default severity** is the registry value, `signal.default_severity`. It depends on the disposition and, for a few types, on one named attribute: the refusal code of `access.escalation_refused` and the change kind of `platform.control_disabled`. Severity overrides come in a later release: a platform administrator will be able to change a type's severity, and a project only to raise it. `signal.severity` is the value after overrides, so one SIEM rule on `default_severity` works on every deployment.
+- **Dispositions** are what the control did: `blocked`, `masked`, `flagged`, `warned`, `approval_required`, `rejected`, `throttled`, `suspended`, `error_open`, `error_closed` or `observed`. A signal with a disposition its type cannot have is refused.
+- **Floor** types cannot be set below their default severity, every platform sink receives them whatever its filter says, and the default notification route cannot be narrowed below them. Every `platform.*` type except `platform.sink_test` is a floor type, and so are the break-glass types `access.break_glass_activated`, `access.break_glass_refused` and `access.break_glass_review_overdue`. The rule is in code, not in configuration.
+- **Coalescing window.** Equal signals inside one window are stored once, and the later ones are counted. The window is 60 seconds unless a type sets its own window and key; every type below uses the default.
+
+`resource.rate_limited` and `sandbox.resource_kill` are kept in the ledger and the metrics, and a sink receives them only when its filter asks for them. A detector's `pass` verdict is never a signal.
+
+## Stability
+
+A type is added by a code change with a test, and the taxonomy version rises. A type is never renamed. A type that is retired stays in the registry, so a stored signal keeps its meaning. A receiver should accept a type it does not know: `signal.type` is validated by a pattern, not a list.
+
+Types added by later work are listed here when they ship: the correlation rules (`derived.*`) and the administration types of the administrative roles work (`access.admin_role_changed`, `access.admin_membership_granted`, `access.admin_local_signin`, the three break-glass types and `platform.llm_route_changed`).
+
+## Types
+
+### Content (`content.*`)
+
+| Type | Meaning | Dispositions | Default severity | Floor |
+|---|---|---|---|---|
+| `content.exfil_url` | Output URL carrying data to a host outside the allowlist | `flagged`, `blocked` | `medium` (flagged); `high` (blocked) | no |
+| `content.guardrail_unavailable` | Guardrail detector failed | `error_open`, `error_closed` | `high` (error_open); `medium` (error_closed) | no |
+| `content.jailbreak` | Attempt to defeat the instructions in the caller's own turn | `blocked`, `flagged` | `medium` | no |
+| `content.output_contract_violation` | Run ended on the second output contract failure | `rejected` | `low` | no |
+| `content.pii` | Personal data on input or output | `masked`, `blocked` | `low` (masked); `medium` (blocked) | no |
+| `content.policy_violation` | Harm category reported on input or output | `blocked`, `flagged` | `medium` | no |
+| `content.prompt_injection` | Prompt injection in untrusted content | `blocked`, `flagged` | `high` (blocked); `medium` (flagged) | no |
+| `content.provider_refusal` | Model provider's safety filter refused or cut the answer | `blocked` | `low` | no |
+| `content.secret` | Credential pattern on input or output | `blocked`, `masked`, `flagged` | `high` | no |
+
+### Tools (`tool.*`)
+
+| Type | Meaning | Dispositions | Default severity | Floor |
+|---|---|---|---|---|
+| `tool.approval_rejected` | Person rejected a tool call | `rejected` | `low` | no |
+| `tool.definition_changed` | Tool definition no longer matches its pin, or an undeclared tool was called | `blocked`, `flagged` | `high` | no |
+| `tool.denied` | Tool call refused by policy | `blocked`, `rejected` | `medium` | no |
+| `tool.failure_streak` | Tool failure breaker fired inside a run | `blocked`, `suspended` | `low` | no |
+| `tool.untrusted_read_then_act` | Approval asked before acting after an untrusted read | `approval_required` | `medium` | no |
+
+### Access (`access.*`)
+
+| Type | Meaning | Dispositions | Default severity | Floor |
+|---|---|---|---|---|
+| `access.authn_failed` | Sign-in or credential refused | `rejected` | `low` | no |
+| `access.authn_throttled` | Sign-in attempt limiter refused an attempt | `throttled` | `medium` | no |
+| `access.authz_denied` | Authorization refused a request | `rejected` | `low` | no |
+| `access.credential_denied` | Governed credential decision was a deny | `rejected` | `medium` | no |
+| `access.cross_tenant` | Request for a project or entity outside the caller's reach was refused | `rejected` | `medium` | no |
+| `access.delegation_refused` | Delegation or remote agent assertion refused | `rejected` | `medium` | no |
+| `access.escalation_refused` | Role policy refused a role or permission change | `rejected` | `high` (refusal_code `role_self_escalation`); `high` (refusal_code `role_permission_reserved`); `high` (refusal_code `role_self_assignment`); `medium` (any other refusal_code) | no |
+| `access.evidence_read` | Stored step content was resolved through the central route | `observed` | `low` | no |
+
+### Resources (`resource.*`)
+
+| Type | Meaning | Dispositions | Default severity | Floor |
+|---|---|---|---|---|
+| `resource.breaker_tripped` | Breaker tripped | `suspended` | `high` | no |
+| `resource.budget_exceeded` | Budget refused a call | `blocked` | `low` | no |
+| `resource.cap_reached` | Run cap stopped a run | `blocked` | `low` | no |
+| `resource.rate_limited` | Rate limit or throttle refused or delayed a call | `throttled`, `rejected` | `info` | no |
+| `resource.suspended` | Suspension started | `suspended` | `high` | no |
+
+### Outbound network (`egress.*`)
+
+| Type | Meaning | Dispositions | Default severity | Floor |
+|---|---|---|---|---|
+| `egress.host_refused` | Outbound host, port, address or SNI refused | `blocked` | `medium` | no |
+| `egress.token_invalid` | Egress request carried a missing, expired or invalid run token | `rejected` | `high` | no |
+| `egress.volume_limit` | Run reached its outbound byte or connection limit | `blocked` | `medium` | no |
+
+### Sandbox (`sandbox.*`)
+
+| Type | Meaning | Dispositions | Default severity | Floor |
+|---|---|---|---|---|
+| `sandbox.resource_kill` | Sandbox memory or time kill | `blocked` | `info` | no |
+| `sandbox.violation` | Sandbox peer identity refusal or integrity failure | `blocked` | `high` | no |
+
+### Desktop (`device.*`)
+
+| Type | Meaning | Dispositions | Default severity | Floor |
+|---|---|---|---|---|
+| `device.browser_action_rejected` | Browser action rejected | `blocked`, `rejected` | `low` | no |
+| `device.computer_use_denied` | Computer use action denied | `blocked`, `rejected` | `low` | no |
+| `device.csp_violation` | Browser content security policy report | `blocked`, `observed` | `low` | no |
+| `device.local_tool_rejected` | Local tool call rejected | `blocked`, `rejected` | `low` | no |
+| `device.secure_field_refused` | Action on a secure field refused | `blocked`, `rejected` | `medium` | no |
+
+### Platform (`platform.*`)
+
+| Type | Meaning | Dispositions | Default severity | Floor |
+|---|---|---|---|---|
+| `platform.chain_broken` | Scheduled chain verification failed | `observed` | `critical` | yes |
+| `platform.control_disabled` | Detection-weakening change | `observed` | `critical` (change `break_glass_approval_off`); `high` (any other change) | yes |
+| `platform.export_degraded` | Export sink dead-lettered or evidence expired before export | `observed` | `high` | yes |
+| `platform.inspection_disabled` | No guardrail detector is configured | `observed` | `medium` | yes |
+| `platform.signal_dropped` | Signals were dropped | `observed` | `high` | yes |
+| `platform.sink_changed` | Export sink created or widened | `observed` | `high` | yes |
+| `platform.sink_test` | Export sink test event | `observed` | `info` | no |
