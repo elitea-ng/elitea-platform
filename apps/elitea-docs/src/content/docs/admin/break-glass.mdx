@@ -6,7 +6,7 @@ description: "Time-boxed elevations of one browser session: the settings that bo
 Break-glass access gives a person the administration permissions of the `admin` or `super_admin` role for a short time, in one browser session, with a stated reason. An elevation is not a role: it is bound to the session that asked for it, it ends by itself, and every elevation is reviewed after it ends.
 
 <Note>
-This release ships the policy, the ledger, its housekeeping, the routes that request, approve, start and end an elevation, the [console pages](#in-the-console) that call them, the banner of an elevated session, and the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential). The review page comes in a later release.
+This release ships the policy, the ledger, its housekeeping, the routes that request, approve, start and end an elevation, the [console pages](#in-the-console) that call them, the banner of an elevated session, the [review page](#the-review-page), the break-glass cards of [Home](#on-home), and the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential).
 </Note>
 
 ## Settings
@@ -114,7 +114,7 @@ The route exists only when every control of an elevation is in place in the depl
 
 ## In the console
 
-**Security › Break-glass** (`/admin/app/security/break-glass`) shows each person the parts their permissions allow: a holder of `access.breakglass.request` sees their own request, a holder of `access.breakglass.approve` sees the requests that wait for an answer, and a holder of both sees both. The other break-glass permissions open the page with a sentence that says what it is for. The server answers each call for itself.
+**Security › Break-glass** (`/admin/app/security/break-glass`) shows each person the parts their permissions allow: a holder of `access.breakglass.request` sees their own request, a holder of `access.breakglass.approve` sees the requests that wait for an answer, and a holder of both sees both. A holder of `access.breakglass.review` sees the reviews that wait for them and every elevation with its state; a holder of `access.breakglass.manage` sees the [revert list](#the-revert-list) and every elevation. The server answers each call for itself.
 
 **Your elevation.** With no open request, the page shows the request form: the reason code, the reason, an optional ticket and the duration. The duration starts at the online default and the form refuses a value above the online maximum, which it names. There is no extension. While the request waits, the page shows the time left and the roles that can approve it. After a denial, it shows the reason code of the denial above a new form, and after an expiry, the same for the expiry.
 
@@ -136,6 +136,33 @@ On every console page of the elevated session, a banner shows the level and the 
 - **End now** ends the elevation at once (end reason `holder`) and reads the document again. The banner goes, and the next change that only the elevation allowed is refused with `403`.
 
 The banner shows only in the session that holds the elevation. Another session of the same person shows none.
+
+### The review page
+
+**Reviews waiting for you.** The Break-glass page lists the elevations whose review waits for you: you are one of their recorded reviewers and nobody has reviewed them yet. The list comes from the server (`GET /api/v2/admin/access/elevations?awaiting_review=true`), so it never shows an elevation you held, asked for or approved. Below it, **All elevations** lists every elevation with its state, its path and its review state, newest first; an elevation that ended has an **Open review** link.
+
+**One review** is at `/admin/app/break-glass/reviews/<id>`. It shows:
+
+- the elevation: the person, the path (online with approval, online without approval, or sealed), the level, the reason code, the reason, the ticket, when it started and ended, and why it ended;
+- the recorded reviewers, and any change to them while the review was pending;
+- the changes made under the elevation, flagged changes first. After a sealed sign-in, the identity provider and SCIM client trust changes come first of all, marked **Identity trust repaired**: repairing that trust is what the sealed path is for;
+- the roles and memberships the holder gave to other people, each with a control to confirm it.
+
+**Recording the review.** Choose **Justified** or **Unauthorized**, add a note if you like (at most 4000 characters), and select **Record the review**. A justified review can confirm the grants you select, which then stay as standing grants written by you. Choosing **Unauthorized** clears and turns off the confirm controls: nothing is confirmed, and the review opens the revert list, which the page then shows. The review of a sealed elevation also asks whether a replacement credential was issued, and cannot be recorded without an answer. After the review, the page shows the attestation in place of the form: the outcome, the reviewer, the time and the note.
+
+The form is shown to everyone who can read the page, and it is turned off with the reason when you cannot record the review: you held, asked for or approved the elevation (the server refuses those with `403 elevation_reviewer_involved`, and the page says so), you are not one of its recorded reviewers, it has been reviewed, or it ended as `unreviewed_no_reviewer`, which the page shows read-only. The server decides each case; the page only reads its answer.
+
+**The revert list** is on the Break-glass page for a holder of `access.breakglass.manage`: the open entries, or every entry with **Show handled entries too**, each with the holder, the change, when it was opened and **Mark handled**. A Security auditor sees the entries of a review but no **Mark handled**.
+
+### On Home
+
+Home (`/admin/app/`) shows the break-glass state of the person who opens it:
+
+- **This session's elevation**, when the session holds one: its level and the time left.
+- **Your elevation**, for a holder of `access.breakglass.request`: the request that waits for an approver (the time left and the roles that can approve it, never a person), a denial with its reason code, a request that expired unanswered, or the start step of an approved request. After a denial or an expiry, and with no request, it links to the request form.
+- **Three queues** among the others: **Elevation requests awaiting your answer** (for a holder of `access.breakglass.approve`), **Elevations awaiting your review** (`access.breakglass.review`) and **Changes to revert after an unauthorized elevation** (`access.breakglass.manage`). A queue shows only to a person who can act on it.
+
+A person whose roles open nothing but Break-glass (the **Emergency access** role) gets the request form as Home, with a link to the sealed sign-in of the runbook for when single sign-on is down and the form cannot complete.
 
 ## When an elevation or a request runs out
 
@@ -197,7 +224,7 @@ Every elevation is reviewed after it ends, by someone who was not involved. The 
 
 **Who may review.** When an elevation ends, the platform records its reviewers: every holder of `access.breakglass.review` through a standing role (the Security auditor role by default) whose account is not suspended, except the person elevated, the requester and the approver. That record decides who may write the review, not the current roles: a reviewer whose role is taken away afterwards can still review, and a person who gets the role after the end cannot. The holder, the requester and the approver can neither read nor write the review (`403 elevation_reviewer_involved`). A personal access token, a native session, a run token and a sealed session cannot review.
 
-**What the reviewer sees.** `GET /api/v2/admin/access/elevations/{elevationID}/review` answers the elevation with its reason, the recorded reviewers, and every administration audit row made under the elevation, flagged rows first, then by time, paged with `limit` and `offset`.
+**What the reviewer sees.** The console's [review page](#the-review-page) reads `GET /api/v2/admin/access/elevations/{elevationID}/review`, which answers the elevation with its reason, the recorded reviewers, and every administration audit row made under the elevation, flagged rows first, then by time, paged with `limit` and `offset`.
 
 **The two outcomes.** `POST` on the same path with `outcome` and an optional `note` (at most 4000 characters) records the attestation and moves the elevation to `reviewed`:
 
