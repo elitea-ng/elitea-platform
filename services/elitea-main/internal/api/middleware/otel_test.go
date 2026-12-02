@@ -14,7 +14,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/scim"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/ssewriter"
 )
 
@@ -123,6 +122,41 @@ func TestOtelMiddleware_UntrustedCallerCannotDictateTraceParentOrTraceState(t *t
 	}
 }
 
+func TestOtelMiddleware_AcceptsTrustedContextMarkerAndRejectsPublicHeaders(t *testing.T) {
+	prev := otel.GetTracerProvider()
+	tp := sdktrace.NewTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() {
+		_ = tp.Shutdown(context.Background())
+		otel.SetTracerProvider(prev)
+	})
+
+	const wantTraceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
+	var seenSC trace.SpanContext
+	handler := middleware.OtelMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenSC = trace.SpanContextFromContext(r.Context())
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	trustedReq := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings", nil).
+		WithContext(middleware.WithTrustedTraceContext(context.Background()))
+	trustedReq.Header.Set("traceparent", "00-"+wantTraceHex+"-00f067aa0ba902b7-01")
+	trustedReq.Header.Set("tracestate", "worker=verified")
+	handler.ServeHTTP(httptest.NewRecorder(), trustedReq)
+	if seenSC.TraceID().String() != wantTraceHex || seenSC.TraceState().String() != "worker=verified" {
+		t.Fatalf("trusted internal context span = (%s, %q), want (%s, %q)", seenSC.TraceID(), seenSC.TraceState().String(), wantTraceHex, "worker=verified")
+	}
+
+	untrustedReq := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings", nil)
+	untrustedReq.RemoteAddr = "203.0.113.9:51000"
+	untrustedReq.Header.Set("traceparent", "00-"+wantTraceHex+"-00f067aa0ba902b7-01")
+	untrustedReq.Header.Set("tracestate", "attacker=evil")
+	handler.ServeHTTP(httptest.NewRecorder(), untrustedReq)
+	if seenSC.TraceID().String() == wantTraceHex || seenSC.TraceState().Len() != 0 {
+		t.Fatalf("public ingress inherited traceparent: (%s, %q)", seenSC.TraceID(), seenSC.TraceState().String())
+	}
+}
+
 func TestOtelMiddlewareWithTrust_AcceptsTrustedProxyAndRejectsUntrustedPeer(t *testing.T) {
 	prev := otel.GetTracerProvider()
 	tp := sdktrace.NewTracerProvider()
@@ -132,13 +166,11 @@ func TestOtelMiddlewareWithTrust_AcceptsTrustedProxyAndRejectsUntrustedPeer(t *t
 		otel.SetTracerProvider(prev)
 	})
 
-	resolver, err := scim.NewClientAddressResolver([]string{"10.10.0.0/16"})
-	if err != nil {
-		t.Fatalf("NewClientAddressResolver: %v", err)
-	}
 	const wantTraceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
 	var seenSC trace.SpanContext
-	handler := middleware.OtelMiddlewareWithTrust(resolver.TrustsPeer)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := middleware.OtelMiddlewareWithTrust(func(r *http.Request) bool {
+		return r.RemoteAddr == "10.10.1.5:51000"
+	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seenSC = trace.SpanContextFromContext(r.Context())
 		w.WriteHeader(http.StatusOK)
 	}))

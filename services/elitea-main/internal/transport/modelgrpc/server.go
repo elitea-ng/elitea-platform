@@ -42,6 +42,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	llmv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/llm/v1"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 )
@@ -309,6 +310,8 @@ func newRequest(ctx context.Context, path string, call *llmv1.ModelCall, content
 	if executionID != "" {
 		request.Header.Set(headerExecutionID, executionID)
 	}
+	request.Header.Del("traceparent")
+	request.Header.Del("tracestate")
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
 		for _, key := range []string{"traceparent", "tracestate"} {
 			if vals := md.Get(key); len(vals) == 1 && vals[0] != "" && len(vals[0]) <= maxSelectorBytes && HeaderSafe(vals[0]) {
@@ -316,6 +319,10 @@ func newRequest(ctx context.Context, path string, call *llmv1.ModelCall, content
 			}
 		}
 	}
+	// Caller identity has passed mTLS policy verification on this listener; mark
+	// the context so OtelMiddleware preserves the Worker's W3C trace context
+	// while untrusted public HTTP ingress continues starting fresh root spans.
+	request = request.WithContext(apimw.WithTrustedTraceContext(request.Context()))
 	return request, nil
 }
 

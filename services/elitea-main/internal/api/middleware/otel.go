@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"time"
@@ -105,14 +106,31 @@ func normalizedHTTPMethod(method string) string {
 	}
 }
 
+type trustedTraceContextKey struct{}
+
+// WithTrustedTraceContext marks ctx as arriving from an authenticated internal
+// transport hop (such as mTLS modelgrpc) whose incoming W3C traceparent and
+// tracestate headers may parent the HTTP request span.
+func WithTrustedTraceContext(ctx context.Context) context.Context {
+	return context.WithValue(ctx, trustedTraceContextKey{}, true)
+}
+
+func hasTrustedTraceContext(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	trusted, _ := ctx.Value(trustedTraceContextKey{}).(bool)
+	return trusted
+}
+
 func OtelMiddleware(next http.Handler) http.Handler {
 	return OtelMiddlewareWithTrust(nil)(next)
 }
 
 // OtelMiddlewareWithTrust instruments HTTP requests and starts a fresh root
-// span unless trustedPeer explicitly verifies the caller's socket peer as a
-// trusted proxy or internal hop. Untrusted public callers cannot dictate
-// trace_id, sampling flags, or tracestate.
+// span unless WithTrustedTraceContext(ctx) marks an authenticated internal
+// hop or trustedPeer explicitly verifies the caller's socket peer. Untrusted
+// public callers cannot dictate trace_id, sampling flags, or tracestate.
 func OtelMiddlewareWithTrust(trustedPeer func(*http.Request) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		activeTracer := otel.Tracer("elitea-main")
@@ -125,7 +143,7 @@ func OtelMiddlewareWithTrust(trustedPeer func(*http.Request) bool) func(http.Han
 				ctx  = r.Context()
 				span trace.Span
 			)
-			if trustedPeer != nil && trustedPeer(r) {
+			if hasTrustedTraceContext(ctx) || (trustedPeer != nil && trustedPeer(r)) {
 				parentCtx := propagation.TraceContext{}.Extract(ctx, propagation.HeaderCarrier(r.Header))
 				ctx, span = activeTracer.Start(parentCtx, method+" request")
 			} else {
