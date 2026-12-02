@@ -1,0 +1,279 @@
+---
+title: "Upgrade: administrative roles and break-glass"
+description: "Every behaviour change that the administrative roles, break-glass and the persona console bring to an existing deployment, by story, with the upgrade note of each and what to do before and after the upgrade."
+---
+
+This page gathers the behaviour changes of the administrative roles programme (ADR-0059): narrow permissions and built-in roles, the credential rules, break-glass and the console in six areas. It is for an operator who upgrades a deployment that already has administrators. A new deployment starts with the new behaviour and needs none of it.
+
+Each section says what changed, who is affected and what to do, and links the upgrade notes of the stories that made the change. The notes are the reference: they have the routes, the codes and the queries. The [full list of notes](#every-upgrade-note-of-the-programme) is at the end of the page.
+
+**What does not change.** Existing administrators keep everything: no grant is removed, and no browser session loses a permission. The changes below are about other credentials, about what a person can do to their own access, and about the console.
+
+<Note>
+This page names no release. The changes arrived over several releases; read the notes dated after the release you upgrade from (see [`docs/upgrading/`](https://github.com/elitea-ng/elitea-platform/tree/main/docs/upgrading)). The legacy items end on one [sunset date](#the-sunset-date), which is named as a date when it is set.
+</Note>
+
+## Before you upgrade
+
+- Make sure at least one trusted, active account holds `super_admin`, and know who can run `kubectl exec` in the `elitea-main` Deployment: that is who can run `elitea-main admin-role` when no administrator can act.
+- List the automation that calls administration routes with a personal access token, and the scripts that change the roles of the account they sign in as. Both are affected below.
+- Check that your identity provider can prove a recent sign-in: an OIDC provider that honours `max_age` and returns `auth_time`, or a SAML provider that honours `ForceAuthn`. Critical actions and token scopes need it. See [Recent authentication](/admin/authentication#recent-authentication).
+
+## New tokens have no administration rights
+
+**What changed.** A personal access token records its administration access: `none`, `scoped` (a list of administration permissions) or `inherit` (all of its owner's). Every token created after the upgrade is `none`, and a `none` token holds no administration permission, even when its owner is an administrator. Tokens that existed at the upgrade and belonged to an administrator are `inherit` and keep working until the sunset date. Agent run tokens and project system tokens hold no administration rights either.
+
+**Who is affected.** Automation that calls an administration route with a token created after the upgrade gets `403`.
+
+**What to do.** Give the token the scopes it needs, from a browser session (see [Token scopes are set from a browser session](#token-scopes-are-set-from-a-browser-session)), or use a browser session for the work.
+
+Stories: R1.1 ([#2505](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2505-token-admin-access-columns.md)), R1.2a ([#2506](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2506-credential-decides-administration-set.md)), and the earlier fix that only a sign-in creates a token ([#2559](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2559-token-mint-credential-kind.md)).
+
+## Desktop and mobile sessions
+
+**What changed.** The administration rights of a request now follow the credential that sent it. A desktop or mobile device session of an administrator keeps only the two checks the apps make in place: working during a maintenance window, and Marketplace moderation. No administration API answers a native session, including the routes that accept `runtime.plugins`. The admin console was never part of the apps; the desktop's **Admin portal** item opens it in the system browser.
+
+**Who is affected.** Scripts or tools that called administration APIs with a device session.
+
+**What to do.** Nothing for the apps. Do administration from a browser.
+
+Stories: R1.2a ([#2506](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2506-credential-decides-administration-set.md)), R1.1 ([#2505](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2505-token-admin-access-columns.md)).
+
+## Reasons on dangerous actions
+
+**What changed.** Every dangerous or critical administration action takes a reason: the `reason_code` and `reason` body fields, or the percent-encoded `Elitea-Reason-Code` and `Elitea-Reason` headers. The console asks for it in one confirmation dialog. This is a warning period: a request without a reason is still served, and its response carries `Elitea-Reason-Missing: 1`. A reason the server cannot accept is refused now (`400 reason_invalid`). After the [sunset date](#the-sunset-date), a missing reason is refused with `400 reason_required`.
+
+**Who is affected.** Scripts that call the marked routes, and browser automation that drove the old per-page confirmations.
+
+**What to do.** Add `reason_code` (and a `reason` where it helps a reviewer) to every call of a marked route, and watch for `Elitea-Reason-Missing: 1`. Make sure your ingress and load balancer access logs do not record the `Elitea-Reason` header, which can hold personal data (see the [hardening checklist](/deployment/hardening-checklist)).
+
+Stories: R3.8a ([#2539](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2539-reason-on-dangerous-actions.md), with the table of marked routes), R3.8b ([#2614](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2614-console-sends-reasons.md)).
+
+## Built-in role sets are locked
+
+**What changed.** Six built-in roles hold a set Elitea defines: `super_admin`, `admin`, and the four new narrow roles `llm_manager`, `project_administrator`, `security_auditor` and `emergency_access`, which are created assigned to nobody. The set of every built-in role is locked for every caller, a global administrator included: an edit is `403 role_set_locked`, a rename or delete `409`. A custom role that already had one of the new names is left as it was, and the posture check `builtin_name_collision` flags it.
+
+**Who is affected.** Deployments that edited the set of `admin` (or of another built-in role) before the upgrade: the edited set stays, and can no longer be edited in the console.
+
+**What to do.** For a different set, create a custom role. To put a built-in set back to Elitea's, run `elitea-main admin-role reset <role>`. Rename a custom role that took a built-in name. The [per-role pages](/admin/roles/global-administrator) say what each role can and cannot do.
+
+Stories: R0.7 ([#2496](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2496-built-in-administrative-roles.md)), R0.8a ([#2497](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2497-role-rules-not-yourself-seeded-only.md)), R0.12a ([#2501](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2501-admin-role-operator-command.md)).
+
+## Nobody changes their own administration roles
+
+**What changed.** Giving yourself an administration role, or taking one away from yourself, is refused with `403 role_self_assignment` on every path, unless you are a standing global administrator. Widening your own permissions in a project through a central route (`role_self_escalation`) was refused already. A break-glass elevation never carries the global administrator's exemption.
+
+**Who is affected.** Scripts and automation that change the roles of the account they sign in as.
+
+**What to do.** Use another administrator account, or a global administrator.
+
+Stories: R0.8a ([#2497](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2497-role-rules-not-yourself-seeded-only.md)), R0.6a ([#2495](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2495-central-project-membership.md)).
+
+## Custom roles hand out only what they hold
+
+**What changed.** The subset rule: a caller adds a permission to a role, removes one, or assigns or removes a role, only when the caller holds every permission involved (`403 role_permission_not_held`). A caller cannot edit the set of a role they hold (`role_own_set_locked`). Six permissions are seeded-only and cannot be added to any role through the API: `admin.auth.users.super_admin`, `identity.sso.trust.manage` and the four `access.breakglass.*` names (`role_permission_reserved`). A standing global administrator is exempt from the first two rules, not from the third.
+
+**Who is affected.** Deployments that delegate role administration to a custom role, and automation that edits roles or SCIM group bindings as a non-global administrator.
+
+**What to do.** Give the people who manage roles a role that holds what they hand out, or let a global administrator do it. A custom role that should hold a seeded-only permission cannot: give the person the built-in role that holds it.
+
+Stories: R0.8 ([#2488](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2488-admins-grant-only-what-they-hold.md)), R0.8a ([#2497](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2497-role-rules-not-yourself-seeded-only.md)).
+
+## Administrators reach the guarded settings of every project
+
+**What changed.** This is a privilege increase. `super_admin`, `admin` and `project_administrator` hold `projects.settings.view` and `projects.settings.manage`, so they read and change the cloud executor, worker egress, AI disclosure, browser and computer-use settings of every project, without a membership. Each such change is marked as a central override in the audit trail. Credentials, models and toolkits of a project stay with its members.
+
+**Who is affected.** Deployments whose administrators should not change those settings in projects they do not belong to.
+
+**What to do.** The built-in sets are locked, so the grants cannot be removed from `admin`. Give those people a custom administration role without `projects.settings.manage` (and without `projects.settings.view`, for reading) instead.
+
+Stories: R0.2 ([#2491](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2491-narrow-administration-permissions.md)), R0.6b ([#2585](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2585-central-project-settings-override.md), [#3024](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-3024-reviewed-configuration-routes-central-settings.md)).
+
+## The six-area navigation is off on upgrade
+
+**What changed.** The admin console lists its pages in six labelled areas (People and access, Projects, Models and spend, Agents and governance, Security, Platform), with a Home per role, view-only pages and the pages each role opens. The setting **Admin › Features › Administration console › Six labelled areas** (`admin_console_areas`) turns the areas on. A new deployment has it on. An upgrade of a deployment that already has administrators writes it **off** for one release, so administrators keep the two unlabelled groups they know.
+
+**Who is affected.** Every administrator of an upgraded deployment.
+
+**What to do.** Tell your administrators, then turn the setting on. A later release removes the setting and the old navigation. See [Six labelled areas](/admin/overview#six-labelled-areas).
+
+Stories: R3.2 ([#2532](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2532-admin-console-areas-flag.md)); the pages that moved: R3.5a ([#2535](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2535-llm-gateway-pages-moved.md)), R3.6 ([#2537](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2537-identity-and-client-pages-moved.md)), R3.7 ([#2538](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2538-configuration-page-by-area.md)).
+
+## Identity trust belongs to the global administrator
+
+**What changed.** An action that changes whom the platform trusts can make any account. It belongs to the global administrator alone, through `identity.sso.trust.manage`: creating, deleting, turning on or off an identity provider, changing its issuer, metadata, certificates, secret or identity attributes, re-binding accounts, creating, rotating or deleting a SCIM client, and binding a SCIM group to an administration role. Accounts are bound to the provider and issuer that signed them in. The settings half (names, scopes, login domains, revoking a SCIM client, bindings to project roles) is open to `identity.sso.settings.manage`, which `admin` holds.
+
+**Who is affected.** A platform administrator who deleted identity providers or made SCIM clients.
+
+**What to do.** Ask a global administrator. Under break-glass, only a sealed elevation at the `super_admin` level may repair identity trust.
+
+Stories: the fix before the ADR ([#2558](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2558-idp-issuer-binding.md)), R0.4c ([#2584](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2584-identity-trust-and-settings-permissions.md)).
+
+## Token scopes are set from a browser session
+
+**What changed.** A token's administration scopes are chosen on the token screen, or with `PUT /api/v2/auth/token/{uuid}/admin_scopes`, only from an OIDC, SAML or Form browser session that is not sealed and not elevated, with a sign-in within the re-authentication limit (15 minutes by default). Every scope must be in the caller's own set. The global administrator's permission, identity trust and the break-glass permissions are never token scopes. The desktop and mobile apps show no scope control.
+
+**Who is affected.** Owners of `inherit` tokens, and identity providers that cannot prove a recent sign-in.
+
+**What to do.** Move each `inherit` token to `scoped` with the scopes it needs, or to `none`, before the sunset date. A holder of `access.roles.view` sees every such token on the **Tokens** tab of Access.
+
+Stories: R1.3a ([#2507](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2507-token-administration-scopes-api.md)), R1.3b ([#2593](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2507-token-screen-administration-scopes.md)), R1.10a ([#2577](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2577-recent-authentication-for-browser-sessions.md)), R1.10b ([#2594](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2594-recent-authentication-saml-and-form.md)).
+
+## Tokens are refused on critical actions
+
+**What changed.** A `scoped` or `inherit` token gets `403 token_critical_action_refused` on every critical administration action: role assignment, the permission matrix, guardrails, a global provider's route, a retention policy that keeps data less long, a legal hold release, SCIM group bindings and project deletion among them. The identity trust actions stay open to an `inherit` token of a standing global administrator until the sunset date. A browser session does a critical action after a recent sign-in.
+
+**Who is affected.** Automation that did one of those actions with a token.
+
+**What to do.** Do the action from the console. The upgrade note lists every critical action.
+
+Stories: R1.2b ([#2592](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2506-tokens-refused-on-critical-actions.md), [#2993](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2993-tokens-refused-only-the-critical-change.md)), R4.1 ([#2547](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2547-recent-authentication-for-critical-actions.md)).
+
+## The initial administrators list is a bootstrap only
+
+**What changed.** `identity.initial_global_admins` (`ELITEA_INITIAL_GLOBAL_ADMINS`) gives `super_admin` at a first sign-in only while no active account holds it. Once one does, a listed account gets no role, and the server logs a warning without the address.
+
+**Who is affected.** Deployments that added administrators by appending to the list.
+
+**What to do.** Add administrators from the console of an existing one, or with `elitea-main admin-role grant`. Empty the list once the first administrator has signed in: the posture check `initial_global_admins_configured` warns while it is set.
+
+Stories: R0.12b ([#2589](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2589-initial-global-admins-is-bootstrap-only.md)), R0.12a ([#2501](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2501-admin-role-operator-command.md)).
+
+## The legacy permission names are deprecated
+
+**What changed.** `runtime.plugins` and `configuration.governance` each cover many subjects; narrow permissions replace them (the `platform.*`, `identity.sso.*`, `mcp.catalogue.manage`, `llm.*` and `agents.governance.*` names). Existing grants keep working until the sunset date. No role can be newly given either name (`400 permission_deprecated`, for every caller). The **Roles** tab of Access lists each custom role that holds one, with the narrow set that replaces it and **Replace now**; the posture check `custom_role_legacy_permission` warns while one is left.
+
+**Who is affected.** Custom roles that hold a legacy name, and automation that grants one.
+
+**What to do.** Replace the legacy names in each custom role before the sunset date, then remove what the role does not need. Grant narrow names in new roles. See [The two legacy permissions end on a date](/admin/users-and-roles#the-two-legacy-permissions-end-on-a-date).
+
+Stories: R0.14a ([#2503](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2503-legacy-permissions-no-new-grants.md)), R0.15 ([#2552](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2552-agent-governance-permission-pair.md)), R4.5 ([#2551](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2551-replace-legacy-permissions-in-custom-roles.md)).
+
+## The sunset date
+
+**What changed.** Four legacy items end on one sunset date: the permission names `runtime.plugins` and `configuration.governance`, `inherit` administration access on tokens (and with it the token-based identity repair), and serving a dangerous action that has no reason. The date is to be set. It will be at least 90 days after the last replacement shipped, and an upgrade note will name it. CI keeps the removal out of every release before that date. Once the date is set, the owner of each `inherit` token gets an e-mail that lists the tokens and the date, and the **Tokens** tab of Access shows it. An `inherit` token ends at the later of the sunset date and 30 days after its owner's notice was delivered, so configure outbound e-mail by then.
+
+**Who is affected.** Every deployment that still has an `inherit` token, a custom role with a legacy name, or a script that sends no reason. A deployment whose only sign-in plane is single sign-on needs a sealed credential of the level `super_admin` before that date, since the token-based identity repair ends with `inherit`: the posture check `no_emergency_path` fails until it has one.
+
+**What to do.** Use the time: move tokens to `scoped`, replace the legacy names, send reasons, and issue sealed credentials (see the [break-glass runbook](/deployment/break-glass-runbook#sealed-credentials)).
+
+Stories: R0.14b ([#2590](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2590-sunset-check.md)), R3.15b ([#2619](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2619-inherit-token-notice.md)).
+
+## Other changes to know
+
+These changes add features rather than take anything away, but an operator should know them:
+
+- **Critical actions ask for a recent sign-in** in the console, within `ELITEA_SESSION_REAUTHENTICATION_MAX_AGE` (15 minutes by default) ([#2547](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2547-recent-authentication-for-critical-actions.md)).
+- **The last administrator** cannot be demoted, suspended, deleted or deprovisioned on any path; only `elitea-main admin-role revoke --override-last-administrator` overrides it ([#2500](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2500-last-administrator-rule.md)).
+- **Several roles per person.** The Users listing returns `admin_roles` and no longer the single `admin_role` ([#2586](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2586-users-listing-drops-admin-role.md)).
+- **Security audit events.** Every change of who holds what is an `admin.access.changed` event, and every break-glass step an `admin.elevation` event, in the audit export ([#2509](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2509-admin-access-changed-security-event.md), [#2517](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2517-admin-elevation-security-event.md)).
+- **Break-glass** is available, with approval required by default. It needs outbound e-mail or the notice webhook to tell people, HTTPS for the sealed sign-in page, and `global.trustedProxyCidrs` behind an ingress. Read [Break-glass access](/admin/break-glass#for-operators) and the [posture checks](/admin/break-glass#posture-checks) ([#2519](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2519-break-glass-access-notices.md), [#2600](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2600-sealed-break-glass-sign-in.md), [#2601](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2601-sealed-source-range-chart-key.md), [#2607](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2607-break-glass-posture-checks.md)).
+- **Form sign-in beside single sign-on** records every administrator's Form sign-in, and a break-glass setting can refuse it administration ([#2529](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2529-form-admin-sign-in-beside-sso.md)).
+- **Administration roles from directory groups.** A global administrator can bind a SCIM group to a narrow built-in role ([#2550](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2550-administration-roles-from-scim-groups.md)).
+
+## After the upgrade
+
+1. Read the **Posture** tab of Access, and clear every `fail` check.
+2. Turn on **Six labelled areas** when your administrators are ready.
+3. Move people from `admin` to the narrow roles they need: the **Administrators** tab of Access suggests them. See the role pages: [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator), [LLM manager](/admin/roles/llm-manager), [Project administrator](/admin/roles/project-administrator), [Security auditor](/admin/roles/security-auditor) and [Emergency access](/admin/roles/emergency-access).
+4. Give the Security auditor role to someone who will not use break-glass, and the Emergency access role to the people who need administrator access only in an incident.
+5. Move `inherit` tokens to `scoped`, and replace the legacy names in custom roles.
+
+## Every upgrade note of the programme
+
+One row per upgrade note, by story. A story's note says what changed in that story, who is affected and what to do.
+
+| Story | Issue | Upgrade note |
+| --- | --- | --- |
+| R0.1a | #2490 | [Administration permissions: the permission registry (#2490, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-22-2490-permission-registry.md) |
+| R0.1b | #2581 | [Administration surface: found by driving the router (#2581, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2581-administration-surface-test.md) |
+| R0.1c | #2582 | [Administration action table (#2582, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2582-administration-action-table.md) |
+| R0.2 | #2491 | [Administration: narrow permissions for both administrator roles (#2491, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2491-narrow-administration-permissions.md) |
+| R0.3 | #2492 | [Administration: the LLM gateway routes accept narrow permissions (#2492, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2492-llm-gateway-narrow-gates.md) |
+| R0.4a | #2493 | [Administration: e-mail, operations and the MCP catalogue accept narrow permissions (#2493, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2493-platform-narrow-gates.md) |
+| R0.4b | #2583 | [Maintenance windows admit an administrator to the routes of their permission (#2583, ADR-0059 R0.4b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2583-maintenance-gate-by-route-permission.md) |
+| R0.4c | #2584 | [Identity trust and settings permissions (#2584, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2584-identity-trust-and-settings-permissions.md) |
+| R0.5 | #2494 | [Administration: Configuration sections accept a narrow permission (#2494, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2494-configuration-sections-narrow-path.md) |
+| R0.6a | #2495 | [Central project membership: `projects.members.manage` and a central removal (#2495)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2495-central-project-membership.md) |
+| R0.6b | #2585 | [Guarded project settings of any project through a central override (#2585)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2585-central-project-settings-override.md) |
+| R0.6b | #3024 | [Configurations: the mode-less project configuration routes take the central settings branch (#3024)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-3024-reviewed-configuration-routes-central-settings.md) |
+| R0.7 | #2496 | [Administration: built-in administrative roles, and their sets are locked (#2496, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2496-built-in-administrative-roles.md) |
+| R0.8 | #2488 | [Admin roles: an administrator can no longer grant permissions they do not hold (issue 2488, ADR-0059 R0.8)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2488-admins-grant-only-what-they-hold.md) |
+| R0.8a | #2497 | [Administration: not yourself, seeded-only permissions and locked sets (#2497, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2497-role-rules-not-yourself-seeded-only.md) |
+| R0.8b | #2574 | [Several administrative roles per person (#2574, ADR-0059 R0.8b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2574-several-administrative-roles-per-person.md) |
+| R0.8c | #2586 | [Administration: the Users listing drops `admin_role`, the Users page assigns several roles (#2586, ADR-0059 R0.8c)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2586-users-listing-drops-admin-role.md) |
+| R0.9a | #2498 | [Administration: the separation matrix and the surface router audit (#2498, #2985)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2498-separation-matrix.md) |
+| R0.9b | #2587 | [Administration: the separation matrix covers the write paths (#2587)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2587-separation-matrix-write-paths.md) |
+| R0.10a | #2499 | [Administration: a history of role grants (#2499, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-22-2499-administrative-role-grant-history.md) |
+| R0.10b | #2588 | [Access read routes: holders of administrative roles and the grant history (#2588, ADR-0059 R0.10b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2588-access-read-routes.md) |
+| R0.11 | #2500 | [Administration: the last administrator cannot be removed (#2500, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2500-last-administrator-rule.md) |
+| R0.12a | #2501 | [Administration: the `elitea-main admin-role` operator command (#2501, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2501-admin-role-operator-command.md) |
+| R0.12b | #2589 | [`identity.initial_global_admins` is a bootstrap only (#2589, ADR-0059 R0.12b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2589-initial-global-admins-is-bootstrap-only.md) |
+| R0.13 | #2502 | [Administration: role-name checks reviewed, the Users listing ranks no role (#2502, ADR-0059 R0.13)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2502-role-name-checks.md) |
+| R0.14a | #2503 | [Administration: runtime.plugins and configuration.governance get no new grants (#2503, ADR-0059 R0.14a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2503-legacy-permissions-no-new-grants.md) |
+| R0.14b | #2590 | [The legacy administration items cannot be removed before their announced date (#2590, ADR-0059 R0.14b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2590-sunset-check.md) |
+| R0.15 | #2552 | [Administration: agent governance gets its own permission pair (#2552)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2552-agent-governance-permission-pair.md) |
+| R1.1 | #2505 | [Administration access on access tokens (#2505, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2505-token-admin-access-columns.md) |
+| R1.2a | #2506 | [The credential decides the administration rights (#2506, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2506-credential-decides-administration-set.md) |
+| R1.2b | #2592 | [Personal access tokens are refused on critical administration actions (#2592, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2506-tokens-refused-on-critical-actions.md) |
+| R1.2b | #2993 | [Tokens are refused only the critical change on governance, provider and retention routes (#2993, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2993-tokens-refused-only-the-critical-change.md) |
+| R1.3a | #2507 | [Auth: personal access tokens take administration scopes (#2507, ADR-0059 R1.3a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2507-token-administration-scopes-api.md) |
+| R1.3b | #2593 | [Web: the token screen sets administration scopes (#2593, ADR-0059 R1.3b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2507-token-screen-administration-scopes.md) |
+| R1.4a | #2508 | [Admin audit rows record the acting roles and the credential kind (#2508, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2508-admin-audit-acting-roles-and-credential-kind.md) |
+| R1.4b | #2576 | [Admin audit role-use fields are in the chain hash and the SIEM export (#2576, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2576-audit-fields-in-chain-and-export.md) |
+| R1.5 | #2509 | [A new security audit event: admin.access.changed (#2509, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2509-admin-access-changed-security-event.md) |
+| R1.5 | #2994 | [admin.access.changed covers central members, pushes and renames (#2994, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2994-admin-access-changed-members-pushes-rename.md) |
+| R1.7 | #2511 | [Every administration mutation writes an admin audit row (#2511, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2511-every-administration-mutation-is-audited.md) |
+| R1.10a | #2577 | [Browser sessions: recent authentication (#2577, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2577-recent-authentication-for-browser-sessions.md) |
+| R1.10b | #2594 | [Recent authentication for SAML and Form sign-in (#2594, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2594-recent-authentication-saml-and-form.md) |
+| R2.1a | #2515 | [Administration: the break-glass elevation ledger (#2515, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2515-elevation-ledger.md) |
+| R2.1b | #2595 | [Administration: the permission resolver reads the break-glass ledger (#2595, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2595-elevation-resolver-union.md) |
+| R2.2a | #2516 | [New Configuration section: Break-glass (#2516, ADR-0059 R2.2a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2516-break-glass-configuration-section.md) |
+| R2.2b | #2596 | [Break-glass: elevation requests, approvals and denials (#2596, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2596-elevation-requests.md) |
+| R2.2c | #2597 | [Break-glass: start and end an elevation (#2597, #3087, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2597-break-glass-start-and-end.md) |
+| R2.3 | #2517 | [Security audit: break-glass elevation steps are `admin.elevation` events (#2517, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2517-admin-elevation-security-event.md) |
+| R2.5a | #2519 | [Break-glass access notices: an outbox table and a sender routine (#2519, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2519-break-glass-access-notices.md) |
+| R2.5b | #2598 | [Break-glass: an optional out-of-band notice webhook (#2598, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2598-break-glass-notice-webhook.md) |
+| R2.6a | #2520 | [Sealed break-glass credentials: a new table and three operator commands (#2520, ADR-0059 R2.6a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2520-sealed-break-glass-credentials.md) |
+| R2.6b | #2599 | [The address `break-glass@centry.user` is reserved; unbound sealed credentials (#2599)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2599-reserved-break-glass-account.md) |
+| R2.7a | #2521 | [Sealed break-glass sessions: a fourth browser session kind and its cookie (#2521, ADR-0059 R2.7a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2521-sealed-session-kind.md) |
+| R2.7b | #2600 | [Sealed break-glass sign-in: a new public page (#2600, ADR-0059 R2.7b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2600-sealed-break-glass-sign-in.md) |
+| R2.7c | #2601 | [Sealed break-glass sign-in: the chart key of the source range (#2601, ADR-0059 R2.7c)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2601-sealed-source-range-chart-key.md) |
+| R2.8a | #2522 | [What an elevation cannot do: `403 elevation_restricted` (#2522)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2522-elevation-restricted.md) |
+| R2.8b | #2602 | [Break-glass: what an elevation can no longer do (#2602, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2602-elevation-limits.md) |
+| R2.9a | #2523 | [Break-glass: the review after use and the revert list (#2523, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2523-elevation-review.md) |
+| R2.10b | #2605 | [Break-glass alert rules and a new gauge (#2605, ADR-0059 R2.10b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2605-break-glass-alert-rules.md) |
+| R2.12a | #2526 | [Break-glass: what an elevated person gives is provisional (#2526, #2606, #2604, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2526-provisional-grants.md) |
+| R2.14b | #2607 | [Access posture: the break-glass checks (#2607)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2607-break-glass-posture-checks.md) |
+| R2.15 | #2529 | [Form sign-in by an administrator beside single sign-on (#2529, ADR-0059 R2.15)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2529-form-admin-sign-in-beside-sso.md) |
+| R3.1a | #2531 | [Administration: the console capability document (#2531, ADR-0059 R3.1a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2531-admin-console-capability-document.md) |
+| R3.2 | #2532 | [Admin console: navigation in six labelled areas, off on upgrade (#2532, ADR-0059 R3.2)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2532-admin-console-areas-flag.md) |
+| R3.3a | #2533 | [Admin console: the index is Home (#2533, ADR-0059 R3.3a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2533-admin-console-home.md) |
+| R3.3b | #2612 | [Admin Home: break-glass requests and queues (#2612, ADR-0059 R3.3b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2612-admin-home-break-glass.md) |
+| R3.4a | #2534 | [Administration: view-only pages, starting with Budgets, and a Roles link (#2534, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-2534-admin-view-only-mode.md) |
+| R3.4b | #2613 | [Administration: every admin page in view-only mode (#2613, ADR-0059 R3.4b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2613-admin-view-only-all-pages.md) |
+| R3.4b | #2613 | [Administration: the remaining admin pages in view-only mode (#2613, ADR-0059 R3.4b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2613-admin-view-only-remaining-pages.md) |
+| R3.5a | #2535 | [Admin console: the LLM gateway tabs are pages of Models and spend (#2535, ADR-0059 R3.5a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2535-llm-gateway-pages-moved.md) |
+| R3.6 | #2537 | [Administration: identity providers, SCIM and client applications moved to their own pages (#2537, ADR-0059 R3.6)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2537-identity-and-client-pages-moved.md) |
+| R3.7 | #2538 | [Admin console: Configuration sections by area, with search (#2538, ADR-0059 R3.7)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2538-configuration-page-by-area.md) |
+| R3.8a | #2539 | [Administration: dangerous actions take a reason (#2539, ADR-0059 R3.8a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2539-reason-on-dangerous-actions.md) |
+| R3.8b | #2614 | [Admin console: dangerous actions send a reason (#2614, ADR-0059 R3.8b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-26-2614-console-sends-reasons.md) |
+| R3.9a | #2540 | [Administration: role definitions and comparison on Access (#2540, ADR-0059 R3.9a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2540-access-role-definitions.md) |
+| R3.9b | #2615 | [The Access page: administrators with several roles, and the matrix as a tab (#2615, ADR-0059 R3.9b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2615-access-page.md) |
+| R3.9c | #2616 | [The Access page: roles as areas, comparison, tokens and the break-glass account (#2616, ADR-0059 R3.9c)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2616-access-page-roles-and-tokens.md) |
+| R3.10a | #2541 | [Break-glass: request, approve and start in the console (#2541, ADR-0059 R3.10a)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2541-break-glass-console.md) |
+| R3.10b | #2617 | [Break-glass: the banner of an elevated session and End now (#2617, ADR-0059 R3.10b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2617-break-glass-banner.md) |
+| R3.11 | #2542 | [Break-glass: the review page (#2542, ADR-0059 R3.11)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2542-break-glass-review-page.md) |
+| R3.12 | #2543 | [Admin console: the Security area is the auditor's home (#2543, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2543-security-area.md) |
+| R3.15b | #2619 | [Inherit tokens: the owner's notice and its delivery time (#2619, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2619-inherit-token-notice.md) |
+| R3.17 | #2621 | [Admin API: the access history lists elevations and central overrides (#2621, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2621-access-history.md) |
+| R4.1 | #2547 | [Critical administration actions ask for a recent sign-in (#2547, ADR-0059 R4.1)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2547-recent-authentication-for-critical-actions.md) |
+| R4.3 | #2549 | [Access review export (#2549)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2549-access-review-export.md) |
+| R4.4a | #2550 | [Administration roles from SCIM groups (#2550)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2550-administration-roles-from-scim-groups.md) |
+| R4.5 | #2551 | [Replace the legacy permissions of custom roles (#2551)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2551-replace-legacy-permissions-in-custom-roles.md) |
+| Fix before the ADR | #2558 | [Accounts are bound to their identity provider (issue 2558)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2558-idp-issuer-binding.md) |
+| Fix before the ADR | #2559 | [Security: only a sign-in can create a personal access token (#2559)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-20-2559-token-mint-credential-kind.md) |
+| Follow-up | #2922 | [Deleting an account records the revocation of its roles (#2922, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2922-account-delete-records-role-revocations.md) |
+| Follow-up | #2944 | [Re-enter the SMTP password or MCP client secret when its destination changes (#2944, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2944-reenter-credential-on-destination-change.md) |
+| Follow-up | #3026 | [Administration: the Entitlement Export section is saved with a write permission (#3026)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-24-3026-entitlement-export-section-write-permission.md) |
+| Follow-up | #3042 | [Administration: the security auditor no longer sees the Roles link (#3042, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-3042-auditor-roles-link-removed.md) |

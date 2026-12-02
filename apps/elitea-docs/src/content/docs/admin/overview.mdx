@@ -21,7 +21,7 @@ The sidebar lists the console's pages in six labelled areas, in this order. Each
 | **Projects** | Projects, App Requests |
 | **Models and spend** | Providers and models, Models and pricing, Tool prices, Usage, Logs, LLM Governance, Budgets and alerts |
 | **Agents and governance** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Credential inventory, Permission trimming, Kill switch |
-| **Security** | Audit Trail, Access history, Data retention |
+| **Security** | Audit Trail, Access history, Break-glass, Data retention |
 | **Platform** | Configuration, Features, Branding, E-mail, Schedules and tasks, Service Descriptors, Secrets, Client applications |
 
 **Schedules and tasks** is one item for two pages: the recurring schedules and the background tasks. A strip of two tabs at the top of either page links the other, and the item is marked on both. The old addresses `/admin/app/schedules` and `/admin/app/tasks` keep working.
@@ -34,11 +34,11 @@ The areas and items in the sidebar come from the [capability document](#what-the
 
 | Role | Areas and items |
 | --- | --- |
-| Global administrator, Platform administrator | All six areas and all their items |
-| LLM manager | Projects (Projects, view only), Models and spend (all seven items; Usage and Logs view only) |
-| Project administrator (all projects) | People and access (SCIM), Projects (Projects, App Requests), Models and spend (Budgets and alerts) |
-| Security auditor | People and access (Access, view only), Security (Audit Trail and Access history, both view only; Break-glass, to review elevations) |
-| Emergency access | Security (Break-glass, to request an elevation) |
+| [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator) | All six areas and all their items |
+| [LLM manager](/admin/roles/llm-manager) | Projects (Projects, view only), Models and spend (all seven items; Usage and Logs view only) |
+| [Project administrator (all projects)](/admin/roles/project-administrator) | People and access (SCIM, view only), Projects (Projects, App Requests), Models and spend (Budgets and alerts, view only) |
+| [Security auditor](/admin/roles/security-auditor) | People and access (Access, view only), Security (Audit Trail and Access history, both view only; Break-glass, to review elevations) |
+| [Emergency access](/admin/roles/emergency-access) | Security (Break-glass, to request an elevation) |
 
 ## The Security area
 
