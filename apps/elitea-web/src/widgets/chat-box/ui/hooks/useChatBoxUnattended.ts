@@ -59,34 +59,63 @@ export function grantForSend(choice: RunChoice, tools: readonly SensitiveToolRef
 
 const PIPELINE_KINDS = new Set(['pipeline', 'state_graph']);
 
-function isPipelineKind(value: unknown): boolean {
-  return typeof value === 'string' && PIPELINE_KINDS.has(value);
+interface AgentTypeShape {
+  readonly entity_name?: unknown;
+  readonly entityName?: unknown;
+  readonly agent_type?: unknown;
+  readonly agentType?: unknown;
+  readonly type?: unknown;
+  readonly kind?: unknown;
+  readonly entity_settings?: { readonly agent_type?: unknown; readonly agentType?: unknown } | null;
+  readonly entitySettings?: { readonly agent_type?: unknown; readonly agentType?: unknown } | null;
 }
 
-function readPipelineType(record: unknown): boolean {
-  if (typeof record !== 'object' || record === null) return false;
-  const row = record as {
-    readonly entity_name?: unknown;
-    readonly entityName?: unknown;
-    readonly agent_type?: unknown;
-    readonly agentType?: unknown;
-    readonly type?: unknown;
-    readonly kind?: unknown;
-    readonly entity_settings?: { readonly agent_type?: unknown; readonly agentType?: unknown } | null;
-    readonly entitySettings?: { readonly agent_type?: unknown; readonly agentType?: unknown } | null;
-  };
-  return [
-    row.entity_name,
-    row.entityName,
+function asAgentTypeShape(record: unknown): AgentTypeShape | undefined {
+  return typeof record === 'object' && record !== null ? record : undefined;
+}
+
+function isPipelineKind(value: unknown): boolean {
+  return typeof value === 'string' && PIPELINE_KINDS.has(value.trim());
+}
+
+function readExplicitAgentType(record: unknown): string | undefined {
+  const row = asAgentTypeShape(record);
+  if (!row) return undefined;
+  const candidates = [
     row.agent_type,
     row.agentType,
-    row.type,
-    row.kind,
     row.entity_settings?.agent_type,
     row.entity_settings?.agentType,
     row.entitySettings?.agent_type,
     row.entitySettings?.agentType,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim() !== '') return candidate.trim();
+  }
+  return undefined;
+}
+
+function readPipelineType(record: unknown): boolean {
+  const row = asAgentTypeShape(record);
+  if (!row) return false;
+  return [
+    row.entity_name,
+    row.entityName,
+    row.type,
+    row.kind,
+    readExplicitAgentType(row),
   ].some(isPipelineKind);
+}
+
+/** Whether `participant` represents an application entity (which may be either a classic agent or a pipeline). */
+export function isApplicationParticipant(participant: unknown): boolean {
+  const row = asAgentTypeShape(participant);
+  return row?.entity_name === 'application' || row?.entityName === 'application';
+}
+
+/** Whether `record` carries an explicit non-empty `agent_type` (on the object or in `entity_settings`). */
+export function hasExplicitAgentType(record: unknown): boolean {
+  return readExplicitAgentType(record) !== undefined;
 }
 
 /** Whether the target participant (or its resolved version details) is a pipeline (`pipeline` / `state_graph`). */

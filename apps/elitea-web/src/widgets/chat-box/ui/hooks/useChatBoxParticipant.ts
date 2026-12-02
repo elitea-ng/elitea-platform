@@ -16,7 +16,7 @@ import { useParticipantName } from '@/features/chat-messages';
 import { toParticipant, toParticipants } from '../ChatBox.helpers';
 import { useChatBoxAttachmentsGate } from './useChatBoxAttachmentsGate';
 import type { ResolvedTarget } from './useChatBoxSend.floor';
-import { isPipelineParticipant } from './useChatBoxUnattended';
+import { hasExplicitAgentType, isApplicationParticipant, isPipelineParticipant } from './useChatBoxUnattended';
 
 interface AgentEditorParticipantDetails {
   readonly id?: string;
@@ -83,6 +83,20 @@ export interface UseChatBoxParticipantResult {
   readonly grantableTools: readonly SensitiveToolRef[] | undefined;
   /** Whether the resolved target is a pipeline, which does not offer "Run to completion". */
   readonly isPipelineTarget: boolean;
+  /** Whether "Run to completion" may be offered for the current target (fails closed for unresolved application targets without `agent_type`). */
+  readonly canOfferUnattended: boolean;
+}
+
+function resolveCanOfferUnattended(
+  participant: unknown,
+  isPipelineTarget: boolean,
+  isPendingOrFailed: boolean,
+): boolean {
+  if (isPipelineTarget) return false;
+  if (isApplicationParticipant(participant) && !hasExplicitAgentType(participant) && isPendingOrFailed) {
+    return false;
+  }
+  return true;
 }
 
 export function useChatBoxParticipant({
@@ -97,7 +111,11 @@ export function useChatBoxParticipant({
     () => toParticipants(conversationParticipants),
     [conversationParticipants],
   );
-  const { activeParticipantDetails: rawParticipantDetails, isLoadingDetails: isFetchingParticipantDetails } = useActiveParticipantDetails({
+  const {
+    activeParticipantDetails: rawParticipantDetails,
+    isLoadingDetails: isFetchingParticipantDetails,
+    isDetailsFailed: isEditorDetailsFailed,
+  } = useActiveParticipantDetails({
     activeParticipant: (activeParticipant ?? null) as Record<string, unknown> | null,
   });
   const agentEditorParticipantDetails = useMemo(() => {
@@ -118,11 +136,16 @@ export function useChatBoxParticipant({
   const areAttachmentsGated = gate.gated;
   // The tools the grant names are the TARGET's (the agent the send goes to); the editor surface keeps its own participant's.
   const versionDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails['version_details']) : gate.versionDetails;
+  const resolvedDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails) : gate.participantDetails;
   const tools = useMemo(() => (versionDetails === undefined ? undefined : grantableTools(versionDetails)), [versionDetails]);
   const isPipelineTarget = useMemo(
-    () => isPipelineParticipant(target.participant, versionDetails),
-    [target.participant, versionDetails],
+    () => isPipelineParticipant(target.participant, versionDetails) || isPipelineParticipant(resolvedDetails),
+    [target.participant, versionDetails, resolvedDetails],
   );
+  const targetDetailsPendingOrFailed = isAgentsPage
+    ? (participantForEditor !== undefined && !isEditorDetailsFailed && (isFetchingParticipantDetails || versionDetails === undefined)) || isEditorDetailsFailed
+    : gate.isResolvingDetails || gate.isDetailsFailed;
+  const canOfferUnattended = resolveCanOfferUnattended(target.participant, isPipelineTarget, targetDetailsPendingOrFailed);
 
   return {
     participantForEditor,
@@ -135,5 +158,6 @@ export function useChatBoxParticipant({
     participantStarters: greeting.starters,
     grantableTools: tools,
     isPipelineTarget,
+    canOfferUnattended,
   };
 }

@@ -788,11 +788,7 @@ impl DockerSupervisor {
             );
         } else {
             self.pending_cleanups.clear(scope);
-            if let Some(runtime_id) = identity.runtime_id() {
-                self.ledger
-                    .confirm_runtime_cleanup(scope, runtime_id)
-                    .await?;
-            }
+            self.confirm_cleanup_best_effort(scope, &identity).await;
         }
         Ok(Reconciliation::Terminal {
             record,

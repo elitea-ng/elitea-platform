@@ -682,6 +682,7 @@ mod compiled;
 
 #[path = "ledger_runtime_cleanup.rs"]
 mod runtime_cleanup;
+pub(crate) use runtime_cleanup::{ExcludedRuntimeCleanupScope, MAX_EXCLUDED_SCOPES};
 
 #[path = "ledger_workspace.rs"]
 mod workspace;

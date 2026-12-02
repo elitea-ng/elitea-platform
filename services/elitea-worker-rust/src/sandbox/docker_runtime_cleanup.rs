@@ -1,11 +1,8 @@
 //! Bounded background sweeper for stopped sandbox runtimes whose initial cleanup failed.
+use crate::sandbox::ledger::{ExcludedRuntimeCleanupScope, MAX_EXCLUDED_SCOPES};
 use super::{DockerSupervisor, JobScope, Phase, SupervisorError, WorkspaceRuntimeReceipt};
 use adk_sandbox::workspace::docker::CodeJobIdentity;
-use std::{
-    collections::HashMap,
-    sync::Mutex,
-    time::Duration,
-};
+use std::{collections::HashMap, sync::Mutex, time::Duration};
 use tokio::time::Instant;
 
 const MAX_PENDING_RUNTIME_CLEANUPS: usize = 1024;
@@ -116,13 +113,29 @@ impl PendingRuntimeCleanups {
             .collect()
     }
 
-    fn tracked_job_keys(&self, limit: usize) -> Vec<Vec<u8>> {
-        self.entries
+    fn tracked_excluded_scopes(&self, limit: usize) -> Vec<ExcludedRuntimeCleanupScope> {
+        let entries = self
+            .entries
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .keys()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut tracked: Vec<_> = entries
+            .iter()
+            .map(|(scope, entry)| (entry.next_retry_at, scope))
+            .collect();
+        tracked.sort_by(|(at_a, scope_a), (at_b, scope_b)| {
+            at_a.cmp(at_b)
+                .then_with(|| scope_a.tenant.cmp(&scope_b.tenant))
+                .then_with(|| scope_a.project.cmp(&scope_b.project))
+                .then_with(|| scope_a.key.cmp(&scope_b.key))
+        });
+        tracked
+            .into_iter()
             .take(limit)
-            .map(|scope| scope.key.to_vec())
+            .map(|(_, scope)| ExcludedRuntimeCleanupScope {
+                tenant_id: scope.tenant.clone(),
+                project_id: scope.project,
+                job_key: scope.key.to_vec(),
+            })
             .collect()
     }
 
@@ -194,6 +207,28 @@ impl DockerSupervisor {
         Ok(())
     }
 
+    pub(super) async fn confirm_cleanup_best_effort(
+        &self,
+        scope: &JobScope,
+        identity: &CodeJobIdentity,
+    ) {
+        let Some(runtime_id) = identity.runtime_id() else {
+            return;
+        };
+        if let Err(error) = self
+            .ledger
+            .confirm_runtime_cleanup(scope, runtime_id)
+            .await
+        {
+            tracing::warn!(
+                operation = "sandbox.runtime_cleanup",
+                job = ?identity,
+                error = %error,
+                "Stopped runtime cleanup succeeded; confirmation write will retry if needed"
+            );
+        }
+    }
+
     async fn reconcile_in_memory_runtime_cleanup(&self, now: Instant) -> bool {
         for (scope, identity, workspace_receipt) in
             self.pending_cleanups.due_entries(now, RUNTIME_CLEANUP_BATCH)
@@ -207,19 +242,7 @@ impl DockerSupervisor {
             {
                 Ok(()) => {
                     self.pending_cleanups.clear(&scope);
-                    if let Some(runtime_id) = identity.runtime_id()
-                        && let Err(error) = self
-                            .ledger
-                            .confirm_runtime_cleanup(&scope, runtime_id)
-                            .await
-                    {
-                        tracing::warn!(
-                            operation = "sandbox.runtime_cleanup",
-                            job = ?identity,
-                            error = %error,
-                            "Stopped runtime cleanup succeeded; confirmation write will retry if needed"
-                        );
-                    }
+                    self.confirm_cleanup_best_effort(&scope, &identity).await;
                     tracing::info!(
                         operation = "sandbox.runtime_cleanup",
                         job = ?identity,
@@ -231,7 +254,7 @@ impl DockerSupervisor {
                         scope,
                         identity.clone(),
                         workspace_receipt,
-                        Instant::now(),
+                        now,
                     );
                     tracing::warn!(
                         operation = "sandbox.runtime_cleanup",
@@ -246,7 +269,10 @@ impl DockerSupervisor {
     }
 
     async fn reconcile_db_runtime_cleanup(&self) -> Result<(), SupervisorError> {
-        let excluded = self.pending_cleanups.tracked_job_keys(256);
+        let excluded = self
+            .pending_cleanups
+            .tracked_excluded_scopes(MAX_EXCLUDED_SCOPES);
+        let now = Instant::now();
         for scope in self
             .ledger
             .pending_runtime_cleanup(
@@ -259,54 +285,84 @@ impl DockerSupervisor {
             let Ok(_permit) = self.stop_capacity.try_acquire() else {
                 break;
             };
-            let record = match self.ledger.read(&scope).await {
-                Ok(record) => record,
-                Err(super::LedgerError::Missing) => continue,
-                Err(error) => return Err(error.into()),
-            };
-            if !matches!(
-                record.phase,
-                Phase::Completed | Phase::Failed | Phase::Cancelled | Phase::Uncertain
-            ) {
-                continue;
-            }
-            let identity = self.bound_identity(&scope).await?;
-            let Some(runtime_id) = identity.runtime_id().map(str::to_owned) else {
-                continue;
-            };
-            let workspace_receipt = self.ledger.terminal_workspace_runtime(&scope).await?;
-            match self
-                .cleanup_runtime_target(&identity, workspace_receipt.as_ref())
-                .await
-            {
-                Ok(()) => {
-                    self.pending_cleanups.clear(&scope);
-                    self.ledger
-                        .confirm_runtime_cleanup(&scope, &runtime_id)
-                        .await?;
-                    tracing::info!(
-                        operation = "sandbox.runtime_cleanup",
-                        job = ?identity,
-                        "Recovered stopped runtime cleanup from durable ledger"
-                    );
-                }
-                Err(error) => {
-                    self.pending_cleanups.record_retry_failure(
-                        scope,
-                        identity.clone(),
-                        workspace_receipt,
-                        Instant::now(),
-                    );
-                    tracing::warn!(
-                        operation = "sandbox.runtime_cleanup",
-                        job = ?identity,
-                        error = %error,
-                        "Recovered stopped runtime cleanup failed; scheduled backoff retry"
-                    );
-                }
-            }
+            self.reconcile_one_db_scope(scope, now).await;
         }
         Ok(())
+    }
+
+    async fn reconcile_one_db_scope(&self, scope: JobScope, now: Instant) {
+        let record = match self.ledger.read(&scope).await {
+            Ok(record) => record,
+            Err(super::LedgerError::Missing) => return,
+            Err(error) => {
+                tracing::warn!(
+                    operation = "sandbox.runtime_cleanup",
+                    error = %error,
+                    "Skipped DB runtime cleanup item after ledger read error; sweep will retry"
+                );
+                return;
+            }
+        };
+        if !matches!(
+            record.phase,
+            Phase::Completed | Phase::Failed | Phase::Cancelled | Phase::Uncertain
+        ) {
+            return;
+        }
+        let identity = match self.bound_identity(&scope).await {
+            Ok(identity) => identity,
+            Err(error) => {
+                tracing::warn!(
+                    operation = "sandbox.runtime_cleanup",
+                    error = %error,
+                    "Skipped DB runtime cleanup item after identity lookup error; sweep will retry"
+                );
+                return;
+            }
+        };
+        if identity.runtime_id().is_none() {
+            return;
+        }
+        let workspace_receipt = match self.ledger.terminal_workspace_runtime(&scope).await {
+            Ok(receipt) => receipt,
+            Err(error) => {
+                tracing::warn!(
+                    operation = "sandbox.runtime_cleanup",
+                    job = ?identity,
+                    error = %error,
+                    "Skipped DB runtime cleanup item after workspace receipt lookup error; sweep will retry"
+                );
+                return;
+            }
+        };
+        match self
+            .cleanup_runtime_target(&identity, workspace_receipt.as_ref())
+            .await
+        {
+            Ok(()) => {
+                self.pending_cleanups.clear(&scope);
+                self.confirm_cleanup_best_effort(&scope, &identity).await;
+                tracing::info!(
+                    operation = "sandbox.runtime_cleanup",
+                    job = ?identity,
+                    "Recovered stopped runtime cleanup from durable ledger"
+                );
+            }
+            Err(error) => {
+                self.pending_cleanups.record_retry_failure(
+                    scope,
+                    identity.clone(),
+                    workspace_receipt,
+                    now,
+                );
+                tracing::warn!(
+                    operation = "sandbox.runtime_cleanup",
+                    job = ?identity,
+                    error = %error,
+                    "Recovered stopped runtime cleanup failed; scheduled backoff retry"
+                );
+            }
+        }
     }
 }
 
@@ -452,7 +508,7 @@ mod tests {
         queue.record_retry_failure(scope.clone(), identity.clone(), None, now);
         assert!(queue.due_entries(now + Duration::from_secs(1), 32).is_empty());
         assert_eq!(queue.due_entries(now + Duration::from_secs(2), 32).len(), 1);
-        assert_eq!(queue.tracked_job_keys(256).len(), 1);
+        assert_eq!(queue.tracked_excluded_scopes(MAX_EXCLUDED_SCOPES).len(), 1);
 
         queue.record_retry_failure(scope.clone(), identity.clone(), None, now + Duration::from_secs(2));
         assert!(queue.due_entries(now + Duration::from_secs(5), 32).is_empty());
@@ -516,5 +572,82 @@ mod tests {
                 .await
         );
         assert_eq!(runtime.cleanups.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn tracked_excluded_scopes_keeps_same_key_across_tenants_and_orders_deterministically() {
+        let queue = PendingRuntimeCleanups::default();
+        let now = Instant::now();
+        let shared_key = [42_u8; 32];
+        let scope_b = JobScope::new("tenant-b".into(), 2, shared_key, [1; 32]).unwrap();
+        let scope_a = JobScope::new("tenant-a".into(), 1, shared_key, [2; 32]).unwrap();
+        let scope_c = JobScope::new("tenant-c".into(), 3, [9_u8; 32], [3; 32]).unwrap();
+
+        queue.record_pending(scope_b.clone(), scope_b.runtime_identity().unwrap(), None, now);
+        queue.record_pending(scope_a.clone(), scope_a.runtime_identity().unwrap(), None, now);
+        queue.record_retry_failure(
+            scope_c.clone(),
+            scope_c.runtime_identity().unwrap(),
+            None,
+            now,
+        );
+
+        let excluded = queue.tracked_excluded_scopes(MAX_EXCLUDED_SCOPES);
+        assert_eq!(
+            excluded,
+            vec![
+                ExcludedRuntimeCleanupScope {
+                    tenant_id: "tenant-a".into(),
+                    project_id: 1,
+                    job_key: shared_key.to_vec(),
+                },
+                ExcludedRuntimeCleanupScope {
+                    tenant_id: "tenant-b".into(),
+                    project_id: 2,
+                    job_key: shared_key.to_vec(),
+                },
+                ExcludedRuntimeCleanupScope {
+                    tenant_id: "tenant-c".into(),
+                    project_id: 3,
+                    job_key: vec![9_u8; 32],
+                },
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn in_memory_retry_uses_passed_now_and_db_confirm_errors_are_non_fatal() {
+        let runtime = Arc::new(FlakyCleanupRuntime {
+            fail_remaining: AtomicUsize::new(1),
+            cleanups: AtomicUsize::new(0),
+        });
+        let supervisor = test_supervisor(Arc::clone(&runtime));
+        let scope = test_scope(11);
+        let identity = scope
+            .runtime_identity()
+            .unwrap()
+            .with_runtime_id("kube:p5k8s:elitea-python-preparation:uid-11".into())
+            .unwrap();
+        // Use a timestamp 60s in the past relative to wall-clock `Instant::now()`.
+        // If `record_retry_failure` used `Instant::now()`, `past + MIN_RETRY_DELAY` would NOT be due.
+        let past = Instant::now() - Duration::from_secs(60);
+        supervisor
+            .pending_cleanups
+            .record_pending(scope.clone(), identity.clone(), None, past);
+
+        assert!(!supervisor.reconcile_in_memory_runtime_cleanup(past).await);
+        assert_eq!(runtime.cleanups.load(Ordering::SeqCst), 1);
+
+        assert!(
+            !supervisor
+                .reconcile_in_memory_runtime_cleanup(past + MIN_RETRY_DELAY)
+                .await
+        );
+        assert_eq!(runtime.cleanups.load(Ordering::SeqCst), 2);
+        assert_eq!(supervisor.pending_cleanups.len(), 0);
+
+        // Both best-effort DB confirmation and per-item DB reconcile tolerate unreachable DB errors.
+        supervisor.confirm_cleanup_best_effort(&scope, &identity).await;
+        supervisor.reconcile_one_db_scope(scope, Instant::now()).await;
     }
 }

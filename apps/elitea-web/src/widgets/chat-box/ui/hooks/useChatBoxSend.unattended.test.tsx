@@ -100,4 +100,110 @@ describe('useChatBoxSend pipeline unattended guard', () => {
     expect(bodies[0]?.['participant_id']).toBe(43);
     expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
   });
+
+  it('resolves details and fails closed when an addressed application omits entity_settings.agent_type', async () => {
+    const UNTYPED_PIPELINE = {
+      id: 46,
+      entity_name: 'application',
+      entity_meta: { id: 246, project_id: '7' },
+      entity_settings: { version_id: '346' },
+    };
+    const UNTYPED_CONFIRMED_AGENT = {
+      id: 47,
+      entity_name: 'application',
+      entity_meta: { id: 247, project_id: '7' },
+      entity_settings: { version_id: '347' },
+    };
+    const UNTYPED_MISSING_AGENT_TYPE = {
+      id: 48,
+      entity_name: 'application',
+      entity_meta: { id: 248, project_id: '7' },
+      entity_settings: { version_id: '348' },
+    };
+    const UNTYPED_FAILED_LOOKUP = {
+      id: 49,
+      entity_name: 'application',
+      entity_meta: { id: 249, project_id: '7' },
+      entity_settings: { version_id: '349' },
+    };
+
+    server.use(
+      http.get('*/elitea_core/application/prompt_lib/7/:appId', ({ params }) => {
+        if (params['appId'] === '246') {
+          return HttpResponse.json({
+            id: 246,
+            versions: [{ id: '346', name: 'base' }],
+            version_details: { id: '346', agent_type: 'pipeline' },
+          });
+        }
+        if (params['appId'] === '247') {
+          return HttpResponse.json({
+            id: 247,
+            versions: [{ id: '347', name: 'base' }],
+            version_details: { id: '347', agent_type: 'agent' },
+          });
+        }
+        if (params['appId'] === '248') {
+          return HttpResponse.json({
+            id: 248,
+            versions: [{ id: '348', name: 'base' }],
+            version_details: { id: '348' },
+          });
+        }
+        return HttpResponse.json({ error: 'unavailable' }, { status: 500 });
+      }),
+    );
+
+    const live = mount(AGENT, [
+      AGENT,
+      UNTYPED_PIPELINE,
+      UNTYPED_CONFIRMED_AGENT,
+      UNTYPED_MISSING_AGENT_TYPE,
+      UNTYPED_FAILED_LOOKUP,
+    ]);
+
+    // 1. Resolved pipeline without entity_settings.agent_type -> omits unattended.
+    bodies = [];
+    await act(async () => {
+      await live()?.startStreamedExecution({
+        conversationUuid: CONVERSATION,
+        payload: { question: '#Pipe go', question_id: 'q-4', addressedTo: [46] },
+      });
+    });
+    expect(bodies[0]?.['participant_id']).toBe(46);
+    expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
+
+    // 2. Detail response missing agent_type -> fails closed (omits unattended).
+    bodies = [];
+    await act(async () => {
+      await live()?.startStreamedExecution({
+        conversationUuid: CONVERSATION,
+        payload: { question: '#Unknown go', question_id: 'q-5', addressedTo: [48] },
+      });
+    });
+    expect(bodies[0]?.['participant_id']).toBe(48);
+    expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
+
+    // 3. Failed lookup -> fails closed (omits unattended).
+    bodies = [];
+    await act(async () => {
+      await live()?.startStreamedExecution({
+        conversationUuid: CONVERSATION,
+        payload: { question: '#Broken go', question_id: 'q-6', addressedTo: [49] },
+      });
+    });
+    expect(bodies[0]?.['participant_id']).toBe(49);
+    expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
+
+    // 4. Confirmed classic agent via fetched details -> includes unattended.
+    bodies = [];
+    await act(async () => {
+      await live()?.startStreamedExecution({
+        conversationUuid: CONVERSATION,
+        payload: { question: '#Agent go', question_id: 'q-7', addressedTo: [47] },
+      });
+    });
+    expect(bodies[0]?.['participant_id']).toBe(47);
+    expect(bodies[0]?.['unattended']).toEqual(GRANT);
+  });
 });

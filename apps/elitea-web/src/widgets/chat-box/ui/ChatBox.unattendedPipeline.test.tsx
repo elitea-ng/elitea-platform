@@ -161,3 +161,83 @@ it('hides Run to completion and omits unattended for a pipeline target across re
     unattended: { continue_step_limit: true, continue_output_limit: true, goal_check: true },
   });
 }, INTEGRATION_TIMEOUT_MS);
+
+function createDeferredResolver() {
+  let released = false;
+  let hits = 0;
+  const waiters: Array<() => void> = [];
+  return {
+    wait: () => {
+      hits += 1;
+      if (released) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        waiters.push(resolve);
+      });
+    },
+    ready: () => hits > 0,
+    release: () => {
+      released = true;
+      while (waiters.length > 0) waiters.shift()?.();
+    },
+  };
+}
+
+it('fails closed during cold-open load for an application lacking entity_settings.agent_type', async () => {
+  const user = userEvent.setup();
+  let gate = createDeferredResolver();
+  let currentType: 'pipeline' | 'agent' = 'pipeline';
+  server.use(
+    http.get('*/elitea_core/application/prompt_lib/2/244', async () => {
+      await gate.wait();
+      return HttpResponse.json({
+        id: 244,
+        name: currentType === 'pipeline' ? 'Delayed Pipeline' : 'Delayed Agent',
+        versions: [{ id: '265', name: 'base' }],
+        version_details: {
+          id: '265',
+          agent_type: currentType,
+          meta: { internal_tools: [] },
+          tools: [],
+        },
+      });
+    }),
+  );
+
+  const UNTYPED_TARGET = {
+    id: '903',
+    entity_name: 'application',
+    entity_meta: { id: 244, project_id: '2', name: 'Delayed Target' },
+    entity_settings: { version_id: '265' },
+  };
+
+  // Cold open: while application details are still pending, Run to completion is NOT offered,
+  // and even a quick submit before details load never leaks unattended onto a pipeline.
+  const pendingView = renderChat(UNTYPED_TARGET);
+  const input = await screen.findByTestId('chat-message-input');
+  await waitFor(() => expect(gate.ready()).toBe(true));
+  expect(screen.queryByTestId('chat-run-to-completion-open')).not.toBeInTheDocument();
+
+  await user.click(input);
+  await user.keyboard('cold open pipeline');
+  await waitFor(() => expect(screen.getByTestId('chat-send-button')).toBeEnabled());
+  await user.keyboard('{Enter}');
+  expect(screen.queryByTestId('chat-run-to-completion-open')).not.toBeInTheDocument();
+
+  gate.release();
+  await waitFor(() => expect(startBodies).toHaveLength(1));
+  expect(startBodies[0]).toMatchObject({ participant_id: 903 });
+  expect(Object.hasOwn(startBodies[0] ?? {}, 'unattended')).toBe(false);
+  expect(screen.queryByTestId('chat-run-to-completion-open')).not.toBeInTheDocument();
+  pendingView.unmount();
+
+  // For a confirmed classic agent without entity_settings.agent_type, hidden while loading then offered after resolution.
+  currentType = 'agent';
+  gate = createDeferredResolver();
+  renderChat(UNTYPED_TARGET);
+  await screen.findByTestId('chat-message-input');
+  await waitFor(() => expect(gate.ready()).toBe(true));
+  expect(screen.queryByTestId('chat-run-to-completion-open')).not.toBeInTheDocument();
+  gate.release();
+  const toggle = await screen.findByTestId('chat-run-to-completion-toggle');
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+}, INTEGRATION_TIMEOUT_MS);
