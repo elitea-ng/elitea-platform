@@ -5,6 +5,7 @@ import type { GridTableSelectAll } from './model';
 export interface UseRowSelectionOptions<Row> {
   /** The rows on the current page. */
   readonly rows: readonly Row[];
+  /** Keep it stable (a module function or `useCallback`): the page's ids are memoised on it. */
   readonly getRowId: (row: Row) => string;
   readonly initialSelected?: readonly string[];
 }
@@ -23,14 +24,19 @@ export function useRowSelection<Row>({ rows, getRowId, initialSelected = [] }: U
   const pageSelected = pageIds.filter((id) => selected.has(id)).length;
   const isAllSelected = pageIds.length > 0 && pageSelected === pageIds.length;
 
+  // The choice between select and clear is made on the latest selection, so two
+  // toggles before a render still go one way and back.
   const toggleAll = useCallback(() => {
     setSelectedIds((previous) => {
-      const page = new Set(pageIds);
-      if (isAllSelected) return previous.filter((id) => !page.has(id));
       const kept = new Set(previous);
+      const allSelected = pageIds.length > 0 && pageIds.every((id) => kept.has(id));
+      if (allSelected) {
+        const page = new Set(pageIds);
+        return previous.filter((id) => !page.has(id));
+      }
       return [...previous, ...pageIds.filter((id) => !kept.has(id))];
     });
-  }, [isAllSelected, pageIds]);
+  }, [pageIds]);
 
   const toggleRow = useCallback((id: string) => {
     setSelectedIds((previous) => (previous.includes(id) ? previous.filter((other) => other !== id) : [...previous, id]));

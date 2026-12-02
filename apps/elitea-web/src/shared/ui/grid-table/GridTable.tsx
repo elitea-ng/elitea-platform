@@ -4,6 +4,8 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { t } from '@/shared/i18n';
+
 export interface GridTableProps {
   /** `GridTableHeader`, then `GridTableBody`. */
   readonly children: ReactNode;
@@ -41,8 +43,8 @@ export function GridTable({
   children,
   isLoading = false,
   isEmpty = false,
-  emptyMessage = 'No data',
-  loadingMessage = 'Loading...',
+  emptyMessage = t('shared.ui.gridTable.empty', 'No data'),
+  loadingMessage = t('shared.ui.gridTable.loading', 'Loading...'),
   'data-testid': dataTestId,
 }: GridTableProps): ReactNode {
   if (isLoading || isEmpty) {
