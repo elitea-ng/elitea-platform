@@ -1142,12 +1142,8 @@ func (h *Handler) MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 
 // ---- shared response helpers ----
 
-// writeUnary marshals a successful bifrost response as JSON, or maps a
+// writeUnaryContext marshals a successful bifrost response as JSON, or maps a
 // *schemas.BifrostError to an OpenAI-shaped error body with the right status.
-func (h *Handler) writeUnary(w http.ResponseWriter, resp interface{}, bErr *schemas.BifrostError) {
-	h.writeUnaryContext(context.Background(), w, resp, bErr)
-}
-
 func (h *Handler) writeUnaryContext(ctx context.Context, w http.ResponseWriter, resp interface{}, bErr *schemas.BifrostError) {
 	if bErr != nil {
 		h.writeOpenAIErrorContext(ctx, w, bErr)

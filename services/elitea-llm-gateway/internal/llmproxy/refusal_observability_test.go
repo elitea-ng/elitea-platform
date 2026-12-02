@@ -66,7 +66,7 @@ func TestEgressRefusalPopulatesProviderReasonErrorCodeAndRedactsSecrets(t *testi
 			Message: "failed to select key: account: credential cred-internal-42: " + account.EgressNotAllowedReason + " https://secret-internal.corp/v1?api_key=sk-SECRETKEY123",
 		},
 		ExtraFields: schemas.BifrostErrorExtraFields{
-			Provider: schemas.VLLM,
+			RoutingInfo: schemas.RoutingInfo{RequestedProvider: schemas.VLLM},
 		},
 	}
 

@@ -322,7 +322,7 @@ func setElapsedHeader(w http.ResponseWriter, overhead time.Duration) {
 // maxRefusalFieldBytes bounds each provider-reported field in the refusal log.
 const maxRefusalFieldBytes = 64
 
-// logProviderRefusal records why a request was refused, with fixed fields
+// logProviderRefusalContext records why a request was refused, with fixed fields
 // only: the status, the provider's error type, code and parameter path, the
 // provider and the model. Each provider-reported field is bounded and reduced
 // to a token charset. The message and the request or response body never
@@ -330,10 +330,6 @@ const maxRefusalFieldBytes = 64
 //
 // Without it, the request log keeps only the status class ("client_error"),
 // and an upstream refusal cannot be told apart from a gateway one.
-func (h *Handler) logProviderRefusal(bErr *schemas.BifrostError) {
-	h.logProviderRefusalContext(context.Background(), bErr)
-}
-
 func (h *Handler) logProviderRefusalContext(ctx context.Context, bErr *schemas.BifrostError) {
 	if bErr == nil {
 		return
@@ -356,9 +352,13 @@ func (h *Handler) logProviderRefusalContext(ctx context.Context, bErr *schemas.B
 		msg = bErr.Error.Message
 	}
 	provider := resolveBifrostProvider(ctx, bErr)
-	model := bErr.ExtraFields.RoutingInfo.Model
+	ri := bErr.ExtraFields.RoutingInfo
+	model := ri.Model
+	if model == "" && ri.IsFallback && ri.PrimaryModel != nil {
+		model = *ri.PrimaryModel
+	}
 	if model == "" {
-		model = bErr.ExtraFields.OriginalModelRequested
+		model = ri.RequestedModel
 	}
 
 	logErrType := orDefault(rawType, normType)
@@ -388,11 +388,15 @@ func (h *Handler) logProviderRefusalContext(ctx context.Context, bErr *schemas.B
 
 func resolveBifrostProvider(ctx context.Context, bErr *schemas.BifrostError) string {
 	if bErr != nil {
-		if p := string(bErr.ExtraFields.RoutingInfo.Provider); p != "" {
-			return gatewaycodes.NormalizeProvider(p)
+		ri := bErr.ExtraFields.RoutingInfo
+		if ri.Provider != "" {
+			return gatewaycodes.NormalizeProvider(string(ri.Provider))
 		}
-		if p := string(bErr.ExtraFields.Provider); p != "" {
-			return gatewaycodes.NormalizeProvider(p)
+		if ri.IsFallback && ri.PrimaryProvider != nil && *ri.PrimaryProvider != "" {
+			return gatewaycodes.NormalizeProvider(string(*ri.PrimaryProvider))
+		}
+		if ri.RequestedProvider != "" {
+			return gatewaycodes.NormalizeProvider(string(ri.RequestedProvider))
 		}
 	}
 	if p := gatewaycodes.ResolvedProvider(ctx); p != "" {
