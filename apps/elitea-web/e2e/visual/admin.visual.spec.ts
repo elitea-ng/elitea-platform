@@ -79,15 +79,14 @@
  * project runs only against the standalone E2E stack, whose Postgres volume is
  * created and seeded by that script.
  */
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { expect, type Locator, type Page } from '@playwright/test';
-import { load } from 'js-yaml';
 
 import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
+import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 
@@ -148,11 +147,11 @@ const ADMIN_SCREENSHOT_STYLE = fileURLToPath(new URL('./admin-screenshot.css', i
  * so its visibility is the inverse of the collapsed state, read off the real
  * DOM rather than off `localStorage`.
  */
-async function adminShellSettled(page: Page): Promise<void> {
+async function adminShellSettled(page: Page, navLabel = 'Schedules and tasks'): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
-  await expect(
-    page.getByRole('navigation', { name: 'Admin navigation' }).getByText('Schedules and tasks'),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('navigation', { name: 'Admin navigation' }).getByText(navLabel)).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 /**
@@ -647,11 +646,11 @@ for (const route of ADMIN_ROUTES) {
  * what MUI's `colorSchemeSelector` resolves against, so polling it is polling
  * the thing the stylesheet keys off.
  */
-async function useLightScheme(page: Page): Promise<void> {
+async function useLightScheme(page: Page, navLabel?: string): Promise<void> {
   await keepThemeOffTheServer(page);
   await page.evaluate(() => window.localStorage.setItem('el-mode', 'light'));
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await adminShellSettled(page);
+  await adminShellSettled(page, navLabel);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-el-scheme')), {
       timeout: 10_000,
@@ -817,20 +816,11 @@ for (const scheme of ['dark', 'light'] as const) {
  * changes, its grant and its reviewers are the same on every run; the ledger
  * of the e2e stack follows the journeys that ran before.
  */
-const REVIEW_EXAMPLE_ID = '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a';
-const SPEC = fileURLToPath(new URL('../../../../services/elitea-main/api/openapi/v2.yaml', import.meta.url));
-
-/** The 200 example of `getElevationReview` in the contract. */
-function reviewExample(): unknown {
-  const spec = load(readFileSync(SPEC, 'utf8')) as {
-    paths: Record<string, { get: { responses: Record<string, { content: Record<string, { example: unknown }> }> } }>;
-  };
-  return spec.paths['/admin/access/elevations/{elevationID}/review']!.get.responses['200']!.content['application/json']!.example;
-}
+const REVIEW_EXAMPLE_ID = ELEVATION_REVIEW_EXAMPLE.elevation.id;
 
 test('@visual admin-break-glass-review', async ({ page }) => {
   // @covers /admin/app/break-glass/reviews/$elevationId
-  const review = reviewExample();
+  const review = ELEVATION_REVIEW_EXAMPLE;
   await page.route(
     (url) => url.pathname.endsWith(`/api/v2/admin/access/elevations/${REVIEW_EXAMPLE_ID}/review`),
     (route) => route.fulfill({ json: review }),
@@ -862,8 +852,9 @@ for (const scheme of ['dark', 'light'] as const) {
           }),
       );
       await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
-      await adminShellSettled(page);
-      if (scheme === 'light') await useLightScheme(page);
+      // The persona's console has one item: its expanded rail shows "Break-glass", not "Schedules and tasks".
+      await adminShellSettled(page, 'Break-glass');
+      if (scheme === 'light') await useLightScheme(page, 'Break-glass');
       await expect(page.getByTestId('admin-home-emergency')).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId('break-glass-request-form')).toBeVisible({ timeout: 20_000 });
       await noProgressBar(page);

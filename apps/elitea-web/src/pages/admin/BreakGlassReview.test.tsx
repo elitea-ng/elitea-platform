@@ -21,11 +21,18 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
 
+import { ELEVATION_REVIEW_EXAMPLE } from '../../../e2e/fixtures/elevationReviewExample';
+
 import { serveConsoleLevel } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const EXAMPLE = getGetElevationReviewResponseMock();
+
+it('serves the visual spec the contract example', () => {
+  // The pinned visual container mounts only this app, so the spec carries a copy.
+  expect(ELEVATION_REVIEW_EXAMPLE).toEqual(EXAMPLE);
+});
 const ID = EXAMPLE.elevation.id;
 const REVIEW_URL = `*/admin/access/elevations/${ID}/review`;
 
