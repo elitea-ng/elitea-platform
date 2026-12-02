@@ -29,6 +29,52 @@ A second view mode, alongside events, shows execution traces and their individua
 
 From the Users page's row menu, the activity drawer filters this same audit data to one account — useful when investigating a specific person's actions rather than browsing the whole trail. See [Users and roles](/admin/users-and-roles).
 
+## Access history
+
+**Security › Access history** answers one question: who changed who can do what? Its address is `/admin/app/security/access-history`. The page changes nothing.
+
+To read it, you need `access.roles.view`. The broader permissions `admin.auth.users` and `modes.users` also open it. The [Security auditor](/admin/users-and-roles) holds `access.roles.view`.
+
+It lists three kinds of entry in one list, newest first:
+
+| Kind | An entry is | What it shows |
+|---|---|---|
+| **Role change** | One administration role assigned to, or removed from, one account. | The account, the role, the actor, the time and the [source](/admin/users-and-roles#role-changes-are-recorded). |
+| **Elevation** | One [break-glass](/admin/break-glass) elevation, at the time of its request. | The people, the level, the approval path, the state, the times, the review state and the reason code. |
+| **Central override** | One write into a project by a person who is not its member, with a central permission. | The project, the writer, the action, the source, the reason code and an elevation mark. |
+
+### Reasons
+
+Every reader sees the reason code of an elevation. The reason **text** needs more:
+
+- You hold `access.breakglass.review` through a standing role.
+- You are signed in through the browser.
+
+An access token and a break-glass session never read the text. An elevation does not give the permission to read it. A central override shows the reason code only. A role change shows the note that was recorded with it, for example the `--reason` of the operator command.
+
+### Filters
+
+- **Person** keeps the entries about one account. That is the account whose role changed, the person elevated, or the writer of a central override. Select such a name in the list to filter to that person.
+- **Kind** keeps one of the three kinds.
+- **From** and **To** keep whole days, in your time zone.
+- **Load older entries** reads the next page.
+
+### What the history holds
+
+Role changes start at the upgrade that added the role history. Central overrides start at the upgrade that added the role-use columns. A change made outside Elitea, such as SQL run by hand, leaves no entry.
+
+Central override entries come from the audit trail. They last as long as audit retention keeps their rows. Role changes and elevations are kept.
+
+### The API
+
+`GET /api/v2/admin/access/history` answers the same list. Its query parameters are:
+
+- `user_id`, `role` and `kind` (`role_grant`, `elevation` or `central_override`). A `role` filter keeps role changes only.
+- `from` and `to`, as RFC 3339 times. `from` is inside the period and `to` is not.
+- `limit` (1 to 200, default 50) and `cursor`.
+
+The answer is `{ "total", "rows", "next_cursor" }`. Each row names its `kind`.
+
 ## What is recorded
 
 A row is written for every change made on the audited areas of the platform: the administration pages, personal access tokens, SCIM, secrets, configurations, projects, budgets, the agent governance routes, and the Marketplace featuring and delisting of a listing. A request on these areas refused for lack of permission writes a row too, a read included. A change whose request fails on an unexpected error still writes its row, with status 500. A successful read writes none.
@@ -37,7 +83,7 @@ A platform test drives every administration change it can list (the routes that 
 
 ## Role use on administration rows
 
-Every row of a request to the administration surface also records the capacity the person acted in. The page does not show these fields yet; the break-glass review, the reason prompt and the access export will. They are in the `centry.audit_events` table today:
+Every row of a request to the administration surface also records the capacity the person acted in. The Audit Trail page does not show these fields; [Access history](#access-history) lists the rows with `central_override`. They are in the `centry.audit_events` table today:
 
 | Column | Meaning |
 |---|---|

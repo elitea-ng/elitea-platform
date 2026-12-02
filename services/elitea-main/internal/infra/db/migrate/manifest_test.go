@@ -1355,9 +1355,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 291: shared/0291_scim_administration_role_bindings.sql, a SCIM group
 	// binding can name an administration role: scim_group_bindings.mode
 	// (project or administration), project_id nullable, and a CHECK that keeps
-	// the two shapes apart (issue 2550, ADR-0059 R4.4a). 290 is claimed by an
-	// open pull request. No permission.
-	require.EqualValues(t, 291, Head(shared))
+	// the two shapes apart (issue 2550, ADR-0059 R4.4a). No permission.
+	//
+	// 292: shared/0292_admin_access_history_indexes.sql, the indexes of the
+	// access history: the central override rows of centry.audit_events
+	// (partial, skipped without the table), admin_role_grants and
+	// admin_elevations newest first (issue 2621, ADR-0059 R3.17). No
+	// permission. 290 stays a gap: an added migration must sit above the
+	// base head (scripts/database/check-migration-version.sh).
+	require.EqualValues(t, 292, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

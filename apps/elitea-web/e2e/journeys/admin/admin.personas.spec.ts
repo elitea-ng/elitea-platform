@@ -72,7 +72,7 @@ const EVERY_AREA: Readonly<Record<string, readonly string[]>> = {
     'permission-trimming',
     'kill-switch',
   ],
-  security: ['audit-trail', 'break-glass', 'data-retention'],
+  security: ['audit-trail', 'access-history', 'break-glass', 'data-retention'],
   platform: [
     'configuration',
     'features',
@@ -89,7 +89,8 @@ const EVERY_AREA: Readonly<Record<string, readonly string[]>> = {
  * Each persona's areas and items in the navigation. The gateway tabs are
  * pages of Models and spend since R3.5a (issue 2535). SCIM and Access are
  * pages of their own since R3.6 (issue 2537); the security auditor opens
- * Access at read through access.roles.view.
+ * Access and the access history at read through access.roles.view, and no Data
+ * retention or Credential inventory (R3.12, issue 2543).
  */
 const PERSONA_AREAS: Readonly<Record<BuiltInAdminRole, Readonly<Record<string, readonly string[]>>>> = {
   super_admin: EVERY_AREA,
@@ -101,7 +102,7 @@ const PERSONA_AREAS: Readonly<Record<BuiltInAdminRole, Readonly<Record<string, r
     models_spend: ['budgets-alerts'],
   },
   // access.breakglass.review opens Break-glass (R3.10a, issue 2541).
-  security_auditor: { people_access: ['access'], security: ['audit-trail', 'break-glass'] },
+  security_auditor: { people_access: ['access'], security: ['audit-trail', 'access-history', 'break-glass'] },
   // access.breakglass.request opens Break-glass alone.
   emergency_access: { security: ['break-glass'] },
 };
