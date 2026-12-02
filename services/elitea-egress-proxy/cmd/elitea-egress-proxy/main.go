@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/config"
 	"github.com/elitea-ng/elitea-platform/services/elitea-egress-proxy/internal/proxy"
@@ -25,7 +26,7 @@ func main() {
 	os.Exit(run())
 }
 
-func run() int {
+func run() (code int) {
 	cfg, cfgErr := config.FromEnv(os.Getenv)
 	// The shared handler (FU-299): the same JSON lines and level as before,
 	// plus the cause chain, typed-fault fields and support_ref.
@@ -35,6 +36,22 @@ func run() int {
 		logger.Error("egress_proxy.config_invalid", "error", cfgErr.Error())
 		return 1
 	}
+
+	obsProvider, err := observability.New(context.Background(), observability.ConfigFromEnv("elitea-egress-proxy", ""))
+	if err != nil {
+		logger.Error("egress_proxy.observability_init_failed", "error", err.Error())
+		return 1
+	}
+	defer func() {
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer shutdownCancel()
+		if err := obsProvider.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("egress_proxy.observability_shutdown_failed", "error", err.Error())
+			if code == 0 {
+				code = 1
+			}
+		}
+	}()
 
 	metrics := proxy.NewMetrics()
 	keys, err := proxy.LoadFileKeys(cfg.PublicKeys, logger, metrics)
@@ -114,7 +131,6 @@ func run() int {
 		"run_max_connections", cfg.RunMaxConnections, "run_max_bytes", cfg.RunMaxBytes,
 		"idle_timeout", cfg.IdleTimeout.String(), "max_connection_lifetime", cfg.MaxConnectionLifetime.String())
 
-	code := 0
 	select {
 	case <-ctx.Done():
 	case err := <-serveErr:

@@ -28,6 +28,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 )
 
@@ -206,6 +207,23 @@ func (h *Handler) checkBudget(
 	if v.allow {
 		return true
 	}
+	providerStr := gatewaycodes.NormalizeProvider(gatewaycodes.ResolvedProvider(ctx))
+	reason := v.code
+	if v.errType == "rate_limit_error" && v.code == gatewaycodes.CodeRateLimitExceeded {
+		reason = gatewaycodes.ReasonPolicyRateLimitExceeded
+	} else if v.errType == budgetErrorType {
+		reason = gatewaycodes.ReasonBudgetExceeded
+	} else if reason == "" {
+		reason = v.errType
+	}
+	gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
+		HTTPStatus: v.status,
+		ErrorType:  v.errType,
+		ErrorCode:  v.code,
+		Reason:     reason,
+		Provider:   providerStr,
+		GRPCCode:   grpcCodeForHTTPStatus(v.status),
+	})
 	if v.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.FormatInt(int64(v.retryAfter/time.Second)+1, 10))
 	}

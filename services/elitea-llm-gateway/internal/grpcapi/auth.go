@@ -12,7 +12,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/peer"
-	"google.golang.org/grpc/status"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 )
 
 // errNoIdentity is a peer certificate that names no single workload identity.
@@ -62,10 +63,22 @@ func validIdentity(value string) bool {
 func (a Allowlist) authorize(ctx context.Context) error {
 	identity, err := verifiedPeerIdentity(ctx)
 	if err != nil {
-		return status.Error(codes.Unauthenticated, "A verified client certificate is required.")
+		return gatewaycodes.Refusal{
+			GRPCCode:  codes.Unauthenticated,
+			ErrorCode: gatewaycodes.CodeUnauthenticated,
+			Reason:    gatewaycodes.ReasonClientCertRequired,
+			Provider:  gatewaycodes.ProviderGateway,
+			Message:   "A verified client certificate is required.",
+		}.GRPCStatus("").Err()
 	}
 	if _, ok := a.identities[identity]; !ok {
-		return status.Error(codes.PermissionDenied, "This client may not call this service.")
+		return gatewaycodes.Refusal{
+			GRPCCode:  codes.PermissionDenied,
+			ErrorCode: gatewaycodes.CodeForbidden,
+			Reason:    gatewaycodes.ReasonClientNotAllowed,
+			Provider:  gatewaycodes.ProviderGateway,
+			Message:   "This client may not call this service.",
+		}.GRPCStatus("").Err()
 	}
 	return nil
 }

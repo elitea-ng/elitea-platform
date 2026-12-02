@@ -28,9 +28,10 @@ import (
 	"sync/atomic"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 )
 
 // Config wires the service to the gateway's handlers.
@@ -77,7 +78,13 @@ func (s *Service) begin() (func(), error) {
 	s.callsMu.Lock()
 	defer s.callsMu.Unlock()
 	if s.draining.Load() {
-		return nil, status.Error(codes.Unavailable, "the gateway is shutting down; retry against another replica")
+		return nil, gatewaycodes.Refusal{
+			GRPCCode:  codes.Unavailable,
+			ErrorCode: gatewaycodes.CodeServiceUnavailable,
+			Reason:    gatewaycodes.ReasonGatewayDraining,
+			Provider:  gatewaycodes.ProviderGateway,
+			Message:   "the gateway is shutting down; retry against another replica",
+		}.GRPCStatus("").Err()
 	}
 	s.calls.Add(1)
 	return s.calls.Done, nil
@@ -109,14 +116,14 @@ func (s *Service) serveStreaming(ctx context.Context, rt route, in *gatewayv1.Ht
 	}
 	defer done()
 	if in == nil {
-		return status.Error(codes.InvalidArgument, "the request is required")
+		return invalidGRPCArgument(ctx, "the request is required")
 	}
 	req, err := newRequest(ctx, rt, in.GetHead(), bytes.NewReader(in.GetBody()), int64(len(in.GetBody())))
 	if err != nil {
 		return err
 	}
 	w := newStreamWriter(send)
-	if err := serveHTTP(s.llm, w, req); err != nil {
+	if err := serveHTTP(s.logger, s.llm, w, req); err != nil {
 		return err
 	}
 	return w.finish()
@@ -129,14 +136,14 @@ func (s *Service) serveUnary(ctx context.Context, handler http.Handler, rt route
 	}
 	defer done()
 	if in == nil {
-		return nil, status.Error(codes.InvalidArgument, "the request is required")
+		return nil, invalidGRPCArgument(ctx, "the request is required")
 	}
 	req, err := newRequest(ctx, rt, in.GetHead(), bytes.NewReader(in.GetBody()), int64(len(in.GetBody())))
 	if err != nil {
 		return nil, err
 	}
 	w := newBufferWriter()
-	if err := serveHTTP(handler, w, req); err != nil {
+	if err := serveHTTP(s.logger, handler, w, req); err != nil {
 		return nil, err
 	}
 	return w.response()
@@ -150,21 +157,31 @@ func (s *Service) serveClientStream(ctx context.Context, rt route, recv func() (
 	defer done()
 	first, err := recv()
 	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, "the request head is required")
+		return nil, invalidGRPCArgument(ctx, "the request head is required")
 	}
 	head := first.GetHead()
 	if head == nil {
-		return nil, status.Error(codes.InvalidArgument, "the first request frame must be the head")
+		return nil, invalidGRPCArgument(ctx, "the first request frame must be the head")
 	}
 	req, err := newRequest(ctx, rt, head, &frameBody{recv: recv}, -1)
 	if err != nil {
 		return nil, err
 	}
 	w := newBufferWriter()
-	if err := serveHTTP(s.llm, w, req); err != nil {
+	if err := serveHTTP(s.logger, s.llm, w, req); err != nil {
 		return nil, err
 	}
 	return w.response()
+}
+
+func invalidGRPCArgument(ctx context.Context, msg string) error {
+	return gatewaycodes.Refusal{
+		GRPCCode:  codes.InvalidArgument,
+		ErrorCode: gatewaycodes.CodeInvalidRequest,
+		Reason:    gatewaycodes.ReasonInvalidGRPCRequest,
+		Provider:  gatewaycodes.ProviderGateway,
+		Message:   msg,
+	}.GRPCStatus(faults.SupportRef(ctx)).Err()
 }
 
 func (s *Service) ChatCompletions(in *gatewayv1.ChatCompletionsRequest, stream gatewayv1.GatewayService_ChatCompletionsServer) error {

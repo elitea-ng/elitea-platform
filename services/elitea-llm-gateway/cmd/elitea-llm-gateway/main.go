@@ -37,9 +37,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/libs/go/secretstrength"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/api"
@@ -61,7 +65,7 @@ func main() {
 
 	level := new(slog.LevelVar)
 	level.Set(parseLevel(cfg.LogLevel))
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+	logger := slog.New(logx.Wrap(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}), describeForLog))
 	slog.SetDefault(logger)
 
 	// A configuration value that must never fall back to a default is wrong:
@@ -95,6 +99,16 @@ func main() {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
+
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{},
+		propagation.Baggage{},
+	))
+	obsProvider, err := observability.New(ctx, observability.ConfigFromEnv("elitea-llm-gateway", ""))
+	if err != nil {
+		logger.Error("FATAL: failed to initialize observability", "err", err)
+		os.Exit(1)
+	}
 
 	// Base mux, passed to the server as its http.Handler; the /llm chi router
 	// is mounted below once the embedded bifrost client is available. /healthz
@@ -648,6 +662,10 @@ func main() {
 	drainCtx, cancelDrain := context.WithTimeout(context.Background(), 5*time.Second)
 	requestLogger.Stop(drainCtx)
 	cancelDrain()
+
+	if !shutdownObservability(obsProvider, logger) {
+		failed = true
+	}
 
 	if failed {
 		os.Exit(1)

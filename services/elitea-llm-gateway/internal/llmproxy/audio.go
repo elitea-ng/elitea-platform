@@ -283,7 +283,7 @@ func (h *Handler) Speech(w http.ResponseWriter, r *http.Request) {
 
 	resp, bErr := h.router.SpeechRequest(ctx, bifReq)
 	if bErr != nil {
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if resp == nil {
@@ -371,7 +371,7 @@ func (h *Handler) Transcription(w http.ResponseWriter, r *http.Request) {
 
 	resp, bErr := h.router.TranscriptionRequest(ctx, bifReq)
 	if bErr != nil {
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if resp == nil {

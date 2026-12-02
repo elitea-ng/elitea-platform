@@ -87,6 +87,9 @@ func TestMainWiring(t *testing.T) {
 		{"grace.StopStreamGrace(", "phase 1 of shutdown is missing — the stream grace would extend the pod's termination window (issue #9)"},
 		{"srv.ShutdownHTTP(", "graceful drain of in-flight SSE streams (§9.5) — without it, deploys truncate live responses"},
 		{"srv.Close(", "the NATS client is never closed — and it MUST close after the billing drain, not inside the HTTP shutdown, or in-flight increments hit a dead connection"},
+		{"observability.New(", "OpenTelemetry TracerProvider is never initialized — incoming traceparent contexts from elitea-main are dropped and gateway spans are never exported"},
+		{"logx.Wrap(", "structured logs lose faults support_ref/cause/code/action enrichment and PII/secret redaction"},
+		{"otel.SetTextMapPropagator(", "W3C TraceContext/Baggage propagation is never installed — gRPC metadata traceparent extraction becomes a no-op"},
 	}
 
 	// Parse each non-test .go file in this package dir individually. (Avoids
