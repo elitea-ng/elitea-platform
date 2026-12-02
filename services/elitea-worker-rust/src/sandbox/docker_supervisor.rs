@@ -12,6 +12,8 @@ mod compiled;
 mod dependency_delivery;
 #[path = "docker_hydration.rs"]
 mod hydration;
+#[path = "docker_runtime_cleanup.rs"]
+mod runtime_cleanup;
 pub(crate) use compiled::SnapshotReconciliation;
 
 use super::{
@@ -27,7 +29,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use super::runtime::CodeJobRuntime;
 use tokio::sync::Semaphore;
 
-use super::ledger::{JobLease, JobLedger, JobRecord, JobScope, LedgerError, Phase};
+use super::ledger::{
+    JobLease, JobLedger, JobRecord, JobScope, LedgerError, Phase, WorkspaceRuntimeReceipt,
+};
+use runtime_cleanup::PendingRuntimeCleanups;
 
 pub(crate) const LEASE_SECONDS: i32 = 60;
 pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(20);
@@ -53,6 +58,7 @@ pub struct DockerSupervisor {
     preparation_languages: Vec<Language>,
     native_platform: Option<super::native_bundle::NativePlatform>,
     compiled_profile: Option<std::sync::Arc<super::compiled_snapshot::SnapshotProfile>>,
+    pending_cleanups: PendingRuntimeCleanups,
 }
 
 /// Receipts contain untrusted code output. Graph state projection remains a
@@ -161,6 +167,7 @@ impl DockerSupervisor {
             preparation_languages: vec![Language::Python],
             native_platform: None,
             compiled_profile: None,
+            pending_cleanups: PendingRuntimeCleanups::default(),
         })
     }
 
@@ -406,6 +413,7 @@ impl DockerSupervisor {
     pub(super) async fn recover_cancellations(&self) {
         let mut interval = tokio::time::interval(Duration::from_secs(2));
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut tick: u64 = 0;
         loop {
             interval.tick().await;
             if let Err(error) = self.reconcile_cancellations().await {
@@ -417,6 +425,8 @@ impl DockerSupervisor {
             if let Err(error) = self.reconcile_code_no_effect_cleanup().await {
                 tracing::error!(error = %error, "sandbox sealed no-effect allocations could not be read; cleanup will retry");
             }
+            self.reconcile_stopped_runtime_cleanup_tick(tick).await;
+            tick = tick.wrapping_add(1);
         }
     }
 
@@ -759,20 +769,30 @@ impl DockerSupervisor {
         // A durable receipt is sufficient for recovery even when cleanup fails.
         // Never force-remove a live workload or discard the persisted result.
         let identity = self.bound_identity(scope).await?;
-        let cleanup_pending = match self.ledger.terminal_workspace_runtime(scope).await? {
-            Some(receipt) => self
-                .runtime
-                .cleanup_workspace(&identity, &receipt)
-                .await
-                .is_err(),
-            None => self.runtime.cleanup(&identity).await.is_err(),
-        };
+        let workspace_receipt = self.ledger.terminal_workspace_runtime(scope).await?;
+        let cleanup_pending = self
+            .cleanup_runtime_target(&identity, workspace_receipt.as_ref())
+            .await
+            .is_err();
         if cleanup_pending {
+            self.pending_cleanups.record_pending(
+                scope.clone(),
+                identity.clone(),
+                workspace_receipt,
+                tokio::time::Instant::now(),
+            );
             tracing::warn!(
                 operation = "sandbox.runtime_cleanup",
                 job = ?identity,
                 "Sandbox receipt is durable; stopped runtime cleanup needs retry"
             );
+        } else {
+            self.pending_cleanups.clear(scope);
+            if let Some(runtime_id) = identity.runtime_id() {
+                self.ledger
+                    .confirm_runtime_cleanup(scope, runtime_id)
+                    .await?;
+            }
         }
         Ok(Reconciliation::Terminal {
             record,

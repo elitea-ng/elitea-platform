@@ -1,0 +1,103 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { installTestEventSource, type TestEventSourceRegistry } from '@/shared/api/sse/testing';
+import { resetConfigForTests } from '@/shared/config/get-config';
+import { server } from '@/test/setup';
+
+import { useChatBoxSend, type UseChatBoxSendResult } from './useChatBoxSend';
+import { resolvedTarget } from './useChatBoxSend.floor';
+
+const BASE = '/api/v2';
+const CONVERSATION = '00000000-0000-4000-8000-0000000000ef';
+const AGENT = { id: 42, entity_name: 'application', entity_settings: { agent_type: 'agent' } };
+const PIPELINE_AS_APP = { id: 43, entity_name: 'application', entity_settings: { agent_type: 'pipeline' } };
+const PIPELINE_ENTITY = { id: 44, entity_name: 'pipeline' };
+const STATE_GRAPH_PIPELINE = { id: 45, entity_name: 'application', entity_settings: { agent_type: 'state_graph' } };
+const GRANT = { grant_id: 'g-1', continue_step_limit: true, continue_output_limit: true, goal_check: true };
+
+let registry: TestEventSourceRegistry;
+let bodies: Record<string, unknown>[];
+
+beforeEach(() => {
+  registry = installTestEventSource();
+  Object.assign(globalThis, { elitea_ui_config: { vite_server_url: BASE, vite_base_uri: '/', vite_public_project_id: 'public-1' } });
+  resetConfigForTests();
+  configureGeneratedClient({ baseUrl: BASE });
+  bodies = [];
+  server.use(
+    http.post(`${BASE}/elitea_core/messages/prompt_lib/7/${CONVERSATION}`, async ({ request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ task_id: 'exec-1', events_url: '/api/v2/executions/7/exec-1/events', response_message_id: 'r-1', execution_generation: 'gen-1' });
+    }),
+  );
+});
+
+afterEach(() => {
+  registry.restore();
+  Reflect.deleteProperty(globalThis, 'elitea_ui_config');
+  resetConfigForTests();
+  resetGeneratedClient();
+});
+
+function mount(targetParticipant: Record<string, unknown>, participants: readonly unknown[]): () => UseChatBoxSendResult | undefined {
+  let live: UseChatBoxSendResult | undefined;
+  function Probe() {
+    live = useChatBoxSend({
+      deps: { createConversation: () => Promise.resolve(undefined), uploadAttachments: () => Promise.resolve({ success: true, uploaded: [] }) },
+      setChatHistory: () => undefined,
+      conversationUuid: CONVERSATION,
+      projectId: 7,
+      projectIdString: '7',
+      target: resolvedTarget(targetParticipant),
+      participants,
+      unattended: () => GRANT,
+    });
+    return null;
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
+  return () => live;
+}
+
+describe('useChatBoxSend pipeline unattended guard', () => {
+  it('carries unattended grant for an agent target', async () => {
+    const live = mount(AGENT, [AGENT, PIPELINE_AS_APP]);
+    await act(async () => {
+      await live()?.startStreamedExecution({ conversationUuid: CONVERSATION, payload: { question: 'go', question_id: 'q-1', participant_id: 42 } });
+    });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.['unattended']).toEqual(GRANT);
+  });
+
+  it('omits unattended grant for pipeline targets and @-addressed pipeline turns', async () => {
+    for (const pipeline of [PIPELINE_AS_APP, PIPELINE_ENTITY, STATE_GRAPH_PIPELINE]) {
+      bodies = [];
+      const live = mount(pipeline, [pipeline]);
+      await act(async () => {
+        await live()?.startStreamedExecution({
+          conversationUuid: CONVERSATION,
+          payload: { question: 'run pipeline', question_id: 'q-2', participant_id: pipeline['id'] },
+        });
+      });
+      expect(bodies).toHaveLength(1);
+      expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
+    }
+
+    // Even when the composer default target is an agent, @/#-addressing a pipeline omits unattended.
+    bodies = [];
+    const live = mount(AGENT, [AGENT, PIPELINE_AS_APP]);
+    await act(async () => {
+      await live()?.startStreamedExecution({
+        conversationUuid: CONVERSATION,
+        payload: { question: '#Pipe go', question_id: 'q-3', addressedTo: [43] },
+      });
+    });
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]?.['participant_id']).toBe(43);
+    expect(Object.hasOwn(bodies[0] ?? {}, 'unattended')).toBe(false);
+  });
+});

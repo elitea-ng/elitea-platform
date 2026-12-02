@@ -16,7 +16,7 @@ pub(crate) use code_recovery::{CodeOwnerObservation, CodeOwnerState};
 pub(crate) use code_recovery_cleanup::CodeCleanupFailure;
 
 /// Construct only from an authenticated invocation, never caller-selected tenant headers.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct JobScope {
     pub(super) tenant: String,
     pub(super) project: i32,
@@ -679,6 +679,9 @@ fn hex(bytes: &[u8]) -> String {
 
 #[path = "ledger_compiled.rs"]
 mod compiled;
+
+#[path = "ledger_runtime_cleanup.rs"]
+mod runtime_cleanup;
 
 #[path = "ledger_workspace.rs"]
 mod workspace;

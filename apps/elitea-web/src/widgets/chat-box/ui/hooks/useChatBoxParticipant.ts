@@ -16,6 +16,7 @@ import { useParticipantName } from '@/features/chat-messages';
 import { toParticipant, toParticipants } from '../ChatBox.helpers';
 import { useChatBoxAttachmentsGate } from './useChatBoxAttachmentsGate';
 import type { ResolvedTarget } from './useChatBoxSend.floor';
+import { isPipelineParticipant } from './useChatBoxUnattended';
 
 interface AgentEditorParticipantDetails {
   readonly id?: string;
@@ -80,6 +81,8 @@ export interface UseChatBoxParticipantResult {
   readonly participantStarters: readonly string[] | undefined;
   /** The tools of the target agent's version (the active one in the editor) that an unattended grant can name (ADR-0045); undefined without an agent. */
   readonly grantableTools: readonly SensitiveToolRef[] | undefined;
+  /** Whether the resolved target is a pipeline, which does not offer "Run to completion". */
+  readonly isPipelineTarget: boolean;
 }
 
 export function useChatBoxParticipant({
@@ -116,6 +119,10 @@ export function useChatBoxParticipant({
   // The tools the grant names are the TARGET's (the agent the send goes to); the editor surface keeps its own participant's.
   const versionDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails['version_details']) : gate.versionDetails;
   const tools = useMemo(() => (versionDetails === undefined ? undefined : grantableTools(versionDetails)), [versionDetails]);
+  const isPipelineTarget = useMemo(
+    () => isPipelineParticipant(target.participant, versionDetails),
+    [target.participant, versionDetails],
+  );
 
   return {
     participantForEditor,
@@ -127,5 +134,6 @@ export function useChatBoxParticipant({
     welcomeMessage: greeting.welcomeMessage,
     participantStarters: greeting.starters,
     grantableTools: tools,
+    isPipelineTarget,
   };
 }

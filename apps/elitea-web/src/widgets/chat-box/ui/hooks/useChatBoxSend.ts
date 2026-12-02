@@ -13,10 +13,7 @@ import { t } from "@/shared/i18n";
 
 import { pickIdAndUuid } from "../ChatBox.helpers";
 import { useOneConversationCreate } from "./useOneConversationCreate";
-import {
-  NO_STREAM_TRANSPORT,
-  type StreamStartOutcome,
-} from "./useChatBoxHandlers.helpers";
+import { NO_STREAM_TRANSPORT, type StreamStartOutcome } from "./useChatBoxHandlers.helpers";
 import {
   adhocParticipants,
   buildChatStreamContext,
@@ -33,6 +30,7 @@ import {
   type UploadAttachmentsOutcome,
 } from "./useChatBoxSend.helpers";
 import { addressedIdsOf, isPeopleOnlyPayload, NO_TARGET, startParticipantId, targetForAddressed, type ResolvedTarget } from "./useChatBoxSend.floor";
+import { isPipelineParticipant } from "./useChatBoxUnattended";
 
 /** @public Params for `useChatBoxSend`. */
 export interface UseChatBoxSendParams {
@@ -202,7 +200,7 @@ export function useChatBoxSend(
       )
         return requireTestTransport(NO_STREAM_TRANSPORT);
       const targetParticipantId = sendTarget.participantId;
-      const grant = unattended?.();
+      const grant = isPipelineParticipant(sendTarget.participant) ? undefined : unattended?.();
       const bodyParams = {
         mcpTokens: await getExecutionTokens(projectIdString),
         conversationUuid,

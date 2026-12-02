@@ -57,6 +57,43 @@ export function grantForSend(choice: RunChoice, tools: readonly SensitiveToolRef
   return result.ok ? { ...result.grant } : undefined;
 }
 
+const PIPELINE_KINDS = new Set(['pipeline', 'state_graph']);
+
+function isPipelineKind(value: unknown): boolean {
+  return typeof value === 'string' && PIPELINE_KINDS.has(value);
+}
+
+function readPipelineType(record: unknown): boolean {
+  if (typeof record !== 'object' || record === null) return false;
+  const row = record as {
+    readonly entity_name?: unknown;
+    readonly entityName?: unknown;
+    readonly agent_type?: unknown;
+    readonly agentType?: unknown;
+    readonly type?: unknown;
+    readonly kind?: unknown;
+    readonly entity_settings?: { readonly agent_type?: unknown; readonly agentType?: unknown } | null;
+    readonly entitySettings?: { readonly agent_type?: unknown; readonly agentType?: unknown } | null;
+  };
+  return [
+    row.entity_name,
+    row.entityName,
+    row.agent_type,
+    row.agentType,
+    row.type,
+    row.kind,
+    row.entity_settings?.agent_type,
+    row.entity_settings?.agentType,
+    row.entitySettings?.agent_type,
+    row.entitySettings?.agentType,
+  ].some(isPipelineKind);
+}
+
+/** Whether the target participant (or its resolved version details) is a pipeline (`pipeline` / `state_graph`). */
+export function isPipelineParticipant(participant: unknown, versionDetails?: unknown): boolean {
+  return readPipelineType(participant) || readPipelineType(versionDetails);
+}
+
 export function useChatBoxUnattended(conversationKey: string | undefined, sensitiveTools: readonly SensitiveToolRef[] | undefined, offered = true): ChatBoxUnattended {
   const grantsOff = useGrantsTurnedOff();
   const [choice, setChoiceState] = useState<RunChoice>(() => (conversationKey === undefined ? undefined : kept.get(conversationKey)) ?? defaultChoice());
