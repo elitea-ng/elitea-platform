@@ -102,7 +102,8 @@ func newAccessReviewPool(t *testing.T) *pgxpool.Pool {
 //	702 holder   holds admin; granted by 703 in January (in the period) and
 //	             once in 2025 (before it); one scoped token, one `none`
 //	             token and one native device anchor; one elevation in
-//	             January, approved by 703, ended, reviewed by 701
+//	             January, approved by 703, ended, reviewed by 701; one
+//	             elevation in February that expired and was never ended
 //	703 granter
 func seedAccessReview(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
@@ -134,6 +135,15 @@ func seedAccessReview(t *testing.T, pool *pgxpool.Pool) {
 			 '2026-01-15T10:06:00Z', '2026-01-15T12:06:00Z', '2026-01-15T11:00:00Z', 'holder', 'review_pending')`,
 		`UPDATE elitea_auth.admin_elevations SET review_state = 'reviewed'
 			WHERE id = '11111111-2222-4333-8444-555555555555'`,
+		// Started in February and expired the same day; nothing set ended_at.
+		`INSERT INTO elitea_auth.admin_elevations
+			(id, user_id, browser_session_ref, level, path, reason_code, reason, ticket,
+			 requester_user_id, approver_user_id, requested_at, decision, decided_at,
+			 started_at, expires_at)
+			VALUES ('22222222-2222-4333-8444-555555555555', 702, 10, 'admin', 'approved', 'incident',
+			 'expired without an end', 'INC-43', 702, 703,
+			 '2026-02-10T10:00:00Z', 'approved', '2026-02-10T10:05:00Z',
+			 '2026-02-10T10:06:00Z', '2026-02-10T12:06:00Z')`,
 		`INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, user_id, outcome, note, created_at)
 			VALUES ('11111111-2222-4333-8444-555555555555', 'review', 701, 'justified',
 			 '` + reviewSecretNote + `', '2026-01-16T09:00:00Z')`,
@@ -251,19 +261,30 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 		t.Fatalf("csv status = %d rows = %q body %s", csvRecorder.Code,
 			csvRecorder.Header().Get(AccessReviewRowsHeader), csvRecorder.Body.String())
 	}
+	// An elevation that expired without an end belongs to its own period only.
+	for target, want := range map[string]string{
+		"?format=csv&sets=elevations&from=2026-02-01&to=2026-02-28": "1",
+		"?format=csv&sets=elevations&from=2026-03-01&to=2026-03-31": "0",
+	} {
+		got := getReview(router, AccessReviewPath+target)
+		if got.Code != http.StatusOK || got.Header().Get(AccessReviewRowsHeader) != want {
+			t.Fatalf("%s: status = %d rows = %q, want %s (body %s)", target, got.Code,
+				got.Header().Get(AccessReviewRowsHeader), want, got.Body.String())
+		}
+	}
 	tokensCSV := getReview(router, AccessReviewPath+"?format=csv&sets=tokens")
 	records, err := csv.NewReader(strings.NewReader(tokensCSV.Body.String())).ReadAll()
 	if err != nil || len(records) != 2 {
 		t.Fatalf("tokens csv = %q (%v)", tokensCSV.Body.String(), err)
 	}
 
-	// Nothing the export reads moved; only its three audit rows were added.
+	// Nothing the export reads moved; only its five audit rows were added.
 	if after := sourceCounts(t, pool); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Fatalf("source counts moved: %v, was %v", after, before)
 	}
 	rows, err := pool.Query(context.Background(), `
 SELECT user_id, entity_type, action, acting_roles, credential_kind FROM centry.audit_events
-ORDER BY id DESC LIMIT 3`)
+ORDER BY id DESC LIMIT 5`)
 	if err != nil {
 		t.Fatalf("read audit rows: %v", err)
 	}
@@ -283,15 +304,15 @@ ORDER BY id DESC LIMIT 3`)
 		}
 		audits++
 	}
-	if audits != 3 {
-		t.Fatalf("audit rows = %d, want 3", audits)
+	if audits != 5 {
+		t.Fatalf("audit rows = %d, want 5", audits)
 	}
 	var auditsAfter int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.audit_events`).Scan(&auditsAfter); err != nil {
 		t.Fatalf("count audit rows: %v", err)
 	}
-	if auditsAfter != auditsBefore+3 {
-		t.Fatalf("audit rows %d -> %d, want 3 more", auditsBefore, auditsAfter)
+	if auditsAfter != auditsBefore+5 {
+		t.Fatalf("audit rows %d -> %d, want 5 more", auditsBefore, auditsAfter)
 	}
 }
 

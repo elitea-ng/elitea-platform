@@ -30944,7 +30944,7 @@ paths:
         - name: to
           in: query
           required: false
-          description: The first instant after the period, RFC 3339 or a date. Open when absent.
+          description: The end of the period. An RFC 3339 time is the first instant after the period; a date (YYYY-MM-DD) is the last day of the period, included. Open when absent.
           schema: { type: string }
       responses:
         '200':

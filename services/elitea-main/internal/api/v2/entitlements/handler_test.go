@@ -334,7 +334,8 @@ func TestAccessReviewRefusals(t *testing.T) {
 	store := reviewFixture()
 	for _, target := range []string{
 		"?format=xml", "?sets=passwords", "?format=csv", "?format=csv&sets=tokens,elevations",
-		"?from=yesterday", "?from=2026-02-01&to=2026-01-01", "?from=2026-01-01&to=2026-01-01",
+		"?from=yesterday", "?from=2026-02-01&to=2026-01-01", "?from=2026-01-02&to=2026-01-01",
+		"?from=2026-01-01T00:00:00Z&to=2026-01-01T00:00:00Z",
 	} {
 		require.Equal(t, http.StatusBadRequest, serveReview(store, AccessReviewPath+target, auditor).Code, target)
 	}
@@ -350,4 +351,24 @@ func TestAccessReviewRefusals(t *testing.T) {
 		require.NotContains(t, recorder.Body.String(), "h@x.io")
 		require.Empty(t, recorder.Header().Get(AccessReviewRowsHeader))
 	}
+}
+
+// A date in `to` is the last day of the period, included; an RFC 3339 time is
+// the first instant after it.
+func TestAccessReviewDateToIncludesTheLastDay(t *testing.T) {
+	for raw, want := range map[string]string{
+		"2026-01-31":           "2026-02-01T00:00:00Z",
+		"2026-12-31":           "2027-01-01T00:00:00Z",
+		"2026-02-01T00:00:00Z": "2026-02-01T00:00:00Z",
+	} {
+		recorder := serveReview(reviewFixture(), AccessReviewPath+"?from=2026-01-01&to="+raw, auditor)
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		var body struct {
+			Period map[string]string `json:"period"`
+		}
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body), recorder.Body.String())
+		require.Equal(t, want, body.Period["to"], raw)
+	}
+	// One day is a period.
+	require.Equal(t, http.StatusOK, serveReview(reviewFixture(), AccessReviewPath+"?from=2026-01-01&to=2026-01-01", auditor).Code)
 }

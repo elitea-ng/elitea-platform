@@ -2,7 +2,8 @@
  * The custom roles with a legacy permission on the Access page (ADR-0059
  * R4.5, issue 2551) against MSW: the list from the contract example (a
  * custom role with runtime.plugins and its proposed set), the replacement
- * that sends the dialog's reason, the refusal, and the posture check that
+ * that sends the dialog's reason, the refusal and the list read again after
+ * it, and the posture check that
  * shows the same list while it needs attention.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -97,6 +98,24 @@ describe('AccessLegacyPermissions', () => {
     expect(await screen.findByTestId('admin-access-legacy-replace-error')).toHaveTextContent(
       'you must hold every permission it removes or adds',
     );
+  });
+
+  it('reads the list again after a refused replacement, so a stale role is not retried', async () => {
+    let reads = 0;
+    server.use(
+      getListLegacyPermissionRolesMockHandler(() => {
+        reads += 1;
+        return reads === 1 ? getListLegacyPermissionRolesResponseMock() : { roles: [] };
+      }),
+      http.post('*/admin/access/legacy_permissions/:role/replace', () =>
+        HttpResponse.json({ error: 'the role changed; read the list again' }, { status: 409 }),
+      ),
+    );
+    renderWithClient(<AccessLegacyPermissions />);
+    await confirmReplacement('plugin_operator');
+
+    await expect.poll(() => reads).toBe(2);
+    await expect.poll(() => screen.queryByTestId('admin-access-legacy-role-plugin_operator')).toBeNull();
   });
 
   it('shows nothing when no custom role holds a legacy permission', async () => {

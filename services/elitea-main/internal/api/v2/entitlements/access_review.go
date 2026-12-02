@@ -25,7 +25,11 @@ package entitlements
 //
 // Every run writes one audit_events row naming the caller, the format, each
 // set with its row count, and the period, BEFORE the first byte leaves. An
-// export the trail cannot record is refused with 503.
+// export the trail cannot record is refused with 503. The row records an
+// export that STARTED, with the counts of its snapshot; it is not updated
+// when the stream fails after the status is sent (a client gone, a read
+// error), so it does not prove that the file arrived whole. The counts are
+// what a whole file holds: compare them, or X-Access-Review-Rows, with it.
 //
 // # Formats
 //
@@ -122,9 +126,14 @@ func parseAccessReview(r *http.Request) (accessReviewRequest, string) {
 		if raw == "" {
 			continue
 		}
-		at, ok := parseInstant(raw)
+		at, dateOnly, ok := parseInstant(raw)
 		if !ok {
 			return request, field.name + " is an RFC 3339 time or a date (YYYY-MM-DD)"
+		}
+		if dateOnly && field.name == "to" {
+			// A date names the last day of the period, included: the bound is
+			// the first instant of the next day.
+			at = at.AddDate(0, 0, 1)
 		}
 		*field.target = at
 	}
@@ -135,14 +144,14 @@ func parseAccessReview(r *http.Request) (accessReviewRequest, string) {
 }
 
 // parseInstant reads an RFC 3339 time, or a date as its first instant in UTC.
-func parseInstant(raw string) (time.Time, bool) {
-	if at, err := time.Parse(time.RFC3339Nano, raw); err == nil {
-		return at.UTC(), true
+func parseInstant(raw string) (at time.Time, dateOnly bool, ok bool) {
+	if parsed, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		return parsed.UTC(), false, true
 	}
-	if at, err := time.Parse(time.DateOnly, raw); err == nil {
-		return at.UTC(), true
+	if parsed, err := time.Parse(time.DateOnly, raw); err == nil {
+		return parsed.UTC(), true, true
 	}
-	return time.Time{}, false
+	return time.Time{}, false, false
 }
 
 // Export answers GET /admin/entitlements/access_review.

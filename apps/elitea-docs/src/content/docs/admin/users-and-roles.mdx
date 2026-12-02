@@ -159,7 +159,7 @@ Both legacy names end on a sunset date, at least 90 days after the last replacem
 
 #### Replace them early in a custom role
 
-The Access page lists each custom role that holds a legacy name, with the narrow set that replaces it. The same list is under the posture check `custom_role_legacy_permission` while it needs attention. **Replace now** removes the legacy names from the role and adds the narrow set, as one edit of the role matrix. It is a critical action: the dangerous-action dialog asks for the role name and a reason, and the change is an `admin.access.changed` event like any other matrix edit.
+The Access page lists each custom role that holds a legacy name, with the narrow set that replaces it. The same list is under the posture check `custom_role_legacy_permission` while it needs attention. **Replace now** removes the legacy names from the role and adds the narrow set, as one edit of the role matrix. A page that a narrow permission gates stays open to the role's holders. A place that still names only the legacy name closes, so check the role after the replacement. It is a critical action: the dangerous-action dialog asks for the role name and a reason, and the change is an `admin.access.changed` event like any other matrix edit.
 
 - **`GET /api/v2/admin/access/legacy_permissions`** lists the roles: `name`, the `legacy` names it holds, the `proposed` set and the names it would `add` (the proposed names it does not hold yet). Built-in roles are not listed: an upgrade sets their sets. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`.
 - **`POST /api/v2/admin/access/legacy_permissions/{role}/replace`** makes the replacement. It needs `configuration.roles.permissions.edit` and the `Elitea-Reason-Code` header, and the rules of every matrix edit apply: you must hold each name it removes and each name it adds (`403`, `role_permission_not_held`, with the names you lack), and you cannot change a role you hold unless you are a global administrator. A built-in role is refused. A role that holds no legacy name, or whose set changed since it was read, gets `409`. Nothing moves on a refusal.
@@ -311,7 +311,7 @@ Replacing an account's role writes two records: the old role `revoked` and the n
 
 ### Export an access review
 
-The Access page exports an access review for a period: every set as one JSON file, or one set as a CSV file. The route is **`GET /api/v2/admin/entitlements/access_review`**, with `format` (`json` or `csv`), `sets` (a comma list; a CSV takes exactly one), and `from` and `to` (RFC 3339 or `YYYY-MM-DD`; `to` is the first instant after the period, and the page sends the day after the last day you pick).
+The Access page exports an access review for a period: every set as one JSON file, or one set as a CSV file. The route is **`GET /api/v2/admin/entitlements/access_review`**, with `format` (`json` or `csv`), `sets` (a comma list; a CSV takes exactly one), and `from` and `to` (RFC 3339 or `YYYY-MM-DD`). A date in `to` is the last day of the period, included; an RFC 3339 time in `to` is the first instant after the period.
 
 | Set | Rows |
 | --- | --- |
@@ -320,7 +320,7 @@ The Access page exports an access review for a period: every set as one JSON fil
 | `tokens` | Each personal access token that has administration access now, an expired one included: its owner, name, access level, scopes and expiry, and whether the owner is suspended. `inherit` tokens also give the date that access ends. Never the token value. |
 | `elevations` | Each break-glass elevation that was open during the period: the account, who asked, the path and level, the reason code and ticket, the decision and the approver, start, expiry and end, how it ended, and its review state and outcome. Never the reason text, the denial text or review notes. |
 
-Reading it needs `access.roles.view` (or `admin.auth.users` or `modes.users`), or `entitlements.export`, so the built-in `security_auditor` role can export it. The sets are read in one consistent snapshot. Every export writes an audit trail record with the format, the sets, the period and the row count of each set, before the first row is sent. If that record cannot be written, the export answers `503` and sends nothing. In a CSV, a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so that a spreadsheet does not run it as a formula. Elitea does not keep the file: store it as your review process requires.
+Reading it needs `access.roles.view` (or `admin.auth.users` or `modes.users`), or `entitlements.export`, so the built-in `security_auditor` role can export it. The sets are read in one consistent snapshot. Every export writes an audit trail record with the format, the sets, the period and the row count of each set, before the first row is sent. If that record cannot be written, the export answers `503` and sends nothing. The record says that an export started and what a whole file holds. It does not say that the file arrived whole: if the download breaks, the file is short of the counts in the record. In a CSV, a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so that a spreadsheet does not run it as a formula. Elitea does not keep the file: store it as your review process requires.
 
 ## Access posture
 

@@ -119,7 +119,7 @@ function useLegacyReplace(): {
       title: t('pages.admin.access.legacy.confirmTitle', 'Replace the legacy permissions of {{role}}', { role: role.name }),
       change: t(
         'pages.admin.access.legacy.confirmChange',
-        'Removes {{legacy}} from the role and adds {{count}} narrow permissions. Every holder of the role keeps the pages it opened.',
+        'Removes {{legacy}} from the role and adds {{count}} narrow permissions. Pages that a narrow permission gates stay open; a place that still names only the legacy name closes, so check the role afterwards.',
         { legacy: role.legacy.join(', '), count: role.add.length },
       ),
       reach: { count: undefined, unit: 'people' },

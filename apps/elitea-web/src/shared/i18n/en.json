@@ -8029,7 +8029,7 @@
   "pages.admin.access.posture.state.warn": "Needs attention",
   "pages.admin.access.posture.title": "Access posture",
   "pages.admin.access.posture.credentialFact": "{{label}} {{id}} ({{level}}, expires {{expires}})",
-  "pages.admin.access.legacy.confirmChange": "Removes {{legacy}} from the role and adds {{count}} narrow permissions. Every holder of the role keeps the pages it opened.",
+  "pages.admin.access.legacy.confirmChange": "Removes {{legacy}} from the role and adds {{count}} narrow permissions. Pages that a narrow permission gates stay open; a place that still names only the legacy name closes, so check the role afterwards.",
   "pages.admin.access.legacy.confirmTitle": "Replace the legacy permissions of {{role}}",
   "pages.admin.access.legacy.error": "The custom roles with a legacy permission could not be read.",
   "pages.admin.access.legacy.failed": "The replacement failed. Read the list again and retry.",

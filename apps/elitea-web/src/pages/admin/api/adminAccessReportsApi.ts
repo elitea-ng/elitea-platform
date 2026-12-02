@@ -13,15 +13,16 @@
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 
 import {
-  exportAccessReview,
+  getExportAccessReviewUrl,
   getGetAccessPostureQueryKey,
   getListLegacyPermissionRolesQueryKey,
   replaceLegacyPermissions,
 } from '@/shared/api/generated/admin/admin';
 import type { ExportAccessReviewParams, LegacyPermissionReplaced } from '@/shared/api/generated/model';
-import { filenameFromContentDisposition, triggerBlobDownload } from '@/shared/lib/download';
+import { downloadFromApi } from '@/shared/lib/download';
 
 import { reasonHeaders, type AdminReason } from '../adminDangerousAction';
+import { adminApiBaseUrl } from '../adminUiConfig';
 
 /** The sets of the export, in the server's order. */
 export const ACCESS_REVIEW_SETS = ['role_holders', 'role_history', 'tokens', 'elevations'] as const;
@@ -38,46 +39,30 @@ export interface AccessReviewDownload {
   readonly toDay: string;
 }
 
-/** The day after `day` (YYYY-MM-DD): the server's `to` is the first instant after the period. */
-export function dayAfter(day: string): string {
-  const next = new Date(`${day}T00:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  return next.toISOString().slice(0, 10);
-}
-
 /**
- * Downloads the export under the server's filename. Rejects when the server
- * refuses (eliteaFetch throws on a non-2xx) or answers with no body, so the
- * caller can say so.
+ * Downloads the export and saves the bytes as the server sent them, under the
+ * server's filename: the JSON is streamed by the server and is never parsed
+ * or re-serialised here, so the file is the one the audit row counted.
+ * Rejects when the server refuses or the request fails, so the caller can say
+ * so.
  */
 export async function downloadAccessReview(request: AccessReviewDownload): Promise<void> {
-  const response = (await exportAccessReview(exportParams(request))) as {
-    readonly data: unknown;
-    readonly headers?: Headers;
-  };
-  const file = request.format === 'csv' ? csvFile(response.data, request.set) : jsonFile(response.data);
-  const filename = filenameFromContentDisposition(response.headers?.get('content-disposition') ?? null, file.name);
-  triggerBlobDownload(file.blob, filename);
+  const result = await downloadFromApi({
+    baseUrl: adminApiBaseUrl(),
+    path: getExportAccessReviewUrl(exportParams(request)),
+    fallbackName: request.format === 'csv' ? `access-review-${request.set ?? 'set'}.csv` : 'access-review.json',
+  });
+  if (!result.ok) throw new Error(`access review export failed: ${result.error.kind}`);
 }
 
-/** The query of a download. */
+/** The query of a download. A date in `to` is the last day, included: the server reads it so. */
 function exportParams(request: AccessReviewDownload): ExportAccessReviewParams {
   return {
     format: request.format,
     ...(request.format === 'csv' && request.set !== undefined ? { sets: request.set } : {}),
     ...(request.fromDay === '' ? {} : { from: request.fromDay }),
-    ...(request.toDay === '' ? {} : { to: dayAfter(request.toDay) }),
+    ...(request.toDay === '' ? {} : { to: request.toDay }),
   };
-}
-
-function csvFile(data: unknown, set: AccessReviewSet | undefined): { readonly blob: Blob; readonly name: string } {
-  if (typeof data !== 'string') throw new Error('access review export: the server answered with no CSV');
-  return { blob: new Blob([data], { type: 'text/csv;charset=utf-8' }), name: `access-review-${set ?? 'set'}.csv` };
-}
-
-function jsonFile(data: unknown): { readonly blob: Blob; readonly name: string } {
-  if (typeof data !== 'object' || data === null) throw new Error('access review export: the server answered with no JSON');
-  return { blob: new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), name: 'access-review.json' };
 }
 
 /** The early replacement of one role's legacy permissions, with the dialog's reason. */
@@ -95,7 +80,9 @@ export function useReplaceLegacyPermissions(): UseMutationResult<
       );
       return response.data as LegacyPermissionReplaced;
     },
-    onSuccess: () =>
+    // Settled, not only on success: a 409 (the role changed) or a 404 (it is
+    // gone) means the list on screen is stale, and its retry would fail again.
+    onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: getListLegacyPermissionRolesQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetAccessPostureQueryKey() }),

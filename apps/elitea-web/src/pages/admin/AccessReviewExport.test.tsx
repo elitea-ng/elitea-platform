@@ -1,7 +1,8 @@
 /**
  * The access review export control of the Access page (ADR-0059 R4.3, issue
  * 2549): it downloads the export for the chosen period, every set as JSON or
- * one set as CSV, and says so when the server refuses.
+ * one set as CSV, saved as the server sent it, and says so when the server
+ * refuses.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
@@ -13,23 +14,30 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { server } from '@/test/setup';
 
 import { AccessReviewExport } from './AccessReviewExport';
-import { dayAfter } from './api/adminAccessReportsApi';
 
-const download = vi.hoisted(() => vi.fn());
-vi.mock('@/shared/lib/download', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/shared/lib/download')>()),
-  triggerBlobDownload: download,
-}));
+/** The files saved: each anchor click with its filename and the blob's text. */
+let saved: { name: string; blob: Blob | undefined }[] = [];
+let lastBlob: Blob | undefined;
 
 const EXPORT_PATH = '*/admin/entitlements/access_review';
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  download.mockClear();
+  saved = [];
+  lastBlob = undefined;
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+    lastBlob = blob as Blob;
+    return 'blob:mock-url';
+  });
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push({ name: this.download, blob: lastBlob });
+  });
 });
 
 afterEach(() => {
   resetGeneratedClient();
+  vi.restoreAllMocks();
 });
 
 function setPeriod(from: string, to: string): void {
@@ -56,13 +64,13 @@ describe('AccessReviewExport', () => {
     fireEvent.change(screen.getByTestId('admin-access-review-choice'), { target: { value: 'tokens' } });
     await userEvent.setup().click(screen.getByTestId('admin-access-review-download'));
 
-    await expect.poll(() => download.mock.calls.length).toBe(1);
+    await expect.poll(() => saved.length).toBe(1);
     expect(query?.get('format')).toBe('csv');
     expect(query?.get('sets')).toBe('tokens');
     expect(query?.get('from')).toBe('2026-01-01');
-    // The last day is included: the server's `to` is the first day after it.
-    expect(query?.get('to')).toBe('2026-02-01');
-    expect(download.mock.calls[0]?.[1]).toBe('access-review-tokens.csv');
+    // The last day is sent as it is: the server reads a date in `to` as included.
+    expect(query?.get('to')).toBe('2026-01-31');
+    expect(saved[0]?.name).toBe('access-review-tokens.csv');
   });
 
   it('downloads every set as JSON by default', async () => {
@@ -70,18 +78,23 @@ describe('AccessReviewExport', () => {
     server.use(
       http.get(EXPORT_PATH, ({ request }) => {
         query = new URL(request.url).searchParams;
-        return HttpResponse.json({ generated_at: '2026-02-01T08:00:00Z', sets: [], counts: {} });
+        // The bytes as the server streams them, with an int64 id past 2^53.
+        return new HttpResponse('{"generated_at":"2026-02-01T08:00:00Z","tokens":[{"id":9007199254740993}]}', {
+          headers: { 'Content-Type': 'application/json' },
+        });
       }),
     );
     renderWithTheme(<AccessReviewExport />);
     setPeriod('2026-03-01', '2026-03-31');
     await userEvent.setup().click(screen.getByTestId('admin-access-review-download'));
 
-    await expect.poll(() => download.mock.calls.length).toBe(1);
+    await expect.poll(() => saved.length).toBe(1);
     expect(query?.get('format')).toBe('json');
     expect(query?.has('sets')).toBe(false);
-    expect(query?.get('to')).toBe('2026-04-01');
-    expect(download.mock.calls[0]?.[1]).toBe('access-review.json');
+    expect(query?.get('to')).toBe('2026-03-31');
+    expect(saved[0]?.name).toBe('access-review.json');
+    // Saved as received: never parsed and re-serialised.
+    expect(await saved[0]?.blob?.text()).toBe('{"generated_at":"2026-02-01T08:00:00Z","tokens":[{"id":9007199254740993}]}');
   });
 
   it('refuses a period that ends before it starts', () => {
@@ -95,11 +108,6 @@ describe('AccessReviewExport', () => {
     renderWithTheme(<AccessReviewExport />);
     await userEvent.setup().click(screen.getByTestId('admin-access-review-download'));
     expect(await screen.findByTestId('admin-access-review-error')).toBeInTheDocument();
-    expect(download).not.toHaveBeenCalled();
-  });
-
-  it('counts days across a month end', () => {
-    expect(dayAfter('2026-12-31')).toBe('2027-01-01');
-    expect(dayAfter('2028-02-28')).toBe('2028-02-29');
+    expect(saved).toHaveLength(0);
   });
 });

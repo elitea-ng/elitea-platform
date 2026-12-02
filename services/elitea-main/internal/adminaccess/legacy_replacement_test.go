@@ -64,3 +64,21 @@ func TestPlanLegacyReplacement(t *testing.T) {
 		t.Fatalf("plan for a role without legacy names = %+v", none)
 	}
 }
+
+// The replacement leaves nothing of the narrowing relation out: no row that a
+// custom role cannot receive (seeded_only, or a legacy name) narrows a legacy
+// name. If one ever did, the replacement would drop what that row opens, and
+// the Access page would have to say so before the replacement.
+func TestNoUngrantableRowNarrowsALegacyName(t *testing.T) {
+	for _, row := range Registry().Rows() {
+		if row.Grantable == GrantableAny && !row.Legacy {
+			continue
+		}
+		for _, legacy := range LegacyNames() {
+			if slices.Contains(row.Narrows, legacy) {
+				t.Errorf("%s (grantable %v, legacy %v) narrows %s: LegacyReplacement drops it",
+					row.Name, row.Grantable, row.Legacy, legacy)
+			}
+		}
+	}
+}

@@ -94,8 +94,11 @@ WHERE token.uuid IS NOT NULL AND token.admin_access <> 'none'
 ORDER BY account.id, token.id`
 
 // An elevation belongs to the period when its life overlaps it: from the
-// request to the end, or to the decision of a request that was not approved.
-// An approved elevation that has not ended is open. $1 from, $2 to.
+// request to the end; or, for a started elevation that was never closed, to
+// its expiry (an active elevation is the predicate expires_at > now(), and no
+// job has to set ended_at, shared 0269); or to the decision of a request that
+// was not approved. A request still pending, or approved and not started, is
+// open. $1 from, $2 to.
 const accessReviewElevationsSQL = `
 SELECT elevation.id::text, elevation.user_id, holder.email,
        elevation.requester_user_id, elevation.approver_user_id, approver.email,
@@ -117,6 +120,7 @@ LEFT JOIN LATERAL (
 LEFT JOIN public.auth_core__user AS reviewer ON reviewer.id = review.user_id
 WHERE elevation.requested_at < $2
   AND COALESCE(elevation.ended_at,
+               elevation.expires_at,
                CASE WHEN elevation.decision IS DISTINCT FROM 'approved' THEN elevation.decided_at END,
                'infinity'::timestamptz) >= $1
 ORDER BY elevation.requested_at, elevation.id`

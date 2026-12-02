@@ -17,7 +17,7 @@ package admin
 // The replacement is a matrix edit and follows its rules
 // (checkMatrixEdit): the caller holds every permission it adds or removes
 // (403 role_permission_not_held), the caller's own role is locked unless the
-// caller is a global administrator (403 role_own_locked), and a built-in role
+// caller is a global administrator (403 role_own_set_locked), and a built-in role
 // is locked for everyone (403 role_set_locked). It writes admin.access.changed
 // with the sets before and after, from which the access.admin_role_changed
 // signal is derived. The action table marks it critical.
