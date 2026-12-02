@@ -10,7 +10,7 @@ Each section says what changed, who is affected and what to do, and links the up
 **What does not change.** Existing administrators keep everything: no grant is removed, and no browser session loses a permission. The changes below are about other credentials, about what a person can do to their own access, and about the console.
 
 <Note>
-This page names no release. The changes arrived over several releases; read the notes dated after the release you upgrade from (see [`docs/upgrading/`](https://github.com/elitea-ng/elitea-platform/tree/main/docs/upgrading)). The legacy items end on one [sunset date](#the-sunset-date), which is named as a date when it is set.
+This page names no release. The changes arrived over several releases; read the notes dated after the release you upgrade from (see [`docs/upgrading/`](https://github.com/elitea-ng/elitea-platform/tree/main/docs/upgrading)). The legacy items end on one [sunset date](#the-sunset-date): 2027-03-01.
 </Note>
 
 ## Before you upgrade
@@ -151,13 +151,13 @@ Stories: R0.14a ([#2503](https://github.com/elitea-ng/elitea-platform/blob/main/
 
 ## The sunset date
 
-**What changed.** Four legacy items end on one sunset date: the permission names `runtime.plugins` and `configuration.governance`, `inherit` administration access on tokens (and with it the token-based identity repair), and serving a dangerous action that has no reason. The date is to be set. It will be at least 90 days after the last replacement shipped, and an upgrade note will name it. CI keeps the removal out of every release before that date. Once the date is set, the owner of each `inherit` token gets an e-mail that lists the tokens and the date, and the **Tokens** tab of Access shows it. An `inherit` token ends at the later of the sunset date and 30 days after its owner's notice was delivered, so configure outbound e-mail by then.
+**What changed.** Four legacy items end on one sunset date, **2027-03-01**: the permission names `runtime.plugins` and `configuration.governance`, `inherit` administration access on tokens (and with it the token-based identity repair), and serving a dangerous action that has no reason. The date is 90 days after the last replacement shipped (2026-12-01, the sealed break-glass sign-in). A later release removes the four items; nothing changes in a running deployment on the date by itself. CI keeps that removal out until 2027-03-01, and until at least two stable minor releases follow the first stable release that contains both replacements. The owner of each `inherit` token gets an e-mail that lists the tokens and the date, and the **Tokens** tab of Access and the token list in Settings show it. An `inherit` token ends at the later of 2027-03-01 and 30 days after its owner's notice was delivered, so configure outbound e-mail now.
 
 **Who is affected.** Every deployment that still has an `inherit` token, a custom role with a legacy name, or a script that sends no reason. A deployment whose only sign-in plane is single sign-on needs a sealed credential of the level `super_admin` before that date, since the token-based identity repair ends with `inherit`: the posture check `no_emergency_path` fails until it has one.
 
 **What to do.** Use the time: move tokens to `scoped`, replace the legacy names, send reasons, and issue sealed credentials (see the [break-glass runbook](/deployment/break-glass-runbook#sealed-credentials)).
 
-Stories: R0.14b ([#2590](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2590-sunset-check.md)), R3.15b ([#2619](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2619-inherit-token-notice.md)).
+Stories: R0.14b ([#2590](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-23-2590-sunset-check.md)), R3.15a ([#2579](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-02-2579-sunset-date.md)), R3.15b ([#2619](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2619-inherit-token-notice.md)).
 
 ## Other changes to know
 
@@ -265,6 +265,7 @@ One row per upgrade note, by story. A story's note says what changed in that sto
 | R3.10b | #2617 | [Break-glass: the banner of an elevated session and End now (#2617, ADR-0059 R3.10b)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2617-break-glass-banner.md) |
 | R3.11 | #2542 | [Break-glass: the review page (#2542, ADR-0059 R3.11)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2542-break-glass-review-page.md) |
 | R3.12 | #2543 | [Admin console: the Security area is the auditor's home (#2543, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2543-security-area.md) |
+| R3.15a | #2579 | [The sunset date is 2027-03-01: the legacy administration items end on it (#2579, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-02-2579-sunset-date.md) |
 | R3.15b | #2619 | [Inherit tokens: the owner's notice and its delivery time (#2619, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-11-25-2619-inherit-token-notice.md) |
 | R3.17 | #2621 | [Admin API: the access history lists elevations and central overrides (#2621, ADR-0059)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2621-access-history.md) |
 | R4.1 | #2547 | [Critical administration actions ask for a recent sign-in (#2547, ADR-0059 R4.1)](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-01-2547-recent-authentication-for-critical-actions.md) |

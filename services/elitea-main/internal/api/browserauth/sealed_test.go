@@ -172,6 +172,15 @@ func serveSealed(handler http.Handler, request *http.Request) *httptest.Response
 	return recorder
 }
 
+// The page's route is the sunset check's replacement marker
+// (adminaccess.SealedSignInRoute) and stays under the browser auth base path.
+func TestSealedSignInPathIsUnderBasePath(t *testing.T) {
+	t.Parallel()
+	if SealedSignInPath != BasePath+"/break-glass" {
+		t.Fatalf("SealedSignInPath = %q, want %q", SealedSignInPath, BasePath+"/break-glass")
+	}
+}
+
 func TestSealedSourceRangeRefusesBeforeTheSelectorLookup(t *testing.T) {
 	fixture := newSealedFixture(t, []string{"203.0.113.0/24"}, nil)
 	fixture.store.failReads = true
