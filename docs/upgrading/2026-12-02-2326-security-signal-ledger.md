@@ -5,10 +5,13 @@
 - Shared migration **0294** creates two empty tables,
   `elitea_runtime.security_signals` and
   `elitea_runtime.security_signal_heads`, with their indexes, and the
-  function `elitea_runtime.security_signal_row_deletable`.
+  functions `elitea_runtime.security_signal_row_deletable` and
+  `elitea_runtime.security_signal_head_deletable`.
 - The ledger is append-only. A database trigger refuses any UPDATE except of
   the clear client address column, refuses every DELETE (the function above
-  answers false) and refuses TRUNCATE.
+  answers false) and refuses TRUNCATE. The head table is guarded the same
+  way: a head only advances by one row or moves to an empty next epoch, and
+  it cannot be deleted or truncated.
 - Nothing writes to the ledger yet; the ingest and the producers come with
   later releases. Signals never use the security audit outbox.
 

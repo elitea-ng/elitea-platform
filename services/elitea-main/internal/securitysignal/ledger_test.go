@@ -23,6 +23,13 @@ func TestAppendRefusesAnEntryThatDoesNotFitTheLedger(t *testing.T) {
 		"no actor":                   func(e *Entry) { e.Actor = Actor{} },
 		"bad conversation id":        func(e *Entry) { e.Correlation.ConversationID = "c-1" },
 		"long client key":            func(e *Entry) { e.ClientKey = strings.Repeat("1", 65) },
+		"platform signal in a project": func(e *Entry) {
+			e.Signal.Type, e.Signal.Category = "platform.sink_changed", "platform"
+		},
+		"actor id is a user id": func(e *Entry) { e.Actor.ID = "42" },
+		"actor id is an email":  func(e *Entry) { e.Actor.ID = "alice@example.com" },
+		"author is an email":    func(e *Entry) { e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: "bob@example.com"} },
+		"author is a user id":   func(e *Entry) { e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: "7"} },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

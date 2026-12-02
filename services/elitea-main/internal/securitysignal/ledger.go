@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -221,8 +222,16 @@ func (e Entry) validate() error {
 	if s.Confidence != "" && !s.Confidence.Valid() {
 		return bad("signal.confidence")
 	}
-	if e.Actor.Type == "" || e.Actor.ID == "" {
-		return bad("actor")
+	if s.Category == "platform" && e.ProjectID != 0 {
+		// Every platform.* signal belongs to the platform partition
+		// (ADR-0058 decision 4, "Which project owns a signal").
+		return bad("project_id (a platform signal belongs to the platform partition)")
+	}
+	if e.Actor.Type == "" || e.Actor.ID == "" || !surrogateShaped(e.Actor.ID) {
+		return bad("actor.id")
+	}
+	if p := s.Provenance; p != nil && p.Author != "" && !surrogateShaped(p.Author) {
+		return bad("signal.provenance.author")
 	}
 	if c := e.Correlation; c != nil {
 		if c.ConversationID != "" {
@@ -257,6 +266,21 @@ func (e Entry) normalized() Entry {
 	return e
 }
 
+// surrogateShaped refuses the two shapes a person's identity has in this
+// platform, a numeric user id and an email address, in a field that must
+// hold a subject surrogate: the chained form can never be corrected or
+// erased, so such a value must not get in. The full surrogate check
+// (a value the surrogate table issued) comes with E0.3.
+func surrogateShaped(id string) bool {
+	if strings.Contains(id, "@") || len(id) > 128 {
+		return false
+	}
+	if _, err := strconv.ParseUint(id, 10, 64); err == nil {
+		return false
+	}
+	return true
+}
+
 // canonical is the chained form of e at one chain position.
 func (e Entry) canonical(partition string, epoch, partitionSeq int64) ([]byte, error) {
 	raw, err := json.Marshal(Canonical{
@@ -274,14 +298,17 @@ func (e Entry) canonical(partition string, epoch, partitionSeq int64) ([]byte, e
 	return raw, nil
 }
 
-// lockHeadSQL creates the partition head on first use and locks it. ON
-// CONFLICT DO UPDATE takes the row lock, so two first writers of a
-// partition serialise here instead of both reading last_seq 0.
+// createHeadSQL creates the partition head on first use; lockHeadSQL then
+// locks it. Two first writers of a partition both insert-or-skip and then
+// serialise on the row lock, so neither reads last_seq 0 twice. Unlike ON
+// CONFLICT DO UPDATE, an existing head gets no extra row version per append.
+const createHeadSQL = `
+INSERT INTO elitea_runtime.security_signal_heads (partition) VALUES ($1)
+ON CONFLICT (partition) DO NOTHING`
+
 const lockHeadSQL = `
-INSERT INTO elitea_runtime.security_signal_heads AS head (partition)
-VALUES ($1)
-ON CONFLICT (partition) DO UPDATE SET partition = head.partition
-RETURNING head.epoch, head.last_seq, head.last_hash`
+SELECT epoch, last_seq, last_hash FROM elitea_runtime.security_signal_heads
+ WHERE partition = $1 FOR UPDATE`
 
 // insertSignalSQL appends the row and moves the head in one statement.
 const insertSignalSQL = `
@@ -314,6 +341,10 @@ func NewAppender(meter metric.Meter) *Appender {
 // the caller's transaction: one head-row lock, prev_hash, hash, the row and
 // the head move. An error means nothing is written, and the caller's
 // transaction must be rolled back.
+//
+// The head lock is held until the caller's transaction ends. A transaction
+// that appends to several partitions must lock them in ascending partition
+// order, or two such transactions can deadlock: use AppendAll for that.
 func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) {
 	if tx == nil {
 		return Row{}, ErrNoTransaction
@@ -328,7 +359,10 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		lastHash       []byte
 	)
 	started := time.Now()
-	err := tx.QueryRow(ctx, lockHeadSQL, partition).Scan(&epoch, &lastSeq, &lastHash)
+	_, err := tx.Exec(ctx, createHeadSQL, partition)
+	if err == nil {
+		err = tx.QueryRow(ctx, lockHeadSQL, partition).Scan(&epoch, &lastSeq, &lastHash)
+	}
 	recordHeadLockWait(ctx, a.headLockWait, partition, err, time.Since(started))
 	if err != nil {
 		return Row{}, fmt.Errorf("%w: lock partition head: %w", ErrAppendFailed, err)
@@ -381,4 +415,25 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		return Row{}, fmt.Errorf("%w: partition head moved during the append", ErrAppendFailed)
 	}
 	return row, nil
+}
+
+// AppendAll appends several entries in one transaction, locking their
+// partitions in ascending order (project id) so that two batches over the
+// same partitions never deadlock. Entries of one partition keep their input
+// order. The rows are returned in input order.
+func (a *Appender) AppendAll(ctx context.Context, tx pgx.Tx, entries []Entry) ([]Row, error) {
+	order := make([]int, len(entries))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool { return entries[order[i]].ProjectID < entries[order[j]].ProjectID })
+	rows := make([]Row, len(entries))
+	for _, i := range order {
+		row, err := a.Append(ctx, tx, entries[i])
+		if err != nil {
+			return nil, err
+		}
+		rows[i] = row
+	}
+	return rows, nil
 }

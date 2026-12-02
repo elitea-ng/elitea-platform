@@ -32,6 +32,13 @@
 -- deletion: E0.16a) replace that function in their own migrations; no
 -- trigger is rewritten. TRUNCATE is refused.
 --
+-- THE HEAD IS GUARDED TOO, because the verifier checks the current epoch's
+-- length and last hash against it. An UPDATE may only advance the head by
+-- one row in its epoch, or rotate it to the next epoch with an empty head
+-- (E0.7a2). A DELETE asks elitea_runtime.security_signal_head_deletable
+-- (partition), created here returning false (project deletion, E0.16a,
+-- replaces it). TRUNCATE is refused.
+--
 -- Signals do NOT use elitea_runtime.security_audit_outbox: its durable store
 -- refuses every delete and its canonical form holds the user id.
 --
@@ -159,4 +166,50 @@ $$;
 DROP TRIGGER IF EXISTS security_signals_no_truncate ON elitea_runtime.security_signals;
 CREATE TRIGGER security_signals_no_truncate
     BEFORE TRUNCATE ON elitea_runtime.security_signals
+    FOR EACH STATEMENT EXECUTE FUNCTION elitea_runtime.security_signals_no_truncate();
+
+-- The head advances one row at a time, or rotates to an empty next epoch.
+CREATE OR REPLACE FUNCTION elitea_runtime.security_signal_heads_guard()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        IF NOT coalesce(elitea_runtime.security_signal_head_deletable(OLD.partition), false) THEN
+            RAISE EXCEPTION 'security signal head % may not be deleted', OLD.partition
+                USING ERRCODE = 'integrity_constraint_violation';
+        END IF;
+        RETURN OLD;
+    END IF;
+    IF NEW.partition IS DISTINCT FROM OLD.partition THEN
+        RAISE EXCEPTION 'security signal heads may only advance or rotate'
+            USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    IF NEW.epoch = OLD.epoch AND NEW.last_seq = OLD.last_seq + 1 THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.epoch = OLD.epoch + 1 AND NEW.last_seq = 0
+       AND NEW.last_hash = decode(repeat('00', 32), 'hex') THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'security signal heads may only advance or rotate'
+        USING ERRCODE = 'integrity_constraint_violation';
+END
+$$;
+
+DO $$
+BEGIN
+    IF to_regprocedure('elitea_runtime.security_signal_head_deletable(text)') IS NULL THEN
+        CREATE FUNCTION elitea_runtime.security_signal_head_deletable(p_partition text)
+        RETURNS boolean LANGUAGE sql STABLE AS $fn$ SELECT false $fn$;
+    END IF;
+END
+$$;
+
+DROP TRIGGER IF EXISTS security_signal_heads_guard ON elitea_runtime.security_signal_heads;
+CREATE TRIGGER security_signal_heads_guard
+    BEFORE UPDATE OR DELETE ON elitea_runtime.security_signal_heads
+    FOR EACH ROW EXECUTE FUNCTION elitea_runtime.security_signal_heads_guard();
+
+DROP TRIGGER IF EXISTS security_signal_heads_no_truncate ON elitea_runtime.security_signal_heads;
+CREATE TRIGGER security_signal_heads_no_truncate
+    BEFORE TRUNCATE ON elitea_runtime.security_signal_heads
     FOR EACH STATEMENT EXECUTE FUNCTION elitea_runtime.security_signals_no_truncate();

@@ -28,7 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -61,7 +61,11 @@ type Report struct {
 	// Checked counts the rows that verified.
 	Checked int64
 	// Current is true when the epoch is the partition's current one; Length
-	// is then the head's last_seq, which the walk must reach.
+	// is then the head's last_seq, which the walk must reach. For an earlier
+	// (closed) epoch the length is not stored here: rows removed from the
+	// end of a closed epoch are found by the signed epoch link of E0.7b,
+	// which records the length and head hash of the epoch it closes. Until
+	// then Report.Current false means "verified up to the last stored row".
 	Current bool
 	Length  int64
 	// Break is the first place the chain does not verify; nil when it holds.
@@ -77,6 +81,15 @@ type DB interface {
 
 const verifyHeadSQL = `
 SELECT epoch, last_seq, last_hash FROM elitea_runtime.security_signal_heads WHERE partition = $1`
+
+const verifyAnyRowSQL = `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signals WHERE partition = $1)`
+
+const verifyEpochRowSQL = `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signals WHERE partition = $1 AND epoch = $2)`
+
+// partitionPattern is the stored partition form (shared migration 0294).
+var partitionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,18})$`)
 
 const verifyPageSQL = `
 SELECT id, partition, epoch, partition_seq, event_id::text, project_id, signal_type, category,
@@ -110,7 +123,7 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64) (Rep
 	if db == nil {
 		return Report{}, errors.New("security signal verify needs a database")
 	}
-	if _, err := strconv.ParseInt(partition, 10, 64); err != nil || epoch < 1 {
+	if !partitionPattern.MatchString(partition) || epoch < 1 {
 		return Report{}, errors.New("security signal verify needs a partition and an epoch of 1 or more")
 	}
 	report := Report{Partition: partition, Epoch: epoch}
@@ -122,11 +135,30 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64) (Rep
 	err := db.QueryRow(ctx, verifyHeadSQL, partition).Scan(&headEpoch, &headSeq, &headHash)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		// Nothing was ever appended to the partition.
+		// No head: nothing may have been appended to the partition. Rows
+		// without a head mean the head was removed.
+		var stored bool
+		if err := db.QueryRow(ctx, verifyAnyRowSQL, partition).Scan(&stored); err != nil {
+			return report, fmt.Errorf("read security signals: %w", err)
+		}
+		if stored {
+			report.Break = &Break{Partition: partition, Epoch: epoch, PartitionSeq: 1, Reason: "the partition head is missing"}
+			return report, nil
+		}
 	case err != nil:
 		return report, fmt.Errorf("read the security signal head: %w", err)
 	case headEpoch == epoch:
 		report.Current, report.Length = true, headSeq
+	case epoch > headEpoch:
+		// An epoch after the head's: no row may exist there.
+		var stored bool
+		if err := db.QueryRow(ctx, verifyEpochRowSQL, partition, epoch).Scan(&stored); err != nil {
+			return report, fmt.Errorf("read security signals: %w", err)
+		}
+		if stored {
+			report.Break = &Break{Partition: partition, Epoch: epoch, PartitionSeq: 1, Reason: "rows in an epoch after the head's"}
+			return report, nil
+		}
 	}
 
 	var current *storedRow

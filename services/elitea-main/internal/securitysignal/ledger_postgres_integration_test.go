@@ -496,3 +496,104 @@ func TestDuplicateEventIDAndRollback(t *testing.T) {
 		t.Fatal(report.Break)
 	}
 }
+
+func TestVerifierFindsAMissingOrSkippedHead(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	appendMany(t, pool, 7, 5, 5)
+	appendMany(t, pool, 11, 5, 5)
+
+	// Rows in an epoch after the head's.
+	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET epoch = 2 WHERE partition = '11' AND partition_seq = 5`)
+	if report := verifyEpoch(t, pool, "11", 2); report.Break == nil || !strings.Contains(report.Break.Reason, "after the head") {
+		t.Fatalf("rows beyond the head's epoch: %+v", report.Break)
+	}
+
+	// The head removed behind the trigger.
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signal_heads WHERE partition = '7'`)
+	if report := verifyEpoch(t, pool, "7", 1); report.Break == nil || !strings.Contains(report.Break.Reason, "head is missing") {
+		t.Fatalf("a partition with rows and no head: %+v", report.Break)
+	}
+	// A partition that never had a row verifies empty.
+	if report := verifyEpoch(t, pool, "8", 1); report.Break != nil || report.Checked != 0 {
+		t.Fatalf("an empty partition: %+v", report)
+	}
+	// Only the stored partition form is accepted.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, bad := range []string{"007", "+7", "-1", ""} {
+		if _, err := VerifyEpoch(ctx, tx, bad, 1); err == nil {
+			t.Errorf("partition %q was accepted", bad)
+		}
+	}
+}
+
+func TestHeadOnlyAdvancesOrRotates(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	appendMany(t, pool, 12, 3, 3)
+	for name, statement := range map[string]string{
+		"move back":        `UPDATE elitea_runtime.security_signal_heads SET last_seq = last_seq - 1 WHERE partition = '12'`,
+		"skip ahead":       `UPDATE elitea_runtime.security_signal_heads SET last_seq = last_seq + 2 WHERE partition = '12'`,
+		"change the hash":  `UPDATE elitea_runtime.security_signal_heads SET last_hash = decode(repeat('11', 32), 'hex') WHERE partition = '12'`,
+		"rotate with rows": `UPDATE elitea_runtime.security_signal_heads SET epoch = epoch + 1 WHERE partition = '12'`,
+		"rename":           `UPDATE elitea_runtime.security_signal_heads SET partition = '13' WHERE partition = '12'`,
+		"delete":           `DELETE FROM elitea_runtime.security_signal_heads WHERE partition = '12'`,
+		"truncate":         `TRUNCATE elitea_runtime.security_signal_heads`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := pool.Exec(ctx, statement); err == nil {
+				t.Fatal("accepted")
+			}
+		})
+	}
+	// Rotation to an empty next epoch is allowed, and appends continue.
+	rotateEpoch(t, pool, "12")
+	rows := appendMany(t, pool, 12, 2, 2)
+	if rows[1].Epoch != 2 || rows[1].PartitionSeq != 2 {
+		t.Fatalf("after rotation: epoch %d seq %d", rows[1].Epoch, rows[1].PartitionSeq)
+	}
+}
+
+func TestAppendAllLocksPartitionsInOrder(t *testing.T) {
+	pool := newLedgerPool(t, 8)
+	ctx := context.Background()
+	appender := NewAppender(nil)
+	var wg sync.WaitGroup
+	for w := range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 25 {
+				// Half the writers list the partitions high to low.
+				projects := []int64{3, 5, 0}
+				if w%2 == 1 {
+					projects = []int64{5, 3, 0}
+				}
+				entries := make([]Entry, len(projects))
+				for k, p := range projects {
+					entries[k] = testEntry(p, w*1000+i*10+k)
+				}
+				if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+					rows, err := appender.AppendAll(ctx, tx, entries)
+					if err == nil && rows[0].Partition != PartitionFor(projects[0]) {
+						err = fmt.Errorf("rows out of input order")
+					}
+					return err
+				}); err != nil {
+					t.Errorf("batch: %v", err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	for _, partition := range []string{"0", "3", "5"} {
+		if report := verifyEpoch(t, pool, partition, 1); report.Break != nil || report.Checked != 100 {
+			t.Fatalf("partition %s: %+v", partition, report)
+		}
+	}
+}
