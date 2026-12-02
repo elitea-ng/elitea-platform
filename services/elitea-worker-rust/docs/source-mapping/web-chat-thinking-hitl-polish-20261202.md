@@ -16,11 +16,11 @@ Scope: Pure `apps/elitea-web` visual and ADR-0062 semantic-token polish across `
    - **Prose & Metadata Rhythm**: Unified `AnswerContent` (`AnswerContent.tsx:104`) and `AnswerMessageItems` (`AnswerMessageItems.tsx:162`) prose spacing (`gap: 1.5`, paragraph/list/blockquote/hr spacing), updated `MessageAvatar` (`temporary`/`woke up` pill chip), `ApplicationAnswerActions` (`memoriesUsed` pill badge + `role.elevated` menu paper), `ReplyActionButton`, and `MessageMeta` to use `role.*` semantic tokens and MUI spacing scale integers/halves.
 2. **Thinking Steps Panel & Persisted Trace** (`ApplicationAnswerThinking`, `ActionView`, `SubAgentAccordion`, `PersistedMessageTrace`, `CloudSubAgents`):
    - **Thinking Accordion & Timeline Rail**: Framed the `"Thought for <duration>"` toggle as a pill trigger (`thinkingSlotSx`, `ApplicationAnswer.styles.ts:89`, consumed at `ApplicationAnswerThinking.tsx:349`) with a left hairline timeline rail (`2px solid role.border`) on expanded step blocks.
-   - **Tool Step Rows & Status Badges**: Refactored `ActionView` (`ActionView.tsx:115`) into bordered step cards (`role.elevated` / `role.selected` / `background.wrongBkg`) with crisp hover states and a compact sibling status pill (`complete`, `processing`/`running`, `error`) while keeping `{action.name}` as a standalone text node for exact accessibility and selector parity.
+   - **Tool Step Rows & Status Badges**: Refactored `ActionView` (`ActionView.tsx:119`) into bordered step cards (`role.elevated` / `role.selected` / 10% `role.danger` wash via `color-mix` on `role.elevated`) with crisp hover states and a compact sibling status pill (`complete`, `processing`/`running`, `error`) while keeping `{action.name}` as a standalone text node (`role.signal` / `role.danger`) for exact accessibility and selector parity.
    - **Nested Sub-Agents & Persisted Trace / Cloud Sub-Agents**: Removed ad-hoc radius/border overrides in `SubAgentAccordion` (`SubAgentAccordion.tsx:102`) in favour of `radiusPill`, `role.*` colors, and left timeline border; brought `PersistedMessageTrace` (`PersistedMessageTrace.tsx:39`, `:78`, `:224`) onto the exact same outer pill + timeline rail + bordered step cards + `fontFamilyMono` input/output wells + `BaseBtn` Retry button; framed `CloudSubAgents` (`CloudSubAgents.tsx:74`) with elevated containers and monospace tool lines.
 3. **`ask_user` Clarifying Prompt & Answer Summary** (`AnswerQuestionsControl`, `QuestionRow`, `AskUserAnswerSummary`):
    - **Prompt Card & Progress Badge**: Wrapped the prompt in `containerSx` (`ChatHitlActions.styles.ts:3`) via `AnswerQuestionsControl` (`AnswerQuestionsControl.tsx:74`) with `hitl-answer-progress` pill badge and `BaseBtn` action controls.
-   - **Option Cards & Custom Input**: Rendered each option in `QuestionRow` (`QuestionRow.tsx:33`, `:88`) as an elevated interactive option row with visual radio/checkbox indicator (`BaseCheckbox` indicator + `<Button data-testid="hitl-answer-option-...">` preserving exact `{label}` `textContent` and `MuiButton-contained` picked class), sibling `option.description` text, `subtitle` header eyebrow, and custom-outlined `TextField`.
+   - **Option Cards & Custom Input**: Rendered each option in `QuestionRow` (`QuestionRow.tsx:33`, `:81`) as an elevated interactive option row with visual radio/checkbox indicator (`BaseCheckbox` indicator + `<Button data-testid="hitl-answer-option-...">` preserving exact `{label}` `textContent` and `MuiButton-contained` picked class), sibling `option.description` text, `subtitle` header eyebrow, and custom-outlined `TextField`.
    - **Completed Summary Card**: Framed `AskUserAnswerSummary` (`AskUserAnswerSummary.tsx:38`) with `role.elevated`, `role.border`, `2px solid role.primary` left accent bar, and `boxShadow.aiAnswer`.
 4. **HITL Approval Cards & Continue Panels** (`ChatHitlActions`, `BlockWithCommentControl`, `EditControl`, `AnswerApprovals`, `ChatContinue`):
    - **Sensitive Action & Approval Chrome**: Extracted `ChatHitlActions.styles.ts` (`:25` `sensitiveContainerSx`, `:44` `sensitiveActionBlockSx`, `:77` `paramsWrapperSx`) with `role.warning` left accent bar, inset `role.surface` action summary block, and collapsible monospace parameter inspector (`SensitiveActionParams`), aligned across `ChatHitlActions` (`:277`), `BlockWithCommentControl` (`:35`), `AnswerApprovals` (`:67`), and `ChatContinue` (`:222`).
@@ -55,10 +55,10 @@ Scope: Pure `apps/elitea-web` visual and ADR-0062 semantic-token polish across `
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/CloudSubAgents.tsx` (`:74`)
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/StaticPauseCard.tsx` (`:68`)
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/AnswerApprovals.tsx` (`:67`)
-- `apps/elitea-web/src/features/chat-messages/ui/ActionView.tsx` (`:115`)
+- `apps/elitea-web/src/features/chat-messages/ui/ActionView.tsx` (`:119`)
 - `apps/elitea-web/src/features/chat-messages/ui/sub-agent-section/SubAgentAccordion.tsx` (`:102`)
 - `apps/elitea-web/src/features/chat-messages/ui/chat-hitl-actions/AnswerQuestionsControl.tsx` (`:74`)
-- `apps/elitea-web/src/features/chat-messages/ui/chat-hitl-actions/QuestionRow.tsx` (`:88`)
+- `apps/elitea-web/src/features/chat-messages/ui/chat-hitl-actions/QuestionRow.tsx` (`:81`)
 - `apps/elitea-web/src/features/chat-messages/ui/chat-hitl-actions/AskUserAnswerSummary.tsx` (`:38`)
 - `apps/elitea-web/src/features/chat-messages/ui/chat-hitl-actions/BlockWithCommentControl.tsx` (`:35`)
 - `apps/elitea-web/src/features/chat-messages/ui/chat-hitl-actions/EditControl.tsx` (`:32`)
@@ -71,6 +71,11 @@ Scope: Pure `apps/elitea-web` visual and ADR-0062 semantic-token polish across `
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswerThinking.test.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/PersistedMessageTrace.test.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-hitl-actions/ChatHitlActions.answer.test.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/chat-hitl-actions/ChatHitlActions.parity.test.tsx`
+- `apps/elitea-web/e2e/snapshots/visual/chat-message-classes.visual.spec.ts-snapshots/chat-message-classes-visual-linux.png`
+- `apps/elitea-web/e2e/snapshots/visual/chat-message-classes.visual.spec.ts-snapshots/chat-message-classes-light-visual-linux.png`
+- `apps/elitea-web/e2e/snapshots/visual/chat-team-presence.visual.spec.ts-snapshots/chat-live-avatars-visual-linux.png`
+- `apps/elitea-web/e2e/snapshots/visual/chat-team-presence.visual.spec.ts-snapshots/chat-local-work-team-readonly-visual-linux.png`
 - `services/elitea-worker-rust/docs/source-mapping/web-chat-thinking-hitl-polish-20261202.md` (this file)
 - `services/elitea-worker-rust/docs/source-mapping/README.md`
 
