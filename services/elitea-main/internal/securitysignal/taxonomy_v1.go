@@ -13,7 +13,8 @@ import (
 // Other stories register their types through the same mechanism: they add a
 // slice in their own file of this package and name it in builtinSets. The
 // derived.* rule types (ADR-0058 E1.14, E2.8, E5.13) and the seven
-// administration types of ADR-0059 (R1.6, R2.4) are not listed here.
+// administration types of ADR-0059 are not listed here: R1.6 registers three
+// in taxonomy_admin_access.go, R2.4 the other four.
 
 // uniform is one severity for every disposition of a type.
 func uniform(severity Severity, ds ...Disposition) []SeverityRow {
@@ -161,7 +162,7 @@ var taxonomyV1 = []Type{
 var detectorsV1 = []Detector{}
 
 // builtinSets is every set of types the platform registers, in order.
-var builtinSets = [][]Type{taxonomyV1}
+var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1}
 
 // builtinDetectors is every set of declared detectors.
 var builtinDetectors = [][]Detector{detectorsV1}

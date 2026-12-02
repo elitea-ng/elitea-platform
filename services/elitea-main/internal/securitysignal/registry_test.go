@@ -20,6 +20,7 @@ var recordedTypes = []string{
 	"access.authn_failed", "access.authn_throttled", "access.authz_denied",
 	"access.escalation_refused", "access.evidence_read", "access.cross_tenant",
 	"access.credential_denied", "access.delegation_refused",
+	"access.admin_role_changed", "access.admin_membership_granted",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
 	"resource.breaker_tripped", "resource.suspended",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
@@ -28,7 +29,7 @@ var recordedTypes = []string{
 	"device.local_tool_rejected", "device.csp_violation",
 	"platform.control_disabled", "platform.sink_changed", "platform.sink_test",
 	"platform.inspection_disabled", "platform.chain_broken", "platform.export_degraded",
-	"platform.signal_dropped",
+	"platform.signal_dropped", "platform.llm_route_changed",
 }
 
 // retiredTypes is the recorded names that no producer emits any more.
@@ -101,6 +102,14 @@ var wantSeverity = map[string][]sev{
 	"platform.chain_broken":        {{observed, "", SeverityCritical}},
 	"platform.export_degraded":     {{observed, "", SeverityHigh}},
 	"platform.signal_dropped":      {{observed, "", SeverityHigh}},
+	// ADR-0059 decision 8 (R1.6, #2510): one row per rating value.
+	"access.admin_role_changed": {
+		{observed, "default", SeverityMedium}, {observed, "raised", SeverityHigh}, {observed, "break_glass", SeverityCritical},
+	},
+	"access.admin_membership_granted": {
+		{observed, "default", SeverityMedium}, {observed, "raised", SeverityHigh}, {observed, "break_glass", SeverityCritical},
+	},
+	"platform.llm_route_changed": {{observed, "default", SeverityHigh}, {observed, "break_glass", SeverityCritical}},
 }
 
 func TestEveryTypeHasADefaultSeverity(t *testing.T) {
@@ -262,7 +271,8 @@ func TestFloorTypes(t *testing.T) {
 	// ADR-0059 R2.4 and checked by name below).
 	want := []string{
 		"platform.chain_broken", "platform.control_disabled", "platform.export_degraded",
-		"platform.inspection_disabled", "platform.signal_dropped", "platform.sink_changed",
+		"platform.inspection_disabled", "platform.llm_route_changed", "platform.signal_dropped",
+		"platform.sink_changed",
 	}
 	if !slices.Equal(floor, want) {
 		t.Fatalf("floor types %v, want %v", floor, want)

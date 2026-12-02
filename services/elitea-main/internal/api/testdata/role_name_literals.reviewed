@@ -101,3 +101,5 @@ internal/adminaccess/narrow_role_suggestion.go | func NarrowRoles | const:RoleSu
 internal/adminaccess/narrow_role_suggestion.go | func NarrowRoles | const:RoleAdmin | 1 | kept | As above, for admin.
 internal/scimdirectory/admin_role_options.go | func classifyOption | const:adminaccess.RoleSuperAdmin | 1 | kept | Issue 2622: the binding editor lists the answers of the issue 2550 rule (scimdirectory.bindableAdministrationRole); it decides nothing, the write applies the rule again.
 internal/scimdirectory/admin_role_options.go | func classifyOption | const:adminaccess.RoleAdmin | 1 | kept | As above, for admin.
+internal/securitysignal/admin_access_signals.go | var administratorRoles | literal:admin | 1 | kept | ADR-0059 decision 8 rates access.admin_role_changed high for "an administrator role": the two names, by decision, matched in the administration mode against the role names an admin.access.changed event carries. It decides a severity, never access.
+internal/securitysignal/admin_access_signals.go | var administratorRoles | literal:super_admin | 1 | kept | As above: the two names, by decision; a severity, never access.
