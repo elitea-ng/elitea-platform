@@ -48,6 +48,7 @@ import type { RequestHandlerOptions } from "msw";
 import { CredentialKind, PermissionTrimmingItemKind } from "../model";
 import type {
   AccessPosture,
+  AccessReviewExport,
   AccessRoleComparison,
   AccessRoleDefinitions,
   AdminAuthUsersActionResult,
@@ -97,6 +98,8 @@ import type {
   ExternalAgentIdentityDriftResponse,
   ExternalAgentIdentityListResponse,
   GlobalUserInviteResult,
+  LegacyPermissionReplaced,
+  LegacyPermissionRoles,
   LegalHold,
   LegalHoldListResponse,
   ListBrandingPackageVersions200,
@@ -1521,6 +1524,61 @@ export const getMarkElevationRevertHandledResponseMock =
     changed: true,
   });
 
+export const getListLegacyPermissionRolesResponseMock =
+  (): LegacyPermissionRoles => ({
+    roles: [
+      {
+        name: "plugin_operator",
+        legacy: ["runtime.plugins"],
+        proposed: [
+          "agents.governance.manage",
+          "agents.governance.view",
+          "entitlements.export.manage",
+          "identity.sso.settings.manage",
+          "identity.sso.view",
+          "llm.guardrails.manage",
+          "llm.policy.manage",
+          "llm.policy.view",
+          "mcp.catalogue.manage",
+          "platform.config.manage",
+          "platform.config.view",
+          "platform.email.manage",
+          "platform.maintenance.manage",
+          "platform.operations.manage",
+          "platform.operations.view",
+        ],
+        add: [
+          "agents.governance.manage",
+          "agents.governance.view",
+          "entitlements.export.manage",
+          "identity.sso.settings.manage",
+          "identity.sso.view",
+          "llm.guardrails.manage",
+          "llm.policy.manage",
+          "llm.policy.view",
+          "mcp.catalogue.manage",
+          "platform.config.manage",
+          "platform.email.manage",
+          "platform.maintenance.manage",
+          "platform.operations.manage",
+          "platform.operations.view",
+        ],
+      },
+    ],
+  });
+
+export const getReplaceLegacyPermissionsResponseMock =
+  (): LegacyPermissionReplaced => ({
+    role: "plugin_operator",
+    removed: ["runtime.plugins"],
+    added: ["platform.config.manage", "platform.operations.view"],
+    proposed: [
+      "platform.config.manage",
+      "platform.config.view",
+      "platform.operations.view",
+    ],
+  });
+
 export const getListUserModeRolesResponseMock = (
   overrideResponse: Partial<Extract<ModeRoleListing, object>> = {},
 ): ModeRoleListing => ({
@@ -2188,6 +2246,89 @@ export const getExportEntitlementsResponseMock = (
         granted_via: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
       ...overrideResponse,
+    },
+    faker.word.sample(),
+  ]);
+
+export const getExportAccessReviewResponseMock = ():
+  AccessReviewExport | string =>
+  faker.helpers.arrayElement([
+    {
+      generated_at: "2026-02-01T08:00:00Z",
+      period: { from: "2026-01-01T00:00:00Z", to: "2026-02-01T00:00:00Z" },
+      sets: ["role_holders", "role_history", "tokens", "elevations"],
+      counts: { role_holders: 1, role_history: 1, tokens: 1, elevations: 1 },
+      role_holders: [
+        {
+          user_id: 14,
+          user_name: "Sam Auditor",
+          user_email: "sam@example.com",
+          user_active: true,
+          role_name: "security_auditor",
+          since: "2026-01-10T09:00:00Z",
+          granted_by_user_id: 11,
+          granted_by_email: "ada@example.com",
+          source: "console",
+        },
+      ],
+      role_history: [
+        {
+          id: 501,
+          occurred_at: "2026-01-10T09:00:00Z",
+          user_id: 14,
+          user_name: "Sam Auditor",
+          user_email: "sam@example.com",
+          role_name: "security_auditor",
+          role_mode: "administration",
+          action: "granted",
+          actor_user_id: 11,
+          actor_email: "ada@example.com",
+          source: "console",
+          source_ref: null,
+        },
+      ],
+      tokens: [
+        {
+          id: 42,
+          name: "usage-report",
+          owner_id: 14,
+          owner_name: "Sam Auditor",
+          owner_email: "sam@example.com",
+          owner_suspended: false,
+          admin_access: "scoped",
+          admin_scopes: ["access.roles.view"],
+          expires: null,
+          inherit_ends_on: "",
+        },
+      ],
+      elevations: [
+        {
+          id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+          user_id: 11,
+          user_email: "ada@example.com",
+          requester_user_id: 11,
+          approver_user_id: 12,
+          approver_email: "lee@example.com",
+          path: "approved",
+          level: "admin",
+          reason_code: "incident",
+          ticket: "INC-4711",
+          requested_at: "2026-01-15T10:00:00Z",
+          decision: "approved",
+          denial_reason_code: null,
+          decided_at: "2026-01-15T10:05:00Z",
+          started_at: "2026-01-15T10:06:00Z",
+          expires_at: "2026-01-15T12:06:00Z",
+          ended_at: "2026-01-15T11:00:00Z",
+          end_reason: "holder",
+          review_state: "reviewed",
+          review_outcome: "justified",
+          reviewed_by_user_id: 14,
+          reviewed_by_email: "sam@example.com",
+          reviewed_at: "2026-01-16T09:00:00Z",
+          acknowledged: false,
+        },
+      ],
     },
     faker.word.sample(),
   ]);
@@ -6189,6 +6330,58 @@ export const getMarkElevationRevertHandledMockHandler = (
   );
 };
 
+export const getListLegacyPermissionRolesMockHandler = (
+  overrideResponse?:
+    | LegacyPermissionRoles
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<LegacyPermissionRoles> | LegacyPermissionRoles),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/legacy_permissions",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListLegacyPermissionRolesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReplaceLegacyPermissionsMockHandler = (
+  overrideResponse?:
+    | LegacyPermissionReplaced
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<LegacyPermissionReplaced> | LegacyPermissionReplaced),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/legacy_permissions/:role/replace",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReplaceLegacyPermissionsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListUserModeRolesMockHandler = (
   overrideResponse?:
     | ModeRoleListing
@@ -6657,6 +6850,37 @@ export const getExportEntitlementsMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getExportEntitlementsResponseMock();
+      return typeof resolvedBody === "string"
+        ? HttpResponse.text(resolvedBody, {
+            status: 200,
+            headers: { "Content-Type": "text/csv" },
+          })
+        : HttpResponse.json(resolvedBody, { status: 200 });
+    },
+    options,
+  );
+};
+
+export const getExportAccessReviewMockHandler = (
+  overrideResponse?:
+    | AccessReviewExport
+    | string
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AccessReviewExport | string> | AccessReviewExport | string),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/entitlements/access_review",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getExportAccessReviewResponseMock();
       return typeof resolvedBody === "string"
         ? HttpResponse.text(resolvedBody, {
             status: 200,
@@ -9008,6 +9232,8 @@ export const getAdminMock = () => [
   getAcknowledgeElevationMockHandler(),
   getListElevationRevertsMockHandler(),
   getMarkElevationRevertHandledMockHandler(),
+  getListLegacyPermissionRolesMockHandler(),
+  getReplaceLegacyPermissionsMockHandler(),
   getListUserModeRolesMockHandler(),
   getAssignUserModeRoleMockHandler(),
   getRemoveUserModeRoleMockHandler(),
@@ -9026,6 +9252,7 @@ export const getAdminMock = () => [
   getEnableMicrosoftAppMockHandler(),
   getTestMicrosoftAppMockHandler(),
   getExportEntitlementsMockHandler(),
+  getExportAccessReviewMockHandler(),
   getListCredentialInventoryMockHandler(),
   getRevokeInventoryCredentialMockHandler(),
   getListAdminPermissionTrimmingMockHandler(),

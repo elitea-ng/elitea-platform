@@ -37,6 +37,8 @@ import type { AccessRoleDefinition } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { AccessLegacyPermissions } from './AccessLegacyPermissions';
+import { AccessReviewExport } from './AccessReviewExport';
 import { consoleItemLabel, refusalLabel, roleStatusLabel } from './accessCopy';
 import { adminRoleLabel } from './adminRoleCopy';
 import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
@@ -201,6 +203,8 @@ export function AdminAccess(): ReactNode {
         </Typography>
         <AdminViewOnlyNotice />
         <RoleDefinitions />
+        <AccessLegacyPermissions />
+        <AccessReviewExport />
       </DrawerPage>
     </AdminWritable>
   );
