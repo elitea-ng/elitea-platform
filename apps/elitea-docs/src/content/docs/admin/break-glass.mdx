@@ -6,7 +6,7 @@ description: "Time-boxed elevations of one browser session: the settings that bo
 Break-glass access gives a person the administration permissions of the `admin` or `super_admin` role for a short time, in one browser session, with a stated reason. An elevation is not a role: it is bound to the session that asked for it, it ends by itself, and every elevation is reviewed after it ends.
 
 <Note>
-This release ships the policy, the ledger, its housekeeping, the routes that request, approve, start and end an elevation, and the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential). The console pages that call the routes come in a later release.
+This release ships the policy, the ledger, its housekeeping, the routes that request, approve, start and end an elevation, the [console pages](#in-the-console) that call them, the banner of an elevated session, and the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential). The review page comes in a later release.
 </Note>
 
 ## Settings
@@ -56,7 +56,7 @@ The setting is in force, and it is read on each request: a change takes effect o
 
 ## Requesting and approving
 
-An elevation starts as a request, and a second person answers it. Both are calls of the administration API today; the console pages that make them come in a later release. Only a browser session makes them: a personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused` on every route below, whatever they hold.
+An elevation starts as a request, and a second person answers it, on the [Break-glass page](#in-the-console) of the console or with the routes below. Only a browser session makes them: a personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused` on every route below, whatever they hold.
 
 **Request.** A holder of `access.breakglass.request` through a standing role (the `emergency_access` role, or `admin` and `super_admin`) asks with `POST /api/v2/admin/access/elevations`:
 
@@ -85,8 +85,9 @@ Each step writes its ledger row, its security audit event (`admin.elevation` wit
 
 **What the console reads.**
 
-- `GET /api/v2/admin/access/elevations/mine`: the caller's latest request with its state (`requested`, `approved`, `denied` with its reason code, `request_expired`, and later the states of the elevation), the time left, and the roles that can approve it. For a holder of `access.breakglass.request`.
-- `GET /api/v2/admin/access/elevations/pending`: the requests that wait for an answer, oldest first (at most 200), with their reason text and the count of the whole queue. The caller's own requests are left out. For a holder of `access.breakglass.approve`.
+- `GET /api/v2/admin/access/elevations/mine`: the caller's latest request with its state (`requested`, `approved`, `denied` with its reason code, `request_expired`, and later the states of the elevation), the time left, the roles that can approve it, and the online default and maximum durations of the settings (`default_duration_minutes`, `max_duration_minutes`), which the request form uses. For a holder of `access.breakglass.request`.
+- `GET /api/v2/admin/access/elevations/pending`: the requests that wait for an answer, oldest first (at most 200), with their reason text, the count of the whole queue, and the level an approval by the caller gives (`approval_level`: `super_admin` or `admin`). The caller's own requests are left out. For a holder of `access.breakglass.approve`.
+- `GET /api/v2/admin/console`: the capability document. Its `elevation` is the active elevation of the session that reads it, with its `level`, its `expires_at` and the server's time (`server_time`), or `null`: in another session of the same person, after the end and for a token.
 - `GET /api/v2/admin/access/elevations?limit=50&offset=0`: the history of requests and elevations, newest first. For a holder of `access.roles.view`. The reason text and the ticket are shown only to a holder of `access.breakglass.review`, to the person and to the approver; everyone else sees the reason code.
 
 ## Starting and ending
@@ -111,6 +112,31 @@ The route exists only when every control of an elevation is in place in the depl
 
 **End.** `POST /api/v2/admin/access/elevations/{id}/end` (no body) ends an active elevation now. The holder ends their own (end reason `holder`); a holder of `access.breakglass.approve` through a standing role ends anyone's (end reason `approver`). Anyone else gets `403 elevation_end_forbidden`, and an elevation that is not active gets `409 elevation_not_active`. The answer shows the reason and the ticket by the rule of the history: to the holder, the requester, the approver of the request and a holder of `access.breakglass.review`. Another approver who ends it does not see them. The end writes its `ended` event and moves the elevation to `review_pending`. From the next request of the session, the elevation grants nothing.
 
+## In the console
+
+**Security › Break-glass** (`/admin/app/security/break-glass`) shows each person the parts their permissions allow: a holder of `access.breakglass.request` sees their own request, a holder of `access.breakglass.approve` sees the requests that wait for an answer, and a holder of both sees both. The other break-glass permissions open the page with a sentence that says what it is for. The server answers each call for itself.
+
+**Your elevation.** With no open request, the page shows the request form: the reason code, the reason, an optional ticket and the duration. The duration starts at the online default and the form refuses a value above the online maximum, which it names. There is no extension. While the request waits, the page shows the time left and the roles that can approve it. After a denial, it shows the reason code of the denial above a new form, and after an expiry, the same for the expiry.
+
+**Approving.** Each request in the queue shows the person, the reason code, the reason, the ticket, the duration and the time left to answer. Before Approve, the page shows the level the approval gives (**Global administrator** for `super_admin`, **Platform administrator** for `admin`), and the confirmation says it again. Deny asks for a denial reason code. On your own request, Approve and Deny are disabled: a second person must answer it.
+
+**The link in the request e-mail.** The e-mail links to `/admin/app/break-glass/requests/<id>`, a page with that one request and its Approve and Deny. The page fits a phone screen 390 pixels wide. A request that somebody answered or that expired shows that it no longer waits, with a link to the Break-glass page.
+
+**Starting.** An approved request shows **Start elevation**, in the browser session that made the request. When the sign-in of the session is older than the re-authentication window, the page sends you to the sign-in, which renews the session, and back. The start then runs once by itself. If that sign-in did not renew the session, the page says so and does not send you again by itself.
+
+On a SAML deployment, the sign-in cannot renew the session yet (see [Starting and ending](#starting-and-ending)). The page says so instead of sending you to a sign-in that cannot help, and tells you what to do: sign in again, make a new request in the new session, have it approved, and start it within the window of that sign-in, or use the sealed sign-in of the [runbook](/deployment/break-glass-runbook).
+
+### The banner of an elevated session
+
+On every console page of the elevated session, a banner shows the level and the time left, with **End now**.
+
+- The time left counts down from the expiry of the capability document against the server's time in the same document, so a browser clock that is wrong does not change it.
+- Under five minutes left, the banner changes colour and says that the pages turn read-only when the elevation ends.
+- At the expiry, the banner says that the elevation ended and reads the capability document again. Each page then shows what your own roles allow: its controls turn read-only, or the page closes, without a reload.
+- **End now** ends the elevation at once (end reason `holder`) and reads the document again. The banner goes, and the next change that only the elevation allowed is refused with `403`.
+
+The banner shows only in the session that holds the elevation. Another session of the same person shows none.
+
 ## When an elevation or a request runs out
 
 Access stops by itself. An elevation grants nothing once its expiry passes, whether or not anything has run since: the permission check compares the expiry with the clock.
@@ -122,7 +148,7 @@ The record catches up on its own. The `main.elevation_reconciler` routine runs e
 
 An elevation that ends early (by its holder, an approver or the operator command) moves to `review_pending` at the same moment, with its `ended` event. If the audit event cannot be written, the row is left as it was and the next pass completes it; access is not affected either way. One replica runs each pass, and two passes never record the same row twice.
 
-To end an elevation without the console, see the [break-glass runbook](/deployment/break-glass-runbook).
+To end an elevation in the console, select **End now** in the [banner](#the-banner-of-an-elevated-session). To end one without the console, see the [break-glass runbook](/deployment/break-glass-runbook).
 
 ### What else ends an elevation
 

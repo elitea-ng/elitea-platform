@@ -24,6 +24,11 @@
           "id": "access-history",
           "label_key": "pages.admin.console.item.access-history",
           "level": "read"
+        },
+        {
+          "id": "break-glass",
+          "label_key": "pages.admin.console.item.break-glass",
+          "level": "write"
         }
       ]
     }

@@ -1039,6 +1039,26 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/break-glass",
+      "targetComponent": "src/pages/admin/BreakGlass.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Break-glass (ADR-0059 R3.10a): the caller's own request (the form, the waiting request, the start step) and the approval queue. The admin persona asks for nothing, so the reference is the form; the queue is masked. The banner of an elevated session is its own shot in both schemes (admin-break-glass-banner, R3.10b).",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-break-glass-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/break-glass/requests/$requestId",
+      "targetComponent": "src/pages/admin/BreakGlass.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "One break-glass request at the link of the request e-mail (adminaccess.ElevationApprovalPath). The shot opens an id no request has, so the reference is the notice that the request no longer waits.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-break-glass-request-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/tasks",
       "targetComponent": "src/pages/admin/Tasks.tsx",
       "theme": "dark",

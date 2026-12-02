@@ -210,10 +210,10 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       ContentCutOutlinedIcon,
     ),
     item('kill-switch', 'agents_governance', '/kill-switch', t('pages.admin.nav.killSwitch', 'Kill switch'), StopCircleOutlinedIcon),
-    // Security, the auditor's home (R3.12, issue 2543). Security signals and
-    // Break-glass have reserved paths and no page yet: the story that ships one
-    // declares its route and marks it available, as the server does
-    // (`AdminNav.test.tsx` holds the two together). The Overview, Signals,
+    // Security, the auditor's home (R3.12, issue 2543). Security signals has a
+    // reserved path and no page yet: the story that ships it declares its route
+    // and marks it available, as the server does (`AdminNav.test.tsx` holds the
+    // two together). The Overview, Signals,
     // Rules and Export pages of ADR-0058 become tabs of the one signals item,
     // under `/security/signals/`.
     item(
@@ -232,9 +232,15 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       t('pages.admin.console.item.access-history', 'Access history'),
       ManageHistoryOutlinedIcon,
     ),
-    item('break-glass', 'security', '/security/break-glass', t('pages.admin.console.item.break-glass', 'Break-glass'), LockOpenOutlinedIcon, {
-      available: false,
-    }),
+    // The request e-mail links one request (`adminaccess.ElevationApprovalPath`).
+    item(
+      'break-glass',
+      'security',
+      '/security/break-glass',
+      t('pages.admin.console.item.break-glass', 'Break-glass'),
+      LockOpenOutlinedIcon,
+      { alsoOn: ['/break-glass/requests/$requestId'] },
+    ),
     item('data-retention', 'security', '/retention', t('pages.admin.nav.retention', 'Data retention'), GavelOutlinedIcon),
     item('configuration', 'platform', '/configuration', t('pages.admin.nav.configuration', 'Configuration'), SettingsOutlinedIcon),
     item('features', 'platform', '/features', t('pages.admin.nav.features', 'Features'), TuneOutlinedIcon),

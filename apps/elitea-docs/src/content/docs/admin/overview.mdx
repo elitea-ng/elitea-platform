@@ -37,19 +37,19 @@ The areas and items in the sidebar come from the [capability document](#what-the
 | Global administrator, Platform administrator | All six areas and all their items |
 | LLM manager | Projects (Projects, view only), Models and spend (all seven items; Usage and Logs view only) |
 | Project administrator (all projects) | People and access (SCIM), Projects (Projects, App Requests), Models and spend (Budgets and alerts) |
-| Security auditor | People and access (Access, view only), Security (Audit Trail, Access history, both view only) |
-| Emergency access | None: its one item, Break-glass, has no page yet |
+| Security auditor | People and access (Access, view only), Security (Audit Trail and Access history, both view only; Break-glass, to review elevations) |
+| Emergency access | Security (Break-glass, to request an elevation) |
 
 ## The Security area
 
-**Security** is the home of the Security auditor. It holds up to five items:
+**Security** is the home of the Security auditor. It holds up to five items. Security signals is not in the console yet:
 
 | Item | What it is | Who sees it |
 | --- | --- | --- |
 | **Security signals** | One item for the signal overview, the signals, the detection rules and the export. It appears when those pages ship. | Not in the console yet. |
 | **Audit Trail** | The [record of what happened](/admin/audit-trail), at `/admin/app/audit`. | A role that reads the audit trail. |
 | **Access history** | [Role changes, elevations and central overrides](/admin/audit-trail#access-history), at `/admin/app/security/access-history`. | A role that reads administration roles. |
-| **Break-glass** | The [elevation requests and reviews](/admin/break-glass). | Not in the console yet. |
+| **Break-glass** | The [elevation requests, approvals and reviews](/admin/break-glass), at `/admin/app/security/break-glass`. | A holder of any `access.breakglass.*` permission. |
 | **Data retention** | Retention policies and legal holds, at `/admin/app/retention`. It has no view-only form. | A holder of `retention.manage` or `legal_hold.manage`. |
 
 The Security auditor does not see **Data retention**. **Credential inventory** is not in this area. It is in **Agents and governance**.

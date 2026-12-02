@@ -38,6 +38,8 @@ A person can hold several administration roles at once, for example `llm_manager
 
 On the Users page, the **Administration roles** column holds a picker for each person. Open it, tick every role the person should hold, and close it: closing saves the whole set in one request. Built-in roles are shown by their display name (for example *LLM manager*) with a line on what the role is for; a custom role is shown by its name. The picker offers every role that holds at least one permission, except the legacy `system` role; the empty `editor` and `viewer` roles of a new deployment are not offered, but a role a person already holds is always shown so it can be taken away. When the server refuses a change, for example because you would change your own roles or give a permission you do not hold, the page says why and keeps the roles as they were. The CSV export lists the roles by the same names, separated by `;`.
 
+Giving or taking an administration role is a **critical** action: it asks for a sign-in within the last 15 minutes (the deployment's `ELITEA_SESSION_REAUTHENTICATION_MAX_AGE`). If your sign-in is older, the console sends you through your sign-in again and back to the Users page, which offers **Finish the action** with the roles and the reason you gave. The same applies to every critical action of the console, for example editing the permission matrix or deleting a role. See [Critical actions ask for a recent sign-in](/admin/authentication#critical-actions-ask-for-a-recent-sign-in).
+
 You can also set the roles through the API.
 
 **`POST /api/v2/admin/auth_users/administration`** with `action: set_admin_role` sets a person's roles. Send one of two forms:
@@ -51,6 +53,8 @@ You can also set the roles through the API.
 - `role_name`, the single form existing automation uses: it replaces every role with that one role (`null` for none).
 
 A request with both is a `400`, and so is a role the deployment does not define (the answer names it). The server applies the difference: a role in both the old and the new set is not touched, and each role given or taken writes one [record](#role-changes-are-recorded). Every [rule](#no-escalation) applies to each role given or taken, and if one role fails, nothing is written and the refusal names that role. The answer carries `role_names`, the person's roles after the change.
+
+From a browser session, these requests answer `401` with the code `reauthentication_required` when the sign-in is older than the limit. A personal access token is refused on them with `403` (see [Tokens and critical actions](/admin/authentication#tokens-and-critical-actions)).
 
 **`POST /api/v2/admin/modes/administration`** with `{"user_id", "mode": "administration", "role"}` adds one role and keeps the others; `DELETE` with `?id=<user_id>:administration:<role>` removes one.
 

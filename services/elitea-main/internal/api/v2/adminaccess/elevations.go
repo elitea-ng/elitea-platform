@@ -345,11 +345,21 @@ type elevationView struct {
 type ownElevationBody struct {
 	Request        *elevationView `json:"request"`
 	ApprovingRoles []string       `json:"approving_roles"`
+	// DefaultDurationMinutes and MaxDurationMinutes are the break_glass
+	// section's online default and cap, which a request is held to: the
+	// request form reads them here, since a requester need not hold the
+	// section (R3.10a, issue 2541).
+	DefaultDurationMinutes int64 `json:"default_duration_minutes"`
+	MaxDurationMinutes     int64 `json:"max_duration_minutes"`
 }
 
 type elevationListBody struct {
 	Total int             `json:"total"`
 	Rows  []elevationView `json:"rows"`
+	// ApprovalLevel is the level the caller's approval gives, on the
+	// approval queue only: the approver's own (decision 5, step 3), shown
+	// before the approver confirms (R3.10a).
+	ApprovalLevel string `json:"approval_level,omitempty"`
 }
 
 /* ── the writes ────────────────────────────────────────────────────────── */
@@ -498,7 +508,11 @@ func (h *ElevationsHandler) Mine(w http.ResponseWriter, r *http.Request) {
 		h.writeReadError(w, r, err)
 		return
 	}
-	body := ownElevationBody{ApprovingRoles: make([]string, 0, len(roles))}
+	body := ownElevationBody{
+		ApprovingRoles:         make([]string, 0, len(roles)),
+		DefaultDurationMinutes: int64(settings.OnlineDefault / time.Minute),
+		MaxDurationMinutes:     int64(settings.OnlineMax / time.Minute),
+	}
 	for _, role := range roles {
 		if role.Marker == string(registry.MarkerUnassignable) {
 			continue
@@ -549,7 +563,18 @@ func (h *ElevationsHandler) Pending(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: max(total, len(views)), Rows: views})
+	// The level is the approver's, read as the approval reads it: the
+	// super_admin permission through a standing role.
+	superAdmin, err := h.store.HoldsStanding(r.Context(), actor, registry.SuperAdminPermission)
+	if err != nil {
+		h.writeReadError(w, r, err)
+		return
+	}
+	level := registry.ElevationLevelAdmin
+	if superAdmin {
+		level = registry.ElevationLevelSuperAdmin
+	}
+	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: max(total, len(views)), Rows: views, ApprovalLevel: level})
 }
 
 // History answers the ledger newest first, paged by limit and offset.

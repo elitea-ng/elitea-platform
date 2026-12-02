@@ -63,6 +63,12 @@ const REASON_HELPER_RE = /\b(reasonFields|reasonFieldsKeepText|reasonHeaders)\s*
 const DIALOG_RE = /<AdminDangerousActionDialog\b|\buseAdminDangerousConfirm\s*\(/;
 const KEY_RE = /['"`]((?:GET|POST|PUT|PATCH|DELETE) \/api\/[^'"`]*)['"`]/g;
 const OWNER = 'adminDangerousAction.ts';
+/**
+ * Files whose `reason_code` is the reason of a break-glass request or denial
+ * (ADR-0059 decision 5, R3.10a): a field of the elevation the person types,
+ * not the reason of a dangerous action, which no file of these builds.
+ */
+const ELEVATION_REASON_FILES = new Set(['BreakGlassRequestCard.tsx', 'BreakGlassRequestForm.tsx', 'adminBreakGlassApi.ts']);
 
 const SOURCE_RE = /\.(ts|tsx)$/;
 const TEST_RE = /\.(test|spec|stories)\.(ts|tsx)$/;
@@ -214,7 +220,8 @@ describe('the dangerous-action guard', () => {
 
   it('builds the reason in one module', () => {
     const builders = [...sources.pages, ...sources.api]
-      .filter(([path, source]) => basename(path) !== OWNER && BUILDS_REASON.test(source))
+      .filter(([path]) => basename(path) !== OWNER && !ELEVATION_REASON_FILES.has(basename(path)))
+      .filter(([, source]) => BUILDS_REASON.test(source))
       .map(([path]) => relative(ADMIN_DIR, path));
     expect(builders).toEqual([]);
   });

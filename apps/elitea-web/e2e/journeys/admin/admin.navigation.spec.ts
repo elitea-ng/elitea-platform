@@ -109,6 +109,7 @@ const ITEMS = [
   { area: 'agents_governance', id: 'kill-switch', heading: 'Kill switch', path: '/admin/app/kill-switch' },
   { area: 'security', id: 'audit-trail', heading: 'Audit Trail', path: '/admin/app/audit' },
   { area: 'security', id: 'access-history', heading: 'Access history', path: '/admin/app/security/access-history' },
+  { area: 'security', id: 'break-glass', heading: 'Break-glass', path: '/admin/app/security/break-glass' },
   { area: 'security', id: 'data-retention', heading: 'Data retention', path: '/admin/app/retention' },
   { area: 'platform', id: 'configuration', heading: 'Configuration', path: '/admin/app/configuration' },
   { area: 'platform', id: 'features', heading: 'Features', path: '/admin/app/features' },

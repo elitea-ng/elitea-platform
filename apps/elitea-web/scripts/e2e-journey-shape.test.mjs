@@ -191,7 +191,9 @@ export function teardownBody(source) {
  * persona state.
  *
  * A test ends a session when its body reaches `/auth/logout` or clicks
- * the "Log out" control. It OWNS the session when it takes the `browser`
+ * the "Log out" control, or when it completes a limited (`max_age`) sign-in
+ * at the identity provider: such a sign-in from a signed-in browser rotates
+ * that browser's session cookie (#2597). It OWNS the session when it takes the `browser`
  * fixture and makes its own context, which is what `e2e/fixtures/session.ts`
  * exists for. A test that takes `page` is running on the file the setup
  * project wrote, and every other worker holds the same cookie.
@@ -217,8 +219,15 @@ export function sessionEndingTestsOnSharedState(source) {
       // deleting the account of what went wrong.
       .filter((line) => !line.startsWith('*') && !line.startsWith('//') && !line.startsWith('/*'))
       .join('\n');
+    // A LIMITED sign-in ends one too: since #2597 a `max_age` sign-in from a
+    // signed-in browser upgrades THAT session and rotates its cookie, so the
+    // identifier every other worker replays is unknown from then on
+    // (`session_unknown`, issue 2547's journey on 30cca8963). A plain sign-in
+    // (J3's popup) mints a new session and leaves the shared one alone.
     const endsASession =
-      body.includes('/auth/logout') || /name:\s*'Log out'/.test(body);
+      body.includes('/auth/logout') ||
+      /name:\s*'Log out'/.test(body) ||
+      (/name:\s*'Authorize'/.test(body) && body.includes('max_age'));
     if (!endsASession) continue;
     const ownsItsSession = fixtures.includes('browser') && body.includes('browser.newContext(');
     if (!ownsItsSession) offenders.push(title);
@@ -395,6 +404,18 @@ describe('#830 — a logout must not sign out every other worker', () => {
       '});',
     ].join('\n');
     expect(sessionEndingTestsOnSharedState(after)).toEqual([]);
+  });
+
+  it('rejects a limited sign-in on the shared state, which rotates its cookie (#2597)', () => {
+    const limited = [
+      "test('a critical action asks for a recent sign-in', async ({ page }) => {",
+      "  expect(new URL(page.url()).searchParams.get('max_age')).toBe('900');",
+      "  await page.getByRole('button', { name: 'Authorize', exact: true }).click();",
+      '});',
+    ].join('\n');
+    expect(sessionEndingTestsOnSharedState(limited)).toEqual(['a critical action asks for a recent sign-in']);
+    const plain = limited.replace(/^.*max_age.*$/m, '');
+    expect(sessionEndingTestsOnSharedState(plain)).toEqual([]);
   });
 });
 

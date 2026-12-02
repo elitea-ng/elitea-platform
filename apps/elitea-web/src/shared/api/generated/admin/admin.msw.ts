@@ -497,6 +497,11 @@ export const getGetAdminConsoleDocumentResponseMock =
             level: "read",
           },
           {
+            id: "break-glass",
+            label_key: "pages.admin.console.item.break-glass",
+            level: "write",
+          },
+          {
             id: "data-retention",
             label_key: "pages.admin.console.item.data-retention",
             level: "write",
@@ -1264,6 +1269,8 @@ export const getGetOwnElevationRequestResponseMock =
       time_left_seconds: 1200,
     },
     approving_roles: ["admin", "super_admin"],
+    default_duration_minutes: 60,
+    max_duration_minutes: 240,
   });
 
 export const getListPendingElevationRequestsResponseMock =
@@ -1294,6 +1301,7 @@ export const getListPendingElevationRequestsResponseMock =
         time_left_seconds: 1500,
       },
     ],
+    approval_level: "admin",
   });
 
 export const getApproveElevationRequestResponseMock = (): Elevation => ({

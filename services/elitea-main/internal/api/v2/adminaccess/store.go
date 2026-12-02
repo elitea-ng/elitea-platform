@@ -2,6 +2,7 @@ package adminaccess
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -196,4 +197,51 @@ func (p *PlatformFlags) ConsoleAreas(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("read the admin_console settings: %w", err)
 	}
 	return values.Bool(platformconfig.KeyAdminConsoleAreas, true), nil
+}
+
+/* ── the caller's active elevation ─────────────────────────────────────── */
+
+// PostgresElevationReader reads the caller's active elevation from the
+// elevation ledger (elitea_auth.admin_elevations, shared 0269) for the
+// capability document (ADR-0059 R3.10a, issue 2541).
+type PostgresElevationReader struct {
+	pool registry.Querier
+}
+
+// NewPostgresElevationReader returns the reader.
+func NewPostgresElevationReader(pool registry.Querier) *PostgresElevationReader {
+	return &PostgresElevationReader{pool: pool}
+}
+
+// ActiveElevation reads the elevation of the person bound to the session at
+// now, with the predicate of the resolver's elevation union (legacyrbac
+// elevationGrants): both the person and the session must match, and the
+// elevation is started, not ended and not past its expiry. The ledger allows
+// one open elevation per session; should two match, the one that runs out
+// last is the one the console counts down. A database without the ledger
+// (a test database with part of the corpus) holds no elevation.
+func (p *PostgresElevationReader) ActiveElevation(ctx context.Context, userID, sessionRef int64, now time.Time) (*Elevation, error) {
+	if userID <= 0 || sessionRef <= 0 {
+		return nil, nil
+	}
+	var elevation Elevation
+	err := p.pool.QueryRow(ctx, `
+SELECT elevation.id::text, elevation.level, elevation.expires_at
+FROM elitea_auth.admin_elevations AS elevation
+WHERE elevation.user_id = $1
+  AND elevation.browser_session_ref = $2
+  AND elevation.decision = 'approved'
+  AND elevation.started_at IS NOT NULL
+  AND elevation.started_at <= $3
+  AND elevation.ended_at IS NULL
+  AND elevation.expires_at > $3
+ORDER BY elevation.expires_at DESC, elevation.id
+LIMIT 1`, userID, sessionRef, now.UTC()).Scan(&elevation.ID, &elevation.Level, &elevation.ExpiresAt)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows), platformconfig.UndefinedTable(err):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("read the active elevation of the session: %w", err)
+	}
+	return &elevation, nil
 }

@@ -63,6 +63,8 @@ type fakeElevations struct {
 	pendingExclude int64
 	history        []registry.ElevationRecord
 	reviewers      map[int64]bool
+	// superAdmins hold admin.auth.users.super_admin through a standing role.
+	superAdmins map[int64]bool
 }
 
 func (f *fakeElevations) Request(_ context.Context, r registry.ElevationRequest) (registry.ElevationRequested, error) {
@@ -106,7 +108,10 @@ func (f *fakeElevations) People(_ context.Context, ids []int64) (map[int64]conso
 	return people, nil
 }
 
-func (f *fakeElevations) HoldsStanding(_ context.Context, userID int64, _ string) (bool, error) {
+func (f *fakeElevations) HoldsStanding(_ context.Context, userID int64, permission string) (bool, error) {
+	if permission == registry.SuperAdminPermission {
+		return f.superAdmins[userID], nil
+	}
 	return f.reviewers[userID], nil
 }
 
@@ -422,6 +427,29 @@ func TestTheOwnRequestRoute(t *testing.T) {
 	rec = call(t, requestRouter(&fakeElevations{}, d, requestClock), browser(requester), http.MethodGet, "/access/elevations/mine", ``)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"request":null`) {
 		t.Fatalf("no request: %d %s", rec.Code, rec.Body)
+	}
+	// The request form's default and cap come with it, from the section
+	// (R3.10a): a requester need not hold the section to read them.
+	if !strings.Contains(rec.Body.String(), `"default_duration_minutes":60`) ||
+		!strings.Contains(rec.Body.String(), `"max_duration_minutes":240`) {
+		t.Fatalf("the duration default and cap: %s", rec.Body)
+	}
+}
+
+// The queue says which level the caller's approval gives (R3.10a): the
+// approver's own, super_admin only through a standing super_admin
+// permission. The history says nothing of it.
+func TestTheQueueNamesTheLevelTheApprovalGives(t *testing.T) {
+	t.Parallel()
+	other := registry.ElevationRecord{ID: uuid.New(), UserID: requester, RequesterUserID: requester,
+		Path: registry.ElevationPathApproved, Reason: "the reason", RequestedAt: requestClock.Add(-2 * time.Minute)}
+	for superAdmin, want := range map[bool]string{false: registry.ElevationLevelAdmin, true: registry.ElevationLevelSuperAdmin} {
+		store := &fakeElevations{pending: []registry.ElevationRecord{other}, superAdmins: map[int64]bool{approver: superAdmin}}
+		rec := call(t, requestRouter(store, requestDirectory(), requestClock), browser(approver), http.MethodGet,
+			"/access/elevations/pending", ``)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"approval_level":"`+want+`"`) {
+			t.Fatalf("super_admin %v: %d %s, want approval_level %s", superAdmin, rec.Code, rec.Body, want)
+		}
 	}
 }
 

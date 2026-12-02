@@ -8,9 +8,10 @@
  *    opens there.
  *  - Only the queues the document gives at `write` show, each with the
  *    total its list route returns.
- *  - The empty document (`emergency_access`, whose one area has no page
- *    yet) shows the no-access page: the support contact, no administrator
- *    name, no navigation.
+ *  - An empty document (a role that opens no area; `emergency_access` opens
+ *    Break-glass since R3.10a, so its golden less its areas) shows the
+ *    no-access page: the support contact, no administrator name, no
+ *    navigation.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,6 +45,11 @@ interface ConsoleDocument {
 
 function golden(role: string): ConsoleDocument {
   return JSON.parse(readFileSync(join(GOLDEN, `${role}.golden.json`), 'utf8')) as ConsoleDocument;
+}
+
+/** A document that opens no area: the emergency persona's, less Break-glass. */
+function emptyDocument(): ReturnType<typeof golden> {
+  return { ...golden('emergency_access'), areas: [] };
 }
 
 function serveDocument(document: ConsoleDocument): void {
@@ -213,7 +219,7 @@ describe('Admin › Home', () => {
   it('shows the empty document the no-access page: the support contact, no administrator, no navigation', async () => {
     const requests: string[] = [];
     server.events.on('request:start', ({ request }) => requests.push(new URL(request.url).pathname));
-    serveDocument(golden('emergency_access'));
+    serveDocument(emptyDocument());
     mountAdmin('/');
     expect(await screen.findByTestId('admin-no-access', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'You have no administration access' })).toBeInTheDocument();
@@ -228,7 +234,7 @@ describe('Admin › Home', () => {
 
   it('falls back to a fixed sentence when the deployment names no support contact', async () => {
     server.use(getGetClientDiscoveryMockHandler(discoveryWithContact('')));
-    serveDocument(golden('emergency_access'));
+    serveDocument(emptyDocument());
     mountAdmin('/');
     expect(await screen.findByTestId('admin-item-denied-contact', undefined, { timeout: 10_000 })).toHaveTextContent(
       'To ask for administration access, contact the people who manage this deployment.',

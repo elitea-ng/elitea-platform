@@ -905,8 +905,8 @@ type RouterConfig struct {
 	// ElevationStart is complete.
 	SealedSignIn *SealedSignInComposition
 	// ConsoleElevations reads the caller's active elevation for the
-	// capability document. Nil answers none until the elevation ledger
-	// ships (story R3.10a).
+	// capability document. Nil reads the elevation ledger in Pool (story
+	// R3.10a, issue 2541); with no Pool either, it answers none.
 	ConsoleElevations v2adminconsole.ElevationReader
 	// ElevationStarts runs the start and the end of an elevation (R2.2c).
 	// Nil writes to the ledger in Pool with ElevationStart's writers.
@@ -2330,6 +2330,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// controls as every route that starts an elevation.
 	mountSealedSignIn(r, cfg, elevationRule)
 	reasonRule := apimw.NewReasonCheck()
+	// Recent authentication for a critical action (ADR-0059 R4.1,
+	// critical_action_reauth.go): below the elevation rule and above the
+	// reason check, in the same place and for the same reasons, and marked
+	// from the same finished router.
+	reauthRule := &criticalActionReauth{}
 	apiGates := []func(http.Handler) http.Handler{
 		apimw.Maintenance(apimw.MaintenanceConfig{
 			Pool:                cfg.Pool,
@@ -2645,6 +2650,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		r.Use(apimw.Audit(auditRecorder))
 		r.Use(tokenRule.middleware)
 		r.Use(elevationRule.middleware)
+		r.Use(reauthRule.middleware)
 		r.Use(reasonRule.Middleware)
 		// A write that can change what a callee agent holds asks for the drift
 		// check of its delegation grants (ADR-0044 amendment 1, A1.2 rule 3).
@@ -3775,7 +3781,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if cfg.Pool != nil {
 					consoleAreas = v2adminconsole.NewPlatformFlags(cfg.Pool)
 				}
-				v2adminconsole.NewHandler(permissionResolver, consoleRoles, cfg.ConsoleElevations).
+				// The elevation of the caller's session, from the ledger
+				// (R3.10a): the banner counts down from it.
+				consoleElevations := cfg.ConsoleElevations
+				if consoleElevations == nil && cfg.Pool != nil {
+					consoleElevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
+				}
+				v2adminconsole.NewHandler(permissionResolver, consoleRoles, consoleElevations).
 					WithAreasFlag(consoleAreas).
 					Register(r, apimw.MarkAdministrationRoute)
 
@@ -6714,15 +6726,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// where a project's ai_credentials are created, overwritten and deleted;
 	// without Audit here they left no centry.audit_events row. A fresh slice,
 	// so the append can never write into apiGates' backing array.
-	reviewedGates := make([]func(http.Handler) http.Handler, 0, len(apiGates)+4)
+	reviewedGates := make([]func(http.Handler) http.Handler, 0, len(apiGates)+5)
 	reviewedGates = append(reviewedGates, apiGates...)
 	reviewedGates = append(reviewedGates, apimw.Audit(auditRecorder), tokenRule.middleware, elevationRule.middleware,
-		reasonRule.Middleware)
+		reauthRule.middleware, reasonRule.Middleware)
 	mountReviewedProductionRoutes(r, cfg, reviewedGates)
 
 	administrationRoutes.mark(r)
 	tokenRule.mark(r)
 	elevationRule.mark(r)
+	reauthRule.mark(r)
 	reasonRule.Mark(r)
 	return r
 }

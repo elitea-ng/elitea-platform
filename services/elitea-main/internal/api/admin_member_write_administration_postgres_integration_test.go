@@ -132,6 +132,7 @@ func newMemberWriteRouter(pool *pgxpool.Pool, userID int) http.Handler {
 		Pool:               pool,
 		SkillsRepo:         struct{ v2skills.Repository }{},
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		AuthValidator:      testTokenValidator{user: user},
 		PrincipalValidator: testPrincipalValidator{},
 	}), user)

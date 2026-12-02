@@ -6440,6 +6440,7 @@ export const getListPendingElevationRequestsUrl = () => {
  * caller's own requests are left out, since nobody answers their own.
  * The reason text is in every row: the answer depends on it. For a
  * holder of `access.breakglass.approve`, in a browser session.
+ * `approval_level` is the level the caller's approval gives.
  * @summary The requests waiting for an answer
  */
 export const listPendingElevationRequests = async (

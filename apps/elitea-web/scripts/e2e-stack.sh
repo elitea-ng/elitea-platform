@@ -394,6 +394,16 @@ VALUES
     ('e2e-llm-manager-webkit@autotest.local', 'E2E LLM Manager webkit')
 ON CONFLICT (email) DO NOTHING;
 
+-- ── recent sign-in fixtures (ADR-0059 R4.1, issue 2547) ──────────────────
+-- critical-action-reauth.spec.ts gives one of these a role from the Users
+-- page through the sign-in round trip of a critical action, one row per
+-- browser project. It takes the role back, so the seed gives none.
+INSERT INTO auth_core__user (email, name)
+VALUES
+    ('e2e-reauth-chromium@autotest.local', 'E2E Recent Sign-in chromium'),
+    ('e2e-reauth-webkit@autotest.local', 'E2E Recent Sign-in webkit')
+ON CONFLICT (email) DO NOTHING;
+
 -- ── administration-mode RBAC (unit A14) ──────────────────────────────────
 -- The ROLES are not created here any more. When A14 wrote this block,
 -- 001_initial.sql seeded `default`-mode roles only, so no persona held a single
