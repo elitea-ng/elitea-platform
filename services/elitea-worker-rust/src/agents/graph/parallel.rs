@@ -2887,6 +2887,7 @@ fn valid_failure_code(code: &str) -> bool {
             | "pipeline.node_recovery.cancelled"
             | "pipeline.node_recovery.failed"
     ) || elitea_faults::Code::lookup(code).is_some()
+        || super::agent::typed_graph_code_in_message(code) == Some(code)
 }
 
 /// The activation refusal of W3-2 D3: the registered code and sentence.
@@ -2936,5 +2937,122 @@ mod error_code_tests {
             message: format!("provider said {inner}"),
         };
         assert_eq!(graph_error_code(&other), "graph.node_execution_failed");
+    }
+
+    struct NoopBranchRuntime;
+
+    #[async_trait]
+    impl ParallelBranchRuntime for NoopBranchRuntime {
+        fn validate(&self, _: &ParallelNodeDefinition) -> Result<(), GraphError> {
+            Ok(())
+        }
+        async fn prepare(
+            &self,
+            _: &mut ParallelActivation,
+            _: &ParallelNodeDefinition,
+            _: &NodeContext,
+        ) -> Result<Vec<PreparedParallelBranch>, GraphError> {
+            Ok(Vec::new())
+        }
+        async fn invoke(
+            &self,
+            _: &ParallelActivation,
+            _: PreparedParallelBranch,
+            _: &NodeContext,
+        ) -> ParallelBranchOutcome {
+            ParallelBranchOutcome::Cancelled
+        }
+        fn pause_cards(
+            &self,
+            _: &ParallelBranchDefinition,
+            _: &ParallelBranchPause,
+        ) -> Result<Vec<ParallelPauseCard>, GraphError> {
+            Ok(Vec::new())
+        }
+        fn project_result(
+            &self,
+            _: &ParallelBranchDefinition,
+            _: &State,
+        ) -> Result<ParallelBranchTerminal, GraphError> {
+            unreachable!("not used for failed receipt restoration")
+        }
+        async fn resume_input(
+            &self,
+            _: &ParallelBranchDefinition,
+            _: &ParallelBranchPause,
+            _: &[ParallelDecision],
+        ) -> Result<State, GraphError> {
+            unreachable!("not used for failed receipt restoration")
+        }
+    }
+
+    #[tokio::test]
+    async fn valid_failure_code_accepts_typed_graph_codes_only_and_restores_failed_receipt() {
+        for code in [
+            "pipeline.code_failed",
+            "pipeline.code_cancelled",
+            "pipeline.code_authorization_failed",
+            "pipeline.code_preparation_failed",
+            "pipeline.node_errors.exhausted",
+            "pipeline.node_settings.invalid",
+            "graph.fanout.member_failed",
+            "graph.fanout.deadline_insufficient",
+            "agent.recovery_refused",
+        ] {
+            assert!(
+                valid_failure_code(code),
+                "typed graph code {code} should be accepted by valid_failure_code"
+            );
+        }
+
+        assert!(!valid_failure_code("hit the recursion limit while running"));
+        assert!(!valid_failure_code("pipeline.code_failed: extra prose"));
+
+        let store: Arc<dyn Checkpointer> = Arc::new(adk_rust::graph::MemoryCheckpointer::new());
+        let child_thread = "branch-child-code-failed";
+        let mut saved = Checkpoint::new(
+            child_thread,
+            State::default(),
+            1,
+            vec!["code_node".to_owned()],
+        );
+        let expected_checkpoint_id = saved.checkpoint_id.clone();
+        saved.metadata.insert(
+            "elitea.graph.parallel.branch-receipt.v1".to_owned(),
+            serde_json::to_value(BranchReceipt::Failed {
+                code: "pipeline.code_failed".to_owned(),
+            })
+            .expect("serialize failed receipt"),
+        );
+        saved.metadata.insert(
+            "elitea.graph.parallel.branch-receipt-checkpoint.v1".to_owned(),
+            Value::String(expected_checkpoint_id.clone()),
+        );
+        let branch = ParallelBranchDefinition::map_item(0, "code_node");
+
+        let outcome = restored_outcome(
+            &NoopBranchRuntime,
+            &branch,
+            child_thread,
+            &store,
+            saved,
+            false,
+        )
+        .expect("pipeline.code_failed receipt should restore cleanly");
+
+        match outcome {
+            Some(ParallelBranchOutcome::Failed {
+                failure,
+                checkpoint_id,
+            }) => {
+                assert_eq!(failure.code, "pipeline.code_failed");
+                assert_eq!(
+                    checkpoint_id.as_deref(),
+                    Some(expected_checkpoint_id.as_str())
+                );
+            }
+            Some(_) => panic!("expected Failed outcome"),
+            None => panic!("expected Failed outcome, got None"),
+        }
     }
 }
