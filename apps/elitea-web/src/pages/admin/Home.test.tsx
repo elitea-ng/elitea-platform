@@ -165,7 +165,7 @@ describe('Admin › Home', () => {
     serveDocument(golden('security_auditor'));
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(renderedCards()).toEqual({ people_access: ['access'], security: ['audit-trail', 'access-history'] });
+    expect(renderedCards()).toEqual({ people_access: ['access'], security: ['audit-trail', 'access-history', 'break-glass'] });
     expect(screen.queryByTestId('admin-home-item-data-retention')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();
   }, testTimeout(30_000));
