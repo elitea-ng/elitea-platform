@@ -95,7 +95,7 @@ export interface SkillWriteInput {
   readonly run_settings?: SkillRunSettings;
 }
 
-export interface SkillPluginImportResponse {
+interface SkillPluginImportResponse {
   readonly skills: readonly SkillRecord[];
 }
 

@@ -1376,8 +1376,10 @@ const GENERATED_OPERATION_COUNT = 625;
  * editor's Run caps section. Generated.
  *
  * 404 -> 408 (5e-2 DB actions): the four DB action rule operations for Settings › DB Actions.
+ *
+ * 408 -> 413: the five skill package file operations (list, get, put, rename, delete).
  */
-const MANIFEST_ENTRY_COUNT = 408;
+const MANIFEST_ENTRY_COUNT = 413;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

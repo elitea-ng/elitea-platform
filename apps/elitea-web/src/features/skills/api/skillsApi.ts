@@ -28,7 +28,7 @@ function jsonOptions(method: 'POST' | 'PUT' | 'PATCH', body: unknown): RequestIn
   };
 }
 
-export function encodeSkillFilePath(filePath: string): string {
+function encodeSkillFilePath(filePath: string): string {
   const cleaned = filePath.trim().replace(/^\.\//, '');
   const segments = cleaned.split('/');
   if (segments.length < 2 || segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {

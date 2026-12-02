@@ -8,7 +8,7 @@ import {
 } from '../api/skillsApi';
 import { skillQueryKeys } from './useSkills';
 
-export const skillFileQueryKeys = {
+const skillFileQueryKeys = {
   list: (projectId: string, skillId: string, versionId: string) =>
     ['skills', projectId, 'files', skillId, versionId] as const,
 };
