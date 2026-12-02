@@ -26,6 +26,8 @@ import { dayNumber, foundOnDisk, LEGACY_ITEMS, parseConstants, REGISTRY } from '
 export const REMIND_DAYS = 30;
 /** The login of the workflow token, the author of the issue. */
 export const CREATOR = 'github-actions[bot]';
+/** The milestone the issue is filed in: ADR-0059's (milestone 4). */
+export const MILESTONE = 4;
 
 export const title = (sunsetAfter) => `Sunset on ${sunsetAfter}: remove the legacy administration items (ADR-0059)`;
 
@@ -35,9 +37,9 @@ export function body(sunsetAfter) {
     '',
     'On that date the removal may merge, and from 14 days after it `scripts/ci/check-sunset.mjs` fails every pull request that still holds a legacy item:',
     '',
-    '- the permission names `runtime.plugins` and `configuration.governance` (R4.2),',
-    '- `inherit` token administration access (R4.7),',
-    '- the reason warning period: requests without a reason (R4.8).',
+    '- the permission names `runtime.plugins` and `configuration.governance` (R4.2, #2548),',
+    '- `inherit` token administration access (R4.7, #2553),',
+    '- the reason warning period: requests without a reason (R4.8, #2554).',
     '',
     'One branch, one `feat!` pull request. Opened by `.github/workflows/sunset-reminder.yml`.',
   ].join('\n');
@@ -70,7 +72,7 @@ export async function run({ root, today, github }) {
   const asks = sunsetAfter && legacyPresent;
   const existing = asks ? await github.findTitles(title(sunsetAfter)) : [];
   const decision = decide({ today, sunsetAfter, existing, legacyPresent });
-  if (decision.open) await github.create({ title: title(sunsetAfter), body: body(sunsetAfter) });
+  if (decision.open) await github.create({ title: title(sunsetAfter), body: body(sunsetAfter), milestone: MILESTONE });
   return decision;
 }
 
