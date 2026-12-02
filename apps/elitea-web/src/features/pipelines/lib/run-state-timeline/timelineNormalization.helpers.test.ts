@@ -22,12 +22,20 @@ describe('normalizeTimelineHierarchy', () => {
     expect(hierarchy.scope).toEqual({ name: 'ChildAgent', call_id: 'call-child', sibling_ordinal: 2 });
   });
 
-  it('rejects malformed or over-depth parent_agent_path and falls back cleanly', () => {
-    const overDepth = [
+  it('accepts up to 6-tier parent_agent_path and rejects over-depth paths cleanly', () => {
+    const sixTiers = [
       { name: 'a', call_id: '1' },
       { name: 'b', call_id: '2' },
       { name: 'c', call_id: '3' },
       { name: 'd', call_id: '4' },
+      { name: 'e', call_id: '5' },
+      { name: 'f', call_id: '6' },
+    ];
+    expect(normalizeTimelineHierarchy({ parent_agent_path: sixTiers }).path).toHaveLength(6);
+
+    const overDepth = [
+      ...sixTiers,
+      { name: 'g', call_id: '7' },
     ];
     expect(normalizeTimelineHierarchy({ parent_agent_path: overDepth }).path).toEqual([]);
     expect(normalizeTimelineHierarchy({ parent_agent_path: 'malformed' }).owner).toBeUndefined();

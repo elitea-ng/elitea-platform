@@ -870,8 +870,9 @@ func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, com
 			summary.maxAgentTiers = childSummary.maxAgentTiers
 			summary.deepestAgentTrail = prependTrail(label(pipeline.Name), childSummary.deepestAgentTrail)
 		}
-		if childSummary.hasPipeline && childSummary.maxPipelineOffset > summary.maxPipelineOffset {
-			summary.maxPipelineOffset = childSummary.maxPipelineOffset
+		if childSummary.hasPipeline && 1+childSummary.maxPipelineOffset > summary.maxPipelineOffset {
+			summary.hasPipeline = true
+			summary.maxPipelineOffset = 1 + childSummary.maxPipelineOffset
 			summary.deepestPipelineTrail = prependTrail(label(pipeline.Name), childSummary.deepestPipelineTrail)
 		}
 		if 1+childSummary.maxScopes > summary.maxScopes {

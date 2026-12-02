@@ -29,7 +29,7 @@ const EVENT_SCOPE_SCHEMA: &str = "elitea.pipeline.application-event-scope.v1";
 const ACTIVATION_SCHEMA: &str = "elitea.pipeline.application-activation.v1";
 const CALL_DOMAIN: &[u8] = b"elitea.pipeline.application-call.v2\0";
 const MAX_SCOPE_METADATA_BYTES: usize = 4 * 1024;
-const MAX_CHECKPOINT_THREAD_BYTES: usize = 1024;
+pub(crate) const MAX_CHECKPOINT_THREAD_BYTES: usize = 1024;
 pub(crate) const MAX_ORDINARY_GRAPH_SCOPES: usize = 4;
 pub(crate) const ACTIVATION_CHAIN_KEY: &str = "elitea.pipeline.application-chain.v1";
 pub(crate) const LOCAL_PROJECTION_KEY: &str = "elitea.pipeline.application-local-projection.v1";
@@ -2608,11 +2608,15 @@ mod tests {
 
         // 6 nested 128-byte node IDs + 36-byte root UUID + 6 slashes = 810 bytes (<= 1024).
         let node = "n".repeat(128);
-        let thread_810 = format!("01900000-0000-7000-8000-000000000001/{node}/{node}/{node}/{node}/{node}/{node}");
+        let thread_810 = format!(
+            "01900000-0000-7000-8000-000000000001/{node}/{node}/{node}/{node}/{node}/{node}"
+        );
         assert_eq!(thread_810.len(), 810);
         assert!(valid_identity(&thread_810));
         assert!(valid_identity(&"x".repeat(MAX_CHECKPOINT_THREAD_BYTES)));
-        assert!(!valid_identity(&"x".repeat(MAX_CHECKPOINT_THREAD_BYTES + 1)));
+        assert!(!valid_identity(
+            &"x".repeat(MAX_CHECKPOINT_THREAD_BYTES + 1)
+        ));
 
         // PipelineNodeEventScope also admits 6 nested scopes up to 1024 bytes and refuses 7.
         let mut scope =

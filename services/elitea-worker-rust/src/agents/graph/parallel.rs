@@ -129,7 +129,8 @@ pub(crate) struct MapIdentity {
 impl ParallelActivation {
     fn from_context(source: &FanoutSource, context: &NodeContext) -> Result<Self, GraphError> {
         if context.config.thread_id.is_empty()
-            || context.config.thread_id.len() > 512
+            || context.config.thread_id.len()
+                > crate::agents::pipeline::scoped_applications::MAX_CHECKPOINT_THREAD_BYTES
             || context.config.thread_id.chars().any(char::is_control)
         {
             return Err(parallel_error(
@@ -1007,7 +1008,10 @@ impl AdkParallelBranchRuntime {
             if !child.admitted_threads.contains(&child.thread_id)
                 || child.admitted_threads.len() > 129
                 || child.admitted_threads.iter().any(|thread| {
-                    thread.is_empty() || thread.len() > 512 || thread.chars().any(char::is_control)
+                    thread.is_empty()
+                        || thread.len()
+                            > crate::agents::pipeline::scoped_applications::MAX_CHECKPOINT_THREAD_BYTES
+                        || thread.chars().any(char::is_control)
                 })
             {
                 return Err(parallel_error(

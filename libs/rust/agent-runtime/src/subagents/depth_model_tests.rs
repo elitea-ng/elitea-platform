@@ -125,10 +125,7 @@ async fn a_grandchild_is_refused_at_depth_two() {
     assert_eq!(wait_results(&responses)[0]["status"], "completed");
     assert_eq!(host.started.lock().unwrap().len(), 2, "no third level");
 
-    let nested = SubAgents::new(
-        TestHost::new(),
-        SubAgentConfig::new("").with_max_depth(2),
-    );
+    let nested = SubAgents::new(TestHost::new(), SubAgentConfig::new("").with_max_depth(2));
     let responses = run_parent(
         "subagent_a_00000000",
         &nested,
@@ -456,7 +453,11 @@ async fn depth_four_lets_subagents_nest_to_max_depth_and_refuses_depth_five() {
     let results = wait_results(&responses);
     assert_eq!(results[0]["status"], "completed");
     let started = host.started.lock().unwrap().clone();
-    assert_eq!(started.len(), 4, "4 levels nest (depths 1..=4); 5th refused");
+    assert_eq!(
+        started.len(),
+        4,
+        "4 levels nest (depths 1..=4); 5th refused"
+    );
     assert_eq!(
         started.iter().map(|s| s.depth).collect::<Vec<_>>(),
         vec![1, 2, 3, 4]

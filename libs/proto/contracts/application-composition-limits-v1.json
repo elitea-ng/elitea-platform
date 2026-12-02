@@ -5,6 +5,7 @@
   "max_pipeline_depth": 6,
   "max_ordinary_graph_scopes": 4,
   "max_application_hops": 32,
+  "max_edge_traversals": 64,
   "max_checkpoint_paths": 128,
   "max_version_bytes": 4194304,
   "public_code": "APPLICATION_COMPOSITION_INVALID",

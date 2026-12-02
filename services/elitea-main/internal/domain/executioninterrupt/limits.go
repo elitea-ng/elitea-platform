@@ -41,7 +41,7 @@ const (
 	// MaxFrontierBytes caps the private frontier JSON.
 	MaxFrontierBytes = 2048
 	// MaxChildThreadBytes caps the frontier's frozen child thread.
-	MaxChildThreadBytes = 512
+	MaxChildThreadBytes = 1024
 	// MaxFanoutNodeBytes caps the frontier's fan-out node id.
 	MaxFanoutNodeBytes = 128
 	// MaxSourceEventIDBytes caps the accepted frame's event id.

@@ -88,6 +88,7 @@ const MAX_PROJECTED_EVENTS_PER_ADK_EVENT: usize = 3
     + 2 * MAX_TOOL_CALLS_PER_MODEL_TURN * MAX_TOOL_RESULT_CHUNKS
     + MAX_TOOL_OUTPUT_CHUNK_EVENTS_PER_ADK_EVENT;
 const MAX_ADK_EVENT_ID_BYTES: usize = 512;
+const MAX_DESCENDANT_THREAD_BYTES: usize = 1024;
 const MAX_ADK_PARTS_PER_EVENT: usize = 256;
 const MAX_CONTEXT_TEXT_BYTES: usize = 2_048;
 const MAX_COMPLETED_CONTENT_BYTES: usize = 4 * 1024 * 1024;
@@ -4621,7 +4622,7 @@ impl PipelineHitlData {
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
-        Ok(())
+        validate_pipeline_hitl_message(&self.message)
     }
 }
 
@@ -7251,6 +7252,12 @@ fn valid_tool_identity(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
+fn valid_descendant_thread(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_DESCENDANT_THREAD_BYTES
+        && !value.chars().any(char::is_control)
+}
+
 /// The checkpoint thread a pipeline descendant's own graph pauses on.
 ///
 /// Two parents can own a pipeline child, and the thread is derived — never
@@ -7283,7 +7290,7 @@ fn descendant_checkpoint_thread(
         };
     }
     let checkpoint_thread_id = marker
-        .filter(|value| valid_tool_identity(value))
+        .filter(|value| valid_descendant_thread(value))
         .ok_or_else(AgentEventProjectionError::invalid_state)?;
     let member_thread = event
         .provider_metadata
@@ -7296,7 +7303,7 @@ fn descendant_checkpoint_thread(
                         && value["call"].as_str() == Some(parent_call_id)
                 })
                 .and_then(|value| value["thread"].as_str().map(str::to_owned))
-                .filter(|thread| valid_tool_identity(thread))
+                .filter(|thread| valid_descendant_thread(thread))
                 .ok_or_else(AgentEventProjectionError::invalid_state)
         })
         .transpose()?;

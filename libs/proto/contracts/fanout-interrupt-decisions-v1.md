@@ -128,7 +128,7 @@ Fan-out members render exactly like today's EliteaUI sub-agent instances. No new
   (`EliteaUI/src/[fsd]/features/chat/lib/hooks/useApplicationAnswerState.hooks.js:292-349`).
 - Bounds that change in Wave 2: `parse_agent_path_tier` accepts `sibling_ordinal` 1..16 today (`events.rs:5725-5759`,
   `MAX_TOOL_CALLS_PER_MODEL_TURN` `events.rs:50`). The member tier needs 1..64 (Map). The schema allows 1..64 on every
-  tier; the Worker widens its parser for fan-out tiers. The member tier counts toward `MAX_AGENT_PATH_TIERS = 3`
+  tier; the Worker widens its parser for fan-out tiers. The member tier counts toward `MAX_AGENT_PATH_TIERS = 6`
   (`events.rs:108`), so the compiler must reject a fan-out worker whose nested agent depth would exceed it.
 
 ### 3.4 `fanout_v1` (additional metadata only)

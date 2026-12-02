@@ -126,8 +126,7 @@ impl CompositionAdmission<'_> {
     async fn load_or_cached_version(
         &mut self,
         identity: (u64, u64),
-    ) -> Result<LoadedVersion, NativeAgentAssemblyError>
-    {
+    ) -> Result<LoadedVersion, NativeAgentAssemblyError> {
         if let Some(loaded) = self.versions.get(&identity) {
             return Ok(loaded.clone());
         }
@@ -174,7 +173,8 @@ impl CompositionAdmission<'_> {
         // AdmittedSavedPipeline.version JSON immediately after parsing
         // it into profile.db_action_snapshot (Zeroizing<String>).
         version.remove("db_action_snapshot");
-        let project_id = i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?;
+        let project_id =
+            i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?;
         profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
         let frozen = FrozenToolSnapshot::from_version_details(&version)
             .map_err(|_| invalid_pipeline_tool_scope())?;
@@ -254,13 +254,14 @@ impl CompositionAdmission<'_> {
                     &loaded.1,
                     self.policy.egress().policy(),
                 );
-                let cache_key = delegated.as_ref().ok().map(|delegation| {
-                    AdmittedSubgraphKey {
+                let cache_key = delegated
+                    .as_ref()
+                    .ok()
+                    .map(|delegation| AdmittedSubgraphKey {
                         application_id: identity.0,
                         version_id: identity.1,
                         effective_grant_digest: delegation.evidence.effective_grant_digest.clone(),
-                    }
-                });
+                    });
                 if let Some(key) = cache_key.as_ref()
                     && let Some(entry) = self.subgraphs.get(key)
                 {
@@ -324,7 +325,13 @@ impl CompositionAdmission<'_> {
         let mut children = BTreeMap::new();
         for (alias, identity, project_id) in references {
             let child = self
-                .saved(identity, project_id, profile.shell(), depth + 1, caller_scope)
+                .saved(
+                    identity,
+                    project_id,
+                    profile.shell(),
+                    depth + 1,
+                    caller_scope,
+                )
                 .await?;
             children.insert(alias, child);
         }
@@ -354,9 +361,7 @@ pub(super) async fn admit_root_composition(
         edges: 0,
         version_bytes: 0,
     };
-    let children = admission
-        .children(profile, snapshot, 0, delegation)
-        .await?;
+    let children = admission.children(profile, snapshot, 0, delegation).await?;
     let checkpoint_paths = composition_paths(profile.definition(), &children)?;
     Ok(AdmittedPipelineComposition {
         children,
@@ -866,7 +871,8 @@ mod tests {
         let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
         let fallback = fallback();
         let authority = test_runtime_context_authority();
-        let git_tool = json!({"id":70,"type":"git","name":"git","toolkit_name":"git","settings":{},"meta":{}});
+        let git_tool =
+            json!({"id":70,"type":"git","name":"git","toolkit_name":"git","settings":{},"meta":{}});
         let jira_tool = json!({"id":71,"type":"jira","name":"jira","toolkit_name":"jira","settings":{},"meta":{}});
         let mut shared = version(Some((11, 12)));
         shared

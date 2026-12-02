@@ -726,3 +726,40 @@ func TestDiamondDAGMemoizationAvoidsDoubleChargingHopsAndEnforcesDeepBranchBound
 	dense[1] = agent("Root", parents...)
 	expect(t, check(t, dense, 1), applicationcomposition.BoundHops)
 }
+
+func TestDiamondPipelineAgentPipelineMemoizationEnforcesDepthBounds(t *testing.T) {
+	// Shallow branch caches Shared(8) -> AgentM(9) -> Leaf1(10) first.
+	// Note pipeline(name, childIDs...) connects AgentNodes; Agent(name, childIDs...) connects Attachments.
+	// Root(1) -> [Shallow(20)->Shared(8), P2(2)->P3(3)->P4(4)->P5(5)->P6(6)->Shared(8)]
+	//Wait: Shared(8) entered from P6(6) has beforeEntry.depth = 6.
+	// Inside Shared(8), AgentM(9) reaches Leaf1(10), so Shared's maxPipelineOffset must include +1 for Shared -> Leaf1,
+	// meaning 6 + 1 = 7 > MaxPipelineDepth (6) -> BoundPipelineDepth!
+	bridge := fakeSource{
+		1:  pipeline("Root", 20, 2),
+		20: agent("Shallow", 8),
+		2:  pipeline("P2", 3),
+		3:  pipeline("P3", 4),
+		4:  pipeline("P4", 5),
+		5:  pipeline("P5", 6),
+		6:  pipeline("P6", 8),
+		8:  pipeline("Shared", 9),
+		9:  agent("AgentM", 10),
+		10: pipeline("Leaf1"),
+	}
+	expect(t, check(t, bridge, 1), applicationcomposition.BoundPipelineDepth)
+
+	// Two-level nested pipeline behind AgentM: maxPipelineOffset = 2 -> P5 -> Shared reaches depth 7 > 6 and refuses.
+	deepBridge := fakeSource{
+		1:  pipeline("Root", 20, 2),
+		20: agent("Shallow", 8),
+		2:  pipeline("P2", 3),
+		3:  pipeline("P3", 4),
+		4:  pipeline("P4", 5),
+		5:  pipeline("P5", 8),
+		8:  pipeline("Shared", 9),
+		9:  agent("AgentM", 10),
+		10: pipeline("Leaf1", 11),
+		11: pipeline("Leaf2"),
+	}
+	expect(t, check(t, deepBridge, 1), applicationcomposition.BoundPipelineDepth)
+}

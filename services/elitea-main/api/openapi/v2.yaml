@@ -8439,7 +8439,7 @@ components:
           maxLength: 512
         parent_agent_path:
           type: array
-          maxItems: 3
+          maxItems: 6
           items:
             type: object
             additionalProperties: false

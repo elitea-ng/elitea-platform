@@ -3652,6 +3652,7 @@ pub(crate) async fn materialize_application_tools(
         mcp_connector: dependencies.mcp_connector,
         mcp_tokens: dependencies.mcp_tokens,
         applications: HashMap::new(),
+        resolved_versions: HashMap::new(),
         resolving: HashSet::new(),
         counted_hops: HashSet::new(),
         hops: 0,
@@ -3726,6 +3727,12 @@ pub(crate) async fn materialize_application_tools(
     Ok((tools, state.skipped))
 }
 
+type ResolvedVersionParts = (
+    Map<String, Value>,
+    BTreeSet<String>,
+    Option<SavedAgentFingerprint>,
+);
+
 struct ApplicationAssemblyState<'a> {
     platform: &'a PlatformClient,
     runtime_context: &'a ClaimBoundRuntimeContextAuthority,
@@ -3739,6 +3746,7 @@ struct ApplicationAssemblyState<'a> {
     /// attachments ceiling (FU-353 D1(a)): one child called from two callers
     /// with different grants or attachment ceilings is narrowed for each.
     applications: HashMap<(ApplicationIdentity, String, bool), AssembledApplication>,
+    resolved_versions: HashMap<ApplicationIdentity, ResolvedVersionParts>,
     resolving: HashSet<ApplicationIdentity>,
     counted_hops: HashSet<ApplicationIdentity>,
     hops: usize,
@@ -3782,12 +3790,14 @@ impl ApplicationAssemblyState<'_> {
                 error_code = tracing::field::Empty,
             );
             let result = async {
-                self.edges = self.edges.saturating_add(1);
-                if self.edges > MAX_EDGE_TRAVERSALS {
-                    return Err(composition_bound(
-                        resource_exhausted(),
-                        bound::APPLICATION_HOPS,
-                    ));
+                if !self.materialization.is_subtree_edge_charges_suspended() {
+                    self.edges = self.edges.saturating_add(1);
+                    if self.edges > MAX_EDGE_TRAVERSALS {
+                        return Err(composition_bound(
+                            resource_exhausted(),
+                            bound::APPLICATION_HOPS,
+                        ));
+                    }
                 }
                 if tier > MAX_AGENT_TIERS {
                     return Err(composition_bound(resource_exhausted(), bound::AGENT_TIERS));
@@ -3862,18 +3872,33 @@ impl ApplicationAssemblyState<'_> {
         reference: ApplicationReference,
         tier: usize,
     ) -> Result<AssembledApplication, NativeAgentAssemblyError> {
-        let loaded = self
-            .platform
-            .resolve_application_version(
-                self.runtime_context,
-                reference.identity.0,
-                reference.identity.1,
-            )
-            .await
-            .map_err(NativeAgentAssemblyError::from)?;
-        let saved_agent_fingerprint = loaded.saved_agent_fingerprint();
-        let (mut version, data_classes) = loaded.into_parts();
-        self.materialization.admit_version(&version)?;
+        let (mut version, data_classes, saved_agent_fingerprint) =
+            if let Some(cached) = self.resolved_versions.get(&reference.identity) {
+                cached.clone()
+            } else {
+                let loaded = self
+                    .platform
+                    .resolve_application_version(
+                        self.runtime_context,
+                        reference.identity.0,
+                        reference.identity.1,
+                    )
+                    .await
+                    .map_err(NativeAgentAssemblyError::from)?;
+                let saved_agent_fingerprint = loaded.saved_agent_fingerprint();
+                let (version, data_classes) = loaded.into_parts();
+                self.resolved_versions.insert(
+                    reference.identity,
+                    (
+                        version.clone(),
+                        data_classes.clone(),
+                        saved_agent_fingerprint,
+                    ),
+                );
+                (version, data_classes, saved_agent_fingerprint)
+            };
+        self.materialization
+            .admit_agent_version_once(reference.identity, &version)?;
         let delegation = match self.delegate(&reference, &mut version, &data_classes)? {
             Ok(evidence) => evidence,
             Err(refused) => return Ok(refused),
@@ -3927,6 +3952,15 @@ impl ApplicationAssemblyState<'_> {
             &mut self.caller_attachments_enabled,
             child_attachments_enabled,
         );
+        let subgraph_key = (
+            reference.identity,
+            delegation.effective_grant_digest.clone(),
+            child_attachments_enabled,
+        );
+        let parent_materialization = self.materialization.clone();
+        if parent_materialization.is_agent_subgraph_bound(&subgraph_key) {
+            self.materialization = parent_materialization.without_subtree_edge_charges();
+        }
         let children_result = async {
             let pipeline_children = self
                 .materialize_nested_pipeline_children(&frozen, &profile)
@@ -3940,8 +3974,10 @@ impl ApplicationAssemblyState<'_> {
             .await
         }
         .await;
+        self.materialization = parent_materialization;
         self.caller_attachments_enabled = parent_attachments_enabled;
         let (nested_toolset, child_tools, has_http_nodes, has_db_nodes) = children_result?;
+        self.materialization.mark_agent_subgraph_bound(subgraph_key);
         let mut reserved_toolsets = BTreeSet::from([
             ASK_USER_TOOLSET_NAME.to_owned(),
             super::attachment_tools::TOOLSET_NAME.to_owned(),
