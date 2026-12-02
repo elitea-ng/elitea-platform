@@ -10,10 +10,10 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { server } from '@/test/setup';
 
 import { AccessReviewExport } from './AccessReviewExport';
+import { renderAdminRoute } from './__tests__/testRouter';
 
 /** The files saved: each anchor click with its filename and the blob's text. */
 let saved: { name: string; blob: Blob | undefined }[] = [];
@@ -59,7 +59,7 @@ describe('AccessReviewExport', () => {
         });
       }),
     );
-    renderWithTheme(<AccessReviewExport />);
+    renderAdminRoute(<AccessReviewExport />);
     setPeriod('2026-01-01', '2026-01-31');
     fireEvent.change(screen.getByTestId('admin-access-review-choice'), { target: { value: 'tokens' } });
     await userEvent.setup().click(screen.getByTestId('admin-access-review-download'));
@@ -84,7 +84,7 @@ describe('AccessReviewExport', () => {
         });
       }),
     );
-    renderWithTheme(<AccessReviewExport />);
+    renderAdminRoute(<AccessReviewExport />);
     setPeriod('2026-03-01', '2026-03-31');
     await userEvent.setup().click(screen.getByTestId('admin-access-review-download'));
 
@@ -98,14 +98,14 @@ describe('AccessReviewExport', () => {
   });
 
   it('refuses a period that ends before it starts', () => {
-    renderWithTheme(<AccessReviewExport />);
+    renderAdminRoute(<AccessReviewExport />);
     setPeriod('2026-03-02', '2026-03-01');
     expect(screen.getByTestId('admin-access-review-download')).toBeDisabled();
   });
 
   it('says so when the server refuses', async () => {
     server.use(http.get(EXPORT_PATH, () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
-    renderWithTheme(<AccessReviewExport />);
+    renderAdminRoute(<AccessReviewExport />);
     await userEvent.setup().click(screen.getByTestId('admin-access-review-download'));
     expect(await screen.findByTestId('admin-access-review-error')).toBeInTheDocument();
     expect(saved).toHaveLength(0);

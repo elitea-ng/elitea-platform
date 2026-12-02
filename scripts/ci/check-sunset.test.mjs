@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  checkRecord,
   dayNumber,
   decide,
   inspect,
@@ -15,7 +16,10 @@ import {
   minorsAfter,
   parseConstants,
   REGISTRY,
+  REPLACEMENT_MERGES,
+  REPLACEMENT_RELEASE,
   REPLACEMENTS,
+  stableVersion,
   utcDay,
 } from './check-sunset.mjs';
 
@@ -252,14 +256,97 @@ test('the real tree at HEAD finds every landed row and passes', () => {
   const head = inspect(REPO, 'HEAD');
   assert.ok(head, `${REGISTRY} is in the tree`);
   assert.deepEqual(decide(head), []);
-  // Before a date is set no removal can be legitimate, so a landed row that
-  // finds nothing is a pattern that stopped matching.
-  if (head.sunsetAfter) return;
+  // A replacement never leaves: a landed row that finds nothing is a pattern
+  // that stopped matching.
+  for (const item of REPLACEMENTS.filter((i) => i.landed)) {
+    assert.ok(head.replacementsPresent.includes(item.id), `${item.id} (${item.story}) is landed and its pattern finds nothing`);
+  }
+  // Before the date no removal can be legitimate, so a landed legacy row
+  // that finds nothing is a pattern that stopped matching too.
+  if (head.sunsetAfter && dayNumber(head.commitDay) >= dayNumber(head.sunsetAfter)) return;
   for (const item of LEGACY_ITEMS.filter((i) => i.landed)) {
     assert.ok(head.legacyPresent.includes(item.id), `${item.id} (${item.story}) is landed and its pattern finds nothing: a rename would read as removal`);
   }
-  for (const item of REPLACEMENTS.filter((i) => i.landed)) {
-    assert.ok(head.replacementsPresent.includes(item.id), `${item.id} (${item.story}) is landed and its pattern finds nothing`);
+});
+
+// ── The date of R3.15 (#2579) ────────────────────────────────────────────────
+
+const realConstants = () => parseConstants(fs.readFileSync(path.join(REPO, REGISTRY), 'utf8'));
+const isoDay = (n) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+
+test('the registry dates pass, and a copy with SunsetAfter 89 days after ReplacementShippedOn fails', () => {
+  const source = fs.readFileSync(path.join(REPO, REGISTRY), 'utf8');
+  const real = parseConstants(source);
+  assert.match(real.replacementShippedOn, /^\d{4}-\d{2}-\d{2}$/, 'R3.15 set ReplacementShippedOn');
+  assert.ok(dayNumber(real.sunsetAfter) - dayNumber(real.replacementShippedOn) >= 90);
+  const present = { replacementsPresent: BOTH, commitDay: real.replacementShippedOn };
+  assert.deepEqual(decide(state({ ...real, ...present })), []);
+
+  const early = isoDay(dayNumber(real.replacementShippedOn) + 89);
+  const copy = source.replace(/(\bSunsetAfter\s*=\s*)"[^"]*"/, `$1"${early}"`);
+  assert.notEqual(copy, source);
+  assert.match(decide(state({ ...parseConstants(copy), ...present })).join(), /case 1: .*is 89 days after ReplacementShippedOn/);
+});
+
+test('the upgrade note of #2579 and the upgrade page name the registry dates', () => {
+  const { replacementShippedOn, sunsetAfter } = realConstants();
+  const dir = path.join(REPO, 'docs/upgrading');
+  const notes = fs.readdirSync(dir).filter((name) => /^\d{4}-\d{2}-\d{2}-2579-sunset-date\.md$/.test(name));
+  assert.equal(notes.length, 1, `one docs/upgrading/<date>-2579-sunset-date.md, found ${notes.join(', ') || 'none'}`);
+  const note = fs.readFileSync(path.join(dir, notes[0]), 'utf8');
+  assert.match(note.split('\n')[0], new RegExp(`^# .*${sunsetAfter}`), 'the title names SunsetAfter');
+  assert.ok(note.includes(replacementShippedOn), 'the note names ReplacementShippedOn');
+  // Every date in the note is one of the two constants or the 30-day reminder.
+  const reminder = isoDay(dayNumber(sunsetAfter) - 30);
+  for (const [day] of note.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)) {
+    assert.ok([replacementShippedOn, sunsetAfter, reminder].includes(day), `the note names ${day}, which is not a registry date`);
+  }
+  const page = fs.readFileSync(path.join(REPO, 'apps/elitea-docs/src/content/docs/deployment/upgrade-administrative-roles.mdx'), 'utf8');
+  const section = page.split(/^## /m).find((part) => part.startsWith('The sunset date\n')) ?? '';
+  assert.ok(section.includes(sunsetAfter), 'the "The sunset date" section names SunsetAfter');
+  assert.ok(section.includes(notes[0]), 'the "The sunset date" section links the note');
+});
+
+test('the record: real merge commits, and a release that is empty or a stable tag', () => {
+  assert.equal(REPLACEMENT_MERGES.length, 2);
+  for (const merge of REPLACEMENT_MERGES) assert.match(merge.sha, /^[0-9a-f]{40}$/, merge.story);
+  assert.ok(REPLACEMENT_RELEASE === '' || stableVersion(REPLACEMENT_RELEASE), `REPLACEMENT_RELEASE ${REPLACEMENT_RELEASE} is not a stable tag`);
+});
+
+test('checkRecord: the merges are in the history, the later one is the shipped day, the release is a stable tag holding both', () => {
+  const r = repo();
+  try {
+    r.write('a.txt', 'a\n');
+    r.commit('2026-11-20', 'v7.10.0');
+    r.write('reason.txt', 'r\n');
+    const reason = r.commit('2026-11-26');
+    r.write('sealed.txt', 's\n');
+    const before = r.commit('2026-11-30', 'v7.11.0-nightly.20261130.1');
+    // The sealed sign-in merges late in the evening west of UTC: the next UTC day.
+    r.write('sealed.txt', 's2\n');
+    execFileSync('git', ['add', '-A'], { cwd: r.root });
+    const late = '2026-11-30T22:00:00-08:00';
+    execFileSync('git', ['commit', '-q', '-m', 'late'], { cwd: r.root, env: { ...process.env, GIT_COMMITTER_DATE: late, GIT_AUTHOR_DATE: late } });
+    const sealed = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: r.root, encoding: 'utf8' }).trim();
+    execFileSync('git', ['tag', 'v7.11.0-nightly.20261201.1'], { cwd: r.root });
+    const head = r.commit('2026-12-02', 'v7.11.0');
+    const merges = [
+      { story: 'sealed', sha: sealed },
+      { story: 'reason', sha: reason },
+    ];
+
+    assert.deepEqual(checkRecord(r.root, head, { shipped: '2026-12-01', merges, release: '' }), []);
+    assert.deepEqual(checkRecord(r.root, head, { shipped: '2026-12-01', merges, release: 'v7.11.0' }), []);
+    assert.deepEqual(checkRecord(r.root, head, { shipped: '', merges, release: 'nonsense' }), [], 'nothing to check before the date is set');
+    assert.match(checkRecord(r.root, head, { shipped: '2026-11-30', merges, release: '' }).join(), /later merge of the replacements is dated 2026-12-01/);
+    assert.match(checkRecord(r.root, head, { shipped: '2026-12-01', merges, release: 'v7.11.0-nightly.20261201.1' }).join(), /not a stable tag/);
+    assert.match(checkRecord(r.root, head, { shipped: '2026-12-01', merges, release: 'v7.10.0' }).join(), /v7\.10\.0 does not contain the merge of sealed/);
+    assert.match(checkRecord(r.root, head, { shipped: '2026-12-01', merges, release: 'v7.12.0' }).join(), /v7\.12\.0 does not exist/);
+    assert.match(checkRecord(r.root, before, { shipped: '2026-12-01', merges, release: '' }).join(), /merge of sealed .* is not in the history/);
+    const unknown = [{ story: 'gone', sha: 'f'.repeat(40) }, merges[1]];
+    assert.match(checkRecord(r.root, head, { shipped: '2026-12-01', merges: unknown, release: '' }).join(), /merge of gone .* is not in the history/);
+  } finally {
+    r.cleanup();
   }
 });
 

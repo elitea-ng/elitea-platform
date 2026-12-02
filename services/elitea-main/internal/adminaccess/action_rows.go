@@ -438,7 +438,6 @@ func actionRows() []Action {
 	// with agents.governance.manage (R0.15) or on the legacy path.
 	maintenance := section("maintenance", RuntimePlugins)
 	rows = append(rows,
-		section("admin_console", RuntimePlugins),
 		section("agent_lifecycle", AgentsGovernanceManage),
 		section("agent_publishing", RuntimePlugins),
 		section("agents", AgentsGovernanceManage),

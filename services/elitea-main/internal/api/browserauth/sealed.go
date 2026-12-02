@@ -63,8 +63,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
-// SealedSignInPath is the page's route, GET to render and POST to submit.
-const SealedSignInPath = BasePath + "/break-glass"
+// SealedSignInPath is the page's route, GET to render and POST to submit:
+// adminaccess.SealedSignInRoute, the marker the sunset check reads, under
+// BasePath (TestSealedSignInPathIsUnderBasePath).
+const SealedSignInPath = adminaccess.SealedSignInRoute
 
 // SealedLandingPath is where a successful sign-in sends the browser: the
 // administration console, the only surface the sealed cookie is read on.

@@ -39,8 +39,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate —
- * see `./adminUiConfig`. The read is gated server-side on `admin.moderation` and
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. The read is gated server-side on `admin.moderation` and
  * the decision on `admin.moderation.edit`, resolved from `auth_core__user_role`
  * per request.
  */

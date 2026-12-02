@@ -3740,9 +3740,8 @@ export const getGetAdminConsoleDocumentUrl = () => {
  * as no administration route gate admits one. `elevation` is null until
  * the elevation ledger ships. The document is a statement of what the
  * server will answer, not an enforcement: every route keeps its own gate.
- * It supersedes the permission names the admin SPA reads today
- * (`window.admin_ui_config.permissions` and the checked-in
- * adminPermissionRegistry.json); those go when the console reads this.
+ * It is the only statement of what the admin console shows: the SPA
+ * reads no permission list (ADR-0059 R4.9, issue 2623).
  * @summary Read the console capability document of the caller
  */
 export const getAdminConsoleDocument = async (

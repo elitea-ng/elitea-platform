@@ -2,8 +2,8 @@
  * Admin › Home, break-glass (ADR-0059 decision 6, the failure states;
  * decision 5, "Path 1"; R3.3b, issue 2612), through the REAL admin router from
  * the capability documents the server's own tests write
- * (`services/elitea-main/internal/api/v2/adminaccess/testdata/console`) and
- * the served permission list (`window.admin_ui_config.permissions`).
+ * (`services/elitea-main/internal/api/v2/adminaccess/testdata/console`),
+ * whose `actions` decide the queues and the request (R4.9, issue 2623).
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,10 +38,6 @@ function golden(role: string): ConsoleDocument {
 
 function serveDocument(document: ConsoleDocument): void {
   server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
-}
-
-function servePermissions(...permissions: string[]): void {
-  (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions, access: 'granted' };
 }
 
 function elevation(overrides: Partial<Elevation>): Elevation {
@@ -147,13 +143,11 @@ beforeEach(() => {
 afterEach(() => {
   resetGeneratedClient();
   window.localStorage.clear();
-  delete (window as { admin_ui_config?: unknown }).admin_ui_config;
 });
 
 describe('Home of a caller who holds only emergency_access', () => {
   it('is the request form, with the link to the sealed sign-in runbook', async () => {
     serveDocument(golden('emergency_access'));
-    servePermissions('access.breakglass.request');
     serveMine(null);
     const router = mountAdmin('/');
     expect(await screen.findByTestId('admin-home-emergency', undefined, { timeout: 10_000 })).toBeInTheDocument();
@@ -173,7 +167,6 @@ describe('Home of a caller who holds only emergency_access', () => {
 describe('the caller’s own request on Home', () => {
   beforeEach(() => {
     serveDocument(golden('admin'));
-    servePermissions('access.breakglass.request');
   });
 
   it('offers "Request elevation" when there is no request', async () => {
@@ -244,8 +237,8 @@ describe('the caller’s own request on Home', () => {
 
 describe('the break-glass queues on Home', () => {
   it('shows each queue with its count to a caller who can act on all three', async () => {
-    serveDocument(golden('super_admin'));
-    servePermissions('access.breakglass.approve', 'access.breakglass.review', 'access.breakglass.manage', 'access.roles.view');
+    // A caller who decides, and asks for nothing.
+    serveDocument({ ...golden('super_admin'), actions: ['access_read', 'break_glass_approve', 'break_glass_manage', 'break_glass_review'] });
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home-queues', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual(BREAK_GLASS_QUEUES);
@@ -260,26 +253,23 @@ describe('the break-glass queues on Home', () => {
 
   it('shows the security auditor the reviews only', async () => {
     serveDocument(golden('security_auditor'));
-    servePermissions('access.breakglass.review', 'access.roles.view', 'models.admin.audit_trail.view');
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home-queues', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual(['break-glass-reviews']);
   }, testTimeout(30_000));
 
   it('shows no reviews to a reviewer without the permission of the elevation list', async () => {
-    serveDocument(golden('security_auditor'));
-    servePermissions('access.breakglass.review', 'models.admin.audit_trail.view');
+    serveDocument({ ...golden('security_auditor'), actions: ['break_glass_review', 'audit_trail_view'] });
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual([]);
   }, testTimeout(30_000));
 
-  it('shows none to a caller who cannot act: no permission, an unknown list, or the item at read', async () => {
+  it('shows none to a caller who cannot act: no action, a document without actions, or the item at read', async () => {
     const requests: string[] = [];
     server.events.on('request:start', ({ request }) => requests.push(new URL(request.url).pathname));
-    // The permissions of the queues are not served: the item opens, the queues do not.
-    serveDocument(golden('admin'));
-    servePermissions('admin.auth.users');
+    // The actions of the queues are not in the document: the item opens, the queues do not.
+    serveDocument({ ...golden('admin'), actions: ['users_manage'] });
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual([]);
@@ -288,8 +278,9 @@ describe('the break-glass queues on Home', () => {
     server.events.removeAllListeners();
   }, testTimeout(30_000));
 
-  it('shows none while the permission list is unknown', async () => {
-    serveDocument(golden('super_admin'));
+  it('shows none for a document that carries no actions (an older server)', async () => {
+    const { actions: _actions, ...document } = golden('super_admin');
+    serveDocument(document);
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual([]);
@@ -304,7 +295,6 @@ describe('the break-glass queues on Home', () => {
         items: area.items.map((entry) => (entry.id === 'break-glass' ? { ...entry, level: 'read' } : entry)),
       })),
     });
-    servePermissions('access.breakglass.approve', 'access.breakglass.review', 'access.breakglass.manage');
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(renderedBreakGlassQueues()).toEqual([]);

@@ -21,11 +21,10 @@
  * `routes.visual.spec.ts`'s `shellSettled()` waits on a permission-gated sidebar
  * link and the resolved project name, because the main app's sidebar renders
  * SHORTER while `GET /auth/permissions/...` is in flight. The admin nav has no
- * such hazard and the difference is structural, not incidental:
- * `adminNavItems.visibleAdminNavGroups()` filters on
- * `window.admin_ui_config.permissions`, which the Go adminui handler substitutes
- * into the HTML at request time (`src/pages/admin/adminUiConfig.ts`). There is
- * no query behind the nav, so it is at full length on first paint.
+ * such hazard: the nav renders nothing until the capability document
+ * (`GET /admin/console`) answers, and then every area it opens at once (R4.9,
+ * issue 2623). `adminShellSettled()` waits for an item of the last area, so a
+ * shot never catches the nav before the document.
  *
  * What DOES vary is the rail width: `adminNavCollapsed.ts` persists the
  * collapsed flag in `localStorage['el.admin.nav.collapsed']`. Each test builds a
@@ -875,6 +874,41 @@ for (const scheme of ['dark', 'light'] as const) {
       await expect(page.getByTestId('break-glass-request-form')).toBeVisible({ timeout: 20_000 });
       await noProgressBar(page);
       await shootAdmin(page, `admin-home-emergency${scheme === 'light' ? '-light' : ''}`);
+    });
+  });
+}
+
+/*
+ * Home and navigation of each built-in role (ADR-0059 R3.13b, issue 2618),
+ * each as the persona that holds that role alone (`fixtures/adminPersonas`).
+ * The emergency persona's Home is the request form, above. The landmark is
+ * the persona's first area card; the queue counts follow what other specs
+ * leave behind, so they are hidden (`admin-screenshot.css`), and the shot
+ * waits until none still reads "Counting…", whose width differs from a count.
+ */
+const PERSONA_HOMES = [
+  { role: 'super_admin', shot: 'admin-home-global-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
+  { role: 'admin', shot: 'admin-home-platform-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
+  { role: 'llm_manager', shot: 'admin-home-llm-manager', firstArea: 'projects', navLabel: 'Tool prices' },
+  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'App Requests' },
+  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit Trail' },
+] as const;
+
+for (const persona of PERSONA_HOMES) {
+  test.describe(`${persona.role} persona`, () => {
+    test.use({ storageState: STORAGE_STATE.personas[persona.role] });
+
+    test(`@visual ${persona.shot}`, async ({ page }) => {
+      // @covers /admin/app/
+      await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+      await adminShellSettled(page, persona.navLabel);
+      await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId(`admin-home-area-${persona.firstArea}`)).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('[data-testid^="admin-home-queue-count-"]', { hasText: 'Counting' })).toHaveCount(0, {
+        timeout: 20_000,
+      });
+      await noProgressBar(page);
+      await shootAdmin(page, persona.shot);
     });
   });
 }

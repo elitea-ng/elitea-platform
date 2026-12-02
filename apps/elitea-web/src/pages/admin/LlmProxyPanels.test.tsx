@@ -1,5 +1,7 @@
 /**
- * Rendering + write-path guard for the LLM Proxy section editor.
+ * Rendering + write-path guard for the LLM gateway panels: the pages of
+ * Models and spend mount them (`./ModelsSpendPages.tsx`). They were the tabs
+ * of the Configuration section editor, which is gone (R4.9, issue 2623).
  *
  * The properties asserted here are the ones this screen's hazards make worth
  * asserting, and none of them is visible to a status-code test:
@@ -31,7 +33,11 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { AdminLlmProxyEditor } from './AdminLlmProxyEditor';
+import { AdminWritableSection } from './AdminWritable';
+import { ADMIN_ITEM } from './adminItemIds';
+import { LlmProxyAlertsPanel } from './LlmProxyAlertsPanel';
+import { ModelsTab } from './LlmProxyModelsTab';
+import { LlmProxyStatusPanel } from './LlmProxyStatusPanel';
 import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
@@ -132,14 +138,27 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-async function openModelsTab(): Promise<void> {
-  const user = userEvent.setup();
-  await user.click(await screen.findByRole('tab', { name: 'Models & pricing' }));
+/** Models and pricing, as its page mounts it. */
+function ModelsPricing() {
+  return (
+    <AdminWritableSection itemId={ADMIN_ITEM.modelsPricing}>
+      <ModelsTab />
+    </AdminWritableSection>
+  );
+}
+
+/** Budget alerts, as its page mounts it. */
+function BudgetAlerts() {
+  return (
+    <AdminWritableSection itemId={ADMIN_ITEM.budgetsAlerts}>
+      <LlmProxyAlertsPanel />
+    </AdminWritableSection>
+  );
 }
 
 describe('Admin › LLM Proxy › Status', () => {
   it('names a rejected rule with the gateway’s own reason', async () => {
-    renderAdminRoute(<AdminLlmProxyEditor />);
+    renderAdminRoute(<LlmProxyStatusPanel />);
 
     expect(await screen.findByText('cheap-first')).toBeInTheDocument();
     // The reason, verbatim. It is the only text on any screen that says why the
@@ -150,7 +169,7 @@ describe('Admin › LLM Proxy › Status', () => {
   });
 
   it('reports an inert row separately from a rejected one', async () => {
-    renderAdminRoute(<AdminLlmProxyEditor />);
+    renderAdminRoute(<LlmProxyStatusPanel />);
 
     // Well-formed and unenforceable is a different conversation from malformed,
     // so the two are never merged into one list.
@@ -160,7 +179,7 @@ describe('Admin › LLM Proxy › Status', () => {
   });
 
   it('warns that rate limits are unenforceable, which nothing else reports', async () => {
-    renderAdminRoute(<AdminLlmProxyEditor />);
+    renderAdminRoute(<LlmProxyStatusPanel />);
 
     expect(await screen.findByTestId('llm-proxy-status-ratelimits')).toBeInTheDocument();
     // Requests already admitted without their ceiling — an error, not a note.
@@ -171,7 +190,7 @@ describe('Admin › LLM Proxy › Status', () => {
     recorded = [];
     useGatewayHandlers({ reachable: false, error: 'dial tcp 10.0.0.5:8443: connection refused' });
 
-    renderAdminRoute(<AdminLlmProxyEditor />);
+    renderAdminRoute(<LlmProxyStatusPanel />);
 
     expect(await screen.findByTestId('llm-proxy-status-unreachable')).toBeInTheDocument();
     // The transport's own sentence: "not configured" and "connection refused"
@@ -185,8 +204,7 @@ describe('Admin › LLM Proxy › Status', () => {
 
 describe('Admin › LLM Proxy › Models', () => {
   it('surfaces a called-but-unpriced model as an error', async () => {
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await openModelsTab();
+    renderAdminRoute(<ModelsPricing />);
 
     const unpriced = await screen.findByTestId('llm-proxy-unpriced');
     expect(unpriced).toHaveTextContent('anthropic / claude-opus-5');
@@ -198,8 +216,7 @@ describe('Admin › LLM Proxy › Models', () => {
   });
 
   it('lists a catalogued model with its price and observed usage', async () => {
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await openModelsTab();
+    renderAdminRoute(<ModelsPricing />);
 
     expect(await screen.findByTestId('llm-proxy-models-table')).toBeInTheDocument();
     expect(screen.getByText('gpt-5')).toBeInTheDocument();
@@ -208,8 +225,7 @@ describe('Admin › LLM Proxy › Models', () => {
 
   it('sends only identity and prices when saving an override', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await openModelsTab();
+    renderAdminRoute(<ModelsPricing />);
 
     await user.click(await screen.findByRole('button', { name: 'Edit price' }));
     const input = await screen.findByTestId('llm-proxy-price-input_cost_per_1m_tokens');
@@ -233,8 +249,7 @@ describe('Admin › LLM Proxy › Models', () => {
 
   it('refuses to submit an override that prices nothing', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await openModelsTab();
+    renderAdminRoute(<ModelsPricing />);
 
     await user.click(await screen.findByTestId('llm-proxy-add-price'));
     await user.type(await screen.findByTestId('llm-proxy-price-provider'), 'openai');
@@ -261,8 +276,7 @@ describe('Admin › LLM Proxy › Models', () => {
       ),
     );
 
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await openModelsTab();
+    renderAdminRoute(<ModelsPricing />);
 
     // An empty `unpriced` renders no alert at all, so without this the operator
     // would read a failed check as "every called model is priced" — the one
@@ -282,15 +296,13 @@ describe('Admin › LLM Proxy › Models', () => {
       ),
     );
 
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await openModelsTab();
+    renderAdminRoute(<ModelsPricing />);
 
     expect(await screen.findByTestId('llm-proxy-truncated')).toBeInTheDocument();
   });
 
   it('offers to resume the sync only for a row that is actually overridden', async () => {
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await openModelsTab();
+    renderAdminRoute(<ModelsPricing />);
 
     await screen.findByTestId('llm-proxy-models-table');
     // The fixture row tracks upstream, so there is no override to clear. A
@@ -308,8 +320,7 @@ describe('Admin › LLM Proxy › Models', () => {
 describe('Admin › LLM Proxy › view only', () => {
   it('disables the catalogue writes at the read level of models-pricing', async () => {
     serveConsoleLevel('read', 'models-pricing');
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await openModelsTab();
+    renderAdminRoute(<ModelsPricing />);
 
     await screen.findByTestId('llm-proxy-models-table');
     expect(await findViewOnlyNotice()).toHaveAttribute('data-item-id', 'models-pricing');
@@ -323,9 +334,7 @@ describe('Admin › LLM Proxy › view only', () => {
       http.get('*/admin/gateway/budget-alerts', () => HttpResponse.json({ enabled: true, threshold_pct: 80 })),
     );
     serveConsoleLevel('read', 'budgets-alerts');
-    const user = userEvent.setup();
-    renderAdminRoute(<AdminLlmProxyEditor />);
-    await user.click(await screen.findByRole('tab', { name: 'Budget alerts' }));
+    renderAdminRoute(<BudgetAlerts />);
 
     await findViewOnlyNotice();
     await waitFor(() => expect(screen.getByTestId('llm-proxy-alerts-save')).toBeDisabled());

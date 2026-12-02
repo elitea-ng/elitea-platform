@@ -18,7 +18,8 @@ import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/sh
 import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
 
-import { serveConsoleLevel } from './__tests__/viewOnly';
+import type { AdminConsoleAction } from './api/adminConsoleApi';
+import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
@@ -49,8 +50,9 @@ function reviewed(id: number): Elevation {
   };
 }
 
-function permit(...permissions: string[]): void {
-  (window as { admin_ui_config?: unknown }).admin_ui_config = { permissions, access: 'granted' };
+/** The break-glass item at write, with exactly `actions`. */
+function permit(...actions: AdminConsoleAction[]): void {
+  serveConsoleLevelActions('write', ['break-glass'], actions);
 }
 
 /** 25 reviews wait for the caller and 3 elevations are in the history; each request is recorded. */
@@ -92,14 +94,13 @@ beforeEach(() => {
 afterEach(() => {
   resetGeneratedClient();
   server.events.removeAllListeners();
-  delete (window as { admin_ui_config?: unknown }).admin_ui_config;
 });
 
 describe('the reviews waiting for the caller', () => {
   it('pages past the first twenty', async () => {
     const reads: string[] = [];
     serveLedger(reads);
-    permit('access.breakglass.review', 'access.roles.view');
+    permit('break_glass_review', 'access_read');
     await mountBreakGlass();
     const queue = await screen.findByTestId('break-glass-review-queue', undefined, { timeout: 10_000 });
     expect(within(queue).getAllByTestId('break-glass-elevation')).toHaveLength(20);
@@ -113,7 +114,7 @@ describe('the reviews waiting for the caller', () => {
   it('reads neither the queue nor the history without the permission of the elevation list', async () => {
     const reads: string[] = [];
     serveLedger(reads);
-    permit('access.breakglass.review', 'access.breakglass.manage');
+    permit('break_glass_review', 'break_glass_manage');
     await mountBreakGlass();
     // The revert list is the manage half and needs no other permission.
     expect(await screen.findByTestId('break-glass-records', undefined, { timeout: 10_000 })).toBeInTheDocument();
@@ -125,7 +126,7 @@ describe('the reviews waiting for the caller', () => {
   it('reads the queue for a reviewer whose broader permission opens the elevation list', async () => {
     const reads: string[] = [];
     serveLedger(reads);
-    permit('access.breakglass.review', 'admin.auth.users');
+    permit('break_glass_review', 'access_read');
     await mountBreakGlass();
     expect(await screen.findByTestId('break-glass-review-queue', undefined, { timeout: 10_000 })).toBeInTheDocument();
   }, testTimeout(30_000));
@@ -135,7 +136,7 @@ describe('the history', () => {
   it('links no review for a caller who may not review', async () => {
     const reads: string[] = [];
     serveLedger(reads);
-    permit('access.breakglass.manage', 'access.roles.view');
+    permit('break_glass_manage', 'access_read');
     await mountBreakGlass();
     const history = await screen.findByTestId('break-glass-elevations', undefined, { timeout: 10_000 });
     expect(await within(history).findAllByTestId('break-glass-elevation')).toHaveLength(3);
@@ -145,7 +146,7 @@ describe('the history', () => {
   it('links the review of an ended elevation for a reviewer', async () => {
     const reads: string[] = [];
     serveLedger(reads);
-    permit('access.breakglass.review', 'access.roles.view');
+    permit('break_glass_review', 'access_read');
     await mountBreakGlass();
     const history = await screen.findByTestId('break-glass-elevations', undefined, { timeout: 10_000 });
     expect(await within(history).findAllByText('Open review')).toHaveLength(3);

@@ -1,50 +1,63 @@
 /**
  * Which break-glass halves a page shows (ADR-0059 decision 5; R3.10a, R3.11,
- * R3.3b). Presentation only, from the permission list the console was served
- * with (`window.admin_ui_config.permissions`, see `./adminUiConfig`): the
- * server answers every call for itself.
+ * R3.3b). Presentation only, from the actions of the capability document
+ * (`./api/adminConsoleApi`, R4.9): the server answers every call for itself.
  */
-import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
+import { useAdminConsole, type AdminConsoleAction } from './api/adminConsoleApi';
 
-/** The break-glass permissions, by the server's names (`internal/adminaccess`). */
-export const BREAK_GLASS_PERMISSION = {
-  request: 'access.breakglass.request',
-  approve: 'access.breakglass.approve',
-  review: 'access.breakglass.review',
-  manage: 'access.breakglass.manage',
-} as const;
+/** The break-glass actions, by the document's ids (`internal/adminaccess/console_actions.go`). */
+export const BREAK_GLASS_ACTION = {
+  request: 'break_glass_request',
+  approve: 'break_glass_approve',
+  review: 'break_glass_review',
+  manage: 'break_glass_manage',
+} as const satisfies Record<string, AdminConsoleAction>;
 
 /**
- * The permissions of the elevation list (`GET /admin/access/elevations`, the
- * history and the review queue), any one of which opens it: the server reads
- * `access.roles.view` or one of the two broader names it narrows, not a
- * break-glass permission.
+ * The elevation list (`GET /admin/access/elevations`, the history and the
+ * review queue) is an Access read, not a break-glass permission.
  */
-const ELEVATION_LIST_PERMISSIONS: readonly string[] = ['access.roles.view', 'admin.auth.users', 'modes.users'];
+const ELEVATION_LIST_ACTION: AdminConsoleAction = 'access_read';
 
-/** The caller may read the elevation list: the list is unknown, or it holds one of its permissions. */
-export function elevationListMayUse(): boolean {
-  return ELEVATION_LIST_PERMISSIONS.some(breakGlassMayUse);
+/** The document's answer for an action: `undefined` while the document is unknown. */
+export type HoldsAction = (action: AdminConsoleAction) => boolean | undefined;
+
+export interface ConsoleActionAccess {
+  /**
+   * A page half: shown when the document grants the action, or could not be
+   * read (the server then refuses what the caller may not do). While the
+   * first read is pending it waits, so no half reads before the answer.
+   */
+  readonly mayUse: (action: AdminConsoleAction) => boolean;
+  /**
+   * A queue or a prompt that waits for the caller (Home): shown only when the
+   * document is known and grants the action, so an unknown document never
+   * shows a queue the caller may not act on.
+   */
+  readonly holds: (action: AdminConsoleAction) => boolean;
+  /** The caller may read the elevation list, or the document is not known yet. */
+  readonly elevationListMayUse: boolean;
+  /** The caller may read the elevation list, by a known document. */
+  readonly elevationListHolds: boolean;
+  /** The first read of the document has not answered: a page waits rather than concluding. */
+  readonly pending: boolean;
 }
 
-/** The caller holds one of the elevation list's permissions, by a known list. */
-export function elevationListHolds(): boolean {
-  return ELEVATION_LIST_PERMISSIONS.some(breakGlassHolds);
+/** The two readings of one document answer; `pending` while the first read has not answered. */
+function consoleActionAccess(holdsAction: HoldsAction, pending = false): ConsoleActionAccess {
+  const mayUse = (action: AdminConsoleAction): boolean => !pending && holdsAction(action) !== false;
+  const holds = (action: AdminConsoleAction): boolean => holdsAction(action) === true;
+  return {
+    mayUse,
+    holds,
+    elevationListMayUse: mayUse(ELEVATION_LIST_ACTION),
+    elevationListHolds: holds(ELEVATION_LIST_ACTION),
+    pending,
+  };
 }
 
-/**
- * A page half: shown when the console was served the permission, or does
- * not know the list (the server then refuses what the caller may not do).
- */
-export function breakGlassMayUse(permission: string): boolean {
-  return !adminUiPermissionsKnown() || adminUiShowsControlFor(permission);
-}
-
-/**
- * A queue or a prompt that waits for the caller (Home): shown only when the
- * list is known and holds the permission, so an unknown list never shows a
- * queue the caller may not act on.
- */
-export function breakGlassHolds(permission: string): boolean {
-  return adminUiPermissionsKnown() && adminUiShowsControlFor(permission);
+/** The break-glass halves for the caller, from the capability document. */
+export function useConsoleActionAccess(): ConsoleActionAccess {
+  const { holdsAction, status } = useAdminConsole();
+  return consoleActionAccess(holdsAction, status === 'pending');
 }
