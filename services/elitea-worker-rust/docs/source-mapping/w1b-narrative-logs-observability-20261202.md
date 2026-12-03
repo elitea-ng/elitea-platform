@@ -126,12 +126,26 @@ Only `(component x phase)` slices modified by this change are listed; underlying
 
 ## 6. Real-Browser / Deployment & Fixture Honesty
 
-- **No disposable Compose/Kubernetes stack or real Chromium browser session was run in this deliverable**: Verification used Go `-race` unit/in-process integration tests, Rust unit and real HTTP/2 `ModelService` integration tests, Vitest + `@testing-library/react`, `theme-gate --base`, `oxlint`, `tsc`, and `check-native-stack-parity.test.mjs`. Live container trace emission to `otel-collector:4318` and live Chromium rendering of `FailureReference` on a deployed real-model stack remain follow-up runtime checks.
-- **Fixtures**: All tests use hermetic in-process fixtures (`httptest`, `net/http` `OtelMiddleware`, in-memory `logtest` child processes, tonic/axum HTTP/2 test channels, mock `ExecutionVerifier`, and Vitest RTL fixtures). Live PostgreSQL-backed Main and Worker tests (`ELITEA_TEST_DATABASE_URL` unset) skipped cleanly.
+- **Combined Disposable Real-Model Stack Acceptance (`w2rehearse`, torn down immediately after evidence capture):**
+  - Stack: `production-profile.pre-defaults-20261019/stack.sh up --name w2rehearse --port-base 18520` (`http://w2rehearse.localhost:18520/app/`, real OIDC login `admin@centry.user`, `verify-profile` `50 passed, 0 failed`, migrations at head `shared=299`, `tenant=256`, `agentstate=17`).
+  - Images & `binary-check` (§3b):
+    - `ghcr.io/elitea-ng/elitea-main:w2-rehearse` (`id=7252582e1ac43bd1327d4b9ed6bcdb08a46ad204f4cc43903e6bc498f32751b9`, `/elitea-main`, `execution_root_budgets` `count=14` OK)
+    - `ghcr.io/elitea-ng/elitea-worker-rust:w2-rehearse` (`id=f9fac9fc398932610b68915908bcecec113031543cdc55ac85cc206c5fee411e`, `/usr/local/bin/elitea-worker-rust`, `elitea_orchestrator` `count=2` OK)
+    - `ghcr.io/elitea-ng/elitea-llm-gateway:w2-rehearse` (`id=0ab77bd75f7bd3194e40318728883d4e8b487e1460778fb787c9859fc928bc54`, `/elitea-llm-gateway`, `x-elitea-support-ref` `count=1`, `"Forwarding chat model completion request to provider"` `count=1` OK)
+    - `ghcr.io/elitea-ng/elitea-sandbox-supervisor:w2-rehearse` (`id=d51334d157dfac7454728b211a533237d5fd35c319d7a8e9012c26896f0910e0`, `/usr/local/bin/elitea-sandbox-supervisor`, `"Dispatching isolated sandbox execution container"` `count=1` OK)
+    - `ghcr.io/elitea-ng/elitea-web:w2-rehearse` (`id=ee2f1860514cf8210be983004bf5d9aa1c07adefd11ce666792c6ae154a2e740`, `/usr/share/nginx/html`, `"Orchestrator mode is active"` `count=2` OK)
+  - Live Narrative Log & Correlation Verification (redacted, zero secret/prompt/token leakage):
+    - `elitea-main-1`: logged `"Admitting adhoc model execution turn"`, `"Accepted agent execution start request"`, and `"A Worker reported a terminal runtime failure for an execution, and Main recorded it."` with `project_id`, `conversation_uuid`, `execution_id`, `command_id`, and `support_ref`.
+    - `elitea-worker-1`: logged `"Claiming and executing verified agent command delivery"` (`trace_context_present:true`, `remote_parent:true`), `"Assembling pipeline execution graph and session"`, `"Dispatching pipeline LLM node execution"`, and `"Forwarding chat model completion request to gateway"` keyed by `support_ref` / `execution_id`.
+    - `elitea-llm-gateway-1`: logged `"Forwarding chat model completion request to provider"` (`event:"llm_gateway_dispatch"`, `provider`, `model`, `stream`, `project_id`, `support_ref`) and `"Gateway gRPC call failed while serving model request"` (`duration_ms`, `support_ref`).
+    - `elitea-sandbox-1`: logged `"Starting authenticated sandbox listener"` (`event:"sandbox_supervisor_starting"`).
+  - Real-model UI runs (`global.openai.gpt-5.6-luna`, conversations `887`, `889`, `890`, `891`) + `page.reload()` persistence confirmed by `browser` subagent (`BROWSER_HOST_FACTS` verified origins `http://w2rehearse.localhost:18520`, `http://oidc.localhost:18528`), then stack immediately torn down (`stack.sh down --name w2rehearse --volumes`, zero remaining containers/volumes/worktree).
+- **Unit & In-Process Verification**: Go `-race` unit/in-process integration tests (`ELITEA_TEST_DATABASE_URL` unset in workspace unit pass), Rust unit and real HTTP/2 `ModelService` integration tests, Vitest + `@testing-library/react`, `theme-gate --base`, `oxlint`, `tsc`, and `check-native-stack-parity.test.mjs` also passed on branch. Live OTLP span export to `otel-collector:4318` was not separately exercised because `OTEL_EXPORTER_OTLP_ENDPOINT` was unset (clean no-op path exercised).
+- **Fixtures**: Live stack restored `product-real-models-main-ce2756fad.dump` plus live UI chats (`887`, `889`, `890`, `891`); unit tests use hermetic in-process fixtures (`httptest`, `net/http` `OtelMiddleware`, in-memory `logtest` child processes, tonic/axum HTTP/2 test channels, mock `ExecutionVerifier`, and Vitest RTL fixtures).
 
 ---
 
 ## 7. Follow-Ups
 
-1. Smoke-test a live disposable `docker-compose.standalone-full.yml` run to verify `elitea-llm-gateway`, `elitea-deepwiki`, and `elitea-inventory` spans arrive at `otel-collector:4318` alongside Main -> Worker -> Gateway `traceparent` linkage and `support_ref` correlation.
-2. Run PostgreSQL-backed Main/Worker test suites (`ELITEA_TEST_DATABASE_URL`) in CI / Linux environment where Postgres 18 is running.
+1. Smoke-test a live stack with `OTEL_EXPORTER_OTLP_ENDPOINT` enabled to verify `elitea-llm-gateway`, `elitea-deepwiki`, and `elitea-inventory` spans arrive at `otel-collector:4318` alongside Main -> Worker -> Gateway `traceparent` linkage.
+2. Run PostgreSQL-backed Main/Worker test suites (`ELITEA_TEST_DATABASE_URL`) in CI / Linux environment where Postgres 18 is running (`ci-go` / `ci-rust`).
