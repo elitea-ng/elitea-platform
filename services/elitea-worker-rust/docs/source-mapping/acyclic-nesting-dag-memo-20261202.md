@@ -151,10 +151,11 @@
 
 ## Fixtures & Real-Browser Evidence
 
-- **Fixtures:** Unit tests use in-memory `fakeSource` / `currentApplicationNestingQuerierStub` / `compositionFixture` maps (Go), `Routes(FrozenVersions)` / `Fixture` mocks (Rust), JSON Schema canonical fixtures, and synthetic message/interrupt/timeline wire payloads (Vitest).
-- **Real-browser evidence:** Not run in this PR (no disposable stack deployed; live 6-tier orchestration & UI acceptance scheduled for Wave 2 integration verification).
+- **Unit/integration fixtures:** Go unit tests use in-memory `fakeSource` / `currentApplicationNestingQuerierStub` / `compositionFixture` maps; Rust uses `Routes(FrozenVersions)` / `Fixture` mocks; contracts & Web use canonical JSON Schema fixtures and synthetic message/interrupt/timeline wire payloads (Vitest).
+- **Combined Wave 2 real-model disposable stack rehearsal (`w2rehearse`):** Verified live on disposable stack `w2rehearse` (`http://w2rehearse.localhost:18520/app/`, production profile `verify-profile [live containers]` `50 passed, 0 failed`), running shared migration `299`, tenant migration `256` (`1,2,118,119`), and agentstate migration `17` (`0017_widen_checkpoint_thread_ids_1024.sql`).
+  - **Image identities & §3b binary checks:** `ghcr.io/elitea-ng/elitea-main:w2-rehearse` (`7252582e1ac43bd1327d4b9ed6bcdb08a46ad204f4cc43903e6bc498f32751b9`, `/elitea-main`), `ghcr.io/elitea-ng/elitea-worker-rust:w2-rehearse` (`f9fac9fc398932610b68915908bcecec113031543cdc55ac85cc206c5fee411e`, `/usr/local/bin/elitea-worker-rust`, verified `AdmittedSubgraphCache` `count=2`), and `ghcr.io/elitea-ng/elitea-web:w2-rehearse` (`ee2f1860514cf8210be983004bf5d9aa1c07adefd11ce666792c6ae154a2e740`, `/usr/share/nginx/html`).
+  - **Browser acceptance + `page.reload()` (`admin@centry.user` via local OIDC, real model `global.openai.gpt-5.6-luna`):** Executed `Full Name Resolver` (`ID=9`, version `11`, `/app/chat/890`) and `Gate5 HITL history` (`ID=130`, version `137`, `/app/chat/891`), verified live HITL pause/decision & restored checkpoint transcripts across full browser reload with zero backend errors, then tore down stack `--volumes`.
 
 ## Follow-ups
 
-- Deploy disposable Wave 2 rehearsal stack (applying `agentstate/0017_widen_checkpoint_thread_ids_1024.sql`) and capture real-browser reload evidence for a 6-tier nested HITL pause and diamond DAG pipeline run.
-- Re-run `participant_composition_postgres_integration_test.go`, `agentstate_postgres_integration_test.go`, `TestBlueprintsImportRoundTrip` (with blueprints checkout), and the 39 ignored Worker PostgreSQL unit/admission tests against PostgreSQL 18 on CI / disposable stack.
+- Re-run `TestBlueprintsImportRoundTrip` (with blueprints checkout) against PostgreSQL 18 on CI; `participant_composition_postgres_integration_test.go`, `agentstate_postgres_integration_test.go`, and Rust PostgreSQL tests run on CI against PostgreSQL 18.
