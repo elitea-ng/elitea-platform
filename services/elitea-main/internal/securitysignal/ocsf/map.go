@@ -18,7 +18,11 @@ const CheckpointType = "chain.checkpoint"
 // checkpointTitle is the finding title of a checkpoint.
 const checkpointTitle = "Signed checkpoint of an evidence chain"
 
-// Product names the platform in metadata.product.
+// Product names the producing software in metadata.product, and the
+// service of an Authentication event. They are fixed on purpose and not
+// taken from the deployment's brand (ADR-0024, ADR-0052): a receiver's OCSF
+// parser keys on the product, and a value that changed per brand would break
+// it. The deployment is told apart by the sink, not by these names.
 const (
 	ProductName   = "Elitea"
 	ProductVendor = "Elitea"
@@ -116,6 +120,10 @@ type Entity struct {
 // chain checkpoint.
 var ErrNotASignal = errors.New("ocsf: the event is not a security signal")
 
+// ErrNoEventID refuses an envelope with no event_id: the uid of every OCSF
+// event, which the mapper never invents.
+var ErrNoEventID = errors.New("ocsf: the event has no event id")
+
 var severityIDs = map[string]struct {
 	id      int
 	caption string
@@ -136,17 +144,20 @@ const (
 // Map is the OCSF form of one envelope, with the titles of reg (nil for
 // the platform registry). A security signal gets the class of its type, or
 // a Detection Finding when a required attribute of that class has no true
-// value; a chain checkpoint is a Detection Finding at info.
+// value; a chain checkpoint is a Detection Finding at info. A type reg does
+// not know, or the class table does not cover, is a Detection Finding
+// titled by its type. An error is an envelope that is no signal, or has no
+// event id, or a time, severity or window that does not parse.
 func Map(e auditexport.Event, reg *securitysignal.Registry) (Event, error) {
 	if reg == nil {
 		reg = securitysignal.Builtin()
 	}
+	if e.EventID == "" {
+		return Event{}, ErrNoEventID
+	}
 	at, err := millis(e.Time)
 	if err != nil {
 		return Event{}, fmt.Errorf("ocsf: event %s: time: %w", e.EventID, err)
-	}
-	if e.EventID == "" {
-		return Event{}, fmt.Errorf("%w: no event id", ErrNotASignal)
 	}
 	if e.EventType == CheckpointType && e.Signal == nil {
 		out := base(e, at, "info")
@@ -157,9 +168,13 @@ func Map(e auditexport.Event, reg *securitysignal.Registry) (Event, error) {
 		return Event{}, fmt.Errorf("%w: source %q", ErrNotASignal, e.Source)
 	}
 	s := e.Signal
-	typ, ok := reg.Lookup(s.Type)
-	if !ok {
-		return Event{}, fmt.Errorf("ocsf: event %s: %w: %s", e.EventID, securitysignal.ErrUnknownType, s.Type)
+	// A type this registry does not know (a newer producer during a rolling
+	// upgrade) or that the class table does not cover is still exported, as
+	// a Detection Finding titled by its type: the export never fails or
+	// drops a row for a type, and the type is a true title.
+	typ, known := reg.Lookup(s.Type)
+	if !known {
+		typ = securitysignal.Type{Name: s.Type, Title: s.Type}
 	}
 	if _, ok := severityIDs[s.Severity]; !ok {
 		return Event{}, fmt.Errorf("ocsf: event %s: severity %q", e.EventID, s.Severity)
@@ -173,8 +188,8 @@ func Map(e auditexport.Event, reg *securitysignal.Registry) (Event, error) {
 		return Event{}, fmt.Errorf("ocsf: event %s: last_seen: %w", e.EventID, err)
 	}
 	class, ok := ClassFor(s.Type)
-	if !ok {
-		return Event{}, fmt.Errorf("ocsf: event %s: the class table has no class for %s", e.EventID, s.Type)
+	if !ok || !known {
+		class = ClassDetectionFinding
 	}
 	start := func() Event {
 		out := base(e, at, s.Severity)
@@ -248,7 +263,6 @@ func setClass(out *Event, class, activity int, activityName string) {
 // reports false when one has no true value.
 func fill(out *Event, class int, e auditexport.Event) bool {
 	s := e.Signal
-	failed := s.Disposition != string(securitysignal.DispositionObserved)
 	switch class {
 	case ClassAuthentication:
 		user := personActor(e.Actor)
@@ -260,9 +274,11 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		// Authentication needs a service or a destination (an at_least_one
 		// constraint of the class): the platform the person signed in to.
 		out.Service = &Service{Name: ProductName}
-		out.StatusID = statusSuccess
-		if failed {
-			out.StatusID = statusFailure
+		// Every Authentication type but the Form sign-in of an administrator
+		// records an attempt that failed or was refused.
+		out.StatusID = statusFailure
+		if s.Type == securitysignal.TypeAdminLocalSignin {
+			out.StatusID = statusSuccess
 		}
 	case ClassUserAccessManagement:
 		roles := labelValues(s.Labels, securitysignal.LabelRole)
@@ -274,8 +290,11 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		out.Privileges = roles
 		out.StatusID = statusSuccess
 	case ClassEntityManagement:
+		// The entity is one role. A change that touched several (a role
+		// assignment that adds one role and removes another) has no single
+		// true entity: it is a Detection Finding.
 		roles := labelValues(s.Labels, securitysignal.LabelRole)
-		if len(roles) == 0 {
+		if len(roles) != 1 {
 			return false
 		}
 		activity := 3 // Update
@@ -296,7 +315,11 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 	return true
 }
 
-// personActor is the actor as an OCSF user when it names a person.
+// personActor is the actor as an OCSF user when it names a person. In the
+// ledger both "user" and "principal" are person types, whose id is always a
+// subject surrogate the subjects table issued (securitysignal.Actor; Append
+// refuses any other id), so the uid is never a clear id and never a
+// service; an agent, the system and an unknown actor are not a person.
 func personActor(a auditexport.Actor) *User {
 	if (a.Type != "user" && a.Type != "principal") || a.ID == "" || a.ID == "unknown" {
 		return nil

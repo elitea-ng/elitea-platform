@@ -264,10 +264,19 @@ func TestGoldenEventsValidateInTheirOCSFForm(t *testing.T) {
 			t.Errorf("%s: type_uid %d", g.name, out.TypeUID)
 		}
 	}
-	// Every class whose attributes the envelope can fill today is produced.
-	for _, class := range []int{ClassDetectionFinding, ClassAuthentication, ClassEntityManagement, ClassUserAccessManagement} {
-		if !seen[class] {
-			t.Errorf("no golden event maps to class %d", class)
+	// Every class whose required attributes all have a source is produced.
+	// A producer story that gives a source to a pending attribute and
+	// removes its Pending entries must also teach fill the class, or this
+	// fails: removing an exemption is never a no-op.
+	for uid, c := range Classes {
+		fillable := true
+		for _, attr := range c.Required {
+			if Sources[uid][attr] == "" {
+				fillable = false
+			}
+		}
+		if fillable && !seen[uid] {
+			t.Errorf("no golden event maps to class %d, whose required attributes all have a source", uid)
 		}
 	}
 }
@@ -296,9 +305,10 @@ func TestMetadataVersionIsTheOneConstant(t *testing.T) {
 			t.Errorf("%s: metadata.version %q", g.name, out.Metadata.Version)
 		}
 	}
-	// No other Go source of services/elitea-main spells the version as a
-	// string literal. Tests are left out: some name unrelated client
-	// versions that happen to be equal.
+	// No other Go source of services/elitea-main that speaks of OCSF spells
+	// the version as a string literal. Tests are left out, and so are files
+	// that never name OCSF: an unrelated version string (a client or a
+	// protocol version) that happens to be equal is not the OCSF version.
 	quoted := `"` + securitysignal.OCSFVersion + `"`
 	root := "../../.."
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -315,7 +325,7 @@ func TestMetadataVersionIsTheOneConstant(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if bytes.Contains(raw, []byte(quoted)) {
+		if bytes.Contains(raw, []byte(quoted)) && bytes.Contains(bytes.ToLower(raw), []byte("ocsf")) {
 			t.Errorf("%s spells the OCSF version %s: use securitysignal.OCSFVersion", path, quoted)
 		}
 		return nil
@@ -447,5 +457,63 @@ func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 		if problems := s.validateEvent(doc); len(problems) > 0 {
 			t.Errorf("%s: %v", tc.change.Kind, problems)
 		}
+	}
+}
+
+func TestAuthenticationStatusFollowsTheType(t *testing.T) {
+	for name, want := range map[string]int{
+		"access.authn_failed": statusFailure, "access.authn_throttled": statusFailure,
+		securitysignal.TypeAdminLocalSignin: statusSuccess,
+	} {
+		typ, _ := securitysignal.Builtin().Lookup(name)
+		e := signalEnvelope(typ, typ.Severity[0], 1)
+		// Whatever the disposition says, a failed attempt is never a success.
+		e.Signal.Disposition = string(securitysignal.DispositionObserved)
+		if out, _ := mapped(t, e); out.ClassUID != ClassAuthentication || out.StatusID != want {
+			t.Errorf("%s: class %d status %d, want status %d", name, out.ClassUID, out.StatusID, want)
+		}
+	}
+}
+
+func TestEntityManagementNamesOneRoleOrIsAFinding(t *testing.T) {
+	typ, _ := securitysignal.Builtin().Lookup(securitysignal.TypeAdminRoleChanged)
+	build := func(kind string, roles ...string) auditexport.Event {
+		e := signalEnvelope(typ, typ.Severity[0], 1)
+		e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelKind+kind)
+		for _, r := range roles {
+			e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelRole+r)
+		}
+		return e
+	}
+	if out, _ := mapped(t, build("role_assignment", "helpdesk")); out.ClassUID != ClassEntityManagement || out.Entity.Name != "helpdesk" || out.ActivityID != 3 {
+		t.Errorf("one role assigned: %+v", out)
+	}
+	if out, _ := mapped(t, build("role_created", "investigators")); out.ActivityID != 1 || out.TypeUID != 300401 {
+		t.Errorf("role created: activity %d", out.ActivityID)
+	}
+	if out, _ := mapped(t, build("role_deleted", "investigators")); out.ActivityID != 4 {
+		t.Errorf("role deleted: activity %d", out.ActivityID)
+	}
+	out, doc := mapped(t, build("role_assignment", "auditor", "helpdesk"))
+	if out.ClassUID != ClassDetectionFinding || doc["entity"] != nil {
+		t.Errorf("two roles: class %d entity %v, want a Detection Finding", out.ClassUID, doc["entity"])
+	}
+}
+
+func TestAnUnknownTypeIsExportedAsAFindingTitledByItsType(t *testing.T) {
+	typ, _ := securitysignal.Builtin().Lookup("content.secret")
+	for _, name := range []string{"content.new_kind", "access.new_kind"} {
+		e := signalEnvelope(typ, typ.Severity[0], 1)
+		e.Signal.Type, e.Signal.Category = name, strings.SplitN(name, ".", 2)[0]
+		out, doc := mapped(t, e)
+		if out.ClassUID != ClassDetectionFinding || out.FindingInfo.Title != name || !slices.Equal(out.FindingInfo.Types, []string{name}) {
+			t.Errorf("%s: %+v", name, out.FindingInfo)
+		}
+		if problems := loadSchema(t).validateEvent(doc); len(problems) > 0 {
+			t.Errorf("%s: %v", name, problems)
+		}
+	}
+	if _, err := Map(auditexport.Event{Time: "2026-12-03T09:30:00Z", Source: auditexport.SourceSecuritySignal}, nil); err != ErrNoEventID {
+		t.Errorf("no event id: %v", err)
 	}
 }

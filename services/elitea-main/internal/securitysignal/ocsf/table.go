@@ -106,7 +106,7 @@ func ClassFor(signalType string) (int, bool) {
 var Sources = map[int]map[string]string{
 	ClassDetectionFinding: {"finding_info": "event_id (uid), the registry title of signal.type (title), signal.type (types)"},
 	ClassAuthentication:   {"user": "actor of type user or principal (uid)"},
-	ClassEntityManagement: {"entity": "the first signal.labels role:<name> (name, type role)"},
+	ClassEntityManagement: {"entity": "the one signal.labels role:<name> (name, type role); a change that touched several roles has no single entity"},
 	ClassUserAccessManagement: {
 		"user":       "target of type user (uid)",
 		"privileges": "every signal.labels role:<name>",

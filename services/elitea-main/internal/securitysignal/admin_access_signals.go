@@ -305,7 +305,8 @@ func adminAccessLabels(e securityaudit.SecurityEvent, rating string) []string {
 // granted (role_assignment), the subject role (role_permissions,
 // role_created, role_deleted and role_renamed, by its new name; a project
 // permissions push by its role), and the roles a membership added
-// (project_membership). Empty for every other kind.
+// (project_membership). Empty for every other kind. A name that fails the
+// label grammar is left out before the bound is applied.
 func touchedRoles(e securityaudit.SecurityEvent) []string {
 	c := e.Access
 	var names []string
@@ -333,7 +334,9 @@ func touchedRoles(e securityaudit.SecurityEvent) []string {
 	}
 	out := make([]string, 0, len(names))
 	for _, name := range names {
-		if name != "" && !slices.Contains(out, name) {
+		// A name whose label would fail the label grammar is not named, and
+		// takes no place under the bound.
+		if _, ok := Name(LabelRole + name); ok && name != "" && !slices.Contains(out, name) {
 			out = append(out, name)
 		}
 	}

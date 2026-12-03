@@ -379,3 +379,32 @@ func TestAdminAccessSignalNamesTheTouchedRoles(t *testing.T) {
 		})
 	}
 }
+
+// With every other label a standing-access signal can carry, the role
+// labels still fit inside the labels ingest keeps, and a name that fails the
+// label grammar takes no place under the bound.
+func TestRoleLabelsFitBesideEveryOtherLabel(t *testing.T) {
+	roles := []string{"bad|pipe", "bad@at", "bad\nline"}
+	for i := range maxRoleLabels + 2 {
+		roles = append(roles, fmt.Sprintf("role%02d", i))
+	}
+	e := accessEvent("user", "9", 0, securityaudit.AccessChange{
+		Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "provisional",
+		After: roles, ElevationID: "e-1"})
+	in, ok := DeriveAdminAccessSignal(e)
+	if !ok {
+		t.Fatal("no signal")
+	}
+	var named []string
+	for _, label := range in.Labels {
+		if role, ok := strings.CutPrefix(label, LabelRole); ok {
+			named = append(named, role)
+		}
+	}
+	if len(named) != maxRoleLabels || named[0] != "role00" || slices.ContainsFunc(named, func(r string) bool { return strings.HasPrefix(r, "bad") }) {
+		t.Fatalf("role labels %v", named)
+	}
+	if len(in.Labels) > maxLabels || !slices.Contains(in.Labels, LabelElevation+"e-1") || !slices.Contains(in.Labels, LabelSource+"provisional") {
+		t.Fatalf("%d labels %v", len(in.Labels), in.Labels)
+	}
+}

@@ -161,19 +161,21 @@ In its OCSF form a security signal is an event of **OCSF 1.1.0**, and every even
 | Signal types | OCSF class | `class_uid` | Required attributes and where they come from |
 |---|---|---|---|
 | `content.*`, `tool.*`, `sandbox.*`, `device.*`, `derived.*`, `platform.*` (among them `platform.llm_route_changed`), `resource.breaker_tripped`, `resource.suspended`, `access.cross_tenant`, `access.escalation_refused`, `access.evidence_read`, `access.break_glass_activated`, `access.break_glass_refused`, `access.break_glass_review_overdue` | Detection Finding | 2004 | `finding_info`: `uid` is the `event_id`, `title` the registry title of the type, `types` the signal type. Always present. |
-| `access.authn_failed`, `access.authn_throttled`, `access.admin_local_signin` | Authentication | 3002 | `user`: the actor, when it is a person (`uid` is the subject surrogate). Present only when the attempt named an existing account. `service` names the platform. |
+| `access.authn_failed`, `access.authn_throttled`, `access.admin_local_signin` | Authentication | 3002 | `user`: the actor, when it is a person (`user` or `principal`; `uid` is the subject surrogate). Present only when the attempt named an existing account. `service` names the platform. The status is Failure, except for `access.admin_local_signin` (Success). |
 | `access.admin_membership_granted` | User Access Management | 3005 | `user`: the `target` of type `user`, the person who got the role (`uid` is the subject surrogate). `privileges`: the role names, from the labels `role:<name>`. |
-| `access.admin_role_changed` | Entity Management | 3004 | `entity`: the first label `role:<name>`, as `{"name": "<role>", "type": "role"}`. |
+| `access.admin_role_changed` | Entity Management | 3004 | `entity`: the one label `role:<name>`, as `{"name": "<role>", "type": "role"}`. A change that touched several roles (a role assignment that adds one role and removes another) has no single entity and is a Detection Finding. The activity is Create for `kind:role_created`, Delete for `kind:role_deleted` and Update otherwise. |
 | `access.authz_denied`, `access.credential_denied`, `access.delegation_refused`, `resource.rate_limited`, `resource.budget_exceeded`, `resource.cap_reached` | API Activity, with a failure status | 6003 | `actor` (the principal), `api` (the route template or the operation) and `src_endpoint` (the client address in its exported form for a call from outside, or the calling workload's service name for an internal call). |
 | `egress.*` | Network Activity | 4001 | `dst_endpoint` (the refused host, address or port) and `src_endpoint` (the workload that dialled). |
 
 **The rule for an absent required attribute.** A signal that cannot fill a required attribute of its class with a true value is exported as a Detection Finding (2004), with its own type in `finding_info.types`. A placeholder value is never written. A failed sign-in for an account that does not exist has no `user`. A signal reported by the scheduler has no `actor`. An `egress.token_invalid` with no destination has no `dst_endpoint`.
 
+**A type the exporter does not know.** A signal type that the exporter's registry or class table does not hold yet (a newer producer during a rolling upgrade) is exported as a Detection Finding with the type as `finding_info.title` and in `finding_info.types`. It is never dropped.
+
 **Not carried yet.** The envelope has no field yet for `api`, `src_endpoint` and `dst_endpoint`. The producer of each type adds the field, so until then the API Activity and Network Activity types are exported as Detection Findings by the rule above.
 
 A `chain.checkpoint` event is a Detection Finding at severity `info`, with `finding_info.types` `["chain.checkpoint"]`. `signal.confidence` maps to `confidence_id` (`low` 1, `medium` 2, `high` 3) on a Detection Finding. A derived finding lists its contributing events (`signal.folded`) in `finding_info.related_events`. Severity maps to `severity_id`: `info` 1 to `critical` 5. The envelope's own fields (`source`, `event_type`, `actor`, `tenant`, `signal`, `target`, `correlation`, `chain`, `delivery_seq`, `details`) travel in `unmapped` as the envelope holds them, so the OCSF form loses no evidence.
 
-The OCSF schema is vendored for the classes in use, at `libs/jsonschema/audit/v1/ocsf/1.1.0/`. The class table and the mapper are in `services/elitea-main/internal/securitysignal/ocsf`.
+`metadata.product` is `{"name": "Elitea", "vendor_name": "Elitea"}` on every deployment, whatever its brand, because an OCSF parser keys on the product. The OCSF schema is vendored for the classes in use, at `libs/jsonschema/audit/v1/ocsf/1.1.0/`. The class table and the mapper are in `services/elitea-main/internal/securitysignal/ocsf`.
 
 ## Example
 
