@@ -158,6 +158,37 @@ describe('AdminRetention - policies', () => {
   });
 });
 
+describe('AdminRetention - security signals (ADR-0058, issue 2331)', () => {
+  it('shows the security_signal row with its label and note, and saves it keep forever', async () => {
+    const signals = policy({
+      data_class: 'security_signal',
+      min_age_days: 30,
+      floor_days: 30,
+      enforced_by: 'not enforced yet',
+    });
+    server.use(http.get('*/admin/retention/policies', () => HttpResponse.json({ policies: [...POLICIES, signals] })));
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminRetention />);
+    const row = await screen.findByTestId('admin-retention-row-security_signal');
+    expect(within(row).getByText('Security signals')).toBeInTheDocument();
+    expect(
+      screen.getByText('Security signals are kept until the signal ledger sweeper ships. A maximum is not available yet.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Maximum (days): Security signals')).toHaveValue('');
+    await user.click(within(row).getByRole('button', { name: 'Save' }));
+    await confirmDangerousAction(user, 'Security signals');
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/security_signal$/);
+    expect(recorded[0]!.body).toEqual({
+      min_age_days: 30,
+      max_age_days: null,
+      allow_project_override: false,
+      reason_code: 'incident',
+      reason: 'ticket 42',
+    });
+  });
+});
+
 describe('AdminRetention - legal holds', () => {
   it('places a user hold with only the ids that scope needs', async () => {
     const user = userEvent.setup();

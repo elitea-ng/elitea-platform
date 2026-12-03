@@ -9708,7 +9708,7 @@ components:
         platform maximum (null keeps forever). A project override sets only
         its own `max_age_days`, inside those bounds. `data_class` is one of
         conversation, attachment, step_content, step_record,
-        gateway_request_log, admin_audit or security_audit.
+        gateway_request_log, admin_audit, security_audit or security_signal.
       required: [data_class, project_id, min_age_days, max_age_days,
         allow_project_override, overrides_supported, floor_days, enforced_by,
         updated_by, updated_at]
