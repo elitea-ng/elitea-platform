@@ -252,8 +252,10 @@ func adminAccessLabels(e securityaudit.SecurityEvent, rating string) []string {
 	}
 	out := labels[:0]
 	for _, label := range labels {
-		if len(label) <= maxLabelBytes && plainText(label) {
-			out = append(out, label)
+		// Name is the label grammar of ingest (grammar.go): a label that
+		// fails it would be dropped there, so it is not built at all.
+		if v, ok := Name(label); ok {
+			out = append(out, v)
 		}
 	}
 	return out
