@@ -22,6 +22,10 @@ import (
 func startSignalWindowSweeper(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
 	ingester := signalIngester.Load()
 	if pool == nil || ingester == nil {
+		// Coalescing windows then stay open until a replica that has both
+		// sweeps them; say so rather than start silently without one.
+		logger.Warn("security signal window sweeper not started",
+			"has_database", pool != nil, "has_ingester", ingester != nil)
 		return nil
 	}
 	sweeper, err := securitysignal.NewSweeper(securitysignal.SweeperConfig{

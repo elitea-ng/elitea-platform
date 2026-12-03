@@ -4,8 +4,9 @@
 
 - Shared migration 0300 drops and adds again the `data_class` CHECK of
   `elitea_runtime.retention_policy` with an eighth class, `security_signal`,
-  and seeds its platform row: minimum 30 days, keep forever, no project
-  override. The constraint is small and the table holds one row per class
+  and seeds its platform row: `min_age_days` 30, keep forever, no project
+  override. Once the class is enforced, a maximum can never be shorter
+  than 30 days (`floor_days`). The constraint is small and the table holds one row per class
   and override, so the migration is quick. It is idempotent.
 - The Data retention admin page lists **Security signals**. A maximum
   cannot be saved for it yet (the API refuses it): nothing deletes signals

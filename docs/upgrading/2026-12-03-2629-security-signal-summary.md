@@ -9,8 +9,11 @@
   `count`, `first_seen`, `last_seen` and at most 20 `folded` event ids) in
   the same transaction. A window of one signal is closed with no summary.
   Replicas share the work; each window gets exactly one summary.
-- Each sweep also deletes rule counter and rule fire rows older than the
-  longest rule window (7 days) from `elitea_runtime.security_signal_counters`
+- A summary that fails is retried after a backoff (doubling, at most 5
+  minutes); one that ingest refuses 5 times in a row closes its window with
+  no summary (the window row keeps the count).
+- At most once a minute per replica, the sweep also deletes rule counter and
+  rule fire rows older than the longest rule window (7 days) from `elitea_runtime.security_signal_counters`
   and `elitea_runtime.security_signal_rule_fires`.
 - New metric `elitea_security_signal_window_sweep_total` by `result`
   (`summarized`, `closed_empty`, `closed_no_summary`, `failed`).

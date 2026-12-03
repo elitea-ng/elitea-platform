@@ -22,7 +22,15 @@ package securitysignal
 //     summary leaves the window for the next sweep (counted as failed);
 //  3. prunes the rule counters and fires no rule window can count any more
 //     (rules.Prune, handed in as Config.Prune: package rules imports this
-//     one).
+//     one), at most once per PruneEvery: the rows it removes are 7 days old.
+//
+// A window whose summary fails is retried with a backoff (the interval,
+// doubled per failure, at most MaxSweepBackoff) and left out of the
+// candidates meanwhile, so failing windows never take the whole batch and
+// starve newer ones. A window ingest refuses (ErrRejected) MaxSummaryRejects
+// times in a row, for a reason a retry does not cure, is closed with no
+// summary (closed_no_summary); a database failure is retried without limit.
+// The backoff lives in the replica's memory: a restart only retries sooner.
 //
 // A window is expired once its end lies Grace before the sweeper's clock:
 // the grace covers clock skew between replicas, whose ingest clocks pick the
@@ -44,6 +52,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -59,6 +68,13 @@ const (
 	MinSweepInterval     = time.Second
 	DefaultSweepGrace    = 10 * time.Second
 	DefaultSweepBatch    = 100
+	// PruneEvery is the shortest time between two prunes of the rule state.
+	PruneEvery = time.Minute
+	// MaxSweepBackoff caps the wait before a failed window is tried again.
+	MaxSweepBackoff = 5 * time.Minute
+	// MaxSummaryRejects is how many refusals in a row close a window with no
+	// summary.
+	MaxSummaryRejects = 5
 )
 
 // SweeperDB is what the sweeper runs on: a pool.
@@ -104,6 +120,17 @@ type Sweeper struct {
 	prune    PruneFunc
 	logger   *slog.Logger
 	counter  metric.Int64Counter
+
+	mu        sync.Mutex
+	failures  map[int64]windowFailure
+	lastPrune time.Time
+}
+
+// windowFailure is the backoff of one window whose summary failed.
+type windowFailure struct {
+	rejects  int // refusals in a row (ErrRejected)
+	attempts int // failures in a row, of any kind
+	next     time.Time
 }
 
 // NewSweeper builds a sweeper.
@@ -143,6 +170,7 @@ func NewSweeper(cfg SweeperConfig) (*Sweeper, error) {
 	return &Sweeper{
 		db: cfg.DB, ingester: cfg.Ingester, interval: cfg.Interval, grace: cfg.Grace, batch: cfg.Batch,
 		now: cfg.Now, prune: cfg.Prune, logger: cfg.Logger, counter: counter,
+		failures: map[int64]windowFailure{},
 	}, nil
 }
 
@@ -215,9 +243,11 @@ UPDATE elitea_runtime.security_signal_windows
 
 // expiredSQL lists expired windows that folded signals. The partial index
 // security_signal_windows_open_end_idx (0296) serves it.
+// $3 are the windows waiting for their backoff.
 const expiredSQL = `
 SELECT id, partition FROM elitea_runtime.security_signal_windows
  WHERE closed_at IS NULL AND window_end <= $1 AND count > 0
+   AND NOT (id = ANY ($3::bigint[]))
  ORDER BY window_end, id
  LIMIT $2`
 
@@ -253,7 +283,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 		id        int64
 		partition string
 	}
-	rows, err := s.db.Query(ctx, expiredSQL, cutoff, s.batch)
+	rows, err := s.db.Query(ctx, expiredSQL, cutoff, s.batch, s.waiting(now))
 	if err != nil {
 		return res, fmt.Errorf("list expired security signal windows: %w", err)
 	}
@@ -268,21 +298,28 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
-		result, err := s.sweepOne(ctx, c.id, c.partition, now, cutoff)
+		result, err := s.sweepOne(ctx, c.id, c.partition, now, cutoff, s.givesUp(c.id))
 		switch result {
+		case "":
+			// Another sweeper had it.
+			s.forget(c.id)
+			continue
 		case sweepSummarized:
 			res.Summarized++
+			s.forget(c.id)
 		case sweepClosedNoSummary:
 			res.ClosedNoSummary++
+			s.forget(c.id)
 		case sweepFailed:
 			res.Failed++
+			s.backOff(c.id, now, errors.Is(err, ErrRejected))
 			// Ids only: the window and its partition.
-			s.logger.WarnContext(ctx, "security signal window summary not written; the window stays for the next sweep",
+			s.logger.WarnContext(ctx, "security signal window summary not written; the window is retried after a backoff",
 				"window_id", c.id, "partition", c.partition, "error", err)
 		}
 		s.count(ctx, result, 1)
 	}
-	if s.prune != nil {
+	if s.prune != nil && s.pruneDue(now) {
 		if err := s.prune(ctx, s.db, now); err != nil {
 			return res, err
 		}
@@ -290,9 +327,71 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 	return res, nil
 }
 
+// waiting lists the windows whose backoff has not run out.
+func (s *Sweeper) waiting(now time.Time) []int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []int64{}
+	for id, f := range s.failures {
+		if now.Before(f.next) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// givesUp reports a window ingest refused MaxSummaryRejects-1 times in a
+// row: one more refusal closes it with no summary.
+func (s *Sweeper) givesUp(id int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failures[id].rejects >= MaxSummaryRejects-1
+}
+
+func (s *Sweeper) forget(id int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.failures, id)
+}
+
+// backOff records a failure of window id: the next try waits the interval
+// doubled per failure in a row, at most MaxSweepBackoff.
+func (s *Sweeper) backOff(id int64, now time.Time, rejected bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f := s.failures[id]
+	f.attempts++
+	if rejected {
+		f.rejects++
+	} else {
+		f.rejects = 0
+	}
+	wait := s.interval
+	for n := 1; n < f.attempts && wait < MaxSweepBackoff; n++ {
+		wait *= 2
+	}
+	f.next = now.Add(min(wait, MaxSweepBackoff))
+	s.failures[id] = f
+}
+
+// pruneDue reports whether PruneEvery has passed since the last prune, and
+// if so takes the turn.
+func (s *Sweeper) pruneDue(now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.lastPrune.IsZero() && now.Sub(s.lastPrune) < PruneEvery {
+		return false
+	}
+	s.lastPrune = now
+	return true
+}
+
 // sweepOne summarises and closes one window in its own transaction. result
 // is empty when another sweeper had it.
-func (s *Sweeper) sweepOne(ctx context.Context, id int64, partition string, now, cutoff time.Time) (result string, err error) {
+//
+// giveUp: a refusal by ingest closes the window with no summary (it was
+// refused MaxSummaryRejects-1 times already).
+func (s *Sweeper) sweepOne(ctx context.Context, id int64, partition string, now, cutoff time.Time, giveUp bool) (result string, err error) {
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Partition head first, then the window row: the order of every
 		// writer (coalesce.go), so the sweeper adds no deadlock.
@@ -320,8 +419,10 @@ func (s *Sweeper) sweepOne(ctx context.Context, id int64, partition string, now,
 			row, _, err := s.ingester.IngestWithOutcome(ctx, tx, in)
 			var re *RejectError
 			switch {
-			case errors.As(err, &re) && re.Reason == "type":
-				// The type left the registry: no summary can be typed.
+			case errors.As(err, &re) && (re.Reason == "type" || giveUp):
+				// The type left the registry, or ingest keeps refusing
+				// the summary: close the window with no summary (its row
+				// keeps the count).
 				result = sweepClosedNoSummary
 			case err != nil:
 				return err

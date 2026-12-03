@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 // floodStart is inside the minute window [09:00, 09:01).
@@ -242,9 +244,15 @@ func TestTwoSweepersWriteOneSummaryPerWindow(t *testing.T) {
 		t.Fatalf("%d windows, want %d", len(ids), windows)
 	}
 	clock.Set(windowEnd.Add(DefaultSweepGrace))
-	sweepers := []*Sweeper{
-		newTestSweeper(t, pool, coalescingIngester(t, clock, nil), clock),
-		newTestSweeper(t, other, coalescingIngester(t, clock, nil), clock),
+	reader := sdkmetric.NewManualReader()
+	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")
+	var sweepers []*Sweeper
+	for _, db := range []*pgxpool.Pool{pool, other} {
+		s, err := NewSweeper(SweeperConfig{DB: db, Ingester: coalescingIngester(t, clock, nil), Now: clock.Now, Meter: meter})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sweepers = append(sweepers, s)
 	}
 	var (
 		wg         sync.WaitGroup
@@ -286,6 +294,31 @@ func TestTwoSweepersWriteOneSummaryPerWindow(t *testing.T) {
 	if report := verifyEpoch(t, pool, PartitionFor(7), 1); report.Break != nil {
 		t.Fatalf("chain: %+v", report)
 	}
+	// A window another sweeper had is not counted, under any label.
+	if got := sweepCounts(t, reader); got[sweepSummarized] != windows || len(got) != 1 {
+		t.Fatalf("sweep counts %v, want only %d summarized", got, windows)
+	}
+}
+
+func sweepCounts(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
+	t.Helper()
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != metricWindowSweep {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				result, _ := dp.Attributes.Value("result")
+				out[result.AsString()] += dp.Value
+			}
+		}
+	}
+	return out
 }
 
 // faultyDB fails the next n ledger inserts made through it.
@@ -344,10 +377,84 @@ func TestSweeperFailedSummaryLeavesTheWindowForTheNextSweep(t *testing.T) {
 	if n := countSignals(t, pool, `true`); n != 1 {
 		t.Fatalf("%d ledger rows after a failed summary, want 1", n)
 	}
+	// The failed window waits out its backoff (one interval).
+	if res := mustSweep(t, sweeper); res != (SweepResult{}) {
+		t.Fatalf("sweep inside the backoff: %+v", res)
+	}
+	clock.Set(windowEnd.Add(DefaultSweepGrace + DefaultSweepInterval))
 	if res := mustSweep(t, sweeper); res.Summarized != 1 || res.Failed != 0 {
 		t.Fatalf("retry sweep: %+v", res)
 	}
 	checkSummary(t, pool, first, out, inputs)
+}
+
+// A failing window does not hold the batch: while it waits for its backoff,
+// the next sweep takes the windows behind it.
+func TestSweeperFailingWindowDoesNotStarveNewerOnes(t *testing.T) {
+	pool := newLedgerPool(t, 8)
+	clock := newTestClock(floodStart)
+	ing := coalescingIngester(t, clock, nil)
+	var windows []int64
+	for w := range 2 {
+		for k := range 2 {
+			in := equalInput(w*10 + k)
+			in.Actor.UserID = int64(200 + w)
+			_, out := mustIngest(t, pool, ing, in)
+			if k == 0 {
+				windows = append(windows, out.WindowID)
+			}
+		}
+	}
+	db := &faultyDB{Pool: pool}
+	db.failures.Store(1)
+	s, err := NewSweeper(SweeperConfig{DB: db, Ingester: ing, Now: clock.Now, Batch: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.Set(windowEnd.Add(DefaultSweepGrace))
+	if res := mustSweep(t, s); res.Failed != 1 {
+		t.Fatalf("first sweep: %+v", res)
+	}
+	if res := mustSweep(t, s); res.Summarized != 1 {
+		t.Fatalf("second sweep: %+v, want the window behind the failed one", res)
+	}
+	if w := windowClosure(t, pool, windows[1]); !w.closed || w.summaryID == nil {
+		t.Fatalf("the newer window: %+v", w)
+	}
+	if w := windowClosure(t, pool, windows[0]); w.closed {
+		t.Fatal("the failed window closed inside its backoff")
+	}
+}
+
+// A summary ingest keeps refusing (here: no deployment key on the sweeping
+// replica) is retried with a growing backoff and, after MaxSummaryRejects
+// refusals, the window is closed with no summary.
+func TestSweeperClosesAWindowIngestKeepsRefusing(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	clock := newTestClock(floodStart)
+	ing := coalescingIngester(t, clock, nil)
+	mustIngest(t, pool, ing, equalInput(0))
+	_, out := mustIngest(t, pool, ing, equalInput(1))
+	keyless := NewIngester(IngesterConfig{Registry: coalescingRegistry(t), Now: clock.Now})
+	s := newTestSweeper(t, pool, keyless, clock)
+	at := windowEnd.Add(DefaultSweepGrace)
+	for n := 1; n <= MaxSummaryRejects; n++ {
+		clock.Set(at)
+		res := mustSweep(t, s)
+		if n < MaxSummaryRejects && res.Failed != 1 {
+			t.Fatalf("refusal %d: %+v", n, res)
+		}
+		if n == MaxSummaryRejects && res.ClosedNoSummary != 1 {
+			t.Fatalf("refusal %d: %+v, want the window closed with no summary", n, res)
+		}
+		at = at.Add(MaxSweepBackoff)
+	}
+	if w := windowClosure(t, pool, out.WindowID); !w.closed || w.summaryID != nil {
+		t.Fatalf("window %+v, want closed with no summary", w)
+	}
+	if n := countSignals(t, pool, `true`); n != 1 {
+		t.Fatalf("%d ledger rows, want the first only", n)
+	}
 }
 
 func TestSweeperWindowOfOneSignalHasNoSummary(t *testing.T) {
@@ -405,5 +512,16 @@ func TestSweeperCallsPrune(t *testing.T) {
 	mustSweep(t, s)
 	if !got.Equal(floodStart) {
 		t.Fatalf("prune called with %v, want %v", got, floodStart)
+	}
+	// At most once per PruneEvery.
+	clock.Set(floodStart.Add(PruneEvery - time.Second))
+	mustSweep(t, s)
+	if !got.Equal(floodStart) {
+		t.Fatalf("prune ran again after %v", got.Sub(floodStart))
+	}
+	clock.Set(floodStart.Add(PruneEvery))
+	mustSweep(t, s)
+	if !got.Equal(floodStart.Add(PruneEvery)) {
+		t.Fatalf("prune not run after PruneEvery: last %v", got)
 	}
 }

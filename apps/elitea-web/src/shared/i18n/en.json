@@ -5067,6 +5067,7 @@
   "pages.admin.retention.class.conversation": "Conversations",
   "pages.admin.retention.class.gatewayRequestLog": "LLM gateway request log",
   "pages.admin.retention.class.securityAudit": "Security audit outbox",
+  "pages.admin.retention.class.securitySignal": "Security signals",
   "pages.admin.retention.class.stepContent": "Run step content",
   "pages.admin.retention.class.stepRecord": "Run step records",
   "pages.admin.retention.column.class": "Data class",
@@ -5112,6 +5113,7 @@
   "pages.admin.retention.holds.subject.user": "User {{user}}",
   "pages.admin.retention.holds.userId": "User id",
   "pages.admin.retention.note.attachment": "Attachments are deleted with their conversation. A separate maximum is not available yet.",
+  "pages.admin.retention.note.securitySignal": "Security signals are kept until the signal ledger sweeper ships. A maximum is not available yet.",
   "pages.admin.retention.note.deploymentEnv": "Not saved yet: the deployment setting applies until you save this row.",
   "pages.admin.retention.note.gateway": "The LLM gateway reads this value on its hourly prune. It cannot keep the log forever.",
   "pages.admin.retention.override.class": "Data class",
@@ -8394,7 +8396,5 @@
   "widgets.llmModelSelector.orchestrator.active": "Orchestrator",
   "widgets.llmModelSelector.orchestrator.activeTooltip": "Orchestrator mode is active: routes tasks across project agents, pipelines, skills, and toolkits. Click to switch to raw LLM chat.",
   "widgets.llmModelSelector.orchestrator.raw": "Direct LLM",
-  "widgets.llmModelSelector.orchestrator.rawTooltip": "Orchestrator mode is off (raw plain-LLM chat). Click to enable Orchestrator mode.",
-  "pages.admin.retention.class.securitySignal": "Security signals",
-  "pages.admin.retention.note.securitySignal": "Security signals are kept until the signal ledger sweeper ships. A maximum is not available yet."
+  "widgets.llmModelSelector.orchestrator.rawTooltip": "Orchestrator mode is off (raw plain-LLM chat). Click to enable Orchestrator mode."
 }
