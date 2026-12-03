@@ -79,3 +79,34 @@ func (m ingestMetrics) count(ctx context.Context, result, reason string) {
 	m.counter.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(
 		attribute.String("result", result), attribute.String("reason", reason)))
 }
+
+// metricFieldDropped counts the values ingest dropped from a stored signal
+// (E0.4b): a string that failed its field's grammar, a label past the
+// sixteenth, an account identifier that matched no account. The Prometheus
+// exporter writes it as elitea_security_signal_field_dropped_total. Labels
+// are bounded: field is one of the Field* constants (grammar.go) and reason
+// one of grammar, too_many, no_match. The value is never a label. E0.11a
+// exports it with the other signal metrics.
+const metricFieldDropped = "elitea.security_signal.field_dropped"
+
+type fieldDropMetrics struct{ counter metric.Int64Counter }
+
+func newFieldDropMetrics(meter metric.Meter) fieldDropMetrics {
+	if meter == nil {
+		meter = otel.Meter("elitea-main")
+	}
+	counter, err := meter.Int64Counter(metricFieldDropped,
+		metric.WithDescription("Values dropped from stored security signals at ingest, by field and reason (grammar, too_many, no_match)."))
+	if err != nil {
+		return fieldDropMetrics{}
+	}
+	return fieldDropMetrics{counter: counter}
+}
+
+func (m fieldDropMetrics) count(ctx context.Context, d FieldDrop) {
+	if m.counter == nil {
+		return
+	}
+	m.counter.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(
+		attribute.String("field", d.Field), attribute.String("reason", d.Reason)))
+}

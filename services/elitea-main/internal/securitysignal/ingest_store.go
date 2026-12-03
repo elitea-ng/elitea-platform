@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -140,11 +141,38 @@ func attributionOf(p prepared, f runFacts) (string, bool) {
 	return value, attach
 }
 
-// entry builds the ledger entry: surrogates, run facts and keyed digests.
-// It writes only the subject mapping rows (SurrogateFor), inside the
-// caller's savepoint.
-func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts) (Entry, bool, error) {
+// entryNotes is what building an entry learnt beyond the entry itself.
+type entryNotes struct {
+	// withheld: a person pending erasure was withheld.
+	withheld bool
+	// drops: the producer's drops plus an account identifier that matched
+	// no account.
+	drops []FieldDrop
+}
+
+// entry builds the ledger entry: the account, the author, surrogates, run
+// facts and keyed digests. It writes only the subject mapping rows
+// (SurrogateFor), inside the caller's savepoint.
+func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts) (Entry, entryNotes, error) {
 	in := p.in
+	notes := entryNotes{drops: p.drops}
+	if in.AccountIdentifier != "" {
+		// Kept only when it matched an existing account, and then only as
+		// that person's surrogate; never invented, never echoed.
+		userID, ok, err := resolveAccount(ctx, tx, i.accounts, in.AccountIdentifier)
+		if err != nil {
+			return Entry{}, entryNotes{}, err
+		}
+		if ok {
+			in.Actor = InputActor{Type: "user", UserID: userID, Role: in.Actor.Role}
+		} else {
+			notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldAccount, Reason: DropNoMatch})
+		}
+	}
+	authorID, err := i.authorOf(ctx, tx, p)
+	if err != nil {
+		return Entry{}, entryNotes{}, err
+	}
 	withheld := false
 	subject := ""
 	actor := Actor{Type: in.Actor.Type, ID: in.Actor.ID, Role: in.Actor.Role}
@@ -155,7 +183,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			actor = Actor{Type: "unknown", ID: WithheldActorID, Role: in.Actor.Role}
 			withheld = true
 		case err != nil:
-			return Entry{}, false, err
+			return Entry{}, entryNotes{}, err
 		default:
 			actor.ID, subject = s, s
 		}
@@ -210,21 +238,31 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			Kind: pv.Kind, Toolkit: pv.Toolkit, MCPServer: pv.MCPServer, DocumentID: pv.DocumentID,
 			URLHost: pv.URLHost, SelfSupplied: pv.SelfSupplied, Digest: pv.Digest, Claimed: pv.Claimed,
 		}
-		if pv.AuthorUserID > 0 {
-			author, err := SurrogateFor(ctx, tx, pv.AuthorUserID)
+		if authorID.named {
+			// Main's record decides: the producer's author and self_supplied
+			// are replaced, and an unknown record leaves both unset.
+			out.SelfSupplied = nil
+		}
+		if authorID.userID > 0 {
+			author, err := SurrogateFor(ctx, tx, authorID.userID)
 			switch {
 			case errors.Is(err, ErrSubjectErasurePending):
 				withheld = true
+				out.SelfSupplied = nil
 			case err != nil:
-				return Entry{}, false, err
+				return Entry{}, entryNotes{}, err
 			default:
 				out.Author = author
+				if authorID.named {
+					self := personActor(in.Actor.Type) && in.Actor.UserID == authorID.userID
+					out.SelfSupplied = &self
+				}
 			}
 		}
 		if pv.Content != nil {
 			d, err := ContentDigest(i.keys, pv.Content)
 			if err != nil {
-				return Entry{}, false, reject("digest_key", err)
+				return Entry{}, entryNotes{}, reject("digest_key", err)
 			}
 			out.Digest = d
 		}
@@ -235,7 +273,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		if ev.Content != nil {
 			d, err := ContentDigest(i.keys, ev.Content)
 			if err != nil {
-				return Entry{}, false, reject("digest_key", err)
+				return Entry{}, entryNotes{}, reject("digest_key", err)
 			}
 			out.Digest = d
 		}
@@ -250,7 +288,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		Detector: in.Detector, Disposition: in.Disposition, ClientKey: in.ClientKey,
 	})
 	if err != nil {
-		return Entry{}, false, reject("digest_key", err)
+		return Entry{}, entryNotes{}, reject("digest_key", err)
 	}
 	sig.DedupKey = dedup
 	e := Entry{
@@ -260,7 +298,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	if in.ClientKey != "" {
 		d, err := ClientKeyDigest(i.keys, in.ClientKey)
 		if err != nil {
-			return Entry{}, false, reject("digest_key", err)
+			return Entry{}, entryNotes{}, reject("digest_key", err)
 		}
 		e.ClientKeyDigest = d
 		if subject == "" && !personActor(in.Actor.Type) {
@@ -268,7 +306,41 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			e.ClientKey = in.ClientKey
 		}
 	}
-	return e, withheld, nil
+	notes.withheld = withheld
+	return e, notes, nil
+}
+
+// authorRef is the author ingest decided: named true when a source record
+// was named (Main's record decides; userID 0 when it knows no author);
+// otherwise the producer's AuthorUserID.
+type authorRef struct {
+	named  bool
+	userID int64
+}
+
+// authorOf resolves the provenance's source record to its author (origin
+// server only: prepare cleared the record of any other origin), or keeps
+// the producer's author when no record is named.
+func (i *Ingester) authorOf(ctx context.Context, tx pgx.Tx, p prepared) (authorRef, error) {
+	pv := p.in.Provenance
+	if pv == nil {
+		return authorRef{}, nil
+	}
+	if pv.SourceRecordID == "" {
+		return authorRef{userID: pv.AuthorUserID}, nil
+	}
+	recordID, ok := RecordID(pv.SourceRecordID)
+	resolver := i.authors[pv.Kind]
+	if !ok || resolver == nil || p.projectID <= 0 {
+		// A kind with no author record (a tool result, a sub-agent brief)
+		// or a platform-partition signal: no author.
+		return authorRef{named: true}, nil
+	}
+	userID, known, err := resolveAuthor(ctx, tx, resolver, p.projectID, recordID)
+	if err != nil || !known {
+		return authorRef{named: true}, err
+	}
+	return authorRef{named: true, userID: userID}, nil
 }
 
 func categoryOf(signalType string) string {
@@ -416,10 +488,11 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 		if err != nil {
 			return Row{}, Outcome{}, err
 		}
-		e, withheld, err := i.entry(ctx, sp, p, facts)
+		e, notes, err := i.entry(ctx, sp, p, facts)
 		if err != nil {
 			return Row{}, Outcome{}, err
 		}
+		withheld := notes.withheld
 		d, err := i.coalesceOne(ctx, sp, p, e)
 		if err != nil {
 			return Row{}, Outcome{}, err
@@ -427,14 +500,14 @@ func (i *Ingester) storeOnce(ctx context.Context, tx pgx.Tx, p prepared) (Row, O
 		at := i.now()
 		if !d.first && !d.standalone {
 			err := writeReference(ctx, sp, p.in.NoticeReference, 0, d.windowID, at)
-			return Row{}, Outcome{Withheld: withheld, Coalesced: true, WindowID: d.windowID}, err
+			return Row{}, Outcome{Withheld: withheld, Coalesced: true, WindowID: d.windowID, Dropped: notes.drops}, err
 		}
 		row, err := i.appender.Append(ctx, sp, e)
 		if err != nil {
 			return Row{}, Outcome{}, err
 		}
 		err = writeReference(ctx, sp, p.in.NoticeReference, row.ID, 0, at)
-		return row, Outcome{Withheld: withheld, WindowID: d.windowID}, err
+		return row, Outcome{Withheld: withheld, WindowID: d.windowID, Dropped: notes.drops}, err
 	}()
 	if err == nil {
 		if err = sp.Commit(ctx); err == nil {
@@ -507,6 +580,7 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 		return false, err
 	}
 	withheld := map[int]bool{}
+	dropped := map[int][]FieldDrop{}
 	var freshPrepared []prepared
 	for k, n := range ready {
 		p := all[n]
@@ -527,12 +601,13 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 		if err != nil {
 			return fail(err)
 		}
-		e, w, err := i.entry(ctx, sp, p, facts)
+		e, notes, err := i.entry(ctx, sp, p, facts)
 		if err != nil {
 			return fail(err)
 		}
 		firstOf[id] = k
-		withheld[k] = w
+		withheld[k] = notes.withheld
+		dropped[k] = notes.drops
 		fresh = append(fresh, k)
 		entries = append(entries, e)
 		freshPrepared = append(freshPrepared, p)
@@ -574,7 +649,7 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 	}
 	for j, k := range fresh {
 		d := decisions[j]
-		out := Outcome{Withheld: withheld[k], WindowID: d.windowID, Coalesced: !d.first && !d.standalone}
+		out := Outcome{Withheld: withheld[k], WindowID: d.windowID, Coalesced: !d.first && !d.standalone, Dropped: dropped[k]}
 		rows[k], outs[k] = rowOf[j], out
 		if withheld[k] {
 			i.logWithheld(ctx, freshPrepared[j].in.EventID, PartitionFor(freshPrepared[j].projectID), d.windowID)

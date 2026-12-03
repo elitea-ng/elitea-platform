@@ -72,11 +72,11 @@ const (
 // erasure: a fixed reference with no link to the person.
 const WithheldActorID = "erased-subject"
 
-// maxLabels and maxLabelBytes bound signal.labels; their grammar is E0.4b's.
+// maxLabels bounds signal.labels (the label grammar is Name, grammar.go);
+// maxFolded bounds signal.folded.
 const (
-	maxLabels     = 16
-	maxLabelBytes = 128
-	maxFolded     = 20
+	maxLabels = 16
+	maxFolded = 20
 )
 
 // ErrRejected marks every refusal of a signal by ingest; the specific cause
@@ -125,13 +125,23 @@ type InputActor struct {
 // by the author's surrogate. A digest is either made by the producer with
 // its own key (Digest, the gateway's content key) or made here from Content
 // with the deployment key; Content is never stored.
+//
+// SourceRecordID is the source record id of the envelope header (the
+// attachment, skill version or message row, a decimal row id of the owning
+// project's tenant schema). On a signal with origin server ingest resolves
+// it to the author from Main's own records (author.go): the resolved author
+// replaces AuthorUserID and decides SelfSupplied, and a record Main does not
+// know leaves both empty. It is never stored. On any other origin the
+// provenance is claimed: the record is not resolved, and AuthorUserID and
+// SelfSupplied are dropped.
 type InputProvenance struct {
-	Kind         string
-	Toolkit      string
-	MCPServer    string
-	DocumentID   string
-	URLHost      string
-	AuthorUserID int64
+	Kind           string
+	Toolkit        string
+	MCPServer      string
+	DocumentID     string
+	URLHost        string
+	SourceRecordID string
+	AuthorUserID   int64
 	SelfSupplied *bool
 	Digest       string
 	Content      []byte
@@ -191,6 +201,12 @@ type Input struct {
 	// Origin is server (the default), client or client_attested.
 	Origin   string
 	Evidence *InputEvidence
+	// AccountIdentifier is the identifier a sign-in attempt named (an
+	// email), for an actor ingest does not know (type unknown). It is never
+	// stored: when it matches exactly one existing account the actor becomes
+	// that person (their surrogate); otherwise it is dropped and counted
+	// (FieldAccount), and the signal names no account.
+	AccountIdentifier string
 	// ClientKey is the limiter's client key; it is chained as a keyed
 	// digest, and kept in clear in the side column only for a signal with
 	// no person subject.
@@ -229,6 +245,12 @@ type IngesterConfig struct {
 	// Now is the ingest clock that picks a signal's coalescing window;
 	// nil means time.Now. Tests set it.
 	Now func() time.Time
+	// Authors resolves source records to authors, by provenance kind; nil
+	// means BuiltinAuthorResolvers().
+	Authors map[string]AuthorResolver
+	// Accounts resolves an account identifier; nil means
+	// BuiltinAccountResolver().
+	Accounts AccountResolver
 }
 
 // Ingester is the one door into the ledger.
@@ -241,6 +263,9 @@ type Ingester struct {
 	logger    *slog.Logger
 	counters  RuleCounters
 	now       func() time.Time
+	authors   map[string]AuthorResolver
+	accounts  AccountResolver
+	drops     fieldDropMetrics
 }
 
 // NewIngester builds the ingester.
@@ -254,10 +279,17 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	if cfg.Authors == nil {
+		cfg.Authors = BuiltinAuthorResolvers()
+	}
+	if cfg.Accounts == nil {
+		cfg.Accounts = BuiltinAccountResolver()
+	}
 	return &Ingester{
 		registry: cfg.Registry, keys: cfg.Keys, overrides: cfg.Overrides,
 		appender: NewAppender(cfg.Meter), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
-		counters: cfg.Counters, now: cfg.Now,
+		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
+		drops: newFieldDropMetrics(cfg.Meter),
 	}
 }
 
@@ -285,6 +317,10 @@ type Outcome struct {
 	// WindowID is the window the signal opened (a first row) or was folded
 	// into; 0 for a summary signal and for a late signal of a closed window.
 	WindowID int64
+	// Dropped lists the values ingest dropped because they failed their
+	// grammar or matched no account (field and reason, never the value).
+	// Empty for a duplicate.
+	Dropped []FieldDrop
 }
 
 // Ingest stores one signal inside the caller's transaction and returns its
@@ -312,7 +348,7 @@ func (i *Ingester) IngestWithOutcome(ctx context.Context, tx pgx.Tx, in Input) (
 		i.countErr(ctx, err)
 		return Row{}, Outcome{}, err
 	}
-	i.countOutcome(ctx, out)
+	i.countOutcome(ctx, in.EventID, out)
 	return row, out, nil
 }
 
@@ -370,11 +406,11 @@ func (i *Ingester) IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) (
 	for k, n := range ready {
 		results[n].Row, results[n].Outcome, results[n].Err = rows[k], outs[k], errs[k]
 	}
-	for _, r := range results {
+	for n, r := range results {
 		if r.Err != nil {
 			i.countErr(ctx, r.Err)
 		} else {
-			i.countOutcome(ctx, r.Outcome)
+			i.countOutcome(ctx, inputs[n].EventID, r.Outcome)
 		}
 	}
 	return results, nil
@@ -388,6 +424,8 @@ type prepared struct {
 	defaultSeverity Severity
 	confidence      Confidence
 	origin          string
+	// drops are the values sanitize removed.
+	drops []FieldDrop
 }
 
 var (
@@ -413,6 +451,15 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	}
 	if err := checkInputShape(in); err != nil {
 		return prepared{}, err
+	}
+	in, drops := sanitize(in)
+	if in.Origin != "" && in.Origin != OriginServer && in.Provenance != nil {
+		// Provenance a client gave is claimed: never resolved to an author,
+		// never naming one (author.go).
+		c := *in.Provenance
+		claimed := true
+		c.Claimed, c.SourceRecordID, c.AuthorUserID, c.SelfSupplied = &claimed, "", 0, nil
+		in.Provenance = &c
 	}
 	var confidence Confidence
 	if d := in.Detector; d != nil {
@@ -468,7 +515,7 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if origin == "" {
 		origin = OriginServer
 	}
-	return prepared{in: in, projectID: projectID, severity: effective, defaultSeverity: def, confidence: confidence, origin: origin}, nil
+	return prepared{in: in, projectID: projectID, severity: effective, defaultSeverity: def, confidence: confidence, origin: origin, drops: drops}, nil
 }
 
 // owningProject is the ownership rule: the control's project, or the
@@ -525,13 +572,10 @@ func checkInputShape(in Input) error {
 	if in.Origin != "" && !slices.Contains(origins, in.Origin) {
 		return bad("origin")
 	}
-	if len(in.Labels) > maxLabels {
-		return bad("labels")
-	}
-	for _, l := range in.Labels {
-		if l == "" || len(l) > maxLabelBytes {
-			return bad("labels")
-		}
+	if in.AccountIdentifier != "" && a.Type != "unknown" {
+		// Only an actor ingest does not know is resolved from the identifier
+		// a sign-in named.
+		return bad("account_identifier (only for an unknown actor)")
 	}
 	if p := in.Provenance; p != nil {
 		if !slices.Contains(provenanceKinds, p.Kind) || p.AuthorUserID < 0 {
@@ -573,7 +617,14 @@ func (i *Ingester) countErr(ctx context.Context, err error) {
 	i.metrics.count(ctx, resultFailed, "")
 }
 
-func (i *Ingester) countOutcome(ctx context.Context, out Outcome) {
+func (i *Ingester) countOutcome(ctx context.Context, eventID string, out Outcome) {
+	for _, d := range out.Dropped {
+		i.drops.count(ctx, d)
+		// The field and the reason only: a value that failed is never
+		// echoed.
+		i.logger.DebugContext(ctx, "security signal field dropped at ingest",
+			"event_id", eventID, "field", d.Field, "reason", d.Reason)
+	}
 	switch {
 	case out.Duplicate:
 		i.metrics.count(ctx, resultDuplicate, "")
