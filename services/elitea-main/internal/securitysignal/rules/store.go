@@ -30,33 +30,44 @@ func lockGroup(ctx context.Context, tx pgx.Tx, ruleID, fireID string) error {
 	return nil
 }
 
-// upsertCounterSQL records one member of a group: first seen once, last
-// seen, project and newest event moved forward.
+// upsertCounterSQL records one member of a group. first_seen is the start
+// of the member's current streak: a member quiet for a whole window ($7
+// microseconds) starts a new streak when it comes back, so a fire's
+// consumption (members whose streak began before it) lets go of it.
+// last_seen, the project and the newest event move forward.
 const upsertCounterSQL = `
 INSERT INTO elitea_runtime.security_signal_counters AS c
     (rule_id, group_key, member_id, project_id, first_seen, last_seen, event_id)
 VALUES ($1, $2, $3, $4, $5, $5, $6::text::uuid)
 ON CONFLICT (rule_id, group_key, member_id) DO UPDATE SET
+    first_seen = CASE WHEN c.last_seen <= EXCLUDED.last_seen - $7::bigint * interval '1 microsecond'
+                      THEN EXCLUDED.first_seen ELSE c.first_seen END,
     last_seen  = GREATEST(c.last_seen, EXCLUDED.last_seen),
     project_id = CASE WHEN EXCLUDED.last_seen >= c.last_seen THEN EXCLUDED.project_id ELSE c.project_id END,
     event_id   = CASE WHEN EXCLUDED.last_seen >= c.last_seen THEN EXCLUDED.event_id ELSE c.event_id END`
 
-// countGroupSQL counts the members of a group seen inside the window
-// (since, now] and after the newest fire of its fire group (consumption),
-// and lists the newest 20 contributing event ids (the folded limit of
-// coalescing).
+// countGroupSQL says whether the fire group already fired in this window
+// ($6), and otherwise counts the members of the group seen inside the
+// window (since, now] whose streak began after the newest fire of the fire
+// group: a fire consumes its members by identity, so runs that keep
+// signalling after a fire never fire it again. It lists the newest 20
+// contributing event ids (the folded limit of coalescing).
 const countGroupSQL = `
 WITH last_fire AS (
-    SELECT max(fired_at) AS at FROM elitea_runtime.security_signal_rule_fires
+    SELECT max(fired_at) AS at,
+           bool_or(window_start = $6) AS fired_in_window
+      FROM elitea_runtime.security_signal_rule_fires
      WHERE rule_id = $1 AND group_key = $3
 ), members AS (
     SELECT c.member_id, c.project_id, c.first_seen, c.last_seen, c.event_id
       FROM elitea_runtime.security_signal_counters c, last_fire f
-     WHERE c.rule_id = $1 AND c.group_key = $2
+     WHERE NOT COALESCE(f.fired_in_window, false)
+       AND c.rule_id = $1 AND c.group_key = $2
        AND c.last_seen > $4 AND c.last_seen <= $5
-       AND (f.at IS NULL OR c.last_seen > f.at)
+       AND (f.at IS NULL OR c.first_seen > f.at)
 )
-SELECT count(*)::int,
+SELECT COALESCE((SELECT fired_in_window FROM last_fire), false),
+       count(*)::int,
        count(DISTINCT project_id)::int,
        COALESCE(min(project_id), 0),
        GREATEST(min(first_seen), $4),
@@ -73,17 +84,6 @@ VALUES ($1, $2, $3, $4, $5, $6::text::uuid, $7::text[]::uuid[])
 ON CONFLICT (rule_id, group_key, window_start) DO NOTHING
 RETURNING 1`
 
-// windowStart is the aligned window of length w that holds now (UTC epoch
-// multiples, as coalescing windows are).
-func windowStart(now time.Time, w time.Duration) time.Time {
-	n, d := now.UnixNano(), w.Nanoseconds()
-	k := n / d
-	if n%d < 0 {
-		k--
-	}
-	return time.Unix(0, k*d).UTC()
-}
-
 // derivedEventID is the event id of a group's derived signal in a window.
 func derivedEventID(ruleID, fireID string, start time.Time) string {
 	return uuid.NewSHA1(derivedNamespace, []byte(ruleID+"\x00"+fireID+"\x00"+strconv.FormatInt(start.UnixNano(), 10))).String()
@@ -98,18 +98,24 @@ type groupCount struct {
 }
 
 // count records e's member of one group and fires the rule when the group
-// reaches its threshold.
+// reaches its threshold. Once the fire group fired in the current window,
+// a further signal only records its member.
 func (ev *Evaluator) count(ctx context.Context, tx pgx.Tx, e securitysignal.Entry, w securitysignal.DerivedWriter, j job, now time.Time) error {
-	if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, j.keyDigest, j.member, e.ProjectID, now, e.EventID); err != nil {
+	if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, j.keyDigest, j.member, e.ProjectID, now, e.EventID,
+		j.settings.Window.Microseconds()); err != nil {
 		return fmt.Errorf("security signal rule counter: %w", err)
 	}
-	var c groupCount
-	var first, last *time.Time
-	if err := tx.QueryRow(ctx, countGroupSQL, j.rule.ID, j.keyDigest, j.fireID, now.Add(-j.settings.Window), now).
-		Scan(&c.members, &c.projects, &c.projectID, &first, &last, &c.contributing); err != nil {
+	start := securitysignal.WindowStart(now, j.settings.Window)
+	var (
+		c           groupCount
+		fired       bool
+		first, last *time.Time
+	)
+	if err := tx.QueryRow(ctx, countGroupSQL, j.rule.ID, j.keyDigest, j.fireID, now.Add(-j.settings.Window), now, start).
+		Scan(&fired, &c.members, &c.projects, &c.projectID, &first, &last, &c.contributing); err != nil {
 		return fmt.Errorf("security signal rule count: %w", err)
 	}
-	if c.members < j.settings.Threshold || c.members == 0 {
+	if fired || c.members == 0 || c.members < j.settings.Threshold {
 		return nil
 	}
 	if first != nil {
@@ -118,38 +124,43 @@ func (ev *Evaluator) count(ctx context.Context, tx pgx.Tx, e securitysignal.Entr
 	if last != nil {
 		c.lastSeen = *last
 	}
-	return ev.fire(ctx, tx, w, j, c, now)
+	return ev.fire(ctx, tx, w, j, c, now, start)
 }
 
-// fire claims the window of the fire group and writes the derived signal,
-// under a savepoint: a derived signal that cannot be written (counted and
-// logged by ingest) gives up the claim and never fails the raw signal, so a
-// later signal of the group tries again.
-func (ev *Evaluator) fire(ctx context.Context, tx pgx.Tx, w securitysignal.DerivedWriter, j job, c groupCount, now time.Time) error {
-	start := windowStart(now, j.settings.Window)
+// releaseFireSQL gives up a fire claim whose derived signal could not be
+// written, so a later signal of the group fires again.
+const releaseFireSQL = `
+DELETE FROM elitea_runtime.security_signal_rule_fires
+ WHERE rule_id = $1 AND group_key = $2 AND window_start = $3 AND derived_event_id = $4::text::uuid`
+
+// fire claims the window of the fire group and hands the derived signal to
+// w. The ingester writes it once it holds the partition heads; if it cannot,
+// Release gives the claim up and the raw signal is still stored.
+func (ev *Evaluator) fire(ctx context.Context, tx pgx.Tx, w securitysignal.DerivedWriter, j job, c groupCount, now, start time.Time) error {
 	eventID := derivedEventID(j.rule.ID, j.fireID, start)
-	sp, err := tx.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("security signal rule fire savepoint: %w", err)
-	}
 	var one int
-	err = sp.QueryRow(ctx, insertFireSQL, j.rule.ID, j.fireID, start, now, c.members, eventID, c.contributing).Scan(&one)
+	err := tx.QueryRow(ctx, insertFireSQL, j.rule.ID, j.fireID, start, now, c.members, eventID, c.contributing).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
-		// The group already fired in this window.
-		return sp.Commit(ctx)
+		// The group already fired in this window (another rule group of the
+		// same fire group, in this transaction).
+		return nil
 	}
 	if err != nil {
-		_ = sp.Rollback(ctx)
 		return fmt.Errorf("security signal rule fire: %w", err)
 	}
 	d := derivedOf(j, c, eventID, now)
-	if _, _, werr := w.WriteDerived(ctx, sp, d); werr != nil {
-		_ = sp.Rollback(ctx)
+	release := func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, releaseFireSQL, j.rule.ID, j.fireID, start, eventID)
+		return err
+	}
+	d.Release = release
+	if _, _, werr := w.WriteDerived(ctx, tx, d); werr != nil {
+		// A writer that writes at once (not the ingester's queue).
 		ev.logger.WarnContext(ctx, "security signal rule fired but its derived signal was not written",
 			"rule", j.rule.ID, "event_id", eventID, "error", werr)
-		return nil
+		return release(ctx, tx)
 	}
-	return sp.Commit(ctx)
+	return nil
 }
 
 // derivedOf is the derived signal of one fire: the group's subject, target

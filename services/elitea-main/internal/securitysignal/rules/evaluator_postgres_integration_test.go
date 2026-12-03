@@ -17,6 +17,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 )
 
 var nine = time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC)
@@ -400,7 +401,7 @@ func spreadRule() rules.Rule {
 func grant(actor int64, project int64, account string) securitysignal.Input {
 	return securitysignal.Input{
 		EventID: uuid.NewString(), Time: nine, ProjectID: project,
-		Actor: securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
+		Actor:  securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
 		Target: &securitysignal.Target{Type: "user", ID: account},
 		Type:   securitysignal.TypeAdminMembershipGranted, Disposition: securitysignal.DispositionObserved,
 		AttributeValue: securitysignal.RatingDefault,
@@ -433,5 +434,112 @@ func TestARuleFromAnotherPackageCountsOnTheSameCountersAndFiresOncePerActor(t *t
 	sig := got[0]
 	if sig.ProjectID != 0 || sig.Canonical.Actor.ID != surrogateOf(t, pool, 21) || sig.Canonical.Signal.Count < 6 {
 		t.Fatalf("derived %+v: want the platform partition, actor 21, at least six projects", sig)
+	}
+}
+
+func TestRunsThatKeepSignallingAfterAFireNeverFireItAgain(t *testing.T) {
+	pool := newPool(t, 4)
+	c := newClock(nine.Add(59 * time.Minute))
+	r := newReplica(t, setOf(t, runBurstRule(3)), c, nil)
+	for _, run := range []string{"a", "b", "c"} {
+		ingest(t, pool, r, attack(run, detectorMedium))
+	}
+	// The same three runs signal on, into the next windows, never quiet for
+	// a whole window: they were used up by the first fire.
+	for k := 1; k <= 3; k++ {
+		c.Set(nine.Add(time.Duration(59+k*30) * time.Minute))
+		for _, run := range []string{"a", "b", "c"} {
+			ingest(t, pool, r, attack(run, detectorMedium))
+		}
+	}
+	if n := len(derivedSignals(t, pool, fixtureRunBurst)); n != 1 {
+		t.Fatalf("%d derived signals for the same three runs, want 1", n)
+	}
+	// After a whole quiet window a run starts a new streak and counts again.
+	c.Set(nine.Add(6 * time.Hour))
+	for _, run := range []string{"a", "b", "c"} {
+		ingest(t, pool, r, attack(run, detectorMedium))
+	}
+	if n := len(derivedSignals(t, pool, fixtureRunBurst)); n != 2 {
+		t.Fatalf("%d derived signals, want a second fire after the runs were quiet for a window", n)
+	}
+}
+
+func TestABatchCountsAndWritesTheDerivedSignalOnce(t *testing.T) {
+	pool := newPool(t, 4)
+	c := newClock(nine)
+	r := newReplica(t, setOf(t, runBurstRule(3), sourceRule(3)), c, nil)
+	ctx := context.Background()
+	var inputs []securitysignal.Input
+	for _, run := range []string{"a", "b", "c", "d"} {
+		inputs = append(inputs, attack(run, detectorMedium))
+		in := injection(run, "doc-1", nil, securitysignal.OriginServer)
+		in.Actor.Role = "subject"
+		inputs = append(inputs, in)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	results, err := r.ing.IngestBatch(ctx, tx, inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n, res := range results {
+		if res.Err != nil {
+			t.Fatalf("input %d: %v", n, res.Err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(derivedSignals(t, pool, fixtureRunBurst)); n != 1 {
+		t.Fatalf("%d subject derived signals from one batch, want 1", n)
+	}
+	// By source and by digest: two groups of one rule, each fires once.
+	if n := len(derivedSignals(t, pool, fixtureSource)); n != 2 {
+		t.Fatalf("%d source derived signals from one batch, want 2 (provenance, digest)", n)
+	}
+}
+
+func TestADerivedSignalThatCannotBeWrittenReleasesItsFireAndKeepsTheRawSignal(t *testing.T) {
+	pool := newPool(t, 4)
+	c := newClock(nine)
+	evRegistry := fixtureRegistry(t)
+	ev, err := rules.New(rules.Config{Rules: setOf(t, runBurstRule(2)), Registry: evRegistry, Now: c.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The ingester's registry lacks the derived type, so ingest refuses it.
+	ingRegistry := securitysignal.NewRegistry()
+	for _, typ := range evRegistry.Types() {
+		if typ.Name != fixtureRunBurst {
+			if err := ingRegistry.Register(typ); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, d := range evRegistry.Detectors() {
+		if err := ingRegistry.RegisterDetector(d.Component, d.Name, d.Confidence); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := replica{ing: securitysignal.NewIngester(securitysignal.IngesterConfig{
+		Keys: signaltest.Keys(), Registry: ingRegistry, Now: c.Now, Counters: ev,
+	}), ev: ev}
+	a, b := attack("a", detectorMedium), attack("b", detectorMedium)
+	b.ProjectID = 9 // its own partition: stored as a first row
+	ingest(t, pool, r, a)
+	ingest(t, pool, r, b)
+	var fires, raw int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.security_signal_rule_fires`).Scan(&fires); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.security_signals WHERE event_id = $1::uuid`, b.EventID).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if fires != 0 || raw != 1 {
+		t.Fatalf("fires %d raw %d: want the claim released and the raw signal stored", fires, raw)
 	}
 }

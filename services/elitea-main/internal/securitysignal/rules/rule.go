@@ -28,9 +28,18 @@
 // Windows (owner decision 2026-12-03, reversible): the count is sliding,
 // the members seen in (now-W, now] on Main's ingest clock. A rule fires at
 // most once per (rule, fire group, aligned window start) through the fires
-// table, and a fire consumes its members: the next fire of the group counts
-// only members seen after it. So a burst that straddles a window edge is
-// still counted whole, and one burst never fires twice.
+// table, and a fire consumes its members by identity: a member counts for a
+// later fire only when its streak (first_seen) began after the fire, and a
+// streak ends after a whole quiet window. So a burst that straddles a window
+// edge is still counted whole, and the same members never fire twice.
+//
+// Clocks: the times are each replica's clock (the same seam as the
+// coalescing windows). Replicas must agree to within seconds (NTP); a skew
+// moves only the members seen within it around a fire.
+//
+// Lock order: the rule groups (advisory locks, sorted; a batch locks all its
+// groups first through LockGroups), then the partition heads in ascending
+// order, the derived signals' among them, then the window rows.
 package rules
 
 import (

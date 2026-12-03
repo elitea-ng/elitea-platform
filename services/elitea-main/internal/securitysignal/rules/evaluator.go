@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -78,7 +78,10 @@ type Evaluator struct {
 	ignored   sync.Map // ignored override fields already logged
 }
 
-var _ securitysignal.RuleCounters = (*Evaluator)(nil)
+var (
+	_ securitysignal.RuleCounters      = (*Evaluator)(nil)
+	_ securitysignal.RuleCounterLocker = (*Evaluator)(nil)
+)
 
 // New builds an evaluator over the rules registered at this moment. It
 // refuses a rule whose derived type, or a type it counts, the registry does
@@ -229,24 +232,41 @@ func (ev *Evaluator) ObserveSignal(ctx context.Context, tx pgx.Tx, e securitysig
 		return nil
 	}
 	now := ev.now().UTC()
-	// One lock per (rule, fire group), taken in a fixed order: the replicas
-	// count a group one at a time, so the count each sees is exact.
-	sort.SliceStable(jobs, func(a, b int) bool {
-		if jobs[a].rule.ID != jobs[b].rule.ID {
-			return jobs[a].rule.ID < jobs[b].rule.ID
-		}
-		return jobs[a].fireID < jobs[b].fireID
-	})
-	for n, j := range jobs {
-		if n > 0 && jobs[n-1].rule.ID == j.rule.ID && jobs[n-1].fireID == j.fireID {
-			continue
-		}
-		if err := lockGroup(ctx, tx, j.rule.ID, j.fireID); err != nil {
-			return err
-		}
+	if err := lockJobs(ctx, tx, jobs); err != nil {
+		return err
 	}
 	for _, j := range jobs {
 		if err := ev.count(ctx, tx, e, w, j, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// LockGroups implements securitysignal.RuleCounterLocker: it locks the
+// rule groups of every entry of a batch in one order before any count.
+func (ev *Evaluator) LockGroups(ctx context.Context, tx pgx.Tx, entries []securitysignal.Entry) error {
+	var jobs []job
+	for _, e := range entries {
+		if countable(e) {
+			jobs = append(jobs, ev.jobs(e)...)
+		}
+	}
+	return lockJobs(ctx, tx, jobs)
+}
+
+// lockJobs takes one lock per (rule, fire group), in a fixed order: the
+// replicas count a group one at a time, so the count each sees is exact.
+// A lock already held by the transaction is taken again at no cost.
+func lockJobs(ctx context.Context, tx pgx.Tx, jobs []job) error {
+	keys := make([]string, 0, len(jobs))
+	for _, j := range jobs {
+		keys = append(keys, j.rule.ID+"\x00"+j.fireID)
+	}
+	slices.Sort(keys)
+	for _, k := range slices.Compact(keys) {
+		rule, fire, _ := strings.Cut(k, "\x00")
+		if err := lockGroup(ctx, tx, rule, fire); err != nil {
 			return err
 		}
 	}

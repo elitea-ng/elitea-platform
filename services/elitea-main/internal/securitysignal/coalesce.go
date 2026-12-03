@@ -72,10 +72,22 @@ import (
 // through w.
 //
 // w writes a derived signal through ingest in the same transaction
-// (derived.go). The ingester hands itself over here rather than the
-// evaluator holding an ingester, so building one never needs the other.
+// (derived.go). The ingester hands a writer over here rather than the
+// evaluator holding an ingester, so building one never needs the other. The
+// writer queues the signal: it is written after the hook returns, once the
+// ingester holds the partition heads of the raw signals and of the derived
+// ones in ascending order (lock order: rule groups, then partition heads,
+// then window rows).
 type RuleCounters interface {
 	ObserveSignal(ctx context.Context, tx pgx.Tx, e Entry, w DerivedWriter) error
+}
+
+// RuleCounterLocker is implemented by a RuleCounters that takes locks per
+// rule group: a batch calls LockGroups with every raw entry before any
+// ObserveSignal, so the groups of a batch are locked in one global order.
+// Locks taken again by ObserveSignal are already held.
+type RuleCounterLocker interface {
+	LockGroups(ctx context.Context, tx pgx.Tx, entries []Entry) error
 }
 
 // ErrInvalidReference refuses a notice reference that is not a uuid.
@@ -99,9 +111,10 @@ type windowSpec struct {
 	start, end time.Time
 }
 
-// windowStart is the start of the aligned window of length w that holds now:
-// a multiple of w since the Unix epoch, in UTC.
-func windowStart(now time.Time, w time.Duration) time.Time {
+// WindowStart is the start of the aligned window of length w that holds now:
+// a multiple of w since the Unix epoch, in UTC. The coalescing windows and
+// the rule fire windows (package rules) both use it, so they align.
+func WindowStart(now time.Time, w time.Duration) time.Time {
 	n, d := now.UnixNano(), w.Nanoseconds()
 	k := n / d
 	if n%d < 0 {
@@ -122,7 +135,7 @@ func (i *Ingester) windowOf(p prepared, e Entry, now time.Time) (windowSpec, err
 			return windowSpec{}, reject("digest_key", err)
 		}
 	}
-	start := windowStart(now, w)
+	start := WindowStart(now, w)
 	return windowSpec{key: key, start: start, end: start.Add(w)}, nil
 }
 
@@ -276,12 +289,14 @@ func writeReference(ctx context.Context, tx pgx.Tx, reference string, signalID, 
 	return nil
 }
 
-// observe runs the rule counter hook for a raw signal.
-func (i *Ingester) observe(ctx context.Context, tx pgx.Tx, p prepared, e Entry) error {
+// observe runs the rule counter hook for a raw signal. A derived signal the
+// hook asks for is queued on q and written by flushDerived once the
+// partition heads are locked.
+func (i *Ingester) observe(ctx context.Context, tx pgx.Tx, p prepared, e Entry, q *derivedQueue) error {
 	if i.counters == nil || p.in.Summary != nil || p.in.derived != nil {
 		return nil
 	}
-	if err := i.counters.ObserveSignal(ctx, tx, e, i); err != nil {
+	if err := i.counters.ObserveSignal(ctx, tx, e, q); err != nil {
 		return fmt.Errorf("%w: rule counters: %w", ErrAppendFailed, err)
 	}
 	return nil
@@ -292,7 +307,11 @@ func (i *Ingester) observe(ctx context.Context, tx pgx.Tx, p prepared, e Entry) 
 // neither is a signal of a type that never coalesces (standalone, after the
 // rule counters saw it).
 func (i *Ingester) coalesceOne(ctx context.Context, tx pgx.Tx, p prepared, e Entry) (windowDecision, error) {
-	if err := i.observe(ctx, tx, p, e); err != nil {
+	q := &derivedQueue{}
+	if err := i.observe(ctx, tx, p, e, q); err != nil {
+		return windowDecision{}, err
+	}
+	if err := i.flushDerived(ctx, tx, q, []int64{e.ProjectID}); err != nil {
 		return windowDecision{}, err
 	}
 	if p.in.Summary != nil {
@@ -324,8 +343,22 @@ func (i *Ingester) neverCoalesced(e Entry) bool {
 // opens its window).
 func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, entries []Entry) ([]windowDecision, error) {
 	decisions := make([]windowDecision, len(entries))
+	if locker, ok := i.counters.(RuleCounterLocker); ok && len(entries) > 0 {
+		// The rule groups of the whole batch, in one order, before any
+		// count: two batches never take them in opposite orders.
+		var raw []Entry
+		for k := range entries {
+			if ps[k].in.Summary == nil && ps[k].in.derived == nil {
+				raw = append(raw, entries[k])
+			}
+		}
+		if err := locker.LockGroups(ctx, tx, raw); err != nil {
+			return nil, fmt.Errorf("%w: rule counters: %w", ErrAppendFailed, err)
+		}
+	}
+	q := &derivedQueue{}
 	for k := range entries {
-		if err := i.observe(ctx, tx, ps[k], entries[k]); err != nil {
+		if err := i.observe(ctx, tx, ps[k], entries[k], q); err != nil {
 			return nil, err
 		}
 	}
@@ -350,6 +383,13 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 		}
 		specs[k] = w
 		order = append(order, k)
+	}
+	if len(q.items) > 0 {
+		// flushDerived locks the batch's partitions with the derived ones,
+		// ascending, before it writes.
+		if err := i.flushDerived(ctx, tx, q, projects); err != nil {
+			return nil, err
+		}
 	}
 	sort.Slice(projects, func(a, b int) bool { return projects[a] < projects[b] })
 	for n, project := range projects {
