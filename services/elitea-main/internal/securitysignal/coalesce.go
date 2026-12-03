@@ -281,13 +281,18 @@ func (i *Ingester) observe(ctx context.Context, tx pgx.Tx, p prepared, e Entry) 
 }
 
 // coalesceOne runs steps 1 to 3 for a single signal. It returns the window
-// decision; a summary signal is never coalesced (zero decision, first).
+// decision; a summary signal is never coalesced (zero decision, first), and
+// neither is a signal of a type that never coalesces (standalone, after the
+// rule counters saw it).
 func (i *Ingester) coalesceOne(ctx context.Context, tx pgx.Tx, p prepared, e Entry) (windowDecision, error) {
 	if err := i.observe(ctx, tx, p, e); err != nil {
 		return windowDecision{}, err
 	}
 	if p.in.Summary != nil {
 		return windowDecision{first: true}, nil
+	}
+	if i.neverCoalesced(e) {
+		return windowDecision{standalone: true}, nil
 	}
 	w, err := i.windowOf(p, e, i.now())
 	if err != nil {
@@ -297,6 +302,13 @@ func (i *Ingester) coalesceOne(ctx context.Context, tx pgx.Tx, p prepared, e Ent
 		return windowDecision{}, err
 	}
 	return decide(ctx, tx, w, e)
+}
+
+// neverCoalesced: the entry's type is registered with NoCoalesce, so the
+// signal is its own ledger row and takes no window.
+func (i *Ingester) neverCoalesced(e Entry) bool {
+	t, ok := i.registry.Lookup(e.Signal.Type)
+	return ok && t.NoCoalesce
 }
 
 // coalesceBatch runs steps 1 to 3 for the new entries of a batch: the hook
@@ -319,6 +331,10 @@ func (i *Ingester) coalesceBatch(ctx context.Context, tx pgx.Tx, ps []prepared, 
 		projects = append(projects, e.ProjectID)
 		if ps[k].in.Summary != nil {
 			decisions[k] = windowDecision{first: true}
+			continue
+		}
+		if i.neverCoalesced(e) {
+			decisions[k] = windowDecision{standalone: true}
 			continue
 		}
 		w, err := i.windowOf(ps[k], e, i.now())
