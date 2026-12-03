@@ -1,6 +1,6 @@
 # Unpinned Chat Orchestrator (`Track E`), 2026-12-02
 
-- **Branch:** `feat/w2-unpinned-chat-orchestrator` (rebased onto `origin/main` `9fd8ab957`)
+- **Branch:** `feat/w2-unpinned-chat-orchestrator` (rebased onto `origin/main` `d14f16884`)
 - **Scope:** Proto contracts (`agent.proto`, `command.proto`, `internal_tool.proto`), Go Main (`0299_execution_root_budgets.sql`, turn-taking, run tokens, admission, Stage 1-3 capability handlers, HTTP routes, internal gRPC, commandbus, Postgres repos), Rust (`elitea-platform-rpc`, Worker `orchestrator.rs`, wire scanner, protocol/session/runtime/ordinary wiring), and Web UI (`apps/elitea-web` Option A badge/toggle + `"Switch to model"` unselection fix).
 
 ## Business behaviour & intentional differences
