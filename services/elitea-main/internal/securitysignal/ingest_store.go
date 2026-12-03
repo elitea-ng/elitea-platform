@@ -176,11 +176,25 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	if lookupFailed {
 		notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldSourceRecordID, Reason: DropLookupFailed})
 	}
+	var persons []int64
+	if personActor(in.Actor.Type) {
+		persons = append(persons, in.Actor.UserID)
+	}
+	if in.TargetUserID > 0 {
+		persons = append(persons, in.TargetUserID)
+	}
+	if authorID.userID > 0 {
+		persons = append(persons, authorID.userID)
+	}
+	surrogates, err := issueSurrogates(ctx, tx, persons...)
+	if err != nil {
+		return Entry{}, entryNotes{}, err
+	}
 	withheld := false
 	subject := ""
 	actor := Actor{Type: in.Actor.Type, ID: in.Actor.ID, Role: in.Actor.Role}
 	if personActor(in.Actor.Type) {
-		s, err := SurrogateFor(ctx, tx, in.Actor.UserID)
+		s, err := surrogates.of(in.Actor.UserID)
 		switch {
 		case errors.Is(err, ErrSubjectErasurePending):
 			actor = Actor{Type: "unknown", ID: WithheldActorID, Role: in.Actor.Role}
@@ -209,7 +223,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		// The account the signal is about, by its surrogate; never the user
 		// id. A person pending erasure is withheld (policy A): the target is
 		// left out and the outcome says so.
-		s, err := SurrogateFor(ctx, tx, in.TargetUserID)
+		s, err := surrogates.of(in.TargetUserID)
 		switch {
 		case errors.Is(err, ErrSubjectErasurePending):
 			withheld = true
@@ -267,7 +281,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			out.SelfSupplied = nil
 		}
 		if authorID.userID > 0 {
-			author, err := SurrogateFor(ctx, tx, authorID.userID)
+			author, err := surrogates.of(authorID.userID)
 			switch {
 			case errors.Is(err, ErrSubjectErasurePending):
 				withheld = true
@@ -378,6 +392,41 @@ func (i *Ingester) authorOf(ctx context.Context, tx pgx.Tx, p prepared) (ref aut
 		return authorRef{named: true}, false
 	}
 	return authorRef{named: true, userID: userID}, false
+}
+
+// issuedSurrogates are the surrogates of one signal's persons, by user id:
+// the surrogate, or the error SurrogateFor gave (ErrSubjectErasurePending).
+type issuedSurrogates map[int64]issuedSurrogate
+
+type issuedSurrogate struct {
+	surrogate string
+	err       error
+}
+
+func (m issuedSurrogates) of(userID int64) (string, error) {
+	v := m[userID]
+	return v.surrogate, v.err
+}
+
+// issueSurrogates issues the surrogates of one signal's persons (the actor,
+// the target person, the author) in ascending user id order. SurrogateFor
+// holds each person's lock until the transaction ends, so two transactions
+// that name the same two people in opposite roles (two administrators who
+// add each other to a project at the same moment) take the locks in one
+// order and never deadlock. An erasure-pending person is kept in the result
+// for the caller's policy; any other error is returned.
+func issueSurrogates(ctx context.Context, tx pgx.Tx, userIDs ...int64) (issuedSurrogates, error) {
+	ids := slices.Clone(userIDs)
+	slices.Sort(ids)
+	out := issuedSurrogates{}
+	for _, id := range slices.Compact(ids) {
+		s, err := SurrogateFor(ctx, tx, id)
+		if err != nil && !errors.Is(err, ErrSubjectErasurePending) {
+			return nil, err
+		}
+		out[id] = issuedSurrogate{surrogate: s, err: err}
+	}
+	return out, nil
 }
 
 func categoryOf(signalType string) string {

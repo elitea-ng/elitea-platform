@@ -259,7 +259,7 @@ func TestTheRecipientIsNeverStoredOrLoggedInClear(t *testing.T) {
 	if stored.Target == nil || *stored.Target != (securitysignal.Target{Type: "user", ID: surrogateOf(t, pool, account1)}) {
 		t.Fatalf("stored target %+v, want the recipient's surrogate", stored.Target)
 	}
-	clear := []string{strconv.FormatInt(account1, 10), strconv.FormatInt(actorA, 10)}
+	clearIDs := []string{strconv.FormatInt(account1, 10), strconv.FormatInt(actorA, 10)}
 	for _, table := range []string{"security_signals", "security_signal_counters", "security_signal_rule_fires"} {
 		rows, err := pool.Query(ctx, `SELECT row_to_json(t)::text FROM elitea_runtime.`+table+` t`)
 		if err != nil {
@@ -270,7 +270,7 @@ func TestTheRecipientIsNeverStoredOrLoggedInClear(t *testing.T) {
 			if err := rows.Scan(&text); err != nil {
 				t.Fatal(err)
 			}
-			for _, id := range clear {
+			for _, id := range clearIDs {
 				if strings.Contains(text, id) {
 					t.Fatalf("%s holds the user id %s in clear: %s", table, id, text)
 				}
@@ -278,7 +278,7 @@ func TestTheRecipientIsNeverStoredOrLoggedInClear(t *testing.T) {
 		}
 		rows.Close()
 	}
-	for _, id := range clear {
+	for _, id := range clearIDs {
 		if strings.Contains(logs.String(), id) {
 			t.Fatalf("the logs hold the user id %s: %s", id, logs.String())
 		}
