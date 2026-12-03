@@ -66,7 +66,7 @@ async fn depth_two_lets_a_child_start_one_level_more() {
 
     // Depth 2.
     let host = TestHost::new();
-    let children = nesting(&host, SubAgentConfig::new(""));
+    let children = SubAgents::new(host.clone(), SubAgentConfig::new("").with_max_depth(2));
     let responses = run_parent(
         "parent",
         &children,
@@ -115,7 +115,7 @@ async fn depth_two_lets_a_child_start_one_level_more() {
 #[tokio::test]
 async fn a_grandchild_is_refused_at_depth_two() {
     let host = TestHost::new();
-    let children = nesting(&host, SubAgentConfig::new(""));
+    let children = SubAgents::new(host.clone(), SubAgentConfig::new("").with_max_depth(2));
     let responses = run_parent(
         "parent",
         &children,
@@ -125,7 +125,7 @@ async fn a_grandchild_is_refused_at_depth_two() {
     assert_eq!(wait_results(&responses)[0]["status"], "completed");
     assert_eq!(host.started.lock().unwrap().len(), 2, "no third level");
 
-    let nested = nesting(&TestHost::new(), SubAgentConfig::new(""));
+    let nested = SubAgents::new(TestHost::new(), SubAgentConfig::new("").with_max_depth(2));
     let responses = run_parent(
         "subagent_a_00000000",
         &nested,
@@ -437,4 +437,42 @@ async fn a_sub_agent_cannot_start_an_isolated_child() {
     let spawn = tools::tool(tools::Action::Spawn, Arc::clone(&root.inner));
     let schema = spawn.parameters_schema().expect("schema");
     assert!(schema["properties"].get("isolation").is_some(), "{schema}");
+}
+
+#[tokio::test]
+async fn depth_four_lets_subagents_nest_to_max_depth_and_refuses_depth_five() {
+    assert_eq!(MAX_DEPTH, 4);
+    let host = TestHost::new();
+    let children = nesting(&host, SubAgentConfig::new(""));
+    let responses = run_parent(
+        "parent",
+        &children,
+        spawn_then_wait(vec!["nest nest nest nest answer 1 deepest".into()]),
+    )
+    .await;
+    let results = wait_results(&responses);
+    assert_eq!(results[0]["status"], "completed");
+    let started = host.started.lock().unwrap().clone();
+    assert_eq!(
+        started.len(),
+        4,
+        "4 levels nest (depths 1..=4); 5th refused"
+    );
+    assert_eq!(
+        started.iter().map(|s| s.depth).collect::<Vec<_>>(),
+        vec![1, 2, 3, 4]
+    );
+    // At depth 4 (whose task is `"nest answer 1 deepest"`), no subagent spawn tool is offered.
+    let tasks = host.model.tasks.lock().unwrap().clone();
+    let offered = host.model.offered.lock().unwrap().clone();
+    let depth4_offered: Vec<_> = tasks
+        .iter()
+        .zip(offered)
+        .filter(|(task, _)| task.as_str() == "nest answer 1 deepest")
+        .map(|(_, tools)| tools)
+        .collect();
+    assert_ne!(depth4_offered.len(), 0);
+    for tools in depth4_offered {
+        assert!(has_no_subagent_tool(&tools), "{tools:?}");
+    }
 }

@@ -361,7 +361,7 @@ mod subagent_policy_tests {
         no_name.llm_settings = br#"{"model_project_id":3}"#.to_vec();
         for refused in [
             SubAgentPolicyV1 {
-                max_depth: 3,
+                max_depth: elitea_agent_runtime::subagents::MAX_DEPTH + 1,
                 ..SubAgentPolicyV1::default()
             },
             SubAgentPolicyV1 {

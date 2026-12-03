@@ -41,7 +41,7 @@ func decodeCurrentAgentCodeLifecycle(raw any) (currentAgentCodeLifecycle, error)
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&proof) != nil || proof.Revision != 1 || !codeTraceIdentity(proof.ExecutionID, 256) ||
 		!codeTraceDecimal(proof.Generation, true) || !codeTraceDecimal(proof.GraphStep, false) ||
-		!codeTraceIdentity(proof.GraphThreadID, 512) || !codeTraceNodeID(proof.NodeID) || len(proof.ActivationID) != 64 ||
+		!codeTraceIdentity(proof.GraphThreadID, 1024) || !codeTraceNodeID(proof.NodeID) || len(proof.ActivationID) != 64 ||
 		strings.Trim(proof.ActivationID, "0123456789abcdef") != "" ||
 		(proof.Language != "python" && proof.Language != "javascript" && proof.Language != "typescript" && proof.Language != "rust") ||
 		(proof.Phase != "preparation" && proof.Phase != "hydration" && proof.Phase != "execution") ||

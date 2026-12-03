@@ -88,6 +88,7 @@ const MAX_PROJECTED_EVENTS_PER_ADK_EVENT: usize = 3
     + 2 * MAX_TOOL_CALLS_PER_MODEL_TURN * MAX_TOOL_RESULT_CHUNKS
     + MAX_TOOL_OUTPUT_CHUNK_EVENTS_PER_ADK_EVENT;
 const MAX_ADK_EVENT_ID_BYTES: usize = 512;
+const MAX_DESCENDANT_THREAD_BYTES: usize = 1024;
 const MAX_ADK_PARTS_PER_EVENT: usize = 256;
 const MAX_CONTEXT_TEXT_BYTES: usize = 2_048;
 const MAX_COMPLETED_CONTENT_BYTES: usize = 4 * 1024 * 1024;
@@ -103,7 +104,7 @@ const PIPELINE_TOOL_HITL_SCHEMA: &str = "elitea.graph.tool-confirmation.v1";
 const PIPELINE_MCP_AUTH_SCHEMA: &str = "elitea.graph.mcp-authorization.v1";
 const PIPELINE_CLARIFYING_SCHEMA: &str = "elitea.graph.clarifying-question.v1";
 const MAX_PIPELINE_HITL_MESSAGE_BYTES: usize = 8 * 1024;
-const MAX_NESTED_PIPELINE_CHECKPOINTS: usize = 3;
+const MAX_NESTED_PIPELINE_CHECKPOINTS: usize = 6;
 const MAX_PIPELINE_INTERRUPT_MESSAGE_BYTES: usize = MAX_PIPELINE_HITL_MESSAGE_BYTES
     + MAX_NESTED_PIPELINE_CHECKPOINTS * (MAX_PIPELINE_NODE_IDENTITY_BYTES + 2);
 const MAX_PIPELINE_NODE_IDENTITY_BYTES: usize = 128;
@@ -4621,7 +4622,7 @@ impl PipelineHitlData {
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
-        Ok(())
+        validate_pipeline_hitl_message(&self.message)
     }
 }
 
@@ -7251,6 +7252,12 @@ fn valid_tool_identity(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
+fn valid_descendant_thread(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_DESCENDANT_THREAD_BYTES
+        && !value.chars().any(char::is_control)
+}
+
 /// The checkpoint thread a pipeline descendant's own graph pauses on.
 ///
 /// Two parents can own a pipeline child, and the thread is derived — never
@@ -7283,7 +7290,7 @@ fn descendant_checkpoint_thread(
         };
     }
     let checkpoint_thread_id = marker
-        .filter(|value| valid_tool_identity(value))
+        .filter(|value| valid_descendant_thread(value))
         .ok_or_else(AgentEventProjectionError::invalid_state)?;
     let member_thread = event
         .provider_metadata
@@ -7296,7 +7303,7 @@ fn descendant_checkpoint_thread(
                         && value["call"].as_str() == Some(parent_call_id)
                 })
                 .and_then(|value| value["thread"].as_str().map(str::to_owned))
-                .filter(|thread| valid_tool_identity(thread))
+                .filter(|thread| valid_descendant_thread(thread))
                 .ok_or_else(AgentEventProjectionError::invalid_state)
         })
         .transpose()?;
@@ -7767,7 +7774,7 @@ mod fanout_member_tier_tests {
     }
 
     #[test]
-    fn the_member_tier_counts_toward_three_agent_path_tiers() {
+    fn the_member_tier_counts_toward_six_agent_path_tiers() {
         let prefix = vec![AgentPathTier {
             name: "Coordinator".to_owned(),
             call_id: "call_coordinator".to_owned(),
@@ -7779,23 +7786,29 @@ mod fanout_member_tier_tests {
             object.insert("parent_agent_path".to_owned(), Value::Array(tiers));
             overlay_hierarchy_object(&mut object, &prefix).map(|()| object)
         };
-        // Coordinator, member (ordinal 64) and one nested agent: three tiers.
-        let three = with(vec![
+        // Coordinator, member (ordinal 64) and four nested agents: six tiers.
+        let six = with(vec![
             tier(&member, 64),
-            json!({"name": "Sub", "call_id": "call_sub"}),
+            json!({"name": "Sub1", "call_id": "call_sub_1"}),
+            json!({"name": "Sub2", "call_id": "call_sub_2"}),
+            json!({"name": "Sub3", "call_id": "call_sub_3"}),
+            json!({"name": "Leaf", "call_id": "call_leaf"}),
         ])
-        .expect("three tiers fit");
-        assert_eq!(three["parent_agent_path"].as_array().map(Vec::len), Some(3));
-        assert_eq!(three["parent_agent_path"][1]["sibling_ordinal"], 64);
-        assert_eq!(three["parent_agent_call_id"], "call_sub");
+        .expect("six tiers fit");
+        assert_eq!(six["parent_agent_path"].as_array().map(Vec::len), Some(6));
+        assert_eq!(six["parent_agent_path"][1]["sibling_ordinal"], 64);
+        assert_eq!(six["parent_agent_call_id"], "call_leaf");
         assert!(
             with(vec![
                 tier(&member, 2),
-                json!({"name": "Sub", "call_id": "call_sub"}),
+                json!({"name": "Sub1", "call_id": "call_sub_1"}),
+                json!({"name": "Sub2", "call_id": "call_sub_2"}),
+                json!({"name": "Sub3", "call_id": "call_sub_3"}),
+                json!({"name": "Sub4", "call_id": "call_sub_4"}),
                 json!({"name": "Leaf", "call_id": "call_leaf"}),
             ])
             .is_err(),
-            "a fourth tier is refused"
+            "a seventh tier is refused"
         );
     }
 }

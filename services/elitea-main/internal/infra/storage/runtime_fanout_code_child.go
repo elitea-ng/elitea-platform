@@ -113,7 +113,7 @@ func (d *SavedCodeDocument) fanoutChildOwner(kind, nodeID, ownedNodeID, ownedTyp
 // form (the Worker's `m1:`/`p1:` derived ids) and is not the root thread.
 func FanoutCodeChildThread(kind, thread, root string) bool {
 	prefix := map[string]string{"map_item": "m1:", "parallel_branch": "p1:"}[kind]
-	return prefix != "" && thread != root && strings.HasPrefix(thread, prefix) && len(thread) > len(prefix) && len(thread) <= 512
+	return prefix != "" && thread != root && strings.HasPrefix(thread, prefix) && len(thread) > len(prefix) && len(thread) <= 1024
 }
 
 func savedCodeUint(n *yaml.Node) (uint64, error) {

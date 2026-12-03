@@ -5,6 +5,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use elitea_agent_runtime::delegation::DelegationScope;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -16,9 +17,10 @@ use super::{
 };
 use crate::agents::application_tools::{bound, composition_bound, composition_size};
 
-// Match the existing nested interrupt parser. Do not admit deeper pauses.
-pub(crate) const MAX_PIPELINE_COMPOSITION_DEPTH: usize = 3;
-const MAX_PIPELINE_COMPOSITION_HOPS: usize = 25;
+// Match the nested interrupt parser and shared composition contract.
+pub(crate) const MAX_PIPELINE_COMPOSITION_DEPTH: usize = 6;
+const MAX_PIPELINE_COMPOSITION_HOPS: usize = 32;
+const MAX_PIPELINE_EDGE_TRAVERSALS: usize = 64;
 pub(crate) const MAX_PIPELINE_CHECKPOINT_PATHS: usize = 128;
 const MAX_COMPOSITION_VERSION_BYTES: usize = 4 * 1024 * 1024;
 
@@ -61,6 +63,43 @@ pub(super) struct AdmittedPipelineComposition {
 /// definition digest.
 type LoadedVersion = (Map<String, Value>, BTreeSet<String>, Option<[u8; 32]>);
 
+/// Cache key isolating admitted diamond subgraphs by `(application_id, version_id, effective_grant_digest)`.
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct AdmittedSubgraphKey {
+    application_id: u64,
+    version_id: u64,
+    effective_grant_digest: String,
+}
+
+#[derive(Clone)]
+struct AdmittedSubgraphEntry {
+    admitted: Arc<AdmittedSavedPipeline>,
+    subtree_depth: usize,
+}
+
+#[derive(Default)]
+struct AdmittedSubgraphCache {
+    entries: BTreeMap<AdmittedSubgraphKey, AdmittedSubgraphEntry>,
+}
+
+impl AdmittedSubgraphCache {
+    fn get(&self, key: &AdmittedSubgraphKey) -> Option<&AdmittedSubgraphEntry> {
+        self.entries.get(key)
+    }
+
+    fn insert(&mut self, key: AdmittedSubgraphKey, entry: AdmittedSubgraphEntry) {
+        self.entries.insert(key, entry);
+    }
+}
+
+fn admitted_subtree_depth(children: &BTreeMap<String, Arc<AdmittedSavedPipeline>>) -> usize {
+    children
+        .values()
+        .map(|child| 1 + admitted_subtree_depth(&child.children))
+        .max()
+        .unwrap_or(0)
+}
+
 struct CompositionAdmission<'a> {
     platform: &'a PlatformClient,
     authority: &'a ClaimBoundRuntimeContextAuthority,
@@ -68,7 +107,10 @@ struct CompositionAdmission<'a> {
     policy: &'a ToolAdmissionPolicy,
     resolving: BTreeSet<(u64, u64)>,
     versions: BTreeMap<(u64, u64), LoadedVersion>,
+    subgraphs: AdmittedSubgraphCache,
+    counted_hops: BTreeSet<(u64, u64)>,
     hops: usize,
+    edges: usize,
     version_bytes: usize,
 }
 
@@ -81,12 +123,99 @@ type AdmissionFuture<'a> = Pin<
 >;
 
 impl CompositionAdmission<'_> {
+    async fn load_or_cached_version(
+        &mut self,
+        identity: (u64, u64),
+    ) -> Result<LoadedVersion, NativeAgentAssemblyError> {
+        if let Some(loaded) = self.versions.get(&identity) {
+            return Ok(loaded.clone());
+        }
+        if !self.counted_hops.contains(&identity) && self.hops == MAX_PIPELINE_COMPOSITION_HOPS {
+            return Err(composition_exhausted(bound::APPLICATION_HOPS));
+        }
+        let resolved = self
+            .platform
+            .resolve_application_version(self.authority, identity.0, identity.1)
+            .await
+            .map_err(NativeAgentAssemblyError::from)?;
+        let frozen = resolved
+            .saved_agent_fingerprint()
+            .map(|fingerprint| fingerprint.definition_digest());
+        let (version, data_classes) = resolved.into_parts();
+        self.version_bytes = self
+            .version_bytes
+            .checked_add(
+                serde_json::to_vec(&version)
+                    .map_err(|_| invalid_pipeline_tool_scope())?
+                    .len(),
+            )
+            .ok_or_else(composition_size)?;
+        if self.version_bytes > MAX_COMPOSITION_VERSION_BYTES {
+            return Err(composition_size());
+        }
+        self.versions
+            .insert(identity, (version.clone(), data_classes.clone(), frozen));
+        Ok((version, data_classes, frozen))
+    }
+
+    async fn admit_uncached_saved(
+        &mut self,
+        identity: (u64, u64),
+        loaded: LoadedVersion,
+        fallback: &OrdinaryNoToolProfile,
+        depth: usize,
+        child_scope: &DelegationScope,
+        cache_key: Option<AdmittedSubgraphKey>,
+    ) -> Result<Arc<AdmittedSavedPipeline>, NativeAgentAssemblyError> {
+        let (mut version, data_classes, frozen_definition_sha256) = loaded;
+        let mut profile = PipelineExecutionProfile::from_nested_version(&version, fallback)?;
+        // SEC-5E4-05: strip db_action_snapshot from the long-lived
+        // AdmittedSavedPipeline.version JSON immediately after parsing
+        // it into profile.db_action_snapshot (Zeroizing<String>).
+        version.remove("db_action_snapshot");
+        let project_id =
+            i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?;
+        profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
+        let frozen = FrozenToolSnapshot::from_version_details(&version)
+            .map_err(|_| invalid_pipeline_tool_scope())?;
+        profile.validate_tool_snapshot(&frozen, self.policy)?;
+        let admitted = frozen.apply_policy(self.policy);
+        let children = self
+            .children(&profile, &admitted, depth, child_scope)
+            .await?;
+        let subtree_depth = admitted_subtree_depth(&children);
+        let revision = PipelineCheckpointRevision {
+            application_id: identity.0,
+            version_id: identity.1,
+            definition_digest: profile.definition().definition_digest(),
+        };
+        let admitted_pipeline = Arc::new(AdmittedSavedPipeline {
+            version,
+            profile,
+            children,
+            revision,
+            frozen_definition_sha256,
+            data_classes,
+        });
+        if let Some(key) = cache_key {
+            self.subgraphs.insert(
+                key,
+                AdmittedSubgraphEntry {
+                    admitted: Arc::clone(&admitted_pipeline),
+                    subtree_depth,
+                },
+            );
+        }
+        Ok(admitted_pipeline)
+    }
+
     fn saved<'a>(
         &'a mut self,
         identity: (u64, u64),
         project_id: Option<u64>,
         fallback: &'a OrdinaryNoToolProfile,
         depth: usize,
+        caller_scope: &'a DelegationScope,
     ) -> AdmissionFuture<'a> {
         Box::pin(async move {
             if identity.0 == 0
@@ -98,10 +227,6 @@ impl CompositionAdmission<'_> {
             if depth > MAX_PIPELINE_COMPOSITION_DEPTH {
                 return Err(composition_exhausted(bound::PIPELINE_DEPTH));
             }
-            if self.hops == MAX_PIPELINE_COMPOSITION_HOPS {
-                return Err(composition_exhausted(bound::APPLICATION_HOPS));
-            }
-            self.hops += 1;
             if !self.resolving.insert(identity) {
                 return Err(composition_bound(
                     NativeAgentAssemblyError::new(
@@ -112,62 +237,50 @@ impl CompositionAdmission<'_> {
                 ));
             }
             let result = async {
-                let (version, data_classes, frozen_definition_sha256) =
-                    if let Some(loaded) = self.versions.get(&identity) {
-                        loaded.clone()
-                    } else {
-                        let resolved = self
-                            .platform
-                            .resolve_application_version(self.authority, identity.0, identity.1)
-                            .await
-                            .map_err(NativeAgentAssemblyError::from)?;
-                        let frozen = resolved
-                            .saved_agent_fingerprint()
-                            .map(|fingerprint| fingerprint.definition_digest());
-                        let (version, data_classes) = resolved.into_parts();
-                        self.version_bytes = self
-                            .version_bytes
-                            .checked_add(
-                                serde_json::to_vec(&version)
-                                    .map_err(|_| invalid_pipeline_tool_scope())?
-                                    .len(),
-                            )
-                            .ok_or_else(composition_size)?;
-                        if self.version_bytes > MAX_COMPOSITION_VERSION_BYTES {
-                            return Err(composition_size());
-                        }
-                        self.versions
-                            .insert(identity, (version.clone(), data_classes.clone(), frozen));
-                        (version, data_classes, frozen)
-                    };
-                let mut version = version;
-                let mut profile =
-                    PipelineExecutionProfile::from_nested_version(&version, fallback)?;
-                // SEC-5E4-05: strip db_action_snapshot from the long-lived
-                // AdmittedSavedPipeline.version JSON immediately after parsing
-                // it into profile.db_action_snapshot (Zeroizing<String>).
-                version.remove("db_action_snapshot");
-                let project_id =
-                    i64::try_from(self.project_id).map_err(|_| invalid_pipeline_tool_scope())?;
-                profile.verify_db_action_snapshot_scope(project_id, identity.0, identity.1)?;
-                let frozen = FrozenToolSnapshot::from_version_details(&version)
-                    .map_err(|_| invalid_pipeline_tool_scope())?;
-                profile.validate_tool_snapshot(&frozen, self.policy)?;
-                let admitted = frozen.apply_policy(self.policy);
-                let children = self.children(&profile, &admitted, depth).await?;
-                let revision = PipelineCheckpointRevision {
-                    application_id: identity.0,
-                    version_id: identity.1,
-                    definition_digest: profile.definition().definition_digest(),
-                };
-                Ok(Arc::new(AdmittedSavedPipeline {
-                    version,
-                    profile,
-                    children,
-                    revision,
-                    frozen_definition_sha256,
-                    data_classes,
-                }))
+                if self.edges == MAX_PIPELINE_EDGE_TRAVERSALS {
+                    return Err(composition_exhausted(bound::APPLICATION_HOPS));
+                }
+                self.edges += 1;
+                let loaded = self.load_or_cached_version(identity).await?;
+                let mut tools_for_grant = loaded
+                    .0
+                    .get("tools")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let delegated = caller_scope.delegate_edge(
+                    Some(identity.0),
+                    &mut tools_for_grant,
+                    &loaded.1,
+                    self.policy.egress().policy(),
+                );
+                let cache_key = delegated
+                    .as_ref()
+                    .ok()
+                    .map(|delegation| AdmittedSubgraphKey {
+                        application_id: identity.0,
+                        version_id: identity.1,
+                        effective_grant_digest: delegation.evidence.effective_grant_digest.clone(),
+                    });
+                if let Some(key) = cache_key.as_ref()
+                    && let Some(entry) = self.subgraphs.get(key)
+                {
+                    if depth + entry.subtree_depth > MAX_PIPELINE_COMPOSITION_DEPTH {
+                        return Err(composition_exhausted(bound::PIPELINE_DEPTH));
+                    }
+                    return Ok(Arc::clone(&entry.admitted));
+                }
+                if self.counted_hops.insert(identity) {
+                    if self.hops == MAX_PIPELINE_COMPOSITION_HOPS {
+                        return Err(composition_exhausted(bound::APPLICATION_HOPS));
+                    }
+                    self.hops += 1;
+                }
+                let child_scope = delegated
+                    .as_ref()
+                    .map_or(caller_scope, |delegation| &delegation.scope);
+                self.admit_uncached_saved(identity, loaded, fallback, depth, child_scope, cache_key)
+                    .await
             }
             .await;
             self.resolving.remove(&identity);
@@ -180,6 +293,7 @@ impl CompositionAdmission<'_> {
         profile: &PipelineExecutionProfile,
         snapshot: &AdmittedToolSnapshot<'_>,
         depth: usize,
+        caller_scope: &DelegationScope,
     ) -> Result<BTreeMap<String, Arc<AdmittedSavedPipeline>>, NativeAgentAssemblyError> {
         let aliases = profile
             .definition()
@@ -211,7 +325,13 @@ impl CompositionAdmission<'_> {
         let mut children = BTreeMap::new();
         for (alias, identity, project_id) in references {
             let child = self
-                .saved(identity, project_id, profile.shell(), depth + 1)
+                .saved(
+                    identity,
+                    project_id,
+                    profile.shell(),
+                    depth + 1,
+                    caller_scope,
+                )
                 .await?;
             children.insert(alias, child);
         }
@@ -226,6 +346,7 @@ pub(super) async fn admit_root_composition(
     policy: &ToolAdmissionPolicy,
     profile: &PipelineExecutionProfile,
     snapshot: &AdmittedToolSnapshot<'_>,
+    delegation: &DelegationScope,
 ) -> Result<AdmittedPipelineComposition, NativeAgentAssemblyError> {
     let mut admission = CompositionAdmission {
         platform,
@@ -234,10 +355,13 @@ pub(super) async fn admit_root_composition(
         policy,
         resolving: BTreeSet::new(),
         versions: BTreeMap::new(),
+        subgraphs: AdmittedSubgraphCache::default(),
+        counted_hops: BTreeSet::new(),
         hops: 0,
+        edges: 0,
         version_bytes: 0,
     };
-    let children = admission.children(profile, snapshot, 0).await?;
+    let children = admission.children(profile, snapshot, 0, delegation).await?;
     let checkpoint_paths = composition_paths(profile.definition(), &children)?;
     Ok(AdmittedPipelineComposition {
         children,
@@ -254,6 +378,7 @@ pub(super) async fn admit_tool_composition(
     identity: (u64, u64),
     selected_project_id: Option<u64>,
     fallback: &OrdinaryNoToolProfile,
+    delegation: &DelegationScope,
 ) -> Result<Arc<AdmittedSavedPipeline>, NativeAgentAssemblyError> {
     let mut admission = CompositionAdmission {
         platform,
@@ -262,12 +387,15 @@ pub(super) async fn admit_tool_composition(
         policy,
         resolving: BTreeSet::new(),
         versions: BTreeMap::new(),
+        subgraphs: AdmittedSubgraphCache::default(),
+        counted_hops: BTreeSet::new(),
         hops: 0,
+        edges: 0,
         version_bytes: 0,
     };
     // The tool root is not an ADK subgraph wrapper.
     let admitted = admission
-        .saved(identity, selected_project_id, fallback, 0)
+        .saved(identity, selected_project_id, fallback, 0, delegation)
         .await?;
     checkpoint_catalog(&admitted)?;
     Ok(admitted)
@@ -643,6 +771,7 @@ mod tests {
         let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
         let fallback = fallback();
         let authority = test_runtime_context_authority();
+        let delegation = DelegationScope::default();
         let versions = BTreeMap::from([
             ((3, 4), branches(&[(5, 6), (7, 8)], 2)),
             ((5, 6), version(Some((9, 10)))),
@@ -658,20 +787,26 @@ mod tests {
             (3, 4),
             Some(17),
             &fallback,
+            &delegation,
         )
         .await
         .unwrap();
         assert_eq!(checkpoint_catalog(&admitted).unwrap().descendants.len(), 4);
         assert_eq!(reads.load(Ordering::SeqCst), 4);
+        assert!(Arc::ptr_eq(
+            &admitted.children["child_0"].children["child"],
+            &admitted.children["child_1"].children["child"],
+        ));
 
-        let identities = (0..26)
+        let over_hops = MAX_PIPELINE_COMPOSITION_HOPS;
+        let identities = (0..over_hops as u64)
             .map(|index| (100 + index * 2, 101 + index * 2))
             .collect::<Vec<_>>();
         let mut versions = identities
             .iter()
             .map(|identity| (*identity, version(None)))
             .collect::<BTreeMap<_, _>>();
-        versions.insert((3, 4), branches(&identities, 26));
+        versions.insert((3, 4), branches(&identities, over_hops));
         let (platform, reads) = client(versions);
         let error = admit_tool_composition(
             &platform,
@@ -681,6 +816,7 @@ mod tests {
             (3, 4),
             Some(17),
             &fallback,
+            &delegation,
         )
         .await
         .err()
@@ -689,7 +825,7 @@ mod tests {
             error.code(),
             NativeAgentAssemblyErrorCode::ResourceExhausted
         );
-        assert_eq!(reads.load(Ordering::SeqCst), 25);
+        assert_eq!(reads.load(Ordering::SeqCst), MAX_PIPELINE_COMPOSITION_HOPS);
 
         let (platform, reads) = client(BTreeMap::from([
             ((3, 4), branches(&[(5, 6)], 16)),
@@ -704,6 +840,7 @@ mod tests {
             (3, 4),
             Some(17),
             &fallback,
+            &delegation,
         )
         .await
         .err()
@@ -713,6 +850,149 @@ mod tests {
             NativeAgentAssemblyErrorCode::ResourceExhausted
         );
         assert_eq!(reads.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn diamond_reuses_admitted_subgraph_on_identical_grants_and_isolates_differing_grants() {
+        use elitea_agent_runtime::delegation::{
+            DelegationGrant, DelegationPolicy, EdgeKey, EdgeKind, GrantSet, NarrowingMode,
+        };
+        let edge_grant = |id: u64, caller: u64, callee: u64, tool: &Value| {
+            let grant_set = GrantSet::from_tools(std::slice::from_ref(tool));
+            (
+                EdgeKey {
+                    caller,
+                    callee,
+                    kind: EdgeKind::PipelineNode,
+                },
+                DelegationGrant::new(id, grant_set.digest(), grant_set).unwrap(),
+            )
+        };
+        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let fallback = fallback();
+        let authority = test_runtime_context_authority();
+        let git_tool =
+            json!({"id":70,"type":"git","name":"git","toolkit_name":"git","settings":{},"meta":{}});
+        let jira_tool = json!({"id":71,"type":"jira","name":"jira","toolkit_name":"jira","settings":{},"meta":{}});
+        let mut shared = version(Some((11, 12)));
+        shared
+            .get_mut("tools")
+            .unwrap()
+            .as_array_mut()
+            .unwrap()
+            .extend([git_tool.clone(), jira_tool.clone()]);
+
+        let versions = BTreeMap::from([
+            ((3, 4), branches(&[(5, 6), (7, 8)], 2)),
+            ((5, 6), version(Some((9, 10)))),
+            ((7, 8), version(Some((9, 10)))),
+            ((9, 10), shared.clone()),
+            ((11, 12), version(None)),
+        ]);
+
+        // Identical grants across both branches: shares the exact Arc<AdmittedSavedPipeline>.
+        let same_policy = DelegationPolicy::new(6, NarrowingMode::Enforce, [])
+            .unwrap()
+            .with_grants(
+                3,
+                [
+                    edge_grant(1, 5, 9, &git_tool),
+                    edge_grant(2, 7, 9, &git_tool),
+                ],
+            )
+            .unwrap();
+        let root_scope = DelegationScope::root(
+            Arc::new(same_policy),
+            GrantSet::from_tools(&[git_tool.clone(), jira_tool.clone()]),
+        );
+        let (platform, reads) = client(versions.clone());
+        let admitted = admit_tool_composition(
+            &platform,
+            &authority,
+            17,
+            &policy,
+            (3, 4),
+            Some(17),
+            &fallback,
+            &root_scope,
+        )
+        .await
+        .unwrap();
+        assert_eq!(reads.load(Ordering::SeqCst), 5);
+        assert!(Arc::ptr_eq(
+            &admitted.children["child_0"].children["child"],
+            &admitted.children["child_1"].children["child"],
+        ));
+
+        // Differing narrowed grants across branches: builds distinct Arc instances without extra RPCs.
+        let diff_policy = DelegationPolicy::new(6, NarrowingMode::Enforce, [])
+            .unwrap()
+            .with_grants(
+                3,
+                [
+                    edge_grant(1, 5, 9, &git_tool),
+                    edge_grant(2, 7, 9, &jira_tool),
+                ],
+            )
+            .unwrap();
+        let root_scope = DelegationScope::root(
+            Arc::new(diff_policy),
+            GrantSet::from_tools(&[git_tool, jira_tool]),
+        );
+        let (platform, reads) = client(versions);
+        let isolated = admit_tool_composition(
+            &platform,
+            &authority,
+            17,
+            &policy,
+            (3, 4),
+            Some(17),
+            &fallback,
+            &root_scope,
+        )
+        .await
+        .unwrap();
+        assert_eq!(reads.load(Ordering::SeqCst), 5);
+        assert!(!Arc::ptr_eq(
+            &isolated.children["child_0"].children["child"],
+            &isolated.children["child_1"].children["child"],
+        ));
+    }
+
+    #[tokio::test]
+    async fn diamond_cached_subgraph_refuses_when_deep_branch_exceeds_depth() {
+        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let fallback = fallback();
+        let authority = test_runtime_context_authority();
+        let deep_diamond = BTreeMap::from([
+            ((3, 4), branches(&[(5, 6), (21, 22)], 2)),
+            ((5, 6), version(Some((9, 10)))),
+            ((21, 22), version(Some((23, 24)))),
+            ((23, 24), version(Some((25, 26)))),
+            ((25, 26), version(Some((27, 28)))),
+            ((27, 28), version(Some((29, 30)))),
+            ((29, 30), version(Some((9, 10)))),
+            ((9, 10), version(Some((11, 12)))),
+            ((11, 12), version(None)),
+        ]);
+        let (platform, _) = client(deep_diamond);
+        let error = admit_tool_composition(
+            &platform,
+            &authority,
+            17,
+            &policy,
+            (3, 4),
+            Some(17),
+            &fallback,
+            &DelegationScope::default(),
+        )
+        .await
+        .err()
+        .unwrap();
+        assert_eq!(
+            error.code(),
+            NativeAgentAssemblyErrorCode::ResourceExhausted
+        );
     }
 
     /// Legacy unscoped helper (`refuse_unscoped_saved_code` / `refuse_nested_saved_code`):
@@ -769,12 +1049,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn admits_exact_three_wrapper_lineage_without_runtime_binding() {
+    async fn admits_exact_six_wrapper_lineage_without_runtime_binding() {
         let versions = BTreeMap::from([
             ((3, 4), version(Some((5, 6)))),
             ((5, 6), version(Some((7, 8)))),
             ((7, 8), version(Some((9, 10)))),
-            ((9, 10), version(None)),
+            ((9, 10), version(Some((11, 12)))),
+            ((11, 12), version(Some((13, 14)))),
+            ((13, 14), version(Some((15, 16)))),
+            ((15, 16), version(None)),
         ]);
         let (platform, reads) = client(versions);
         let fallback = fallback();
@@ -787,6 +1070,7 @@ mod tests {
             (3, 4),
             Some(17),
             &fallback,
+            &DelegationScope::default(),
         )
         .await
         .unwrap();
@@ -796,18 +1080,25 @@ mod tests {
             [
                 "delegate",
                 "delegate/delegate",
-                "delegate/delegate/delegate"
+                "delegate/delegate/delegate",
+                "delegate/delegate/delegate/delegate",
+                "delegate/delegate/delegate/delegate/delegate",
+                "delegate/delegate/delegate/delegate/delegate/delegate",
             ]
         );
         assert_eq!(catalog.descendants["delegate/delegate"].application_id, 7);
-        assert_eq!(reads.load(Ordering::SeqCst), 4);
+        assert_eq!(reads.load(Ordering::SeqCst), 7);
     }
 
     #[tokio::test]
     async fn rejects_cycles_depth_unavailable_and_foreign_scope_before_binding() {
         let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
         let fallback = fallback();
-        let (platform, reads) = client(BTreeMap::from([((3, 4), version(Some((3, 4))))]));
+        let delegation = DelegationScope::default();
+        let (platform, reads) = client(BTreeMap::from([
+            ((3, 4), version(Some((5, 6)))),
+            ((5, 6), version(Some((3, 4)))),
+        ]));
         let error = admit_tool_composition(
             &platform,
             &test_runtime_context_authority(),
@@ -816,6 +1107,7 @@ mod tests {
             (3, 4),
             Some(17),
             &fallback,
+            &delegation,
         )
         .await
         .err()
@@ -824,7 +1116,7 @@ mod tests {
             error.code(),
             NativeAgentAssemblyErrorCode::InvalidConfiguration
         );
-        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert_eq!(reads.load(Ordering::SeqCst), 2);
         assert!(crate::agents::application_tools::is_composition_bound(
             &error
         ));
@@ -837,7 +1129,8 @@ mod tests {
                 &policy,
                 (3, 4),
                 Some(18),
-                &fallback
+                &fallback,
+                &delegation,
             )
             .await
             .is_err()
@@ -851,12 +1144,13 @@ mod tests {
                 &policy,
                 (3, 4),
                 Some(17),
-                &fallback
+                &fallback,
+                &delegation,
             )
             .await
             .is_err()
         );
-        let versions = (0..5)
+        let versions = (0..8)
             .map(|index| {
                 (
                     (3 + index * 2, 4 + index * 2),
@@ -873,6 +1167,7 @@ mod tests {
             (3, 4),
             Some(17),
             &fallback,
+            &delegation,
         )
         .await
         .err()
@@ -881,9 +1176,113 @@ mod tests {
             error.code(),
             NativeAgentAssemblyErrorCode::ResourceExhausted
         );
-        assert_eq!(reads.load(Ordering::SeqCst), 4);
+        assert_eq!(reads.load(Ordering::SeqCst), 7);
         assert!(crate::agents::application_tools::is_composition_bound(
             &error
         ));
+    }
+
+    #[tokio::test]
+    async fn admit_root_composition_admits_parallel_at_five_hops_and_refuses_six_hops() {
+        let parallel_leaf = json!({
+            "agent_type": "pipeline",
+            "instructions": concat!(
+                "state:\n  input: str\n  messages: list\n  a: str\n  b: str\n  joined: list\n",
+                "entry_point: gather\n",
+                "nodes:\n",
+                "  - id: gather\n",
+                "    type: parallel\n",
+                "    branches: [{id: a, node: ask_a}, {id: b, node: ask_b}]\n",
+                "    max_concurrency: 1\n",
+                "    wait: all\n",
+                "    on_error: continue\n",
+                "    output: [joined]\n",
+                "    transition: END\n",
+                "  - id: ask_a\n",
+                "    type: llm\n",
+                "    input_mapping:\n      task: {type: fixed, value: 'Ask a'}\n",
+                "    input: [messages]\n",
+                "    output: [a]\n",
+                "  - id: ask_b\n",
+                "    type: llm\n",
+                "    input_mapping:\n      task: {type: fixed, value: 'Ask b'}\n",
+                "    input: [messages]\n",
+                "    output: [b]\n"
+            ),
+            "meta": {},
+            "variables": [],
+            "tools": [],
+            "llm_settings": null
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+
+        let fallback = fallback();
+        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let delegation = DelegationScope::default();
+        let root_version = version(Some((3, 4)));
+        let profile = PipelineExecutionProfile::from_nested_version(&root_version, &fallback)
+            .expect("root profile");
+        let frozen = FrozenToolSnapshot::from_version_details(&root_version).expect("frozen");
+        let snapshot = frozen.apply_policy(&policy);
+
+        // 5 saved hops below root: parallel leaf sits at depth = 5 (< MAX_PIPELINE_COMPOSITION_DEPTH = 6).
+        let five_hops = BTreeMap::from([
+            ((3, 4), version(Some((5, 6)))),
+            ((5, 6), version(Some((7, 8)))),
+            ((7, 8), version(Some((9, 10)))),
+            ((9, 10), version(Some((11, 12)))),
+            ((11, 12), parallel_leaf.clone()),
+        ]);
+        let (platform, _) = client(five_hops);
+        let ok = admit_root_composition(
+            &platform,
+            &test_runtime_context_authority(),
+            17,
+            &policy,
+            &profile,
+            &snapshot,
+            &delegation,
+        )
+        .await
+        .expect("5 saved hops with inline Parallel branches fit at depth 5 < 6");
+        assert!(
+            ok.checkpoint_paths
+                .iter()
+                .any(|path| path.ends_with("/ask_a"))
+        );
+
+        // 6 saved hops below root: parallel leaf sits at depth = 6 == MAX_PIPELINE_COMPOSITION_DEPTH.
+        let six_hops = BTreeMap::from([
+            ((3, 4), version(Some((5, 6)))),
+            ((5, 6), version(Some((7, 8)))),
+            ((7, 8), version(Some((9, 10)))),
+            ((9, 10), version(Some((11, 12)))),
+            ((11, 12), version(Some((13, 14)))),
+            ((13, 14), parallel_leaf),
+        ]);
+        let (platform, _) = client(six_hops);
+        let error = admit_root_composition(
+            &platform,
+            &test_runtime_context_authority(),
+            17,
+            &policy,
+            &profile,
+            &snapshot,
+            &delegation,
+        )
+        .await
+        .err()
+        .expect("6 saved hops with inline Parallel branches at depth 6 must fail closed");
+        assert!(crate::agents::application_tools::is_composition_bound(
+            &error
+        ));
+        assert_eq!(
+            error
+                .cause()
+                .and_then(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::detail),
+            Some(bound::PIPELINE_DEPTH)
+        );
     }
 }

@@ -91,10 +91,13 @@ describe('buildToolActions', () => {
     expect(action).toMatchObject({ parent_agent_path: path, sibling_ordinal: 2 });
   });
 
-  it('drops an ancestry deeper than the 3-tier contract', () => {
+  it('keeps up to 6 persisted ancestry tiers and drops an ancestry deeper than the 6-tier contract', () => {
     const tier = { name: 'X', call_id: 'c' };
-    const [action] = buildToolActions([], [{ tool_run_id: 't1', tool_name: 'search', metadata: { parent_agent_path: [tier, tier, tier, tier] } }], '2026-01-01T00:00:00Z', undefined, undefined);
-    expect(action).not.toHaveProperty('parent_agent_path');
+    const six = [tier, tier, tier, tier, tier, tier];
+    const [kept] = buildToolActions([], [{ tool_run_id: 't0', tool_name: 'search', metadata: { parent_agent_path: six } }], '2026-01-01T00:00:00Z', undefined, undefined);
+    expect(kept?.parent_agent_path).toHaveLength(6);
+    const [dropped] = buildToolActions([], [{ tool_run_id: 't1', tool_name: 'search', metadata: { parent_agent_path: [...six, tier] } }], '2026-01-01T00:00:00Z', undefined, undefined);
+    expect(dropped).not.toHaveProperty('parent_agent_path');
   });
 
   it('drops tiers that are not objects and a path whose strings break the live bounds', () => {

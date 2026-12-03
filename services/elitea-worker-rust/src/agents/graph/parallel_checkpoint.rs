@@ -275,7 +275,8 @@ fn validate_lineage(
     if threads.len() != occurrence.branches.len()
         || threads.iter().any(|thread| {
             thread.is_empty()
-                || thread.len() > 512
+                || thread.len()
+                    > crate::agents::pipeline::scoped_applications::MAX_CHECKPOINT_THREAD_BYTES
                 || thread.chars().any(char::is_control)
                 || *thread == activation.root_thread_id
         })

@@ -629,3 +629,29 @@ func TestFanoutJoinEntryErrorBoundIsExact(t *testing.T) {
 		t.Fatalf("a %d-byte error was accepted", size)
 	}
 }
+
+// TestHTTPActionInvocationThreadIDBoundIsExact proves http-action-invocation.schema.json
+// matches Worker (HttpActionInvocationV3) and Main (httpaction.MaxThreadIDBytes) at 1024 bytes.
+func TestHTTPActionInvocationThreadIDBoundIsExact(t *testing.T) {
+	schemas := loadContractSchemas(t)
+	invocation := schemas["http-action-invocation"].compiled
+	base := readJSON(t, filepath.Join(schemaDir, "fixtures", "http-action-invocation-v3.json")).(map[string]any)
+
+	atLimit := make(map[string]any, len(base))
+	for k, v := range base {
+		atLimit[k] = v
+	}
+	atLimit["thread_id"] = strings.Repeat("t", 1024)
+	if err := invocation.Validate(atLimit); err != nil {
+		t.Fatalf("1024-byte thread_id rejected: %v", err)
+	}
+
+	overLimit := make(map[string]any, len(base))
+	for k, v := range base {
+		overLimit[k] = v
+	}
+	overLimit["thread_id"] = strings.Repeat("t", 1025)
+	if err := invocation.Validate(overLimit); err == nil {
+		t.Fatal("1025-byte thread_id accepted")
+	}
+}

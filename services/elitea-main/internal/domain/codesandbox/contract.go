@@ -407,7 +407,7 @@ func RequiredFields(raw []byte, keys []string, nullable ...string) bool {
 
 // VisitBounds validates identifiers only; it grants no journal/checkpoint authority.
 func VisitBounds(activation, node, thread string, step uint64, attempt uint16) bool {
-	if !NonzeroDigest(activation) || len(node) == 0 || len(node) > 128 || len(thread) == 0 || len(thread) > 512 || !utf8.ValidString(thread) || step > math.MaxInt64 || attempt < 1 || attempt > 16 {
+	if !NonzeroDigest(activation) || len(node) == 0 || len(node) > 128 || len(thread) == 0 || len(thread) > 1024 || !utf8.ValidString(thread) || step > math.MaxInt64 || attempt < 1 || attempt > 16 {
 		return false
 	}
 	for _, c := range node {

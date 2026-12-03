@@ -4093,13 +4093,16 @@ async fn nested_agent_cycle_fails_after_one_exact_resolution_and_before_model_di
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn nested_agent_tier_limit_fails_before_fetching_the_fourth_tier() {
+async fn nested_agent_tier_limit_fails_before_fetching_the_seventh_tier() {
     let mut request = ordinary_request(AgentExecutionKind::Application);
     attach_nested_agent(&mut request);
     let calls = Arc::new(AtomicUsize::new(0));
     let paths = Arc::new(Mutex::new(Vec::new()));
     let agent_b = stored_application_reference(45, 32, 42, "agent-b");
     let agent_c = stored_application_reference(46, 33, 43, "agent-c");
+    let agent_d = stored_application_reference(47, 34, 44, "agent-d");
+    let agent_e = stored_application_reference(48, 35, 45, "agent-e");
+    let agent_f = stored_application_reference(49, 36, 46, "agent-f");
     let responses = VecDeque::from([
         runtime_context_response(&serde_json::json!({
             "schema_version": "elitea.runtime.elitea-client-token.v1",
@@ -4115,6 +4118,21 @@ async fn nested_agent_tier_limit_fails_before_fetching_the_fourth_tier() {
             32,
             42,
             nested_agent_version("Agent B.", "model-b", 23, vec![agent_c]),
+        ),
+        application_version_response(
+            33,
+            43,
+            nested_agent_version("Agent C.", "model-c", 23, vec![agent_d]),
+        ),
+        application_version_response(
+            34,
+            44,
+            nested_agent_version("Agent D.", "model-d", 23, vec![agent_e]),
+        ),
+        application_version_response(
+            35,
+            45,
+            nested_agent_version("Agent E.", "model-e", 23, vec![agent_f]),
         ),
     ]);
     let runtime_context =
@@ -4134,7 +4152,7 @@ async fn nested_agent_tier_limit_fails_before_fetching_the_fourth_tier() {
     );
 
     let Err(error) = assembler.assemble(assembly).await else {
-        panic!("fourth agent tier must fail before resolution")
+        panic!("seventh agent tier must fail before resolution")
     };
     assert_eq!(
         error.code(),
@@ -4144,12 +4162,12 @@ async fn nested_agent_tier_limit_fails_before_fetching_the_fourth_tier() {
     assert!(crate::agents::application_tools::is_composition_bound(
         &error
     ));
-    assert_eq!(calls.load(Ordering::Acquire), 3);
+    assert_eq!(calls.load(Ordering::Acquire), 6);
     let paths = paths.lock().expect("runtime-context paths");
     assert!(
         paths
             .iter()
-            .all(|path| !path.starts_with("applications/33/"))
+            .all(|path| !path.starts_with("applications/36/"))
     );
     assert!(captured.lock().expect("captured model requests").is_empty());
 }

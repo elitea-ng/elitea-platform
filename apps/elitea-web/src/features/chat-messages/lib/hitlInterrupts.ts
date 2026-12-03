@@ -212,7 +212,7 @@ export function normalizeHitlInterrupt(raw: RawInterrupt = {}, overlay: RawInter
  * The reload path applies the same three (`entities/message/lib/normaliseHitlInterrupts.ts`),
  * so a reloaded response groups exactly like the live one.
  */
-const MAX_AGENT_PATH_TIERS = 3;
+const MAX_AGENT_PATH_TIERS = 6;
 const MAX_AGENT_NAME_CHARS = 2048;
 const MAX_AGENT_CALL_ID_CHARS = 512;
 

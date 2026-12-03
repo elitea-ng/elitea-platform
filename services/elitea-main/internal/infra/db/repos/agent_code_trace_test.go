@@ -62,6 +62,10 @@ func TestCodeTracePhaseMetadataMatchesSignedFrameForAllLanguages(t *testing.T) {
 					if stored["parent_agent_call_id"] != "original-parent-call" {
 						t.Fatal("scoped ancestry lost")
 					}
+					proof.GraphThreadID = strings.Repeat("x", 1024)
+					if parsedMax, err := decodeCurrentAgentCodeLifecycle(proof); err != nil || len(parsedMax.GraphThreadID) != 1024 {
+						t.Fatalf("1024B graph_thread_id rejected: %v", err)
+					}
 				})
 			}
 		}
@@ -74,7 +78,7 @@ func TestCodeTraceRejectsForgedFrameAndPayloadMetadata(t *testing.T) {
 		"generation":           func(p *currentAgentCodeLifecycle, _ map[string]any) { p.Generation = "8" },
 		"zero-generation":      func(p *currentAgentCodeLifecycle, _ map[string]any) { p.Generation = "0" },
 		"noncanonical-step":    func(p *currentAgentCodeLifecycle, _ map[string]any) { p.GraphStep = "04" },
-		"long-thread":          func(p *currentAgentCodeLifecycle, _ map[string]any) { p.GraphThreadID = strings.Repeat("x", 513) },
+		"long-thread":          func(p *currentAgentCodeLifecycle, _ map[string]any) { p.GraphThreadID = strings.Repeat("x", 1025) },
 		"node-control":         func(p *currentAgentCodeLifecycle, _ map[string]any) { p.NodeID = "Code\n1" },
 		"uppercase-activation": func(p *currentAgentCodeLifecycle, _ map[string]any) { p.ActivationID = strings.Repeat("A", 64) },
 		"language":             func(p *currentAgentCodeLifecycle, _ map[string]any) { p.Language = "sh" },

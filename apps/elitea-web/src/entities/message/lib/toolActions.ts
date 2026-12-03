@@ -242,7 +242,7 @@ function buildToolCallMeta(
  * are dropped; a path past a bound is dropped whole, never cut into a
  * different owner.
  */
-const MAX_PERSISTED_PATH_TIERS = 3;
+const MAX_PERSISTED_PATH_TIERS = 6;
 const MAX_PERSISTED_NAME_CHARS = 2048;
 const MAX_PERSISTED_CALL_ID_CHARS = 512;
 

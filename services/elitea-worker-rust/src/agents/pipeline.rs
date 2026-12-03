@@ -1897,6 +1897,11 @@ impl PipelineNativeAgentAssembler {
                     .platform
                     .as_ref()
                     .ok_or_else(unsupported_pipeline_runtime)?;
+                let root_delegation = super::application_tools::root_delegation_scope(
+                    &runtime_context,
+                    super::request::AgentExecutionKind::Application,
+                    &toolsets,
+                );
                 composition::admit_root_composition(
                     platform,
                     &runtime_context,
@@ -1906,6 +1911,7 @@ impl PipelineNativeAgentAssembler {
                     tool_policy.as_ref(),
                     &profile,
                     &toolsets,
+                    &root_delegation,
                 )
                 .await?
             } else {
@@ -3027,7 +3033,7 @@ pub(super) fn unsupported_pipeline_child_pauses(kind: &'static str) -> NativeAge
                 "the attached pipeline has a hitl node, which a pipeline tool beneath a pipeline root cannot resume"
             }
             "owner path" => {
-                "the attached pipeline can pause deeper than the three owner levels a pause card can name"
+                "the attached pipeline can pause deeper than the six owner levels a pause card can name"
             }
             _ => {
                 "the attached pipeline runs an agent node whose pause this run cannot resume"
@@ -3136,6 +3142,7 @@ async fn admit_saved_pipeline_child(
         identity,
         project_id,
         fallback,
+        runtime.materialization.delegation(),
     )
     .await?;
     // The pipeline-as-tool refusal is a tool result: checked here, where the
@@ -3217,7 +3224,13 @@ fn bind_admitted_saved_pipeline<'a>(
             admitted.revision.application_id,
             admitted.revision.version_id,
         ))?;
-        runtime.materialization.admit_version(&admitted.version)?;
+        runtime.materialization.admit_pipeline_version_once(
+            (
+                admitted.revision.application_id,
+                admitted.revision.version_id,
+            ),
+            &admitted.version,
+        )?;
         // ADR-0044 decision 3: the saved pipeline runs with the intersection
         // of its grants and its caller's. A refusal here is a node of a graph:
         // a pipeline-as-tool's own composition is checked before this
@@ -3246,6 +3259,21 @@ fn bind_admitted_saved_pipeline<'a>(
                 .shell()
                 .internal_tools()
                 .attachments_enabled();
+        let child_identity = (
+            admitted.revision.application_id,
+            admitted.revision.version_id,
+        );
+        let bound_subgraph_key = (
+            child_identity,
+            delegation.evidence.effective_grant_digest.clone(),
+            runtime.caller_attachments_enabled,
+        );
+        let already_bound_subgraph = runtime
+            .materialization
+            .is_pipeline_subgraph_bound(&bound_subgraph_key);
+        if already_bound_subgraph {
+            runtime.materialization = runtime.materialization.without_subtree_edge_charges();
+        }
         let runtime = &runtime;
         let mut scopes = scoped_applications::PipelineApplicationScopeRegistry::default();
         scopes.register_scope(
@@ -3441,6 +3469,9 @@ fn bind_admitted_saved_pipeline<'a>(
         if complete_http_closure && let Some(owner) = saved_http_owner {
             bound.runtimes = bound.runtimes.with_saved_http_owner(owner);
         }
+        runtime
+            .materialization
+            .mark_pipeline_subgraph_bound(bound_subgraph_key);
         Ok(bound)
     })
 }

@@ -361,3 +361,26 @@ fn rejects_duplicate_headers_restricted_proxy_headers_unicode_separators_and_tam
         Err(HttpActionError::PolicyDenied)
     );
 }
+
+#[test]
+fn http_action_invocation_admits_1024_byte_thread_and_refuses_1025() {
+    let mut invocation = HttpActionInvocationV3 {
+        schema_version: HTTP_ACTION_INVOCATION_SCHEMA.to_owned(),
+        node_id: "h".to_owned(),
+        thread_id: "t".repeat(1024),
+        step: 1,
+        attempt: 0,
+        activation_id: "aa".repeat(32),
+        binding_digest: "bb".repeat(32),
+        inputs_b64: String::new(),
+        inputs_digest: "cc".repeat(32),
+        scope_ref: None,
+    };
+    assert!(invocation.to_bounded_json().is_ok());
+
+    invocation.thread_id = "t".repeat(1025);
+    assert_eq!(
+        invocation.to_bounded_json(),
+        Err(HttpActionError::InvalidInput)
+    );
+}

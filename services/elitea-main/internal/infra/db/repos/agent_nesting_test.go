@@ -76,22 +76,28 @@ func TestValidateCurrentApplicationNestingMatchesCurrentTierRules(t *testing.T) 
 		wantErr    bool
 	}{
 		{
-			name:       "three agent tiers",
-			startDepth: 1,
-			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
-				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
-				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
-				3: currentApplicationNestingTestNode(t, 3, 103, "agent"),
-			},
-		},
-		{
-			name:       "fourth agent tier",
+			name:       "six agent tiers",
 			startDepth: 1,
 			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
 				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
 				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
 				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
-				4: currentApplicationNestingTestNode(t, 4, 104, "agent"),
+				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				5: currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
+				6: currentApplicationNestingTestNode(t, 6, 106, "agent"),
+			},
+		},
+		{
+			name:       "seventh agent tier",
+			startDepth: 1,
+			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
+				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
+				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
+				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
+				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				5: currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
+				6: currentApplicationNestingTestNode(t, 6, 106, "agent", currentApplicationNestingTestReference(17, 107, 7)),
+				7: currentApplicationNestingTestNode(t, 7, 107, "agent"),
 			},
 			wantErr: true,
 		},
@@ -111,16 +117,22 @@ func TestValidateCurrentApplicationNestingMatchesCurrentTierRules(t *testing.T) 
 			startDepth: 2,
 			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
 				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
-				2: currentApplicationNestingTestNode(t, 2, 102, "agent"),
+				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
+				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
+				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				5: currentApplicationNestingTestNode(t, 5, 105, "agent"),
 			},
 		},
 		{
-			name:       "ad hoc tier three container",
+			name:       "ad hoc tier six container",
 			startDepth: 2,
 			nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
 				1: currentApplicationNestingTestNode(t, 1, 101, "agent", currentApplicationNestingTestReference(12, 102, 2)),
 				2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(13, 103, 3)),
-				3: currentApplicationNestingTestNode(t, 3, 103, "agent"),
+				3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(14, 104, 4)),
+				4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(15, 105, 5)),
+				5: currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(16, 106, 6)),
+				6: currentApplicationNestingTestNode(t, 6, 106, "agent"),
 			},
 			wantErr: true,
 		},
@@ -212,7 +224,10 @@ func TestFilterCurrentAdhocApplicationNestingSkipsOnlyInvalidApplication(t *test
 		1: currentApplicationNestingTestNode(t, 1, 101, "agent"),
 		2: currentApplicationNestingTestNode(t, 2, 102, "agent", currentApplicationNestingTestReference(23, 103, 3)),
 		3: currentApplicationNestingTestNode(t, 3, 103, "agent", currentApplicationNestingTestReference(24, 104, 4)),
-		4: currentApplicationNestingTestNode(t, 4, 104, "agent"),
+		4: currentApplicationNestingTestNode(t, 4, 104, "agent", currentApplicationNestingTestReference(25, 105, 5)),
+		5: currentApplicationNestingTestNode(t, 5, 105, "agent", currentApplicationNestingTestReference(26, 106, 6)),
+		6: currentApplicationNestingTestNode(t, 6, 106, "agent", currentApplicationNestingTestReference(27, 107, 7)),
+		7: currentApplicationNestingTestNode(t, 7, 107, "agent"),
 	}}
 	filtered, err := filterCurrentAdhocApplicationNesting(context.Background(), stub, compositionFixture{}, tools)
 	if err != nil {
@@ -298,7 +313,8 @@ func TestFilterCurrentAdhocApplicationNestingOffersOnlyWhatFitsBelowTheChatModel
 	}
 	composition := compositionFixture{
 		1: agentVersion("Leaf"),
-		2: agentVersion("Orchestrator", 3), 3: agentVersion("Sub-orchestrator", 4), 4: agentVersion("Leaf"),
+		2: agentVersion("Orchestrator", 3), 3: agentVersion("Team Lead", 4), 4: agentVersion("Specialist", 5),
+		5: agentVersion("Sub-specialist", 6), 6: agentVersion("Helper", 7), 7: agentVersion("Leaf"),
 	}
 	// The nesting resolution alone would offer both (its rows are leaves).
 	stub := &currentApplicationNestingQuerierStub{nodes: map[int32]sqlcgen.ResolveCurrentApplicationNestingNodeRow{
@@ -307,7 +323,7 @@ func TestFilterCurrentAdhocApplicationNestingOffersOnlyWhatFitsBelowTheChatModel
 	}}
 	tools := json.RawMessage(`[
   {"id":null,"type":"application","name":"leaf","settings":{"application_id":101,"application_version_id":1}},
-  {"id":null,"type":"application","name":"three-levels","settings":{"application_id":102,"application_version_id":2}}
+  {"id":null,"type":"application","name":"six-levels","settings":{"application_id":102,"application_version_id":2}}
 ]`)
 	filtered, err := filterCurrentAdhocApplicationNesting(context.Background(), stub, composition, tools)
 	if err != nil {

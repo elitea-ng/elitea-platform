@@ -13,11 +13,14 @@ describe('authoritative node recovery receipt', () => {
   it('retains exact response, generation and receipt', () => {
     expect(nodeRecoveryFromEvent(frame)).toEqual({ responseMessageId: response, executionGeneration: '1', receipt });
   });
+  it('accepts a 1024-byte 6-tier graph_thread ceiling', () => {
+    expect(nodeRecoveryBinding(response, '1', { ...receipt, graph_thread: 'x'.repeat(1024) })?.receipt.graph_thread).toHaveLength(1024);
+  });
   it.each([
     { ...receipt, schema: 'unknown.v1' }, { ...receipt, activation_id: '0'.repeat(64) },
     { ...receipt, journal_revision: 0 }, { ...receipt, journal_revision: Number.MAX_SAFE_INTEGER + 1 },
     { ...receipt, attempt: 17 }, { ...receipt, node_id: 'python\n' }, { ...receipt, node_id: 'x'.repeat(129) },
-    { ...receipt, graph_thread: 'x'.repeat(513) }, { ...receipt, graph_thread: 'bad\nthread' },
+    { ...receipt, graph_thread: 'x'.repeat(1025) }, { ...receipt, graph_thread: 'bad\nthread' },
     { ...receipt, allowed_actions: ['retry', 'reconcile'] }, { ...receipt, allowed_actions: ['reconcile'] },
     { ...receipt, failure_class: 'invalid_input' }, { ...receipt, extra: 'unsafe' },
     { ...receipt, replay_safety: { kind: 'no_external_effect', extra: true } },
