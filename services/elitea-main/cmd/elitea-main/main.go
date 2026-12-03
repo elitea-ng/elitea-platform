@@ -3384,7 +3384,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// routes without also claiming a transcript reader.
 		SharedChatStore:      sharedChatLinksRepository(pool),
 		SharedChatTranscript: sharedChatTranscriptRepository(pool),
-		SkillsRepo:           skillsRepository(pool),
+		SkillsRepo:           skillsRepository(pool, objectStore),
 		FoldersRepo:          foldersRepository(pool),
 		EntityFoldersRepo:    entityFoldersRepository(pool),
 		// Skills pinned to a conversation and a project's trust in foreign skill
@@ -3575,11 +3575,11 @@ func sharedChatTranscriptRepository(pool *pgxpool.Pool) sharedchat.TranscriptSto
 	return dbrepos.NewSharedChatLinksRepo(pool)
 }
 
-func skillsRepository(pool *pgxpool.Pool) v2skills.Repository {
+func skillsRepository(pool *pgxpool.Pool, store storage.ObjectStore) v2skills.Repository {
 	if pool == nil {
 		return nil
 	}
-	return dbrepos.NewSkillsRepo(pool)
+	return dbrepos.NewSkillsRepo(pool).WithObjectStore(store)
 }
 
 func conversationSkillsRepository(pool *pgxpool.Pool) v2conversationskills.Repository {

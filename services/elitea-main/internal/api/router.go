@@ -4590,6 +4590,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(requireSkillExport).Get("/skill_export/{mode}/{projectID}/{skillID}", skillHandler.Export)
 					r.With(requireSkillExport).
 						Get("/skill_export/{mode}/{projectID}/{skillID}/{versionID}", skillHandler.Export)
+					r.With(requireSkillDetails).
+						Get("/skill_files/{mode}/{projectID}/{skillID}/{versionID}", skillHandler.ListFiles)
+					r.With(requireSkillDetails).
+						Get("/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*", skillHandler.GetFile)
+					r.With(requireSkillUpdate).
+						Put("/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*", skillHandler.PutFile)
+					r.With(requireSkillUpdate).
+						Patch("/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*", skillHandler.RenameFile)
+					r.With(requireSkillUpdate).
+						Delete("/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*", skillHandler.DeleteFile)
 				}
 
 				// Toolkits

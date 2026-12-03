@@ -8,7 +8,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 
 import {
-  exportSkill,
+  exportSkillPackage,
   PublicSkillsCatalog,
   SkillImportButton,
   SkillsList,
@@ -18,6 +18,7 @@ import {
   type SkillRecord,
 } from '@/features/skills';
 import { t } from '@/shared/i18n';
+import { triggerBlobDownload } from '@/shared/lib/download';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { EntitySelectionProvider } from '@/shared/ui/EntityCardList';
@@ -56,15 +57,6 @@ export function sortSkills<T extends { readonly name: string; readonly created_a
   const direction = ascending ? 1 : -1;
   const key = (item: T): string => (sortBy === 'name' ? item.name : (item.created_at ?? ''));
   return [...items].sort((a, b) => key(a).localeCompare(key(b)) * direction);
-}
-
-function downloadMarkdown(content: string, filename: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 /**
@@ -126,7 +118,8 @@ export function Skills(): ReactNode {
     if (!projectId) return;
     setActionError(undefined);
     try {
-      downloadMarkdown(await exportSkill(projectId, skill.id), `${skill.name || 'skill'}.md`);
+      const exported = await exportSkillPackage(projectId, skill.id, undefined, skill.name || 'skill');
+      triggerBlobDownload(exported.blob, exported.filename);
     } catch {
       setActionError(t('skills.page.exportError', 'Failed to export the skill.'));
     }

@@ -1059,6 +1059,66 @@
       ]
     },
     {
+      "id": "skills.listFiles",
+      "method": "GET",
+      "path": "/elitea_core/skill_files/prompt_lib/{projectId}/{skillId}/{versionId}",
+      "operationId": "listSkillFiles",
+      "source": "handwritten",
+      "responseSchema": "{ files: SkillPackageFile[] }",
+      "fixture": null,
+      "usedBy": [
+        "features/skills"
+      ]
+    },
+    {
+      "id": "skills.getFile",
+      "method": "GET",
+      "path": "/elitea_core/skill_file/prompt_lib/{projectId}/{skillId}/{versionId}/{path}",
+      "operationId": "getSkillFile",
+      "source": "handwritten",
+      "responseSchema": "ArrayBuffer",
+      "fixture": null,
+      "usedBy": [
+        "features/skills"
+      ]
+    },
+    {
+      "id": "skills.putFile",
+      "method": "PUT",
+      "path": "/elitea_core/skill_file/prompt_lib/{projectId}/{skillId}/{versionId}/{path}",
+      "operationId": "putSkillFile",
+      "source": "handwritten",
+      "responseSchema": "SkillPackageFile",
+      "fixture": null,
+      "usedBy": [
+        "features/skills"
+      ]
+    },
+    {
+      "id": "skills.renameFile",
+      "method": "PATCH",
+      "path": "/elitea_core/skill_file/prompt_lib/{projectId}/{skillId}/{versionId}/{path}",
+      "operationId": "renameSkillFile",
+      "source": "handwritten",
+      "responseSchema": "SkillPackageFile",
+      "fixture": null,
+      "usedBy": [
+        "features/skills"
+      ]
+    },
+    {
+      "id": "skills.deleteFile",
+      "method": "DELETE",
+      "path": "/elitea_core/skill_file/prompt_lib/{projectId}/{skillId}/{versionId}/{path}",
+      "operationId": "deleteSkillFile",
+      "source": "handwritten",
+      "responseSchema": "{ ok: boolean }",
+      "fixture": null,
+      "usedBy": [
+        "features/skills"
+      ]
+    },
+    {
       "id": "skills.listSkills",
       "method": "GET",
       "path": "/elitea_core/skills/prompt_lib/{project_id}",

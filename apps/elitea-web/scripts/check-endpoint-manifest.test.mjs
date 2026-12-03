@@ -1021,7 +1021,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 624 -> 625 (issue 2620, ADR-0059 R3.16, 2026-12-02): getAdministratorRoleSuggestion. The
 // Access page calls it through pages/admin, like the other Access reads, so
 // MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 625;
+// 625 -> 630 (skills package files): listSkillFiles, getSkillFile, putSkillFile, renameSkillFile,
+// deleteSkillFile; MANIFEST_ENTRY_COUNT moved 408 -> 413 alongside them.
+const GENERATED_OPERATION_COUNT = 630;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1376,8 +1378,10 @@ const GENERATED_OPERATION_COUNT = 625;
  * editor's Run caps section. Generated.
  *
  * 404 -> 408 (5e-2 DB actions): the four DB action rule operations for Settings › DB Actions.
+ *
+ * 408 -> 413: the five skill package file operations (list, get, put, rename, delete).
  */
-const MANIFEST_ENTRY_COUNT = 408;
+const MANIFEST_ENTRY_COUNT = 413;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {
