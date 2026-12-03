@@ -3,16 +3,16 @@ title: "Security signal types"
 description: "Every security signal type Elitea records, with its default severity, the dispositions it can have, and which types are floor types."
 ---
 
-A security signal is one typed, severity-ranked record of a control that detected or refused something that may be abuse (ADR-0058). This page lists every type of the signal registry, **taxonomy version 1.1.0**. Each exported signal carries that version in `signal.taxonomy_version` and its type in `signal.type`; the envelope fields are in [Audit event schema](/reference/audit-event-schema#security-signals).
+A security signal is one typed, severity-ranked record of a control that detected or refused something that may be abuse (ADR-0058). This page lists every type of the signal registry, **taxonomy version 1.2.0**. Each exported signal carries that version in `signal.taxonomy_version` and its type in `signal.type`; the envelope fields are in [Audit event schema](/reference/audit-event-schema#security-signals).
 
 The machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json` in the platform repository, next to the envelope schema. It holds, per type: the category, the title, the dispositions, the default severity table, the floor flag and the coalescing window. A test keeps it equal to the registry in code.
 
 ## How to read a type
 
-- **Default severity** is the registry value, `signal.default_severity`. It depends on the disposition and, for a few types, on one named attribute: the refusal code of `access.escalation_refused`, the change kind of `platform.control_disabled`, and `rating` for the administration types (below). Severity overrides come in a later release: a platform administrator will be able to change a type's severity, and a project only to raise it. `signal.severity` is the value after overrides, so one SIEM rule on `default_severity` works on every deployment.
+- **Default severity** is the registry value, `signal.default_severity`. It depends on the disposition and, for a few types, on one named attribute: the refusal code of `access.escalation_refused`, the change kind of `platform.control_disabled`, and `rating` for the administration and break-glass types (below). Severity overrides come in a later release: a platform administrator will be able to change a type's severity, and a project only to raise it. `signal.severity` is the value after overrides, so one SIEM rule on `default_severity` works on every deployment.
 - **Dispositions** are what the control did: `blocked`, `masked`, `flagged`, `warned`, `approval_required`, `rejected`, `throttled`, `suspended`, `error_open`, `error_closed` or `observed`. A signal with a disposition its type cannot have is refused.
 - **Floor** types cannot be set below their default severity, every platform sink receives them whatever its filter says, and the default notification route cannot be narrowed below them. Every `platform.*` type except `platform.sink_test` is a floor type, and so are the break-glass types `access.break_glass_activated`, `access.break_glass_refused` and `access.break_glass_review_overdue`. The rule is in code, not in configuration.
-- **Coalescing window.** Equal signals inside one window are stored once, and the later ones are counted. The window is 60 seconds unless a type sets its own window and key. Every type below uses the default, except the three administration types, which never coalesce (no window; `no_coalesce` in the listing): each of their signals is its own ledger row.
+- **Coalescing window.** Equal signals inside one window are stored once, and the later ones are counted. The window is 60 seconds unless a type sets its own window and key. Every type below uses the default, except the three administration types, `access.break_glass_activated` and `access.break_glass_review_overdue`, which never coalesce (no window; `no_coalesce` in the listing): each of their signals is its own ledger row. `access.admin_local_signin` has a one-day window per person.
 
 `resource.rate_limited` and `sandbox.resource_kill` are kept in the ledger and the metrics, and a sink receives them only when its filter asks for them. A detector's `pass` verdict is never a signal.
 
@@ -20,7 +20,7 @@ The machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json` 
 
 A type is added by a code change with a test, and the taxonomy version rises. A type is never renamed. A type that is retired stays in the registry, so a stored signal keeps its meaning. A receiver should accept a type it does not know: `signal.type` is validated by a pattern, not a list.
 
-Version 1.1.0 added three administration types: `access.admin_role_changed`, `access.admin_membership_granted` and `platform.llm_route_changed`. Types added by later work are listed here when they ship: the correlation rules (`derived.*`), `access.admin_local_signin` and the three break-glass types.
+Version 1.1.0 added three administration types: `access.admin_role_changed`, `access.admin_membership_granted` and `platform.llm_route_changed`. Version 1.2.0 added the break-glass types: `access.break_glass_activated`, `access.break_glass_refused`, `access.break_glass_review_overdue` and `access.admin_local_signin`. Types added by later work are listed here when they ship, such as the correlation rules (`derived.*`).
 
 ## Administration types
 
@@ -38,10 +38,30 @@ Severity is keyed by the attribute `rating`, which the signal also carries as th
 - **Actor.** The person who made the change (as a subject surrogate). A change made with no person is named by the system that made it: `bootstrap` (first sign-in grant), `operator` (`elitea-main admin-role`) or `scim` (a directory push).
 - **No window.** These types never coalesce. Each change is its own signal and its own ledger row, with its own severity, even when the same administrator makes several changes within a minute. The rule counters still see every one.
 - **Owning project.** The project of the membership for `access.admin_membership_granted`; the platform partition for the other two.
-- **No other change kind** raises one of these signals: token scopes, identity trust, the break-glass settings and session renewals are recorded by their audit events only.
+- **No other change kind** raises one of these signals: token scopes, identity trust, the break-glass settings and session renewals are recorded by their audit events only. Switching break-glass approval off raises `platform.control_disabled` (see [Break-glass types](#break-glass-types)).
 - **A signal never blocks the change.** If ingest refuses or fails a signal, the signal is counted on `elitea.security_signal.ingest` and dropped; the change and its audit event commit.
 - **Not recorded yet in production.** The deployment key that signals need is loaded by later work (ADR-0058 E0.14a). Until then every derived signal is refused before any write and counted with the reason `digest_key`.
 - A signal reaches an inbox only through the notification routes that ADR-0058 adds later; until then signals are recorded and exported.
+
+## Break-glass types
+
+Four types make break-glass access visible in the signal ledger (ADR-0059 decision 8, story R2.4). Each is derived from a security audit event in the transaction of the step, except the daily raise of an overdue review (below), and names that event in the label `audit_event:<event id>`. A signal carries ids and codes only: never the reason text, a review note or anything the person at a refused sign-in typed. Severity is keyed by `rating`, carried as the label `rating:<value>`.
+
+| Type | Raised by | `default` | `terminal` | Window |
+|---|---|---|---|---|
+| **`access.break_glass_activated`** | An elevation started, on any path (`admin.elevation` action `started`), including a sealed sign-in. Labels `elevation:`, `path:` (`approved`, `self`, `sealed`), `level:`, and `approver:none` when no approver was involved (approval off, or the sealed path) | `critical` | (no such rating) | none: every activation is its own row |
+| **`access.break_glass_refused`** | A refused sealed sign-in (the decision event of the sign-in page), or a denied elevation request (`denied`). Label `cause:` (the refusal code, or `denied`); a denial also carries `elevation:` and `denial_reason:` | `high` | (no such rating) | 60 seconds, per client (sign-in) or per requester (denial) |
+| **`access.break_glass_review_overdue`** | Once a day while the review of an ended elevation is overdue and a reviewer is left; once more, as `terminal`, when the elevation moves to `unreviewed_no_reviewer` (`unreviewed`), and never after | `high` | `critical` | none: every raise is its own row |
+| **`access.admin_local_signin`** | A holder of an administration role signed in with Form while an identity provider is configured (`local_admin_signin`). Every sign-in keeps its audit event | `high` | (no such rating) | one per person per UTC day |
+
+- **Floor types.** The three `access.break_glass_*` types are floor types: they cannot be set below their default, every platform sink receives them, and the default notification route cannot be narrowed below them.
+- **A refused sign-in names no person.** Its window key is a keyed digest of the client (the address is never recorded). Refusals from one client inside one 60-second window are one ledger row; the window's count is the number of further refusals folded into it, so five refusals are one row with a count of 4. Another client is another row. A flood of refusals therefore adds a bounded number of rows, and the sign-in page's own limiter bounds the audit events behind them. A denial names its requester, so its window is per requester: two people denied within a minute are two rows, and a second denial of the same person inside the same window is folded into the first row and counted (its audit event keeps its own elevation and reason code).
+- **A sealed sign-in is never hidden in the daily window.** `access.admin_local_signin` is derived from the Form sign-in only. A sealed sign-in starts an elevation, and its `access.break_glass_activated` is its own `critical` row, even on a day the same person also signed in with Form.
+- **The daily overdue raise has no audit event.** The overdue item and its notices are written by the elevation reconciler, and so is the signal, in the same transaction. Its event id is made from the elevation and the UTC day, so a repeated pass on one day stores it once.
+- **Approval switched off.** The signal is raised when approval off is **requested**, not when the switch takes effect after its delay: requesting approval off (the `admin.access.changed` event of kind `break_glass_approval` with the reason code `approval_off_requested`) raises `platform.control_disabled` with the change kind `break_glass_approval_off`, at `critical`, carried as the label `change:break_glass_approval_off`. Cancelling the request or switching approval back on raises nothing, and does not withdraw the signal.
+- **Changes under an elevation.** `access.admin_role_changed`, `access.admin_membership_granted` and `platform.llm_route_changed` carry the rating `break_glass`, at `critical`, and the label `elevation:<elevation id>` when the change was made under an elevation ([Administration types](#administration-types)).
+- **A signal never blocks the step.** A refused or failed signal is counted on `elitea.security_signal.ingest` and dropped; the step and its audit event commit. As for every derived signal, nothing is stored until the deployment key ships (ADR-0058 E0.14a).
+- **Delivery.** These signals reach an inbox through the default notification route of ADR-0058, which comes later. Until then the direct break-glass notices (e-mail and webhook) carry break-glass.
 
 ## Types
 
@@ -80,8 +100,12 @@ Severity is keyed by the attribute `rating`, which the signal also carries as th
 | `access.cross_tenant` | Request for a project or entity outside the caller's reach was refused | `rejected` | `medium` | no |
 | `access.delegation_refused` | Delegation or remote agent assertion refused | `rejected` | `medium` | no |
 | `access.escalation_refused` | Role policy refused a role or permission change | `rejected` | `high` (refusal_code `role_self_escalation`); `high` (refusal_code `role_permission_reserved`); `high` (refusal_code `role_self_assignment`); `medium` (any other refusal_code) | no |
+| `access.admin_local_signin` | Administrator signed in with Form while an identity provider is enabled | `observed` | `high` (rating `default`) | no |
 | `access.admin_membership_granted` | Project membership written through a central permission by an actor who is not a member | `observed` | `medium` (rating `default`); `high` (rating `raised`); `critical` (rating `break_glass`) | no |
 | `access.admin_role_changed` | Administrative role or its permission set changed | `observed` | `medium` (rating `default`); `high` (rating `raised`); `critical` (rating `break_glass`) | no |
+| `access.break_glass_activated` | Break-glass elevation started | `observed` | `critical` (rating `default`) | yes |
+| `access.break_glass_refused` | Break-glass sign-in refused or elevation request denied | `observed` | `high` (rating `default`) | yes |
+| `access.break_glass_review_overdue` | Review of an ended break-glass elevation is overdue | `observed` | `high` (rating `default`); `critical` (rating `terminal`) | yes |
 | `access.evidence_read` | Stored step content was resolved through the central route | `observed` | `low` | no |
 
 ### Resources (`resource.*`)

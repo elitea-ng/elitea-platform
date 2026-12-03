@@ -258,6 +258,10 @@ A deployment can also send these notices to an out-of-band webhook, for when e-m
 
 The notice in the bell icon of the application comes in a later release. The request, a critical change, an overdue review, the move to `unreviewed_no_reviewer` and an `unauthorized` review write their notices today; the start ships in a later release.
 
+### Security signals
+
+Break-glass also raises security signals (ADR-0058), which an export sink sends to a SIEM: `access.break_glass_activated` (`critical`) when an elevation starts on any path, `access.break_glass_refused` (`high`) for refused sealed sign-ins and denied requests, `access.break_glass_review_overdue` (`high` once a day while a review is overdue, `critical` once for the move to `unreviewed_no_reviewer`), `access.admin_local_signin` (`high`, at most once per person per day) for an administrator's Form sign-in beside single sign-on, and `platform.control_disabled` (`critical`) when approval off is requested (at the request, not when the switch takes effect after its delay). A role, membership or provider change made under an elevation is `critical` too. The signals carry ids and codes, never the reason text. They reach an inbox only through the notification routes of a later release; until then the notices above carry break-glass. See [Security signal types](/reference/security-signal-types#break-glass-types).
+
 ## The review after use
 
 Every elevation is reviewed after it ends, by someone who was not involved. The review is an attestation: it changes no platform state.

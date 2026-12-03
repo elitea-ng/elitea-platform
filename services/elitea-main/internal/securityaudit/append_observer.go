@@ -14,7 +14,7 @@ import (
 // An append observer derives further records from an event in the
 // transaction that appended it: the security signals of ADR-0058 that
 // ADR-0059 R1.6 derives from admin.access.changed are the first
-// (securitysignal.InstallAdminAccessSignals). It runs inside
+// (securitysignal.InstallAuditSignals). It runs inside
 // PostgresAppender.AppendRecord, after the event is chained, so every writer
 // of an event type is covered with no change of its own, including a writer
 // added later.
@@ -39,6 +39,10 @@ type AppendObserver func(ctx context.Context, tx pgx.Tx, e SecurityEvent) error
 type installedObserver struct {
 	observe AppendObserver
 	types   []EventType
+	// wants, when set, narrows the types to the events it accepts, before
+	// any savepoint is opened (a decision event of another action pays
+	// nothing).
+	wants func(SecurityEvent) bool
 }
 
 var appendObserver atomic.Pointer[installedObserver]
@@ -49,9 +53,17 @@ var appendObserver atomic.Pointer[installedObserver]
 // t.Cleanup(uninstall) and do not run in parallel with another test that
 // installs one.
 func InstallAppendObserver(observer AppendObserver, types ...EventType) (uninstall func()) {
+	return InstallFilteredAppendObserver(observer, nil, types...)
+}
+
+// InstallFilteredAppendObserver is InstallAppendObserver with a predicate:
+// an event of one of the types is observed only when wants accepts it (nil
+// accepts every one). wants runs outside the savepoint and must not touch
+// the database.
+func InstallFilteredAppendObserver(observer AppendObserver, wants func(SecurityEvent) bool, types ...EventType) (uninstall func()) {
 	var next *installedObserver
 	if observer != nil && len(types) > 0 {
-		next = &installedObserver{observe: observer, types: slices.Clone(types)}
+		next = &installedObserver{observe: observer, types: slices.Clone(types), wants: wants}
 	}
 	previous := appendObserver.Swap(next)
 	return func() { appendObserver.Store(previous) }
@@ -64,6 +76,9 @@ func InstallAppendObserver(observer AppendObserver, types ...EventType) (uninsta
 func observeAppend(ctx context.Context, tx pgx.Tx, e SecurityEvent) {
 	installed := appendObserver.Load()
 	if installed == nil || !slices.Contains(installed.types, e.Type) {
+		return
+	}
+	if installed.wants != nil && !installed.wants(e) {
 		return
 	}
 	if err := runObserver(ctx, tx, e, installed.observe); err != nil {

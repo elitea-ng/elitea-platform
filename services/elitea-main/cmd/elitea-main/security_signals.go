@@ -5,23 +5,46 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // installSecuritySignals installs the producers that derive security
 // signals from security audit appends (ADR-0059 R1.6: role, membership and
-// global provider route changes from admin.access.changed). It runs once,
-// at the start of main, for the server and every operator command.
+// global provider route changes from admin.access.changed; R2.4: the
+// break-glass signals from admin.elevation, the refused sealed sign-in and
+// the approval switch) and the review-overdue hook of the elevation
+// reconciler (R2.4: the daily raise of an overdue review, which has no audit
+// event). It runs once, at the start of main, for the server and every
+// operator command.
 //
 // The deployment key source arrives with ADR-0058 E0.14a (#2560). Until
 // then the ingester has none, so every derived signal is refused before any
 // write and counted on elitea.security_signal.ingest with the reason
 // digest_key: the admin change and its audit event are unaffected. It
-// returns the function that removes the producer (tests).
+// returns the function that removes the producers (tests).
 func installSecuritySignals() (uninstall func()) {
-	return securitysignal.InstallAdminAccessSignals(securitysignal.NewIngester(securitysignal.IngesterConfig{
+	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{
 		Logger: slog.New(currentDefaultHandler{}),
-	}))
+	})
+	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
+	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
+	return func() {
+		uninstallHook()
+		uninstallAudit()
+	}
+}
+
+// reviewOverdueSignals is the review-overdue hook that ingests the signal of
+// one daily raise through ingester.
+func reviewOverdueSignals(ingester *securitysignal.Ingester) adminaccess.ReviewOverdueHook {
+	return func(ctx context.Context, tx pgx.Tx, raise adminaccess.ReviewOverdueRaise) error {
+		return ingester.IngestReviewOverdue(ctx, tx, securitysignal.ReviewOverdue{
+			ElevationID: raise.ElevationID, UserID: raise.UserID, Level: raise.Level, Path: raise.Path, At: raise.At,
+		})
+	}
 }
 
 // currentDefaultHandler writes through the process's default logger as it
