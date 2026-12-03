@@ -3,6 +3,7 @@ package securitysignal
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -312,6 +313,68 @@ func TestAMissingDeploymentKeyLogsAtDebug(t *testing.T) {
 			}
 			if got := out.String(); !strings.Contains(got, tc.want) || !strings.Contains(got, e.ID) {
 				t.Fatalf("log %q, want %s naming the audit event", got, tc.want)
+			}
+		})
+	}
+}
+
+// The role labels name the managed role of a role change and the roles a
+// membership added: the OCSF entity and privileges of the class table
+// (#2627).
+func TestAdminAccessSignalNamesTheTouchedRoles(t *testing.T) {
+	member := &securityaudit.MembershipFacts{}
+	many := make([]string, 0, maxRoleLabels+3)
+	for i := range maxRoleLabels + 3 {
+		many = append(many, fmt.Sprintf("role%02d", i))
+	}
+	cases := []struct {
+		name  string
+		event securityaudit.SecurityEvent
+		roles []string
+	}{
+		{"assignment: assigned, removed and direct grant", accessEvent("user", "9", 0, securityaudit.AccessChange{
+			Kind: securityaudit.AccessRoleAssignment, Mode: "administration", Source: "console",
+			Before: []string{"auditor", "viewer"}, After: []string{"helpdesk", "viewer"}, Fields: []string{"direct_grant:viewer"}}),
+			[]string{"auditor", "helpdesk", "viewer"}},
+		{"permissions of a role", accessEvent("role", "administration:investigators", 0, securityaudit.AccessChange{
+			Kind: securityaudit.AccessRolePermissions, Mode: "administration", Before: []string{"a"}, After: []string{"a", "b"}}),
+			[]string{"investigators"}},
+		{"renamed role by its new name", accessEvent("role", "administration:support", 0, securityaudit.AccessChange{
+			Kind: securityaudit.AccessRoleRenamed, Mode: "administration", Before: []string{"helpdesk"}, After: []string{"support"}}),
+			[]string{"support"}},
+		{"project permissions push", accessEvent("project_roles", "team:viewer", 0, securityaudit.AccessChange{
+			Kind: securityaudit.AccessProjectPermissionsPushed, Mode: "default", After: []string{"x"}}),
+			[]string{"viewer"}},
+		{"membership: the added roles only", accessEvent("user", "9", 42, securityaudit.AccessChange{
+			Kind: securityaudit.AccessProjectMembership, Before: []string{"viewer"}, After: []string{"editor", "viewer"}, Membership: member}),
+			[]string{"editor"}},
+		{"bounded", accessEvent("user", "9", 42, securityaudit.AccessChange{
+			Kind: securityaudit.AccessProjectMembership, After: many, Membership: member}),
+			many[:maxRoleLabels]},
+		{"provider route names no role", accessEvent("global_provider", "5", 0, securityaudit.AccessChange{
+			Kind: securityaudit.AccessGlobalProviderRoute, Fields: []string{"data.base_url"}}),
+			nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in, ok := DeriveAdminAccessSignal(tc.event)
+			if !ok {
+				t.Fatal("no signal")
+			}
+			var roles []string
+			for _, label := range in.Labels {
+				if role, ok := strings.CutPrefix(label, LabelRole); ok {
+					roles = append(roles, role)
+				}
+			}
+			if !slices.Equal(roles, tc.roles) {
+				t.Fatalf("role labels %v, want %v", roles, tc.roles)
+			}
+			if len(in.Labels) > maxLabels {
+				t.Fatalf("%d labels, ingest keeps %d", len(in.Labels), maxLabels)
+			}
+			if err := checkInputShape(in); err != nil {
+				t.Fatalf("the derived signal is refused by ingest: %v", err)
 			}
 		})
 	}
