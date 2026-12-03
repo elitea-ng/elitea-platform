@@ -2868,11 +2868,11 @@ async fn postgres_a_takeover_between_inspect_and_assembly_fences_the_older_claim
     db.pool.close().await;
 }
 
-/// Past `MAX_ORDINARY_GRAPH_SCOPES` (4): root → `delegate` → m1 (3/4) → `inner` → m2 (5/6)
-/// → `inner_3` → m3 (7/8) → `inner_4` → m4 (9/10) → `inner_5` → `parallel_child` (11/12) holding
-/// a Parallel of inline LLM branches. Because it sits past the softened ordinary-graph-scope
-/// and pipeline depth bounds, the run is refused typed at assembly (`APPLICATION_COMPOSITION_INVALID`)
-/// before any model call; never an opaque failure.
+/// Past `MAX_PIPELINE_COMPOSITION_DEPTH` (6): root → `delegate` → m1 (3/4) → `inner` → m2 (5/6)
+/// → `inner_3` → m3 (7/8) → `inner_4` → m4 (9/10) → `inner_5` → m5 (11/12) → `inner_6` →
+/// `parallel_child` (13/14) holding a Parallel of inline LLM branches at `depth == 6 ==
+/// MAX_PIPELINE_COMPOSITION_DEPTH` (`composition.rs:473`). The run is refused typed at assembly
+/// (`APPLICATION_COMPOSITION_INVALID` / `bound::PIPELINE_DEPTH`) before any model call.
 #[tokio::test(flavor = "current_thread")]
 async fn postgres_a_parallel_three_agent_levels_down_is_refused_typed() {
     let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
@@ -2895,7 +2895,8 @@ async fn postgres_a_parallel_three_agent_levels_down_is_refused_typed() {
             (5, 6, middle_chain_pipeline("inner_3", "flow-3", 7, 8)),
             (7, 8, middle_chain_pipeline("inner_4", "flow-4", 9, 10)),
             (9, 10, middle_chain_pipeline("inner_5", "flow-5", 11, 12)),
-            (11, 12, parallel_child_pipeline()),
+            (11, 12, middle_chain_pipeline("inner_6", "flow-6", 13, 14)),
+            (13, 14, parallel_child_pipeline()),
         ],
     );
     let request = child_parallel_request();
@@ -2906,7 +2907,7 @@ async fn postgres_a_parallel_three_agent_levels_down_is_refused_typed() {
         .assemble(claim(&request, 1))
         .await
     else {
-        panic!("a Parallel past the ordinary graph scope bound must be refused");
+        panic!("a Parallel at depth == MAX_PIPELINE_COMPOSITION_DEPTH (6) must be refused");
     };
     assert!(
         crate::agents::application_tools::is_composition_bound(&error),
@@ -2914,6 +2915,12 @@ async fn postgres_a_parallel_three_agent_levels_down_is_refused_typed() {
         error
             .cause()
             .map(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::code)
+    );
+    assert_eq!(
+        error
+            .cause()
+            .and_then(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::detail),
+        Some(crate::agents::application_tools::bound::PIPELINE_DEPTH)
     );
     assert_eq!(
         model_requests(&captured),

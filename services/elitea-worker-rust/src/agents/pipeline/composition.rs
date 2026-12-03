@@ -1181,4 +1181,108 @@ mod tests {
             &error
         ));
     }
+
+    #[tokio::test]
+    async fn admit_root_composition_admits_parallel_at_five_hops_and_refuses_six_hops() {
+        let parallel_leaf = json!({
+            "agent_type": "pipeline",
+            "instructions": concat!(
+                "state:\n  input: str\n  messages: list\n  a: str\n  b: str\n  joined: list\n",
+                "entry_point: gather\n",
+                "nodes:\n",
+                "  - id: gather\n",
+                "    type: parallel\n",
+                "    branches: [{id: a, node: ask_a}, {id: b, node: ask_b}]\n",
+                "    max_concurrency: 1\n",
+                "    wait: all\n",
+                "    on_error: continue\n",
+                "    output: [joined]\n",
+                "    transition: END\n",
+                "  - id: ask_a\n",
+                "    type: llm\n",
+                "    input_mapping:\n      task: {type: fixed, value: 'Ask a'}\n",
+                "    input: [messages]\n",
+                "    output: [a]\n",
+                "  - id: ask_b\n",
+                "    type: llm\n",
+                "    input_mapping:\n      task: {type: fixed, value: 'Ask b'}\n",
+                "    input: [messages]\n",
+                "    output: [b]\n"
+            ),
+            "meta": {},
+            "variables": [],
+            "tools": [],
+            "llm_settings": null
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+
+        let fallback = fallback();
+        let policy = ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap();
+        let delegation = DelegationScope::default();
+        let root_version = version(Some((3, 4)));
+        let profile = PipelineExecutionProfile::from_nested_version(&root_version, &fallback)
+            .expect("root profile");
+        let frozen = FrozenToolSnapshot::from_version_details(&root_version).expect("frozen");
+        let snapshot = frozen.apply_policy(&policy);
+
+        // 5 saved hops below root: parallel leaf sits at depth = 5 (< MAX_PIPELINE_COMPOSITION_DEPTH = 6).
+        let five_hops = BTreeMap::from([
+            ((3, 4), version(Some((5, 6)))),
+            ((5, 6), version(Some((7, 8)))),
+            ((7, 8), version(Some((9, 10)))),
+            ((9, 10), version(Some((11, 12)))),
+            ((11, 12), parallel_leaf.clone()),
+        ]);
+        let (platform, _) = client(five_hops);
+        let ok = admit_root_composition(
+            &platform,
+            &test_runtime_context_authority(),
+            17,
+            &policy,
+            &profile,
+            &snapshot,
+            &delegation,
+        )
+        .await
+        .expect("5 saved hops with inline Parallel branches fit at depth 5 < 6");
+        assert!(
+            ok.checkpoint_paths
+                .iter()
+                .any(|path| path.ends_with("/ask_a"))
+        );
+
+        // 6 saved hops below root: parallel leaf sits at depth = 6 == MAX_PIPELINE_COMPOSITION_DEPTH.
+        let six_hops = BTreeMap::from([
+            ((3, 4), version(Some((5, 6)))),
+            ((5, 6), version(Some((7, 8)))),
+            ((7, 8), version(Some((9, 10)))),
+            ((9, 10), version(Some((11, 12)))),
+            ((11, 12), version(Some((13, 14)))),
+            ((13, 14), parallel_leaf),
+        ]);
+        let (platform, _) = client(six_hops);
+        let error = admit_root_composition(
+            &platform,
+            &test_runtime_context_authority(),
+            17,
+            &policy,
+            &profile,
+            &snapshot,
+            &delegation,
+        )
+        .await
+        .err()
+        .expect("6 saved hops with inline Parallel branches at depth 6 must fail closed");
+        assert!(crate::agents::application_tools::is_composition_bound(
+            &error
+        ));
+        assert_eq!(
+            error
+                .cause()
+                .and_then(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::detail),
+            Some(bound::PIPELINE_DEPTH)
+        );
+    }
 }
