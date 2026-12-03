@@ -87,6 +87,9 @@
 - `services/elitea-worker-rust/src/agents/graph/tool_pipeline_threads_tests.rs`
 - `services/elitea-worker-rust/src/agents/ordinary_nested_pause_tests.rs`
 - `services/elitea-worker-rust/src/agents/ordinary_tests.rs`
+- `services/elitea-worker-rust/src/agents/pipeline_fanout_effect_pg_tests.rs`
+- `services/elitea-worker-rust/src/agents/protocol.rs`
+- `services/elitea-worker-rust/src/protocol/delegation.rs`
 - `services/elitea-worker-rust/src/sandbox/code_recovery.rs`
 - `services/elitea-worker-rust/src/state/postgres_checkpointer.rs`
 - `services/elitea-worker-rust/src/state/postgres_checkpointer/application_children.rs`
@@ -144,7 +147,7 @@
   - Earlier baselines: `841c2c5a8`: `node scripts/check-generated-client.mjs` (`1395 files compared` OK); `7bb7c8f20`: `npx vitest run src/shared/lib/nodeRecovery.test.ts` (`1/1` file, `31 passed`), `style-ratchet-base` + `theme-gate` (`9` checks + `10-style-ratchet` PASS), `check-testid-namespace.mjs`, `i18n-backfill.mjs --check`, `check-stale-disclosure.mjs` (**PASS**); `9663a405a`: `check-spec-examples.mjs` (`288` examples), `npx vitest run src/features/chat-messages/lib/ src/entities/message/lib/ src/features/pipelines/lib/run-state-timeline/` (`50/50` files, `625 passed | 2 expected fail`), `npm audit --omit=dev` (`0` new advisories; `3` pre-existing high advisories on `ws` / `engine.io-client` / `socket.io-client`).
 - **Rust (`libs/rust/agent-runtime`, `services/elitea-worker-rust`):**
   - `libs/rust/agent-runtime`: `cargo fmt --all -- --check` **PASS**; `cargo clippy --offline --lib --tests -- -D warnings` **PASS**; `cargo test --offline --lib -- graph::http_action delegation subagents application_activation fanout_budget` — **PASS**: `107 passed; 0 failed; 0 ignored; 1854 filtered out`.
-  - `services/elitea-worker-rust`: `cargo fmt --all -- --check` **PASS**; `cargo clippy --offline --locked --lib --tests -- -D warnings` **PASS**; `cargo test --offline --locked --lib -- agents::graph::code_runtime agents::graph::fanout_turn agents::graph::node_recovery_runtime sandbox::code_recovery agents::application_pipeline agents::graph::node_recovery_receipt agents::graph::code_trace state::postgres_checkpointer state::postgres_session agents::pipeline::composition agents::application_tools agents::graph::parallel agents::graph::tool_pipeline_threads agents::events` — **PASS**: `416 passed; 0 failed; 33 ignored; 2994 filtered out` (the 33 ignored tests require `ELITEA_TEST_DATABASE_URL` PostgreSQL instance). Earlier baseline (`9663a405a`): broader module filter `746 passed; 0 failed; 34 ignored; 2657 filtered out`, and `cargo deny --offline --all-features check advisories` — `advisories ok` (exit code `0`).
+  - `services/elitea-worker-rust`: `cargo fmt --all -- --check` **PASS**; `cargo clippy --offline --locked --lib --tests -- -D warnings` **PASS**; full non-PG lib suite `cargo test --offline --locked --lib` — **PASS**: `3404 passed; 0 failed; 39 ignored; 0 measured; 0 filtered out` (the 39 ignored tests require `ELITEA_TEST_DATABASE_URL` PostgreSQL instance), including `agents::protocol::subagent_policy_tests::*` and `protocol::delegation::tests::*`, plus compile verification of `pipeline_fanout_effect_pg_tests::postgres_a_parallel_three_agent_levels_down_is_refused_typed`. Earlier baseline (`9663a405a`): `cargo deny --offline --all-features check advisories` — `advisories ok` (exit code `0`).
 
 ## Fixtures & Real-Browser Evidence
 
@@ -154,4 +157,4 @@
 ## Follow-ups
 
 - Deploy disposable Wave 2 rehearsal stack (applying `agentstate/0017_widen_checkpoint_thread_ids_1024.sql`) and capture real-browser reload evidence for a 6-tier nested HITL pause and diamond DAG pipeline run.
-- Re-run `participant_composition_postgres_integration_test.go`, `agentstate_postgres_integration_test.go`, `TestBlueprintsImportRoundTrip` (with blueprints checkout), and the 33 ignored Worker PostgreSQL unit/admission tests against PostgreSQL 18 on CI / disposable stack.
+- Re-run `participant_composition_postgres_integration_test.go`, `agentstate_postgres_integration_test.go`, `TestBlueprintsImportRoundTrip` (with blueprints checkout), and the 39 ignored Worker PostgreSQL unit/admission tests against PostgreSQL 18 on CI / disposable stack.

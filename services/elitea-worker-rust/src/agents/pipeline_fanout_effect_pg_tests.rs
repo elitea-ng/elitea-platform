@@ -228,6 +228,18 @@ struct SavedAgentVersions {
     /// recomputes it from the version's current content, so an edit of a
     /// draft version changes it (FU-323a).
     primary_digest: Option<String>,
+    /// Additional saved `(application_id, version_id, details)` entries for deeper nesting chains.
+    extra: Vec<(u64, u64, Value)>,
+}
+
+fn sha256_hex_json(value: &Value) -> String {
+    let digest =
+        <sha2::Sha256 as sha2::Digest>::digest(serde_json::to_vec(value).expect("version bytes"));
+    digest.iter().fold(String::new(), |mut hex, byte| {
+        use std::fmt::Write as _;
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
 }
 
 #[tonic::async_trait]
@@ -239,6 +251,15 @@ impl crate::transport::input_content::content_fake::ContextRoutes for SavedAgent
         let value = if call.route == "elitea-client-token" {
             json!({"schema_version":"elitea.runtime.elitea-client-token.v1","project_id":17,
                 "token":"ephemeral-fanout-token"})
+        } else if let Some((app_id, version_id, version_details)) =
+            self.extra.iter().find(|(app_id, version_id, _)| {
+                call.route
+                    .ends_with(&format!("/{app_id}/versions/{version_id}"))
+            })
+        {
+            json!({"schema_version":"elitea.runtime.application-version.v1","project_id":17,
+                "application_id":app_id,"version_id":version_id,"version_details":version_details,
+                "frozen_definition_sha256":sha256_hex_json(version_details)})
         } else if let Some(second) = self
             .second
             .as_ref()
@@ -246,16 +267,9 @@ impl crate::transport::input_content::content_fake::ContextRoutes for SavedAgent
         {
             // FU-338: Main's digest covers the version's whole content, so an
             // edit of any field (nodes, tools, `llm_settings`) changes it.
-            let digest = <sha2::Sha256 as sha2::Digest>::digest(
-                serde_json::to_vec(second).expect("second version bytes"),
-            );
             json!({"schema_version":"elitea.runtime.application-version.v1","project_id":17,
             "application_id":5,"version_id":6,"version_details":second,
-            "frozen_definition_sha256":digest.iter().fold(String::new(), |mut hex, byte| {
-                use std::fmt::Write as _;
-                let _ = write!(hex, "{byte:02x}");
-                hex
-            })})
+            "frozen_definition_sha256":sha256_hex_json(second)})
         } else if let Some(third) = self
             .third
             .as_ref()
@@ -341,13 +355,26 @@ fn saved_runtime_digest(
     primary_digest: Option<String>,
     gateway_config: crate::transport::openai_compatible_facade::ModelGatewayConfig,
 ) -> (Arc<PlatformClient>, Arc<ModelFacade>, CapturedModelRequests) {
-    let runtime = RuntimeContextClient::with_rpc(
-        crate::transport::input_content::content_fake::Routes(SavedAgentVersions {
+    saved_runtime_routes(
+        outcomes,
+        SavedAgentVersions {
             details,
             second,
             third,
             primary_digest,
-        }),
+            extra: Vec::new(),
+        },
+        gateway_config,
+    )
+}
+
+fn saved_runtime_routes(
+    outcomes: Vec<TestModelGatewayOutcome>,
+    versions: SavedAgentVersions,
+    gateway_config: crate::transport::openai_compatible_facade::ModelGatewayConfig,
+) -> (Arc<PlatformClient>, Arc<ModelFacade>, CapturedModelRequests) {
+    let runtime = RuntimeContextClient::with_rpc(
+        crate::transport::input_content::content_fake::Routes(versions),
         RuntimeContextConfig {
             origin: "https://content.internal".to_owned(),
             deadline: Duration::from_secs(1),
@@ -450,46 +477,41 @@ fn assembler_with(
     (assembler, captured)
 }
 
-/// [`assembler_with`] serving a third saved version (application 7, version 8).
-fn assembler_with3(
+/// [`assembler_on`] serving an explicit `SavedAgentVersions` chain past `MAX_ORDINARY_GRAPH_SCOPES`.
+fn assembler_with_chain(
     pool: &sqlx::PgPool,
     outcomes: Vec<TestModelGatewayOutcome>,
-    versions: [Value; 3],
+    details: Value,
+    extra: Vec<(u64, u64, Value)>,
 ) -> (PipelineNativeAgentAssembler, CapturedModelRequests) {
-    let [details, second, third] = versions;
-    let (platform, model_facade, captured) =
-        saved_runtime_with3(outcomes, details, Some(second), Some(third));
-    let assembler = PipelineNativeAgentAssembler::postgres(
-        pool.clone(),
-        SessionLimits::default(),
-        CheckpointLimits::default(),
-        Arc::new(
-            ToolAdmissionPolicy::new(&[], &std::collections::BTreeMap::new())
-                .expect("empty tool policy"),
-        ),
-        platform,
-        model_facade,
-    )
-    .with_mcp_connector(pipeline_connector())
-    .with_fixed_parallel_for_tests();
-    (assembler, captured)
+    let runtime = saved_runtime_routes(
+        outcomes,
+        SavedAgentVersions {
+            details,
+            second: None,
+            third: None,
+            primary_digest: None,
+            extra,
+        },
+        test_model_gateway_config(),
+    );
+    assembler_on(pool, runtime, pipeline_connector())
 }
 
-/// PM-2 depth 3: the second middle pipeline (application 5, version 6),
-/// whose Agent node `deeper` runs application 7, version 8.
-fn second_middle_pipeline() -> Value {
+fn middle_chain_pipeline(node_id: &str, tool_name: &str, app_id: u64, version_id: u64) -> Value {
     let mut middle = middle_pipeline();
     middle["instructions"] = json!(
         middle["instructions"]
             .as_str()
             .expect("middle instructions")
-            .replace("entry_point: inner", "entry_point: deeper")
-            .replace("  - id: inner\n", "  - id: deeper\n")
-            .replace("tool: inner-flow", "tool: deep-flow")
+            .replace("entry_point: inner", &format!("entry_point: {node_id}"))
+            .replace("  - id: inner\n", &format!("  - id: {node_id}\n"))
+            .replace("tool: inner-flow", &format!("tool: {tool_name}"))
     );
-    middle["tools"][0]["name"] = json!("deep-flow");
-    middle["tools"][0]["toolkit_name"] = json!("deep-flow");
-    middle["tools"][0]["settings"] = json!({"application_id": 7, "application_version_id": 8});
+    middle["tools"][0]["name"] = json!(tool_name);
+    middle["tools"][0]["toolkit_name"] = json!(tool_name);
+    middle["tools"][0]["settings"] =
+        json!({"application_id": app_id, "application_version_id": version_id});
     middle
 }
 
@@ -2846,11 +2868,11 @@ async fn postgres_a_takeover_between_inspect_and_assembly_fences_the_older_claim
     db.pool.close().await;
 }
 
-/// PM-2 depth 3: root → `delegate` → P1 → `inner` → P2 → `deeper` → P3 holding
-/// a Parallel of inline LLM branches. A branch needs a checkpoint path one
-/// level below P3, past the composition depth, so the run is refused typed at
-/// assembly as a composition bound (readable `APPLICATION_COMPOSITION_INVALID`,
-/// as Main refuses it at save) before any model call; never an opaque failure.
+/// Past `MAX_ORDINARY_GRAPH_SCOPES` (4): root → `delegate` → m1 (3/4) → `inner` → m2 (5/6)
+/// → `inner_3` → m3 (7/8) → `inner_4` → m4 (9/10) → `inner_5` → `parallel_child` (11/12) holding
+/// a Parallel of inline LLM branches. Because it sits past the softened ordinary-graph-scope
+/// and pipeline depth bounds, the run is refused typed at assembly (`APPLICATION_COMPOSITION_INVALID`)
+/// before any model call; never an opaque failure.
 #[tokio::test(flavor = "current_thread")]
 async fn postgres_a_parallel_three_agent_levels_down_is_refused_typed() {
     let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
@@ -2863,15 +2885,17 @@ async fn postgres_a_parallel_three_agent_levels_down_is_refused_typed() {
         .execute(&db.pool)
         .await
         .expect("apply checkpoint migration");
-    let (first, captured) = assembler_with3(
+    let (first, captured) = assembler_with_chain(
         &db.pool,
         vec![TestModelGatewayOutcome::Response(
             pipeline_ask_user_call_response(),
         )],
-        [
-            middle_pipeline(),
-            second_middle_pipeline(),
-            parallel_child_pipeline(),
+        middle_pipeline(),
+        vec![
+            (5, 6, middle_chain_pipeline("inner_3", "flow-3", 7, 8)),
+            (7, 8, middle_chain_pipeline("inner_4", "flow-4", 9, 10)),
+            (9, 10, middle_chain_pipeline("inner_5", "flow-5", 11, 12)),
+            (11, 12, parallel_child_pipeline()),
         ],
     );
     let request = child_parallel_request();
@@ -2882,7 +2906,7 @@ async fn postgres_a_parallel_three_agent_levels_down_is_refused_typed() {
         .assemble(claim(&request, 1))
         .await
     else {
-        panic!("a Parallel three Agent-node levels down must be refused");
+        panic!("a Parallel past the ordinary graph scope bound must be refused");
     };
     assert!(
         crate::agents::application_tools::is_composition_bound(&error),
