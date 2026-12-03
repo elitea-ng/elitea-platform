@@ -60,19 +60,29 @@ var errReviewOverdueHookPanicked = errors.New("review-overdue hook panicked")
 
 // runReviewOverdueHook runs the installed hook on tx under a savepoint. It
 // never fails: an error, a panic or a savepoint failure leaves tx as it was
-// before the call, and is logged.
+// before the call, and is logged: the hook's own error at Debug (the signal
+// ingester has counted and logged it already, but another hook may not
+// have), anything else at Error.
 func runReviewOverdueHook(ctx context.Context, tx pgx.Tx, raise ReviewOverdueRaise) {
 	hook := reviewOverdueHook.Load()
 	if hook == nil {
 		return
 	}
-	if err := callReviewOverdueHook(ctx, tx, raise, *hook); err != nil {
+	hooked, err := callReviewOverdueHook(ctx, tx, raise, *hook)
+	switch {
+	case err != nil:
 		slog.ErrorContext(ctx, "review-overdue hook failed; the raise is unaffected",
 			"elevation_id", raise.ElevationID.String(), "error", err)
+	case hooked != nil:
+		slog.DebugContext(ctx, "review-overdue hook refused the raise; the raise is unaffected",
+			"elevation_id", raise.ElevationID.String(), "error", hooked)
 	}
 }
 
-func callReviewOverdueHook(ctx context.Context, tx pgx.Tx, raise ReviewOverdueRaise, hook ReviewOverdueHook) (err error) {
+// callReviewOverdueHook answers the hook's own error (hooked) apart from a
+// failure it could not report itself (err): a panic, or a failure to open
+// or close the savepoint.
+func callReviewOverdueHook(ctx context.Context, tx pgx.Tx, raise ReviewOverdueRaise, hook ReviewOverdueHook) (hooked, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			// pgx.BeginFunc rolled the savepoint back before the panic
@@ -80,14 +90,12 @@ func callReviewOverdueHook(ctx context.Context, tx pgx.Tx, raise ReviewOverdueRa
 			err = fmt.Errorf("%w: %v", errReviewOverdueHookPanicked, r)
 		}
 	}()
-	var hooked error
 	err = pgx.BeginFunc(ctx, tx, func(savepoint pgx.Tx) error {
 		hooked = hook(ctx, savepoint, raise)
 		return hooked
 	})
 	if err != nil && hooked != nil && errors.Is(err, hooked) {
-		// The hook counted and logged its own error.
-		return nil
+		return hooked, nil
 	}
-	return err
+	return hooked, err
 }

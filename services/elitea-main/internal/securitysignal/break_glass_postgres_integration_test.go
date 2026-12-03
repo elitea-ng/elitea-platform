@@ -176,16 +176,36 @@ func TestFiveRefusedSealedSignInsFromOneClientGiveOneRefusedSignal(t *testing.T)
 func TestADeniedRequestGivesARefusedSignal(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	installClockedProducer(t, newTestClock(breakGlassDay.Add(9*time.Hour)))
-	elevation := elevationRecord(adminaccess.ElevationPathApproved)
-	elevation.DenialReasonCode = "not_justified"
-	appendElevationStep(t, pool, adminaccess.ElevationEvent{
-		Action: securityaudit.ElevationDenied, Source: securityaudit.ElevationSourceConsole,
-		Elevation: elevation, ActorUserID: 22, Reasons: []string{"denial_reason:not_justified"},
-	})
+	deny := func(requester int64) adminaccess.ElevationRecord {
+		elevation := elevationRecord(adminaccess.ElevationPathApproved)
+		elevation.UserID = requester
+		appendElevationStep(t, pool, adminaccess.ElevationEvent{
+			Action: securityaudit.ElevationDenied, Source: securityaudit.ElevationSourceConsole,
+			Elevation: elevation, ActorUserID: 22, Reasons: []string{"denial_reason:not_justified"},
+		})
+		return elevation
+	}
+	first := deny(21)
 	got := signalsOf(t, pool, TypeBreakGlassRefused)
 	if len(got) != 1 || got[0].Severity != SeverityHigh || !hasLabel(got[0], LabelCause+CauseDenied) ||
-		!hasLabel(got[0], LabelElevation+elevation.ID.String()) {
+		!hasLabel(got[0], LabelElevation+first.ID.String()) {
 		t.Fatalf("signals %+v", got)
+	}
+	// A denial is keyed by its requester: one approver denying two people
+	// within a minute gives two rows, each with its own elevation.
+	second := deny(23)
+	got = signalsOf(t, pool, TypeBreakGlassRefused)
+	if len(got) != 2 || !hasLabel(got[1], LabelElevation+second.ID.String()) {
+		t.Fatalf("signals %+v after denials of two people, want two rows", got)
+	}
+	// Two denials of one requester inside one window fold: one row, and
+	// the window counts the second (documented on the types page).
+	deny(23)
+	if got = signalsOf(t, pool, TypeBreakGlassRefused); len(got) != 2 {
+		t.Fatalf("%d rows after a second denial of one requester in a minute, want 2", len(got))
+	}
+	if counts := windowCounts(t, pool, TypeBreakGlassRefused); len(counts) != 2 || counts[1] != 1 {
+		t.Fatalf("window counts %v, want the second requester's window counting 1", counts)
 	}
 }
 

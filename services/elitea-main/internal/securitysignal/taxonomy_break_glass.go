@@ -18,7 +18,10 @@ import "time"
 //     key. A refused sealed sign-in names no person, so its key holds the
 //     keyed client digest: refusals from one client in one 60 s window are
 //     one ledger row whose window counts them (the "repeated" of the ADR),
-//     and a flood stays bounded; two clients are two rows.
+//     and a flood stays bounded; two clients are two rows. A denial names its
+//     requester, so its key is per requester: two people denied within a
+//     minute are two rows, and two denials of one person within one window
+//     fold into one row whose window counts the second.
 //   - access.admin_local_signin is one signal per person per UTC day
 //     (Window 24h, KeySubject, owning partition 0). It is derived from the
 //     Form sign-in event only: a sealed sign-in starts an elevation, whose

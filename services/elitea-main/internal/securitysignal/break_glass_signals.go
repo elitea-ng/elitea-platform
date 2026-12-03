@@ -48,7 +48,8 @@ const (
 	// ReasonApprovalOffRequested is the reason code of the approval switch
 	// event that switches approval off (R2.2a).
 	ReasonApprovalOffRequested = "approval_off_requested"
-	pathApproved               = "approved"
+	pathSelf                   = "self"
+	pathSealed                 = "sealed"
 )
 
 // Labels of the break-glass signals.
@@ -71,6 +72,10 @@ const (
 	// otherwise carry).
 	LabelChange = "change:"
 )
+
+// UnknownClientKey is the client key of a refused sealed sign-in whose
+// event names no client digest.
+const UnknownClientKey = "unknown"
 
 // CauseDenied is the cause label of a denied elevation request.
 const CauseDenied = "denied"
@@ -100,7 +105,9 @@ func deriveElevationSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	case securityaudit.ElevationStarted:
 		signalType, rating = TypeBreakGlassActivated, RatingDefault
 		labels = append(labels, LabelPath+c.Path, LabelLevel+c.Level)
-		if c.Path != pathApproved {
+		// Only the two paths without an approver: an empty or unknown path
+		// claims nothing.
+		if c.Path == pathSelf || c.Path == pathSealed {
 			labels = append(labels, LabelApprover+"none")
 		}
 	case securityaudit.ElevationDenied:
@@ -113,6 +120,12 @@ func deriveElevationSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		signalType, rating = TypeBreakGlassReviewOverdue, RatingTerminal
 		labels = append(labels, LabelPath+c.Path, LabelLevel+c.Level)
 	case securityaudit.ElevationLocalAdminSignin:
+		if c.UserID <= 0 {
+			// The window is per person: a sign-in that names nobody would
+			// share one window with every other such sign-in. The Form
+			// sign-in recorder never writes one (formsignin.Record).
+			return Input{}, false
+		}
 		signalType, rating = TypeAdminLocalSignin, RatingDefault
 	default:
 		return Input{}, false
@@ -140,16 +153,23 @@ func deriveSealedRefusal(e securityaudit.SecurityEvent) (Input, bool) {
 	if e.Action != SealedSignInRefusedAction || e.Effect != securityaudit.EffectDeny {
 		return Input{}, false
 	}
+	// The refusal recorder always writes the digest; a refusal without one
+	// is still raised (a floor type is never skipped), under one fixed
+	// client key.
 	client, ok := reasonValue(e.Reasons, "client:")
 	if !ok || client == "" {
-		return Input{}, false
+		client = UnknownClientKey
 	}
 	labels := []string{LabelAuditEvent + e.ID, LabelRating + RatingDefault}
 	if cause, ok := reasonValue(e.Reasons, "cause:"); ok {
 		labels = append(labels, LabelCause+cause)
 	}
-	if e.ResourceType == "sealed_credential" && e.ResourceID != "" {
-		labels = append(labels, LabelCredential+e.ResourceID)
+	// The credential label names a stored credential id only (the writer
+	// sets the resource id from the credential row, never from the form).
+	if e.ResourceType == "sealed_credential" {
+		if id, err := uuid.Parse(e.ResourceID); err == nil && id.String() == e.ResourceID {
+			labels = append(labels, LabelCredential+e.ResourceID)
+		}
 	}
 	return Input{
 		EventID:        signalEventID(e.ID, TypeBreakGlassRefused),

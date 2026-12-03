@@ -10,8 +10,11 @@ package adminaccess_test
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +101,10 @@ func TestAnOverdueReviewRaisesItsSignalDailyAndTheMoveOnceAsTerminal(t *testing.
 }
 
 func TestAFailingReviewOverdueHookNeverFailsThePass(t *testing.T) {
+	var out bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 	for name, hook := range map[string]adminaccess.ReviewOverdueHook{
 		"error": func(context.Context, pgx.Tx, adminaccess.ReviewOverdueRaise) error { return errors.New("refused") },
 		"failed statement": func(ctx context.Context, tx pgx.Tx, _ adminaccess.ReviewOverdueRaise) error {
@@ -125,6 +132,11 @@ func TestAFailingReviewOverdueHookNeverFailsThePass(t *testing.T) {
 			if overdueItems(t, pool, elevation.ID) != 1 || noticesOfKind(t, pool, elevation.ID, adminaccess.NoticeReviewOverdue) == 0 {
 				t.Fatal("the raise did not commit beside the failing hook")
 			}
+			// Every failure is logged, the hook's own error included.
+			if got := out.String(); !strings.Contains(got, "review-overdue hook") || !strings.Contains(got, elevation.ID.String()) {
+				t.Fatalf("log %q does not report the failure for %s", got, elevation.ID)
+			}
+			out.Reset()
 		})
 	}
 }

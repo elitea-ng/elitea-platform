@@ -140,6 +140,34 @@ func TestBreakGlassSignalsCarryNoCallerText(t *testing.T) {
 	}
 }
 
+// A refusal without its client digest is still raised (a floor type), under
+// the fixed unknown client key; a resource id that is not a credential id is
+// never copied into a label.
+func TestARefusalWithoutAClientDigestIsStillRaised(t *testing.T) {
+	in, ok := DeriveSignal(sealedRefusalEvent("malformed", "", "not-a-credential id"))
+	if !ok || in.Type != TypeBreakGlassRefused || in.ClientKey != UnknownClientKey {
+		t.Fatalf("signal %+v %v", in, ok)
+	}
+	for _, label := range in.Labels {
+		if strings.HasPrefix(label, LabelCredential) {
+			t.Errorf("label %q copies a resource id that is not a credential id", label)
+		}
+	}
+}
+
+// approver:none is claimed for the self and sealed paths only, never for an
+// empty or unknown path.
+func TestApproverNoneOnlyForThePathsWithoutAnApprover(t *testing.T) {
+	for path, want := range map[string]bool{"approved": false, "self": true, "sealed": true, "": false, "future": false} {
+		in, _ := DeriveSignal(elevationEvent(securityaudit.ElevationStarted, securityaudit.ElevationChange{
+			ElevationID: testElevationID, UserID: 9, Path: path,
+		}))
+		if got := slices.Contains(in.Labels, LabelApprover+"none"); got != want {
+			t.Errorf("path %q: approver:none %v, want %v", path, got, want)
+		}
+	}
+}
+
 func TestDeriveBreakGlassSignalGivesNone(t *testing.T) {
 	for name, e := range map[string]securityaudit.SecurityEvent{
 		"requested": elevationEvent(securityaudit.ElevationRequested, securityaudit.ElevationChange{ElevationID: testElevationID, UserID: 9}),
@@ -149,7 +177,7 @@ func TestDeriveBreakGlassSignalGivesNone(t *testing.T) {
 			securityaudit.ElevationChange{UserID: 9, CredentialID: testElevationID, Path: "sealed"}),
 		"another decision": {Type: securityaudit.TypeDecision, Action: "authz.check", Effect: securityaudit.EffectDeny,
 			Reasons: []string{"client:" + strings.Repeat("a", 32)}},
-		"a refusal without its client digest": sealedRefusalEvent("malformed", "", ""),
+		"a Form sign-in that names nobody": elevationEvent(securityaudit.ElevationLocalAdminSignin, securityaudit.ElevationChange{}),
 		"approval restored": accessEvent("configuration_section", "break_glass", 0, securityaudit.AccessChange{
 			Kind: securityaudit.AccessBreakGlassApproval, After: []string{"approval_required"}, ReasonCode: "approval_on_restored"}),
 		"form admin refusal off": accessEvent("configuration_section", "break_glass", 0, securityaudit.AccessChange{

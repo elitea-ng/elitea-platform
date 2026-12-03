@@ -9,7 +9,7 @@
   - `access.break_glass_refused`: `high`. A refused sealed sign-in, or a
     denied elevation request. A refused sign-in names no person: refusals
     from one client within one 60-second window are one ledger row, and the
-    window counts the further ones.
+    window counts the further ones. A denial is keyed by its requester.
   - `access.break_glass_review_overdue`: `high` once a day while a review is
     overdue; `critical` (rating `terminal`) once, for the move to
     `unreviewed_no_reviewer`. Never coalesces.
@@ -19,7 +19,8 @@
   - The three `access.break_glass_*` types are floor types.
 - Requesting break-glass approval off raises `platform.control_disabled` with
   the change kind `break_glass_approval_off` (`critical`, label
-  `change:break_glass_approval_off`).
+  `change:break_glass_approval_off`), at the request, not when the switch
+  takes effect after its delay. Cancelling it does not withdraw the signal.
 - The signals are derived from the `admin.elevation` events, the decision
   event of a refused sealed sign-in and the approval switch event, in the
   same transaction. The daily overdue raise has no audit event: the elevation
