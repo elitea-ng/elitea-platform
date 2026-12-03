@@ -58,3 +58,23 @@ it('folds each of several steps, fetching only the one opened', async () => {
   await waitFor(() => expect(screen.getByText('output 2')).toBeVisible());
   expect(requests).toBe(1);
 });
+
+it('shows a Retry button when loading a step fails and refetches on click', async () => {
+  let requests = 0;
+  server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/2/7281', () => {
+    requests++;
+    if (requests === 1) return new HttpResponse(null, { status: 500 });
+    return HttpResponse.json({ id: 7281, message_group_id: 5820, kind: 'tool_call', tool_output: 'recovered output', is_error: false });
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{
+    projectId: '2', conversationId: '543', messageGroupId: 5820, failed: false,
+    steps: [{ id: 7281, message_group_id: 5820, kind: 'tool_call', tool_name: 'retry_tool', is_error: false }],
+  }} /></QueryClientProvider>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Execution details' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible());
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.getByText('recovered output')).toBeVisible());
+  expect(requests).toBe(2);
+});

@@ -42,7 +42,7 @@ import { AnswerMarkers, StepLimitNotice } from './UnattendedMarkers';
 import { stoppedAtStepLimit } from '../../lib/unattendedMarks';
 import { groundingOf } from '../../lib/grounding';
 import { ApplicationAnswerActions } from './ApplicationAnswerActions';
-import { replyActionsRevealSx } from './ReplyActionButton';
+import { answerRootSx, answerSurfaceSx, swarmAccordionSlotSx, swarmAgentBadgeSx } from './ApplicationAnswer.styles';
 import { ApplicationAnswerLoading } from './ApplicationAnswerLoading';
 import { ApplicationAnswerApprovals, useAnswerApprovalModel } from './ApplicationAnswerApprovals';
 import { AssistantCaption } from './MessageAvatar';
@@ -67,7 +67,6 @@ import { t } from '@/shared/i18n';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { Markdown } from '@/shared/ui/Markdown';
 import { TOOL_ACTION_TYPES, ToolActionStatus } from '@/shared/lib/chat';
-import { conversationBubbleSx } from '@/shared/ui/conversation-column';
 
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
 
@@ -249,22 +248,10 @@ export function ApplicationAnswer({
   return (
     <Box
       data-testid="application-answer"
-      sx={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-start',
-        alignSelf: 'stretch',
-        width: '100%',
-        // The gap between turns is the list's (`ChatMessageList`), not padding here.
-        gap: 0.5,
-        ...replyActionsRevealSx,
-        ...(isSwarmChild
-          ? { ml: 6, pl: 2, borderLeft: '3px solid', borderColor: 'primary.main' }
-          : {}),
-      }}
+      sx={answerRootSx(isSwarmChild)}
     >
       {isSwarmChild && swarmAgentName ? (
-        <Typography variant="bodySmall" sx={{ color: 'text.secondary' }}>
+        <Typography variant="labelSmall" sx={swarmAgentBadgeSx}>
           {swarmAgentName}
         </Typography>
       ) : (
@@ -287,11 +274,12 @@ export function ApplicationAnswer({
       <CloudSubAgents lanes={answer.subAgents} notices={answer.delegationNotices} />
 
       {!isProcessing && swarmChildActions.length > 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 0.5 }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 0.5, width: '100%' }}>
           {swarmChildActions.map((action, index) => (
             <BasicAccordion
               key={actionKey(action, index)}
               defaultExpanded={false}
+              slotSx={swarmAccordionSlotSx}
               items={[
                 {
                   title: asDraft(action).name || 'Sub-agent',
@@ -308,13 +296,7 @@ export function ApplicationAnswer({
       {shouldRenderAnswerBlock && (
         <Box
           data-testid={isLastMessage ? 'skill-test-last-response' : 'chat-answer-content'}
-          sx={(theme) => ({
-            // A left-hand bubble in the neutral fill (`conversationBubbleSx`):
-            // hugs a short reply, takes the column for a long one.
-            ...conversationBubbleSx(false)(theme),
-            position: 'relative',
-            marginTop: nonSwarmChildActions.length > 0 || !!exception ? 0.5 : 0,
-          })}
+          sx={answerSurfaceSx(nonSwarmChildActions.length > 0 || !!exception)}
         >
           {recovery && <NodeRecoveryNotice binding={recovery} />}
           {canRenderContent && toolActions.length > 0 && <AskUserAnswerSummary toolActions={toolActions} />}

@@ -44,6 +44,8 @@
  */
 import type { ReactNode } from 'react';
 
+import Box from '@mui/material/Box';
+
 import { Canvas } from '../canvas/Canvas';
 import type { CanvasEditPayload, CodeBlockInfo } from '../canvas/Canvas';
 
@@ -166,7 +168,7 @@ export function AnswerMessageItems({
   onCreateCanvasFromSelection,
 }: AnswerMessageItemsProps): ReactNode {
   return (
-    <>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, width: '100%' }}>
       {items.map((item) =>
         item.kind === 'text' ? (
           <SelectableAnswerText
@@ -193,6 +195,6 @@ export function AnswerMessageItems({
           />
         ),
       )}
-    </>
+    </Box>
   );
 }

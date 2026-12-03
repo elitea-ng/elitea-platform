@@ -10,11 +10,11 @@ import type { ReactNode, SyntheticEvent } from 'react';
 import { memo, useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
-import type { Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
+import { thinkingSlotSx } from './ApplicationAnswer.styles';
 import { ActionView } from '../ActionView';
 import type { ActionViewProps } from '../ActionView';
 import { SubAgentAccordion } from '../sub-agent-section/SubAgentAccordion';
@@ -139,43 +139,6 @@ function thoughtDuration(actions: readonly SubAgentGroupable[]): string {
   if (minStart === Infinity || maxEnd === -Infinity) return calculateDuration(0, 0);
   return calculateDuration(minStart, maxEnd);
 }
-
-/**
- * The accordion shell, measured off the live production row: a single
- * `border.table` hairline UNDER the summary, 8px of padding below it, and a
- * pill-shaped 24px-tall summary whose chevron leads on the left with the
- * label 8px after it. Nothing is shown expanded at rest — the reference
- * transcript shows one collapsed `> Thought for 1 sec` line, where this
- * component used to dump every raw reasoning step inline under a
- * `Thinking step` heading.
- */
-const thinkingSlotSx = {
-  accordion: (theme: Theme) => ({
-    background: 'transparent',
-    width: '100%',
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.table}`,
-    paddingBottom: '0.5rem',
-    '&.Mui-expanded': { margin: 0 },
-    '& .MuiAccordion-heading': { display: 'inline-block' },
-  }),
-  summary: {
-    width: 'auto',
-    minHeight: '1.5rem',
-    borderRadius: '1rem',
-    padding: '0 0.5rem',
-  },
-  details: {
-    paddingTop: '0.75rem',
-    paddingBottom: '1rem',
-    paddingLeft: '2rem',
-    paddingRight: '0.75rem',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '1rem',
-    width: '100%',
-    boxSizing: 'border-box',
-  },
-} as const;
 
 /** @public Props for `ApplicationAnswerThinking`. */
 export interface ApplicationAnswerThinkingProps {
@@ -383,7 +346,7 @@ export function ApplicationAnswerThinking({
       defaultExpanded={false}
       expanded={openedByReader}
       onChange={handleToggle}
-      slotSx={{ root: { width: '100%' }, ...thinkingSlotSx }}
+      slotSx={thinkingSlotSx}
       items={[
         {
           title: t('features.chatMessages.thoughtFor', 'Thought for {{duration}}', { duration }),
