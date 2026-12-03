@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
 // installSecuritySignals installs the producers that derive security
@@ -18,9 +21,20 @@ import (
 // write and counted on elitea.security_signal.ingest with the reason
 // digest_key: the admin change and its audit event are unaffected. It
 // returns the function that removes the producer (tests).
+//
+// The rule evaluator (ADR-0058 E1.14a) is the ingester's rule counter hook:
+// every raw signal is counted for the registered rules before coalescing,
+// on the same clock as the coalescing windows. A rule set that does not fit
+// the registry is a release bug and stops the start.
 func installSecuritySignals() (uninstall func()) {
+	logger := slog.New(currentDefaultHandler{})
+	now := time.Now
+	evaluator, err := rules.New(rules.Config{Now: now, Logger: logger})
+	if err != nil {
+		panic(fmt.Sprintf("security signal rules: %v", err))
+	}
 	return securitysignal.InstallAdminAccessSignals(securitysignal.NewIngester(securitysignal.IngesterConfig{
-		Logger: slog.New(currentDefaultHandler{}),
+		Logger: logger, Counters: evaluator, Now: now,
 	}))
 }
 
