@@ -1388,7 +1388,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// lists of at most 20 ids) and the notice reference index
 	// security_signal_references (two ids and a time) (issue 2329, ADR-0058
 	// E0.5a). No permission.
-	require.EqualValues(t, 296, Head(shared))
+	//
+	// 297: shared/0297_account_email_lookup_index.sql, an expression index on
+	// lower(auth_core__user.email) for the case-insensitive account lookup of
+	// security signal ingest, created only where the bootstrap table exists
+	// (issue 2628, ADR-0058 E0.4b). No permission.
+	require.EqualValues(t, 297, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

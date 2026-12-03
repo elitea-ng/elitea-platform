@@ -18,6 +18,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 func ingestOne(t *testing.T, pool *pgxpool.Pool, ing *Ingester, in Input) (Row, Outcome) {
@@ -365,7 +367,10 @@ func TestIngestRefusalLeavesTheTransactionUsable(t *testing.T) {
 	tooBig := validInput()
 	tooBig.Actor.UserID = 5101
 	tooBig.Labels = []string{strings.Repeat("x", 128)}
-	tooBig.Evidence = &InputEvidence{Ref: strings.Repeat("r", maxCanonicalBytes)}
+	// Append refuses the entry (a digest that is not a keyed digest); the
+	// grammars of E0.4b bound every string, so an oversized canonical form
+	// no longer gets that far.
+	tooBig.Provenance = &InputProvenance{Kind: "tool_result", Digest: "not-a-keyed-digest"}
 	good := validInput()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := ing.Ingest(ctx, tx, tooBig); !errors.Is(err, ErrRejected) || !errors.Is(err, ErrInvalidEntry) {
@@ -465,7 +470,10 @@ func TestIngestBatchFallsBackPerInputOnARefusal(t *testing.T) {
 	ctx := context.Background()
 	ing := newTestIngester()
 	tooBig := validInput()
-	tooBig.Evidence = &InputEvidence{Ref: strings.Repeat("r", maxCanonicalBytes)}
+	// Append refuses the entry (a digest that is not a keyed digest); the
+	// grammars of E0.4b bound every string, so an oversized canonical form
+	// no longer gets that far.
+	tooBig.Provenance = &InputProvenance{Kind: "tool_result", Digest: "not-a-keyed-digest"}
 	pendingUser := int64(765432198)
 	surrogateFor(t, pool, pendingUser)
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = $1`, pendingUser); err != nil {
@@ -564,5 +572,258 @@ func TestIngestBatchOfRedeliveriesOnly(t *testing.T) {
 		if !results[k].Outcome.Duplicate || results[k].Row.ID != want {
 			t.Fatalf("result %d: %+v", k, results[k])
 		}
+	}
+}
+
+// --- Field grammars and author provenance (E0.4b, issue #2628) ---
+
+// authorRecords are the tenant rows of one project that the author tests
+// name: attachments of two users, a skill version, a message of an agent.
+type authorRecords struct {
+	otherAttachment, ownAttachment, skillVersion, agentMessage int64
+}
+
+const (
+	authorActorUserID    = int64(11)
+	authorUploaderUserID = int64(21)
+)
+
+// seedAuthorRecords builds the project's tenant schema with
+// create_tenant_schema (001_initial.sql) and writes the records.
+func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) authorRecords {
+	t.Helper()
+	ctx := context.Background()
+	schema := pgx.Identifier{"p_" + strconv.FormatInt(projectID, 10)}.Sanitize()
+	if _, err := pool.Exec(ctx, `SELECT create_tenant_schema($1)`, "p_"+strconv.FormatInt(projectID, 10)); err != nil {
+		t.Fatalf("create tenant schema: %v", err)
+	}
+	participant := func(entity string, meta string) int64 {
+		var id int64
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ($1, $2::jsonb) RETURNING id`, schema),
+			entity, meta).Scan(&id); err != nil {
+			t.Fatalf("seed participant: %v", err)
+		}
+		return id
+	}
+	group := func(author int64) int64 {
+		var id int64
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (author_participant_id, created_at) VALUES ($1, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
+			author).Scan(&id); err != nil {
+			t.Fatalf("seed message group: %v", err)
+		}
+		return id
+	}
+	attachment := func(groupID int64) int64 {
+		var id int64
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_items (item_type, order_index, message_group_id, created_at) VALUES ('attachment_message', 1, $1, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
+			groupID).Scan(&id); err != nil {
+			t.Fatalf("seed item: %v", err)
+		}
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_messages_attachment (id, name, bucket, attachment_type) VALUES ($1, 'notes.txt', 'b', 'file')`, schema), id); err != nil {
+			t.Fatalf("seed attachment: %v", err)
+		}
+		return id
+	}
+	uploader := participant("user", fmt.Sprintf(`{"id": %d}`, authorUploaderUserID))
+	actor := participant("user", fmt.Sprintf(`{"id": %d}`, authorActorUserID))
+	agent := participant("application", `{"id": 5, "project_id": 7}`)
+	var r authorRecords
+	r.otherAttachment = attachment(group(uploader))
+	r.ownAttachment = attachment(group(actor))
+	r.agentMessage = group(agent)
+	var skillID int64
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, $2, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
+		projectID, authorUploaderUserID).Scan(&skillID); err != nil {
+		t.Fatalf("seed skill: %v", err)
+	}
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.skill_versions (skill_id, instructions, author_id, created_at) VALUES ($1, 'x', $2, (now() AT TIME ZONE 'UTC')) RETURNING id`, schema),
+		skillID, authorUploaderUserID).Scan(&r.skillVersion); err != nil {
+		t.Fatalf("seed skill version: %v", err)
+	}
+	return r
+}
+
+func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+	t.Helper()
+	var s string
+	if err := pool.QueryRow(context.Background(), `SELECT surrogate::text FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`, userID).Scan(&s); err != nil {
+		t.Fatalf("surrogate of %d: %v", userID, err)
+	}
+	return s
+}
+
+func authorInput(kind string, recordID int64) Input {
+	in := validInput()
+	in.Actor = InputActor{Type: "user", UserID: authorActorUserID, Role: "affected"}
+	in.Provenance = &InputProvenance{Kind: kind, SourceRecordID: strconv.FormatInt(recordID, 10)}
+	return in
+}
+
+func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	records := seedAuthorRecords(t, pool, 7)
+	ing := newTestIngester()
+
+	// Another user's attachment: the uploader is the author, not the reader.
+	row, _ := ingestOne(t, pool, ing, authorInput("attachment", records.otherAttachment))
+	pv := canonicalOf(t, row).Signal.Provenance
+	if pv == nil || pv.Author != surrogateOf(t, pool, authorUploaderUserID) || pv.SelfSupplied == nil || *pv.SelfSupplied {
+		t.Fatalf("another user's attachment: %+v", pv)
+	}
+	if strings.Contains(string(row.Canonical), `"source_record_id"`) {
+		t.Fatal("the source record id was stored")
+	}
+
+	// The same kind of record in a run of its own uploader: self-supplied.
+	row, _ = ingestOne(t, pool, ing, authorInput("attachment", records.ownAttachment))
+	c := canonicalOf(t, row)
+	pv = c.Signal.Provenance
+	if pv.Author == "" || pv.Author != c.Actor.ID || pv.SelfSupplied == nil || !*pv.SelfSupplied {
+		t.Fatalf("own attachment: actor %+v provenance %+v", c.Actor, pv)
+	}
+
+	// A skill version: its author.
+	row, _ = ingestOne(t, pool, ing, authorInput("skill", records.skillVersion))
+	if pv := canonicalOf(t, row).Signal.Provenance; pv.Author != surrogateOf(t, pool, authorUploaderUserID) || pv.SelfSupplied == nil || *pv.SelfSupplied {
+		t.Fatalf("skill: %+v", pv)
+	}
+
+	// An in-process producer that read the record itself names the author;
+	// the author, not the producer's flag, decides self_supplied.
+	notSelf := false
+	producer := authorInput("attachment", 0)
+	producer.Provenance = &InputProvenance{Kind: "attachment", AuthorUserID: authorActorUserID, SelfSupplied: &notSelf}
+	row, _ = ingestOne(t, pool, ing, producer)
+	if c := canonicalOf(t, row); c.Signal.Provenance.Author != c.Actor.ID || c.Signal.Provenance.SelfSupplied == nil || !*c.Signal.Provenance.SelfSupplied {
+		t.Fatalf("producer-named author: %+v", c.Signal.Provenance)
+	}
+
+	// Records Main does not know, or that have no person behind them: no
+	// author, no self_supplied, and the signal is stored. A producer's own
+	// author and self_supplied do not survive a named record.
+	self := true
+	for name, in := range map[string]Input{
+		"unknown attachment":       authorInput("attachment", 999999),
+		"agent message":            authorInput("participant_message", records.agentMessage),
+		"sub-agent brief":          authorInput("subagent_brief", records.otherAttachment),
+		"project without a schema": func() Input { in := authorInput("attachment", records.otherAttachment); in.ProjectID = 8; return in }(),
+		"producer's author overruled": func() Input {
+			in := authorInput("attachment", 999998)
+			in.Provenance.AuthorUserID, in.Provenance.SelfSupplied = authorUploaderUserID, &self
+			return in
+		}(),
+	} {
+		row, _ := ingestOne(t, pool, ing, in)
+		if pv := canonicalOf(t, row).Signal.Provenance; pv == nil || pv.Author != "" || pv.SelfSupplied != nil {
+			t.Errorf("%s: %+v", name, pv)
+		}
+	}
+
+	// A client's provenance is claimed and never resolved.
+	in := authorInput("attachment", records.otherAttachment)
+	in.Type, in.Origin = "content.jailbreak", OriginClient
+	in.Disposition = DispositionFlagged
+	row, _ = ingestOne(t, pool, ing, in)
+	if pv := canonicalOf(t, row).Signal.Provenance; pv.Claimed == nil || !*pv.Claimed || pv.Author != "" || pv.SelfSupplied != nil {
+		t.Fatalf("client provenance: %+v", pv)
+	}
+}
+
+func TestIngestStoresTheSignalWithoutHostileValues(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	reader := sdkmetric.NewManualReader()
+	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Meter: meter, Now: steppingClock(MaxWindow + time.Second)})
+	hostile := hostileStrings(t)
+	for _, h := range hostile {
+		in := validInput()
+		in.Provenance = &InputProvenance{Kind: "tool_result", URLHost: h.Value, Toolkit: h.Value + "|", MCPServer: h.Value + "=", DocumentID: "doc-1"}
+		in.Labels = []string{"kept", h.Value + "|"}
+		in.TraceID = h.Value
+		in.Locator = &SignalLocator{StepRef: h.Value + "|"}
+		row, out := ingestOne(t, pool, ing, in)
+		c := canonicalOf(t, row)
+		pv := c.Signal.Provenance
+		if pv.URLHost != "" || pv.Toolkit != "" || pv.MCPServer != "" || pv.DocumentID != "doc-1" {
+			t.Errorf("%s: provenance %+v", h.Name, pv)
+		}
+		if len(c.Signal.Labels) != 1 || c.Signal.Labels[0] != "kept" || c.Correlation != nil && c.Correlation.TraceID != "" || c.Signal.Locator != nil && c.Signal.Locator.StepRef != "" {
+			t.Errorf("%s: labels %q correlation %+v locator %+v", h.Name, c.Signal.Labels, c.Correlation, c.Signal.Locator)
+		}
+		if strings.Contains(string(row.Canonical), h.Value) {
+			t.Errorf("%s: the hostile value is in the stored row", h.Name)
+		}
+		if len(out.Dropped) != 6 {
+			t.Errorf("%s: dropped %+v", h.Name, out.Dropped)
+		}
+	}
+	if n := countSignals(t, pool, "true"); n != len(hostile) {
+		t.Fatalf("%d signals stored, want %d", n, len(hostile))
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	byField := map[string]int64{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != metricFieldDropped {
+				continue
+			}
+			for _, dp := range m.Data.(metricdata.Sum[int64]).DataPoints {
+				field, _ := dp.Attributes.Value("field")
+				byField[field.AsString()] += dp.Value
+			}
+		}
+	}
+	for _, f := range []string{FieldURLHost, FieldToolkit, FieldMCPServer, FieldLabels, FieldTraceID, FieldStepRef} {
+		if byField[f] != int64(len(hostile)) {
+			t.Errorf("field %s counted %d drops, want %d", f, byField[f], len(hostile))
+		}
+	}
+}
+
+func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	for _, stmt := range []string{
+		`INSERT INTO public.auth_core__user (id, email) VALUES (31, 'Known.Person@Example.com')`,
+		`INSERT INTO public.auth_core__user (id, email) VALUES (32, 'twin@example.com'), (33, 'Twin@example.com')`,
+	} {
+		if _, err := pool.Exec(ctx, stmt); err != nil {
+			t.Fatalf("seed accounts: %v", err)
+		}
+	}
+	// Shared 0297 indexes the case-insensitive lookup.
+	var indexed bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public'
+	    AND tablename = 'auth_core__user' AND indexname = 'idx_auth_core_user_lower_email')`).Scan(&indexed); err != nil || !indexed {
+		t.Fatalf("the lower(email) index is missing: %v", err)
+	}
+	ing := newTestIngester()
+	signIn := func(identifier string) Input {
+		in := validInput()
+		in.Type, in.Disposition, in.ProjectID = "access.authn_failed", DispositionRejected, 0
+		in.Actor = InputActor{Type: "unknown", Role: "subject"}
+		in.AccountIdentifier = identifier
+		return in
+	}
+	row, out := ingestOne(t, pool, ing, signIn("known.person@example.com"))
+	if c := canonicalOf(t, row); c.Actor.Type != "user" || c.Actor.ID != surrogateOf(t, pool, 31) || c.Actor.Role != "subject" || len(out.Dropped) != 0 {
+		t.Fatalf("a matched account: %+v %+v", c.Actor, out.Dropped)
+	}
+	for _, identifier := range []string{"nobody@example.com", "twin@example.com"} {
+		row, out := ingestOne(t, pool, ing, signIn(identifier))
+		c := canonicalOf(t, row)
+		if c.Actor.Type != "unknown" || len(out.Dropped) != 1 || out.Dropped[0] != (FieldDrop{Field: FieldAccount, Reason: DropNoMatch}) {
+			t.Errorf("%s: actor %+v dropped %+v", identifier, c.Actor, out.Dropped)
+		}
+		if strings.Contains(string(row.Canonical), identifier) {
+			t.Errorf("%s: the identifier is in the stored row", identifier)
+		}
+	}
+	var subjects int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id IN (32, 33)`).Scan(&subjects); err != nil || subjects != 0 {
+		t.Fatalf("an ambiguous account got a surrogate: %d %v", subjects, err)
 	}
 }
