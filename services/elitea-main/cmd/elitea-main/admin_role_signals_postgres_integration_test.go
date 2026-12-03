@@ -4,7 +4,7 @@ package main
 // admin.access.changed events only, never from its grant.changed events
 // (ADR-0059 R1.6, issue #2510): source operator is high, and the actor is
 // the system "operator". With the producer main installs and no deployment
-// key (until #2560) the command still succeeds and no signal is stored.
+// key (no key file configured) the command still succeeds and no signal is stored.
 // CI-only: skipped without ELITEA_TEST_DATABASE_URL.
 
 import (
@@ -45,7 +45,7 @@ func TestAdminRoleDerivesOneSignalPerAccessChangedEvent(t *testing.T) {
 
 func TestAdminRoleWorksWithTheProducerMainInstalls(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
-	t.Cleanup(installSecuritySignals())
+	t.Cleanup(installSecuritySignals(func(string) (string, bool) { return "", false }).uninstall)
 	id := adminRoleAccount(t, pool, "operator-nokey@corp.example")
 	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(id, 10), "super_admin").expect(t, adminRoleExitOK, "granted super_admin")
 	if got := signaltest.Signals(t, pool); len(got) != 0 {

@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
@@ -23,31 +25,79 @@ import (
 // event). It runs once, at the start of main, for the server and every
 // operator command.
 //
-// The deployment key source arrives with ADR-0058 E0.14a (#2560). Until
-// then the ingester has none, so every derived signal is refused before any
-// write and counted on elitea.security_signal.ingest with the reason
-// digest_key: the admin change and its audit event are unaffected. It
-// returns the function that removes the producers (tests).
+// The keys (ADR-0058 E0.14a, #2560) are read from the mounted files the
+// environment names (internal/securitysignal/keys). A missing key never
+// stops Main: with the deployment HMAC key absent every signal is refused
+// before any write and counted on elitea.security_signal.ingest with the
+// reason key_missing, the admin change and its audit event are unaffected,
+// and the server raises platform.signal_dropped once per episode
+// (runSecuritySignalKeys). KeyPosture names the missing key.
 //
 // The rule evaluator (ADR-0058 E1.14a) is the ingester's rule counter hook:
 // every raw signal is counted for the registered rules before coalescing,
 // on the same clock as the coalescing windows. A rule set that does not fit
 // the registry is a release bug and stops the start.
-func installSecuritySignals() (uninstall func()) {
+func installSecuritySignals(lookup func(string) (string, bool)) *securitySignals {
 	logger := slog.New(currentDefaultHandler{})
 	now := time.Now
 	evaluator, err := rules.New(rules.Config{Now: now, Logger: logger})
 	if err != nil {
 		panic(fmt.Sprintf("security signal rules: %v", err))
 	}
+	keySet := keys.Load(keys.Config{Lookup: lookup, Logger: logger})
 	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{
-		Logger: logger, Counters: evaluator, Now: now,
+		Keys: keySet, Logger: logger, Counters: evaluator, Now: now,
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
-	return func() {
-		uninstallHook()
-		uninstallAudit()
+	return &securitySignals{
+		keys: keySet, ingester: ingester,
+		uninstall: func() {
+			uninstallHook()
+			uninstallAudit()
+		},
+	}
+}
+
+// securitySignals is what installSecuritySignals built: the keys, the one
+// ingester, and the function that removes the producers (tests).
+type securitySignals struct {
+	keys      *keys.Set
+	ingester  *securitysignal.Ingester
+	uninstall func()
+}
+
+// installedSecuritySignals is what main installed, for run.
+var installedSecuritySignals atomic.Pointer[securitySignals]
+
+// securitySignalKeysInterval is how often the server reads the key files
+// again and raises a pending dropped episode: the loaders' reload interval.
+const securitySignalKeysInterval = keys.ReloadInterval
+
+// runSecuritySignalKeys reads the key files again on a timer (each change of
+// a key's state is logged and counted once) and raises the
+// platform.signal_dropped of signals lost for a missing deployment key, once
+// per episode. It returns when ctx ends; nothing in it stops the server.
+func runSecuritySignalKeys(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) {
+	if s == nil || db == nil {
+		return
+	}
+	tick := func() {
+		_ = s.keys.KeyPosture()
+		if _, err := s.ingester.RaiseDroppedSignals(ctx, db); err != nil && ctx.Err() == nil {
+			logger.Warn("security signal dropped episode not raised yet; retried on the next tick", "err", err)
+		}
+	}
+	tick()
+	ticker := time.NewTicker(securitySignalKeysInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			tick()
+		}
 	}
 }
 

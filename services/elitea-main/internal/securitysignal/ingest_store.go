@@ -300,7 +300,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		if pv.Content != nil {
 			d, err := ContentDigest(i.keys, pv.Content)
 			if err != nil {
-				return Entry{}, entryNotes{}, reject("digest_key", err)
+				return Entry{}, entryNotes{}, reject(ReasonKeyMissing, err)
 			}
 			out.Digest = d
 		}
@@ -311,7 +311,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		if ev.Content != nil {
 			d, err := ContentDigest(i.keys, ev.Content)
 			if err != nil {
-				return Entry{}, entryNotes{}, reject("digest_key", err)
+				return Entry{}, entryNotes{}, reject(ReasonKeyMissing, err)
 			}
 			out.Digest = d
 		}
@@ -326,7 +326,13 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		Detector: in.Detector, Disposition: in.Disposition, ClientKey: in.ClientKey,
 	})
 	if err != nil {
-		return Entry{}, entryNotes{}, reject("digest_key", err)
+		if in.fallback == "" {
+			return Entry{}, entryNotes{}, reject(ReasonKeyMissing, err)
+		}
+		// The raise of a dropped episode while the key is missing
+		// (dropped.go): an unkeyed marker of its type and reason, with no
+		// subject.
+		dedup = fallbackDedupKey(in.Type, in.fallback)
 	}
 	sig.DedupKey = dedup
 	e := Entry{
@@ -336,7 +342,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	if in.ClientKey != "" {
 		d, err := ClientKeyDigest(i.keys, in.ClientKey)
 		if err != nil {
-			return Entry{}, entryNotes{}, reject("digest_key", err)
+			return Entry{}, entryNotes{}, reject(ReasonKeyMissing, err)
 		}
 		e.ClientKeyDigest = d
 		if subject == "" && !personActor(in.Actor.Type) {

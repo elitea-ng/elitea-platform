@@ -53,7 +53,7 @@ func recordHeadLockWait(ctx context.Context, histogram metric.Float64Histogram, 
 // ingested, subject_withheld, duplicate, coalesced (folded into a window,
 // no ledger row), rejected or failed; reason is the
 // refusal's bounded reason (type, disposition, attribute, severity,
-// detector, entry, digest_key) or empty. A count is taken when ingest
+// detector, entry, key_missing) or empty. A count is taken when ingest
 // returns; a caller's transaction that later rolls back does not undo it.
 const metricIngest = "elitea.security_signal.ingest"
 

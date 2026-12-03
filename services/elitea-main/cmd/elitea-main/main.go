@@ -130,7 +130,7 @@ func main() {
 	// The security signals derived from admin.access.changed (ADR-0059 R1.6),
 	// before any command runs, so the server and every operator command
 	// (admin-role among them) derive them in the transaction of the change.
-	installSecuritySignals()
+	installedSecuritySignals.Store(installSecuritySignals(os.LookupEnv))
 
 	// A one-shot operator command in the same image (legacy_pgvector_orphans.go):
 	// it runs and exits, and never starts the service.
@@ -370,6 +370,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	defer pool.Close()
 	enableProvisionalGrants(ctx, pool, logger)
+	// The security signal keys (ADR-0058 E0.14a): read again on a timer, and
+	// a dropped episode raised while the deployment key is missing.
+	go runSecuritySignalKeys(ctx, installedSecuritySignals.Load(), pool, logger)
 
 	// The credential governance profile (ADR-0039, #1111). Resolved before any
 	// admission path exists, so a refused governed boot admits nothing.
