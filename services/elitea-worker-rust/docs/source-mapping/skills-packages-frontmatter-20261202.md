@@ -67,15 +67,24 @@
 
 ## Real-browser & deployed stack evidence
 
-- Not run in this session (Track C slice built and verified via Go unit/router tests, schema migration manifest tests, Web `theme-gate`/`typecheck`/`lint`/`budgets`/`i18n`/`endpoint-manifest` static gates, and Vitest MSW component/integration tests; no disposable Docker Compose stack or `ELITEA_TEST_DATABASE_URL` Postgres instance was started in this isolated worktree per scope boundaries).
+- **Combined Disposable Real-Model Stack Acceptance (`w2rehearse`, torn down immediately after evidence capture):**
+  - Stack: `production-profile.pre-defaults-20261019/stack.sh up --name w2rehearse --port-base 18520` (`http://w2rehearse.localhost:18520/app/`, real OIDC login `admin@centry.user`, `verify-profile` `50 passed, 0 failed`, tenant migrations applied cleanly through `tenant=256` across projects `1, 2, 118, 119`).
+  - Images & `binary-check` (§3b):
+    - `ghcr.io/elitea-ng/elitea-main:w2-rehearse` (`id=7252582e1ac43bd1327d4b9ed6bcdb08a46ad204f4cc43903e6bc498f32751b9`, `/elitea-main`, `skill_package_files` `count=2` OK).
+    - `ghcr.io/elitea-ng/elitea-web:w2-rehearse` (`id=ee2f1860514cf8210be983004bf5d9aa1c07adefd11ce666792c6ae154a2e740`, `/usr/share/nginx/html`, `"Package files"` `count=2` OK).
+  - Live Browser Acceptance (`BROWSER_HOST_FACTS` verified origins `http://w2rehearse.localhost:18520`, `http://oidc.localhost:18528`; Project `2` `Private`):
+    - Created skill `w2-rehearse-skill` (ID `13`, `/app/skills/all/13`), configured `Argument hint` = `<target>` and `License` = `Apache-2.0` under `Agent Skills spec & run settings`, and added `references/guide.md` (`92 B`, `text/markdown`, `sha256:26d2fac8`) in the `Files` tab (`1 / 500`, `92 B / 30.0 MB`).
+    - Executed full `page.reload()` on `/app/skills/all/13` and confirmed the skill, frontmatter settings, and `references/guide.md` (`Files (1)`) persisted identically (`browser_evidence/2d90d553-26e8-4008-8eb4-e72240149b8b/w2rehearse_step_68_shot_1.png`).
+    - Stack immediately torn down (`stack.sh down --name w2rehearse --volumes`, zero remaining containers/volumes/worktree/`w2-rehearse` images).
+- *(Previously recorded in-repo verification: Go unit/router tests, schema migration manifest tests, Web `theme-gate`/`typecheck`/`lint`/`budgets`/`i18n`/`endpoint-manifest` static gates, and Vitest `28/28` files / `150/150` tests green.)*
 
 ## Fixtures
 
+- Live rehearsal restored `product-real-models-main-ce2756fad.dump` and created `w2-rehearse-skill` (`ID=13`) + `references/guide.md` interactively through the Web UI.
 - Go unit/HTTP/authz tests construct in-memory ZIP archives (`buildRawZIP`, `BuildSkillZIP`), YAML frontmatter documents, and router authz test doubles (`authzSkillStubRepo`, `skillsAuthzPermissionResolver`).
 - Postgres integration suite (`skills_package_files_postgres_integration_test.go`) uses `newSkillsTestPool(t)` (gated by `ELITEA_TEST_DATABASE_URL`) and an in-memory `memSkillObjectStore` verifying SHA-256 put/get checksums.
 - Web Vitest suites mock HTTP responses with MSW (`src/test/setup.ts`) and build ZIP/`.skill` fixtures via `JSZip`.
 
 ## Follow-ups
 
-- Execute `skills_package_files_postgres_integration_test.go` against CI PostgreSQL 16–18 with `ELITEA_TEST_DATABASE_URL` set (automatically runs in CI `ci-go.yml`).
-- Wire `run_skill_script` gVisor execution & Worker proto projection (`SkillExecutionItemV1`) in Track E / PR 7 using the persisted `skill_version_files` and `manifest_sha256` records from this PR.
+- Wire `run_skill_script` gVisor execution & Worker proto projection (`SkillExecutionItemV1`) in Wave 3 / PR 7 using the persisted `skill_version_files` and `manifest_sha256` records from this PR.
