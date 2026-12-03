@@ -220,7 +220,7 @@ A flood of equal signals, such as one client's repeated refusals, must not fill 
 1. Every signal first passes the detection rule counters, so a rule sees each one.
 2. **The first row.** The first signal of a grouping key in a window is written to the ledger at once, chained and ready to export. It opens a **window row** in `elitea_runtime.security_signal_windows`.
 3. **The window row.** Every later signal with the same key in the same window writes no ledger row. It only updates the window row: a count, the time it was last seen, and the first 20 event ids, run ids and conversation ids of the signals folded into it. The count goes on past 20.
-4. **The summary.** When the window has ended, a sweeper closes it and writes one summary signal with the count and the folded ids. The sweeper comes with a later release; until then window rows stay open and nothing is lost, because the window state is in the database and not in the memory of one replica.
+4. **The summary.** When the window has ended, a sweeper closes it and writes one summary signal with the count and the folded ids (see [The summary signal](#the-summary-signal) below). A flood is one first row plus one summary row, in the ledger and in your SIEM.
 
 **Windows are fixed and aligned to UTC.** The default window is 60 seconds: 09:00:00 to 09:01:00, then 09:01:00 to 09:02:00, and so on. A signal at exactly 09:01:00 belongs to the second window only. A signal type can set its own window, up to 7 days, and its own key: a one-day window is a UTC calendar day, and a per-person key gives one row per person per day (the administrators' local sign-in signal uses this). A type can also never coalesce: each of its signals is its own ledger row. The three administration types for role, membership and provider route changes do this, because each change has its own audit event and severity ([Security signal types](/reference/security-signal-types#administration-types)); the rule counters still see every one. Elitea's own clock picks the window when the signal is recorded, not the time the producer put on the signal, so a late batch never reopens an old window. The window row keeps the signals' own first and last times.
 
@@ -231,6 +231,29 @@ A flood of equal signals, such as one client's repeated refusals, must not fill 
 **Notice references.** A person who is refused can be shown a reference, a random 128-bit value that is never the event id. `elitea_runtime.security_signal_references` maps each reference to the first row or to the window, so the reference of the hundredth refusal still resolves, to the window and later to its summary. The table holds two ids and a time and nothing else: no user id and no address. Deleting a ledger row or a window removes its references.
 
 **Redelivery and the count.** A folded signal writes no ledger row, so a second delivery of it is recognised by its notice reference when it has one, or while its event id is among the 20 folded ids of its window or of the key's previous window. Past that, a second delivery of a folded signal without a reference is counted again, or recorded as the first row of a later window: the counts are at least the number of distinct signals, never fewer. A reference that is shown to belong to another signal never makes a signal a duplicate: that signal is recorded without the reference.
+
+#### The summary signal
+
+Every replica of Elitea runs a window sweeper, every 5 seconds. It closes each window whose end lies more than 10 seconds in the past. The 10 seconds allow for small clock differences between replicas, whose clocks pick the windows. For each window it closes, the sweeper writes one **summary signal** in the same transaction:
+
+| Field | Value |
+| --- | --- |
+| `signal.type`, `actor`, `target`, `signal.severity`, `signal.disposition`, `signal.detector`, `signal.provenance`, `correlation` | The same as the window's first row. |
+| `signal.dedup_key` | The first row's key, copied. A deployment key rotation between the first row and the summary does not change it, so the summary always groups with its first row. |
+| `signal.count` | The number of signals folded into the window **after** the first row. 100 equal signals give a first row and a summary with `count` 99. |
+| `signal.first_seen`, `signal.last_seen` | The earliest and the latest signal time in the window, the first row included. |
+| `signal.folded` | The event ids of the first 20 signals folded into the window, in the order they arrived. The count goes on past 20. The run ids and conversation ids of those signals stay on the window row. |
+
+A summary is an ordinary ledger row. It is chained in its partition, so the partition verifies after the sweep, and it is exported like any other signal. Its event id is derived from the window, so a retried sweep finds the summary it already wrote. The rule counters never count a summary, and a summary is never coalesced itself.
+
+- **A window of one signal has no summary.** The sweeper only closes it.
+- **One summary per window, whatever the number of replicas.** Each replica's sweeper claims a window under a row lock and skips windows another replica holds, so replicas share the work. A replica that is stopped loses nothing: its windows are in the database, and another replica's sweep closes them.
+- **A failed summary is retried.** The window stays open until its summary is committed with it. If the summary cannot be written, the window is left for the next sweep.
+- **A late signal.** A signal for a window that is already closed, from a replica whose clock is behind, is recorded as its own ledger row. It is not lost and not folded.
+- **A person pending erasure.** If the person the first row names is pending erasure, or erased, by the time of the summary, the summary withholds them as for any new signal: the actor becomes `unknown` with the id `erased-subject` and the summary has no `dedup_key`. A target person or a content author is left out.
+- **A window that cannot have a summary.** If the window's first row no longer exists (its project was deleted), or its type was removed from Elitea, the window is closed without a summary. The window row keeps its count.
+
+The metric `elitea_security_signal_window_sweep_total` counts the windows by `result`: `summarized`, `closed_empty` (a window of one signal), `closed_no_summary` or `failed` (left for the next sweep). A summary written by the sweeper is also counted in `elitea_security_signal_ingest_total`. The sweep interval and the grace are fixed in this release; a chart setting for them comes later.
 
 Retention of window rows and references follows the `security_signal` class, and they are deleted with a project's signals; both come with later releases.
 
@@ -260,7 +283,7 @@ A rule is: the signal types it counts, what it groups them by, what it counts, a
 
 It belongs to the project of its members. When the members span projects, it belongs to the platform partition. It is written in the same transaction as the signal that made the rule fire, with an event id fixed by the rule, the group and the window, so a retry stores it once. If the person it names is pending erasure, that person is withheld, as for any signal, and only that person: a pending author does not remove the subject. A derived signal that cannot be written never costs the signal that triggered it. The next signal of the group tries again.
 
-**Replicas.** The counters live in two tables, `elitea_runtime.security_signal_counters` and `elitea_runtime.security_signal_rule_fires`, not in the memory of one replica. Replicas count a group one at a time, so two replicas that receive a group's signals together still record exactly one derived signal. Both tables hold run and project ids, hashed group keys and event ids. They hold no user id. Rows older than the longest rule window (7 days) are no longer counted. A later release deletes them, together with the window sweeper; until then they stay in the database.
+**Replicas.** The counters live in two tables, `elitea_runtime.security_signal_counters` and `elitea_runtime.security_signal_rule_fires`, not in the memory of one replica. Replicas count a group one at a time, so two replicas that receive a group's signals together still record exactly one derived signal. Both tables hold run and project ids, hashed group keys and event ids. They hold no user id. Rows older than the longest rule window (7 days) are no longer counted, and the window sweeper deletes them on each sweep.
 
 **Tuning.** Every rule has a threshold, a window and a minimum confidence in code. An administrator can change them or switch a rule off; the rules page that does this comes with a later release. A value outside the bounds is ignored and the default kept: a threshold from 1 to 10 000, a window from 1 minute to 7 days, a confidence of `low`, `medium` or `high`. A rule cannot be deleted. Switching it off stops its counting and its derived signals, and it stays listed.
 
@@ -292,6 +315,7 @@ What is not enforced:
 - A **minimum** age does not stop a user from deleting their own conversation. It only bounds the shortest maximum a project may choose. Use a legal hold to stop a deletion.
 - A legal hold covers conversations and step records. It does not block deleting a whole project or a user account.
 - Attachments have no separate maximum. They are deleted with their conversation.
+- Security signals have no maximum yet. The `security_signal` class is listed, with its 30-day minimum, but nothing deletes signals until a later release adds the epoch sweeper.
 
 ### Data classes
 
@@ -308,6 +332,7 @@ The defaults keep today's behaviour. An upgrade deletes nothing that was not alr
 | `step_content` | Keep forever | 1 to 36500 days, or keep forever | Yes, inside the platform bounds | elitea-main routine `main.step_content_retention`, hourly | The stored inputs and outputs of step records. The record keeps its digests and says when and under which policy the content expired. Deleting a conversation also expires its runs' content (policy `conversation_deleted`). The same routine deletes content that was stored for a step whose record never landed, an hour after it was written. |
 | `step_record` | Keep forever | 7 to 36500 days, or keep forever | Yes, inside the platform bounds | elitea-main routine `main.step_record_retention`, hourly | Whole runs whose last step is older than the maximum, once every export that currently sends run steps has delivered them. A receiver you removed, or a `run_steps` export you switched off, does not hold runs back. The same pass deletes the memory of an agent deleted longer ago than the maximum, with one `agent.memory.cleared` event per agent (see [Agent memory](/how-tos/agents-pipelines/agent-memory/)). It also clears the Code node's sandbox bookkeeping in the agent-state database (the dispatch journal and the saved output of a failed Code run) for runs with no sandbox activity for longer than the maximum, on installs where elitea-main has that database configured. |
 | `security_audit` | Keep forever | 1 to 36500 days, or keep forever | No | elitea-scheduler `scheduler.security_audit_outbox_retention` | Exported rows of the security audit outbox that the durable store already holds. The durable store is append-only and is never deleted from. |
+| `security_signal` | Keep forever in this release; 400 days once a sweep enforces the class | Keep forever only in this release; 30 to 36500 days, or keep forever, once enforced | No | Not enforced yet | Nothing yet. The class governs the [security signal ledger](#security-signal-ledger), its windows, references and rule counters. Its minimum is 30 days. A maximum is refused until the epoch sweeper that deletes whole expired chain epochs ships; that release sets the 400-day default on a row nobody has saved. |
 
 A conversation's age is the time of its **last message** (its creation time when it has no messages). A conversation in use is not old because it was created long ago.
 
