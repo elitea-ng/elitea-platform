@@ -70,8 +70,11 @@ func TestListingNamesEveryTypeOnce(t *testing.T) {
 	}
 	for _, lt := range listing.Types {
 		window := int64(60)
-		if lt.NoCoalesce {
+		switch {
+		case lt.NoCoalesce:
 			window = 0
+		case lt.Type == TypeAdminLocalSignin:
+			window = 86400
 		}
 		if lt.Floor != IsFloorType(lt.Type) || len(lt.Severity) == 0 || lt.WindowS != window {
 			t.Errorf("%s: %+v", lt.Type, lt)

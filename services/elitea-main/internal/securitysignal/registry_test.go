@@ -21,6 +21,8 @@ var recordedTypes = []string{
 	"access.escalation_refused", "access.evidence_read", "access.cross_tenant",
 	"access.credential_denied", "access.delegation_refused",
 	"access.admin_role_changed", "access.admin_membership_granted",
+	"access.break_glass_activated", "access.break_glass_refused", "access.break_glass_review_overdue",
+	"access.admin_local_signin",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
 	"resource.breaker_tripped", "resource.suspended",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
@@ -110,6 +112,11 @@ var wantSeverity = map[string][]sev{
 		{observed, "default", SeverityMedium}, {observed, "raised", SeverityHigh}, {observed, "break_glass", SeverityCritical},
 	},
 	"platform.llm_route_changed": {{observed, "default", SeverityHigh}, {observed, "break_glass", SeverityCritical}},
+	// ADR-0059 decision 8 (R2.4, #2518).
+	"access.break_glass_activated":      {{observed, "default", SeverityCritical}},
+	"access.break_glass_refused":        {{observed, "default", SeverityHigh}},
+	"access.break_glass_review_overdue": {{observed, "default", SeverityHigh}, {observed, "terminal", SeverityCritical}},
+	"access.admin_local_signin":         {{observed, "default", SeverityHigh}},
 }
 
 func TestEveryTypeHasADefaultSeverity(t *testing.T) {
@@ -267,9 +274,10 @@ func TestFloorTypes(t *testing.T) {
 		}
 	}
 	// The list of ADR-0058 decision 2: every platform.* type except
-	// platform.sink_test (the access.break_glass_* types are registered by
-	// ADR-0059 R2.4 and checked by name below).
+	// platform.sink_test, and the three access.break_glass_* types of
+	// ADR-0059 R2.4 (#2518).
 	want := []string{
+		"access.break_glass_activated", "access.break_glass_refused", "access.break_glass_review_overdue",
 		"platform.chain_broken", "platform.control_disabled", "platform.export_degraded",
 		"platform.inspection_disabled", "platform.llm_route_changed", "platform.signal_dropped",
 		"platform.sink_changed",
@@ -383,8 +391,15 @@ func TestAOneDayPerPersonWindowIsRegistrable(t *testing.T) {
 	if _, err := r.DefaultSeverity(fixture.Name, blocked, "default"); !errors.Is(err, ErrUnknownDisposition) {
 		t.Fatalf("a disposition the type cannot have has a severity: %v", err)
 	}
-	// Every builtin type keeps the 60 second dedup-key default.
+	// Every builtin type keeps the 60 second dedup-key default, except
+	// access.admin_local_signin: one per person per day (ADR-0059 R2.4).
 	for _, typ := range Builtin().Types() {
+		if typ.Name == TypeAdminLocalSignin {
+			if typ.EffectiveWindow() != 24*time.Hour || typ.EffectiveKey() != KeySubject || typ.NoCoalesce {
+				t.Errorf("%s: window %s key %s no-coalesce %v", typ.Name, typ.EffectiveWindow(), typ.EffectiveKey(), typ.NoCoalesce)
+			}
+			continue
+		}
 		if typ.EffectiveWindow() != DefaultWindow || typ.EffectiveKey() != KeyDedup {
 			t.Errorf("%s: window %s key %s", typ.Name, typ.EffectiveWindow(), typ.EffectiveKey())
 		}

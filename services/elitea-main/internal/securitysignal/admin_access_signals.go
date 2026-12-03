@@ -13,8 +13,8 @@ package securitysignal
 // sets before and after, locked_roles, the membership facts, the elevation
 // id). Role state is never re-read: it may have changed since.
 //
-// Wiring: InstallAdminAccessSignals installs DeriveAdminAccessSignal as the
-// append observer of securityaudit.PostgresAppender, so every writer of
+// Wiring: InstallAuditSignals installs DeriveAdminAccessSignal (with the
+// R2.4 producer, break_glass_signals.go) as the append observer of securityaudit.PostgresAppender, so every writer of
 // admin.access.changed (the admin routes, the first-login bootstrap, the
 // SCIM bindings, provisional grants, the review confirmation and the
 // operator command) is covered. Ingest errors are counted by the ingester
@@ -261,35 +261,59 @@ func adminAccessLabels(e securityaudit.SecurityEvent, rating string) []string {
 	return out
 }
 
-// InstallAdminAccessSignals installs the R1.6 producer as the process's
-// security audit append observer, ingesting through ingester, and returns
-// the function that removes it. cmd/elitea-main calls it once at start-up,
-// before any command runs. A nil ingester installs nothing.
-func InstallAdminAccessSignals(ingester *Ingester) (uninstall func()) {
+// InstallAuditSignals installs the producers that derive signals from
+// security audit appends (R1.6 from admin.access.changed, R2.4 from
+// admin.elevation, the refused sealed sign-in decision and the approval
+// switch) as the process's append observer, ingesting through ingester, and
+// returns the function that removes it. cmd/elitea-main calls it once at
+// start-up, before any command runs. A nil ingester installs nothing.
+func InstallAuditSignals(ingester *Ingester) (uninstall func()) {
 	if ingester == nil {
 		return func() {}
 	}
-	return securityaudit.InstallAppendObserver(ingester.observeAdminAccess, securityaudit.TypeAdminAccessChanged)
+	return securityaudit.InstallFilteredAppendObserver(ingester.observeAppend, observes,
+		securityaudit.TypeAdminAccessChanged, securityaudit.TypeAdminElevation, securityaudit.TypeDecision)
 }
 
-// observeAdminAccess derives and ingests the signal of one appended event.
+// observes narrows the decision events to the refused sealed sign-in: any
+// other decision append opens no savepoint.
+func observes(e securityaudit.SecurityEvent) bool {
+	return e.Type != securityaudit.TypeDecision || e.Action == SealedSignInRefusedAction
+}
+
+// DeriveSignal answers the signal one appended security audit event gives,
+// from the R1.6 or the R2.4 producer, and false for an event that gives none.
+func DeriveSignal(e securityaudit.SecurityEvent) (Input, bool) {
+	if in, ok := DeriveAdminAccessSignal(e); ok {
+		return in, true
+	}
+	return DeriveBreakGlassSignal(e)
+}
+
+// observeAppend derives and ingests the signal of one appended event.
 // The ingester has counted any error; it is logged (ids only) and returned
 // to the observer runner, which rolls its savepoint back and drops it.
-func (i *Ingester) observeAdminAccess(ctx context.Context, tx pgx.Tx, e securityaudit.SecurityEvent) error {
-	in, ok := DeriveAdminAccessSignal(e)
+func (i *Ingester) observeAppend(ctx context.Context, tx pgx.Tx, e securityaudit.SecurityEvent) error {
+	in, ok := DeriveSignal(e)
 	if !ok {
 		return nil
 	}
 	if _, err := i.Ingest(ctx, tx, in); err != nil {
-		level := slog.LevelWarn
-		if errors.Is(err, ErrNoDigestKey) {
-			// Expected while the deployment key is absent (#2560): counted
-			// with the reason digest_key.
-			level = slog.LevelDebug
-		}
-		i.logger.Log(ctx, level, "security signal of an admin access change dropped",
-			"signal_type", in.Type, "audit_event_id", e.ID, "error", err)
+		i.logDropped(ctx, in, "audit_event:"+e.ID, err)
 		return err
 	}
 	return nil
+}
+
+// logDropped logs a signal the ingest refused or failed (counted there), by
+// its type and source only.
+func (i *Ingester) logDropped(ctx context.Context, in Input, source string, err error) {
+	level := slog.LevelWarn
+	if errors.Is(err, ErrNoDigestKey) {
+		// Expected while the deployment key is absent (#2560): counted
+		// with the reason digest_key.
+		level = slog.LevelDebug
+	}
+	i.logger.Log(ctx, level, "derived security signal dropped",
+		"signal_type", in.Type, "source", source, "error", err)
 }

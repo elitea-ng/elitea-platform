@@ -137,6 +137,11 @@ VALUES ($1, '`+ReviewItemOverdue+`', $2)`, id, now); err != nil {
 		}); err != nil {
 			return false, false, err
 		}
+		// The signal of the raise (ADR-0059 R2.4), best effort: the raise
+		// has no audit event to derive it from (review_overdue_hook.go).
+		runReviewOverdueHook(ctx, tx, ReviewOverdueRaise{
+			ElevationID: elevation.ID, UserID: elevation.UserID, Level: elevation.Level, Path: elevation.Path, At: now,
+		})
 		return false, true, nil
 	}
 	elevation, err := scanElevation(tx.QueryRow(ctx, `

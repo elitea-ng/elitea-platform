@@ -54,7 +54,7 @@ SELECT canonical FROM elitea_runtime.security_signals WHERE signal_type = ANY($1
 
 func installTestProducer(t *testing.T) {
 	t.Helper()
-	t.Cleanup(InstallAdminAccessSignals(newTestIngester()))
+	t.Cleanup(InstallAuditSignals(newTestIngester()))
 }
 
 // appendAccessChange appends one admin.access.changed event, as a writer
@@ -221,7 +221,7 @@ func TestChangesUnderAnElevationAreCritical(t *testing.T) {
 func TestAProducerFailureNeverFailsTheAdminChange(t *testing.T) {
 	cases := map[string]func(t *testing.T){
 		"no deployment key": func(t *testing.T) {
-			t.Cleanup(InstallAdminAccessSignals(NewIngester(IngesterConfig{})))
+			t.Cleanup(InstallAuditSignals(NewIngester(IngesterConfig{})))
 		},
 		"observer error after a failed statement": func(t *testing.T) {
 			t.Cleanup(securityaudit.InstallAppendObserver(func(ctx context.Context, tx pgx.Tx, _ securityaudit.SecurityEvent) error {
