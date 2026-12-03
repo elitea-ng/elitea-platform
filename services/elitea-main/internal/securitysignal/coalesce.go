@@ -6,7 +6,9 @@ package securitysignal
 // the rules must still see every signal. For one raw signal, in this order
 // and inside the ingest savepoint of the caller's transaction:
 //
-//  1. the rule counters see it (RuleCounters, a hook that E1.14 fills);
+//  1. the rule counters see it (RuleCounters, the evaluator of E1.14a in
+//     package rules); a derived signal the evaluator writes through the
+//     DerivedWriter it is handed is not observed again;
 //  2. the first signal of a window key in a window is written to the ledger,
 //     chained and ready to export, and opens the window row;
 //  3. every later signal of the key in the window only updates that row (the
@@ -63,12 +65,17 @@ import (
 )
 
 // RuleCounters sees every raw signal before coalescing (ADR-0058 decision 4
-// step 1; the counters are E1.14's). It runs inside the ingest savepoint:
-// an error rejects nothing but fails the ingest, and leaves the caller's
-// transaction usable. A summary signal is not a raw signal and is not
-// observed.
+// step 1; the counters are E1.14a's, package rules). It runs inside the
+// ingest savepoint: an error rejects nothing but fails the ingest, and
+// leaves the caller's transaction usable. A summary signal is not a raw
+// signal and is not observed, and neither is a derived signal written
+// through w.
+//
+// w writes a derived signal through ingest in the same transaction
+// (derived.go). The ingester hands itself over here rather than the
+// evaluator holding an ingester, so building one never needs the other.
 type RuleCounters interface {
-	ObserveSignal(ctx context.Context, tx pgx.Tx, e Entry) error
+	ObserveSignal(ctx context.Context, tx pgx.Tx, e Entry, w DerivedWriter) error
 }
 
 // ErrInvalidReference refuses a notice reference that is not a uuid.
@@ -271,10 +278,10 @@ func writeReference(ctx context.Context, tx pgx.Tx, reference string, signalID, 
 
 // observe runs the rule counter hook for a raw signal.
 func (i *Ingester) observe(ctx context.Context, tx pgx.Tx, p prepared, e Entry) error {
-	if i.counters == nil || p.in.Summary != nil {
+	if i.counters == nil || p.in.Summary != nil || p.in.derived != nil {
 		return nil
 	}
-	if err := i.counters.ObserveSignal(ctx, tx, e); err != nil {
+	if err := i.counters.ObserveSignal(ctx, tx, e, i); err != nil {
 		return fmt.Errorf("%w: rule counters: %w", ErrAppendFailed, err)
 	}
 	return nil

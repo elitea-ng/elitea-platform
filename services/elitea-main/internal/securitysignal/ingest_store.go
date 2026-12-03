@@ -193,6 +193,11 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	} else if actor.ID == "" {
 		actor.ID = "unknown"
 	}
+	if d := in.derived; d != nil && d.subject != "" {
+		// A derived signal names its group's subject by the surrogate the
+		// evaluator counted; Append checks that the table issued it.
+		actor, subject = Actor{Type: d.subjectType, ID: d.subject, Role: "subject"}, d.subject
+	}
 
 	attribution, attach := attributionOf(p, f)
 	target := in.Target
@@ -260,6 +265,9 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 				self := personActor(in.Actor.Type) && in.Actor.UserID == authorID.userID
 				out.SelfSupplied = &self
 			}
+		}
+		if d := in.derived; d != nil && d.author != "" {
+			out.Author = d.author
 		}
 		if pv.Content != nil {
 			d, err := ContentDigest(i.keys, pv.Content)
