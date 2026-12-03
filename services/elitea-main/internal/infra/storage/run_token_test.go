@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 )
@@ -109,4 +110,50 @@ func TestGovernedRunTokenNeverFallsBackToThePAT(t *testing.T) {
 	response := serve(server, validRuntimeContextRequest(t))
 	require.Equal(t, codes.Unavailable, response.Code)
 	require.NotContains(t, string(response.Body), "header.payload.signature")
+}
+
+func TestGovernedRunTokenGrantsAudienceOrchestratorOnlyToOrchestratorRuns(t *testing.T) {
+	t.Parallel()
+	signer, err := runtoken.NewSigner(runtoken.DeriveKey([]byte("pat-signing-key")))
+	require.NoError(t, err)
+
+	issueFor := func(isOrchestrator bool) string {
+		svc, err := NewEliteaClientTokenService(
+			runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
+				return RuntimeContextAuthorization{
+					ResourceProjectID: 42,
+					ActorID:           "900",
+					Initiator:         runtimeContextInitiatorUser,
+					Orchestrator:      isOrchestrator,
+				}, nil
+			}),
+			actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+				return "actor-pat", nil
+			}),
+			projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {
+				return validActorTokenPrincipal(), nil
+			}),
+			stubProjectSecretsHeader("value"),
+		)
+		require.NoError(t, err)
+		svc.WithRunTokens(signer)
+		server := newIndexRuntimeContextTestServer(t, svc)
+		server.WithGovernedPins(pinReaderFunc(func(_ context.Context, executionID string) (profile.Pin, error) {
+			return profile.Pin{ExecutionID: executionID, Profile: profile.ProfileGoverned}, nil
+		}))
+		resp := serve(server, validRuntimeContextRequest(t, runtimeContextFieldSecretsHeader))
+		require.Equal(t, codes.OK, resp.Code)
+		var body EliteaClientTokenContext
+		require.NoError(t, json.Unmarshal(resp.Body, &body))
+		return body.Token
+	}
+
+	nonOrchTok := issueFor(false)
+	_, err = signer.Verify(nonOrchTok, runtoken.AudienceOrchestrator)
+	require.Error(t, err, "non-orchestrator governed run must NOT receive AudienceOrchestrator")
+
+	orchTok := issueFor(true)
+	verified, err := signer.Verify(orchTok, runtoken.AudienceOrchestrator)
+	require.NoError(t, err)
+	require.True(t, verified.Orchestrator)
 }

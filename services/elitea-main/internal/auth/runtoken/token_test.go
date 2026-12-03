@@ -87,21 +87,44 @@ func TestVerifyRefusesForgedTamperedAndExpiredTokens(t *testing.T) {
 	}
 }
 
-// The token lists both audiences, and each route group checks the one it
-// serves: an audience the token does not list is refused, and so is none.
+// Default tokens carry model-gateway and artifact audiences only; AudienceOrchestrator
+// requires Binding.Orchestrator == true.
 func TestVerifyChecksTheRouteGroupAudience(t *testing.T) {
 	signer := testSigner(t, "pat-signing-key", time.Now())
-	token, err := signer.Issue(testBinding())
+	defaultToken, err := signer.Issue(testBinding())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, audience := range []string{AudienceModelGateway, AudienceArtifacts} {
-		if _, err := signer.Verify(token, audience); err != nil {
+		got, err := signer.Verify(defaultToken, audience)
+		if err != nil {
 			t.Fatalf("%s: %v", audience, err)
+		}
+		if got.Orchestrator {
+			t.Fatalf("expected Orchestrator=false on default token, got true")
+		}
+	}
+	if _, err := signer.Verify(defaultToken, AudienceOrchestrator); !errors.Is(err, auth.ErrCredentialRejected) {
+		t.Fatalf("non-orchestrator token must be rejected for AudienceOrchestrator, got %v", err)
+	}
+
+	orchBinding := testBinding()
+	orchBinding.Orchestrator = true
+	orchToken, err := signer.Issue(orchBinding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, audience := range []string{AudienceModelGateway, AudienceArtifacts, AudienceOrchestrator} {
+		got, err := signer.Verify(orchToken, audience)
+		if err != nil {
+			t.Fatalf("orchestrator %s: %v", audience, err)
+		}
+		if !got.Orchestrator {
+			t.Fatalf("expected Orchestrator=true on orchestrator token")
 		}
 	}
 	for _, audience := range []string{"", "elitea-api", "elitea-model-gateway "} {
-		if _, err := signer.Verify(token, audience); !errors.Is(err, auth.ErrCredentialRejected) {
+		if _, err := signer.Verify(defaultToken, audience); !errors.Is(err, auth.ErrCredentialRejected) {
 			t.Fatalf("audience %q: err = %v, want ErrCredentialRejected", audience, err)
 		}
 	}

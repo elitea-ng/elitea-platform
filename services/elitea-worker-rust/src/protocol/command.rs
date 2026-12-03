@@ -133,6 +133,8 @@ pub struct VerifiedAgentCommand {
     /// attaches it after it admits the input. A command without a grant
     /// keeps `None`.
     unattended_grant: Option<crate::agents::unattended::UnattendedGrant>,
+    /// The orchestrator Stage 1 config attached from `AgentExecutionInputV1`.
+    orchestrator_config: Option<crate::agents::orchestrator::OrchestratorConfig>,
 }
 
 impl VerifiedAgentCommand {
@@ -173,6 +175,22 @@ impl VerifiedAgentCommand {
         grant: Option<crate::agents::unattended::UnattendedGrant>,
     ) {
         self.unattended_grant = grant;
+    }
+
+    /// The orchestrator Stage 1 config that preparation attached, if any.
+    #[must_use]
+    pub(crate) const fn orchestrator_config(
+        &self,
+    ) -> Option<&crate::agents::orchestrator::OrchestratorConfig> {
+        self.orchestrator_config.as_ref()
+    }
+
+    /// Attach the parsed orchestrator Stage 1 config of the run's input.
+    pub(crate) fn attach_orchestrator_config(
+        &mut self,
+        config: Option<crate::agents::orchestrator::OrchestratorConfig>,
+    ) {
+        self.orchestrator_config = config;
     }
 }
 
@@ -367,6 +385,7 @@ pub fn parse_and_verify_agent_command(
         common,
         kind,
         unattended_grant: None,
+        orchestrator_config: None,
     })
 }
 
@@ -406,6 +425,7 @@ pub(crate) fn parse_and_verify_execution_command(
                 common,
                 kind,
                 unattended_grant: None,
+                orchestrator_config: None,
             }))
         }
         Some(
@@ -503,6 +523,7 @@ fn scan_agent_worker_command(raw: &[u8]) -> Result<(), ProtocolError> {
     scan_run_caps(&fields)?;
     scan_output_contracts(&fields)?;
     scan_content_controls(&fields)?;
+    scan_root_budget(&fields)?;
     let input_reference = fields.length_field(16, "the input bundle reference is missing")?;
     let input_fields = scan_message(input_reference, Schema::InputBundleReference)?;
     let input_digest = input_fields.length_field(3, "the input bundle digest is missing")?;
@@ -656,6 +677,17 @@ fn scan_content_controls(fields: &ScannedFields<'_>) -> Result<(), ProtocolError
         scan_message(
             fields.length_field(71, "the worker content controls are missing")?,
             Schema::WorkerContentControls,
+        )?;
+    }
+    Ok(())
+}
+
+/// Field 72 (Track E): optional monotonic `RootBudgetEnvelopeV1`.
+fn scan_root_budget(fields: &ScannedFields<'_>) -> Result<(), ProtocolError> {
+    if fields.contains(72) {
+        scan_message(
+            fields.length_field(72, "the worker root budget envelope is missing")?,
+            Schema::RootBudgetEnvelope,
         )?;
     }
     Ok(())

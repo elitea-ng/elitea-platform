@@ -44,8 +44,9 @@ const MetaKey = "floor"
 type Policy string
 
 const (
-	PolicyAddressed Policy = "addressed"
-	PolicyLead      Policy = "lead"
+	PolicyAddressed    Policy = "addressed"
+	PolicyLead         Policy = "lead"
+	PolicyOrchestrator Policy = "orchestrator"
 )
 
 // Causes of an agent turn (chat_message_group.cause).
@@ -113,8 +114,8 @@ func Parse(raw any) (Settings, error) {
 		switch key {
 		case "policy":
 			text, ok := value.(string)
-			if !ok || (Policy(text) != PolicyAddressed && Policy(text) != PolicyLead) {
-				return Settings{}, fmt.Errorf("%w: floor.policy must be addressed or lead", ErrInvalidFloor)
+			if !ok || (Policy(text) != PolicyAddressed && Policy(text) != PolicyLead && Policy(text) != PolicyOrchestrator) {
+				return Settings{}, fmt.Errorf("%w: floor.policy must be addressed, lead, or orchestrator", ErrInvalidFloor)
 			}
 			settings.Policy = Policy(text)
 		case "lead_participant_id":
@@ -130,7 +131,7 @@ func Parse(raw any) (Settings, error) {
 	if settings.Policy == PolicyLead && settings.Lead == 0 {
 		return Settings{}, fmt.Errorf("%w: floor.lead_participant_id is required with policy lead", ErrInvalidFloor)
 	}
-	if settings.Policy == PolicyAddressed {
+	if settings.Policy == PolicyAddressed || settings.Policy == PolicyOrchestrator {
 		settings.Lead = 0
 	}
 	return settings, nil

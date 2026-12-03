@@ -131,6 +131,12 @@ type CurrentAdhocStartRequest struct {
 	// CurrentApplicationStartRequest.
 	HandoffCompletion *HandoffCompletion
 	ThreadRun         *ThreadRun
+	// OrchestratorEnabled activates unpinned Orchestrator mode on the
+	// conversation's dummy responder.
+	OrchestratorEnabled bool
+	// OrchestratorExplicitlyDisabled selects raw plain-LLM adhoc execution
+	// even if floor.policy is "orchestrator".
+	OrchestratorExplicitlyDisabled bool
 }
 
 // mentionRequest is the part of an ad-hoc start the mention notifier reads,
@@ -145,6 +151,7 @@ func (request CurrentAdhocStartRequest) mentionRequest() CurrentApplicationStart
 
 func (request CurrentAdhocStartRequest) Validate() error {
 	if request.ProjectID <= 0 || request.ActorUserID <= 0 || request.TargetParticipantID < 0 ||
+		(request.OrchestratorEnabled && request.OrchestratorExplicitlyDisabled) ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentText(request.UserInput, maxCurrentAgentUserInputBytes) ||
@@ -184,17 +191,37 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if service.adhocResolver == nil {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
-	target, err := service.adhocResolver.ResolveCurrentAdhoc(ctx, request)
-	if errors.Is(err, ErrAgentTargetRequired) {
-		// Several agents and no target: under a lead the lead answers
-		// (issue 3049). Read only here, so a plain model chat pays no floor
-		// read and cannot fail on one.
+	if request.TargetParticipantID == 0 && request.OrchestratorEnabled {
 		lead, leadErr := service.adhocLead(ctx, request)
 		if leadErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
 		}
 		if lead > 0 {
 			return service.StartCurrentApplication(ctx, request.leadStart(lead))
+		}
+	}
+	target, err := service.adhocResolver.ResolveCurrentAdhoc(ctx, request)
+	if errors.Is(err, ErrAgentTargetRequired) {
+		// Several agents and no target: under a lead the lead answers
+		// (issue 3049); under floor.policy == "orchestrator" the unpinned
+		// orchestrator answers. Read only here, so a plain model chat pays
+		// no floor read and cannot fail on one.
+		lead, leadErr := service.adhocLead(ctx, request)
+		if leadErr != nil {
+			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
+		}
+		if lead > 0 {
+			return service.StartCurrentApplication(ctx, request.leadStart(lead))
+		}
+		if !request.OrchestratorExplicitlyDisabled {
+			orch, orchErr := service.isOrchestratorFloor(ctx, request)
+			if orchErr != nil {
+				return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", orchErr)
+			}
+			if orch {
+				request.OrchestratorEnabled = true
+				target, err = service.adhocResolver.ResolveCurrentAdhoc(ctx, request)
+			}
 		}
 	}
 	if err != nil {
@@ -272,6 +299,13 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	)
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("build current ad-hoc execution input: %w", err)
+	}
+	if request.OrchestratorEnabled {
+		orchConfig, orchErr := service.buildOrchestratorConfig(ctx, request)
+		if orchErr != nil {
+			return CurrentApplicationStartOutcome{}, fmt.Errorf("build orchestrator config: %w", orchErr)
+		}
+		input.OrchestratorConfig = orchConfig
 	}
 	input.InvokedSkills, input.AppliedSkills = skills.invoked, skills.applied
 	input.ContextSettings = contextSettings

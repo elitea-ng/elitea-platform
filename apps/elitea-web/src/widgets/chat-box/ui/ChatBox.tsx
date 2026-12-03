@@ -11,7 +11,7 @@
  * for features/ (R-L1, `.dependency-cruiser.cjs`'s `no-sideways-features`).
  */
 import type { ComponentRef } from 'react';
-import { memo, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { Box } from '@mui/material';
 import { useNavBlockerStore } from '@/widgets/app-shell';
@@ -73,6 +73,15 @@ type NewChatInputHandle = ComponentRef<typeof NewChatInput>;
 
 export type { ChatBoxHandle };
 
+function useOrchestratorModeState(conversationUuid: string | undefined, isAgentsPage: boolean | undefined) {
+  const [enabled, setEnabled] = useState(true);
+  useEffect(() => {
+    setEnabled(true);
+  }, [conversationUuid]);
+  const onToggle = useCallback(() => setEnabled((prev) => !prev), []);
+  return isAgentsPage ? { enabled: undefined, binding: undefined } : { enabled, binding: { enabled, onToggle } };
+}
+
 const ChatBoxInner = memo(function ChatBox({
   ref,
   conversation,
@@ -95,7 +104,7 @@ const ChatBoxInner = memo(function ChatBox({
   const onConversationCreated = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
   const { userId, userName, userAvatar, llmSettings, onSetLLMSettings, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
   const { conversationId, conversationParticipants, conversationUuid, conversationMeta, isConversationSending, projectIdString } = deriveChatBoxIds(activeConversation, projectId);
-  const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants);
+  const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants, conversationId, pendingConversationId);
 
   const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage }));
   const messages = data.messageList.messages;
@@ -173,6 +182,7 @@ const ChatBoxInner = memo(function ChatBox({
     setSelectedModel: data.setSelectedModel,
   });
   const { configuredModelProjectId } = modelSelection;
+  const orchestrator = useOrchestratorModeState(conversationUuid, isAgentsPage);
   const sendTransport = useChatBoxSend({
     deps: { createConversation: lifecycle.createConversation, uploadAttachments: data.attachments.upload.uploadAttachments },
     setChatHistory: data.setChatHistory,
@@ -193,6 +203,7 @@ const ChatBoxInner = memo(function ChatBox({
     editorTest,
     onSteerEvent: applySteeringEvent,
     unattended: unattended.wire,
+    orchestratorEnabled: orchestrator.enabled,
   });
   const { startStreamedExecution, continueStreamedExecution, regenerateStreamedExecution, reattachStreamedExecution, createConversationForSend } = sendTransport;
   // Per-interrupt cards across tabs; a fan-out wake attaches.
@@ -351,7 +362,7 @@ const ChatBoxInner = memo(function ChatBox({
             participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
             inputState={{ ...inputState, isStreaming, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
-            tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended }}
+            tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
             extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
           />
         )}

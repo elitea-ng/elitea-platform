@@ -682,6 +682,614 @@ func (*InternalToolInvokeFrameV1_Progress) isInternalToolInvokeFrameV1_Frame() {
 
 func (*InternalToolInvokeFrameV1_ResultJson) isInternalToolInvokeFrameV1_Frame() {}
 
+type SearchCapabilitiesRequestV1 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Query         string                 `protobuf:"bytes,2,opt,name=query,proto3" json:"query,omitempty"`
+	Kinds         []string               `protobuf:"bytes,3,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	Tags          []string               `protobuf:"bytes,4,rep,name=tags,proto3" json:"tags,omitempty"`
+	Limit         uint32                 `protobuf:"varint,5,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchCapabilitiesRequestV1) Reset() {
+	*x = SearchCapabilitiesRequestV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchCapabilitiesRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchCapabilitiesRequestV1) ProtoMessage() {}
+
+func (x *SearchCapabilitiesRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchCapabilitiesRequestV1.ProtoReflect.Descriptor instead.
+func (*SearchCapabilitiesRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SearchCapabilitiesRequestV1) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *SearchCapabilitiesRequestV1) GetQuery() string {
+	if x != nil {
+		return x.Query
+	}
+	return ""
+}
+
+func (x *SearchCapabilitiesRequestV1) GetKinds() []string {
+	if x != nil {
+		return x.Kinds
+	}
+	return nil
+}
+
+func (x *SearchCapabilitiesRequestV1) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *SearchCapabilitiesRequestV1) GetLimit() uint32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type CapabilityIndexEntryV1 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId     int64                  `protobuf:"varint,2,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name          string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Tags          []string               `protobuf:"bytes,5,rep,name=tags,proto3" json:"tags,omitempty"`
+	Summary       string                 `protobuf:"bytes,6,opt,name=summary,proto3" json:"summary,omitempty"`
+	Trust         string                 `protobuf:"bytes,7,opt,name=trust,proto3" json:"trust,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CapabilityIndexEntryV1) Reset() {
+	*x = CapabilityIndexEntryV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CapabilityIndexEntryV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CapabilityIndexEntryV1) ProtoMessage() {}
+
+func (x *CapabilityIndexEntryV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CapabilityIndexEntryV1.ProtoReflect.Descriptor instead.
+func (*CapabilityIndexEntryV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CapabilityIndexEntryV1) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *CapabilityIndexEntryV1) GetVersionId() int64 {
+	if x != nil {
+		return x.VersionId
+	}
+	return 0
+}
+
+func (x *CapabilityIndexEntryV1) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *CapabilityIndexEntryV1) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *CapabilityIndexEntryV1) GetTags() []string {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+func (x *CapabilityIndexEntryV1) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
+func (x *CapabilityIndexEntryV1) GetTrust() string {
+	if x != nil {
+		return x.Trust
+	}
+	return ""
+}
+
+type SearchCapabilitiesResponseV1 struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	Items         []*CapabilityIndexEntryV1 `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	TotalMatching uint32                    `protobuf:"varint,2,opt,name=total_matching,json=totalMatching,proto3" json:"total_matching,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SearchCapabilitiesResponseV1) Reset() {
+	*x = SearchCapabilitiesResponseV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchCapabilitiesResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchCapabilitiesResponseV1) ProtoMessage() {}
+
+func (x *SearchCapabilitiesResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchCapabilitiesResponseV1.ProtoReflect.Descriptor instead.
+func (*SearchCapabilitiesResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *SearchCapabilitiesResponseV1) GetItems() []*CapabilityIndexEntryV1 {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *SearchCapabilitiesResponseV1) GetTotalMatching() uint32 {
+	if x != nil {
+		return x.TotalMatching
+	}
+	return 0
+}
+
+type DescribeCapabilityRequestV1 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId     int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Id            int64                  `protobuf:"varint,3,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId     int64                  `protobuf:"varint,4,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DescribeCapabilityRequestV1) Reset() {
+	*x = DescribeCapabilityRequestV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DescribeCapabilityRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DescribeCapabilityRequestV1) ProtoMessage() {}
+
+func (x *DescribeCapabilityRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DescribeCapabilityRequestV1.ProtoReflect.Descriptor instead.
+func (*DescribeCapabilityRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DescribeCapabilityRequestV1) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *DescribeCapabilityRequestV1) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *DescribeCapabilityRequestV1) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *DescribeCapabilityRequestV1) GetVersionId() int64 {
+	if x != nil {
+		return x.VersionId
+	}
+	return 0
+}
+
+type DescribeCapabilityResponseV1 struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId int64                  `protobuf:"varint,2,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	Kind      string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name      string                 `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
+	Trust     string                 `protobuf:"bytes,5,opt,name=trust,proto3" json:"trust,omitempty"`
+	// Bounded JSON metadata (<= 32 KiB) containing only invocation-relevant
+	// fields (no secrets/credentials/full YAML).
+	SpecJson      []byte `protobuf:"bytes,6,opt,name=spec_json,json=specJson,proto3" json:"spec_json,omitempty"`
+	Truncated     bool   `protobuf:"varint,7,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DescribeCapabilityResponseV1) Reset() {
+	*x = DescribeCapabilityResponseV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DescribeCapabilityResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DescribeCapabilityResponseV1) ProtoMessage() {}
+
+func (x *DescribeCapabilityResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DescribeCapabilityResponseV1.ProtoReflect.Descriptor instead.
+func (*DescribeCapabilityResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *DescribeCapabilityResponseV1) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *DescribeCapabilityResponseV1) GetVersionId() int64 {
+	if x != nil {
+		return x.VersionId
+	}
+	return 0
+}
+
+func (x *DescribeCapabilityResponseV1) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *DescribeCapabilityResponseV1) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DescribeCapabilityResponseV1) GetTrust() string {
+	if x != nil {
+		return x.Trust
+	}
+	return ""
+}
+
+func (x *DescribeCapabilityResponseV1) GetSpecJson() []byte {
+	if x != nil {
+		return x.SpecJson
+	}
+	return nil
+}
+
+func (x *DescribeCapabilityResponseV1) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+type AdmitDelegatedLaunchRequestV1 struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ProjectId         int64                  `protobuf:"varint,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	ParentExecutionId string                 `protobuf:"bytes,2,opt,name=parent_execution_id,json=parentExecutionId,proto3" json:"parent_execution_id,omitempty"`
+	ParentGeneration  uint64                 `protobuf:"varint,3,opt,name=parent_generation,json=parentGeneration,proto3" json:"parent_generation,omitempty"`
+	Kind              string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	Id                int64                  `protobuf:"varint,5,opt,name=id,proto3" json:"id,omitempty"`
+	VersionId         int64                  `protobuf:"varint,6,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	ActiveAncestorIds []int64                `protobuf:"varint,7,rep,packed,name=active_ancestor_ids,json=activeAncestorIds,proto3" json:"active_ancestor_ids,omitempty"`
+	CurrentDepth      uint32                 `protobuf:"varint,8,opt,name=current_depth,json=currentDepth,proto3" json:"current_depth,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) Reset() {
+	*x = AdmitDelegatedLaunchRequestV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdmitDelegatedLaunchRequestV1) ProtoMessage() {}
+
+func (x *AdmitDelegatedLaunchRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdmitDelegatedLaunchRequestV1.ProtoReflect.Descriptor instead.
+func (*AdmitDelegatedLaunchRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetProjectId() int64 {
+	if x != nil {
+		return x.ProjectId
+	}
+	return 0
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetParentExecutionId() string {
+	if x != nil {
+		return x.ParentExecutionId
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetParentGeneration() uint64 {
+	if x != nil {
+		return x.ParentGeneration
+	}
+	return 0
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetId() int64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetVersionId() int64 {
+	if x != nil {
+		return x.VersionId
+	}
+	return 0
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetActiveAncestorIds() []int64 {
+	if x != nil {
+		return x.ActiveAncestorIds
+	}
+	return nil
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetCurrentDepth() uint32 {
+	if x != nil {
+		return x.CurrentDepth
+	}
+	return 0
+}
+
+type AdmitDelegatedLaunchResponseV1 struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Admitted       bool                   `protobuf:"varint,1,opt,name=admitted,proto3" json:"admitted,omitempty"`
+	RefusalCode    string                 `protobuf:"bytes,2,opt,name=refusal_code,json=refusalCode,proto3" json:"refusal_code,omitempty"`
+	RefusalMessage string                 `protobuf:"bytes,3,opt,name=refusal_message,json=refusalMessage,proto3" json:"refusal_message,omitempty"`
+	ApplicationId  int64                  `protobuf:"varint,4,opt,name=application_id,json=applicationId,proto3" json:"application_id,omitempty"`
+	VersionId      int64                  `protobuf:"varint,5,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
+	Kind           string                 `protobuf:"bytes,6,opt,name=kind,proto3" json:"kind,omitempty"`
+	Name           string                 `protobuf:"bytes,7,opt,name=name,proto3" json:"name,omitempty"`
+	// Frozen application version details JSON when admitted.
+	FrozenApplicationJson []byte `protobuf:"bytes,8,opt,name=frozen_application_json,json=frozenApplicationJson,proto3" json:"frozen_application_json,omitempty"`
+	// Canonical delegation grant JSON when applicable.
+	GrantJson            []byte   `protobuf:"bytes,9,opt,name=grant_json,json=grantJson,proto3" json:"grant_json,omitempty"`
+	RequiredToolkitTypes []string `protobuf:"bytes,10,rep,name=required_toolkit_types,json=requiredToolkitTypes,proto3" json:"required_toolkit_types,omitempty"`
+	RequiredDataClasses  []string `protobuf:"bytes,11,rep,name=required_data_classes,json=requiredDataClasses,proto3" json:"required_data_classes,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) Reset() {
+	*x = AdmitDelegatedLaunchResponseV1{}
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdmitDelegatedLaunchResponseV1) ProtoMessage() {}
+
+func (x *AdmitDelegatedLaunchResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_internal_tool_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdmitDelegatedLaunchResponseV1.ProtoReflect.Descriptor instead.
+func (*AdmitDelegatedLaunchResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetAdmitted() bool {
+	if x != nil {
+		return x.Admitted
+	}
+	return false
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetRefusalCode() string {
+	if x != nil {
+		return x.RefusalCode
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetRefusalMessage() string {
+	if x != nil {
+		return x.RefusalMessage
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetApplicationId() int64 {
+	if x != nil {
+		return x.ApplicationId
+	}
+	return 0
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetVersionId() int64 {
+	if x != nil {
+		return x.VersionId
+	}
+	return 0
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetFrozenApplicationJson() []byte {
+	if x != nil {
+		return x.FrozenApplicationJson
+	}
+	return nil
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetGrantJson() []byte {
+	if x != nil {
+		return x.GrantJson
+	}
+	return nil
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetRequiredToolkitTypes() []string {
+	if x != nil {
+		return x.RequiredToolkitTypes
+	}
+	return nil
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetRequiredDataClasses() []string {
+	if x != nil {
+		return x.RequiredDataClasses
+	}
+	return nil
+}
+
 var File_elitea_runtime_v1_internal_tool_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
@@ -730,11 +1338,75 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\bprogress\x18\x01 \x01(\v2).elitea.runtime.v1.InternalToolProgressV1H\x00R\bprogress\x12!\n" +
 	"\vresult_json\x18\x02 \x01(\fH\x00R\n" +
 	"resultJsonB\a\n" +
-	"\x05frame2\xd8\x02\n" +
+	"\x05frame\"\x98\x01\n" +
+	"\x1bSearchCapabilitiesRequestV1\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x14\n" +
+	"\x05query\x18\x02 \x01(\tR\x05query\x12\x14\n" +
+	"\x05kinds\x18\x03 \x03(\tR\x05kinds\x12\x12\n" +
+	"\x04tags\x18\x04 \x03(\tR\x04tags\x12\x14\n" +
+	"\x05limit\x18\x05 \x01(\rR\x05limitJ\x04\b\x06\x10\x10\"\xb9\x01\n" +
+	"\x16CapabilityIndexEntryV1\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
+	"\n" +
+	"version_id\x18\x02 \x01(\x03R\tversionId\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12\x12\n" +
+	"\x04tags\x18\x05 \x03(\tR\x04tags\x12\x18\n" +
+	"\asummary\x18\x06 \x01(\tR\asummary\x12\x14\n" +
+	"\x05trust\x18\a \x01(\tR\x05trustJ\x04\b\b\x10\x10\"\x8c\x01\n" +
+	"\x1cSearchCapabilitiesResponseV1\x12?\n" +
+	"\x05items\x18\x01 \x03(\v2).elitea.runtime.v1.CapabilityIndexEntryV1R\x05items\x12%\n" +
+	"\x0etotal_matching\x18\x02 \x01(\rR\rtotalMatchingJ\x04\b\x03\x10\x10\"\x85\x01\n" +
+	"\x1bDescribeCapabilityRequestV1\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\x03R\tprojectId\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\x03R\x02id\x12\x1d\n" +
+	"\n" +
+	"version_id\x18\x04 \x01(\x03R\tversionIdJ\x04\b\x05\x10\x10\"\xcc\x01\n" +
+	"\x1cDescribeCapabilityResponseV1\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
+	"\n" +
+	"version_id\x18\x02 \x01(\x03R\tversionId\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04name\x18\x04 \x01(\tR\x04name\x12\x14\n" +
+	"\x05trust\x18\x05 \x01(\tR\x05trust\x12\x1b\n" +
+	"\tspec_json\x18\x06 \x01(\fR\bspecJson\x12\x1c\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10\"\xb9\x02\n" +
+	"\x1dAdmitDelegatedLaunchRequestV1\x12\x1d\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\x03R\tprojectId\x12.\n" +
+	"\x13parent_execution_id\x18\x02 \x01(\tR\x11parentExecutionId\x12+\n" +
+	"\x11parent_generation\x18\x03 \x01(\x04R\x10parentGeneration\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x0e\n" +
+	"\x02id\x18\x05 \x01(\x03R\x02id\x12\x1d\n" +
+	"\n" +
+	"version_id\x18\x06 \x01(\x03R\tversionId\x12.\n" +
+	"\x13active_ancestor_ids\x18\a \x03(\x03R\x11activeAncestorIds\x12#\n" +
+	"\rcurrent_depth\x18\b \x01(\rR\fcurrentDepthJ\x04\b\t\x10\x10\"\xbd\x03\n" +
+	"\x1eAdmitDelegatedLaunchResponseV1\x12\x1a\n" +
+	"\badmitted\x18\x01 \x01(\bR\badmitted\x12!\n" +
+	"\frefusal_code\x18\x02 \x01(\tR\vrefusalCode\x12'\n" +
+	"\x0frefusal_message\x18\x03 \x01(\tR\x0erefusalMessage\x12%\n" +
+	"\x0eapplication_id\x18\x04 \x01(\x03R\rapplicationId\x12\x1d\n" +
+	"\n" +
+	"version_id\x18\x05 \x01(\x03R\tversionId\x12\x12\n" +
+	"\x04kind\x18\x06 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04name\x18\a \x01(\tR\x04name\x126\n" +
+	"\x17frozen_application_json\x18\b \x01(\fR\x15frozenApplicationJson\x12\x1d\n" +
+	"\n" +
+	"grant_json\x18\t \x01(\fR\tgrantJson\x124\n" +
+	"\x16required_toolkit_types\x18\n" +
+	" \x03(\tR\x14requiredToolkitTypes\x122\n" +
+	"\x15required_data_classes\x18\v \x03(\tR\x13requiredDataClassesJ\x04\b\f\x10\x102\xc3\x05\n" +
 	"\x13InternalToolService\x12h\n" +
 	"\tListTools\x12,.elitea.runtime.v1.InternalToolListRequestV1\x1a-.elitea.runtime.v1.InternalToolListResponseV1\x12f\n" +
 	"\bCallTool\x12,.elitea.runtime.v1.InternalToolCallRequestV1\x1a*.elitea.runtime.v1.InternalToolCallFrameV10\x01\x12o\n" +
-	"\rInvokeToolkit\x12..elitea.runtime.v1.InternalToolInvokeRequestV1\x1a,.elitea.runtime.v1.InternalToolInvokeFrameV10\x01BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
+	"\rInvokeToolkit\x12..elitea.runtime.v1.InternalToolInvokeRequestV1\x1a,.elitea.runtime.v1.InternalToolInvokeFrameV10\x01\x12u\n" +
+	"\x12SearchCapabilities\x12..elitea.runtime.v1.SearchCapabilitiesRequestV1\x1a/.elitea.runtime.v1.SearchCapabilitiesResponseV1\x12u\n" +
+	"\x12DescribeCapability\x12..elitea.runtime.v1.DescribeCapabilityRequestV1\x1a/.elitea.runtime.v1.DescribeCapabilityResponseV1\x12{\n" +
+	"\x14AdmitDelegatedLaunch\x120.elitea.runtime.v1.AdmitDelegatedLaunchRequestV1\x1a1.elitea.runtime.v1.AdmitDelegatedLaunchResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_elitea_runtime_v1_internal_tool_proto_rawDescOnce sync.Once
@@ -748,37 +1420,51 @@ func file_elitea_runtime_v1_internal_tool_proto_rawDescGZIP() []byte {
 	return file_elitea_runtime_v1_internal_tool_proto_rawDescData
 }
 
-var file_elitea_runtime_v1_internal_tool_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_elitea_runtime_v1_internal_tool_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_elitea_runtime_v1_internal_tool_proto_goTypes = []any{
-	(*InternalToolScopeV1)(nil),         // 0: elitea.runtime.v1.InternalToolScopeV1
-	(*InternalToolRefusalV1)(nil),       // 1: elitea.runtime.v1.InternalToolRefusalV1
-	(*InternalToolRpcErrorV1)(nil),      // 2: elitea.runtime.v1.InternalToolRpcErrorV1
-	(*InternalToolListRequestV1)(nil),   // 3: elitea.runtime.v1.InternalToolListRequestV1
-	(*InternalToolListResponseV1)(nil),  // 4: elitea.runtime.v1.InternalToolListResponseV1
-	(*InternalToolCallRequestV1)(nil),   // 5: elitea.runtime.v1.InternalToolCallRequestV1
-	(*InternalToolProgressV1)(nil),      // 6: elitea.runtime.v1.InternalToolProgressV1
-	(*InternalToolCallFrameV1)(nil),     // 7: elitea.runtime.v1.InternalToolCallFrameV1
-	(*InternalToolInvokeRequestV1)(nil), // 8: elitea.runtime.v1.InternalToolInvokeRequestV1
-	(*InternalToolInvokeFrameV1)(nil),   // 9: elitea.runtime.v1.InternalToolInvokeFrameV1
+	(*InternalToolScopeV1)(nil),            // 0: elitea.runtime.v1.InternalToolScopeV1
+	(*InternalToolRefusalV1)(nil),          // 1: elitea.runtime.v1.InternalToolRefusalV1
+	(*InternalToolRpcErrorV1)(nil),         // 2: elitea.runtime.v1.InternalToolRpcErrorV1
+	(*InternalToolListRequestV1)(nil),      // 3: elitea.runtime.v1.InternalToolListRequestV1
+	(*InternalToolListResponseV1)(nil),     // 4: elitea.runtime.v1.InternalToolListResponseV1
+	(*InternalToolCallRequestV1)(nil),      // 5: elitea.runtime.v1.InternalToolCallRequestV1
+	(*InternalToolProgressV1)(nil),         // 6: elitea.runtime.v1.InternalToolProgressV1
+	(*InternalToolCallFrameV1)(nil),        // 7: elitea.runtime.v1.InternalToolCallFrameV1
+	(*InternalToolInvokeRequestV1)(nil),    // 8: elitea.runtime.v1.InternalToolInvokeRequestV1
+	(*InternalToolInvokeFrameV1)(nil),      // 9: elitea.runtime.v1.InternalToolInvokeFrameV1
+	(*SearchCapabilitiesRequestV1)(nil),    // 10: elitea.runtime.v1.SearchCapabilitiesRequestV1
+	(*CapabilityIndexEntryV1)(nil),         // 11: elitea.runtime.v1.CapabilityIndexEntryV1
+	(*SearchCapabilitiesResponseV1)(nil),   // 12: elitea.runtime.v1.SearchCapabilitiesResponseV1
+	(*DescribeCapabilityRequestV1)(nil),    // 13: elitea.runtime.v1.DescribeCapabilityRequestV1
+	(*DescribeCapabilityResponseV1)(nil),   // 14: elitea.runtime.v1.DescribeCapabilityResponseV1
+	(*AdmitDelegatedLaunchRequestV1)(nil),  // 15: elitea.runtime.v1.AdmitDelegatedLaunchRequestV1
+	(*AdmitDelegatedLaunchResponseV1)(nil), // 16: elitea.runtime.v1.AdmitDelegatedLaunchResponseV1
 }
 var file_elitea_runtime_v1_internal_tool_proto_depIdxs = []int32{
-	0, // 0: elitea.runtime.v1.InternalToolListRequestV1.scope:type_name -> elitea.runtime.v1.InternalToolScopeV1
-	2, // 1: elitea.runtime.v1.InternalToolListResponseV1.error:type_name -> elitea.runtime.v1.InternalToolRpcErrorV1
-	0, // 2: elitea.runtime.v1.InternalToolCallRequestV1.scope:type_name -> elitea.runtime.v1.InternalToolScopeV1
-	6, // 3: elitea.runtime.v1.InternalToolCallFrameV1.progress:type_name -> elitea.runtime.v1.InternalToolProgressV1
-	2, // 4: elitea.runtime.v1.InternalToolCallFrameV1.error:type_name -> elitea.runtime.v1.InternalToolRpcErrorV1
-	6, // 5: elitea.runtime.v1.InternalToolInvokeFrameV1.progress:type_name -> elitea.runtime.v1.InternalToolProgressV1
-	3, // 6: elitea.runtime.v1.InternalToolService.ListTools:input_type -> elitea.runtime.v1.InternalToolListRequestV1
-	5, // 7: elitea.runtime.v1.InternalToolService.CallTool:input_type -> elitea.runtime.v1.InternalToolCallRequestV1
-	8, // 8: elitea.runtime.v1.InternalToolService.InvokeToolkit:input_type -> elitea.runtime.v1.InternalToolInvokeRequestV1
-	4, // 9: elitea.runtime.v1.InternalToolService.ListTools:output_type -> elitea.runtime.v1.InternalToolListResponseV1
-	7, // 10: elitea.runtime.v1.InternalToolService.CallTool:output_type -> elitea.runtime.v1.InternalToolCallFrameV1
-	9, // 11: elitea.runtime.v1.InternalToolService.InvokeToolkit:output_type -> elitea.runtime.v1.InternalToolInvokeFrameV1
-	9, // [9:12] is the sub-list for method output_type
-	6, // [6:9] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	0,  // 0: elitea.runtime.v1.InternalToolListRequestV1.scope:type_name -> elitea.runtime.v1.InternalToolScopeV1
+	2,  // 1: elitea.runtime.v1.InternalToolListResponseV1.error:type_name -> elitea.runtime.v1.InternalToolRpcErrorV1
+	0,  // 2: elitea.runtime.v1.InternalToolCallRequestV1.scope:type_name -> elitea.runtime.v1.InternalToolScopeV1
+	6,  // 3: elitea.runtime.v1.InternalToolCallFrameV1.progress:type_name -> elitea.runtime.v1.InternalToolProgressV1
+	2,  // 4: elitea.runtime.v1.InternalToolCallFrameV1.error:type_name -> elitea.runtime.v1.InternalToolRpcErrorV1
+	6,  // 5: elitea.runtime.v1.InternalToolInvokeFrameV1.progress:type_name -> elitea.runtime.v1.InternalToolProgressV1
+	11, // 6: elitea.runtime.v1.SearchCapabilitiesResponseV1.items:type_name -> elitea.runtime.v1.CapabilityIndexEntryV1
+	3,  // 7: elitea.runtime.v1.InternalToolService.ListTools:input_type -> elitea.runtime.v1.InternalToolListRequestV1
+	5,  // 8: elitea.runtime.v1.InternalToolService.CallTool:input_type -> elitea.runtime.v1.InternalToolCallRequestV1
+	8,  // 9: elitea.runtime.v1.InternalToolService.InvokeToolkit:input_type -> elitea.runtime.v1.InternalToolInvokeRequestV1
+	10, // 10: elitea.runtime.v1.InternalToolService.SearchCapabilities:input_type -> elitea.runtime.v1.SearchCapabilitiesRequestV1
+	13, // 11: elitea.runtime.v1.InternalToolService.DescribeCapability:input_type -> elitea.runtime.v1.DescribeCapabilityRequestV1
+	15, // 12: elitea.runtime.v1.InternalToolService.AdmitDelegatedLaunch:input_type -> elitea.runtime.v1.AdmitDelegatedLaunchRequestV1
+	4,  // 13: elitea.runtime.v1.InternalToolService.ListTools:output_type -> elitea.runtime.v1.InternalToolListResponseV1
+	7,  // 14: elitea.runtime.v1.InternalToolService.CallTool:output_type -> elitea.runtime.v1.InternalToolCallFrameV1
+	9,  // 15: elitea.runtime.v1.InternalToolService.InvokeToolkit:output_type -> elitea.runtime.v1.InternalToolInvokeFrameV1
+	12, // 16: elitea.runtime.v1.InternalToolService.SearchCapabilities:output_type -> elitea.runtime.v1.SearchCapabilitiesResponseV1
+	14, // 17: elitea.runtime.v1.InternalToolService.DescribeCapability:output_type -> elitea.runtime.v1.DescribeCapabilityResponseV1
+	16, // 18: elitea.runtime.v1.InternalToolService.AdmitDelegatedLaunch:output_type -> elitea.runtime.v1.AdmitDelegatedLaunchResponseV1
+	13, // [13:19] is the sub-list for method output_type
+	7,  // [7:13] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_internal_tool_proto_init() }
@@ -805,7 +1491,7 @@ func file_elitea_runtime_v1_internal_tool_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_internal_tool_proto_rawDesc), len(file_elitea_runtime_v1_internal_tool_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

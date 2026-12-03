@@ -100,6 +100,9 @@ type RuntimeContextAuthorization struct {
 	// value is read from the claimed row for exactly that reason — a
 	// conversation the REQUEST named would authorize nothing.
 	ConversationID string
+	// Orchestrator is true strictly for claimed adhoc executions backed by an
+	// active orchestrator root budget envelope (scopes AudienceOrchestrator run tokens).
+	Orchestrator bool
 }
 
 // RuntimeContextAuthorizer applies the same workload-certificate, session,
@@ -426,13 +429,14 @@ func (s *EliteaClientTokenService) resolveTokenValue(
 		// reaches here with its actor's token row (#1473), never the
 		// project system token.
 		token, err = s.runTokens.Issue(runtoken.Binding{
-			ExecutionID: claim.ExecutionID,
-			Generation:  claim.Generation,
-			ClaimID:     claim.ClaimID,
-			FenceToken:  claim.FenceToken,
-			ProjectID:   authorization.ResourceProjectID,
-			UserID:      expectedPrincipalID,
-			TokenID:     tokenID,
+			ExecutionID:  claim.ExecutionID,
+			Generation:   claim.Generation,
+			ClaimID:      claim.ClaimID,
+			FenceToken:   claim.FenceToken,
+			ProjectID:    authorization.ResourceProjectID,
+			UserID:       expectedPrincipalID,
+			TokenID:      tokenID,
+			Orchestrator: authorization.Orchestrator,
 		})
 		if err != nil || len(token) == 0 || len(token) > maxEliteaClientTokenBytes {
 			return EliteaClientTokenContext{}, runtimeContextUnavailable(runtimeContextStageRunToken)

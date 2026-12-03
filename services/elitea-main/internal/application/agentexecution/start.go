@@ -373,6 +373,9 @@ type CurrentApplicationStartService struct {
 	// humanMessages stores a people-only message (WithHumanMessages,
 	// people_message.go); nil refuses one.
 	humanMessages HumanMessageStore
+	// orchestratorCaps resolves actor-visible Stage 1 capabilities for
+	// unpinned Orchestrator turns (WithOrchestratorCapabilities, orchestrator.go).
+	orchestratorCaps Stage1CapabilityReader
 }
 
 // WithAttachmentImages attaches the reader that lets an attached IMAGE reach

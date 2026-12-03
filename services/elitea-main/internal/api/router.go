@@ -716,8 +716,9 @@ type RouterConfig struct {
 
 	// Inventory is the facade in front of the Inventory provider service —
 	// the second provider, mounted through the same shared packages.
-	Inventory         *v2inventory.Route
-	CurrentAgentStart http.Handler
+	Inventory                       *v2inventory.Route
+	CurrentAgentStart               http.Handler
+	CurrentOrchestratorCapabilities http.Handler
 	// SupportAssistantStart is the agent-execution use case the support
 	// assistant's predict route delegates to — the SAME use case
 	// CurrentAgentStart's route drives, not a second one. Left nil, the predict

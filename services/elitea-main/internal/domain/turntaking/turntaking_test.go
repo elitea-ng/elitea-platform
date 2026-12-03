@@ -17,6 +17,8 @@ func TestParse(t *testing.T) {
 	}{
 		{"absent", nil, Default, true},
 		{"addressed", map[string]any{"policy": "addressed"}, Default, true},
+		{"orchestrator", map[string]any{"policy": "orchestrator"}, Settings{Policy: PolicyOrchestrator}, true},
+		{"orchestrator drops the lead", map[string]any{"policy": "orchestrator", "lead_participant_id": float64(12)}, Settings{Policy: PolicyOrchestrator}, true},
 		{"lead", map[string]any{"policy": "lead", "lead_participant_id": float64(12)}, Settings{PolicyLead, 12}, true},
 		{"addressed drops the lead", map[string]any{"policy": "addressed", "lead_participant_id": float64(12)}, Default, true},
 		{"lead needs an id", map[string]any{"policy": "lead"}, Settings{}, false},

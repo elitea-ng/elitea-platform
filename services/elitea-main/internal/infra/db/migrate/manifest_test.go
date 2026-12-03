@@ -1399,7 +1399,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and distinct member) and the rule fires security_signal_rule_fires (one
 	// derived signal per rule, group and aligned window, at most 20
 	// contributing event ids) (issue 2355, ADR-0058 E1.14a). No permission.
-	require.EqualValues(t, 298, Head(shared))
+	//
+	// 299: shared/0299_execution_root_budgets.sql, creates
+	// elitea_runtime.execution_root_budgets to hold monotonic per-root token,
+	// cost, child-spawn, depth, and hard-deadline bounds.
+	require.EqualValues(t, 299, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
