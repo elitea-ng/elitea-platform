@@ -10,7 +10,7 @@ export function switchToModel(
   selectSavedOrDefaultModel: () => void,
 ): () => void {
   return () => {
-    onChangeParticipant(undefined);
+    onChangeParticipant(null);
     selectSavedOrDefaultModel();
   };
 }

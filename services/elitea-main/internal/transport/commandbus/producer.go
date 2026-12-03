@@ -78,8 +78,23 @@ type Producer struct {
 	// content answers an agent execution command's content controls
 	// (ADR-0043 decisions 3 and 4); nil leaves the field absent (the
 	// worker's defaults).
-	content  ContentControlsResolver
-	refusals DispatchRefusalRecorder
+	content    ContentControlsResolver
+	rootBudget RootBudgetResolver
+	refusals   DispatchRefusalRecorder
+}
+
+// RootBudgetResolver answers the monotonic RootBudgetEnvelopeV1 for a root
+// execution (nil leaves the field absent so non-orchestrator commands stay
+// byte-identical).
+type RootBudgetResolver interface {
+	WorkerRootBudget(ctx context.Context, command *runtimev1.WorkerCommandV1) (*runtimev1.RootBudgetEnvelopeV1, error)
+}
+
+// WithRootBudget makes every agent execution command this producer prepares
+// carry its stored root budget envelope when one exists.
+func (p *Producer) WithRootBudget(resolver RootBudgetResolver) *Producer {
+	p.rootBudget = resolver
+	return p
 }
 
 // OutputContractsResolver answers field 70 of an agent execution command
@@ -303,6 +318,13 @@ func (p *Producer) prepareCommand(ctx context.Context, command *runtimev1.Worker
 				command.Tracestate = ts
 			}
 		}
+	}
+	if p.rootBudget != nil && command.GetAgentExecution() != nil {
+		budget, err := p.rootBudget.WorkerRootBudget(ctx, command)
+		if err != nil {
+			return executionapp.PreparedCommandEnvelope{}, fmt.Errorf("assemble the worker root budget: %w", err)
+		}
+		command.RootBudget = budget
 	}
 	if err := validateBoundedStrings(command, p.config.Limits.MaxStringBytes); err != nil {
 		return executionapp.PreparedCommandEnvelope{}, err

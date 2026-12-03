@@ -1,0 +1,352 @@
+package agentexecution
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
+)
+
+func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
+	if CurrentOrchestratorStartContract != "agent.execute.orchestrator.v1" {
+		t.Fatalf("contract drifted: %q", CurrentOrchestratorStartContract)
+	}
+
+	baseBody := func(extra string) string {
+		return `{"payload":{"user_input":"hello"` + extra + `},"project_id":7,"participant_id":0,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","llm_settings":{"model_name":"gpt-4o","model_project_id":7}`
+	}
+
+	t.Run("orchestrator contract enables orchestrator on unpinned turn", func(t *testing.T) {
+		useCase := &currentStartUseCaseStub{outcome: agentexecutionapp.CurrentApplicationStartOutcome{
+			ExecutionID: "exec-orch", CommandID: "cmd-orch", ResponseMessageID: "resp-orch", Created: true,
+		}}
+		route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
+		req := httptest.NewRequest(
+			http.MethodPost,
+			"/api/v2/elitea_core/messages/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOrchestratorStartContract,
+			strings.NewReader(baseBody("")+`,"orchestrator":{"enabled":true}}`),
+		)
+		req.Header.Set("Content-Type", "application/json")
+		authtest.SignIn(req, "11")
+		req.RemoteAddr = "10.0.0.8:43120"
+
+		rec := httptest.NewRecorder()
+		route.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || useCase.adhocCalls != 1 || !useCase.adhocRequest.OrchestratorEnabled || useCase.adhocRequest.OrchestratorExplicitlyDisabled {
+			t.Fatalf("status=%d calls=%d req=%+v body=%s", rec.Code, useCase.adhocCalls, useCase.adhocRequest, rec.Body.String())
+		}
+	})
+
+	t.Run("adhoc contract respects explicit orchestrator flag", func(t *testing.T) {
+		for _, tc := range []struct {
+			name             string
+			flag             bool
+			wantEnabled      bool
+			wantExplicitOff  bool
+		}{
+			{name: "enabled", flag: true, wantEnabled: true, wantExplicitOff: false},
+			{name: "disabled", flag: false, wantEnabled: false, wantExplicitOff: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				useCase := &currentStartUseCaseStub{outcome: agentexecutionapp.CurrentApplicationStartOutcome{
+					ExecutionID: "exec-adhoc", CommandID: "cmd-adhoc", ResponseMessageID: "resp-adhoc", Created: true,
+				}}
+				route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
+				body := baseBody("") + `,"orchestrator":{"enabled":true}}`
+				if !tc.flag {
+					body = baseBody("") + `,"orchestrator":{"enabled":false}}`
+				}
+				rec := httptest.NewRecorder()
+				route.ServeHTTP(rec, currentAdhocStartRequest(body))
+				if rec.Code != http.StatusOK || useCase.adhocCalls != 1 ||
+					useCase.adhocRequest.OrchestratorEnabled != tc.wantEnabled ||
+					useCase.adhocRequest.OrchestratorExplicitlyDisabled != tc.wantExplicitOff {
+					t.Fatalf("status=%d calls=%d req=%+v body=%s", rec.Code, useCase.adhocCalls, useCase.adhocRequest, rec.Body.String())
+				}
+			})
+		}
+	})
+
+	t.Run("rejects orchestrator on application contract and addressed_to on orchestrator contract", func(t *testing.T) {
+		useCase := &currentStartUseCaseStub{}
+		route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
+
+		appWithOrch := `{"payload":{"user_input":"hello"},"project_id":7,"participant_id":21,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","orchestrator":{"enabled":true}}`
+		rec1 := httptest.NewRecorder()
+		route.ServeHTTP(rec1, currentStartRequest(appWithOrch))
+		if rec1.Code != http.StatusUnprocessableEntity || useCase.calls != 0 {
+			t.Fatalf("expected 422 on app+orchestrator, got status=%d calls=%d", rec1.Code, useCase.calls)
+		}
+
+		orchAddressed := httptest.NewRequest(
+			http.MethodPost,
+			"/api/v2/elitea_core/messages/prompt_lib/7/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOrchestratorStartContract,
+			strings.NewReader(baseBody("")+`,"addressed_to":[21]}`),
+		)
+		orchAddressed.Header.Set("Content-Type", "application/json")
+		authtest.SignIn(orchAddressed, "11")
+		rec2 := httptest.NewRecorder()
+		route.ServeHTTP(rec2, orchAddressed)
+		if rec2.Code != http.StatusUnprocessableEntity || useCase.adhocCalls != 0 {
+			t.Fatalf("expected 422 on orchestrator+addressed_to, got status=%d calls=%d", rec2.Code, useCase.adhocCalls)
+		}
+	})
+}
+
+type orchestratorCapabilitiesStub struct {
+	searchOut  agentexecutionapp.SearchCapabilitiesOutcome
+	searchErr  error
+	describeOut agentexecutionapp.DescribeCapabilityOutcome
+	describeErr error
+	admitOut   agentexecutionapp.AdmitDelegatedLaunchOutcome
+	admitErr   error
+}
+
+func (s *orchestratorCapabilitiesStub) SearchCapabilities(_ context.Context, _ agentexecutionapp.SearchCapabilitiesRequest) (agentexecutionapp.SearchCapabilitiesOutcome, error) {
+	return s.searchOut, s.searchErr
+}
+
+func (s *orchestratorCapabilitiesStub) DescribeCapability(_ context.Context, _ agentexecutionapp.DescribeCapabilityRequest) (agentexecutionapp.DescribeCapabilityOutcome, error) {
+	return s.describeOut, s.describeErr
+}
+
+func (s *orchestratorCapabilitiesStub) AdmitDelegatedLaunch(_ context.Context, _ agentexecutionapp.AdmitDelegatedLaunchRequest) (agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
+	return s.admitOut, s.admitErr
+}
+
+type orchestratorRunTokenValidatorFunc func(context.Context, string, string) (auth.User, runtoken.Binding, error)
+
+func (f orchestratorRunTokenValidatorFunc) ValidateRunToken(ctx context.Context, token, audience string) (auth.User, runtoken.Binding, error) {
+	return f(ctx, token, audience)
+}
+
+func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
+	stub := &orchestratorCapabilitiesStub{
+		searchOut: agentexecutionapp.SearchCapabilitiesOutcome{
+			Items:         []agentexecutionapp.CapabilityEntry{{ID: 5, Kind: "agent", Name: "Helper", Trust: "not_required"}},
+			TotalMatching: 1,
+		},
+		describeOut: agentexecutionapp.DescribeCapabilityOutcome{
+			ID: 5, VersionID: 9, Kind: "agent", Name: "Helper", Trust: "untrusted",
+			SpecJSON: []byte(`{"description":"helper"}`),
+		},
+		admitOut: agentexecutionapp.AdmitDelegatedLaunchOutcome{
+			Admitted: true, ApplicationID: 5, VersionID: 9, Kind: "agent", Name: "Helper",
+		},
+	}
+
+	permissions := currentStartPermissionResolverFunc(func(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
+		// Owner "11" and member "12" are allowed in project 7 only. Foreign user "99" is denied; other user "13" lacks chat permission.
+		if projectID != "7" {
+			return auth.PermissionResolution{}, nil
+		}
+		switch user.UserID {
+		case "11", "12":
+			return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
+		case "13":
+			return auth.PermissionResolution{UserID: 13, Permissions: []string{"models.chat.conversations.list"}}, nil
+		default:
+			return auth.PermissionResolution{}, nil
+		}
+	})
+
+	runValidator := orchestratorRunTokenValidatorFunc(func(_ context.Context, token, audience string) (auth.User, runtoken.Binding, error) {
+		if audience != runtoken.AudienceOrchestrator {
+			return auth.User{}, runtoken.Binding{}, errors.New("wrong audience")
+		}
+		switch token {
+		case "elmrt_project7":
+			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: 7, ExecutionID: "exec-1"}, nil
+		case "elmrt_project8":
+			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: 8, ExecutionID: "exec-2"}, nil
+		default:
+			return auth.User{}, runtoken.Binding{}, errors.New("bad run token")
+		}
+	})
+
+	route, err := NewOrchestratorCapabilitiesRoute(
+		stub,
+		apimw.AuthConfig{
+			PrincipalValidator: currentStartPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
+				if user.ID == "" {
+					return auth.User{}, errors.New("missing user")
+				}
+				return user, nil
+			}),
+			FormSessions: authtest.FormSessions{},
+			Validator:    authtest.Tokens{},
+		},
+		runValidator,
+		permissions,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	internalAdmitRoute, err := NewOrchestratorAdmitLaunchRoute(
+		stub,
+		apimw.AuthConfig{
+			PrincipalValidator: currentStartPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
+				if user.ID == "" {
+					return auth.User{}, errors.New("missing user")
+				}
+				return user, nil
+			}),
+			FormSessions: authtest.FormSessions{},
+			Validator:    authtest.Tokens{},
+		},
+		runValidator,
+		permissions,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// B2: Public HTTP route MUST NOT serve /admit_launch (only internal mTLS gRPC serves unredacted launch specs).
+	forgedPublicAdmit := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v2/elitea_core/orchestrator/capabilities/7/admit_launch",
+		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":5,"current_depth":1}`),
+	)
+	forgedPublicAdmit.Header.Set("Content-Type", "application/json")
+	authtest.SignIn(forgedPublicAdmit, "11")
+	publicAdmitRec := httptest.NewRecorder()
+	route.ServeHTTP(publicAdmitRec, forgedPublicAdmit)
+	if publicAdmitRec.Code != http.StatusNotFound && publicAdmitRec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 404/405 for /admit_launch on public route, got status=%d body=%s", publicAdmitRec.Code, publicAdmitRec.Body.String())
+	}
+
+	endpoints := []struct {
+		name   string
+		target http.Handler
+		path   string
+		body   string
+	}{
+		{"search", route, "/api/v2/elitea_core/orchestrator/capabilities/7/search", `{"query":"helper","limit":5}`},
+		{"describe", route, "/api/v2/elitea_core/orchestrator/capabilities/7/describe", `{"kind":"agent","id":5}`},
+		{"admit_launch", internalAdmitRoute, "/api/v2/elitea_core/orchestrator/capabilities/7/admit_launch", `{"parent_execution_id":"exec-1","kind":"agent","id":5,"current_depth":1}`},
+	}
+
+	for _, ep := range endpoints {
+		t.Run(ep.name, func(t *testing.T) {
+			cases := []struct {
+				label      string
+				userID     string
+				path       string
+				bearer     string
+				forgedHdr  bool
+				wantStatus int
+			}{
+				{label: "owner", userID: "11", path: ep.path, wantStatus: http.StatusOK},
+				{label: "member", userID: "12", path: ep.path, wantStatus: http.StatusOK},
+				{label: "other_user_no_perm", userID: "13", path: ep.path, wantStatus: http.StatusForbidden},
+				{label: "foreign_project", userID: "11", path: strings.Replace(ep.path, "/7/", "/8/", 1), wantStatus: http.StatusForbidden},
+				{label: "unauthenticated", userID: "", path: ep.path, wantStatus: http.StatusUnauthorized},
+				{label: "forged_x_auth_header", userID: "", path: ep.path, forgedHdr: true, wantStatus: http.StatusUnauthorized},
+				{label: "run_token_same_project", bearer: "elmrt_project7", path: ep.path, wantStatus: http.StatusOK},
+				{label: "run_token_wrong_project", bearer: "elmrt_project8", path: ep.path, wantStatus: http.StatusForbidden},
+				{label: "run_token_cross_project_target", bearer: "elmrt_project7", path: strings.Replace(ep.path, "/7/", "/8/", 1), wantStatus: http.StatusForbidden},
+			}
+			for _, tc := range cases {
+				t.Run(tc.label, func(t *testing.T) {
+					req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(ep.body))
+					req.Header.Set("Content-Type", "application/json")
+					if tc.userID != "" {
+						authtest.SignIn(req, tc.userID)
+					}
+					if tc.bearer != "" {
+						req.Header.Set("Authorization", "Bearer "+tc.bearer)
+					}
+					if tc.forgedHdr {
+						req.Header.Set("X-Auth-User-Id", "11")
+						req.Header.Set("X-Auth-Email", "forged@example.com")
+					}
+					rec := httptest.NewRecorder()
+					ep.target.ServeHTTP(rec, req)
+					if rec.Code != tc.wantStatus {
+						t.Fatalf("%s/%s: got status=%d want=%d body=%s", ep.name, tc.label, rec.Code, tc.wantStatus, rec.Body.String())
+					}
+				})
+			}
+		})
+	}
+
+	// Uniform 404 when hidden/foreign/missing entity raises ErrCapabilityNotFound.
+	stub.describeErr = agentexecutionapp.ErrCapabilityNotFound
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/orchestrator/capabilities/7/describe", strings.NewReader(`{"kind":"agent","id":999}`))
+	req.Header.Set("Content-Type", "application/json")
+	authtest.SignIn(req, "11")
+	rec := httptest.NewRecorder()
+	route.ServeHTTP(rec, req)
+	var notFound map[string]string
+	if rec.Code != http.StatusNotFound || json.Unmarshal(rec.Body.Bytes(), &notFound) != nil || notFound["error"] != "not_found" {
+		t.Fatalf("expected uniform 404, got status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Real signer enforcement: a non-orchestrator run token (Orchestrator=false) is refused
+	// on orchestrator routes while an orchestrator run token (Orchestrator=true) succeeds.
+	signer, err := runtoken.NewSigner(runtoken.DeriveKey([]byte("pat-signing-key")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signerValidator := orchestratorRunTokenValidatorFunc(func(_ context.Context, token, audience string) (auth.User, runtoken.Binding, error) {
+		b, err := signer.Verify(token, audience)
+		if err != nil {
+			return auth.User{}, runtoken.Binding{}, err
+		}
+		return auth.User{ID: "11", UserID: "11"}, b, nil
+	})
+	signedAuthCfg := apimw.AuthConfig{
+		PrincipalValidator: currentStartPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
+			return user, nil
+		}),
+		FormSessions: authtest.FormSessions{},
+		Validator:    authtest.Tokens{},
+	}
+	signedRoute, err := NewOrchestratorCapabilitiesRoute(stub, signedAuthCfg, signerValidator, permissions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonOrchTok, err := signer.Issue(runtoken.Binding{
+		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 7, UserID: 11, TokenID: 1,
+		Orchestrator: false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	orchTok, err := signer.Issue(runtoken.Binding{
+		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: 7, UserID: 11, TokenID: 1,
+		Orchestrator: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		tok    string
+		status int
+	}{
+		{"non_orchestrator_token_rejected", nonOrchTok, http.StatusUnauthorized},
+		{"orchestrator_token_allowed", orchTok, http.StatusOK},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/orchestrator/capabilities/7/search", strings.NewReader(`{"query":"helper","limit":5}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+tc.tok)
+		w := httptest.NewRecorder()
+		signedRoute.ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Fatalf("%s: got status=%d want=%d body=%s", tc.name, w.Code, tc.status, w.Body.String())
+		}
+	}
+}

@@ -61,20 +61,33 @@ pub fn parse_agent_execution_input(
     Ok(message)
 }
 
-/// Validate the input as [`request_from`] does, and also return its
-/// admitted unattended grant (ADR-0045). An absent grant answers `None`.
-///
-/// # Errors
-///
-/// Returns the same errors as [`request_from`].
-pub(crate) fn request_and_grant_from(
+pub(crate) fn orchestrator_config_from(
+    message: &AgentExecutionInputV1,
+) -> Result<Option<super::orchestrator::OrchestratorConfig>, AgentProtocolError> {
+    message
+        .orchestrator_config
+        .as_ref()
+        .map(super::orchestrator::OrchestratorConfig::from_proto)
+        .transpose()
+        .map_err(AgentProtocolError::InvalidInput)
+}
+
+pub(crate) fn request_with_attachments_from(
     message: AgentExecutionInputV1,
     kind: AgentExecutionKind,
     binding: AgentInputBinding,
-) -> Result<(AgentExecutionRequest, Option<UnattendedGrant>), AgentProtocolError> {
+) -> Result<
+    (
+        AgentExecutionRequest,
+        Option<UnattendedGrant>,
+        Option<super::orchestrator::OrchestratorConfig>,
+    ),
+    AgentProtocolError,
+> {
     let grant = grant_from_input(&message)?;
+    let orchestrator = orchestrator_config_from(&message)?;
     let request = request_from(message, kind, binding)?;
-    Ok((request, grant))
+    Ok((request, grant, orchestrator))
 }
 
 #[cfg(test)]

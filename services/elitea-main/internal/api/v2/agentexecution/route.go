@@ -35,6 +35,7 @@ const (
 	CurrentApplicationStartPath              = "/api/v2/elitea_core/messages/prompt_lib/{projectID}/{conversationID}"
 	CurrentApplicationStartContract          = "agent.execute.application.v1"
 	CurrentAdhocStartContract                = "agent.execute.adhoc.v1"
+	CurrentOrchestratorStartContract         = "agent.execute.orchestrator.v1"
 	CurrentRegenerationPath                  = "/api/v2/elitea_core/regenerate/prompt_lib/{projectID}/{responseMessageID}"
 	CurrentRegenerationContract              = "agent.regenerate.v1"
 	CurrentContinuationPath                  = "/api/v2/elitea_core/continue_predict/prompt_lib/{projectID}/{conversationID}"
@@ -212,6 +213,13 @@ type currentApplicationStartBody struct {
 	// 7c): at most 16 positive unique participant ids. Empty or absent: the
 	// conversation's floor decides.
 	AddressedTo []int64 `json:"addressed_to"`
+	// Orchestrator controls whether an unpinned turn runs in autonomous
+	// Orchestrator mode or plain ad-hoc model mode.
+	Orchestrator *startOrchestratorBody `json:"orchestrator"`
+}
+
+type startOrchestratorBody struct {
+	Enabled bool `json:"enabled"`
 }
 
 type currentRegenerationBody struct {
@@ -254,7 +262,9 @@ type currentContinuationBody struct {
 func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter, request *http.Request) {
 	projectID, ok := positiveCanonicalID(chi.URLParam(request, "projectID"))
 	contract := request.URL.Query().Get("execution_contract")
-	if !ok || (contract != CurrentApplicationStartContract && contract != CurrentAdhocStartContract) {
+	if !ok || (contract != CurrentApplicationStartContract &&
+		contract != CurrentAdhocStartContract &&
+		contract != CurrentOrchestratorStartContract) {
 		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
@@ -397,6 +407,10 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 			writeUnsupportedBecause(writer, []string{"the message names no agent of this conversation to answer it"})
 			return
 		}
+		if body.Orchestrator != nil {
+			writeUnsupported(writer)
+			return
+		}
 		outcome, err = handler.useCase.StartCurrentApplication(
 			request.Context(),
 			agentexecutionapp.CurrentApplicationStartRequest{
@@ -415,13 +429,22 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 				AddressedTo:      body.AddressedTo,
 			},
 		)
-	case CurrentAdhocStartContract:
-		// A model chat has no floor (ADR-0050 decision 7c): addressing
-		// agents through it is refused, not dropped.
+	case CurrentAdhocStartContract, CurrentOrchestratorStartContract:
+		// A plain model chat has no floor (ADR-0050 decision 7c); unpinned
+		// orchestrator turns only apply when addressed_to is empty.
 		if body.ParticipantID < 0 || !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
 			len(body.AddressedTo) > 0 {
 			writeUnsupported(writer)
 			return
+		}
+		orchestratorEnabled := false
+		orchestratorExplicitlyDisabled := false
+		if contract == CurrentOrchestratorStartContract {
+			orchestratorEnabled = body.Orchestrator == nil || body.Orchestrator.Enabled
+			orchestratorExplicitlyDisabled = body.Orchestrator != nil && !body.Orchestrator.Enabled
+		} else if body.Orchestrator != nil {
+			orchestratorEnabled = body.Orchestrator.Enabled
+			orchestratorExplicitlyDisabled = !body.Orchestrator.Enabled
 		}
 		outcome, err = handler.useCase.StartCurrentAdhoc(
 			request.Context(),
@@ -430,14 +453,16 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 				ProjectID: projectID, ActorUserID: actorUserID,
 				ConversationUUID: conversationID, TargetParticipantID: body.ParticipantID,
 				QuestionID: body.QuestionID, UserInput: body.Payload.UserInput,
-				InteractionUUID:  body.InteractionUUID,
-				LLMSettings:      bytes.Clone(body.LLMSettings),
-				Attachments:      attachments,
-				MentionedUserIDs: mentioned,
-				MentionsEveryone: body.SendingToEveryone,
-				TriggerOrigin:    origin,
-				ProjectSkillIDs:  projectSkillIDs,
-				Unattended:       body.Unattended.request(),
+				InteractionUUID:                body.InteractionUUID,
+				LLMSettings:                    bytes.Clone(body.LLMSettings),
+				Attachments:                    attachments,
+				MentionedUserIDs:               mentioned,
+				MentionsEveryone:               body.SendingToEveryone,
+				TriggerOrigin:                  origin,
+				ProjectSkillIDs:                projectSkillIDs,
+				Unattended:                     body.Unattended.request(),
+				OrchestratorEnabled:            orchestratorEnabled,
+				OrchestratorExplicitlyDisabled: orchestratorExplicitlyDisabled,
 			},
 		)
 	}

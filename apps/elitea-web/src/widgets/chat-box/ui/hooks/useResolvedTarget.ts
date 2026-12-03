@@ -28,7 +28,7 @@ export function targetParticipant(
   meta: unknown,
   stickyParticipantId?: string,
 ): unknown {
-  const picked = activeParticipant !== undefined && activeParticipant !== null;
+  const picked = activeParticipant !== undefined;
   const lead = picked ? undefined : leadParticipantOf(meta, participants);
   return lead ?? resolveTargetParticipant(activeParticipant, participants, stickyParticipantId);
 }
@@ -39,9 +39,9 @@ export function useResolvedTarget(
   messages: readonly { readonly participantId?: string | undefined }[] | undefined,
   meta?: unknown,
 ): ResolvedTarget {
-  // With several agents and none picked, the agent the history last addressed. A pick wins, so the
-  // history (a new array on every streamed frame) is not scanned then.
-  const picked = activeParticipant !== undefined && activeParticipant !== null;
+  // With several agents and none picked (`undefined`), the agent the history last addressed.
+  // An explicit pick (including `null` from "Switch to model") skips sticky history resolution.
+  const picked = activeParticipant !== undefined;
   const stickyParticipantId = useMemo(() => (picked ? undefined : stickyAgentParticipantId(messages, participants)), [picked, messages, participants]);
   return useMemo(
     () => resolvedTarget(targetParticipant(activeParticipant, participants, meta, stickyParticipantId)),

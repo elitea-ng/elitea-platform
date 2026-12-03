@@ -2190,6 +2190,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 
 	var currentIndexStart http.Handler
 	var currentAgentStart http.Handler
+	var currentOrchestratorCapabilities http.Handler
+	var internalOrchestratorAdmit http.Handler
 	// The support assistant's half of the agent-execution wiring. It is
 	// assigned ONLY inside the `publicRoutes.AgentStart != nil` guard below:
 	// assigning a nil concrete value to an interface variable yields a
@@ -2637,6 +2639,26 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			)
 			if err != nil {
 				return fmt.Errorf("compose current agent-start route: %w", err)
+			}
+		}
+		if publicRoutes.OrchestratorCapabilities != nil {
+			currentOrchestratorCapabilities, err = agentexecutionapi.NewOrchestratorCapabilitiesRoute(
+				publicRoutes.OrchestratorCapabilities,
+				apiGroupAuth,
+				runTokens.Validator,
+				legacyrbac.NewPostgresResolver(pool),
+			)
+			if err != nil {
+				return fmt.Errorf("compose current orchestrator-capabilities route: %w", err)
+			}
+			internalOrchestratorAdmit, err = agentexecutionapi.NewOrchestratorAdmitLaunchRoute(
+				publicRoutes.OrchestratorCapabilities,
+				apiGroupAuth,
+				runTokens.Validator,
+				legacyrbac.NewPostgresResolver(pool),
+			)
+			if err != nil {
+				return fmt.Errorf("compose internal orchestrator-admit route: %w", err)
 			}
 		}
 		if publicRoutes.ToolkitExecuteRead != nil {
@@ -3312,8 +3334,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		CurrentConfigurationMutation:  currentConfigurationMutation,
 		CurrentIndexStart:             currentIndexStart,
 		DeepWiki:                      deepwikiRoute,
-		Inventory:                     inventoryRoute,
-		CurrentAgentStart:             currentAgentStart,
+		Inventory:                       inventoryRoute,
+		CurrentAgentStart:               currentAgentStart,
+		CurrentOrchestratorCapabilities: currentOrchestratorCapabilities,
 		// The support assistant's predict route delegates to the SAME
 		// agent-execution use case CurrentAgentStart's HTTP route drives — not a
 		// second pipeline. A support turn is an ordinary agent run in a hidden
@@ -3485,7 +3508,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The internal platform gRPC listener (#1359 D1), when the runtime
 	// configuration opens one.
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
-		services, err := platformServices(r, platformClientsFromEnv(os.Getenv), logger)
+		services, err := platformServicesWithAdmit(r, internalOrchestratorAdmit, platformClientsFromEnv(os.Getenv), logger)
 		if err != nil {
 			return nil, err
 		}

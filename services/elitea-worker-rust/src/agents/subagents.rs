@@ -70,9 +70,10 @@ use crate::transport::model_facade::{ModelAdapterKind, ModelFacade, ModelInvocat
 use crate::transport::runtime_context::ClaimScopedEliteaContext;
 
 /// Toolsets a child is never offered, by name.
-pub(crate) const WITHHELD_TOOLSETS: [&str; 2] = [
+pub(crate) const WITHHELD_TOOLSETS: [&str; 3] = [
     "elitea_nested_applications",
     elitea_agent_runtime::lazy_tools::TOOLSET_NAME,
+    super::orchestrator::ORCHESTRATOR_TOOLSET_NAME,
 ];
 
 /// One message a brief's excerpt may quote (#1831).

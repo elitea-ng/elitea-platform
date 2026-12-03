@@ -1,0 +1,551 @@
+package agentexecution
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+)
+
+// Stage 1/2/3 progressive-disclosure and RootBudgetEnvelope bounds.
+const (
+	MaxCapabilityIndexItems       = 64
+	MaxCapabilityIndexBytes       = 16 * 1024
+	MaxSearchCapabilitiesLimit    = 15
+	MaxDescribeCapabilityBytes    = 32 * 1024
+	MaxCapabilitySummaryChars     = 160
+	MaxCapabilityTags             = 5
+	MaxCapabilityTagChars         = 32
+	DefaultRootBudgetMaxTokens    = uint64(1_000_000)
+	DefaultRootBudgetMaxCostMicro = uint64(50_000_000)
+	DefaultRootBudgetMaxSpawns    = uint32(12)
+	DefaultRootBudgetTTL          = 30 * time.Minute
+)
+
+// Refusal codes returned by AdmitDelegatedLaunch.
+const (
+	LaunchRefusalCompositionInvalid = applicationcomposition.Code
+	LaunchRefusalDelegationMissing  = "DELEGATION_GRANT_MISSING"
+	LaunchRefusalRetired            = "APPLICATION_RETIRED"
+	LaunchRefusalBudgetExceeded     = "DELEGATION_BUDGET_EXCEEDED"
+)
+
+// ErrCapabilityNotFound is returned uniformly for missing, foreign, hidden,
+// or unauthorized capabilities so no existence oracle is exposed.
+var ErrCapabilityNotFound = errors.New("capability not found")
+
+// CapabilityEntry is one actor-visible capability in Stage 1 / SearchCapabilities.
+type CapabilityEntry struct {
+	ID        int64    `json:"id"`
+	VersionID int64    `json:"version_id,omitempty"`
+	Kind      string   `json:"kind"`
+	Name      string   `json:"name"`
+	Tags      []string `json:"tags,omitempty"`
+	Summary   string   `json:"summary,omitempty"`
+	Trust     string   `json:"trust"`
+}
+
+// CapabilityIndex is the frozen Stage 1 index attached to OrchestratorConfigV1.
+type CapabilityIndex struct {
+	Entries          []CapabilityEntry
+	JSONBytes        []byte
+	SearchOnlyMode   bool
+	TotalCount       uint32
+	MaxDelegationMax uint32
+}
+
+// RootBudget is the monotonic budget envelope created once at root admission.
+type RootBudget struct {
+	RootExecutionID    string
+	ProjectID          int64
+	MaxTokens          uint64
+	MaxCostMicros      uint64
+	MaxChildSpawns     uint32
+	MaxDelegationDepth uint32
+	HardDeadline       time.Time
+}
+
+// DefaultRootBudget creates the initial monotonic budget for a root turn.
+func DefaultRootBudget(rootExecutionID string, projectID int64, now time.Time) *RootBudget {
+	depth := uint32(applicationcomposition.MaxAgentTiers)
+	if depth == 0 {
+		depth = 1
+	}
+	return &RootBudget{
+		RootExecutionID:    rootExecutionID,
+		ProjectID:          projectID,
+		MaxTokens:          DefaultRootBudgetMaxTokens,
+		MaxCostMicros:      DefaultRootBudgetMaxCostMicro,
+		MaxChildSpawns:     DefaultRootBudgetMaxSpawns,
+		MaxDelegationDepth: depth,
+		HardDeadline:       now.UTC().Add(DefaultRootBudgetTTL),
+	}
+}
+
+// Proto converts the budget into its signed WorkerCommandV1 proto representation.
+func (b *RootBudget) Proto() *runtimev1.RootBudgetEnvelopeV1 {
+	if b == nil {
+		return nil
+	}
+	return &runtimev1.RootBudgetEnvelopeV1{
+		RootExecutionId:    b.RootExecutionID,
+		MaxTotalTokens:     b.MaxTokens,
+		MaxTotalCostMicros: b.MaxCostMicros,
+		HardDeadlineUnixMs: b.HardDeadline.UTC().UnixMilli(),
+		MaxChildSpawns:     b.MaxChildSpawns,
+		MaxDelegationDepth: b.MaxDelegationDepth,
+	}
+}
+
+// Clone returns a shallow copy of RootBudget.
+func (b *RootBudget) Clone() *RootBudget {
+	if b == nil {
+		return nil
+	}
+	clone := *b
+	return &clone
+}
+
+// Stage1CapabilityReader resolves actor-visible capabilities for an Orchestrator turn.
+type Stage1CapabilityReader interface {
+	ListActorVisibleCapabilities(ctx context.Context, projectID, actorUserID int64) ([]CapabilityEntry, error)
+}
+
+// WithOrchestratorCapabilities configures Stage 1 capability resolution on the start service.
+func (service *CurrentApplicationStartService) WithOrchestratorCapabilities(reader Stage1CapabilityReader) *CurrentApplicationStartService {
+	if service != nil {
+		service.orchestratorCaps = reader
+	}
+	return service
+}
+
+// BuildCapabilityIndex bounds and serializes actor-visible capabilities for Stage 1.
+func BuildCapabilityIndex(raw []CapabilityEntry) (CapabilityIndex, error) {
+	maxDepth := uint32(applicationcomposition.MaxAgentTiers)
+	if maxDepth == 0 {
+		maxDepth = 1
+	}
+	normalized := make([]CapabilityEntry, 0, len(raw))
+	for _, entry := range raw {
+		if entry.ID <= 0 || entry.Name == "" || !validCapabilityKind(entry.Kind) {
+			continue
+		}
+		normalized = append(normalized, normalizeCapabilityEntry(entry))
+	}
+	sort.Slice(normalized, func(i, j int) bool {
+		if normalized[i].Kind != normalized[j].Kind {
+			return normalized[i].Kind < normalized[j].Kind
+		}
+		if normalized[i].Name != normalized[j].Name {
+			return normalized[i].Name < normalized[j].Name
+		}
+		return normalized[i].ID < normalized[j].ID
+	})
+	total := uint32(len(normalized))
+	if len(normalized) > MaxCapabilityIndexItems {
+		return CapabilityIndex{
+			SearchOnlyMode:   true,
+			TotalCount:       total,
+			MaxDelegationMax: maxDepth,
+		}, nil
+	}
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		return CapabilityIndex{}, err
+	}
+	if len(encoded) > MaxCapabilityIndexBytes {
+		return CapabilityIndex{
+			SearchOnlyMode:   true,
+			TotalCount:       total,
+			MaxDelegationMax: maxDepth,
+		}, nil
+	}
+	return CapabilityIndex{
+		Entries:          normalized,
+		JSONBytes:        encoded,
+		SearchOnlyMode:   false,
+		TotalCount:       total,
+		MaxDelegationMax: maxDepth,
+	}, nil
+}
+
+func (service *CurrentApplicationStartService) buildOrchestratorConfig(
+	ctx context.Context,
+	request CurrentAdhocStartRequest,
+) (*runtimev1.OrchestratorConfigV1, error) {
+	maxDepth := uint32(applicationcomposition.MaxAgentTiers)
+	if maxDepth == 0 {
+		maxDepth = 1
+	}
+	if service.orchestratorCaps == nil {
+		return &runtimev1.OrchestratorConfigV1{
+			Enabled:            true,
+			CapabilityIndexJson: []byte("[]"),
+			SearchOnlyMode:     false,
+			TotalCapabilities:  0,
+			MaxDelegationDepth: maxDepth,
+		}, nil
+	}
+	entries, err := service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, request.ActorUserID)
+	if err != nil {
+		return nil, err
+	}
+	index, err := BuildCapabilityIndex(entries)
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.OrchestratorConfigV1{
+		Enabled:             true,
+		CapabilityIndexJson: index.JSONBytes,
+		SearchOnlyMode:      index.SearchOnlyMode,
+		TotalCapabilities:   index.TotalCount,
+		MaxDelegationDepth:  index.MaxDelegationMax,
+	}, nil
+}
+
+// SearchCapabilitiesRequest filters project capabilities for Stage 1 overflow.
+type SearchCapabilitiesRequest struct {
+	ProjectID   int64
+	ActorUserID int64
+	Query       string
+	Kinds       []string
+	Tags        []string
+	Limit       int
+}
+
+// SearchCapabilitiesOutcome holds matched bounded capability entries.
+type SearchCapabilitiesOutcome struct {
+	Items         []CapabilityEntry
+	TotalMatching uint32
+}
+
+// DescribeCapabilityRequest asks for Stage 2 invocation metadata of one capability.
+type DescribeCapabilityRequest struct {
+	ProjectID   int64
+	ActorUserID int64
+	Kind        string
+	ID          int64
+	VersionID   int64
+}
+
+// DescribeCapabilityOutcome holds bounded Stage 2 metadata.
+type DescribeCapabilityOutcome struct {
+	ID        int64
+	VersionID int64
+	Kind      string
+	Name      string
+	Trust     string
+	SpecJSON  []byte
+	Truncated bool
+}
+
+// AdmitDelegatedLaunchRequest validates a Stage 3 capability launch.
+type AdmitDelegatedLaunchRequest struct {
+	ProjectID         int64
+	ActorUserID       int64
+	ParentExecutionID string
+	ParentGeneration  uint64
+	Kind              string
+	ID                int64
+	VersionID         int64
+	ActiveAncestorIDs []int64
+	CurrentDepth      uint32
+}
+
+// AdmitDelegatedLaunchOutcome describes whether the launch is admitted or refused.
+type AdmitDelegatedLaunchOutcome struct {
+	Admitted              bool
+	RefusalCode           string
+	RefusalMessage        string
+	ApplicationID         int64
+	VersionID             int64
+	Kind                  string
+	Name                  string
+	FrozenApplicationJSON []byte
+	GrantJSON             []byte
+	RequiredToolkitTypes  []string
+	RequiredDataClasses   []string
+}
+
+// OrchestratorCapabilityBackend backs SearchCapabilities, DescribeCapability,
+// and AdmitDelegatedLaunch in PostgreSQL under actor RBAC + folder visibility.
+type OrchestratorCapabilityBackend interface {
+	SearchCapabilities(ctx context.Context, req SearchCapabilitiesRequest) (SearchCapabilitiesOutcome, error)
+	DescribeCapability(ctx context.Context, req DescribeCapabilityRequest) (DescribeCapabilityOutcome, error)
+	AdmitDelegatedLaunch(ctx context.Context, req AdmitDelegatedLaunchRequest) (AdmitDelegatedLaunchOutcome, error)
+}
+
+// OrchestratorCapabilityService validates inputs and delegates to the backend.
+type OrchestratorCapabilityService struct {
+	backend OrchestratorCapabilityBackend
+}
+
+// NewOrchestratorCapabilityService creates a capability discovery/launch service.
+func NewOrchestratorCapabilityService(backend OrchestratorCapabilityBackend) (*OrchestratorCapabilityService, error) {
+	if backend == nil {
+		return nil, errors.New("orchestrator capability backend is required")
+	}
+	return &OrchestratorCapabilityService{backend: backend}, nil
+}
+
+// SearchCapabilities searches actor-visible capabilities bounded to MaxSearchCapabilitiesLimit.
+func (s *OrchestratorCapabilityService) SearchCapabilities(
+	ctx context.Context,
+	req SearchCapabilitiesRequest,
+) (SearchCapabilitiesOutcome, error) {
+	if s == nil || s.backend == nil {
+		return SearchCapabilitiesOutcome{}, ErrCapabilityNotFound
+	}
+	if req.ProjectID <= 0 || req.ActorUserID <= 0 {
+		return SearchCapabilitiesOutcome{}, ErrCapabilityNotFound
+	}
+	limit := req.Limit
+	if limit <= 0 || limit > MaxSearchCapabilitiesLimit {
+		limit = MaxSearchCapabilitiesLimit
+	}
+	req.Limit = limit
+	req.Query = strings.TrimSpace(req.Query)
+	out, err := s.backend.SearchCapabilities(ctx, req)
+	if err != nil {
+		return SearchCapabilitiesOutcome{}, err
+	}
+	for i := range out.Items {
+		out.Items[i] = normalizeCapabilityEntry(out.Items[i])
+	}
+	if len(out.Items) > limit {
+		out.Items = out.Items[:limit]
+	}
+	return out, nil
+}
+
+// DescribeCapability returns bounded Stage 2 metadata or uniform ErrCapabilityNotFound.
+func (s *OrchestratorCapabilityService) DescribeCapability(
+	ctx context.Context,
+	req DescribeCapabilityRequest,
+) (DescribeCapabilityOutcome, error) {
+	if s == nil || s.backend == nil || req.ProjectID <= 0 || req.ActorUserID <= 0 || req.ID <= 0 || !validCapabilityKind(req.Kind) {
+		return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
+	}
+	out, err := s.backend.DescribeCapability(ctx, req)
+	if err != nil {
+		return DescribeCapabilityOutcome{}, err
+	}
+	out.Trust = normalizeTrustState(out.Trust)
+	if len(out.SpecJSON) > MaxDescribeCapabilityBytes {
+		wrapped, _ := json.Marshal(map[string]any{
+			"truncated":   true,
+			"preview":     truncateUTF8Runes(string(out.SpecJSON), MaxDescribeCapabilityBytes/2),
+			"description": "Capability metadata exceeded 32 KiB limit and was truncated.",
+		})
+		out.SpecJSON = wrapped
+		out.Truncated = true
+	}
+	return out, nil
+}
+
+// AdmitDelegatedLaunch enforces depth/cycle/RBAC/visibility/delegation bounds.
+func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
+	ctx context.Context,
+	req AdmitDelegatedLaunchRequest,
+) (AdmitDelegatedLaunchOutcome, error) {
+	if s == nil || s.backend == nil || req.ProjectID <= 0 || req.ActorUserID <= 0 || req.ID <= 0 {
+		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
+	}
+	if req.Kind != "agent" && req.Kind != "pipeline" {
+		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
+	}
+	if strings.TrimSpace(req.ParentExecutionID) == "" {
+		return AdmitDelegatedLaunchOutcome{
+			Admitted:       false,
+			RefusalCode:    LaunchRefusalDelegationMissing,
+			RefusalMessage: "Parent execution identity is required for delegated launch.",
+		}, nil
+	}
+	maxDepth := uint32(applicationcomposition.MaxAgentTiers)
+	if maxDepth == 0 {
+		maxDepth = 1
+	}
+	if req.CurrentDepth >= maxDepth {
+		return AdmitDelegatedLaunchOutcome{
+			Admitted:       false,
+			RefusalCode:    LaunchRefusalCompositionInvalid,
+			RefusalMessage: applicationcomposition.RuntimeMessage,
+		}, nil
+	}
+	if slices.Contains(req.ActiveAncestorIDs, req.ID) {
+		return AdmitDelegatedLaunchOutcome{
+			Admitted:       false,
+			RefusalCode:    LaunchRefusalCompositionInvalid,
+			RefusalMessage: applicationcomposition.RuntimeMessage,
+		}, nil
+	}
+	return s.backend.AdmitDelegatedLaunch(ctx, req)
+}
+
+// FilterAndRankCapabilities applies query/kind/tag filters and relevance sorting.
+func FilterAndRankCapabilities(entries []CapabilityEntry, req SearchCapabilitiesRequest) ([]CapabilityEntry, uint32) {
+	kindFilter := make(map[string]struct{}, len(req.Kinds))
+	for _, k := range req.Kinds {
+		if validCapabilityKind(k) {
+			kindFilter[k] = struct{}{}
+		}
+	}
+	tagFilter := make(map[string]struct{}, len(req.Tags))
+	for _, tag := range req.Tags {
+		trimmed := strings.ToLower(strings.TrimSpace(tag))
+		if trimmed != "" {
+			tagFilter[trimmed] = struct{}{}
+		}
+	}
+	q := strings.ToLower(strings.TrimSpace(req.Query))
+	type scored struct {
+		entry CapabilityEntry
+		score int
+	}
+	var matches []scored
+	for _, entry := range entries {
+		if !validCapabilityKind(entry.Kind) || entry.ID <= 0 || entry.Name == "" {
+			continue
+		}
+		if len(kindFilter) > 0 {
+			if _, ok := kindFilter[entry.Kind]; !ok {
+				continue
+			}
+		}
+		if len(tagFilter) > 0 && !entryHasAllTags(entry.Tags, tagFilter) {
+			continue
+		}
+		score := 1
+		if q != "" {
+			score = capabilityMatchScore(entry, q)
+			if score == 0 {
+				continue
+			}
+		}
+		matches = append(matches, scored{entry: normalizeCapabilityEntry(entry), score: score})
+	}
+	sort.Slice(matches, func(i, j int) bool {
+		if matches[i].score != matches[j].score {
+			return matches[i].score > matches[j].score
+		}
+		if matches[i].entry.Kind != matches[j].entry.Kind {
+			return matches[i].entry.Kind < matches[j].entry.Kind
+		}
+		if matches[i].entry.Name != matches[j].entry.Name {
+			return matches[i].entry.Name < matches[j].entry.Name
+		}
+		return matches[i].entry.ID < matches[j].entry.ID
+	})
+	total := uint32(len(matches))
+	limit := req.Limit
+	if limit <= 0 || limit > MaxSearchCapabilitiesLimit {
+		limit = MaxSearchCapabilitiesLimit
+	}
+	out := make([]CapabilityEntry, 0, min(len(matches), limit))
+	for i := 0; i < len(matches) && i < limit; i++ {
+		out = append(out, matches[i].entry)
+	}
+	return out, total
+}
+
+func entryHasAllTags(tags []string, required map[string]struct{}) bool {
+	present := make(map[string]struct{}, len(tags))
+	for _, tag := range tags {
+		present[strings.ToLower(strings.TrimSpace(tag))] = struct{}{}
+	}
+	for req := range required {
+		if _, ok := present[req]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func capabilityMatchScore(entry CapabilityEntry, q string) int {
+	nameLower := strings.ToLower(entry.Name)
+	summaryLower := strings.ToLower(entry.Summary)
+	switch {
+	case nameLower == q:
+		return 100
+	case strings.HasPrefix(nameLower, q):
+		return 75
+	case strings.Contains(nameLower, q):
+		return 50
+	}
+	for _, tag := range entry.Tags {
+		if strings.Contains(strings.ToLower(tag), q) {
+			return 35
+		}
+	}
+	if strings.Contains(summaryLower, q) {
+		return 20
+	}
+	return 0
+}
+
+func validCapabilityKind(kind string) bool {
+	switch kind {
+	case "agent", "pipeline", "skill", "toolkit":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeTrustState(trust string) string {
+	switch trust {
+	case "trusted", "untrusted", "not_required":
+		return trust
+	default:
+		return "not_required"
+	}
+}
+
+func normalizeCapabilityEntry(entry CapabilityEntry) CapabilityEntry {
+	tags := make([]string, 0, min(len(entry.Tags), MaxCapabilityTags))
+	for _, tag := range entry.Tags {
+		trimmed := strings.TrimSpace(tag)
+		if trimmed == "" {
+			continue
+		}
+		tags = append(tags, truncateUTF8Runes(trimmed, MaxCapabilityTagChars))
+		if len(tags) == MaxCapabilityTags {
+			break
+		}
+	}
+	return CapabilityEntry{
+		ID:        entry.ID,
+		VersionID: entry.VersionID,
+		Kind:      entry.Kind,
+		Name:      strings.TrimSpace(entry.Name),
+		Tags:      tags,
+		Summary:   truncateUTF8Runes(strings.TrimSpace(entry.Summary), MaxCapabilitySummaryChars),
+		Trust:     normalizeTrustState(entry.Trust),
+	}
+}
+
+func truncateUTF8Runes(s string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= maxRunes {
+		return s
+	}
+	var out strings.Builder
+	count := 0
+	for _, r := range s {
+		if count >= maxRunes {
+			break
+		}
+		out.WriteRune(r)
+		count++
+	}
+	return out.String()
+}

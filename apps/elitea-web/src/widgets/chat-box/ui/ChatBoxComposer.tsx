@@ -31,6 +31,7 @@ import type { useChatBoxModelSelection } from './hooks/useChatBoxModelSelection'
 import type { useChatBoxParticipant } from './hooks/useChatBoxParticipant';
 import type { useChatBoxState } from './hooks/useChatBoxState';
 import type { ChatBoxUnattended } from './hooks/useChatBoxUnattended';
+import { isApplicationParticipant } from './hooks/useChatBoxSend.helpers';
 import type { ResolvedTarget } from './hooks/useResolvedTarget';
 
 type NewChatInputHandle = ComponentRef<typeof NewChatInput>;
@@ -77,6 +78,7 @@ interface ChatBoxComposerProps {
     readonly onSetLLMSettings: ((settings: Readonly<Record<string, unknown>>) => void) | undefined;
     readonly onEditLlmSettings: () => void;
     readonly unattended: ChatBoxUnattended;
+    readonly orchestrator?: { readonly enabled: boolean; readonly onToggle: () => void } | undefined;
   };
   readonly extensions: {
     readonly contextIndicator: ReactNode;
@@ -155,6 +157,9 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
           attachments: { attachments: data.attachments.state.attachments, onAttachFiles: data.attachments.state.onAttachFiles, disabled: areAttachmentsDisabled },
           internalTools: { disabled: isInputLoading, tools: tools.internal.internalToolsButtonTools, onToolChange: tools.internal.handleInternalToolChange },
           model: { llmSettings: tools.llmSettings, onSetLLMSettings: tools.onSetLLMSettings, selectedModel: tools.model.selectedLlmModel, onSelectModel: tools.model.handleSelectModel, models: tools.model.modelsList, shown: !participantForEditor },
+          ...(tools.orchestrator !== undefined && !isApplicationParticipant(participant.target.participant)
+            ? { orchestrator: { ...tools.orchestrator, disabled: isInputLoading } }
+            : {}),
           clearChat: { disabled: shouldDisableClearChat(isStreaming, conversation.messageCount), onClear: composer.actions.handleClear },
           refs: { attachmentButtonRef: refs.attachmentButtonRef, voiceButtonRef: refs.voiceButtonRef, voiceInputRef: chatInputRef },
           voice: readAloud.voicePlayerProps,

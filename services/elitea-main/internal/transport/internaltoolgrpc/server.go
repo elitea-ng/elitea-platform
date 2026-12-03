@@ -63,11 +63,12 @@ const (
 var keepaliveInterval = 15 * time.Second
 
 // Server implements runtimev1.InternalToolServiceServer over the public
-// HTTP handler.
+// HTTP handler (and an optional internal-only handler for Stage 3 admit_launch).
 type Server struct {
 	runtimev1.UnimplementedInternalToolServiceServer
-	handler http.Handler
-	logger  *slog.Logger
+	handler      http.Handler
+	admitHandler http.Handler
+	logger       *slog.Logger
 }
 
 // NewServer builds the service over handler, elitea-main's public handler.
@@ -79,6 +80,13 @@ func NewServer(handler http.Handler, logger *slog.Logger) (*Server, error) {
 		logger = slog.Default()
 	}
 	return &Server{handler: handler, logger: logger}, nil
+}
+
+// WithAdmitLaunchHandler attaches the internal-only Stage 3 admit_launch
+// handler served strictly over mTLS gRPC (never mounted on the public router).
+func (s *Server) WithAdmitLaunchHandler(handler http.Handler) *Server {
+	s.admitHandler = handler
+	return s
 }
 
 // PlatformService declares the service for the platform listener, admitting
@@ -265,6 +273,174 @@ func (s *Server) InvokeToolkit(request *runtimev1.InternalToolInvokeRequestV1, s
 	sender.mu.Lock()
 	defer sender.mu.Unlock()
 	return stream.Send(&runtimev1.InternalToolInvokeFrameV1{Frame: &runtimev1.InternalToolInvokeFrameV1_ResultJson{ResultJson: writer.Body()}})
+}
+
+func (s *Server) serveOrchestratorJSON(ctx context.Context, target http.Handler, path string, payload any, out any) error {
+	if target == nil {
+		return status.Error(codes.FailedPrecondition, "orchestrator capability handler is not configured")
+	}
+	body, err := json.Marshal(payload)
+	if err != nil || len(body) > maxRequestBytes {
+		return status.Error(codes.InvalidArgument, "orchestrator capability request is too large")
+	}
+	httpRequest, err := s.request(ctx, path, body, "application/json")
+	if err != nil {
+		return err
+	}
+	writer := platformcall.NewBuffer(maxAnswerBytes)
+	if aborted := platformcall.Serve(target, writer, httpRequest, s.logger); aborted {
+		if err := platformcall.ContextStatus(ctx); err != nil {
+			return err
+		}
+		return status.Error(codes.Unavailable, "the tool call broke")
+	}
+	if err := platformcall.ContextStatus(ctx); err != nil {
+		return err
+	}
+	if !platformcall.Success(writer.Status()) {
+		return refuse(ctx, writer.Status(), writer.Body())
+	}
+	if writer.TooLarge() {
+		return status.Errorf(codes.ResourceExhausted, "the orchestrator response exceeds %d bytes", maxAnswerBytes)
+	}
+	if err := json.Unmarshal(writer.Body(), out); err != nil {
+		return status.Error(codes.Internal, "the orchestrator response is not valid JSON")
+	}
+	return nil
+}
+
+// SearchCapabilities searches actor-visible project capabilities for Stage 1 overflow.
+func (s *Server) SearchCapabilities(
+	ctx context.Context,
+	request *runtimev1.SearchCapabilitiesRequestV1,
+) (*runtimev1.SearchCapabilitiesResponseV1, error) {
+	if request.GetProjectId() <= 0 {
+		return nil, status.Error(codes.InvalidArgument, "project_id must be positive")
+	}
+	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/search"
+	var dto struct {
+		Items []struct {
+			ID        int64    `json:"id"`
+			VersionID int64    `json:"version_id"`
+			Kind      string   `json:"kind"`
+			Name      string   `json:"name"`
+			Tags      []string `json:"tags"`
+			Summary   string   `json:"summary"`
+			Trust     string   `json:"trust"`
+		} `json:"items"`
+		TotalMatching uint32 `json:"total_matching"`
+	}
+	payload := map[string]any{
+		"query": request.GetQuery(),
+		"kinds": request.GetKinds(),
+		"tags":  request.GetTags(),
+		"limit": request.GetLimit(),
+	}
+	if err := s.serveOrchestratorJSON(ctx, s.handler, path, payload, &dto); err != nil {
+		return nil, err
+	}
+	items := make([]*runtimev1.CapabilityIndexEntryV1, 0, len(dto.Items))
+	for _, entry := range dto.Items {
+		items = append(items, &runtimev1.CapabilityIndexEntryV1{
+			Id:        entry.ID,
+			VersionId: entry.VersionID,
+			Kind:      entry.Kind,
+			Name:      entry.Name,
+			Tags:      entry.Tags,
+			Summary:   entry.Summary,
+			Trust:     entry.Trust,
+		})
+	}
+	return &runtimev1.SearchCapabilitiesResponseV1{
+		Items:         items,
+		TotalMatching: dto.TotalMatching,
+	}, nil
+}
+
+// DescribeCapability retrieves bounded Stage 2 capability metadata.
+func (s *Server) DescribeCapability(
+	ctx context.Context,
+	request *runtimev1.DescribeCapabilityRequestV1,
+) (*runtimev1.DescribeCapabilityResponseV1, error) {
+	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
+		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
+	}
+	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/describe"
+	var dto struct {
+		ID        int64           `json:"id"`
+		VersionID int64           `json:"version_id"`
+		Kind      string          `json:"kind"`
+		Name      string          `json:"name"`
+		Trust     string          `json:"trust"`
+		SpecJSON  json.RawMessage `json:"spec_json"`
+		Truncated bool            `json:"truncated"`
+	}
+	payload := map[string]any{
+		"kind":       request.GetKind(),
+		"id":         request.GetId(),
+		"version_id": request.GetVersionId(),
+	}
+	if err := s.serveOrchestratorJSON(ctx, s.handler, path, payload, &dto); err != nil {
+		return nil, err
+	}
+	return &runtimev1.DescribeCapabilityResponseV1{
+		Id:        dto.ID,
+		VersionId: dto.VersionID,
+		Kind:      dto.Kind,
+		Name:      dto.Name,
+		Trust:     dto.Trust,
+		SpecJson:  dto.SpecJSON,
+		Truncated: dto.Truncated,
+	}, nil
+}
+
+// AdmitDelegatedLaunch enforces Stage 3 delegated launch authorization & composition checks.
+func (s *Server) AdmitDelegatedLaunch(
+	ctx context.Context,
+	request *runtimev1.AdmitDelegatedLaunchRequestV1,
+) (*runtimev1.AdmitDelegatedLaunchResponseV1, error) {
+	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
+		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
+	}
+	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/admit_launch"
+	var dto struct {
+		Admitted              bool            `json:"admitted"`
+		RefusalCode           string          `json:"refusal_code"`
+		RefusalMessage        string          `json:"refusal_message"`
+		ApplicationID         int64           `json:"application_id"`
+		VersionID             int64           `json:"version_id"`
+		Kind                  string          `json:"kind"`
+		Name                  string          `json:"name"`
+		FrozenApplicationJSON json.RawMessage `json:"frozen_application_json"`
+		GrantJSON             json.RawMessage `json:"grant_json"`
+		RequiredToolkitTypes  []string        `json:"required_toolkit_types"`
+		RequiredDataClasses   []string        `json:"required_data_classes"`
+	}
+	payload := map[string]any{
+		"parent_execution_id": request.GetParentExecutionId(),
+		"parent_generation":   request.GetParentGeneration(),
+		"kind":                request.GetKind(),
+		"id":                  request.GetId(),
+		"version_id":          request.GetVersionId(),
+		"active_ancestor_ids": request.GetActiveAncestorIds(),
+		"current_depth":       request.GetCurrentDepth(),
+	}
+	if err := s.serveOrchestratorJSON(ctx, s.admitHandler, path, payload, &dto); err != nil {
+		return nil, err
+	}
+	return &runtimev1.AdmitDelegatedLaunchResponseV1{
+		Admitted:              dto.Admitted,
+		RefusalCode:           dto.RefusalCode,
+		RefusalMessage:        dto.RefusalMessage,
+		ApplicationId:         dto.ApplicationID,
+		VersionId:             dto.VersionID,
+		Kind:                  dto.Kind,
+		Name:                  dto.Name,
+		FrozenApplicationJson: dto.FrozenApplicationJSON,
+		GrantJson:             dto.GrantJSON,
+		RequiredToolkitTypes:  dto.RequiredToolkitTypes,
+		RequiredDataClasses:   dto.RequiredDataClasses,
+	}, nil
 }
 
 // request builds one in-process POST.

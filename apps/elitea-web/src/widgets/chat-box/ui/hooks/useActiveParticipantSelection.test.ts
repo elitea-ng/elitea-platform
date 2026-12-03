@@ -59,4 +59,41 @@ describe('useActiveParticipantSelection', () => {
 
     expect(result.current.activeParticipant).toBeUndefined();
   });
+
+  it('keeps an explicit null ("Switch to model") without falling back to remembered picks', () => {
+    const { result } = renderHook(() => useActiveParticipantSelection({ active: undefined }, [AGENT_ROW], 'conv-a'));
+
+    act(() => { result.current.onChangeParticipant({ id: '101' }); });
+    expect(result.current.activeParticipant).toBe(AGENT_ROW);
+
+    act(() => { result.current.onChangeParticipant(null); });
+    expect(result.current.activeParticipant).toBeNull();
+  });
+
+  it('clears remembered null when switching to another conversation or new chat, while carrying an initial pick across creation', () => {
+    const initialProps: { convId: string | undefined; participants: readonly unknown[] } = {
+      convId: 'conv-a',
+      participants: [AGENT_ROW],
+    };
+    const { result, rerender } = renderHook(
+      ({ convId, participants }: { convId: string | undefined; participants: readonly unknown[] }) =>
+        useActiveParticipantSelection({ active: undefined }, participants, convId),
+      { initialProps },
+    );
+
+    act(() => { result.current.onChangeParticipant(null); });
+    expect(result.current.activeParticipant).toBeNull();
+
+    // Navigating in-SPA from Conv A (__model__) to unstored Conv B must NOT leak null.
+    rerender({ convId: 'conv-b', participants: [OTHER_ROW] });
+    expect(result.current.activeParticipant).toBeUndefined();
+
+    // Navigating to /chat (undefined) and picking an agent carries across creation (`undefined -> conv-c`), then clears on conv-d.
+    rerender({ convId: undefined, participants: [] });
+    act(() => { result.current.onChangeParticipant({ id: '101' }); });
+    rerender({ convId: 'conv-c', participants: [AGENT_ROW] });
+    expect(result.current.activeParticipant).toBe(AGENT_ROW);
+    rerender({ convId: 'conv-d', participants: [AGENT_ROW] });
+    expect(result.current.activeParticipant).toBeUndefined();
+  });
 });

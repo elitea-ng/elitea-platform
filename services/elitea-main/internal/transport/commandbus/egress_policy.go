@@ -46,6 +46,13 @@ func (p *AgentExecutionProducer) WithContentControls(resolver ContentControlsRes
 	return p
 }
 
+// WithRootBudget makes the agent execution commands carry their root budget
+// envelope when one was admitted.
+func (p *AgentExecutionProducer) WithRootBudget(resolver RootBudgetResolver) *AgentExecutionProducer {
+	p.producer.WithRootBudget(resolver)
+	return p
+}
+
 // WithEgressPolicy makes the index ingest commands carry their policy.
 func (p *IndexIngestProducer) WithEgressPolicy(resolver EgressPolicyResolver) *IndexIngestProducer {
 	p.producer.WithEgressPolicy(resolver)

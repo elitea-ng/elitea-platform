@@ -664,6 +664,9 @@ struct ToolState {
     list: Option<pb::internal_tool_list_response_v1::Outcome>,
     call_frames: Vec<pb::InternalToolCallFrameV1>,
     invoke_frames: Vec<pb::InternalToolInvokeFrameV1>,
+    capabilities: Vec<pb::CapabilityIndexEntryV1>,
+    describe_responses: std::collections::HashMap<(String, i64), pb::DescribeCapabilityResponseV1>,
+    admit_responses: std::collections::HashMap<(String, i64), pb::AdmitDelegatedLaunchResponseV1>,
     refusal: Option<(u16, Bytes)>,
     calls: Vec<RecordedCall>,
     hang: bool,
@@ -705,6 +708,33 @@ impl FakeInternalTools {
         self.state().list = Some(pb::internal_tool_list_response_v1::Outcome::ResultJson(
             Bytes::from(result_json.to_owned()),
         ));
+        self
+    }
+
+    #[must_use]
+    pub fn with_capabilities(self, capabilities: Vec<pb::CapabilityIndexEntryV1>) -> Self {
+        self.state().capabilities = capabilities;
+        self
+    }
+
+    #[must_use]
+    pub fn with_describe_capability(self, resp: pb::DescribeCapabilityResponseV1) -> Self {
+        self.state()
+            .describe_responses
+            .insert((resp.kind.clone(), resp.id), resp);
+        self
+    }
+
+    #[must_use]
+    pub fn with_admit_launch(
+        self,
+        kind: &str,
+        id: i64,
+        resp: pb::AdmitDelegatedLaunchResponseV1,
+    ) -> Self {
+        self.state()
+            .admit_responses
+            .insert((kind.to_owned(), id), resp);
         self
     }
 
@@ -887,6 +917,67 @@ impl InternalToolService for FakeInternalTools {
         });
         let frames = state.invoke_frames.clone().into_iter().map(Ok);
         Ok(Response::new(Box::pin(futures_util::stream::iter(frames))))
+    }
+
+    async fn search_capabilities(
+        &self,
+        request: Request<pb::SearchCapabilitiesRequestV1>,
+    ) -> Result<Response<pb::SearchCapabilitiesResponseV1>, Status> {
+        self.admit(request.metadata())?;
+        let req = request.into_inner();
+        let q = req.query.to_ascii_lowercase();
+        let state = self.state();
+        let matched: Vec<_> = state
+            .capabilities
+            .iter()
+            .filter(|c| {
+                (req.kinds.is_empty() || req.kinds.contains(&c.kind))
+                    && (q.is_empty()
+                        || c.name.to_ascii_lowercase().contains(&q)
+                        || c.summary.to_ascii_lowercase().contains(&q))
+            })
+            .cloned()
+            .collect();
+        let total = u32::try_from(matched.len()).unwrap_or(u32::MAX);
+        let limit = if req.limit == 0 {
+            15
+        } else {
+            req.limit as usize
+        };
+        Ok(Response::new(pb::SearchCapabilitiesResponseV1 {
+            items: matched.into_iter().take(limit).collect(),
+            total_matching: total,
+        }))
+    }
+
+    async fn describe_capability(
+        &self,
+        request: Request<pb::DescribeCapabilityRequestV1>,
+    ) -> Result<Response<pb::DescribeCapabilityResponseV1>, Status> {
+        self.admit(request.metadata())?;
+        let req = request.into_inner();
+        let state = self.state();
+        state
+            .describe_responses
+            .get(&(req.kind, req.id))
+            .cloned()
+            .map(Response::new)
+            .ok_or_else(|| Status::not_found("capability not found"))
+    }
+
+    async fn admit_delegated_launch(
+        &self,
+        request: Request<pb::AdmitDelegatedLaunchRequestV1>,
+    ) -> Result<Response<pb::AdmitDelegatedLaunchResponseV1>, Status> {
+        self.admit(request.metadata())?;
+        let req = request.into_inner();
+        let state = self.state();
+        state
+            .admit_responses
+            .get(&(req.kind, req.id))
+            .cloned()
+            .map(Response::new)
+            .ok_or_else(|| Status::not_found("capability not found"))
     }
 }
 

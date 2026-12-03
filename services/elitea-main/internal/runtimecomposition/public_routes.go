@@ -39,6 +39,9 @@ type PublicRoutes struct {
 	// AgentStart owns only the initial, same-project configured-application
 	// turn. Unsupported advanced turns stay on the current Socket.IO path.
 	AgentStart agentexecutionapi.StartUseCase
+	// OrchestratorCapabilities serves Stage 1/2/3 progressive discovery and
+	// delegated launch admission for unpinned Orchestrator turns.
+	OrchestratorCapabilities agentexecutionapi.OrchestratorCapabilitiesUseCase
 	// ToolkitCallTool runs ONE tool of ONE saved toolkit, synchronously
 	// (#340/#616). It is composed only with index ingest, because the worker
 	// that runs an index is the worker that can run that toolkit's tools.
