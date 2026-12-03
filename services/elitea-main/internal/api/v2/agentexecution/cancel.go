@@ -99,10 +99,18 @@ func (handler *currentAgentCancelHandler) cancel(writer http.ResponseWriter, req
 		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 		return
 	}
-	if _, err := handler.canceller.Cancel(request.Context(), requestModel); err != nil {
+	outcome, err := handler.canceller.Cancel(request.Context(), requestModel)
+	if err != nil {
 		writeCurrentAgentCancelError(writer, request, err, responseMessageID)
 		return
 	}
+	slog.InfoContext(request.Context(), "Accepted agent execution cancel request",
+		slog.Int64("project_id", projectID),
+		slog.String("response_message_id", responseMessageID),
+		slog.Bool("deleted", outcome.Deleted),
+		slog.Bool("salvaged", outcome.Salvaged),
+		slog.Bool("replay", outcome.Replay),
+	)
 	writer.WriteHeader(http.StatusNoContent)
 }
 

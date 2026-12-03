@@ -8,9 +8,11 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/obo"
 )
@@ -178,4 +180,91 @@ func TestExecutionLifecycleFaultLoggingAndNoPromptLeakage(t *testing.T) {
 			t.Fatalf("support_ref = %v, want sr-cancel-00112233", line["support_ref"])
 		}
 	})
+}
+
+func TestExecutionLifecycleNarrativeActionLogsAndNoSecretLeakage(t *testing.T) {
+	const (
+		secretPrompt = "SENSITIVE_PROMPT_SHOULD_NEVER_BE_LOGGED"
+		secretToken  = "Bearer sk-narrative-secret-token"
+	)
+	logs := captureAgentExecutionFaultLogs(t)
+	admittedAt := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	resolver := &currentApplicationResolverStub{
+		target: CurrentApplicationTarget{
+			ApplicationID:        31,
+			ApplicationVersionID: 41,
+			Variables:            json.RawMessage(`[]`),
+			VersionDetails:       json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"Be concise","llm_settings":{"model_name":"test"},"meta":{},"tools":[]}`),
+			ChatHistory:          json.RawMessage(`[]`),
+			InternalTools:        json.RawMessage(`[]`),
+		},
+	}
+	admissions := &currentApplicationAdmissionStub{
+		outcome: executionapp.AdmissionOutcome{
+			ExecutionID: "exec-narrative-001",
+			CommandID:   "cmd-narrative-001",
+			Created:     true,
+			AdmittedAt:  admittedAt,
+			Deadline:    admittedAt.Add(time.Minute),
+		},
+	}
+	service, err := NewCurrentApplicationStartService(
+		resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{},
+		&currentApplicationVersionFreezerStub{}, admissions,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := validCurrentApplicationStartRequest()
+	req.UserInput = secretPrompt
+	req.MCPTokens = json.RawMessage(`{"srv":"` + secretToken + `"}`)
+
+	if _, err := service.StartCurrentApplication(t.Context(), req); err != nil {
+		t.Fatalf("StartCurrentApplication() error = %v", err)
+	}
+
+	cancelSvc, err := NewCurrentAgentCancellationService(&currentAgentCancellationStoreStub{
+		outcome: CurrentAgentCancelOutcome{Deleted: false, Salvaged: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cancelSvc.Cancel(faults.WithSupportRef(t.Context(), "sr-cancel-narrative"), CurrentAgentCancelRequest{
+		ProjectID:         7,
+		ActorUserID:       11,
+		ResponseMessageID: "10000000-0000-4000-8000-000000000021",
+	}); err != nil {
+		t.Fatalf("Cancel() error = %v", err)
+	}
+
+	rawLogs := logs.String()
+	for _, forbidden := range []string{secretPrompt, secretToken, "sk-narrative-secret-token"} {
+		if strings.Contains(rawLogs, forbidden) {
+			t.Fatalf("narrative log leaked secret %q: %s", forbidden, rawLogs)
+		}
+	}
+	lines := strings.Split(strings.TrimSpace(rawLogs), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("expected at least 2 narrative log lines, got %d: %s", len(lines), rawLogs)
+	}
+	var startLine, cancelLine map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &startLine); err != nil {
+		t.Fatalf("unmarshal start log %q: %v", lines[0], err)
+	}
+	if startLine["msg"] != "Admitting application agent execution turn" ||
+		startLine["execution_id"] != "exec-narrative-001" ||
+		startLine["support_ref"] != "exec-narrative-001" ||
+		startLine["application_id"] != float64(31) ||
+		startLine["application_version_id"] != float64(41) {
+		t.Fatalf("unexpected start narrative log: %v", startLine)
+	}
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &cancelLine); err != nil {
+		t.Fatalf("unmarshal cancel log %q: %v", lines[len(lines)-1], err)
+	}
+	if cancelLine["msg"] != "Cancelling agent execution response" ||
+		cancelLine["support_ref"] != "sr-cancel-narrative" ||
+		cancelLine["salvaged"] != true {
+		t.Fatalf("unexpected cancel narrative log: %v", cancelLine)
+	}
 }

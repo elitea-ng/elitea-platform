@@ -444,6 +444,7 @@ export default function table(ctx) {
           ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", "1"),
           GATEWAY_SELF_LLM_ORIGINS: dd("GATEWAY_SELF_LLM_ORIGINS", "http://elitea-main:8080/llm/v1,http://localhost:8080/llm/v1"),
           GATEWAY_LOG_LEVEL: d("GATEWAY_LOG_LEVEL", "info"),
+          OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
         },
         dependsOn: [
           { name: "postgres", condition: "healthy" },
@@ -928,6 +929,7 @@ export default function table(ctx) {
         [p("CALLBACK_CA_FILE")]: rt("subapp-host", "runtime-ca.crt"),
         [p("CALLBACK_CERT_FILE")]: rt("subapp-host", "subapp-callback-client.crt"),
         [p("CALLBACK_KEY_FILE")]: rt("subapp-host", "subapp-callback-client.key"),
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
       },
       setup: `mkdir -p "$${p("SCRATCH_PATH")}"`,
       dependsOn: [

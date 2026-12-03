@@ -189,7 +189,7 @@ func finishCallObservability(
 		trailers.Set(TrailerErrorReasonKey, reason)
 		trailers.Set(TrailerErrorCodeKey, errCode)
 		if logger != nil {
-			logger.WarnContext(ctx, "gateway gRPC call failed",
+			logger.WarnContext(ctx, "Gateway gRPC call failed while serving model request",
 				"method", method,
 				"grpc_code", grpcCode,
 				"provider", provider,

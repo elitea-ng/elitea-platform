@@ -13,6 +13,7 @@ import (
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	runtimedomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime"
+	"go.opentelemetry.io/otel/propagation"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -292,6 +293,16 @@ func (p *Producer) prepareCommand(ctx context.Context, command *runtimev1.Worker
 			return executionapp.PreparedCommandEnvelope{}, fmt.Errorf("assemble the worker content controls: %w", err)
 		}
 		command.ContentControls = controls
+	}
+	if command != nil && command.GetTraceparent() == "" && ctx != nil {
+		carrier := propagation.MapCarrier{}
+		propagation.TraceContext{}.Inject(ctx, carrier)
+		if tp := carrier.Get("traceparent"); tp != "" && len(tp) <= p.config.Limits.MaxStringBytes && !strings.ContainsAny(tp, "\r\n\x00") {
+			command.Traceparent = tp
+			if ts := carrier.Get("tracestate"); ts != "" && len(ts) <= p.config.Limits.MaxStringBytes && !strings.ContainsAny(ts, "\r\n\x00") {
+				command.Tracestate = ts
+			}
+		}
 	}
 	if err := validateBoundedStrings(command, p.config.Limits.MaxStringBytes); err != nil {
 		return executionapp.PreparedCommandEnvelope{}, err

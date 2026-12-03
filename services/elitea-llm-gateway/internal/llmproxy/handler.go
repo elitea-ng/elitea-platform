@@ -734,6 +734,7 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 		// The prompt estimate is billed only when a streaming caller
 		// disconnects (issue #1201). It is measured lazily, at that moment.
 		setPromptEstimate(ctx, func() int64 { return chatPromptEstimate(bifReq) })
+		h.logModelDispatch(ctx, "Forwarding chat model completion request to provider", provider, model, true)
 		ch, bErr := h.router.ChatCompletionStreamRequest(ctx, bifReq)
 		// Stamp before streamOpenAI: beginStream writes the response head, and
 		// a header set after that never reaches the client.
@@ -747,6 +748,7 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sc.cancel()
+	h.logModelDispatch(ctx, "Forwarding chat model completion request to provider", provider, model, false)
 	resp, bErr := h.router.ChatCompletionRequest(ctx, bifReq)
 	// Stamp AFTER the router returns: credential resolution is the part of the
 	// overhead that runs inside that call (issue #17). writeUnary below writes
@@ -799,6 +801,7 @@ func (h *Handler) TextCompletion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.logModelDispatch(ctx, "Forwarding text completion request to provider", provider, model, false)
 	resp, bErr := h.router.TextCompletionRequest(ctx, bifReq)
 	h.writeGuardedUnary(w, ctx, provider, model, resp, bErr, func() guardTargets { return textResponseTargets(resp) })
 	if bErr == nil && resp != nil {
@@ -837,6 +840,7 @@ func (h *Handler) Embeddings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.logModelDispatch(ctx, "Forwarding embeddings request to provider", provider, model, false)
 	resp, bErr := h.router.EmbeddingRequest(ctx, bifReq)
 	h.writeUnaryContext(ctx, w, resp, bErr)
 	if bErr == nil && resp != nil {
@@ -885,6 +889,7 @@ func (h *Handler) Responses(w http.ResponseWriter, r *http.Request) {
 	if streaming {
 		// Billed only when a streaming caller disconnects (issue #1201).
 		setPromptEstimate(ctx, func() int64 { return responsesPromptEstimate(bifReq) })
+		h.logModelDispatch(ctx, "Forwarding responses request to provider", provider, model, true)
 		ch, bErr := h.router.ResponsesStreamRequest(ctx, bifReq)
 		// FIX #5: pass billing context so streamResponses can call updateUsage
 		// after the channel drains with the final usage chunk.
@@ -892,6 +897,7 @@ func (h *Handler) Responses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sc.cancel()
+	h.logModelDispatch(ctx, "Forwarding responses request to provider", provider, model, false)
 	resp, bErr := h.router.ResponsesRequest(ctx, bifReq)
 	h.writeGuardedUnary(w, ctx, provider, model, resp, bErr, func() guardTargets { return responsesResponseTargets(resp) })
 	// FIX #3: bill the unary response after writing to the client.
@@ -930,6 +936,7 @@ func (h *Handler) ImageGeneration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.logModelDispatch(ctx, "Forwarding image generation request to provider", provider, model, false)
 	resp, bErr := h.router.ImageGenerationRequest(ctx, bifReq)
 	// Write the response first, then bill asynchronously (FIX #18).
 	h.writeUnaryContext(ctx, w, resp, bErr)
@@ -986,6 +993,7 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 	if streaming {
 		// Billed only when a streaming caller disconnects (issue #1201).
 		setPromptEstimate(ctx, func() int64 { return responsesPromptEstimate(bifReq) })
+		h.logModelDispatch(ctx, "Forwarding Anthropic messages request to provider", provider, model, true)
 		ch, bErr := h.router.ResponsesStreamRequest(ctx, bifReq)
 		// FIX #5: pass billing context so streamAnthropic can call updateUsage
 		// after the channel drains with the final usage-carrying chunk.
@@ -993,6 +1001,7 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sc.cancel()
+	h.logModelDispatch(ctx, "Forwarding Anthropic messages request to provider", provider, model, false)
 	resp, bErr := h.router.ResponsesRequest(ctx, bifReq)
 	if bErr != nil {
 		// Fix round-3 #4: spec §2.5 mandates OpenAI-shaped errors on ALL /llm
@@ -1128,6 +1137,19 @@ func modelNameFromPath(path string) string {
 	return strings.Trim(name, "/")
 }
 
+func (h *Handler) logModelDispatch(ctx context.Context, message, provider, model string, stream bool) {
+	if h.logger == nil {
+		return
+	}
+	h.logger.InfoContext(ctx, message,
+		"event", "llm_gateway_dispatch",
+		"provider", refusalToken(provider),
+		"model", refusalToken(model),
+		"stream", stream,
+		"project_id", identityProjectFromCtx(ctx),
+	)
+}
+
 // NotFound writes an OpenAI-shaped 404 for any unmounted /llm path so the
 // surface returns a structured error body rather than chi's bare 404 text.
 func (h *Handler) NotFound(w http.ResponseWriter, r *http.Request) {
@@ -1205,7 +1227,7 @@ func (h *Handler) streamOpenAI(
 		// (observed from bifrost's responses-stream path); ranging over it
 		// would hang the request forever. Surface it as a 502 instead.
 		sc.cancel()
-		h.logger.Error("stream router returned nil channel with nil error", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening chat stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return
@@ -1320,7 +1342,7 @@ func (h *Handler) streamResponses(
 		// (observed from bifrost's responses-stream path); ranging over it
 		// would hang the request forever. Surface it as a 502 instead.
 		sc.cancel()
-		h.logger.Error("stream router returned nil channel with nil error", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening responses stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return
@@ -1438,7 +1460,7 @@ func (h *Handler) streamAnthropic(
 	if ch == nil {
 		// Router contract violation (nil chan + nil error) — see streamResponses.
 		sc.cancel()
-		h.logger.Error("stream router returned nil channel with nil error", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening Anthropic messages stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return

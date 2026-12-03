@@ -616,6 +616,7 @@ func (service *CurrentApplicationStartService) ContinueCurrentAgent(
 	outcome, err := service.continueCurrentAgent(ctx, request)
 	if err != nil {
 		logExecutionFault(ctx, faults.ExecutionResumeFailed, err,
+			slog.String("operation", "Resuming paused agent execution"),
 			slog.Int64("project_id", request.ProjectID),
 			slog.String("conversation_uuid", request.ConversationUUID),
 			slog.String("response_message_id", request.ResponseMessageID),
@@ -749,6 +750,18 @@ func (service *CurrentApplicationStartService) continueCurrentAgent(
 		}
 		return CurrentApplicationStartOutcome{}, err
 	}
+	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
+		"Resuming paused agent execution",
+		slog.Int64("project_id", request.ProjectID),
+		slog.String("conversation_uuid", request.ConversationUUID),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", turn.ProjectionResponseID()),
+		slog.String("continuation_kind", string(request.normalizedKind())),
+		slog.Int64("application_id", turn.ApplicationID),
+		slog.Int64("application_version_id", turn.ApplicationVersionID),
+		slog.Bool("created", outcome.Created),
+	)
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: turn.ProjectionResponseID(), Created: outcome.Created,

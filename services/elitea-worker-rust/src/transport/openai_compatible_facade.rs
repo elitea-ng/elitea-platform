@@ -311,7 +311,8 @@ impl ModelGatewayTransport for GrpcModelGatewayTransport {
     ) -> Result<Response<Body>, ModelGatewayTransportError> {
         let route = elitea_model_rpc::Route::from_path(request.uri().path())
             .ok_or(ModelGatewayTransportError::Unavailable)?;
-        let (parts, body) = request.into_parts();
+        let (mut parts, body) = request.into_parts();
+        crate::diagnostics::inject_current_trace_headers(&mut parts.headers);
         let body = http_body_util::Limited::new(body, self.max_request_bytes)
             .collect()
             .await
@@ -680,7 +681,12 @@ impl Llm for EliteaOpenAiCompatibleModel {
             retryable = tracing::field::Empty,
         );
         let result: Result<LlmResponseStream, AdkError> = async {
-            tracing::info!(event = "agent_model_request_started");
+            log_model_request_started(
+                &self.invocation.model_name,
+                stream,
+                turn,
+                request.tools.len(),
+            );
             let allowed_tools = request.tools.keys().cloned().collect();
             let body = build_request_body(&request, stream, &self.invocation, &self.config)
                 .map_err(super::model_text::not_sent)?;
@@ -733,27 +739,46 @@ impl Llm for EliteaOpenAiCompatibleModel {
         }
         .instrument(span.clone())
         .await;
-        match &result {
-            Ok(_) => {
-                span.record("outcome", "stream_opened");
-                span.in_scope(|| tracing::info!(event = "agent_model_stream_opened"));
-            }
-            Err(error) => {
-                span.record("outcome", "failed");
-                span.record("error_code", error.code);
-                span.record("retryable", error.is_retryable());
-                span.in_scope(|| {
-                    tracing::warn!(
-                        event = "agent_model_request_failed",
-                        error = %error,
-                        error_code = error.code,
-                        retryable = error.is_retryable(),
-                    );
-                });
-            }
-        }
+        record_model_request_outcome(&span, &result);
         result
     }
+}
+
+fn record_model_request_outcome(
+    span: &tracing::Span,
+    result: &Result<LlmResponseStream, AdkError>,
+) {
+    match result {
+        Ok(_) => {
+            span.record("outcome", "stream_opened");
+            span.in_scope(|| tracing::info!(event = "agent_model_stream_opened"));
+        }
+        Err(error) => {
+            span.record("outcome", "failed");
+            span.record("error_code", error.code);
+            span.record("retryable", error.is_retryable());
+            span.in_scope(|| {
+                tracing::warn!(
+                    event = "agent_model_request_failed",
+                    error = %error,
+                    error_code = error.code,
+                    retryable = error.is_retryable(),
+                );
+            });
+        }
+    }
+}
+
+fn log_model_request_started(model: &str, stream: bool, turn: u32, tool_count: usize) {
+    tracing::info!(
+        event = "agent_model_request_started",
+        model,
+        provider = "gateway",
+        stream,
+        turn,
+        tool_count,
+        "Forwarding chat model completion request to gateway"
+    );
 }
 
 pub(super) fn validate_invocation(

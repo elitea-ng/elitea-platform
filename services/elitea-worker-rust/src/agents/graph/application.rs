@@ -1360,6 +1360,13 @@ impl Node for ApplicationNode {
         );
         let result = async {
             tracing::Span::current().record("stage", "input_mapping");
+            tracing::info!(
+                node = self.name(),
+                node_type = "application",
+                application_alias = self.definition.selection.alias(),
+                output_count = self.definition.output.len(),
+                "Dispatching pipeline application node execution"
+            );
             let task = self.mapped_task(&context.state)?;
             tracing::Span::current().record("stage", "child_execution");
             match &self.participant {

@@ -1196,7 +1196,18 @@ impl Node for DirectToolNode {
             outcome = tracing::field::Empty,
             error_code = tracing::field::Empty,
         );
-        let result = self.execute_mapped(context).instrument(span.clone()).await;
+        let result = async {
+            tracing::info!(
+                node = self.name(),
+                node_type = self.definition.selection().kind().wire_name(),
+                toolkit = self.definition.selection().alias(),
+                tool = self.definition.selection().tool(),
+                "Dispatching pipeline direct tool node execution"
+            );
+            self.execute_mapped(context).await
+        }
+        .instrument(span.clone())
+        .await;
         match result {
             Ok(output) => {
                 span.record("outcome", "completed");

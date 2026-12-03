@@ -14,6 +14,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/llmproxytest"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/metadata"
@@ -147,5 +148,63 @@ func TestProxy_FaultLogsCarrySupportRefAndNoSecrets(t *testing.T) {
 		if strings.Contains(rec.Body.String(), forbidden) {
 			t.Fatalf("HTTP response leaked %q: %s", forbidden, rec.Body.String())
 		}
+	}
+}
+
+type tracingExecutionVerifierStub struct {
+	allow bool
+}
+
+func (s tracingExecutionVerifierStub) VerifyExecution(_ context.Context, projectID, _, _, _, executionID string) (bool, error) {
+	return s.allow && projectID == "7" && executionID == "exec-worker-9988", nil
+}
+
+func TestProxy_BindsVerifiedExecutionIDAsSupportRef(t *testing.T) {
+	var gotMD metadata.MD
+	backend := llmproxytest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMD, _ = metadata.FromIncomingContext(r.Context())
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+	client := gatewayTo(t, backend, "sekret")
+	p, err := New(Config{
+		Gateway:           client,
+		ExecutionVerifier: tracingExecutionVerifierStub{allow: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", strings.NewReader(`{"model":"gpt-4o"}`))
+	req.Header.Set(HeaderExecutionID, "exec-worker-9988")
+	// Even when middleware already stamped a random sr-*, verified execution_id binds support_ref.
+	ctx := faults.WithSupportRef(req.Context(), "sr-random-middleware")
+	ctx = middleware.ContextWithProject(ctx, middleware.ProjectContext{ProjectID: 7})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "11"})
+
+	rec := httptest.NewRecorder()
+	p.ServeHTTP(rec, req.WithContext(ctx))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if got := gotMD.Get(MetadataSupportRef); len(got) != 1 || got[0] != "exec-worker-9988" {
+		t.Fatalf("gRPC metadata %s = %v, want [exec-worker-9988]", MetadataSupportRef, got)
+	}
+
+	// Unverified execution_id must NOT overwrite support_ref.
+	gotMD = nil
+	pDenied, err := New(Config{
+		Gateway:           client,
+		ExecutionVerifier: tracingExecutionVerifierStub{allow: false},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec2 := httptest.NewRecorder()
+	pDenied.ServeHTTP(rec2, req.WithContext(ctx))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec2.Code, rec2.Body.String())
+	}
+	if got := gotMD.Get(MetadataSupportRef); len(got) != 1 || got[0] != "sr-random-middleware" {
+		t.Fatalf("unverified execution_id overwrote support_ref: %v", got)
 	}
 }

@@ -503,6 +503,7 @@ impl DockerSupervisor {
                     return Ok(expired);
                 }
                 self.ledger.mark_dispatched(lease).await?;
+                log_sandbox_container_dispatch(identity.runtime_id().unwrap_or(""));
                 // Uncertain acknowledgement leaves the durable dispatched row;
                 // recovery reads the existing runtime, never creates another one.
                 self.runtime
@@ -1049,3 +1050,11 @@ mod workspace_hydration;
 pub(crate) use workspace_hydration::{
     WorkspaceAdmission, WorkspaceCursor, WorkspaceReconciliation,
 };
+
+fn log_sandbox_container_dispatch(runtime_id: &str) {
+    tracing::info!(
+        event = "sandbox_job_dispatch_started",
+        runtime_id,
+        "Dispatching isolated sandbox execution container"
+    );
+}

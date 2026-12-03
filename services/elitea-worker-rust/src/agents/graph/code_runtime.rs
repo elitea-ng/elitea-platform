@@ -368,6 +368,11 @@ impl Node for CodeNode {
     }
 
     async fn execute(&self, context: &NodeContext) -> Result<NodeOutput, GraphError> {
+        tracing::info!(
+            node = self.definition.id(),
+            node_type = "code",
+            "Dispatching pipeline code node execution"
+        );
         let mut typed = None;
         let result = self.execute_code(context, &mut typed).await;
         if let Err(error) = &result {

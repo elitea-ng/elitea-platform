@@ -1812,6 +1812,13 @@ impl PipelineNativeAgentAssembler {
         );
         let admit_and_build = async {
             tracing::Span::current().record("stage", "admission");
+            tracing::info!(
+                event = "pipeline_assembly_started",
+                execution_kind = ?assembly.request().kind,
+                recovery,
+                node_recovery = node_recovery.is_some(),
+                "Assembling pipeline execution graph and session"
+            );
             let tool_policy = policy_for_guardrails(
                 assembly.request().payload.toolkit_guardrails.as_ref(),
                 &self.tool_policy,

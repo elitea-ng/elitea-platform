@@ -10,6 +10,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/propagation"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 )
@@ -119,6 +120,16 @@ func (a *JetStreamAppender) append(ctx context.Context, stream, deliveryID strin
 		return "", err
 	}
 	msg := NewCommandMessage(subject, deliveryID, value)
+	if ctx != nil {
+		carrier := propagation.MapCarrier{}
+		propagation.TraceContext{}.Inject(ctx, carrier)
+		if tp := carrier.Get("traceparent"); tp != "" && len(tp) <= 128 && !strings.ContainsAny(tp, "\r\n\x00") {
+			msg.Header.Set("traceparent", tp)
+			if ts := carrier.Get("tracestate"); ts != "" && len(ts) <= 256 && !strings.ContainsAny(ts, "\r\n\x00") {
+				msg.Header.Set("tracestate", ts)
+			}
+		}
+	}
 	if encodedTransportMessageBytes(value) > MaxMessageBytes {
 		return "", ErrControlMessageLimitExceeded
 	}

@@ -368,6 +368,11 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
                 )
             })?;
         let supervisor = Arc::clone(&self.supervisor);
+        tracing::info!(
+            event = "sandbox_rpc_prepare_dependencies",
+            language = ?prepared.language(),
+            "Handling sandbox dependency preparation RPC"
+        );
         let outcome = self
             .job_owners
             .run(async move {
@@ -503,6 +508,10 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
                     "The sandbox stop grant is expired or does not authorize this request.",
                 )
             })?;
+        tracing::info!(
+            event = "sandbox_rpc_cancel_job",
+            "Handling sandbox job cancellation RPC"
+        );
         let outcome = self
             .supervisor
             .cancel_authorized(&authorization)
@@ -598,19 +607,19 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
             None
         };
         let supervisor = Arc::clone(&self.supervisor);
+        log_submit_job_rpc(delivery.is_some());
         let outcome = self
             .job_owners
             .run(async move {
-                let delivery = delivery
-                    .as_ref()
-                    .map(
-                        |(client, grant, authorization, bundle)| DependencyDelivery {
+                let delivery =
+                    delivery
+                        .as_ref()
+                        .map(|(client, grant, auth, bundle)| DependencyDelivery {
                             client,
                             grant,
-                            authorization,
+                            authorization: auth,
                             bundle,
-                        },
-                    );
+                        });
                 supervisor
                     .submit_authorized_with_dependencies(&authorization, &prepared, delivery)
                     .await
@@ -688,6 +697,14 @@ fn response(outcome: Reconciliation) -> Result<SubmitSandboxJobResponseV1, Statu
         cleanup_pending,
         failure_detail: record.failure_detail.unwrap_or_default(),
     })
+}
+
+fn log_submit_job_rpc(has_dependencies: bool) {
+    tracing::info!(
+        event = "sandbox_rpc_submit_job",
+        has_dependencies,
+        "Handling sandbox job submission RPC"
+    );
 }
 
 /// Neutral, static reason for the operator log. No owner text or payload.

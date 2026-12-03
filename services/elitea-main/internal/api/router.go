@@ -1916,7 +1916,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	r.Use(apimw.SecurityHeaders)
 	// Keep the raw socket peer available to any trust-aware proxy resolver.
 	// Generic RealIP processing before authentication would make X-Real-IP and
-	// X-Forwarded-For caller-controlled trust inputs.
+	// X-Forwarded-For caller-controlled trust inputs. Public HTTP callers
+	// always start a fresh root trace via OtelMiddleware; authenticated internal
+	// mTLS hops (such as modelgrpc) attach WithTrustedTraceContext explicitly.
 	r.Use(apimw.OtelMiddleware)
 	r.Use(apimw.Recover)
 

@@ -81,4 +81,49 @@ describe('ErrorTrace', () => {
       'Error code: DEPENDENCY_UNAVAILABLE\nSupport ref: exec-abc-123\nMessage ID: msg-99',
     );
   });
+
+  it('displays and copies executionId alongside supportRef, code, and messageId in FailureReference', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    renderWithTheme(
+      <FailureReference
+        messageId="msg-100"
+        code="INTERNAL"
+        supportRef="sr-feedbeef12345678"
+        executionId="exec-xyz-789"
+      />,
+    );
+
+    const refBox = screen.getByTestId('failure-reference');
+    expect(refBox).toHaveTextContent('Error code: INTERNAL');
+    expect(refBox).toHaveTextContent('Support ref: sr-feedbeef12345678');
+    expect(refBox).toHaveTextContent('Execution ID: exec-xyz-789');
+    expect(refBox).toHaveTextContent('Message ID: msg-100');
+
+    fireEvent.click(screen.getByTestId('failure-reference-copy'));
+    expect(writeText).toHaveBeenCalledWith(
+      'Error code: INTERNAL\nSupport ref: sr-feedbeef12345678\nExecution ID: exec-xyz-789\nMessage ID: msg-100',
+    );
+  });
+
+  it('filters malformed, multi-line, or oversized identifiers from FailureReference', () => {
+    renderWithTheme(
+      <FailureReference
+        messageId={'msg-1\nforged'}
+        code="BAD CODE!"
+        supportRef={'s'.repeat(129)}
+        executionId="exec_ok-1:v2.0"
+      />,
+    );
+
+    const refBox = screen.getByTestId('failure-reference');
+    expect(refBox).toHaveTextContent('Execution ID: exec_ok-1:v2.0');
+    expect(refBox).not.toHaveTextContent('Error code:');
+    expect(refBox).not.toHaveTextContent('Support ref:');
+    expect(refBox).not.toHaveTextContent('Message ID:');
+  });
 });
