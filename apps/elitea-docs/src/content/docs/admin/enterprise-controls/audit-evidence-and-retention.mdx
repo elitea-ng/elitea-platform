@@ -185,6 +185,32 @@ The ingest step never upgrades the value a producer sets. A `stale_lease` or `re
 
 **Counting.** The metric `elitea_security_signal_ingest_total` counts every signal offered to ingest by `result`: `ingested`, `subject_withheld`, `duplicate`, `coalesced` (folded into a window, see below; a folded signal whose person is pending erasure counts as `subject_withheld`), `rejected` (with a bounded `reason`: `type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `digest_key`) or `failed` (a database error). A count is taken when the ingest step returns, so a signal whose surrounding transaction later rolls back is still counted.
 
+### String fields are validated at ingest
+
+Some signal fields hold a value that a caller or an agent chose rather than Elitea: a URL host, a toolkit or MCP server name, a document id, a label, a step or evidence reference, a target id, a trace id, and the account a sign-in attempt named. These values later go into export lines (CEF, syslog, Splunk HEC). The ingest step checks each one against the grammar of its field before the ledger, so that a stored value cannot add a field or a record to an export line:
+
+| Field | What is kept |
+| --- | --- |
+| URL host (`signal.provenance.url_host`) | A host name of RFC 1123 labels (letters, digits and inner hyphens, at most 63 bytes a label and 253 in all), or an IPv4 or IPv6 address, with an optional port. A name in another script must be in its ASCII form (`xn--`), so a look-alike name in another alphabet is dropped. Kept in lower case, with no trailing dot. |
+| Toolkit, MCP server, label | At most 128 bytes of letters, digits and marks of any script, inner spaces and `_ - . : / ( ) # +`. At most 16 labels. |
+| Document id, step reference, evidence reference, target type, id and release | ASCII letters, digits and `_ . : / ~ + -`, bounded in length. Never an email. |
+| Trace id | 32 hexadecimal digits, not all zero, kept in lower case. |
+| Account named by a sign-in attempt | Never stored as text. It is kept only when it matches exactly one existing account (by email, ignoring case), and then only as that person's surrogate. A failed sign-in for an account that does not exist names no account. |
+
+A value that fails its grammar is **dropped**, and the signal is stored without it: one bad optional string never costs the detection. Control characters, line breaks, separators such as `|`, `=` and `\`, bidirectional and zero-width characters all fail. A signal is still refused as a whole only for the checks listed above (an unknown type, disposition, severity or detector). The metric `elitea_security_signal_field_dropped_total` counts the dropped values by `field` and `reason` (`grammar`, `too_many` for a label past the sixteenth, `no_match` for an account that matched no account). A dropped value is never written to a log line, an error or a metric label: they name the field and the reason only.
+
+Route templates, blocked hosts of browser policy reports and egress hosts use the same grammars when the signals that carry them are added; a route is kept only when it is one of the templates of Elitea's own router.
+
+### The author of untrusted content
+
+When a signal is about untrusted content (an attachment, a skill, another participant's message), the ingest step names the person who put that content into the platform from Elitea's own records, not from what a producer or a client says:
+
+- **Attachment:** the person who sent the message the file was uploaded with.
+- **Skill:** the author of the skill version the run read.
+- **Another participant's message:** its sender, when the sender is a person.
+
+`signal.provenance.author` is that person's surrogate, and `signal.provenance.self_supplied` is `true` when the author is the person whose run met the content: their own upload is their own turn. The record is looked up only in the project that owns the signal. A tool result and a retrieved chunk have no author Elitea can vouch for, a sub-agent brief has no author record, and a record Elitea does not know leaves the author empty; none of these fails the signal. Provenance on a signal that a client reported (`origin: client` or `client_attested`) is marked `claimed: true`; Elitea never looks up its author and keeps no author or `self_supplied` from it, so a client cannot name another person as the author of content.
+
 ### Coalescing: the first row, the window row and the summary
 
 A flood of equal signals, such as one client's repeated refusals, must not fill the ledger or an external sink's licence, and the detection rules must still see every signal. Signals are therefore coalesced per **window**:
