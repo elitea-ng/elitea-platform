@@ -19,25 +19,39 @@ import (
 // window (rules.Prune). It stops when ctx is cancelled at shutdown. The
 // interval and the grace are the defaults (5 s, 10 s); the chart key is
 // E0.10b's (#2635), so no environment variable is read here.
-func startSignalWindowSweeper(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
-	ingester := signalIngester.Load()
+//
+// It writes its summaries through the ingester installSecuritySignals built,
+// with the same deployment key set. The returned stop cancels it and waits
+// for it; the caller defers it after the pool's Close, so it runs first and
+// no sweep meets a closed pool.
+func startSignalWindowSweeper(ctx context.Context, s *securitySignals, pool *pgxpool.Pool, logger *slog.Logger) (stop func(), err error) {
+	var ingester *securitysignal.Ingester
+	if s != nil {
+		ingester = s.ingester
+	}
 	if pool == nil || ingester == nil {
 		// Coalescing windows then stay open until a replica that has both
 		// sweeps them; say so rather than start silently without one.
 		logger.Warn("security signal window sweeper not started",
 			"has_database", pool != nil, "has_ingester", ingester != nil)
-		return nil
+		return func() {}, nil
 	}
 	sweeper, err := securitysignal.NewSweeper(securitysignal.SweeperConfig{
 		DB: pool, Ingester: ingester, Logger: logger, Prune: pruneSignalRules,
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		_ = sweeper.Run(ctx)
 	}()
-	return nil
+	return func() {
+		cancel()
+		<-done
+	}, nil
 }
 
 // pruneSignalRules adapts rules.Prune to the sweeper's prune hook.

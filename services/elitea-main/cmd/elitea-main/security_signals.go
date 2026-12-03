@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
 
@@ -24,39 +25,106 @@ import (
 // event). It runs once, at the start of main, for the server and every
 // operator command.
 //
-// The deployment key source arrives with ADR-0058 E0.14a (#2560). Until
-// then the ingester has none, so every derived signal is refused before any
-// write and counted on elitea.security_signal.ingest with the reason
-// digest_key: the admin change and its audit event are unaffected. It
-// returns the function that removes the producers (tests).
+// The keys (ADR-0058 E0.14a, #2560) are read from the mounted files the
+// environment names (internal/securitysignal/keys). A missing key never
+// stops Main: with the deployment HMAC key absent every signal is refused
+// before any write and counted on elitea.security_signal.ingest with the
+// reason key_missing, the admin change and its audit event are unaffected,
+// and the server raises platform.signal_dropped once per episode
+// (runSecuritySignalKeys). KeyPosture names the missing key.
 //
 // The rule evaluator (ADR-0058 E1.14a) is the ingester's rule counter hook:
 // every raw signal is counted for the registered rules before coalescing,
 // on the same clock as the coalescing windows. A rule set that does not fit
 // the registry is a release bug and stops the start.
-func installSecuritySignals() (uninstall func()) {
+func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *securitySignals {
 	logger := slog.New(currentDefaultHandler{})
 	now := time.Now
 	evaluator, err := rules.New(rules.Config{Now: now, Logger: logger})
 	if err != nil {
 		panic(fmt.Sprintf("security signal rules: %v", err))
 	}
+	// A one-shot operator command logs a missing key at debug: on an install
+	// without keys the server's warning is the one to act on.
+	keySet := keys.Load(keys.Config{Lookup: lookup, Logger: logger, QuietMissing: oneShot})
 	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{
-		Logger: logger, Counters: evaluator, Now: now,
+		Keys: keySet, Logger: logger, Counters: evaluator, Now: now,
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
-	signalIngester.Store(ingester)
-	return func() {
-		signalIngester.Store(nil)
-		uninstallHook()
-		uninstallAudit()
+	return &securitySignals{
+		keys: keySet, ingester: ingester,
+		uninstall: func() {
+			uninstallHook()
+			uninstallAudit()
+		},
 	}
 }
 
-// signalIngester is the ingester installSecuritySignals built: the server's
-// window sweeper (signal_window_sweeper.go) writes its summaries through it.
-var signalIngester atomic.Pointer[securitysignal.Ingester]
+// securitySignals is what installSecuritySignals built: the keys, the one
+// ingester, and the function that removes the producers (tests).
+type securitySignals struct {
+	keys      *keys.Set
+	ingester  *securitysignal.Ingester
+	uninstall func()
+}
+
+// installedSecuritySignals is what main installed, for run.
+var installedSecuritySignals atomic.Pointer[securitySignals]
+
+// securitySignalKeysInterval is how often the server reads the key files
+// again and raises a pending dropped episode: the loaders' reload interval.
+const securitySignalKeysInterval = keys.ReloadInterval
+
+// runSecuritySignalKeys reads the key files again on a timer (each change of
+// a key's state is logged and counted once; the key accessors never read a
+// file) and raises the platform.signal_dropped of signals lost for a missing
+// deployment key, once per episode. When ctx ends it raises a pending
+// episode one last time and returns; the caller waits for it before closing
+// db. Nothing in it stops the server.
+func runSecuritySignalKeys(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) {
+	if s == nil || db == nil {
+		return
+	}
+	raise := func(ctx context.Context) {
+		if _, err := s.ingester.RaiseDroppedSignals(ctx, db); err != nil {
+			logger.Warn("security signal dropped episode not raised yet", "err", err)
+		}
+	}
+	ticker := time.NewTicker(securitySignalKeysInterval)
+	defer ticker.Stop()
+	for {
+		s.keys.Refresh()
+		raise(ctx)
+		select {
+		case <-ctx.Done():
+			final, cancel := context.WithTimeout(context.WithoutCancel(ctx), securitySignalFinalRaiseTimeout)
+			raise(final)
+			cancel()
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// securitySignalFinalRaiseTimeout bounds the last raise on shutdown.
+const securitySignalFinalRaiseTimeout = 5 * time.Second
+
+// startSecuritySignalKeys runs runSecuritySignalKeys in the background and
+// returns the function that stops it and waits for it: called before the
+// pool closes, so the last raise never meets a closed pool.
+func startSecuritySignalKeys(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runSecuritySignalKeys(ctx, s, db, logger)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
 
 // reviewOverdueSignals is the review-overdue hook that ingests the signal of
 // one daily raise through ingester.

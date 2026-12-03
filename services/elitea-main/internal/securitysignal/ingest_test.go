@@ -135,7 +135,7 @@ func TestIngestRejectsCountsAndWritesNothing(t *testing.T) {
 		{"undeclared detector", func(in *Input) {
 			in.Detector = &SignalDetector{Component: "guardrail", Name: "nobody-declared-me", Type: "pattern"}
 		}, nil, testKeys(), "detector", ErrUnknownDetector},
-		{"no deployment key", func(*Input) {}, nil, nil, "digest_key", ErrNoDigestKey},
+		{"no deployment key", func(*Input) {}, nil, nil, ReasonKeyMissing, ErrNoDigestKey},
 		{"a person named by a string id", func(in *Input) { in.Actor.ID = "someone@example.com" }, nil, testKeys(), "entry", ErrInvalidEntry},
 		{"a system actor with a numeric id", func(in *Input) { in.Actor = InputActor{Type: "system", ID: "42"} }, nil, testKeys(), "entry", ErrInvalidEntry},
 		{"an attribution ingest does not know", func(in *Input) { in.Attribution = "trusted" }, nil, testKeys(), "entry", ErrInvalidEntry},

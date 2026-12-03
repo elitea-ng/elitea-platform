@@ -426,34 +426,47 @@ func TestSweeperFailingWindowDoesNotStarveNewerOnes(t *testing.T) {
 	}
 }
 
-// A summary ingest keeps refusing (here: no deployment key on the sweeping
-// replica) is retried with a growing backoff and, after MaxSummaryRejects
-// refusals, the window is closed with no summary.
-func TestSweeperClosesAWindowIngestKeepsRefusing(t *testing.T) {
+// switchedKeys is a deployment key source that can be taken away and given
+// back.
+type switchedKeys struct{ on atomic.Bool }
+
+func (k *switchedKeys) DigestKeys() ([]DigestKey, error) {
+	if !k.on.Load() {
+		return nil, nil
+	}
+	return testKeys(), nil
+}
+
+// A summary refused for a missing deployment key (key_missing) is retried
+// with a backoff and never given up for it: once the key is back, the
+// summary is written.
+func TestSweeperWaitsForAMissingKey(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	clock := newTestClock(floodStart)
 	ing := coalescingIngester(t, clock, nil)
 	mustIngest(t, pool, ing, equalInput(0))
 	_, out := mustIngest(t, pool, ing, equalInput(1))
-	keyless := NewIngester(IngesterConfig{Registry: coalescingRegistry(t), Now: clock.Now})
-	s := newTestSweeper(t, pool, keyless, clock)
+	keys := &switchedKeys{}
+	sweeping := NewIngester(IngesterConfig{Keys: keys, Registry: coalescingRegistry(t), Now: clock.Now})
+	s := newTestSweeper(t, pool, sweeping, clock)
 	at := windowEnd.Add(DefaultSweepGrace)
-	for n := 1; n <= MaxSummaryRejects; n++ {
+	for n := 1; n <= 2*MaxSummaryRejects; n++ {
 		clock.Set(at)
-		res := mustSweep(t, s)
-		if n < MaxSummaryRejects && res.Failed != 1 {
-			t.Fatalf("refusal %d: %+v", n, res)
-		}
-		if n == MaxSummaryRejects && res.ClosedNoSummary != 1 {
-			t.Fatalf("refusal %d: %+v, want the window closed with no summary", n, res)
+		if res := mustSweep(t, s); res.Failed != 1 || res.ClosedNoSummary != 0 {
+			t.Fatalf("sweep %d without the key: %+v", n, res)
 		}
 		at = at.Add(MaxSweepBackoff)
 	}
-	if w := windowClosure(t, pool, out.WindowID); !w.closed || w.summaryID != nil {
-		t.Fatalf("window %+v, want closed with no summary", w)
+	if w := windowClosure(t, pool, out.WindowID); w.closed {
+		t.Fatal("the window closed while the key was missing")
 	}
-	if n := countSignals(t, pool, `true`); n != 1 {
-		t.Fatalf("%d ledger rows, want the first only", n)
+	keys.on.Store(true)
+	clock.Set(at)
+	if res := mustSweep(t, s); res.Summarized != 1 {
+		t.Fatalf("sweep with the key back: %+v", res)
+	}
+	if w := windowClosure(t, pool, out.WindowID); !w.closed || w.summaryID == nil {
+		t.Fatalf("window %+v, want closed with its summary", w)
 	}
 }
 

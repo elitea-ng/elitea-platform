@@ -125,8 +125,11 @@ func (i *Ingester) prepareSummary(tx pgx.Tx, in Input) (prepared, error) {
 		return prepared{}, ErrNoTransaction
 	}
 	if _, err := currentDigestKey(i.keys); err != nil {
-		return prepared{}, reject("digest_key", err)
+		// The sweeper retries it after a backoff and never gives the window
+		// up for it: the summary is written once the key is back.
+		return prepared{}, reject(ReasonKeyMissing, err)
 	}
+	i.lost.keyBack()
 	in.EventID = uuid.MustParse(in.EventID).String()
 	f := in.summaryOf.first
 	return prepared{

@@ -1,0 +1,282 @@
+{
+  "cases": [
+    {
+      "name": "symmetric: one key",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"2026-12-a\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"}]}",
+      "valid": true,
+      "key_ids": [
+        "2026-12-a"
+      ],
+      "signing_key_id": "2026-12-a"
+    },
+    {
+      "name": "symmetric: two keys during a rotation, the newest signs",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-11-01T00:00:00Z\",\"id\":\"2026-11-b\",\"secret\":\"dGVzdC1zZWNyZXQtYi0wMTIzNDU2Nzg5YWJjZGVmZ2hp\"},{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"2026-12-a\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"}]}",
+      "valid": true,
+      "key_ids": [
+        "2026-12-a",
+        "2026-11-b"
+      ],
+      "signing_key_id": "2026-12-a"
+    },
+    {
+      "name": "symmetric: a secret of exactly 32 bytes",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"k32\",\"secret\":\"ssssssssssssssssssssssssssssssss\"}]}",
+      "valid": true,
+      "key_ids": [
+        "k32"
+      ],
+      "signing_key_id": "k32"
+    },
+    {
+      "name": "symmetric: a secret one byte short (wrong size)",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"k31\",\"secret\":\"sssssssssssssssssssssssssssssss\"}]}",
+      "valid": false,
+      "why": "secret shorter than 32 bytes"
+    },
+    {
+      "name": "symmetric: three keys",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-11-01T00:00:00Z\",\"id\":\"a\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"},{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"b\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"},{\"created\":\"2026-12-02T00:00:00Z\",\"id\":\"c\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"}]}",
+      "valid": false,
+      "why": "at most two keys"
+    },
+    {
+      "name": "symmetric: no keys",
+      "format": "symmetric",
+      "content": "{\"keys\":[]}",
+      "valid": false,
+      "why": "at least one key"
+    },
+    {
+      "name": "symmetric: duplicate id",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-11-01T00:00:00Z\",\"id\":\"a\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"},{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"a\",\"secret\":\"dGVzdC1zZWNyZXQtYi0wMTIzNDU2Nzg5YWJjZGVmZ2hp\"}]}",
+      "valid": false,
+      "why": "ids are distinct"
+    },
+    {
+      "name": "symmetric: two keys with one created time",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"a\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"},{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"b\",\"secret\":\"dGVzdC1zZWNyZXQtYi0wMTIzNDU2Nzg5YWJjZGVmZ2hp\"}]}",
+      "valid": false,
+      "why": "the newest must not be ambiguous"
+    },
+    {
+      "name": "symmetric: an id longer than 32 characters",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"}]}",
+      "valid": false,
+      "why": "id grammar ^[A-Za-z0-9._-]{1,32}$"
+    },
+    {
+      "name": "symmetric: an id with a colon",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"a:b\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"}]}",
+      "valid": false,
+      "why": "id grammar"
+    },
+    {
+      "name": "symmetric: the reserved id nokey",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"nokey\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"}]}",
+      "valid": false,
+      "why": "reserved for the ledger's unkeyed marker"
+    },
+    {
+      "name": "symmetric: created is not RFC 3339",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01\",\"id\":\"a\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"}]}",
+      "valid": false,
+      "why": "created is an RFC 3339 time"
+    },
+    {
+      "name": "symmetric: an unknown field",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"id\":\"a\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\",\"created\":\"2026-12-01T00:00:00Z\",\"note\":\"x\"}]}",
+      "valid": false,
+      "why": "unknown fields are refused"
+    },
+    {
+      "name": "symmetric: a private key field",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"a\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nMC4CAQAwBQYDK2VwBCIEIC5LPCm1vmJkEKVb4bVh/kiGceF2T7a9Uf6iM33nLvNq\\n-----END PRIVATE KEY-----\\n\"}]}",
+      "valid": false,
+      "why": "the secret field is missing and private_key does not belong"
+    },
+    {
+      "name": "symmetric: not JSON",
+      "format": "symmetric",
+      "content": "id=a secret=test-secret-a-0123456789abcdefghijklmnopqrstuv",
+      "valid": false,
+      "why": "one JSON document"
+    },
+    {
+      "name": "symmetric: two JSON documents",
+      "format": "symmetric",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"a\",\"secret\":\"test-secret-a-0123456789abcdefghijklmnopqrstuv\"}]}{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"b\",\"secret\":\"dGVzdC1zZWNyZXQtYi0wMTIzNDU2Nzg5YWJjZGVmZ2hp\"}]}",
+      "valid": false,
+      "why": "one JSON document"
+    },
+    {
+      "name": "ed25519 private: one key",
+      "format": "ed25519_private",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nMC4CAQAwBQYDK2VwBCIEIC5LPCm1vmJkEKVb4bVh/kiGceF2T7a9Uf6iM33nLvNq\\n-----END PRIVATE KEY-----\\n\"}]}",
+      "valid": true,
+      "key_ids": [
+        "sign-a"
+      ],
+      "signing_key_id": "sign-a",
+      "signature": {
+        "message": "elitea key-formats signature check",
+        "key_id": "sign-a",
+        "signature_hex": "9cddd67db0c432e62e98c9ecb67610360acdb9457cacac98488d8a7a99e775b842ce12f8135ae73a4030133d20760880541ab88cfc57294eeb0188dffcca6d09"
+      }
+    },
+    {
+      "name": "ed25519 private: two keys during a rotation, the newest signs",
+      "format": "ed25519_private",
+      "content": "{\"keys\":[{\"created\":\"2026-11-01T00:00:00Z\",\"id\":\"sign-a\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nMC4CAQAwBQYDK2VwBCIEIC5LPCm1vmJkEKVb4bVh/kiGceF2T7a9Uf6iM33nLvNq\\n-----END PRIVATE KEY-----\\n\"},{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-b\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nMC4CAQAwBQYDK2VwBCIEIPvFHJHZz0G13otghkbuFsRPaxnWyBzZpflJ2L1IkhPW\\n-----END PRIVATE KEY-----\\n\"}]}",
+      "valid": true,
+      "key_ids": [
+        "sign-b",
+        "sign-a"
+      ],
+      "signing_key_id": "sign-b",
+      "signature": {
+        "message": "elitea key-formats signature check",
+        "key_id": "sign-b",
+        "signature_hex": "8e5062e2fe7f5065f2a0e04e31eed659326fef190a156be4ce98926ceb742eeeec5972b8f35322c8ac536ec1925f3d72fb22880e7523767292781498425de509"
+      }
+    },
+    {
+      "name": "ed25519 private: bad PEM",
+      "format": "ed25519_private",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nnot base64 at all\\n-----END PRIVATE KEY-----\\n\"}]}",
+      "valid": false,
+      "why": "not a PEM block"
+    },
+    {
+      "name": "ed25519 private: a truncated key",
+      "format": "ed25519_private",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nBQYDK2VwBCIEIC5LPCm1vmJkEKVb4bVh/kiGceF2T7a9Uf6iM33nLvNq\\n-----END PRIVATE KEY-----\\n\"}]}",
+      "valid": false,
+      "why": "not a PKCS#8 key"
+    },
+    {
+      "name": "ed25519 private: a PUBLIC KEY block",
+      "format": "ed25519_private",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"private_key\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEA9xjITIz1LV+fhiZ4NyUYH8UleVWiDnGKVJGlJzud2yQ=\\n-----END PUBLIC KEY-----\\n\"}]}",
+      "valid": false,
+      "why": "the block must be PRIVATE KEY"
+    },
+    {
+      "name": "ed25519 private: an ECDSA key",
+      "format": "ed25519_private",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgZWxpdGVhIHRlc3Qg\\nZWNkc2Egc2NhbGFyIDAxMjM0NTahRANCAARZgKZWlfgATszXjrrDDJEnh4Td17+B\\n2tCZkSHv+oPJAE+qB+VgXyHdimSmscCDr7DFMcdP5bbfTeVk78kcHSH+\\n-----END PRIVATE KEY-----\\n\"}]}",
+      "valid": false,
+      "why": "not an Ed25519 key"
+    },
+    {
+      "name": "ed25519 private: two PEM blocks in one key",
+      "format": "ed25519_private",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nMC4CAQAwBQYDK2VwBCIEIC5LPCm1vmJkEKVb4bVh/kiGceF2T7a9Uf6iM33nLvNq\\n-----END PRIVATE KEY-----\\n-----BEGIN PRIVATE KEY-----\\nMC4CAQAwBQYDK2VwBCIEIPvFHJHZz0G13otghkbuFsRPaxnWyBzZpflJ2L1IkhPW\\n-----END PRIVATE KEY-----\\n\"}]}",
+      "valid": false,
+      "why": "one block per key"
+    },
+    {
+      "name": "ed25519 public: one key",
+      "format": "ed25519_public",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"public_key\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEA9xjITIz1LV+fhiZ4NyUYH8UleVWiDnGKVJGlJzud2yQ=\\n-----END PUBLIC KEY-----\\n\"}]}",
+      "valid": true,
+      "key_ids": [
+        "sign-a"
+      ],
+      "signing_key_id": "sign-a",
+      "signature": {
+        "message": "elitea key-formats signature check",
+        "key_id": "sign-a",
+        "signature_hex": "9cddd67db0c432e62e98c9ecb67610360acdb9457cacac98488d8a7a99e775b842ce12f8135ae73a4030133d20760880541ab88cfc57294eeb0188dffcca6d09"
+      }
+    },
+    {
+      "name": "ed25519 public: two keys during a rotation, both verify",
+      "format": "ed25519_public",
+      "content": "{\"keys\":[{\"created\":\"2026-11-01T00:00:00Z\",\"id\":\"sign-a\",\"public_key\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEA9xjITIz1LV+fhiZ4NyUYH8UleVWiDnGKVJGlJzud2yQ=\\n-----END PUBLIC KEY-----\\n\"},{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-b\",\"public_key\":\"-----BEGIN PUBLIC KEY-----\\nMCowBQYDK2VwAyEAb+9Qn7CiYWwafwlI/gv9TnwdhYxLUO9lmju1MykptSY=\\n-----END PUBLIC KEY-----\\n\"}]}",
+      "valid": true,
+      "key_ids": [
+        "sign-b",
+        "sign-a"
+      ],
+      "signing_key_id": "sign-b",
+      "signature": {
+        "message": "elitea key-formats signature check",
+        "key_id": "sign-a",
+        "signature_hex": "9cddd67db0c432e62e98c9ecb67610360acdb9457cacac98488d8a7a99e775b842ce12f8135ae73a4030133d20760880541ab88cfc57294eeb0188dffcca6d09"
+      }
+    },
+    {
+      "name": "ed25519 public: a private key in the public key file",
+      "format": "ed25519_public",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"private_key\":\"-----BEGIN PRIVATE KEY-----\\nMC4CAQAwBQYDK2VwBCIEIC5LPCm1vmJkEKVb4bVh/kiGceF2T7a9Uf6iM33nLvNq\\n-----END PRIVATE KEY-----\\n\"}]}",
+      "valid": false,
+      "why": "a private key never belongs in Main's public key file"
+    },
+    {
+      "name": "ed25519 public: bad PEM",
+      "format": "ed25519_public",
+      "content": "{\"keys\":[{\"created\":\"2026-12-01T00:00:00Z\",\"id\":\"sign-a\",\"public_key\":\"PUBLIC KEY\"}]}",
+      "valid": false,
+      "why": "not a PEM block"
+    }
+  ],
+  "description": "Security signal key file formats (ADR-0058 decision 7, issue #2560). Read by elitea-main (internal/securitysignal/keys/keys_test.go) and by the LLM gateway's loader tests (E0.14d, #2640) by relative path. All keys here are test keys made from fixed seeds; never use them anywhere else.",
+  "formats": {
+    "ed25519_private": "JSON {\"keys\":[{\"id\",\"private_key\",\"created\"}]}: as symmetric, private_key one PEM \"PRIVATE KEY\" block (PKCS#8) of an Ed25519 key.",
+    "ed25519_public": "JSON {\"keys\":[{\"id\",\"public_key\",\"created\"}]}: as symmetric, public_key one PEM \"PUBLIC KEY\" block (PKIX) of an Ed25519 key.",
+    "symmetric": "JSON {\"keys\":[{\"id\",\"secret\",\"created\"}]}: 1 or 2 keys; id ^[A-Za-z0-9._-]{1,32}$ and not \"nokey\"; secret used as the bytes of the string, at least 32 and at most 1024 bytes; created RFC 3339, distinct; the newest created signs, every key verifies; unknown fields refused."
+  },
+  "kinds": [
+    {
+      "env": "ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE",
+      "format": "symmetric",
+      "holder": "elitea-main",
+      "kind": "deployment_hmac"
+    },
+    {
+      "env": "ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE",
+      "format": "ed25519_private",
+      "holder": "elitea-main",
+      "kind": "signing"
+    },
+    {
+      "env": "ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE",
+      "format": "ed25519_public",
+      "holder": "elitea-main",
+      "kind": "gateway_signing"
+    },
+    {
+      "env": "ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR",
+      "format": "symmetric",
+      "holder": "elitea-main",
+      "kind": "sink_pseudonym",
+      "note": "a directory: <dir>/<sink name>.json per sink listed in ELITEA_SECURITY_SIGNALS_SINK_NAMES"
+    },
+    {
+      "env": "ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE",
+      "format": "symmetric",
+      "holder": "elitea-llm-gateway",
+      "kind": "gateway_content_digest"
+    },
+    {
+      "env": "ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE",
+      "format": "ed25519_private",
+      "holder": "elitea-llm-gateway",
+      "kind": "gateway_signing"
+    }
+  ]
+}

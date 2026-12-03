@@ -29,9 +29,10 @@ package securitysignal
 // held person. It is counted with the result "subject_withheld".
 //
 // A missing deployment key (ErrNoDigestKey) rejects the signal before any
-// write, counted with the reason "digest_key": ADR-0058 "Key bootstrap" turns
-// the feature off while the key is missing, and E0.14 raises
-// platform.signal_dropped for it.
+// write, counted with the reason "key_missing": ADR-0058 "Key bootstrap"
+// turns the feature off while the key is missing. The drops of one episode
+// are raised as one platform.signal_dropped (RaiseDroppedSignals,
+// dropped.go, E0.14a).
 //
 // A request or a run never fails because of ingest: a caller counts and drops
 // the error. Every error leaves the caller's transaction usable, because the
@@ -236,6 +237,10 @@ type Input struct {
 	// repeats the facts of the window's first ledger row, which hold
 	// surrogates and keyed digests already.
 	summaryOf *summaryFacts
+	// fallback is set by RaiseDroppedSignals only (dropped.go): the reason
+	// of a dropped episode, whose raise gets an unkeyed dedup marker while
+	// the deployment key is missing.
+	fallback string
 }
 
 // SeverityOverrides gives the deployment's and the project's severity
@@ -283,6 +288,9 @@ type Ingester struct {
 	authors   map[string]AuthorResolver
 	accounts  AccountResolver
 	drops     fieldDropMetrics
+	// lost is the episode of signals dropped for a missing deployment key
+	// (dropped.go).
+	lost lostEpisode
 }
 
 // NewIngester builds the ingester.
@@ -524,7 +532,11 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 		return prepared{}, reject("severity", fmt.Errorf("%w: %q", ErrUnknownSeverity, in.Severity))
 	}
 	if _, err := currentDigestKey(i.keys); err != nil {
-		return prepared{}, reject("digest_key", err)
+		if in.fallback == "" {
+			return prepared{}, reject(ReasonKeyMissing, err)
+		}
+	} else {
+		i.lost.keyBack()
 	}
 	// The one form the database stores, so no statement can refuse a value
 	// that the checks above accepted (uuid.Parse also takes urn and brace
@@ -657,6 +669,9 @@ func (i *Ingester) countErr(ctx context.Context, err error) {
 	var re *RejectError
 	if errors.As(err, &re) {
 		i.metrics.count(ctx, resultRejected, re.Reason)
+		if re.Reason == ReasonKeyMissing {
+			i.lost.record(i.now())
+		}
 		return
 	}
 	i.metrics.count(ctx, resultFailed, "")

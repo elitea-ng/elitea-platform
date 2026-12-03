@@ -160,3 +160,15 @@ ELITEA_WEB_UPSTREAM
 # --- certificate, instead of silently ignoring it. The chart must never set them.
 ELITEA_ENTRA_AGENT_ID_CLIENT_SECRET
 ELITEA_ENTRA_AGENT_ID_CERTIFICATE_FILE
+
+# --- Security signal key files (ADR-0058 E0.14a, #2560,
+# --- internal/securitysignal/keys): set by the key bootstrap chart story
+# --- E0.14c (#2639), which mounts the key Secrets and sets these names in
+# --- main.env and removes these lines. Each names a mounted file (or, for
+# --- the sink keys, a directory), never a key value; unset means the key is
+# --- missing and its feature is off, never a failed start.
+ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE
+ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE
+ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE
+ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR
+ELITEA_SECURITY_SIGNALS_SINK_NAMES

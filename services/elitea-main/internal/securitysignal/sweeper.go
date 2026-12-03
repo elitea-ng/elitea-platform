@@ -29,7 +29,8 @@ package securitysignal
 // candidates meanwhile, so failing windows never take the whole batch and
 // starve newer ones. A window ingest refuses (ErrRejected) MaxSummaryRejects
 // times in a row, for a reason a retry does not cure, is closed with no
-// summary (closed_no_summary); a database failure is retried without limit.
+// summary (closed_no_summary). A database failure and a missing deployment
+// key (key_missing: the key loaders reload it) are retried without limit.
 // The backoff lives in the replica's memory: a restart only retries sooner.
 //
 // A window is expired once its end lies Grace before the sweeper's clock:
@@ -312,7 +313,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 			s.forget(c.id)
 		case sweepFailed:
 			res.Failed++
-			s.backOff(c.id, now, errors.Is(err, ErrRejected))
+			s.backOff(c.id, now, givingUpRefusal(err))
 			// Ids only: the window and its partition.
 			s.logger.WarnContext(ctx, "security signal window summary not written; the window is retried after a backoff",
 				"window_id", c.id, "partition", c.partition, "error", err)
@@ -325,6 +326,15 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 		}
 	}
 	return res, nil
+}
+
+// givingUpRefusal reports a refusal that counts toward MaxSummaryRejects:
+// any ingest refusal but a missing deployment key, which the key loaders
+// cure (keys.Set reloads the files), so the window waits for the key with a
+// backoff and is never closed for it.
+func givingUpRefusal(err error) bool {
+	var re *RejectError
+	return errors.As(err, &re) && re.Reason != ReasonKeyMissing
 }
 
 // waiting lists the windows whose backoff has not run out.
