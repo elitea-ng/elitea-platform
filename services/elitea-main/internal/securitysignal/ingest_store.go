@@ -159,19 +159,22 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	if in.AccountIdentifier != "" {
 		// Kept only when it matched an existing account, and then only as
 		// that person's surrogate; never invented, never echoed.
+		// A failed lookup costs the account, never the signal.
 		userID, ok, err := resolveAccount(ctx, tx, i.accounts, in.AccountIdentifier)
-		if err != nil {
-			return Entry{}, entryNotes{}, err
-		}
-		if ok {
+		switch {
+		case err != nil:
+			i.logger.WarnContext(ctx, "security signal account lookup failed; stored without an account",
+				"event_id", in.EventID)
+			notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldAccount, Reason: DropLookupFailed})
+		case ok:
 			in.Actor = InputActor{Type: "user", UserID: userID, Role: in.Actor.Role}
-		} else {
+		default:
 			notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldAccount, Reason: DropNoMatch})
 		}
 	}
-	authorID, err := i.authorOf(ctx, tx, p)
-	if err != nil {
-		return Entry{}, entryNotes{}, err
+	authorID, lookupFailed := i.authorOf(ctx, tx, p)
+	if lookupFailed {
+		notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldSourceRecordID, Reason: DropLookupFailed})
 	}
 	withheld := false
 	subject := ""
@@ -238,9 +241,10 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			Kind: pv.Kind, Toolkit: pv.Toolkit, MCPServer: pv.MCPServer, DocumentID: pv.DocumentID,
 			URLHost: pv.URLHost, SelfSupplied: pv.SelfSupplied, Digest: pv.Digest, Claimed: pv.Claimed,
 		}
-		if authorID.named {
-			// Main's record decides: the producer's author and self_supplied
-			// are replaced, and an unknown record leaves both unset.
+		if authorID.decides() {
+			// The author decides self_supplied: a named record replaces the
+			// producer's author and flag, and an unknown record leaves both
+			// unset.
 			out.SelfSupplied = nil
 		}
 		if authorID.userID > 0 {
@@ -253,10 +257,8 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 				return Entry{}, entryNotes{}, err
 			default:
 				out.Author = author
-				if authorID.named {
-					self := personActor(in.Actor.Type) && in.Actor.UserID == authorID.userID
-					out.SelfSupplied = &self
-				}
+				self := personActor(in.Actor.Type) && in.Actor.UserID == authorID.userID
+				out.SelfSupplied = &self
 			}
 		}
 		if pv.Content != nil {
@@ -310,37 +312,50 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	return e, notes, nil
 }
 
-// authorRef is the author ingest decided: named true when a source record
-// was named (Main's record decides; userID 0 when it knows no author);
-// otherwise the producer's AuthorUserID.
+// authorRef is the author ingest decided. named: a source record was named
+// and Main's record decides (userID 0 when it knows no author). Otherwise
+// userID is the producer's AuthorUserID: an in-process Main producer that
+// read the record itself (still Main's own records). A producer outside Main
+// (the gateway, the worker) names the source record and never a user id;
+// its decoder must not fill AuthorUserID from the wire.
 type authorRef struct {
 	named  bool
 	userID int64
 }
 
+// decides reports an author decision that replaces the producer's
+// self_supplied: a named record, or a producer's author.
+func (a authorRef) decides() bool { return a.named || a.userID > 0 }
+
 // authorOf resolves the provenance's source record to its author (origin
 // server only: prepare cleared the record of any other origin), or keeps
-// the producer's author when no record is named.
-func (i *Ingester) authorOf(ctx context.Context, tx pgx.Tx, p prepared) (authorRef, error) {
+// the producer's author when no record is named. lookupFailed: the read
+// failed; the signal is kept with no author.
+func (i *Ingester) authorOf(ctx context.Context, tx pgx.Tx, p prepared) (ref authorRef, lookupFailed bool) {
 	pv := p.in.Provenance
 	if pv == nil {
-		return authorRef{}, nil
+		return authorRef{}, false
 	}
 	if pv.SourceRecordID == "" {
-		return authorRef{userID: pv.AuthorUserID}, nil
+		return authorRef{userID: pv.AuthorUserID}, false
 	}
 	recordID, ok := RecordID(pv.SourceRecordID)
 	resolver := i.authors[pv.Kind]
 	if !ok || resolver == nil || p.projectID <= 0 {
 		// A kind with no author record (a tool result, a sub-agent brief)
 		// or a platform-partition signal: no author.
-		return authorRef{named: true}, nil
+		return authorRef{named: true}, false
 	}
 	userID, known, err := resolveAuthor(ctx, tx, resolver, p.projectID, recordID)
-	if err != nil || !known {
-		return authorRef{named: true}, err
+	if err != nil {
+		i.logger.WarnContext(ctx, "security signal author lookup failed; stored without an author",
+			"event_id", p.in.EventID, "kind", pv.Kind)
+		return authorRef{named: true}, true
 	}
-	return authorRef{named: true, userID: userID}, nil
+	if !known {
+		return authorRef{named: true}, false
+	}
+	return authorRef{named: true, userID: userID}, false
 }
 
 func categoryOf(signalType string) string {

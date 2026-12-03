@@ -16,9 +16,13 @@
   reported is marked `claimed: true` and names no author.
 - A new metric, `elitea_security_signal_field_dropped_total`, counts the
   dropped values by `field` and `reason` (`grammar`, `too_many`,
-  `no_match`).
+  `no_match`, `lookup_failed`, `untrusted_origin`).
+- Shared migration 0297 adds an index on `lower(email)` of
+  `public.auth_core__user` (only where that table exists), so the
+  case-insensitive account lookup is an index probe. The account table is
+  small; the plain index build takes a short lock on it during the upgrade.
 - No producer calls ingest yet, so no signal is recorded in this release.
-  No schema change, no migration, no configuration or Helm value.
+  No configuration or Helm value.
 
 **Who is affected.** Operators who scrape Elitea's metrics: one new counter
 appears once producers are connected.

@@ -117,7 +117,9 @@ func missingRelation(err error) bool {
 }
 
 // emailAccountResolver matches an account by its email, ignoring case, as
-// the sign-in does. Two accounts whose emails differ only in case match
+// the sign-in does. Shared migration 0297 indexes lower(email), so a burst
+// of sign-ins for addresses that do not exist costs an index probe each,
+// not a scan of the account table. Two accounts whose emails differ only in case match
 // nobody: ingest never picks one.
 type emailAccountResolver struct{}
 
@@ -165,7 +167,8 @@ func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID, 
 	return id, ok, nil
 }
 
-// resolveAccount runs the account resolver under a savepoint.
+// resolveAccount runs the account resolver under a savepoint. A missing
+// account table matches nobody.
 func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifier string) (int64, bool, error) {
 	var (
 		id int64
@@ -176,6 +179,9 @@ func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifie
 		id, ok, err = r.ResolveAccount(ctx, sp, identifier)
 		return err
 	})
+	if missingRelation(err) {
+		return 0, false, nil
+	}
 	if err != nil {
 		return 0, false, fmt.Errorf("%w: resolve account: %w", ErrAppendFailed, err)
 	}

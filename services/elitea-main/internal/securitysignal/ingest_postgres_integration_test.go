@@ -688,6 +688,16 @@ func TestIngestResolvesTheAuthorFromMainsRecords(t *testing.T) {
 		t.Fatalf("skill: %+v", pv)
 	}
 
+	// An in-process producer that read the record itself names the author;
+	// the author, not the producer's flag, decides self_supplied.
+	notSelf := false
+	producer := authorInput("attachment", 0)
+	producer.Provenance = &InputProvenance{Kind: "attachment", AuthorUserID: authorActorUserID, SelfSupplied: &notSelf}
+	row, _ = ingestOne(t, pool, ing, producer)
+	if c := canonicalOf(t, row); c.Signal.Provenance.Author != c.Actor.ID || c.Signal.Provenance.SelfSupplied == nil || !*c.Signal.Provenance.SelfSupplied {
+		t.Fatalf("producer-named author: %+v", c.Signal.Provenance)
+	}
+
 	// Records Main does not know, or that have no person behind them: no
 	// author, no self_supplied, and the signal is stored. A producer's own
 	// author and self_supplied do not survive a named record.
@@ -783,6 +793,12 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 		if _, err := pool.Exec(ctx, stmt); err != nil {
 			t.Fatalf("seed accounts: %v", err)
 		}
+	}
+	// Shared 0297 indexes the case-insensitive lookup.
+	var indexed bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public'
+	    AND tablename = 'auth_core__user' AND indexname = 'idx_auth_core_user_lower_email')`).Scan(&indexed); err != nil || !indexed {
+		t.Fatalf("the lower(email) index is missing: %v", err)
 	}
 	ing := newTestIngester()
 	signIn := func(identifier string) Input {

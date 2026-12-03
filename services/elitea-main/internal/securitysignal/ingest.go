@@ -453,6 +453,11 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 		return prepared{}, err
 	}
 	in, drops := sanitize(in)
+	if in.Origin != "" && in.Origin != OriginServer && in.AccountIdentifier != "" {
+		// A client never names the person a signal is about.
+		in.AccountIdentifier = ""
+		drops = append(drops, FieldDrop{Field: FieldAccount, Reason: DropUntrustedOrigin})
+	}
 	if in.Origin != "" && in.Origin != OriginServer && in.Provenance != nil {
 		// Provenance a client gave is claimed: never resolved to an author,
 		// never naming one (author.go).

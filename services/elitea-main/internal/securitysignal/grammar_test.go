@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -122,7 +123,14 @@ func TestHostGrammar(t *testing.T) {
 		{"example..com", ""},
 		{"-example.com", ""},
 		{"example-.com", ""},
-		{"exa_mple.com", ""},
+		{"exa_mple.com", "exa_mple.com"},
+		{"_dmarc.example.com", "_dmarc.example.com"},
+		{"my_service", "my_service"},
+		{"xn--gthub-n2e.com", ""},
+		{"xn--pple-43d.com", ""},
+		{"xn--a.com", ""},
+		{"xn--.com", ""},
+		{"xn--zz.com", ""},
 		{"host name.com", ""},
 		{"example.com:443", ""},
 		{"[::1]:443", ""},
@@ -175,8 +183,20 @@ func TestNameGrammar(t *testing.T) {
 		{"C#", "C#"},
 		{"\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442", "\u0418\u043d\u0441\u0442\u0440\u0443\u043c\u0435\u043d\u0442"},
 		{strings.Repeat("a", 128), strings.Repeat("a", 128)},
+		{"e\u0301t\u00e9", "\u00e9t\u00e9"},
+		{"Q3 report (final).pdf", "Q3 report (final).pdf"},
 		{"", ""},
 		{" lead", ""},
+		{"_label", ""},
+		{"-label", ""},
+		{"\u3164", ""},
+		{"ab\u3164cd", ""},
+		{"\u0301a", ""},
+		{"a\u0301\u0302\u0303\u0304\u0306", ""},
+		{"g\u0456thub", ""},
+		{"\u03b1\u03bb\u03c6\u03b1 2", "\u03b1\u03bb\u03c6\u03b1 2"},
+		{"\u03b1lpha", ""},
+		{"alpha \u03b2", ""},
 		{"trail ", ""},
 		{strings.Repeat("a", 129), ""},
 		{"a|b", ""},
@@ -334,8 +354,8 @@ func badFields() []badField {
 		{FieldLabels, func(in *Input) { in.Labels = []string{"ok", "bad|label"} }, func(in Input) bool { return slices.Equal(in.Labels, []string{"ok"}) }},
 		{FieldStepRef, func(in *Input) { in.Locator = &SignalLocator{StepRef: "step\r\n"} }, func(in Input) bool { return in.Locator.StepRef == "" }},
 		{FieldEvidenceRef, func(in *Input) { in.Evidence = &InputEvidence{Ref: "ref=evil"} }, func(in Input) bool { return in.Evidence.Ref == "" }},
-		{FieldTargetType, func(in *Input) { in.Target = &Target{Type: "app|x", ID: "12"} }, func(in Input) bool { return in.Target.Type == "" && in.Target.ID == "12" }},
-		{FieldTargetID, func(in *Input) { in.Target = &Target{Type: "application", ID: "12\\x"} }, func(in Input) bool { return in.Target.ID == "" && in.Target.Type == "application" }},
+		{FieldTargetType, func(in *Input) { in.Target = &Target{Type: "app|x", ID: "12"} }, func(in Input) bool { return in.Target == nil }},
+		{FieldTargetID, func(in *Input) { in.Target = &Target{Type: "application", ID: "12\\x"} }, func(in Input) bool { return in.Target == nil }},
 		{FieldTargetRelease, func(in *Input) { in.Target = &Target{Type: "application", ID: "12", ReleaseID: "r\x00"} }, func(in Input) bool { return in.Target.ReleaseID == "" }},
 		{FieldTraceID, func(in *Input) { in.TraceID = "trace|id" }, func(in Input) bool { return in.TraceID == "" }},
 		{FieldAccount, func(in *Input) {
@@ -524,11 +544,12 @@ func TestRefusedValuesAreNeverEchoed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = failing.entry(ctx, &recordingTx{}, p, runFacts{})
-	if !errors.Is(err, ErrAppendFailed) {
-		t.Fatalf("a failing account resolver: %v", err)
+	// A failing lookup costs the account, never the signal.
+	_, notes, err := failing.entry(ctx, &recordingTx{}, p, runFacts{})
+	if err != nil || len(notes.drops) != 1 || notes.drops[0] != (FieldDrop{Field: FieldAccount, Reason: DropLookupFailed}) {
+		t.Fatalf("a failing account resolver: %v %+v", err, notes.drops)
 	}
-	errs = append(errs, err)
+	failing.countOutcome(ctx, in.EventID, Outcome{Dropped: notes.drops})
 
 	var labels []string
 	var rm metricdata.ResourceMetrics
@@ -572,5 +593,75 @@ func TestRefusedValuesAreNeverEchoed(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), `"field":"provenance.url_host"`) || !strings.Contains(logs.String(), `"reason":"no_match"`) {
 		t.Fatalf("the drop log names no field or reason: %s", logs.String())
+	}
+}
+
+type pgErrorAccounts struct{ code string }
+
+func (p pgErrorAccounts) ResolveAccount(context.Context, pgx.Tx, string) (int64, bool, error) {
+	return 0, false, &pgconn.PgError{Code: p.code}
+}
+
+type failingAuthors struct{}
+
+func (failingAuthors) ResolveAuthor(context.Context, pgx.Tx, int64, int64) (int64, bool, error) {
+	return 0, false, errors.New("database unavailable")
+}
+
+func TestLookupFailuresCostTheFieldNotTheSignal(t *testing.T) {
+	ctx := context.Background()
+	unknownActor := func() Input {
+		in := validInput()
+		in.Actor = InputActor{Type: "unknown"}
+		return in
+	}
+	// A missing account table matches nobody.
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Accounts: pgErrorAccounts{"42P01"}})
+	in := unknownActor()
+	in.AccountIdentifier = "person@example.com"
+	p, err := ing.prepare(ctx, &recordingTx{}, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, notes, err := ing.entry(ctx, &recordingTx{}, p, runFacts{}); err != nil || len(notes.drops) != 1 || notes.drops[0].Reason != DropNoMatch {
+		t.Fatalf("missing account table: %v %+v", err, notes.drops)
+	}
+	// A failing author lookup: stored with no author and no self_supplied.
+	ing = NewIngester(IngesterConfig{Keys: testKeys(), Authors: map[string]AuthorResolver{"attachment": failingAuthors{}}})
+	in = unknownActor()
+	self := true
+	in.Provenance = &InputProvenance{Kind: "attachment", SourceRecordID: "5", AuthorUserID: 21, SelfSupplied: &self}
+	p, err = ing.prepare(ctx, &recordingTx{}, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, notes, err := ing.entry(ctx, &recordingTx{}, p, runFacts{})
+	if err != nil || len(notes.drops) != 1 || notes.drops[0] != (FieldDrop{Field: FieldSourceRecordID, Reason: DropLookupFailed}) {
+		t.Fatalf("failing author lookup: %v %+v", err, notes.drops)
+	}
+	if pv := e.Signal.Provenance; pv.Author != "" || pv.SelfSupplied != nil {
+		t.Fatalf("failing author lookup kept an author: %+v", pv)
+	}
+}
+
+func TestAClientNeverNamesTheAccount(t *testing.T) {
+	accounts := &fakeAccounts{match: map[string]int64{"victim@example.com": 11}}
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Accounts: accounts})
+	for _, origin := range []string{OriginClient, OriginClientAttested} {
+		in := validInput()
+		in.Origin = origin
+		in.Actor = InputActor{Type: "unknown"}
+		in.AccountIdentifier = "victim@example.com"
+		p, err := ing.prepare(context.Background(), &recordingTx{}, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, notes, err := ing.entry(context.Background(), &recordingTx{}, p, runFacts{})
+		if err != nil || e.Actor.Type != "unknown" || len(notes.drops) != 1 || notes.drops[0] != (FieldDrop{Field: FieldAccount, Reason: DropUntrustedOrigin}) {
+			t.Fatalf("%s: %v actor %+v drops %+v", origin, err, e.Actor, notes.drops)
+		}
+	}
+	if len(accounts.seen) != 0 {
+		t.Fatalf("a client's account identifier was looked up: %q", accounts.seen)
 	}
 }

@@ -28,6 +28,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/net/idna"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Fields whose values ingest validates; the bounded label set of the
@@ -56,6 +58,12 @@ const (
 	DropTooMany = "too_many"
 	// DropNoMatch: an account identifier that matched no account.
 	DropNoMatch = "no_match"
+	// DropLookupFailed: the account or author lookup failed; the signal is
+	// kept without the account or the author.
+	DropLookupFailed = "lookup_failed"
+	// DropUntrustedOrigin: an account identifier on a signal a client
+	// reported; a client never names the person a signal is about.
+	DropUntrustedOrigin = "untrusted_origin"
 )
 
 // FieldDrop is one value ingest dropped: the field and the reason, never the
@@ -76,11 +84,15 @@ const (
 
 // Host checks a host name or an IP literal, with no port: RFC 1123 labels
 // (ASCII letters, digits and inner hyphens, 1 to 63 bytes each, at most 253
-// bytes in all, a top label that is not all digits) or an IPv4 or IPv6
-// address (an IPv6 address bare or in brackets, no zone). One trailing dot
-// is accepted and removed. An internationalised name must be in its ASCII
-// form (xn-- labels): a Unicode name could look like another host. The
-// result is lower case, an address in its canonical form.
+// bytes in all, a top label that is not all digits; the underscore of
+// internal service names such as my_service is accepted too) or an IPv4 or
+// IPv6 address (an IPv6 address bare or in brackets, no zone). One trailing
+// dot is accepted and removed. An internationalised name is kept only in its
+// ASCII form, so it is stored and exported as xn-- and never as a Unicode
+// look-alike: a Unicode label is refused, an xn-- label must be valid
+// Punycode, and a label whose Unicode form mixes Latin, Cyrillic or Greek
+// letters (a look-alike of a Latin name) is refused. The result is lower
+// case, an address in its canonical form.
 func Host(s string) (string, bool) {
 	if s == "" || len(s) > maxHostBytes+1 {
 		return "", false
@@ -180,12 +192,44 @@ func hostLabel(l string) bool {
 	}
 	for i := range len(l) {
 		c := l[i]
-		if !asciiAlnum(c) && c != '-' {
+		if !asciiAlnum(c) && c != '-' && c != '_' {
 			return false
+		}
+	}
+	if len(l) >= 4 && strings.EqualFold(l[:4], "xn--") {
+		u, err := idna.Punycode.ToUnicode(strings.ToLower(l))
+		if err != nil || u == "" || u == strings.ToLower(l) || confusableMix(u) {
+			return false
+		}
+		for _, r := range u {
+			if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r) && r != '-' {
+				return false
+			}
 		}
 	}
 	return true
 }
+
+// confusableMix reports letters of more than one of the scripts whose
+// letters look alike (Latin, Cyrillic, Greek): "gіthub" with a Cyrillic i.
+func confusableMix(s string) bool {
+	seen := 0
+	for _, table := range []*unicode.RangeTable{unicode.Latin, unicode.Cyrillic, unicode.Greek} {
+		for _, r := range s {
+			if unicode.Is(table, r) {
+				seen++
+				break
+			}
+		}
+	}
+	return seen > 1
+}
+
+// invisibleLetters are letters that render as blank.
+var invisibleLetters = []rune{0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800}
+
+// maxMarkRun bounds the combining marks on one base character.
+const maxMarkRun = 3
 
 func allDigits(s string) bool {
 	if s == "" {
@@ -199,25 +243,47 @@ func allDigits(s string) bool {
 	return true
 }
 
-// Name checks a display name: a toolkit, an MCP server, a label. 1 to 128
-// bytes of valid UTF-8; letters, digits and combining marks of any script,
+// Name checks a display name: a toolkit, an MCP server, a label, a document
+// name. 1 to 128 bytes of valid UTF-8 in NFC form (the result is
+// normalised); it starts with a letter or a digit; letters, digits and
+// combining marks of any script (at most three marks on one character),
 // inner spaces and the punctuation _ - . : / ( ) # +. No control character,
-// no format character (a bidirectional override, a zero-width space), and
-// none of the separators of an export line (| = \ " ' < > and line breaks).
+// no format character (a bidirectional override, a zero-width space), no
+// letter that renders as blank (the Hangul fillers), no mix of Latin,
+// Cyrillic and Greek letters (a look-alike of another name), and none of the
+// separators of an export line (| = \ " ' < > @ and line breaks).
 func Name(s string) (string, bool) {
-	if s == "" || len(s) > maxNameBytes || !utf8.ValidString(s) {
+	if s == "" || !utf8.ValidString(s) {
 		return "", false
 	}
-	if s[0] == ' ' || s[len(s)-1] == ' ' {
+	s = norm.NFC.String(s)
+	if len(s) > maxNameBytes {
 		return "", false
 	}
+	first, _ := utf8.DecodeRuneInString(s)
+	if !unicode.IsLetter(first) && !unicode.IsDigit(first) || s[len(s)-1] == ' ' {
+		return "", false
+	}
+	marks := 0
 	for _, r := range s {
+		if unicode.IsMark(r) {
+			if marks++; marks > maxMarkRun {
+				return "", false
+			}
+			continue
+		}
+		marks = 0
 		switch {
-		case unicode.IsLetter(r), unicode.IsDigit(r), unicode.IsMark(r):
+		case slices.Contains(invisibleLetters, r):
+			return "", false
+		case unicode.IsLetter(r), unicode.IsDigit(r):
 		case r == ' ', strings.ContainsRune("_-.:/()#+", r):
 		default:
 			return "", false
 		}
+	}
+	if confusableMix(s) {
+		return "", false
 	}
 	return s, true
 }
@@ -381,7 +447,7 @@ func sanitize(in Input) (Input, []FieldDrop) {
 		check(FieldURLHost, &c.URLHost, URLHost)
 		check(FieldToolkit, &c.Toolkit, Name)
 		check(FieldMCPServer, &c.MCPServer, Name)
-		check(FieldDocumentID, &c.DocumentID, idOf(128))
+		check(FieldDocumentID, &c.DocumentID, Name)
 		if c.SourceRecordID != "" {
 			if _, ok := RecordID(c.SourceRecordID); !ok {
 				c.SourceRecordID = ""
@@ -419,13 +485,18 @@ func sanitize(in Input) (Input, []FieldDrop) {
 		in.Evidence = &c
 	}
 	if tg := in.Target; tg != nil {
+		// A target is its type and id together: when either fails the whole
+		// target is dropped (one drop), so no id is kept with no type or a
+		// type with no id. A failing release alone is dropped by itself.
 		c := *tg
-		check(FieldTargetType, &c.Type, idOf(64))
-		check(FieldTargetID, &c.ID, idOf(128))
-		check(FieldTargetRelease, &c.ReleaseID, idOf(128))
-		if c == (Target{}) {
+		if _, ok := ID(c.Type, 64); c.Type != "" && !ok {
 			in.Target = nil
+			drop(FieldTargetType, DropGrammar)
+		} else if _, ok := ID(c.ID, 128); c.ID != "" && !ok {
+			in.Target = nil
+			drop(FieldTargetID, DropGrammar)
 		} else {
+			check(FieldTargetRelease, &c.ReleaseID, idOf(128))
 			in.Target = &c
 		}
 	}
