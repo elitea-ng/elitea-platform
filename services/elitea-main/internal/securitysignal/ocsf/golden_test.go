@@ -1,0 +1,451 @@
+package ocsf
+
+// Golden events: one envelope per registry type and severity row, built
+// from the registry with the fields its class reads, validated as an
+// elitea.audit.v1 envelope and, in its OCSF form, against the vendored OCSF
+// 1.1.0 schema; and one envelope per class with a missing required
+// attribute, which must become a Detection Finding with no placeholder.
+
+import (
+	"bytes"
+	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+)
+
+const (
+	repoRoot           = "../../../../.."
+	envelopeSchemaPath = repoRoot + "/libs/jsonschema/audit/v1/event.schema.json"
+	checkpointFixture  = repoRoot + "/libs/jsonschema/audit/v1/fixtures/chain_checkpoint.golden.json"
+	surrogate          = "7f9b1a2c-3e4f-5a6b-7c8d-9e0f1a2b3c4d"
+	recipient          = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f"
+)
+
+func envelopeSchema(t *testing.T) *jsonschema.Schema {
+	t.Helper()
+	raw, err := os.ReadFile(envelopeSchemaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := jsonschema.NewCompiler()
+	c.AssertFormat()
+	const id = "https://schemas.elitea.ai/audit/v1/event.schema.json"
+	if err := c.AddResource(id, doc); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := c.Compile(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return schema
+}
+
+func validEnvelope(t *testing.T, schema *jsonschema.Schema, e auditexport.Event) {
+	t.Helper()
+	raw, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(doc); err != nil {
+		t.Fatalf("%s: the golden envelope is not a valid elitea.audit.v1 event: %v", e.EventType, err)
+	}
+}
+
+// signalEnvelope is a minimal valid envelope of one type and severity row.
+func signalEnvelope(typ securitysignal.Type, row securitysignal.SeverityRow, n int) auditexport.Event {
+	value := row.Value
+	if typ.Attribute != nil && value == securitysignal.AnyValue {
+		value = "other"
+	}
+	severity, err := typ.DefaultSeverity(row.Disposition, value)
+	if err != nil {
+		panic(err)
+	}
+	project := int64(7)
+	if typ.Category() == "platform" || typ.Category() == "derived" {
+		project = 0
+	}
+	signal := &auditexport.Signal{
+		Type: typ.Name, TaxonomyVersion: securitysignal.TaxonomyVersion, Category: typ.Category(),
+		Severity: string(severity), DefaultSeverity: string(severity), Disposition: string(row.Disposition),
+		Attribution: "resolved", Origin: "server",
+	}
+	if typ.Attribute != nil {
+		signal.Labels = []string{typ.Attribute.Name + ":" + value}
+	}
+	e := auditexport.Event{
+		Schema: auditexport.SchemaVersion, EventID: eventID(n),
+		Time:   time.Date(2026, 12, 3, 9, 30, 0, 0, time.UTC).Format(time.RFC3339Nano),
+		Source: auditexport.SourceSecuritySignal, EventType: "security_signal." + typ.Name,
+		Signal: signal, Tenant: auditexport.Tenant{ProjectID: &project},
+		Actor:  auditexport.Actor{Type: "user", ID: surrogate, Role: "subject"},
+		Action: typ.Name, Outcome: auditexport.OutcomeDeny, Details: map[string]any{},
+		Correlation: &auditexport.Correlation{TraceID: "4bf92f3577b34da6a3ce929d0e0e4736"},
+	}
+	if typ.Name != "platform.sink_test" {
+		e.Chain = &auditexport.Chain{
+			Partition: securitysignal.PartitionFor(project), Sequence: int64(n),
+			PrevHash: strings.Repeat("0", 64), Hash: strings.Repeat("2", 64),
+		}
+	}
+	return e
+}
+
+// withClassFields adds what the type's class reads, the way its producer
+// writes it: the recipient and the role labels of a membership, the role
+// and the change kind of a role change, the member events of a derived
+// signal.
+func withClassFields(e auditexport.Event) auditexport.Event {
+	switch e.Signal.Type {
+	case securitysignal.TypeAdminMembershipGranted:
+		e.Target = &auditexport.Target{Type: "user", ID: recipient}
+		e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelRole+"editor", securitysignal.LabelRole+"viewer")
+	case securitysignal.TypeAdminRoleChanged:
+		e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelKind+"role_permissions", securitysignal.LabelRole+"investigators")
+	}
+	if e.Signal.Category == securitysignal.DerivedCategory {
+		e.Signal.Count = 6
+		e.Signal.FirstSeen, e.Signal.LastSeen = "2026-12-03T08:00:00Z", "2026-12-03T09:29:00Z"
+		e.Signal.Folded = []string{eventID(9001), eventID(9002)}
+		e.Signal.Confidence = string(securitysignal.ConfidenceHigh)
+	}
+	return e
+}
+
+func eventID(n int) string {
+	s := []byte("000000000000")
+	for i := len(s) - 1; n > 0 && i >= 0; i-- {
+		s[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return "0192f0c1-7b6e-7c3a-8f00-" + string(s)
+}
+
+// expectedClass is the class a golden event gets: the table's, or 2004 for
+// a type with a pending attribute.
+func expectedClass(t *testing.T, name string) int {
+	t.Helper()
+	class, ok := ClassFor(name)
+	if !ok {
+		t.Fatalf("%s has no class", name)
+	}
+	for _, attr := range Classes[class].Required {
+		if _, pending := Pending[TypeAttribute{name, attr}]; pending {
+			return ClassDetectionFinding
+		}
+	}
+	return class
+}
+
+type golden struct {
+	name     string
+	envelope auditexport.Event
+	class    int
+}
+
+// goldens is every golden event: one per type and severity row, one per
+// class with a missing required attribute, and the checkpoint.
+func goldens(t *testing.T) []golden {
+	t.Helper()
+	var out []golden
+	n := 0
+	for _, typ := range securitysignal.Builtin().Types() {
+		for _, row := range typ.Severity {
+			n++
+			out = append(out, golden{typ.Name + "/" + string(row.Disposition) + "/" + row.Value,
+				withClassFields(signalEnvelope(typ, row, n)), expectedClass(t, typ.Name)})
+		}
+	}
+	for _, m := range missing(t) {
+		out = append(out, golden{m.name, m.envelope, ClassDetectionFinding})
+	}
+	out = append(out, golden{"chain.checkpoint", checkpoint(t), ClassDetectionFinding})
+	return out
+}
+
+type missingCase struct {
+	name     string
+	envelope auditexport.Event
+	// absent are the class attributes the event must not hold.
+	absent []string
+}
+
+// missing is one golden event per class with a missing required attribute
+// (ADR-0058 decision 1, "The rule for an absent required attribute").
+func missing(t *testing.T) []missingCase {
+	t.Helper()
+	reg := securitysignal.Builtin()
+	build := func(name string, n int) auditexport.Event {
+		typ, ok := reg.Lookup(name)
+		if !ok {
+			t.Fatalf("%s is not registered", name)
+		}
+		return withClassFields(signalEnvelope(typ, typ.Severity[0], n))
+	}
+	// 3002: a failed sign-in for an account that does not exist names no one.
+	authn := build("access.authn_failed", 8001)
+	authn.Actor = auditexport.Actor{Type: "unknown", ID: "unknown", Role: "subject"}
+	// 3005: a membership whose recipient was withheld (pending erasure).
+	membership := build(securitysignal.TypeAdminMembershipGranted, 8002)
+	membership.Target = nil
+	// 3004: a role change whose role name failed the label grammar.
+	role := build(securitysignal.TypeAdminRoleChanged, 8003)
+	role.Signal.Labels = slices.DeleteFunc(role.Signal.Labels, func(l string) bool { return strings.HasPrefix(l, securitysignal.LabelRole) })
+	// 6003: a scheduler-reported cap stop has no actor (and no api yet).
+	capStop := build("resource.cap_reached", 8004)
+	capStop.Actor = auditexport.Actor{Type: "system", ID: "scheduler", Role: "subject"}
+	// 4001: an invalid run token with no destination.
+	token := build("egress.token_invalid", 8005)
+	return []missingCase{
+		{"3002 without user", authn, []string{"user"}},
+		{"3005 without user", membership, []string{"user", "privileges"}},
+		{"3004 without entity", role, []string{"entity"}},
+		{"6003 without actor and api", capStop, []string{"actor", "api", "src_endpoint"}},
+		{"4001 without dst_endpoint", token, []string{"dst_endpoint", "src_endpoint"}},
+	}
+}
+
+func checkpoint(t *testing.T) auditexport.Event {
+	t.Helper()
+	raw, err := os.ReadFile(checkpointFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e auditexport.Event
+	if err := json.Unmarshal(raw, &e); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func mapped(t *testing.T, e auditexport.Event) (Event, map[string]any) {
+	t.Helper()
+	out, err := Map(e, nil)
+	if err != nil {
+		t.Fatalf("%s: %v", e.EventType, err)
+	}
+	return out, toDoc(t, out)
+}
+
+func TestGoldenEventsValidateInTheirOCSFForm(t *testing.T) {
+	envSchema := envelopeSchema(t)
+	s := loadSchema(t)
+	seen := map[int]bool{}
+	for _, g := range goldens(t) {
+		validEnvelope(t, envSchema, g.envelope)
+		out, doc := mapped(t, g.envelope)
+		if out.ClassUID != g.class {
+			t.Errorf("%s: class %d, want %d", g.name, out.ClassUID, g.class)
+		}
+		seen[out.ClassUID] = true
+		if problems := s.validateEvent(doc); len(problems) > 0 {
+			t.Errorf("%s: the OCSF form does not validate: %v", g.name, problems)
+		}
+		if out.TypeUID != out.ClassUID*100+out.ActivityID {
+			t.Errorf("%s: type_uid %d", g.name, out.TypeUID)
+		}
+	}
+	// Every class whose attributes the envelope can fill today is produced.
+	for _, class := range []int{ClassDetectionFinding, ClassAuthentication, ClassEntityManagement, ClassUserAccessManagement} {
+		if !seen[class] {
+			t.Errorf("no golden event maps to class %d", class)
+		}
+	}
+}
+
+func TestAMissingRequiredAttributeGivesADetectionFindingWithoutPlaceholder(t *testing.T) {
+	for _, m := range missing(t) {
+		out, doc := mapped(t, m.envelope)
+		if out.ClassUID != ClassDetectionFinding || out.FindingInfo == nil {
+			t.Errorf("%s: class %d, want a Detection Finding", m.name, out.ClassUID)
+			continue
+		}
+		if !slices.Equal(out.FindingInfo.Types, []string{m.envelope.Signal.Type}) {
+			t.Errorf("%s: finding_info.types %v", m.name, out.FindingInfo.Types)
+		}
+		for _, attr := range m.absent {
+			if _, ok := doc[attr]; ok {
+				t.Errorf("%s: %s is set: %v", m.name, attr, doc[attr])
+			}
+		}
+	}
+}
+
+func TestMetadataVersionIsTheOneConstant(t *testing.T) {
+	for _, g := range goldens(t) {
+		if out, _ := mapped(t, g.envelope); out.Metadata.Version != securitysignal.OCSFVersion {
+			t.Errorf("%s: metadata.version %q", g.name, out.Metadata.Version)
+		}
+	}
+	// No other Go source of services/elitea-main spells the version as a
+	// string literal. Tests are left out: some name unrelated client
+	// versions that happen to be equal.
+	quoted := `"` + securitysignal.OCSFVersion + `"`
+	root := "../../.."
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		if filepath.Base(path) == "ocsf_version.go" {
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if bytes.Contains(raw, []byte(quoted)) {
+			t.Errorf("%s spells the OCSF version %s: use securitysignal.OCSFVersion", path, quoted)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChainCheckpointIsAnInfoDetectionFinding(t *testing.T) {
+	out, _ := mapped(t, checkpoint(t))
+	if out.ClassUID != ClassDetectionFinding || out.FindingInfo == nil ||
+		!slices.Equal(out.FindingInfo.Types, []string{CheckpointType}) || out.SeverityID != 1 || out.Severity != "Informational" {
+		t.Fatalf("checkpoint: %+v", out)
+	}
+}
+
+// placeholders are values a mapper invents when it has none.
+var placeholders = []string{"", "unknown", "n/a", "na", "none", "null", "nil", "-", "0", "placeholder", "unset", "0.0.0.0", "::"}
+
+func TestNoMappedEventHoldsAPlaceholderInARequiredAttribute(t *testing.T) {
+	s := loadSchema(t)
+	for _, g := range goldens(t) {
+		out, doc := mapped(t, g.envelope)
+		class, _ := s.classByUID(out.ClassUID)
+		for _, attr := range requiredOf(class) {
+			walkRequired(t, s, g.name+": "+attr, class.Attributes[attr], doc[attr])
+		}
+	}
+}
+
+// walkRequired fails on a placeholder in a required value, and follows the
+// required and the present constraint attributes of an object.
+func walkRequired(t *testing.T, s *vendoredSchema, path string, attr schemaAttr, v any) {
+	t.Helper()
+	switch x := v.(type) {
+	case string:
+		if slices.Contains(placeholders, strings.ToLower(strings.TrimSpace(x))) {
+			t.Errorf("%s holds the placeholder %q", path, x)
+		}
+	case json.Number:
+		if x.String() == "0" {
+			t.Errorf("%s is 0", path)
+		}
+	case []any:
+		if len(x) == 0 {
+			t.Errorf("%s is empty", path)
+		}
+		for _, item := range x {
+			walkRequired(t, s, path+"[]", attr, item)
+		}
+	case map[string]any:
+		def := s.Objects[attr.ObjectType]
+		if len(x) == 0 {
+			t.Errorf("%s is an empty object", path)
+		}
+		names := requiredOf(def)
+		for _, group := range def.Constraints {
+			names = append(names, group...)
+		}
+		for _, name := range names {
+			if child, ok := x[name]; ok {
+				walkRequired(t, s, path+"."+name, def.Attributes[name], child)
+			}
+		}
+	case nil:
+		t.Errorf("%s is absent", path)
+	}
+}
+
+func TestDerivedFindingListsItsContributingEvents(t *testing.T) {
+	typ, _ := securitysignal.Builtin().Lookup(securitysignal.TypeAdminMembershipSpread)
+	out, _ := mapped(t, withClassFields(signalEnvelope(typ, typ.Severity[0], 1)))
+	var ids []string
+	for _, r := range out.FindingInfo.RelatedEvents {
+		ids = append(ids, r.UID)
+	}
+	if !slices.Equal(ids, []string{eventID(9001), eventID(9002)}) || out.ConfidenceID != 3 || out.Count != 6 {
+		t.Fatalf("derived finding: related %v confidence %d count %d", ids, out.ConfidenceID, out.Count)
+	}
+}
+
+func TestConfidenceMapsToConfidenceID(t *testing.T) {
+	typ, _ := securitysignal.Builtin().Lookup("content.secret")
+	for confidence, want := range map[string]int{"low": 1, "medium": 2, "high": 3, "": 0} {
+		e := signalEnvelope(typ, typ.Severity[0], 1)
+		e.Signal.Confidence = confidence
+		if out, _ := mapped(t, e); out.ConfidenceID != want {
+			t.Errorf("confidence %q: confidence_id %d, want %d", confidence, out.ConfidenceID, want)
+		}
+	}
+}
+
+// The R1.6 producer's own signals fill 3004 and 3005: the role labels and
+// the recipient are what the producer writes, not what the test invents.
+func TestAdminAccessProducerFillsItsClass(t *testing.T) {
+	cases := []struct {
+		subjectType, subjectID string
+		project                int64
+		change                 securityaudit.AccessChange
+		class                  int
+	}{
+		{"role", "administration:investigators", 0, securityaudit.AccessChange{
+			Kind: securityaudit.AccessRolePermissions, Mode: "administration", Before: []string{"a"}, After: []string{"a", "b"}}, ClassEntityManagement},
+		{"user", "9", 42, securityaudit.AccessChange{
+			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}}, ClassUserAccessManagement},
+	}
+	s := loadSchema(t)
+	for _, tc := range cases {
+		event := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
+			ActorUserID: 7, SubjectType: tc.subjectType, SubjectID: tc.subjectID, TenantProjectID: tc.project, Change: tc.change,
+		})
+		event.ID, event.Time = "0193a3f1-7c2e-7b6a-9d10-3c4e5f6a7b8c", time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+		in, ok := securitysignal.DeriveAdminAccessSignal(event)
+		if !ok {
+			t.Fatalf("%s: no signal", tc.change.Kind)
+		}
+		typ, _ := securitysignal.Builtin().Lookup(in.Type)
+		e := signalEnvelope(typ, securitysignal.SeverityRow{Disposition: in.Disposition, Value: in.AttributeValue}, 1)
+		e.Signal.Labels = in.Labels
+		if in.TargetUserID > 0 {
+			// Ingest replaces the user id by its surrogate.
+			e.Target = &auditexport.Target{Type: "user", ID: recipient}
+		}
+		out, doc := mapped(t, e)
+		if out.ClassUID != tc.class {
+			t.Errorf("%s: class %d, want %d", tc.change.Kind, out.ClassUID, tc.class)
+		}
+		if problems := s.validateEvent(doc); len(problems) > 0 {
+			t.Errorf("%s: %v", tc.change.Kind, problems)
+		}
+	}
+}
