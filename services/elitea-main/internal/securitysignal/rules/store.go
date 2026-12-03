@@ -1,0 +1,222 @@
+package rules
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+)
+
+// derivedNamespace makes a derived signal's event id from the rule, the fire
+// group and the window start (UUIDv5), so a retry stores it once.
+var derivedNamespace = uuid.MustParse("3b8f6c2e-71d4-5a09-8e2f-6d1c4a9b0e57")
+
+// lockGroupSQL serialises the replicas on one (rule, fire group) until the
+// transaction ends. The two text values are hashed to the 64-bit advisory
+// lock key.
+const lockGroupSQL = `SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_rule:' || $1 || ':' || $2, 0))`
+
+func lockGroup(ctx context.Context, tx pgx.Tx, ruleID, fireID string) error {
+	if _, err := tx.Exec(ctx, lockGroupSQL, ruleID, fireID); err != nil {
+		return fmt.Errorf("lock security signal rule group: %w", err)
+	}
+	return nil
+}
+
+// upsertCounterSQL records one member of a group. first_seen is the start
+// of the member's current streak: a member quiet for a whole window ($7
+// microseconds) starts a new streak when it comes back, so a fire's
+// consumption (members whose streak began before it) lets go of it.
+// last_seen, the project and the newest event move forward.
+const upsertCounterSQL = `
+INSERT INTO elitea_runtime.security_signal_counters AS c
+    (rule_id, group_key, member_id, project_id, first_seen, last_seen, event_id)
+VALUES ($1, $2, $3, $4, $5, $5, $6::text::uuid)
+ON CONFLICT (rule_id, group_key, member_id) DO UPDATE SET
+    first_seen = CASE WHEN c.last_seen <= EXCLUDED.last_seen - $7::bigint * interval '1 microsecond'
+                      THEN EXCLUDED.first_seen ELSE c.first_seen END,
+    last_seen  = GREATEST(c.last_seen, EXCLUDED.last_seen),
+    project_id = CASE WHEN EXCLUDED.last_seen >= c.last_seen THEN EXCLUDED.project_id ELSE c.project_id END,
+    event_id   = CASE WHEN EXCLUDED.last_seen >= c.last_seen THEN EXCLUDED.event_id ELSE c.event_id END`
+
+// countGroupSQL says whether the fire group already fired in this window
+// ($6), and otherwise counts the members of the group seen inside the
+// window (since, now] whose streak began after the newest fire of the fire
+// group: a fire consumes its members by identity, so runs that keep
+// signalling after a fire never fire it again. It lists the newest 20
+// contributing event ids (the folded limit of coalescing).
+const countGroupSQL = `
+WITH last_fire AS (
+    SELECT max(fired_at) AS at,
+           bool_or(window_start = $6) AS fired_in_window
+      FROM elitea_runtime.security_signal_rule_fires
+     WHERE rule_id = $1 AND group_key = $3
+), members AS (
+    SELECT c.member_id, c.project_id, c.first_seen, c.last_seen, c.event_id
+      FROM elitea_runtime.security_signal_counters c, last_fire f
+     WHERE NOT COALESCE(f.fired_in_window, false)
+       AND c.rule_id = $1 AND c.group_key = $2
+       AND c.last_seen > $4 AND c.last_seen <= $5
+       AND (f.at IS NULL OR c.first_seen > f.at)
+)
+SELECT COALESCE((SELECT fired_in_window FROM last_fire), false),
+       count(*)::int,
+       count(DISTINCT project_id)::int,
+       COALESCE(min(project_id), 0),
+       GREATEST(min(first_seen), $4),
+       max(last_seen),
+       COALESCE((array_agg(event_id::text ORDER BY last_seen DESC, member_id))[1:20], '{}')
+  FROM members`
+
+// insertFireSQL claims the (rule, fire group, window start): exactly one
+// transaction writes the derived signal of a group's window.
+const insertFireSQL = `
+INSERT INTO elitea_runtime.security_signal_rule_fires
+    (rule_id, group_key, window_start, fired_at, member_count, derived_event_id, contributing_event_ids)
+VALUES ($1, $2, $3, $4, $5, $6::text::uuid, $7::text[]::uuid[])
+ON CONFLICT (rule_id, group_key, window_start) DO NOTHING
+RETURNING 1`
+
+// derivedEventID is the event id of a group's derived signal in a window.
+func derivedEventID(ruleID, fireID string, start time.Time) string {
+	return uuid.NewSHA1(derivedNamespace, []byte(ruleID+"\x00"+fireID+"\x00"+strconv.FormatInt(start.UnixNano(), 10))).String()
+}
+
+// groupCount is the state of a group inside its window.
+type groupCount struct {
+	members, projects   int
+	projectID           int64
+	firstSeen, lastSeen time.Time
+	contributing        []string
+}
+
+// count records e's member of one group and fires the rule when the group
+// reaches its threshold. Once the fire group fired in the current window,
+// a further signal only records its member.
+func (ev *Evaluator) count(ctx context.Context, tx pgx.Tx, e securitysignal.Entry, w securitysignal.DerivedWriter, j job, now time.Time) error {
+	if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, j.keyDigest, j.member, e.ProjectID, now, e.EventID,
+		j.settings.Window.Microseconds()); err != nil {
+		return fmt.Errorf("security signal rule counter: %w", err)
+	}
+	start := securitysignal.WindowStart(now, j.settings.Window)
+	var (
+		c           groupCount
+		fired       bool
+		first, last *time.Time
+	)
+	if err := tx.QueryRow(ctx, countGroupSQL, j.rule.ID, j.keyDigest, j.fireID, now.Add(-j.settings.Window), now, start).
+		Scan(&fired, &c.members, &c.projects, &c.projectID, &first, &last, &c.contributing); err != nil {
+		return fmt.Errorf("security signal rule count: %w", err)
+	}
+	if fired || c.members == 0 || c.members < j.settings.Threshold {
+		return nil
+	}
+	if first != nil {
+		c.firstSeen = *first
+	}
+	if last != nil {
+		c.lastSeen = *last
+	}
+	return ev.fire(ctx, tx, w, j, c, now, start)
+}
+
+// releaseFireSQL gives up a fire claim whose derived signal could not be
+// written, so a later signal of the group fires again.
+const releaseFireSQL = `
+DELETE FROM elitea_runtime.security_signal_rule_fires
+ WHERE rule_id = $1 AND group_key = $2 AND window_start = $3 AND derived_event_id = $4::text::uuid`
+
+// fire claims the window of the fire group and hands the derived signal to
+// w. The ingester writes it once it holds the partition heads; if it cannot,
+// Release gives the claim up and the raw signal is still stored.
+func (ev *Evaluator) fire(ctx context.Context, tx pgx.Tx, w securitysignal.DerivedWriter, j job, c groupCount, now, start time.Time) error {
+	eventID := derivedEventID(j.rule.ID, j.fireID, start)
+	var one int
+	err := tx.QueryRow(ctx, insertFireSQL, j.rule.ID, j.fireID, start, now, c.members, eventID, c.contributing).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The group already fired in this window (another rule group of the
+		// same fire group, in this transaction).
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("security signal rule fire: %w", err)
+	}
+	d := derivedOf(j, c, eventID, now)
+	release := func(ctx context.Context, tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, releaseFireSQL, j.rule.ID, j.fireID, start, eventID)
+		return err
+	}
+	d.Release = release
+	if _, _, werr := w.WriteDerived(ctx, tx, d); werr != nil {
+		// A writer that writes at once (not the ingester's queue).
+		ev.logger.WarnContext(ctx, "security signal rule fired but its derived signal was not written",
+			"rule", j.rule.ID, "event_id", eventID, "error", werr)
+		return release(ctx, tx)
+	}
+	return nil
+}
+
+// derivedOf is the derived signal of one fire: the group's subject, target
+// and provenance (never a person it was not grouped by), the project of the
+// members or the platform partition when they span projects, the count and
+// the contributing event ids.
+func derivedOf(j job, c groupCount, eventID string, now time.Time) securitysignal.Derived {
+	k := j.group.Key
+	d := securitysignal.Derived{
+		EventID: eventID, Time: now, Type: j.rule.ID,
+		SubjectType: k.subjectType, Subject: k.subject,
+		Count: int64(c.members), FirstSeen: c.firstSeen, LastSeen: c.lastSeen,
+		Contributing: c.contributing,
+		Labels:       []string{"rule:" + j.rule.ID, "group:" + k.Kinds()},
+	}
+	if c.projects == 1 && c.projectID > 0 {
+		d.ProjectID = c.projectID
+	} else {
+		d.SpansProjects = c.projects > 1
+	}
+	if k.target != nil {
+		t := *k.target
+		d.Target = &t
+	}
+	if k.provenance != nil {
+		p := *k.provenance
+		d.Provenance = &p
+	}
+	return d
+}
+
+// Execer is what Prune writes through: a pool, a connection or a
+// transaction.
+type Execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+const (
+	pruneCountersSQL = `DELETE FROM elitea_runtime.security_signal_counters WHERE last_seen < $1`
+	pruneFiresSQL    = `DELETE FROM elitea_runtime.security_signal_rule_fires WHERE fired_at < $1`
+)
+
+// Prune deletes counter rows and fires older than the longest rule window
+// (MaxWindow before now): no window can count them any more, and a fire that
+// old consumes no member a window still holds. The window sweeper (E0.5b,
+// #2629) calls it. It returns the rows deleted from each table.
+func Prune(ctx context.Context, db Execer, now time.Time) (counters, fires int64, err error) {
+	cutoff := now.UTC().Add(-MaxWindow)
+	tag, err := db.Exec(ctx, pruneCountersSQL, cutoff)
+	if err != nil {
+		return 0, 0, fmt.Errorf("prune security signal rule counters: %w", err)
+	}
+	counters = tag.RowsAffected()
+	tag, err = db.Exec(ctx, pruneFiresSQL, cutoff)
+	if err != nil {
+		return counters, 0, fmt.Errorf("prune security signal rule fires: %w", err)
+	}
+	return counters, tag.RowsAffected(), nil
+}

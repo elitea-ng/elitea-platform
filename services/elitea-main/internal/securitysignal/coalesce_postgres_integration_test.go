@@ -816,7 +816,7 @@ type countingCounters struct {
 	seen []string
 }
 
-func (c *countingCounters) ObserveSignal(_ context.Context, _ pgx.Tx, e Entry) error {
+func (c *countingCounters) ObserveSignal(_ context.Context, _ pgx.Tx, e Entry, _ DerivedWriter) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.seen = append(c.seen, e.EventID)

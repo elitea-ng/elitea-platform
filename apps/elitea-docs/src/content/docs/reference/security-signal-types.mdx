@@ -20,7 +20,7 @@ The machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json` 
 
 A type is added by a code change with a test, and the taxonomy version rises. A type is never renamed. A type that is retired stays in the registry, so a stored signal keeps its meaning. A receiver should accept a type it does not know: `signal.type` is validated by a pattern, not a list.
 
-Version 1.1.0 added three administration types: `access.admin_role_changed`, `access.admin_membership_granted` and `platform.llm_route_changed`. Version 1.2.0 added the break-glass types: `access.break_glass_activated`, `access.break_glass_refused`, `access.break_glass_review_overdue` and `access.admin_local_signin`. Types added by later work are listed here when they ship, such as the correlation rules (`derived.*`).
+Version 1.1.0 added three administration types: `access.admin_role_changed`, `access.admin_membership_granted` and `platform.llm_route_changed`. Version 1.2.0 added the break-glass types: `access.break_glass_activated`, `access.break_glass_refused`, `access.break_glass_review_overdue` and `access.admin_local_signin`. Types added by later work are listed here when they ship, such as the correlation rules (`derived.*`, counted as described in [Detection rules](/admin/enterprise-controls/audit-evidence-and-retention#detection-rules-counters-and-derived-signals)).
 
 ## Administration types
 

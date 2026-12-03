@@ -73,8 +73,8 @@ func TestWindowStartIsAlignedOnTheEpoch(t *testing.T) {
 		{time.Date(2026, 12, 3, 1, 0, 0, 0, time.FixedZone("UTC+3", 3*3600)), 24 * time.Hour, time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)},
 		{time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), 7 * 24 * time.Hour, time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)},
 	} {
-		if got := windowStart(c.now, c.w); !got.Equal(c.want) || got.Location() != time.UTC {
-			t.Errorf("windowStart(%s, %s) = %s, want %s", c.now, c.w, got, c.want)
+		if got := WindowStart(c.now, c.w); !got.Equal(c.want) || got.Location() != time.UTC {
+			t.Errorf("WindowStart(%s, %s) = %s, want %s", c.now, c.w, got, c.want)
 		}
 	}
 }

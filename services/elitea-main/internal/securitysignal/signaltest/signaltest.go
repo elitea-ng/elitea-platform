@@ -28,13 +28,15 @@ type Executor interface {
 }
 
 // ledgerMigrations are the shared migrations of the signal ledger, its
-// subject surrogates and its coalescing windows (the break-glass types of
-// R2.4 that coalesce need the windows), each with the table that marks it
-// applied.
+// subject surrogates, its coalescing windows (the break-glass types of
+// R2.4 that coalesce need the windows) and the rule counters and fires of
+// the rule evaluator (E1.14a, which every production ingester has as its
+// counter hook), each with the table that marks it applied.
 var ledgerMigrations = []struct{ file, table string }{
 	{"shared/0294_security_signal_ledger.sql", "elitea_runtime.security_signals"},
 	{"shared/0295_security_signal_subjects.sql", "elitea_runtime.security_signal_subjects"},
 	{"shared/0296_security_signal_coalescing.sql", "elitea_runtime.security_signal_windows"},
+	{"shared/0298_security_signal_rule_counters.sql", "elitea_runtime.security_signal_rule_fires"},
 }
 
 // ApplyLedger applies the signal ledger migrations to a fixture database

@@ -219,6 +219,10 @@ type Input struct {
 	// the ledger row, or to the window when the signal is folded
 	// (ResolveReference). Empty when the signal has no notice.
 	NoticeReference string
+
+	// derived is set by WriteDerived only (derived.go): a producer cannot
+	// name a surrogate or skip the rule counters.
+	derived *derivedFacts
 }
 
 // SeverityOverrides gives the deployment's and the project's severity
