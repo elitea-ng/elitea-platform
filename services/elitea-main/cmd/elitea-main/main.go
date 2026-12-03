@@ -127,6 +127,11 @@ func main() {
 		os.Exit(0)
 	}
 
+	// The security signals derived from admin.access.changed (ADR-0059 R1.6),
+	// before any command runs, so the server and every operator command
+	// (admin-role among them) derive them in the transaction of the change.
+	installSecuritySignals()
+
 	// A one-shot operator command in the same image (legacy_pgvector_orphans.go):
 	// it runs and exits, and never starts the service.
 	if len(os.Args) > 1 && os.Args[1] == legacyOrphansCommand {

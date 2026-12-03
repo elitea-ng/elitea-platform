@@ -42,7 +42,7 @@ import (
 // new severity row, a retired type, a new detector) raises the minor
 // version; the listing test refuses a changed listing under an unchanged
 // version. A type is never renamed, so the major version does not move.
-const TaxonomyVersion = "1.0.0"
+const TaxonomyVersion = "1.1.0"
 
 // DefaultWindow is the coalescing window of a type that sets none (ADR-0058
 // decision 4).
@@ -178,6 +178,14 @@ type Type struct {
 	Window time.Duration
 	// Key is the coalescing key; "" means KeyDedup.
 	Key WindowKey
+	// NoCoalesce: every signal of the type is its own ledger row, written
+	// straight through, idempotent on its event id; it never opens or joins a
+	// coalescing window (the rule counters still see it). For a type whose
+	// signals are each a distinct fact with its own severity, such as the
+	// standing-access changes of ADR-0059 R1.6: a window would fold a second
+	// change, and a break_glass one under a medium one. A type that sets it
+	// sets no Window and no Key.
+	NoCoalesce bool
 	// Retired marks a type no producer emits any more. It stays registered
 	// so stored signals keep their meaning.
 	Retired bool
@@ -503,6 +511,9 @@ func checkType(t Type) error {
 	}
 	if t.Key != "" && t.Key != KeyDedup && t.Key != KeySubject {
 		return bad("window key %q", t.Key)
+	}
+	if t.NoCoalesce && (t.Window != 0 || t.Key != "") {
+		return bad("a type that never coalesces sets no window and no window key")
 	}
 	return nil
 }

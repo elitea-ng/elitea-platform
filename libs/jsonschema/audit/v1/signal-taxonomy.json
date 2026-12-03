@@ -1,7 +1,75 @@
 {
-  "taxonomy_version": "1.0.0",
+  "taxonomy_version": "1.1.0",
   "default_window_seconds": 60,
   "types": [
+    {
+      "type": "access.admin_membership_granted",
+      "category": "access",
+      "title": "Project membership written through a central permission by an actor who is not a member",
+      "dispositions": [
+        "observed"
+      ],
+      "severity_attribute": "rating",
+      "severity_attribute_values": [
+        "default",
+        "raised",
+        "break_glass"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "value": "default",
+          "severity": "medium"
+        },
+        {
+          "disposition": "observed",
+          "value": "raised",
+          "severity": "high"
+        },
+        {
+          "disposition": "observed",
+          "value": "break_glass",
+          "severity": "critical"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
+    {
+      "type": "access.admin_role_changed",
+      "category": "access",
+      "title": "Administrative role or its permission set changed",
+      "dispositions": [
+        "observed"
+      ],
+      "severity_attribute": "rating",
+      "severity_attribute_values": [
+        "default",
+        "raised",
+        "break_glass"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "value": "default",
+          "severity": "medium"
+        },
+        {
+          "disposition": "observed",
+          "value": "raised",
+          "severity": "high"
+        },
+        {
+          "disposition": "observed",
+          "value": "break_glass",
+          "severity": "critical"
+        }
+      ],
+      "floor": false,
+      "window_seconds": 0,
+      "no_coalesce": true
+    },
     {
       "type": "access.authn_failed",
       "category": "access",
@@ -581,6 +649,34 @@
       "floor": true,
       "window_seconds": 60,
       "window_key": "dedup_key"
+    },
+    {
+      "type": "platform.llm_route_changed",
+      "category": "platform",
+      "title": "Endpoint, credential or keyless identity of a global provider changed",
+      "dispositions": [
+        "observed"
+      ],
+      "severity_attribute": "rating",
+      "severity_attribute_values": [
+        "default",
+        "break_glass"
+      ],
+      "default_severity": [
+        {
+          "disposition": "observed",
+          "value": "default",
+          "severity": "high"
+        },
+        {
+          "disposition": "observed",
+          "value": "break_glass",
+          "severity": "critical"
+        }
+      ],
+      "floor": true,
+      "window_seconds": 0,
+      "no_coalesce": true
     },
     {
       "type": "platform.signal_dropped",

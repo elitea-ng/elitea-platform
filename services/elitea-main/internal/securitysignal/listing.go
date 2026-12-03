@@ -28,9 +28,11 @@ type ListingType struct {
 	Values       []string             `json:"severity_attribute_values,omitempty"`
 	Severity     []ListingSeverityRow `json:"default_severity"`
 	Floor        bool                 `json:"floor"`
-	WindowS      int64                `json:"window_seconds"`
-	WindowKey    WindowKey            `json:"window_key"`
-	Retired      bool                 `json:"retired,omitempty"`
+	// WindowS and WindowKey are 0 and "" for a type that never coalesces.
+	WindowS    int64     `json:"window_seconds"`
+	WindowKey  WindowKey `json:"window_key,omitempty"`
+	NoCoalesce bool      `json:"no_coalesce,omitempty"`
+	Retired    bool      `json:"retired,omitempty"`
 }
 
 // ListingSeverityRow is one severity row; an absent value is every value
@@ -61,7 +63,10 @@ func (r *Registry) Listing() Listing {
 			Type: t.Name, Category: t.Category(), Title: t.Title,
 			Dispositions: t.Dispositions, Floor: IsFloorType(t.Name),
 			WindowS: int64(t.EffectiveWindow().Seconds()), WindowKey: t.EffectiveKey(),
-			Retired: t.Retired,
+			Retired: t.Retired, NoCoalesce: t.NoCoalesce,
+		}
+		if t.NoCoalesce {
+			lt.WindowS, lt.WindowKey = 0, ""
 		}
 		if t.Attribute != nil {
 			lt.Attribute, lt.Values = t.Attribute.Name, t.Attribute.Values

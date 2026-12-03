@@ -20,6 +20,7 @@ var recordedTypes = []string{
 	"access.authn_failed", "access.authn_throttled", "access.authz_denied",
 	"access.escalation_refused", "access.evidence_read", "access.cross_tenant",
 	"access.credential_denied", "access.delegation_refused",
+	"access.admin_role_changed", "access.admin_membership_granted",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
 	"resource.breaker_tripped", "resource.suspended",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
@@ -28,7 +29,7 @@ var recordedTypes = []string{
 	"device.local_tool_rejected", "device.csp_violation",
 	"platform.control_disabled", "platform.sink_changed", "platform.sink_test",
 	"platform.inspection_disabled", "platform.chain_broken", "platform.export_degraded",
-	"platform.signal_dropped",
+	"platform.signal_dropped", "platform.llm_route_changed",
 }
 
 // retiredTypes is the recorded names that no producer emits any more.
@@ -101,6 +102,14 @@ var wantSeverity = map[string][]sev{
 	"platform.chain_broken":        {{observed, "", SeverityCritical}},
 	"platform.export_degraded":     {{observed, "", SeverityHigh}},
 	"platform.signal_dropped":      {{observed, "", SeverityHigh}},
+	// ADR-0059 decision 8 (R1.6, #2510): one row per rating value.
+	"access.admin_role_changed": {
+		{observed, "default", SeverityMedium}, {observed, "raised", SeverityHigh}, {observed, "break_glass", SeverityCritical},
+	},
+	"access.admin_membership_granted": {
+		{observed, "default", SeverityMedium}, {observed, "raised", SeverityHigh}, {observed, "break_glass", SeverityCritical},
+	},
+	"platform.llm_route_changed": {{observed, "default", SeverityHigh}, {observed, "break_glass", SeverityCritical}},
 }
 
 func TestEveryTypeHasADefaultSeverity(t *testing.T) {
@@ -262,7 +271,8 @@ func TestFloorTypes(t *testing.T) {
 	// ADR-0059 R2.4 and checked by name below).
 	want := []string{
 		"platform.chain_broken", "platform.control_disabled", "platform.export_degraded",
-		"platform.inspection_disabled", "platform.signal_dropped", "platform.sink_changed",
+		"platform.inspection_disabled", "platform.llm_route_changed", "platform.signal_dropped",
+		"platform.sink_changed",
 	}
 	if !slices.Equal(floor, want) {
 		t.Fatalf("floor types %v, want %v", floor, want)
@@ -407,5 +417,27 @@ func TestLookupAnswersUnknowns(t *testing.T) {
 	typ.Severity[0].Severity = SeverityCritical
 	if s, _ := r.DefaultSeverity("content.pii", masked, ""); s != SeverityLow {
 		t.Fatalf("the registry changed through a lookup: %s", s)
+	}
+}
+
+func TestNoCoalesceTypesSetNoWindow(t *testing.T) {
+	base := Type{Name: "test.no_window", Title: "t", Dispositions: []Disposition{observed},
+		Severity: uniform(SeverityLow, observed), NoCoalesce: true}
+	if err := NewRegistry().Register(base); err != nil {
+		t.Fatalf("a type that never coalesces was refused: %v", err)
+	}
+	withWindow := base
+	withWindow.Window = time.Minute
+	withKey := base
+	withKey.Key = KeySubject
+	for name, typ := range map[string]Type{"window": withWindow, "key": withKey} {
+		if err := NewRegistry().Register(typ); !errors.Is(err, ErrInvalidType) {
+			t.Errorf("a type that never coalesces with a %s was registered: %v", name, err)
+		}
+	}
+	for _, name := range []string{TypeAdminRoleChanged, TypeAdminMembershipGranted, TypeLLMRouteChanged} {
+		if typ, _ := Builtin().Lookup(name); !typ.NoCoalesce {
+			t.Errorf("%s coalesces", name)
+		}
 	}
 }

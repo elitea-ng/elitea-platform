@@ -3,16 +3,16 @@ title: "Security signal types"
 description: "Every security signal type Elitea records, with its default severity, the dispositions it can have, and which types are floor types."
 ---
 
-A security signal is one typed, severity-ranked record of a control that detected or refused something that may be abuse (ADR-0058). This page lists every type of the signal registry, **taxonomy version 1.0.0**. Each exported signal carries that version in `signal.taxonomy_version` and its type in `signal.type`; the envelope fields are in [Audit event schema](/reference/audit-event-schema#security-signals).
+A security signal is one typed, severity-ranked record of a control that detected or refused something that may be abuse (ADR-0058). This page lists every type of the signal registry, **taxonomy version 1.1.0**. Each exported signal carries that version in `signal.taxonomy_version` and its type in `signal.type`; the envelope fields are in [Audit event schema](/reference/audit-event-schema#security-signals).
 
 The machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json` in the platform repository, next to the envelope schema. It holds, per type: the category, the title, the dispositions, the default severity table, the floor flag and the coalescing window. A test keeps it equal to the registry in code.
 
 ## How to read a type
 
-- **Default severity** is the registry value, `signal.default_severity`. It depends on the disposition and, for a few types, on one named attribute: the refusal code of `access.escalation_refused` and the change kind of `platform.control_disabled`. Severity overrides come in a later release: a platform administrator will be able to change a type's severity, and a project only to raise it. `signal.severity` is the value after overrides, so one SIEM rule on `default_severity` works on every deployment.
+- **Default severity** is the registry value, `signal.default_severity`. It depends on the disposition and, for a few types, on one named attribute: the refusal code of `access.escalation_refused`, the change kind of `platform.control_disabled`, and `rating` for the administration types (below). Severity overrides come in a later release: a platform administrator will be able to change a type's severity, and a project only to raise it. `signal.severity` is the value after overrides, so one SIEM rule on `default_severity` works on every deployment.
 - **Dispositions** are what the control did: `blocked`, `masked`, `flagged`, `warned`, `approval_required`, `rejected`, `throttled`, `suspended`, `error_open`, `error_closed` or `observed`. A signal with a disposition its type cannot have is refused.
 - **Floor** types cannot be set below their default severity, every platform sink receives them whatever its filter says, and the default notification route cannot be narrowed below them. Every `platform.*` type except `platform.sink_test` is a floor type, and so are the break-glass types `access.break_glass_activated`, `access.break_glass_refused` and `access.break_glass_review_overdue`. The rule is in code, not in configuration.
-- **Coalescing window.** Equal signals inside one window are stored once, and the later ones are counted. The window is 60 seconds unless a type sets its own window and key; every type below uses the default.
+- **Coalescing window.** Equal signals inside one window are stored once, and the later ones are counted. The window is 60 seconds unless a type sets its own window and key. Every type below uses the default, except the three administration types, which never coalesce (no window; `no_coalesce` in the listing): each of their signals is its own ledger row.
 
 `resource.rate_limited` and `sandbox.resource_kill` are kept in the ledger and the metrics, and a sink receives them only when its filter asks for them. A detector's `pass` verdict is never a signal.
 
@@ -20,7 +20,28 @@ The machine-readable listing is `libs/jsonschema/audit/v1/signal-taxonomy.json` 
 
 A type is added by a code change with a test, and the taxonomy version rises. A type is never renamed. A type that is retired stays in the registry, so a stored signal keeps its meaning. A receiver should accept a type it does not know: `signal.type` is validated by a pattern, not a list.
 
-Types added by later work are listed here when they ship: the correlation rules (`derived.*`) and the administration types of the administrative roles work (`access.admin_role_changed`, `access.admin_membership_granted`, `access.admin_local_signin`, the three break-glass types and `platform.llm_route_changed`).
+Version 1.1.0 added three administration types: `access.admin_role_changed`, `access.admin_membership_granted` and `platform.llm_route_changed`. Types added by later work are listed here when they ship: the correlation rules (`derived.*`), `access.admin_local_signin` and the three break-glass types.
+
+## Administration types
+
+Three types record changes of standing administrative access (ADR-0059 decision 8). Each is derived from one `admin.access.changed` security audit event, in the transaction of the change, and never from `grant.changed`, which the operator command also writes for the same change. A signal names its audit event in the label `audit_event:<event id>`, so the event can be opened from the signal. Its own `event_id` is derived from the audit event id and the type, so it never repeats the audit event id.
+
+Severity is keyed by the attribute `rating`, which the signal also carries as the label `rating:<value>`. The rating comes from facts the event carries; role state is never re-read.
+
+| Type | Raised by | `default` | `raised` | `break_glass` |
+|---|---|---|---|---|
+| **`access.admin_role_changed`** | A role assigned or removed, a role's permission set edited, a role created, deleted or renamed, or an estate-wide push of project role permissions | `medium` | `high`: an administrator role (`super_admin` or `admin` of the administration mode), a locked role (`locked_roles`), the source `bootstrap` or `operator`, or a change that adds `security.signals.reidentify` to a role | `critical` |
+| **`access.admin_membership_granted`** | A project membership written through a central permission that adds a role, by an actor who is not a member of the project. A member who adds someone raises nothing, and neither does a removal | `medium` | `high`: the new member holds an administration role, or the write is a bulk invite (one request that writes more than one membership) | `critical` |
+| **`platform.llm_route_changed`** | A global provider created or deleted, or its endpoint, credential or keyless identity changed | `high` | (no such rating) | `critical` |
+
+- **`break_glass`** applies when the change was made under an elevation. The signal then carries the label `elevation:<elevation id>`. A review confirmation carries the id of the elevation it confirms, but the reviewer is not elevated, so it is rated by its other facts and carries the label `reviewed_elevation:<elevation id>` instead.
+- **Actor.** The person who made the change (as a subject surrogate). A change made with no person is named by the system that made it: `bootstrap` (first sign-in grant), `operator` (`elitea-main admin-role`) or `scim` (a directory push).
+- **No window.** These types never coalesce. Each change is its own signal and its own ledger row, with its own severity, even when the same administrator makes several changes within a minute. The rule counters still see every one.
+- **Owning project.** The project of the membership for `access.admin_membership_granted`; the platform partition for the other two.
+- **No other change kind** raises one of these signals: token scopes, identity trust, the break-glass settings and session renewals are recorded by their audit events only.
+- **A signal never blocks the change.** If ingest refuses or fails a signal, the signal is counted on `elitea.security_signal.ingest` and dropped; the change and its audit event commit.
+- **Not recorded yet in production.** The deployment key that signals need is loaded by later work (ADR-0058 E0.14a). Until then every derived signal is refused before any write and counted with the reason `digest_key`.
+- A signal reaches an inbox only through the notification routes that ADR-0058 adds later; until then signals are recorded and exported.
 
 ## Types
 
@@ -59,6 +80,8 @@ Types added by later work are listed here when they ship: the correlation rules 
 | `access.cross_tenant` | Request for a project or entity outside the caller's reach was refused | `rejected` | `medium` | no |
 | `access.delegation_refused` | Delegation or remote agent assertion refused | `rejected` | `medium` | no |
 | `access.escalation_refused` | Role policy refused a role or permission change | `rejected` | `high` (refusal_code `role_self_escalation`); `high` (refusal_code `role_permission_reserved`); `high` (refusal_code `role_self_assignment`); `medium` (any other refusal_code) | no |
+| `access.admin_membership_granted` | Project membership written through a central permission by an actor who is not a member | `observed` | `medium` (rating `default`); `high` (rating `raised`); `critical` (rating `break_glass`) | no |
+| `access.admin_role_changed` | Administrative role or its permission set changed | `observed` | `medium` (rating `default`); `high` (rating `raised`); `critical` (rating `break_glass`) | no |
 | `access.evidence_read` | Stored step content was resolved through the central route | `observed` | `low` | no |
 
 ### Resources (`resource.*`)
@@ -104,6 +127,7 @@ Types added by later work are listed here when they ship: the correlation rules 
 | `platform.control_disabled` | Detection-weakening change | `observed` | `critical` (change `break_glass_approval_off`); `high` (any other change) | yes |
 | `platform.export_degraded` | Export sink dead-lettered or evidence expired before export | `observed` | `high` | yes |
 | `platform.inspection_disabled` | No guardrail detector is configured | `observed` | `medium` | yes |
+| `platform.llm_route_changed` | Endpoint, credential or keyless identity of a global provider changed | `observed` | `high` (rating `default`); `critical` (rating `break_glass`) | yes |
 | `platform.signal_dropped` | Signals were dropped | `observed` | `high` | yes |
 | `platform.sink_changed` | Export sink created or widened | `observed` | `high` | yes |
 | `platform.sink_test` | Export sink test event | `observed` | `info` | no |
