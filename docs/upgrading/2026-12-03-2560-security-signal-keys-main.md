@@ -21,7 +21,10 @@
   feature that needs the key is off; one log line and the counter
   `elitea_security_signal_key_state_changes_total` record each change of a
   key's state, and the gauge `elitea_security_signal_key_state` reports 1
-  (present), 0 (missing) or -1 (invalid). Key bytes are never logged.
+  (present), 0 (missing) or -1 (invalid). The gauge
+  `elitea_security_signal_key_reload_failed` reads 1 while a key is served
+  from its last good read because its file could not be read again. Key
+  bytes are never logged.
 - While the deployment HMAC key is missing, every security signal is refused
   and counted on `elitea_security_signal_ingest_total` with the reason
   `key_missing` (it was `digest_key` before this release: update any alert

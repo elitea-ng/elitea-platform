@@ -45,7 +45,7 @@ func TestAdminRoleDerivesOneSignalPerAccessChangedEvent(t *testing.T) {
 
 func TestAdminRoleWorksWithTheProducerMainInstalls(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
-	t.Cleanup(installSecuritySignals(func(string) (string, bool) { return "", false }).uninstall)
+	t.Cleanup(installSecuritySignals(func(string) (string, bool) { return "", false }, true).uninstall)
 	id := adminRoleAccount(t, pool, "operator-nokey@corp.example")
 	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(id, 10), "super_admin").expect(t, adminRoleExitOK, "granted super_admin")
 	if got := signaltest.Signals(t, pool); len(got) != 0 {

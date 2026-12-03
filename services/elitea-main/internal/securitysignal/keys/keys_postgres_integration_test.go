@@ -271,6 +271,7 @@ func TestHMACKeyAbsentDropsAndRaisesOncePerEpisode(t *testing.T) {
 	// The key arrives: signals are stored with it, and the episode is over.
 	writeFile(t, dir, "hmac.json", symmetricFile(keyA()))
 	c.advance(ReloadInterval)
+	set.Refresh()
 	if err := ingest(t, pool, ing, fixtureSignal(c.now())); err != nil {
 		t.Fatalf("ingest with the key: %v", err)
 	}

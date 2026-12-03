@@ -501,7 +501,7 @@ func TestSinkPseudonymKeys(t *testing.T) {
 		}
 	}
 	bad := Load(Config{Logger: discard(), Lookup: env(map[string]string{SinkKeysDirEnv: dir, SinkNamesEnv: "../etc,Bad Name"})})
-	if p := bad.KeyPosture(); len(p) != 4 || p[3].State != StateInvalid || p[3].Reason != ReasonBadSinkName || p[3].Sink != "" {
+	if p := bad.KeyPosture(); len(p) != 4 || p[3].State != StateInvalid || p[3].Reason != ReasonBadSinkName || p[3].Sink != InvalidSinkName {
 		t.Fatalf("bad sink names: %+v", p)
 	}
 }
@@ -611,17 +611,110 @@ func TestStateChangeIsLoggedOnce(t *testing.T) {
 	}
 	for range 3 {
 		c.advance(ReloadInterval)
-		_, _ = set.DigestKeys()
+		set.Refresh()
 	}
 	if count() != 1 {
 		t.Fatalf("an unchanged missing key logged %d lines", count())
 	}
 	writeFile(t, dir, "hmac.json", symmetricFile(keyA()))
 	c.advance(ReloadInterval)
-	_, _ = set.DigestKeys()
+	set.Refresh()
 	c.advance(ReloadInterval)
-	_, _ = set.DigestKeys()
+	set.Refresh()
 	if count() != 2 || !strings.Contains(logs.String(), "security signal key loaded") {
 		t.Fatalf("the key arriving logged %d lines:\n%s", count(), logs.String())
+	}
+}
+
+// The key accessors never read the file, so ingest never waits on a
+// stalled Secret volume; Refresh does the reads.
+func TestAccessorsNeverReadTheFile(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "hmac.json", symmetricFile(keyA()))
+	c := &clock{t: day2}
+	set := Load(Config{Logger: discard(), Now: c.now, Lookup: env(map[string]string{HMACKeyFileEnv: path})})
+	writeFile(t, dir, "hmac.json", symmetricFile(keyB()))
+	c.advance(10 * ReloadInterval)
+	if keys, err := set.DigestKeys(); err != nil || keys[0].ID != keyA().ID {
+		t.Fatalf("an accessor read the file: %+v %v", keys, err)
+	}
+	set.Refresh()
+	if keys, err := set.DigestKeys(); err != nil || keys[0].ID != keyB().ID {
+		t.Fatalf("Refresh did not read the file: %+v %v", keys, err)
+	}
+	// A path that blocks on open (a FIFO with no writer) stalls only
+	// Refresh, never an accessor.
+	fifo := filepath.Join(dir, "stalled")
+	if err := mkfifo(fifo); err != nil {
+		t.Skipf("no FIFO: %v", err)
+	}
+	stalled := Load(Config{Logger: discard(), Now: c.now, Lookup: env(map[string]string{SigningKeyFileEnv: path})})
+	stalled.signing.path = fifo
+	c.advance(ReloadInterval)
+	go stalled.Refresh()
+	done := make(chan struct{})
+	go func() {
+		_, _ = stalled.DigestKeys()
+		_, _ = stalled.Signer().Sign([]byte("m"))
+		_ = stalled.snapshot()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("an accessor waited on a stalled key file")
+	}
+	// Unblock the reader so the goroutine ends.
+	if f, err := os.OpenFile(fifo, os.O_WRONLY, 0); err == nil {
+		_ = f.Close()
+	}
+}
+
+// A failed reload is visible on its own gauge, while key_state stays 1.
+func TestReloadFailureIsOnTheGauge(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "hmac.json", symmetricFile(keyA()))
+	c := &clock{t: day2}
+	reader := sdkmetric.NewManualReader()
+	meter := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test")
+	set := Load(Config{Logger: discard(), Meter: meter, Now: c.now, Lookup: env(map[string]string{HMACKeyFileEnv: path})})
+	gauge := func(name string) int64 {
+		var rm metricdata.ResourceMetrics
+		if err := reader.Collect(context.Background(), &rm); err != nil {
+			t.Fatal(err)
+		}
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				g, ok := m.Data.(metricdata.Gauge[int64])
+				if m.Name != name || !ok {
+					continue
+				}
+				for _, p := range g.DataPoints {
+					if k, _ := p.Attributes.Value("key"); k.AsString() == string(KindDeploymentHMAC) {
+						return p.Value
+					}
+				}
+			}
+		}
+		t.Fatalf("no %s point", name)
+		return 0
+	}
+	if gauge(metricKeyState) != 1 || gauge(metricKeyReloadFailed) != 0 {
+		t.Fatal("a good key must read state 1, reload_failed 0")
+	}
+	writeFile(t, dir, "hmac.json", "not json")
+	c.advance(ReloadInterval)
+	set.Refresh()
+	if gauge(metricKeyState) != 1 || gauge(metricKeyReloadFailed) != 1 {
+		t.Fatal("a failed reload must read state 1 (the key still works) and reload_failed 1")
+	}
+}
+
+// QuietMissing logs a missing key at debug, for one-shot commands.
+func TestQuietMissing(t *testing.T) {
+	var logs bytes.Buffer
+	Load(Config{Logger: slog.New(slog.NewJSONHandler(&logs, nil)), QuietMissing: true})
+	if logs.Len() != 0 {
+		t.Fatalf("a quiet load logged at info or above:\n%s", logs.String())
 	}
 }

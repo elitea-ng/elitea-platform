@@ -5,9 +5,19 @@ package securitysignal
 //
 // A missing key never stops a service: the signal is refused and counted
 // with the reason key_missing. While signals are being lost for that reason,
-// platform.signal_dropped is raised once per episode, with the count of the
-// signals lost so far. An episode starts at the first drop and ends when
-// the key is usable again; the next drop after that starts a new episode.
+// platform.signal_dropped is raised once per episode (the issue's rule), at
+// the first timer tick after the first drop, with the count of the signals
+// lost up to that raise. Drops after the raise in the same episode are not
+// raised again: the ingest counter (reason key_missing) carries the running
+// total, and the posture names the key for as long as it is missing. An
+// episode starts at the first drop and ends when the key is usable again;
+// the next drop after that starts a new episode.
+//
+// With the production key source (keys.Set) a deployment key, once read,
+// never becomes missing again in the same process (a failed read keeps the
+// last good key), so an episode cannot end and restart between two ticks
+// unseen; a source that can flap closes the episode on any ingest or tick
+// that finds the key usable.
 //
 // Without the key a signal cannot get a keyed dedup_key. The ADR is silent
 // on this case; the decision for #2560 (recorded as an ADR gap) is that the
@@ -17,7 +27,10 @@ package securitysignal
 // personal; every other signal is dropped.
 //
 // The episode lives in the memory of one replica: each replica raises its
-// own, and a restart starts afresh (the counter keeps the totals).
+// own, and a restart starts afresh (the counter keeps the totals); the
+// server raises a pending episode once more on shutdown. Raises share the
+// marker but never fold into each other: a raise is a summary signal, which
+// is never coalesced, and each has its own event id.
 
 import (
 	"context"
@@ -107,9 +120,9 @@ func (e *lostEpisode) pending() (lostSnapshot, bool) {
 	return lostSnapshot{count: e.count, first: e.first, last: e.last}, true
 }
 
-// markRaised records that the open episode is stored (a drop between the
-// snapshot and the commit joined it: it never resets an unraised episode). Drops counted after
-// the snapshot stay in the same episode, which is not raised again.
+// markRaised records that the open episode is stored. Drops counted after
+// the snapshot (including those between the snapshot and the commit) stay
+// in the same, now raised, episode and are not raised again.
 func (e *lostEpisode) markRaised() {
 	e.mu.Lock()
 	defer e.mu.Unlock()

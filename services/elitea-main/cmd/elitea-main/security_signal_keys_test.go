@@ -6,19 +6,24 @@ package main
 // exactly the missing key. No key absent is ever a reason to stop.
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/health"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -98,7 +103,7 @@ func TestMainStartsAndServesWithEachKeyAbsentInTurn(t *testing.T) {
 			if err := os.Remove(files[kind]); err != nil {
 				t.Fatal(err)
 			}
-			signals := installSecuritySignals(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+			signals := installSecuritySignals(func(k string) (string, bool) { v, ok := env[k]; return v, ok }, false)
 			t.Cleanup(signals.uninstall)
 
 			if code := serveReadiness(t); code != http.StatusOK {
@@ -127,7 +132,7 @@ func TestMainStartsAndServesWithEveryKeyAbsent(t *testing.T) {
 			return "siem", true
 		}
 		return "", false
-	})
+	}, false)
 	t.Cleanup(signals.uninstall)
 	if code := serveReadiness(t); code != http.StatusOK {
 		t.Fatalf("readiness %d with every key absent", code)
@@ -142,9 +147,75 @@ func TestMainStartsAndServesWithEveryKeyAbsent(t *testing.T) {
 // With every key present, the posture names none.
 func TestMainKeyPostureWithEveryKeyPresent(t *testing.T) {
 	env, _ := keyFiles(t)
-	signals := installSecuritySignals(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	signals := installSecuritySignals(func(k string) (string, bool) { v, ok := env[k]; return v, ok }, false)
 	t.Cleanup(signals.uninstall)
 	if got := notPresent(signals.keys.KeyPosture()); len(got) != 0 {
 		t.Fatalf("KeyPosture names %v with every key present", got)
+	}
+}
+
+// fakeBeginner counts transactions and fails each, so an episode stays
+// pending.
+type fakeBeginner struct {
+	mu      sync.Mutex
+	calls   int
+	stopped bool
+	late    bool
+}
+
+func (f *fakeBeginner) Begin(context.Context) (pgx.Tx, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.stopped {
+		f.late = true
+	}
+	return nil, errors.New("database unavailable")
+}
+
+// The key timer raises a pending dropped episode at once, raises it once
+// more on shutdown, and is joined by stop: nothing touches the database
+// after stop returns (the pool closes right after it).
+func TestSecuritySignalKeyTimerRaisesAndIsJoined(t *testing.T) {
+	signals := installSecuritySignals(func(string) (string, bool) { return "", false }, true)
+	t.Cleanup(signals.uninstall)
+	// One drop: the deployment key is missing. A non-nil transaction is
+	// enough, as the key check refuses before any statement.
+	_, err := signals.ingester.Ingest(context.Background(), struct{ pgx.Tx }{}, securitysignal.Input{
+		EventID: "00000000-0000-4000-8000-000000000001", Time: time.Now(),
+		Actor: securitysignal.InputActor{Type: "system", ID: "scheduler"},
+		Type:  "platform.inspection_disabled", Disposition: securitysignal.DispositionObserved,
+	})
+	if !errors.Is(err, securitysignal.ErrNoDigestKey) {
+		t.Fatalf("ingest without the key: %v", err)
+	}
+	db := &fakeBeginner{}
+	stop := startSecuritySignalKeys(context.Background(), signals, db, slog.New(slog.DiscardHandler))
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		db.mu.Lock()
+		n := db.calls
+		db.mu.Unlock()
+		if n >= 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the pending episode was not raised at start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	stop()
+	db.mu.Lock()
+	calls := db.calls
+	db.stopped = true
+	db.mu.Unlock()
+	if calls < 2 {
+		t.Fatalf("%d raises, want the first one and the final one on shutdown", calls)
+	}
+	time.Sleep(50 * time.Millisecond)
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	if db.late {
+		t.Fatal("the database was used after stop returned")
 	}
 }

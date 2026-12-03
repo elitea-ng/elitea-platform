@@ -30,12 +30,17 @@ type Config struct {
 	Logger *slog.Logger
 	// Meter may be nil for the global meter.
 	Meter metric.Meter
+	// QuietMissing logs a missing or invalid key at debug instead of warn:
+	// a one-shot operator command on an install without keys is then not
+	// read as a failure. The server leaves it false.
+	QuietMissing bool
 }
 
 // Set is Main's security signal keys. It implements securitysignal.KeySource
 // (the deployment HMAC key) and PseudonymKeySource, and gives the signing
 // key's Signer and the gateway's public keys. Every method is safe for
-// concurrent use.
+// concurrent use. The accessors return the keys as last read and never
+// touch the file system; Refresh and KeyPosture read the files again.
 type Set struct {
 	hmac     *fileSource[SymmetricKey]
 	signing  *fileSource[PrivateKey]
@@ -70,6 +75,9 @@ func Load(cfg Config) *Set {
 		return strings.TrimSpace(v)
 	}
 	r := newReporter(cfg.Logger, meter)
+	if cfg.QuietMissing {
+		r.missingLevel = slog.LevelDebug
+	}
 	s := &Set{sinks: map[string]*fileSource[SymmetricKey]{}}
 	s.hmac = newFileSource(KindDeploymentHMAC, "", env(HMACKeyFileEnv), ParseSymmetric, symmetricIDs, cfg.Now, r.changed)
 	s.signing = newFileSource(KindSigning, "", env(SigningKeyFileEnv), ParsePrivate, privateIDs, cfg.Now, r.changed)
@@ -102,8 +110,13 @@ func Load(cfg Config) *Set {
 // badSinkEntry is the posture of a listed sink name that is not a sink
 // name: the name itself is not echoed (it is operator input of any shape).
 func badSinkEntry() Entry {
-	return Entry{Kind: KindSinkPseudonym, Sink: "", State: StateInvalid, Reason: ReasonBadSinkName}
+	return Entry{Kind: KindSinkPseudonym, Sink: InvalidSinkName, State: StateInvalid, Reason: ReasonBadSinkName}
 }
+
+// InvalidSinkName is the sink of the one posture entry (and metric label)
+// of the listed names that are not sink names. It is not a DNS label, so
+// no real sink can have it.
+const InvalidSinkName = "invalid_name"
 
 // ReasonBadSinkName: a name in SinkNamesEnv is not a DNS label.
 const ReasonBadSinkName = "bad_sink_name"
@@ -154,6 +167,10 @@ func (s *Set) GatewayPublicKeys() ([]PublicKey, error) {
 
 // Signer is the checkpoint, epoch link and reference signer.
 func (s *Set) Signer() Signer { return &fileSigner{src: s.signing} }
+
+// Refresh reads every key file that is due again (ReloadInterval). The
+// accessors never read a file; the server calls Refresh on a timer.
+func (s *Set) Refresh() { _ = s.KeyPosture() }
 
 // KeyPosture returns one entry for each of Main's keys, in a fixed order:
 // the deployment HMAC key, the signing key, the gateway public keys, then
@@ -209,25 +226,32 @@ func idsOf[T any](keys []T, of func(T) (string, time.Time)) []string {
 }
 
 // Metric names. The Prometheus exporter writes them as
-// elitea_security_signal_key_state_changes_total and
-// elitea_security_signal_key_state. Labels are bounded: key is a Kind, sink
+// elitea_security_signal_key_state_changes_total,
+// elitea_security_signal_key_state and
+// elitea_security_signal_key_reload_failed. Labels are bounded: key is a Kind, sink
 // an operator sink name from SinkNamesEnv (empty for the other kinds), state
 // a State.
 const (
 	metricKeyStateChanges = "elitea.security_signal.key_state_changes"
 	metricKeyState        = "elitea.security_signal.key_state"
+	// metricKeyReloadFailed is 1 while a key is served from its last good
+	// read because the file could not be read or parsed again (a bad
+	// rotation edit, a vanished mount), else 0. key_state stays 1 then: the
+	// key works, but the next start would come up without it.
+	metricKeyReloadFailed = "elitea.security_signal.key_reload_failed"
 )
 
 // reporter writes the log line and the counter of each change of a key's
 // state.
 type reporter struct {
-	logger  *slog.Logger
-	meter   metric.Meter
-	changes metric.Int64Counter
+	logger       *slog.Logger
+	meter        metric.Meter
+	changes      metric.Int64Counter
+	missingLevel slog.Level
 }
 
 func newReporter(logger *slog.Logger, meter metric.Meter) *reporter {
-	r := &reporter{logger: logger, meter: meter}
+	r := &reporter{logger: logger, meter: meter, missingLevel: slog.LevelWarn}
 	if c, err := meter.Int64Counter(metricKeyStateChanges,
 		metric.WithDescription("Changes of a security signal key's state (present, missing, invalid), by key kind and sink.")); err == nil {
 		r.changes = c
@@ -258,7 +282,7 @@ func (r *reporter) changed(_, next Entry) {
 	}
 	switch {
 	case next.State != StatePresent:
-		r.logger.Warn("security signal key is not available; the feature that needs it is off", attrs...)
+		r.logger.Log(ctx, r.missingLevel, "security signal key is not available; the feature that needs it is off", attrs...)
 	case next.Reason != "":
 		r.logger.Warn("security signal key file could not be read again; the last good keys are kept", attrs...)
 	default:
@@ -279,6 +303,18 @@ func (r *reporter) observe(s *Set) {
 					v = 1
 				case StateInvalid:
 					v = -1
+				}
+				o.Observe(v, metric.WithAttributes(attribute.String("key", string(e.Kind)), attribute.String("sink", e.Sink)))
+			}
+			return nil
+		}))
+	_, _ = r.meter.Int64ObservableGauge(metricKeyReloadFailed,
+		metric.WithDescription("1 while a security signal key is served from its last good read because its file could not be read again, else 0; by key kind and sink."),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			for _, e := range s.snapshot() {
+				v := int64(0)
+				if e.Reason == ReasonReloadFailed {
+					v = 1
 				}
 				o.Observe(v, metric.WithAttributes(attribute.String("key", string(e.Kind)), attribute.String("sink", e.Sink)))
 			}

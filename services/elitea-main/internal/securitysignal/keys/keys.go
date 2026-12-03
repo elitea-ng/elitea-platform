@@ -24,8 +24,9 @@
 // unset or whose file is absent is "missing", a file that does not parse
 // (a short secret, a bad PEM) is "invalid" and behaves as missing. The
 // feature that needs the key is off, KeyPosture names the key, and a log
-// line and a counter record each change of state. Files are read again at
-// most every ReloadInterval; a later failed read keeps the last good keys.
+// line and a counter record each change of state. Files are read again by
+// Set.Refresh (the server calls it every ReloadInterval), never by the key
+// accessors; a later failed read keeps the last good keys.
 //
 // Key bytes never appear in a log line, an error or a metric label: errors
 // name the file's field and the key id only.

@@ -37,14 +37,16 @@ import (
 // every raw signal is counted for the registered rules before coalescing,
 // on the same clock as the coalescing windows. A rule set that does not fit
 // the registry is a release bug and stops the start.
-func installSecuritySignals(lookup func(string) (string, bool)) *securitySignals {
+func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *securitySignals {
 	logger := slog.New(currentDefaultHandler{})
 	now := time.Now
 	evaluator, err := rules.New(rules.Config{Now: now, Logger: logger})
 	if err != nil {
 		panic(fmt.Sprintf("security signal rules: %v", err))
 	}
-	keySet := keys.Load(keys.Config{Lookup: lookup, Logger: logger})
+	// A one-shot operator command logs a missing key at debug: on an install
+	// without keys the server's warning is the one to act on.
+	keySet := keys.Load(keys.Config{Lookup: lookup, Logger: logger, QuietMissing: oneShot})
 	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{
 		Keys: keySet, Logger: logger, Counters: evaluator, Now: now,
 	})
@@ -75,29 +77,52 @@ var installedSecuritySignals atomic.Pointer[securitySignals]
 const securitySignalKeysInterval = keys.ReloadInterval
 
 // runSecuritySignalKeys reads the key files again on a timer (each change of
-// a key's state is logged and counted once) and raises the
-// platform.signal_dropped of signals lost for a missing deployment key, once
-// per episode. It returns when ctx ends; nothing in it stops the server.
+// a key's state is logged and counted once; the key accessors never read a
+// file) and raises the platform.signal_dropped of signals lost for a missing
+// deployment key, once per episode. When ctx ends it raises a pending
+// episode one last time and returns; the caller waits for it before closing
+// db. Nothing in it stops the server.
 func runSecuritySignalKeys(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) {
 	if s == nil || db == nil {
 		return
 	}
-	tick := func() {
-		_ = s.keys.KeyPosture()
-		if _, err := s.ingester.RaiseDroppedSignals(ctx, db); err != nil && ctx.Err() == nil {
-			logger.Warn("security signal dropped episode not raised yet; retried on the next tick", "err", err)
+	raise := func(ctx context.Context) {
+		if _, err := s.ingester.RaiseDroppedSignals(ctx, db); err != nil {
+			logger.Warn("security signal dropped episode not raised yet", "err", err)
 		}
 	}
-	tick()
 	ticker := time.NewTicker(securitySignalKeysInterval)
 	defer ticker.Stop()
 	for {
+		s.keys.Refresh()
+		raise(ctx)
 		select {
 		case <-ctx.Done():
+			final, cancel := context.WithTimeout(context.WithoutCancel(ctx), securitySignalFinalRaiseTimeout)
+			raise(final)
+			cancel()
 			return
 		case <-ticker.C:
-			tick()
 		}
+	}
+}
+
+// securitySignalFinalRaiseTimeout bounds the last raise on shutdown.
+const securitySignalFinalRaiseTimeout = 5 * time.Second
+
+// startSecuritySignalKeys runs runSecuritySignalKeys in the background and
+// returns the function that stops it and waits for it: called before the
+// pool closes, so the last raise never meets a closed pool.
+func startSecuritySignalKeys(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runSecuritySignalKeys(ctx, s, db, logger)
+	}()
+	return func() {
+		cancel()
+		<-done
 	}
 }
 
