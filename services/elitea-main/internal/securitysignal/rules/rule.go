@@ -1,0 +1,214 @@
+// Package rules is the security signal rule evaluator of ADR-0058 decision
+// 5 (story E1.14a, issue #2355): rules over raw signals, counters in
+// Postgres that every Main replica shares, and one derived.* signal per rule,
+// group and window.
+//
+// A rule is a filter over signal types, group keys, what it counts (a
+// distinct member function), a threshold, a window and a minimum
+// confidence. Rules register with Register (or Set.Register) and are never
+// unregistered; tuning (Overrides, ADR-0058 E5.13a #2415) changes the
+// threshold, the window, the confidence or switches a rule off, never removes
+// it. The Evaluator is the ingest hook securitysignal.RuleCounters.
+//
+// Rules for every rule (decision 5, "Rules for every rule"):
+//   - a rule counts raw signals, before coalescing: a signal coalescing
+//     folds still counts; a summary or a derived signal never does;
+//   - a rule counts DISTINCT members (runs, projects, targets), never
+//     signals: ten signals of one run are one member;
+//   - only medium and high confidence count by default. A signal with no
+//     detector is a fact Main recorded itself and counts as high when its
+//     origin is server; with any other origin it counts nowhere;
+//   - an injection is grouped by its source, its content or its author,
+//     never by the person who read it: GroupKey has no constructor from an
+//     affected actor;
+//   - provenance a client claimed is never a group key;
+//   - a client-origin signal from an unauthenticated route (no person
+//     actor) is in no count.
+//
+// Windows (owner decision 2026-12-03, reversible): the count is sliding,
+// the members seen in (now-W, now] on Main's ingest clock. A rule fires at
+// most once per (rule, fire group, aligned window start) through the fires
+// table, and a fire consumes its members: the next fire of the group counts
+// only members seen after it. So a burst that straddles a window edge is
+// still counted whole, and one burst never fires twice.
+package rules
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+)
+
+// Bounds of a rule's threshold and window, for the code defaults and for an
+// override (an override outside them is ignored).
+const (
+	MinThreshold = 1
+	MaxThreshold = 10000
+	MinWindow    = time.Minute
+	// MaxWindow is the longest rule window: the age past which Prune deletes
+	// counters and fires.
+	MaxWindow = securitysignal.MaxWindow
+)
+
+// ErrInvalidRule refuses a registration.
+var ErrInvalidRule = errors.New("security signal rule is invalid")
+
+// Group is one group a signal counts in. Fire, when set, is the group the
+// fire is deduplicated and its members consumed by: a rule with two counts
+// per actor (distinct projects, and distinct projects per target account)
+// fires once per actor and window by giving both the actor as Fire. A zero
+// Fire is Key.
+type Group struct {
+	Key  GroupKey
+	Fire GroupKey
+}
+
+// fireKey is Fire or Key.
+func (g Group) fireKey() GroupKey {
+	if g.Fire.IsZero() {
+		return g.Key
+	}
+	return g.Fire
+}
+
+// Rule is one correlation rule.
+type Rule struct {
+	// ID is the derived.* signal type it writes; the registry must hold it.
+	ID string
+	// Title is the human title the rules listing shows.
+	Title string
+	// Types are the raw signal types it counts; never a derived.* type.
+	Types []string
+	// Groups are the groups one signal counts in (none: it counts nowhere).
+	Groups func(securitysignal.Entry) []Group
+	// Member is the distinct thing counted (MemberRun, MemberProject, ...);
+	// false: the signal counts nowhere.
+	Member func(securitysignal.Entry) (string, bool)
+	// Threshold, Window and MinConfidence are the code defaults.
+	Threshold     int
+	Window        time.Duration
+	MinConfidence securitysignal.Confidence
+}
+
+var ruleIDPattern = regexp.MustCompile(`^derived\.[a-z][a-z0-9_]*$`)
+
+func checkRule(r Rule) error {
+	bad := func(format string, args ...any) error {
+		return fmt.Errorf("%w: %s: %s", ErrInvalidRule, r.ID, fmt.Sprintf(format, args...))
+	}
+	if len(r.ID) > 128 || !ruleIDPattern.MatchString(r.ID) {
+		return fmt.Errorf("%w: %q is not a derived.* type name", ErrInvalidRule, r.ID)
+	}
+	if strings.TrimSpace(r.Title) == "" {
+		return bad("no title")
+	}
+	if len(r.Types) == 0 {
+		return bad("no signal type")
+	}
+	for n, t := range r.Types {
+		if strings.HasPrefix(t, securitysignal.DerivedCategory+".") {
+			return bad("counts a derived signal type %q (a derived signal is never counted)", t)
+		}
+		if slices.Contains(r.Types[:n], t) {
+			return bad("type %q listed twice", t)
+		}
+	}
+	if r.Groups == nil || r.Member == nil {
+		return bad("no group or member function")
+	}
+	if !thresholdInBounds(r.Threshold) {
+		return bad("threshold %d outside %d..%d", r.Threshold, MinThreshold, MaxThreshold)
+	}
+	if !windowInBounds(r.Window) {
+		return bad("window %s outside %s..%s", r.Window, MinWindow, MaxWindow)
+	}
+	if !r.MinConfidence.Valid() {
+		return bad("minimum confidence %q", r.MinConfidence)
+	}
+	return nil
+}
+
+func thresholdInBounds(n int) bool                        { return n >= MinThreshold && n <= MaxThreshold }
+func windowInBounds(w time.Duration) bool                 { return w >= MinWindow && w <= MaxWindow }
+func confidenceInBounds(c securitysignal.Confidence) bool { return c.Valid() }
+
+// Set holds registered rules. A rule is never removed: Set has no
+// unregister, and tuning goes through Overrides.
+type Set struct {
+	mu    sync.RWMutex
+	rules map[string]Rule
+}
+
+// NewSet returns an empty set; Default is the platform's.
+func NewSet() *Set { return &Set{rules: map[string]Rule{}} }
+
+// Register adds a rule after checking it (a derived.* id that is new, a
+// title, the types, the functions, defaults within bounds).
+func (s *Set) Register(r Rule) error {
+	if err := checkRule(r); err != nil {
+		return err
+	}
+	r.Types = slices.Clone(r.Types)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.rules[r.ID]; ok {
+		return fmt.Errorf("%w: %s is already registered", ErrInvalidRule, r.ID)
+	}
+	s.rules[r.ID] = r
+	return nil
+}
+
+// Rules returns every registered rule, sorted by id.
+func (s *Set) Rules() []Rule {
+	s.mu.RLock()
+	out := make([]Rule, 0, len(s.rules))
+	for _, r := range s.rules {
+		r.Types = slices.Clone(r.Types)
+		out = append(out, r)
+	}
+	s.mu.RUnlock()
+	sort.Slice(out, func(a, b int) bool { return out[a].ID < out[b].ID })
+	return out
+}
+
+var defaultSet = NewSet()
+
+// Default is the platform's rule set: every rule story registers on it at
+// start-up (package init), before the evaluator is built.
+func Default() *Set { return defaultSet }
+
+// Register adds a rule to Default.
+func Register(r Rule) error { return defaultSet.Register(r) }
+
+// MemberRun counts distinct runs (the execution id).
+func MemberRun(e securitysignal.Entry) (string, bool) {
+	if e.Correlation == nil || e.Correlation.CorrelationID == "" {
+		return "", false
+	}
+	return e.Correlation.CorrelationID, true
+}
+
+// MemberProject counts distinct projects (the owning project; never the
+// platform partition).
+func MemberProject(e securitysignal.Entry) (string, bool) {
+	if e.ProjectID <= 0 {
+		return "", false
+	}
+	return strconv.FormatInt(e.ProjectID, 10), true
+}
+
+// MemberTarget counts distinct targets (type and id).
+func MemberTarget(e securitysignal.Entry) (string, bool) {
+	if e.Target == nil || e.Target.Type == "" || e.Target.ID == "" {
+		return "", false
+	}
+	return e.Target.Type + ":" + e.Target.ID, true
+}

@@ -1393,7 +1393,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// lower(auth_core__user.email) for the case-insensitive account lookup of
 	// security signal ingest, created only where the bootstrap table exists
 	// (issue 2628, ADR-0058 E0.4b). No permission.
-	require.EqualValues(t, 297, Head(shared))
+	//
+	// 298: shared/0298_security_signal_rule_counters.sql, the rule counters
+	// elitea_runtime.security_signal_counters (one row per rule, group digest
+	// and distinct member) and the rule fires security_signal_rule_fires (one
+	// derived signal per rule, group and aligned window, at most 20
+	// contributing event ids) (issue 2355, ADR-0058 E1.14a). No permission.
+	require.EqualValues(t, 298, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
