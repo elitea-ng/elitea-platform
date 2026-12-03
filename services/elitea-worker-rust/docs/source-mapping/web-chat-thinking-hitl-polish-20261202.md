@@ -98,8 +98,8 @@ Scope: Pure `apps/elitea-web` visual and ADR-0062 semantic-token polish across `
 | `npm run build && node scripts/check-bundle-budget.mjs && node scripts/check-bundle-secrets.mjs` | Production Vite build + gzip budget + 889 bundle secret scan | **PASS** | `app` initial 282.1 KiB gzip (756 chunks), `admin` initial 417.7 KiB gzip (104 chunks); 0 secret hits |
 | `node scripts/check-stale-disclosure.mjs` | Stale disclosure scan (3 files, 10 claims, 10 probes) | **PASS** (`OK`) | — |
 | `npm audit --omit=dev` | Production JS dependency audit | **0 new advisories** | 3 pre-existing high (`GHSA-37g9-w4hg-h9qr` in `ws` via `engine.io-client`/`socket.io-client`; `package.json`/`package-lock.json` untouched) |
-| Full repo `npm run test:unit` (all ~2,196 files) | Full `apps/elitea-web` unit suite | **Skipped locally** | Scoped to `src/features/chat-messages/ui/` (`354/354`); full suite deferred to CI |
-| Real-browser rehearsal on disposable stack | Rendered visual/reload verification | **Deferred / Not run** | Follow-up on deployed stack |
+| Full repo `npm run test:unit` (all ~2,196 files) | Full `apps/elitea-web` unit suite | **PASS in CI (`ci-web`) + targeted locally** | `ci-web` all 93/93 checks green on PR `#3211` |
+| Combined disposable real-model stack rehearsal (`w2rehearse`) | Live browser (`http://w2rehearse.localhost:18520/app/`, real OIDC `admin@centry.user`, `global.openai.gpt-5.6-luna`) | **PASS** (then torn down `--volumes`) | See §6a below (`binary-check` OK, reload verified) |
 
 ---
 
@@ -133,14 +133,16 @@ This PR modifies **presentation and styling only** inside `apps/elitea-web/src/f
 
 ---
 
-## 6. Fixtures & Honest Gaps / Follow-ups
-- **Fixtures**: All Vitest tests construct mock props/stores/query clients directly in unit test files (`*.test.tsx`). No database or container fixtures were modified.
+## 6. Fixtures, Combined Rehearsal Evidence & Honest Follow-ups
+- **Fixtures**: Unit/Vitest tests construct mock props/stores/query clients directly (`*.test.tsx`). Live rehearsal restored `product-real-models-main-ce2756fad.dump` and created interactive conversations (`887`, `889`, `890`, `891`) via UI using real model `global.openai.gpt-5.6-luna` (never `E2E-MOCK-MODEL`) plus inspected seeded Project `2` paused HITL thread `880`.
+- **Combined Disposable Real-Model Stack Acceptance (`w2rehearse`, torn down after evidence capture):**
+  - Stack: `production-profile.pre-defaults-20261019/stack.sh up --name w2rehearse --port-base 18520` merging `#3211`–`#3215` over `origin/main` `6339962a8`; `verify-profile` `50 passed, 0 failed`; migrations at head (`shared=299`, `tenant=256`, `agentstate=17`).
+  - Image & binary-check (§3b): `ghcr.io/elitea-ng/elitea-web:w2-rehearse` (`id=ee2f1860514cf8210be983004bf5d9aa1c07adefd11ce666792c6ae154a2e740`, `/usr/share/nginx/html`, `"Orchestrator mode is active"` `count=2`, `"Package files"` `count=2`).
+  - Browser (`BROWSER_HOST_FACTS` verified origins `http://w2rehearse.localhost:18520`, `http://oidc.localhost:18528`; no mocks):
+    - Framed AI answer cards & expandable timeline Thinking Steps rail verified live on real-model chat `/app/chat/887` (`global.openai.gpt-5.6-luna`) and nested agent `/app/chat/890` (`Full Name Resolver`, ID `9`, version `11`), and verified persistent across full `page.reload()`.
+    - Styled HITL `⚠️ Sensitive Action Authorization Required` card (`c1mockmcp20261008.reverse`, `Parameters ▸`, `Authorize`, `Block`, `Block with Comment`) verified live on seeded paused thread `/app/chat/880` (`pm1084 FU226 sensitive node`, `w2rehearse_step_103`).
+    - Screenshots archived locally outside repo: `browser_evidence/2d90d553-26e8-4008-8eb4-e72240149b8b/{w2rehearse_step_31_shot_1.png,w2rehearse_step_33_shot_1.png,w2rehearse_step_85_shot_1.png}`, `final_step_103.png`.
+    - Stack torn down immediately (`stack.sh down --name w2rehearse --volumes`, zero remaining containers, temporary branch/worktree & `:w2-rehearse` tags removed).
 - **Follow-ups**:
-  1. **Real-browser stack verification (pending)**: Spin up a disposable real-model Compose stack (`stack.sh`), exercise Main Chat + ephemeral Agent/Pipeline test chats with hard browser reload across:
-     - user/assistant markdown replies & action hover menu,
-     - expanded Thinking steps + sub-agent accordions + persisted trace reload,
-     - `ask_user` multi-question prompt + `AskUserAnswerSummary`,
-     - sensitive-tool approval (`Approve` / `Edit` / `Reject` / `Block with Comment`),
-     - `StaticPauseCard` Printer content + separated guidance + `✓ Continue`,
-     in both light and dark brand modes.
+  1. **Interactive `ask_user` / live `StaticPauseCard` click-through**: Seeded `Hitl_node` (`ID=6`) had pre-existing legacy node-ID validation errors in the dump and `Gate5 HITL history` (`ID=130`) completed `LLM_1` without pausing at `HITL_1`, so `ask_user` and `StaticPauseCard` rendering remain proven by `354/354` Vitest + Storybook/Playwright visual tests (`ChatHitlActions.answer.test.tsx`, `AskUserAnswerSummary.test.tsx`, `ApplicationAnswer.approvals.test.tsx`), while live browser rehearsal verified the real-model framed answer cards, Thinking Steps rail, and sensitive-tool HITL card.
   2. **Ratchet cleanup**: `apps/elitea-web/src/features/chat-messages/` still holds pre-existing baseline debt in untouched files/lines (`spacing-rem`, `legacy-palette`) that can continue to be burned down in follow-up Web PRs.
