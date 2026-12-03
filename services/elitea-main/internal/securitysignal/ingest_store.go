@@ -205,6 +205,20 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		t := *target
 		target = &t
 	}
+	if in.TargetUserID > 0 {
+		// The account the signal is about, by its surrogate; never the user
+		// id. A person pending erasure is withheld (policy A): the target is
+		// left out and the outcome says so.
+		s, err := SurrogateFor(ctx, tx, in.TargetUserID)
+		switch {
+		case errors.Is(err, ErrSubjectErasurePending):
+			withheld = true
+		case err != nil:
+			return Entry{}, entryNotes{}, err
+		default:
+			target = &Target{Type: "user", ID: s}
+		}
+	}
 	correlation := &Correlation{CorrelationID: in.ExecutionID, ConversationID: in.ConversationID, TraceID: in.TraceID}
 	if attach {
 		if f.conversationID != nil {

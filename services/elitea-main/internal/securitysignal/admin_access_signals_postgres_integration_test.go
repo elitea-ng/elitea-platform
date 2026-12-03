@@ -27,6 +27,7 @@ type storedSignal struct {
 	Severity  Severity
 	ProjectID int64
 	Labels    []string
+	Target    *Target
 }
 
 func adminSignals(t *testing.T, pool *pgxpool.Pool) []storedSignal {
@@ -47,7 +48,7 @@ SELECT canonical FROM elitea_runtime.security_signals WHERE signal_type = ANY($1
 		if err := json.Unmarshal(b, &c); err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, storedSignal{Type: c.Signal.Type, Severity: c.Signal.Severity, ProjectID: c.ProjectID, Labels: c.Signal.Labels})
+		out = append(out, storedSignal{Type: c.Signal.Type, Severity: c.Signal.Severity, ProjectID: c.ProjectID, Labels: c.Signal.Labels, Target: c.Target})
 	}
 	return out
 }
@@ -160,6 +161,19 @@ func TestCentralMembershipSignals(t *testing.T) {
 	got := adminSignals(t, pool)
 	if len(got) != 1 || got[0].Type != TypeAdminMembershipGranted || got[0].Severity != SeverityMedium || got[0].ProjectID != 42 {
 		t.Fatalf("a non-member adding a person with no administration role: %+v", got)
+	}
+	// The signal names the account that received the membership, by its
+	// surrogate, never its user id (#2578).
+	var member string
+	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
+		var err error
+		member, err = SurrogateFor(context.Background(), tx, 9)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if tg := got[0].Target; tg == nil || *tg != (Target{Type: "user", ID: member}) {
+		t.Fatalf("membership target %+v, want the member's surrogate", tg)
 	}
 
 	appendAccessChange(t, pool, membership(7, 42, securityaudit.MembershipFacts{MemberHoldsAdminRole: true}, ""))

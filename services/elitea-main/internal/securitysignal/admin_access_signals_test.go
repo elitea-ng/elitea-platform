@@ -135,7 +135,71 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 			if in.Actor != (InputActor{Type: "user", UserID: 7, Role: "subject"}) {
 				t.Fatalf("actor %+v", in.Actor)
 			}
+			// A membership names the account that received it (#2578), by
+			// user id for ingest to replace; no other type names one.
+			wantRecipient := int64(0)
+			if tc.typ == TypeAdminMembershipGranted {
+				wantRecipient = 9
+			}
+			if in.TargetUserID != wantRecipient || in.Target != nil {
+				t.Fatalf("target user %d target %+v, want user %d and no target", in.TargetUserID, in.Target, wantRecipient)
+			}
 		})
+	}
+}
+
+func TestMembershipRecipientIsTheSubjectUserOnly(t *testing.T) {
+	for _, tc := range []struct {
+		subjectType, subjectID string
+		want                   int64
+	}{
+		{"user", "9", 9}, {"user", "0", 0}, {"user", "-3", 0}, {"user", "alice@example.com", 0}, {"group", "9", 0},
+	} {
+		e := accessEvent(tc.subjectType, tc.subjectID, 42, securityaudit.AccessChange{
+			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}})
+		in, ok := DeriveAdminAccessSignal(e)
+		if !ok || in.TargetUserID != tc.want || in.Target != nil {
+			t.Errorf("subject %s:%s: target user %d target %+v, want %d", tc.subjectType, tc.subjectID, in.TargetUserID, in.Target, tc.want)
+		}
+		if err := checkInputShape(in); err != nil {
+			t.Errorf("subject %s:%s: %v", tc.subjectType, tc.subjectID, err)
+		}
+	}
+}
+
+// TestAProducerNamesAPersonTargetByUserIDOnly: a person in Target (any
+// value, a user id, an email or a made-up surrogate) is refused, as is a
+// negative target user id or both together; an agent target is not.
+func TestAProducerNamesAPersonTargetByUserIDOnly(t *testing.T) {
+	base := func() Input {
+		return Input{
+			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: 4,
+			Actor: InputActor{Type: "user", UserID: 7, Role: "subject"},
+			Type:  TypeAdminMembershipGranted, Disposition: DispositionObserved, AttributeValue: RatingDefault,
+		}
+	}
+	for name, mutate := range map[string]func(*Input){
+		"user target by id":         func(in *Input) { in.Target = &Target{Type: "user", ID: "9"} },
+		"user target by email":      func(in *Input) { in.Target = &Target{Type: "user", ID: "alice@example.com"} },
+		"principal target":          func(in *Input) { in.Target = &Target{Type: "principal", ID: testSurrogate} },
+		"negative target user id":   func(in *Input) { in.TargetUserID = -9 },
+		"target user id and target": func(in *Input) { in.TargetUserID = 9; in.Target = &Target{Type: "application", ID: "3"} },
+	} {
+		in := base()
+		mutate(&in)
+		if err := checkInputShape(in); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	for name, mutate := range map[string]func(*Input){
+		"target user id": func(in *Input) { in.TargetUserID = 9 },
+		"agent target":   func(in *Input) { in.Target = &Target{Type: "application", ID: "3"} },
+	} {
+		in := base()
+		mutate(&in)
+		if err := checkInputShape(in); err != nil {
+			t.Errorf("%s refused: %v", name, err)
+		}
 	}
 }
 

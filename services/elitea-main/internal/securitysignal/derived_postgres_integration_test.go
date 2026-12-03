@@ -92,6 +92,64 @@ func TestWriteDerivedWithholdsOnlyThePersonPendingErasure(t *testing.T) {
 	}
 }
 
+// TestWriteDerivedNamesAPersonTargetBySurrogateAndWithholdsItPending: the
+// per-account group of #2578 names its account; a target person pending
+// erasure is left out, the subject stays.
+func TestWriteDerivedNamesAPersonTargetBySurrogateAndWithholdsItPending(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ing := NewIngester(IngesterConfig{Keys: testKeys(), Registry: derivedRegistry(t)})
+	ctx := context.Background()
+	var subject, account string
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var err error
+		if subject, err = SurrogateFor(ctx, tx, 41); err != nil {
+			return err
+		}
+		account, err = SurrogateFor(ctx, tx, 42)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d := Derived{
+		EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), Type: fixtureDerivedType,
+		SubjectType: "user", Subject: subject, SpansProjects: true,
+		Target: &Target{Type: "user", ID: account}, Count: 6, Contributing: []string{uuid.NewString()},
+	}
+	write := func() (Row, Outcome) {
+		var (
+			row Row
+			out Outcome
+		)
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			var err error
+			row, out, err = writeDerived(t, ing, tx, d)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return row, out
+	}
+	row, out := write()
+	if c := canonicalOf(t, row); c.Target == nil || *c.Target != (Target{Type: "user", ID: account}) || out.Withheld {
+		t.Fatalf("target %+v withheld %v: want the account's surrogate", c.Target, out.Withheld)
+	}
+	markErasurePending(t, pool, 42)
+	d.EventID = uuid.NewString()
+	row, out = write()
+	c := canonicalOf(t, row)
+	if c.Target != nil || !out.Withheld || c.Actor.ID != subject {
+		t.Fatalf("target %+v withheld %v actor %+v: want only the pending account withheld", c.Target, out.Withheld, c.Actor)
+	}
+	// A target surrogate the subjects table never issued is refused.
+	d.EventID, d.Target = uuid.NewString(), &Target{Type: "user", ID: uuid.NewString()}
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		_, _, err := writeDerived(t, ing, tx, d)
+		return err
+	}); err == nil {
+		t.Fatal("a target surrogate the subjects table never issued was stored")
+	}
+}
+
 func TestWriteDerivedRefusesATypeOutsideDerived(t *testing.T) {
 	pool := newLedgerPool(t, 2)
 	ing := NewIngester(IngesterConfig{Keys: testKeys(), Registry: derivedRegistry(t)})

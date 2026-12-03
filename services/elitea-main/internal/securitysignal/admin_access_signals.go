@@ -9,6 +9,12 @@ package securitysignal
 // grant.changed for the same change (#3208); deriving from both would count
 // an operator change twice.
 //
+// Recipient: access.admin_membership_granted names the account that
+// received the membership as its target, {type user, id <surrogate>}
+// (#2578). The producer passes the user id (Input.TargetUserID); ingest
+// replaces it by the surrogate, or leaves the target out for a person
+// pending erasure.
+//
 // Facts: the rating comes from what the event carries (source, mode, the
 // sets before and after, locked_roles, the membership facts, the elevation
 // id). Role state is never re-read: it may have changed since.
@@ -95,6 +101,7 @@ func DeriveAdminAccessSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		signalType string
 		rating     string
 		projectID  int64
+		recipient  int64
 	)
 	switch c.Kind {
 	case securityaudit.AccessRoleAssignment, securityaudit.AccessRolePermissions,
@@ -106,6 +113,7 @@ func DeriveAdminAccessSignal(e securityaudit.SecurityEvent) (Input, bool) {
 			return Input{}, false
 		}
 		signalType, rating, projectID = TypeAdminMembershipGranted, membershipRating(c), e.TenantProjectID
+		recipient = membershipRecipient(e)
 	case securityaudit.AccessGlobalProviderRoute:
 		signalType, rating = TypeLLMRouteChanged, RatingDefault
 		if underElevation(c) {
@@ -119,12 +127,29 @@ func DeriveAdminAccessSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		Time:           e.Time,
 		ProjectID:      projectID,
 		Actor:          adminAccessActor(e),
+		TargetUserID:   recipient,
 		TraceID:        e.CorrelationID,
 		Type:           signalType,
 		Disposition:    DispositionObserved,
 		AttributeValue: rating,
 		Labels:         adminAccessLabels(e, rating),
 	}, true
+}
+
+// membershipRecipient is the account that received the membership (the
+// event's subject user), by user id: ingest names it by its surrogate in the
+// signal's target (ADR-0059 R1.11, #2578: the rule
+// derived.admin_membership_spread counts per account). 0 when the subject is
+// not a user.
+func membershipRecipient(e securityaudit.SecurityEvent) int64 {
+	if e.ResourceType != "user" {
+		return 0
+	}
+	id, err := strconv.ParseInt(e.ResourceID, 10, 64)
+	if err != nil || id <= 0 {
+		return 0
+	}
+	return id
 }
 
 // underElevation: the change was made under an elevation. A review

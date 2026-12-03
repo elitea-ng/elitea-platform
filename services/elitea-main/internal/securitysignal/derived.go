@@ -14,7 +14,8 @@ package securitysignal
 //     surrogates only. Append still checks that the subjects table issued
 //     the surrogate. A surrogate pending erasure is withheld, as ingest does
 //     for a producer's signal, and only that one: a pending subject becomes
-//     {unknown, erased-subject}, a pending author is left out;
+//     {unknown, erased-subject}, a pending author or person target is left
+//     out;
 //   - it is never observed by the rule counters, so no rule counts it and
 //     the hook never recurses;
 //   - it carries the count of distinct members, the first and last time a
@@ -155,7 +156,11 @@ func (i *Ingester) WriteDerived(ctx context.Context, tx pgx.Tx, d Derived) (Row,
 		return Row{}, Outcome{}, err
 	}
 	in := derivedInput(d)
-	pending, err := pendingSurrogates(ctx, tx, in.derived.subject, in.derived.author)
+	personTarget := ""
+	if t := in.Target; t != nil && personActor(t.Type) {
+		personTarget = t.ID
+	}
+	pending, err := pendingSurrogates(ctx, tx, in.derived.subject, in.derived.author, personTarget)
 	if err != nil {
 		i.countErr(ctx, err)
 		return Row{}, Outcome{}, err
@@ -171,6 +176,11 @@ func (i *Ingester) WriteDerived(ctx context.Context, tx pgx.Tx, d Derived) (Row,
 	if a := in.derived.author; a != "" && pending[a] {
 		// Only the author is withheld: the subject (if any) stays.
 		in.derived.author = ""
+		withheld = true
+	}
+	if personTarget != "" && pending[personTarget] {
+		// Only the target person is withheld: the target is left out.
+		in.Target = nil
 		withheld = true
 	}
 	row, out, err := i.IngestWithOutcome(ctx, tx, in)

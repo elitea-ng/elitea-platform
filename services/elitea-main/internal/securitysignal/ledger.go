@@ -41,7 +41,9 @@ type Actor struct {
 	Role string `json:"role,omitempty"`
 }
 
-// Target is what the signal is about: an agent and its release.
+// Target is what the signal is about: an agent and its release, or a
+// person (type "user": the account that received a membership), whose ID is
+// a surrogate the subjects table issued, never a user id.
 type Target struct {
 	Type      string `json:"type,omitempty"`
 	ID        string `json:"id,omitempty"`
@@ -240,6 +242,9 @@ func (e Entry) validate() error {
 	} else if e.Actor.ID == "" || !notAPersonsIdentity(e.Actor.Type, e.Actor.ID) {
 		return bad("actor.id")
 	}
+	if t := e.Target; t != nil && personActor(t.Type) && !surrogateForm(t.ID) {
+		return bad("target.id (a person is named by a subject surrogate)")
+	}
 	if p := s.Provenance; p != nil {
 		if p.Author != "" && !surrogateForm(p.Author) {
 			return bad("signal.provenance.author (a subject surrogate)")
@@ -317,11 +322,15 @@ func notAPersonsIdentity(actorType, id string) bool {
 }
 
 // subjectSurrogates are the values of e that must be surrogates the
-// subjects table issued: a person actor's id and the provenance author.
+// subjects table issued: a person actor's id, a person target's id and the
+// provenance author.
 func (e Entry) subjectSurrogates() []subjectField {
 	var out []subjectField
 	if personActor(e.Actor.Type) {
 		out = append(out, subjectField{"actor.id", e.Actor.ID})
+	}
+	if t := e.Target; t != nil && personActor(t.Type) {
+		out = append(out, subjectField{"target.id", t.ID})
 	}
 	if p := e.Signal.Provenance; p != nil && p.Author != "" {
 		out = append(out, subjectField{"signal.provenance.author", p.Author})
