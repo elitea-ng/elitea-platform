@@ -154,6 +154,9 @@ type entryNotes struct {
 // facts and keyed digests. It writes only the subject mapping rows
 // (SurrogateFor), inside the caller's savepoint.
 func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts) (Entry, entryNotes, error) {
+	if p.in.summaryOf != nil {
+		return summaryEntry(ctx, tx, p)
+	}
 	in := p.in
 	notes := entryNotes{drops: p.drops}
 	if in.AccountIdentifier != "" {

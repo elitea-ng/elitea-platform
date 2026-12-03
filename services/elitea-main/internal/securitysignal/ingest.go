@@ -232,6 +232,10 @@ type Input struct {
 	// derived is set by WriteDerived only (derived.go): a producer cannot
 	// name a surrogate or skip the rule counters.
 	derived *derivedFacts
+	// summaryOf is set by the window sweeper only (sweeper.go): the summary
+	// repeats the facts of the window's first ledger row, which hold
+	// surrogates and keyed digests already.
+	summaryOf *summaryFacts
 }
 
 // SeverityOverrides gives the deployment's and the project's severity
@@ -451,6 +455,9 @@ var (
 // prepare runs every check that writes nothing: the registry, the input's
 // shape, the severity and the deployment key.
 func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, error) {
+	if in.summaryOf != nil {
+		return i.prepareSummary(tx, in)
+	}
 	t, ok := i.registry.Lookup(in.Type)
 	if !ok {
 		return prepared{}, reject("type", fmt.Errorf("%w: %s", ErrUnknownType, in.Type))

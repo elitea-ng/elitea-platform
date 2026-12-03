@@ -412,6 +412,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := startSecurityAuditRelay(ctx, credentialAdmission, credentialRevision, pool, logger, securityAuditExporter(auditExport)); err != nil {
 		return err
 	}
+	if err := startSignalWindowSweeper(ctx, pool, logger); err != nil {
+		return err
+	}
 	// agentIdentity.Broker opens the run-scoped agent session at a governed
 	// run's first credential redemption (#1118).
 	securityInvalidations, err := securityInvalidationsAtBoot(credentialAdmission, logger)

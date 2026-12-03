@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -45,11 +46,17 @@ func installSecuritySignals() (uninstall func()) {
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
+	signalIngester.Store(ingester)
 	return func() {
+		signalIngester.Store(nil)
 		uninstallHook()
 		uninstallAudit()
 	}
 }
+
+// signalIngester is the ingester installSecuritySignals built: the server's
+// window sweeper (signal_window_sweeper.go) writes its summaries through it.
+var signalIngester atomic.Pointer[securitysignal.Ingester]
 
 // reviewOverdueSignals is the review-overdue hook that ingests the signal of
 // one daily raise through ingester.
