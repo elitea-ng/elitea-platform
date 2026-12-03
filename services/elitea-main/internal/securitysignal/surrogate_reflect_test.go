@@ -49,8 +49,10 @@ var stringFields = map[string]struct{ class, reason string }{
 		"an agent's application id, or a system reference refused when it is a number; never an email"},
 	"Actor.Role": {classEnum, "subject or affected"},
 
-	"Target.Type":      {classEnum, "the target kind (application)"},
-	"Target.ID":        {classID, "the agent (application) id"},
+	"Target.Type": {classEnum, "the target kind (application, or user for a person)"},
+	"Target.ID": {classSurrogate, "the agent (application) id, or, for a person target (type user), an issued " +
+		"surrogate: a producer names a person by Input.TargetUserID only (checkInputShape), validate and Append " +
+		"enforce the surrogate"},
 	"Target.ReleaseID": {classID, "the agent release id"},
 
 	"Correlation.CorrelationID":  {classID, "the execution id"},
@@ -146,6 +148,8 @@ func TestEverySurrogateFieldIsEnforced(t *testing.T) {
 		"SignalProvenance.Author": func(e *Entry, v string) {
 			e.Signal.Provenance = &SignalProvenance{Kind: "attachment", Author: v}
 		},
+		// A person target (type user); an agent target keeps its id.
+		"Target.ID": func(e *Entry, v string) { e.Target = &Target{Type: "user", ID: v} },
 	}
 	var listed []string
 	for key, f := range stringFields {
@@ -154,7 +158,7 @@ func TestEverySurrogateFieldIsEnforced(t *testing.T) {
 		}
 	}
 	slices.Sort(listed)
-	if want := []string{"Actor.ID", "SignalProvenance.Author"}; !slices.Equal(listed, want) {
+	if want := []string{"Actor.ID", "SignalProvenance.Author", "Target.ID"}; !slices.Equal(listed, want) {
 		t.Fatalf("surrogate fields %v: add the new one to this test", listed)
 	}
 	for key, put := range set {

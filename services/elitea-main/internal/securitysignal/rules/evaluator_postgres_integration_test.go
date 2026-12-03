@@ -398,12 +398,14 @@ func spreadRule() rules.Rule {
 	}
 }
 
-func grant(actor int64, project int64, account string) securitysignal.Input {
+// grant is a membership by actor of account in project; ingest names the
+// account by its surrogate (#2578).
+func grant(actor int64, project int64, account int64) securitysignal.Input {
 	return securitysignal.Input{
 		EventID: uuid.NewString(), Time: nine, ProjectID: project,
-		Actor:  securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
-		Target: &securitysignal.Target{Type: "user", ID: account},
-		Type:   securitysignal.TypeAdminMembershipGranted, Disposition: securitysignal.DispositionObserved,
+		Actor:        securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
+		TargetUserID: account,
+		Type:         securitysignal.TypeAdminMembershipGranted, Disposition: securitysignal.DispositionObserved,
 		AttributeValue: securitysignal.RatingDefault,
 	}
 }
@@ -414,8 +416,8 @@ func TestARuleFromAnotherPackageCountsOnTheSameCountersAndFiresOncePerActor(t *t
 	r := newReplica(t, setOf(t, spreadRule()), c, nil)
 	// Five grants by actor 21 and five by actor 22: never added together.
 	for p := int64(1); p <= 5; p++ {
-		ingest(t, pool, r, grant(21, 100+p, fmt.Sprintf("acct-%d", p)))
-		ingest(t, pool, r, grant(22, 200+p, fmt.Sprintf("acct-%d", p)))
+		ingest(t, pool, r, grant(21, 100+p, 500+p))
+		ingest(t, pool, r, grant(22, 200+p, 500+p))
 	}
 	if n := len(derivedSignals(t, pool, fixtureSpread)); n != 0 {
 		t.Fatalf("five grants each by two actors fired %d", n)
@@ -424,9 +426,9 @@ func TestARuleFromAnotherPackageCountsOnTheSameCountersAndFiresOncePerActor(t *t
 	// project too: both counts reach the threshold, and the actor fires
 	// once in the window.
 	for p := int64(1); p <= 5; p++ {
-		ingest(t, pool, r, grant(21, 300+p, "acct-same"))
+		ingest(t, pool, r, grant(21, 300+p, 600))
 	}
-	ingest(t, pool, r, grant(21, 106, "acct-same"))
+	ingest(t, pool, r, grant(21, 106, 600))
 	got := derivedSignals(t, pool, fixtureSpread)
 	if len(got) != 1 {
 		t.Fatalf("%d derived signals, want one per actor and window", len(got))

@@ -23,6 +23,7 @@ var recordedTypes = []string{
 	"access.admin_role_changed", "access.admin_membership_granted",
 	"access.break_glass_activated", "access.break_glass_refused", "access.break_glass_review_overdue",
 	"access.admin_local_signin",
+	"derived.admin_membership_spread",
 	"resource.rate_limited", "resource.budget_exceeded", "resource.cap_reached",
 	"resource.breaker_tripped", "resource.suspended",
 	"egress.host_refused", "egress.volume_limit", "egress.token_invalid",
@@ -117,6 +118,8 @@ var wantSeverity = map[string][]sev{
 	"access.break_glass_refused":        {{observed, "default", SeverityHigh}},
 	"access.break_glass_review_overdue": {{observed, "default", SeverityHigh}, {observed, "terminal", SeverityCritical}},
 	"access.admin_local_signin":         {{observed, "default", SeverityHigh}},
+	// ADR-0059 R1.11 (#2578): the derived rule type.
+	"derived.admin_membership_spread": {{observed, "", SeverityHigh}},
 }
 
 func TestEveryTypeHasADefaultSeverity(t *testing.T) {

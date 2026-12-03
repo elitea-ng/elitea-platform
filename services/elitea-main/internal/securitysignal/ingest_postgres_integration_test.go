@@ -827,3 +827,41 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 		t.Fatalf("an ambiguous account got a surrogate: %d %v", subjects, err)
 	}
 }
+
+// TestTwoPeopleWhoAddEachOtherNeverDeadlock: two transactions that name the
+// same two new people in opposite roles (actor and membership recipient)
+// issue their surrogates in one order, so neither is aborted as a deadlock
+// (#2578 review).
+func TestTwoPeopleWhoAddEachOtherNeverDeadlock(t *testing.T) {
+	pool := newLedgerPool(t, 8)
+	ing := newTestIngester()
+	ctx := context.Background()
+	membership := func(actor, recipient int64) Input {
+		return Input{
+			EventID: uuid.NewString(), Time: time.Date(2026, 12, 3, 9, 0, 0, 0, time.UTC), ProjectID: 4,
+			Actor:        InputActor{Type: "user", UserID: actor, Role: "subject"},
+			TargetUserID: recipient,
+			Type:         TypeAdminMembershipGranted, Disposition: DispositionObserved, AttributeValue: RatingDefault,
+		}
+	}
+	for round := range 40 {
+		a, b := int64(70000+2*round), int64(70001+2*round)
+		start := make(chan struct{})
+		errs := make(chan error, 2)
+		for _, pair := range [][2]int64{{a, b}, {b, a}} {
+			go func() {
+				<-start
+				errs <- pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+					_, err := ing.Ingest(ctx, tx, membership(pair[0], pair[1]))
+					return err
+				})
+			}()
+		}
+		close(start)
+		for range 2 {
+			if err := <-errs; err != nil {
+				t.Fatalf("round %d: %v", round, err)
+			}
+		}
+	}
+}

@@ -175,8 +175,17 @@ type Input struct {
 	// SpansProjects marks a derived signal over several projects.
 	SpansProjects bool
 	Actor         InputActor
-	// Target is the agent; its release is filled from the execution.
+	// Target is the agent; its release is filled from the execution. A
+	// producer never names a person here: a person target is TargetUserID.
 	Target *Target
+	// TargetUserID is the account the signal is about, when that is a
+	// person (the account that received a membership, ADR-0059 R1.11): a
+	// user id, never stored. Ingest replaces it by the person's surrogate in
+	// target {type user, id <surrogate>}, in the caller's transaction. A
+	// person pending erasure is withheld: the target is left out and the
+	// outcome says so; the signal is still stored. 0 when there is none; not
+	// together with Target.
+	TargetUserID int64
 	// ExecutionID is the run (correlation.correlation_id).
 	ExecutionID string
 	// ConversationID is used when the execution does not name one.
@@ -561,6 +570,9 @@ func checkInputShape(in Input) error {
 	} else if a.ID != "" && !notAPersonsIdentity(a.Type, a.ID) {
 		return bad("actor.id")
 	}
+	if err := checkTargetShape(in); err != nil {
+		return bad(err.Error())
+	}
 	if in.Time.Year() < 2000 || in.Time.Year() > 9999 {
 		return bad("time")
 	}
@@ -612,6 +624,23 @@ func checkInputShape(in Input) error {
 		if ev, _ := uuid.Parse(in.EventID); ref == ev || in.Summary != nil {
 			return bad("notice_reference")
 		}
+	}
+	return nil
+}
+
+// checkTargetShape refuses a person named in Target by a producer: a person
+// target is named by its user id (TargetUserID) only, and ingest makes its
+// surrogate, so no user id or self-made value can reach target.id. A derived
+// signal names its group's target, already a surrogate (Append checks that
+// the subjects table issued it).
+func checkTargetShape(in Input) error {
+	switch {
+	case in.TargetUserID < 0:
+		return errors.New("target_user_id")
+	case in.TargetUserID > 0 && in.Target != nil:
+		return errors.New("target (a target or a target user id, not both)")
+	case in.Target != nil && personActor(in.Target.Type) && in.derived == nil:
+		return errors.New("target (a person is named by its user id only)")
 	}
 	return nil
 }
