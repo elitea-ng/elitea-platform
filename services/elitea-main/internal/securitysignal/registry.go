@@ -42,7 +42,7 @@ import (
 // new severity row, a retired type, a new detector) raises the minor
 // version; the listing test refuses a changed listing under an unchanged
 // version. A type is never renamed, so the major version does not move.
-const TaxonomyVersion = "1.1.0"
+const TaxonomyVersion = "1.2.0"
 
 // DefaultWindow is the coalescing window of a type that sets none (ADR-0058
 // decision 4).

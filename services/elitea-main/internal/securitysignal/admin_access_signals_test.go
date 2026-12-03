@@ -243,7 +243,7 @@ func TestAMissingDeploymentKeyLogsAtDebug(t *testing.T) {
 				// the ledger cannot store) is unexpected: Warn.
 				e.CorrelationID = "bad\x00trace"
 			}
-			if err := ing.observeAdminAccess(context.Background(), &recordingTx{}, e); err == nil {
+			if err := ing.observeAppend(context.Background(), &recordingTx{}, e); err == nil {
 				t.Fatal("the signal was not refused")
 			}
 			if got := out.String(); !strings.Contains(got, tc.want) || !strings.Contains(got, e.ID) {

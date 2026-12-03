@@ -27,30 +27,36 @@ type Executor interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// ledgerMigrations are the shared migrations of the signal ledger and its
-// subject surrogates.
-var ledgerMigrations = []string{"shared/0294_security_signal_ledger.sql", "shared/0295_security_signal_subjects.sql"}
+// ledgerMigrations are the shared migrations of the signal ledger, its
+// subject surrogates and its coalescing windows (the break-glass types of
+// R2.4 that coalesce need the windows), each with the table that marks it
+// applied.
+var ledgerMigrations = []struct{ file, table string }{
+	{"shared/0294_security_signal_ledger.sql", "elitea_runtime.security_signals"},
+	{"shared/0295_security_signal_subjects.sql", "elitea_runtime.security_signal_subjects"},
+	{"shared/0296_security_signal_coalescing.sql", "elitea_runtime.security_signal_windows"},
+}
 
 // ApplyLedger applies the signal ledger migrations to a fixture database
-// built from a part of the corpus; a database that has the ledger already
-// is left as it is.
+// built from a part of the corpus; a migration whose table exists already
+// is skipped.
 func ApplyLedger(t testing.TB, db Executor) {
 	t.Helper()
 	ctx := context.Background()
-	var present bool
-	if err := db.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.security_signal_subjects') IS NOT NULL`).Scan(&present); err != nil {
-		t.Fatalf("probe the signal ledger: %v", err)
-	}
-	if present {
-		return
-	}
-	for _, name := range ledgerMigrations {
-		body, err := fs.ReadFile(migrations.Files, name)
+	for _, m := range ledgerMigrations {
+		var present bool
+		if err := db.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, m.table).Scan(&present); err != nil {
+			t.Fatalf("probe %s: %v", m.table, err)
+		}
+		if present {
+			continue
+		}
+		body, err := fs.ReadFile(migrations.Files, m.file)
 		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
+			t.Fatalf("read %s: %v", m.file, err)
 		}
 		if _, err := db.Exec(ctx, string(body)); err != nil {
-			t.Fatalf("apply %s: %v", name, err)
+			t.Fatalf("apply %s: %v", m.file, err)
 		}
 	}
 }
@@ -69,7 +75,7 @@ func Keys() securitysignal.KeySource {
 	return staticKeys{{ID: "test", Secret: []byte(strings.Repeat("k", 32)), Created: time.Unix(1, 0)}}
 }
 
-// Install installs the R1.6 producer, with Keys, for the test and removes
+// Install installs the audit signal producers (R1.6, R2.4), with Keys, for the test and removes
 // it at cleanup. A test that installs it must not run in parallel with
 // another test that installs one.
 func Install(t testing.TB) {
@@ -80,7 +86,7 @@ func Install(t testing.TB) {
 // InstallWith installs the producer with ingester for the test.
 func InstallWith(t testing.TB, ingester *securitysignal.Ingester) {
 	t.Helper()
-	t.Cleanup(securitysignal.InstallAdminAccessSignals(ingester))
+	t.Cleanup(securitysignal.InstallAuditSignals(ingester))
 }
 
 // Signal is one stored signal, as a test asserts it.
@@ -102,14 +108,20 @@ func (s Signal) Label(prefix string) (string, bool) {
 	return "", false
 }
 
-// Signals answers every stored signal of the administration types, in
-// ledger order.
+// Signals answers every stored signal of the three R1.6 administration
+// types, in ledger order.
 func Signals(t testing.TB, q Querier) []Signal {
+	t.Helper()
+	return SignalsOf(t, q, securitysignal.TypeAdminRoleChanged, securitysignal.TypeAdminMembershipGranted, securitysignal.TypeLLMRouteChanged)
+}
+
+// SignalsOf answers every stored ledger row of the types, in ledger order.
+// A signal folded into a coalescing window has no row of its own.
+func SignalsOf(t testing.TB, q Querier, types ...string) []Signal {
 	t.Helper()
 	rows, err := q.Query(context.Background(), `
 SELECT canonical FROM elitea_runtime.security_signals
-WHERE signal_type = ANY($1) ORDER BY id`,
-		[]string{securitysignal.TypeAdminRoleChanged, securitysignal.TypeAdminMembershipGranted, securitysignal.TypeLLMRouteChanged})
+WHERE signal_type = ANY($1) ORDER BY id`, types)
 	if err != nil {
 		t.Fatalf("read the security signals: %v", err)
 	}
