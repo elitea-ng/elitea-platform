@@ -142,10 +142,10 @@ type InputProvenance struct {
 	URLHost        string
 	SourceRecordID string
 	AuthorUserID   int64
-	SelfSupplied *bool
-	Digest       string
-	Content      []byte
-	Claimed      *bool
+	SelfSupplied   *bool
+	Digest         string
+	Content        []byte
+	Claimed        *bool
 }
 
 // InputEvidence is a whole stored artifact: its keyed digest (Digest, or
