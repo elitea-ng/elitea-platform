@@ -100,6 +100,9 @@ func ValidateDigestKeys(keys []DigestKey) error {
 		if !digestKeyIDPattern.MatchString(k.ID) {
 			return fmt.Errorf("%w: key %d: id must match %s", ErrNoDigestKey, i, digestKeyIDPattern)
 		}
+		if k.ID == FallbackKeyID {
+			return fmt.Errorf("%w: key %d: the id %q is reserved for the unkeyed marker", ErrNoDigestKey, i, FallbackKeyID)
+		}
 		if seen[k.ID] {
 			return fmt.Errorf("%w: key %d: duplicate id", ErrNoDigestKey, i)
 		}

@@ -132,7 +132,7 @@ func (i *Ingester) windowOf(p prepared, e Entry, now time.Time) (windowSpec, err
 	key := e.Signal.DedupKey
 	if keyKind == KeySubject && personActor(e.Actor.Type) && e.Actor.ID != "" {
 		if key, err = subjectWindowKey(i.keys, e.Signal.Type, p.projectID, e.Actor.ID); err != nil {
-			return windowSpec{}, reject("digest_key", err)
+			return windowSpec{}, reject(ReasonKeyMissing, err)
 		}
 	}
 	start := WindowStart(now, w)

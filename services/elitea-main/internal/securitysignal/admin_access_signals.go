@@ -336,7 +336,8 @@ func (i *Ingester) logDropped(ctx context.Context, in Input, source string, err 
 	level := slog.LevelWarn
 	if errors.Is(err, ErrNoDigestKey) {
 		// Expected while the deployment key is absent (#2560): counted
-		// with the reason digest_key.
+		// with the reason key_missing and raised once per episode as
+		// platform.signal_dropped (dropped.go).
 		level = slog.LevelDebug
 	}
 	i.logger.Log(ctx, level, "derived security signal dropped",
