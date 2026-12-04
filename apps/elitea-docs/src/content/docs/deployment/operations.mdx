@@ -115,6 +115,17 @@ The window is the shorter of 7 days and this value. The chart gives the same val
 
 When the stream is full (1 GiB by default, `natsBootstrap.securitySignals.maxBytes`), it refuses new signals and keeps the old ones. It reserves that space in the NATS file store, next to the 1 GiB of `GATEWAY_BUDGET_DELTAS`. See `deploy/helm/elitea/NATS.md` for the stream, its consumer and its permissions.
 
+## Security signals do not arrive
+
+Each elitea-main replica drains `GATEWAY_SECURITY_SIGNALS` through the durable consumer `security-signal-ingest`. It needs the live-update NATS connection (`ELITEA_EVENTS_NATS_URL`): without it, elitea-main serves as usual, logs `security signal drain not started` once, and the signals wait in the stream. Check, in this order:
+
+1. **Is the drain attached?** elitea-main logs `security signal drain: attached to the consumer` when it binds. `cannot attach to the consumer` means that NATS is unreachable or that the NATS bootstrap Job has not created the stream and the consumer yet. Run the Job; elitea-main retries every few seconds and attaches without a restart.
+2. **Is the drain paused?** `security signal drain paused` names the reason. `gateway_key_missing`: elitea-main holds no gateway public key (`ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE`). `key_missing`: it holds no deployment HMAC key. `severity_overrides`: it could not read the severity overrides from the database. A paused drain reads nothing and checks again every 30 seconds. The signals wait in the stream for up to its `max_age`, and nothing is dropped. `security signal drain resumed` follows when the cause is fixed.
+3. **What does the drain count?** `elitea_security_signal_drain_total{result,reason}`: `received`, `ingested`, `duplicate`, `coalesced`, `subject_withheld`, `nak` (delivered again later; reason `transient` for a database failure) and `terminated` (removed from the stream). A terminated message has one of these reasons: `unsigned`, `malformed`, `unknown_key` or `bad_signature` (see `elitea_security_signal_signature_refused_total`); `decode` (the body could not be read); `expired` or `future` (the event time is outside the stream's `max_age` plus 5 minutes, which also stops an old message from being sent again); or `rejected:<reason>` (the signal registry refused it). Until a later release declares the gateway's detectors, `rejected:detector` is expected for every gateway signal that names a detector. A steady `unknown_key` usually means that elitea-main's gateway public key file is out of step with the gateway's signing key.
+4. **Does the gateway publish?** On the gateway's `/metrics`, `gateway_security_signal_publish_failed_total` rising means it cannot publish: no NATS connection, no signing key (`gateway_security_signal_sign_total{result="key_missing"}`), or a full stream. A paused drain fills the stream, and when it is full the gateway's publishes are refused. `gateway_security_signal_dropped_total` rising means its buffer of 4,096 signals overflowed.
+
+A message is removed from the stream only after its transaction committed, or when it can never be stored. Several replicas drain the same consumer safely: each signal is stored once, by its event id.
+
 ## Maintenance windows
 
 Turn maintenance mode on in **Configuration › Maintenance** (see [Features and configuration](/admin/features-and-configuration)). While it is on, the API answers `503` with `"maintenance": true` and your title and message, and the app shows the splash screen. Sign-in, SCIM, the admin console's own routes and the platform settings read the app polls stay open, so the window can always be ended from inside it. The switch takes effect within ten seconds on every replica.
@@ -313,7 +324,7 @@ Without them the gateway behaves the reverse of its vault master key, which it r
 
 The gateway has no route to tell Elitea that one of its keys is missing; the gauge and the log line are the signal. Alert on `gateway_signal_key_state < 1` once the key bootstrap release mounts the keys.
 
-Signal messages the gateway could not sign for lack of a key are counted in `gateway_security_signal_sign_total{result="key_missing"}`. Once Elitea reads the gateway's signal stream (a later release; until then the series does not exist), gateway messages that it refused before reading them are counted in `elitea_security_signal_signature_refused_total{reason}`. A steady `unknown_key` or `key_missing` there usually means that Elitea's gateway public key file is out of step with the gateway's signing key, for example a rotation that did not add the new public key first. See [Signed security signal messages](/admin/llm-proxy#signed-security-signal-messages).
+Signal messages the gateway could not sign for lack of a key are counted in `gateway_security_signal_sign_total{result="key_missing"}`. Gateway messages that Elitea refused before reading them are counted in `elitea_security_signal_signature_refused_total{reason}`. A steady `unknown_key` or `key_missing` there usually means that Elitea's gateway public key file is out of step with the gateway's signing key, for example a rotation that did not add the new public key first. See [Signed security signal messages](/admin/llm-proxy#signed-security-signal-messages).
 
 ## Troubleshooting
 
