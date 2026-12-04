@@ -1419,7 +1419,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// event_id on gateway.guardrail_verdicts and gateway.llm_request_logs and
 	// request_event_id on the verdicts, catalogue changes only: no index, no
 	// default, no CHECK (issue 2342, ADR-0058 E1.1). No permission.
-	require.EqualValues(t, 302, Head(shared))
+	//
+	// 303: shared/0303_security_signal_project_settings.sql, the project
+	// severity override store elitea_runtime.security_signal_project_settings
+	// (one row per project, signal type and row key; a project can only
+	// raise) (issue 2337, ADR-0058 E0.10a). No permission.
+	require.EqualValues(t, 303, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

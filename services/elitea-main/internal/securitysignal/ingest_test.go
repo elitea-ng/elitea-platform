@@ -136,6 +136,11 @@ func TestIngestRejectsCountsAndWritesNothing(t *testing.T) {
 			in.Detector = &SignalDetector{Component: "guardrail", Name: "nobody-declared-me", Type: "pattern"}
 		}, nil, testKeys(), "detector", ErrUnknownDetector},
 		{"no deployment key", func(*Input) {}, nil, nil, ReasonKeyMissing, ErrNoDigestKey},
+		// The key is checked before the severity and before any override
+		// read: a key-less signal counts key_missing even when its severity
+		// is also wrong, and reads no override.
+		{"no deployment key and a wrong severity", func(in *Input) { in.Severity = SeverityLow }, nil, nil, ReasonKeyMissing, ErrNoDigestKey},
+		{"no deployment key reads no override", func(*Input) {}, panickingOverrides{}, nil, ReasonKeyMissing, ErrNoDigestKey},
 		{"a person named by a string id", func(in *Input) { in.Actor.ID = "someone@example.com" }, nil, testKeys(), "entry", ErrInvalidEntry},
 		{"a system actor with a numeric id", func(in *Input) { in.Actor = InputActor{Type: "system", ID: "42"} }, nil, testKeys(), "entry", ErrInvalidEntry},
 		{"an attribution ingest does not know", func(in *Input) { in.Attribution = "trusted" }, nil, testKeys(), "entry", ErrInvalidEntry},
@@ -162,6 +167,13 @@ func TestIngestRejectsCountsAndWritesNothing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// panickingOverrides fails a test that reads it.
+type panickingOverrides struct{}
+
+func (panickingOverrides) SeverityOverride(context.Context, pgx.Tx, int64, string, Disposition, string) (Severity, bool, error) {
+	panic("the severity overrides were read")
 }
 
 func TestIngestBatchRejectsPerInput(t *testing.T) {

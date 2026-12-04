@@ -9,11 +9,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 // installSecuritySignals installs the producers that derive security
@@ -47,13 +50,19 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *s
 	// A one-shot operator command logs a missing key at debug: on an install
 	// without keys the server's warning is the one to act on.
 	keySet := keys.Load(keys.Config{Lookup: lookup, Logger: logger, QuietMissing: oneShot})
+	// The severity overrides (ADR-0058 decision 8): a per-replica cache read
+	// on the transaction of the first signal that finds it stale, primed
+	// before the server serves (primeSecuritySignalOverrides).
+	overrides := signalconfig.NewSeverityOverrideCache(signalconfig.SeverityOverrideCacheConfig{
+		Projects: signalconfig.ListSecuritySignalProjectOverridesVia, Logger: logger,
+	})
 	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{
-		Keys: keySet, Logger: logger, Counters: evaluator, Now: now,
+		Keys: keySet, Logger: logger, Counters: evaluator, Now: now, Overrides: overrides,
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
 	return &securitySignals{
-		keys: keySet, ingester: ingester,
+		keys: keySet, ingester: ingester, overrides: overrides,
 		uninstall: func() {
 			uninstallHook()
 			uninstallAudit()
@@ -66,7 +75,29 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *s
 type securitySignals struct {
 	keys      *keys.Set
 	ingester  *securitysignal.Ingester
+	overrides *signalconfig.SeverityOverrideCache
 	uninstall func()
+}
+
+// securitySignalOverridesCache is the cache an admin save drops, or nil.
+func securitySignalOverridesCache(s *securitySignals) admin.SectionInvalidator {
+	if s == nil || s.overrides == nil {
+		return nil
+	}
+	return s.overrides
+}
+
+// primeSecuritySignalOverrides reads the severity overrides once, before
+// the server serves. A failure never stops Main: it is logged and counted,
+// and the first signal reads them again on its own transaction (and is
+// refused with the reason severity_overrides if that read fails too).
+func primeSecuritySignalOverrides(ctx context.Context, s *securitySignals, pool *pgxpool.Pool, logger *slog.Logger) {
+	if s == nil || s.overrides == nil || pool == nil {
+		return
+	}
+	if err := s.overrides.Prime(ctx, pool); err != nil {
+		logger.Warn("security signal severity overrides not read at start-up", "err", err)
+	}
 }
 
 // installedSecuritySignals is what main installed, for run.

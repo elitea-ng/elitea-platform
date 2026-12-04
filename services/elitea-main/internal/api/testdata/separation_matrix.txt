@@ -252,6 +252,7 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section remote_agents
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section resources
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section run_caps
+allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section security_signals
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section service_descriptors
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section session_policy
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section skill_publishing
@@ -294,6 +295,7 @@ allowed allowed refused refused refused refused allowed    allowed    write   PU
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section remote_agents
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section resources
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section run_caps
+allowed allowed refused refused refused refused restricted restricted write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section security_signals
 refused refused refused refused refused refused refused    refused    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section service_descriptors
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section session_policy
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section skill_publishing

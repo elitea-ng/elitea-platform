@@ -476,6 +476,10 @@ func actionRows() []Action {
 		section("remote_agents", AgentsGovernanceManage),
 		section("resources", RuntimePlugins),
 		section("run_caps", AgentsGovernanceManage),
+		// The security signal severities (ADR-0058 decision 8): every action
+		// of security.signals.manage is `deny` under an elevation (rule 7);
+		// platform.config.manage guards the section until E5.1 (#2403).
+		section("security_signals", RuntimePlugins).elevation(deny),
 		section("service_descriptors", ConfigurationServiceDescriptors),
 		section("session_policy", RuntimePlugins),
 		section("skill_publishing", RuntimePlugins),
