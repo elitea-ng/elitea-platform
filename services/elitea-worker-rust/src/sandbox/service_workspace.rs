@@ -144,6 +144,11 @@ impl<R: Ed25519PublicKeyResolver + 'static> SupervisorService<R> {
         input: &HydrateSandboxWorkspaceRequestV1,
         job: &PreparedJob,
     ) -> Result<Response<HydrateSandboxWorkspaceResponseV1>, Status> {
+        if !self.supervisor.has_admission_policy() {
+            return Err(Status::failed_precondition(
+                "Preparation-only supervisors do not accept skill execution inputs.",
+            ));
+        }
         let spec_proto = input.skill_script.as_ref().ok_or_else(|| {
             Status::invalid_argument("Skill-script specification is required.")
         })?;
@@ -298,5 +303,33 @@ mod tests {
         ] {
             assert!(mode(&refused).is_err());
         }
+    }
+
+    #[test]
+    fn hydrate_skill_script_chunk_rejects_supervisor_without_admission_policy() {
+        let supervisor = super::super::code_owner::tests::no_io_supervisor();
+        assert!(!supervisor.has_admission_policy());
+        let service = SupervisorService::new(
+            crate::protocol::sandbox_grant::GrantVerifier::new(
+                super::super::code_owner::tests::NoKeys,
+                "spiffe://elitea.local/sandbox".into(),
+            )
+            .unwrap(),
+            supervisor,
+        );
+        let job = PreparedJob::new(
+            crate::sandbox::request::Language::Python,
+            "print(1)".into(),
+            std::collections::BTreeMap::new(),
+            format!("sha256:{}", "a".repeat(64)),
+            "python-v1".into(),
+            15,
+        )
+        .unwrap();
+        let req = HydrateSandboxWorkspaceRequestV1::default();
+        let err = service
+            .hydrate_skill_script_chunk("spiffe://elitea.local/worker", &req, &job)
+            .unwrap_err();
+        assert_eq!(err.code(), tonic::Code::FailedPrecondition);
     }
 }

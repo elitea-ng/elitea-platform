@@ -1102,7 +1102,10 @@ impl SkillScriptExecutionReceipt {
     /// # Errors
     /// Returns a stable error tag when manifest or bounds drift.
     pub fn validate_terminal(&self) -> Result<(), &'static str> {
-        if !matches!(self.status.as_str(), "completed" | "failed") {
+        if !matches!(
+            self.status.as_str(),
+            "completed" | "failed" | "timeout" | "output_limit"
+        ) {
             return Err("invalid_status");
         }
         if !is_lower_hex_sha256(&self.output_manifest_sha256)
@@ -1128,6 +1131,111 @@ impl SkillScriptExecutionReceipt {
     }
 }
 
+/// Output artifact entry emitted by `elitea-code-execute` (`SkillScriptReceipt`).
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RunnerOutputManifestItem {
+    pub path: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+}
+
+/// Raw inner receipt written by `elitea-code-execute` and wrapped inside PID-1
+/// `Receipt.stdout`.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RunnerSkillScriptReceipt {
+    pub revision: u8,
+    pub status: String,
+    pub exit_code: i32,
+    pub duration_ms: u64,
+    pub stdout: String,
+    pub stderr: String,
+    pub output_manifest: Vec<RunnerOutputManifestItem>,
+}
+
+impl RunnerSkillScriptReceipt {
+    /// Validate bounds and path/digest invariants on a raw runner skill receipt.
+    ///
+    /// # Errors
+    /// Returns a stable error tag if any bound, status, path, or digest is invalid.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.revision != 1
+            || !matches!(
+                self.status.as_str(),
+                "completed" | "failed" | "timeout" | "output_limit"
+            )
+        {
+            return Err("invalid_runner_status");
+        }
+        if self.output_manifest.len() > SKILL_SCRIPT_MAX_OUTPUT_FILES {
+            return Err("too_many_output_manifest_entries");
+        }
+        let mut total_bytes = 0_u64;
+        let mut lower_paths = BTreeSet::new();
+        for item in &self.output_manifest {
+            if !valid_clean_rel_path(
+                &item.path,
+                SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+                SKILL_SCRIPT_MAX_OUTPUT_DEPTH,
+            ) || !is_lower_hex_sha256(&item.sha256)
+                || item.size_bytes > SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES
+                || !lower_paths.insert(item.path.to_ascii_lowercase())
+            {
+                return Err("invalid_runner_manifest_item");
+            }
+            total_bytes = total_bytes
+                .checked_add(item.size_bytes)
+                .filter(|&sum| sum <= SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES)
+                .ok_or("runner_manifest_quota_exceeded")?;
+        }
+        Ok(())
+    }
+}
+
+/// Either a supervisor-normalized `SkillScriptExecutionReceipt` or an inner
+/// `elitea-code-execute` `RunnerSkillScriptReceipt`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParsedSkillReceipt {
+    Execution(SkillScriptExecutionReceipt),
+    Runner(RunnerSkillScriptReceipt),
+}
+
+/// Extract either a normalized `SkillScriptExecutionReceipt` or a raw runner
+/// `SkillScriptReceipt` from a sandbox receipt JSON payload.
+///
+/// # Errors
+/// Returns an error tag when JSON parsing or structural validation fails.
+pub fn parse_any_skill_receipt(
+    receipt_bytes: &[u8],
+) -> Result<Option<ParsedSkillReceipt>, &'static str> {
+    let value: serde_json::Value =
+        serde_json::from_slice(receipt_bytes).map_err(|_| "invalid_receipt_json")?;
+    if value.get("output_manifest_sha256").is_some() {
+        let parsed: SkillScriptExecutionReceipt =
+            serde_json::from_value(value).map_err(|_| "invalid_skill_receipt")?;
+        parsed.validate_terminal()?;
+        return Ok(Some(ParsedSkillReceipt::Execution(parsed)));
+    }
+    if let Some(stdout) = value.get("stdout").and_then(serde_json::Value::as_str)
+        && let Ok(inner) = serde_json::from_str::<serde_json::Value>(stdout)
+    {
+        if inner.get("output_manifest_sha256").is_some() {
+            let parsed: SkillScriptExecutionReceipt =
+                serde_json::from_value(inner).map_err(|_| "invalid_skill_receipt")?;
+            parsed.validate_terminal()?;
+            return Ok(Some(ParsedSkillReceipt::Execution(parsed)));
+        }
+        if inner.get("output_manifest").is_some() {
+            let parsed: RunnerSkillScriptReceipt =
+                serde_json::from_value(inner).map_err(|_| "invalid_runner_skill_receipt")?;
+            parsed.validate()?;
+            return Ok(Some(ParsedSkillReceipt::Runner(parsed)));
+        }
+    }
+    Ok(None)
+}
+
 /// Extract a validated `SkillScriptExecutionReceipt` from supervisor receipt JSON
 /// (handling both outer `elitea-code-runner` `stdout` wrappers and direct receipts).
 ///
@@ -1136,24 +1244,11 @@ impl SkillScriptExecutionReceipt {
 pub fn parse_skill_receipt_value(
     receipt_bytes: &[u8],
 ) -> Result<Option<SkillScriptExecutionReceipt>, &'static str> {
-    let value: serde_json::Value =
-        serde_json::from_slice(receipt_bytes).map_err(|_| "invalid_receipt_json")?;
-    if value.get("output_manifest_sha256").is_some() {
-        let parsed: SkillScriptExecutionReceipt =
-            serde_json::from_value(value).map_err(|_| "invalid_skill_receipt")?;
-        parsed.validate_terminal()?;
-        return Ok(Some(parsed));
+    match parse_any_skill_receipt(receipt_bytes)? {
+        Some(ParsedSkillReceipt::Execution(parsed)) => Ok(Some(parsed)),
+        Some(ParsedSkillReceipt::Runner(_)) => Err("unnormalized_runner_receipt"),
+        None => Ok(None),
     }
-    if let Some(stdout) = value.get("stdout").and_then(serde_json::Value::as_str)
-        && let Ok(inner) = serde_json::from_str::<serde_json::Value>(stdout)
-        && inner.get("output_manifest_sha256").is_some()
-    {
-        let parsed: SkillScriptExecutionReceipt =
-            serde_json::from_value(inner).map_err(|_| "invalid_skill_receipt")?;
-        parsed.validate_terminal()?;
-        return Ok(Some(parsed));
-    }
-    Ok(None)
 }
 
 /// Redact secrets/tokens and bound stdout/stderr summaries cleanly.

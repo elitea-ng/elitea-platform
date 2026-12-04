@@ -6,6 +6,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,8 @@ pub const SKILL_OUTPUT_TAR_MAX_BYTES: usize = 54 * 1024 * 1024;
 pub const SKILL_OUTPUT_STREAM_CHUNK_BYTES: usize = 512 * 1024;
 pub const SKILL_PACKAGE_MAX_TOTAL_BYTES: u64 = 16 * 1024 * 1024;
 pub const SKILL_INPUT_STAGE_MAX_BYTES_PER_JOB: u64 = 80 * 1024 * 1024;
+pub const SKILL_STAGING_GLOBAL_MAX_BYTES: u64 = 180 * 1024 * 1024;
+pub const SKILL_STAGING_MAX_AGE_SECS: u64 = 3600;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -79,6 +82,28 @@ impl SkillInputStaging {
         expected_sha256: &str,
         expected_size: u64,
     ) -> Result<bool, &'static str> {
+        self.stage_chunk_with_limits(
+            job_key,
+            request_digest,
+            chunk,
+            expected_sha256,
+            expected_size,
+            Duration::from_secs(SKILL_STAGING_MAX_AGE_SECS),
+            SKILL_STAGING_GLOBAL_MAX_BYTES,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn stage_chunk_with_limits(
+        &self,
+        job_key: &str,
+        request_digest: &str,
+        chunk: &SkillHydrationChunk,
+        expected_sha256: &str,
+        expected_size: u64,
+        max_age: Duration,
+        global_max_bytes: u64,
+    ) -> Result<bool, &'static str> {
         if chunk.revision != 1
             || !matches!(chunk.target.as_str(), "skill" | "input")
             || !valid_clean_rel_path(&chunk.path, 256, 16)
@@ -130,6 +155,17 @@ impl SkillInputStaging {
             0
         };
         if chunk.offset == current_len {
+            prune_staging_dirs_with_limits(
+                &self.root,
+                Some(&dir),
+                max_age,
+                None,
+                false,
+            )?;
+            let total_root = tree_regular_bytes(&self.root)?;
+            if total_root.saturating_add(chunk_len) > global_max_bytes {
+                return Err("global_staging_quota_exceeded");
+            }
             let total_dir = dir_regular_bytes(&dir)?;
             if total_dir.saturating_add(chunk_len) > SKILL_INPUT_STAGE_MAX_BYTES_PER_JOB {
                 return Err("job_staging_quota_exceeded");
@@ -333,6 +369,25 @@ impl SkillOutputStaging {
         entries: &[InspectedOutputEntry],
         output_manifest_sha256: &str,
     ) -> Result<(), &'static str> {
+        self.stage_with_limits(
+            job_key,
+            request_digest,
+            entries,
+            output_manifest_sha256,
+            Duration::from_secs(SKILL_STAGING_MAX_AGE_SECS),
+            SKILL_STAGING_GLOBAL_MAX_BYTES,
+        )
+    }
+
+    pub(crate) fn stage_with_limits(
+        &self,
+        job_key: &str,
+        request_digest: &str,
+        entries: &[InspectedOutputEntry],
+        output_manifest_sha256: &str,
+        max_age: Duration,
+        global_max_bytes: u64,
+    ) -> Result<(), &'static str> {
         let mut sorted_entries = entries.to_vec();
         sorted_entries.sort_by(|a, b| a.file.path.cmp(&b.file.path));
         let manifest_files: Vec<InspectedOutputFile> =
@@ -341,12 +396,30 @@ impl SkillOutputStaging {
         if computed != output_manifest_sha256 {
             return Err("output_manifest_sha256_mismatch");
         }
+        let incoming_bytes = sorted_entries
+            .iter()
+            .try_fold(0_u64, |acc, entry| {
+                u64::try_from(entry.bytes.len())
+                    .ok()
+                    .and_then(|n| acc.checked_add(n))
+            })
+            .ok_or("global_staging_quota_exceeded")?;
+        if incoming_bytes > global_max_bytes {
+            return Err("global_staging_quota_exceeded");
+        }
 
         let _guard = self
             .write_lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let final_dir = self.job_dir(job_key, request_digest)?;
+        prune_staging_dirs_with_limits(
+            &self.root,
+            Some(&final_dir),
+            max_age,
+            Some(global_max_bytes.saturating_sub(incoming_bytes)),
+            true,
+        )?;
         let tmp_dir = self.root.join(format!(
             "{job_key}_{request_digest}.tmp.{}",
             std::process::id()
@@ -627,6 +700,75 @@ fn dir_regular_bytes(dir: &Path) -> Result<u64, &'static str> {
     Ok(sum)
 }
 
+fn tree_regular_bytes(dir: &Path) -> Result<u64, &'static str> {
+    let mut sum = 0_u64;
+    for entry in fs::read_dir(dir).map_err(|_| "readdir_failed")? {
+        let entry = entry.map_err(|_| "readdir_failed")?;
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_file() {
+            sum = sum.saturating_add(meta.len());
+        } else if meta.is_dir() {
+            sum = sum.saturating_add(tree_regular_bytes(&entry.path())?);
+        }
+    }
+    Ok(sum)
+}
+
+fn prune_staging_dirs_with_limits(
+    root: &Path,
+    preserve: Option<&Path>,
+    max_age: Duration,
+    max_bytes_after_prune: Option<u64>,
+    allow_lru: bool,
+) -> Result<(), &'static str> {
+    let now = SystemTime::now();
+    let mut active: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
+    let mut total_bytes = 0_u64;
+
+    for entry in fs::read_dir(root).map_err(|_| "readdir_failed")? {
+        let entry = entry.map_err(|_| "readdir_failed")?;
+        let path = entry.path();
+        if preserve == Some(path.as_path()) {
+            total_bytes = total_bytes.saturating_add(tree_regular_bytes(&path)?);
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_dir() {
+            continue;
+        }
+        let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let age = now.duration_since(mtime).unwrap_or(Duration::ZERO);
+        let is_stale_tmp = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.contains(".tmp.") && age >= Duration::from_secs(60));
+        if age >= max_age || is_stale_tmp {
+            let _ = fs::remove_dir_all(&path);
+            continue;
+        }
+        let bytes = tree_regular_bytes(&path)?;
+        total_bytes = total_bytes.saturating_add(bytes);
+        active.push((mtime, bytes, path));
+    }
+
+    if allow_lru && let Some(limit) = max_bytes_after_prune && total_bytes > limit {
+        active.sort_by_key(|(mtime, _, _)| *mtime);
+        for (_, bytes, path) in active {
+            if total_bytes <= limit {
+                break;
+            }
+            if fs::remove_dir_all(&path).is_ok() {
+                total_bytes = total_bytes.saturating_sub(bytes);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn file_slot_name(target: &str, sha256: &str, path: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(target.as_bytes());
@@ -842,28 +984,141 @@ mod tests {
         let (skill_tar, input_tar) = staging
             .build_skill_script_tars(&job_key, &req_digest, &job, &spec)
             .unwrap();
-        assert!(!skill_tar.is_empty());
-        assert!(!input_tar.is_empty());
+        assert_ne!(skill_tar.len(), 0);
+        assert_ne!(input_tar.len(), 0);
+    }
 
-        // Digest tamper on chunk fails closed.
+    #[test]
+    fn chunked_input_staging_rejects_digest_tamper() {
+        let temp = tempfile::tempdir().unwrap();
+        let staging = SkillInputStaging::new(temp.path().join("in")).unwrap();
+        let err = staging
+            .stage_chunk(
+                &"a".repeat(64),
+                &"b".repeat(64),
+                &SkillHydrationChunk {
+                    revision: 1,
+                    target: "input".into(),
+                    path: "data/tampered.bin".into(),
+                    sha256: "e".repeat(64),
+                    offset: 0,
+                    total_size: 4,
+                    chunk_base64: base64::engine::general_purpose::STANDARD.encode(b"abcd"),
+                },
+                &"e".repeat(64),
+                4,
+            )
+            .unwrap_err();
+        assert_eq!(err, "staged_sha256_mismatch");
+    }
+
+    #[test]
+    fn input_staging_enforces_global_quota_after_pruning_expired_jobs() {
+        let temp = tempfile::tempdir().unwrap();
+        let staging = SkillInputStaging::new(temp.path().join("in")).unwrap();
+        let old_job = "1".repeat(64);
+        let active_job = "2".repeat(64);
+        let overflow_job = "3".repeat(64);
+        let req_digest = "a".repeat(64);
+
+        let payload = vec![b'x'; 64];
+        let payload_sha = sha256_lower_hex(&payload);
+        let chunk = |path: &str| SkillHydrationChunk {
+            revision: 1,
+            target: "input".into(),
+            path: path.into(),
+            sha256: payload_sha.clone(),
+            offset: 0,
+            total_size: payload.len() as u64,
+            chunk_base64: base64::engine::general_purpose::STANDARD.encode(&payload),
+        };
+
         assert!(
             staging
-                .stage_chunk(
-                    &job_key,
+                .stage_chunk_with_limits(
+                    &old_job,
                     &req_digest,
-                    &SkillHydrationChunk {
-                        revision: 1,
-                        target: "input".into(),
-                        path: "data/tampered.bin".into(),
-                        sha256: "e".repeat(64),
-                        offset: 0,
-                        total_size: 4,
-                        chunk_base64: base64::engine::general_purpose::STANDARD.encode(b"abcd"),
-                    },
-                    &"e".repeat(64),
-                    4
+                    &chunk("old.bin"),
+                    &payload_sha,
+                    payload.len() as u64,
+                    Duration::from_secs(3600),
+                    96,
                 )
-                .is_err()
+                .unwrap()
         );
+        std::thread::sleep(Duration::from_millis(25));
+
+        // Expired old job is pruned before admitting active_job, so 96B limit succeeds.
+        assert!(
+            staging
+                .stage_chunk_with_limits(
+                    &active_job,
+                    &req_digest,
+                    &chunk("active.bin"),
+                    &payload_sha,
+                    payload.len() as u64,
+                    Duration::from_millis(10),
+                    96,
+                )
+                .unwrap()
+        );
+
+        // With active_job still unexpired, an overflow job fails closed without evicting active_job.
+        let err = staging
+            .stage_chunk_with_limits(
+                &overflow_job,
+                &req_digest,
+                &chunk("overflow.bin"),
+                &payload_sha,
+                payload.len() as u64,
+                Duration::from_secs(3600),
+                96,
+            )
+            .unwrap_err();
+        assert_eq!(err, "global_staging_quota_exceeded");
+        assert!(staging.job_dir(&active_job, &req_digest).unwrap().exists());
+    }
+
+    #[test]
+    fn output_staging_prunes_stale_entries_and_evicts_oldest_on_global_budget() {
+        let temp = tempfile::tempdir().unwrap();
+        let out_stage = SkillOutputStaging::new(temp.path().join("out")).unwrap();
+        let req_digest = "b".repeat(64);
+        let stale_tmp = temp.path().join("out").join(format!("{}_{}.tmp.999", "0".repeat(64), req_digest));
+        fs::create_dir_all(&stale_tmp).unwrap();
+
+        let make_entry = |name: &str, bytes: Vec<u8>| {
+            let entry = crate::sandbox::skill_script::inspect_single_output_bytes(name, bytes).unwrap();
+            let sha = compute_output_manifest_sha256(std::slice::from_ref(&entry.file)).unwrap();
+            (entry, sha)
+        };
+
+        let (e1, s1) = make_entry("first.csv", vec![b'1'; 60]);
+        out_stage
+            .stage_with_limits(
+                &"1".repeat(64),
+                &req_digest,
+                &[e1],
+                &s1,
+                Duration::from_secs(3600),
+                100,
+            )
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(15));
+
+        let (e2, s2) = make_entry("second.csv", vec![b'2'; 60]);
+        out_stage
+            .stage_with_limits(
+                &"2".repeat(64),
+                &req_digest,
+                &[e2],
+                &s2,
+                Duration::from_secs(3600),
+                100,
+            )
+            .unwrap();
+
+        assert!(out_stage.read_manifest(&"1".repeat(64), &req_digest).unwrap().is_none());
+        assert!(out_stage.read_manifest(&"2".repeat(64), &req_digest).unwrap().is_some());
     }
 }

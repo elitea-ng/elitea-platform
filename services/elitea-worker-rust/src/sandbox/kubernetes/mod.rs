@@ -187,8 +187,6 @@ impl PodPolicy {
         base["spec"]["containers"][0]["volumeMounts"] = json!([
             {"name": "workspace", "mountPath": "/workspace", "readOnly": false},
             {"name": "skill", "mountPath": "/workspace/skill", "readOnly": true},
-            {"name": "skill-refs", "mountPath": "/workspace/skill/references", "readOnly": true},
-            {"name": "skill-assets", "mountPath": "/workspace/skill/assets", "readOnly": true},
             {"name": "in", "mountPath": "/workspace/in", "readOnly": true},
             {"name": "out", "mountPath": "/workspace/out", "readOnly": false},
             {"name": "tmp", "mountPath": "/workspace/tmp", "readOnly": false},
@@ -217,8 +215,6 @@ impl PodPolicy {
                 "volumeMounts": [
                     {"name": "workspace", "mountPath": "/workspace", "readOnly": false},
                     {"name": "skill", "mountPath": "/workspace/skill", "readOnly": false},
-                    {"name": "skill-refs", "mountPath": "/workspace/skill/references", "readOnly": false},
-                    {"name": "skill-assets", "mountPath": "/workspace/skill/assets", "readOnly": false},
                     {"name": "in", "mountPath": "/workspace/in", "readOnly": false},
                 ],
             }
@@ -248,8 +244,6 @@ impl PodPolicy {
         base["spec"]["volumes"] = json!([
             {"name": "workspace", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
             {"name": "skill", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
-            {"name": "skill-refs", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
-            {"name": "skill-assets", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
             {"name": "in", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
             {"name": "out", "emptyDir": {"medium": "Memory", "sizeLimit": "50Mi"}},
             {"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
@@ -442,8 +436,6 @@ mod tests {
         for (path, expected_ro) in [
             ("/workspace", false),
             ("/workspace/skill", true),
-            ("/workspace/skill/references", true),
-            ("/workspace/skill/assets", true),
             ("/workspace/in", true),
             ("/workspace/out", false),
             ("/workspace/tmp", false),
@@ -454,6 +446,14 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing mount {path}"));
             assert_eq!(m["readOnly"], expected_ro, "readOnly mismatch for {path}");
         }
+        assert_eq!(mounts.len(), 5, "unexpected mount count on code container");
+        let volume_names: Vec<_> = pod["spec"]["volumes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v["name"].as_str())
+            .collect();
+        assert_eq!(volume_names, vec!["workspace", "skill", "in", "out", "tmp"]);
         assert_eq!(pod["spec"]["initContainers"][0]["name"], "skill-hydrator");
         assert_eq!(pod["spec"]["containers"][1]["name"], "output-harvester");
         assert_eq!(

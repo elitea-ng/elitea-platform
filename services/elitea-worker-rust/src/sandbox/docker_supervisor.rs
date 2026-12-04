@@ -238,6 +238,10 @@ impl DockerSupervisor {
         self.concurrency
     }
 
+    pub(crate) fn has_admission_policy(&self) -> bool {
+        self.admission_policy.is_some()
+    }
+
     /// Enable submission for one deployment-selected immutable policy revision.
     /// # Errors
     /// Returns `Invalid` for malformed or duplicate languages, a malformed revision,
@@ -914,56 +918,9 @@ impl DockerSupervisor {
             None
         };
         if phase == Phase::Completed
-            && let Some((expected_manifest_sha256, _)) =
-                super::skill_script_runtime::extract_skill_receipt_output_manifest(bytes)
-                    .map_err(|_| SupervisorError::Receipt)?
+            && let Some(terminal) = self.reconcile_skill_script_receipt(scope, lease, bytes).await?
         {
-            let identity = self.bound_identity(scope).await?;
-            let tar_bytes = self
-                .runtime
-                .export_skill_outputs(&identity)
-                .await
-                .map_err(SupervisorError::Runtime)?;
-            let inspection = super::skill_script::inspect_skill_output_tar(&tar_bytes);
-            match inspection {
-                Ok((entries, inspected_manifest))
-                    if inspected_manifest == expected_manifest_sha256 =>
-                {
-                    self.skill_outputs
-                        .stage(
-                            identity.job_key(),
-                            identity.request_digest(),
-                            &entries,
-                            &inspected_manifest,
-                        )
-                        .map_err(|_| SupervisorError::Receipt)?;
-                }
-                Ok(_) => {
-                    self.ledger
-                        .finish_with_detail(
-                            lease,
-                            Phase::Failed,
-                            None,
-                            Some("sandbox.output_manifest_mismatch"),
-                            Some("Skill output manifest digest did not match exported /workspace/out contents."),
-                        )
-                        .await?;
-                    return self.terminal(scope, self.ledger.read(scope).await?).await;
-                }
-                Err(err) => {
-                    let detail = format!("Skill output content inspection failed: {err}");
-                    self.ledger
-                        .finish_with_detail(
-                            lease,
-                            Phase::Failed,
-                            None,
-                            Some("sandbox.output_inspection_failed"),
-                            Some(&detail),
-                        )
-                        .await?;
-                    return self.terminal(scope, self.ledger.read(scope).await?).await;
-                }
-            }
+            return Ok(terminal);
         }
         // A failed program's own stderr rides on the failed row so the tool
         // that asked for the run can show the model a compiler diagnostic or
@@ -981,6 +938,127 @@ impl DockerSupervisor {
         };
         self.ledger
             .finish_with_detail(lease, phase, result, failure, detail.as_deref())
+            .await?;
+        self.terminal(scope, self.ledger.read(scope).await?).await
+    }
+
+    async fn reconcile_skill_script_receipt(
+        &self,
+        scope: &JobScope,
+        lease: &JobLease,
+        bytes: &[u8],
+    ) -> Result<Option<Reconciliation>, SupervisorError> {
+        use super::skill_script::{ParsedSkillReceipt, parse_any_skill_receipt};
+        let Some(parsed) = parse_any_skill_receipt(bytes).map_err(|_| SupervisorError::Receipt)?
+        else {
+            return Ok(None);
+        };
+        let identity = self.bound_identity(scope).await?;
+        match parsed {
+            ParsedSkillReceipt::Execution(exec) => {
+                self.reconcile_execution_skill_receipt(scope, lease, &identity, &exec)
+                    .await
+            }
+            ParsedSkillReceipt::Runner(runner) => self
+                .reconcile_runner_skill_receipt(scope, lease, &identity, runner)
+                .await
+                .map(Some),
+        }
+    }
+
+    async fn reconcile_execution_skill_receipt(
+        &self,
+        scope: &JobScope,
+        lease: &JobLease,
+        identity: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        exec: &super::skill_script::SkillScriptExecutionReceipt,
+    ) -> Result<Option<Reconciliation>, SupervisorError> {
+        use super::skill_script::inspect_skill_output_tar;
+        if exec.status != "completed" {
+            return Ok(None);
+        }
+        let tar_bytes = self
+            .runtime
+            .export_skill_outputs(identity)
+            .await
+            .map_err(SupervisorError::Runtime)?;
+        match inspect_skill_output_tar(&tar_bytes) {
+            Ok((entries, inspected_manifest))
+                if inspected_manifest == exec.output_manifest_sha256 =>
+            {
+                self.skill_outputs
+                    .stage(
+                        identity.job_key(),
+                        identity.request_digest(),
+                        &entries,
+                        &inspected_manifest,
+                    )
+                    .map_err(|_| SupervisorError::Receipt)?;
+                Ok(None)
+            }
+            Ok(_) => self
+                .fail_skill_receipt(
+                    scope,
+                    lease,
+                    "sandbox.output_manifest_mismatch",
+                    "Skill output manifest digest did not match exported /workspace/out contents.",
+                )
+                .await
+                .map(Some),
+            Err(err) => self
+                .fail_skill_receipt(
+                    scope,
+                    lease,
+                    "sandbox.output_inspection_failed",
+                    &format!("Skill output content inspection failed: {err}"),
+                )
+                .await
+                .map(Some),
+        }
+    }
+
+    async fn reconcile_runner_skill_receipt(
+        &self,
+        scope: &JobScope,
+        lease: &JobLease,
+        identity: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        runner: super::skill_script::RunnerSkillScriptReceipt,
+    ) -> Result<Reconciliation, SupervisorError> {
+        let exported_tar = if runner.status == "completed" {
+            Some(
+                self.runtime
+                    .export_skill_outputs(identity)
+                    .await
+                    .map_err(SupervisorError::Runtime)?,
+            )
+        } else {
+            None
+        };
+        let envelope = match build_canonical_runner_envelope(
+            runner,
+            exported_tar.as_deref(),
+            identity.job_key(),
+            identity.request_digest(),
+            &self.skill_outputs,
+        )? {
+            Ok(envelope) => envelope,
+            Err((code, detail)) => return self.fail_skill_receipt(scope, lease, code, &detail).await,
+        };
+        self.ledger
+            .finish_with_detail(lease, Phase::Completed, Some(&envelope), None, None)
+            .await?;
+        self.terminal(scope, self.ledger.read(scope).await?).await
+    }
+
+    async fn fail_skill_receipt(
+        &self,
+        scope: &JobScope,
+        lease: &JobLease,
+        code: &'static str,
+        detail: &str,
+    ) -> Result<Reconciliation, SupervisorError> {
+        self.ledger
+            .finish_with_detail(lease, Phase::Failed, None, Some(code), Some(detail))
             .await?;
         self.terminal(scope, self.ledger.read(scope).await?).await
     }
@@ -1032,6 +1110,103 @@ impl DockerSupervisor {
             cleanup_pending,
         })
     }
+}
+
+fn build_canonical_runner_envelope(
+    runner: super::skill_script::RunnerSkillScriptReceipt,
+    exported_tar: Option<&[u8]>,
+    job_key: &str,
+    request_digest: &str,
+    skill_outputs: &super::skill_script_runtime::SkillOutputStaging,
+) -> Result<Result<String, (&'static str, String)>, SupervisorError> {
+    use super::skill_script::{
+        SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES, SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
+        SkillScriptExecutionReceipt, compute_output_manifest_sha256, inspect_skill_output_tar,
+        redact_and_bound_output,
+    };
+    let canonical = if runner.status == "completed" {
+        let tar_bytes = exported_tar.ok_or(SupervisorError::Receipt)?;
+        let (entries, inspected_manifest) = match inspect_skill_output_tar(tar_bytes) {
+            Ok(tuple) => tuple,
+            Err(err) => {
+                return Ok(Err((
+                    "sandbox.output_inspection_failed",
+                    format!("Skill output content inspection failed: {err}"),
+                )));
+            }
+        };
+        if !runner_manifest_matches_entries(&runner.output_manifest, &entries) {
+            return Ok(Err((
+                "sandbox.output_manifest_mismatch",
+                "Skill output manifest did not match exported /workspace/out contents.".to_owned(),
+            )));
+        }
+        skill_outputs
+            .stage(job_key, request_digest, &entries, &inspected_manifest)
+            .map_err(|_| SupervisorError::Receipt)?;
+        SkillScriptExecutionReceipt {
+            status: "completed".to_owned(),
+            exit_code: runner.exit_code,
+            duration_ms: runner.duration_ms,
+            stdout_summary: redact_and_bound_output(
+                &runner.stdout,
+                SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
+            ),
+            stderr_summary: redact_and_bound_output(
+                &runner.stderr,
+                SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES,
+            ),
+            output_manifest_sha256: inspected_manifest,
+            artifacts: entries.into_iter().map(|e| e.file).collect(),
+        }
+    } else {
+        let empty_sha = compute_output_manifest_sha256(&[]).map_err(|_| SupervisorError::Receipt)?;
+        SkillScriptExecutionReceipt {
+            status: runner.status,
+            exit_code: runner.exit_code,
+            duration_ms: runner.duration_ms,
+            stdout_summary: redact_and_bound_output(
+                &runner.stdout,
+                SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
+            ),
+            stderr_summary: redact_and_bound_output(
+                &runner.stderr,
+                SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES,
+            ),
+            output_manifest_sha256: empty_sha,
+            artifacts: Vec::new(),
+        }
+    };
+    let inner_json = serde_json::to_string(&canonical).map_err(|_| SupervisorError::Receipt)?;
+    let envelope = serde_json::to_string(&serde_json::json!({
+        "revision": 1,
+        "status": "completed",
+        "exit_code": 0,
+        "stdout": inner_json,
+        "stderr": ""
+    }))
+    .map_err(|_| SupervisorError::Receipt)?;
+    Ok(Ok(envelope))
+}
+
+fn runner_manifest_matches_entries(
+    runner_manifest: &[super::skill_script::RunnerOutputManifestItem],
+    inspected: &[super::skill_script::InspectedOutputEntry],
+) -> bool {
+    if runner_manifest.len() != inspected.len() {
+        return false;
+    }
+    let mut left: Vec<(&str, u64, &str)> = runner_manifest
+        .iter()
+        .map(|i| (i.path.as_str(), i.size_bytes, i.sha256.as_str()))
+        .collect();
+    left.sort_unstable();
+    let mut right: Vec<(&str, u64, &str)> = inspected
+        .iter()
+        .map(|e| (e.file.path.as_str(), e.file.size_bytes, e.file.sha256.as_str()))
+        .collect();
+    right.sort_unstable();
+    left == right
 }
 
 fn native_platform_permits(
@@ -1315,6 +1490,160 @@ mod tests {
             }]
         });
         assert!(classify_receipt(&serde_json::to_vec(&bad).unwrap()).is_err());
+    }
+
+    #[test]
+    fn runner_skill_script_receipt_reconciles_completed_and_rejects_mismatch() {
+        use crate::sandbox::skill_script::{
+            ParsedSkillReceipt, RunnerOutputManifestItem, RunnerSkillScriptReceipt,
+            inspect_single_output_bytes, parse_any_skill_receipt, parse_skill_receipt_value,
+        };
+        use crate::sandbox::skill_script_runtime::SkillOutputStaging;
+
+        let temp = tempfile::tempdir().unwrap();
+        let staging = SkillOutputStaging::new(temp.path().join("out")).unwrap();
+        let job_key = "a".repeat(64);
+        let req_digest = "b".repeat(64);
+        let csv_bytes = b"col1,col2\n1,2\n";
+        let csv_sha = inspect_single_output_bytes("reports/summary.csv", csv_bytes.to_vec())
+            .unwrap()
+            .file
+            .sha256;
+
+        let mut tar_builder = tar::Builder::new(Vec::new());
+        let mut hdr = tar::Header::new_gnu();
+        hdr.set_entry_type(tar::EntryType::Regular);
+        hdr.set_size(csv_bytes.len() as u64);
+        hdr.set_mode(0o644);
+        hdr.set_cksum();
+        tar_builder
+            .append_data(&mut hdr, "out/reports/summary.csv", &csv_bytes[..])
+            .unwrap();
+        let out_tar = tar_builder.into_inner().unwrap();
+
+        let inner_completed = RunnerSkillScriptReceipt {
+            revision: 1,
+            status: "completed".into(),
+            exit_code: 0,
+            duration_ms: 42,
+            stdout: "generated 1 row\n".into(),
+            stderr: String::new(),
+            output_manifest: vec![RunnerOutputManifestItem {
+                path: "reports/summary.csv".into(),
+                size_bytes: csv_bytes.len() as u64,
+                sha256: csv_sha,
+            }],
+        };
+        let pid1_completed = serde_json::to_vec(&serde_json::json!({
+            "revision": 1,
+            "status": "completed",
+            "exit_code": 0,
+            "stdout": serde_json::to_string(&inner_completed).unwrap(),
+            "stderr": ""
+        }))
+        .unwrap();
+
+        let ParsedSkillReceipt::Runner(parsed_runner) =
+            parse_any_skill_receipt(&pid1_completed).unwrap().unwrap()
+        else {
+            panic!("expected runner skill receipt");
+        };
+        let envelope = build_canonical_runner_envelope(
+            parsed_runner,
+            Some(&out_tar),
+            &job_key,
+            &req_digest,
+            &staging,
+        )
+        .unwrap()
+        .expect("completed runner receipt should reconcile");
+        assert_eq!(
+            classify_receipt(envelope.as_bytes()).unwrap(),
+            (Phase::Completed, None)
+        );
+        let decoded = parse_skill_receipt_value(envelope.as_bytes())
+            .unwrap()
+            .expect("canonical SkillScriptExecutionReceipt should decode");
+        assert_eq!(decoded.status, "completed");
+        assert_eq!(decoded.artifacts.len(), 1);
+        assert_eq!(decoded.artifacts[0].path, "reports/summary.csv");
+        let loaded = staging
+            .read_manifest(&job_key, &req_digest)
+            .unwrap()
+            .unwrap();
+        assert_eq!(loaded.output_manifest_sha256, decoded.output_manifest_sha256);
+        assert_eq!(
+            staging
+                .read_file_verified(&job_key, &req_digest, 0, &loaded.files[0])
+                .unwrap(),
+            csv_bytes
+        );
+
+        let ParsedSkillReceipt::Runner(parsed_mismatch) =
+            parse_any_skill_receipt(&pid1_completed).unwrap().unwrap()
+        else {
+            panic!("expected runner skill receipt");
+        };
+        let empty_tar = tar::Builder::new(Vec::new()).into_inner().unwrap();
+        let mismatch = build_canonical_runner_envelope(
+            parsed_mismatch,
+            Some(&empty_tar),
+            &job_key,
+            &req_digest,
+            &staging,
+        )
+        .unwrap()
+        .unwrap_err();
+        assert_eq!(mismatch.0, "sandbox.output_manifest_mismatch");
+    }
+
+    #[test]
+    fn runner_skill_script_receipt_preserves_failure_and_timeout_statuses() {
+        use crate::sandbox::skill_script::{
+            ParsedSkillReceipt, RunnerSkillScriptReceipt, parse_any_skill_receipt,
+            parse_skill_receipt_value,
+        };
+        use crate::sandbox::skill_script_runtime::SkillOutputStaging;
+
+        let temp = tempfile::tempdir().unwrap();
+        let staging = SkillOutputStaging::new(temp.path().join("out")).unwrap();
+        let job_key = "a".repeat(64);
+        let req_digest = "b".repeat(64);
+
+        for (status, exit_code, stderr_text) in [
+            ("failed", 2, "Traceback: sk-secret-token-value-1234567890"),
+            ("timeout", 124, "timed out after 15s"),
+        ] {
+            let inner = RunnerSkillScriptReceipt {
+                revision: 1,
+                status: status.into(),
+                exit_code,
+                duration_ms: 150,
+                stdout: String::new(),
+                stderr: stderr_text.into(),
+                output_manifest: Vec::new(),
+            };
+            let pid1 = serde_json::to_vec(&serde_json::json!({
+                "revision": 1,
+                "status": "completed",
+                "exit_code": 0,
+                "stdout": serde_json::to_string(&inner).unwrap(),
+                "stderr": ""
+            }))
+            .unwrap();
+            let ParsedSkillReceipt::Runner(parsed) = parse_any_skill_receipt(&pid1).unwrap().unwrap()
+            else {
+                panic!("expected runner receipt for {status}");
+            };
+            let env = build_canonical_runner_envelope(parsed, None, &job_key, &req_digest, &staging)
+                .unwrap()
+                .expect("failed/timeout runner receipt should normalize without tar harvest");
+            let canonical = parse_skill_receipt_value(env.as_bytes()).unwrap().unwrap();
+            assert_eq!(canonical.status, status);
+            assert_eq!(canonical.exit_code, exit_code);
+            assert_eq!(canonical.artifacts.len(), 0);
+            assert!(!canonical.stderr_summary.contains("sk-secret-token-value"));
+        }
     }
 }
 

@@ -660,7 +660,7 @@ async fn handle_completed_skill_outcome(
         .map_err(|_| SkillScriptExecError::Uncertain("invalid_skill_receipt".to_owned()))?
     {
         let mut raw_output_files = Vec::new();
-        if !skill_receipt.artifacts.is_empty() {
+        if skill_receipt.status == "completed" && !skill_receipt.artifacts.is_empty() {
             let harvested = tokio::time::timeout_at(
                 deadline,
                 control.fetch_skill_script_outputs(
