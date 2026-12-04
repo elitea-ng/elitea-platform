@@ -133,6 +133,7 @@
         "services/elitea-main/internal/securitysignal/keys/testdata/key-formats.json",
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
+        "libs/go/guardrailoutcome/**",
         "deploy/helm/elitea/values.yaml",
         "deploy/helm/elitea/values-nats-ha.yaml",
         "deploy/helm/elitea/templates/nats/**",

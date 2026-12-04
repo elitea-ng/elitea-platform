@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
 // GuardrailVerdict is one row of gateway.guardrail_verdicts (migration 0214,
@@ -85,11 +87,11 @@ type GuardrailNoticeVerdict struct {
 	Requests int
 }
 
-// GuardrailNoticeOutcomes are the verdict outcomes a chat notice reports. A
-// pass, a flag and a failure under fail mode open say nothing to the person:
-// a flag is an audit record by definition, and an open failure changed
-// nothing.
-var GuardrailNoticeOutcomes = []string{"blocked", "masked", "warned", "error_closed"}
+// GuardrailNoticeOutcomes are the verdict outcomes a chat notice reports
+// (guardrailoutcome.NoticeOutcomes). A pass, a flag and a failure under fail
+// mode open say nothing to the person: a flag is an audit record by
+// definition, and an open failure changed nothing.
+var GuardrailNoticeOutcomes = guardrailoutcome.NoticeOutcomes()
 
 // GuardrailNoticeVerdicts reads the notice verdicts of a run for ONE user: the
 // run is read by execution id (the run id) and the caller's own user id, so a

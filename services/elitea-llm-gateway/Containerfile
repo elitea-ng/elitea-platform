@@ -43,11 +43,12 @@ WORKDIR /src
 
 # Cache module downloads separately from source.
 #
-# The local `replace` targets (egresslib, faults, natsconn, observability, secretstrength, the proto Go module) must be present BEFORE
+# The local `replace` targets (egresslib, faults, guardrailoutcome, natsconn, observability, secretstrength, the proto Go module) must be present BEFORE
 # `go mod download` runs: the command reads each replace directive and opens
 # the replaced module's go.mod.
 COPY libs/go/egresslib ./libs/go/egresslib
 COPY libs/go/faults ./libs/go/faults
+COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
 COPY libs/go/natsconn ./libs/go/natsconn
 COPY libs/go/observability ./libs/go/observability
 COPY libs/go/secretstrength ./libs/go/secretstrength

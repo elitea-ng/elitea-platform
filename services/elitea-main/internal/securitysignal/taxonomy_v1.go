@@ -47,6 +47,17 @@ const (
 // that switches break-glass approval off (ADR-0059 R2.4); it is critical.
 const ChangeBreakGlassApprovalOff = "break_glass_approval_off"
 
+// The change kinds of platform.control_disabled for a guardrail row
+// (ADR-0058 decision 8, issue 2636); both are high.
+const (
+	// ChangeGuardrailRowDisabled: an enabled guardrail row was disabled,
+	// deleted, or changed into another kind of governance entry.
+	ChangeGuardrailRowDisabled = "guardrail_row_disabled"
+	// ChangeFailModeOpen: the effective fail mode of a guardrail row went
+	// from closed to open.
+	ChangeFailModeOpen = "fail_mode_open"
+)
+
 // taxonomyV1 is decision 2 of ADR-0058.
 var taxonomyV1 = []Type{
 	// content.*: guardrail detections on input or output.
@@ -143,6 +154,11 @@ var taxonomyV1 = []Type{
 		Name: "platform.control_disabled", Title: "Detection-weakening change",
 		Dispositions: []Disposition{observed},
 		Attribute:    &Attribute{Name: "change"},
+		// Each change is a distinct fact with its own severity (issue
+		// 2636): a window keyed without the change kind would fold a
+		// second row, or a critical break_glass_approval_off under a high
+		// guardrail change by the same administrator, into one signal.
+		NoCoalesce: true,
 		Severity: []SeverityRow{
 			{Disposition: observed, Value: ChangeBreakGlassApprovalOff, Severity: SeverityCritical},
 			{Disposition: observed, Value: AnyValue, Severity: SeverityHigh},

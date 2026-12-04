@@ -350,7 +350,9 @@ func touchedRoles(e securityaudit.SecurityEvent) []string {
 // InstallAuditSignals installs the producers that derive signals from
 // security audit appends (R1.6 from admin.access.changed, R2.4 from
 // admin.elevation, the refused sealed sign-in decision and the approval
-// switch) as the process's append observer, ingesting through ingester, and
+// switch, and platform.control_disabled from a config.changed event marked
+// with a detection-weakening change, control_disabled_signals.go) as the
+// process's append observer, ingesting through ingester, and
 // returns the function that removes it. cmd/elitea-main calls it once at
 // start-up, before any command runs. A nil ingester installs nothing.
 func InstallAuditSignals(ingester *Ingester) (uninstall func()) {
@@ -358,13 +360,21 @@ func InstallAuditSignals(ingester *Ingester) (uninstall func()) {
 		return func() {}
 	}
 	return securityaudit.InstallFilteredAppendObserver(ingester.observeAppend, observes,
-		securityaudit.TypeAdminAccessChanged, securityaudit.TypeAdminElevation, securityaudit.TypeDecision)
+		securityaudit.TypeAdminAccessChanged, securityaudit.TypeAdminElevation, securityaudit.TypeDecision,
+		securityaudit.TypeConfigChanged)
 }
 
-// observes narrows the decision events to the refused sealed sign-in: any
-// other decision append opens no savepoint.
+// observes narrows the decision events to the refused sealed sign-in and
+// the config.changed events to those marked with a detection-weakening
+// change: any other decision or config.changed append opens no savepoint.
 func observes(e securityaudit.SecurityEvent) bool {
-	return e.Type != securityaudit.TypeDecision || e.Action == SealedSignInRefusedAction
+	switch e.Type {
+	case securityaudit.TypeDecision:
+		return e.Action == SealedSignInRefusedAction
+	case securityaudit.TypeConfigChanged:
+		return len(securityaudit.ControlDisabledChanges(e)) > 0
+	}
+	return true
 }
 
 // DeriveSignal answers the signal one appended security audit event gives,
@@ -376,19 +386,45 @@ func DeriveSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	return DeriveBreakGlassSignal(e)
 }
 
-// observeAppend derives and ingests the signal of one appended event.
-// The ingester has counted any error; it is logged (ids only) and returned
-// to the observer runner, which rolls its savepoint back and drops it.
+// DeriveSignals answers every signal one appended event gives: the one of
+// DeriveSignal, or one platform.control_disabled per change kind of a
+// marked config.changed event.
+func DeriveSignals(e securityaudit.SecurityEvent) []Input {
+	if in, ok := DeriveSignal(e); ok {
+		return []Input{in}
+	}
+	return DeriveControlDisabledSignals(e)
+}
+
+// observeAppend derives and ingests the signals of one appended event, each
+// under its own savepoint, so one refused or failed signal never takes
+// another of the same event with it. The ingester has counted any error; it
+// is logged (ids only) and dropped. The first error is returned to the
+// observer runner, which rolls its savepoint back only when no signal of the
+// event was stored.
 func (i *Ingester) observeAppend(ctx context.Context, tx pgx.Tx, e securityaudit.SecurityEvent) error {
-	in, ok := DeriveSignal(e)
-	if !ok {
+	var (
+		first  error
+		stored bool
+	)
+	for _, in := range DeriveSignals(e) {
+		err := pgx.BeginFunc(ctx, tx, func(savepoint pgx.Tx) error {
+			_, err := i.Ingest(ctx, savepoint, in)
+			return err
+		})
+		if err != nil {
+			i.logDropped(ctx, in, "audit_event:"+e.ID, err)
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		stored = true
+	}
+	if stored {
 		return nil
 	}
-	if _, err := i.Ingest(ctx, tx, in); err != nil {
-		i.logDropped(ctx, in, "audit_event:"+e.ID, err)
-		return err
-	}
-	return nil
+	return first
 }
 
 // logDropped logs a signal the ingest refused or failed (counted there), by
