@@ -73,6 +73,8 @@ var stringFields = map[string]struct{ class, reason string }{
 	"Signal.Folded":          {classID, "event, run and conversation uuids"},
 	"Signal.DedupKey":        {classDigest, "keyed dedup key"},
 	"Signal.Origin":          {classEnum, "server, client, client_attested"},
+	"Signal.API":             {classOther, "a route template or an operation name, validated against the Name grammar at ingest"},
+	"SignalEndpoint.SvcName": {classEnum, "SourceServices"},
 
 	"SignalDetector.Component": {classEnum, "the detecting component"},
 	"SignalDetector.Name":      {classEnum, "the detector name"},

@@ -1431,12 +1431,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// seeded platform row moves to 400 days (issue 2631, ADR-0058 E0.7a2). No
 	// table, no permission.
 	//
+	// 305: shared/0305_audit_export_sink_records.sql, export sinks as
+	// records: elitea_runtime.audit_export_sinks (seeded from the existing
+	// cursor rows and, disabled, from dead-letter names without one), the
+	// one-row install fact audit_export_install with the function
+	// elitea_runtime.is_fresh_install(), and audit_export_cursors re-keyed
+	// by (stream, sink_id, partition_key) with every position carried over
+	// (issue 2482, ADR-0058 E11.2a). No permission.
+	//
 	// 306: shared/0306_gateway_signal_publish_failures.sql, the table
 	// gateway.security_signal_publish_failures where each gateway replica
 	// writes its cumulative count of security signals never published, by
 	// type, and elitea-main its last observation for platform.signal_dropped
 	// (issue 2651, ADR-0058 E1.10c). Primary key only, no index elsewhere, no
-	// permission. 0305 is left to a parallel change.
+	// permission.
 	require.EqualValues(t, 306, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
