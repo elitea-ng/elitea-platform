@@ -66,11 +66,31 @@ type GovernanceRow struct {
 type GovernanceHandler struct {
 	db    governanceQuerier
 	holds func(r *http.Request, names ...string) bool
+	// audit appends the config.changed event of a guardrail row change in
+	// the write's transaction (governance_guardrail_audit.go). Nil writes
+	// no event (tests of other rows).
+	audit securityaudit.Appender
+}
+
+// GovernanceOption configures a GovernanceHandler.
+type GovernanceOption func(*GovernanceHandler)
+
+// WithGovernanceAudit makes every Create, Update and Delete of a guardrail
+// row write its config.changed security audit event, and mark it with the
+// detection-weakening change it made (platform.control_disabled, ADR-0058
+// decision 8, issue 2636), in the write's transaction. With it set every
+// governance write runs in a transaction that locks the stored row first.
+func WithGovernanceAudit(audit securityaudit.Appender) GovernanceOption {
+	return func(h *GovernanceHandler) { h.audit = audit }
 }
 
 // NewGovernanceHandler wires a handler over the given querier.
-func NewGovernanceHandler(db governanceQuerier) *GovernanceHandler {
-	return &GovernanceHandler{db: db}
+func NewGovernanceHandler(db governanceQuerier, opts ...GovernanceOption) *GovernanceHandler {
+	h := &GovernanceHandler{db: db}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
 }
 
 // Routes returns a standalone router mounting the governance CRUD +
@@ -241,10 +261,10 @@ func (h *GovernanceHandler) Create(w http.ResponseWriter, r *http.Request) {
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id::text, type, section, name, data, enabled, created_at, updated_at`
 	var row GovernanceRow
-	refused, err := h.change(ctx, w, r, adminaccess.GovernanceCreatePattern, body.Type, "", func(db governanceQuerier) error {
+	refused, err := h.change(ctx, w, r, adminaccess.GovernanceCreatePattern, body.Type, "", func(db governanceQuerier) (*GovernanceRow, error) {
 		var err error
 		row, err = scanGovernanceRow(db.QueryRow(ctx, q, body.Type, body.Section, body.Name, dataBytes, body.Enabled))
-		return err
+		return &row, err
 	})
 	if refused {
 		return
@@ -299,10 +319,10 @@ func (h *GovernanceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		RETURNING id::text, type, section, name, data, enabled, created_at, updated_at`
 	args := append([]any{body.Type, body.Section, body.Name, dataBytes, body.Enabled, id}, clauseArgs...)
 	var row GovernanceRow
-	refused, err := h.change(ctx, w, r, adminaccess.GovernanceRowPattern, body.Type, id, func(db governanceQuerier) error {
+	refused, err := h.change(ctx, w, r, adminaccess.GovernanceRowPattern, body.Type, id, func(db governanceQuerier) (*GovernanceRow, error) {
 		var err error
 		row, err = scanGovernanceRow(db.QueryRow(ctx, q, args...))
-		return err
+		return &row, err
 	})
 	if refused {
 		return
@@ -329,13 +349,13 @@ func (h *GovernanceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	id := chi.URLParam(r, "id")
 	clause, clauseArgs := h.writer(r).storedClause(2)
-	refused, err := h.change(ctx, w, r, adminaccess.GovernanceRowPattern, "", id, func(db governanceQuerier) error {
+	refused, err := h.change(ctx, w, r, adminaccess.GovernanceRowPattern, "", id, func(db governanceQuerier) (*GovernanceRow, error) {
 		ct, err := db.Exec(ctx, `DELETE FROM gateway.governance_config WHERE id = $1 AND `+clause,
 			append([]any{id}, clauseArgs...)...)
 		if err == nil && ct.RowsAffected() == 0 {
-			return pgx.ErrNoRows
+			return nil, pgx.ErrNoRows
 		}
-		return err
+		return nil, err
 	})
 	switch {
 	case refused:
@@ -356,32 +376,47 @@ type governanceBeginner interface {
 	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
-// errGovernanceNotAnnounced: the write of an elevated caller failed in or
-// around its transaction, so the change and its announcement rolled back.
+// errGovernanceNotAnnounced: the write of an elevated caller, or a write
+// whose audit event is required, failed in or around its transaction, so the
+// change and its announcement or audit event rolled back.
 var errGovernanceNotAnnounced = errors.New("gateway: the governance change was not made with its announcement")
 
-// change makes one governance write. A caller without an elevation writes as
-// before, with one statement. An elevated caller (ADR-0059 R2.8a/b, issue
-// 3087) is classified here, since the middleware cannot tell a guardrail row
-// from another: in one transaction the stored row is locked and read, the
-// row is a guardrail when the body or the stored row is one
-// (adminaccess.GovernanceRowAction), the elevation rule is applied
-// (adminaccess.RestrictElevation, which arms the announcement of a critical
-// change), the write is made, and the armed announcement runs before the
-// commit. A failed announcement rolls the change back.
+// change makes one governance write. write runs the statement and answers
+// the row as written (nil for a delete).
+//
+// A caller without an elevation, on a handler with no audit appender, writes
+// as before, with one statement. Otherwise the write runs in one
+// transaction: the stored row is locked and read (FOR UPDATE), the write is
+// made, and then
+//
+//   - for an elevated caller (ADR-0059 R2.8a/b, issue 3087), classified here
+//     since the middleware cannot tell a guardrail row from another: the row
+//     is a guardrail when the body or the stored row is one
+//     (adminaccess.GovernanceRowAction), the elevation rule is applied before
+//     the write (adminaccess.RestrictElevation, which arms the announcement
+//     of a critical change), and the armed announcement runs before the
+//     commit;
+//   - with an audit appender: a change of a guardrail row (before or after)
+//     appends its config.changed event, marked with the detection-weakening
+//     change it made (governance_guardrail_audit.go, issue 2636).
+//
+// A failed announcement or audit append rolls the change back.
 //
 // refused reports that the answer is written already. err is the write's
 // error (pgx.ErrNoRows for a write that matched no row), or
 // errGovernanceNotAnnounced when the transaction failed.
 func (h *GovernanceHandler) change(ctx context.Context, w http.ResponseWriter, r *http.Request,
-	pattern, bodyType, id string, write func(governanceQuerier) error,
+	pattern, bodyType, id string, write func(governanceQuerier) (*GovernanceRow, error),
 ) (refused bool, err error) {
-	if _, elevated := adminaccess.ElevationCallerFrom(r.Context()); !elevated {
-		return false, write(h.db)
+	_, elevated := adminaccess.ElevationCallerFrom(r.Context())
+	if !elevated && h.audit == nil {
+		_, err := write(h.db)
+		return false, err
 	}
 	beginner, ok := h.db.(governanceBeginner)
 	if !ok {
-		// No transaction, no announcement: the closed failure.
+		// No transaction, no announcement and no audit event: the closed
+		// failure.
 		writeError(w, http.StatusInternalServerError, "this change cannot be announced, so it was not made")
 		return true, nil
 	}
@@ -391,6 +426,7 @@ func (h *GovernanceHandler) change(ctx context.Context, w http.ResponseWriter, r
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	action := adminaccess.GovernanceRowAction(bodyType)
+	var before *GovernanceRow
 	if id != "" {
 		// The id is compared as a uuid, the same as the write compares it:
 		// the write matches an upper-case or unhyphenated spelling of the
@@ -401,11 +437,12 @@ func (h *GovernanceHandler) change(ctx context.Context, w http.ResponseWriter, r
 			// No row has this id, and the write fails the same way.
 			return false, pgx.ErrNoRows
 		}
-		var stored string
-		switch err := tx.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id = $1 FOR UPDATE`,
-			parsed).Scan(&stored); {
+		stored, err := scanGovernanceRow(tx.QueryRow(ctx, `SELECT id::text, type, section, name, data, enabled,
+		created_at, updated_at FROM gateway.governance_config WHERE id = $1 FOR UPDATE`, parsed))
+		switch {
 		case err == nil:
-			if adminaccess.GovernanceRowAction(stored) == adminaccess.OutcomeGuardrail {
+			before = &stored
+			if adminaccess.GovernanceRowAction(stored.Type) == adminaccess.OutcomeGuardrail {
 				action = adminaccess.OutcomeGuardrail
 			}
 		case errors.Is(err, pgx.ErrNoRows):
@@ -414,11 +451,17 @@ func (h *GovernanceHandler) change(ctx context.Context, w http.ResponseWriter, r
 			return false, errGovernanceNotAnnounced
 		}
 	}
-	if adminaccess.RestrictElevation(w, r, r.Method, pattern, action) {
+	if elevated && adminaccess.RestrictElevation(w, r, r.Method, pattern, action) {
 		return true, nil
 	}
-	if err := write(tx); err != nil {
+	after, err := write(tx)
+	if err != nil {
 		return false, err
+	}
+	if h.audit != nil {
+		if err := h.auditGuardrailChange(ctx, tx, r, before, after); err != nil {
+			return false, errGovernanceNotAnnounced
+		}
 	}
 	if err := securityaudit.RunTransactionHooks(ctx, tx); err != nil {
 		return false, errGovernanceNotAnnounced
