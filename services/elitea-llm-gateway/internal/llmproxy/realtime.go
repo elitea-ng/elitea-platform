@@ -525,8 +525,9 @@ func (h *Handler) Realtime(w http.ResponseWriter, r *http.Request) {
 		h.logger.WarnContext(ctx, "realtime: the session pool is full; refusing the upgrade",
 			"project_id", projectID, "in_use", inUse, "total", total, "per_project", per,
 			"metric", MetricRealtimeRefusedCapacity)
-		writeError(w, http.StatusTooManyRequests, "rate_limit_error",
-			"too many concurrent realtime sessions; retry later", "rate_limit_exceeded")
+		h.publishRefusal(ctx, realtimeCapacityVerdict) // delivered here (resource_signal.go)
+		writeError(w, http.StatusTooManyRequests, realtimeCapacityVerdict.errType,
+			realtimeCapacityVerdict.message, realtimeCapacityVerdict.code)
 		return
 	}
 	acquiredSlot = true
@@ -781,6 +782,13 @@ type realtimeSession struct {
 	// how the next change turns a safe field into a plain bool and creates a
 	// real race.
 	refusing atomic.Bool
+	// budgetClosed is set by the first closeOnBudget, so a budget close is
+	// published once (closeOnBudget).
+	budgetClosed atomic.Bool
+
+	// refusals numbers the refusal episodes this session delivered, for the
+	// event id of each one's security signal (publishRefusal).
+	refusals atomic.Int64
 
 	// ending is set by end() BEFORE it closes the client socket, and it is what
 	// makes the refusal that end() set permanent.
@@ -1142,6 +1150,7 @@ func (s *realtimeSession) admitFrameModels(raw []byte) ([]byte, bool) {
 			s.h.logger.WarnContext(s.ctx, "realtime: a client frame asked for a model admission refused; closing the session",
 				"project_id", s.projectID, "admitted_model", cur.model, "asked_model", a.name,
 				"status", v.status, "code", v.code, "metric", MetricRealtimeSessionsClosedModel)
+			s.publishRefusal(v) // a refused model change is a delivered refusal
 			s.sendRefusalEvent(v)
 			s.end(RealtimeClosePolicy, v.message)
 			return nil, false
@@ -1462,8 +1471,7 @@ func (s *realtimeSession) regate() {
 			// one error event) from receiving a second one. The close frame
 			// below still carries this verdict's own message, so the reason is
 			// not lost by sending one event instead of two.
-			s.refuseTurns(v)
-			s.end(RealtimeClosePolicy, v.message)
+			s.closeOnBudget(v)
 			return
 		case v.status == http.StatusServiceUnavailable:
 			// AN OUTAGE, and the ONLY verdict decision H1's counter counts. H1
@@ -1526,8 +1534,7 @@ func (s *realtimeSession) gateTurn() bool {
 			"metric", MetricRealtimeSessionsClosedBudget)
 		// See regate's 402 branch: refuseTurns deduplicates the error event, and
 		// the close frame still carries this verdict's message.
-		s.refuseTurns(v)
-		s.end(RealtimeClosePolicy, v.message)
+		s.closeOnBudget(v)
 		return false
 	}
 	s.refuseTurns(v)
@@ -1541,14 +1548,46 @@ func (s *realtimeSession) gateTurn() bool {
 // per re-check TICK — so gateway_realtime_turns_refused_total reported the
 // number of ticks that found the gate down, not the number of turns the refusal
 // dropped. The drops are counted where they happen, in countDrop and gateTurn.
-func (s *realtimeSession) refuseTurns(v budgetVerdict) {
+//
+// Entering the refusing state is a delivered refusal, so it publishes the
+// refusal's security signal (publishRefusal below); re-entering publishes
+// nothing, like it sends nothing. It reports whether it entered.
+func (s *realtimeSession) refuseTurns(v budgetVerdict) bool {
 	if !s.refusing.CompareAndSwap(false, true) {
-		return
+		return false
 	}
 	s.h.logger.Warn("realtime: refusing turns; the budget gate did not admit them",
 		"project_id", s.projectID, "model", s.currentResponseModel().model,
 		"status", v.status, "code", v.code, "metric", MetricRealtimeFramesDropped)
+	s.publishRefusal(v)
 	s.sendRefusalEvent(v)
+	return true
+}
+
+// closeOnBudget closes the session for an exhausted budget (regate's and
+// gateTurn's 402 branches). The close is ONE delivered refusal, however many
+// of the two paths reach it (a turn start racing a re-check tick), so only
+// the first caller refuses and publishes: refuseTurns publishes when it
+// enters the refusing state, and a session that was already refusing (an
+// earlier outage tick, which publishes nothing) publishes here.
+func (s *realtimeSession) closeOnBudget(v budgetVerdict) {
+	if s.budgetClosed.CompareAndSwap(false, true) {
+		if !s.refuseTurns(v) {
+			s.publishRefusal(v)
+		}
+	}
+	s.end(RealtimeClosePolicy, v.message)
+}
+
+// publishRefusal publishes the security signal of one refusal this session
+// delivered (resource_signal.go). Each refusal episode of the session has
+// its own event id, derived from the upgrade's request-log row; a verdict
+// that gives no resource.* signal (an outage) takes no episode number.
+func (s *realtimeSession) publishRefusal(v budgetVerdict) {
+	if _, _, _, ok := refusalKind(v); !ok {
+		return
+	}
+	s.h.publishRefusalEpisode(s.ctx, v, s.refusals.Add(1))
 }
 
 // resumeTurns leaves the refusing state.

@@ -236,6 +236,10 @@ func (h *Handler) writeBudgetVerdictRefusal(w http.ResponseWriter, ctx context.C
 			reason = v.errType
 		}
 	}
+	// The refusal is delivered here, so its signal is published here
+	// (resource_signal.go): a verdict that is computed and not written
+	// publishes nothing.
+	h.publishRefusal(ctx, v)
 	gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
 		HTTPStatus: v.status,
 		ErrorType:  v.errType,
@@ -287,6 +291,14 @@ type budgetVerdict struct {
 	// "member". See budgetScopeFieldProject.
 	scope      string
 	retryAfter time.Duration
+	// limit, rateClass and rateBucket name a rate-limit refusal for its
+	// security signal (resource_signal.go): which limit refused
+	// (limitLoopBreaker, limitRatePolicy, limitRealtimeCapacity) and, for an
+	// authored limit, the class it limits and its bucket. Code constants
+	// only; never the authored row name.
+	limit      string
+	rateClass  string
+	rateBucket string
 	// budgeted is set only on an ALLOWED verdict: the project has a hard
 	// ceiling (failmode.Decision.Budgeted). The audio routes read it.
 	budgeted bool
@@ -406,6 +418,7 @@ func (h *Handler) admissionVerdictEstimate(ctx context.Context, model string, mo
 					reason:      gatewaycodes.ReasonLoopBreaker,
 					refusalCode: gatewaycodes.CodeLoopBreaker,
 					retryAfter:  retryAfter,
+					limit:       limitLoopBreaker,
 				}
 			}
 		}
