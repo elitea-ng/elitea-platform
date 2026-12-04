@@ -82,7 +82,9 @@ type AuditEventsConfig struct {
 //
 // # Positions
 //
-// Each sink has a row in elitea_runtime.audit_export_cursors with its own
+// Each sink is a record in elitea_runtime.audit_export_sinks (0305), and has
+// a row per stream in elitea_runtime.audit_export_cursors, keyed by (stream,
+// sink_id, partition_key) with partition_key '' today, with its own
 // position, so a healthy sink receives each row once while another sink is
 // down, and the failing sink resumes from where it stopped. A position moves
 // past a row only after the sink settled it (accepted, or dead-lettered by
@@ -265,13 +267,45 @@ func (r *AuditEventsRelay) holdLock(ctx context.Context) (bool, error) {
 // position is a place in the export order: export_txid, then id.
 type position struct{ txid, id int64 }
 
+// sinkType is the type of an environment sink's record: each implicit sink
+// is named after its type, and "decode" labels the dead letters of
+// undecodable security outbox records (not a path out of the deployment).
+func sinkType(name string) string {
+	switch name {
+	case "otlp":
+		return "otlp"
+	case DecodeSinkName:
+		return "internal"
+	default:
+		return "webhook"
+	}
+}
+
+// ensureSinksSQL gives each configured environment sink its operator record
+// ($1 names, $2 types, $3 enabled). A new row takes seeded_fresh from the
+// install fact migration 0305 recorded (elitea_runtime.audit_export_install),
+// never from the database as it is now: by the time the relay starts, the
+// bootstrap administrator has signed in. A configured sink whose record the
+// prune disabled (it had dead letters) is enabled again; an "internal" row is
+// never enabled.
+const ensureSinksSQL = `
+INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seeded_fresh)
+SELECT s.name, s.type, 'operator', $3::boolean,
+       coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false)
+  FROM unnest($1::text[], $2::text[]) AS s(name, type)
+ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
+ WHERE $3::boolean AND NOT audit_export_sinks.enabled
+   AND audit_export_sinks.origin = 'operator' AND audit_export_sinks.type <> 'internal'`
+
 // ensureCursorsSQL gives a new sink its start position. Without
 // FromBeginning that is the newest row this statement can see, or the
 // snapshot's xmin when that is later. xmin alone is not enough: any
 // transaction open elsewhere in the cluster holds it below rows that are
 // already committed, and those rows would then be replayed as new. A row
 // still in flight at this instant whose transaction is older than the newest
-// visible row counts as history and is not exported.
+// visible row counts as history and is not exported. Every stream has one
+// position per sink today (partition_key ''); per-partition positions are
+// E11.2b (#2711).
 func ensureCursorsSQL(newest string) string {
 	return `
 WITH bound AS (
@@ -283,22 +317,52 @@ WITH bound AS (
            CASE WHEN n.export_txid >= b.xmin THEN n.id ELSE 0 END AS id
       FROM bound AS b LEFT JOIN newest AS n ON true
 )
-INSERT INTO elitea_runtime.audit_export_cursors (stream, sink, last_txid, last_id)
-SELECT $1::text, s,
+INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
+SELECT $1::text, k.id, '',
        CASE WHEN $3::boolean THEN 0::bigint ELSE start.txid END,
        CASE WHEN $3::boolean THEN 0::bigint ELSE start.id END
-  FROM unnest($2::text[]) AS s CROSS JOIN start
-ON CONFLICT (stream, sink) DO NOTHING`
+  FROM elitea_runtime.audit_export_sinks AS k CROSS JOIN start
+ WHERE k.origin = 'operator' AND k.name = ANY($2::text[])
+ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 }
 
-// pruneCursorsSQL drops the positions of sinks no longer configured, so a
-// removed sink does not hold the retention sweep back forever.
-const pruneCursorsSQL = `
-DELETE FROM elitea_runtime.audit_export_cursors
- WHERE stream = $1 AND NOT (sink = ANY($2::text[]))`
+// pruneSinksSQL retires the records of operator sinks no longer configured
+// ($1 the configured names, $2 the "decode" label, which is never retired),
+// so a removed sink does not hold the retention sweep back forever. A record
+// no dead letter names is deleted, and its cursors with it (ON DELETE
+// CASCADE). A record that dead letters name is kept, disabled, with its
+// cursors deleted: the dead letters are operator evidence and keep naming a
+// sink record (E11.3 #2483 and E4.16 #2572 decide when such rows go). It
+// returns the rows deleted, disabled and the cursors released.
+const pruneSinksSQL = `
+WITH gone AS (
+    SELECT k.id,
+           EXISTS (SELECT 1 FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = k.name) AS named
+      FROM elitea_runtime.audit_export_sinks k
+     WHERE k.origin = 'operator' AND k.name <> $2 AND NOT (k.name = ANY($1::text[]))
+), deleted AS (
+    DELETE FROM elitea_runtime.audit_export_sinks k USING gone g
+     WHERE k.id = g.id AND NOT g.named
+    RETURNING k.id
+), disabled AS (
+    UPDATE elitea_runtime.audit_export_sinks k SET enabled = false, updated_at = clock_timestamp()
+      FROM gone g
+     WHERE k.id = g.id AND g.named AND k.enabled
+    RETURNING k.id
+), released AS (
+    DELETE FROM elitea_runtime.audit_export_cursors c USING gone g
+     WHERE c.sink_id = g.id AND g.named
+    RETURNING 1
+)
+SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM disabled), (SELECT count(*) FROM released)`
 
+// readPositionSQL reads a sink's position on a stream and the sink record
+// it belongs to.
 const readPositionSQL = `
-SELECT last_txid, last_id FROM elitea_runtime.audit_export_cursors WHERE stream = $1 AND sink = $2`
+SELECT c.sink_id::text, c.last_txid, c.last_id
+  FROM elitea_runtime.audit_export_cursors c
+  JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
+ WHERE c.stream = $1 AND k.origin = 'operator' AND k.name = $2 AND c.partition_key = ''`
 
 const auditColumns = `e.id, e.timestamp, e.user_id, e.user_email, e.project_id, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error,
@@ -333,7 +397,8 @@ SELECT e.export_txid, ` + auditColumns + `
 const advanceCursorSQL = `
 UPDATE elitea_runtime.audit_export_cursors
    SET last_txid = $3, last_id = $4, updated_at = clock_timestamp()
- WHERE stream = $1 AND sink = $2 AND last_txid = $5 AND last_id = $6`
+ WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = ''
+   AND last_txid = $5 AND last_id = $6`
 
 // Drain relays every sink until its batch comes back short or fails. It
 // returns the number of events settled, summed over the sinks. A failing sink
@@ -348,16 +413,23 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	names := make([]string, len(r.cfg.Sinks))
+	types := make([]string, len(r.cfg.Sinks))
 	for i, sink := range r.cfg.Sinks {
-		names[i] = sink.Name()
+		names[i], types[i] = sink.Name(), sinkType(sink.Name())
+	}
+	if _, err := r.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
+		return 0, fmt.Errorf("audit events export: ensure sink records: %w", err)
 	}
 	if _, err := r.db.Exec(ctx, ensureCursorsSQL(r.spec.newestSQL), r.spec.stream, names, r.cfg.FromBeginning); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure cursors: %w", err)
 	}
-	if tag, err := r.db.Exec(ctx, pruneCursorsSQL, r.spec.stream, names); err != nil {
-		return 0, fmt.Errorf("audit events export: prune cursors: %w", err)
-	} else if tag.RowsAffected() > 0 {
-		r.cfg.Logger.Info("auditexport: dropped the positions of sinks no longer configured", "rows", tag.RowsAffected())
+	var deleted, disabled, released int64
+	if err := r.db.QueryRow(ctx, pruneSinksSQL, names, DecodeSinkName).Scan(&deleted, &disabled, &released); err != nil {
+		return 0, fmt.Errorf("audit events export: prune sink records: %w", err)
+	}
+	if deleted+disabled+released > 0 {
+		r.cfg.Logger.Info("auditexport: retired the records of sinks no longer configured",
+			"deleted", deleted, "disabled_with_dead_letters", disabled, "positions_released", released)
 	}
 	total := 0
 	var errs []error
@@ -380,8 +452,11 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 // exportSinkBatch sends one batch to one sink from its own position. full
 // reports a whole batch was read and settled, so more may follow.
 func (r *AuditEventsRelay) exportSinkBatch(ctx context.Context, sink Sink) (int, bool, error) {
-	var from position
-	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name()).Scan(&from.txid, &from.id); err != nil {
+	var (
+		sinkID string
+		from   position
+	)
+	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name()).Scan(&sinkID, &from.txid, &from.id); err != nil {
 		return 0, false, fmt.Errorf("read position: %w", err)
 	}
 	events, positions, err := r.readAfter(ctx, from)
@@ -397,7 +472,7 @@ func (r *AuditEventsRelay) exportSinkBatch(ctx context.Context, sink Sink) (int,
 	settled := settledCount(sendErr, len(events))
 	if settled > 0 {
 		to := positions[settled-1]
-		tag, err := r.db.Exec(ctx, advanceCursorSQL, r.spec.stream, sink.Name(), to.txid, to.id, from.txid, from.id)
+		tag, err := r.db.Exec(ctx, advanceCursorSQL, r.spec.stream, sinkID, to.txid, to.id, from.txid, from.id)
 		if err != nil {
 			return 0, false, errors.Join(sendErr, fmt.Errorf("advance position: %w", err))
 		}
@@ -507,8 +582,17 @@ VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (source_ref, sink) DO UPDATE
    SET attempts = EXCLUDED.attempts, reason = EXCLUDED.reason, dead_lettered_at = clock_timestamp()`
 
-// RecordDeadLetters implements DeadLetterStore.
+// RecordDeadLetters implements DeadLetterStore. It first makes sure the sink
+// has a record, so every dead letter names one: the security audit relay can
+// dead-letter before any table relay ran, and "decode" is a label with no
+// relay at all (its record is disabled and internal).
 func (d DeadLetterRecorder) RecordDeadLetters(ctx context.Context, sink string, events []Event, reason string, attempts int) error {
+	if len(events) == 0 {
+		return nil
+	}
+	if _, err := d.DB.Exec(ctx, ensureSinksSQL, []string{sink}, []string{sinkType(sink)}, sink != DecodeSinkName); err != nil {
+		return fmt.Errorf("ensure sink record: %w", err)
+	}
 	for _, e := range events {
 		raw, err := json.Marshal(e)
 		if err != nil {
