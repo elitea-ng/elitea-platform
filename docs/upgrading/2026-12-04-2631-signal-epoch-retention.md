@@ -28,8 +28,10 @@
   closes an idle partition's open epoch once it is past its boundary. Before
   that, a partition with no new signal kept its open epoch past the maximum
   until its next write.
-- A legal hold does not pin security signal epochs yet: the sweep treats no
-  epoch as held until a later release (E0.7c).
+- Closed from release 7.11.0 (#2333, see
+  `2026-12-04-2333-signal-legal-hold-epochs.md`): a legal hold pins the
+  security signal epochs that hold a signal it covers. Before that, the
+  sweep treated no epoch as held.
 - Coalescing window rows are not deleted by this routine yet.
 - Rows that outlive the maximum name people only by surrogates and keyed
   digests. A signal with no signed-in person can carry the clear client
@@ -44,7 +46,7 @@ deployment that saved the class (keep forever or another maximum) keeps its
 saved value.
 
 **What to do.** To keep signals for longer, save the `security_signal` row on
-**Data retention** with a larger maximum, or keep forever. Because a legal
-hold does not pin signal epochs yet, save keep forever while you must
-preserve signals for a matter. Watch `scheduler.security_signal_retention` on
-**Schedules & Tasks**.
+**Data retention** with a larger maximum, or keep forever. To preserve
+signals for a matter, place a legal hold: from release 7.11.0 (#2333) it pins
+the signal epochs it covers, so keep forever is no longer needed for that.
+Watch `scheduler.security_signal_retention` on **Schedules & Tasks**.
