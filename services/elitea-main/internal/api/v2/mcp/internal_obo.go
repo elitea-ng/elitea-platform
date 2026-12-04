@@ -252,6 +252,8 @@ func (s *InternalOBOSigner) Mint(req InternalOBOMintRequest) (string, error) {
 
 // MintForClaim satisfies storage.InternalOBOIssuer so GetEliteaClientToken can
 // mint claim-bound eio1. internal OBO tokens for worker turns.
+// Every token operation still intersects with live actor RBAC, endpoint
+// operation rules (endpointOperations), and Material:true secret-value blocks.
 func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID, projectID int64, executionID string, generation uint64, leaseExp time.Time) (string, error) {
 	return s.Mint(InternalOBOMintRequest{
 		Ctx:               executionID,

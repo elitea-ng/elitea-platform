@@ -62,7 +62,8 @@ use crate::state::{CheckpointLimits, SessionLimits};
 use crate::toolkits::{
     AdkHttpMcpConnector, AdmittedToolSnapshot, ArtifactToolAuthority,
     DelegatedAuthorizationCatalog, FrozenToolKind, FrozenToolSnapshot, FrozenToolset,
-    IndexToolAuthority, IndexToolSupport, IndexToolsWithheld, McpConnector, SensitiveToolPolicy,
+    IndexToolAuthority, IndexToolSupport, IndexToolsWithheld, InternalOboMcpConnector,
+    McpConnector, SensitiveToolPolicy,
     ToolAdmissionDecision, ToolAdmissionPolicy, ToolBindingError, ToolBindingPlan,
     bind_frozen_toolsets, freeze_toolsets,
     materialize_configured_toolsets_with_authorities_governed, materialize_governed_mcp_toolsets,
@@ -1175,10 +1176,18 @@ impl PipelineNativeAgentAssembler {
             )
             .await
             .map_err(tool_materialization_error)?;
+        let mcp_connector: Arc<dyn McpConnector> =
+            match context.as_ref().and_then(|ctx| ctx.internal_run_token()) {
+            Some(obo) => Arc::new(InternalOboMcpConnector::new(
+                Arc::clone(&self.mcp_connector),
+                obo,
+            )),
+            None => Arc::clone(&self.mcp_connector),
+        };
         let (mut mcp, mcp_delegated_authorization) = if let Some(governed) = governed.as_ref() {
             let built = materialize_governed_mcp_toolsets(
                 &selected_snapshot,
-                &self.mcp_connector,
+                &mcp_connector,
                 tool_policy,
                 governed,
             )
@@ -1192,7 +1201,7 @@ impl PipelineNativeAgentAssembler {
         } else {
             materialize_mcp_toolsets_with_tokens_and_authorization(
                 &selected_snapshot,
-                self.mcp_connector.as_ref(),
+                mcp_connector.as_ref(),
                 tool_policy,
                 mcp_tokens,
             )
@@ -1253,7 +1262,7 @@ impl PipelineNativeAgentAssembler {
                 |((context, model_facade), platform)| PipelineApplicationRuntime {
                     platform,
                     authority: runtime_context,
-                    connector: Arc::clone(&self.mcp_connector),
+                    connector: Arc::clone(&mcp_connector),
                     code,
                     context,
                     model_facade,

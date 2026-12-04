@@ -205,6 +205,19 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 	if strings.Contains(string(deepBytes), "sk-deep-secret-999") {
 		t.Fatalf("RedactSecretFields leaked value past maxSecretScanDepth: %s", deepBytes)
 	}
+
+	prose := "Basic authentication overview for bearer token flow; use Basic usage guide and Authorization: Bearer {{secret.OK}}"
+	if got := RedactCredentialString(prose); got != prose {
+		t.Fatalf("RedactCredentialString altered ordinary prose: got %q want %q", got, prose)
+	}
+	if _, flagged := ContainsCredentialMaterial(map[string]any{"instructions": prose}); flagged {
+		t.Fatalf("ContainsCredentialMaterial flagged ordinary prose")
+	}
+	mixed := "Authorization: Bearer raw-tok and Basic dXNlcjpwYXNz and bearer eio1.a.b"
+	redactedMixed := RedactCredentialString(mixed)
+	if strings.Contains(redactedMixed, "raw-tok") || strings.Contains(redactedMixed, "dXNlcjpwYXNz") || strings.Contains(redactedMixed, "eio1.a.b") {
+		t.Fatalf("RedactCredentialString failed to redact credential payloads: %q", redactedMixed)
+	}
 }
 
 func TestGetChatTraceStepsAuthorizationMatrixAndUniform404(t *testing.T) {

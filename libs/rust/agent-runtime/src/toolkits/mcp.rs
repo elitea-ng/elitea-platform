@@ -528,6 +528,13 @@ impl RemoteMcpConfig {
         self.access_token()
     }
 
+    #[cfg(test)]
+    pub(super) fn internal_run_token_for_test(&self) -> Option<&str> {
+        self.internal_run_token
+            .as_ref()
+            .map(elitea_platform_rpc::InternalRunToken::expose)
+    }
+
     #[must_use]
     pub(crate) const fn tool_list_ttl(&self) -> Option<Duration> {
         self.tool_list_ttl
@@ -972,35 +979,45 @@ pub async fn materialize_mcp_toolsets_with_tokens_and_authorization(
         if let Some(endpoint) = &endpoint {
             policy.egress().record_reached(endpoint);
         }
-        let (tools, listing) = discover_tools(&config, &session).await?;
-        let tools = config.select_pinned_tools(tools)?;
-        let redaction = Arc::new(config.error_redaction());
-        let wrapped = tools
-            .into_iter()
-            .map(|tool| {
-                Ok(Arc::new(BoundedMcpTool::new(
-                    tool,
-                    reference.toolkit_name(),
-                    config.timeout(),
-                    Arc::clone(&redaction),
-                )?) as Arc<dyn Tool>)
-            })
-            .collect::<Result<Vec<_>, McpMaterializationError>>()?;
-        let admitted = admit_materialized_toolset(
-            reference.toolkit_name(),
-            reference.tool_type(),
-            policy,
-            wrapped,
-        )
-        .map_err(|error| materialized_toolset_error(error.code()))?;
-        // Cached only once the listing passed selection, the per-tool bounds
-        // and admission: a listing this run refused is never kept for the next.
-        if let Some(listing) = listing {
-            listing.store();
-        }
-        toolsets.push(Arc::new(admitted) as Arc<dyn Toolset>);
+        let admitted = materialize_discovered_session(reference, &config, &session, policy).await?;
+        toolsets.push(admitted);
     }
     Ok((toolsets, authorization))
+}
+
+pub(super) async fn materialize_discovered_session(
+    reference: &FrozenToolReference<'_>,
+    config: &RemoteMcpConfig,
+    session: &McpSession,
+    policy: &Arc<ToolAdmissionPolicy>,
+) -> Result<Arc<dyn Toolset>, McpMaterializationError> {
+    let (tools, listing) = discover_tools(config, session).await?;
+    let tools = config.select_pinned_tools(tools)?;
+    let redaction = Arc::new(config.error_redaction());
+    let wrapped = tools
+        .into_iter()
+        .map(|tool| {
+            Ok(Arc::new(BoundedMcpTool::new(
+                tool,
+                reference.toolkit_name(),
+                config.timeout(),
+                Arc::clone(&redaction),
+            )?) as Arc<dyn Tool>)
+        })
+        .collect::<Result<Vec<_>, McpMaterializationError>>()?;
+    let admitted = admit_materialized_toolset(
+        reference.toolkit_name(),
+        reference.tool_type(),
+        policy,
+        wrapped,
+    )
+    .map_err(|error| materialized_toolset_error(error.code()))?;
+    // Cached only once the listing passed selection, the per-tool bounds
+    // and admission: a listing this run refused is never kept for the next.
+    if let Some(listing) = listing {
+        listing.store();
+    }
+    Ok(Arc::new(admitted) as Arc<dyn Toolset>)
 }
 
 /// The process-wide tool-listing cache that honours `enable_caching` and

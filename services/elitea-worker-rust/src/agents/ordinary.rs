@@ -1095,7 +1095,7 @@ impl OrdinaryNativeAgentAssembler {
                 fallback_profile: profile.clone(),
                 model_facade: Arc::clone(&self.model_facade),
                 policy: Arc::clone(tool_policy),
-                mcp_connector: Arc::clone(&self.mcp_connector),
+                mcp_connector: Arc::clone(&mcp_connector),
                 mcp_tokens: mcp_tokens.clone(),
                 model_scopes: model_scopes.clone(),
                 conversation_thread_id: conversation_thread_id.clone(),
@@ -1123,7 +1123,7 @@ impl OrdinaryNativeAgentAssembler {
             ApplicationToolDependencies::new(
                 self.model_facade.clone(),
                 Arc::clone(tool_policy),
-                self.mcp_connector.clone(),
+                Arc::clone(&mcp_connector),
                 mcp_tokens,
             )
             .with_model_scopes(model_scopes)
