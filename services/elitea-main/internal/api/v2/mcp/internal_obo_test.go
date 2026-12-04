@@ -89,11 +89,13 @@ func TestInternalOBOTokenMintVerifyAndConstraints(t *testing.T) {
 		t.Fatalf("token expiry %d exceeded lease %d", claims.ExpiresAt, lease.Unix())
 	}
 
-	// Tampered signature must fail closed without echoing the token.
-	tampered := token[:len(token)-1] + "A"
-	if tampered == token {
-		tampered = token[:len(token)-1] + "B"
+	// Tampered signature must fail closed without echoing the token (flip a non-padding character in the 43-char base64url MAC).
+	flipAt := len(token) - 4
+	replacement := "A"
+	if token[flipAt:flipAt+1] == "A" {
+		replacement = "B"
 	}
+	tampered := token[:flipAt] + replacement + token[flipAt+1:]
 	if _, err := signer.Verify(tampered); err == nil {
 		t.Fatal("expected tampered token to fail")
 	} else if strings.Contains(err.Error(), "eio1.") {
