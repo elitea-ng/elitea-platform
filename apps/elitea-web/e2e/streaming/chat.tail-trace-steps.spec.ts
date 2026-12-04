@@ -159,7 +159,7 @@ function multiCallPrompt(count: number, tail: string): string {
  * panel would CLOSE it.
  */
 async function countToolPins(page: Page, expected: number, where: string): Promise<number> {
-  const summaries = page.getByTestId('chat-answer-thought-accordion').getByRole('button', { name: /Thought for/ });
+  const summaries = page.getByTestId('chat-answer-thought-accordion').getByRole('button', { name: /(Worked|Thought) for/ });
   await expect(
     summaries.last(),
     `${where}: the turn ran tools but rendered no thinking panel to hold their rows`,

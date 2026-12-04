@@ -21,17 +21,23 @@ import { StyledAccordion } from '@/shared/ui/StyledAccordion';
 import { StyledAccordionDetails } from '@/shared/ui/StyledAccordionDetails';
 import { StyledAccordionSummary } from '@/shared/ui/StyledAccordionSummary';
 import { ArrowRightIcon } from '@/shared/ui/icons/arrow-right-icon';
+import { t } from '@/shared/i18n';
 
+import { useTranscriptViewer } from '../../model/transcriptViewerContext';
 import type { SubAgentTool } from './subAgentIcon.helpers';
 import { resolveSubAgentIcon } from './subAgentIcon.helpers';
 
-/** @public Props for `SubAgentAccordion` — the reference's own prop set. */
+export type DelegationMode = 'subagent' | 'saved_agent' | 'saved_pipeline' | 'message_from';
+
+/** @public Props for `SubAgentAccordion` — extended with calm v3 delegation props. */
 export interface SubAgentAccordionProps {
   readonly name: string;
   /** Breadcrumb label (`Parent (1) ▸ Sub`); falls back to `name`. */
   readonly label?: string | undefined;
   readonly tools?: readonly SubAgentTool[] | undefined;
   readonly agentType?: string | undefined;
+  readonly instanceKey?: string | undefined;
+  readonly delegationMode?: DelegationMode | undefined;
   readonly running?: boolean;
   readonly paused?: boolean;
   readonly defaultExpanded?: boolean;
@@ -97,13 +103,83 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
   }),
+  outerRow: (theme: Theme) => ({
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 1,
+    width: '100%',
+    borderBottom: `1px solid ${theme.vars.palette.role.border}`,
+    pb: 0.5,
+  }),
+  outerRowTransparent: {
+    borderBottom: 'none',
+    pb: 0,
+  },
+  delegationPrefix: (theme: Theme) => ({
+    color: theme.vars.palette.role.textMuted,
+    whiteSpace: 'nowrap',
+    pt: 0.5,
+    flexShrink: 0,
+  }),
+  transcriptPillButton: (theme: Theme) => ({
+    ml: 'auto',
+    mt: 0.5,
+    px: 1,
+    py: 0,
+    borderRadius: theme.vars.shape.radiusPill,
+    border: `1px solid ${theme.vars.palette.role.border}`,
+    backgroundColor: theme.vars.palette.role.surface,
+    color: theme.vars.palette.role.primary,
+    cursor: 'pointer',
+    flexShrink: 0,
+    fontFamily: theme.typography.fontFamily,
+    fontSize: theme.typography.labelSmall.fontSize,
+    fontWeight: 500,
+    lineHeight: 1.6,
+    '&:hover': {
+      backgroundColor: theme.vars.palette.role.hover,
+      borderColor: theme.vars.palette.role.borderStrong,
+    },
+  }),
+  openFullTranscriptBtn: (theme: Theme) => ({
+    alignSelf: 'flex-start',
+    border: 'none',
+    background: 'transparent',
+    p: 0,
+    color: theme.vars.palette.role.primary,
+    cursor: 'pointer',
+    fontFamily: theme.typography.fontFamily,
+    fontSize: theme.typography.labelSmall.fontSize,
+    fontWeight: 500,
+    '&:hover': {
+      textDecoration: 'underline',
+    },
+  }),
 } as const;
+
+function resolveDelegationLabel(mode: DelegationMode | undefined, agentType: string | undefined): string {
+  const effective: DelegationMode =
+    mode ?? (agentType === 'pipeline' ? 'saved_pipeline' : agentType === 'application' ? 'saved_agent' : 'subagent');
+  switch (effective) {
+    case 'saved_pipeline':
+      return t('features.chatMessages.delegation.savedPipeline', 'Calling saved pipeline:');
+    case 'saved_agent':
+      return t('features.chatMessages.delegation.savedAgent', 'Calling saved agent:');
+    case 'message_from':
+      return t('features.chatMessages.delegation.messageFrom', 'Message from:');
+    case 'subagent':
+    default:
+      return t('features.chatMessages.delegation.subagent', 'Spawning subagent:');
+  }
+}
 
 export function SubAgentAccordion({
   name,
   label,
   tools,
   agentType,
+  instanceKey,
+  delegationMode,
   running = false,
   paused = false,
   defaultExpanded = false,
@@ -111,36 +187,72 @@ export function SubAgentAccordion({
   children,
 }: SubAgentAccordionProps): ReactNode {
   const theme = useTheme();
+  const viewer = useTranscriptViewer();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const onChange = useCallback((_event: SyntheticEvent, value: boolean) => setExpanded(value), []);
   const shimmer = running && !paused;
   const icon = resolveSubAgentIcon(name, tools, theme, agentType);
   const Icon = icon?.component;
+  const targetRunId = instanceKey ? (viewer?.getRun(instanceKey) ? instanceKey : undefined) : undefined;
+  const handleOpenTranscript = useCallback(() => {
+    if (targetRunId && viewer) {
+      viewer.openRun(targetRunId);
+    }
+  }, [targetRunId, viewer]);
+  const delegationLabel = resolveDelegationLabel(delegationMode, agentType);
 
   return (
-    <StyledAccordion
-      expanded={expanded}
-      onChange={onChange}
-      sx={[styles.accordion, transparent && styles.transparent]}
-      slotProps={{ transition: { unmountOnExit: true } }}
-    >
-      <StyledAccordionSummary
-        data-testid={`chat-answer-nested-agent-accordion-summary-${name}`}
-        expandIcon={<ArrowRightIcon style={{ width: '1rem', height: '1rem' }} />}
-        showMode="left"
-        sx={styles.summary}
+    <Box sx={[styles.outerRow, transparent && styles.outerRowTransparent]}>
+      <Typography variant="labelSmall" component="span" sx={styles.delegationPrefix}>
+        {delegationLabel}
+      </Typography>
+      <StyledAccordion
+        expanded={expanded}
+        onChange={onChange}
+        sx={[styles.accordion, { flex: 1, minWidth: 0, borderBottom: 'none', pb: 0 }, transparent && styles.transparent]}
+        slotProps={{ transition: { unmountOnExit: true } }}
       >
-        <Box sx={styles.summaryContent}>
-          {Icon && <Box sx={icon.sx}><Icon /></Box>}
-          <Typography variant="bodySmall" sx={shimmer ? styles.labelRunning : styles.label}>
-            {label || name}
-          </Typography>
-          {shimmer && <CircularProgress size={12} thickness={5} sx={styles.spinner} />}
+        <StyledAccordionSummary
+          data-testid={`chat-answer-nested-agent-accordion-summary-${name}`}
+          expandIcon={<ArrowRightIcon style={{ width: '1rem', height: '1rem' }} />}
+          showMode="left"
+          sx={styles.summary}
+        >
+          <Box sx={styles.summaryContent}>
+            {Icon && <Box sx={icon.sx}><Icon /></Box>}
+            <Typography variant="bodySmall" sx={shimmer ? styles.labelRunning : styles.label}>
+              {label || name}
+            </Typography>
+            {shimmer && <CircularProgress size={12} thickness={5} sx={styles.spinner} />}
+          </Box>
+        </StyledAccordionSummary>
+        <StyledAccordionDetails data-testid={`chat-answer-nested-agent-accordion-details-${name}`} sx={styles.details}>
+          {children}
+          {targetRunId && (
+            <Box
+              component="button"
+              type="button"
+              data-testid="chat-subagent-open-transcript"
+              onClick={handleOpenTranscript}
+              sx={styles.openFullTranscriptBtn}
+            >
+              {t('features.chatMessages.openFullTranscript', 'Open full transcript →')}
+            </Box>
+          )}
+        </StyledAccordionDetails>
+      </StyledAccordion>
+      {targetRunId && (
+        <Box
+          component="button"
+          type="button"
+          aria-label={t('features.chatMessages.openTranscriptAria', 'Open transcript for {{name}}', { name: label || name })}
+          data-testid="chat-subagent-open-transcript-pill"
+          onClick={handleOpenTranscript}
+          sx={styles.transcriptPillButton}
+        >
+          ↗
         </Box>
-      </StyledAccordionSummary>
-      <StyledAccordionDetails data-testid={`chat-answer-nested-agent-accordion-details-${name}`} sx={styles.details}>
-        {children}
-      </StyledAccordionDetails>
-    </StyledAccordion>
+      )}
+    </Box>
   );
 }

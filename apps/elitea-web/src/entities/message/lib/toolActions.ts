@@ -155,6 +155,13 @@ function resolveActionCreatedAt(
  * have is a detail-only column the modal fetches on open (#951). Dropping it
  * here would silently lose a step the API says exists.
  */
+function resolveLlmStatus(step: ThinkingStepWire): { readonly status: string; readonly isError: boolean } {
+  const isError = Boolean(step.is_error || step.status === ToolActionStatus.error);
+  if (isError) return { status: ToolActionStatus.error, isError: true };
+  if (step.status === ToolActionStatus.cancelled) return { status: ToolActionStatus.cancelled, isError: false };
+  return { status: ToolActionStatus.complete, isError: false };
+}
+
 function buildLlmToolAction(
   step: ThinkingStepWire,
   fallbackCreatedAt: string,
@@ -164,6 +171,7 @@ function buildLlmToolAction(
   if ((!text || !text.trim()) && step.trace_step_id === undefined) return undefined;
   const { modelName, toolName } = resolveLlmResponseMetadata(step);
   const endedAt = step.timestamp_finish || fallbackCreatedAt;
+  const { status, isError } = resolveLlmStatus(step);
   return {
     ...traceStepIdentity(step),
     type: TOOL_ACTION_TYPES.Llm,
@@ -171,7 +179,8 @@ function buildLlmToolAction(
     parent_agent_name: step.parent_agent_name || null,
     ...restoredOwner(step),
     id: step.message?.id,
-    status: ToolActionStatus.complete,
+    status,
+    ...(isError ? { isError: true } : {}),
     toolInputs: '',
     toolOutputs: text ?? '',
     toolMeta: { ls_model_name: modelName },
@@ -283,6 +292,18 @@ function restoredOwner(step: ThinkingStepWire): { parent_agent_call_id?: string;
   };
 }
 
+function resolveToolCallStatus(step: ToolCallStepWire): { readonly status: string; readonly isError: boolean } {
+  const rawStatus = step.status ?? step.metadata?.status;
+  const isError = Boolean(step.error || step.is_error === true || rawStatus === ToolActionStatus.error);
+  if (isError) return { status: ToolActionStatus.error, isError: true };
+  if (rawStatus === ToolActionStatus.cancelled) return { status: ToolActionStatus.cancelled, isError: false };
+  if (rawStatus === ToolActionStatus.actionRequired) return { status: ToolActionStatus.actionRequired, isError: false };
+  if ((rawStatus === ToolActionStatus.processing || rawStatus === 'running') && !step.timestamp_finish) {
+    return { status: ToolActionStatus.processing, isError: false };
+  }
+  return { status: ToolActionStatus.complete, isError: false };
+}
+
 /** The tool-call branch (lines 192-246). */
 function buildToolCallAction(
   step: ToolCallStepWire,
@@ -294,6 +315,7 @@ function buildToolCallAction(
   const toolkitName = resolveToolkitName(step, toolNameRaw);
   const toolkitType = resolveToolkitType(step, toolkitName, tools);
   const endedAt = step.timestamp_finish || fallbackCreatedAt;
+  const { status, isError } = resolveToolCallStatus(step);
   return {
     ...traceStepIdentity(step),
     type: TOOL_ACTION_TYPES.Tool,
@@ -303,7 +325,7 @@ function buildToolCallAction(
     parent_agent_call_id: step.metadata?.parent_agent_call_id,
     ...persistedHierarchy(step.metadata),
     id: step.tool_run_id,
-    status: ToolActionStatus.complete,
+    status,
     toolInputs: step.tool_inputs,
     toolOutputs: step.tool_output,
     toolMeta: buildToolCallMeta(step, toolkitName, toolkitType),
@@ -311,7 +333,7 @@ function buildToolCallAction(
     ended_at: endedAt,
     timestamp: endedAt,
     content: step.content || convertJsonToString(step.error ?? ''),
-    isError: Boolean(step.error),
+    isError,
   };
 }
 

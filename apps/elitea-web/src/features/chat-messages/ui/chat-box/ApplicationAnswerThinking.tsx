@@ -7,14 +7,15 @@
  * see `ApplicationAnswer.tsx`'s module doc).
  */
 import type { ReactNode, SyntheticEvent } from 'react';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
+import type { Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
-import { thinkingSlotSx } from './ApplicationAnswer.styles';
 import { ActionView } from '../ActionView';
 import type { ActionViewProps } from '../ActionView';
 import { SubAgentAccordion } from '../sub-agent-section/SubAgentAccordion';
@@ -23,12 +24,29 @@ import type { SubAgentTool } from '../sub-agent-section/subAgentIcon.helpers';
 import { convertJsonToString } from '@/shared/lib/json';
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 
+import { formatActionsDuration, isReasoningAction } from '../../lib/stepCategory';
 import { partitionActionsIntoBlocks } from '../../lib/subAgentGrouping';
 import type { PartitionedBlock, SubAgentGroupable } from '../../lib/subAgentGrouping';
-import { getActionOwnerPath, getSubAgentInstanceKey, getSubAgentName } from '../../lib/executionHierarchy';
-import { computeBreadcrumbs, selectRichestAgentPath } from '../../lib/subAgentBreadcrumbs';
 import { subAgentActionOutputText } from '../../lib/subAgentActionOutput';
 import type { SubAgentTypeByName } from '../../lib/approvalBuckets';
+import {
+  blockRunning,
+  classifyWrapper,
+  decorateSubBlocks,
+  deriveActionInstanceKey,
+  deriveActionName,
+  hasMapFanout,
+  instanceStatus,
+  MAX_UNGROUPED_INSTANCES,
+  resolveDelegationMode,
+  STATUS_ORDER,
+  statusLabel,
+  type DecoratedSub,
+  type InstanceStatus,
+  type SubBlock,
+} from '../../lib/thinkingBlocks.helpers';
+import { calmBracketGroupSx, calmGroupHeaderSx, calmOuterAccordionSlotSx, calmTimelineRailSx } from './CalmActivity.styles';
+import { ThoughtBurstRow } from './ThoughtBurstRow';
 
 /** Loosely-typed defensive read of a `SubAgentGroupable`'s richer runtime fields (id/content/status/toolOutputs/...). */
 export function asDraft(action: SubAgentGroupable): ToolActionDraft {
@@ -39,31 +57,6 @@ export function actionKey(action: SubAgentGroupable, index: number): string {
   const draft = asDraft(action);
   return draft.id || `${draft.type}-${index}`;
 }
-
-/** Owner of an action: the reference's `getSubAgentName` (`''` = coordinator). */
-function deriveActionName(action: SubAgentGroupable): string {
-  return getSubAgentName(asDraft(action));
-}
-
-/** One key per sub-agent INSTANCE (owner path call ids), never the bare name. */
-function deriveActionInstanceKey(action: SubAgentGroupable): string {
-  return getSubAgentInstanceKey(asDraft(action));
-}
-
-/**
- * The reference's `classifyWrapper` (`ApplicationThinkView.jsx`): the
- * delegation wrapper erroring without deferring marks its instance paused.
- */
-function classifyWrapper(action: SubAgentGroupable, name: string): 'paused' | 'active' | null {
-  const draft = asDraft(action);
-  const isInner = Boolean(draft.parent_agent_name || draft.toolMeta?.['parent_agent_name']);
-  const isWrapper = draft.type === 'tool' && !isInner && (draft.name === name || draft.original_name === name);
-  if (!isWrapper) return null;
-  const deferred = Boolean(draft['hitlDeferred'] || draft.toolMeta?.['hitl_deferred']);
-  return draft.status === 'error' && !deferred ? 'paused' : 'active';
-}
-
-const TERMINAL_STATUSES = new Set(['complete', 'error', 'cancelled']);
 
 function toActionViewAction(draft: ToolActionDraft, toolOutputs: string | undefined): ActionViewProps['action'] {
   return {
@@ -104,42 +97,6 @@ export function swarmChildContent(action: SubAgentGroupable): string {
   return draft.toolOutputs !== undefined ? convertJsonToString(draft.toolOutputs) : '';
 }
 
-/**
- * `calculateDuration` (`apps/elitea-ui/src/[fsd]/features/chat/lib/helpers/
- * chat.helpers.js:26-46`), ported verbatim including its "1 sec" / "secs" /
- * "less than a second" wording.
- */
-function calculateDuration(startMs: number, endMs: number): string {
-  const durationMs = endMs - startMs;
-  const seconds = Math.floor((durationMs / 1000) % 60);
-  const minutes = Math.floor((durationMs / (1000 * 60)) % 60);
-  const hours = Math.floor(durationMs / (1000 * 60 * 60));
-  if (hours) return t('features.chatMessages.durationHours', '{{hours}} h {{minutes}} min and {{seconds}} sec', { hours, minutes, seconds });
-  if (minutes) return t('features.chatMessages.durationMinutes', '{{minutes}} min and {{seconds}} sec', { minutes, seconds });
-  if (seconds > 1) return t('features.chatMessages.durationSeconds', '{{seconds}} secs', { seconds });
-  if (seconds > 0) return t('features.chatMessages.durationOneSecond', '1 sec');
-  return t('features.chatMessages.durationSubSecond', 'less than a second');
-}
-
-/**
- * Wall-clock span of the whole turn: earliest start → latest end across ALL
- * actions, not the positional first/last (baseline `ApplicationThinkView.jsx`'s
- * own `thoughtDuration` memo and its #4993 note about interleaved fan-out).
- */
-function thoughtDuration(actions: readonly SubAgentGroupable[]): string {
-  let minStart = Infinity;
-  let maxEnd = -Infinity;
-  for (const action of actions) {
-    const draft = asDraft(action);
-    const start = new Date(draft.created_at ?? draft.timestamp).getTime();
-    if (!Number.isNaN(start)) minStart = Math.min(minStart, start);
-    const end = new Date(draft.timestamp ?? draft.ended_at ?? draft.created_at).getTime();
-    if (!Number.isNaN(end)) maxEnd = Math.max(maxEnd, end);
-  }
-  if (minStart === Infinity || maxEnd === -Infinity) return calculateDuration(0, 0);
-  return calculateDuration(minStart, maxEnd);
-}
-
 /** @public Props for `ApplicationAnswerThinking`. */
 export interface ApplicationAnswerThinkingProps {
   readonly actions: readonly SubAgentGroupable[];
@@ -152,87 +109,34 @@ export interface ApplicationAnswerThinkingProps {
   readonly pendingInstanceKeys?: ReadonlySet<string> | undefined;
 }
 
-type SubBlock = Extract<PartitionedBlock, { kind: 'sub' }>;
-
-/** One labelled instance of the thinking tree. */
-interface DecoratedSub {
-  readonly block: SubBlock;
-  readonly label: string;
-  readonly agentType: string;
-}
-
-function blockAgentType(block: SubBlock, byName: SubAgentTypeByName | undefined): string {
-  const participant = byName?.[block.name];
-  if (participant) return participant === 'pipeline' ? 'pipeline' : 'application';
-  let best = '';
-  for (const action of block.actions) {
-    const draft = asDraft(action);
-    const type = draft.toolMeta?.['toolkit_type'] ?? draft.toolMeta?.['agent_type'];
-    if (type === 'pipeline') return 'pipeline';
-    if (type === 'application' || (typeof draft.toolMeta?.['agent_type'] === 'string' && draft.toolMeta['agent_type'])) best = 'application';
+function renderTimelineAction(
+  action: SubAgentGroupable,
+  key: string,
+  inSubAgent: boolean,
+  isStreaming: boolean,
+  liveNowMs: number | undefined,
+): ReactNode {
+  const draft = asDraft(action);
+  if (isReasoningAction(draft)) {
+    return (
+      <ThoughtBurstRow
+        key={key}
+        action={draft}
+        isStreaming={isStreaming}
+        liveNowMs={liveNowMs}
+      />
+    );
   }
-  return best;
+  return <ActionRow key={key} action={action} inSubAgent={inSubAgent} />;
 }
 
-/**
- * Labels per instance (reference `partitionIntoBlocks`): the breadcrumb of
- * the richest owner path, else the legacy `${name} (${ordinal})` for
- * same-name blocks without any path.
- */
-function decorate(blocks: readonly PartitionedBlock[], byName: SubAgentTypeByName | undefined): Map<string, DecoratedSub> {
-  const subs = blocks.filter((block): block is SubBlock => block.kind === 'sub');
-  const totals = new Map<string, number>();
-  for (const block of subs) totals.set(block.name, (totals.get(block.name) ?? 0) + 1);
-  const paths = new Map(subs.map((block) => [block.instanceKey, selectRichestAgentPath(block.actions.map((action) => getActionOwnerPath(asDraft(action))))]));
-  const crumbs = computeBreadcrumbs(subs.map((block) => ({ instanceKey: block.instanceKey, agentPath: paths.get(block.instanceKey) ?? [] })));
-  const seen = new Map<string, number>();
-  const result = new Map<string, DecoratedSub>();
-  for (const block of subs) {
-    const seq = (seen.get(block.name) ?? 0) + 1;
-    seen.set(block.name, seq);
-    const fallback = (totals.get(block.name) ?? 0) > 1 ? `${block.name} (${seq})` : block.name;
-    result.set(block.instanceKey, { block, label: crumbs.get(block.instanceKey) ?? fallback, agentType: blockAgentType(block, byName) });
-  }
-  return result;
-}
-
-/** Running while the instance still has non-terminal work and its wrapper has not returned. */
-function blockRunning(block: SubBlock): boolean {
-  return block.actions.some((action) => !TERMINAL_STATUSES.has(asDraft(action).status));
-}
-
-/**
- * Above this many instances of one sub-agent (a Map holds up to 64 items of
- * one worker) its instances are grouped by status, each group one accordion,
- * instead of one row each; a Parallel (at most 16 branches) keeps its rows
- * (T-2A3).
- */
-const MAX_UNGROUPED_INSTANCES = 16;
-type InstanceStatus = 'waiting' | 'running' | 'failed' | 'completed';
-const STATUS_ORDER: readonly InstanceStatus[] = ['waiting', 'running', 'failed', 'completed'];
-
-function instanceStatus(block: SubBlock, isStreaming: boolean, paused: boolean): InstanceStatus {
-  if (paused) return 'waiting';
-  if (isStreaming && blockRunning(block)) return 'running';
-  if (block.actions.some((action) => asDraft(action).status === 'error')) return 'failed';
-  return 'completed';
-}
-
-function statusLabel(status: InstanceStatus, count: number): string {
-  switch (status) {
-    case 'waiting': return t('features.chatMessages.fanoutWaiting', 'Waiting ({{count}})', { count });
-    case 'running': return t('features.chatMessages.fanoutRunning', 'Running ({{count}})', { count });
-    case 'failed': return t('features.chatMessages.fanoutFailed', 'Failed ({{count}})', { count });
-    case 'completed': return t('features.chatMessages.fanoutCompleted', 'Completed ({{count}})', { count });
-  }
-}
-
-function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKeys }: {
+function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKeys, liveNowMs }: {
   readonly blocks: readonly PartitionedBlock[];
   readonly decorated: ReadonlyMap<string, DecoratedSub>;
   readonly isStreaming: boolean;
   readonly tools: readonly SubAgentTool[] | undefined;
   readonly pendingInstanceKeys: ReadonlySet<string> | undefined;
+  readonly liveNowMs: number | undefined;
 }): ReactNode {
   const isPaused = (block: SubBlock): boolean => block.pausedForResume || Boolean(pendingInstanceKeys?.has(block.instanceKey));
   const instance = (block: SubBlock): ReactNode => {
@@ -244,20 +148,22 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
         label={entry?.label}
         tools={tools}
         agentType={entry?.agentType}
+        instanceKey={block.instanceKey}
+        delegationMode={resolveDelegationMode(block, entry?.agentType)}
         running={isStreaming && blockRunning(block)}
         paused={isPaused(block)}
       >
-        {block.actions.map((action, actionIndex) => (
-          <ActionRow key={`${block.instanceKey}-${actionKey(action, actionIndex)}`} action={action} inSubAgent />
-        ))}
+        {block.actions.map((action, actionIndex) =>
+          renderTimelineAction(action, `${block.instanceKey}-${actionKey(action, actionIndex)}`, true, isStreaming, liveNowMs),
+        )}
       </SubAgentAccordion>
     );
   };
   const single = (block: PartitionedBlock, index: number): ReactNode => {
     if (block.kind === 'coord') {
-      return block.actions.map((action, actionIndex) => (
-        <ActionRow key={`coord-${index}-${actionKey(action, actionIndex)}`} action={action} />
-      ));
+      return block.actions.map((action, actionIndex) =>
+        renderTimelineAction(action, `coord-${index}-${actionKey(action, actionIndex)}`, false, isStreaming, liveNowMs),
+      );
     }
     return instance(block);
   };
@@ -291,16 +197,42 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
   for (let index = 0; index < blocks.length;) {
     const block = blocks[index]!;
     if (block.kind === 'sub') {
-      let next = index + 1;
-      while (next < blocks.length) {
-        const candidate = blocks[next]!;
+      let nextSame = index + 1;
+      while (nextSame < blocks.length) {
+        const candidate = blocks[nextSame]!;
         if (candidate.kind !== 'sub' || candidate.name !== block.name) break;
-        next += 1;
+        nextSame += 1;
       }
-      const run = blocks.slice(index, next) as SubBlock[];
-      if (run.length > MAX_UNGROUPED_INSTANCES) {
-        rendered.push(statusGroups(run, block.instanceKey));
-        index = next;
+      const sameNameRun = blocks.slice(index, nextSame) as SubBlock[];
+      if (sameNameRun.length > MAX_UNGROUPED_INSTANCES) {
+        rendered.push(statusGroups(sameNameRun, block.instanceKey));
+        index = nextSame;
+        continue;
+      }
+      let nextAnySub = index + 1;
+      while (nextAnySub < blocks.length && blocks[nextAnySub]?.kind === 'sub') {
+        nextAnySub += 1;
+      }
+      const parallelRun = blocks.slice(index, nextAnySub) as SubBlock[];
+      if (parallelRun.length >= 2 && parallelRun.length <= MAX_UNGROUPED_INSTANCES) {
+        const isMap = hasMapFanout(parallelRun);
+        rendered.push(
+          <Box
+            key={`fanout-${block.instanceKey}`}
+            data-testid={isMap ? 'chat-fanout-map-group' : 'chat-fanout-parallel-group'}
+            sx={calmBracketGroupSx}
+          >
+            <Box sx={calmGroupHeaderSx}>
+              <Typography variant="labelSmall" sx={(theme: Theme) => ({ fontWeight: 600, color: theme.vars.palette.role.aiText })}>
+                {isMap
+                  ? t('features.chatMessages.fanoutMapStage', 'Map → Reduce · {{count}} items', { count: parallelRun.length })
+                  : t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: parallelRun.length })}
+              </Typography>
+            </Box>
+            {parallelRun.map(instance)}
+          </Box>,
+        );
+        index = nextAnySub;
         continue;
       }
     }
@@ -308,7 +240,6 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
     index += 1;
   }
   return rendered;
-
 }
 
 export function ApplicationAnswerThinking({
@@ -325,6 +256,18 @@ export function ApplicationAnswerThinking({
    * thinking too — until the reader opens it.
    */
   const [openedByReader, setOpenedByReader] = useState(false);
+  const [liveNowMs, setLiveNowMs] = useState<number | undefined>(() => (isStreaming ? Date.now() : undefined));
+
+  useEffect(() => {
+    if (!isStreaming) {
+      setLiveNowMs(undefined);
+      return;
+    }
+    setLiveNowMs(Date.now());
+    const timer = window.setInterval(() => setLiveNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [isStreaming]);
+
   const handleToggle = useCallback((_event: SyntheticEvent, value: boolean) => {
     setOpenedByReader(value);
   }, []);
@@ -333,8 +276,11 @@ export function ApplicationAnswerThinking({
     () => partitionActionsIntoBlocks(actions, { deriveName: deriveActionName, deriveInstanceKey: deriveActionInstanceKey, classifyWrapper }),
     [actions],
   );
-  const decorated = useMemo(() => decorate(blocks, subAgentTypeByName), [blocks, subAgentTypeByName]);
-  const duration = useMemo(() => thoughtDuration(actions), [actions]);
+  const decorated = useMemo(() => decorateSubBlocks(blocks, subAgentTypeByName), [blocks, subAgentTypeByName]);
+  const duration = useMemo(
+    () => formatActionsDuration(actions as readonly ToolActionDraft[], isStreaming, liveNowMs),
+    [actions, isStreaming, liveNowMs],
+  );
 
   if (!actions.length) return null;
 
@@ -346,13 +292,20 @@ export function ApplicationAnswerThinking({
       defaultExpanded={false}
       expanded={openedByReader}
       onChange={handleToggle}
-      slotSx={thinkingSlotSx}
+      slotSx={calmOuterAccordionSlotSx}
       items={[
         {
-          title: t('features.chatMessages.thoughtFor', 'Thought for {{duration}}', { duration }),
+          title: t('features.chatMessages.workedFor', 'Worked for {{duration}}', { duration }),
           content: (
-            <Box sx={{ width: '100%' }}>
-              <ThinkBlocks blocks={blocks} decorated={decorated} isStreaming={isStreaming} tools={tools} pendingInstanceKeys={pendingInstanceKeys} />
+            <Box sx={calmTimelineRailSx}>
+              <ThinkBlocks
+                blocks={blocks}
+                decorated={decorated}
+                isStreaming={isStreaming}
+                tools={tools}
+                pendingInstanceKeys={pendingInstanceKeys}
+                liveNowMs={liveNowMs}
+              />
             </Box>
           ),
         },

@@ -1,0 +1,314 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
+import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+
+import type { ChatMessage } from '../../lib/convertMessagesToChatHistory.types';
+import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
+import { TraceStepDetailContext } from '../../model/traceStepDetail';
+import { ApplicationAnswerThinking } from './ApplicationAnswerThinking';
+import { ChatMessageList } from './ChatMessageList';
+import { TranscriptWorkbenchShell } from './TranscriptWorkbenchShell';
+import { buildTranscriptRuns } from '../../lib/transcriptRuns';
+
+installCodeMirrorTestPolyfills();
+
+const asActions = (items: object[]) => items as unknown as SubAgentGroupable[];
+
+describe('v3 Calm Transcripts & Subagents UX', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('ticks Worked for duration live while streaming and settles once complete', () => {
+    vi.useFakeTimers();
+    const start = new Date('2026-12-04T10:00:00Z');
+    vi.setSystemTime(start);
+
+    const streamingActions = asActions([
+      {
+        id: 't1',
+        type: 'tool',
+        name: 'read_project_context',
+        status: 'processing',
+        created_at: '2026-12-04T10:00:00Z',
+        timestamp: '2026-12-04T10:00:00Z',
+        toolInputs: { entry_path: 'architecture/overview.md' },
+      },
+    ]);
+
+    const { rerender } = renderWithTheme(
+      <ApplicationAnswerThinking isStreaming actions={streamingActions} />,
+    );
+    expect(screen.getByRole('button', { name: /Worked for <1s/ })).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(3100);
+    });
+    expect(screen.getByRole('button', { name: /Worked for 3s/ })).toBeInTheDocument();
+
+    const settledActions = asActions([
+      {
+        id: 't1',
+        type: 'tool',
+        name: 'read_project_context',
+        status: 'complete',
+        created_at: '2026-12-04T10:00:00Z',
+        timestamp: '2026-12-04T10:00:02Z',
+        toolInputs: { entry_path: 'architecture/overview.md' },
+        toolOutputs: 'Loaded context',
+      },
+    ]);
+    rerender(<ApplicationAnswerThinking isStreaming={false} actions={settledActions} />);
+    expect(screen.getByRole('button', { name: /Worked for 2s/ })).toBeInTheDocument();
+  });
+
+  it('hydrates reloaded coordinator Thought for Ns lazily, escapes untrusted HTML/script, and omits Inspect JSON', async () => {
+    const user = userEvent.setup();
+    const loader = vi.fn().mockResolvedValue({
+      toolInputs: undefined,
+      output: '<script>alert(1)</script><img src=x onerror="alert(2)" style="color:red">Safe reasoning',
+      thinking: '<script>alert(1)</script><img src=x onerror="alert(2)" style="color:red">Safe reasoning',
+    });
+
+    const actions = asActions([
+      {
+        id: 'thought-reloaded',
+        type: 'thinking_step',
+        name: 'thinking_step',
+        status: 'complete',
+        content: '',
+        created_at: '2026-12-04T10:00:00Z',
+        timestamp: '2026-12-04T10:00:02Z',
+        traceStepId: 901,
+        traceMessageGroupId: 44,
+      },
+    ]);
+
+    renderWithTheme(
+      <TraceStepDetailContext value={loader}>
+        <ApplicationAnswerThinking isStreaming={false} actions={actions} />
+      </TraceStepDetailContext>,
+    );
+
+    expect(loader).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    expect(loader).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Inspect JSON/i)).toBeNull();
+
+    const burstBtn = screen.getByRole('button', { name: /Thought for 2s/ });
+    await user.click(burstBtn);
+
+    await waitFor(() => expect(loader).toHaveBeenCalledWith(901, 44));
+    const body = screen.getByTestId('chat-thought-burst-body');
+    expect(body).toHaveTextContent('<script>alert(1)</script>');
+    expect(body).toHaveTextContent('Safe reasoning');
+    expect(body.querySelector('script')).toBeNull();
+    expect(body.querySelector('img')).toBeNull();
+    expect(body.querySelector('[onerror]')).toBeNull();
+    expect(body.querySelector('[style]')).toBeNull();
+  });
+
+  it('classifies Project Context, Skill, MCP, Toolkit, Parallel, and Map -> Reduce steps cleanly', async () => {
+    const user = userEvent.setup();
+    const at = '2026-12-04T10:00:00Z';
+    const actions = asActions([
+      { id: 'c1', type: 'tool', name: 'read_project_context', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'ctx' },
+      { id: 's1', type: 'tool', name: 'load_skill', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'skill' },
+      { id: 'm1', type: 'tool', name: 'fetch_doc', status: 'complete', created_at: at, timestamp: at, toolMeta: { toolkit_type: 'mcp' }, toolOutputs: 'mcp-out' },
+      { id: 'k1', type: 'tool', name: 'jira_search', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'tk-out' },
+      { id: 'p1', type: 'tool', name: 'Alpha', original_name: 'Alpha', status: 'complete', parent_agent_call_id: 'call-p1', created_at: at, timestamp: at, toolMeta: { toolkit_type: 'application' } },
+      { id: 'p2', type: 'tool', name: 'Beta', original_name: 'Beta', status: 'complete', parent_agent_call_id: 'call-p2', created_at: at, timestamp: at, toolMeta: { toolkit_type: 'pipeline' } },
+      { id: 'sep', type: 'llm', name: 'Synthesize', status: 'complete', content: 'Ready', created_at: at, timestamp: at },
+      {
+        id: 'map1',
+        type: 'tool',
+        name: 'Mapper',
+        original_name: 'Mapper',
+        status: 'complete',
+        parent_agent_call_id: 'call-map1',
+        sibling_ordinal: 1,
+        created_at: at,
+        timestamp: at,
+        toolMeta: { toolkit_type: 'application', fanout_v1: { kind: 'map', node: 'fanout', ordinal: 1, total: 2 } },
+      },
+      {
+        id: 'map2',
+        type: 'tool',
+        name: 'Mapper',
+        original_name: 'Mapper',
+        status: 'complete',
+        parent_agent_call_id: 'call-map2',
+        sibling_ordinal: 2,
+        created_at: at,
+        timestamp: at,
+        toolMeta: { toolkit_type: 'application', fanout_v1: { kind: 'map', node: 'fanout', ordinal: 2, total: 2 } },
+      },
+    ]);
+
+    renderWithTheme(<ApplicationAnswerThinking actions={actions} />);
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+
+    expect(screen.getByText('Loaded project context:')).toBeVisible();
+    expect(screen.getByText('Loaded skill:')).toBeVisible();
+    expect(screen.getByText('MCP call:')).toBeVisible();
+    expect(screen.getByText('Toolkit call:')).toBeVisible();
+    expect(screen.getByTestId('chat-fanout-parallel-group')).toHaveTextContent('Parallel · 2 concurrent runs');
+    expect(screen.getByTestId('chat-fanout-map-group')).toHaveTextContent('Map → Reduce · 2 items');
+    expect(screen.getAllByText('Calling saved agent:').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Calling saved pipeline:')).toBeVisible();
+  });
+
+  it('opens Execution Tree + Transcript Viewer from nested runs, escapes XSS, and gates Phase-2 Steer', async () => {
+    const user = userEvent.setup();
+    const at = '2026-12-04T10:00:00Z';
+    const message: ChatMessage = {
+      id: 'msg-1',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: 'Final summary',
+      createdAt: at,
+      isLoading: true,
+      toolActions: asActions([
+        {
+          id: 'wrap-1',
+          type: 'tool',
+          name: 'ResearchPipeline',
+          original_name: 'ResearchPipeline',
+          status: 'processing',
+          created_at: at,
+          timestamp: at,
+          toolInputs: { query: '<script>alert(9)</script>Audit dependencies' },
+          toolMeta: { toolkit_type: 'pipeline' },
+          parent_agent_call_id: 'call-t1',
+        },
+        {
+          id: 'inner-1',
+          type: 'tool',
+          name: 'grep_repo',
+          status: 'complete',
+          created_at: at,
+          timestamp: at,
+          parent_agent_name: 'ResearchPipeline',
+          parent_agent_call_id: 'call-t1',
+          parent_agent_path: [{ name: 'ResearchPipeline', call_id: 'call-t1' }],
+          toolOutputs: '2 hits',
+        },
+        {
+          id: 'inner-2',
+          type: 'tool',
+          name: 'LeafReviewer',
+          status: 'processing',
+          created_at: at,
+          timestamp: at,
+          parent_agent_name: 'LeafReviewer',
+          parent_agent_call_id: 'call-t2',
+          parent_agent_path: [
+            { name: 'ResearchPipeline', call_id: 'call-t1' },
+            { name: 'LeafReviewer', call_id: 'call-t2' },
+          ],
+          toolMeta: { toolkit_type: 'application', model_name: 'claude-sonnet' },
+          toolOutputs: '<img src=x onerror=alert(3)>Needs review',
+        },
+      ]) as unknown as ChatMessage['toolActions'],
+      hitlInterrupt: {
+        id: 'int-1',
+        parent_agent_path: [
+          { name: 'ResearchPipeline', call_id: 'call-t1' },
+          { name: 'LeafReviewer', call_id: 'call-t2' },
+        ],
+      } as unknown as ChatMessage['hitlInterrupt'],
+    };
+
+    // Phase 1 default: onSteerRun is undefined -> dead Steer control must NOT appear.
+    renderWithTheme(
+      <ChatMessageList
+        chatHistory={[message]}
+        isStreaming
+        projectId="2"
+      />,
+    );
+
+    const statusBar = screen.getByTestId('chat-runs-status-bar');
+    expect(within(statusBar).getByTestId('chat-runs-toggle-btn')).toHaveTextContent('Runs (2)');
+    expect(within(statusBar).getByTestId('chat-runs-status-pill')).toHaveTextContent('1 running · 1 need you');
+
+    await user.click(within(statusBar).getByTestId('chat-runs-toggle-btn'));
+    const viewer = screen.getByTestId('chat-transcript-viewer');
+    expect(viewer).toBeVisible();
+    expect(screen.getByTestId('chat-execution-tree-rail')).toBeVisible();
+    expect(screen.getAllByTestId('chat-execution-tree-item')).toHaveLength(2);
+    expect(within(viewer).getByTestId('chat-transcript-breadcrumb')).toHaveTextContent(/ResearchPipeline.*›.*LeafReviewer/);
+    expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('Tier: T2');
+    expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('Model: claude-sonnet');
+    expect(screen.queryByTestId('chat-transcript-steer-form')).toBeNull();
+
+    // Check Task brief collapsed by default and plain-text escaped
+    const items = screen.getAllByTestId('chat-execution-tree-item');
+    await user.click(items[0]!);
+    const briefToggle = screen.getByTestId('chat-transcript-task-brief-toggle');
+    expect(briefToggle.getAttribute('aria-expanded')).toBe('false');
+    await user.click(briefToggle);
+    const briefBody = screen.getByTestId('chat-transcript-task-brief-body');
+    expect(briefBody).toHaveTextContent('<script>alert(9)</script>Audit dependencies');
+    expect(briefBody.querySelector('script')).toBeNull();
+
+    // Full view <-> Split view toggle, inspect step -> ToolModal, and close
+    await user.click(within(viewer).getAllByTestId('chat-transcript-step-row')[0]!);
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByTestId('chat-transcript-toggle-full'));
+    expect(screen.getByTestId('chat-transcript-toggle-full')).toHaveTextContent('Split view');
+    await user.click(screen.getByTestId('chat-transcript-close'));
+    expect(screen.queryByTestId('chat-transcript-viewer')).toBeNull();
+
+    // Opening timeline `Worked for` -> clicking `↗` pill on subagent opens transcript viewer directly
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    const openPill = screen.getAllByTestId('chat-subagent-open-transcript-pill')[0]!;
+    await user.click(openPill);
+    expect(screen.getByTestId('chat-transcript-viewer')).toBeVisible();
+  });
+
+  it('enables Phase-2 Steer form ONLY when onSteerRun callback is provided on a running run', async () => {
+    const steerSpy = vi.fn().mockResolvedValue(undefined);
+    const at = '2026-12-04T10:00:00Z';
+    const message: ChatMessage = {
+      id: 'msg-steer',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: '',
+      createdAt: at,
+      isLoading: true,
+      toolActions: asActions([
+        {
+          id: 'w1',
+          type: 'tool',
+          name: 'Worker',
+          status: 'processing',
+          created_at: at,
+          timestamp: at,
+          parent_agent_call_id: 'call-w1',
+          parent_agent_path: [{ name: 'Worker', call_id: 'call-w1' }],
+        },
+      ]) as unknown as ChatMessage['toolActions'],
+    };
+
+    const runs = buildTranscriptRuns([message]);
+    renderWithTheme(
+      <TranscriptWorkbenchShell runs={runs} onSteerRun={steerSpy}>
+        <div>timeline</div>
+      </TranscriptWorkbenchShell>,
+    );
+
+    fireEvent.click(screen.getByTestId('chat-runs-toggle-btn'));
+    const form = screen.getByTestId('chat-transcript-steer-form');
+    const input = within(form).getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Focus on tests' } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(steerSpy).toHaveBeenCalledWith(runs[0]!.id, 'Focus on tests'));
+  });
+});

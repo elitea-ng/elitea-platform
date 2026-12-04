@@ -10,17 +10,21 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { Box, IconButton, Typography } from '@mui/material';
 
 import Tooltip from '@mui/material/Tooltip';
 
 import { downloadAttachmentFromArtifact, downloadAttachmentImage } from '@/entities/attachment';
 import type { Attachment } from '@/entities/attachment/model/types';
-import { getAttachmentName } from '@/entities/attachment/model/selectors';
+import { getAttachmentName, getImageSource } from '@/entities/attachment/model/selectors';
 import { getConfig } from '@/shared/config';
+import { t } from '@/shared/i18n';
 
 import { detectCanvasFileOpenKind } from '../../lib/canvasFileSource';
 
+import { HtmlPreviewModal, type HtmlPreviewSource } from './HtmlPreviewModal';
+import { isHtmlAttachment } from './htmlPreview.helpers';
 import { parseAttachmentFilepath, planAttachmentDownload } from './attachmentDownload.helpers';
 import type { NormalAttachmentArtifactData } from './types';
 
@@ -80,7 +84,52 @@ export function NormalAttachment({
 
   const [isHovering, setIsHovering] = useState(false);
   const [openAlert, setOpenAlert] = useState(false);
+  const [openHtmlPreview, setOpenHtmlPreview] = useState(false);
   const [needToRemoveFromStorage, setNeedToRemoveFromStorage] = useState(false);
+
+  const isHtml = useMemo(() => isHtmlAttachment(attachment), [attachment]);
+  const htmlPreviewSource = useMemo<HtmlPreviewSource | undefined>(() => {
+    if (!isHtml || !attachment) return undefined;
+    if (attachment instanceof File) return { kind: 'file', file: attachment };
+    const plan = planAttachmentDownload(attachment);
+    if (plan.kind === 'artifact-storage' && projectId !== undefined) {
+      const parsed = parseAttachmentFilepath(plan.filepath);
+      if (parsed !== null) {
+        return { kind: 'artifact', projectId, bucket: parsed.bucket, filePath: parsed.filename };
+      }
+    }
+    const sourceUrl = getImageSource(attachment);
+    if (sourceUrl?.startsWith('data:text/html')) {
+      return { kind: 'data-url', url: sourceUrl };
+    }
+    const rawContent = (attachment as unknown as Record<string, unknown>)['content'];
+    if (typeof rawContent === 'string' && rawContent.length > 0) {
+      return { kind: 'inline', html: rawContent };
+    }
+    return undefined;
+  }, [attachment, isHtml, projectId]);
+
+  const triggerDownload = useCallback(() => {
+    const plan = planAttachmentDownload(attachment ?? {});
+    const reportError = (message: string): void => onError?.(message);
+
+    if (plan.kind === 'legacy-base64') {
+      downloadAttachmentImage(attachment ?? {}, reportError);
+      return;
+    }
+
+    const config = getConfig();
+    if (config.status !== 'ok' || projectId === undefined) {
+      /* eslint-disable-next-line i18next/no-literal-string — passed to caller's onError, not rendered directly */
+      reportError('Failed to download file from storage');
+      return;
+    }
+
+    void downloadAttachmentFromArtifact(
+      { baseUrl: config.config.vite_server_url, projectId, filepath: plan.filepath },
+      reportError,
+    );
+  }, [attachment, projectId, onError]);
 
   const onClickRemove = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
@@ -93,28 +142,15 @@ export function NormalAttachment({
   const onClickDownload = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       event.stopPropagation();
-      const plan = planAttachmentDownload(attachment ?? {});
-      const reportError = (message: string): void => onError?.(message);
-
-      if (plan.kind === 'legacy-base64') {
-        downloadAttachmentImage(attachment ?? {}, reportError);
-        return;
-      }
-
-      const config = getConfig();
-      if (config.status !== 'ok' || projectId === undefined) {
-        /* eslint-disable-next-line i18next/no-literal-string — passed to caller's onError, not rendered directly */
-        reportError('Failed to download file from storage');
-        return;
-      }
-
-      void downloadAttachmentFromArtifact(
-        { baseUrl: config.config.vite_server_url, projectId, filepath: plan.filepath },
-        reportError,
-      );
+      triggerDownload();
     },
-    [attachment, projectId, onError],
+    [triggerDownload],
   );
+
+  const onClickHtmlPreview = useCallback((event: React.MouseEvent<HTMLElement>) => {
+    event.stopPropagation();
+    setOpenHtmlPreview(true);
+  }, []);
 
   /**
    * Where this attachment lives in the artifact store, when it does, and
@@ -214,6 +250,20 @@ export function NormalAttachment({
             gap: '0.15rem',
           }}
         >
+          {htmlPreviewSource && (
+            <Tooltip title={t('features.chatMessages.htmlPreview.open', 'Preview HTML')} placement="top">
+              <IconButtonAny
+                variant="elitea"
+                color="tertiary"
+                size="small"
+                onClick={onClickHtmlPreview}
+                data-testid="attachment-preview-html"
+                aria-label={t('features.chatMessages.htmlPreview.openAria', 'Preview HTML')}
+              >
+                <VisibilityOutlinedIcon fontSize="small" />
+              </IconButtonAny>
+            </Tooltip>
+          )}
           {preview && (
             /* eslint-disable-next-line i18next/no-literal-string */
             <Tooltip title="View/Edit file" placement="top">
@@ -245,6 +295,16 @@ export function NormalAttachment({
           </IconButtonAny>
         </Box>
       </Box>
+
+      {openHtmlPreview && htmlPreviewSource && (
+        <HtmlPreviewModal
+          open={openHtmlPreview}
+          onClose={() => setOpenHtmlPreview(false)}
+          fileName={attachmentName}
+          source={htmlPreviewSource}
+          onDownload={triggerDownload}
+        />
+      )}
 
       {/* Confirmation modal — baseline: Modal.DeleteEntityModal */}
       {openAlert && (

@@ -312,7 +312,7 @@ async function settledAnswer(page: Page, projectId: string, conversationId: stri
  * exactly what has to be proven present before any reload.
  */
 async function liveToolPinText(page: Page, toolName: string, minimumLength: number): Promise<string> {
-  const summaries = page.getByTestId('chat-answer-thought-accordion').getByRole('button', { name: /Thought for/ });
+  const summaries = page.getByTestId('chat-answer-thought-accordion').getByRole('button', { name: /(Worked|Thought) for/ });
   await expect(
     summaries.last(),
     'the turn ran a tool but rendered no thinking panel to hold its row',

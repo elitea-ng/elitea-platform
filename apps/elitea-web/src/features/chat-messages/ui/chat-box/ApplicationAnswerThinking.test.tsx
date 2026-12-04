@@ -66,7 +66,7 @@ describe('ApplicationAnswerThinking', () => {
   it('stays folded while streaming and after, until the reader opens it', () => {
     const list = actions([coord('c1', 'Plan')]);
     const { rerender } = renderWithTheme(<ApplicationAnswerThinking isStreaming actions={list} />);
-    const button = () => screen.getByRole('button', { name: /Thought for/ });
+    const button = () => screen.getByRole('button', { name: /Worked for/ });
     expect(button().getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(button());
     expect(button().getAttribute('aria-expanded')).toBe('true');
@@ -132,7 +132,7 @@ describe('ApplicationAnswerThinking', () => {
         ])}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Thought for/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Worked for/ }));
     const row = screen.getByTestId('chat-tool-action');
     expect(row.getAttribute('data-tool-action-name')).toBe('lookup');
     expect(within(row).getByText('lookup')).toBeVisible();

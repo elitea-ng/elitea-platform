@@ -13,13 +13,19 @@
  * read-only CodeMirror panes, each with its own language selector and copy
  * button, and the two-part `"<type> - <name>"` title.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { resetConfigForTests } from '@/shared/config/get-config';
+import { CodeDebugProjectContext } from '@/shared/ui/CodeDebugArtifact';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
+import { server } from '@/test/setup';
 
+import { extractToolArtifactRefs } from '../lib/toolArtifactRefs';
 import { ToolModal } from './ToolModal';
 import { resolveToolModalLanguage } from './ToolModalPane';
 import { TraceStepDetailContext } from '../model/traceStepDetail';
@@ -252,5 +258,70 @@ describe('ToolModal on a restored trace pin', () => {
     });
     expect(screen.getByTestId('tool-modal-pane-input').textContent).toContain('https://example.test/hook');
     expect(screen.getByTestId('tool-modal-pane-output').textContent).not.toContain('Status: failed');
+  });
+});
+
+describe('ToolModal clickable artifact chips', () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>)['elitea_ui_config'];
+    resetConfigForTests();
+    resetGeneratedClient();
+    vi.restoreAllMocks();
+  });
+
+  it('rejects traversal and encoded-slash artifact paths in extractToolArtifactRefs', () => {
+    const refs = extractToolArtifactRefs(
+      JSON.stringify({
+        attachments: [
+          { name: 'evil.html', filepath: '/bucket/../secret.html' },
+          { name: 'encoded.html', filepath: '/bucket/a%2Fb.html' },
+          { name: 'mockup.html', filepath: '/ui-mocks/mockup.html' },
+          { name: 'report.csv', filepath: '/exports/report.csv' },
+        ],
+      }),
+    );
+    expect(refs.map((r) => r.label)).toEqual(['mockup.html', 'report.csv']);
+    expect(refs[0]?.isHtml).toBe(true);
+    expect(refs[1]?.isHtml).toBe(false);
+  });
+
+  it('renders clickable artifact chips and opens HTML artifacts in the null-origin sandboxed preview', async () => {
+    (globalThis as Record<string, unknown>)['elitea_ui_config'] = {
+      vite_server_url: '/api/v2',
+      vite_base_uri: '/',
+      vite_public_project_id: '42',
+    };
+    resetConfigForTests();
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    server.use(
+      http.get('/api/v2/artifacts/objects/42/ui-mocks/mockup.html', () =>
+        new HttpResponse('<!doctype html><html><head></head><body><div>Preview Body</div></body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderWithTheme(
+      <CodeDebugProjectContext value="42">
+        <ToolModal
+          open
+          onClose={vi.fn()}
+          toolAction={{
+            name: 'generate_mockup',
+            toolOutputs: JSON.stringify({ attachments: [{ name: 'mockup.html', filepath: '/ui-mocks/mockup.html' }] }),
+          }}
+        />
+      </CodeDebugProjectContext>,
+    );
+
+    const chip = screen.getByTestId('tool-modal-artifact-chip');
+    expect(chip).toHaveTextContent('mockup.html');
+    await user.click(chip);
+
+    const iframe = await screen.findByTestId('html-preview-iframe');
+    expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
+    expect(iframe.getAttribute('srcdoc')).toContain('Preview Body');
   });
 });

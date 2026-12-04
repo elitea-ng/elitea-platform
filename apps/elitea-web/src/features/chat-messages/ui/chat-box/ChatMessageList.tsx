@@ -35,7 +35,9 @@ import { ScrollableContainer } from '@/shared/ui/ScrollableContainer';
 import type { SimpleBarInstance } from '@/shared/ui/ScrollableContainer';
 
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
+import { buildTranscriptRuns } from '../../lib/transcriptRuns';
 import { TraceStepDetailProvider } from '../../model/traceStepDetail';
+import { TranscriptWorkbenchShell } from './TranscriptWorkbenchShell';
 import { t } from '@/shared/i18n';
 import { CONVERSATION_COLUMN } from '@/shared/ui/conversation-column';
 
@@ -128,6 +130,7 @@ export function ChatMessageList({
     () => chatHistory.reduce((last, msg, i) => (msg.role === 'user' ? i : last), -1),
     [chatHistory],
   );
+  const runs = useMemo(() => buildTranscriptRuns(chatHistory), [chatHistory]);
 
   // Land at the bottom on open/send and follow a streaming reply while the
   // reader stays at the bottom — see `useStickToBottom` for why the message
@@ -177,6 +180,7 @@ export function ChatMessageList({
 
   return (
     <TraceStepDetailProvider projectId={projectId}>
+    <TranscriptWorkbenchShell runs={runs}>
     <ScrollableContainer ref={scrollRef}>
       {/*
         * A plain `<ul>`, NOT MUI's `<List>`: `shared/brand/mui-overrides/
@@ -332,6 +336,7 @@ export function ChatMessageList({
         }))}
       </Box>
     </ScrollableContainer>
+    </TranscriptWorkbenchShell>
     </TraceStepDetailProvider>
   );
 }

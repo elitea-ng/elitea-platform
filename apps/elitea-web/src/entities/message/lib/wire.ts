@@ -107,6 +107,8 @@ export interface ThinkingStepWire {
   readonly parent_agent_path?: unknown;
   readonly timestamp_start?: string;
   readonly timestamp_finish?: string;
+  readonly is_error?: boolean;
+  readonly status?: string;
 }
 
 /** A `tool_calls` entry (lines 192-246). */
@@ -145,6 +147,7 @@ export interface ToolCallStepWire {
     readonly sibling_ordinal?: unknown;
     readonly mcp_server_url?: string;
     readonly langgraph_node?: string;
+    readonly status?: string;
   };
   readonly tool_run_id?: string;
   readonly tool_inputs?: unknown;
@@ -153,6 +156,8 @@ export interface ToolCallStepWire {
   readonly timestamp_finish?: string;
   readonly content?: string;
   readonly error?: unknown;
+  readonly is_error?: boolean;
+  readonly status?: string;
   /** Present on a call that paused for the user (native runtime contract 1.2). */
   readonly pause?: unknown;
 }

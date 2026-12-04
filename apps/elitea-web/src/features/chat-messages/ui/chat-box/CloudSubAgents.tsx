@@ -19,8 +19,11 @@ import type { CloudSubAgentLane, DelegationNotice } from '@elitea/client-core/st
 
 import { DelegationNotices } from '@/shared/ui/delegation-notices';
 import { SubAgentLaneCard } from '@/shared/ui/sub-agent-lane';
+import { t } from '@/shared/i18n';
 
+import { useTranscriptViewer } from '../../model/transcriptViewerContext';
 import { AgentAvatar } from './AgentAvatar';
+import { calmGroupHeaderSx, calmLinkTextSx } from './CalmActivity.styles';
 
 function toolLine(item: Extract<CloudSubAgentLane['items'][number], { type: 'tool' }>): string {
   const state = item.ok === undefined ? '…' : item.ok ? '✓' : '✗';
@@ -46,6 +49,8 @@ const toolLineSx = (theme: Theme) => ({
 
 function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
   // Every cloud child is a temporary participant (decision 7e).
+  const viewer = useTranscriptViewer();
+  const hasRun = Boolean(viewer?.getRun(lane.agentId));
   return (
     <SubAgentLaneCard lane={{ ...lane, temporary: true }} variant="answer" avatar={<AgentAvatar ephemeral avatarKey={lane.avatar} size="1rem" />}>
       {lane.items.map((item, index) => (
@@ -64,6 +69,25 @@ function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
           {lane.children.map((child) => (
             <Lane key={child.agentId} lane={child} />
           ))}
+        </Box>
+      )}
+      {hasRun && viewer && (
+        <Box sx={{ pt: 0.5 }}>
+          <Typography
+            component="button"
+            type="button"
+            variant="labelSmall"
+            data-testid="cloud-subagent-open-transcript"
+            onClick={() => viewer.openRun(lane.agentId)}
+            sx={(theme: Theme) => ({
+              ...calmLinkTextSx(theme),
+              border: 'none',
+              background: 'transparent',
+              p: 0,
+            })}
+          >
+            {t('features.chatMessages.openFullTranscript', 'Open full transcript →')}
+          </Typography>
         </Box>
       )}
     </SubAgentLaneCard>
@@ -91,6 +115,13 @@ export function CloudSubAgents({ lanes, notices }: { readonly lanes: readonly Cl
             backgroundColor: theme.vars.palette.role.elevated,
           })}
         >
+          {lanes.length >= 2 && (
+            <Box sx={calmGroupHeaderSx}>
+              <Typography variant="labelSmall" sx={(theme: Theme) => ({ fontWeight: 600, color: theme.vars.palette.role.aiText })}>
+                {t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: lanes.length })}
+              </Typography>
+            </Box>
+          )}
           {lanes.map((lane) => (
             <Lane key={lane.agentId} lane={lane} />
           ))}

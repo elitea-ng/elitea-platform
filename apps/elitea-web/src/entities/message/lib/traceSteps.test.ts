@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { normaliseAssistantMessage } from './normalise';
-import { groupTraceStepsByMessageGroup } from './traceSteps';
+import { groupTraceStepsByMessageGroup, withMemberThinkingSteps } from './traceSteps';
 import type { PersistedTraceSteps, TraceStepRow } from './traceSteps';
 import type { MessageGroupWire } from './wire';
 
@@ -112,5 +112,30 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
     const message = normaliseAssistantMessage(group(meta), [], undefined, stepsFor('1121'));
     expect((message.toolActions ?? []).map((action) => action.name)).toEqual(['from_meta']);
     expect((message.toolActions ?? [])[0]?.traceStepId).toBeUndefined();
+  });
+
+  it('includes coordinator thinking_step rows lacking parent_agent_name and deduplicates by trace_step_id', () => {
+    const coordinatorThinking: TraceStepRow = {
+      id: 99,
+      message_group_id: 1121,
+      kind: 'thinking_step',
+      parent_agent_name: null,
+      started_at: '2026-09-18T10:00:01Z',
+      finished_at: '2026-09-18T10:00:02Z',
+      is_error: false,
+      attrs: { response_metadata: { model_name: 'gpt-5.6-luna' } },
+    };
+    const merged = withMemberThinkingSteps(stepsFor('1121'), {
+      steps: [coordinatorThinking, ROWS[2], coordinatorThinking],
+    });
+    expect(merged?.thinkingSteps.map((s) => s.trace_step_id)).toEqual([13, 99]);
+
+    const message = normaliseAssistantMessage(group({}), [], undefined, merged);
+    const erroredTool = (message.toolActions ?? []).find((action) => action.traceStepId === 12);
+    expect(erroredTool?.status).toBe('error');
+    expect(erroredTool?.isError).toBe(true);
+    const coordStep = (message.toolActions ?? []).find((action) => action.traceStepId === 99);
+    expect(coordStep?.parent_agent_name).toBeNull();
+    expect(coordStep?.toolMeta).toMatchObject({ ls_model_name: 'gpt-5.6-luna' });
   });
 });

@@ -15,8 +15,10 @@ import { convertJsonToString } from '@/shared/lib/json';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { fanoutMemberPreview } from '../lib/fanoutMemberDetails';
+import { classifyStepCategory, extractSemanticTarget, type SemanticStepCategory } from '../lib/stepCategory';
 import { BudgetUsageLink, toolResultBudgetCode } from './error-trace/BudgetUsageLink';
 import { PullRequestLink } from './PullRequestLink';
+import { StepCategoryIcon } from './chat-box/StepCategoryIcon';
 import type { Theme } from '@mui/material/styles';
 
 const LazyToolModal = lazy(() => import('./ToolModal').then((module) => ({ default: module.ToolModal })));
@@ -111,6 +113,20 @@ function errorWashSurface(theme: Theme): string {
   return `color-mix(in srgb, ${theme.vars.palette.role.danger} 10%, ${theme.vars.palette.role.elevated})`;
 }
 
+function semanticCategoryLabel(category: SemanticStepCategory): string {
+  switch (category) {
+    case 'context':
+      return t('features.chatMessages.stepCategory.context', 'Loaded project context:');
+    case 'skill':
+      return t('features.chatMessages.stepCategory.skill', 'Loaded skill:');
+    case 'mcp':
+      return t('features.chatMessages.stepCategory.mcp', 'MCP call:');
+    case 'toolkit':
+    default:
+      return t('features.chatMessages.stepCategory.toolkit', 'Toolkit call:');
+  }
+}
+
 /**
  * `ActionView` — renders a single tool action (thinking step, tool call,
  * or LLM response) in the streaming or completed state. Clicking it opens
@@ -127,6 +143,15 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
     action.content ||
     formattedOutputs ||
     fanoutMemberPreview(action.toolMeta, action.status, isError);
+
+  const category = classifyStepCategory(action);
+  const categoryLabel = semanticCategoryLabel(category);
+  const semanticTarget =
+    category === 'context' || category === 'skill' ? extractSemanticTarget(action) : '';
+  const stepTitle =
+    semanticTarget && semanticTarget !== (action.name || '')
+      ? `${action.name || action.type || 'Action'} · ${semanticTarget}`
+      : (action.name || action.type || 'Action');
 
   const handleClick = (): void => {
     onClick?.();
@@ -150,10 +175,10 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
         data-tool-action-name={action.name ?? ''}
         onClick={handleClick}
         sx={(theme: Theme) => ({
-          px: 1.5,
-          py: 1,
+          px: 1,
+          py: 0.5,
           mb: 0.5,
-          borderRadius: theme.vars.shape.radiusMd,
+          borderRadius: theme.vars.shape.radiusSm,
           border: `1px solid ${
             isError
               ? theme.vars.palette.role.danger
@@ -165,10 +190,8 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
             ? errorWashSurface(theme)
             : isSelected
               ? theme.vars.palette.role.selected
-              : theme.vars.palette.role.elevated,
+              : theme.vars.palette.role.surface,
           cursor: 'pointer',
-          fontFamily: theme.typography.fontFamilyMono,
-          fontSize: theme.typography.bodySmall.fontSize,
           overflow: 'hidden',
           transition: 'background-color 120ms ease, border-color 120ms ease',
           '&:hover': {
@@ -177,57 +200,79 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
           },
         })}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
-          <Typography
-            variant="labelSmall"
-            sx={(theme: Theme) => ({
-              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.signal,
-              fontWeight: 600,
-              minWidth: 0,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            })}
-          >
-            {action.name || action.type || 'Action'}
-          </Typography>
-          {action.status && (
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1 }}>
+            <StepCategoryIcon category={category} />
             <Typography
               variant="labelSmall"
               component="span"
               sx={(theme: Theme) => ({
+                color: theme.vars.palette.role.textMuted,
                 flexShrink: 0,
-                px: 1,
-                borderRadius: theme.vars.shape.radiusPill,
-                border: `1px solid ${theme.vars.palette.role.border}`,
-                backgroundColor: theme.vars.palette.role.surface,
-                color: statusToneColor(theme, action.status, isError),
               })}
             >
-              {action.status}
+              {categoryLabel}
             </Typography>
-          )}
+            <Typography
+              variant="labelSmall"
+              component="span"
+              sx={(theme: Theme) => ({
+                color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
+                fontWeight: 600,
+                minWidth: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              })}
+            >
+              {stepTitle}
+            </Typography>
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+            {action.status && (
+              <Typography
+                variant="labelSmall"
+                component="span"
+                sx={(theme: Theme) => ({
+                  px: 1,
+                  borderRadius: theme.vars.shape.radiusPill,
+                  border: `1px solid ${theme.vars.palette.role.border}`,
+                  backgroundColor: theme.vars.palette.role.elevated,
+                  color: statusToneColor(theme, action.status, isError),
+                })}
+              >
+                {action.status}
+              </Typography>
+            )}
+            <Typography
+              variant="labelSmall"
+              component="span"
+              sx={(theme: Theme) => ({
+                color: theme.vars.palette.role.primary,
+                fontWeight: 500,
+              })}
+            >
+              {t('features.chatMessages.viewDetails', 'View details')}
+            </Typography>
+          </Box>
         </Box>
-        <Typography
-          variant="bodySmall"
-          sx={(theme: Theme) => ({
-            // Clamped rather than free-flowing since a reasoning model's row
-            // holds its ENTIRE chain of thought (`lib/chatStreamReasoning.ts`),
-            // which is hundreds of lines and would bury the answer under its
-            // own preview. Clamping, not scrolling: a scroll region inside a
-            // click-to-open row swallows the page's own wheel events, and the
-            // full text is one click away in the `ToolModal` this row opens.
-            display: '-webkit-box',
-            WebkitBoxOrient: 'vertical',
-            WebkitLineClamp: 8,
-            overflow: 'hidden',
-            color: theme.vars.palette.role.textMuted,
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-          })}
-        >
-          {displayText || '...'}
-        </Typography>
+        {displayText && (
+          <Typography
+            variant="bodySmall"
+            sx={(theme: Theme) => ({
+              mt: 0.5,
+              display: '-webkit-box',
+              WebkitBoxOrient: 'vertical',
+              WebkitLineClamp: 3,
+              overflow: 'hidden',
+              color: theme.vars.palette.role.textMuted,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+            })}
+          >
+            {displayText}
+          </Typography>
+        )}
         {action.toolOutputPartial ? (
           // Said on the ROW, not only in the modal: the preview above is a
           // prefix that ends mid-document and otherwise reads exactly like a
