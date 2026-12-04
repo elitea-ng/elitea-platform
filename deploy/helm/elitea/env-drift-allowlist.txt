@@ -173,6 +173,14 @@ ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE
 ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR
 ELITEA_SECURITY_SIGNALS_SINK_NAMES
 
+# --- The security-signal stream's max_age, which is the reconcile window
+# --- (ADR-0058 section 4, E1.2 #2343). The chart renders it into elitea-main's
+# --- ConfigMap from natsBootstrap.securitySignals.retentionDays (the helper
+# --- elitea.securitySignalStreamMaxAge, the same value the bootstrap gives the
+# --- stream), so no code reads it yet: the reconcile routine E1.9a (#2350)
+# --- and the retention-write check E1.9b (#2649) read it and remove this line.
+ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE
+
 # --- The security signal key bootstrap tool (ADR-0058 E0.14b, #2638,
 # --- cmd/elitea-key-bootstrap): set by the key bootstrap chart story E0.14c
 # --- (#2639), which renders the pre-install/pre-upgrade hook Job that runs the

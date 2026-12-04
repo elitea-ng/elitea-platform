@@ -35,6 +35,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
 // TaxonomyVersion is the version of the registry, the value of
@@ -42,7 +44,7 @@ import (
 // new severity row, a retired type, a new detector) raises the minor
 // version; the listing test refuses a changed listing under an unchanged
 // version. A type is never renamed, so the major version does not move.
-const TaxonomyVersion = "1.3.0"
+const TaxonomyVersion = "1.4.0"
 
 // DefaultWindow is the coalescing window of a type that sets none (ADR-0058
 // decision 4).
@@ -83,19 +85,22 @@ func (s Severity) Rank() int {
 // Disposition is what the control did.
 type Disposition string
 
-// The dispositions of ADR-0058 decision 1.
+// The dispositions of ADR-0058 decision 1. The values are those of the
+// shared vocabulary (libs/go/guardrailoutcome, issue 2487), which also maps
+// each guardrail verdict outcome to one of them; registry_test.go holds the
+// list below equal to guardrailoutcome.Dispositions.
 const (
-	DispositionBlocked          Disposition = "blocked"
-	DispositionMasked           Disposition = "masked"
-	DispositionFlagged          Disposition = "flagged"
-	DispositionWarned           Disposition = "warned"
-	DispositionApprovalRequired Disposition = "approval_required"
-	DispositionRejected         Disposition = "rejected"
-	DispositionThrottled        Disposition = "throttled"
-	DispositionSuspended        Disposition = "suspended"
-	DispositionErrorOpen        Disposition = "error_open"
-	DispositionErrorClosed      Disposition = "error_closed"
-	DispositionObserved         Disposition = "observed"
+	DispositionBlocked          Disposition = guardrailoutcome.DispositionBlocked
+	DispositionMasked           Disposition = guardrailoutcome.DispositionMasked
+	DispositionFlagged          Disposition = guardrailoutcome.DispositionFlagged
+	DispositionWarned           Disposition = guardrailoutcome.DispositionWarned
+	DispositionApprovalRequired Disposition = guardrailoutcome.DispositionApprovalRequired
+	DispositionRejected         Disposition = guardrailoutcome.DispositionRejected
+	DispositionThrottled        Disposition = guardrailoutcome.DispositionThrottled
+	DispositionSuspended        Disposition = guardrailoutcome.DispositionSuspended
+	DispositionErrorOpen        Disposition = guardrailoutcome.DispositionErrorOpen
+	DispositionErrorClosed      Disposition = guardrailoutcome.DispositionErrorClosed
+	DispositionObserved         Disposition = guardrailoutcome.DispositionObserved
 )
 
 var dispositions = []Disposition{

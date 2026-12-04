@@ -8,6 +8,7 @@ use (
 	./libs/go/egresslib
 	./libs/go/eventslib
 	./libs/go/faults
+	./libs/go/guardrailoutcome
 	./libs/go/natsconn
 	./libs/go/observability
 	./libs/go/routines

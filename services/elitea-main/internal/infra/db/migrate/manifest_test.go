@@ -1415,6 +1415,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// inserted with none, so every writer's row is a trace on the Audit
 	// Trail (issue 2473, ADR-0058 E10.1). No data, no permission.
 	//
+	// 302: shared/0302_security_signal_event_ids.sql, the nullable uuid
+	// event_id on gateway.guardrail_verdicts and gateway.llm_request_logs and
+	// request_event_id on the verdicts, catalogue changes only: no index, no
+	// default, no CHECK (issue 2342, ADR-0058 E1.1). No permission.
+	//
 	// 303: shared/0303_security_signal_project_settings.sql, the project
 	// severity override store elitea_runtime.security_signal_project_settings
 	// (one row per project, signal type and row key; a project can only

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
 // fakeAgentRunner is the dispatcher a runtime_plane run drives, scripted per
@@ -653,5 +655,19 @@ func TestBuildGuardrailCountsActingVerdictsAndGates(t *testing.T) {
 	}
 	if zero := BuildGuardrail(nil, map[string]int{}, false); zero["events"] != 0 {
 		t.Errorf("a read that found nothing is zero events: %v", zero)
+	}
+}
+
+// TestGuardrailEventsAreTheScorecardHits: one verdict of each outcome is a
+// guardrail event of the evaluation figures exactly when the agent scorecard
+// counts it as a hit (guardrailoutcome.HitOutcomes, issue 2487), so the two
+// figures can never count different things.
+func TestGuardrailEventsAreTheScorecardHits(t *testing.T) {
+	for _, outcome := range guardrailoutcome.Outcomes() {
+		figures := BuildGuardrail(nil, map[string]int{outcome: 1}, false)
+		events, _ := figures["events"].(int)
+		if want := guardrailoutcome.IsHit(outcome); (events == 1) != want || events > 1 {
+			t.Errorf("outcome %q: %d events, scorecard hit %v", outcome, events, want)
+		}
 	}
 }

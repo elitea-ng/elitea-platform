@@ -21,9 +21,10 @@ func TestGuardrailValidationMatchesTheGatewayCases(t *testing.T) {
 	}
 	var doc struct {
 		Cases []struct {
-			Name  string         `json:"name"`
-			Valid bool           `json:"valid"`
-			Data  map[string]any `json:"data"`
+			Name              string         `json:"name"`
+			Valid             bool           `json:"valid"`
+			EffectiveFailMode string         `json:"effective_fail_mode"`
+			Data              map[string]any `json:"data"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -39,6 +40,15 @@ func TestGuardrailValidationMatchesTheGatewayCases(t *testing.T) {
 		}
 		if !c.Valid && err == nil {
 			t.Errorf("%s: accepted a row the gateway rejects", c.Name)
+		}
+		// The effective fail mode decides fail_mode_open (issue 2636); the
+		// gateway compiles every valid case to the same value.
+		if c.Valid {
+			if c.EffectiveFailMode == "" {
+				t.Errorf("%s: the valid case names no effective_fail_mode", c.Name)
+			} else if got := guardrailEffectiveFailMode(c.Data); got != c.EffectiveFailMode {
+				t.Errorf("%s: effective fail mode %q, the gateway compiles %q", c.Name, got, c.EffectiveFailMode)
+			}
 		}
 	}
 }

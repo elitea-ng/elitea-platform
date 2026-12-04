@@ -491,6 +491,15 @@ jobs:
             || python3 -m pip install --quiet --disable-pip-version-check pyyaml
           bash deploy/helm/tests/render-nats-security.sh
 
+      # The gateway's security-signal stream (ADR-0058 E1.2, #2343): the
+      # reconcile-window clamp min(7d, natsBootstrap.securitySignals.
+      # retentionDays) reaches the bootstrap and elitea-main as one value, a
+      # bad value is refused, the stream discards new, the bootstrap prints
+      # the window, and the chart renders twice to the same bytes.
+      - name: Security-signal stream — reconcile-window clamp, discard new, printed window
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-security-signal-stream.sh
+
       # The bootstrap Job's init container against a fake API that behaves
       # like cert-manager (#2911): it waits through a new Certificate's
       # transient Ready=False, and deletes a leftover Certificate before its

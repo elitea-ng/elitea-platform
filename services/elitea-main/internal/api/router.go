@@ -4111,7 +4111,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					cfg.BudgetAlertStore = gateway.NewBudgetAlertStore(cfg.Pool)
 				}
 				budgetAlertHandler := gateway.NewBudgetAlertHandler(cfg.BudgetAlertStore)
-				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool)
+				// Every change of a guardrail row writes its config.changed
+				// event, and a detection-weakening one raises
+				// platform.control_disabled from it (issue 2636).
+				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage
