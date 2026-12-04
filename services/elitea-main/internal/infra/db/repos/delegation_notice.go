@@ -110,7 +110,26 @@ SET meta = jsonb_set(COALESCE(meta, '{}'::jsonb), '{%s}', $2::jsonb, TRUE),
 WHERE id = $1`, schema+".chat_message_group", delegationnotice.MetaKey), groupID, encoded); err != nil {
 		return fmt.Errorf("store delegation notices: %w", err)
 	}
+	// A refused delegation is also a security signal (ADR-0058 E2.7,
+	// #2366), in this transaction and under a savepoint: the hook never
+	// fails the frame. A replayed frame gives the same signal id.
+	if tx, ok := noticeTx(tx); ok {
+		delegationnotice.RunRefusalHook(ctx, tx, delegationnotice.Refusal{
+			Notice: notice, ProjectID: projectID, ExecutionID: frame.Fence.ExecutionID, At: frame.OccurredAt,
+		})
+	}
 	return nil
+}
+
+// noticeTx is the pgx transaction behind the projection's executor, for the
+// refused-delegation hook's savepoint; a test double has none.
+func noticeTx(executor sqlExecutor) (pgx.Tx, bool) {
+	if wrapped, ok := executor.(pgxExecutor); ok {
+		if tx, ok := wrapped.queryer.(pgx.Tx); ok {
+			return tx, true
+		}
+	}
+	return nil, false
 }
 
 // DelegationEditors names the people to ask about an agent's delegations: its

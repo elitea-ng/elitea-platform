@@ -310,6 +310,9 @@ type Ingester struct {
 	authors   map[string]AuthorResolver
 	accounts  AccountResolver
 	drops     fieldDropMetrics
+	// dropped counts the derived signals a database failure lost
+	// (elitea_security_signals_dropped_total, reason ingest_error).
+	dropped droppedCounter
 	// lost is the episode of signals dropped for a missing deployment key
 	// (dropped.go).
 	lost lostEpisode
@@ -336,7 +339,7 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 		registry: cfg.Registry, keys: cfg.Keys, overrides: cfg.Overrides,
 		appender: NewAppender(cfg.Meter), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
 		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
-		drops: newFieldDropMetrics(cfg.Meter),
+		drops: newFieldDropMetrics(cfg.Meter), dropped: newDroppedCounter(cfg.Meter),
 	}
 }
 

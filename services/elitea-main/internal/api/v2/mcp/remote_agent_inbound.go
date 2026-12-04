@@ -27,6 +27,11 @@ package mcp
 //     verified assertion is framed as untrusted data (ADR-0043 decision 4)
 //     before it reaches the model. A verified caller is never framed, and
 //     nothing is framed outside the governed profile.
+//   - Each refusal (a refused assertion, an agent run that needs an agent
+//     credential, a call outside the asserted scope) is also a security
+//     signal, access.delegation_refused (ADR-0058 E2.7, #2366), handed to
+//     RefusalSignals after its audit event. The hand-off never blocks and
+//     never changes the answer.
 
 import (
 	"context"
@@ -36,6 +41,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -48,6 +56,39 @@ import (
 // (*remoteagent.Verifier).
 type AssertionVerifier interface {
 	Verify(ctx context.Context, raw, audience, presenter string) (remoteagent.Verified, error)
+}
+
+// The operations a refusal signal names (signal.api).
+const (
+	// OperationEndpoint is a request to the MCP endpoint: an assertion is
+	// checked before any tool runs.
+	OperationEndpoint = "mcp.endpoint"
+	// OperationToolsCall is a tool call through the MCP endpoint.
+	OperationToolsCall = "mcp.tools_call"
+)
+
+// RemoteAgentRefusal is one refusal of the inbound remote agent checks, for
+// its security signal.
+type RemoteAgentRefusal struct {
+	// AuditEventID is the refusal's security audit event, empty when that
+	// event could not be written.
+	AuditEventID string
+	// RefusalID is unique per refusal (the audit event id it was given).
+	RefusalID string
+	Time      time.Time
+	ProjectID int64
+	// UserID is the authenticated person, 0 when the request has none.
+	UserID int64
+	// Authenticated is true when the request carries an authenticated
+	// user: it picks the signal's buffer budget.
+	Authenticated bool
+	Code          string
+	Operation     string
+}
+
+// RefusalSignals receives each refusal. It must not block.
+type RefusalSignals interface {
+	RemoteAgentRefused(RemoteAgentRefusal)
 }
 
 // RemoteAgentInboundConfig configures the inbound remote agent checks.
@@ -63,6 +104,8 @@ type RemoteAgentInboundConfig struct {
 	// API key that starts an agent run without a verified assertion.
 	Governed bool
 	Logger   *slog.Logger
+	// Signals receives each refusal (ADR-0058 E2.7); nil sends none.
+	Signals RefusalSignals
 }
 
 // RemoteAgentInbound holds the inbound remote agent checks of the MCP
@@ -73,6 +116,7 @@ type RemoteAgentInbound struct {
 	audit    remoteagent.Auditor
 	governed bool
 	logger   *slog.Logger
+	signals  RefusalSignals
 }
 
 // NewRemoteAgentInbound validates cfg.
@@ -87,7 +131,8 @@ func NewRemoteAgentInbound(cfg RemoteAgentInboundConfig) (*RemoteAgentInbound, e
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &RemoteAgentInbound{origin: origin, verifier: cfg.Verifier, audit: cfg.Audit, governed: cfg.Governed, logger: cfg.Logger}, nil
+	return &RemoteAgentInbound{origin: origin, verifier: cfg.Verifier, audit: cfg.Audit, governed: cfg.Governed,
+		logger: cfg.Logger, signals: cfg.Signals}, nil
 }
 
 // WithRemoteAgents gives the handler the inbound remote agent policy.
@@ -126,10 +171,8 @@ func (i *RemoteAgentInbound) Middleware(next http.Handler) http.Handler {
 			if code == remoteagent.CodeUnavailable {
 				i.logger.WarnContext(ctx, "remote agent assertion check unavailable", "err", err)
 			}
-			if auditErr := i.audit.RecordRemoteAgent(ctx, i.event(ctx, project, remoteagent.ActionRefused,
-				securityaudit.EffectDeny, code, verified)); auditErr != nil {
-				i.logger.ErrorContext(ctx, "remote agent assertion refusal not audited", "err", auditErr)
-			}
+			i.refuse(ctx, i.event(ctx, project, remoteagent.ActionRefused, securityaudit.EffectDeny, code, verified),
+				OperationEndpoint, "remote agent assertion refusal not audited")
 			status := http.StatusUnauthorized
 			if code == remoteagent.CodeUnavailable {
 				status = http.StatusServiceUnavailable
@@ -149,6 +192,42 @@ func (i *RemoteAgentInbound) Middleware(next http.Handler) http.Handler {
 		forwarded.Header.Del(remoteagent.HeaderName)
 		next.ServeHTTP(w, forwarded)
 	})
+}
+
+// refuse records a refusal's audit event and hands its signal on. The event
+// gets its id here, so the signal can name it; an audit failure is logged
+// and the signal is still sent, without the event id.
+func (i *RemoteAgentInbound) refuse(ctx context.Context, event securityaudit.SecurityEvent, operation, auditFailed string) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		id = uuid.New()
+	}
+	event.ID = id.String()
+	refusal := RemoteAgentRefusal{
+		RefusalID: event.ID, Time: time.Now().UTC(), ProjectID: event.TenantProjectID,
+		Code: firstReason(event.Reasons), Operation: operation,
+	}
+	if user, ok := auth.UserFromContext(ctx); ok {
+		refusal.Authenticated = true
+		if owner, ok := user.OwningUserID(); ok {
+			refusal.UserID = owner
+		}
+	}
+	if auditErr := i.audit.RecordRemoteAgent(ctx, event); auditErr != nil {
+		i.logger.ErrorContext(ctx, auditFailed, "err", auditErr)
+	} else {
+		refusal.AuditEventID = event.ID
+	}
+	if i.signals != nil {
+		i.signals.RemoteAgentRefused(refusal)
+	}
+}
+
+func firstReason(reasons []string) string {
+	if len(reasons) == 0 {
+		return ""
+	}
+	return reasons[0]
 }
 
 func (i *RemoteAgentInbound) event(ctx context.Context, project int64, action string, effect securityaudit.Effect,
@@ -241,10 +320,9 @@ func (h *Handler) admitAgentInvocation(ctx context.Context, projectID int64, too
 	oauth := oauthCaller(ctx)
 	if h.remoteAgents != nil && h.remoteAgents.governed && !oauth {
 		i := h.remoteAgents
-		if err := i.audit.RecordRemoteAgent(ctx, i.event(ctx, projectID, remoteagent.ActionInvocationRefused,
-			securityaudit.EffectDeny, remoteagent.CodeAgentCallerNeeded, remoteagent.Verified{})); err != nil {
-			i.logger.ErrorContext(ctx, "remote agent invocation refusal not audited", "err", err)
-		}
+		i.refuse(ctx, i.event(ctx, projectID, remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
+			remoteagent.CodeAgentCallerNeeded, remoteagent.Verified{}),
+			OperationToolsCall, "remote agent invocation refusal not audited")
 		return agentInvocation{refusal: errorResult(remoteagent.CodeAgentCallerNeeded + ": the agent behind '" + tool.Name +
 			"' needs an OAuth access token or a verified agent assertion in the governed profile; nothing was executed")}
 	}
@@ -289,10 +367,9 @@ func (h *Handler) scopeRefusal(ctx context.Context, projectID int64, tool Tool, 
 	}
 	if i := h.remoteAgents; i != nil {
 		verified, _ := remoteagent.VerifiedFromContext(ctx)
-		if auditErr := i.audit.RecordRemoteAgent(ctx, i.event(ctx, projectID, remoteagent.ActionInvocationRefused,
-			securityaudit.EffectDeny, remoteagent.CodeScopeExceeded, verified)); auditErr != nil {
-			i.logger.ErrorContext(ctx, "remote agent scope refusal not audited", "err", auditErr)
-		}
+		i.refuse(ctx, i.event(ctx, projectID, remoteagent.ActionInvocationRefused, securityaudit.EffectDeny,
+			remoteagent.CodeScopeExceeded, verified),
+			OperationToolsCall, "remote agent scope refusal not audited")
 	}
 	subject := "the agent behind '" + tool.Name + "' uses"
 	if !tool.runnableAgent() {

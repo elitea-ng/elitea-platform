@@ -225,9 +225,9 @@ func missing(t *testing.T) []missingCase {
 	// 4001: an invalid run token with no destination.
 	token := build("egress.token_invalid", 8005)
 	// 6003: a refused remote agent assertion is a call from outside: it
-	// names its route but has no src_endpoint until #2365.
+	// names its operation but has no src_endpoint until #2365.
 	inbound := build("access.delegation_refused", 8006)
-	inbound.Signal.API, inbound.Signal.SrcEndpoint = "/app/{project_id}/mcp", nil
+	inbound.Signal.API, inbound.Signal.SrcEndpoint = "mcp.endpoint", nil
 	// 6003: a credential denied to an agent session names no person.
 	session := build("access.credential_denied", 8007)
 	session.Actor = auditexport.Actor{Type: "system", ID: "agent-identity-broker", Role: "subject"}

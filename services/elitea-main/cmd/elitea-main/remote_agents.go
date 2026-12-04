@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/remoteagent"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/control"
 )
 
@@ -92,6 +93,7 @@ func remoteAgentInboundAtBoot(
 	pool *pgxpool.Pool,
 	publicOrigin string,
 	logger *slog.Logger,
+	signals v2mcp.RefusalSignals,
 ) (*v2mcp.RemoteAgentInbound, error) {
 	if pool == nil || publicOrigin == "" {
 		// No database or no public origin: nothing can be verified, and the
@@ -126,10 +128,31 @@ func remoteAgentInboundAtBoot(
 	}
 	inbound, err := v2mcp.NewRemoteAgentInbound(v2mcp.RemoteAgentInboundConfig{
 		PublicOrigin: publicOrigin, Verifier: verifier, Audit: audit,
-		Governed: admission.Governed(), Logger: logger,
+		Governed: admission.Governed(), Logger: logger, Signals: signals,
 	})
 	if err != nil {
 		return nil, errors.Join(errors.New("remote agent inbound"), err)
 	}
 	return inbound, nil
+}
+
+// remoteAgentRefusalSignals adapts the MCP endpoint's refusals to the
+// request-path buffer of the signals (ADR-0058 E2.7, #2366). A nil buffer
+// sends none.
+func remoteAgentRefusalSignals(buffer *securitysignal.Buffer) v2mcp.RefusalSignals {
+	if buffer == nil {
+		return nil
+	}
+	return remoteAgentRefusalAdapter{signals: securitysignal.RemoteAgentRefusalSignals{Buffer: buffer}}
+}
+
+type remoteAgentRefusalAdapter struct {
+	signals securitysignal.RemoteAgentRefusalSignals
+}
+
+func (a remoteAgentRefusalAdapter) RemoteAgentRefused(r v2mcp.RemoteAgentRefusal) {
+	a.signals.RemoteAgentRefused(securitysignal.RemoteAgentRefusal{
+		AuditEventID: r.AuditEventID, RefusalID: r.RefusalID, Time: r.Time, ProjectID: r.ProjectID,
+		UserID: r.UserID, Authenticated: r.Authenticated, Code: r.Code, Operation: r.Operation,
+	})
 }

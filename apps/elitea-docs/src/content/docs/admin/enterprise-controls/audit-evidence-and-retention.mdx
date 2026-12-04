@@ -187,7 +187,7 @@ The ingest step never upgrades the value a producer sets. A `stale_lease` or `re
 
 ### Signals raised while a request is answered: a bounded buffer with two budgets
 
-A refusal that Elitea decides while it answers a request (a refused credential, a refused call) never waits for the signal ledger. The request's signal goes into a bounded queue in the memory of the Elitea replica, and the request is answered at once. A background worker writes the queue to the ledger in batches, one database transaction per batch, through the same ingest step as every other signal. Signals that Elitea raises outside a request (an admin change, a decision made inside a database transaction) are written in that transaction and do not use the queue. This release adds the queue; the request refusals that raise signals through it come with later releases.
+A refusal that Elitea decides while it answers a request (a refused credential, a refused call) never waits for the signal ledger. The request's signal goes into a bounded queue in the memory of the Elitea replica, and the request is answered at once. A background worker writes the queue to the ledger in batches, one database transaction per batch, through the same ingest step as every other signal. Signals that Elitea raises outside a request (an admin change, a decision made inside a database transaction) are written in that transaction and do not use the queue. The refusals of a remote agent assertion at the MCP endpoint ([below](#refusals-that-elitea-already-records-raise-signals)) are the first signals raised through it.
 
 **Two budgets.** The queue has one budget for signals raised before the caller was authenticated and a separate budget for signals of an authenticated caller. The code that raises a signal says which budget it belongs to. A flood of unauthenticated refusals can fill only its own budget: a detection about a signed-in caller, such as `access.cross_tenant`, still has room. The worker writes authenticated signals first, and never puts signals of the two budgets in the same batch, so a failed batch of unauthenticated signals cannot take an authenticated one with it.
 
@@ -216,6 +216,26 @@ These values are fixed in this release; a later release adds chart values for th
 The label carries the reason only: no signal content, user or client address. Each replica counts its own signals; the counter is summed across replicas when it is exported with the other signal metrics (a later release adds the export and its alert).
 
 **Shutdown and crashes.** On a graceful shutdown the replica stops taking new signals after it stops serving requests, and writes everything it accepted, for up to 5 seconds. At the deadline the batch being written is cancelled, so its database connection is released before the replica closes its pool. A replica that is killed without a shutdown (an out-of-memory kill) loses what its queue held: at most the two budgets and the one batch being written. That loss cannot be counted, because the process that would count it is gone; the pod restart is the visible trace.
+
+### Refusals that Elitea already records raise signals
+
+Three refusals were already decided and recorded before the signal ledger existed. Each now also raises one signal. The signal is derived from the record; no second decision is made, and the refusal and its answer do not change.
+
+| Refusal | Signal | Recorded | What the signal carries |
+| --- | --- | --- | --- |
+| A governed credential decision is a deny: the credential plane refuses a run's credential (the `decision` audit event with action `credential.use`), or refuses to open or use the run's agent session (the `agent.session` audit event with effect `deny`) | [`access.credential_denied`](/reference/security-signal-types) | In the transaction that writes the audit event | The audit event (label `audit_event`), its decision id (label `decision`), its reason codes (label `reason`), the run, and the person as the actor when the decision's principal is a person |
+| A delegation the worker refused: one agent was not allowed to call another (the `delegation_refused` run event, shown on the answer) | [`access.delegation_refused`](/reference/security-signal-types) | In the transaction that accepts the run event | The reason (label `reason`), the composition edge (label `edge`), the refusal code (label `code`) when there is one, the run, and the calling agent as the actor |
+| A remote agent's assertion is refused at the MCP endpoint: the assertion is refused, an agent run needs an agent credential, or a tool call is outside the asserted scope | [`access.delegation_refused`](/reference/security-signal-types) | Through the request-path queue ([above](#signals-raised-while-a-request-is-answered-a-bounded-buffer-with-two-budgets)): the authenticated budget when the request has a signed-in person, the pre-authentication budget otherwise | The refusal code (label `code`), its security audit event (label `audit_event`) when that event was written, and the person as the actor when there is one |
+
+Each signal also carries `signal.api`, the operation that was refused (`credential.use`, `agent_session.open`, `delegation.agent_tool`, `mcp.endpoint`, `mcp.tools_call`), and, for the first two rows, `signal.src_endpoint.svc_name` `elitea-worker`, the service that asked. A refused remote agent assertion is a call from outside Elitea, so it carries no `src_endpoint` yet. See the [audit event schema](/reference/audit-event-schema) for how these fill the OCSF API Activity class.
+
+**Other denies stay audit rows.** A `decision` event with effect `deny` for another action (an agent lifecycle change, memory, workforce, an approval, a definition digest, a mandate) raises no signal. An allowed decision, and a delegation that the worker narrowed rather than refused, raise none.
+
+**One signal per refusal.** The signal's id is derived from the record it comes from (the audit event, or the run and the refused tool call), so a retried transaction or a replayed run event records one signal, not two.
+
+**Reason codes are bounded.** A signal holds at most 16 labels. A credential deny keeps the audit event, the decision and its first 14 reason codes as labels; the audit event it names holds them all.
+
+**A failed signal never fails the refusal.** Each signal is recorded under its own savepoint. If it cannot be recorded (for example, no deployment key is in place yet), it is counted (`elitea_security_signals_dropped_total`, `reason` `ingest_error`; or `elitea_security_signal_ingest_total`, `result` `rejected`, for a signal the ingest step refuses) and dropped, and the audit event, the run event and the answer still commit. If the audit event of a remote agent refusal cannot be written, the signal is still raised, without the `audit_event` label.
 
 ### Security signal keys
 
