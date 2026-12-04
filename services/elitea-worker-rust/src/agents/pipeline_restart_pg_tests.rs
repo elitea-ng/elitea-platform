@@ -28,8 +28,13 @@ const PENDING_MARKER: &str = "NESTED_RESTART_PENDING=";
 /// One turn takes about a second here; the bound only turns a hang into a failure.
 pub(crate) const PHASE_DEADLINE: std::time::Duration = std::time::Duration::from_mins(2);
 pub(super) const GENERATION: u64 = 3;
-pub(crate) const CHECKPOINT_MIGRATION: &str =
-    include_str!("../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql");
+pub(crate) const CHECKPOINT_MIGRATION: &str = concat!(
+    include_str!("../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql"),
+    "\n",
+    include_str!(
+        "../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
+    ),
+);
 
 const FIRST_CHILD_ANSWER: &str = "first child answer";
 const SECOND_CHILD_ANSWER: &str = "second child answer";

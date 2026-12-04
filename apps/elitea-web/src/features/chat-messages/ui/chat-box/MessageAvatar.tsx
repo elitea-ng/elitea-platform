@@ -39,7 +39,16 @@ export interface AssistantCaptionProps {
   readonly motion?: AvatarMotion | undefined;
 }
 
-const mutedSx = (theme: Theme) => ({ color: theme.vars.palette.text.metrics });
+const authorNameSx = (theme: Theme) => ({ color: theme.vars.palette.role.text });
+const mutedSx = (theme: Theme) => ({ color: theme.vars.palette.role.textMuted });
+const markerBadgeSx = (theme: Theme) => ({
+  color: theme.vars.palette.role.aiText,
+  backgroundColor: theme.vars.palette.role.selected,
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  borderRadius: theme.vars.shape.radiusPill,
+  px: 1,
+  fontStyle: 'italic',
+});
 
 function classMarker(messageClass: MessageClass | undefined): string | undefined {
   if (messageClass === MESSAGE_CLASS.Ephemeral) return t('chatMessages.author.temporary', 'temporary');
@@ -57,7 +66,7 @@ export function AssistantCaption({ name, personaRole, iconUrl, pack, messageClas
       sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}
     >
       <AgentAvatar iconUrl={iconUrl} pack={pack} motion={motion} ephemeral={messageClass === MESSAGE_CLASS.Ephemeral} />
-      <Typography variant="bodySmall" noWrap sx={mutedSx}>
+      <Typography variant="labelSmall" noWrap sx={authorNameSx}>
         {name}
       </Typography>
       {personaRole !== undefined && (
@@ -68,9 +77,9 @@ export function AssistantCaption({ name, personaRole, iconUrl, pack, messageClas
       {marker !== undefined && (
         <Typography
           data-testid="chat-message-author-marker"
-          variant="bodySmall"
+          variant="labelSmall"
           noWrap
-          sx={(theme: Theme) => ({ color: theme.vars.palette.text.secondary, fontStyle: 'italic' })}
+          sx={markerBadgeSx}
         >
           {marker}
         </Typography>

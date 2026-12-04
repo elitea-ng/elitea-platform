@@ -29,6 +29,12 @@
 #     consumer GATEWAY_BUDGET_DELTAS/budget-writeback
 #                                    the durable PULL consumer elitea-scheduler
 #                                    drains; it only binds to it
+#     stream GATEWAY_SECURITY_SIGNALS  security signals (ADR-0058 section 4),
+#                                    subjects gateway.security.signal.v1.*;
+#                                    discard new, max_age = the reconcile window
+#     consumer GATEWAY_SECURITY_SIGNALS/security-signal-ingest
+#                                    the durable PULL consumer elitea-main
+#                                    drains through service imports
 #   account RUNTIME (the runtime command bus, docs/runtime-command-bus.md)
 #     stream ELITEA_RT_V1_VALIDATE   } one WorkQueue stream per route, subjects
 #     stream ELITEA_RT_V1_AGENT      } elitea.rt.v1.<route>.d.<sha256(delivery_id)>,
@@ -95,6 +101,16 @@
 #   NATS_WRITEBACK_MAX_DELIVER  budget-writeback MaxDeliver (default -1: no cap;
 #                               the scheduler defers with a growing delay)
 #   NATS_WRITEBACK_MAX_PENDING  budget-writeback MaxAckPending (default 40000)
+#   NATS_SIGNALS_MAX_AGE        GATEWAY_SECURITY_SIGNALS MaxAge, the reconcile
+#                               window: min(7d, the shortest verdict and
+#                               request-log retention), computed by the chart
+#                               (default 168h). Printed on every run.
+#   NATS_SIGNALS_MAX_BYTES      MaxBytes (default 1 GiB, reserved against
+#                               max_file_store)
+#   NATS_SIGNALS_DUPE_WINDOW    duplicate window on Nats-Msg-Id (default 12m)
+#   NATS_SIGNALS_ACK_WAIT       security-signal-ingest AckWait (default 30s)
+#   NATS_SIGNALS_MAX_DELIVER    security-signal-ingest MaxDeliver (default -1)
+#   NATS_SIGNALS_MAX_PENDING    security-signal-ingest MaxAckPending (default 1000)
 #   NATS_PRESENCE_TTL           ELITEA_CANVAS_PRESENCE TTL (default 2m — must
 #                               be at least elitea-main's 120s roster TTL)
 #   NATS_RT_VALIDATE_MAX_MSGS   } a command stream's capacity (MaxMsgs, 1..1024;
@@ -118,6 +134,12 @@ DELTAS_MAX_MSGS="${NATS_DELTAS_MAX_MSGS:-5000000}"
 WRITEBACK_ACK_WAIT="${NATS_WRITEBACK_ACK_WAIT:-30s}"
 WRITEBACK_MAX_DELIVER="${NATS_WRITEBACK_MAX_DELIVER:--1}"
 WRITEBACK_MAX_PENDING="${NATS_WRITEBACK_MAX_PENDING:-40000}"
+SIGNALS_MAX_AGE="${NATS_SIGNALS_MAX_AGE:-168h}"
+SIGNALS_MAX_BYTES="${NATS_SIGNALS_MAX_BYTES:-1073741824}"   # 1 GiB
+SIGNALS_DUPE_WINDOW="${NATS_SIGNALS_DUPE_WINDOW:-12m}"
+SIGNALS_ACK_WAIT="${NATS_SIGNALS_ACK_WAIT:-30s}"
+SIGNALS_MAX_DELIVER="${NATS_SIGNALS_MAX_DELIVER:--1}"
+SIGNALS_MAX_PENDING="${NATS_SIGNALS_MAX_PENDING:-1000}"
 PRESENCE_TTL="${NATS_PRESENCE_TTL:-2m}"
 RT_VALIDATE_MAX_MSGS="${NATS_RT_VALIDATE_MAX_MSGS:-1024}"
 RT_AGENT_MAX_MSGS="${NATS_RT_AGENT_MAX_MSGS:-1024}"
@@ -342,7 +364,7 @@ bootstrap_main() {
 
 # ── account GATEWAY ─────────────────────────────────────────────────────────
 bootstrap_gateway() {
-  expect 5
+  expect 7
   # GATEWAY_BUDGET: the budget counter stream. AllowMsgCounter makes every
   # publish carrying Nats-Incr an atomic add whose running total comes back in
   # the PubAck. allow_direct is what the gateway reads the total with (a direct
@@ -422,11 +444,45 @@ bootstrap_gateway() {
     --max-pending "${WRITEBACK_MAX_PENDING}" \
     --description "elitea-scheduler budget write-back (design §8.6)"
 
+  # GATEWAY_SECURITY_SIGNALS: the gateway's security signals (ADR-0058
+  # section 4). Discard NEW: a full stream refuses the publish and the
+  # gateway counts the refusal; an old message is never discarded in
+  # silence. max_age is the reconcile window: elitea-main backfills a signal
+  # from the verdict and request-log rows for as long as a message can wait
+  # here, so the chart clamps it to the shortest of those retention classes.
+  log "GATEWAY_SECURITY_SIGNALS: effective max_age (the security-signal reconcile window) is ${SIGNALS_MAX_AGE}; max_bytes ${SIGNALS_MAX_BYTES}"
+  ensure_stream GATEWAY_SECURITY_SIGNALS file \
+    --subjects "gateway.security.signal.v1.*" \
+    --replicas "${REPLICAS}" \
+    --retention limits \
+    --discard new \
+    --max-age "${SIGNALS_MAX_AGE}" \
+    --max-bytes "${SIGNALS_MAX_BYTES}" \
+    --max-msgs=-1 \
+    --max-msgs-per-subject=-1 \
+    --max-msg-size=-1 \
+    --dupe-window "${SIGNALS_DUPE_WINDOW}" \
+    --no-allow-rollup \
+    --no-deny-delete \
+    --no-deny-purge
+
+  # security-signal-ingest: the durable pull consumer elitea-main drains
+  # GATEWAY_SECURITY_SIGNALS with, through service imports from MAIN.
+  # Created here, not by elitea-main, whose identity may only read its info,
+  # pull and ack.
+  ensure_pull_consumer GATEWAY_SECURITY_SIGNALS security-signal-ingest "gateway.security.signal.v1.*" \
+    --wait "${SIGNALS_ACK_WAIT}" \
+    --max-deliver="${SIGNALS_MAX_DELIVER}" \
+    --max-pending "${SIGNALS_MAX_PENDING}" \
+    --description "elitea-main security-signal ingest (ADR-0058 section 4)"
+
   assert_asset stream GATEWAY_BUDGET
   assert_asset stream GATEWAY_RATELIMIT
   assert_asset stream GATEWAY_BUDGET_DELTAS
   assert_asset kv GATEWAY_ALERT_COOLDOWN
   assert_asset consumer GATEWAY_BUDGET_DELTAS budget-writeback
+  assert_asset stream GATEWAY_SECURITY_SIGNALS
+  assert_asset consumer GATEWAY_SECURITY_SIGNALS security-signal-ingest
 }
 
 # ── account RUNTIME ─────────────────────────────────────────────────────────

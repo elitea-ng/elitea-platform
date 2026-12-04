@@ -2428,7 +2428,8 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
             }
             // An LLM or Toolkit branch's pause is its own node's card: no authored catalog.
             OwnedBranch::Llm(_) | OwnedBranch::StateModifier(_) | OwnedBranch::Toolkit(_) => {
-                return super::super::parallel_cards::child_resume(pause, None, decisions).await;
+                return super::super::parallel_cards::child_resume(pause, None, None, decisions)
+                    .await;
             }
         };
         if super::super::parallel_cards::is_application_member_pause(pause) {
@@ -2450,14 +2451,15 @@ impl ParallelBranchGraphFactory for CompilerParallelBranches {
                     "the fixed Parallel Agent participant is unavailable".to_owned(),
                 )
             })?;
-        let catalog = match &participant {
+        let (catalog, printer_catalog) = match &participant {
             crate::agents::graph::application::ResolvedApplicationParticipant::Pipeline {
                 static_pauses,
+                printer_pauses,
                 ..
-            } => Some(static_pauses),
-            _ => None,
+            } => (Some(static_pauses), Some(printer_pauses)),
+            _ => (None, None),
         };
-        super::super::parallel_cards::child_resume(pause, catalog, decisions).await
+        super::super::parallel_cards::child_resume(pause, catalog, printer_catalog, decisions).await
     }
 }
 

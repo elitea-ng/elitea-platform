@@ -76,7 +76,7 @@ func TestCheckInputScopesToolResults(t *testing.T) {
 		}
 	}
 	if pi == nil || pi.Outcome != OutcomeFlagged || pi.Findings != 1 || pi.Slot != SlotPromptInjection ||
-		strings.Join(pi.Labels, ",") != "prompt_injection,slot:prompt_injection" {
+		strings.Join(pi.Labels, ",") != "confidence:low,prompt_injection,slot:prompt_injection" {
 		t.Fatalf("slot verdict = %+v", pi)
 	}
 	assertNoContent(t, col.Verdicts(), "ignore previous", testToken)

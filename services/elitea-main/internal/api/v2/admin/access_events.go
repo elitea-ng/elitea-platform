@@ -52,6 +52,10 @@ func (h *Handler) appendAccessChange(ctx context.Context, tx pgx.Tx, r *http.Req
 	if h.accessAudit == nil {
 		return errNoAccessAppender
 	}
+	change, err := adminaccess.WithLockedRoles(ctx, tx, change)
+	if err != nil {
+		return err
+	}
 	return h.accessAudit.Append(ctx, tx, securityaudit.NewAdminAccessChanged(accessevent.FromRequest(r.Context(), change)))
 }
 
@@ -123,6 +127,40 @@ func (h *Handler) appendRoleAssignment(
 		},
 	})
 }
+
+// appendDirectGrants appends the role_assignment event of the direct grants
+// of roles a SCIM group already gives (`set_admin_role` with
+// `direct_role_names`, issue 2622). The set does not change, so
+// appendRoleAssignment writes nothing; the grant still decides whether the
+// person keeps the role after the group, so it is recorded: before and after
+// are the unchanged set, and Fields names each role as `direct_grant:<role>`.
+func (h *Handler) appendDirectGrants(
+	ctx context.Context, tx pgx.Tx, r *http.Request,
+	actorUserID int64, userID int, mode string, roles []string, source string,
+) error {
+	if len(roles) == 0 {
+		return nil
+	}
+	held, err := adminaccess.UserCentralRoles(ctx, tx, userID, mode)
+	if err != nil {
+		return err
+	}
+	fields := make([]string, 0, len(roles))
+	for _, role := range sortedSet(roles) {
+		fields = append(fields, adminaccess.DirectGrantField+role)
+	}
+	held = sortedSet(held)
+	return h.appendAccessChange(ctx, tx, r, securityaudit.AdminAccessChanged{
+		ActorUserID: actorUserID,
+		SubjectType: "user",
+		SubjectID:   strconv.Itoa(userID),
+		Change: securityaudit.AccessChange{
+			Kind: securityaudit.AccessRoleAssignment, Mode: mode, Source: source,
+			Before: held, After: held, Fields: fields,
+		},
+	})
+}
+
 
 // sortedSet is a sorted copy of names without duplicates or empty names,
 // never nil.

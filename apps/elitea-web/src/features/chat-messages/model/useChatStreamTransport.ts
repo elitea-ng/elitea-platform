@@ -16,11 +16,8 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import {
-  conversationDetails,
-  type ContinueAgentExecutionParams,
-  type AgentExecutionStart,
-  type StopChatTaskParams,
-  stopChatTask,
+  conversationDetails, stopChatTask,
+  type AgentExecutionStart, type ContinueAgentExecutionParams, type StopChatTaskParams,
 } from "@/entities/conversation/api/conversationApi";
 import type { ExecutionEventData } from "@/shared/api/sse";
 import { EliteaApiError } from "@/shared/api/generated/mutator";
@@ -35,7 +32,9 @@ import { isObserverTerminalFrame } from "../lib/chatStreamTurnEnd";
 import { resultReference, settleFinalResultObserver } from '../lib/chatStreamFinalResult';
 import { completeReferencedChatResult } from './completeReferencedChatResult';
 import { applyAgentAvatarFrame, settleAgentAvatars } from './agentAvatar.store';
-import { executionIdOfEvents, resetTurnForReplay, stampExecution } from "../lib/chatStreamReattach";
+import { executionIdOfEvents, resetTurnForReplay } from "../lib/chatStreamReattach";
+import { applyQueuedChatFrame, isBatchableDeltaFrame, type QueuedChatStreamFrame } from "../lib/chatStreamBatch";
+import { useChatStreamBatch } from "./useChatStreamBatch";
 
 import { useChatStreamConnection } from "./useChatStreamConnection";
 import { usePendingReplay, useReattach } from "./usePendingReplay";
@@ -47,16 +46,8 @@ import type { MessageGroupWire, MessageParticipantWire } from "@/entities/messag
 import type { UseChatStreamTransportParams, UseChatStreamTransportResult } from './useChatStreamTransport.types';
 export type { UseChatStreamTransportParams, UseChatStreamTransportResult } from './useChatStreamTransport.types';
 
-export function useChatStreamTransport(
-  params: UseChatStreamTransportParams,
-): UseChatStreamTransportResult {
-  const {
-    setChatHistory,
-    conversationUuid,
-    context,
-    onAgentEvent,
-    onStreamError,
-  } = params;
+export function useChatStreamTransport(params: UseChatStreamTransportParams): UseChatStreamTransportResult {
+  const { setChatHistory, conversationUuid, context, onAgentEvent, onStreamError } = params;
 
   // Read through a ref so a changing context does not re-open the stream:
   // `useExecutionEventStream` keys its connection on the URL and the handler
@@ -102,6 +93,12 @@ export function useChatStreamTransport(
   const runEpochRef = useRef(0);
   const executionRef = useRef<string | undefined>(undefined); // the run's id, stamped as `taskId` (its cloud browser's session, #1598)
   const hydrationEpochRef = useRef<number | undefined>(undefined);
+  const { enqueue: enqueueBatch, flush: flushPendingBatch, cancel: cancelPendingBatch } = useChatStreamBatch(
+    setChatHistory,
+    contextRef,
+    ownerRef,
+    activeConversationRef,
+  );
 
   /** The seeded message a reattach replays into, until its first frame (#6654). */
   const pendingReplay = usePendingReplay();
@@ -122,13 +119,11 @@ export function useChatStreamTransport(
    * during a pending reconnect, where nothing is subscribed but the run is
    * still this hook's to stop.
    */
-  const ownsRun = useCallback(
-    (): boolean => ownerRef.current !== undefined,
-    [],
-  );
+  const ownsRun = useCallback((): boolean => ownerRef.current !== undefined, []);
 
   /** Forget the run and close its stream. Never touches chat history. */
   const detach = useCallback(() => {
+    cancelPendingBatch();
     settleAgentAvatars(ownerRef.current); // no avatar loops after its stream (ADR-0050)
     ownerRef.current = undefined;
     cancelRef.current = null;
@@ -136,7 +131,7 @@ export function useChatStreamTransport(
     generationRef.current = undefined;
     clearPendingReplay();
     closeStreamRef.current();
-  }, [clearPendingReplay]);
+  }, [cancelPendingBatch, clearPendingReplay]);
 
   const onNodeEvent = useCallback(
     (frame: ExecutionEventData) => {
@@ -151,7 +146,7 @@ export function useChatStreamTransport(
       const frameQuestionId = nonEmptyString(frame.question_id);
       if ((generation || generationRef.current) && frameQuestionId && questionIdRef.current && frameQuestionId !== questionIdRef.current) return;
       // An agent_state (contract 1.38) drives the avatar; the reducer only stamps its participant.
-      if (applyAgentAvatarFrame(ownerRef.current, frame)) { setChatHistory((prev) => applyChatStreamFrame(prev, frame, contextRef.current ?? {})); return; }
+      if (applyAgentAvatarFrame(ownerRef.current, frame)) { flushPendingBatch(); setChatHistory((prev) => applyChatStreamFrame(prev, frame, contextRef.current ?? {})); return; }
       if (generation) generationRef.current = generation;
       // Preserve the admitted question link when a durable frame omits it.
       const identifiedFrame = {
@@ -159,16 +154,22 @@ export function useChatStreamTransport(
         question_id: frameQuestionId ?? questionIdRef.current,
         execution_generation: generation ?? generationRef.current,
       };
-      const replayInto = takePendingReplay();
-      setChatHistory((prev) => {
-        const replayed = replayInto === undefined ? prev : resetTurnForReplay(prev, replayInto);
-        // Bind assembly results that arrive without agent_start to the admitted generation, clearing prior-generation failure/delegation state.
-        const owned = generation && replayed.some((message) => message.id === responseId && message.executionGeneration !== generation)
-          ? replayed.map((message) => message.id === responseId ? { ...message, executionGeneration: generation, isStreaming: true, isLoading: true, delegationNotices: undefined, failureCode: undefined, failureCap: undefined, exception: undefined } : message) : replayed;
-        return stampExecution(applyChatStreamFrame(owned, identifiedFrame, contextRef.current ?? {}), responseId, executionRef.current);
-      });
-      // Success progress precedes full_message; the result releases the durable observer.
+      const entry: QueuedChatStreamFrame = {
+        frame: identifiedFrame,
+        replayInto: takePendingReplay(),
+        responseId,
+        executionId: executionRef.current,
+        generation,
+      };
       const terminal = isObserverTerminalFrame(identifiedFrame, generationRef.current);
+      // Coalesce high-frequency text/tool deltas per animation frame, while flushing synchronously on lifecycle/pause/terminal boundaries.
+      if (!terminal && isBatchableDeltaFrame(identifiedFrame)) {
+        enqueueBatch(entry, ownerRef.current);
+        return;
+      }
+      flushPendingBatch();
+      setChatHistory((prev) => applyQueuedChatFrame(prev, entry, contextRef.current ?? {}));
+      // Success progress precedes full_message; the result releases the durable observer.
       if (terminal) settleAgentAvatars(ownerRef.current, identifiedFrame);
       if (terminal && (identifiedFrame.content === null || identifiedFrame.content === undefined) && resultReference(identifiedFrame)) {
         const target = cancelRef.current, owner = ownerRef.current, currentGeneration = generationRef.current, epoch = runEpochRef.current;
@@ -194,7 +195,7 @@ export function useChatStreamTransport(
       if (shouldForwardAgentEvent(identifiedFrame.type))
         onAgentEventRef.current?.(identifiedFrame);
     },
-    [setChatHistory, detach, refreshContext, ownsRun, takePendingReplay],
+    [setChatHistory, detach, enqueueBatch, flushPendingBatch, refreshContext, ownsRun, takePendingReplay],
   );
 
   /**
@@ -206,6 +207,7 @@ export function useChatStreamTransport(
    */
   const failWith = useCallback(
     (reason: string, failureCode?: string, failureCap?: string) => {
+      flushPendingBatch();
       const streamContext = contextRef.current;
       const questionId = questionIdRef.current;
       const responseMessageId = cancelRef.current?.messageGroupUuid;
@@ -215,12 +217,13 @@ export function useChatStreamTransport(
       );
       onStreamErrorRef.current?.(reason);
     },
-    [setChatHistory, detach],
+    [setChatHistory, detach, flushPendingBatch],
   );
 
   const onFailed = useCallback(
     (frame: ExecutionEventData) => {
       if (!ownsRun() || (activeConversationRef.current !== undefined && activeConversationRef.current !== ownerRef.current)) return;
+      flushPendingBatch();
       // The terminal body has no turn identity. Bind it to the admitted observer
       // before detach clears that identity, including failures without progress.
       const responseId = cancelRef.current?.messageGroupUuid, generation = generationRef.current, reason = runtimeFailureReason(frame);
@@ -237,7 +240,7 @@ export function useChatStreamTransport(
         typeof frame['cap'] === 'string' && frame['cap'] !== '' ? frame['cap'] : undefined,
       );
     },
-    [failWith, refreshContext, setChatHistory, takePendingReplay, ownsRun],
+    [failWith, flushPendingBatch, refreshContext, setChatHistory, takePendingReplay, ownsRun],
   );
 
   // A reattach that never opened (see PendingReplay.isArmed) is given up:
@@ -266,12 +269,7 @@ export function useChatStreamTransport(
   useEffect(() => {
     if (!isStreaming) return;
     const owner = ownerRef.current;
-    if (
-      owner === undefined ||
-      conversationUuid === undefined ||
-      owner === conversationUuid
-    )
-      return;
+    if (owner === undefined || conversationUuid === undefined || owner === conversationUuid) return;
     detach();
   }, [conversationUuid, isStreaming, detach]);
 
@@ -284,12 +282,7 @@ export function useChatStreamTransport(
    * stream to watch.
    */
   const subscribeToRun = useCallback(
-    (
-      accepted: AgentExecutionStart,
-      runConversationUuid: string,
-      projectId: string | number,
-      questionId?: string,
-    ): boolean => {
+    (accepted: AgentExecutionStart, runConversationUuid: string, projectId: string | number, questionId?: string): boolean => {
       if (!accepted.events_url) return false;
       // The user left this conversation while the POST was in flight. The run
       // EXISTS server-side now, so nothing subscribes: those frames belong to

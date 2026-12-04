@@ -265,3 +265,15 @@ func defaultPersonEndAppender() securityaudit.Appender {
 	}
 	return appender
 }
+
+// SessionElevationEnder is a browser session store that ends the elevation
+// of a session in the transaction that revokes the session (logout,
+// revoke-all): browsersession.PostgresStore. The composition root hands it
+// to the router, and the start route is mounted only with one (story R2.2c,
+// api.ElevationStartControls), so no build can start an elevation that a
+// logout does not end.
+type SessionElevationEnder interface {
+	// EndsSessionElevations reports that the store runs
+	// EndSessionElevations on every revocation.
+	EndsSessionElevations() bool
+}

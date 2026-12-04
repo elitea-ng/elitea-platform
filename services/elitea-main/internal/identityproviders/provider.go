@@ -68,6 +68,14 @@ var ErrUnknownKind = errors.New("identityproviders: unknown provider kind")
 // ErrNotFound reports that no row carries the key.
 var ErrNotFound = errors.New("identityproviders: no such identity provider")
 
+// ErrUnreadableDefinition: a stored row was read but its kind or its
+// document does not decode (a hand edit, a row a newer version wrote). The
+// composition root treats it as a degraded provider, never as a reason not
+// to start (ADR-0059 decision 5, "Main does not start"; story R2.7b): the
+// sealed break-glass sign-in must stay reachable while a broken row is
+// repaired. On the request path it stays an error.
+var ErrUnreadableDefinition = errors.New("identityproviders: the stored definition is unreadable")
+
 // ErrNoPool reports that the store was built without a database pool. It is a
 // composition failure, not a request failure, and callers answer 503 rather
 // than treating it as "no providers are configured" — the second reading turns

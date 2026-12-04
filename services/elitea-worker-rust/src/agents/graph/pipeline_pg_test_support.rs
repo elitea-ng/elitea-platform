@@ -30,8 +30,13 @@ pub(super) const APP: &str = "elitea-agent-v1";
 pub(super) const USER: &str = "user-1";
 pub(super) const SESSION: &str = "session-1";
 pub(super) const ROOT: &str = "pipeline-root";
-pub(super) const CHECKPOINT_MIGRATION: &str =
-    include_str!("../../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql");
+pub(super) const CHECKPOINT_MIGRATION: &str = concat!(
+    include_str!("../../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql"),
+    "\n",
+    include_str!(
+        "../../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
+    ),
+);
 
 pub(super) async fn run(
     definition: &PipelineDefinition,

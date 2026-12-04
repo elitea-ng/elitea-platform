@@ -34,8 +34,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate —
- * see `./adminUiConfig`. Every mutation is authorised server-side on each
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. Every mutation is authorised server-side on each
  * request; the flags here only decide what is worth rendering.
  */
 import { useMemo, useState } from 'react';
@@ -48,6 +48,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
+import MuiLink from '@mui/material/Link';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Tooltip from '@mui/material/Tooltip';
@@ -58,13 +59,14 @@ import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminBulkInviteDialog } from './AdminBulkInviteDialog';
+import { accessTabHref } from './accessTabs';
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { AdminEntitlementsExportButton } from './AdminEntitlementsExportButton';
 import { AdminUserDevicesDrawer } from './AdminUserDevicesDrawer';
 import { AdminUsersTable, type AdminUserRowActions } from './AdminUsersTable';
 import type { AdminUserRow } from './api/adminUsersApi';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWriteControl } from './adminWriteAccess';
 import { UserActivityDrawer } from './UserActivityDrawer';
 import { ADMIN_USERS_PAGE_SIZE, useAdminUsersPage } from './useAdminUsersPage';
@@ -81,7 +83,7 @@ export function AdminUsers() {
 function UsersPage() {
   const state = useAdminUsersPage();
   const writeControl = useAdminWriteControl();
-  const manageControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.usersManage);
+  const manageControl = useAdminActionControl(ADMIN_ACTION.usersManage);
   // The cross-project bulk invite (issue 247). It lives on this page because
   // its subject is ACCOUNTS: the legacy runtime put "add every user to a
   // project" under Invites, beside the global user list, and the picker it
@@ -190,6 +192,13 @@ function UsersPage() {
       </Box>
 
       <AdminViewOnlyNotice />
+
+      <Typography variant="bodySmall" color="role.text">
+        {t('pages.admin.users.accessHint', 'Every administrator, with all of their roles, is listed on the Access page:')}{' '}
+        <MuiLink href={accessTabHref('administrators')} data-testid="admin-users-access-link">
+          {t('pages.admin.nav.access', 'Access')}
+        </MuiLink>
+      </Typography>
 
       <Tabs value={state.activeTab} onChange={state.onTabChange} sx={{ minHeight: '2.5rem' }}>
         <Tab

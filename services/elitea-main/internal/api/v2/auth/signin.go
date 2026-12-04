@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
@@ -38,9 +40,8 @@ func issueBrowserSession(
 		// policy clamped it, so the cookie never outlives its row.
 		value, lifetime, err := manager.CreateCookie(r.Context(), request)
 		if err != nil {
-			slog.Error("the browser session could not be created",
-				"err", err, "provider", request.Provider, "user_id", request.UserID)
-			http.Error(w, "session could not be created", http.StatusInternalServerError)
+			httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+				faults.New(faults.AuthSessionCreateFailed, err, slog.String("provider", request.Provider), slog.Int64("user_id", request.UserID)))
 			return false
 		}
 		browsersession.SetCookie(w, value, secureCookies, lifetime)
@@ -59,6 +60,61 @@ func issueBrowserSession(
 		MaxAge:   86400,
 	})
 	return true
+}
+
+// boundSessionRef answers the reference of the live browser session that
+// starts a LIMITED sign-in, to bind to its signed login state (issue 2597),
+// and 0 for an ordinary sign-in or a browser with no live session.
+func boundSessionRef(manager *browsersession.Manager, r *http.Request, limited bool) int64 {
+	if !limited || manager == nil {
+		return 0
+	}
+	cookie, err := r.Cookie(browsersession.CookieName)
+	if err != nil || cookie.Value == "" {
+		return 0
+	}
+	session, err := manager.Validate(r.Context(), cookie.Value)
+	if err != nil {
+		return 0
+	}
+	return session.Ref
+}
+
+// issueOrStepUpBrowserSession completes a sign-in. A limited sign-in whose
+// login state bound a session (sessionRef) renews THAT session in place when
+// the callback presents it again, it is still live, and the verified person
+// and plane are its own (browsersession.Manager.StepUpCookie): the session
+// keeps its reference, so an elevation request made in it can be started
+// (ADR-0059 decision 5, "Path 1" step 4; issue 2597). Every other case writes
+// a new session, as an ordinary sign-in does.
+//
+// replaced is the cookie value the step-up retired, or "": what was bound to
+// that value (the Entra custody, by its digest) must be released by it,
+// because no later logout can name it.
+func issueOrStepUpBrowserSession(
+	w http.ResponseWriter,
+	manager *browsersession.Manager,
+	secretKey string,
+	secureCookies bool,
+	sessionRef int64,
+	request browsersession.NewSession,
+	r *http.Request,
+) (issued bool, replaced string) {
+	if manager != nil && sessionRef > 0 {
+		if cookie, err := r.Cookie(browsersession.CookieName); err == nil && cookie.Value != "" {
+			value, lifetime, stepped, err := manager.StepUpCookie(r.Context(), cookie.Value, sessionRef, request)
+			if err != nil {
+				httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+					faults.New(faults.AuthSessionCreateFailed, err, slog.String("provider", request.Provider), slog.Int64("user_id", request.UserID)))
+				return false, ""
+			}
+			if stepped {
+				browsersession.SetCookie(w, value, secureCookies, lifetime)
+				return true, cookie.Value
+			}
+		}
+	}
+	return issueBrowserSession(w, manager, secretKey, secureCookies, request, r), ""
 }
 
 // ensurePersonalProject asks for the caller's personal project at SIGN-IN and

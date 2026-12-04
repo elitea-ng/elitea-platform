@@ -31,3 +31,10 @@ by the agent-desktop authors (https://github.com/vercel-labs/agent-desktop, comm
 b43ac4f6e892ef608f8851428613c4009f0e84c7): the crates core, macos, windows and linux,
 vendored with four patches in libs/rust/vendor/agent-desktop/ (see
 libs/rust/vendor/README.md) and used by libs/rust/desktop-control/.
+
+This product includes data from the Open Cybersecurity Schema Framework
+(Apache-2.0, https://github.com/ocsf/ocsf-schema, version 1.1.0, exported from
+https://schema.ocsf.io/1.1.0/export/schema), which includes the ICD Schema
+developed by Symantec, a division of Broadcom: the classes and objects that
+the security signal export uses, pruned, in libs/jsonschema/audit/v1/ocsf/1.1.0/
+(see the README.md and NOTICE files there).

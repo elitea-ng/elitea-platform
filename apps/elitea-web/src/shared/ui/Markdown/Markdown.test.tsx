@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import DOMPurify from 'dompurify';
 
 import { renderWithTheme } from '../lib/testTheme';
 import { Markdown } from '.';
@@ -140,6 +141,66 @@ describe('Markdown', () => {
         <Markdown spokenRange={{ start: 9999, end: 10005 }}>{'short text'}</Markdown>,
       );
       expect(container.querySelector('mark')).toBeNull();
+    });
+  });
+
+  describe('streaming block memoization and XSS sanitization', () => {
+    it('does not re-sanitize completed blocks while streaming tokens into the trailing 4KB+ block', () => {
+      const sanitizeSpy = vi.spyOn(DOMPurify, 'sanitize');
+      try {
+        const completedBlocks = Array.from(
+          { length: 12 },
+          (_, index) => `Completed paragraph ${index} ${'x'.repeat(320)}`,
+        ).join('\n\n');
+        const initialDoc = `${completedBlocks}\n\nTrailing`;
+
+        const { rerender } = renderWithTheme(<Markdown>{initialDoc}</Markdown>);
+        expect(sanitizeSpy).toHaveBeenCalledTimes(13);
+
+        sanitizeSpy.mockClear();
+        for (let step = 1; step <= 8; step += 1) {
+          rerender(<Markdown>{`${initialDoc} token-${step}`}</Markdown>);
+        }
+        // Only the single trailing live block re-parses & sanitizes per token (8 calls, not 13 * 8 = 104).
+        expect(sanitizeSpy).toHaveBeenCalledTimes(8);
+      } finally {
+        sanitizeSpy.mockRestore();
+      }
+    });
+
+    it('keeps fenced code blocks with blank lines intact instead of splitting inside the fence', () => {
+      const source = 'Intro\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\nTrailing';
+      const { container } = renderWithTheme(<Markdown>{source}</Markdown>);
+      const code = container.querySelector('pre > code');
+      expect(code?.textContent).toBe('const a = 1;\n\nconst b = 2;');
+    });
+
+    it('strips <script>, style="...", onerror=, and javascript: URLs in both memoized completed blocks and trailing streaming blocks', () => {
+      const completedXss = [
+        '# Safe Title',
+        '',
+        'Completed XSS: <script>window.__xssCompleted = 1</script><div style="position:fixed;inset:0;color:red">styled</div><img src="https://example.com/a.png" onerror="window.__xssImg = 1">',
+        '',
+        '[bad link](javascript:alert(1))',
+      ].join('\n\n');
+
+      const trailingXss =
+        'Streaming XSS: <script>window.__xssLive = 1</script><span style="background:red" onclick="alert(2)">live</span><img src="x" onerror="alert(3)">';
+
+      const { container, rerender } = renderWithTheme(
+        <Markdown>{`${completedXss}\n\n${trailingXss.slice(0, 40)}`}</Markdown>,
+      );
+      rerender(<Markdown>{`${completedXss}\n\n${trailingXss}`}</Markdown>);
+
+      const html = container.innerHTML;
+      expect(html).not.toContain('<script');
+      expect(html).not.toContain('__xss');
+      expect(html).not.toContain('style=');
+      expect(html).not.toContain('onerror');
+      expect(html).not.toContain('onclick');
+      expect(html).not.toContain('javascript:');
+      expect(container.textContent).toContain('styled');
+      expect(container.textContent).toContain('live');
     });
   });
 });

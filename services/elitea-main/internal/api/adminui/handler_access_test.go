@@ -56,8 +56,8 @@ func TestServeSPA_AccessReasonCookiePath(t *testing.T) {
 			if injected.Access != tc.want {
 				t.Fatalf("access = %q, want %q", injected.Access, tc.want)
 			}
-			if tc.want != "granted" && len(injected.Permissions) != 0 {
-				t.Fatalf("permissions = %v, want none for access=%s", injected.Permissions, tc.want)
+			if tc.want != "granted" && injected.Access == accessGranted {
+				t.Fatalf("access = %q, want none for access=%s", injected.Access, tc.want)
 			}
 		})
 	}

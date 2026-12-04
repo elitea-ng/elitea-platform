@@ -797,6 +797,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	var agentFreezer agentexecutionapp.CurrentApplicationVersionFreezer
 	var agentNestedVersions storage.CurrentApplicationVersionSource
 	var dbActionCreds *repos.DBActionCredentials
+	var orchestratorCapabilities *agentexecutionapp.OrchestratorCapabilityService
 	if config.AgentExecutionDispatchEnabled {
 		agentLimits := limits
 		agentLimits.MaxTransportMessageBytes = productionIndexTransportMessageBytes
@@ -819,7 +820,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if err != nil {
 			return nil, fmt.Errorf("construct agent execution producer: %w", err)
 		}
-		agentProducer.WithEgressPolicy(commandPolicy).WithDispatchRefusals(dispatchRefusals)
+		rootBudgetStore, rootBudgetErr := repos.NewRootBudgetStore(dependencies.AdmissionPool)
+		if rootBudgetErr != nil {
+			return nil, fmt.Errorf("construct root budget store: %w", rootBudgetErr)
+		}
+		agentProducer.WithEgressPolicy(commandPolicy).WithDispatchRefusals(dispatchRefusals).WithRootBudget(rootBudgetStore)
 		// Every agent execution command carries its delegation policy
 		// (ADR-0044 decision 3) once the section was saved; before that the
 		// command is unchanged byte for byte, so an older worker accepts it.
@@ -1106,6 +1111,15 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		// MemoriesRepo (main.go) — see that field's own comment.
 		if codeSources != nil {
 			agentStart.WithOriginalSourceDefinitions(codeSources)
+		}
+		orchestratorCapRepo, orchCapErr := repos.NewOrchestratorCapabilitiesRepository(dependencies.AdmissionPool)
+		if orchCapErr != nil {
+			return nil, fmt.Errorf("construct orchestrator capabilities repository: %w", orchCapErr)
+		}
+		agentStart.WithOrchestratorCapabilities(orchestratorCapRepo)
+		orchestratorCapabilities, orchCapErr = agentexecutionapp.NewOrchestratorCapabilityService(orchestratorCapRepo)
+		if orchCapErr != nil {
+			return nil, fmt.Errorf("construct orchestrator capability service: %w", orchCapErr)
 		}
 		var dbCredsErr error
 		dbActionCreds, dbCredsErr = repos.NewDBActionCredentials(
@@ -2891,6 +2905,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	}
 	if attachmentObjects != nil {
 		publicRoutes.AttachmentExtraction = attachmentObjects
+	}
+	if orchestratorCapabilities != nil {
+		publicRoutes.OrchestratorCapabilities = orchestratorCapabilities
 	}
 
 	closeNATS = false

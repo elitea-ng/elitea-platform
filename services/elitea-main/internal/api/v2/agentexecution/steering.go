@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -102,12 +104,12 @@ func NewCurrentAgentSteeringRoute(
 func (handler *steeringHandler) target(writer http.ResponseWriter, request *http.Request) (agentexecutionapp.SteeringTarget, bool) {
 	user, authenticated := auth.UserFromContext(request.Context())
 	if !authenticated {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return agentexecutionapp.SteeringTarget{}, false
 	}
 	actorUserID, owningUser := user.OwningUserID()
 	if !owningUser {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return agentexecutionapp.SteeringTarget{}, false
 	}
 	projectID, validProject := positiveCanonicalID(chi.URLParam(request, "projectID"))
@@ -166,7 +168,7 @@ func (handler *steeringHandler) queue(writer http.ResponseWriter, request *http.
 	if err != nil {
 		handler.limiter.Refund(limitKey)
 		handler.record(request, target, "queue", content, err)
-		writeSteeringError(request.Context(), writer, err)
+		writeSteeringError(request, writer, err)
 		return
 	}
 	handler.record(request, target, "queue", content, nil)
@@ -180,7 +182,7 @@ func (handler *steeringHandler) list(writer http.ResponseWriter, request *http.R
 	}
 	messages, err := handler.steering.List(request.Context(), target)
 	if err != nil {
-		writeSteeringError(request.Context(), writer, err)
+		writeSteeringError(request, writer, err)
 		return
 	}
 	writeSteeringList(writer, messages)
@@ -221,7 +223,7 @@ func (handler *steeringHandler) handOff(writer http.ResponseWriter, request *htt
 	})
 	if err != nil {
 		handler.record(request, target, "hand-off", "", err)
-		writeSteeringError(request.Context(), writer, err)
+		writeSteeringError(request, writer, err)
 		return
 	}
 	if len(messages) > 0 {
@@ -257,7 +259,7 @@ func (handler *steeringHandler) edit(writer http.ResponseWriter, request *http.R
 	})
 	handler.record(request, target, "edit", content, err)
 	if err != nil {
-		writeSteeringError(request.Context(), writer, err)
+		writeSteeringError(request, writer, err)
 		return
 	}
 	writeJSON(writer, http.StatusOK, steeringView(message))
@@ -277,7 +279,7 @@ func (handler *steeringHandler) remove(writer http.ResponseWriter, request *http
 	})
 	handler.record(request, target, "remove", "", err)
 	if err != nil {
-		writeSteeringError(request.Context(), writer, err)
+		writeSteeringError(request, writer, err)
 		return
 	}
 	writer.Header().Set("Cache-Control", "no-store")
@@ -303,7 +305,7 @@ func (handler *steeringHandler) record(request *http.Request, target agentexecut
 		Timestamp:  handler.now().UTC(),
 		UserID:     audit.ID(target.ActorUserID),
 		ProjectID:  audit.ID(target.ProjectID),
-		EventType:  "chat",
+		EventType:  audit.EventTypeChat,
 		Action:     action,
 		HTTPMethod: request.Method,
 		HTTPRoute:  chi.RouteContext(request.Context()).RoutePattern(),
@@ -361,7 +363,7 @@ func steeringCode(err error) string {
 	}
 }
 
-func writeSteeringError(ctx context.Context, writer http.ResponseWriter, err error) {
+func writeSteeringError(request *http.Request, writer http.ResponseWriter, err error) {
 	code := steeringCode(err)
 	switch code {
 	case "steering_invalid", "idempotency_key_required":
@@ -379,10 +381,10 @@ func writeSteeringError(ctx context.Context, writer http.ResponseWriter, err err
 	case "steering_not_pending":
 		writeSteeringCode(writer, http.StatusConflict, code, "The steering message is no longer pending.")
 	case "timeout":
-		writeError(writer, http.StatusGatewayTimeout, "Steering request timed out")
+		writeRequestFault(writer, request, http.StatusGatewayTimeout, faults.ApiGatewayTimeout, err)
 	default:
-		slog.WarnContext(ctx, "steering request failed", "error_class", "steering_store")
-		writeError(writer, http.StatusBadGateway, "The steering message could not be recorded")
+		httperr.Write(writer, request, slog.Default(), http.StatusBadGateway,
+			faults.Unexpected(err, slog.String("error_class", "steering_store")))
 	}
 }
 

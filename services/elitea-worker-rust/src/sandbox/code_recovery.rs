@@ -160,7 +160,7 @@ pub(crate) fn valid_original_visit(
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b':'))
         && !thread.is_empty()
-        && thread.len() <= 512
+        && thread.len() <= 1024
         && !thread
             .chars()
             .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
@@ -476,5 +476,23 @@ mod tests {
         let mut wrong = binding;
         wrong.purpose = "platform_call".into();
         assert!(WholeCodeRecoveryReceipt::committed(wrong, visit, b"{}").is_err());
+    }
+    #[test]
+    fn valid_original_visit_admits_1024_byte_thread_and_refuses_1025() {
+        let activation = "a".repeat(64);
+        assert!(valid_original_visit(
+            &activation,
+            "Code_1",
+            &"t".repeat(1024),
+            1,
+            1
+        ));
+        assert!(!valid_original_visit(
+            &activation,
+            "Code_1",
+            &"t".repeat(1025),
+            1,
+            1
+        ));
     }
 }

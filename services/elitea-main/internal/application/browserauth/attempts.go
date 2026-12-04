@@ -33,6 +33,11 @@ const (
 	BrowserAttemptOIDCCallback BrowserAttemptStage = "oidc_callback"
 	BrowserAttemptSAMLBegin    BrowserAttemptStage = "saml_begin"
 	BrowserAttemptSAMLACS      BrowserAttemptStage = "saml_acs"
+	// BrowserAttemptSealedCredential is one submission of the sealed
+	// break-glass sign-in page (ADR-0059 R2.7b). It counts per client only
+	// and never against the global credential row: a flood from one client
+	// must not lock the page for the operator on another.
+	BrowserAttemptSealedCredential BrowserAttemptStage = "sealed_credential"
 )
 
 // ipv6ClientPrefixBits is the IPv6 grouping of AttemptClientKey: the
@@ -80,7 +85,7 @@ func (attempt BrowserAttempt) Validate() error {
 			return ErrInvalidBrowserAttempt
 		}
 	case BrowserAttemptFormBegin, BrowserAttemptOIDCBegin, BrowserAttemptOIDCCallback,
-		BrowserAttemptSAMLBegin, BrowserAttemptSAMLACS:
+		BrowserAttemptSAMLBegin, BrowserAttemptSAMLACS, BrowserAttemptSealedCredential:
 		if !zeroDigest {
 			return ErrInvalidBrowserAttempt
 		}

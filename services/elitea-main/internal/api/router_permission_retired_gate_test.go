@@ -14,8 +14,9 @@ package api_test
 //   - admin.RetiredPermissions(), which hides the names in the Roles matrix;
 //   - the code: no route gate, no later grant and no web gate may name a
 //     retired string. The web side is the permission constants AND every
-//     literal gate list in apps/elitea-web/src, such as the admin nav's
-//     `anyPermission`.
+//     literal gate list in apps/elitea-web/src (`anyPermission: [...]` and
+//     the like). The admin console names no permission since R4.9 (issue
+//     2623): the capability document decides what it shows.
 //
 // If a retired name gets a real check again, this test fails. The fix is to
 // remove the name from BOTH lists, in a new migration if rows must come back.
@@ -127,7 +128,7 @@ func TestRetiredPermissionsAreNeitherGatedNorGranted(t *testing.T) {
 	}
 
 	// The web app gates in more than one place: the permission constants, and
-	// literal lists such as the admin nav's `anyPermission`. Both are scanned.
+	// any literal gate list. Both are scanned.
 	for _, use := range webPermissionLiterals(t, filepath.Join(root, "../../apps/elitea-web/src")) {
 		if retired[use.name] {
 			t.Errorf("%s gates on the retired permission %q, which a shared migration deletes as checked by no code",
@@ -152,6 +153,62 @@ var (
 	webQuotedLiteral  = regexp.MustCompile(`'([^']+)'`)
 )
 
+// stripWebComments drops comments before the literals are paired: an
+// apostrophe in prose ("the server's") would otherwise pair with the next
+// quote and shift every literal after it. It tracks string literals, so a
+// `/*` or `//` inside a string is kept and hides no code.
+func stripWebComments(source string) string {
+	var out strings.Builder
+	var quote byte
+	for i := 0; i < len(source); i++ {
+		c := source[i]
+		switch {
+		case quote != 0:
+			out.WriteByte(c)
+			if c == '\\' && i+1 < len(source) {
+				i++
+				out.WriteByte(source[i])
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+			out.WriteByte(c)
+		case c == '/' && i+1 < len(source) && source[i+1] == '/':
+			for i < len(source) && source[i] != '\n' {
+				i++
+			}
+			if i < len(source) {
+				out.WriteByte('\n')
+			}
+		case c == '/' && i+1 < len(source) && source[i+1] == '*':
+			end := strings.Index(source[i+2:], "*/")
+			if end < 0 {
+				return out.String()
+			}
+			i += end + 3
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return out.String()
+}
+
+// webGateLiterals answers the permission strings one non-constants source
+// hands to a gate list or a permission hook.
+func webGateLiterals(source string) []string {
+	var names []string
+	for _, list := range webPermissionList.FindAllStringSubmatch(source, -1) {
+		for _, literal := range webQuotedLiteral.FindAllStringSubmatch(list[1], -1) {
+			names = append(names, literal[1])
+		}
+	}
+	for _, hook := range webPermissionHook.FindAllStringSubmatch(source, -1) {
+		names = append(names, hook[1])
+	}
+	return names
+}
+
 // webPermissionLiterals collects the permission strings the web app gates on.
 //
 // The source of every constant is shared/lib/permissions.ts, so each quoted
@@ -163,7 +220,7 @@ func webPermissionLiterals(t *testing.T, srcRoot string) []webPermissionUse {
 	t.Helper()
 	var uses []webPermissionUse
 	constants := filepath.Join(srcRoot, "shared", "lib", "permissions.ts")
-	gateSites := 0
+	constantLiterals := 0
 	err := filepath.WalkDir(srcRoot, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -180,53 +237,78 @@ func webPermissionLiterals(t *testing.T, srcRoot string) []webPermissionUse {
 			strings.Contains(name, ".gen.") || strings.Contains(name, ".msw.") {
 			return nil
 		}
-		source := readFile(t, path)
+		source := stripWebComments(readFile(t, path))
 		relative, _ := filepath.Rel(srcRoot, path)
 		if path == constants {
 			for _, literal := range webQuotedLiteral.FindAllStringSubmatch(source, -1) {
+				constantLiterals++
 				uses = append(uses, webPermissionUse{file: relative, name: literal[1]})
 			}
 			return nil
 		}
-		for _, list := range webPermissionList.FindAllStringSubmatch(source, -1) {
-			gateSites++
-			for _, literal := range webQuotedLiteral.FindAllStringSubmatch(list[1], -1) {
-				uses = append(uses, webPermissionUse{file: relative, name: literal[1]})
-			}
-		}
-		for _, hook := range webPermissionHook.FindAllStringSubmatch(source, -1) {
-			gateSites++
-			uses = append(uses, webPermissionUse{file: relative, name: hook[1]})
+		for _, name := range webGateLiterals(source) {
+			uses = append(uses, webPermissionUse{file: relative, name: name})
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("walk %s: %v", srcRoot, err)
 	}
-	// The admin nav alone has more than a dozen `anyPermission` lists. Fewer
-	// than ten gate sites means the patterns no longer match the source, and
-	// this scan would pass for the wrong reason.
-	if gateSites < 10 {
-		t.Fatalf("found only %d web gate sites under %s; the scan patterns no longer match the source", gateSites, srcRoot)
+	// The constants file names dozens of permissions. Fewer than ten literals
+	// means the file moved or its shape changed, and this scan would pass for
+	// the wrong reason.
+	if constantLiterals < 10 {
+		t.Fatalf("found only %d permission constants in %s; the scan no longer reads the source", constantLiterals, constants)
 	}
 	return uses
 }
 
-// The scan must find the strings the admin nav really gates on. Without this,
+// The scan must find the strings the web app really gates on. Without this,
 // a pattern that matched nothing would let every retired name through.
-func TestWebPermissionScanReadsTheAdminNav(t *testing.T) {
+func TestWebPermissionScanReadsTheConstants(t *testing.T) {
 	t.Parallel()
 
 	uses := webPermissionLiterals(t, filepath.Join(repoRootFrom(t), "../../apps/elitea-web/src"))
 	found := map[string]bool{}
 	for _, use := range uses {
-		if strings.HasSuffix(use.file, "adminNavGroups.ts") {
+		if strings.HasSuffix(use.file, "permissions.ts") {
 			found[use.name] = true
 		}
 	}
-	for _, want := range []string{"runtime.plugins", "configuration.branding", "projects.projects.projects.view"} {
+	for _, want := range []string{"models.chat.conversations.list", "models.chat.folders.update"} {
 		if !found[want] {
-			t.Errorf("the web scan did not read %q from adminNavGroups.ts", want)
+			t.Errorf("the web scan did not read %q from shared/lib/permissions.ts", want)
+		}
+	}
+}
+
+// The gate patterns match the shapes they exist for, though no web source
+// uses a literal there today (every gate names a constant): a pattern that
+// stopped matching would otherwise let a retired literal through unseen.
+// The comment stripper keeps code after a `/*` inside a string.
+func TestWebGatePatternsMatch(t *testing.T) {
+	t.Parallel()
+
+	source := stripWebComments(`const marker = '/*';
+const gate = { anyPermission: ['a.list'] }; // the server's own
+/* requirePermission(['commented.out']) */
+const held = useHasProjectPermission(projectId, 'b.hook');
+const tail = "*/";`)
+	got := webGateLiterals(source)
+	if !slices.Equal(got, []string{"a.list", "b.hook"}) {
+		t.Errorf("gate literals = %v, want [a.list b.hook]", got)
+	}
+}
+
+// The admin console names no permission: what it shows comes from the
+// capability document alone (ADR-0059 decision 6, R4.9, issue 2623). A gate
+// list under pages/admin would be a second statement of the server's table.
+func TestAdminConsoleNamesNoPermissionGate(t *testing.T) {
+	t.Parallel()
+
+	for _, use := range webPermissionLiterals(t, filepath.Join(repoRootFrom(t), "../../apps/elitea-web/src")) {
+		if strings.HasPrefix(use.file, filepath.Join("pages", "admin")+string(filepath.Separator)) {
+			t.Errorf("%s gates on %q; the console reads the capability document instead", use.file, use.name)
 		}
 	}
 }

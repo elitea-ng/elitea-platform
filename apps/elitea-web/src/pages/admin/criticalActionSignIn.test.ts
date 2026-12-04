@@ -1,0 +1,150 @@
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+
+import { saveReauthenticationDraft } from '@/shared/api/auth/reauthentication';
+import { EliteaApiError, type ReplayableRequest } from '@/shared/api/generated/mutator';
+
+import { criticalActionOf, signInAgainForCriticalAction, takeCriticalActionReplay } from './criticalActionSignIn';
+
+const PAGE = '/admin/app/users?q=1';
+
+const SET_ADMIN_ROLE: ReplayableRequest = {
+  method: 'POST',
+  url: '/admin/auth_users/administration',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ action: 'set_admin_role', user_id: 7, role_names: ['admin'], reason_code: 'request', reason: 'ticket 1' }),
+};
+
+function refused(request: ReplayableRequest | undefined, method: string | null = 'oidc'): EliteaApiError {
+  return new EliteaApiError(
+    {
+      kind: 'http',
+      status: 401,
+      url: '/api/v2/x',
+      body: { error: { code: 'reauthentication_required' }, reauthentication: { max_age: 900, method } },
+    },
+    request,
+  );
+}
+
+function navigator(): { assign: Mock<(url: string) => void>; currentPath: () => string } {
+  return { assign: vi.fn<(url: string) => void>(), currentPath: () => PAGE };
+}
+
+afterEach(() => {
+  window.sessionStorage.clear();
+});
+
+describe('criticalActionOf', () => {
+  it('names the critical entry of a write by its route', () => {
+    expect(criticalActionOf('POST', '/admin/auth_users/administration')).toBe(
+      'POST /api/v2/admin/auth_users/{mode} set_admin_role',
+    );
+    expect(criticalActionOf('DELETE', '/projects/project/administration/12?x=1')).toBe(
+      'DELETE /api/v2/projects/project/{mode}/{projectID}',
+    );
+  });
+
+  it('names a route with several critical outcomes by the route alone, never by one outcome', () => {
+    expect(criticalActionOf('PUT', '/admin/identity_providers/administration/corporate')).toBe(
+      'PUT /api/v2/admin/identity_providers/administration/{key}',
+    );
+  });
+
+  it('names nothing for a route that is not critical', () => {
+    expect(criticalActionOf('POST', '/auth/token/')).toBeNull();
+    expect(criticalActionOf('GET', '/admin/auth_users/administration')).toBeNull();
+    expect(criticalActionOf('POST', '/admin/auth_users/administration/extra')).toBeNull();
+  });
+});
+
+describe('the round trip', () => {
+  it('keeps the refused write with its reason, starts the sign-in the server named, and returns to the page', () => {
+    const nav = navigator();
+    expect(signInAgainForCriticalAction(refused(SET_ADMIN_ROLE), nav)).toBe('started');
+    expect(nav.assign).toHaveBeenCalledWith(
+      `/auth/oidc/login?max_age=900&target_to=${encodeURIComponent(PAGE)}`,
+    );
+
+    const replay = takeCriticalActionReplay(PAGE);
+    expect(replay).toEqual({ action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role', request: SET_ADMIN_ROLE, page: PAGE });
+    expect(JSON.parse(replay?.request?.body ?? '{}')).toMatchObject({ reason_code: 'request', reason: 'ticket 1' });
+    // Read once.
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+  });
+
+  it('uses the Form password prompt on a Form deployment', () => {
+    const nav = navigator();
+    expect(signInAgainForCriticalAction(refused(SET_ADMIN_ROLE, 'form'), nav)).toBe('started');
+    expect(nav.assign).toHaveBeenCalledWith(`/auth/form/reauthenticate?target_to=${encodeURIComponent(PAGE)}`);
+  });
+
+  it('says unavailable, and keeps nothing, when the session has no sign-in to renew (a sealed session)', () => {
+    const nav = navigator();
+    expect(signInAgainForCriticalAction(refused(SET_ADMIN_ROLE, null), nav)).toBe('unavailable');
+    expect(nav.assign).not.toHaveBeenCalled();
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+  });
+
+  it('ignores every other failure', () => {
+    const nav = navigator();
+    expect(signInAgainForCriticalAction(new Error('boom'), nav)).toBe('none');
+    expect(signInAgainForCriticalAction(refused(undefined), nav)).toBe('none');
+    expect(signInAgainForCriticalAction(refused({ ...SET_ADMIN_ROLE, url: '/auth/token/' }), nav)).toBe('none');
+    expect(nav.assign).not.toHaveBeenCalled();
+  });
+
+  it('keeps a write of a route that carries a secret by name only, and asks to repeat it', () => {
+    const nav = navigator();
+    const providerKey = {
+      method: 'POST' as const,
+      url: '/admin/gateway/providers',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'p', api_key: 'sk-secret', reason_code: 'request' }),
+    };
+    expect(signInAgainForCriticalAction(refused(providerKey), nav)).toBe('started');
+    const stored = Array.from({ length: window.sessionStorage.length }, (_, i) => window.sessionStorage.key(i) ?? '')
+      .map((key) => window.sessionStorage.getItem(key) ?? '')
+      .join('\n');
+    expect(stored).toContain('gateway/providers');
+    expect(stored).not.toContain('sk-secret');
+    expect(takeCriticalActionReplay(PAGE)).toEqual({ action: 'POST /api/v2/admin/gateway/providers', page: PAGE });
+
+    const rotate = { method: 'POST' as const, url: '/admin/scim_clients/administration/4/rotate', headers: undefined, body: undefined };
+    expect(signInAgainForCriticalAction(refused(rotate), nav)).toBe('started');
+    expect(takeCriticalActionReplay(PAGE)?.request).toBeUndefined();
+  });
+
+  it('returns to the page even when the page rewrote its query', () => {
+    signInAgainForCriticalAction(refused(SET_ADMIN_ROLE), navigator());
+    expect(takeCriticalActionReplay('/admin/app/users?q=2&sort=name')?.request).toEqual(SET_ADMIN_ROLE);
+  });
+
+  it('drops a kept write for another page, or one that names a route that is not critical', () => {
+    signInAgainForCriticalAction(refused(SET_ADMIN_ROLE), navigator());
+    expect(takeCriticalActionReplay('/admin/app/roles')).toBeNull();
+
+    saveReauthenticationDraft('admin-critical-action', {
+      action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role',
+      request: { ...SET_ADMIN_ROLE, url: '/auth/token/' },
+      page: PAGE,
+    });
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+
+    saveReauthenticationDraft('admin-critical-action', { action: 'x', request: { method: 'GET', url: '/admin/x' }, page: PAGE });
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+
+    // A name-only draft must name a route that is never replayed.
+    saveReauthenticationDraft('admin-critical-action', {
+      action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role',
+      page: PAGE,
+    });
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+    // A full draft of a route that is never replayed is dropped.
+    saveReauthenticationDraft('admin-critical-action', {
+      action: 'POST /api/v2/admin/gateway/providers',
+      request: { method: 'POST', url: '/admin/gateway/providers', body: '{}' },
+      page: PAGE,
+    });
+    expect(takeCriticalActionReplay(PAGE)).toBeNull();
+  });
+});

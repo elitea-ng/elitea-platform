@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -295,12 +296,12 @@ func scanProvider(row rowScanner) (Provider, error) {
 	}
 	parsed, err := ParseKind(kind)
 	if err != nil {
-		return Provider{}, err
+		return Provider{}, fmt.Errorf("%w: provider %q: %w", ErrUnreadableDefinition, provider.Key, err)
 	}
 	provider.Kind = parsed
 	provider.UpdatedAt = updated
 	if err := decodeDocument(&provider, document); err != nil {
-		return Provider{}, err
+		return Provider{}, fmt.Errorf("%w: provider %q: %w", ErrUnreadableDefinition, provider.Key, err)
 	}
 	return provider, nil
 }

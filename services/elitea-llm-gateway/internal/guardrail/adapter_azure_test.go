@@ -81,7 +81,7 @@ func TestAzureAnalyzeAndShieldMapToFindings(t *testing.T) {
 		t.Fatalf("verdicts = %+v", v)
 	}
 	got := strings.Join(v[0].Labels, ",")
-	if got != "blocklist,hate,prompt_injection" {
+	if got != "blocklist,confidence:medium,hate,prompt_injection" {
 		t.Fatalf("labels = %s", got)
 	}
 	if v[0].MaxScore != 1 {

@@ -360,4 +360,59 @@ describe('RunStateDialog', () => {
     );
     expect(screen.getByText('Timeline step:').nextSibling).toHaveTextContent('start');
   });
+
+  it('surfaces typed failureCode, readable message, and copyable supportRef on errored runs', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    renderWithTheme(
+      <RunStateDialog
+        data={baseData({
+          status: 'Error',
+          failureCode: 'AUTHORIZATION_FAILED',
+          error: 'Database egress was refused by policy.',
+          supportRef: 'exec-support-123',
+          timeline: [
+            {
+              id: 'db_query',
+              status: 'Error',
+              created_at: '2024-01-01T00:00:00.000Z',
+              state: {
+                node_errors: [
+                  {
+                    node: 'db_query',
+                    handled: 'continue',
+                    code: 'pipeline.db.egress_refused',
+                    support_ref: 'node-ref-42',
+                    message: 'DB egress refused',
+                  },
+                ],
+              },
+            },
+          ],
+        })}
+        state={{}}
+        open
+        onClose={vi.fn()}
+        onStop={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    const banner = screen.getByTestId('pipeline-run-details-error-banner');
+    expect(banner).toHaveTextContent('Authorization refused');
+    expect(screen.getByTestId('pipeline-run-details-error-code')).toHaveTextContent('AUTHORIZATION_FAILED');
+    expect(banner).toHaveTextContent('Database egress was refused by policy.');
+    expect(screen.getByTestId('pipeline-run-details-error-support-ref')).toHaveTextContent('Support ref: exec-support-123');
+
+    fireEvent.click(screen.getByTestId('pipeline-run-details-copy-support-ref'));
+    expect(writeText).toHaveBeenCalledWith('exec-support-123');
+
+    expect(screen.getByTestId('pipeline-run-details-continued-failure-code-0')).toHaveTextContent('pipeline.db.egress_refused');
+    fireEvent.click(screen.getByTestId('pipeline-run-details-continued-failure-copy-0'));
+    expect(writeText).toHaveBeenCalledWith('node-ref-42');
+  });
 });

@@ -8,6 +8,10 @@ import { HttpResponse, http } from 'msw';
 
 import { server } from '@/test/setup';
 
+import type { AdminConsoleAction } from '../api/adminConsoleApi';
+
+import { consoleGolden } from './consoleActions';
+
 /**
  * The labels a write control carries: what a reader must never find enabled.
  * A filter's "Apply" reads, so only "Apply to …" is a write.
@@ -24,9 +28,22 @@ const WRITE_CONTROL =
 /**
  * Serves `GET /admin/console` with `itemIds` at `level`, and the item read
  * that names the writing roles. The caller holds the built-in role
- * `security_auditor` at `read` and `admin` at `write`.
+ * `security_auditor` at `read` and `admin` at `write`, with that role's
+ * actions.
  */
 export function serveConsoleLevel(level: 'read' | 'write', ...itemIds: readonly string[]): void {
+  serveConsoleLevelActions(level, itemIds, consoleGolden(level === 'read' ? 'security_auditor' : 'admin').actions);
+}
+
+/**
+ * As `serveConsoleLevel`, with exactly `actions`: a writer of the items who
+ * lacks a narrower action (Create project without Delete, say).
+ */
+export function serveConsoleLevelActions(
+  level: 'read' | 'write',
+  itemIds: readonly string[],
+  actions: readonly AdminConsoleAction[],
+): void {
   const role = level === 'read' ? 'security_auditor' : 'admin';
   server.use(
     http.get('*/admin/console', () =>
@@ -38,9 +55,9 @@ export function serveConsoleLevel(level: 'read' | 'write', ...itemIds: readonly 
             items: itemIds.map((id) => ({ id, label_key: `pages.admin.console.item.${id}`, level })),
           },
         ],
+        actions: [...actions],
         roles: [{ name: role, built_in: true }],
         elevation: null,
-        admin_console_areas: true,
       }),
     ),
     http.get('*/admin/console/items/:itemId', ({ params }) =>

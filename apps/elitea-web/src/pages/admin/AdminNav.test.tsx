@@ -1,5 +1,6 @@
 /**
- * The admin nav (issue #225).
+ * The admin nav (issue #225): the six labelled areas of the capability
+ * document (ADR-0059 R3.2), the only navigation since R4.9 (issue 2623).
  *
  * The failure this suite exists to prevent is not "the nav looks wrong". It is
  * the two shapes that a rendered nav hides:
@@ -21,7 +22,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -39,14 +40,14 @@ import { remToPx } from '@/shared/ui/lib/testTheme';
 
 import { installWebStorageShim } from '../../test/webstorage';
 import {
-  activeAdminNavItemId,
-  adminNavGroups,
-  visibleAdminNavGroups,
-} from './adminNavItems';
-import { adminConsoleNavAreas, adminConsoleNavItems, type AdminConsoleNavItem } from './adminConsoleAreas';
+  adminConsoleNavAreas,
+  adminConsoleNavItems,
+  visibleConsoleNavAreas,
+  type AdminConsoleNavItem,
+} from './adminConsoleAreas';
+import { AdminNav } from './AdminNav';
 import { readPersistedAdminNavCollapsed, useAdminNavCollapsedStore } from './adminNavCollapsed';
 import { adminApiBaseUrl } from './adminUiConfig';
-import registry from './adminPermissionRegistry.json';
 import { createAdminRouter } from './router';
 import {
   COLLAPSED_SIDE_BAR_WIDTH_REM,
@@ -59,22 +60,13 @@ installWebStorageShim();
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-/**
- * Every permission any nav item asks for. Derived from the nav, so it is a
- * "this session carries everything" probe for the RENDERING tests below, never
- * a statement about what the server issues. The two catalogues further down
- * carry that.
- */
-const ALL_PERMISSIONS = adminNavGroups().flatMap((group) =>
-  group.items.flatMap((item) => item.anyPermission),
-);
-
 interface AdminUiConfigWindow {
-  admin_ui_config?: { permissions?: readonly string[]; user_name?: string };
+  admin_ui_config?: { user_name?: string; vite_server_url?: string };
 }
 
-function setPermissions(permissions: readonly string[], userName = 'ops@example.com'): void {
-  (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions, user_name: userName };
+/** The operator the handler names; what the console shows is the document's (R4.9). */
+function setOperator(userName = 'ops@example.com'): void {
+  (window as unknown as AdminUiConfigWindow).admin_ui_config = { user_name: userName };
 }
 
 /**
@@ -108,14 +100,11 @@ function navItem(id: string): HTMLElement {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
-  setPermissions(ALL_PERMISSIONS);
+  setOperator();
   useAdminNavCollapsedStore.setState({ collapsed: false });
-  // Most of this file is the two-group navigation, which renders while the
-  // capability document's `admin_console_areas` switch is off (ADR-0059
-  // R3.2). The last section turns the switch on for the six areas.
-  server.use(
-    getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), admin_console_areas: false }),
-  );
+  // The navigation is the six areas of the capability document, and only
+  // those (ADR-0059 R4.9, issue 2623): the global administrator opens all.
+  serveDocument(goldenDocument('super_admin'));
 });
 
 afterEach(() => {
@@ -125,279 +114,28 @@ afterEach(() => {
   delete (window as unknown as AdminUiConfigWindow).admin_ui_config;
 });
 
-/* ── the drift gate ────────────────────────────────────────────────────── */
+/* ── active item and layout ─────────────────────────────────────────── */
 
-/**
- * The Models and spend pages of R3.5a (issue 2535). The two-group navigation
- * renders while the `admin_console_areas` switch is off, and then the
- * Configuration page still mounts the gateway editor whose tabs these pages
- * are, so the old navigation reaches each of them through Configuration.
- */
-const SIX_AREA_ONLY_ROUTES = new Set([
-  '/models/providers',
-  '/models/pricing',
-  '/models/tool-prices',
-  '/models/usage',
-  '/models/status',
-  '/models/logs',
-  '/budgets/alerts',
-]);
-
-describe('every nav target is a real route', () => {
-  it('points only at paths the admin router actually declares', () => {
-    // Derived from the ROUTER, never from a list maintained here — a
-    // hand-written set is how the nav and the routes drift apart, and it would
-    // have gone on passing after a route was renamed or removed.
-    const declared = new Set(Object.keys(createAdminRouter().routesById));
-    const targets = adminNavGroups().flatMap((group) => group.items.map((item) => item.path));
-
-    expect(targets.length).toBeGreaterThan(0);
-    for (const target of targets) {
-      expect(declared, `nav item "${target}" has no route`).toContain(target);
-    }
+describe('the rendered navigation', () => {
+  it('marks the item for the route the router matched', async () => {
+    await mountAdmin('/projects');
+    expect(navItem('projects')).toHaveAttribute('aria-current', 'page');
+    expect(navItem('users')).not.toHaveAttribute('aria-current');
   });
 
-  it('has no LiteLLM entry, because there is no LiteLLM route', () => {
-    // The reference's top group ends with LiteLLM. That page was deliberately
-    // not ported (#201 → Bifrost). Asserted from both ends so re-adding the item
-    // fails here even if somebody also added a stub route.
-    const declared = Object.keys(createAdminRouter().routesById);
-    expect(declared).not.toContain('/litellm');
-    const ids = adminNavGroups().flatMap((group) => group.items.map((item) => item.id));
-    expect(ids).not.toContain('litellm');
+  it('marks the parent item on a nested route', async () => {
+    await mountAdmin('/users/12');
+    expect(navItem('users')).toHaveAttribute('aria-current', 'page');
+  }, testTimeout(30_000));
+
+  it('follows a click on a nav item', async () => {
+    await mountAdmin('/users');
+    await userEvent.click(navItem('projects'));
+    expect(await screen.findByTestId('admin-nav-item-projects')).toHaveAttribute('aria-current', 'page');
+    expect(window.location.pathname).toBe('/admin/app/projects');
   });
 
-  it('offers every page the router serves except the index alias', () => {
-    // The other direction: a page that exists but is in no group is reachable
-    // only by typing a URL, which is the whole defect #225 describes. Service
-    // Descriptors is the one this caught — the reference has it in no nav group
-    // at all.
-    const routed = Object.keys(createAdminRouter().routesById).filter(
-      (id) => id !== '__root__' && id !== '/' && !SIX_AREA_ONLY_ROUTES.has(id),
-    );
-    const targets = new Set(adminNavGroups().flatMap((group) => group.items.map((item) => item.path)));
-    for (const route of routed) {
-      expect([...targets], `route "${route}" is reachable by URL but from no nav item`).toContain(route);
-    }
-  });
-});
-
-/* ── permission filtering (presentation only) ──────────────────────────── */
-
-/**
- * The administration-mode permissions THIS platform seeds, transcribed from
- * `services/elitea-main/internal/db`'s `internal/infra/db/migrations/
- * 001_initial.sql` and `services/elitea-main/migrations/shared/*.sql`.
- *
- * Duplicated here on purpose, and it is the one hand-written list in this file
- * — because it is not a restatement of this app's own data (the drift gate
- * above reads the ROUTER for that), it is the SERVER's contract. A nav item
- * that no seeded grant can satisfy is hidden from every operator forever, with
- * no error and nothing on screen to explain it: the same "hidden by an
- * unsatisfiable gate" shape as a control wired to nothing.
- *
- * This list replaces the 37 strings `adminui/handler.go` used to HARDCODE for
- * every session it accepted. That handler resolves the caller's real grants
- * now, so the old list stopped describing anything. It also stopped catching
- * the defect it was written for: it carried the reference's invented section
- * names, so the `projects` and `service-descriptors` gates passed here and hid
- * both items in the browser.
- */
-const PLATFORM_ISSUED_PERMISSIONS = new Set([
-  // 001_initial.sql, administration mode, super_admin and admin.
-  'admin.auth.users',
-  'admin.auth.users.super_admin',
-  'admin.moderation',
-  'configuration.roles.permissions.view',
-  'configuration.roles.user_project_permissions.edit',
-  'configuration.roles.user_project_permissions.view',
-  'models.admin.project_budgets.edit',
-  'models.admin.project_budgets.view',
-  'modes.users',
-  'projects.projects.project.create',
-  'projects.projects.project.delete',
-  'projects.projects.projects.view',
-  'provider_hub.descriptor.register',
-  'runtime.admin.published_agents',
-  'runtime.airun.serviceproviders',
-  'runtime.plugins',
-  // migrations/shared/0082_admin_panel_permissions.sql.
-  'admin.moderation.edit',
-  'configuration.governance',
-  // migrations/shared/0109_branding_permission.sql (ADR-0024 decision 5),
-  // administration mode, super_admin and admin.
-  'configuration.branding',
-  'configuration.roles.permissions.edit',
-  'configuration.scheduling.schedules.edit',
-  'configuration.scheduling.schedules.view',
-  'configuration.users.users.create',
-  'configuration.users.users.edit',
-  'models.admin.audit_trail.view',
-  'projects.projects.projects.edit',
-  // migrations/shared/0085_project_member_and_role_listings_administration.sql.
-  'configuration.roles.roles.view',
-  'configuration.users.users.view',
-  // migrations/shared/0087_administration_secret_permissions.sql.
-  'configuration.secrets.secret.create',
-  'configuration.secrets.secret.delete',
-  'configuration.secrets.secret.edit',
-  'configuration.secrets.secret.view',
-  // migrations/shared/0114_toolkit_type_policy.sql, administration mode,
-  // super_admin, admin and system. It stands alone in its nav item: the legacy
-  // platform has no toolkit-catalogue surface, so there is no legacy section
-  // name to list beside it.
-  'toolkit_catalogue.type.manage',
-  // migrations/shared/0195_retention_policy.sql (ADR-0042 decision 4),
-  // administration mode, super_admin and admin.
-  'retention.manage',
-  'legal_hold.manage',
-  // 001_initial.sql and migrations/shared/0194_execution_suspensions.sql
-  // (ADR-0041 decision 1), administration mode, super_admin and admin.
-  'safety.suspend',
-  // 001_initial.sql and migrations/shared/0207_connector_approval.sql
-  // (ADR-0044 decision 1), administration mode, super_admin and admin.
-  'connector.approve',
-  // 001_initial.sql and migrations/shared/0208_credential_inventory.sql
-  // (ADR-0044 decision 5), administration mode, super_admin and admin.
-  'credentials.inventory.read',
-  // migrations/shared/0261_narrow_admin_permissions.sql (ADR-0059 decision 2),
-  // administration mode, super_admin and admin.
-  'identity.sso.settings.manage',
-  'identity.sso.view',
-  'llm.catalogue.view',
-  'llm.guardrails.manage',
-  'llm.policy.manage',
-  'llm.policy.view',
-  'mcp.catalogue.manage',
-  'platform.config.manage',
-  'platform.config.view',
-  'platform.email.manage',
-  'platform.maintenance.manage',
-  'platform.operations.view',
-  // The break_glass Configuration section's gate (ADR-0059 R2.2a), from the
-  // same 0261 grant.
-  'access.breakglass.manage',
-  // 001_initial.sql grants the next two in the administration mode.
-  'configuration.native_clients',
-  'configuration.microsoft_apps',
-  // The entitlement_export Configuration section (#3026): its read half from
-  // 001_initial.sql and migrations/shared/0209_entitlement_export.sql, its
-  // write half from migrations/shared/0274_entitlement_export_manage.sql,
-  // administration mode, super_admin and admin.
-  'entitlements.export',
-  'entitlements.export.manage',
-  // migrations/shared/0261_narrow_admin_permissions.sql and 0263 (ADR-0059
-  // R0.16, R1.1): the Access and identity trust names, which the Access,
-  // Identity providers and SCIM pages of R3.6 ask for.
-  'access.roles.view',
-  'identity.sso.trust.manage',
-  // The agent governance pair (ADR-0059 R0.15):
-  // migrations/shared/0279_agent_governance_permissions.sql, administration
-  // mode, super_admin and admin.
-  'agents.governance.manage',
-  'agents.governance.view',
-]);
-
-/**
- * The names the nav also asks for that NO administration-mode seed in this
- * repository grants.
- *
- * Each one is a permission a Go gate checks, so an operator can grant it:
- * `configuration.service_descriptors` is the Configuration section's own
- * permission and no seed grants it.
- *
- * `configuration.secrets.secret.list` and `admin.moderation.view` were here
- * until ADR-0059 R0.16: both are DEFAULT-mode names, which the console never
- * receives, so they showed nothing. `adminNavGroups.test.ts` now holds every
- * name to the server's administration registry.
- *
- * The legacy section names `configuration.roles` and `projects.projects` are
- * NOT here: no code checks them, so shared migration 0172 retires them and the
- * nav no longer names them.
- *
- * They are listed here so each one is a DECISION rather than a typo, and so an
- * item that names ONLY these fails the test above.
- */
-const NOT_SEEDED_IN_ADMINISTRATION = new Set([
-  'configuration.service_descriptors',
-]);
-
-describe('permission gates name permissions the platform issues', () => {
-  it('gives every item a permission a seeded administration role holds', () => {
-    // The assertion the old HANDLER_ISSUED_PERMISSIONS list could not make.
-    // An item gated ONLY on names no administration-mode seed grants is
-    // invisible on a fresh install, and nothing else in the repo would notice.
-    for (const group of adminNavGroups()) {
-      for (const item of group.items) {
-        const issued = item.anyPermission.filter((permission) =>
-          PLATFORM_ISSUED_PERMISSIONS.has(permission),
-        );
-        expect(
-          issued,
-          `nav item "${item.id}" gates only on ${item.anyPermission.join(', ')}, which no administration-mode seed grants — the item is invisible on this platform`,
-        ).not.toHaveLength(0);
-      }
-    }
-  });
-
-  it('spells every permission the way one of the two catalogues spells it', () => {
-    for (const group of adminNavGroups()) {
-      for (const item of group.items) {
-        for (const permission of item.anyPermission) {
-          expect(
-            PLATFORM_ISSUED_PERMISSIONS.has(permission) || NOT_SEEDED_IN_ADMINISTRATION.has(permission),
-            `nav item "${item.id}" gates on "${permission}", which no seed issues and no gate checks`,
-          ).toBe(true);
-        }
-      }
-    }
-  });
-
-  it('leaves every item visible to the operator this platform seeds', () => {
-    // The end-to-end consequence of the two tests above: a Go-native
-    // administrator sees every item. A NARROWER deployment can still hide an item
-    // — that is the feature — but a name no seed grants cannot.
-    const groups = visibleAdminNavGroups((permission) => PLATFORM_ISSUED_PERMISSIONS.has(permission));
-    const visible = groups.flatMap((group) => group.items.map((item) => item.id));
-    const all = adminNavGroups().flatMap((group) => group.items.map((item) => item.id));
-    expect(visible).toEqual(all);
-  });
-
-});
-
-describe('permission filtering', () => {
-  it('hides an item whose permissions the session does not carry', () => {
-    const groups = visibleAdminNavGroups((permission) => permission !== 'models.admin.audit_trail.view');
-    const ids = groups.flatMap((group) => group.items.map((item) => item.id));
-    expect(ids).not.toContain('audit');
-    expect(ids).toContain('users');
-  });
-
-  it('shows an item when ANY of its permissions is held, not all of them', () => {
-    // `secrets` asks for the listing OR the create permission. An all-of rule
-    // would hide it from an operator who legitimately has one.
-    const groups = visibleAdminNavGroups((permission) => permission === 'configuration.secrets.secret.create');
-    expect(groups.flatMap((group) => group.items.map((item) => item.id))).toContain('secrets');
-  });
-
-  it('separates the two groups with exactly one divider, and adds none for a group that is gone', async () => {
-    /*
-     * The reference's structure: a divider between the two groups, and one
-     * above the user footer. Mutation testing found the whole `{index > 0 &&
-     * <AdminNavDivider/>}` guard unprotected — `>` flipped, `&&` flipped, the
-     * index changed — because nothing counted them. A guard that fires on the
-     * FIRST group instead of the second puts a rule above Users and none
-     * between the groups, which is a different nav that no other assertion here
-     * distinguishes.
-     */
-    await mountAdmin();
-    const nav = screen.getByTestId('admin-nav');
-    expect(nav.querySelectorAll('hr')).toHaveLength(2);
-
-    // With only the first group visible there is nothing to separate, so the
-    // between-groups divider must not appear — only the footer's.
-    cleanup();
-    setPermissions(['admin.auth.users']);
+  it('separates the areas by their labels, with one divider above the footer', async () => {
     await mountAdmin();
     expect(screen.getByTestId('admin-nav').querySelectorAll('hr')).toHaveLength(1);
   });
@@ -413,130 +151,6 @@ describe('permission filtering', () => {
     for (const link of screen.getAllByTestId(/^admin-nav-item-/)) expect(region).toContainElement(link);
     expect(region).not.toContainElement(screen.getByTestId('admin-nav-user-button'));
   });
-
-  it('drops a group that loses every item, rather than rendering an empty one', () => {
-    const groups = visibleAdminNavGroups((permission) =>
-      ['admin.auth.users', 'configuration.roles.permissions.view', 'projects.projects.projects.view', 'configuration.secrets.secret.view', 'admin.moderation'].includes(
-        permission,
-      ),
-    );
-    expect(groups.map((group) => group.id)).toEqual(['primary']);
-  });
-
-  it('renders nothing at all when the session carries no admin permission', () => {
-    expect(visibleAdminNavGroups(() => false)).toEqual([]);
-  });
-
-  it('reads the injected config when no probe is supplied', async () => {
-    setPermissions(ALL_PERMISSIONS.filter((permission) => permission !== 'models.admin.audit_trail.view'));
-    await mountAdmin();
-    expect(screen.queryByTestId('admin-nav-item-audit')).toBeNull();
-    expect(navItem('users')).toBeInTheDocument();
-  });
-});
-
-/* ── the narrow roles (ADR-0059 R0.16, interim until R3.2) ─────────────── */
-
-describe('a holder of a narrow role', () => {
-  const visibleIds = (): string[] =>
-    screen.getAllByTestId(/^admin-nav-item-/).map((link) => link.dataset.testid?.replace('admin-nav-item-', '') ?? '');
-
-  it('as an LLM manager sees Configuration, LLM Governance, Budgets and Projects, and no other platform item', async () => {
-    // The set the registry declares for the role, exported by the server.
-    setPermissions(registry.declared_role_sets.llm_manager);
-    await mountAdmin('/projects');
-    const platform = new Set(
-      adminNavGroups()
-        .filter((group) => group.id === 'platform')
-        .flatMap((group) => group.items.map((item) => item.id)),
-    );
-    const ids = visibleIds();
-    expect(ids.filter((id) => platform.has(id)).sort()).toEqual(['budgets', 'configuration', 'governance']);
-    expect(ids).toContain('projects');
-    expect(ids).not.toContain('users');
-  });
-
-  it('with only platform.email.manage sees E-mail', async () => {
-    setPermissions(['platform.email.manage']);
-    await mountAdmin('/email');
-    expect(navItem('email')).toBeInTheDocument();
-    expect(navItem('configuration')).toBeInTheDocument();
-    expect(screen.queryByTestId('admin-nav-item-features')).toBeNull();
-  });
-});
-
-/* ── active route ──────────────────────────────────────────────────────── */
-
-describe('active route', () => {
-  it('marks the item for the route the router matched', async () => {
-    await mountAdmin('/roles');
-    expect(navItem('roles')).toHaveAttribute('aria-current', 'page');
-    expect(navItem('users')).not.toHaveAttribute('aria-current');
-  });
-
-  it('marks Users on the index route, which renders the Users page', async () => {
-    // `router.tsx` renders `AdminUsers` at `/` rather than redirecting. Without
-    // the alias the LANDING screen would be the one screen with nothing active.
-    await mountAdmin('/');
-    expect(navItem('users')).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('marks the parent section for a NESTED route, where the reference marked nothing', () => {
-    /*
-     * `matches` is what `useRouterState` hands the nav, leaf-last with every
-     * ancestor — the shape the real router produces (pinned by the next test).
-     * A nested `/users/$userId` therefore contains `/users`.
-     *
-     * The reference's `isActiveTab` split the pathname and compared the LAST
-     * segment (`'123'`) to the item id (`'users'`): nothing matched, and a deep
-     * link highlighted no item at all.
-     */
-    expect(activeAdminNavItemId(['__root__', '/users', '/users/$userId'])).toBe('users');
-    expect(activeAdminNavItemId(['__root__', '/schedules', '/schedules/$scheduleId/history'])).toBe(
-      'schedules',
-    );
-  });
-
-  it('is fed the exact match shape the real router produces', async () => {
-    // Pins the contract the previous test relies on. If TanStack ever stopped
-    // including ancestors in `matches`, nesting would break silently and the
-    // synthetic test above would keep passing on its own.
-    window.history.replaceState(null, '', '/admin/app/secrets');
-    const router = createAdminRouter();
-    await router.load();
-    expect(router.state.matches.map((match) => match.routeId)).toEqual(['__root__', '/secrets']);
-    // 30s, not vitest's 5s default. `router.load()` here is not a stub: it
-    // resolves the REAL route tree and pulls in the matched page's module
-    // graph, which is the whole point of the test — a synthetic match shape
-    // would not notice TanStack changing what it puts in `matches`. That
-    // import costs a second or two warm, and several under the coverage
-    // instrumentation CI runs it with, so the default budget failed this
-    // sharded job while the same test passed on its own (issue: the shard
-    // reported `Test timed out in 5000ms` at 5006ms). The assertion is
-    // unchanged; only the time it is allowed to take is stated deliberately
-    // instead of inherited.
-  }, testTimeout(30_000));
-
-  it('marks nothing when no nav item owns the route', () => {
-    // Better than defaulting to the first item: a nav claiming you are on a page
-    // you are not on is worse than one claiming nothing.
-    expect(activeAdminNavItemId(['__root__'])).toBeUndefined();
-    expect(activeAdminNavItemId([])).toBeUndefined();
-  });
-
-  it('does not confuse two items whose paths share a prefix', () => {
-    // `/secrets` and `/service-descriptors` share `/se`. Route-id matching is
-    // immune by construction; a `startsWith` rule would not be.
-    expect(activeAdminNavItemId(['__root__', '/service-descriptors'])).toBe('service-descriptors');
-    expect(activeAdminNavItemId(['__root__', '/secrets'])).toBe('secrets');
-  });
-
-  it('follows a click on a nav item', async () => {
-    await mountAdmin('/users');
-    await userEvent.click(navItem('projects'));
-    expect(await screen.findByTestId('admin-nav-item-projects')).toHaveAttribute('aria-current', 'page');
-    expect(window.location.pathname).toBe('/admin/app/projects');
-  });
 });
 
 /* ── collapsed rendering + persistence ─────────────────────────────────── */
@@ -544,13 +158,13 @@ describe('active route', () => {
 describe('collapsed state', () => {
   it('hides the labels but keeps every item reachable', async () => {
     await mountAdmin();
-    expect(screen.getByText('Schedules & Tasks')).toBeInTheDocument();
+    expect(screen.getByText('Schedules and tasks')).toBeInTheDocument();
 
     await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
 
-    expect(screen.queryByText('Schedules & Tasks')).toBeNull();
+    expect(screen.queryByText('Schedules and tasks')).toBeNull();
     // The LINK survives — collapsing must not remove navigation, only its text.
-    expect(navItem('schedules')).toBeInTheDocument();
+    expect(navItem('schedules-tasks')).toBeInTheDocument();
     expect(screen.queryByText('Elitea Admin')).toBeNull();
   });
 
@@ -597,8 +211,8 @@ describe('collapsed state', () => {
     const nav = screen.getByTestId('admin-nav');
     await userEvent.click(screen.getByTestId('admin-nav-collapse-toggle'));
 
-    expect(within(nav).queryByText('Schedules & Tasks')).toBeNull();
-    expect(within(nav).getByRole('link', { name: 'Schedules & Tasks' })).toBeInTheDocument();
+    expect(within(nav).queryByText('Schedules and tasks')).toBeNull();
+    expect(within(nav).getByRole('link', { name: 'Schedules and tasks' })).toBeInTheDocument();
   });
 
   it('has no theme control: the console follows the theme set in the app', async () => {
@@ -645,7 +259,7 @@ describe('collapsed state', () => {
   it('hydrates the persisted value on mount', async () => {
     window.localStorage.setItem('el.admin.nav.collapsed', '1');
     await mountAdmin();
-    expect(screen.queryByText('Schedules & Tasks')).toBeNull();
+    expect(screen.queryByText('Schedules and tasks')).toBeNull();
   });
 
   it('is toggled by the logo button too, as in the reference', async () => {
@@ -671,13 +285,14 @@ describe('accessibility', () => {
     await mountAdmin();
     const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
     const links = within(nav).getAllByRole('link');
-    expect(links.length).toBe(adminNavGroups().reduce((count, group) => count + group.items.length, 0));
+    // Every item of every area is a link.
+    for (const item of within(nav).getAllByTestId(/^admin-nav-item-/)) expect(links).toContain(item);
     // An `href` is what makes it tabbable, activatable with Enter and openable
     // in a new tab. The reference uses `Box` + `onClick`, which is none of those.
     for (const link of links) expect(link).toHaveAttribute('href');
   });
 
-  it('contributes no heading, so it cannot break the page heading order', async () => {
+  it('contributes no heading but the area labels, so the title cannot break the page heading order', async () => {
     /*
      * Caught by axe on the running stack, on all ten pages at once.
      * `MuiTypography`'s override maps the `headingSmall` variant to a real
@@ -688,8 +303,9 @@ describe('accessibility', () => {
      */
     await mountAdmin();
     const nav = screen.getByRole('navigation', { name: 'Admin navigation' });
-    expect(within(nav).queryAllByRole('heading')).toEqual([]);
-    expect(within(nav).getByText('Elitea Admin')).toBeInTheDocument();
+    // The area labels are the nav's own h2s (R3.2), named by their sections.
+    expect(within(nav).queryAllByRole('heading').map((heading) => heading.tagName)).toEqual(Array(6).fill('H2'));
+    expect(within(nav).getByText('Elitea Admin').closest('h1, h2, h3, h4, h5, h6')).toBeNull();
   });
 
   it('names the collapse control by what it will do', async () => {
@@ -769,7 +385,7 @@ describe('contrast in both schemes', () => {
 
 describe('user footer', () => {
   it('shows the injected operator name', async () => {
-    setPermissions(ALL_PERMISSIONS, 'e2e-admin@autotest.local');
+    setOperator('e2e-admin@autotest.local');
     await mountAdmin();
     expect(screen.getByText('e2e-admin@autotest.local')).toBeInTheDocument();
   });
@@ -778,7 +394,7 @@ describe('user footer', () => {
     // Mutation survivors: every index of `name.slice(0, 1)` could be changed —
     // to the empty string, or to the second letter — and nothing noticed. An
     // avatar with no initial is the collapsed rail's only identity cue.
-    setPermissions(ALL_PERMISSIONS, 'ops@example.com');
+    setOperator('ops@example.com');
     await mountAdmin();
     expect(within(screen.getByTestId('admin-nav-user-button')).getByText('O')).toBeInTheDocument();
   });
@@ -799,7 +415,7 @@ describe('user footer', () => {
     // `adminUiUserName()`'s fallback chain. Mutating the guard makes the footer
     // render an empty string, which reads as a broken page, or invents an
     // identity — both worse than the generic role word.
-    (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: ALL_PERMISSIONS };
+    (window as unknown as AdminUiConfigWindow).admin_ui_config = {};
     await mountAdmin();
     expect(within(screen.getByTestId('admin-nav-user-button')).getByText('Admin')).toBeInTheDocument();
   });
@@ -816,7 +432,7 @@ describe('user footer', () => {
    * rather than left as a note.
    */
   it('falls back to /api/v2 when the handler injected no API base', () => {
-    (window as unknown as AdminUiConfigWindow).admin_ui_config = { permissions: [] };
+    (window as unknown as AdminUiConfigWindow).admin_ui_config = {};
     expect(adminApiBaseUrl()).toBe('/api/v2');
 
     (window as unknown as { admin_ui_config?: { vite_server_url?: string } }).admin_ui_config = {
@@ -897,7 +513,7 @@ const EVERYTHING = {
     'permission-trimming',
     'kill-switch',
   ],
-  security: ['audit-trail', 'data-retention'],
+  security: ['audit-trail', 'access-history', 'break-glass', 'data-retention'],
   platform: [
     'configuration',
     'features',
@@ -922,8 +538,10 @@ const EXPECTED_AREAS: Record<string, Partial<Record<string, readonly string[]>>>
     projects: ['projects', 'app-requests'],
     models_spend: ['budgets-alerts'],
   },
-  // access.roles.view opens Access, at read (R3.6, R3.9a).
-  security_auditor: { people_access: ['access'], security: ['audit-trail'] },
+  // access.roles.view opens Access, at read (R3.6, R3.9a), and the access
+  // history (R3.17). access.breakglass.review opens Break-glass (R3.10a,
+  // issue 2541). Data retention has no read half (R3.12).
+  security_auditor: { people_access: ['access'], security: ['audit-trail', 'access-history', 'break-glass'] },
 };
 
 function renderedAreas(): Record<string, string[]> {
@@ -951,9 +569,18 @@ describe('the six labelled areas', () => {
   });
 
   it('point only at paths the admin router declares, and the check catches one that does not', () => {
-    expect(unroutedItems(adminConsoleNavItems())).toEqual([]);
+    expect(unroutedItems(adminConsoleNavItems().filter((entry) => entry.available))).toEqual([]);
     const [first] = adminConsoleNavItems();
     expect(unroutedItems([{ ...first!, id: 'litellm', path: '/litellm' }])).toEqual(['litellm']);
+  });
+
+  // An item whose page has not shipped keeps a reserved path and no route. The
+  // story that declares the route marks the item available, and the test below
+  // then wants the server's table to list it.
+  it('reserve a path with no route for the pages that have not shipped, and only for those', () => {
+    const pending = adminConsoleNavItems().filter((entry) => !entry.available);
+    expect(pending.map((entry) => [entry.id, entry.path])).toEqual([['security-signals', '/security/signals']]);
+    expect(unroutedItems(pending)).toEqual(['security-signals']);
   });
 
   it('offers every page the router serves', () => {
@@ -992,9 +619,9 @@ describe('the six labelled areas', () => {
     }, testTimeout(30_000));
   }
 
-  // Its one name opens Break-glass, whose page has not shipped: the document
-  // opens no area, and the console shows no navigation at all (issue 2533).
-  it('shows the emergency_access persona no navigation', async () => {
+  // Its one name opens Break-glass (R3.10a, issue 2541): one item, and every
+  // other page answers with the denied page (issue 2533).
+  it('shows the emergency_access persona Break-glass alone', async () => {
     serveDocument(goldenDocument('emergency_access'));
     window.history.replaceState(null, '', '/admin/app/projects');
     render(
@@ -1005,7 +632,17 @@ describe('the six labelled areas', () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'projects');
-    expect(screen.queryByTestId('admin-nav')).toBeNull();
+    await vi.waitFor(() => expect(renderedAreas()).toEqual({ security: ['break-glass'] }));
+  }, testTimeout(30_000));
+
+  // The request e-mail links `/admin/app/break-glass/requests/<id>`
+  // (`adminaccess.ElevationApprovalPath`): the link opens the request page,
+  // under the Break-glass item.
+  it('opens the request page at the link of the request e-mail', async () => {
+    serveDocument(goldenDocument('super_admin'));
+    await mountAdmin('/break-glass/requests/0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a');
+    expect(await screen.findByRole('heading', { name: 'Break-glass request' })).toBeInTheDocument();
+    expect(navItem('break-glass')).toHaveAttribute('aria-current', 'page');
   }, testTimeout(30_000));
 
   it('labels each area', async () => {
@@ -1040,7 +677,7 @@ describe('the six labelled areas', () => {
     expect(screen.queryByTestId('admin-item-denied')).toBeNull();
   }, testTimeout(30_000));
 
-  // The permission matrix is reached from Access, whose item it belongs to.
+  // The permission matrix is a tab of Access; its old address opens it (R3.9b).
   it('keeps Access active on the permission matrix page', async () => {
     await mountAdmin('/roles');
     expect(screen.queryByTestId('admin-item-denied')).toBeNull();
@@ -1053,11 +690,109 @@ describe('the six labelled areas', () => {
     expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'identity-providers');
   }, testTimeout(30_000));
 
-  it('keeps the two unlabelled groups when the switch is off', async () => {
-    serveDocument({ ...goldenDocument('super_admin'), admin_console_areas: false });
-    await mountAdmin('/users');
-    expect(screen.queryAllByTestId(/^admin-nav-area-/)).toHaveLength(0);
-    expect(navItem('tasks')).toBeInTheDocument();
-    expect(navItem('schedules')).toBeInTheDocument();
+});
+
+/* ── the Security area (ADR-0059 R3.12, issue 2543) ────────────────────── */
+
+const SECURITY_ITEMS = ['security-signals', 'audit-trail', 'access-history', 'break-glass', 'data-retention'];
+
+/** The document with its Security area holding exactly `itemIds`, in that order, at read. */
+function withSecurityItems(document: ConsoleDocument, itemIds: readonly string[]): ConsoleDocument {
+  const items = itemIds.map((id) => ({ id, label_key: `pages.admin.console.item.${id}`, level: 'read' as const }));
+  return {
+    ...document,
+    areas: document.areas.map((area) => (area.id === 'security' ? { ...area, items } : area)),
+  };
+}
+
+/** The labels of the Security area's links, in the order the navigation shows them. */
+function securityLabels(): string[] {
+  return within(screen.getByTestId('admin-nav-area-security'))
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+}
+
+describe('the Security area', () => {
+  it('shows the security auditor its area with no Data retention and no Credential inventory item', async () => {
+    serveDocument(goldenDocument('security_auditor'));
+    await mountAdmin('/audit');
+    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Break-glass']));
+    expect(screen.queryByTestId('admin-nav-item-data-retention')).toBeNull();
+    expect(screen.queryByTestId('admin-nav-item-credential-inventory')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('lands a caller whose only area is Security on it', async () => {
+    const document = goldenDocument('security_auditor');
+    serveDocument({ ...document, areas: document.areas.filter((area) => area.id === 'security') });
+    await mountAdmin('/');
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/audit'));
+    expect(screen.getByTestId('admin-nav-item-audit-trail')).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByTestId('admin-home')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('keeps Credential inventory in Agents and governance', () => {
+    const entry = adminConsoleNavItems().find((candidate) => candidate.id === 'credential-inventory');
+    expect(entry?.area).toBe('agents_governance');
+    expect(adminConsoleNavItems().filter((candidate) => candidate.area === 'security').map((candidate) => candidate.id))
+      .toEqual(SECURITY_ITEMS);
+  });
+
+  // The first capability fixture: a document without the ADR-0058 pages.
+  it('renders without the ADR-0058 pages, with two, three or four items', async () => {
+    serveDocument(withSecurityItems(goldenDocument('super_admin'), ['audit-trail', 'data-retention']));
+    await mountAdmin('/audit');
+    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit Trail', 'Data retention']));
+    cleanup();
+
+    serveDocument(withSecurityItems(goldenDocument('super_admin'), ['audit-trail', 'access-history', 'data-retention']));
+    await mountAdmin('/audit');
+    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Data retention']));
+    cleanup();
+
+    // What the server sends today: four items.
+    serveDocument(goldenDocument('super_admin'));
+    await mountAdmin('/audit');
+    await vi.waitFor(() =>
+      expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Break-glass', 'Data retention']),
+    );
+    expect(screen.queryByTestId('admin-nav-item-security-signals')).toBeNull();
+  }, testTimeout(30_000));
+
+  // A tab left open through an upgrade: a newer server lists a page this build
+  // does not have. A link would open nothing, so there is none.
+  it('shows no link for a listed item this build has no page for', async () => {
+    serveDocument(withSecurityItems(goldenDocument('super_admin'), SECURITY_ITEMS));
+    await mountAdmin('/audit');
+    await vi.waitFor(() =>
+      expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Break-glass', 'Data retention']),
+    );
+  }, testTimeout(30_000));
+
+  // The second capability fixture: the document lists every item, in a build
+  // that has every page. The four signal pages are one item, so the area shows
+  // five.
+  it('shows five items once the ADR-0058 pages ship', async () => {
+    const shipped = adminConsoleNavAreas(adminConsoleNavItems().map((entry) => ({ ...entry, available: true })));
+    const document = withSecurityItems(goldenDocument('super_admin'), SECURITY_ITEMS);
+    const level = (itemId: string) =>
+      document.areas.flatMap((area) => area.items).find((entry) => entry.id === itemId)?.level ?? null;
+    const navigation = createRootRoute({
+      component: () => <AdminNav areas={visibleConsoleNavAreas(level, shipped)} />,
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+          <RouterProvider router={createRouter({ routeTree: navigation, history: createMemoryHistory() })} />
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByTestId('admin-nav-area-security');
+    expect(securityLabels()).toEqual([
+      'Security signals',
+      'Audit Trail',
+      'Access history',
+      'Break-glass',
+      'Data retention',
+    ]);
   }, testTimeout(30_000));
 });

@@ -167,6 +167,10 @@ data:
   {{- range $key, $value := $env }}
   {{ $key }}: {{ $value | quote }}
   {{- end }}
+  # The security-signal stream's max_age, which is the reconcile window
+  # (ADR-0058 section 4, #2343): min(7 days, natsBootstrap.securitySignals.
+  # retentionDays), the same value the bootstrap gives the stream.
+  ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE: {{ include "elitea.securitySignalStreamMaxAge" . | quote }}
   {{- if $mainNatsTLS }}
   # The live-update plane's NATS identity (#1076), mounted by deployment.yaml.
   ELITEA_EVENTS_NATS_TLS_CA_FILE: {{ include "elitea.natsClientFile" (dict "file" "ca.crt" "ctx" $) }}

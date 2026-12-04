@@ -42,8 +42,8 @@ export interface SubAgentAccordionProps {
 const styles = {
   accordion: (theme: Theme) => ({
     width: '100%',
-    paddingBottom: '0.5rem',
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    pb: 1,
+    borderBottom: `1px solid ${theme.vars.palette.role.border}`,
     '&.Mui-expanded': { margin: 0 },
     '& .MuiAccordion-heading': { display: 'inline-block' },
   }),
@@ -51,27 +51,31 @@ const styles = {
     backgroundColor: 'transparent',
     backgroundImage: 'none',
     border: 'none',
-    // eslint-disable-next-line elitea/ad-hoc-radius — reference `transparent` resets the radius to 0
-    borderRadius: 0,
     boxShadow: 'none',
   },
   summary: (theme: Theme) => ({
     width: 'auto',
-    // eslint-disable-next-line elitea/ad-hoc-radius — reference pill summary
-    borderRadius: '1rem',
+    borderRadius: theme.vars.shape.radiusPill,
     minHeight: '1.5rem',
     '&.Mui-expanded': { minHeight: '1.5rem' },
-    padding: '0 0.5rem',
-    '&:hover': { backgroundColor: theme.vars.palette.background.chatContinueBackground },
+    px: 1,
+    py: 0.5,
+    backgroundColor: theme.vars.palette.role.surface,
+    border: `1px solid ${theme.vars.palette.role.border}`,
+    transition: 'background-color 120ms ease, border-color 120ms ease',
+    '&:hover': {
+      backgroundColor: theme.vars.palette.role.hover,
+      borderColor: theme.vars.palette.role.borderStrong,
+    },
   }),
-  summaryContent: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '0.5rem' },
-  label: (theme: Theme) => ({ color: theme.vars.palette.text.secondary, fontWeight: 600, whiteSpace: 'nowrap' }),
+  summaryContent: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 1 },
+  label: (theme: Theme) => ({ color: theme.vars.palette.role.text, fontWeight: 600, whiteSpace: 'nowrap' }),
   labelRunning: (theme: Theme) => ({
     fontWeight: 600,
     whiteSpace: 'nowrap',
     // A flat opacity pulse, not a gradient shimmer (brand guide v3: flat UI);
     // removed under prefers-reduced-motion like every brand animation.
-    color: theme.vars.palette.text.secondary,
+    color: theme.vars.palette.role.text,
     animation: 'subAgentNamePulse 1.8s ease-in-out infinite',
     '@keyframes subAgentNamePulse': {
       '0%, 100%': { opacity: 1 },
@@ -79,18 +83,20 @@ const styles = {
     },
     '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
   }),
-  spinner: (theme: Theme) => ({ color: theme.vars.palette.text.secondary, flexShrink: 0 }),
-  details: {
-    paddingTop: '0.5rem',
-    paddingBottom: '0.5rem',
-    paddingLeft: '1.75rem',
-    paddingRight: '0.5rem',
-    gap: '0.75rem',
-    width: '100%',
+  spinner: (theme: Theme) => ({ color: theme.vars.palette.role.signal, flexShrink: 0 }),
+  details: (theme: Theme) => ({
+    pt: 1,
+    pb: 1,
+    pl: 2,
+    pr: 1,
+    ml: 1,
+    mt: 1,
+    borderLeft: `2px solid ${theme.vars.palette.role.border}`,
+    gap: 1.5,
     boxSizing: 'border-box',
     display: 'flex',
     flexDirection: 'column',
-  },
+  }),
 } as const;
 
 export function SubAgentAccordion({

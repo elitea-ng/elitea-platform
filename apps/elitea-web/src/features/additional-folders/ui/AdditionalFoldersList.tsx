@@ -28,7 +28,7 @@ export function AdditionalFoldersList(): React.JSX.Element {
           <Typography id={`additional-folders-${entry.workspace_id}`} component="h2" variant="labelMedium" sx={{ m: 0 }}>
             {entry.name}
           </Typography>
-          <Typography variant="bodySmall" component="p" color="text.secondary" dir="ltr" sx={{ m: 0, overflowWrap: 'anywhere', textAlign: 'start' }}>
+          <Typography variant="bodySmall" component="p" dir="ltr" sx={{ m: 0, color: 'role.textMuted', overflowWrap: 'anywhere', textAlign: 'start' }}>
             {entry.path}
           </Typography>
           <Box component="ul" sx={{ m: 0, mt: 0.5, p: 0, pl: 2, listStyle: 'none' }}>

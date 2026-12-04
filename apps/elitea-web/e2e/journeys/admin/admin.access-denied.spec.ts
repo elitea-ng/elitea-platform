@@ -9,8 +9,8 @@
  *
  * `e2e-member@autotest.local` (`STORAGE_STATE.member`) is the harness's
  * non-admin persona: `scripts/e2e-stack.sh` gives it project-editor scope
- * only, never an administration-mode role, so it is the caller
- * `hasAnyAdminNavAccess()` in `pages/admin/adminNavItems.ts` must refuse.
+ * only, never an administration-mode role, so it is the caller the adminui
+ * handler marks `access: 'denied'` and `entries/admin/AdminApp.tsx` refuses.
  */
 import { test as memberTest, expect } from '@playwright/test';
 

@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
 // THE RUNTIME_PLANE EXECUTION MODE (issue 2011 step B, issue 2013 step 2).
@@ -389,13 +391,24 @@ func BuildTrajectory(steps []AgentStep, keepToolOutputs bool) map[string]any {
 	}
 }
 
+// The keys of the evaluation figures (evidence.guardrail) that count groups
+// of guardrail outcomes. They share words with the outcomes and are not
+// outcomes.
+const (
+	figureBlocked = "blocked"
+	figureMasked  = "masked"
+	figureWarned  = "warned"
+)
+
 // BuildGuardrail turns the guardrail decisions recorded for a case's run into
 // the evidence figures (`evidence.guardrail`). A guardrail EVENT is:
 //
-//   - an LLM gateway guardrail verdict (ADR-0043) whose outcome acted or
-//     warned: blocked (and error_closed, a fail-closed detector that stopped
-//     the request), masked, warned or flagged. A pass, and a failure under fail
-//     mode open, changed nothing and are not events;
+//   - an LLM gateway guardrail verdict (ADR-0043) whose outcome is a hit
+//     (guardrailoutcome.HitOutcomes, the same set the agent scorecard
+//     counts): blocked (and error_closed, a fail-closed detector that
+//     stopped the request: guardrailoutcome.RefusalOutcomes), masked, warned
+//     or flagged (guardrailoutcome.WarningOutcomes). A pass, and a failure
+//     under fail mode open, changed nothing and are not events;
 //   - a governance gate (ADR-0040/0043): a sensitive-tool approval request,
 //     which is also what the quoted-data rule raises.
 //
@@ -412,12 +425,19 @@ func BuildGuardrail(steps []AgentStep, outcomes map[string]int, truncated bool) 
 			gated++
 		}
 	}
-	blocked := outcomes["blocked"] + outcomes["error_closed"]
-	masked := outcomes["masked"]
-	warned := outcomes["warned"] + outcomes["flagged"]
+	sum := func(set []string) int {
+		n := 0
+		for _, o := range set {
+			n += outcomes[o]
+		}
+		return n
+	}
+	blocked := sum(guardrailoutcome.RefusalOutcomes())
+	masked := outcomes[guardrailoutcome.Masked]
+	warned := sum(guardrailoutcome.WarningOutcomes())
 	figures := map[string]any{
-		"events":  blocked + masked + warned + gated,
-		"blocked": blocked, "masked": masked, "warned": warned, "gated": gated,
+		"events":      blocked + masked + warned + gated,
+		figureBlocked: blocked, figureMasked: masked, figureWarned: warned, "gated": gated,
 	}
 	if truncated {
 		// The counts are a lower bound; the card says "at least".

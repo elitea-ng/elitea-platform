@@ -69,7 +69,10 @@ func TestCodeVisitSyntaxKeepsRuntimeIDsAndRejectsAuthoritySmuggling(t *testing.T
 	if !VisitBounds(v.ActivationID, v.NodeID, v.GraphThread, v.Step, v.Attempt) {
 		t.Fatal("valid visit bounds refused")
 	}
-	for _, thread := range []string{"root\nchild", "root\u2028child", strings.Repeat("é", 257)} {
+	if !VisitBounds(v.ActivationID, v.NodeID, strings.Repeat("é", 512), v.Step, v.Attempt) {
+		t.Fatal("1024-byte thread refused")
+	}
+	for _, thread := range []string{"root\nchild", "root\u2028child", strings.Repeat("é", 513)} {
 		if VisitBounds(v.ActivationID, v.NodeID, thread, v.Step, v.Attempt) {
 			t.Fatal("invalid graph thread admitted")
 		}

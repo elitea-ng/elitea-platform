@@ -114,10 +114,6 @@ function useAdminUserHandlers(): void {
   );
 }
 
-/** The permission list the Go adminui handler injects for a valid session. */
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
 
 function writes(): RecordedRequest[] {
   return recorded.filter((entry) => entry.method !== 'GET');
@@ -126,13 +122,11 @@ function writes(): RecordedRequest[] {
 beforeEach(() => {
   recorded = [];
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions(['admin.auth.users', 'admin.auth.users.super_admin']);
   useAdminUserHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
   // The export tests stub URL.createObjectURL and anchor clicks; leaking those
   // into a later file would make its downloads silently no-op.
   vi.restoreAllMocks();
@@ -199,6 +193,37 @@ describe('Admin › Users', () => {
     // its unsuspend control was incapable of unsuspending anyone.
     expect(writes()[0]!.body).toEqual({ suspended: false });
     expect(writes()[0]!.url).toContain('/admin/user_suspend/administration/12');
+  });
+
+  // ADR-0059 decision 5: the reserved break-glass account is shown on Access
+  // only (R3.9c, issue 2616). The server's listing leaves it out (R2.6b);
+  // the page drops it too, should a listing still carry it.
+  it('never lists the reserved break-glass account, and links to Access', async () => {
+    server.use(
+      http.get('*/admin/auth_users/administration', () =>
+        HttpResponse.json({
+          ...USERS_BODY,
+          rows: [
+            ...USERS_BODY.rows,
+            { ...USERS_BODY.rows[0]!, id: 77, name: 'Break-glass account', email: 'Break-Glass@centry.user', admin_roles: [] },
+          ],
+          total: USERS_BODY.total + 1,
+          counts: { ...USERS_BODY.counts, platform: USERS_BODY.counts.platform + 1 },
+        }),
+      ),
+    );
+    renderAdminRoute(<AdminUsers />);
+    await screen.findByText('Ada Admin');
+    expect(screen.queryByText('Break-Glass@centry.user')).toBeNull();
+    expect(screen.queryByText('Break-glass account')).toBeNull();
+    // Nor is it counted: the tab count is the server's, less the hidden row.
+    expect(
+      screen.getByRole('tab', { name: `Platform Users (${USERS_BODY.counts.platform})` }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('admin-users-access-link')).toHaveAttribute(
+      'href',
+      '/admin/app/access?tab=administrators',
+    );
   });
 
   it('shows every administration role of a person', async () => {

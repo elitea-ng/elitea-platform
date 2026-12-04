@@ -88,6 +88,10 @@ func platformClientsFromEnv(getenv func(string) string) platformClients {
 // required; the artifact and internal-tool services register only when their
 // list names someone (an entry that is not an identity is refused either way).
 func platformServices(publicHandler http.Handler, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
+	return platformServicesWithAdmit(publicHandler, nil, clients, logger)
+}
+
+func platformServicesWithAdmit(publicHandler, admitHandler http.Handler, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
 	models, err := grpcauth.NewAllowlist(strings.Split(clients.Model, ","))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ModelServiceClientsEnv, err)
@@ -117,6 +121,9 @@ func platformServices(publicHandler http.Handler, clients platformClients, logge
 		server, err := internaltoolgrpc.NewServer(publicHandler, logger)
 		if err != nil {
 			return nil, err
+		}
+		if admitHandler != nil {
+			server.WithAdmitLaunchHandler(admitHandler)
 		}
 		services = append(services, server.PlatformService(tools))
 	}

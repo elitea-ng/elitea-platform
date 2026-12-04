@@ -87,6 +87,7 @@ export function EditControl({ onSubmit, disabled = false }: EditControlProps): R
   return (
     <Box sx={inlineBoxSx}>
       <TextField
+        variant="standard"
         multiline
         minRows={2}
         maxRows={6}
@@ -101,7 +102,7 @@ export function EditControl({ onSubmit, disabled = false }: EditControlProps): R
           'features.chatMessages.hitl.editPlaceholder',
           'Enter your edited message to proceed. Press ⌘/Ctrl+Enter to send.',
         )}
-        slotProps={{ input: { sx: inlineInputSx }, htmlInput: { maxLength: MAX_EDIT_LENGTH } }}
+        slotProps={{ input: { disableUnderline: true, sx: inlineInputSx }, htmlInput: { maxLength: MAX_EDIT_LENGTH } }}
       />
       <Box sx={inlineActionsSx}>
         <BaseBtn

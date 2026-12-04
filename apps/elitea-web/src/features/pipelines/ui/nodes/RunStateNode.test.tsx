@@ -139,4 +139,22 @@ describe('RunStateNode', () => {
   it('passes editorHeight/editorWidth through to the dialog without throwing', () => {
     expect(() => renderRunStateNode({ editorHeight: 400, editorWidth: 600 })).not.toThrow();
   });
+
+  it('includes typed failureCode in status tooltip for failed and refused runs', () => {
+    const { container, rerender } = renderRunStateNode({
+      data: { status: 'Error', label: 'Run #1', failureCode: 'DEPENDENCY_UNAVAILABLE' },
+    });
+    expect(container.querySelector('[aria-label="Run failed (DEPENDENCY_UNAVAILABLE)"]')).toBeInTheDocument();
+
+    rerender(
+      <RunStateNode
+        id="run-1"
+        data={{ status: 'Error', label: 'Run #1', failureCode: 'AUTHORIZATION_FAILED' }}
+        deleteRunNode={vi.fn()}
+        onStopRun={vi.fn()}
+        yamlJsonObject={yamlJsonObject}
+      />,
+    );
+    expect(container.querySelector('[aria-label="Run was refused (AUTHORIZATION_FAILED)"]')).toBeInTheDocument();
+  });
 });

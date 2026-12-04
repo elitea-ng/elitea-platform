@@ -368,6 +368,11 @@ impl Node for CodeNode {
     }
 
     async fn execute(&self, context: &NodeContext) -> Result<NodeOutput, GraphError> {
+        tracing::info!(
+            node = self.definition.id(),
+            node_type = "code",
+            "Dispatching pipeline code node execution"
+        );
         let mut typed = None;
         let result = self.execute_code(context, &mut typed).await;
         if let Err(error) = &result {
@@ -647,7 +652,7 @@ fn activation(
     context: &NodeContext,
 ) -> Result<[u8; 32], GraphError> {
     let thread = &context.config.thread_id;
-    if thread.is_empty() || thread.len() > 512 {
+    if thread.is_empty() || thread.len() > 1024 {
         return Err(code_error("Code node has no valid durable graph thread"));
     }
     let step = u64::try_from(context.step)
@@ -1159,5 +1164,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(runtime.activations.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn activation_admits_1024_byte_thread_and_refuses_1025() {
+        let definition = CodeNodeDefinition::from_yaml(YAML).unwrap();
+        assert!(activation(&definition, &context(&"t".repeat(1024), 1)).is_ok());
+        assert!(activation(&definition, &context(&"t".repeat(1025), 1)).is_err());
     }
 }

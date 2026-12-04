@@ -37,7 +37,7 @@ const MAX_RETAINED_EVENT_BYTES: usize = 64 * 1024 * 1024;
 const MAX_JSON_DEPTH: usize = 64;
 const MAX_JSON_NODES: usize = 65_536;
 const MAX_TENANT_BYTES: usize = 256;
-const MAX_THREAD_BYTES: usize = 512;
+const MAX_THREAD_BYTES: usize = 1024;
 const MAX_IDENTITY_BYTES: usize = 256;
 /// A session transaction waits at most this long for a writer or row lock.
 /// Holders keep these locks for single statements, so a longer wait means a

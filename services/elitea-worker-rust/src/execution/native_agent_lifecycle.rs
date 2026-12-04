@@ -440,6 +440,7 @@ where
             let (run, error) = (*failure).into_parts();
             tracing::error!(
                 execution_id = %run.trace_execution_id(),
+                support_ref = %run.trace_execution_id(),
                 generation = run.trace_generation(),
                 cause_message = error.failure_message(),
                 error_code = error.code().as_str(),
@@ -1037,6 +1038,7 @@ where
                         }
                         tracing::error!(
                             execution_id = %run.trace_execution_id(),
+                            support_ref = %run.trace_execution_id(),
                             generation = run.trace_generation(),
                             cause_message = error.failure_message(),
                             error = %error,

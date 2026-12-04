@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen } from '@testing-library/react';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { ErrorTrace } from './ErrorTrace';
+import { FailureReference } from './FailureReference';
 
 describe('ErrorTrace', () => {
   it('renders typed authorization, policy, and validation refusals with refusal status and reason', () => {
@@ -52,5 +53,77 @@ describe('ErrorTrace', () => {
     const banner = screen.getByTestId('error-trace');
     expect(banner).toHaveAttribute('data-outcome', 'error');
     expect(banner).toHaveTextContent('The agent run failed.');
+    expect(screen.queryByTestId('error-trace-code')).not.toBeInTheDocument();
+  });
+
+  it('displays typed failureCode and copies supportRef in FailureReference', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    renderWithTheme(
+      <>
+        <ErrorTrace error="Database dependency unavailable." failureCode="DEPENDENCY_UNAVAILABLE" />
+        <FailureReference messageId="msg-99" code="DEPENDENCY_UNAVAILABLE" supportRef="exec-abc-123" />
+      </>,
+    );
+
+    expect(screen.getByTestId('error-trace-code')).toHaveTextContent('DEPENDENCY_UNAVAILABLE');
+    const refBox = screen.getByTestId('failure-reference');
+    expect(refBox).toHaveTextContent('Error code: DEPENDENCY_UNAVAILABLE');
+    expect(refBox).toHaveTextContent('Support ref: exec-abc-123');
+    expect(refBox).toHaveTextContent('Message ID: msg-99');
+
+    fireEvent.click(screen.getByTestId('failure-reference-copy'));
+    expect(writeText).toHaveBeenCalledWith(
+      'Error code: DEPENDENCY_UNAVAILABLE\nSupport ref: exec-abc-123\nMessage ID: msg-99',
+    );
+  });
+
+  it('displays and copies executionId alongside supportRef, code, and messageId in FailureReference', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    renderWithTheme(
+      <FailureReference
+        messageId="msg-100"
+        code="INTERNAL"
+        supportRef="sr-feedbeef12345678"
+        executionId="exec-xyz-789"
+      />,
+    );
+
+    const refBox = screen.getByTestId('failure-reference');
+    expect(refBox).toHaveTextContent('Error code: INTERNAL');
+    expect(refBox).toHaveTextContent('Support ref: sr-feedbeef12345678');
+    expect(refBox).toHaveTextContent('Execution ID: exec-xyz-789');
+    expect(refBox).toHaveTextContent('Message ID: msg-100');
+
+    fireEvent.click(screen.getByTestId('failure-reference-copy'));
+    expect(writeText).toHaveBeenCalledWith(
+      'Error code: INTERNAL\nSupport ref: sr-feedbeef12345678\nExecution ID: exec-xyz-789\nMessage ID: msg-100',
+    );
+  });
+
+  it('filters malformed, multi-line, or oversized identifiers from FailureReference', () => {
+    renderWithTheme(
+      <FailureReference
+        messageId={'msg-1\nforged'}
+        code="BAD CODE!"
+        supportRef={'s'.repeat(129)}
+        executionId="exec_ok-1:v2.0"
+      />,
+    );
+
+    const refBox = screen.getByTestId('failure-reference');
+    expect(refBox).toHaveTextContent('Execution ID: exec_ok-1:v2.0');
+    expect(refBox).not.toHaveTextContent('Error code:');
+    expect(refBox).not.toHaveTextContent('Support ref:');
+    expect(refBox).not.toHaveTextContent('Message ID:');
   });
 });

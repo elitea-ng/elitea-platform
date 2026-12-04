@@ -56,6 +56,11 @@ func TestMainWiring(t *testing.T) {
 		{"llmproxy.WithStreamGrace(", "the stream-disconnect grace period is never configured — a client that disconnects mid-stream is billed nothing and the hard budget is bypassable (issue #9)"},
 		{"llmproxy.WithStreamDrainLimit(", "abandoned-stream drains are unbounded — a disconnect storm holds unbounded goroutines and provider sockets (issue #9)"},
 		{"requireVaultMasterKey(", "the vault master key gate is never invoked — the gateway would start with no SECRETS_MASTER_KEY and read every project vault key in the clear, the posture elitea-main already refuses"},
+		{"signalkeys.Load(", "the security signal keys are never read — the content digest key and the gateway signing key stay missing for the life of the process, and gateway_signal_key_state has nothing to report (ADR-0058 E0.14d, #2640)"},
+		{"signalKeys.Run(", "the security signal key files are never read again — a key mounted after start-up, or a rotation, is never picked up until a restart (ADR-0058 E0.14d, #2640)"},
+		{"signalpub.New(", "the security signal signer is never built — the gateway cannot sign a signal message, and elitea-main refuses every unsigned one (ADR-0058 E1.3, #2344)"},
+		{"signalSignMetric(", "gateway_security_signal_sign_total is never served — a gateway that signs nothing because its key is missing is invisible to operators (ADR-0058 E1.3, #2344)"},
+		{"signalKeysMetric(", "gateway_signal_key_state is never served — a missing key turns its feature off with nothing an operator can alarm on (ADR-0058 E0.14d, #2640)"},
 		{"startupIdentityCheck(", "the identity-secret startup guard is never invoked — the gateway would boot with no identity secret or a weak one, and either refuse every caller or accept forged X-Elitea-Project-Id headers that select any tenant's credentials (issue #11, #2958, #2959)"},
 		{"shutdownSequence(", "the shutdown sequence is never invoked — stream grace, HTTP drain, billing drain and NATS close would not run in the one order that loses no spend (issue #9)"},
 		{"llmproxy.WithOpsEventPublisher(", "budget.unbilled_stream is never published — a stream the gateway could not bill would be invisible to operators (issue #9)"},
@@ -87,6 +92,9 @@ func TestMainWiring(t *testing.T) {
 		{"grace.StopStreamGrace(", "phase 1 of shutdown is missing — the stream grace would extend the pod's termination window (issue #9)"},
 		{"srv.ShutdownHTTP(", "graceful drain of in-flight SSE streams (§9.5) — without it, deploys truncate live responses"},
 		{"srv.Close(", "the NATS client is never closed — and it MUST close after the billing drain, not inside the HTTP shutdown, or in-flight increments hit a dead connection"},
+		{"observability.New(", "OpenTelemetry TracerProvider is never initialized — incoming traceparent contexts from elitea-main are dropped and gateway spans are never exported"},
+		{"logx.Wrap(", "structured logs lose faults support_ref/cause/code/action enrichment and PII/secret redaction"},
+		{"otel.SetTextMapPropagator(", "W3C TraceContext/Baggage propagation is never installed — gRPC metadata traceparent extraction becomes a no-op"},
 	}
 
 	// Parse each non-test .go file in this package dir individually. (Avoids

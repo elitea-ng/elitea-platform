@@ -21,14 +21,18 @@ use adk_rust::{Content, Event};
 use elitea_agent_runtime::graph::fanout::identity::member_call_id;
 
 use super::parallel::{ParallelBranchPause, ParallelDecision, ParallelPauseCard};
+use super::printer::PrinterPauseCatalog;
 use super::resume::{
     PipelineHitlDecision, PipelineMcpAuthorizationContinuation, PipelineResumeError,
     PipelineToolDecision,
 };
-use super::static_pause::{StaticPauseCatalog, fanout_static_pause_id, fanout_static_resume};
+use super::static_pause::{
+    StaticPauseCatalog, fanout_printer_pause_id, fanout_printer_resume, fanout_static_pause_id,
+    fanout_static_resume,
+};
 use crate::agents::events::{
     NestedPipelineCheckpoint, pipeline_clarifying_event_binding, pipeline_hitl_event_binding,
-    pipeline_mcp_auth_event_binding, pipeline_tool_event_binding,
+    pipeline_mcp_auth_event_binding, pipeline_printer_event_binding, pipeline_tool_event_binding,
 };
 
 /// The author of a replayed child pause; no session ever holds it.
@@ -41,6 +45,8 @@ pub(crate) enum FanoutCardKind {
     HitlNode,
     /// An authored `interrupt_before`/`interrupt_after` pause: `continue` only.
     StaticPause,
+    /// A `Printer` pause inside a saved child pipeline: `continue` only.
+    PrinterPause,
     AskUser,
     DelegatedAuth,
 }
@@ -54,7 +60,7 @@ impl FanoutCardKind {
             Self::HitlNode => {
                 matches!(action, "approve" | "reject" | "edit" | "block_with_comment")
             }
-            Self::StaticPause => action == "continue",
+            Self::StaticPause | Self::PrinterPause => action == "continue",
             Self::AskUser => action == "answer",
             Self::DelegatedAuth => matches!(action, "authorize" | "skip"),
         }
@@ -172,6 +178,9 @@ pub(crate) fn nested_pause_checkpoints(pause: &ParallelBranchPause) -> Vec<(Stri
     if let Ok(binding) = pipeline_mcp_auth_event_binding(&event, FANOUT_CHILD_AUTHOR, thread) {
         return pairs(binding.nested_checkpoints());
     }
+    if let Ok(binding) = pipeline_printer_event_binding(&event, FANOUT_CHILD_AUTHOR, thread) {
+        return pairs(binding.nested_checkpoints());
+    }
     Vec::new()
 }
 
@@ -218,6 +227,9 @@ pub(crate) fn child_card(pause: &ParallelBranchPause) -> Result<FanoutCard, Grap
     if let Some(pause_id) = fanout_static_pause_id(&event, FANOUT_CHILD_AUTHOR, thread) {
         return Ok(card(FanoutCardKind::StaticPause, &pause_id, ""));
     }
+    if let Some(pause_id) = fanout_printer_pause_id(&event, FANOUT_CHILD_AUTHOR, thread) {
+        return Ok(card(FanoutCardKind::PrinterPause, &pause_id, ""));
+    }
     Err(fanout_card_error(
         "graph.parallel.pause_unproved",
         "the branch pause has no child checkpoint proof",
@@ -244,11 +256,12 @@ pub(crate) fn card_parts(
 }
 
 /// Resume controls for exactly this child's decision, proven against the
-/// child's own checkpoints. `catalog` is the child participant's authored
-/// pause catalog (static pauses only).
+/// child's own checkpoints. `catalog` and `printer_catalog` are the child
+/// participant's authored static and Printer pause catalogs.
 pub(crate) async fn child_resume(
     pause: &ParallelBranchPause,
     catalog: Option<&StaticPauseCatalog>,
+    printer_catalog: Option<&PrinterPauseCatalog>,
     decisions: &[ParallelDecision],
 ) -> Result<State, GraphError> {
     let [decision] = decisions else {
@@ -313,6 +326,24 @@ pub(crate) async fn child_resume(
                 FANOUT_CHILD_AUTHOR,
                 thread,
                 catalog,
+                id,
+                &decision.value,
+            )
+            .await
+        }
+        FanoutCardKind::PrinterPause => {
+            let printer_catalog = printer_catalog.ok_or_else(|| {
+                fanout_card_error(
+                    "graph.parallel.pause_unproved",
+                    "the branch has no Printer pause catalog",
+                )
+            })?;
+            fanout_printer_resume(
+                &event,
+                checkpointer,
+                FANOUT_CHILD_AUTHOR,
+                thread,
+                printer_catalog,
                 id,
                 &decision.value,
             )

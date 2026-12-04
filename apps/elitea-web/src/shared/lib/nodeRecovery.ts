@@ -13,8 +13,10 @@ const replaySafety = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('unclassified') }),
 ]);
 const transientClasses = ['dependency_unavailable', 'rate_limited', 'attempt_timeout', 'worker_interrupted'] as const;
-const thread = z.string().min(1).refine((value) => new TextEncoder().encode(value).length <= 512
+const boundedSafeText = (maxBytes: number) => z.string().min(1).refine((value) => new TextEncoder().encode(value).length <= maxBytes
   && !Array.from(value).some((char) => { const point = char.codePointAt(0)!; return point < 32 || (point >= 127 && point <= 159) || point === 0x2028 || point === 0x2029; }));
+const executionGeneration = boundedSafeText(512);
+const thread = boundedSafeText(1024);
 /** Mirrors Main domain/noderecovery/contract.go, not worker-local action authority. */
 const NodeRecoveryReceipt = z.strictObject({
   schema: z.literal('elitea.pipeline.node-recovery-required.v1'), activation_id: NodeRecoveryID,
@@ -44,7 +46,7 @@ export interface NodeRecoveryBinding {
 export function nodeRecoveryBinding(responseId: unknown, generation: unknown, raw: unknown): NodeRecoveryBinding | undefined {
   const receipt = NodeRecoveryReceipt.safeParse(raw);
   if (!NodeRecoveryResponseID.safeParse(responseId).success || typeof generation !== 'string'
-    || !thread.safeParse(generation).success || !receipt.success) return;
+    || !executionGeneration.safeParse(generation).success || !receipt.success) return;
   return { responseMessageId: String(responseId), executionGeneration: generation, receipt: receipt.data };
 }
 function record(value: unknown): Record<string, unknown> | undefined {

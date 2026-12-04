@@ -52,7 +52,7 @@ function SettingRow({ label, testId, children }: { readonly label: string; reado
 
 function Value({ children, testId }: { readonly children: ReactNode; readonly testId?: string }): React.JSX.Element {
   return (
-    <Typography variant="labelSmall" data-testid={testId} sx={{ paddingX: 0.75, minWidth: 0 }} noWrap>
+    <Typography variant="labelSmall" data-testid={testId} sx={{ paddingX: 1, minWidth: 0 }} noWrap>
       {children}
     </Typography>
   );

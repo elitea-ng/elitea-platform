@@ -24,8 +24,8 @@ import type { NativeDevice } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { NativeDeviceRevokeDialog, NativeDevicesTable } from '@/shared/ui/NativeDevicesTable';
 
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
-import { adminUiShowsControlFor } from './adminUiConfig';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
+import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
 import type { AdminUserRow } from './api/adminUsersApi';
 import {
@@ -97,16 +97,17 @@ function TruncatedHistoryNotice({ list }: { readonly list: AdminUserNativeDevice
   );
 }
 
-/** Revoke needs the page's write level and `admin.auth.users`, as it did before R3.4b. */
-function canRevokeDevices(writable: boolean): boolean {
-  return writable && adminUiShowsControlFor(ADMIN_ACTION_PERMISSION.usersManage);
+/** Revoke needs the page's write level and the `users_manage` action (`admin.auth.users`). */
+function useCanRevokeDevices(writable: boolean): boolean {
+  const holds = useAdminConsole().holdsAction(ADMIN_ACTION.usersManage) === true;
+  return writable && holds;
 }
 
 function DevicesContent({ user, onClose }: { readonly user: AdminUserRow; readonly onClose: () => void }) {
   const devicesQuery = useAdminUserNativeDevices(user.id);
   const access = useAdminWritable(ADMIN_ITEM.users);
   const revoke = access.guard(useRevokeAdminNativeDevice());
-  const canRevoke = canRevokeDevices(access.writable);
+  const canRevoke = useCanRevokeDevices(access.writable);
   const [pending, setPending] = useState<NativeDevice | undefined>(undefined);
   const [revokeError, setRevokeError] = useState<string | undefined>(undefined);
 

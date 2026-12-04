@@ -65,6 +65,12 @@ var invisibleChecks = map[string]string{
 	): "guardBindingWrite compares the caller's set with the role of the STORED binding, which the " +
 		"unconnected pool cannot read, so no grant changes the answer; the rule reads role rows, not a " +
 		"literal, and its one literal (admin.auth.users.super_admin) is seen on the SCIM client routes",
+	adminsurface.InvisibleKey(
+		adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/admin/scim_group_bindings/administration/administration_roles"},
+		"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess.ResolveCaller",
+	): "the bindable-role read refuses only a caller whose own permissions cannot be read (issue 2622), " +
+		"and the unconnected pool never resolves one, so no grant changes the answer; the route gate " +
+		"before it names the read permission (identity.sso.view and the permissions it narrows)",
 }
 
 func init() {
@@ -81,6 +87,7 @@ func init() {
 		"/api/v2/admin/access/elevations",
 		"/api/v2/admin/access/elevations/{elevationID}/approve",
 		"/api/v2/admin/access/elevations/{elevationID}/deny",
+		"/api/v2/admin/access/elevations/{elevationID}/start",
 		"/api/v2/admin/access/elevations/{elevationID}/review",
 		"/api/v2/admin/access/reverts/{itemID}/handled",
 		"/api/v2/admin/access/elevations/{elevationID}/acknowledge",

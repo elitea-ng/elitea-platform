@@ -12,3 +12,5 @@ export { toLlmModel } from './lib/toLlmModel';
 export type { LLMModel, LLMSettingsValues } from './lib/types';
 /** The desktop composer's model picker (`ChatBoxComposerTools`). */
 export { ComposerModelPicker } from './ui/ComposerModelPicker';
+/** Option A unpinned Orchestrator indicator & toggle beside the model picker. */
+export { OrchestratorModeBadge } from './ui/OrchestratorModeBadge';

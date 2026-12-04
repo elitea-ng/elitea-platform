@@ -744,7 +744,7 @@ func (h *Handler) recordInbound(
 	elapsed := float64(time.Since(started).Microseconds()) / 1000
 	event := audit.Event{
 		Timestamp:  time.Now().UTC(),
-		EventType:  "api",
+		EventType:  audit.EventTypeAPI,
 		Action:     action,
 		HTTPMethod: http.MethodPost,
 		HTTPRoute:  InboundPath,

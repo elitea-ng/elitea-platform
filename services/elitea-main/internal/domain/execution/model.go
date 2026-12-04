@@ -47,6 +47,8 @@ const (
 	// command string. Exceeding it here would produce a command the worker
 	// refuses, so the refusal belongs on this side where the caller can see it.
 	MaxSafeCommandStringBytes = 256
+	MaxTraceparentBytes       = 128
+	MaxTraceStateBytes        = MaxSafeCommandStringBytes
 )
 
 var (

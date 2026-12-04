@@ -22,7 +22,9 @@ package agentexecution
 import (
 	"context"
 	"errors"
+	"log/slog"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
@@ -106,6 +108,14 @@ func (s *CredentialAuthorizations) PauseOnExchangeError(
 	}
 	recorded, err := s.store.RecordRequirement(ctx, requirement)
 	if err != nil {
+		faults.Log(withExecutionSupportRef(ctx, target.ExecutionID), slog.Default(), slog.LevelError, faults.New(
+			faults.ExecutionPauseFailed,
+			err,
+			slog.Int64("project_id", target.TenantProjectID),
+			slog.String("execution_id", target.ExecutionID),
+			slog.String("response_message_id", target.ResponseMessageID),
+			slog.String("reason", requirement.Reason),
+		))
 		return CredentialAuthorizationPause{}, false, err
 	}
 	return CredentialAuthorizationPause{
@@ -134,6 +144,9 @@ type CredentialAuthorizationResume struct {
 func (s *CredentialAuthorizations) Resume(ctx context.Context, r CredentialAuthorizationResume) (CurrentApplicationStartOutcome, error) {
 	resolved, err := s.store.ResolveRequirement(ctx, r.AuthorizationReference, r.TenantProjectID, r.ActorUserID, r.DelegationID)
 	if err != nil {
+		logExecutionFault(ctx, faults.ExecutionResumeFailed, err,
+			slog.Int64("project_id", r.TenantProjectID),
+		)
 		return CurrentApplicationStartOutcome{}, err
 	}
 	return s.continuer.ContinueCurrentAgent(ctx, CurrentContinuationRequest{

@@ -36,8 +36,10 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 )
@@ -77,21 +79,29 @@ type contextKey struct{}
 // write a deterministic no-op instead of a race: the row states what the
 // gateway knew when it answered.
 type Enrichment struct {
-	mu         sync.Mutex
-	sealed     bool
-	provider   string
-	model      string
-	streaming  bool
-	errorCode  string
-	promptToks int64
-	outputToks int64
-	cacheRead  int64
-	cacheWrite int64
-	reasoning  int64
-	owner      string
-	metered    *MeteredFields
-	image      *ImageFields
-	guardrails []guardrail.Verdict
+	// eventID is the request-log row's event id (ADR-0058 section 4, E1.1),
+	// minted at admission by Middleware. It is set once before the handle is
+	// published on the context and never written again, so it is read
+	// without the mutex.
+	eventID uuid.UUID
+	// providerRefusal latches the request's one content.provider_refusal
+	// signal (ClaimProviderRefusal).
+	providerRefusal atomic.Bool
+	mu              sync.Mutex
+	sealed          bool
+	provider        string
+	model           string
+	streaming       bool
+	errorCode       string
+	promptToks      int64
+	outputToks      int64
+	cacheRead       int64
+	cacheWrite      int64
+	reasoning       int64
+	owner           string
+	metered         *MeteredFields
+	image           *ImageFields
+	guardrails      []guardrail.Verdict
 }
 
 // FromContext returns the enrichment handle for this request, or nil when the
@@ -99,6 +109,28 @@ type Enrichment struct {
 func FromContext(ctx context.Context) *Enrichment {
 	enrichment, _ := ctx.Value(contextKey{}).(*Enrichment)
 	return enrichment
+}
+
+// EventID is the event id of this request's request-log row, minted at
+// admission so that a producer deciding the request can name it while the
+// request is in flight. On a refused request it is also the id of the
+// request's resource.* signal. uuid.Nil on a nil handle (logging is off).
+func (e *Enrichment) EventID() uuid.UUID {
+	if e == nil {
+		return uuid.Nil
+	}
+	return e.eventID
+}
+
+// ClaimProviderRefusal reports true exactly once per request: the first
+// caller publishes the request's content.provider_refusal signal (ADR-0058
+// E1.13), and a later recognition of the same request (a retry, a fallback
+// provider, a second choice) publishes nothing. False on a nil handle.
+func (e *Enrichment) ClaimProviderRefusal() bool {
+	if e == nil {
+		return false
+	}
+	return e.providerRefusal.CompareAndSwap(false, true)
 }
 
 // SetModel records which provider and model served the request.
@@ -239,7 +271,14 @@ func (e *Enrichment) SetGuardrailVerdicts(verdicts []guardrail.Verdict) {
 	if e.sealed {
 		return
 	}
-	e.guardrails = verdicts
+	// Each verdict row names its request-log row (request_event_id). The
+	// slice is copied so the stamp never writes into the caller's array.
+	stamped := make([]guardrail.Verdict, len(verdicts))
+	for i, v := range verdicts {
+		v.RequestEventID = e.eventID
+		stamped[i] = v
+	}
+	e.guardrails = stamped
 }
 
 // SetCredentialOwner records who owns the credential that served the request:
@@ -403,7 +442,10 @@ func Middleware(recorder *Recorder) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			started := recorder.now()
-			enrichment := &Enrichment{}
+			// The request's event id is minted here, at admission, and not
+			// in the deferred call below: the handlers read it while the
+			// request is decided (Enrichment.EventID).
+			enrichment := &Enrichment{eventID: uuid.New()}
 			recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 
 			request := r.WithContext(context.WithValue(r.Context(), contextKey{}, enrichment))
@@ -414,6 +456,7 @@ func Middleware(recorder *Recorder) func(http.Handler) http.Handler {
 			defer func() {
 				final := enrichment.seal()
 				recorder.Record(Record{
+					EventID:     enrichment.eventID,
 					OccurredAt:  started,
 					ProjectID:   r.Header.Get(headerProjectID),
 					UserID:      r.Header.Get(headerUserID),

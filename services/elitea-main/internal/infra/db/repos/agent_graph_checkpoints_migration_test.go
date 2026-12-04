@@ -48,3 +48,23 @@ func TestAgentGraphCheckpointMigrationCreatesFreshBoundedRustLineage(t *testing.
 		}
 	}
 }
+
+func TestAgentGraphCheckpointMigrationWidensThreadIDsTo1024(t *testing.T) {
+	raw, err := platformmigrations.Files.ReadFile(
+		"agentstate/0017_widen_checkpoint_thread_ids_1024.sql",
+	)
+	if err != nil {
+		t.Fatalf("read widening migration: %v", err)
+	}
+	sql := string(raw)
+	for _, fragment := range []string{
+		"ALTER TABLE elitea_runtime.agent_graph_checkpoint_writers",
+		"ALTER TABLE elitea_runtime.agent_graph_checkpoints",
+		"ALTER TABLE elitea_runtime.agent_session_writers",
+		"octet_length(thread_id) BETWEEN 1 AND 1024",
+	} {
+		if !strings.Contains(sql, fragment) {
+			t.Fatalf("thread widening migration is missing %q", fragment)
+		}
+	}
+}

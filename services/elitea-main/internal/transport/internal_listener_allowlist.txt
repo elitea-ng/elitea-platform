@@ -38,6 +38,9 @@ grpc | platform | /elitea.runtime.v1.InternalToolService/ListTools | read | main
 # project-mode checks decide for the bearer's own principal.
 grpc | platform | /elitea.runtime.v1.InternalToolService/CallTool | admin | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/InvokeToolkit | write | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
+grpc | platform | /elitea.runtime.v1.InternalToolService/SearchCapabilities | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
+grpc | platform | /elitea.runtime.v1.InternalToolService/DescribeCapability | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
+grpc | platform | /elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 grpc | platform | /grpc.health.v1.Health/Check | read | workload | any peer with a runtime-CA certificate
 grpc | platform | /grpc.health.v1.Health/List | read | workload | any peer with a runtime-CA certificate

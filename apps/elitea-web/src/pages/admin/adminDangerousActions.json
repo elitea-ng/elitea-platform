@@ -21,6 +21,7 @@
     "DELETE /api/v2/admin/scim_clients/administration/{id}": "dangerous",
     "DELETE /api/v2/admin/scim_group_bindings/administration/{id}": "critical",
     "DELETE /api/v2/projects/project/{mode}/{projectID}": "critical",
+    "POST /api/v2/admin/access/legacy_permissions/{role}/replace": "critical",
     "POST /api/v2/admin/auth_users/{mode} delete": "dangerous",
     "POST /api/v2/admin/auth_users/{mode} set_admin_role": "critical",
     "POST /api/v2/admin/credential_inventory/revoke": "dangerous",

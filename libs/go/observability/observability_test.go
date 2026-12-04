@@ -116,3 +116,36 @@ func TestExporterPostsToTheTracesPath(t *testing.T) {
 		t.Fatal("the collector received no export")
 	}
 }
+
+func TestUnsetOTLPEndpointUsesNoOpExportersWithoutDialingLocalhost(t *testing.T) {
+	prevTP := otel.GetTracerProvider()
+	prevMP := otel.GetMeterProvider()
+	prevProp := otel.GetTextMapPropagator()
+	t.Cleanup(func() {
+		otel.SetTracerProvider(prevTP)
+		otel.SetMeterProvider(prevMP)
+		otel.SetTextMapPropagator(prevProp)
+	})
+
+	t.Setenv("OTEL_SDK_DISABLED", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "")
+
+	cfg := ConfigFromEnv("observability-noop-test", "0.0.0-test")
+	provider, err := New(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("New with empty endpoint: %v", err)
+	}
+	if provider.tp != nil {
+		t.Fatalf("expected nil sdk TracerProvider (no-op) when endpoint is unset")
+	}
+	_, span := otel.Tracer("observability-noop-test").Start(context.Background(), "noop-span")
+	if span.SpanContext().IsValid() {
+		t.Fatalf("expected no-op non-recording span when endpoint is unset")
+	}
+	span.End()
+
+	if err := provider.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown on no-op provider: %v", err)
+	}
+}

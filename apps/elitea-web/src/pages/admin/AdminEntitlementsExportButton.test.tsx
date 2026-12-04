@@ -1,10 +1,11 @@
 /**
  * "Export entitlements" (ADR-0044 decision 5, #1501): the CSV the server
  * streams is handed to the browser as is, and the control is offered only to
- * an operator whose injected permissions include `entitlements.export`.
+ * an operator whose capability document holds `entitlements_export`, and
+ * never while the document is unknown.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
@@ -12,8 +13,8 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { AdminEntitlementsExportButton } from './AdminEntitlementsExportButton';
-
-type ConfigWindow = Window & { admin_ui_config?: { permissions?: readonly string[] } };
+import { serveConsoleActions } from './__tests__/consoleActions';
+import { renderAdminRoute } from './__tests__/testRouter';
 
 const CSV =
   'user_id,user_name,display_name,user_active,scope_type,scope_id,scope_name,project_id,scope_active,role,capability,permissions,granted_via\r\n' +
@@ -46,20 +47,19 @@ beforeEach(() => {
       });
     }),
   );
-  (window as ConfigWindow).admin_ui_config = { permissions: ['entitlements.export'] };
+  serveConsoleActions(['entitlements_export']);
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete (window as ConfigWindow).admin_ui_config;
   vi.restoreAllMocks();
 });
 
 describe('AdminEntitlementsExportButton', () => {
   it('downloads the CSV the server renders', async () => {
     const user = userEvent.setup();
-    render(<AdminEntitlementsExportButton />);
-    await user.click(screen.getByTestId('admin-entitlements-export'));
+    renderAdminRoute(<AdminEntitlementsExportButton />);
+    await user.click(await screen.findByTestId('admin-entitlements-export'));
     await waitFor(() => expect(downloads).toHaveLength(1));
     expect(queries.at(-1)?.get('format')).toBe('csv');
     expect(downloads[0]?.filename).toBe('entitlements.csv');
@@ -69,15 +69,22 @@ describe('AdminEntitlementsExportButton', () => {
   it('says so when the export is refused', async () => {
     status = 503;
     const user = userEvent.setup();
-    render(<AdminEntitlementsExportButton />);
-    await user.click(screen.getByTestId('admin-entitlements-export'));
+    renderAdminRoute(<AdminEntitlementsExportButton />);
+    await user.click(await screen.findByTestId('admin-entitlements-export'));
     expect(await screen.findByText('Failed to export entitlements.')).toBeInTheDocument();
     expect(downloads).toHaveLength(0);
   });
 
-  it('is not offered without entitlements.export', () => {
-    (window as ConfigWindow).admin_ui_config = { permissions: ['admin.auth.users'] };
-    render(<AdminEntitlementsExportButton />);
+  it('is not offered without the entitlements_export action', async () => {
+    serveConsoleActions(['users_manage']);
+    const { queryClient } = renderAdminRoute(<AdminEntitlementsExportButton />);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.queryByTestId('admin-entitlements-export')).toBeNull();
+  });
+
+  it('is not offered while the document is unknown', () => {
+    server.use(http.get('*/admin/console', () => new Promise<never>(() => undefined)));
+    renderAdminRoute(<AdminEntitlementsExportButton />);
     expect(screen.queryByTestId('admin-entitlements-export')).toBeNull();
   });
 });

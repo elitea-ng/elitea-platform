@@ -111,6 +111,10 @@ type Config struct {
 	// code or refresh token is consumed, so the same credential still works
 	// once the app is updated. Nil gates nothing.
 	MinimumClientVersion func(ctx context.Context, clientID string) (string, error)
+	// FormApprovalRefused answers whether a Form session may not approve a
+	// native sign-in now (ADR-0059 R2.15: adminaccess.FormAdministrationRefused).
+	// Nil refuses nothing.
+	FormApprovalRefused func(ctx context.Context) (bool, error)
 }
 
 // Handler serves the native routes.
@@ -265,7 +269,7 @@ func (h *Handler) record(ctx context.Context, event audit.Event) {
 		return
 	}
 	event.Timestamp = time.Now().UTC()
-	event.EventType = "api"
+	event.EventType = audit.EventTypeAPI
 	event.HTTPMethod = http.MethodPost
 	event.EntityType = "native_device"
 	h.cfg.Audit.Record(ctx, event)

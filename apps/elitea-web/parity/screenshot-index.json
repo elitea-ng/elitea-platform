@@ -609,6 +609,66 @@
     },
     {
       "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the Global administrator (super_admin) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-global-admin-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the Platform administrator (admin) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-platform-admin-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the LLM manager (llm_manager) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-llm-manager-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the Project administrator (project_administrator) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-project-administrator-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home and navigation of the Security auditor (security_auditor) persona, who holds that role alone (ADR-0059 R3.13b, issue 2618): the area cards and the nav rail the capability document gives the role. The queue counts are hidden in the snapshot.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-security-auditor-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/",
+      "targetComponent": "src/pages/admin/Home.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Home of the Emergency access (emergency_access) persona (ADR-0059 R3.3b, R3.13b): the elevation request form with the sealed sign-in runbook, and a navigation of one item.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-home-emergency-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/users",
       "targetComponent": "src/pages/admin/Users.tsx",
       "theme": "dark",
@@ -646,6 +706,16 @@
       "notes": "Access (ADR-0059 R3.6, R3.9a): every administration role with its status, permission count, the console items it opens at read or write, and whether the signed-in admin may assign it.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-access-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/access-history",
+      "targetComponent": "src/pages/admin/AccessHistory.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Access history (ADR-0059 R3.17): role changes, break-glass elevations and central overrides in one list, newest first, with the person, kind and period filters.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-access-history-visual-linux.png"
     },
     {
       "file": null,
@@ -1026,6 +1096,36 @@
       "notes": "The kill switch (ADR-0041 decision 1): the active execution suspensions with Resume, and Suspend for an agent, a project, a toolkit type or the platform (the platform stop behind the typed word STOP). The E2E stack seeds no suspension, so the reference is the empty table.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-kill-switch-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/break-glass",
+      "targetComponent": "src/pages/admin/BreakGlass.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Break-glass (ADR-0059 R3.10a): the caller's own request (the form, the waiting request, the start step) and the approval queue. The admin persona asks for nothing, so the reference is the form; the queue is masked. The banner of an elevated session is its own shot in both schemes (admin-break-glass-banner, R3.10b).",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-break-glass-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/break-glass/requests/$requestId",
+      "targetComponent": "src/pages/admin/BreakGlass.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "One break-glass request at the link of the request e-mail (adminaccess.ElevationApprovalPath). The shot opens an id no request has, so the reference is the notice that the request no longer waits.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-break-glass-request-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/break-glass/reviews/$elevationId",
+      "targetComponent": "src/pages/admin/BreakGlassReview.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "One review after use of break-glass (ADR-0059 R3.11): the elevation, its reviewers, the changes made under it flagged first, the provisional grant with its confirm control and the outcome form. The review is served from the v2.yaml example of getElevationReview, so the screen does not follow the ledger the journeys leave behind.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-break-glass-review-visual-linux.png"
     },
     {
       "file": null,

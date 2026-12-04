@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -111,9 +112,21 @@ func (elevationFormSessions) AuthenticateFormSession(r *http.Request) (auth.User
 	if _, err := r.Cookie(elevationTestFormCookie); err != nil {
 		return auth.User{}, apimw.ErrFormSessionAbsent
 	}
+	// A proven password entry (ADR-0059 R1.10b): a minute ago unless the
+	// request names another time (signedInKey), so a critical action passes
+	// the recent-authentication check of R4.1 unless a test asks otherwise.
+	signedIn := time.Now().Add(-time.Minute)
+	if at, ok := r.Context().Value(signedInKey{}).(time.Time); ok {
+		signedIn = at
+	}
 	return auth.User{ID: "31", UserID: "31", Email: "elevated@test.local", AuthType: "session",
-		BrowserSessionRef: elevationTestSessionRef}, nil
+		BrowserSessionRef: elevationTestSessionRef, BrowserSessionProvider: browsersession.ProviderForm,
+		BrowserSessionAuthenticatedAt: signedIn, BrowserSessionAuthenticationProven: true}, nil
 }
+
+// signedInKey carries, on a test request, when the Form session's person
+// last entered the password.
+type signedInKey struct{}
 
 // elevationSessionStore reads the sealed cookie as a sealed session, and no
 // ordinary one.
@@ -183,6 +196,9 @@ func newElevationRouter(t *testing.T) elevationRouter {
 		ProjectPermissionResolver: resolver,
 		RetentionAdmin:            v2retention.NewHandler(shorteningStore{}),
 		Auth:                      api.AuthDeps{FormSessions: elevationFormSessions{}, SessionStore: elevationSessionStore{}},
+		// Every control of the start composed, so the start route is
+		// mounted and its `deny` entry is driven too (R2.2c).
+		ElevationStart: completeElevationStartControls(),
 	})
 	return elevationRouter{handler: handler, recorder: recorder}
 }

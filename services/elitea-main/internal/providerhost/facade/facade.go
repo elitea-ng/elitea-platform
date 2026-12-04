@@ -22,12 +22,15 @@ package facade
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/go-chi/chi/v5"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -93,13 +96,7 @@ type EnvNames struct {
 // deployment that has not turned the provider on would make every install fail
 // on a component it does not run.
 func ConfigFromEnv(names EnvNames, lookup func(string) (string, bool)) (Config, error) {
-	if lookup == nil {
-		lookup = os.LookupEnv
-	}
-	get := func(key string) string {
-		value, _ := lookup(key)
-		return strings.TrimSpace(value)
-	}
+	get, lookup := EnvLookup(lookup)
 
 	enabled, err := parseBool(get(names.Enabled))
 	if err != nil {
@@ -248,4 +245,20 @@ func UserID(r *http.Request) string {
 		return user.UserID
 	}
 	return ""
+}
+
+// EnvLookup normalizes lookup to os.LookupEnv when nil and returns a trimmed value getter alongside it.
+func EnvLookup(lookup func(string) (string, bool)) (func(string) string, func(string) (string, bool)) {
+	if lookup == nil {
+		lookup = os.LookupEnv
+	}
+	return func(key string) string {
+		value, _ := lookup(key)
+		return strings.TrimSpace(value)
+	}, lookup
+}
+
+// WriteDisabled writes a typed 503 response when a provider facade is disabled.
+func WriteDisabled(w http.ResponseWriter, r *http.Request, code faults.Code) {
+	httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(code, nil))
 }

@@ -32,6 +32,9 @@ const (
 	ElevationsPendingPattern = adminPrefix + "/access/elevations/pending"
 	ElevationApprovePattern  = adminPrefix + "/access/elevations/{elevationID}/approve"
 	ElevationDenyPattern     = adminPrefix + "/access/elevations/{elevationID}/deny"
+	// The start and the early end (R2.2c).
+	ElevationStartPattern = adminPrefix + "/access/elevations/{elevationID}/start"
+	ElevationEndPattern   = adminPrefix + "/access/elevations/{elevationID}/end"
 )
 
 // The review after use (ADR-0059 R2.9a): the review of one elevation, its
@@ -173,6 +176,13 @@ func actionRows() []Action {
 		post(ElevationsPattern, AccessBreakglassRequest).elevation(deny).tokenNever(),
 		post(ElevationApprovePattern, AccessBreakglassApprove).elevation(deny).tokenNever(),
 		post(ElevationDenyPattern, AccessBreakglassApprove).elevation(deny).tokenNever(),
+		// The start (R2.2c) is a ledger write and `deny` under an
+		// elevation: a session holds one elevation, and more time is a new
+		// request. The early end stays `allow`: the holder ends their own
+		// elevation FROM the elevated session, and the ledger admits only
+		// the holder and a standing approver.
+		post(ElevationStartPattern, AccessBreakglassRequest).elevation(deny).tokenNever(),
+		post(ElevationEndPattern, AccessBreakglassRequest).tokenNever(),
 		read(ElevationsMinePattern, AccessBreakglassRequest).tokenNever(),
 		read(ElevationsPendingPattern, AccessBreakglassApprove).tokenNever(),
 		read(ElevationsPattern, AccessRolesView).tokenNever(),
@@ -212,6 +222,9 @@ func actionRows() []Action {
 		// "Apply to Projects": pushes the central matrix onto every shared
 		// project.
 		post(admin("/permissions/{scope}/{mode}"), ConfigurationRolesPermissionsEdit).critical(deny),
+		// The early replacement of the legacy names in one custom role
+		// (R4.5): a matrix edit.
+		post(admin("/access/legacy_permissions/{role}/replace"), ConfigurationRolesPermissionsEdit).critical(deny),
 		// The matrix of every personal or team project at once.
 		put(admin("/user_project_permissions/administration"), ConfigurationRolesUserProjectPermsEdit).critical(deny),
 		post(admin("/roles/{scope}/{mode}"), ConfigurationRolesRolesCreate).elevation(deny),
@@ -223,7 +236,10 @@ func actionRows() []Action {
 		// People and access: SCIM. Split by action (R0.4c): minting, rotating
 		// and deleting a client are trust actions (identity.sso.trust.manage or
 		// super_admin, in the handler); a revoke and the bindings are settings.
-		// A binding write also meets the role rule of #2555.
+		// A binding write also meets the role rule of #2555. A binding to an
+		// ADMINISTRATION role is a trust action, refused in the handler without
+		// identity.sso.trust.manage by a standing role, and refused to every
+		// elevation (R4.4a, issue 2550; api/v2/admin/scim_admin_role_binding.go).
 		post(admin("/scim_clients/administration"), IdentitySSOTrustManage).critical(sealed).tokenAllowed(trustRepair),
 		post(admin("/scim_clients/administration/{id}/rotate"), IdentitySSOTrustManage).critical(sealed).
 			tokenAllowed(trustRepair),
@@ -422,7 +438,6 @@ func actionRows() []Action {
 	// with agents.governance.manage (R0.15) or on the legacy path.
 	maintenance := section("maintenance", RuntimePlugins)
 	rows = append(rows,
-		section("admin_console", RuntimePlugins),
 		section("agent_lifecycle", AgentsGovernanceManage),
 		section("agent_publishing", RuntimePlugins),
 		section("agents", AgentsGovernanceManage),
@@ -461,6 +476,10 @@ func actionRows() []Action {
 		section("remote_agents", AgentsGovernanceManage),
 		section("resources", RuntimePlugins),
 		section("run_caps", AgentsGovernanceManage),
+		// The security signal severities (ADR-0058 decision 8): every action
+		// of security.signals.manage is `deny` under an elevation (rule 7);
+		// platform.config.manage guards the section until E5.1 (#2403).
+		section("security_signals", RuntimePlugins).elevation(deny),
 		section("service_descriptors", ConfigurationServiceDescriptors),
 		section("session_policy", RuntimePlugins),
 		section("skill_publishing", RuntimePlugins),

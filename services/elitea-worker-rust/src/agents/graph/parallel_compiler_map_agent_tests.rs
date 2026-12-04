@@ -199,6 +199,7 @@ impl PipelineApplicationResolver for SavedPipeline {
             graph: Arc::new(graph),
             variable_types: definition.declared_variable_types(),
             static_pauses: definition.static_pause_catalog(),
+            printer_pauses: definition.printer_pause_catalog(),
             events: None,
             display_name: "Research Agent".to_owned(),
         })

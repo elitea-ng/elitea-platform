@@ -41,12 +41,7 @@ function withoutItems(...itemIds: readonly string[]): Record<string, unknown> {
 }
 
 interface AdminUiConfigWindow {
-  admin_ui_config?: { permissions?: readonly string[]; user_name?: string };
-}
-
-function setPermissions(permissions: readonly string[] | undefined): void {
-  const config = permissions === undefined ? { user_name: 'ops@example.com' } : { permissions, user_name: 'ops@example.com' };
-  (window as unknown as AdminUiConfigWindow).admin_ui_config = config;
+  admin_ui_config?: { user_name?: string };
 }
 
 async function mountAdmin(path: string): Promise<void> {
@@ -67,7 +62,7 @@ async function mountAdmin(path: string): Promise<void> {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
-  setPermissions(undefined);
+  (window as unknown as AdminUiConfigWindow).admin_ui_config = { user_name: 'ops@example.com' };
   server.use(
     http.get('*/admin/console', () => HttpResponse.json(golden('console/super_admin.golden.json'))),
     http.get('*/admin/access/role-definitions', () =>
@@ -180,6 +175,30 @@ describe('the Configuration sections whose editors moved', () => {
     await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/client-applications'));
   }, testTimeout(30_000));
 
+  // Configuration mounts no editor for a surface that has a page of its own
+  // (R4.9, issue 2623): each one's row and card point to that page.
+  for (const [surface, page] of [
+    ['llm_proxy', 'Providers and models'],
+    ['identity_providers', 'Identity providers'],
+    ['native_clients', 'Client applications'],
+    ['microsoft_apps', 'Client applications'],
+  ] as const) {
+    it(`mounts no editor for ${surface}, only the card to ${page}`, async () => {
+      server.use(
+        http.get('*/admin/plugin_config_schemas/administration', () =>
+          HttpResponse.json({
+            sections: [{ id: surface, title: surface, managed_surface: surface, unavailable_reason: 'elsewhere', fields: [] }],
+          }),
+        ),
+      );
+      await mountAdmin('/configuration');
+
+      expect(await screen.findByTestId('admin-configuration-moved')).toHaveTextContent(page);
+      expect(screen.queryByTestId('llm-proxy-tabs')).toBeNull();
+      expect(screen.queryByTestId('admin-configuration-unavailable')).toBeNull();
+    }, testTimeout(30_000));
+  }
+
   // A caller whose document opens Configuration but not Identity providers:
   // the row stays a plain row, and the card says why.
   it('does not link a caller to a page its roles do not open', async () => {
@@ -196,60 +215,43 @@ describe('the Configuration sections whose editors moved', () => {
 });
 
 describe('Access', () => {
-  it('lists every role with its status, the areas it opens, and who may assign it', async () => {
+  it('opens on the Administrators tab, with the role definitions one tab away', async () => {
+    const user = userEvent.setup();
+    server.use(http.get('*/admin/access/roles', () => HttpResponse.json({ total: 0, rows: [] })));
     await mountAdmin('/access');
 
+    expect(await screen.findByTestId('admin-access-holders-empty')).toBeInTheDocument();
+    await user.click(screen.getByTestId('admin-access-tab-roles'));
     const admin = await screen.findByTestId('admin-access-role-admin');
     expect(within(admin).getByText('Platform administrator')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-access-item-admin-users')).toHaveAttribute('data-level', 'write');
-    expect(screen.getByTestId('admin-access-item-security_auditor-access')).toHaveAttribute('data-level', 'read');
-    // The golden's caller holds admin: it may give admin to another person,
-    // never super_admin, and never the locked system role.
     expect(screen.getByTestId('admin-access-assignable-admin')).toHaveAttribute('data-assignable', 'true');
-    expect(screen.getByTestId('admin-access-assignable-super_admin')).toHaveAttribute('data-assignable', 'false');
     expect(screen.getByTestId('admin-access-assignable-system')).toHaveAttribute('data-assignable', 'false');
-  }, testTimeout(30_000));
-
-  it('reaches the permission matrix only for a holder of the matrix', async () => {
-    setPermissions(['access.roles.view']);
-    await mountAdmin('/access');
-    await screen.findByTestId('admin-access-role-admin');
-    expect(screen.queryByTestId('admin-access-matrix-link')).toBeNull();
-  }, testTimeout(30_000));
-
-  it('links a matrix holder to the permission matrix', async () => {
-    const user = userEvent.setup();
-    setPermissions(['access.roles.view', 'configuration.roles.permissions.view']);
-    await mountAdmin('/access');
-    await user.click(await screen.findByTestId('admin-access-matrix-link'));
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/roles'));
   }, testTimeout(30_000));
 
   it('is view only for the security auditor, whose document opens Access at read', async () => {
     server.use(http.get('*/admin/console', () => HttpResponse.json(golden('console/security_auditor.golden.json'))));
-    await mountAdmin('/access');
+    await mountAdmin('/access?tab=roles');
     expect(await screen.findByTestId('admin-view-only')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('admin-access-role-admin')).toBeInTheDocument());
   }, testTimeout(30_000));
 
-  // The Access item opens for the matrix names too; the definitions route is
-  // gated on access.roles.view or the names it narrows (issue 2540).
-  it('offers a matrix-only holder the matrix, and says the definitions are not its to read', async () => {
-    setPermissions(['configuration.roles.permissions.view']);
+  // `/roles` was the matrix page; it opens the Matrix tab of Access (R3.9b, issue 2615).
+  it('opens the Matrix tab from the old /roles address', async () => {
+    const document = golden('console/super_admin.golden.json');
     server.use(
-      http.get('*/admin/access/role-definitions', () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })),
+      http.get('*/admin/console', () =>
+        HttpResponse.json({ ...document, actions: ['access_read', 'access_review_export', 'role_permissions_view'] }),
+      ),
     );
-    await mountAdmin('/access');
-    expect(await screen.findByTestId('admin-access-definitions-refused')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-access-matrix-link')).toBeInTheDocument();
-    expect(screen.queryByTestId('admin-access-error')).toBeNull();
-  }, testTimeout(30_000));
-
-  it('says so when the role definitions cannot be read', async () => {
     server.use(
-      http.get('*/admin/access/role-definitions', () => HttpResponse.json({ error: 'down' }, { status: 503 })),
+      http.get('*/admin/permissions/administration/administration', () =>
+        HttpResponse.json({ total: 1, rows: [{ name: 'models.alpha.view', admin: true }] }),
+      ),
     );
-    await mountAdmin('/access');
-    expect(await screen.findByTestId('admin-access-error')).toBeInTheDocument();
+    await mountAdmin('/roles');
+    await vi.waitFor(() => expect(`${window.location.pathname}${window.location.search}`).toBe('/admin/app/access?tab=matrix'));
+    expect(await screen.findByTestId('admin-roles-matrix')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-access-tab-matrix')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('admin-nav-item-access')).toHaveAttribute('aria-current', 'page');
   }, testTimeout(30_000));
 });

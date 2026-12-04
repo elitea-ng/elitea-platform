@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -76,13 +77,13 @@ type NoticesResponse struct {
 
 func noticeKind(outcome string) (string, bool) {
 	switch outcome {
-	case "blocked":
+	case guardrailoutcome.Blocked:
 		return NoticeBlocked, true
-	case "masked":
+	case guardrailoutcome.Masked:
 		return NoticeRedacted, true
-	case "warned":
+	case guardrailoutcome.Warned:
 		return NoticeWarned, true
-	case "error_closed":
+	case guardrailoutcome.ErrorClosed:
 		return NoticeUnavailable, true
 	}
 	return "", false

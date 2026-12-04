@@ -104,15 +104,12 @@ package middleware
 // at all.
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -334,7 +331,7 @@ func buildEvent(r *http.Request, status int, elapsed time.Duration, slot *audit.
 		// from the span's end time. UTC because the column is TIMESTAMPTZ and
 		// the page converts to the viewer's zone itself.
 		Timestamp:  time.Now().UTC(),
-		EventType:  "api",
+		EventType:  audit.EventTypeAPI,
 		Action:     r.Method + " " + route,
 		HTTPMethod: r.Method,
 		HTTPRoute:  route,
@@ -466,31 +463,10 @@ func requestProjectID(r *http.Request) (int64, bool) {
 	return 0, false
 }
 
-// applyTraceIdentity fills trace_id / span_id.
-//
-// When a real tracer provider is installed, they are the OTel ids of the span
-// OtelMiddleware opened, hex-encoded exactly as legacy encoded them
-// (`format(trace_id, '032x')`), so an audit row and its trace line up.
-//
-// When the provider is the no-op default — which it is in every deployment that
-// has not configured an OTLP endpoint — the span context is invalid and the ids
-// would be NULL. That is not harmless: the Audit Trail's "Traces" view groups
-// on `trace_id IS NOT NULL`, so the whole view would render empty while the
-// "Spans" view showed rows. So the ids are synthesised instead. One request
-// with no distributed tracer IS one trace of one span, and recording it as such
-// is the truthful reading, not a placeholder.
+// applyTraceIdentity fills trace_id / span_id from the request's context:
+// the OTel span OtelMiddleware opened when a tracer provider is installed,
+// else made-up ids. audit.TraceIdentity is the one implementation (ADR-0058
+// E10.1); the recorder uses it for every other writer.
 func applyTraceIdentity(r *http.Request, event *audit.Event) {
-	if spanContext := trace.SpanContextFromContext(r.Context()); spanContext.IsValid() {
-		event.TraceID = spanContext.TraceID().String()
-		event.SpanID = spanContext.SpanID().String()
-		return
-	}
-	var identity [24]byte
-	if _, err := rand.Read(identity[:]); err != nil {
-		// Entropy failure is not a reason to lose the row: the trail keeps the
-		// event and forfeits only its grouping.
-		return
-	}
-	event.TraceID = hex.EncodeToString(identity[:16])
-	event.SpanID = hex.EncodeToString(identity[16:])
+	event.TraceID, event.SpanID = audit.TraceIdentity(r.Context())
 }

@@ -57,7 +57,7 @@ const _: () =
     assert!(elitea_agent_runtime::graph::state_reducers::MAX_MERGE_KEYS <= MAX_DATABASE_JSON_NODES);
 #[allow(dead_code)] // Used once the sealed invocation coordinator constructs writer authority.
 const MAX_TENANT_BYTES: usize = 256;
-const MAX_THREAD_BYTES: usize = 512;
+pub(crate) const MAX_THREAD_BYTES: usize = 1024;
 const MAX_IDENTITY_BYTES: usize = 256;
 const MAX_NODE_OR_KEY_BYTES: usize = 512;
 #[allow(dead_code)] // Used once the sealed invocation coordinator constructs writer authority.
@@ -2292,5 +2292,59 @@ mod tests {
                 .expect("whole microseconds are preserved"),
             7
         );
+    }
+
+    #[test]
+    fn thread_identity_admits_810_byte_six_tier_thread_and_refuses_over_1024_bytes() {
+        let segment = "n".repeat(128);
+        let thread_810 = format!(
+            "01900000-0000-7000-8000-000000000001/{segment}/{segment}/{segment}/{segment}/{segment}/{segment}"
+        );
+        assert_eq!(thread_810.len(), 810);
+        let scope_810 = CheckpointScope {
+            authority: authority("root").for_thread(thread_810.clone()).unwrap(),
+        };
+        assert!(scope_810.require_thread(&thread_810).is_ok());
+
+        let mut cp_810 = complete_checkpoint();
+        cp_810.thread_id = thread_810;
+        assert!(SerializedCheckpoint::new(&cp_810, CheckpointLimits::default()).is_ok());
+
+        let thread_1024 = "t".repeat(MAX_THREAD_BYTES);
+        let scope_1024 = CheckpointScope {
+            authority: authority("root").for_thread(thread_1024.clone()).unwrap(),
+        };
+        assert!(scope_1024.require_thread(&thread_1024).is_ok());
+        let mut cp_1024 = complete_checkpoint();
+        cp_1024.thread_id = thread_1024;
+        assert!(SerializedCheckpoint::new(&cp_1024, CheckpointLimits::default()).is_ok());
+
+        let over = "t".repeat(MAX_THREAD_BYTES + 1);
+        assert!(matches!(
+            CheckpointWriterAuthority::new(
+                "tenant-1".to_owned(),
+                1,
+                1,
+                APPLICATION_CAPABILITY_ID,
+                [0x42; 32],
+                over.clone(),
+                "execution-1".to_owned(),
+                1,
+                "claim-1".to_owned(),
+                1,
+                1,
+                1_700_000_000_123_456,
+                "session-1".to_owned(),
+                "producer-1".to_owned(),
+                [0x66; 32],
+            ),
+            Err(PostgresCheckpointError::InvalidScope(_))
+        ));
+        let mut cp_over = complete_checkpoint();
+        cp_over.thread_id = over;
+        assert!(matches!(
+            SerializedCheckpoint::new(&cp_over, CheckpointLimits::default()),
+            Err(PostgresCheckpointError::InvalidScope(_))
+        ));
     }
 }

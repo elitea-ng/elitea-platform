@@ -95,6 +95,15 @@ type ClosureSeeds struct {
 	ToolkitIDs []int64
 	// Versions are the saved agents and pipelines the root is or attaches.
 	Versions []applicationcomposition.Identity
+	// OrchestratorSearchOnly is true when Stage 1 overflowed into search-only
+	// mode so the closure walk includes project toolkits up to MaxPrincipalToolkits.
+	OrchestratorSearchOnly bool
+}
+
+// OrchestratorToolkitLister is an optional extension of PrincipalReader used
+// when an Orchestrator turn enters Stage 1 search-only overflow (>64 items).
+type OrchestratorToolkitLister interface {
+	ListProjectToolkitIDs(ctx context.Context, projectID int64, limit int) ([]int64, error)
 }
 
 // PrincipalReader reads what the run principal may use. The production
@@ -139,6 +148,15 @@ func (r *Resolver) principalBound(ctx context.Context, command *runtimev1.Worker
 	seeds, err := SeedsFromInput(input)
 	if err != nil {
 		return nil, err
+	}
+	if seeds.OrchestratorSearchOnly {
+		if lister, ok := r.principal.(OrchestratorToolkitLister); ok {
+			projectToolkits, listErr := lister.ListProjectToolkitIDs(ctx, projectID, MaxPrincipalToolkits)
+			if listErr != nil {
+				return nil, fmt.Errorf("worker delegation: list orchestrator project toolkits: %w", listErr)
+			}
+			seeds.ToolkitIDs = append(seeds.ToolkitIDs, projectToolkits...)
+		}
 	}
 	reachable, err := r.principal.ReachableToolkits(ctx, projectID, seeds)
 	if err != nil {
@@ -251,6 +269,12 @@ func SeedsFromInput(content []byte) (ClosureSeeds, error) {
 	if err := seeds.addTools(input.GetTools()); err != nil {
 		return ClosureSeeds{}, err
 	}
+	if orch := input.GetOrchestratorConfig(); orch != nil && orch.GetEnabled() {
+		if err := seeds.addOrchestratorCapabilities(orch.GetCapabilityIndexJson()); err != nil {
+			return ClosureSeeds{}, err
+		}
+		seeds.OrchestratorSearchOnly = orch.GetSearchOnlyMode()
+	}
 	return seeds, nil
 }
 
@@ -285,6 +309,36 @@ func (s *ClosureSeeds) addTools(raw json.RawMessage) error {
 		}
 		if id := jsonInt(tool.ID); id > 0 {
 			s.ToolkitIDs = append(s.ToolkitIDs, id)
+		}
+	}
+	return nil
+}
+
+func (s *ClosureSeeds) addOrchestratorCapabilities(raw json.RawMessage) error {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var entries []struct {
+		ID        int64  `json:"id"`
+		VersionID int64  `json:"version_id"`
+		Kind      string `json:"kind"`
+	}
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return ErrPrincipalInputUnreadable
+	}
+	for _, entry := range entries {
+		switch entry.Kind {
+		case "toolkit":
+			if entry.ID > 0 {
+				s.ToolkitIDs = append(s.ToolkitIDs, entry.ID)
+			}
+		case "agent", "pipeline":
+			if entry.ID > 0 && entry.VersionID > 0 {
+				s.Versions = append(s.Versions, applicationcomposition.Identity{
+					ApplicationID: entry.ID,
+					VersionID:     entry.VersionID,
+				})
+			}
 		}
 	}
 	return nil

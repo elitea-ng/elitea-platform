@@ -36,21 +36,40 @@ async fn main() -> ExitCode {
     };
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let exit = if args.len() == 3 && args[0] == "--prepare-material" {
+        tracing::info!(
+            event = "sandbox_material_prepare_started",
+            "Preparing sandbox material bundle for isolated execution"
+        );
         match elitea_worker_rust::sandbox::material::prepare(
             &PathBuf::from(&args[1]),
             &PathBuf::from(&args[2]),
         ) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                tracing::error!(event="sandbox_material_failed", reason=%error);
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::SANDBOX_MATERIAL_PREPARE_FAILED,
+                    event = "sandbox_material_failed",
+                    reason = %error
+                );
                 ExitCode::FAILURE
             }
         }
     } else if let Some(paths) = profile_paths(&args) {
+        tracing::info!(
+            event = "sandbox_supervisor_started",
+            profile_count = paths.len(),
+            "Starting sandbox supervisor runtime profiles"
+        );
         match process::run_profiles(&paths).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                tracing::error!(event="sandbox_supervisor_exit", reason=%error);
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::SANDBOX_SUPERVISOR_EXIT_FAILED,
+                    event = "sandbox_supervisor_exit",
+                    reason = %error
+                );
                 ExitCode::FAILURE
             }
         }

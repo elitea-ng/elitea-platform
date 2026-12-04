@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { defaultChoice, defaultGrant, markGrantsTurnedOff, resetGrantsTurnedOff } from '@/features/unattended';
 
-import { grantForSend, useChatBoxUnattended } from './useChatBoxUnattended';
+import { grantForSend, isPipelineParticipant, useChatBoxUnattended } from './useChatBoxUnattended';
 
 const tools = [
   { toolkit: 'github', tool: 'delete_branch' },
@@ -45,5 +45,24 @@ describe('grantForSend', () => {
     expect(grantForSend(choice, tools, 'g-1')).toEqual({ grant_id: 'g-1', continue_step_limit: true, continue_output_limit: true, goal_check: true, sensitive_tools: [{ toolkit_name: 'github', tool_name: 'delete_branch' }] });
     expect(grantForSend(choice, undefined, 'g-2')).toEqual({ grant_id: 'g-2', continue_step_limit: true, continue_output_limit: true, goal_check: true });
     expect(grantForSend({ ...choice, on: false }, tools, 'g-3')).toBeUndefined();
+  });
+});
+
+describe('isPipelineParticipant', () => {
+  it('detects pipelines from wire participant shapes, normalized shapes, state_graph, and versionDetails', () => {
+    expect(isPipelineParticipant({ id: '1', entity_name: 'pipeline' })).toBe(true);
+    expect(isPipelineParticipant({ id: '2', entity_name: 'application', entity_settings: { agent_type: 'pipeline' } })).toBe(true);
+    expect(isPipelineParticipant({ id: '3', entity_name: 'application', entity_settings: { agent_type: 'state_graph' } })).toBe(true);
+    expect(isPipelineParticipant({ id: '4', entityName: 'application', entitySettings: { agentType: 'pipeline' } })).toBe(true);
+    expect(isPipelineParticipant({ id: '5', entity_name: 'application', kind: 'state_graph' })).toBe(true);
+    expect(isPipelineParticipant({ id: '6', entity_name: 'application' }, { agent_type: 'pipeline' })).toBe(true);
+  });
+
+  it('returns false for classic agents, models, and missing participants', () => {
+    expect(isPipelineParticipant({ id: '10', entity_name: 'application', entity_settings: { agent_type: 'agent' } })).toBe(false);
+    expect(isPipelineParticipant({ id: '11', entity_name: 'application', entity_settings: { agent_type: 'openai' } }, { agent_type: 'openai' })).toBe(false);
+    expect(isPipelineParticipant({ id: '12', entity_name: 'dummy' })).toBe(false);
+    expect(isPipelineParticipant(undefined)).toBe(false);
+    expect(isPipelineParticipant(null)).toBe(false);
   });
 });

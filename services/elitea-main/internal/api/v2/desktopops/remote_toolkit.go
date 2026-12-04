@@ -648,7 +648,7 @@ func (h *remoteToolkitHandler) record(ctx context.Context, call *remoteCall, sta
 		Timestamp:  h.now().UTC(),
 		UserID:     audit.ID(call.actor),
 		ProjectID:  audit.ID(call.project),
-		EventType:  "agent",
+		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: http.MethodPost,
 		HTTPRoute:  RemoteToolkitPath,

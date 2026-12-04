@@ -38,7 +38,9 @@ var decisionSixFirstList = []decisionItem{
 		users + " set_admin_role", "PUT /api/v2/admin/user_project_permissions/administration"}},
 	{"edit the role matrix", adminaccess.DangerCritical, []string{
 		"POST /api/v2/admin/permissions/{scope}/{mode}", "PUT /api/v2/admin/permissions/{scope}/{mode}",
-		"DELETE /api/v2/admin/roles/{scope}/{mode}"}},
+		"DELETE /api/v2/admin/roles/{scope}/{mode}",
+		// The early replacement of the legacy names (R4.5) is a matrix edit.
+		"POST /api/v2/admin/access/legacy_permissions/{role}/replace"}},
 	{"bind a group to an administration role", adminaccess.DangerCritical, []string{
 		"POST /api/v2/admin/modes/administration", "DELETE /api/v2/admin/modes/administration"}},
 	{"delete a project", adminaccess.DangerCritical, []string{"DELETE /api/v2/projects/project/{mode}/{projectID}"}},

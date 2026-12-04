@@ -338,7 +338,12 @@ impl Llm for EliteaAnthropicModel {
             retryable = tracing::field::Empty,
         );
         let result: Result<LlmResponseStream, AdkError> = async {
-            tracing::info!(event = "agent_model_request_started");
+            log_anthropic_request_started(
+                &self.invocation.model_name,
+                stream,
+                turn,
+                request.tools.len(),
+            );
             let allowed_tools = request.tools.keys().cloned().collect();
             let body = build_anthropic_body(&request, stream, &self.invocation, &self.config)?;
             let request = build_anthropic_request(
@@ -389,27 +394,46 @@ impl Llm for EliteaAnthropicModel {
         }
         .instrument(span.clone())
         .await;
-        match &result {
-            Ok(_) => {
-                span.record("outcome", "stream_opened");
-                span.in_scope(|| tracing::info!(event = "agent_model_stream_opened"));
-            }
-            Err(error) => {
-                span.record("outcome", "failed");
-                span.record("error_code", error.code);
-                span.record("retryable", error.is_retryable());
-                span.in_scope(|| {
-                    tracing::warn!(
-                        event = "agent_model_request_failed",
-                        error = %error,
-                        error_code = error.code,
-                        retryable = error.is_retryable(),
-                    );
-                });
-            }
-        }
+        record_anthropic_request_outcome(&span, &result);
         result
     }
+}
+
+fn record_anthropic_request_outcome(
+    span: &tracing::Span,
+    result: &Result<LlmResponseStream, AdkError>,
+) {
+    match result {
+        Ok(_) => {
+            span.record("outcome", "stream_opened");
+            span.in_scope(|| tracing::info!(event = "agent_model_stream_opened"));
+        }
+        Err(error) => {
+            span.record("outcome", "failed");
+            span.record("error_code", error.code);
+            span.record("retryable", error.is_retryable());
+            span.in_scope(|| {
+                tracing::warn!(
+                    event = "agent_model_request_failed",
+                    error = %error,
+                    error_code = error.code,
+                    retryable = error.is_retryable(),
+                );
+            });
+        }
+    }
+}
+
+fn log_anthropic_request_started(model: &str, stream: bool, turn: u32, tool_count: usize) {
+    tracing::info!(
+        event = "agent_model_request_started",
+        model,
+        provider = "gateway",
+        stream,
+        turn,
+        tool_count,
+        "Forwarding Anthropic messages completion request to gateway"
+    );
 }
 
 /// The request body, or the refusal marked as raised before sending.

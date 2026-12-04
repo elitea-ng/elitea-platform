@@ -1,0 +1,311 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"reflect"
+	"slices"
+	"sync/atomic"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
+)
+
+// installSecuritySignals installs the producers that derive security
+// signals from security audit appends (ADR-0059 R1.6: role, membership and
+// global provider route changes from admin.access.changed; R2.4: the
+// break-glass signals from admin.elevation, the refused sealed sign-in and
+// the approval switch) and the review-overdue hook of the elevation
+// reconciler (R2.4: the daily raise of an overdue review, which has no audit
+// event). It runs once, at the start of main, for the server and every
+// operator command.
+//
+// The keys (ADR-0058 E0.14a, #2560) are read from the mounted files the
+// environment names (internal/securitysignal/keys). A missing key never
+// stops Main: with the deployment HMAC key absent every signal is refused
+// before any write and counted on elitea.security_signal.ingest with the
+// reason key_missing, the admin change and its audit event are unaffected,
+// and the server raises platform.signal_dropped once per episode
+// (runSecuritySignalKeys). KeyPosture names the missing key.
+//
+// The rule evaluator (ADR-0058 E1.14a) is the ingester's rule counter hook:
+// every raw signal is counted for the registered rules before coalescing,
+// on the same clock as the coalescing windows. A rule set that does not fit
+// the registry is a release bug and stops the start.
+func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *securitySignals {
+	logger := slog.New(currentDefaultHandler{})
+	now := time.Now
+	evaluator, err := rules.New(rules.Config{Now: now, Logger: logger})
+	if err != nil {
+		panic(fmt.Sprintf("security signal rules: %v", err))
+	}
+	// A one-shot operator command logs a missing key at debug: on an install
+	// without keys the server's warning is the one to act on.
+	keySet := keys.Load(keys.Config{Lookup: lookup, Logger: logger, QuietMissing: oneShot})
+	// The severity overrides (ADR-0058 decision 8): a per-replica cache read
+	// on the transaction of the first signal that finds it stale, primed
+	// before the server serves (primeSecuritySignalOverrides).
+	overrides := signalconfig.NewSeverityOverrideCache(signalconfig.SeverityOverrideCacheConfig{
+		Projects: signalconfig.ListSecuritySignalProjectOverridesVia, Logger: logger,
+	})
+	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{
+		Keys: keySet, Logger: logger, Counters: evaluator, Now: now, Overrides: overrides,
+		// The signing key signs the epoch link of each rotation (E0.7b);
+		// while it is missing links are written unsigned and counted.
+		Signer: keySet,
+	})
+	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
+	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
+	// A refused delegation the worker reports (ADR-0058 E2.7, #2366), in the
+	// transaction that accepts its frame.
+	uninstallDelegation := delegationnotice.InstallRefusalHook(securitysignal.DelegationRefusedSignals(ingester))
+	return &securitySignals{
+		keys: keySet, ingester: ingester, overrides: overrides,
+		uninstall: func() {
+			uninstallDelegation()
+			uninstallHook()
+			uninstallAudit()
+		},
+	}
+}
+
+// securitySignals is what installSecuritySignals built: the keys, the one
+// ingester, and the function that removes the producers (tests).
+type securitySignals struct {
+	keys      *keys.Set
+	ingester  *securitysignal.Ingester
+	overrides *signalconfig.SeverityOverrideCache
+	uninstall func()
+}
+
+// securitySignalOverridesCache is the cache an admin save drops, or nil.
+func securitySignalOverridesCache(s *securitySignals) admin.SectionInvalidator {
+	if s == nil || s.overrides == nil {
+		return nil
+	}
+	return s.overrides
+}
+
+// primeSecuritySignalOverrides reads the severity overrides once, before
+// the server serves. A failure never stops Main: it is logged and counted,
+// and the first signal reads them again on its own transaction (and is
+// refused with the reason severity_overrides if that read fails too).
+func primeSecuritySignalOverrides(ctx context.Context, s *securitySignals, pool *pgxpool.Pool, logger *slog.Logger) {
+	if s == nil || s.overrides == nil || pool == nil {
+		return
+	}
+	if err := s.overrides.Prime(ctx, pool); err != nil {
+		logger.Warn("security signal severity overrides not read at start-up", "err", err)
+	}
+}
+
+// installedSecuritySignals is what main installed, for run.
+var installedSecuritySignals atomic.Pointer[securitySignals]
+
+// securitySignalKeysInterval is how often the server reads the key files
+// again and raises a pending dropped episode: the loaders' reload interval.
+const securitySignalKeysInterval = keys.ReloadInterval
+
+// runSecuritySignalKeys reads the key files again on a timer (each change of
+// a key's state is logged and counted once; the key accessors never read a
+// file) and raises the platform.signal_dropped of signals lost for a missing
+// deployment key, once per episode. When ctx ends it raises a pending
+// episode one last time and returns; the caller waits for it before closing
+// db. Nothing in it stops the server.
+func runSecuritySignalKeys(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) {
+	if s == nil || db == nil {
+		return
+	}
+	raise := func(ctx context.Context) {
+		if _, err := s.ingester.RaiseDroppedSignals(ctx, db); err != nil {
+			logger.Warn("security signal dropped episode not raised yet", "err", err)
+		}
+	}
+	ticker := time.NewTicker(securitySignalKeysInterval)
+	defer ticker.Stop()
+	for {
+		s.keys.Refresh()
+		raise(ctx)
+		select {
+		case <-ctx.Done():
+			final, cancel := context.WithTimeout(context.WithoutCancel(ctx), securitySignalFinalRaiseTimeout)
+			raise(final)
+			cancel()
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// securitySignalFinalRaiseTimeout bounds the last raise on shutdown.
+const securitySignalFinalRaiseTimeout = 5 * time.Second
+
+// startSecuritySignalKeys runs runSecuritySignalKeys in the background and
+// returns the function that stops it and waits for it: called before the
+// pool closes, so the last raise never meets a closed pool.
+func startSecuritySignalKeys(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runSecuritySignalKeys(ctx, s, db, logger)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// startSecuritySignalBuffer builds the request-path buffer of the signals
+// (ADR-0058 E0.6a, #2330) over db and drains it in the background. It
+// returns the buffer, for the request-path producers, and the function that
+// stops it: the buffer refuses new offers, drains what it accepted within
+// DefaultBufferShutdown and counts what is left (shutdown_deadline). The
+// caller defers stop after the pool's Close, so it runs after the HTTP
+// servers stopped serving and before the pool closes. A nil s gives a nil
+// buffer and a no-op stop.
+func startSecuritySignalBuffer(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) (*securitysignal.Buffer, func()) {
+	if s == nil || s.ingester == nil || nilTxBeginner(db) {
+		return nil, func() {}
+	}
+	buffer, err := securitysignal.NewBuffer(securitysignal.BufferConfig{Ingester: s.ingester, DB: db, Logger: logger})
+	if err != nil {
+		// Unreachable with an ingester and a database; never stops Main.
+		logger.Error("security signal buffer not started", "err", err)
+		return nil, func() {}
+	}
+	go buffer.Run(context.WithoutCancel(ctx))
+	return buffer, func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), securitysignal.DefaultBufferShutdown)
+		defer cancel()
+		if err := buffer.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("security signal buffer shutdown", "err", err)
+		}
+	}
+}
+
+// nilTxBeginner reports a missing database, including a nil pool passed as
+// the interface (a typed nil the interface comparison does not catch).
+func nilTxBeginner(db securitysignal.TxBeginner) bool {
+	if pool, ok := db.(*pgxpool.Pool); ok {
+		return pool == nil
+	}
+	return db == nil
+}
+
+// reviewOverdueSignals is the review-overdue hook that ingests the signal of
+// one daily raise through ingester.
+func reviewOverdueSignals(ingester *securitysignal.Ingester) adminaccess.ReviewOverdueHook {
+	return func(ctx context.Context, tx pgx.Tx, raise adminaccess.ReviewOverdueRaise) error {
+		return ingester.IngestReviewOverdue(ctx, tx, securitysignal.ReviewOverdue{
+			ElevationID: raise.ElevationID, UserID: raise.UserID, Level: raise.Level, Path: raise.Path, At: raise.At,
+		})
+	}
+}
+
+// currentDefaultHandler writes through the process's default logger as it
+// is at each record: the server replaces the default after this install.
+// Attributes and groups added with With and WithGroup are kept as steps and
+// applied to the current default handler at every record, so a logger
+// derived before slog.SetDefault still follows it.
+type currentDefaultHandler struct {
+	steps []func(slog.Handler) slog.Handler
+}
+
+func (h currentDefaultHandler) resolve() slog.Handler {
+	handler := slog.Default().Handler()
+	for _, step := range h.steps {
+		handler = step(handler)
+	}
+	return handler
+}
+
+func (h currentDefaultHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	return slog.Default().Handler().Enabled(ctx, level)
+}
+
+func (h currentDefaultHandler) Handle(ctx context.Context, record slog.Record) error {
+	return h.resolve().Handle(ctx, record)
+}
+
+func (h currentDefaultHandler) with(step func(slog.Handler) slog.Handler) currentDefaultHandler {
+	return currentDefaultHandler{steps: append(slices.Clip(h.steps), step)}
+}
+
+func (h currentDefaultHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	attrs = slices.Clone(attrs)
+	return h.with(func(handler slog.Handler) slog.Handler { return handler.WithAttrs(attrs) })
+}
+
+func (h currentDefaultHandler) WithGroup(name string) slog.Handler {
+	return h.with(func(handler slog.Handler) slog.Handler { return handler.WithGroup(name) })
+}
+
+// accessRefusalSignals is the sink of the request path's access refusals
+// (internal/accesssignal): the request-path buffer's authenticated budget.
+// A nil buffer gives a nil sink (no typed nil), which sends nothing.
+func accessRefusalSignals(buffer *securitysignal.Buffer) accesssignal.Sink {
+	if buffer == nil {
+		return nil
+	}
+	return securitysignal.AccessRefusalSignals{Buffer: buffer}
+}
+
+// setSecuritySignalRoutes gives ingest the route table of the router Main
+// serves, so a signal.api route template is checked against it. A walk
+// failure leaves the table unset: every route is then dropped and counted,
+// and the signals are still stored.
+func setSecuritySignalRoutes(s *securitySignals, router chi.Routes, logger *slog.Logger) {
+	if s == nil || s.ingester == nil || router == nil {
+		return
+	}
+	table, err := securitysignal.NewRouteTable(router)
+	if err != nil {
+		logger.Error("security signal route table not built; signal routes are dropped", "err", err)
+		return
+	}
+	s.ingester.SetRoutes(table)
+}
+
+// clientAddressResolver is the limiters' caller-address resolver
+// (scim.ClientAddressResolver): an address only when the trusted proxy list
+// is set and the request's hops can be interpreted.
+type clientAddressResolver interface {
+	Resolve(*http.Request) (string, bool)
+}
+
+// accessRefusalClientKey is the client key of an access refusal signal: the
+// resolved client address for IPv4 and its /64 for IPv6
+// (browserauth.AttemptClientKey), the limiters' key. It answers false when
+// the resolver cannot interpret the request, so no address is recorded.
+func accessRefusalClientKey(resolver clientAddressResolver) accesssignal.ClientKeyFunc {
+	if resolver == nil || reflect.ValueOf(resolver).IsNil() {
+		return nil
+	}
+	return func(r *http.Request) (string, bool) {
+		raw, ok := resolver.Resolve(r)
+		if !ok {
+			return "", false
+		}
+		address, err := netip.ParseAddr(raw)
+		if err != nil {
+			return "", false
+		}
+		return browserapp.AttemptClientKey(address), true
+	}
+}

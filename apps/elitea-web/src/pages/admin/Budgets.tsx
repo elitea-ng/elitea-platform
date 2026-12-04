@@ -25,8 +25,8 @@
  * the `read` level of its console item it shows the "View only" notice and
  * every write control is disabled, and its writes go through the guard.
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate
- * (see `./adminUiConfig`). Every read and write here is authorised server-side
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. Every read and write here is authorised server-side
  * on each request against `models.admin.project_budgets.{view,edit}`, resolved
  * centrally in `internal/api/router.go`.
  */

@@ -31,8 +31,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 
 import { t } from '@/shared/i18n';
 
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
-import { adminUiShowsControlFor } from './adminUiConfig';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
+import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
 import { deprecatedGrants, type DeprecatedGrants } from './deprecatedGrants';
 import {
@@ -73,6 +73,8 @@ interface AdminRolesMatrixState {
    * with the roles that hold it on the server: only those may keep it.
    */
   readonly deprecated: DeprecatedGrants;
+  /** The role columns whose set is locked (built-in, ADR-0059 R0.7). */
+  readonly lockedRoles: ReadonlySet<string>;
   readonly isFetching: boolean;
   readonly isDirty: boolean;
   readonly isSaving: boolean;
@@ -170,6 +172,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
 
   const matrixQuery = usePermissionMatrix(target);
   const access = useAdminWritable(ADMIN_ITEM.access);
+  const editsMatrix = useAdminConsole().holdsAction(ADMIN_ACTION.rolePermissionsEdit) === true;
   const saveMatrix = access.guard(useSavePermissionMatrix());
   const syncMatrix = access.guard(useSyncPermissionMatrix());
   const confirm = useAdminDangerousConfirm();
@@ -177,6 +180,8 @@ export function useAdminRolesPage(): AdminRolesPageState {
 
   const serverRows = matrixQuery.data?.rows;
   const deprecatedList = matrixQuery.data?.deprecated;
+  const lockedList = matrixQuery.data?.locked;
+  const lockedRoles = useMemo(() => new Set(lockedList ?? []), [lockedList]);
   const deprecated = useMemo(
     () => deprecatedGrants(deprecatedList ?? [], serverRows ?? []),
     [deprecatedList, serverRows],
@@ -289,7 +294,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
   );
 
   // The matrix writes under permissions.edit, narrower than the item (R3.4b).
-  const canEdit = access.writable && adminUiShowsControlFor(ADMIN_ACTION_PERMISSION.rolePermissionsEdit);
+  const canEdit = access.writable && editsMatrix;
 
   return {
     activeTab,
@@ -297,6 +302,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
     rows,
     roles: orderRoles(rows),
     deprecated,
+    lockedRoles,
     isFetching: matrixQuery.isFetching,
     isDirty,
     isSaving: saveMatrix.isPending,

@@ -62,7 +62,7 @@ function participantEntityName(participant: unknown): string {
   return typeof name === 'string' ? name : '';
 }
 
-function isApplicationParticipant(participant: unknown): boolean {
+export function isApplicationParticipant(participant: unknown): boolean {
   const name = participantEntityName(participant);
   return name === 'application' || name === 'pipeline';
 }
@@ -151,7 +151,8 @@ export function resolveTargetParticipant(activeParticipant: unknown, participant
   if (isApplicationParticipant(activeParticipant) || isAdhocModelParticipant(activeParticipant)) return activeParticipant;
   if (participantEntityName(activeParticipant) === 'user') return activeParticipant;
   const adhocModel = (participants ?? []).find(isAdhocModelParticipant);
-  if (activeParticipant !== undefined && activeParticipant !== null) return adhocModel;
+  if (activeParticipant === null) return adhocModel ?? null;
+  if (activeParticipant !== undefined) return adhocModel;
   const applications = (participants ?? []).filter(isApplicationParticipant);
   if (applications.length === 1) return applications[0];
   const sticky = stickyParticipantId === undefined
@@ -160,8 +161,9 @@ export function resolveTargetParticipant(activeParticipant: unknown, participant
   return sticky ?? activeParticipant;
 }
 
-export function resolveStartContract(target: unknown): string {
-  return isApplicationParticipant(target) ? conversationApi.contracts.application : conversationApi.contracts.adhoc;
+export function resolveStartContract(target: unknown, orchestratorEnabled?: boolean): string {
+  if (isApplicationParticipant(target)) return conversationApi.contracts.application;
+  return orchestratorEnabled ? conversationApi.contracts.orchestrator : conversationApi.contracts.adhoc;
 }
 
 /**
@@ -224,6 +226,7 @@ export function buildStartBody(params: StartBodyBaseParams & {
   readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
   readonly modelName: string | undefined;
   readonly participantId: number | undefined;
+  readonly orchestratorEnabled?: boolean | undefined;
 }): Record<string, unknown> | undefined {
   const base = startBodyBase(params);
   if (params.isApplicationTurn) {
@@ -238,6 +241,7 @@ export function buildStartBody(params: StartBodyBaseParams & {
       ...(params.modelName !== undefined ? { model_name: params.modelName } : {}),
       stream: true,
     },
+    ...(params.orchestratorEnabled !== undefined ? { orchestrator: { enabled: params.orchestratorEnabled } } : {}),
   };
 }
 

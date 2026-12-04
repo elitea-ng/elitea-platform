@@ -97,12 +97,12 @@ fn the_nested_thread_is_pure_and_distinct_per_member_call_and_arguments() {
     }
 }
 
-/// C7: the nested thread is at most 480 bytes: 480 passes, 481 is refused.
+/// C7: the nested thread is at most 1024 bytes: 1024 passes, 1025 is refused.
 #[test]
-fn the_nested_thread_bound_admits_480_bytes_and_refuses_481() {
+fn the_nested_thread_bound_admits_1024_bytes_and_refuses_1025() {
     let call = lineage("call-1", "task");
     // `A + "/pt1:" + 43` bytes.
-    let at_limit = format!("m1:{}", "a".repeat(480 - 48 - 3));
+    let at_limit = format!("m1:{}", "a".repeat(MAX_TOOL_PIPELINE_THREAD_BYTES - 48 - 3));
     assert_eq!(
         tool_pipeline_thread(&at_limit, &call).unwrap().len(),
         MAX_TOOL_PIPELINE_THREAD_BYTES

@@ -35,7 +35,11 @@ describe('the send target under a lead', () => {
   });
 
   it('is the lead over the sticky agent, which Main would overrule', () => {
-    expect(targetParticipant(null, participants, leadMeta, '42')).toBe(coordinator);
+    expect(targetParticipant(undefined, participants, leadMeta, '42')).toBe(coordinator);
+  });
+
+  it('routes explicit Switch to model (null) to the dummy model over floor lead and sticky agent', () => {
+    expect(targetParticipant(null, participants, leadMeta, '42')).toBe(model);
   });
 
   it('keeps a pick', () => {

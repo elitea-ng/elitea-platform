@@ -1,0 +1,16 @@
+[
+  { "topic": "new token default", "heading": "New tokens have no administration rights" },
+  { "topic": "native sessions", "heading": "Desktop and mobile sessions" },
+  { "topic": "reason headers", "heading": "Reasons on dangerous actions" },
+  { "topic": "locked built-in roles", "heading": "Built-in role sets are locked" },
+  { "topic": "self-assignment", "heading": "Nobody changes their own administration roles" },
+  { "topic": "subset rule for custom roles", "heading": "Custom roles hand out only what they hold" },
+  { "topic": "projects.settings.* for administrators", "heading": "Administrators reach the guarded settings of every project" },
+  { "topic": "navigation flag", "heading": "The six-area navigation replaces the old one" },
+  { "topic": "identity trust for the global administrator", "heading": "Identity trust belongs to the global administrator" },
+  { "topic": "token scopes from a browser session", "heading": "Token scopes are set from a browser session" },
+  { "topic": "tokens on critical actions", "heading": "Tokens are refused on critical actions" },
+  { "topic": "initial administrators list", "heading": "The initial administrators list is a bootstrap only" },
+  { "topic": "legacy name deprecation", "heading": "The legacy permission names are deprecated" },
+  { "topic": "sunset date", "heading": "The sunset date" }
+]

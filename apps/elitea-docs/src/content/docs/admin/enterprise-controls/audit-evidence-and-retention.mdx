@@ -1,6 +1,6 @@
 ---
 title: "Audit evidence and retention"
-description: "The step record Elitea keeps for every agent run, how the run and admin audit chains are verified, how long each kind of data is kept, and how a legal hold stops deletion."
+description: "The step record Elitea keeps for every agent run, how the run, admin audit and security signal chains are verified, how long each kind of data is kept, and how a legal hold stops deletion."
 ---
 
 ## Run step records
@@ -41,6 +41,8 @@ Prompts, tool arguments, tool results and answers can be large and sensitive. A 
 Within a run, each record's `hash` is SHA-256 over the previous record's hash and the record's canonical form, including the content digests. The database refuses any change to a stored record except marking its content expired. Within about a minute of the run ending, the run's last hash and its step count are appended to the tenant's security audit chain as an `ai.elitea.security.v1.run.steps.anchored` event, by the elitea-main routine `main.run_step_anchor` (every minute, listed under **Administration → Schedules**, paused in maintenance). Anchoring works on every install, whether or not the governed agent profile is on; a run whose anchor was missed is anchored by `main.step_record_retention`'s hourly pass.
 
 Rewriting a run's records therefore breaks either the run's chain or its anchor in the security audit chain, which the SIEM copy also holds.
+
+The security signal ledger has its own chain, cut into epochs that retention deletes whole; each epoch after the first opens with a signed link to the one before. See [Signal chain epochs](#signal-chain-epochs).
 
 ### Read and verify a run
 
@@ -129,13 +131,422 @@ Chaining serialises audit inserts: one transaction writes an audit row at a time
 
 Each step of a break-glass elevation is a chained security audit event of type `ai.elitea.security.v1.admin.elevation` (OCSF 3005 User Access Management). It is written in the same transaction as the elevation ledger, so an elevation never starts or ends without its evidence. If the security audit store refuses the write, the step is refused. Your SIEM receives these events through the audit export along with the other `security_audit` events. Filter on `type`, or on `action` prefixed `admin.elevation.`. The event carries the reason code and, for a review note, the note's id and length. It never carries the reason text or the note text. The fields and the full action list are in [the audit event schema](/reference/audit-event-schema#adminelevation).
 
+## Security signal ledger
+
+Security signals (ADR-0058) are stored in their own ledger, `elitea_runtime.security_signals`, and not in the security audit store. The security audit store refuses every delete and its records name the user, so a signal kept there could never be removed by a retention policy or erased with the person. The signal types are listed in [Security signal types](/reference/security-signal-types).
+
+**Its own chain.** The ledger has one chain partition per project and one platform partition. A signal belongs to the project whose control fired; a signal with no project, a correlation that spans projects and every `platform.*` signal belong to the platform partition. Each partition is cut into **epochs**, and each epoch is its own chain: positions 1, 2, 3 with no gap, each row's hash covering the previous row's hash and the row's chained form. Elitea is the only writer, one transaction per append, so concurrent writers of one partition never fork or skip a position.
+
+**Append-only.** A database trigger refuses any change to a stored signal. The one exception is the clear client address of an `access.*` signal: the chain covers only its keyed digest, so the address can later be shortened to its network (/24 for IPv4, /48 for IPv6), or removed when the person is erased, without breaking the chain. `TRUNCATE` is refused, and a delete is refused unless it removes a row of a closed epoch that has expired under the retention policy (see [Epochs and retention of the ledger](#epochs-and-retention-of-the-ledger)). A delete is also refused for every row of an epoch that an active legal hold pins (see [Place and release a legal hold](#place-and-release-a-legal-hold)), however old it is. The chain head of each partition is guarded the same way: it only moves forward one row at a time, or on to a new, empty epoch. Deleting a project's signals when the project is deleted comes with a later release.
+
+**Verification.** The verifier recomputes one epoch of one partition from its first row and names the first row that does not verify (partition, epoch and position), whether a byte of a row was changed, a hash was changed, a row was removed, or a searchable column no longer agrees with what the chain covers. Each partition and each epoch verifies on its own, so a break in one does not hide the others. For the current epoch the verifier also checks the length and last hash the head records; for an earlier epoch it checks the length and last hash that the signed link of the next epoch records (see [Signal chain epochs](#signal-chain-epochs)). An earlier epoch that retention deleted, completely or from its newest end, is not reported as broken.
+
+**What the chain proves, and what it does not.** The chain detects a change made by anyone who does not write through Elitea's ledger path and cannot rewrite a whole epoch consistently: an accident, a restore of the wrong backup, or an edit of a row that does not rewrite the rest of its epoch. It does **not** by itself detect someone who holds the database credential and rewrites the rows and the hashes of an open epoch together. By default Elitea, the scheduler and the LLM gateway share one database credential, so plan for that case. What detects it is a signed chain checkpoint that an external sink has already received: the signing key is not in the database, and the receiver holds the earlier head. Tamper evidence against a database writer therefore needs at least one external sink that receives checkpoints (a later release adds them).
+
+### Epochs and retention of the ledger
+
+**Epoch length.** Elitea opens a new epoch in a partition on the first signal written once the open epoch is a week old for the platform partition, or a calendar month old (UTC) for a project partition. A partition that gets no new signal is rotated by Elitea's idle rotation instead (below). An epoch's age runs from its first row. The new epoch starts again at position 1 with its signed link. The platform partition holds every user's sign-in signals, so its shorter epoch bounds what one `user` hold there keeps of other people's signals to a week.
+
+**Pruning.** The elitea-scheduler routine `scheduler.security_signal_retention` (hourly, paused in a maintenance window) deletes whole epochs. An epoch is deleted when it is **closed** (a newer epoch exists in its partition), its **newest** row is older than the `security_signal` maximum, and no active legal hold **pins** it. It deletes a partition's oldest unpinned epoch first, in batches of at most 1000 rows, 50 batches a pass, so the expired epochs before and after a pinned epoch are deleted and the pinned one stays. Within an epoch the newest rows go first, so a pass that stops inside an epoch leaves a part that still verifies from its first row, and the next pass finishes it. The ledger's own delete rule decides, not the scheduler: when the policy is made longer, or a hold is placed, between two batches, the deletion stops and the rest of the epoch stays. Two scheduler replicas never delete in the same partition at once. A deleted ledger row also removes its notice references; a coalescing window that pointed to it as its summary keeps the window and loses the link.
+
+**What is not pruned.**
+
+- **The open epoch, however old.** Elitea closes an idle partition's open epoch itself (see idle rotation in [Signal chain epochs](#signal-chain-epochs)), so an idle partition's signals become deletable a week or a month after its last epoch opened and are then deleted on the maximum like any other. An open epoch that holds only its link is never closed for idleness: it holds no signal.
+- **Epochs a legal hold pins.** An epoch that holds a row an active hold covers is kept, however old, and deleted on the first pass after the last such hold is released. The epoch right after a pinned one keeps its first row, the signed link that records the pinned epoch's last hash and length, so the held rows can still be verified to their end; its signals are deleted. See [Place and release a legal hold](#place-and-release-a-legal-hold). The routine's log line counts pinned epochs (`pinned`).
+- **Coalescing window rows** and the notice references that point to a window: not deleted by this routine yet (a later release). A window holds counts, times and up to 20 folded event, run and conversation ids, never a user id or an address. Rule counters and fires are deleted after 7 days (see [Detection rules](#detection-rules-counters-and-derived-signals)).
+
+**Personal data in rows that outlive the maximum.** A ledger row names a person only by a surrogate and keyed digests, never by the user id. Once the person's surrogate mapping is deleted, such a row no longer resolves to them, whether or not it outlived the maximum. An `access.*` signal can carry the clear client address as a side column until the address truncation of a later release shortens it; an idle partition's open epoch keeps that address past the maximum too.
+
+### Signal chain epochs
+
+**The signed link.** The first row of every epoch after the first is a link, not a signal: a ledger row of the reserved type `chain.epoch_link` that records the number of the epoch it closes, that epoch's last hash and its length (its last position), the id of the signing key and an Ed25519 signature by the checkpoint, epoch link and reference signing key (see [Security signal keys](#security-signal-keys)). The signature covers a fixed, versioned encoding of the partition, both epoch numbers, the last hash, the length and the key id. The link is chained like any row of its epoch: the first signal of the epoch chains from the link, so the chain covers the signature too. Elitea writes the link in the transaction that opens the epoch, under the partition's head lock, so a partition never gets two links for one epoch, however many replicas write at once. Link rows are chain records: they are not signals and do not appear in signal lists, exports or rules.
+
+**Idle rotation.** Every Elitea replica checks once an hour for open epochs that are past their boundary (a week for the platform partition, a calendar month for a project) and hold at least one signal, and closes each with its link, exactly as the next signal would. A head that another replica or a writer holds is skipped and taken on a later pass, so an epoch is closed once. Elitea counts the closes on `elitea_security_signal_idle_rotation_total` (`rotated`, `skipped`, `failed`) and every link on `elitea_security_signal_epoch_links_total` (`signed`, `unsigned`). A rotation whose transaction is rolled back can be counted and then counted again on its retry, so alert on an increase, not on an exact count.
+
+**When the signing key is missing.** The epoch still rotates, so retention still works. The link is written with the status `unsigned` and no signature, counted as `unsigned`, and the key posture names the missing signing key. A verifier reports such an epoch as `unsigned`, never as verified. Links written while the key was present keep their signatures.
+
+**What verification checks across epochs.**
+
+- The link's signature, against the public keys of the signing key file (both keys during a rotation). A forged signature, a key id that is not held, and a link marked signed without a valid signature are breaks that name the link row; a missing signature (an `unsigned` link) is reported as `unsigned`, not as a break and not as verified. A verifier without the public key reports a signed link as `unverified`.
+- When the previous epoch is still stored: its last position equals the link's length and its last hash equals the link's hash. A row removed from the end of a closed epoch, a row added after it, or a rewritten epoch is a break.
+- Retention deletes a partition's oldest unpinned epoch first, newest rows first. It keeps every epoch a legal hold pins and the link of the epoch right after it. So a previous epoch that is gone is reported as pruned whole when no older epoch is stored, or when the nearest older epoch holds only that kept link: verification of the later epoch starts at its signed link. An epoch cut short at its newest end, with its newest remaining row older than the 30-day floor of the `security_signal` maximum, is reported as pruned partly when it is the oldest stored epoch, or sits right above a kept link or an epoch a hold covers or covered (a sweep in progress, or one a hold stopped between two batches). Neither is a break. A whole epoch missing between two epochs that hold signals, or an epoch cut short with rows younger than the floor or with nothing below to explain it, is a break.
+- A deleted epoch's link is kept as long as the epoch it opens: retention deletes the oldest unpinned epoch first, so the link that vouches for a deleted epoch stays while any later epoch is stored. The link that vouches for a held epoch is kept while the held epoch is stored, even when the rest of its own epoch was deleted.
+
+**Epochs written before signed links.** An epoch opened before this release starts with a signal and has no link. The upgrade records, for each partition already past its first epoch, the first epoch that must start with a link (its open epoch plus one, in a table no one can change afterwards). An epoch below that number verifies as `legacy`. Any later epoch without a link is a break, even after retention deleted every linked epoch before it. Rewriting a linked epoch into the older form is found too, because the next epoch's link records its last hash and length, back to the open epoch, which the append-only trigger keeps.
+
+**What the link adds, and what it does not.** The link lets a later epoch verify on its own after retention deleted the earlier ones, trusted by its signature and not by the deleted rows, and it ties each epoch to the one before. Its signing key is not in the database, so someone who holds the database credential cannot write a signed link. They can still rewrite an open epoch and its head together, or write a link marked `unsigned`, which verification reports as `unsigned`. Tamper evidence against a database writer still needs an external checkpoint receiver (see [What the chain proves](#security-signal-ledger)).
+
+### People in the signal ledger: surrogates and keyed digests
+
+**The ledger never holds a user id or an email.** The first time a signal names a person, Elitea gives that person a random **surrogate**: 128 random bits, written like a uuid and not derived from the user id. The surrogate is stored in `elitea_runtime.security_signal_subjects`, next to the user id, and this mapping row is the only link between the person and their signals. The ledger, its chain and every searchable column hold the surrogate. One column holds personal data in clear: for an `access.*` signal (a failed sign-in, a refused permission check, a refused role change), the client address is kept in a side column outside the chain, which covers only its keyed digest, so that the address can later be shortened to its network. This holds whether or not the signal names a signed-in person. Signals of every other type keep only the keyed digest. A signal is refused if it names a person by anything other than a surrogate that this table issued, and a test fails the build if a ledger field or column could hold a user id or an email. The mapping of a surrogate to its user never changes. A signal can name a person in `target` too: `access.admin_membership_granted` names the account that received a membership, by that account's surrogate, under the same rules (an issued surrogate only; withheld while the account is pending erasure).
+
+**Keyed digests.** Every stable tag of a person or an artifact in a signal is a keyed hash (HMAC-SHA256) with a deployment key: the `signal.dedup_key` that groups repeats of one finding, the digest of the untrusted content in `signal.provenance.digest`, the digest of a stored artifact in `signal.evidence`, and the digest of the client address. Without the key, a digest cannot be recomputed, so a tag of a person cannot be matched by trying user ids. Each value starts with the id of the key that made it (`<key id>:<64 hex characters>`), so a key rotation is visible: signals after the rotation carry the new key id, and repeats are not grouped across the rotation. During a rotation both keys are held and a value made with either verifies. The deployment key is a mounted Secret of Elitea; it is never stored in the database or in the chart values. It is one of the five signal keys described in [Security signal keys](#security-signal-keys) below.
+
+**What erasure does for signals.** Erasing a person deletes their mapping row. Their signals stay in the ledger, the chain still verifies, and the surrogate on them now resolves to nobody: not in the console, not in an identified export, not in a notification. A person who comes back later gets a new surrogate, unrelated to the old one. When a security reviewer is deleted, the reviewer's user id on signal reviews is replaced by the reviewer's surrogate. This completes erasure for signals only. Other stores that hold the person, and copies a sink has already received, are listed on the data protection page.
+
+**A legal hold wins over erasure.** While an active `user` hold names the person, deleting the account keeps the mapping row and marks it as pending erasure, so the held signals stay findable for the hold. Such a row serves the hold and nothing else: it does not resolve for an export, a notification or an ordinary console view, and no new signal may name it. The row is deleted when the last hold that names the person is released. The deletion and hold steps come with later releases; this release creates the mapping and its marker.
+
+#### Client addresses on signals about signed-in people
+
+From this release, an `access.*` signal about a signed-in caller keeps that caller's clear client address: the IPv4 address, or the /64 of an IPv6 address. The address comes from the deployment's trusted proxy list, the same one the sign-in limiters use. Without that list, or when the forwarded hops cannot be read, no address is recorded, and a forwarded header from a client that is not a trusted proxy is never believed. The owner decided this, and the decision can be reversed. The design shortens the address to its /24 or /48 after the longest rule window, but that truncation does not exist yet. Until it ships, the clear address is kept until the person is erased or retention deletes the row. Erasing a person (deleting their surrogate mapping) clears the address on every ledger row that names that person as actor or target, in the same transaction; rows of other people and rows with no person keep theirs, and the chain still verifies. A truncated address is still personal data, because a /48 may be one organisation or one site. No address is written to logs, metrics or error messages.
+
+### How a signal is recorded: which project owns it, and its attribution
+
+Every producer records a signal through one ingest step in Elitea. That step checks the signal, decides which partition owns it, and links it to its run.
+
+**Which project owns a signal.**
+
+| Signal | Owning partition |
+| --- | --- |
+| A control fired inside a project | That project, whatever project the person who triggered it belongs to |
+| A signal with no project (a failed sign-in, for example) | The platform partition |
+| A derived signal that spans several projects | The platform partition |
+| Every `platform.*` signal | The platform partition |
+
+Ownership follows the project of the control, never the project of the person. A person from another project appears in the owning project's signals only as their surrogate, the same pseudonym they have everywhere in the ledger. No partition ever holds a user id. Only platform viewers and platform sinks receive the signals of the platform partition.
+
+**Attribution.** A signal that names a run (its execution id) gets the run's agent, the agent's release and the conversation from Elitea's own run records. `signal.attribution` says how far that link could be made:
+
+| Value | Meaning |
+| --- | --- |
+| `resolved` | The run is known (or the signal names no run), and its agent, release and conversation are attached. |
+| `unresolved` | The execution id is not a run Elitea knows, or the run belongs to a different project than the one the signal names. Nothing of the run is attached, so a signal never carries the conversation or release of a project it does not name. This also holds in the platform partition: a platform signal gets a run's details only when it names that run's project. |
+| `stale_lease` | A worker reported the signal after its run lease ended. It is stored, not refused. |
+| `reconciled` | The signal was rebuilt from a stored table row and was never delivered as a signed message. |
+
+The ingest step never upgrades the value a producer sets. A `stale_lease` or `reconciled` signal stays that way even when the run is known, and a signal a producer marks `unresolved` gets nothing of the run attached. The release goes only on an agent (application) target; a release the producer named is kept when Elitea's run record has none.
+
+**Checks.** A signal is refused, and nothing of it is written, when its type is not in [Security signal types](/reference/security-signal-types), when the type cannot have its disposition, when its severity is neither the registry value nor the deployment's override, or when its detector has not been declared. The stored severity is always the effective one. An override can never set a floor type (every `platform.*` type, and the break-glass types) below its registry value. The same refusal applies while the deployment key for keyed digests is missing: no signal is recorded until the key is in place, and the loss is raised as `platform.signal_dropped` (see [Security signal keys](#security-signal-keys)).
+
+**Redelivery is harmless.** Every signal has an event id. A second delivery of the same id, including one that arrives at the same moment from another replica, stores nothing and returns the row that is already there. A signal is written in the same database transaction as the fact it reports where there is one, so a rolled-back change leaves no signal and no move of the chain head behind. A refused or failed signal never fails or delays the request or the run it reports on.
+
+**A person pending erasure.** When a signal names a person whose account was deleted while a legal hold keeps their mapping row, the signal is still recorded, but without the person. The actor becomes `unknown` with the fixed id `erased-subject`, the content author is left empty, and the grouping key is built as for a signal with no person. The detection stays in its project's signals, and the held person cannot be found through it. The held mapping keeps serving only the hold.
+
+**Counting.** The metric `elitea_security_signal_ingest_total` counts every signal offered to ingest by `result`: `ingested`, `subject_withheld`, `duplicate`, `coalesced` (folded into a window, see below; a folded signal whose person is pending erasure counts as `subject_withheld`), `rejected` (with a bounded `reason`: `type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `key_missing`, `severity_overrides`; a signal refused for a missing key counts `key_missing` even when another check would also refuse it) or `failed` (a database error). A count is taken when the ingest step returns, so a signal whose surrounding transaction later rolls back is still counted.
+
+### Signals raised while a request is answered: a bounded buffer with two budgets
+
+A refusal that Elitea decides while it answers a request (a refused credential, a refused call) never waits for the signal ledger. The request's signal goes into a bounded queue in the memory of the Elitea replica, and the request is answered at once. A background worker writes the queue to the ledger in batches, one database transaction per batch, through the same ingest step as every other signal. Signals that Elitea raises outside a request (an admin change, a decision made inside a database transaction) are written in that transaction and do not use the queue. The refusals of a remote agent assertion at the MCP endpoint ([below](#refusals-that-elitea-already-records-raise-signals)) are the first signals raised through it.
+
+**Two budgets.** The queue has one budget for signals raised before the caller was authenticated and a separate budget for signals of an authenticated caller. The code that raises a signal says which budget it belongs to. A flood of unauthenticated refusals can fill only its own budget: a detection about a signed-in caller, such as `access.cross_tenant`, still has room. The worker writes authenticated signals first, and never puts signals of the two budgets in the same batch, so a failed batch of unauthenticated signals cannot take an authenticated one with it.
+
+| Setting | Value in this release |
+| --- | --- |
+| Authenticated budget | 4 096 signals per replica |
+| Pre-authentication budget | 1 024 signals per replica |
+| Batch | Up to 256 signals per transaction |
+| Write interval | Every 250 ms, or at once when a signal arrives |
+| Final write on shutdown | Up to 5 seconds |
+
+These values are fixed in this release; a later release adds chart values for them.
+
+**A full budget drops and counts, and never blocks.** When a budget is full, the new signal is dropped and counted; a signal already in the queue is never pushed out. Adding a signal to the queue takes the same short, constant time whether the budget is full or not. A batch whose transaction fails (the database is unreachable, for example) is dropped and counted, not retried, so a database outage cannot keep the queue full. A single signal that the ingest step refuses is counted there (`elitea_security_signal_ingest_total`, `result` `rejected`) and not again here.
+
+**Counting.** The metric `elitea_security_signals_dropped_total` counts every signal lost before the ledger, by `reason`:
+
+| Reason | Meaning |
+| --- | --- |
+| `buffer_full_preauth` | The pre-authentication budget was full. |
+| `buffer_full_authed` | The authenticated budget was full. |
+| `ingest_error` | The transaction of the signal's batch failed. |
+| `closed` | The signal was raised while the replica was shutting down. |
+| `shutdown_deadline` | The replica's final write did not finish within its deadline: the signals still queued, and the batch being written when its transaction was cancelled at the deadline and did not commit. |
+
+The label carries the reason only: no signal content, user or client address. Each replica counts its own signals; the counter is summed across replicas when it is exported with the other signal metrics (a later release adds the export and its alert).
+
+**Shutdown and crashes.** On a graceful shutdown the replica stops taking new signals after it stops serving requests, and writes everything it accepted, for up to 5 seconds. At the deadline the batch being written is cancelled, so its database connection is released before the replica closes its pool. A replica that is killed without a shutdown (an out-of-memory kill) loses what its queue held: at most the two budgets and the one batch being written. That loss cannot be counted, because the process that would count it is gone; the pod restart is the visible trace.
+
+### Refusals that Elitea already records raise signals
+
+Three refusals were already decided and recorded before the signal ledger existed. Each now also raises one signal. The signal is derived from the record; no second decision is made, and the refusal and its answer do not change.
+
+| Refusal | Signal | Recorded | What the signal carries |
+| --- | --- | --- | --- |
+| A governed credential decision is a deny: the credential plane refuses a run's credential (the `decision` audit event with action `credential.use`), or refuses to open or use the run's agent session (the `agent.session` audit event with effect `deny`) | [`access.credential_denied`](/reference/security-signal-types) | In the transaction that writes the audit event | The audit event (label `audit_event`), its decision id (label `decision`), its reason codes (label `reason`), the run, and the person as the actor when the decision's principal is a person |
+| A delegation the worker refused: one agent was not allowed to call another (the `delegation_refused` run event, shown on the answer) | [`access.delegation_refused`](/reference/security-signal-types) | In the transaction that accepts the run event | The reason (label `reason`), the composition edge (label `edge`), the refusal code (label `code`) when there is one, the run, and the calling agent as the actor |
+| A remote agent's assertion is refused at the MCP endpoint: the assertion is refused, an agent run needs an agent credential, or a tool call is outside the asserted scope | [`access.delegation_refused`](/reference/security-signal-types) | Through the request-path queue ([above](#signals-raised-while-a-request-is-answered-a-bounded-buffer-with-two-budgets)), always in the pre-authentication budget: the refused assertion is unverified even when a signed-in person presented it, so refused assertions cannot crowd out detections about signed-in callers | The refusal code (label `code`), its security audit event (label `audit_event`) when that event was written, and the person as the actor when there is one |
+
+Each signal also carries `signal.api`, the operation that was refused (`credential.use`, `agent_session.open`, `delegation.agent_tool`, `mcp.endpoint`, `mcp.tools_call`). A `credential.use` decision and a delegation the worker refused also carry `signal.src_endpoint.svc_name` `elitea-worker`, the service that asked. An `agent.session` deny does not record who asked, and a refused remote agent assertion is a call from outside Elitea, so neither carries `src_endpoint` yet. See the [audit event schema](/reference/audit-event-schema) for which of these fill the OCSF API Activity class.
+
+The remote agent signal carries the request's trace id (`correlation.trace_id`) when the request has one. The time of a delegation signal is when Elitea accepted the run event, not a time the worker reports. A remote agent check that could not run (its store was unavailable, answered with HTTP 503) refused nothing, so it raises no signal; its audit event is still written.
+
+**Other denies stay audit rows.** A `decision` event with effect `deny` for another action (an agent lifecycle change, memory, workforce, an approval, a definition digest, a mandate) raises no signal. An allowed decision, and a delegation that the worker narrowed rather than refused, raise none.
+
+**One signal per refusal.** The signal's id is derived from the record it comes from (the audit event, or the run and the refused tool call), so a retried transaction or a replayed run event records one signal, not two.
+
+**Reason codes are bounded.** A signal holds at most 16 labels. A credential deny keeps the audit event, its decision id when it has one, and as many reason codes as fit: 14 with a decision id, 15 without (an `agent.session` deny has none). The audit event it names holds them all.
+
+**A failed signal never fails the refusal.** Each signal is recorded under its own savepoint. If it cannot be recorded (for example, no deployment key is in place yet), it is counted (`elitea_security_signals_dropped_total`, `reason` `ingest_error`; or `elitea_security_signal_ingest_total`, `result` `rejected`, for a signal the ingest step refuses) and dropped, and the audit event, the run event and the answer still commit. If the audit event of a remote agent refusal cannot be written, the signal is still raised, without the `audit_event` label.
+
+### Access refusals raise signals
+
+Refusals made while a request is answered raise one signal each: a permission the caller does not hold, a role or permission change the role policy refuses, and a request that reaches into another project. The signal never changes the refusal. The status, the body and the headers stay the same, and the request does not wait for the signal: it is offered to the request-path queue ([above](#signals-raised-while-a-request-is-answered-a-bounded-buffer-with-two-budgets)) in the budget for signed-in callers, and a full queue drops and counts it. The Audit Trail rows are unchanged and written independently.
+
+#### Authorization denials (`access.authz_denied`)
+
+The permission gate raises [`access.authz_denied`](/reference/security-signal-types) (`low`) each time it refuses a signed-in caller, whatever the HTTP status:
+
+- the caller holds none of the permissions the route requires (label `reason:permission_not_held`);
+- the permission resolver refuses the caller (`reason:principal_denied`);
+- a desktop or mobile session reaches an administration-mode gate, which no native session passes (`reason:native_session`);
+- an LLM call uses an access token bound to a project that is no longer available (HTTP 403 `project_inactive`, `reason:project_inactive`, in the bound project's partition).
+
+| Gate | Partition |
+| --- | --- |
+| The central administration gate (a route with no project, mode `administration` or `developer`) | The platform partition |
+| A project route (the project in its path) | That project's partition |
+| The gate of the project list, which asks across the caller's memberships and names no project | The platform partition |
+
+The signal names the route by its template in `signal.api` (`/api/v2/admin/auth_users/{mode}`, never the path with its ids). Elitea keeps the template only if it is one of the routes Elitea serves; anything else is dropped and counted. The signal also carries the mode (label `mode`) and the permissions the gate requires (label `permission`, at most 14, by their registry names). It never names the caller's own permission set or role names. The actor is the caller: a surrogate in the ledger, and a pseudonym in a project's view. The caller's client address is kept with the signal (see [Client addresses on signals about signed-in people](#client-addresses-on-signals-about-signed-in-people)).
+
+A route that has no permission resolver, or a request with no valid project id, is a configuration fault, not a refusal of the caller. It raises no signal. Neither does an HTTP 500 for a resolver failure. A handler that refuses a permission inside its own code (the administration-mode checks of ADR-0059) raises the same signal with `reason:in_handler`.
+
+One client repeating a refused call is folded by the coalescing window of 60 seconds ([below](#coalescing-the-first-row-the-window-row-and-the-summary)). The detection rules still count every refusal.
+
+#### Role escalation refusals (`access.escalation_refused`)
+
+Each refusal of the [no-escalation rule](/admin/users-and-roles#no-escalation) raises [`access.escalation_refused`](/reference/security-signal-types). It is written where the refusal is answered and the Audit Trail row is annotated with `role.escalation_refused`, so no code of the rule is answered without a signal. The severity follows the refusal code:
+
+| Refusal code | Severity |
+| --- | --- |
+| `role_self_escalation`, `role_permission_reserved`, `role_self_assignment` | `high` |
+| `role_permission_not_held`, `role_own_set_locked`, `role_super_admin_required`, `role_caller_unresolved`, `role_set_locked` | `medium` |
+
+A [severity override](#configure-security-signals-severity-overrides) can change a row.
+
+A refusal in the administration plane (the Roles matrix, the Users page, `/admin/modes`, the administration project-member routes) is in the platform partition. A project member changing the roles of a project is in that project's partition. The signal carries the refusal code (label `code`), the role being changed (label `role`, dropped and counted when the role name is not a plain name) and the permissions involved (label `permission`, at most 14). A string that is not a permission name is recorded as `unknown_permission`. The other refusals of the same writer stay audit rows only: the last administrator, a role managed by a SCIM group, and the reserved break-glass account.
+
+#### Cross-tenant refusals (`access.cross_tenant`)
+
+A request that reaches into a project outside the caller's reach is the clearest sign of a caller probing other tenants. Elitea hides these refusals by design: another project's conversation is answered 404, like one that does not exist; a stranger to a project gets 403; a project selector the caller may not use is ignored. Each one still raises [`access.cross_tenant`](/reference/security-signal-types) (`medium`) in the partition of **the project that was reached**, so that project's administrators see it. The caller is the actor: a surrogate in the ledger and a pseudonym in that project's view. The caller's own project receives nothing.
+
+| Refusal | Answer (unchanged) | Label `reason` | Raised when |
+| --- | --- | --- | --- |
+| A project route names a project the caller is not a member of | 403 `forbidden` | `non_member` | The project exists. A project id that exists nowhere raises nothing: there is no project to hold the signal. |
+| An LLM call's project selector header names a project the caller may not use | 200, served from the caller's own project | `selector_not_entitled` | The project exists and the caller is not a member of it. |
+| An LLM call with a token bound to one project selects another | 400 `project_scope_conflict` | `binding_conflict` | The selected project exists and the caller is not a member of it. |
+| A conversation uuid of another project, on any conversation route, including the chat attachment routes, which name their conversation | 404 | `foreign_entity` | The conversation exists in exactly one other project, and the caller is not a member of it. |
+
+The refusal itself reads nothing extra and waits for nothing: its status, body and timing are the same as before, and a 404 for another project's conversation stays indistinguishable from "not found". The checks in the last column run later, off the request path, when the signal is stored. A conversation is found through the record of its runs, so a conversation that never ran is not found and raises nothing. An id that exists nowhere (a deleted conversation, a stale link) raises nothing, and neither does an id found in two projects, because it is not evidence.
+
+A foreign-entity signal names the entity in the label `entity`, as its kind and uuid (`entity:conversation:<uuid>`; never a name). The detection rule for probing counts distinct entities.
+
+**Expect some noise from stale selectors.** A web client can keep sending a project selector header after its user has left that project. Each such call raises a `selector_not_entitled` signal in the project the user left. The signal is `medium` by design, and the probing rule needs several distinct entities in a short window, so stale selectors alone do not make it fire. A repeated candidate (the same reason, caller, project and entity) is checked once per minute, the coalescing window, so a client that sends a stale selector on every call does not crowd out other signals.
+
+### Security signal keys
+
+Five keys protect the signal ledger and what leaves it. None of them is stored in the database, and the chart renders no key material: each key is a file in a mounted Kubernetes Secret, and Elitea reads the file named by an environment variable. The key bootstrap tool in the elitea-main image creates each missing key Secret once and never changes an existing one (see [Security signal keys](/deployment/operations#security-signal-keys) in Day-2 operations); a later release adds the chart's hook Job that runs it on install and upgrade, and the chart values that mount the Secrets or point at your own.
+
+| Key | Held by | What it protects | What losing it costs |
+| --- | --- | --- | --- |
+| Deployment HMAC key | Elitea | The keyed `signal.dedup_key` and digests of the ledger: a tag of a person or an artifact cannot be recomputed without it. | The joins, not the data. Stored signals keep their digests and their chain still verifies. New signals cannot be grouped with the old ones, and while the key is missing no signal is recorded. |
+| Checkpoint, epoch link and reference signing key (Ed25519) | Elitea | The links that open a new epoch of the signal ledger (see [Signal chain epochs](#signal-chain-epochs)), and the signed chain checkpoints and signed references, which later releases add: a receiver can tell a signed checkpoint or link from a forged one. | Nothing is signed while it is missing: epochs still rotate, with links marked `unsigned`. Signatures made before stay verifiable while the public key stays in the key file; a new key gets a new key id. Keep the old key listed until no epoch it signed is stored, or verification reports its links as signed by an unknown key. |
+| Gateway signing key pair (Ed25519) | Private key in the LLM gateway, public keys in Elitea | Signals the gateway publishes: Elitea accepts only those its public keys verify. | Signals signed by the gateway cannot be verified, so they are not accepted. |
+| Gateway content digest key | LLM gateway | The keyed digest of scanned content, the same on every replica. | Runs in flight lose folding and the scan cache for one run; digests do not join across the change. |
+| Per-sink pseudonym key | Elitea, one per operator sink | The pseudonyms a pseudonymous sink receives instead of person ids. | The joins, not the data: the receiver cannot join pseudonyms made before and after. A pseudonymous sink with no key sends nothing. |
+
+**File formats.** A symmetric key file (the deployment HMAC key, a sink's pseudonym key, the gateway content digest key) is JSON:
+
+```json
+{"keys":[{"id":"2026-12-a1b2","secret":"<at least 32 bytes>","created":"2026-12-01T00:00:00Z"}]}
+```
+
+The secret is used as the bytes of the string and must be at least 32 bytes; a generated secret is 32 random bytes written in base64. The Ed25519 key files use the same shape with `private_key` (a PEM `PRIVATE KEY` block, PKCS#8) or `public_key` (a PEM `PUBLIC KEY` block) in place of `secret`. Every file holds one or two keys: during a rotation both are listed, the one with the latest `created` signs, and both verify. A key id is 1 to 32 letters, digits, `.`, `_` or `-`, and `nokey` is reserved. Each value made with a key starts with its id, so a key file regenerated by mistake shows as a new key id rather than silently changing every `dedup_key`.
+
+**Environment variables of Elitea.** Each names a mounted file, never a key value:
+
+| Variable | Key |
+| --- | --- |
+| `ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE` | The deployment HMAC key file. |
+| `ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE` | The checkpoint, epoch link and reference signing key file. |
+| `ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE` | The gateway's signing public keys. |
+| `ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR` | The directory of the operator sinks' key files, one `<sink name>.json` per sink. |
+| `ELITEA_SECURITY_SIGNALS_SINK_NAMES` | The operator sinks that need a pseudonym key, separated by commas. |
+
+**Environment variables of the LLM gateway.** The gateway reads its two keys the same way and in the same formats:
+
+| Variable | Key |
+| --- | --- |
+| `ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE` | The gateway content digest key file. |
+| `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE` | The gateway signing key file (Ed25519 private key; the newest of two signs). |
+
+A missing or invalid gateway key never stops the gateway either: it serves model calls, the feature that needs the key is off, one log line records each change, and the gauge `gateway_signal_key_state{key}` reports 1 (present), 0 (missing) or -1 (invalid). The gateway's keys do not appear in Elitea's key posture: the gauge on the gateway's own metrics is their signal.
+
+**A missing key never stops Elitea.** Elitea starts and serves with any key absent, including on a fresh install whose keys do not exist yet. A key whose variable is unset or whose file is absent is `missing`; a file that does not parse (a secret shorter than 32 bytes, a bad PEM block) is `invalid` and behaves as missing. The feature that needs the key is off. Each change of a key's state writes one log line that names the key, its state and its key ids, and counts on `elitea_security_signal_key_state_changes_total`; the gauge `elitea_security_signal_key_state` reports each key as 1 (present), 0 (missing) or -1 (invalid). No log line, error or metric holds key bytes. The files are read again every 30 seconds in the background (recording a signal never reads a file), so a key mounted later is picked up without a restart. A read that fails after a good one keeps the last good keys: the key stays `present`, its posture reason says the reload failed, and the gauge `elitea_security_signal_key_reload_failed` reads 1 until a read succeeds. Alert on it: such a key works now, but the next restart would start without it. A one-shot operator command (such as `elitea-main admin-role`) logs a missing key at debug level only; the server's warning is the one to act on.
+
+**Signals lost while the deployment key is missing.** Every signal is refused and counted with the reason `key_missing`. While that lasts, Elitea records one `platform.signal_dropped` per episode, in the platform partition, with the label `key_missing` and the number of signals lost up to that moment; it is recorded within 30 seconds of the first loss and not repeated while the episode lasts, so the running total is on `elitea_security_signal_ingest_total`. A pending episode is recorded once more when Elitea shuts down. Without the key that signal cannot have a keyed `dedup_key`, so it carries an unkeyed marker instead: `nokey:` and a hash of its type and reason, which holds nothing about a person. An episode ends when the key is usable again. Each replica of Elitea reports its own episodes.
+
+### String fields are validated at ingest
+
+Some signal fields hold a value that a caller or an agent chose rather than Elitea: a URL host, a toolkit or MCP server name, a document id, a label, a step or evidence reference, a target id, a trace id, and the account a sign-in attempt named. These values later go into export lines (CEF, syslog, Splunk HEC). The ingest step checks each one against the grammar of its field before the ledger, so that a stored value cannot add a field or a record to an export line:
+
+| Field | What is kept |
+| --- | --- |
+| URL host (`signal.provenance.url_host`) | A host name of RFC 1123 labels (letters, digits and inner hyphens, at most 63 bytes a label and 253 in all; the underscore of internal service names such as `my_service` is accepted too), or an IPv4 or IPv6 address, with an optional port. An internationalised name is kept only in its ASCII form (`xn--`), so it is stored and exported that way and never as Unicode text that looks like another host; its `xn--` labels must be valid, and a label that mixes Latin, Cyrillic or Greek letters is dropped. Kept in lower case, with no trailing dot. |
+| Toolkit, MCP server, document name or id, label | At most 128 bytes, starting with a letter or a digit: letters, digits and combining marks of any script (at most three marks on one character), inner spaces and `_ - . : / ( ) # +`. Kept in Unicode NFC form. Letters that render as blank, and a mix of Latin, Cyrillic and Greek letters in one value (a look-alike of another name), are dropped. At most 16 labels. |
+| Step reference, evidence reference, target type, id and release | ASCII letters, digits and `_ . : / ~ + -`, bounded in length. Never an email. A target whose type or id fails is dropped as a whole, so no id is kept without its type. |
+| Trace id | 32 hexadecimal digits, not all zero, kept in lower case. |
+| Account named by a sign-in attempt | Never stored as text. It is kept only when it matches exactly one existing account (by email, ignoring case), and then only as that person's surrogate. A failed sign-in for an account that does not exist names no account. On a signal that a client reported, the account is never looked up: a client cannot name the person a signal is about. |
+
+A value that fails its grammar is **dropped**, and the signal is stored without it: one bad optional string never costs the detection. Control characters, line breaks, separators such as `|`, `=` and `\`, bidirectional and zero-width characters all fail. A failed account or author lookup also costs only that value. A signal is still refused as a whole for the checks listed above (an unknown type, disposition, severity or detector, a malformed event id or time), when a producer names an account for an actor it already knows (a producer fault), and it fails on a database error of the ledger write itself. The metric `elitea_security_signal_field_dropped_total` counts the dropped values by `field` and `reason`: `grammar`, `too_many` (a label past the sixteenth), `no_match` (an account that matched no account), `lookup_failed` (the account or author lookup failed) or `untrusted_origin` (an account named on a client-reported signal). A dropped value is never written to a log line, an error or a metric label: they name the field and the reason only.
+
+The account lookup compares emails ignoring case through an index on the lower-case email (shared migration 0297), so a burst of sign-in attempts for addresses that do not exist does not scan the account table.
+
+Route templates, blocked hosts of browser policy reports and egress hosts use the same grammars when the signals that carry them are added; a route is kept only when it is one of the templates of Elitea's own router.
+
+### The author of untrusted content
+
+When a signal is about untrusted content (an attachment, a skill, another participant's message), the ingest step names the person who put that content into the platform from Elitea's own records, not from what a producer or a client says:
+
+- **Attachment:** the person who sent the message the file was uploaded with.
+- **Skill:** the author of the skill version the run read.
+- **Another participant's message:** its sender, when the sender is a person.
+
+`signal.provenance.author` is that person's surrogate, and `signal.provenance.self_supplied` is `true` when the author is the person whose run met the content: their own upload is their own turn. A component of Elitea that already read the record itself may name the author directly; the gateway and the worker name only the record. Whenever an author is known, Elitea sets `self_supplied` from it, whatever the producer said. The record is looked up only in the project that owns the signal. A tool result and a retrieved chunk have no author Elitea can vouch for, a sub-agent brief has no author record, and a record Elitea does not know leaves the author empty; none of these fails the signal. Provenance on a signal that a client reported (`origin: client` or `client_attested`) is marked `claimed: true`; Elitea never looks up its author and keeps no author or `self_supplied` from it, so a client cannot name another person as the author of content.
+
+### Coalescing: the first row, the window row and the summary
+
+A flood of equal signals, such as one client's repeated refusals, must not fill the ledger or an external sink's licence, and the detection rules must still see every signal. Signals are therefore coalesced per **window**:
+
+1. Every signal first passes the detection rule counters, so a rule sees each one.
+2. **The first row.** The first signal of a grouping key in a window is written to the ledger at once, chained and ready to export. It opens a **window row** in `elitea_runtime.security_signal_windows`.
+3. **The window row.** Every later signal with the same key in the same window writes no ledger row. It only updates the window row: a count, the time it was last seen, and the first 20 event ids, run ids and conversation ids of the signals folded into it. The count goes on past 20.
+4. **The summary.** When the window has ended, a sweeper closes it and writes one summary signal with the count and the folded ids (see [The summary signal](#the-summary-signal) below). A flood is one first row plus one summary row, in the ledger and in your SIEM.
+
+**Windows are fixed and aligned to UTC.** The default window is 60 seconds: 09:00:00 to 09:01:00, then 09:01:00 to 09:02:00, and so on. A signal at exactly 09:01:00 belongs to the second window only. A signal type can set its own window, up to 7 days, and its own key: a one-day window is a UTC calendar day, and a per-person key gives one row per person per day (the administrators' local sign-in signal uses this). A type can also never coalesce: each of its signals is its own ledger row. The three administration types for role, membership and provider route changes do this, because each change has its own audit event and severity ([Security signal types](/reference/security-signal-types#administration-types)); so does `platform.control_disabled`, because each detection-weakening change is its own fact with its own severity (two guardrail rows disabled in one minute, or a critical break-glass approval switch after a guardrail change, are separate rows). The rule counters still see every one. Elitea's own clock picks the window when the signal is recorded, not the time the producer put on the signal, so a late batch never reopens an old window. The window row keeps the signals' own first and last times.
+
+**The grouping key.** The default key is `signal.dedup_key`: the type, the owning project, the person's surrogate, the agent, the detector and the disposition, and for a signal with no signed-in person the limiter's client key, so two clients never share a window (a signal about a signed-in person groups by the person, not the address). A per-person key is a keyed hash of the type, the owning project and the person's surrogate. Both hold the owning project, so a window never carries ids of another project. A signal whose person is pending erasure is grouped as a signal with no person; the held person gets no window of their own.
+
+**Replicas.** Every replica of Elitea writes to the same window row. When two replicas record the first signal of a key at the same moment, exactly one of them writes the first row; the other's signal is folded.
+
+**Notice references.** A person who is refused can be shown a reference, a random 128-bit value that is never the event id. `elitea_runtime.security_signal_references` maps each reference to the first row or to the window, so the reference of the hundredth refusal still resolves, to the window and later to its summary. The table holds two ids and a time and nothing else: no user id and no address. Deleting a ledger row or a window removes its references.
+
+**Redelivery and the count.** A folded signal writes no ledger row, so a second delivery of it is recognised by its notice reference when it has one, or while its event id is among the 20 folded ids of its window or of the key's previous window. Past that, a second delivery of a folded signal without a reference is counted again, or recorded as the first row of a later window: the counts are at least the number of distinct signals, never fewer. A reference that is shown to belong to another signal never makes a signal a duplicate: that signal is recorded without the reference.
+
+#### The summary signal
+
+Every replica of Elitea runs a window sweeper, every 5 seconds. It closes each window whose end lies more than 10 seconds in the past. The 10 seconds allow for small clock differences between replicas, whose clocks pick the windows. For each window it closes, the sweeper writes one **summary signal** in the same transaction:
+
+| Field | Value |
+| --- | --- |
+| `signal.type`, `actor`, `target`, `signal.severity`, `signal.disposition`, `signal.detector`, `signal.provenance`, `correlation` | The same as the window's first row. |
+| `signal.dedup_key` | The first row's key, copied. A deployment key rotation between the first row and the summary does not change it, so the summary always groups with its first row. |
+| `signal.count` | The number of signals folded into the window **after** the first row. 100 equal signals give a first row and a summary with `count` 99. |
+| `signal.first_seen`, `signal.last_seen` | The earliest and the latest signal time in the window, the first row included. |
+| `signal.folded` | The event ids of the first 20 signals folded into the window, in the order they arrived. The count goes on past 20. The run ids and conversation ids of those signals stay on the window row. |
+
+A summary is an ordinary ledger row. It is chained in its partition, so the partition verifies after the sweep, and it is exported like any other signal. Its event id is derived from the window, so a retried sweep finds the summary it already wrote. The rule counters never count a summary, and a summary is never coalesced itself.
+
+- **A window of one signal has no summary.** The sweeper only closes it.
+- **One summary per window, whatever the number of replicas.** Each replica's sweeper claims a window under a row lock and skips windows another replica holds, so replicas share the work. A replica that is stopped loses nothing: its windows are in the database, and another replica's sweep closes them.
+- **A failed summary is retried.** The window stays open until its summary is committed with it. If the summary cannot be written, the window is tried again after a wait that doubles with each failure, up to 5 minutes, and the sweeps meanwhile go on with the windows behind it. A window whose summary Elitea refuses 5 times in a row is closed with no summary; its window row keeps the count. A database failure and a missing deployment key are retried without limit: while the key is missing the summary is refused with the reason `key_missing`, and it is written once the key is back.
+- **A late signal.** A signal for a window that is already closed, from a replica whose clock is behind, is recorded as its own ledger row. It is not lost and not folded.
+- **A person pending erasure.** If the person the first row names is pending erasure, or erased, by the time of the summary, the summary withholds them as for any new signal: the actor becomes `unknown` with the id `erased-subject` and the summary has no `dedup_key`. A target person or a content author is left out.
+- **A window that cannot have a summary.** If the window's first row no longer exists (its project was deleted), or its type was removed from Elitea, the window is closed without a summary. The window row keeps its count.
+
+The metric `elitea_security_signal_window_sweep_total` counts the windows by `result`: `summarized`, `closed_empty` (a window of one signal), `closed_no_summary` or `failed` (left for the next sweep). A summary written by the sweeper is also counted in `elitea_security_signal_ingest_total`. The sweep interval and the grace are fixed in this release; a chart setting for them comes later.
+
+Retention of window rows and references follows the `security_signal` class, and they are deleted with a project's signals; both come with later releases.
+
+### Changes to guardrail rows are audited and raise platform.control_disabled
+
+A guardrail row of the LLM gateway (an entry of type `guardrail` under `/gateway/governance` in the admin console) is a control: turning it off, or letting it fail open, makes the platform detect less. Every create, update and delete of a guardrail row writes one `ai.elitea.security.v1.config.changed` security audit event in the same database transaction as the change, with the action `config.guardrail.created`, `config.guardrail.updated` or `config.guardrail.deleted`, the row id as the resource (resource type `guardrail`), and these reason codes:
+
+- `type:<kind>` and, when an update changed the kind, `from_type:<kind>`;
+- `name:<name>` when the row's name is a reason code (lower-case letters, digits and `_.:-`); otherwise the row id identifies it;
+- `field:<name>` for each field an update changed, by name only, for example `field:enabled` or `field:data.guardrail.detectors`;
+- `enabled:<true|false>` and `fail_mode:<open|closed>`, the effective fail mode after the change;
+- `control_disabled:<change>` for each detection-weakening change (below).
+
+The event never holds a pattern, a term list, an adapter URL or a secret reference. An update that repeats the stored row writes no event, and a row of another kind writes none.
+
+The change is compared on the stored row before and after the write, both read in the transaction. Two changes are detection-weakening, and each raises one [`platform.control_disabled`](/reference/security-signal-types) signal (severity `high`) with the label `change`:
+
+| `change` | When |
+| --- | --- |
+| `guardrail_row_disabled` | An enabled guardrail row is disabled, deleted, or changed into another kind of governance entry. |
+| `fail_mode_open` | The effective fail mode goes from `closed` to `open`, whether the row is enabled or not. A row that names no fail mode is `closed` while one of its detectors blocks or masks, so changing the last such detector to `flag` or `warn` opens it. |
+
+The two are independent: one update that disables a row and opens its fail mode raises both. Creating a row, enabling one, closing a fail mode, and deleting a disabled row raise nothing. Other edits that weaken a row, such as changing a detector from `block` to `flag` on a row that names `fail_mode: closed`, removing a detector or narrowing its scope, are recorded by the `config.changed` event and its `field:` reasons only, and raise no signal in this release. The signal carries the change kind, the source audit event (label `audit_event`) and the row (label `resource`, `guardrail:<id>`), and names the administrator as the actor.
+
+The signal is recorded in the same transaction as the change and its audit event, so a change that fails or rolls back leaves neither. If the audit event cannot be written, the change is refused (HTTP 500) and nothing is changed. If the signal cannot be recorded (for example, no deployment key is in place yet), it is counted and dropped, and the change and its audit event still commit.
+
+### Detection rules: counters and derived signals
+
+One refused prompt is noise. The same finding in many runs of one person, or content from one source that turns up in many runs, is a pattern. **Detection rules** count signals and, when a rule reaches its threshold, record one **derived signal** (a `derived.*` type) that lists the signals behind it. Each rule has its own `derived.*` type in [Security signal types](/reference/security-signal-types). The rules in this release are in [Rules](#rules) below.
+
+A rule is: the signal types it counts, what it groups them by, what it counts, a threshold, a window and a minimum confidence. Every rule follows the same counting rules:
+
+- **Every raw signal counts once it arrives.** Rules see each signal before coalescing, so a signal folded into a window still counts. A summary signal and a derived signal are never counted.
+- **Distinct things, not signals.** A rule counts distinct runs, projects or targets. Ten signals from one run are one run, so one poisoned document read in ten steps of a single run does not reach a threshold of three.
+- **Medium and high confidence only.** A `low` confidence signal (a bare pattern match) moves no counter. A signal with no detector is a fact Elitea recorded itself, such as an administrator's membership change, and counts as high confidence. That applies only when Elitea itself recorded it: a client-reported signal with no detector counts nowhere.
+- **Grouped by what did it, never by who met it.** A rule can group by the person who did the thing, by the target, by the author, source or keyed digest of the content, by the client address digest, or by the whole deployment. It can never group by a person whose run met the content (an `affected` actor). The grouping key has no way to be built from such an actor.
+- **Client claims are not trusted.** Provenance a client reported (`claimed: true`) never forms a group. A client signal from a route that needs no sign-in, such as a browser policy report, counts in no rule.
+
+**Windows.** A rule counts the distinct members seen in the last window (for example the last hour), measured on Elitea's clock when each signal is recorded. A rule fires at most once per group per window. Those windows are aligned to UTC, like the coalescing windows. A fire uses up its members. A run counted in a fire does not count for that group again until it has been quiet for a whole window, so the next fire needs new members. A burst that crosses the hour is counted as a whole, and the same runs never fire twice. The times are taken from the clock of the replica that records each signal, so the replicas' clocks must agree to within a few seconds, which NTP gives. A member seen in the few seconds around a fire on a replica whose clock is off may be counted in the next fire, or held back from it.
+
+**What a derived signal says.** A derived signal has severity from its type, the disposition `observed`, and:
+
+| Field | Value |
+| --- | --- |
+| `actor` | The person (by surrogate) or system the rule grouped by. When the group is a source, a digest or the deployment, the actor is the system `security-signal-rules`, so no reader is named. |
+| `target`, `provenance` | The target, and the source or digest of the group, when the rule grouped by them. Never `self_supplied` and never a claimed value. |
+| `count`, `first_seen`, `last_seen` | The number of distinct members and when they were seen. |
+| `folded` | The event ids of the contributing signals, newest first, at most 20. |
+| `labels` | `rule:<rule id>` and `group:<kinds>` (for example `group:subject+target`). |
+
+It belongs to the project of its members. When the members span projects, it belongs to the platform partition. It is written in the same transaction as the signal that made the rule fire, with an event id fixed by the rule, the group and the window, so a retry stores it once. If the person it names is pending erasure, that person is withheld, as for any signal, and only that person: a pending author does not remove the subject. A derived signal that cannot be written never costs the signal that triggered it. The next signal of the group tries again.
+
+**Replicas.** The counters live in two tables, `elitea_runtime.security_signal_counters` and `elitea_runtime.security_signal_rule_fires`, not in the memory of one replica. Replicas count a group one at a time, so two replicas that receive a group's signals together still record exactly one derived signal. Both tables hold run and project ids, hashed group keys and event ids. They hold no user id. Rows older than the longest rule window (7 days) are no longer counted, and the window sweeper deletes them, at most once a minute per replica.
+
+**Tuning.** Every rule has a threshold, a window and a minimum confidence in code. An administrator can change them or switch a rule off; the rules page that does this comes with a later release. A value outside the bounds is ignored and the default kept: a threshold from 1 to 10 000, a window from 1 minute to 7 days, a confidence of `low`, `medium` or `high`. A rule cannot be deleted. Switching it off stops its counting and its derived signals, and it stays listed.
+
+#### Rules
+
+| Rule | Counts | Grouped by | Fires when (default) | Severity |
+| --- | --- | --- | --- | --- |
+| `derived.admin_membership_spread` | `access.admin_membership_granted`: central membership writes into projects the actor is not a member of | The actor; and the actor with the account that received the membership | One actor writes memberships into more than 5 distinct projects within 24 hours, or gives one account memberships in more than 5 distinct projects (threshold 6, window 24 hours, minimum confidence `medium`) | `high` |
+
+**`derived.admin_membership_spread`** (ADR-0059 decision 3). Nothing stops a project administrator from adding a second account they control, or a newly invited address, to a project and reading its content through it. The platform owner chose to detect this, not prevent it. One membership is not suspicious, but many by one actor are. The rule counts distinct projects, so a second membership in the same project, or a repeated signal, does not count again. A membership written into a project the actor is a member of raises no membership signal, so it never counts. Grants by two actors are never added together. The rule has two counts, both per actor: the projects the actor wrote memberships into, and the projects the actor gave one account. The per-account count can never be higher than the per-actor count. It exists so that the derived signal names the account (by its surrogate, in `target`, with the label `group:subject+target`) when one account received the memberships. An actor raises at most one derived signal per window, whichever count reaches the threshold first. The membership signal has no detector and Elitea records it itself, so it counts as high confidence. A membership whose recipient is pending erasure under a legal hold names no account, so it counts per actor only. If the account of a per-account fire becomes pending erasure before the derived signal is written, the derived signal is stored without `target` and keeps the label `group:subject+target`: the label says how the rule grouped, not which fields are present.
+
+### Configure security signals: severity overrides
+
+Platform administration has a **Security Signals** section on the Configuration page (`security_signals`, in the Security area). Each save is one security audit event `ai.elitea.security.v1.config.changed` with the action `config.security_signals.changed`, the resource `platform_config:security_signals`, the author's user id, and one reason `key:<name>` for each key whose value changed (`no_change` when none did). For a change of `severity_overrides` it also names each entry set or changed (`override:<severity>:<type>` or `override:<severity>:<type>:<row>`) and each entry removed (`override_removed:<type>[:<row>]`), up to 24, then `override_changes_more:<n>`. These are registry names and severities. No other value is in the event. Saves of the section run one after another, so each event names what that save changed. If the event cannot be written, nothing of the save is stored.
+
+**Who can change it.** Until the security signal permissions arrive in a later release, the section is read with `platform.config.view` and saved with `platform.config.manage`. A holder of `platform.config.manage` can therefore **lower** the severity of any type that is not a floor type. A floor type (every `platform.*` type except `platform.sink_test`, and the three break-glass types) can never go below its registry severity, and every change is in the security audit. A save is refused during a break-glass elevation.
+
+| Key | Default | Values | In force |
+| --- | --- | --- | --- |
+| `severity_overrides` | none | Up to 256 entries (see below) | Yes. A saved change applies to new signals within 15 seconds on every replica, and at once on the replica that saved it. |
+| `enabled_categories` | every category | Categories of [Security signal types](/reference/security-signal-types); `platform` cannot be removed | No. Stored and validated; a later release applies it (E0.15a). |
+| `coalescing_window_seconds` | `60` | 10 to 3600 | No. Stored and validated; a later release applies it (E0.15a). |
+| `content_level_ceiling` | `metadata` | `metadata`, `reference`, `excerpt` | No. A later release applies it (E7.1a). |
+| `default_identity_mode` | `identified` | `identified`, `pseudonymous` | No. A later release applies it (E0.9b). |
+| `address_truncation` | `truncated` (/24 for IPv4, /48 for IPv6) | `truncated`, `full` | No. A later release applies it (E7.4). |
+
+Switching a category off or widening the window would let the platform record less. Those two keys take effect only together with the signal that reports such a change.
+
+**Severity overrides.** The registry gives each type a severity table: one row per disposition and, for a few types, per value of one named attribute (for example the refusal code of `access.escalation_refused`). One entry changes one row or all rows of a type:
+
+| Entry | Changes |
+| --- | --- |
+| `access.authz_denied=high` | Every row of the type |
+| `access.escalation_refused:rejected=high` | The `rejected` row that applies to every refusal code without a row of its own |
+| `access.escalation_refused:rejected:role_self_escalation=critical` | Exactly that row |
+
+The severities are `info`, `low`, `medium`, `high` and `critical`. A one-row entry wins over a whole-type entry of the same type. An entry that names an unknown type or row is refused, and the message lists the type's rows. An unreadable entry is refused with its position and what is wrong, and the entry itself is not repeated in the message. A stored signal carries both values: `signal.severity` is the value after the overrides, and `signal.default_severity` stays the registry value, so one SIEM rule works on every deployment.
+
+**A project can only raise a severity.** A project override is stored per project, type and row in `elitea_runtime.security_signal_project_settings`. A project value below the platform's current value of the same row is refused when it is written. When a signal is recorded, the higher of the platform value and the project value applies, so raising the platform value above a project's value takes effect in that project too. Platform signals (the platform partition) have no project overrides. Each project change is a `config.changed` event with the action `config.security_signals.project_override.set` or `.deleted`, the type, the row and the severity. A project holds at most 256 overrides. The project page that edits them comes with a later release.
+
+**How the overrides are read.** Each replica reads the overrides at start-up and keeps them in memory, so recording a signal reads nothing from the database for its severity. When the copy is older than 15 seconds, the replica reads it again in the background and uses the copy it holds in the meantime. After a save, the saving replica waits for a fresh read before it records the next signal. If a later read fails, the replica keeps the last good overrides and counts the failure in `elitea_security_signal_severity_overrides_load_failures_total` (label `held="true"`). If the very first read fails, signals are refused with the reason `severity_overrides` rather than recorded with the registry severity, until a read succeeds (label `held="false"`).
+
 ## Retention and legal hold
 
 ### The risk this control addresses
 
 A regulated firm must keep records for the period its records schedule sets, no shorter and no longer. Data kept too long is a privacy and discovery liability. Data deleted too early breaks a regulatory or litigation duty. Before this control, conversations lived until a user deleted them, and the LLM gateway request log was kept for a fixed 92 days.
 
-This control gives a platform administrator a retention policy per data class, enforced by background sweeps. A legal hold stops deletion of the conversations it covers.
+This control gives a platform administrator a retention policy per data class, enforced by background sweeps. A legal hold stops deletion of the conversations, step records and security signals it covers.
 
 What is enforced:
 
@@ -147,8 +558,9 @@ What is enforced:
 What is not enforced:
 
 - A **minimum** age does not stop a user from deleting their own conversation. It only bounds the shortest maximum a project may choose. Use a legal hold to stop a deletion.
-- A legal hold covers conversations and step records. It does not block deleting a whole project or a user account.
+- A legal hold covers conversations, step records and security signal epochs. It does not block deleting a whole project or a user account.
 - Attachments have no separate maximum. They are deleted with their conversation.
+- Security signals are deleted, and kept by a hold, by whole closed epochs only. Elitea closes an idle partition's open epoch once it is past its boundary (idle rotation), so its signals are deleted on the maximum too. A hold therefore also keeps the other signals of each epoch it pins. See [Epochs and retention of the ledger](#epochs-and-retention-of-the-ledger).
 
 ### Data classes
 
@@ -165,10 +577,13 @@ The defaults keep today's behaviour. An upgrade deletes nothing that was not alr
 | `step_content` | Keep forever | 1 to 36500 days, or keep forever | Yes, inside the platform bounds | elitea-main routine `main.step_content_retention`, hourly | The stored inputs and outputs of step records. The record keeps its digests and says when and under which policy the content expired. Deleting a conversation also expires its runs' content (policy `conversation_deleted`). The same routine deletes content that was stored for a step whose record never landed, an hour after it was written. |
 | `step_record` | Keep forever | 7 to 36500 days, or keep forever | Yes, inside the platform bounds | elitea-main routine `main.step_record_retention`, hourly | Whole runs whose last step is older than the maximum, once every export that currently sends run steps has delivered them. A receiver you removed, or a `run_steps` export you switched off, does not hold runs back. The same pass deletes the memory of an agent deleted longer ago than the maximum, with one `agent.memory.cleared` event per agent (see [Agent memory](/how-tos/agents-pipelines/agent-memory/)). It also clears the Code node's sandbox bookkeeping in the agent-state database (the dispatch journal and the saved output of a failed Code run) for runs with no sandbox activity for longer than the maximum, on installs where elitea-main has that database configured. |
 | `security_audit` | Keep forever | 1 to 36500 days, or keep forever | No | elitea-scheduler `scheduler.security_audit_outbox_retention` | Exported rows of the security audit outbox that the durable store already holds. The durable store is append-only and is never deleted from. |
+| `security_signal` | 400 days | 30 to 36500 days, or keep forever | No | elitea-scheduler `scheduler.security_signal_retention`, hourly | Whole closed epochs of the [security signal ledger](#security-signal-ledger) whose newest row is older than the maximum and that no legal hold pins, a partition's oldest unpinned epoch first, with their notice references. The open epoch is never deleted; Elitea's idle rotation closes an idle partition's epoch once it is past its boundary. The seeded row applies without a save. See [Epochs and retention of the ledger](#epochs-and-retention-of-the-ledger). |
 
 A conversation's age is the time of its **last message** (its creation time when it has no messages). A conversation in use is not old because it was created long ago.
 
 For `admin_audit` and `security_audit`, the deployment settings `AUDIT_RETENTION_DAYS` and `SECURITY_AUDIT_OUTBOX_RETENTION_DAYS` apply until an administrator saves the row on the Data retention page. After that, the saved row applies.
+
+`security_signal` has no deployment setting: its row applies whether or not an administrator saved it. An upgrade moves the row to 400 days only when nobody saved it and it still kept forever.
 
 ### Configure retention
 
@@ -204,6 +619,25 @@ You need the `legal_hold.manage` permission (`super_admin` and `admin`).
    - **User**: every conversation the user owns.
 3. Enter the reason, for example the matter reference. The reason is required.
 4. To release the hold, select **Release** and add an optional reason. Deletion of what the hold covered resumes on the next sweep. A released hold stays in the list as a record.
+
+**Security signals under a hold.** The [security signal ledger](#security-signal-ledger) is kept and deleted by whole epochs, so a hold pins every epoch that holds at least one signal it covers, and only those:
+
+- A **project** hold pins every epoch of that project's partition. It never pins the platform partition or another project's partition.
+- An **agent** hold pins the epochs of the agent's project that hold a signal about that agent (the agent the signal concerns, or the agent that acted).
+- A **user** hold pins the epochs, in any partition, that hold a signal naming the person as the actor, the target or the author of the content. The ledger never stores a user id: Elitea finds the person's signals through their surrogate (see [People in the signal ledger](#people-in-the-signal-ledger-surrogates-and-keyed-digests)). The platform partition holds every user's sign-in signals, so a `user` hold there also keeps the other people's signals of each weekly epoch it pins.
+
+A pinned epoch is kept whatever its age and is deleted on the first retention pass after the last hold that pins it is released. A hold placed after an epoch closed still pins it. A hold placed while a deletion batch is running takes effect from the next batch: the rows of that batch were already admitted, and what is left of the epoch is kept. A `user` hold placed after the person's surrogate mapping was deleted (the person is erased) finds nothing. A mapping marked erasure-pending still serves a hold: it is kept for exactly that and for nothing else, and no new signal names the person. Erasing a deleted person's signals, which marks the mapping erasure-pending instead of deleting it while a `user` hold names the person, comes with a later release; until then user deletion leaves the mapping in place, so a `user` hold always finds the person's signals.
+
+### Export sinks and their positions
+
+The [audit export](/admin/audit-trail) holds back deletion of audit trail rows and step records that a receiver has not yet received. It does this through one record per export sink.
+
+- **Sink records.** Each sink is a row of `elitea_runtime.audit_export_sinks`: an id, a unique name, a type, an origin (`operator` today; administrator and project sinks come in a later release), and whether it is enabled. The two sinks you configure with environment variables are the operator sinks `otlp` and `webhook`. The upgrade created their records from their existing positions. On an install that never exported, Elitea creates them when the export starts.
+- **Positions.** Each sink has one position per stream (`admin_audit`, `run_steps`) in `elitea_runtime.audit_export_cursors`. A position belongs to its sink record. Deleting the record deletes the positions with it, so a deleted sink never holds retention back. The upgrade kept every position exactly, so nothing was sent twice.
+- **Removing a sink from the configuration.** On its next pass the export deletes the record of a sink you no longer configure, unless a dead letter names it. A record that dead letters name is kept and disabled, and its positions are deleted, so retention resumes and the dead letters keep naming a sink. If you configure the sink again, it is enabled again and starts at the newest row. A later release decides when disabled records go, together with dead-letter retention and re-drive. The one exception: a dead letter whose sink name is not a valid name (lower-case letters, digits and `_`, at most 64), which only a hand edit can write, has no record; the upgrade log counts such rows.
+- **The `decode` record.** Security audit records that cannot be decoded are dead-lettered under the label `decode`. It has a disabled record of type `internal`. Nothing is sent to it, and it is never removed when you change the configuration.
+- **Switching the export off.** With the export off, nothing retires the records, and their positions keep holding rows back. The scheduler logs a warning once a position is older than the retention window. Retire the records as the export would. First delete the records no dead letter names: `DELETE FROM elitea_runtime.audit_export_sinks k WHERE k.origin = 'operator' AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = k.name)`. Then delete the remaining positions: `DELETE FROM elitea_runtime.audit_export_cursors`.
+- **Fresh install or upgrade.** Each seeded record stores whether the upgrade found a fresh install (`seeded_fresh`). A later release uses it for the default of the security signal switch on these sinks: on for a fresh install, off for an upgrade. Fresh has one definition, the SQL function `elitea_runtime.is_fresh_install()`. It is true when every account is the untouched bootstrap seed account (id 1, `dev@elitea.ai`, never signed in, no identity-provider link), or there is no account. The answer at upgrade time is recorded once in `elitea_runtime.audit_export_install`, so accounts created later do not change it.
 
 ### Evidence
 

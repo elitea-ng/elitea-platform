@@ -282,3 +282,12 @@ async fn a_continuation_reads_the_frontier_another_execution_parked() {
         Some(&json!(["execution-2", 1]))
     );
 }
+
+#[test]
+fn turn_authority_admits_1024_byte_root_thread_and_refuses_1025() {
+    let store = Arc::new(Store::default());
+    assert!(
+        FanoutTurnAuthority::new(store.clone(), &"r".repeat(1024), "execution-1", 1, false).is_ok()
+    );
+    assert!(FanoutTurnAuthority::new(store, &"r".repeat(1025), "execution-1", 1, false).is_err());
+}

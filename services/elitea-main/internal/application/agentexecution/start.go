@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/dbaction"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -371,6 +373,9 @@ type CurrentApplicationStartService struct {
 	// humanMessages stores a people-only message (WithHumanMessages,
 	// people_message.go); nil refuses one.
 	humanMessages HumanMessageStore
+	// orchestratorCaps resolves actor-visible Stage 1 capabilities for
+	// unpinned Orchestrator turns (WithOrchestratorCapabilities, orchestrator.go).
+	orchestratorCaps Stage1CapabilityReader
 }
 
 // WithAttachmentImages attaches the reader that lets an attached IMAGE reach
@@ -409,6 +414,23 @@ func NewCurrentApplicationStartService(
 }
 
 func (service *CurrentApplicationStartService) StartCurrentApplication(
+	ctx context.Context,
+	request CurrentApplicationStartRequest,
+) (CurrentApplicationStartOutcome, error) {
+	outcome, err := service.startCurrentApplication(ctx, request)
+	if err != nil {
+		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
+			slog.String("operation", "Admitting application agent execution turn"),
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("conversation_uuid", request.ConversationUUID),
+			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("question_id", request.QuestionID),
+		)
+	}
+	return outcome, err
+}
+
+func (service *CurrentApplicationStartService) startCurrentApplication(
 	ctx context.Context,
 	request CurrentApplicationStartRequest,
 ) (CurrentApplicationStartOutcome, error) {
@@ -614,6 +636,18 @@ func (service *CurrentApplicationStartService) StartCurrentApplication(
 	if outcome.Created {
 		service.notifyMentionedUsers(ctx, request)
 	}
+	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
+		"Admitting application agent execution turn",
+		slog.Int64("project_id", request.ProjectID),
+		slog.String("conversation_uuid", request.ConversationUUID),
+		slog.Int64("application_id", target.ApplicationID),
+		slog.Int64("application_version_id", target.ApplicationVersionID),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", responseMessageID),
+		slog.String("trigger_origin", string(request.TriggerOrigin)),
+		slog.Bool("created", outcome.Created),
+	)
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: responseMessageID, Created: outcome.Created,

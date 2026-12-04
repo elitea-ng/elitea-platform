@@ -16,6 +16,12 @@ type Finding struct {
 	Whole      bool
 	Label      string
 	Score      float64
+	// Confidence is the declared confidence of this finding (ADR-0058
+	// decision 1): set by a detector whose findings differ (secrets,
+	// personal_data), else the confidence of the detector type
+	// (typeConfidence). Never derived from the content's text beyond the
+	// detector's own validation.
+	Confidence string
 }
 
 // Env is what a detector may use at run time. The gateway builds it per

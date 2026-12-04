@@ -1,0 +1,204 @@
+package rules
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+)
+
+// GroupKey is what a rule groups its counts by (ADR-0058 decision 5). It
+// has no exported field and no constructor from an actor, a user id or a
+// string: it is built only from an entry, by the constructors below, each of
+// which refuses what a rule must never group by:
+//
+//   - BySubject refuses an actor whose role is not "subject": the person
+//     whose run met a thing ("affected") is never a group key, so an
+//     injection can never be grouped by the person who read it;
+//   - ByAuthor, ByProvenance and ByDigest refuse provenance a client
+//     claimed;
+//   - the zero GroupKey counts nothing.
+//
+// groupkey_test.go asserts the shape (no exported field, every exported
+// constructor takes an entry or group keys only).
+type GroupKey struct {
+	parts []part
+	// subjectType and subject name the group's subject (BySubject).
+	subjectType, subject string
+	target               *securitysignal.Target
+	provenance           *securitysignal.SignalProvenance
+}
+
+type part struct{ kind, value string }
+
+// The kinds of a group key part.
+const (
+	kindSubject    = "subject"
+	kindTarget     = "target"
+	kindAuthor     = "author"
+	kindProvenance = "provenance"
+	kindDigest     = "digest"
+	kindClientKey  = "client_key"
+	kindDeployment = "deployment"
+)
+
+// IsZero reports a key that counts nothing.
+func (k GroupKey) IsZero() bool { return len(k.parts) == 0 }
+
+// Kinds is the kinds of the key's parts joined by "+" ("subject+target"):
+// what a derived signal's group label names, never a value.
+func (k GroupKey) Kinds() string {
+	kinds := make([]string, len(k.parts))
+	for n, p := range k.parts {
+		kinds[n] = p.kind
+	}
+	return strings.Join(kinds, "+")
+}
+
+// digest is the hex SHA-256 of the canonical key: the group_key column. It
+// is deterministic, so every replica writes one row per group.
+func (k GroupKey) digest() string {
+	h := sha256.New()
+	h.Write([]byte("elitea.security_signal.rule_group.v1"))
+	for _, p := range k.parts {
+		h.Write([]byte{0})
+		h.Write([]byte(p.kind))
+		h.Write([]byte{0x1f})
+		h.Write([]byte(p.value))
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func claimed(p *securitysignal.SignalProvenance) bool {
+	return p != nil && p.Claimed != nil && *p.Claimed
+}
+
+func person(actorType string) bool { return actorType == "user" || actorType == "principal" }
+
+// BySubject is the actor who did the thing: a person by its surrogate, or
+// a system actor by its id. It refuses an affected actor, an actor with no
+// role, and an unknown actor (no id, or a person withheld pending erasure,
+// would put everyone in one group).
+func BySubject(e securitysignal.Entry) (GroupKey, bool) {
+	a := e.Actor
+	if a.Role != "subject" || a.ID == "" || a.Type == "unknown" || a.Type == "" {
+		return GroupKey{}, false
+	}
+	k := GroupKey{parts: []part{{kindSubject, a.Type + ":" + a.ID}}, subjectType: a.Type, subject: a.ID}
+	return k, true
+}
+
+// ByTarget is what the signal is about (an agent, or, once a producer names
+// one, an account by its surrogate): its type and id, never the release.
+func ByTarget(e securitysignal.Entry) (GroupKey, bool) {
+	t := e.Target
+	if t == nil || t.Type == "" || t.ID == "" {
+		return GroupKey{}, false
+	}
+	c := securitysignal.Target{Type: t.Type, ID: t.ID}
+	return GroupKey{parts: []part{{kindTarget, t.Type + ":" + t.ID}}, target: &c}, true
+}
+
+// ByAuthor is the author surrogate of the content's provenance, resolved by
+// ingest from Main's records; never from claimed provenance.
+func ByAuthor(e securitysignal.Entry) (GroupKey, bool) {
+	p := e.Signal.Provenance
+	if p == nil || claimed(p) || p.Author == "" {
+		return GroupKey{}, false
+	}
+	return GroupKey{
+		parts:      []part{{kindAuthor, p.Author}},
+		provenance: &securitysignal.SignalProvenance{Kind: p.Kind, Author: p.Author},
+	}, true
+}
+
+// ByProvenance is the source of the content: its kind with the toolkit and
+// MCP server, the document id or the URL host (at least one of them); never
+// claimed provenance.
+func ByProvenance(e securitysignal.Entry) (GroupKey, bool) {
+	p := e.Signal.Provenance
+	if p == nil || claimed(p) || p.Toolkit == "" && p.MCPServer == "" && p.DocumentID == "" && p.URLHost == "" {
+		return GroupKey{}, false
+	}
+	value := strings.Join([]string{p.Kind, p.Toolkit, p.MCPServer, p.DocumentID, p.URLHost}, "\x1e")
+	return GroupKey{
+		parts: []part{{kindProvenance, value}},
+		provenance: &securitysignal.SignalProvenance{
+			Kind: p.Kind, Toolkit: p.Toolkit, MCPServer: p.MCPServer, DocumentID: p.DocumentID, URLHost: p.URLHost,
+		},
+	}, true
+}
+
+// ByDigest is the keyed content digest of the provenance; never from
+// claimed provenance.
+func ByDigest(e securitysignal.Entry) (GroupKey, bool) {
+	p := e.Signal.Provenance
+	if p == nil || claimed(p) || p.Digest == "" {
+		return GroupKey{}, false
+	}
+	return GroupKey{
+		parts:      []part{{kindDigest, p.Digest}},
+		provenance: &securitysignal.SignalProvenance{Kind: p.Kind, Digest: p.Digest},
+	}, true
+}
+
+// ByClientKey is the keyed digest of the client key.
+func ByClientKey(e securitysignal.Entry) (GroupKey, bool) {
+	if e.ClientKeyDigest == "" {
+		return GroupKey{}, false
+	}
+	return GroupKey{parts: []part{{kindClientKey, e.ClientKeyDigest}}}, true
+}
+
+// Deployment is the one group of the whole deployment (a rule with no key,
+// such as a spray across accounts).
+func Deployment() GroupKey {
+	return GroupKey{parts: []part{{kindDeployment, ""}}}
+}
+
+// Compose joins keys into one (an actor and a target: grants by one actor to
+// one account). It refuses a zero key.
+func Compose(keys ...GroupKey) (GroupKey, bool) {
+	if len(keys) == 0 {
+		return GroupKey{}, false
+	}
+	var out GroupKey
+	for _, k := range keys {
+		if k.IsZero() {
+			return GroupKey{}, false
+		}
+		out.parts = append(out.parts, k.parts...)
+		if k.subject != "" && out.subject == "" {
+			out.subjectType, out.subject = k.subjectType, k.subject
+		}
+		if k.target != nil && out.target == nil {
+			out.target = k.target
+		}
+		if k.provenance != nil {
+			out.provenance = mergeProvenance(out.provenance, k.provenance)
+		}
+	}
+	return out, true
+}
+
+func mergeProvenance(a, b *securitysignal.SignalProvenance) *securitysignal.SignalProvenance {
+	if a == nil {
+		c := *b
+		return &c
+	}
+	c := *a
+	pick := func(dst *string, v string) {
+		if *dst == "" {
+			*dst = v
+		}
+	}
+	pick(&c.Kind, b.Kind)
+	pick(&c.Toolkit, b.Toolkit)
+	pick(&c.MCPServer, b.MCPServer)
+	pick(&c.DocumentID, b.DocumentID)
+	pick(&c.URLHost, b.URLHost)
+	pick(&c.Author, b.Author)
+	pick(&c.Digest, b.Digest)
+	return &c
+}

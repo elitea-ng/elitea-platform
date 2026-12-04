@@ -26,6 +26,7 @@ package auth
 import (
 	"context"
 	"io/fs"
+	"regexp"
 	"strconv"
 	"testing"
 
@@ -493,4 +494,41 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed' ORDER BY seq`)
 	require.NoError(t, err)
 	require.Nil(t, report.Break)
 	require.EqualValues(t, 1, report.Checked)
+}
+
+// The bootstrap grant names the locked role it assigned (the fact R1.6 rates
+// a role change by), read in the sign-in's transaction: super_admin has a
+// built-in record here. Without the record table (the fixture above) the
+// event has no locked_roles.
+func TestABootstrapAccessEventNamesTheLockedRoleItAssigned(t *testing.T) {
+	pool := newFirstLoginPool(t)
+	ctx := context.Background()
+	body, err := fs.ReadFile(platformmigrations.Files, "shared/0263_builtin_admin_roles.sql")
+	require.NoError(t, err)
+	ddl := regexp.MustCompile(
+		`(?s)CREATE SCHEMA IF NOT EXISTS elitea_auth;\s*CREATE TABLE IF NOT EXISTS elitea_auth\.admin_role_seeds \(.*?\n\s*\);`).
+		FindString(string(body))
+	require.NotEmpty(t, ddl, "0263 has no seed-table DDL")
+	_, err = pool.Exec(ctx, ddl)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `
+INSERT INTO elitea_auth.admin_role_seeds (role_id, name, mode, marker, seeded_by)
+SELECT id, name, mode, 'declared', 'test' FROM auth_core__role WHERE mode = 'administration' AND name = $1`,
+		identity.InitialAdministrationRole)
+	require.NoError(t, err)
+
+	handler := (&OIDCHandler{pool: pool}).WithFirstLoginPolicy(
+		FirstLoginPolicy{InitialGlobalAdmins: []string{"email:alice@corp.com"}})
+	signInWithVerifiedOIDC(t, handler, "00000000-1111-2222-3333-777777777777", "alice@corp.com", true)
+
+	var locked string
+	require.NoError(t, pool.QueryRow(ctx, `
+SELECT COALESCE(event->'data'->'access'->'locked_roles', 'null'::jsonb)::text
+FROM elitea_runtime.security_audit_outbox
+WHERE event_type = 'ai.elitea.security.v1.admin.access.changed'`).Scan(&locked))
+	require.Equal(t, `["`+identity.InitialAdministrationRole+`"]`, locked)
+
+	report, err := securityaudit.Verify(ctx, pool, securityaudit.SourceOutbox, 0, 1)
+	require.NoError(t, err)
+	require.Nil(t, report.Break)
 }

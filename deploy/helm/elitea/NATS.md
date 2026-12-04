@@ -11,9 +11,9 @@ One NATS JetStream server (or 3-node cluster) serves these clients:
 
 | Client | Uses |
 |--------|------|
-| `elitea-llm-gateway` | budget and rate-limit counters (`Nats-Incr`), write-behind deltas, the soft-alert cooldown KV, `budget.soft_alert` / ops events |
+| `elitea-llm-gateway` | budget and rate-limit counters (`Nats-Incr`), write-behind deltas, the soft-alert cooldown KV, `budget.soft_alert` / ops events, security signals (`gateway.security.signal.v1.*`, ADR-0058) |
 | `elitea-scheduler` | the `budget-writeback` durable consumer that drains the deltas into Postgres (from its own `SCHEDULER` account, through service imports) |
-| `elitea-main` | the project SSE relay (`gateway.events.project.>`) and canvas presence (KV + `canvas.editors` rosters) |
+| `elitea-main` | the project SSE relay (`gateway.events.project.>`), canvas presence (KV + `canvas.editors` rosters), and the `security-signal-ingest` durable consumer that drains the gateway's security signals (from `MAIN`, through service imports) |
 | `elitea-main-runtime` | elitea-main's runtime plane: PRODUCES the runtime command bus (`elitea.rt.v1.<route>.d.*`, `../../../docs/runtime-command-bus.md`) and the execution-replay wake-up |
 | `elitea-worker` | the Rust and Python workers: CONSUME the command bus (pull, +WPI, ack, nak-with-delay) and record dead letters |
 | `elitea-deepwiki`, `elitea-inventory` | the sub-application hosts' cancellation fan-out (#1359): core NATS on `elitea.subapp.<app>.cancel.<invocation>`, so a cancel that lands on one host replica stops the run on the replica that holds it |
@@ -170,7 +170,7 @@ SCHEDULER and SUBAPP store nothing.
 | Account | Identities | Assets |
 |---|---|---|
 | `MAIN` | `elitea-main`, `elitea-nats-bootstrap-main` | `ELITEA_CANVAS_PRESENCE`, `ELITEA_PLATFORM_MCP_REPLAY` (KV) |
-| `GATEWAY` | `elitea-llm-gateway`, `elitea-nats-bootstrap-gateway` | `GATEWAY_BUDGET`, `GATEWAY_RATELIMIT`, `GATEWAY_BUDGET_DELTAS`, `GATEWAY_ALERT_COOLDOWN` (KV) |
+| `GATEWAY` | `elitea-llm-gateway`, `elitea-nats-bootstrap-gateway` | `GATEWAY_BUDGET`, `GATEWAY_RATELIMIT`, `GATEWAY_BUDGET_DELTAS`, `GATEWAY_ALERT_COOLDOWN` (KV), `GATEWAY_SECURITY_SIGNALS` |
 | `SCHEDULER` | `elitea-scheduler` | none — no JetStream, no bootstrap |
 | `RUNTIME` | `elitea-main-runtime`, `elitea-nats-bootstrap-runtime` | the command bus: `ELITEA_RT_V1_{VALIDATE,AGENT,INDEX}` streams, their worker durables, the replay wake-up |
 | `WORKER` | `elitea-worker`, `elitea-nats-bootstrap-worker` | `ELITEA_RT_V1_DEADLETTER` (KV) — and nothing else (`jetstream.max_streams: 1`) |
@@ -241,6 +241,27 @@ took `ELITEA_RT_V1_VALIDATE` from 0 to 4 messages.
   subjects keep their name: they are each delivery's reply subject. A
   service's answer goes back to the requester's reply subject in the
   requester's account.
+* `GATEWAY` exports to `MAIN` only, as **services**, the same three subjects
+  on exactly one durable, `security-signal-ingest` on
+  `GATEWAY_SECURITY_SIGNALS` (ADR-0058 section 4, #2343):
+  `$JS.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS.security-signal-ingest`,
+  `$JS.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS.security-signal-ingest`
+  (`response_type: stream`) and
+  `$JS.ACK.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>`. `MAIN` has its
+  own JetStream, so its own `$JS.API` reaches its own buckets; it imports the
+  two API subjects under the prefix `JS.GATEWAY.API`
+  (`natsconn.MainGatewayJSAPIPrefix`; elitea-main opens a second JetStream
+  context with `jetstream.NewWithAPIPrefix` to drain the signals). elitea-main
+  is not a GATEWAY user for the scheduler's reason: a pull's answer lands on
+  the reply subject it names, and across the import that subject is MAIN's.
+  The gateway may publish on `gateway.security.signal.v1.*` and read the
+  stream's info and may not touch any consumer (`$JS.API.CONSUMER.>` is
+  denied); elitea-main may bind, pull and ack and may not publish on the
+  subject (`gateway.>` is denied) or create a consumer; only the GATEWAY
+  bootstrap creates the stream and the consumer.
+  `TestSecuredSecuritySignalStreamOnTheChartsPermissions` (gateway) and
+  `TestSecuredMainDrainsTheGatewaySignalStreamOnly` (elitea-main,
+  `internal/securitysignal`) prove both halves on the rendered config.
 * `RUNTIME` exports to `WORKER` only, as **services**, the same three subjects
   for each of the three worker durables (`elitea-configuration-worker-v1` on
   `ELITEA_RT_V1_VALIDATE`, `elitea-agent-worker-v1`, `elitea-index-worker-v1`):
@@ -334,9 +355,10 @@ token user, or a JetStream account without exactly its own bootstrap; lets a
 user subscribe to `_INBOX.>`/`>`/`$JS.API…`; lets anyone delete or purge a
 stream or anyone but the account's bootstrap create or update one; or widens
 the exports/imports beyond GATEWAY's soft-alert stream to MAIN, the three
-budget-writeback services to SCHEDULER and RUNTIME's nine worker-durable
-services to WORKER (subject, account, response type and the `JS.GATEWAY.API`
-/ `JS.RUNTIME.API` mappings are all pinned).
+budget-writeback services to SCHEDULER, the three security-signal-ingest
+services to MAIN and RUNTIME's worker-durable services to WORKER (subject,
+account, response type and the `JS.GATEWAY.API` / `JS.RUNTIME.API` mappings
+are all pinned).
 
 ### Network
 
@@ -371,6 +393,8 @@ endpoint addresses you list
 | `GATEWAY_ALERT_COOLDOWN` | GATEWAY | KV (TTL 4h) | 80% soft-alert cooldown (`kv.Create` = SETNX-with-TTL) |
 | `ELITEA_CANVAS_PRESENCE` | MAIN | KV (TTL 2m, history 1) | canvas presence rosters |
 | `ELITEA_PLATFORM_MCP_REPLAY` | MAIN | KV (TTL 15m, history 1, 256 KiB values, 512 MiB) | platform MCP call claims and answers: a retried `executeRemoteToolkitTool` call (toolkit id 0) with the same Idempotency-Key replays on any replica instead of running again |
+| `GATEWAY_SECURITY_SIGNALS` | GATEWAY | stream (subjects `gateway.security.signal.v1.*`, file, **discard new**, MaxAge = the reconcile window min(7d, `natsBootstrap.securitySignals.retentionDays`), 1 GiB, 12m dedup) | the gateway's security signals (ADR-0058 section 4), drained by `security-signal-ingest`; a full stream refuses the publish and never evicts an old signal |
+| `GATEWAY_SECURITY_SIGNALS` / `security-signal-ingest` | GATEWAY | durable pull consumer (explicit ack, AckWait 30s, MaxDeliver -1, MaxAckPending 1000) | elitea-main's signal drain, through service imports from MAIN; it binds only |
 | `GATEWAY_BUDGET_DELTAS` / `budget-writeback` | GATEWAY | durable pull consumer (explicit ack, AckWait 30s, MaxDeliver -1 and MaxAckPending 40000; the scheduler defers with a 5s-to-60s backoff, and a delayed redelivery keeps its pending slot for the delay) | the scheduler's write-back drain; it binds only |
 | `ELITEA_RT_V1_{VALIDATE,AGENT,INDEX}` | RUNTIME | WorkQueue streams (discard new + per subject, 1 msg/subject, ≤1024 msgs, 64 MiB, 64 KiB msgs, MaxAge 3h/26h/26h, 2m dedup, allow_direct, deny delete/purge) | the runtime command bus, one stream per route |
 | `elitea-{configuration,agent,index}-worker-v1` | RUNTIME | durable pull consumers (AckWait 60s, MaxDeliver -1, MaxWaiting 512) | the workers' shared consumer, one per stream; they bind only |
@@ -390,8 +414,106 @@ run); restart elitea-main after the Job has run. Re-running the bootstrap
 reconciles drift (`stream edit` / `kv edit`).
 
 **`max_file_store` must hold the reservations**: `GATEWAY_BUDGET_DELTAS`
-reserves its 1 GiB `MaxBytes` up front, so a smaller JetStream file store
-refuses the stream ("insufficient storage resources").
+and `GATEWAY_SECURITY_SIGNALS` reserve their `MaxBytes` (1 GiB each, 2 GiB
+together) up front, so a smaller JetStream file store refuses the streams
+("insufficient storage resources"). The default PVC is 10Gi.
+
+### The security-signal stream's reconcile window (ADR-0058 section 4, #2343)
+
+elitea-main backfills a gateway signal from the verdict and request-log rows
+(the reconcile routine, #2350) for as long as a message can wait in
+`GATEWAY_SECURITY_SIGNALS`, so the stream's `max_age` must not outlive those
+rows. The bootstrap Job has no database access and cannot read the retention
+classes, so the operator states the shortest of the `gateway_request_log`
+and guardrail verdict retention in `natsBootstrap.securitySignals.retentionDays`
+(empty = not shorter than 7 days). The chart helper
+`elitea.securitySignalStreamMaxAge` computes `min(7d, retentionDays)` once and
+feeds it to the bootstrap (`NATS_SIGNALS_MAX_AGE`) and to elitea-main
+(`ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE`), so the stream and the reconcile
+window are one value. The bootstrap prints the effective window on every
+run. Keep the value equal to the retention policy: elitea-main refuses a
+retention write below the stream's `max_age` (#2649). This differs from the
+ADR's text, which has the bootstrap read the classes; it is recorded as an
+ADR gap.
+
+### Signed security-signal messages (ADR-0058 section 4, #2344)
+
+The NATS permissions above decide who may publish on
+`gateway.security.signal.v1.*`. They do not prove that a message came from the
+gateway: a workload that holds a stolen `elitea-llm-gateway` credential can
+publish there too. So the gateway signs every signal message with its Ed25519
+signing key (`internal/signalpub`; key file
+`ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE`). elitea-main verifies the
+exact received bytes before it decodes anything
+(`internal/securitysignal/signature.go`; public keys
+`ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE`, one or two during a
+rotation, and the key id picks the key).
+
+- Signed bytes: `key_id 0x0a subject 0x0a event_id 0x0a body`, where the event
+  id is the `Nats-Msg-Id` header (the JetStream dedup id) and the body is the
+  message data exactly as published. Headers: `Elitea-Signature-Key-Id` and
+  `Elitea-Signature` (`ed25519:` and the padded base64 of the signature).
+  `services/elitea-main/internal/securitysignal/testdata/signed-frames.json`
+  pins the framing in both Go modules.
+- Refused before decode, counted in
+  `elitea_security_signal_signature_refused_total{reason}`: `unsigned`,
+  `malformed`, `unknown_key`, `bad_signature`, `key_missing` (elitea-main
+  holds no gateway public key). A refused message is never ingested. The
+  drain (#2349, below) terminates it so it cannot block the stream; with no
+  gateway public key at all it pauses instead.
+- The gateway counts its sign results in
+  `gateway_security_signal_sign_total{result}` (`signed`, `key_missing`,
+  `bad_message`). With no signing key it signs nothing, and the publisher
+  (#2345) publishes nothing that elitea-main would refuse.
+- Not covered: a writer of the database. Reconcile (#2350) builds signals from
+  `gateway.guardrail_verdicts` and `gateway.llm_request_logs` rows, and the
+  default chart gives elitea-main, the scheduler and the gateway one DSN.
+- An exact redelivery verifies again and is a duplicate at ingest (the ledger
+  is unique on the event id).
+
+### The gateway's publisher and Main's drain (ADR-0058 section 4, #2345, #2349)
+
+**Publisher (gateway, `internal/signalpub`).** One message per signal on
+`gateway.security.signal.v1.<category>_<name>` (the type with its dot as an
+underscore, so it is one token under the stream's `*` filter), body the
+version 1 JSON wire type, `Nats-Msg-Id` = the event id, signed as above.
+`Publish` never blocks: a buffer of 4096 signals, two workers, one publish
+each with a 2 s bound and no retry. A full buffer drops the new signal
+(`gateway_security_signal_dropped_total`); a refused or failed publish, or
+no signing key, moves `gateway_security_signal_publish_failed_total`. Without
+`GATEWAY_NATS_URL` there is no publisher. The gateway does not bind the
+stream at start: a missing stream fails a publish (counted), never the start.
+
+**Drain (elitea-main, `internal/securitysignal`, drain.go).** Main drains
+the stream through its service imports: it opens a JetStream context with
+`natsconn.MainGatewayJSAPIPrefix` on the live-update connection
+(`ELITEA_EVENTS_NATS_URL`; the default prefix in compose's one-account
+posture), binds `security-signal-ingest` (it must be a pull consumer
+filtered to exactly `gateway.security.signal.v1.*` with explicit acks), and
+never creates or changes a consumer. A supervisor binds again with backoff
+(1 s to 30 s) when the consumer is missing or lost; the backoff resets only
+after a drain fetched successfully, so a bind that works with a pull that
+does not never loops tightly. Each fetch takes up to 100 waiting
+messages, or waits up to 5 s for the next one; each message is verified,
+decoded, checked against the signed event time
+(older than `ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE` plus 5 minutes, or more
+than 5 minutes ahead: terminated as `expired` / `future`; unset or not a
+duration means 7 days), and ingested in one transaction; `InProgress`
+resets each message's 30 s AckWait just before the transaction (bounded at
+20 s), and a message is acked only after the commit. Terminated with a
+counted reason: a refused signature, an undecodable body, the age window,
+a permanent ingest refusal (`rejected:<reason>`), and a row the database
+refuses for its data (SQLSTATE class 22 or 23: the batch is then ingested
+one signal at a time, and only that one is terminated as
+`storage_refused`). Nak'd with 5 s doubling
+to 60 s (MaxDeliver -1, so only `max_age` bounds it): a database or ingest
+failure. Paused (no fetch, re-checked every 30 s, one log line per change):
+no gateway public key, no deployment HMAC key, or severity overrides never
+read. Counter: `elitea_security_signal_drain_total{result,reason}`. Every
+replica drains; ingest is idempotent on the event id, so there is no
+advisory lock and no in-memory dedup. The drain holds one database
+connection at a time and is joined at shutdown before the pool and the
+NATS connection close.
 
 ## NATS Server version
 

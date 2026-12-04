@@ -175,7 +175,9 @@ func (r *PostgresResolver) ResolveStandingAdministration(
 // decides the set (ADR-0059 decision 7, the credentials table). The developer
 // and default modes never come here and resolve as before.
 //
-//   - session, form: the owner's set;
+//   - session: the owner's set;
+//   - form: the owner's set; empty while break_glass.refuse_form_admin is
+//     on and single sign-on serves (R2.15);
 //   - token: by the token row's admin_access, read at this request, so a
 //     `scoped` token is the owner's CURRENT set intersected with
 //     admin_scopes and a scope the owner loses is lost by the token with no
@@ -230,7 +232,21 @@ func (r *PostgresResolver) administrationResolution(
 	}
 	var access TokenAdminAccess
 	switch credential.Kind {
-	case auth.CredentialKindSession, auth.CredentialKindForm, auth.CredentialKindNative:
+	case auth.CredentialKindSession, auth.CredentialKindNative:
+	case auth.CredentialKindForm:
+		// break_glass.refuse_form_admin beside single sign-on (ADR-0059
+		// R2.15): the Form session holds no administration set, standing or
+		// elevated, so every gate and in-handler check sees the empty set.
+		// The person keeps the developer and default modes. A Form-only
+		// boot is not affected (adminaccess.SingleSignOnServing).
+		refused, err := adminaccess.FormAdministrationRefused(ctx, r.store)
+		if err != nil {
+			return auth.PermissionResolution{}, fmt.Errorf("read break_glass.refuse_form_admin: %w", err)
+		}
+		if refused {
+			resolution.ElevationSessionRef = 0
+			return resolution, nil
+		}
 	case auth.CredentialKindSealed:
 		// A sealed session holds its elevation and nothing else (ADR-0059
 		// decision 7): no standing role, no owner permission, so the

@@ -17,8 +17,8 @@ package platformconfig
 //
 // The readers are R2.2b (the request routes), R2.2c (the start), R2.7b (the
 // sealed path), R2.14b (the posture checks) and the elevation reconciler
-// (R2.16, the request lifetime). Until R2.2c ships nothing starts an
-// elevation, so the values are a policy no route applies yet.
+// (R2.16, the request lifetime). The start (R2.2c) applies the request
+// lifetime to an approval and the re-authentication window to its sign-in.
 
 import (
 	"context"
@@ -30,7 +30,7 @@ import (
 )
 
 // SectionBreakGlass is the break-glass policy section.
-const SectionBreakGlass = "break_glass"
+const SectionBreakGlass = adminaccess.BreakGlassSection
 
 // Keys of SectionBreakGlass.
 const (
@@ -52,6 +52,12 @@ const (
 	KeyBreakGlassReviewHoursSealed     = "review_hours_sealed"
 	KeyBreakGlassReauthenticationMins  = "reauthentication_minutes"
 	KeyBreakGlassApprovalOffDelayHours = "approval_off_delay_hours"
+
+	// KeyBreakGlassRefuseFormAdmin makes a Form session resolve the empty
+	// administration set while an identity provider is enabled (default
+	// false; story R2.15, owner decision 12). The resolver reads it
+	// (adminaccess.FormAdministrationRefused).
+	KeyBreakGlassRefuseFormAdmin = adminaccess.BreakGlassRefuseFormAdminKey
 )
 
 // The ceilings in code (owner decision 5): a deployment can raise a cap only
@@ -121,16 +127,17 @@ type BreakGlassSettings struct {
 	ApprovalOffDelay time.Duration
 }
 
-// The approval states of the effective policy.
+// The approval states of the effective policy: the values the posture
+// checks of adminaccess read (R2.14b), from one source.
 const (
 	// BreakGlassApprovalOn: a request needs a second person.
-	BreakGlassApprovalOn = "on"
+	BreakGlassApprovalOn = adminaccess.BreakGlassApprovalOn
 	// BreakGlassApprovalOffScheduled: a switch-off was requested and its
 	// delay has not passed; a request still needs a second person.
-	BreakGlassApprovalOffScheduled = "off_scheduled"
+	BreakGlassApprovalOffScheduled = adminaccess.BreakGlassApprovalOffScheduled
 	// BreakGlassApprovalOff: the delay has passed; a request starts at the
 	// admin level without an approver.
-	BreakGlassApprovalOff = "off"
+	BreakGlassApprovalOff = adminaccess.BreakGlassApprovalOff
 )
 
 // BreakGlassPolicy is the effective policy at one time.
@@ -270,6 +277,12 @@ func LoadBreakGlassSettings(ctx context.Context, pool *pgxpool.Pool) (BreakGlass
 		return BreakGlassSettings{}, err
 	}
 	return BreakGlassSettingsFromValues(values), nil
+}
+
+// PostureApproval is the approval switch of the policy, as the posture
+// checks read it (adminaccess.BreakGlassPostureSources.Approval).
+func (p BreakGlassPolicy) PostureApproval() adminaccess.BreakGlassApproval {
+	return adminaccess.BreakGlassApproval{State: p.ApprovalState, OffEffectiveFrom: p.ApprovalOffEffectiveFrom}
 }
 
 // LoadBreakGlassPolicy reads the effective policy at now.

@@ -6,8 +6,48 @@ description: "Time-boxed elevations of one browser session: the settings that bo
 Break-glass access gives a person the administration permissions of the `admin` or `super_admin` role for a short time, in one browser session, with a stated reason. An elevation is not a role: it is bound to the session that asked for it, it ends by itself, and every elevation is reviewed after it ends.
 
 <Note>
-This release ships the policy, the ledger, its housekeeping and the request and approval routes. No route starts an elevation yet: the start and the end come in a later release, so an approved request grants nothing on its own.
+This release ships the policy, the ledger, its housekeeping, the routes that request, approve, start and end an elevation, the [console pages](#in-the-console) that call them, the banner of an elevated session, the [review page](#the-review-page), the break-glass cards of [Home](#on-home), and the [sealed sign-in page](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential).
 </Note>
+
+## For operators
+
+Break-glass has two paths. Both end in an elevation of one session, both run out by themselves, and both are reviewed afterwards. The roles involved have their own pages: [Emergency access](/admin/roles/emergency-access) asks, the [Platform administrator](/admin/roles/platform-administrator) and the [Global administrator](/admin/roles/global-administrator) approve, and the [Security auditor](/admin/roles/security-auditor) reviews.
+
+**Before the day.** The [posture checks](#posture-checks) on the **Posture** tab of Access say what is missing. In short:
+
+- outbound e-mail or the [notice webhook](#who-is-told), so that every use is announced;
+- two people who can approve, since nobody approves their own request;
+- a Security auditor who will not use break-glass, so that every elevation has an independent reviewer;
+- at least one sealed credential of the level `super_admin`, in custody, when single sign-on is the only way to sign in, and the trusted proxy list set;
+- a [quarterly drill](/deployment/break-glass-runbook#quarterly-drill) of the sealed path.
+
+**The online path**, while single sign-on works:
+
+1. A holder of `access.breakglass.request` asks on **Security › Break-glass**, with a reason code, a reason and a duration ([Requesting and approving](#requesting-and-approving)).
+2. A second person with `access.breakglass.approve` approves it at their own level, or denies it with a reason code. With approval switched off, the platform approves at the `admin` level at once.
+3. The person starts it in the same browser session, after a recent sign-in ([Starting and ending](#starting-and-ending)). A banner shows the level and the time left. On a SAML deployment the sign-in cannot renew the session yet: when the session's sign-in is older than the re-authentication window (15 minutes by default), the start is refused. Sign in again first (`/auth/saml/login?max_age=…`), make the request in that new session and have it approved and started within the window, or use the sealed path. Plan for this before the day.
+4. It ends with **End now**, by an approver, by an operator command, with the session or the person, or when its time runs out.
+5. A reviewer who was not involved records the review within the review time (72 hours by default) ([The review after use](#the-review-after-use)).
+
+**The sealed path**, when single sign-on is down:
+
+1. Ahead of time, an operator issues sealed credentials from the main workload and gives them to their custodians ([Sealed credentials](/deployment/break-glass-runbook#sealed-credentials)).
+2. On the day, the person signs in at `/auth/break-glass` with the credential and a reason ([Sign in with a sealed credential](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential)). The credential works once; the operator who issued it chose its level. The [sealed session](#sealed-sessions) reaches the administration surface only.
+3. It ends like an online elevation, and its review is due within 24 hours. The review asks whether a replacement credential was issued: issue it before the review.
+
+**The commands.** They run inside the main workload (`kubectl -n <ns> exec deploy/elitea-main -- /elitea-main …`), read the database directly, and are not reachable over HTTP or gRPC: access to the workload is the control.
+
+| Command | Does | Reference |
+| --- | --- | --- |
+| `break-glass issue` | Issue a sealed credential, bound to a person or unbound for an envelope, at the `admin` or `super_admin` level, whole or split into two halves | [Issue a credential](/deployment/break-glass-runbook#issue-a-credential) |
+| `break-glass list` | List the sealed credentials (metadata only) | [List the credentials](/deployment/break-glass-runbook#list-the-credentials) |
+| `break-glass revoke <id>…` | Revoke sealed credentials | [Revoke a credential](/deployment/break-glass-runbook#revoke-a-credential) |
+| `break-glass list --elevations` | List the elevations, newest first | [List the elevations](/deployment/break-glass-runbook#list-the-elevations) |
+| `break-glass end <id>…`, `break-glass end --all` | End elevations, when the console is what was taken or cannot be reached | [End an elevation](/deployment/break-glass-runbook#end-an-elevation) |
+| `break-glass note <id>` | Attach a note to an elevation, in any state | [Add a note to an elevation](/deployment/break-glass-runbook#add-a-note-to-an-elevation) |
+| `admin-role grant`, `revoke`, `list`, `reset` | Give or take an administration role, or repair a built-in set, when no administrator can | [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line) |
+
+**The review and the drill.** The review is an attestation: `justified`, which can confirm what the elevated person gave to others, or `unauthorized`, which tells every administrator and opens a revert list. The [break-glass runbook](/deployment/break-glass-runbook) has the alerts, the notice webhook and the quarterly drill that proves the sealed path works with the identity provider out of the loop.
 
 ## Settings
 
@@ -25,6 +65,7 @@ The **Break-glass** section of **Configuration** holds the policy. Only a holder
 | Review time after a sealed sign-in | 24 hours | 1 to 720 |
 | Re-authentication window for the start | 15 minutes | 1 to 15 |
 | Approval-off delay | 24 hours | 1 to 168 |
+| Refuse Form administration (`refuse_form_admin`) | off | on or off (see [Form sign-in beside single sign-on](#form-sign-in-beside-single-sign-on)) |
 
 A deployment can lower any value. It can raise a cap only up to the ceiling in code: 480 minutes online and 240 sealed. A save above a ceiling, or a default above its cap, is refused with `400` and names the setting.
 
@@ -40,9 +81,22 @@ Shortening the approval-off delay needs the same standing `super_admin` (`403` o
 
 Switching approval back on needs only the section, takes effect at once, cancels a pending switch-off, and writes the same event with `approval_on_restored`.
 
+### Form sign-in beside single sign-on
+
+A deployment can enable Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) and an identity provider at the same time. An identity provider is configured when OIDC is set in the environment (`OIDC_ISSUER_URL`), or when a provider in **Configuration**, **Authentication** is enabled. The Form session of a person who holds an administration role then gives administration through a local password, with no reason, no expiry and no review. It keeps working on upgrade, so that nobody is locked out.
+
+Main selects the sign-in plane when it starts. If an identity provider is configured at start, single sign-on owns the sign-in routes and the Form sign-in page is not served. Only Form sessions issued before that restart still authenticate, until they expire or sign out. If Main starts with Form only and you enable a provider later in the console, Form keeps serving sign-ins, and single sign-on serves sign-ins only after a restart. Mounting Form sign-in beside single sign-on is not part of this release.
+
+- **Every such sign-in is recorded.** A Form sign-in of a person who holds an administration role, while an identity provider is configured, writes the security audit event `admin.elevation` with the action `local_admin_signin`, in the same transaction as the session. The event names the person and the session. If the event cannot be written, the sign-in fails. A deployment with no identity provider configured, and a person with no administration role, write no event.
+- **The setting closes it.** With **Refuse Form administration** on and single sign-on serving sign-ins (a provider configured and single sign-on started), a Form session holds no administration permission, and an elevation grants it nothing. Every administration route answers `403`, and the Form session cannot approve a sign-in of the desktop or mobile app. The person keeps access to projects. A `super_admin` keeps access to every project: that access follows the role name, not the administration permissions. The same person signed in through the identity provider keeps the administration role. While Form is the sign-in plane (Main started with Form only), the setting has no effect, so that the only plane that signs people in keeps its administrators.
+- **When to switch it on.** Switch it on once a [sealed credential](#the-sealed-credential-list) of the level `super_admin` exists: the sealed sign-in is then the way to repair the identity provider when it is down. The setting is off by default. The access posture check `form_admin_beside_single_sign_on` (`warn`) says when to switch it on: Form sign-in is enabled, single sign-on serves sign-ins, the setting is off, and a sealed credential of the level `super_admin` of an active account can be used.
+- **Switching it off.** Any holder of the section can switch it on. Switching it off needs a standing `admin.auth.users.super_admin`, as switching approval off does. Each change writes the security audit event `admin.access.changed` of the kind `break_glass_form_admin`, with the reason code `form_admin_refusal_on` or `form_admin_refusal_off`.
+
+The setting is in force, and it is read on each request: a change takes effect on the next request of every Form session, with no sign-out.
+
 ## Requesting and approving
 
-An elevation starts as a request, and a second person answers it. Both are calls of the administration API today; the console pages that make them come in a later release. Only a browser session makes them: a personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused` on every route below, whatever they hold.
+An elevation starts as a request, and a second person answers it, on the [Break-glass page](#in-the-console) of the console or with the routes below. Only a browser session makes them: a personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused` on every route below, whatever they hold.
 
 **Request.** A holder of `access.breakglass.request` through a standing role (the `emergency_access` role, or `admin` and `super_admin`) asks with `POST /api/v2/admin/access/elevations`:
 
@@ -71,9 +125,84 @@ Each step writes its ledger row, its security audit event (`admin.elevation` wit
 
 **What the console reads.**
 
-- `GET /api/v2/admin/access/elevations/mine`: the caller's latest request with its state (`requested`, `approved`, `denied` with its reason code, `request_expired`, and later the states of the elevation), the time left, and the roles that can approve it. For a holder of `access.breakglass.request`.
-- `GET /api/v2/admin/access/elevations/pending`: the requests that wait for an answer, oldest first (at most 200), with their reason text and the count of the whole queue. The caller's own requests are left out. For a holder of `access.breakglass.approve`.
+- `GET /api/v2/admin/access/elevations/mine`: the caller's latest request with its state (`requested`, `approved`, `denied` with its reason code, `request_expired`, and later the states of the elevation), the time left, the roles that can approve it, and the online default and maximum durations of the settings (`default_duration_minutes`, `max_duration_minutes`), which the request form uses. For a holder of `access.breakglass.request`.
+- `GET /api/v2/admin/access/elevations/pending`: the requests that wait for an answer, oldest first (at most 200), with their reason text, the count of the whole queue, and the level an approval by the caller gives (`approval_level`: `super_admin` or `admin`). The caller's own requests are left out. For a holder of `access.breakglass.approve`.
+- `GET /api/v2/admin/console`: the capability document. Its `elevation` is the active elevation of the session that reads it, with its `level`, its `expires_at` and the server's time (`server_time`), or `null`: in another session of the same person, after the end and for a token.
 - `GET /api/v2/admin/access/elevations?limit=50&offset=0`: the history of requests and elevations, newest first. For a holder of `access.roles.view`. The reason text and the ticket are shown only to a holder of `access.breakglass.review`, to the person and to the approver; everyone else sees the reason code.
+
+## Starting and ending
+
+An approval grants nothing until its person starts it. The start is the moment the elevation begins, so the duration is counted from it and not from the request.
+
+**Start.** The person of an approved request starts it with `POST /api/v2/admin/access/elevations/{id}/start` (no body), in the browser session that made the request. The answer is the elevation in the state `active`, with its `expires_at` and `time_left_seconds`.
+
+- **A recent sign-in.** The sign-in of the session must be newer than the **re-authentication window** of the settings (15 minutes by default, and never more). An older sign-in gets `401 reauthentication_required`, with the headers `X-Elitea-Reauthentication-Max-Age` (the window in seconds) and `X-Elitea-Reauthentication-Method` (`oidc`, `saml` or `form`). The client signs in again with that limit and calls the start again. That sign-in renews the session that started it, in place: the session keeps its identity, so the request made in it can still be started, and it keeps its expiry. Only the same person's live session, presented again at the end of the sign-in, is renewed, and only when the identity provider states an authentication time newer than the session's (a repeated old time does not count, also inside the allowed clock difference); the session cookie is replaced, and the security audit event `admin.access.session_reauthenticated` is written. The Entra delegations held under the old cookie are revoked, and the new sign-in keeps its own. In any other case the sign-in writes a new session. A Form session renews in place with its password prompt, as before.
+
+  **SAML: not available yet.** The identity provider returns a SAML sign-in to Elitea with a cross-site `POST`, and the browser does not send the session cookie with it. So the SAML sign-in cannot present the session that started it, and it writes a new session. The start in that new session then gets `403 elevation_other_session`. On a SAML deployment, an approved request cannot be started yet when the sign-in of its session is older than the window. What to do instead: sign in again first with the limit (`/auth/saml/login?max_age=…`), make the request in that new session, and have the approver decide it, so that the start comes within the window of that sign-in. If that is not possible, use the [sealed sign-in](#sealed-sessions) or the [break-glass runbook](/deployment/break-glass-runbook). A personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused`, as on every route of this page.
+- **The same session.** A start from another session of the same person gets `403 elevation_other_session`. Another person's request reads as not found (`404 elevation_not_found`).
+- **A fresh approval.** An approval older than one **request lifetime** (30 minutes by default) gets `410 elevation_approval_expired`, and nothing is written. The person makes a new request.
+- **The checks of the approval are made again.** A person who was suspended or lost `access.breakglass.request` since the approval gets `403 elevation_requester_not_eligible`. A `super_admin` approval whose approver no longer holds `super_admin` through a standing role gets `403 elevation_approver_not_eligible`.
+- **Approval switched back on.** A request that started without an approver (approval was off when it was made) gets `409 elevation_not_approved` when approval is on again at the start. The person makes a new request, and an approver decides it.
+- **One at a time.** A request that is not approved gets `409 elevation_not_approved`, a second start `409 elevation_already_started`, and a start in a session that holds an active elevation already `409 elevation_session_elevated`.
+- **No extension.** The expiry is fixed at the start. More time is a new request after this elevation ends.
+
+The start writes the row, its security audit event (`admin.elevation` with the action `started`) and the activation notices in one transaction. If the event cannot be written, nothing starts. If the e-mail cannot be sent, the elevation is active anyway and the notices wait for the next send (see [Who is told](#who-is-told)).
+
+The route exists only when every control of an elevation is in place in the deployment: the audit event writer, the notice writer, the restrictions of [what an elevation cannot do](#what-an-elevation-cannot-do), the ends with the session, and the provisional role grants. The ends with the session come from each session store of the deployment: the browser session store with single sign-on, and the Form session store with Form sign-in. Without one of them, the start answers `404`, and an approved request stays unstarted.
+
+**End.** `POST /api/v2/admin/access/elevations/{id}/end` (no body) ends an active elevation now. The holder ends their own (end reason `holder`); a holder of `access.breakglass.approve` through a standing role ends anyone's (end reason `approver`). Anyone else gets `403 elevation_end_forbidden`, and an elevation that is not active gets `409 elevation_not_active`. The answer shows the reason and the ticket by the rule of the history: to the holder, the requester, the approver of the request and a holder of `access.breakglass.review`. Another approver who ends it does not see them. The end writes its `ended` event and moves the elevation to `review_pending`. From the next request of the session, the elevation grants nothing.
+
+## In the console
+
+**Security › Break-glass** (`/admin/app/security/break-glass`) shows each person the parts their permissions allow: a holder of `access.breakglass.request` sees their own request, a holder of `access.breakglass.approve` sees the requests that wait for an answer, and a holder of both sees both. A holder of `access.breakglass.review` sees the reviews that wait for them and every elevation with its state; a holder of `access.breakglass.manage` sees the [revert list](#the-revert-list) and every elevation. The list of elevations also needs `access.roles.view`, or one of the two broader permissions it narrows (`admin.auth.users`, `modes.users`); the Security auditor, Platform administrator and Global administrator roles have it. The server answers each call for itself.
+
+**Your elevation.** With no open request, the page shows the request form: the reason code, the reason, an optional ticket and the duration. The duration starts at the online default and the form refuses a value above the online maximum, which it names. There is no extension. While the request waits, the page shows the time left and the roles that can approve it. After a denial, it shows the reason code of the denial above a new form, and after an expiry, the same for the expiry.
+
+**Approving.** Each request in the queue shows the person, the reason code, the reason, the ticket, the duration and the time left to answer. Before Approve, the page shows the level the approval gives (**Global administrator** for `super_admin`, **Platform administrator** for `admin`), and the confirmation says it again. Deny asks for a denial reason code. On your own request, Approve and Deny are disabled: a second person must answer it.
+
+**The link in the request e-mail.** The e-mail links to `/admin/app/break-glass/requests/<id>`, a page with that one request and its Approve and Deny. The page fits a phone screen 390 pixels wide. A request that somebody answered or that expired shows that it no longer waits, with a link to the Break-glass page.
+
+**Starting.** An approved request shows **Start elevation**, in the browser session that made the request. When the sign-in of the session is older than the re-authentication window, the page sends you to the sign-in, which renews the session, and back. The start then runs once by itself. If that sign-in did not renew the session, the page says so and does not send you again by itself.
+
+On a SAML deployment, the sign-in cannot renew the session yet (see [Starting and ending](#starting-and-ending)). The page says so instead of sending you to a sign-in that cannot help, and tells you what to do: sign in again, make a new request in the new session, have it approved, and start it within the window of that sign-in, or use the sealed sign-in of the [runbook](/deployment/break-glass-runbook).
+
+### The banner of an elevated session
+
+On every console page of the elevated session, a banner shows the level and the time left, with **End now**.
+
+- The time left counts down from the expiry of the capability document against the server's time in the same document, so a browser clock that is wrong does not change it.
+- Under five minutes left, the banner changes colour and says that the pages turn read-only when the elevation ends.
+- At the expiry, the banner says that the elevation ended and reads the capability document again. Each page then shows what your own roles allow: its controls turn read-only, or the page closes, without a reload.
+- **End now** ends the elevation at once (end reason `holder`) and reads the document again. The banner goes, and the next change that only the elevation allowed is refused with `403`.
+
+The banner shows only in the session that holds the elevation. Another session of the same person shows none.
+
+### The review page
+
+**Reviews waiting for you.** The Break-glass page lists the elevations whose review waits for you: you are one of their recorded reviewers and nobody has reviewed them yet. The list comes from the server (`GET /api/v2/admin/access/elevations?awaiting_review=true`), so it never shows an elevation you held, asked for or approved. Below it, **All elevations** lists every elevation with its state, its path and its review state, newest first; an elevation that ended has an **Open review** link.
+
+**One review** is at `/admin/app/break-glass/reviews/<id>`. It shows:
+
+- the elevation: the person, the path (online with approval, online without approval, or sealed), the level, the reason code, the reason, the ticket, when it started and ended, and why it ended;
+- the recorded reviewers, and any change to them while the review was pending;
+- the changes made under the elevation, flagged changes first. After a sealed sign-in, the identity provider and SCIM client trust changes come first of all, marked **Identity trust repaired**: repairing that trust is what the sealed path is for;
+- the roles and memberships the holder gave to other people, each with a control to confirm it.
+
+**Recording the review.** Choose **Justified** or **Unauthorized**, add a note if you like (at most 4000 characters), and select **Record the review**. A justified review can confirm the grants you select, which then stay as standing grants written by you. Choosing **Unauthorized** clears and turns off the confirm controls: nothing is confirmed, and the review opens the revert list, which the page then shows. The review of a sealed elevation also asks whether a replacement credential was issued, and cannot be recorded without an answer. After the review, the page shows the attestation in place of the form: the outcome, the reviewer, the time and the note.
+
+The form is shown to everyone who can read the page, and it is turned off with the reason when you cannot record the review: you held, asked for or approved the elevation (the server refuses those with `403 elevation_reviewer_involved`, and the page says so), you are not one of its recorded reviewers, it has been reviewed, or it ended as `unreviewed_no_reviewer`, which the page shows read-only. The server decides each case; the page only reads its answer.
+
+**The revert list** is on the Break-glass page for a holder of `access.breakglass.manage`: the open entries, or every entry with **Show handled entries too**, each with the holder, the change, when it was opened and **Mark handled**. A Security auditor sees the entries of a review but no **Mark handled**.
+
+### On Home
+
+Home (`/admin/app/`) shows the break-glass state of the person who opens it:
+
+- **This session's elevation**, when the session holds one: its level and the time left.
+- **Your elevation**, for a holder of `access.breakglass.request`: the request that waits for an approver (the time left and the roles that can approve it, never a person), a denial with its reason code, a request that expired unanswered, or the start step of an approved request. After a denial or an expiry, and with no request, it links to the request form.
+- **Three queues** among the others: **Elevation requests awaiting your answer** (for a holder of `access.breakglass.approve`), **Elevations awaiting your review** (`access.breakglass.review`, and a permission that reads the list of elevations) and **Changes to revert after an unauthorized elevation** (`access.breakglass.manage`). A queue shows only to a person who can act on it.
+
+A person whose roles open nothing but Break-glass (the **Emergency access** role) gets the request form as Home, with a link to the sealed sign-in of the runbook for when single sign-on is down and the form cannot complete.
 
 ## When an elevation or a request runs out
 
@@ -86,7 +215,7 @@ The record catches up on its own. The `main.elevation_reconciler` routine runs e
 
 An elevation that ends early (by its holder, an approver or the operator command) moves to `review_pending` at the same moment, with its `ended` event. If the audit event cannot be written, the row is left as it was and the next pass completes it; access is not affected either way. One replica runs each pass, and two passes never record the same row twice.
 
-To end an elevation without the console, see the [break-glass runbook](/deployment/break-glass-runbook).
+To end an elevation in the console, select **End now** in the [banner](#the-banner-of-an-elevated-session). To end one without the console, see the [break-glass runbook](/deployment/break-glass-runbook).
 
 ### What else ends an elevation
 
@@ -100,7 +229,7 @@ An elevation is bound to one browser session and to one person, and it ends with
 | The person is deleted | `user_deleted` |
 | The identity provider deactivates the person over SCIM, including a deactivation that is refused because the person is the last administrator | `scim_deactivated` |
 
-A sign-out ends only the elevation of that session: another person's elevation, in another session, goes on. A new session of the same person does not inherit the elevation. A suspension, a deletion and a SCIM deactivation also revoke every unused sealed credential of the person, each with its `credential_revoked` event.
+A sign-out of a Form session ends its elevation in the same way. A sign-out ends only the elevation of that session: another person's elevation, in another session, goes on. A new session of the same person does not inherit the elevation. A suspension, a deletion and a SCIM deactivation also revoke every unused sealed credential of the person, each with its `credential_revoked` event.
 
 Each end writes its `ended` event and moves the elevation to `review_pending`. This is the one place where a failed audit write does not stop the change: a sign-out or a suspension is never undone because its audit event could not be written. The elevation already grants nothing (its session is revoked, or its person cannot sign in), and the next pass of `main.elevation_reconciler` records the end with the same reason and its event. A sealed credential whose event cannot be written is revoked without the event.
 
@@ -129,13 +258,17 @@ A deployment can also send these notices to an out-of-band webhook, for when e-m
 
 The notice in the bell icon of the application comes in a later release. The request, a critical change, an overdue review, the move to `unreviewed_no_reviewer` and an `unauthorized` review write their notices today; the start ships in a later release.
 
+### Security signals
+
+Break-glass also raises security signals (ADR-0058), which an export sink sends to a SIEM: `access.break_glass_activated` (`critical`) when an elevation starts on any path, `access.break_glass_refused` (`high`) for refused sealed sign-ins and denied requests, `access.break_glass_review_overdue` (`high` once a day while a review is overdue, `critical` once for the move to `unreviewed_no_reviewer`), `access.admin_local_signin` (`high`, at most once per person per day) for an administrator's Form sign-in beside single sign-on, and `platform.control_disabled` (`critical`) when approval off is requested (at the request, not when the switch takes effect after its delay). A role, membership or provider change made under an elevation is `critical` too. The signals carry ids and codes, never the reason text. They reach an inbox only through the notification routes of a later release; until then the notices above carry break-glass. See [Security signal types](/reference/security-signal-types#break-glass-types).
+
 ## The review after use
 
 Every elevation is reviewed after it ends, by someone who was not involved. The review is an attestation: it changes no platform state.
 
 **Who may review.** When an elevation ends, the platform records its reviewers: every holder of `access.breakglass.review` through a standing role (the Security auditor role by default) whose account is not suspended, except the person elevated, the requester and the approver. That record decides who may write the review, not the current roles: a reviewer whose role is taken away afterwards can still review, and a person who gets the role after the end cannot. The holder, the requester and the approver can neither read nor write the review (`403 elevation_reviewer_involved`). A personal access token, a native session, a run token and a sealed session cannot review.
 
-**What the reviewer sees.** `GET /api/v2/admin/access/elevations/{elevationID}/review` answers the elevation with its reason, the recorded reviewers, and every administration audit row made under the elevation, flagged rows first, then by time, paged with `limit` and `offset`.
+**What the reviewer sees.** The console's [review page](#the-review-page) reads `GET /api/v2/admin/access/elevations/{elevationID}/review`, which answers the elevation with its reason, the recorded reviewers, and every administration audit row made under the elevation, flagged rows first, then by time, paged with `limit` and `offset`.
 
 **The two outcomes.** `POST` on the same path with `outcome` and an optional `note` (at most 4000 characters) records the attestation and moves the elevation to `reviewed`:
 
@@ -197,6 +330,8 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `POST /api/v2/admin/access/elevations/{elevationID}/approve` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/access/elevations/{elevationID}/deny` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/access/elevations/{elevationID}/review` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/access/elevations/{elevationID}/start` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/access/legacy_permissions/{role}/replace` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/access/reverts/{itemID}/handled` | refused (`deny`) |
 | `-` | `GET /api/v2/admin/access/sealed_credentials` | refused (`deny`) |
 | `delete` | `POST /api/v2/admin/auth_users/{mode}` | allowed and flagged (`flag`) |
@@ -220,6 +355,7 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `email` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `maintenance:on` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | allowed and flagged (`flag`) |
 | `maintenance:other` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | allowed and flagged (`flag`) |
+| `security_signals` | `PUT /api/v2/admin/plugin_config_values/administration/{plugin}` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/project_cloud_executor/administration/{projectID}` | allowed and flagged (`flag`) |
 | `shorten` | `PUT /api/v2/admin/retention/policies/{dataClass}` | refused (`deny`) |
 | `shorten` | `DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}` | refused (`deny`) |
@@ -273,7 +409,7 @@ An elevated person could make an elevation permanent by giving a standing role o
 
 A `critical` action that an elevation may do (for example changing a global provider's endpoint, or giving an administration role) is announced in the same transaction as the change: it writes the security audit event `admin.elevation.critical_change` and a notice to the same people as an elevation start (see [Who is told](#who-is-told)). If the event or the notices cannot be written, the change is rolled back. The review is not the first time someone hears of it.
 
-Two critical actions cannot be announced this way yet, so an elevation is refused them (`403 elevation_restricted`): writing a guardrail row of the gateway governance (an elevation is refused every governance row write, because which kind of row a request writes is decided after the route), and deleting a project. A person whose standing roles admit them is not affected.
+This includes writing a guardrail row of the gateway governance (a create, an update of a guardrail or into one, and a delete of one) and deleting a project. For a governance row, the kind of row is read in the transaction of the write, so a write of another kind is not announced.
 
 ## The sealed credential list
 
@@ -291,6 +427,26 @@ It never shows the selector, the verifier, the stored digest or anything derived
 
 A credential whose account was deleted by hand still lists, with the account's id and no name or e-mail address. If that account was the reserved one, the row reads as bound, not `unbound`, because the credential itself records only the account it names.
 
+## Posture checks
+
+The [access posture](/admin/users-and-roles#access-posture) (`GET /api/v2/admin/access/posture`) checks the break-glass configuration, so that a setup that will not work on the day, or that works too easily, shows up before the day. Only a `fail` check that needs attention counts as a failure. A `warn` check is worth fixing, and an `info` check is a fact.
+
+| Id | Severity | Needs attention when | How to clear it |
+| --- | --- | --- | --- |
+| `no_emergency_path` | `fail` | Single sign-on is the only way to sign in, and no usable sealed credential of the level `super_admin` exists. Single sign-on is the only way in when the Form sign-in routes are not served: Main started with the single sign-on plane (which then owns `/auth`, even if its last provider was disabled later), or an identity provider is configured and Form sign-in is off. When a provider is configured but Main started without the single sign-on plane, the sealed sign-in page is not served either, so the check fails until Main restarts, even with a credential. A credential counts only if it is unused, not revoked and not expired, and its person (or the reserved account) still exists and is not suspended. An `admin`-level credential cannot repair identity trust, so it does not count. Until the sunset date, an `inherit` token of a global administrator can also repair a provider; the check does not count it. | Issue a credential from the main workload with `elitea-main break-glass issue --level super_admin` (see the [runbook](/deployment/break-glass-runbook#sealed-credentials)). |
+| `break_glass_approval_off` | `fail` | Approval is off, or a switch-off is scheduled and its delay has not passed yet. The text gives the time it takes effect. | Switch approval on in **Configuration › Break-glass**. This also cancels a scheduled switch-off. |
+| `sealed_without_trusted_proxies` | `fail` | A sealed credential can be used and the trusted proxy list (`global.trustedProxyCidrs`) is empty. Behind an ingress, every request then has the ingress's address, so the attempt limit of the sealed sign-in page is one bucket for everyone. Failed attempts from anywhere can lock the operator out of the page on the day it is needed. | Set `global.trustedProxyCidrs` to the addresses of your ingress. |
+| `sealed_credential_expired` | `fail` | An unused, unrevoked credential is past its expiry. It is no emergency path any more. The text gives the revoke command of each one. | Revoke it with `elitea-main break-glass revoke <id>`, destroy its envelope, and issue a replacement if it was an emergency path. |
+| `no_notice_channel` | `fail` | No mailer and no notice webhook are configured, so nobody is told when break-glass is used. | Configure outbound e-mail, or the [notice webhook](#who-is-told) `main.breakGlass.noticeWebhook`, or both. |
+| `break_glass_too_few_approvers` | `warn` | Approval is on (or not yet off) and fewer than two people who are not suspended hold `access.breakglass.approve` through a standing role. Nobody approves their own request, so the online path cannot complete for them. | Give a second person a role that holds `access.breakglass.approve` (`admin` or `super_admin`). |
+| `break_glass_no_independent_reviewer` | `warn` | Nobody who holds neither `admin` nor `super_admin` holds `access.breakglass.review`, so an elevation is reviewed by an administrator or by nobody. | Give the Security auditor role to a person who will not use break-glass (see [The review after use](#the-review-after-use)). |
+| `unreviewed_elevations` | `warn` | An elevation moved to `unreviewed_no_reviewer` in the last 90 days and no global administrator has acknowledged it. The facts list the elevation ids. An elevation whose move has no recorded time (one moved during a rolling upgrade by a replica of the previous release) is listed until it is acknowledged. | A global administrator reads each record and [acknowledges it](#notes-and-the-acknowledgement). It also stops being listed 90 days after the move. |
+| `sealed_credential_expiring` | `warn` | A usable credential expires within 30 days. The text names it by its label, its level, its age and its expiry. | Issue a replacement, then revoke the old one. |
+| `unbound_sealed_credential` | `warn` | An unbound credential can be used. It signs in as the reserved break-glass account, not as a named person. The text names it by its custodian label and its age. | Check that each envelope is sealed and with its custodian. Revoke the credential when the envelope is no longer needed. |
+| `sealed_without_network_range` | `info` | A sealed credential can be used and the sealed sign-in page admits any network address. This is the default: an identity provider outage often takes the VPN with it. Never a failure. | Optional. A deployment with a bastion or a fixed egress can limit the sealed sign-in page to a network range, once the release that ships the sealed sign-in page offers the setting. |
+
+A sealed credential in the facts and the text is named by its id, label, level, whether it is unbound, and its issue and expiry dates. The checks other than `sealed_credential_expired` count a credential only if the sealed sign-in would take it: unexpired, and its account exists and is not suspended. The facts never carry its selector or anything derived from its secret.
+
 ## Sealed sessions
 
 A sealed session is how a [sealed credential](/deployment/break-glass-runbook#sealed-credentials) signs in when single sign-on is down. It is not an ordinary session with more permissions. It is a separate kind of session with its own limits:
@@ -305,6 +461,4 @@ A sealed session is how a [sealed credential](/deployment/break-glass-runbook#se
 
 A sealed session needs HTTPS. Browsers accept a `__Host-` cookie only from a secure origin, so on a deployment served over plain HTTP (a local development stack, for example) the sealed path does not work. The platform does not weaken the cookie to make it work there.
 
-<Note>
-This release ships the session kind, its cookie and its limits. The sign-in page that turns a sealed credential into a sealed session comes in a later release.
-</Note>
+A sealed session starts at the sign-in page `/auth/break-glass`, which consumes the credential and starts the elevation in one step; see [Sign in with a sealed credential](/deployment/break-glass-runbook#sign-in-with-a-sealed-credential).

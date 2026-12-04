@@ -127,6 +127,17 @@ const (
 	SealedRefusalUsed      SealedRefusal = "used"
 	SealedRefusalRevoked   SealedRefusal = "revoked"
 	SealedRefusalExpired   SealedRefusal = "expired"
+	// SealedRefusalInactive: the bound person is suspended or deleted
+	// (refused by the sign-in page; the credential stays unused).
+	SealedRefusalInactive SealedRefusal = "inactive_user"
+	// SealedRefusalReason: an unbound credential without the reason that
+	// names the person, or a reason the ledger refuses.
+	SealedRefusalReason SealedRefusal = "reason"
+	// SealedRefusalSource: the client address is outside the configured
+	// source range, or could not be resolved.
+	SealedRefusalSource SealedRefusal = "source_range"
+	// SealedRefusalLimited: the per-client attempt limit refused it.
+	SealedRefusalLimited SealedRefusal = "limited"
 )
 
 // sealedRefusalError carries the cause of a refusal.
@@ -448,11 +459,7 @@ RETURNING `+sealedColumns,
 func appendSealedEvent(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender,
 	action securityaudit.ElevationAction, source string, actor int64, credential SealedCredential, extra ...string,
 ) error {
-	reasons := []string{"credential_level:" + credential.Level}
-	if credential.Split {
-		reasons = append(reasons, "credential_split")
-	}
-	reasons = append(reasons, extra...)
+	reasons := append(sealedLevelReasons(credential), extra...)
 	return AppendElevationEvent(ctx, tx, appender, ElevationEvent{
 		Action:       action,
 		Source:       source,
@@ -593,27 +600,11 @@ func VerifySealedCredential(ctx context.Context, q Querier, presented string, at
 	if err != nil {
 		return SealedCredential{}, err
 	}
-	var credential SealedCredential
-	var digest string
-	var used, revoked *time.Time
-	err = q.QueryRow(ctx, `
-SELECT id, selector, label, level, user_id, split, issued_at, expires_at, used_at, revoked_at, verifier_digest
-FROM elitea_auth.sealed_credentials WHERE selector = $1`, selector).Scan(
-		&credential.ID, &credential.Selector, &credential.Label, &credential.Level, &credential.UserID,
-		&credential.Split, &credential.IssuedAt, &credential.ExpiresAt, &used, &revoked, &digest)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return SealedCredential{}, sealedRefusalError{SealedRefusalUnknown}
-	}
+	candidate, err := LookupSealedCredential(ctx, q, selector)
 	if err != nil {
-		return SealedCredential{}, fmt.Errorf("verify sealed credential: %w", err)
+		return SealedCredential{}, err
 	}
-	if used != nil {
-		credential.UsedAt = *used
-	}
-	if revoked != nil {
-		credential.RevokedAt = *revoked
-	}
-	match, err := sealedDigestMatches(digest, verifier)
+	match, err := SealedDigestMatches(candidate.digest, verifier)
 	if err != nil {
 		// A stored digest this code cannot read is refused like a mismatch;
 		// the cause is in the error for the log.
@@ -622,16 +613,79 @@ FROM elitea_auth.sealed_credentials WHERE selector = $1`, selector).Scan(
 	if !match {
 		return SealedCredential{}, sealedRefusalError{SealedRefusalMismatch}
 	}
+	if err := SealedUsableAt(candidate.SealedCredential, at); err != nil {
+		return SealedCredential{}, err
+	}
+	return candidate.SealedCredential, nil
+}
+
+// SealedCandidate is the row a selector names, with the digest its one
+// comparison needs. It is what the sign-in page reads between the selector
+// lookup and the comparison it makes behind its concurrency limit.
+type SealedCandidate struct {
+	SealedCredential
+	// Reserved: the credential is bound to the reserved break-glass account
+	// (an unbound credential, R2.6b).
+	Reserved bool
+	digest   string
+}
+
+// Digest is the stored Argon2id digest, for SealedDigestMatches. It is never
+// logged or returned to a caller.
+func (c SealedCandidate) Digest() string { return c.digest }
+
+// NewSealedCandidate builds a candidate, for a store fake in a test.
+func NewSealedCandidate(credential SealedCredential, reserved bool, digest string) SealedCandidate {
+	return SealedCandidate{SealedCredential: credential, Reserved: reserved, digest: digest}
+}
+
+// LookupSealedCredential reads the row a selector names. An unknown selector
+// is the refusal SealedRefusalUnknown, and costs no hash: nothing is compared
+// here.
+func LookupSealedCredential(ctx context.Context, q Querier, selector string) (SealedCandidate, error) {
+	var candidate SealedCandidate
+	var used, revoked *time.Time
+	err := q.QueryRow(ctx, `
+SELECT c.id, c.selector, c.label, c.level, c.user_id, c.split, c.issued_at, c.expires_at, c.used_at, c.revoked_at,
+       c.verifier_digest,
+       EXISTS (SELECT 1 FROM public.auth_core__user account
+               WHERE account.id = c.user_id AND lower(account.email) = $2)
+FROM elitea_auth.sealed_credentials c WHERE c.selector = $1`, selector, ReservedBreakGlassEmail).Scan(
+		&candidate.ID, &candidate.Selector, &candidate.Label, &candidate.Level, &candidate.UserID,
+		&candidate.Split, &candidate.IssuedAt, &candidate.ExpiresAt, &used, &revoked, &candidate.digest,
+		&candidate.Reserved)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SealedCandidate{}, sealedRefusalError{SealedRefusalUnknown}
+	}
+	if err != nil {
+		return SealedCandidate{}, fmt.Errorf("verify sealed credential: %w", err)
+	}
+	if used != nil {
+		candidate.UsedAt = *used
+	}
+	if revoked != nil {
+		candidate.RevokedAt = *revoked
+	}
+	return candidate, nil
+}
+
+// SealedUsableAt refuses a credential that is revoked, used or expired at at,
+// with the refusal of its state; nil for an active one.
+func SealedUsableAt(credential SealedCredential, at time.Time) error {
 	switch credential.State(at) {
 	case SealedStateRevoked:
-		return SealedCredential{}, sealedRefusalError{SealedRefusalRevoked}
+		return sealedRefusalError{SealedRefusalRevoked}
 	case SealedStateUsed:
-		return SealedCredential{}, sealedRefusalError{SealedRefusalUsed}
+		return sealedRefusalError{SealedRefusalUsed}
 	case SealedStateExpired:
-		return SealedCredential{}, sealedRefusalError{SealedRefusalExpired}
+		return sealedRefusalError{SealedRefusalExpired}
 	}
-	return credential, nil
+	return nil
 }
+
+// NewSealedRefusal is the refusal of a cause, for a caller that refuses at a
+// step of its own (the sign-in page's inactive person, its reason check).
+func NewSealedRefusal(cause SealedRefusal) error { return sealedRefusalError{cause} }
 
 func randomHex(n int) (string, error) {
 	raw := make([]byte, n)
@@ -652,9 +706,9 @@ func sealedDigest(verifier string) (string, error) {
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
 }
 
-// sealedDigestMatches compares a verifier with a PHC Argon2id digest, in
+// SealedDigestMatches compares a verifier with a PHC Argon2id digest, in
 // constant time. Parameters outside the bounds are an error, before any hash.
-func sealedDigestMatches(digest, verifier string) (bool, error) {
+func SealedDigestMatches(digest, verifier string) (bool, error) {
 	parts := strings.Split(digest, "$")
 	// "", "argon2id", "v=19", "m=…,t=…,p=…", salt, hash
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" || parts[2] != "v="+strconv.Itoa(argon2.Version) {
