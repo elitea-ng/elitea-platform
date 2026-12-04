@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -102,7 +103,10 @@ func (d *directory) ResolvePermissions(_ context.Context, user auth.User, mode, 
 	for _, role := range d.users[id] {
 		permissions = append(permissions, d.roles[role]...)
 	}
-	return auth.PermissionResolution{UserID: id, Permissions: permissions, Roles: slices.Clone(d.users[id])}, nil
+	return auth.PermissionResolution{
+		UserID: id, Permissions: permissions, Roles: slices.Clone(d.users[id]),
+		ElevationSessionRef: user.Credential().ElevationSessionRef(),
+	}, nil
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
@@ -217,8 +221,7 @@ type document struct {
 	Roles []struct {
 		Name string `json:"name"`
 	} `json:"roles"`
-	Elevation         *json.RawMessage `json:"elevation"`
-	AdminConsoleAreas *bool            `json:"admin_console_areas"`
+	Elevation *json.RawMessage `json:"elevation"`
 }
 
 func decode(t *testing.T, rec *httptest.ResponseRecorder) document {
@@ -407,7 +410,7 @@ func TestConsoleItemUnknownAndUnavailable(t *testing.T) {
 	if rec := serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/no-such-item"); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown item: status %d, want 404", rec.Code)
 	}
-	rec := serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/break-glass")
+	rec := serve(t, console.NewHandler(d, d, nil), session(15), "/console/items/security-signals")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"available":false`) {
 		t.Errorf("an item that ships later: status %d, body %s; want 200 with available false", rec.Code, rec.Body)
 	}
@@ -422,41 +425,108 @@ func TestConsoleItemUnknownAndUnavailable(t *testing.T) {
 	}
 }
 
-// areasFlag is a fake admin_console_areas store.
-type areasFlag struct {
-	on  bool
-	err error
-}
-
-func (f areasFlag) ConsoleAreas(context.Context) (bool, error) { return f.on, f.err }
-
-// TestConsoleCarriesTheAreasSwitch (R3.2, issue 2532): the document carries
-// the stored switch for every caller, the code default (on) with no store,
-// and the default too when the store cannot be read, since the switch only
-// chooses a navigation.
-func TestConsoleCarriesTheAreasSwitch(t *testing.T) {
+// TestConsoleCarriesNoNavigationSwitch (R4.9, issue 2623): the six areas
+// are the only navigation, so the document carries no switch between two.
+func TestConsoleCarriesNoNavigationSwitch(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
 	d.users[21] = []string{registry.RoleAdmin}
 	d.users[22] = nil
-	for name, tc := range map[string]struct {
-		flag console.AreasFlag
-		want bool
-	}{
-		"no store":   {flag: nil, want: true},
-		"stored off": {flag: areasFlag{on: false}, want: false},
-		"stored on":  {flag: areasFlag{on: true}, want: true},
-		"unreadable": {flag: areasFlag{err: errors.New("pool exhausted")}, want: true},
+	for _, user := range []int64{21, 22} {
+		rec := serve(t, console.NewHandler(d, d, nil), session(user), "/console")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("user %d: status %d", user, rec.Code)
+		}
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+			t.Fatalf("user %d: decode: %v", user, err)
+		}
+		if _, ok := raw["admin_console_areas"]; ok {
+			t.Errorf("user %d: the document still carries admin_console_areas: %s", user, rec.Body)
+		}
+	}
+}
+
+// The spec's enum of AdminConsoleDocument.actions is the action table: the
+// console types its controls from the enum, so an action the table adds or
+// drops without the spec would be a control keyed on nothing.
+func TestConsoleActionsEnumMatchesTheTable(t *testing.T) {
+	t.Parallel()
+	spec, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "api", "openapi", "v2.yaml"))
+	if err != nil {
+		t.Fatalf("read the spec: %v", err)
+	}
+	source := string(spec)
+	start := strings.Index(source, "internal/adminaccess/console_actions.go")
+	if start < 0 {
+		t.Fatal("the spec no longer describes AdminConsoleDocument.actions")
+	}
+	rest := source[start:]
+	open := strings.Index(rest, "enum: [")
+	end := strings.Index(rest[open:], "]")
+	if open < 0 || end < 0 {
+		t.Fatal("AdminConsoleDocument.actions has no enum")
+	}
+	var enum []string
+	for _, id := range strings.Split(rest[open+len("enum: ["):open+end], ",") {
+		enum = append(enum, strings.TrimSpace(id))
+	}
+	var table []string
+	for _, action := range registry.ConsoleActions() {
+		table = append(table, action.ID)
+	}
+	if !slices.Equal(enum, table) {
+		t.Errorf("the spec's action enum %v differs from the table %v", enum, table)
+	}
+}
+
+// ledger is a fake elevation ledger: one active elevation per (person,
+// session), as elitea_auth.admin_elevations binds it.
+type ledger map[[2]int64]console.Elevation
+
+func (l ledger) ActiveElevation(_ context.Context, userID, sessionRef int64, now time.Time) (*console.Elevation, error) {
+	elevation, ok := l[[2]int64{userID, sessionRef}]
+	if !ok || !now.Before(elevation.ExpiresAt) {
+		return nil, nil
+	}
+	return &elevation, nil
+}
+
+// TestConsoleDocumentCarriesTheActiveElevationOfTheSession (R3.10a, issue
+// 2541): with an active elevation in the ledger the document carries its
+// level, its expiry and the server's time; another session of the same
+// person, a token of the person and an elevation past its expiry carry none.
+func TestConsoleDocumentCarriesTheActiveElevationOfTheSession(t *testing.T) {
+	t.Parallel()
+	d := newDirectory()
+	d.users[21] = []string{registry.RoleEmergencyAccess}
+	now := time.Date(2026, 11, 25, 10, 8, 0, 0, time.UTC)
+	elevations := ledger{
+		{21, 4001}: {ID: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a", Level: registry.ElevationLevelAdmin, ExpiresAt: now.Add(time.Hour)},
+		{21, 4002}: {ID: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6b", Level: registry.ElevationLevelAdmin, ExpiresAt: now},
+	}
+	h := console.NewHandler(d, d, elevations).WithClock(func() time.Time { return now })
+	inSession := func(ref int64) *auth.User {
+		user := session(21)
+		user.BrowserSessionRef = ref
+		return user
+	}
+
+	rec := serve(t, h, inSession(4001), "/console")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	golden(t, "elevated", rec.Body.Bytes())
+
+	for name, user := range map[string]*auth.User{
+		"another session of the same person": inSession(4003),
+		"an elevation past its expiry":       inSession(4002),
+		"a token of the same person": {
+			ID: "21", UserID: "21", CredentialKind: auth.CredentialKindToken, BrowserSessionRef: 4001,
+		},
 	} {
-		for _, user := range []int64{21, 22} {
-			rec := serve(t, console.NewHandler(d, d, nil).WithAreasFlag(tc.flag), session(user), "/console")
-			if rec.Code != http.StatusOK {
-				t.Fatalf("%s, user %d: status %d", name, user, rec.Code)
-			}
-			doc := decode(t, rec)
-			if doc.AdminConsoleAreas == nil || *doc.AdminConsoleAreas != tc.want {
-				t.Errorf("%s, user %d: admin_console_areas = %v, want %v", name, user, doc.AdminConsoleAreas, tc.want)
-			}
+		if doc := decode(t, serve(t, h, user, "/console")); doc.Elevation != nil {
+			t.Errorf("%s: elevation %s, want null", name, *doc.Elevation)
 		}
 	}
 }

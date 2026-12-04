@@ -90,7 +90,7 @@ import { AdminProjectsTable } from './AdminProjectsTable';
 import { ProjectActivityDrawer } from './ProjectActivityDrawer';
 import { ProjectMemberDialog } from './ProjectMemberDialog';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import { ADMIN_PROJECTS_PAGE_SIZE, useAdminProjectsPage } from './useAdminProjectsPage';
 
@@ -105,8 +105,8 @@ export function AdminProjects() {
 
 function ProjectsPage() {
   const state = useAdminProjectsPage();
-  const createControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.projectCreate);
-  const deleteControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.projectDelete);
+  const createControl = useAdminActionControl(ADMIN_ACTION.projectCreate);
+  const deleteControl = useAdminActionControl(ADMIN_ACTION.projectDelete);
 
   const { total, page, provisioning } = state;
   const selectedCount = provisioning.selectedProjects.length;

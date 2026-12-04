@@ -19,9 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	InternalToolService_ListTools_FullMethodName     = "/elitea.runtime.v1.InternalToolService/ListTools"
-	InternalToolService_CallTool_FullMethodName      = "/elitea.runtime.v1.InternalToolService/CallTool"
-	InternalToolService_InvokeToolkit_FullMethodName = "/elitea.runtime.v1.InternalToolService/InvokeToolkit"
+	InternalToolService_ListTools_FullMethodName            = "/elitea.runtime.v1.InternalToolService/ListTools"
+	InternalToolService_CallTool_FullMethodName             = "/elitea.runtime.v1.InternalToolService/CallTool"
+	InternalToolService_InvokeToolkit_FullMethodName        = "/elitea.runtime.v1.InternalToolService/InvokeToolkit"
+	InternalToolService_SearchCapabilities_FullMethodName   = "/elitea.runtime.v1.InternalToolService/SearchCapabilities"
+	InternalToolService_DescribeCapability_FullMethodName   = "/elitea.runtime.v1.InternalToolService/DescribeCapability"
+	InternalToolService_AdmitDelegatedLaunch_FullMethodName = "/elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch"
 )
 
 // InternalToolServiceClient is the client API for InternalToolService service.
@@ -69,6 +72,16 @@ type InternalToolServiceClient interface {
 	// route's JSON answer ({"ok", "result", "truncated"}). A non-2xx answer is a
 	// refusal (status and trailer), its body the route's {"ok": false, "error"}.
 	InvokeToolkit(ctx context.Context, in *InternalToolInvokeRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[InternalToolInvokeFrameV1], error)
+	// SearchCapabilities searches actor-visible project capabilities (agents,
+	// pipelines, skills, toolkits) for Stage 1 Orchestrator overflow discovery.
+	SearchCapabilities(ctx context.Context, in *SearchCapabilitiesRequestV1, opts ...grpc.CallOption) (*SearchCapabilitiesResponseV1, error)
+	// DescribeCapability returns bounded invocation metadata for a single
+	// actor-visible capability (Stage 2 progressive disclosure).
+	DescribeCapability(ctx context.Context, in *DescribeCapabilityRequestV1, opts ...grpc.CallOption) (*DescribeCapabilityResponseV1, error)
+	// AdmitDelegatedLaunch verifies actor RBAC, folder visibility, composition
+	// acyclicity/depth, and delegation policy inside an admission transaction
+	// before the Worker executes a Stage 3 capability launch.
+	AdmitDelegatedLaunch(ctx context.Context, in *AdmitDelegatedLaunchRequestV1, opts ...grpc.CallOption) (*AdmitDelegatedLaunchResponseV1, error)
 }
 
 type internalToolServiceClient struct {
@@ -127,6 +140,36 @@ func (c *internalToolServiceClient) InvokeToolkit(ctx context.Context, in *Inter
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type InternalToolService_InvokeToolkitClient = grpc.ServerStreamingClient[InternalToolInvokeFrameV1]
 
+func (c *internalToolServiceClient) SearchCapabilities(ctx context.Context, in *SearchCapabilitiesRequestV1, opts ...grpc.CallOption) (*SearchCapabilitiesResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SearchCapabilitiesResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_SearchCapabilities_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *internalToolServiceClient) DescribeCapability(ctx context.Context, in *DescribeCapabilityRequestV1, opts ...grpc.CallOption) (*DescribeCapabilityResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DescribeCapabilityResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_DescribeCapability_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *internalToolServiceClient) AdmitDelegatedLaunch(ctx context.Context, in *AdmitDelegatedLaunchRequestV1, opts ...grpc.CallOption) (*AdmitDelegatedLaunchResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdmitDelegatedLaunchResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_AdmitDelegatedLaunch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InternalToolServiceServer is the server API for InternalToolService service.
 // All implementations must embed UnimplementedInternalToolServiceServer
 // for forward compatibility.
@@ -172,6 +215,16 @@ type InternalToolServiceServer interface {
 	// route's JSON answer ({"ok", "result", "truncated"}). A non-2xx answer is a
 	// refusal (status and trailer), its body the route's {"ok": false, "error"}.
 	InvokeToolkit(*InternalToolInvokeRequestV1, grpc.ServerStreamingServer[InternalToolInvokeFrameV1]) error
+	// SearchCapabilities searches actor-visible project capabilities (agents,
+	// pipelines, skills, toolkits) for Stage 1 Orchestrator overflow discovery.
+	SearchCapabilities(context.Context, *SearchCapabilitiesRequestV1) (*SearchCapabilitiesResponseV1, error)
+	// DescribeCapability returns bounded invocation metadata for a single
+	// actor-visible capability (Stage 2 progressive disclosure).
+	DescribeCapability(context.Context, *DescribeCapabilityRequestV1) (*DescribeCapabilityResponseV1, error)
+	// AdmitDelegatedLaunch verifies actor RBAC, folder visibility, composition
+	// acyclicity/depth, and delegation policy inside an admission transaction
+	// before the Worker executes a Stage 3 capability launch.
+	AdmitDelegatedLaunch(context.Context, *AdmitDelegatedLaunchRequestV1) (*AdmitDelegatedLaunchResponseV1, error)
 	mustEmbedUnimplementedInternalToolServiceServer()
 }
 
@@ -190,6 +243,15 @@ func (UnimplementedInternalToolServiceServer) CallTool(*InternalToolCallRequestV
 }
 func (UnimplementedInternalToolServiceServer) InvokeToolkit(*InternalToolInvokeRequestV1, grpc.ServerStreamingServer[InternalToolInvokeFrameV1]) error {
 	return status.Errorf(codes.Unimplemented, "method InvokeToolkit not implemented")
+}
+func (UnimplementedInternalToolServiceServer) SearchCapabilities(context.Context, *SearchCapabilitiesRequestV1) (*SearchCapabilitiesResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchCapabilities not implemented")
+}
+func (UnimplementedInternalToolServiceServer) DescribeCapability(context.Context, *DescribeCapabilityRequestV1) (*DescribeCapabilityResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DescribeCapability not implemented")
+}
+func (UnimplementedInternalToolServiceServer) AdmitDelegatedLaunch(context.Context, *AdmitDelegatedLaunchRequestV1) (*AdmitDelegatedLaunchResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AdmitDelegatedLaunch not implemented")
 }
 func (UnimplementedInternalToolServiceServer) mustEmbedUnimplementedInternalToolServiceServer() {}
 func (UnimplementedInternalToolServiceServer) testEmbeddedByValue()                             {}
@@ -252,6 +314,60 @@ func _InternalToolService_InvokeToolkit_Handler(srv interface{}, stream grpc.Ser
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type InternalToolService_InvokeToolkitServer = grpc.ServerStreamingServer[InternalToolInvokeFrameV1]
 
+func _InternalToolService_SearchCapabilities_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchCapabilitiesRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).SearchCapabilities(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_SearchCapabilities_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).SearchCapabilities(ctx, req.(*SearchCapabilitiesRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _InternalToolService_DescribeCapability_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DescribeCapabilityRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).DescribeCapability(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_DescribeCapability_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).DescribeCapability(ctx, req.(*DescribeCapabilityRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _InternalToolService_AdmitDelegatedLaunch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdmitDelegatedLaunchRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).AdmitDelegatedLaunch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_AdmitDelegatedLaunch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).AdmitDelegatedLaunch(ctx, req.(*AdmitDelegatedLaunchRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // InternalToolService_ServiceDesc is the grpc.ServiceDesc for InternalToolService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -262,6 +378,18 @@ var InternalToolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListTools",
 			Handler:    _InternalToolService_ListTools_Handler,
+		},
+		{
+			MethodName: "SearchCapabilities",
+			Handler:    _InternalToolService_SearchCapabilities_Handler,
+		},
+		{
+			MethodName: "DescribeCapability",
+			Handler:    _InternalToolService_DescribeCapability_Handler,
+		},
+		{
+			MethodName: "AdmitDelegatedLaunch",
+			Handler:    _InternalToolService_AdmitDelegatedLaunch_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

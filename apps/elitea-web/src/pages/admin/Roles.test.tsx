@@ -20,7 +20,8 @@ import { server } from '@/test/setup';
 import { AdminRoles } from './Roles';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
+import { serveConsoleActions } from './__tests__/consoleActions';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
 interface RecordedRequest {
   readonly method: string;
@@ -112,11 +113,6 @@ function useRolesHandlers(): void {
   );
 }
 
-/** The permission list the Go adminui handler injects for a valid session. */
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
-
 async function expandGroup(user: ReturnType<typeof userEvent.setup>, group: string): Promise<void> {
   await user.click(await screen.findByRole('button', { name: `Expand permission group: ${group}` }));
 }
@@ -131,16 +127,13 @@ beforeEach(() => {
   adminReads = 0;
   adminRowsAfterFirstRead = ADMIN_ROWS;
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions([
-    'configuration.roles.permissions.view',
-    'configuration.roles.permissions.edit',
-  ]);
+  // A matrix editor without the role writes (New role, rename, delete).
+  serveConsoleActions(['role_permissions_view', 'role_permissions_edit']);
   useRolesHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('Admin › Roles', () => {
@@ -478,6 +471,31 @@ describe('Admin › Roles', () => {
     expect(screen.getByRole('checkbox', { name: 'viewer: models.alpha.view' })).toBeChecked();
   });
 
+  // ADR-0059 R0.7 and R3.9b (issue 2615): a role with a seed row has a
+  // locked set; its column says so and no cell of it can be ticked.
+  it('shows a seeded role as locked and disables its column', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/admin/permissions/administration/administration', () =>
+        HttpResponse.json({
+          rows: ADMIN_ROWS,
+          total: ADMIN_ROWS.length,
+          roles: [
+            { name: 'admin', built_in: true, marker: 'declared', display_name: 'Platform administrator' },
+            { name: 'editor', built_in: false, marker: null },
+          ],
+        }),
+      ),
+    );
+    renderAdminRoute(<AdminRoles />);
+
+    expect(await screen.findByTestId('admin-roles-locked-admin')).toHaveTextContent('Locked');
+    expect(screen.queryByTestId('admin-roles-locked-editor')).toBeNull();
+    await expandGroup(user, 'models.alpha');
+    expect(screen.getByRole('checkbox', { name: 'admin: models.alpha.view' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'editor: models.alpha.view' })).toBeEnabled();
+  });
+
   it('never offers the system column, which the server refuses to write', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminRoles />);
@@ -513,12 +531,7 @@ describe('Admin › Roles', () => {
 
   it('keeps the controls enabled for a role that writes the access item', async () => {
     const user = userEvent.setup();
-    grantAdminUiPermissions([
-      'configuration.roles.permissions.view',
-      'configuration.roles.permissions.edit',
-      'configuration.roles.roles.create',
-    ]);
-    serveConsoleLevel('write', 'access');
+    serveConsoleLevelActions('write', ['access'], ['role_permissions_view', 'role_permissions_edit', 'role_create']);
     renderAdminRoute(<AdminRoles />);
 
     await expandGroup(user, 'models.alpha');
@@ -531,7 +544,7 @@ describe('Admin › Roles', () => {
   // narrower one is disabled, not hidden, for a caller without it.
   it('disables New role for a writer without roles.create, and keeps the matrix editable', async () => {
     const user = userEvent.setup();
-    serveConsoleLevel('write', 'access');
+    serveConsoleLevelActions('write', ['access'], ['role_permissions_view', 'role_permissions_edit']);
     renderAdminRoute(<AdminRoles />);
 
     await expandGroup(user, 'models.alpha');

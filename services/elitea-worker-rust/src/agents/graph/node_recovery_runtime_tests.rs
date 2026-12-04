@@ -1945,4 +1945,15 @@ mod code_settings_tests {
             assert_eq!(body.calls.lock().await.len(), 1, "zero re-dispatches");
         }
     }
+
+    #[test]
+    fn activation_admits_1024_byte_thread_and_refuses_1025() {
+        let mut at_limit = context();
+        at_limit.config.thread_id = "t".repeat(1024);
+        assert!(NodeAttemptActivation::from_context("code", [2; 32], &at_limit).is_ok());
+
+        let mut over_limit = context();
+        over_limit.config.thread_id = "t".repeat(1025);
+        assert!(NodeAttemptActivation::from_context("code", [2; 32], &over_limit).is_err());
+    }
 }

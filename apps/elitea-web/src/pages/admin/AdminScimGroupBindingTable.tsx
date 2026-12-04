@@ -73,8 +73,17 @@ function MemberSummary({
   );
 }
 
-/** The project cell: the name when there is one, and always the id. */
+/**
+ * The project cell: the name when there is one, and always the id. An
+ * administration binding names no project.
+ */
 function projectLabel(binding: AdminScimGroupBinding): string {
+  if (binding.mode === "administration") {
+    return t(
+      "pages.admin.scimGroups.table.administration",
+      "No project: an administration role",
+    );
+  }
   if (binding.project_name === undefined || binding.project_name === "") {
     return `#${String(binding.project_id)}`;
   }

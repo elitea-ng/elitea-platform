@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
@@ -291,6 +292,9 @@ func stripIdentityHeaders(h http.Header) {
 	h.Del(HeaderTenantID)
 	h.Del(HeaderExecutionID)
 	h.Del(HeaderSignature)
+	// Never forward a client-supplied support reference header; Main
+	// propagates only its own server-generated reference in gRPC metadata.
+	h.Del(httperr.SupportRefHeader)
 
 	// The project headers are edge control headers (issue #318). The edge
 	// already read the selector, checked the caller's membership, and expressed

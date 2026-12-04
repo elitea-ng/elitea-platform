@@ -50,20 +50,26 @@ import (
 // (VARCHAR(64), 001_initial.sql). A longer name cannot be stored as a grant.
 const MaxNameLength = 64
 
-// The sunset date constants of ADR-0059 decision 2. The legacy names
-// `runtime.plugins` and `configuration.governance` end on a date, not at a
-// version number.
+// The sunset date constants of ADR-0059 decision 2. The legacy items (the
+// names `runtime.plugins` and `configuration.governance`, `inherit` token
+// administration access, and serving a dangerous action without a reason)
+// end on a date, not at a version number.
 //
-//   - ReplacementShippedOn is the day the last replacement merged.
+//   - ReplacementShippedOn is the UTC day the last replacement merged: the
+//     sealed sign-in of R2.7 (its last story, R2.7c, #2601, merged in
+//     pull request 3179 on 2026-12-01) after the reason handling of R3.8
+//     (R3.8b, #2614, pull request 3083 on 2026-11-26).
 //   - SunsetAfter is the first day the removal may merge, at least 90 days
-//     after ReplacementShippedOn.
+//     after ReplacementShippedOn (here exactly 90).
 //
-// Both are ISO dates (YYYY-MM-DD) once set. They stay empty until story R3.15
-// sets both in one commit; scripts/ci/check-sunset.mjs (story R0.14b) reads
-// them.
+// Story R3.15 (#2579) set both in one commit; scripts/ci/check-sunset.mjs
+// (story R0.14b) reads them and holds the removal to the date, and
+// .github/workflows/sunset-reminder.yml opens the removal issue 30 days
+// before it. A later edit moves the date only later: the notices already
+// sent name this one.
 const (
-	ReplacementShippedOn = ""
-	SunsetAfter          = ""
+	ReplacementShippedOn = "2026-12-01"
+	SunsetAfter          = "2027-03-01"
 )
 
 // InheritEndsOn is the date on which an `inherit` token ends (ADR-0059

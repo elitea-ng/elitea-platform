@@ -31,7 +31,7 @@ import type { MicrosoftApp, MicrosoftAppRequest, MicrosoftAppTestResult } from '
 import { t } from '@/shared/i18n';
 
 import { AdminWritableSection } from './AdminWritable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { DeploymentChecklist } from './AdminMicrosoftAppChecklist';
 import { AdminMicrosoftAppDialog } from './AdminMicrosoftAppDialog';
@@ -81,7 +81,7 @@ export function AdminMicrosoftAppsEditor() {
 function MicrosoftAppsEditor() {
   const listQuery = useAdminMicrosoftApps();
   const access = useAdminWritable(ADMIN_ITEM.clientApplications);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.microsoftApps).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.microsoftApps).disabled;
   const saveMutation = access.guard(useSaveMicrosoftApp());
   const enabledMutation = access.guard(useSetMicrosoftAppEnabled());
   const settingsMutation = access.guard(useSaveMicrosoftAppSettings());

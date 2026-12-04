@@ -97,7 +97,7 @@ export const parseRunEvent = (
   activeNodeIdRef: { current: string | undefined },
   runPipelineStatus: { current: RunPipelineStatus },
   nextRunName: string,
-): void => {
+): boolean => {
   const ctx: RunEventCtx = {
     event,
     nodes,
@@ -114,11 +114,14 @@ export const parseRunEvent = (
   const handler = EVENT_HANDLERS[event.type];
   if (handler) {
     handler(ctx);
-    return;
+    return true;
   }
 
   // baseline `default:` case — any other `agent_on_*` event merges state generically.
   if (isRunningPipeline && event.type.startsWith('agent_on')) {
     mergeStateIntoMatchingOrLastEntry(ctx);
+    return true;
   }
+
+  return false;
 };

@@ -50,11 +50,12 @@ func TestPostgresRuntimeContextRequiresExactActiveClaimSessionAndFence(t *testin
 		}
 		require.Equal(t, []any{"claim-1", "execution-1", uint64(3), identity.String(), fence}, args)
 		return contentRowFunc(func(dest ...any) error {
-			require.Len(t, dest, 4)
+			require.Len(t, dest, 5)
 			*dest[0].(*int64) = 42
 			*dest[1].(*string) = "17"
 			*dest[2].(*string) = runtimeContextInitiatorUser
 			*dest[3].(*string) = ""
+			*dest[4].(*string) = "index.ingest.v1"
 			return nil
 		})
 	})
@@ -98,11 +99,12 @@ func TestPostgresRuntimeContextAuthorizesAgentClaimAsInteractiveActor(t *testing
 		}
 		require.Equal(t, []any{"claim-agent", "execution-agent", uint64(5), identity.String(), fence}, args)
 		return contentRowFunc(func(dest ...any) error {
-			require.Len(t, dest, 4)
+			require.Len(t, dest, 5)
 			*dest[0].(*int64) = 84
 			*dest[1].(*string) = "19"
 			*dest[2].(*string) = runtimeContextInitiatorUser
 			*dest[3].(*string) = "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
+			*dest[4].(*string) = "agent.execute.application.v1"
 			return nil
 		})
 	})

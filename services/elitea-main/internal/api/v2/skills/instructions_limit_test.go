@@ -20,7 +20,7 @@ func TestSkillRESTWritesEnforceTheInstructionsLimit(t *testing.T) {
 	atLimit := strings.Repeat("é", handler.SkillInstructionsMaxLength)
 	overLimit := atLimit + "x"
 	importMD := func(instructions string) string {
-		return "---\nname: Long Skill\ndescription: Long\n---\n" + instructions
+		return "---\nname: long-skill\ndescription: Long\n---\n" + instructions
 	}
 
 	for _, test := range []struct {

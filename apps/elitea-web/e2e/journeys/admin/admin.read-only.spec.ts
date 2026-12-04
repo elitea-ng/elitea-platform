@@ -11,7 +11,10 @@
  * search, tabs and paging stay enabled).
  *
  * The review outcome form (R3.11, issue 2542) is the one write the auditor
- * holds; it is not merged, so the exception list is empty.
+ * holds. It is on the page of one review (`/break-glass/reviews/<id>`), which
+ * no navigation item is and so the walk never opens; the Break-glass page
+ * the walk does open lists the reviews with links only. The exception list
+ * stays empty.
  *
  * Read-only: it changes nothing, so both engines run it in parallel.
  */
@@ -34,7 +37,7 @@ test.use({ storageState: STORAGE_STATE.personas.security_auditor });
 const WRITE_CONTROL =
   /^(?!(?:get|put|post|patch|delete)\s+\/)\s*(?:bulk\s+|re-?|un)?(save|create|new|add|edit|delete|remove|clear|revoke|approve|reject|deny|invite|import|upload|reset|enable|disable|suspend|resume|rotate|grant|sync|adopt|publish|rename|bind|manage|test|validate|set|apply to)\b/i;
 
-/** Write controls the auditor may use: the review outcome form, once R3.11 ships. */
+/** Write controls the auditor may use on a walked page: none (the review form is on its own page). */
 const ALLOWED_WRITES: readonly RegExp[] = [];
 
 /** A row checkbox of a plain table or an MUI X data grid; the grid's select-all box is excluded. */
@@ -99,43 +102,40 @@ test('the security auditor walks every page it opens and finds no enabled write 
   }
 });
 
-test('the security auditor reads Access: the role definitions, view only, and no way to the matrix', async ({ page }) => {
+test('the security auditor reads Access: administrators and role definitions, view only, and no matrix tab', async ({ page }) => {
   await page.goto(`${BASE_URL}/admin/app/access`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-access-page')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('admin-view-only')).toBeVisible({ timeout: 20_000 });
+  // The Administrators tab (R3.9b): the auditor reads the holders, and every
+  // role picker is disabled.
+  await expect(page.getByTestId('admin-access-tab-administrators')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('row').filter({ hasText: 'e2e-admin@autotest.local' })).toBeVisible({ timeout: 20_000 });
+  // The permission matrix is not the auditor's to read (issue 3042): no tab.
+  await expect(page.getByTestId('admin-access-tab-matrix')).toHaveCount(0);
+  await expect.poll(() => enabledWrites(page.getByRole('main')), { timeout: 20_000 }).toEqual([]);
+
   // Every built-in role is listed, with what it opens; the auditor's own row
   // shows Access at read.
+  await page.getByTestId('admin-access-tab-roles').click();
   await expect(page.getByTestId('admin-access-role-super_admin')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-access-item-security_auditor-access')).toHaveAttribute('data-level', 'read');
-  // The auditor gives no role to anyone, and the permission matrix is not its to read.
+  // The auditor gives no role to anyone.
   await expect(page.getByTestId('admin-access-assignable-admin')).toHaveAttribute('data-assignable', 'false');
-  await expect(page.getByTestId('admin-access-matrix-link')).toHaveCount(0);
   await expect.poll(() => enabledWrites(page.getByRole('main')), { timeout: 20_000 }).toEqual([]);
 });
 
-test('the security auditor opening Roles by its address finds it view only: notice, disabled writes, working tabs and search', async ({
+test('the security auditor opening the old Roles address lands on Access, view only, without the matrix', async ({
   page,
 }) => {
-  // No link leads here (issue 3042): the page still opens by its address,
-  // under Access at read, so its writes must be disabled and say why.
+  // `/roles` opens the Matrix tab of Access (R3.9b, issue 2615). The matrix is
+  // not the auditor's to read (configuration.roles.permissions.view; issue
+  // 3042), so the tab is not offered and the page opens on its first tab.
   await page.goto(`${BASE_URL}/admin/app/roles`, { waitUntil: 'domcontentloaded' });
+  await expect(page).toHaveURL(/\/admin\/app\/access\?tab=matrix$/, { timeout: 30_000 });
   const notice = page.getByTestId('admin-view-only');
   await expect(notice).toBeVisible({ timeout: 30_000 });
   await expect(notice).toContainText('View only');
-  await expect(page.getByTestId('admin-view-only-roles')).toContainText('Platform administrator', {
-    timeout: 20_000,
-  });
-
-  const main = page.getByRole('main');
-  await expect(page.getByTestId('admin-roles-new-role')).toBeDisabled();
-  // The matrix is not the auditor's to read: GET /admin/permissions needs
-  // configuration.roles.permissions.view, so the server refuses it (by
-  // decision, issue 3042).
-  await expect.poll(() => enabledWrites(main), { timeout: 20_000 }).toEqual([]);
-
-  // Reading still works: the tabs switch, and the standard tab's Apply is disabled.
-  await page.getByRole('tab', { name: 'Standard Roles' }).click();
-  await expect(page.getByTestId('admin-roles-apply')).toBeDisabled({ timeout: 20_000 });
-  await page.getByTestId('admin-roles-search').fill('roles');
-  await expect.poll(() => enabledWrites(main), { timeout: 20_000 }).toEqual([]);
+  await expect(page.getByTestId('admin-access-tab-matrix')).toHaveCount(0);
+  await expect(page.getByTestId('admin-access-page')).toHaveAttribute('data-tab', 'administrators');
+  await expect.poll(() => enabledWrites(page.getByRole('main')), { timeout: 20_000 }).toEqual([]);
 });

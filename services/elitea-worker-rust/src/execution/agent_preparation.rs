@@ -1977,8 +1977,9 @@ impl ActiveAgentPreparation {
             Err(error) => return preparation_error(AgentPreparationError::Lease(error)),
         };
         let request = match self.request_from(materialized.as_bytes()) {
-            Ok((request, grant)) => {
+            Ok((request, grant, orchestrator)) => {
                 self.verified.attach_unattended_grant(grant);
+                self.verified.attach_orchestrator_config(orchestrator);
                 request
             }
             Err(error) => {
@@ -2070,12 +2071,13 @@ impl ActiveAgentPreparation {
         (
             AgentExecutionRequest,
             Option<crate::agents::unattended::UnattendedGrant>,
+            Option<crate::agents::orchestrator::OrchestratorConfig>,
         ),
         ProtocolError,
     > {
         let message = parse_agent_execution_input(raw)?;
         let binding = agent_input_binding(&self.execution)?;
-        crate::agents::protocol::request_and_grant_from(message, self.kind, binding)
+        crate::agents::protocol::request_with_attachments_from(message, self.kind, binding)
     }
 
     async fn terminal_after_final_lease(
@@ -2226,7 +2228,10 @@ pub(crate) enum CheckpointInputError {
 /// Load and parse recovery input without ordinary invocation authorization.
 /// The caller retains the lease and inspection for terminal/no-ACK handling.
 #[allow(dead_code)]
-pub(crate) async fn prepare_checkpoint_input<I: AgentInputMaterializer, K: UnixMillisClock>(
+pub(crate) async fn prepare_checkpoint_input_with_orchestrator<
+    I: AgentInputMaterializer,
+    K: UnixMillisClock,
+>(
     input: &I,
     inspection: &LiveModelCheckpointInspection,
     verified: &VerifiedAgentCommand,
@@ -2236,6 +2241,7 @@ pub(crate) async fn prepare_checkpoint_input<I: AgentInputMaterializer, K: UnixM
     (
         AgentExecutionRequest,
         Option<crate::agents::unattended::UnattendedGrant>,
+        Option<crate::agents::orchestrator::OrchestratorConfig>,
     ),
     CheckpointInputError,
 > {
@@ -2260,8 +2266,28 @@ pub(crate) async fn prepare_checkpoint_input<I: AgentInputMaterializer, K: UnixM
         .map_err(CheckpointInputError::Protocol)?;
     let message = parse_agent_execution_input(materialized.as_bytes())
         .map_err(CheckpointInputError::Protocol)?;
-    crate::agents::protocol::request_and_grant_from(message, verified.kind(), binding)
+    crate::agents::protocol::request_with_attachments_from(message, verified.kind(), binding)
         .map_err(CheckpointInputError::Protocol)
+}
+
+#[allow(dead_code)]
+pub(crate) async fn prepare_checkpoint_input<I: AgentInputMaterializer, K: UnixMillisClock>(
+    input: &I,
+    inspection: &LiveModelCheckpointInspection,
+    verified: &VerifiedAgentCommand,
+    lease: &mut ClaimLeaseMonitor,
+    clock: &K,
+) -> Result<
+    (
+        AgentExecutionRequest,
+        Option<crate::agents::unattended::UnattendedGrant>,
+    ),
+    CheckpointInputError,
+> {
+    let (req, grant, _) =
+        prepare_checkpoint_input_with_orchestrator(input, inspection, verified, lease, clock)
+            .await?;
+    Ok((req, grant))
 }
 
 fn check_checkpoint_deadline<K: UnixMillisClock>(

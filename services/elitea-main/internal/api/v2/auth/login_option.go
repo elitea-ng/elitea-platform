@@ -86,7 +86,7 @@ func (h *OIDCHandler) LoginOption(ctx context.Context) (LoginOption, bool) {
 			return LoginOption{}, false
 		}
 	}
-	if h.envRuntime != nil {
+	if h.hasEnvironmentProvider() {
 		return h.envOption, true
 	}
 	return LoginOption{}, false

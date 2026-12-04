@@ -35,14 +35,16 @@ import (
 // The Worker's composition bounds (application-composition-limits-v1.json).
 const (
 	// MaxAgentTiers is the most agent tiers on one path, the root agent included.
-	MaxAgentTiers = 3
+	MaxAgentTiers = 6
 	// MaxPipelineDepth bounds saved pipeline nesting (see enterPipeline and
 	// the agent-node rule in walkPipeline).
-	MaxPipelineDepth = 3
+	MaxPipelineDepth = 6
 	// MaxOrdinaryGraphScopes is the most pipeline Agent-node levels on one path.
-	MaxOrdinaryGraphScopes = 2
+	MaxOrdinaryGraphScopes = 4
 	// MaxApplicationHops is the most attached agents and pipelines one run builds.
-	MaxApplicationHops = 25
+	MaxApplicationHops = 32
+	// MaxEdgeTraversals bounds memoized edge visits across diamond DAG compositions.
+	MaxEdgeTraversals = 64
 	// MaxCheckpointPaths is the most Agent-node paths one saved pipeline
 	// composition holds (a pipeline root or tool and the saved pipelines its
 	// Agent nodes run).
@@ -308,7 +310,13 @@ func ChatToolFits(ctx context.Context, source Source, ids []Identity) ([]Fit, er
 	for _, id := range ids {
 		chat.Attachments = append(chat.Attachments, Attachment{Identity: id})
 	}
-	w := walker{source: source, cache: map[Identity]Version{}, maxTier: 1}
+	w := walker{
+		source:      source,
+		cache:       map[Identity]Version{},
+		countedHops: map[Identity]bool{},
+		maxTier:     1,
+		memo:        map[memoKey]*memoSummary{},
+	}
 	if err := w.prefetch(ctx, []Version{chat}); err != nil {
 		return nil, err
 	}
@@ -323,17 +331,18 @@ func ChatToolFits(ctx context.Context, source Source, ids []Identity) ([]Fit, er
 			fits[i] = Fit{Fits: true}
 			continue
 		}
-		hops, maxTier, wasSeen := w.hops, w.maxTier, seen[id]
+		snap, maxTier, wasSeen := w.snapshot(), w.maxTier, seen[id]
 		w.maxTier = 1
 		alone := Version{Attachments: []Attachment{{Identity: id}}}
 		err = w.cycles(ctx, alone, map[Identity]int{{}: visiting}, root.trail)
 		if err == nil {
-			err = w.attach(ctx, chat, root, Attachment{Identity: id}, participant, seen)
+			_, err = w.attach(ctx, chat, root, Attachment{Identity: id}, participant, seen)
 		}
 		var refused *Violation
 		switch {
 		case errors.As(err, &refused):
-			w.hops, seen[id] = hops, wasSeen
+			w.restore(snap)
+			seen[id] = wasSeen
 			fits[i] = Fit{Tiers: MaxAgentTiers}
 		case err != nil:
 			return nil, err
@@ -352,7 +361,13 @@ func check(ctx context.Context, source Source, root Identity, version Version, k
 	for id, read := range known {
 		cache[id] = read
 	}
-	w := walker{source: source, cache: cache, maxTier: 1}
+	w := walker{
+		source:      source,
+		cache:       cache,
+		countedHops: map[Identity]bool{},
+		maxTier:     1,
+		memo:        map[memoKey]*memoSummary{},
+	}
 	if err := w.prefetch(ctx, []Version{version}); err != nil {
 		return 0, err
 	}
@@ -366,9 +381,11 @@ func check(ctx context.Context, source Source, root Identity, version Version, k
 	if version.Kind == KindPipeline {
 		start.depth = 1
 		start.graphRoot = true
-		return w.maxTier, w.walkPipeline(ctx, version, start, 0)
+		_, err := w.walkPipeline(ctx, version, start, 0)
+		return w.maxTier, err
 	}
-	return w.maxTier, w.walkAgent(ctx, version, start)
+	_, err := w.walkAgent(ctx, version, start)
+	return w.maxTier, err
 }
 
 // path is one branch's immutable ancestry; hops are shared by the walker.
@@ -393,11 +410,70 @@ func (p path) with(id Identity, name string) path {
 	return next
 }
 
+type memoKey struct {
+	id          Identity
+	underAgent  bool
+	underBranch bool
+	graphRoot   bool
+}
+
+type memoSummary struct {
+	maxAgentTiers        int
+	deepestAgentTrail    []string
+	hasPipeline          bool
+	maxPipelineOffset    int
+	deepestPipelineTrail []string
+	hasCompositionSlot   bool
+	maxCompositionSlot   int
+	compositionSlotTrail []string
+	maxScopes            int
+	scopeNodeID          string
+	scopePipeline        string
+	scopeChild           string
+	scopeTrail           []string
+	pathsCheckedAtZero   bool
+}
+
+type walkerSnapshot struct {
+	hops        int
+	edges       int
+	countedHops map[Identity]bool
+	memo        map[memoKey]*memoSummary
+}
+
 type walker struct {
-	source  Source
-	cache   map[Identity]Version
-	hops    int
-	maxTier int
+	source      Source
+	cache       map[Identity]Version
+	hops        int
+	countedHops map[Identity]bool
+	edges       int
+	maxTier     int
+	memo        map[memoKey]*memoSummary
+}
+
+func (w *walker) snapshot() walkerSnapshot {
+	counted := make(map[Identity]bool, len(w.countedHops))
+	for k, v := range w.countedHops {
+		counted[k] = v
+	}
+	memo := make(map[memoKey]*memoSummary, len(w.memo))
+	for k, v := range w.memo {
+		copyVal := *v
+		memo[k] = &copyVal
+	}
+	return walkerSnapshot{
+		hops:        w.hops,
+		edges:       w.edges,
+		countedHops: counted,
+		memo:        memo,
+	}
+}
+
+func (w *walker) restore(snap walkerSnapshot) {
+	w.hops = snap.hops
+	w.edges = snap.edges
+	w.countedHops = snap.countedHops
+	w.memo = snap.memo
 }
 
 func (w *walker) read(ctx context.Context, id Identity) (Version, bool, error) {
@@ -458,7 +534,7 @@ func (w *walker) cycles(ctx context.Context, version Version, state map[Identity
 	return nil
 }
 
-// enter mirrors ApplicationMaterializationPath::enter: cycle, then the hop budget.
+// enter mirrors ApplicationMaterializationPath::enter: cycle, edge cap, then unique hop budget.
 func (w *walker) enter(p path, id Identity, child Version) (path, error) {
 	for _, ancestor := range p.ancestors {
 		if ancestor == id {
@@ -467,12 +543,21 @@ func (w *walker) enter(p path, id Identity, child Version) (path, error) {
 				chain(p.trail, child.Name)))
 		}
 	}
-	if w.hops >= MaxApplicationHops {
+	if w.edges >= MaxEdgeTraversals {
 		return path{}, violation(BoundHops, fmt.Sprintf(
-			"This agent or pipeline reaches more than %d attached agents and pipelines (at %s). Remove attachments before saving.",
-			MaxApplicationHops, chain(p.trail, child.Name)))
+			"This agent or pipeline traverses more than %d attachment edges (at %s). Remove attachments before saving.",
+			MaxEdgeTraversals, chain(p.trail, child.Name)))
 	}
-	w.hops++
+	if !w.countedHops[id] {
+		if w.hops >= MaxApplicationHops {
+			return path{}, violation(BoundHops, fmt.Sprintf(
+				"This agent or pipeline reaches more than %d attached agents and pipelines (at %s). Remove attachments before saving.",
+				MaxApplicationHops, chain(p.trail, child.Name)))
+		}
+		w.hops++
+		w.countedHops[id] = true
+	}
+	w.edges++
 	return p.with(id, child.Name), nil
 }
 
@@ -483,10 +568,13 @@ func (w *walker) enterAgent(p path, id Identity, child Version) (path, error) {
 			MaxAgentTiers, chain(p.trail, child.Name)))
 	}
 	next, err := w.enter(p, id, child)
+	if err != nil {
+		return path{}, err
+	}
 	next.tier++
 	next.underAgent = true
 	w.maxTier = max(w.maxTier, next.tier)
-	return next, err
+	return next, nil
 }
 
 func (w *walker) enterPipeline(p path, id Identity, child Version) (path, error) {
@@ -502,77 +590,192 @@ func (w *walker) enterPipeline(p path, id Identity, child Version) (path, error)
 			label(child.Name), label(child.ParallelNode), chain(p.trail, child.Name), label(child.Name)))
 	}
 	next, err := w.enter(p, id, child)
+	if err != nil {
+		return path{}, err
+	}
 	next.depth++
-	return next, err
+	return next, nil
+}
+
+func prependTrail(head string, tail []string) []string {
+	out := make([]string, 0, 1+len(tail))
+	out = append(out, head)
+	return append(out, tail...)
+}
+
+func fullTrail(prefix, suffix []string) string {
+	out := make([]string, 0, len(prefix)+len(suffix))
+	out = append(out, prefix...)
+	out = append(out, suffix...)
+	return strings.Join(out, " → ")
+}
+
+func (w *walker) checkCachedSummary(
+	ctx context.Context,
+	cached *memoSummary,
+	beforeEntry, afterEntry path,
+	child Version,
+	fromPipeline bool,
+	composition int,
+) error {
+	if beforeEntry.tier+cached.maxAgentTiers > MaxAgentTiers {
+		return violation(BoundAgentTiers, fmt.Sprintf(
+			"Agents are nested more than %d levels deep: %s. Attach fewer levels of agents before saving.",
+			MaxAgentTiers, fullTrail(beforeEntry.trail, cached.deepestAgentTrail)))
+	}
+	if cached.hasPipeline && beforeEntry.depth+cached.maxPipelineOffset > MaxPipelineDepth {
+		return depthViolation(fullTrail(beforeEntry.trail, cached.deepestPipelineTrail))
+	}
+	if fromPipeline && cached.hasCompositionSlot && composition+cached.maxCompositionSlot >= MaxPipelineDepth {
+		return depthViolation(fullTrail(afterEntry.trail, cached.compositionSlotTrail))
+	}
+	if afterEntry.scopes+cached.maxScopes > MaxOrdinaryGraphScopes {
+		return violation(BoundGraphScopes, fmt.Sprintf(
+			"Agent node %s of pipeline %s runs agent %s past the allowed pipeline Agent-node levels (%s); at most %d levels are supported. Reduce the nesting before saving.",
+			label(cached.scopeNodeID), label(cached.scopePipeline), label(cached.scopeChild),
+			fullTrail(beforeEntry.trail, cached.scopeTrail), MaxOrdinaryGraphScopes))
+	}
+	if child.Kind == KindPipeline && !fromPipeline && !cached.pathsCheckedAtZero {
+		paths := 0
+		if err := w.checkpointPaths(ctx, child, 0, &paths, map[Identity]bool{}); err != nil {
+			return err
+		}
+		cached.pathsCheckedAtZero = true
+	}
+	w.maxTier = max(w.maxTier, beforeEntry.tier+cached.maxAgentTiers)
+	return nil
+}
+
+func mergeChildIntoAgent(agentName string, summary *memoSummary, child memoSummary) {
+	if child.maxAgentTiers > 0 && 1+child.maxAgentTiers > summary.maxAgentTiers {
+		summary.maxAgentTiers = 1 + child.maxAgentTiers
+		summary.deepestAgentTrail = prependTrail(label(agentName), child.deepestAgentTrail)
+	}
+	if child.hasPipeline && (!summary.hasPipeline || child.maxPipelineOffset > summary.maxPipelineOffset) {
+		summary.hasPipeline = true
+		summary.maxPipelineOffset = child.maxPipelineOffset
+		summary.deepestPipelineTrail = prependTrail(label(agentName), child.deepestPipelineTrail)
+	}
+	if child.maxScopes > summary.maxScopes {
+		summary.maxScopes = child.maxScopes
+		summary.scopeNodeID = child.scopeNodeID
+		summary.scopePipeline = child.scopePipeline
+		summary.scopeChild = child.scopeChild
+		summary.scopeTrail = prependTrail(label(agentName), child.scopeTrail)
+	}
 }
 
 // walkAgent follows every attachment of an agent, as an Agent's assembly builds them.
-func (w *walker) walkAgent(ctx context.Context, agent Version, p path) error {
+func (w *walker) walkAgent(ctx context.Context, agent Version, p path) (memoSummary, error) {
+	summary := memoSummary{
+		maxAgentTiers:     1,
+		deepestAgentTrail: []string{label(agent.Name)},
+	}
 	seen := map[Identity]bool{}
 	for _, attachment := range agent.Attachments {
 		child, ok, err := w.read(ctx, attachment.Identity)
 		if err != nil {
-			return err
+			return memoSummary{}, err
 		}
 		if !ok {
 			continue
 		}
-		if err := w.attach(ctx, agent, p, attachment, child, seen); err != nil {
-			return err
+		childSummary, err := w.attach(ctx, agent, p, attachment, child, seen)
+		if err != nil {
+			return memoSummary{}, err
 		}
+		mergeChildIntoAgent(agent.Name, &summary, childSummary)
 	}
-	return nil
+	return summary, nil
 }
 
 // attach enters one attachment of agent at p and walks it.
-func (w *walker) attach(ctx context.Context, agent Version, p path, attachment Attachment, child Version, seen map[Identity]bool) error {
+func (w *walker) attach(ctx context.Context, agent Version, p path, attachment Attachment, child Version, seen map[Identity]bool) (memoSummary, error) {
 	if child.Kind == KindAgent {
 		// The Worker builds each attached agent once (application_references).
 		if seen[attachment.Identity] {
-			return nil
+			return memoSummary{}, nil
 		}
 		seen[attachment.Identity] = true
 		next, err := w.enterAgent(p, attachment.Identity, child)
 		if err != nil {
-			return err
+			return memoSummary{}, err
 		}
-		return w.walkAgent(ctx, child, next)
+		key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underBranch: next.underBranch, graphRoot: next.graphRoot}
+		if cached, ok := w.memo[key]; ok {
+			if err := w.checkCachedSummary(ctx, cached, p, next, child, false, 0); err != nil {
+				return memoSummary{}, err
+			}
+			return *cached, nil
+		}
+		summary, err := w.walkAgent(ctx, child, next)
+		if err != nil {
+			return memoSummary{}, err
+		}
+		copySummary := summary
+		w.memo[key] = &copySummary
+		return summary, nil
 	}
 	next, err := w.enterPipeline(p, attachment.Identity, child)
 	if err != nil {
-		return err
+		return memoSummary{}, err
+	}
+	key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underBranch: next.underBranch, graphRoot: next.graphRoot}
+	if cached, ok := w.memo[key]; ok {
+		if err := w.checkCachedSummary(ctx, cached, p, next, child, false, 0); err != nil {
+			return memoSummary{}, err
+		}
+		return *cached, nil
 	}
 	if p.graphRoot {
 		if paused, err := w.pauses(ctx, child, map[Identity]bool{attachment.Identity: true}); err != nil {
-			return err
+			return memoSummary{}, err
 		} else if paused {
-			return violation(BoundStaticPause, fmt.Sprintf(
+			return memoSummary{}, violation(BoundStaticPause, fmt.Sprintf(
 				"Pipeline %s pauses before or after a node, so it cannot be a tool of agent %s inside a pipeline: an Agent node cannot continue that pause (%s). Remove the pause or the attachment before saving.",
 				label(child.Name), label(agent.Name), chain(p.trail, child.Name)))
 		}
 	}
-	return w.walkPipeline(ctx, child, next, 0)
+	summary, err := w.walkPipeline(ctx, child, next, 0)
+	if err != nil {
+		return memoSummary{}, err
+	}
+	copySummary := summary
+	w.memo[key] = &copySummary
+	return summary, nil
 }
 
 // walkPipeline follows a pipeline's Agent nodes, as a graph's assembly binds them.
 // composition is the saved-pipeline nesting below the nearest pipeline root or tool.
-func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, composition int) error {
+func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, composition int) (memoSummary, error) {
 	if composition == MaxPipelineDepth && len(pipeline.AgentNodes) > 0 {
-		return depthViolation(strings.Join(append(append([]string(nil), p.trail...),
+		return memoSummary{}, depthViolation(strings.Join(append(append([]string(nil), p.trail...),
 			"Agent node "+label(pipeline.AgentNodes[0].ID)), " → "))
 	}
 	// PM-2: an inline LLM Parallel branch needs a checkpoint path one level
 	// below its pipeline, so at the deepest level it is refused as an Agent
 	// node is (the Worker's collect_paths refuses the same).
 	if composition == MaxPipelineDepth && pipeline.LLMBranches > 0 {
-		return depthViolation(strings.Join(append(append([]string(nil), p.trail...),
+		return memoSummary{}, depthViolation(strings.Join(append(append([]string(nil), p.trail...),
 			"Parallel node "+label(pipeline.ParallelNode)), " → "))
 	}
 	if composition == 0 {
 		paths := 0
 		if err := w.checkpointPaths(ctx, pipeline, 0, &paths, map[Identity]bool{}); err != nil {
-			return err
+			return memoSummary{}, err
 		}
+	}
+	summary := memoSummary{
+		hasPipeline:          true,
+		deepestPipelineTrail: []string{label(pipeline.Name)},
+		pathsCheckedAtZero:   composition == 0,
+	}
+	if len(pipeline.AgentNodes) > 0 {
+		summary.hasCompositionSlot = true
+		summary.compositionSlotTrail = []string{"Agent node " + label(pipeline.AgentNodes[0].ID)}
+	} else if pipeline.LLMBranches > 0 {
+		summary.hasCompositionSlot = true
+		summary.compositionSlotTrail = []string{"Parallel node " + label(pipeline.ParallelNode)}
 	}
 	bound := map[string]bool{}
 	for _, node := range pipeline.AgentNodes {
@@ -586,7 +789,7 @@ func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, com
 		}
 		child, ok, err := w.read(ctx, attachment.Identity)
 		if err != nil {
-			return err
+			return memoSummary{}, err
 		}
 		if !ok {
 			continue
@@ -598,29 +801,96 @@ func (w *walker) walkPipeline(ctx context.Context, pipeline Version, p path, com
 		if child.Kind == KindPipeline {
 			next, err := w.enterPipeline(at, attachment.Identity, child)
 			if err != nil {
-				return err
+				return memoSummary{}, err
 			}
-			if err := w.walkPipeline(ctx, child, next, composition+1); err != nil {
-				return err
+			key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underBranch: next.underBranch, graphRoot: next.graphRoot}
+			var childSummary memoSummary
+			if cached, ok := w.memo[key]; ok {
+				if err := w.checkCachedSummary(ctx, cached, at, next, child, true, composition+1); err != nil {
+					return memoSummary{}, err
+				}
+				childSummary = *cached
+			} else {
+				childSummary, err = w.walkPipeline(ctx, child, next, composition+1)
+				if err != nil {
+					return memoSummary{}, err
+				}
+				copySummary := childSummary
+				w.memo[key] = &copySummary
+			}
+			if childSummary.maxAgentTiers > summary.maxAgentTiers {
+				summary.maxAgentTiers = childSummary.maxAgentTiers
+				summary.deepestAgentTrail = prependTrail(label(pipeline.Name), childSummary.deepestAgentTrail)
+			}
+			if childSummary.hasPipeline && 1+childSummary.maxPipelineOffset > summary.maxPipelineOffset {
+				summary.maxPipelineOffset = 1 + childSummary.maxPipelineOffset
+				summary.deepestPipelineTrail = prependTrail(label(pipeline.Name), childSummary.deepestPipelineTrail)
+			}
+			if childSummary.hasCompositionSlot && (!summary.hasCompositionSlot || 1+childSummary.maxCompositionSlot > summary.maxCompositionSlot) {
+				summary.hasCompositionSlot = true
+				summary.maxCompositionSlot = 1 + childSummary.maxCompositionSlot
+				summary.compositionSlotTrail = prependTrail(label(child.Name), childSummary.compositionSlotTrail)
+			}
+			if childSummary.maxScopes > summary.maxScopes {
+				summary.maxScopes = childSummary.maxScopes
+				summary.scopeNodeID = childSummary.scopeNodeID
+				summary.scopePipeline = childSummary.scopePipeline
+				summary.scopeChild = childSummary.scopeChild
+				summary.scopeTrail = prependTrail(label(pipeline.Name), childSummary.scopeTrail)
 			}
 			continue
 		}
 		if p.scopes >= MaxOrdinaryGraphScopes {
-			return violation(BoundGraphScopes, fmt.Sprintf(
-				"Agent node %s of pipeline %s runs agent %s as a third level of pipeline Agent nodes (%s); at most %d levels are supported. Reduce the nesting before saving.",
+			return memoSummary{}, violation(BoundGraphScopes, fmt.Sprintf(
+				"Agent node %s of pipeline %s runs agent %s past the allowed pipeline Agent-node levels (%s); at most %d levels are supported. Reduce the nesting before saving.",
 				label(node.ID), label(pipeline.Name), label(child.Name), chain(p.trail, child.Name), MaxOrdinaryGraphScopes))
 		}
 		scoped := at
 		scoped.scopes++
 		next, err := w.enterAgent(scoped, attachment.Identity, child)
 		if err != nil {
-			return err
+			return memoSummary{}, err
 		}
-		if err := w.walkAgent(ctx, child, next); err != nil {
-			return err
+		key := memoKey{id: attachment.Identity, underAgent: next.underAgent, underBranch: next.underBranch, graphRoot: next.graphRoot}
+		var childSummary memoSummary
+		if cached, ok := w.memo[key]; ok {
+			if err := w.checkCachedSummary(ctx, cached, scoped, next, child, false, 0); err != nil {
+				return memoSummary{}, err
+			}
+			childSummary = *cached
+		} else {
+			childSummary, err = w.walkAgent(ctx, child, next)
+			if err != nil {
+				return memoSummary{}, err
+			}
+			copySummary := childSummary
+			w.memo[key] = &copySummary
+		}
+		if childSummary.maxAgentTiers > summary.maxAgentTiers {
+			summary.maxAgentTiers = childSummary.maxAgentTiers
+			summary.deepestAgentTrail = prependTrail(label(pipeline.Name), childSummary.deepestAgentTrail)
+		}
+		if childSummary.hasPipeline && 1+childSummary.maxPipelineOffset > summary.maxPipelineOffset {
+			summary.hasPipeline = true
+			summary.maxPipelineOffset = 1 + childSummary.maxPipelineOffset
+			summary.deepestPipelineTrail = prependTrail(label(pipeline.Name), childSummary.deepestPipelineTrail)
+		}
+		if 1+childSummary.maxScopes > summary.maxScopes {
+			summary.maxScopes = 1 + childSummary.maxScopes
+			if childSummary.maxScopes == 0 {
+				summary.scopeNodeID = node.ID
+				summary.scopePipeline = pipeline.Name
+				summary.scopeChild = child.Name
+				summary.scopeTrail = []string{label(pipeline.Name), label(child.Name)}
+			} else {
+				summary.scopeNodeID = childSummary.scopeNodeID
+				summary.scopePipeline = childSummary.scopePipeline
+				summary.scopeChild = childSummary.scopeChild
+				summary.scopeTrail = prependTrail(label(pipeline.Name), childSummary.scopeTrail)
+			}
 		}
 	}
-	return nil
+	return summary, nil
 }
 
 // checkpointPaths counts the checkpoint paths of a saved pipeline composition

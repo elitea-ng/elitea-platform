@@ -46,7 +46,7 @@ async function mountAt(path: string): Promise<ReturnType<typeof createAdminRoute
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   // The contract's example document: a global administrator, areas on.
-  server.use(getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), admin_console_areas: true }));
+  server.use(getGetAdminConsoleDocumentMockHandler(getGetAdminConsoleDocumentResponseMock()));
 });
 
 afterEach(() => {

@@ -8,9 +8,10 @@
  *    opens there.
  *  - Only the queues the document gives at `write` show, each with the
  *    total its list route returns.
- *  - The empty document (`emergency_access`, whose one area has no page
- *    yet) shows the no-access page: the support contact, no administrator
- *    name, no navigation.
+ *  - An empty document (a role that opens no area; `emergency_access` opens
+ *    Break-glass since R3.10a, so its golden less its areas) shows the
+ *    no-access page: the support contact, no administrator name, no
+ *    navigation.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,7 +19,7 @@ import { join } from 'node:path';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -44,6 +45,11 @@ interface ConsoleDocument {
 
 function golden(role: string): ConsoleDocument {
   return JSON.parse(readFileSync(join(GOLDEN, `${role}.golden.json`), 'utf8')) as ConsoleDocument;
+}
+
+/** A document that opens no area: the emergency persona's, less Break-glass. */
+function emptyDocument(): ReturnType<typeof golden> {
+  return { ...golden('emergency_access'), areas: [] };
 }
 
 function serveDocument(document: ConsoleDocument): void {
@@ -113,12 +119,16 @@ function expectedCards(document: ConsoleDocument): Record<string, string[]> {
   return Object.fromEntries(document.areas.map((area) => [area.id, area.items.map((entry) => entry.id)]));
 }
 
+/** The break-glass queues a holder of every break-glass action decides (R3.3b). */
+const BREAK_GLASS_QUEUES = ['break-glass-approvals', 'break-glass-reviews', 'break-glass-reverts'];
+
 const QUEUES_AT_WRITE: Record<string, readonly string[]> = {
-  super_admin: ['app-requests', 'connector-requests', 'delegation-review'],
-  admin: ['app-requests', 'connector-requests', 'delegation-review'],
+  super_admin: ['app-requests', 'connector-requests', 'delegation-review', ...BREAK_GLASS_QUEUES],
+  admin: ['app-requests', 'connector-requests', 'delegation-review', ...BREAK_GLASS_QUEUES],
   llm_manager: [],
   project_administrator: ['app-requests'],
-  security_auditor: [],
+  // The auditor reviews elevations and decides nothing else.
+  security_auditor: ['break-glass-reviews'],
 };
 
 beforeEach(() => {
@@ -153,6 +163,25 @@ describe('Admin › Home', () => {
     );
   }
 
+  // ADR-0059 R3.12 (issue 2543): the auditor also opens Access, so it has two
+  // areas and lands on Home, where the Security area is its card.
+  it('shows the security auditor the Security area with no Data retention and no Credential inventory', async () => {
+    serveDocument(golden('security_auditor'));
+    mountAdmin('/');
+    await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
+    expect(renderedCards()).toEqual({ people_access: ['access'], security: ['audit-trail', 'access-history', 'break-glass'] });
+    expect(screen.queryByTestId('admin-home-item-data-retention')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();
+  }, testTimeout(30_000));
+
+  it('lands a caller whose only area is Security on that area, not on Home', async () => {
+    const document = golden('security_auditor');
+    serveDocument({ ...document, areas: document.areas.filter((area) => area.id === 'security') });
+    const router = mountAdmin('/');
+    await waitFor(() => expect(router.state.location.pathname).toBe('/audit'), { timeout: 10_000 });
+    expect(screen.queryByTestId('admin-home')).not.toBeInTheDocument();
+  }, testTimeout(30_000));
+
   it('counts each queue from the total of its own list', async () => {
     serveDocument(golden('super_admin'));
     mountAdmin('/');
@@ -186,7 +215,7 @@ describe('Admin › Home', () => {
     serveDocument(readOnly);
     mountAdmin('/');
     expect(await screen.findByTestId('admin-home', undefined, { timeout: 10_000 })).toBeInTheDocument();
-    expect(renderedQueues()).toEqual(['app-requests', 'delegation-review']);
+    expect(renderedQueues()).toEqual(['app-requests', 'delegation-review', ...BREAK_GLASS_QUEUES]);
     // The page itself stays on its area's card: reading it is still open.
     expect(screen.getByTestId('admin-home-item-connector-requests')).toBeInTheDocument();
   }, testTimeout(30_000));
@@ -194,7 +223,7 @@ describe('Admin › Home', () => {
   it('shows the empty document the no-access page: the support contact, no administrator, no navigation', async () => {
     const requests: string[] = [];
     server.events.on('request:start', ({ request }) => requests.push(new URL(request.url).pathname));
-    serveDocument(golden('emergency_access'));
+    serveDocument(emptyDocument());
     mountAdmin('/');
     expect(await screen.findByTestId('admin-no-access', undefined, { timeout: 10_000 })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'You have no administration access' })).toBeInTheDocument();
@@ -209,7 +238,7 @@ describe('Admin › Home', () => {
 
   it('falls back to a fixed sentence when the deployment names no support contact', async () => {
     server.use(getGetClientDiscoveryMockHandler(discoveryWithContact('')));
-    serveDocument(golden('emergency_access'));
+    serveDocument(emptyDocument());
     mountAdmin('/');
     expect(await screen.findByTestId('admin-item-denied-contact', undefined, { timeout: 10_000 })).toHaveTextContent(
       'To ask for administration access, contact the people who manage this deployment.',

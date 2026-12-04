@@ -64,6 +64,20 @@ type membershipChange struct {
 func (h *Handler) checkMembershipChange(
 	r *http.Request, q adminaccess.Querier, change membershipChange,
 ) (adminaccess.Caller, *adminaccess.Refusal) {
+	caller, refusal := h.decideMembershipChange(r, q, change)
+	if refusal != nil && change.asMember {
+		// A member changing the project's roles: the project plane, so the
+		// refusal's security signal is in the project's partition (ADR-0058
+		// decision 3, "Role escalation").
+		refusal.PlaneProjectID = int64(change.projectID)
+	}
+	return caller, refusal
+}
+
+// decideMembershipChange is the rule of checkMembershipChange.
+func (h *Handler) decideMembershipChange(
+	r *http.Request, q adminaccess.Querier, change membershipChange,
+) (adminaccess.Caller, *adminaccess.Refusal) {
 	if refusal := reservedMembershipRefusal(r, q, change); refusal != nil {
 		return adminaccess.Caller{}, refusal
 	}

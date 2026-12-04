@@ -36,7 +36,7 @@ use std::time::Duration;
 
 use elitea_faults::codes::INTERNAL_PANIC;
 use opentelemetry::global;
-use opentelemetry::propagation::{Extractor, TextMapPropagator as _};
+use opentelemetry::propagation::{Extractor, Injector, TextMapPropagator as _};
 use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
 use opentelemetry_otlp::{Protocol, WithExportConfig as _, WithHttpConfig as _};
 use opentelemetry_sdk::Resource;
@@ -407,6 +407,31 @@ pub fn attach_command_trace_parent(span: &Span, traceparent: &str, tracestate: &
     span.set_parent(context).is_ok()
 }
 
+/// Inject the active tracing span's W3C `traceparent` / `tracestate` headers
+/// into outbound HTTP/gRPC request headers when a valid span context exists.
+pub fn inject_current_trace_headers(headers: &mut http::HeaderMap) {
+    let context = Span::current().context();
+    if !context.span().span_context().is_valid() {
+        return;
+    }
+    let propagator = TraceContextPropagator::new();
+    let mut injector = HeaderMapInjector(headers);
+    propagator.inject_context(&context, &mut injector);
+}
+
+struct HeaderMapInjector<'a>(&'a mut http::HeaderMap);
+
+impl Injector for HeaderMapInjector<'_> {
+    fn set(&mut self, key: &str, value: String) {
+        if let (Ok(name), Ok(val)) = (
+            http::header::HeaderName::from_bytes(key.as_bytes()),
+            http::header::HeaderValue::from_str(&value),
+        ) {
+            self.0.insert(name, val);
+        }
+    }
+}
+
 struct CommandTraceHeaders<'a> {
     traceparent: &'a str,
     tracestate: &'a str,
@@ -531,6 +556,7 @@ mod tests {
         tracing_directive,
     };
     use elitea_faults::logtest;
+    use opentelemetry::trace::TracerProvider as _;
     use tracing_subscriber::layer::SubscriberExt as _;
     use tracing_subscriber::util::SubscriberInitExt as _;
 
@@ -1005,5 +1031,92 @@ mod tests {
             Some("task-core.rs")
         );
         assert_eq!(panic_source_label("unsafe source.rs"), None);
+    }
+
+    const TRACE_ROUNDTRIP_CHILD_ENV: &str = "ELITEA_DIAGNOSTICS_TRACE_ROUNDTRIP_CHILD";
+
+    #[test]
+    fn trace_parent_attaches_and_injects_w3c_headers_with_narrative_logs() {
+        let output = logtest::run_child(
+            "diagnostics::tests::trace_roundtrip_child",
+            TRACE_ROUNDTRIP_CHILD_ENV,
+        );
+        assert!(
+            !output.stdout.contains("SECRET-GATEWAY-KEY"),
+            "{}",
+            output.stdout
+        );
+        let lines = output.operator_lines();
+        assert!(
+            lines.iter().any(|line| {
+                line["event"] == "agent_model_request_started"
+                    && line["msg"] == "Forwarding chat model completion request to gateway"
+                    && line["model"] == "gpt-4o"
+                    && line["provider"] == "gateway"
+                    && line["execution_id"] == "exec-trace-1"
+                    && line["support_ref"] == "exec-trace-1"
+            }),
+            "{}",
+            output.stdout
+        );
+    }
+
+    #[test]
+    fn trace_roundtrip_child() {
+        if !logtest::is_child(TRACE_ROUNDTRIP_CHILD_ENV) {
+            return;
+        }
+        let provider = super::SdkTracerProvider::builder().build();
+        let tracer = provider.tracer("elitea-worker-test");
+        let telemetry = tracing_opentelemetry::layer().with_tracer(tracer);
+        tracing_subscriber::registry()
+            .with(log_layer(Some("info"), std::io::stdout).expect("operator stream"))
+            .with(telemetry)
+            .init();
+        let span = tracing::info_span!(
+            "agent.delivery",
+            execution_id = "exec-trace-1",
+            support_ref = "exec-trace-1"
+        );
+        assert!(!super::attach_command_trace_parent(&span, "", ""));
+        assert!(!super::attach_command_trace_parent(&span, "not-valid", ""));
+        let trace_id = "4bf92f3577b34da6a3ce929d0e0e4736";
+        let traceparent = format!("00-{trace_id}-00f067aa0ba902b7-01");
+        assert!(super::attach_command_trace_parent(
+            &span,
+            &traceparent,
+            "congo=t61rcWkgMzE"
+        ));
+        let _entered = span.enter();
+        let mut headers = http::HeaderMap::new();
+        headers.insert(
+            http::header::AUTHORIZATION,
+            http::HeaderValue::from_static("Bearer SECRET-GATEWAY-KEY"),
+        );
+        super::inject_current_trace_headers(&mut headers);
+        let injected = headers
+            .get("traceparent")
+            .and_then(|value| value.to_str().ok())
+            .expect("injected traceparent header");
+        assert!(
+            injected.starts_with(&format!("00-{trace_id}-")),
+            "unexpected injected traceparent: {injected}"
+        );
+        assert_eq!(
+            headers
+                .get("tracestate")
+                .and_then(|value| value.to_str().ok()),
+            Some("congo=t61rcWkgMzE")
+        );
+        tracing::info!(
+            event = "agent_model_request_started",
+            model = "gpt-4o",
+            provider = "gateway",
+            stream = true,
+            turn = 1_usize,
+            tool_count = 0_usize,
+            "Forwarding chat model completion request to gateway"
+        );
+        logtest::child_ran();
     }
 }

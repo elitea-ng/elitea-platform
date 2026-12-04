@@ -4,19 +4,72 @@
  *
  * Port of `apps/elitea-ui/src/components/Chat/ActionView.jsx`.
  */
-import type { ReactNode } from 'react';
-import { useState } from 'react';
+import type { ErrorInfo, ReactNode } from 'react';
+import { PureComponent, lazy, Suspense, useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { convertJsonToString } from '@/shared/lib/json';
+import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { fanoutMemberPreview } from '../lib/fanoutMemberDetails';
 import { BudgetUsageLink, toolResultBudgetCode } from './error-trace/BudgetUsageLink';
 import { PullRequestLink } from './PullRequestLink';
-import { ToolModal } from './ToolModal';
 import type { Theme } from '@mui/material/styles';
+
+const LazyToolModal = lazy(() => import('./ToolModal').then((module) => ({ default: module.ToolModal })));
+
+interface ToolModalErrorBoundaryProps {
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}
+interface ToolModalErrorBoundaryState {
+  readonly hasError: boolean;
+}
+
+export class ToolModalErrorBoundary extends PureComponent<ToolModalErrorBoundaryProps, ToolModalErrorBoundaryState> {
+  override state: ToolModalErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ToolModalErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    // Graceful degradation below; keeps the parent chat message list intact if the lazy modal chunk fails.
+  }
+
+  private handleClose = (): void => {
+    this.setState({ hasError: false });
+    this.props.onClose();
+  };
+
+  override render(): ReactNode {
+    if (this.state.hasError) {
+      return (
+        <BaseModal
+          open
+          variant="simple"
+          title={t('chatMessages.toolModal.loadErrorTitle', 'Failed to load tool details')}
+          onClose={this.handleClose}
+          content={
+            <Typography
+              variant="bodyMedium"
+              sx={{ color: (theme: Theme) => theme.vars.palette.role.text }}
+            >
+              {t(
+                'chatMessages.toolModal.loadErrorMessage',
+                'Tool execution details could not be loaded. Please reload the page and try again.',
+              )}
+            </Typography>
+          }
+        />
+      );
+    }
+    return this.props.children;
+  }
+}
 
 /** @public Props for `ActionView`. */
 export interface ActionViewProps {
@@ -26,7 +79,7 @@ export interface ActionViewProps {
     readonly name?: string;
     readonly content?: string;
     readonly toolInputs?: unknown;
-    readonly toolOutputs?: string;
+    readonly toolOutputs?: unknown;
     /**
      * A chunked tool output (#956) whose chunks did not all arrive, or whose
      * assembly did not match the digest its producer stamped. The row says so
@@ -47,6 +100,17 @@ export interface ActionViewProps {
   readonly isSelected?: boolean;
 }
 
+function statusToneColor(theme: Theme, status: string | undefined, isError: boolean): string {
+  if (isError) return theme.vars.palette.role.danger;
+  if (status === 'complete') return theme.vars.palette.role.success;
+  if (status === 'processing' || status === 'running') return theme.vars.palette.role.signal;
+  return theme.vars.palette.role.textMuted;
+}
+
+function errorWashSurface(theme: Theme): string {
+  return `color-mix(in srgb, ${theme.vars.palette.role.danger} 10%, ${theme.vars.palette.role.elevated})`;
+}
+
 /**
  * `ActionView` — renders a single tool action (thinking step, tool call,
  * or LLM response) in the streaming or completed state. Clicking it opens
@@ -55,15 +119,22 @@ export interface ActionViewProps {
 export function ActionView({ action, onClick, isSelected = false }: ActionViewProps): ReactNode {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const isError = Boolean(action.isError || action.status === 'error');
+  const formattedOutputs = useMemo(
+    () => (action.toolOutputs === undefined ? undefined : convertJsonToString(action.toolOutputs)),
+    [action.toolOutputs],
+  );
   const displayText =
     action.content ||
-    action.toolOutputs ||
+    formattedOutputs ||
     fanoutMemberPreview(action.toolMeta, action.status, isError);
 
   const handleClick = (): void => {
     onClick?.();
     setIsModalOpen(true);
   };
+  const handleClose = useCallback((): void => {
+    setIsModalOpen(false);
+  }, []);
 
   return (
     <>
@@ -78,33 +149,68 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
         data-testid="chat-tool-action"
         data-tool-action-name={action.name ?? ''}
         onClick={handleClick}
-        sx={{
-          p: 1,
+        sx={(theme: Theme) => ({
+          px: 1.5,
+          py: 1,
           mb: 0.5,
-          borderRadius: 0.5,
-          border: isSelected ? '1px solid' : '1px solid transparent',
-          borderColor: isError ? 'error.main' : isSelected ? 'primary.main' : 'transparent',
-          backgroundColor: isError ? 'error.lighter' : isSelected ? 'action.selected' : 'transparent',
+          borderRadius: theme.vars.shape.radiusMd,
+          border: `1px solid ${
+            isError
+              ? theme.vars.palette.role.danger
+              : isSelected
+                ? theme.vars.palette.role.primary
+                : theme.vars.palette.role.border
+          }`,
+          backgroundColor: isError
+            ? errorWashSurface(theme)
+            : isSelected
+              ? theme.vars.palette.role.selected
+              : theme.vars.palette.role.elevated,
           cursor: 'pointer',
-          fontFamily: (theme: Theme) => theme.typography.fontFamilyMono,
-          fontSize: (theme: Theme) => theme.typography.bodySmall.fontSize,
+          fontFamily: theme.typography.fontFamilyMono,
+          fontSize: theme.typography.bodySmall.fontSize,
           overflow: 'hidden',
-        }}
+          transition: 'background-color 120ms ease, border-color 120ms ease',
+          '&:hover': {
+            backgroundColor: isError ? errorWashSurface(theme) : theme.vars.palette.role.hover,
+            borderColor: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.borderStrong,
+          },
+        })}
       >
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 0.5 }}>
+          <Typography
+            variant="labelSmall"
+            sx={(theme: Theme) => ({
+              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.signal,
+              fontWeight: 600,
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            })}
+          >
+            {action.name || action.type || 'Action'}
+          </Typography>
+          {action.status && (
+            <Typography
+              variant="labelSmall"
+              component="span"
+              sx={(theme: Theme) => ({
+                flexShrink: 0,
+                px: 1,
+                borderRadius: theme.vars.shape.radiusPill,
+                border: `1px solid ${theme.vars.palette.role.border}`,
+                backgroundColor: theme.vars.palette.role.surface,
+                color: statusToneColor(theme, action.status, isError),
+              })}
+            >
+              {action.status}
+            </Typography>
+          )}
+        </Box>
         <Typography
           variant="bodySmall"
-          sx={{
-            display: 'block',
-            color: isError ? 'error.main' : 'primary.main',
-            fontWeight: 600,
-            mb: 0.25,
-          }}
-        >
-          {action.name || action.type || 'Action'}
-        </Typography>
-        <Typography
-          variant="bodySmall"
-          sx={{
+          sx={(theme: Theme) => ({
             // Clamped rather than free-flowing since a reasoning model's row
             // holds its ENTIRE chain of thought (`lib/chatStreamReasoning.ts`),
             // which is hundreds of lines and would bury the answer under its
@@ -115,10 +221,10 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
             WebkitBoxOrient: 'vertical',
             WebkitLineClamp: 8,
             overflow: 'hidden',
-            color: 'text.secondary',
+            color: theme.vars.palette.role.textMuted,
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-word',
-          }}
+          })}
         >
           {displayText || '...'}
         </Typography>
@@ -129,22 +235,28 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
           <Typography
             data-testid="chat-tool-action-partial-output"
             variant="bodySmall"
-            sx={{ display: 'block', mt: 0.25, color: 'warning.main', fontWeight: 600 }}
+            sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.warning, fontWeight: 600 })}
           >
             {t('chatMessages.actionView.partialOutput', 'Partial output — some of this result did not arrive.')}
           </Typography>
         ) : null}
         {/* A metered tool the budget refused (#1238) links to Usage exactly as
             a refused model call does. */}
-        {isError ? <BudgetUsageLink code={toolResultBudgetCode(action.toolOutputs)} /> : null}
+        {isError ? <BudgetUsageLink code={toolResultBudgetCode(formattedOutputs)} /> : null}
         {/* A cloud thread's pull request (ADR-0034 decision 10) links to the forge. */}
-        {isError ? null : <PullRequestLink name={action.name} output={action.toolOutputs} />}
+        {isError ? null : <PullRequestLink name={action.name} output={formattedOutputs} />}
       </Box>
-      <ToolModal
-        open={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        toolAction={action}
-      />
+      {isModalOpen ? (
+        <ToolModalErrorBoundary onClose={handleClose}>
+          <Suspense fallback={null}>
+            <LazyToolModal
+              open={isModalOpen}
+              onClose={handleClose}
+              toolAction={action}
+            />
+          </Suspense>
+        </ToolModalErrorBoundary>
+      ) : null}
     </>
   );
 }

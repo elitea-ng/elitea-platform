@@ -6,7 +6,7 @@ package adminui
 // an empty admin sidebar, caused by reading one credential source and not the
 // other. 0117 opens the identical hole from the other side: the
 // `elitea_session` cookie now carries an OPAQUE identifier and no claims, so
-// the HMAC reader finds nothing in it, `Permissions` stays empty, and every
+// the HMAC reader finds nothing in it, `Access` stays unauthenticated, and every
 // nav item disappears again. The operator sees their own avatar and nothing
 // else, and ten implemented pages are reachable only by typing a URL.
 //
@@ -84,8 +84,8 @@ func TestServeSPA_ServerSideSessionFillsTheOperatorIn(t *testing.T) {
 		t.Fatalf("email/name = %q/%q, want the session's address",
 			injected.UserEmail, injected.UserName)
 	}
-	if len(injected.Permissions) != 1 || injected.Permissions[0] != "models.applications.detail" {
-		t.Fatalf("permissions = %v, want the resolver's answer", injected.Permissions)
+	if injected.Access != accessGranted {
+		t.Fatalf("access = %q, want the resolver's answer", injected.Access)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestServeSPA_RefusedServerSideSessionInjectsNothing(t *testing.T) {
 			Sessions: stubSessions{err: refusal},
 		}, serverSessionCookie(t))
 
-		if injected.UserID != nil || injected.UserEmail != "" || len(injected.Permissions) != 0 {
+		if injected.UserID != nil || injected.UserEmail != "" || injected.Access == accessGranted {
 			t.Fatalf("a session refused with %v injected %+v, want nothing", refusal, injected)
 		}
 	}
@@ -161,8 +161,8 @@ func TestServeSPA_TheResolverSeesABrowserSession(t *testing.T) {
 			t.Fatalf("%s: the resolver got kind %q ref %d, want session ref %d",
 				tc.name, seen.CredentialKind, seen.BrowserSessionRef, tc.wantRef)
 		}
-		if len(injected.Permissions) != 1 {
-			t.Fatalf("%s: permissions = %v, want the operator's", tc.name, injected.Permissions)
+		if injected.Access != accessGranted {
+			t.Fatalf("%s: access = %q, want the operator's", tc.name, injected.Access)
 		}
 	}
 }

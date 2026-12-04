@@ -33,6 +33,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 )
 
@@ -81,10 +83,10 @@ func (a *signInAttempts) admit(w http.ResponseWriter, r *http.Request, stage bro
 	}
 	if errors.Is(err, browserapp.ErrAttemptLimited) {
 		setSignInRetryAfter(w, retryAfter)
-		http.Error(w, "too many sign-in attempts", http.StatusTooManyRequests)
+		httperr.Write(w, r, slog.Default(), http.StatusTooManyRequests, faults.New(faults.AuthTooManyAttempts, err, slog.String("stage", string(stage))))
 		return false
 	}
-	http.Error(w, "single sign-on is not available", http.StatusServiceUnavailable)
+	httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err, slog.String("stage", string(stage))))
 	return false
 }
 

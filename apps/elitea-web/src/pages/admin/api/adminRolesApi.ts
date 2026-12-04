@@ -30,6 +30,7 @@ import {
 } from '@tanstack/react-query';
 
 import { PermissionCatalogueEntry } from '@/shared/api/generated/model/permissionCatalogueEntry.zod';
+import { PermissionMatrixRoleColumn } from '@/shared/api/generated/model/permissionMatrixRoleColumn.zod';
 import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { t } from '@/shared/i18n';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
@@ -61,6 +62,12 @@ export interface PermissionMatrixRow {
 export interface PermissionMatrixData {
   readonly rows: PermissionMatrixRow[];
   readonly deprecated: readonly string[];
+  /**
+   * The role columns whose set is locked: the deployment's seed record holds
+   * a row for them (`roles[].built_in`, ADR-0059 R0.7), and the server
+   * refuses any edit of their set (`role_set_locked`).
+   */
+  readonly locked: readonly string[];
 }
 
 export interface PermissionMatrixTarget {
@@ -210,6 +217,18 @@ function deprecatedNames(response: unknown): string[] {
   });
 }
 
+/** The role columns a matrix body's `roles` marks built-in (locked); an unparsed entry marks nothing. */
+function lockedRoleNames(response: unknown): string[] {
+  const body = unwrapBody(response);
+  if (typeof body !== 'object' || body === null) return [];
+  const roles = (body as { roles?: unknown }).roles;
+  if (!Array.isArray(roles)) return [];
+  return roles.flatMap((entry: unknown) => {
+    const parsed = PermissionMatrixRoleColumn.safeParse(entry);
+    return parsed.success && parsed.data.built_in ? [parsed.data.name] : [];
+  });
+}
+
 /** `GET /admin/permissions/{scope}/{targetMode}` — the whole matrix, unpaginated. */
 export function usePermissionMatrix(
   target: PermissionMatrixTarget,
@@ -223,6 +242,7 @@ export function usePermissionMatrix(
       return {
         rows: unwrapListPage<PermissionMatrixRow>(response, 'adminPermissionMatrix').rows,
         deprecated: deprecatedNames(response),
+        locked: lockedRoleNames(response),
       };
     },
   });

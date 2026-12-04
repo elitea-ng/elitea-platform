@@ -21,6 +21,7 @@ use elitea_agent_runtime::graph::http_action::{
 };
 use serde_json::{Map, Value};
 
+use super::node_events::PipelineNodeEventSender;
 use super::node_recovery::{NodeFailure, NodeFailureClass, ReplaySafety};
 use super::node_recovery_owner::{
     HTTP_RECEIPT_AUDIENCE, NodeRecoveryOwnerProof, NodeRecoveryOwnerProofKind,
@@ -102,6 +103,7 @@ pub(crate) struct HttpActionAttempt {
     /// 5d-3: when true, a missing scope provider fails closed (`AuthorizationDenied`)
     /// rather than ever falling back to root authority (`scope_ref: None`).
     require_scope_ref: bool,
+    events: Option<PipelineNodeEventSender>,
 }
 
 impl HttpActionAttempt {
@@ -136,7 +138,13 @@ impl HttpActionAttempt {
             transport_retry_base_ms: DEFAULT_TRANSPORT_RETRY_BASE_MS,
             scope_provider: None,
             require_scope_ref: false,
+            events: None,
         }
+    }
+
+    pub(crate) fn with_events(mut self, events: Option<PipelineNodeEventSender>) -> Self {
+        self.events = events;
+        self
     }
 
     /// 5d-3: bind the saved-child scope provider for fan-out/nested HTTP execution.
@@ -343,7 +351,11 @@ impl HttpActionAttempt {
             }
             HttpActionReceiptState::Failed => {
                 let code = receipt.failure_code.as_deref().unwrap_or("");
-                Err(map_failed_receipt(code, response.retryable, self.retries_enabled).into())
+                Err(map_failed_receipt(
+                    code,
+                    response.retryable,
+                    self.retries_enabled,
+                ))
             }
         }
     }
@@ -447,10 +459,36 @@ impl HttpActionAttempt {
                 }
                 Err(rpc_error) => {
                     let pre_dispatch = transport_try == 0 && !authority.recovering_started();
-                    return Err(map_rpc_error(rpc_error, effect_id, pre_dispatch).into());
+                    return Err(map_rpc_error(rpc_error, effect_id, pre_dispatch));
                 }
             }
         }
+    }
+    async fn report_terminal_stop(
+        &self,
+        context: &NodeContext,
+        code: &'static str,
+        class: NodeFailureClass,
+    ) -> Result<(), GraphError> {
+        let fault_code = http_fault_for(Some(code), class);
+        elitea_faults::fault!(
+            tracing::Level::ERROR,
+            code = fault_code,
+            event = "pipeline_http_node_failed",
+            node_id = self.definition.id(),
+            graph_thread = context.config.thread_id.as_str(),
+            graph_step = context.step,
+            failure_class = ?class,
+            error_code = code,
+            execution_id = self.execution_id.as_str(),
+            support_ref = self.execution_id.as_str()
+        );
+        if let Some(events) = &self.events {
+            events.send_execution_failure(code).await.map_err(|_| {
+                GraphError::Other("The pipeline failure channel closed.".to_owned())
+            })?;
+        }
+        Ok(())
     }
 }
 
@@ -467,6 +505,62 @@ impl NodeAttemptBody for HttpActionAttempt {
     }
 
     async fn execute_attempt_reported(
+        &self,
+        context: &NodeContext,
+        authority: &NodeAttemptAuthority,
+    ) -> Result<NodeOutput, NodeAttemptReportedFailure> {
+        self.execute_attempt_inner(context, authority)
+            .await
+            .map_err(with_http_terminal_code)
+    }
+
+    async fn report_terminal_failure(
+        &self,
+        context: &NodeContext,
+        _: &NodeAttemptAuthority,
+        code: &'static str,
+    ) -> Result<(), GraphError> {
+        self.report_terminal_stop(context, code, NodeFailureClass::Unknown)
+            .await
+    }
+
+    async fn report_terminal_failure_classified(
+        &self,
+        context: &NodeContext,
+        _: &NodeAttemptAuthority,
+        code: &'static str,
+        class: NodeFailureClass,
+    ) -> Result<(), GraphError> {
+        self.report_terminal_stop(context, code, class).await
+    }
+
+    async fn report_restored_terminal_failure(
+        &self,
+        context: &NodeContext,
+        class: NodeFailureClass,
+    ) -> Result<(), GraphError> {
+        let fault_code = http_fault_for(None, class);
+        let code = if class == NodeFailureClass::Cancelled {
+            "pipeline.node_recovery.cancelled"
+        } else {
+            fault_code.as_str()
+        };
+        self.report_terminal_stop(context, code, class).await
+    }
+
+    fn retry_deadline_budget(&self) -> Option<(u64, u64)> {
+        let deadline = self.execution_deadline?;
+        let remaining_ms = deadline
+            .checked_duration_since(tokio::time::Instant::now())
+            .map_or(0, |duration| {
+                u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+            });
+        Some((remaining_ms, 1))
+    }
+}
+
+impl HttpActionAttempt {
+    async fn execute_attempt_inner(
         &self,
         context: &NodeContext,
         authority: &NodeAttemptAuthority,
@@ -570,16 +664,6 @@ impl NodeAttemptBody for HttpActionAttempt {
             attempt_deadline,
         )
         .await
-    }
-
-    fn retry_deadline_budget(&self) -> Option<(u64, u64)> {
-        let deadline = self.execution_deadline?;
-        let remaining_ms = deadline
-            .checked_duration_since(tokio::time::Instant::now())
-            .map_or(0, |duration| {
-                u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-            });
-        Some((remaining_ms, 1))
     }
 }
 
@@ -768,41 +852,120 @@ fn project_http_result(
     Ok(NodeOutput::new().with_update(output_key, value))
 }
 
-fn map_failed_receipt(code: &str, retryable: bool, retries_enabled: bool) -> NodeFailure {
+fn http_fault_for(
+    terminal_code: Option<&'static str>,
+    class: NodeFailureClass,
+) -> elitea_faults::Code {
+    use elitea_faults::codes;
+    match terminal_code {
+        Some(code) if code == codes::PIPELINE_HTTP_EGRESS_DENIED.as_str() => {
+            codes::PIPELINE_HTTP_EGRESS_DENIED
+        }
+        Some(code) if code == codes::PIPELINE_HTTP_UNAVAILABLE.as_str() => {
+            codes::PIPELINE_HTTP_UNAVAILABLE
+        }
+        Some(code) if code == codes::PIPELINE_HTTP_TIMEOUT.as_str() => codes::PIPELINE_HTTP_TIMEOUT,
+        _ => match class {
+            NodeFailureClass::AuthorizationDenied | NodeFailureClass::AuthenticationDenied => {
+                codes::PIPELINE_HTTP_EGRESS_DENIED
+            }
+            NodeFailureClass::DependencyUnavailable => codes::PIPELINE_HTTP_UNAVAILABLE,
+            NodeFailureClass::AttemptTimeout | NodeFailureClass::DeadlineInsufficient => {
+                codes::PIPELINE_HTTP_TIMEOUT
+            }
+            _ => codes::PIPELINE_HTTP_FAILED,
+        },
+    }
+}
+
+fn with_http_terminal_code(mut reported: NodeAttemptReportedFailure) -> NodeAttemptReportedFailure {
+    if reported.terminal_code.is_none() {
+        let code = if reported.failure.class == NodeFailureClass::Cancelled {
+            "pipeline.node_recovery.cancelled"
+        } else {
+            http_fault_for(None, reported.failure.class).as_str()
+        };
+        reported.terminal_code = Some(code);
+    }
+    reported
+}
+
+fn map_failed_receipt(
+    code: &str,
+    retryable: bool,
+    retries_enabled: bool,
+) -> NodeAttemptReportedFailure {
+    use elitea_faults::codes;
+    let reported = |failure: NodeFailure, terminal_code: &'static str| NodeAttemptReportedFailure {
+        failure,
+        terminal_code: Some(terminal_code),
+        failure_detail: None,
+        retry_after_ms: None,
+    };
     match code {
-        "policy_denied" | "authorization" | "egress_denied" | "redirect_refused" => {
+        "policy_denied" | "authorization" | "egress_denied" | "redirect_refused" => reported(
             NodeFailure::new(
                 NodeFailureClass::AuthorizationDenied,
                 ReplaySafety::NoExternalEffect,
-            )
-        }
-        "authentication" | "credential_missing" => NodeFailure::new(
-            NodeFailureClass::AuthenticationDenied,
-            ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_HTTP_EGRESS_DENIED.as_str(),
         ),
-        "nondeterministic_inputs" | "invalid_input" | "inputs_too_large" => NodeFailure::new(
-            NodeFailureClass::InvalidInput,
-            ReplaySafety::NoExternalEffect,
+        "authentication" | "credential_missing" => reported(
+            NodeFailure::new(
+                NodeFailureClass::AuthenticationDenied,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_HTTP_EGRESS_DENIED.as_str(),
         ),
-        "timeout" => map_transient_failed_receipt(
-            NodeFailureClass::AttemptTimeout,
-            retryable,
-            retries_enabled,
+        "inputs_too_large" => reported(
+            NodeFailure::new(
+                NodeFailureClass::InvalidInput,
+                ReplaySafety::NoExternalEffect,
+            ),
+            "pipeline.input_limit",
         ),
-        "rate_limited" => {
-            map_transient_failed_receipt(NodeFailureClass::RateLimited, retryable, retries_enabled)
-        }
-        "dependency_unavailable" => map_transient_failed_receipt(
-            NodeFailureClass::DependencyUnavailable,
-            retryable,
-            retries_enabled,
+        "nondeterministic_inputs" | "invalid_input" => reported(
+            NodeFailure::new(
+                NodeFailureClass::InvalidInput,
+                ReplaySafety::NoExternalEffect,
+            ),
+            "pipeline.input_invalid",
         ),
-        // Non-transient result failures ("response_too_large", "unexpected_status",
-        // "invalid_response") and any unrecognized/future Main failure codes fail
-        // closed without retrying.
-        _ => NodeFailure::new(
-            NodeFailureClass::InvalidResult,
-            ReplaySafety::NoExternalEffect,
+        "timeout" => reported(
+            map_transient_failed_receipt(
+                NodeFailureClass::AttemptTimeout,
+                retryable,
+                retries_enabled,
+            ),
+            codes::PIPELINE_HTTP_TIMEOUT.as_str(),
+        ),
+        "rate_limited" => reported(
+            map_transient_failed_receipt(NodeFailureClass::RateLimited, retryable, retries_enabled),
+            codes::PIPELINE_HTTP_FAILED.as_str(),
+        ),
+        "dependency_unavailable" => reported(
+            map_transient_failed_receipt(
+                NodeFailureClass::DependencyUnavailable,
+                retryable,
+                retries_enabled,
+            ),
+            codes::PIPELINE_HTTP_UNAVAILABLE.as_str(),
+        ),
+        "response_too_large" => reported(
+            NodeFailure::new(
+                NodeFailureClass::InvalidResult,
+                ReplaySafety::NoExternalEffect,
+            ),
+            "pipeline.result_limit",
+        ),
+        // Non-transient result failures ("unexpected_status", "invalid_response")
+        // and any unrecognized/future Main failure codes fail closed without retrying.
+        _ => reported(
+            NodeFailure::new(
+                NodeFailureClass::InvalidResult,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_HTTP_FAILED.as_str(),
         ),
     }
 }
@@ -831,52 +994,89 @@ fn map_rpc_error(
     error: HttpActionRpcError,
     effect_id: [u8; 32],
     pre_dispatch: bool,
-) -> NodeFailure {
+) -> NodeAttemptReportedFailure {
+    use elitea_faults::codes;
+    let reported = |failure: NodeFailure, terminal_code: &'static str| NodeAttemptReportedFailure {
+        failure,
+        terminal_code: Some(terminal_code),
+        failure_detail: None,
+        retry_after_ms: None,
+    };
     if !pre_dispatch {
         // A prior RPC carrying `effect_id` may already have crossed `Begin` on
         // Main; never downgrade to `NoExternalEffect` or an un-reconcilable class.
-        let class = match error {
-            HttpActionRpcError::Unavailable { .. } => NodeFailureClass::DependencyUnavailable,
-            HttpActionRpcError::Timeout => NodeFailureClass::AttemptTimeout,
+        let (class, code) = match error {
+            HttpActionRpcError::Unavailable { .. } => (
+                NodeFailureClass::DependencyUnavailable,
+                codes::PIPELINE_HTTP_UNAVAILABLE.as_str(),
+            ),
+            HttpActionRpcError::Timeout => (
+                NodeFailureClass::AttemptTimeout,
+                codes::PIPELINE_HTTP_TIMEOUT.as_str(),
+            ),
             HttpActionRpcError::PolicyDenied
             | HttpActionRpcError::AuthenticationDenied
             | HttpActionRpcError::NondeterministicInputs
             | HttpActionRpcError::InvalidInput
             | HttpActionRpcError::ResourceExhausted
             | HttpActionRpcError::InvalidReceipt
-            | HttpActionRpcError::Internal => NodeFailureClass::Unknown,
+            | HttpActionRpcError::Internal => (
+                NodeFailureClass::Unknown,
+                codes::PIPELINE_HTTP_FAILED.as_str(),
+            ),
         };
-        return NodeFailure::new(class, ReplaySafety::UnknownExternalEffect { effect_id });
+        return reported(
+            NodeFailure::new(class, ReplaySafety::UnknownExternalEffect { effect_id }),
+            code,
+        );
     }
     match error {
-        HttpActionRpcError::Unavailable { .. } => NodeFailure::new(
-            NodeFailureClass::DependencyUnavailable,
-            ReplaySafety::UnknownExternalEffect { effect_id },
+        HttpActionRpcError::Unavailable { .. } => reported(
+            NodeFailure::new(
+                NodeFailureClass::DependencyUnavailable,
+                ReplaySafety::UnknownExternalEffect { effect_id },
+            ),
+            codes::PIPELINE_HTTP_UNAVAILABLE.as_str(),
         ),
         // Always emit AttemptTimeout (never DeadlineInsufficient) when paired with
         // UnknownExternalEffect so the emitted NodeRecoveryRequiredReceipt passes
         // validate() and Main's noderecovery contract.
-        HttpActionRpcError::Timeout => NodeFailure::new(
-            NodeFailureClass::AttemptTimeout,
-            ReplaySafety::UnknownExternalEffect { effect_id },
+        HttpActionRpcError::Timeout => reported(
+            NodeFailure::new(
+                NodeFailureClass::AttemptTimeout,
+                ReplaySafety::UnknownExternalEffect { effect_id },
+            ),
+            codes::PIPELINE_HTTP_TIMEOUT.as_str(),
         ),
-        HttpActionRpcError::PolicyDenied => NodeFailure::new(
-            NodeFailureClass::AuthorizationDenied,
-            ReplaySafety::NoExternalEffect,
+        HttpActionRpcError::PolicyDenied => reported(
+            NodeFailure::new(
+                NodeFailureClass::AuthorizationDenied,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_HTTP_EGRESS_DENIED.as_str(),
         ),
-        HttpActionRpcError::AuthenticationDenied => NodeFailure::new(
-            NodeFailureClass::AuthenticationDenied,
-            ReplaySafety::NoExternalEffect,
+        HttpActionRpcError::AuthenticationDenied => reported(
+            NodeFailure::new(
+                NodeFailureClass::AuthenticationDenied,
+                ReplaySafety::NoExternalEffect,
+            ),
+            codes::PIPELINE_HTTP_EGRESS_DENIED.as_str(),
         ),
         HttpActionRpcError::NondeterministicInputs
         | HttpActionRpcError::InvalidInput
-        | HttpActionRpcError::ResourceExhausted => NodeFailure::new(
-            NodeFailureClass::InvalidInput,
-            ReplaySafety::NoExternalEffect,
+        | HttpActionRpcError::ResourceExhausted => reported(
+            NodeFailure::new(
+                NodeFailureClass::InvalidInput,
+                ReplaySafety::NoExternalEffect,
+            ),
+            "pipeline.input_invalid",
         ),
-        HttpActionRpcError::InvalidReceipt | HttpActionRpcError::Internal => NodeFailure::new(
-            NodeFailureClass::Unknown,
-            ReplaySafety::UnknownExternalEffect { effect_id },
+        HttpActionRpcError::InvalidReceipt | HttpActionRpcError::Internal => reported(
+            NodeFailure::new(
+                NodeFailureClass::Unknown,
+                ReplaySafety::UnknownExternalEffect { effect_id },
+            ),
+            codes::PIPELINE_HTTP_FAILED.as_str(),
         ),
     }
 }

@@ -34,7 +34,7 @@ import TextField from '@mui/material/TextField';
 
 import { t } from '@/shared/i18n';
 
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import {
   toolkitTypeFailureReason,
@@ -51,7 +51,7 @@ export interface ToolkitTypeBulkDialogProps {
 
 export function ToolkitTypeBulkDialog({ open, types, onClose }: ToolkitTypeBulkDialogProps) {
   const access = useAdminWritable(ADMIN_ITEM.toolkits);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.toolkitTypeManage).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.toolkitTypeManage).disabled;
   const bulk = access.guard(useBulkToolkitTypePolicy());
 
   const [availability, setAvailability] = useState<ToolkitTypeAvailability>('disabled');

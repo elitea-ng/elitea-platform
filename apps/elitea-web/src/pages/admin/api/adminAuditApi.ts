@@ -25,15 +25,32 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
+import auditEventTypes from '../auditEventTypes.json';
+
 /** Only `administration` has a handler, server-side as in the legacy API. */
 const ADMIN_MODE = 'administration';
 
 /**
- * The event types the audit write path emits. `user` and `system` name the two
- * tabs, which differ ONLY in which of these they ask the server for.
+ * The event-type vocabulary of `centry.audit_events` and the tab each type is
+ * shown on (ADR-0058 E10.2). The JSON is the server's `audit.EventTypes`
+ * (`services/elitea-main/internal/audit/event_types.go`); a Go test fails when
+ * the two disagree.
  */
-export const USER_EVENT_TYPES = ['api', 'socketio', 'rpc', 'agent', 'tool', 'llm'] as const;
-export const SYSTEM_EVENT_TYPES = ['schedule', 'admin_task'] as const;
+export type AuditTabName = 'user' | 'system';
+
+interface AuditEventTypeEntry {
+  readonly event_type: string;
+  readonly tab: AuditTabName;
+}
+
+export const AUDIT_EVENT_TYPES: readonly AuditEventTypeEntry[] = (
+  auditEventTypes as { eventTypes: AuditEventTypeEntry[] }
+).eventTypes;
+
+/** The types the type dropdown offers on `tab`. */
+export function eventTypesOfTab(tab: AuditTabName): readonly string[] {
+  return AUDIT_EVENT_TYPES.filter((entry) => entry.tab === tab).map((entry) => entry.event_type);
+}
 
 /** `traces` groups spans by `trace_id`; `spans` lists them individually. */
 export type AuditViewMode = 'traces' | 'spans';
@@ -122,7 +139,13 @@ export interface AuditHeatmap {
  */
 export interface AuditQueryFilters {
   readonly search?: string | undefined;
-  /** Comma-joined server-side; the page always sends the active tab's whole set. */
+  /**
+   * The Audit Trail tab. The server resolves it: the system tab is the system
+   * types, the user tab EVERY other type, so a type the vocabulary does not
+   * name (a legacy `llm` row) still shows rather than on no tab.
+   */
+  readonly tab?: AuditTabName | undefined;
+  /** One chosen type (comma-joined server-side), narrowing within the tab. */
   readonly eventTypes?: string | undefined;
   readonly onlyErrors?: boolean | undefined;
   readonly userId?: string | undefined;
@@ -167,6 +190,7 @@ const adminAuditKeys = {
 
 function appendFilters(query: URLSearchParams, filters: AuditQueryFilters): void {
   if (filters.search) query.set('search', filters.search);
+  if (filters.tab) query.set('tab', filters.tab);
   if (filters.eventTypes) query.set('event_type', filters.eventTypes);
   // Only ever sent as `true`: the server reads it as "errors only", so sending
   // `false` would have to mean "successes only", which it does not.

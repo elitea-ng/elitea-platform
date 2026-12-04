@@ -67,10 +67,13 @@ const (
 	// AudienceArtifacts is the run project's artifact routes the worker's
 	// ArtifactObjectService calls reach.
 	AudienceArtifacts = "elitea-artifacts"
+	// AudienceOrchestrator is the run project's orchestrator capability
+	// discovery/admission routes reached over InternalToolService.
+	AudienceOrchestrator = "elitea-orchestrator"
 )
 
-// audiences is what Issue signs: every audience, in this order.
-var audiences = []string{AudienceModelGateway, AudienceArtifacts}
+// baseAudiences is what Issue always signs; AudienceOrchestrator is added only when Binding.Orchestrator is true.
+var baseAudiences = []string{AudienceModelGateway, AudienceArtifacts}
 
 // MaxLifetime is the signed ceiling. The lease is the real expiry; this only
 // bounds a token whose claim row outlived its run. It equals the runtime's
@@ -92,13 +95,14 @@ const keyDerivationLabel = "elitea/run-token/v1"
 // Binding is what a run token names: the run's claim, its project and its
 // actor (with the actor's personal access token row).
 type Binding struct {
-	ExecutionID string
-	Generation  uint64
-	ClaimID     string
-	FenceToken  []byte
-	ProjectID   int64
-	UserID      int64
-	TokenID     int64
+	ExecutionID  string
+	Generation   uint64
+	ClaimID      string
+	FenceToken   []byte
+	ProjectID    int64
+	UserID       int64
+	TokenID      int64
+	Orchestrator bool
 }
 
 func (b Binding) valid() bool {
@@ -157,9 +161,14 @@ func (s *Signer) Issue(binding Binding) (string, error) {
 		return "", errors.New("runtoken: the binding is incomplete")
 	}
 	now := s.now()
+	tokenAudiences := make([]string, len(baseAudiences), len(baseAudiences)+1)
+	copy(tokenAudiences, baseAudiences)
+	if binding.Orchestrator {
+		tokenAudiences = append(tokenAudiences, AudienceOrchestrator)
+	}
 	payload, err := json.Marshal(claims{
 		Version:     tokenVersion,
-		Audiences:   audiences,
+		Audiences:   tokenAudiences,
 		ExecutionID: binding.ExecutionID,
 		Generation:  binding.Generation,
 		ClaimID:     binding.ClaimID,
@@ -214,13 +223,14 @@ func (s *Signer) Verify(token, audience string) (Binding, error) {
 		return Binding{}, rejected("malformed")
 	}
 	binding := Binding{
-		ExecutionID: decoded.ExecutionID,
-		Generation:  decoded.Generation,
-		ClaimID:     decoded.ClaimID,
-		FenceToken:  fence,
-		ProjectID:   decoded.ProjectID,
-		UserID:      decoded.UserID,
-		TokenID:     decoded.TokenID,
+		ExecutionID:  decoded.ExecutionID,
+		Generation:   decoded.Generation,
+		ClaimID:      decoded.ClaimID,
+		FenceToken:   fence,
+		ProjectID:    decoded.ProjectID,
+		UserID:       decoded.UserID,
+		TokenID:      decoded.TokenID,
+		Orchestrator: slices.Contains(decoded.Audiences, AudienceOrchestrator),
 	}
 	if !binding.valid() {
 		return Binding{}, rejected("malformed")

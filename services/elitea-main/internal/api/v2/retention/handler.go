@@ -73,6 +73,7 @@ var enforcedBy = map[retention.DataClass]string{
 	retention.ClassGatewayRequestLog: "LLM gateway hourly prune",
 	retention.ClassAdminAudit:        "elitea-scheduler audit retention sweeper (after an administrator saves this row; until then AUDIT_RETENTION_DAYS)",
 	retention.ClassSecurityAudit:     "elitea-scheduler security audit outbox sweeper (after an administrator saves this row; until then SECURITY_AUDIT_OUTBOX_RETENTION_DAYS)",
+	retention.ClassSecuritySignal:    "elitea-scheduler security signal epoch sweeper (scheduler.security_signal_retention), whole closed epochs by their newest row; the seeded row applies without a save",
 }
 
 type policyView struct {
@@ -201,7 +202,7 @@ func (h *Handler) SetPlatformPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: "retention", Action: "retention.policy.update", EntityType: "retention_policy",
+		EventType: audit.EventTypeRetention, Action: "retention.policy.update", EntityType: "retention_policy",
 		EntityName: string(class) + " " + describeMax(body.MaxAgeDays.value),
 	})
 	check := tokenRule(r, adminaccess.RetentionPolicyPattern)
@@ -240,7 +241,7 @@ func (h *Handler) SetProjectOverride(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: "retention", Action: "retention.override.set", EntityType: "retention_policy",
+		EventType: audit.EventTypeRetention, Action: "retention.override.set", EntityType: "retention_policy",
 		EntityName: string(class) + " " + describeMax(body.MaxAgeDays), ProjectID: &projectID,
 	})
 	check := tokenRule(r, adminaccess.RetentionProjectPolicyPattern)
@@ -268,7 +269,7 @@ func (h *Handler) DeleteProjectOverride(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: "retention", Action: "retention.override.delete", EntityType: "retention_policy",
+		EventType: audit.EventTypeRetention, Action: "retention.override.delete", EntityType: "retention_policy",
 		EntityName: string(class), ProjectID: &projectID,
 	})
 	check := tokenRule(r, adminaccess.RetentionProjectPolicyPattern)
@@ -389,7 +390,7 @@ func (h *Handler) CreateHold(w http.ResponseWriter, r *http.Request) {
 		Reason: strings.TrimSpace(body.Reason), CreatedBy: userID,
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: "legal_hold", Action: "legal_hold.create", EntityType: "legal_hold",
+		EventType: audit.EventTypeLegalHold, Action: "legal_hold.create", EntityType: "legal_hold",
 		EntityName: holdSubject(hold), ProjectID: hold.ProjectID,
 	})
 	stored, err := h.store.CreateHold(r.Context(), hold)
@@ -398,7 +399,7 @@ func (h *Handler) CreateHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: "legal_hold", Action: "legal_hold.create", EntityType: "legal_hold",
+		EventType: audit.EventTypeLegalHold, Action: "legal_hold.create", EntityType: "legal_hold",
 		EntityID: &stored.ID, EntityName: holdSubject(stored), ProjectID: stored.ProjectID,
 	})
 	writeJSON(w, http.StatusCreated, viewHold(stored))
@@ -426,7 +427,7 @@ func (h *Handler) ReleaseHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: "legal_hold", Action: "legal_hold.release", EntityType: "legal_hold", EntityID: &id,
+		EventType: audit.EventTypeLegalHold, Action: "legal_hold.release", EntityType: "legal_hold", EntityID: &id,
 	})
 	stored, err := h.store.ReleaseHold(r.Context(), id, userID, strings.TrimSpace(body.Reason))
 	if err != nil {
@@ -434,7 +435,7 @@ func (h *Handler) ReleaseHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: "legal_hold", Action: "legal_hold.release", EntityType: "legal_hold", EntityID: &id,
+		EventType: audit.EventTypeLegalHold, Action: "legal_hold.release", EntityType: "legal_hold", EntityID: &id,
 		EntityName: holdSubject(stored), ProjectID: stored.ProjectID,
 	})
 	writeJSON(w, http.StatusOK, viewHold(stored))

@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/failmode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
 // scrape performs GET on url and returns the status and the body.
@@ -432,5 +434,68 @@ func TestMetricsRoute_ServesTheMetricTheHPAScalesOn(t *testing.T) {
 	// relation to concurrent streams.
 	if !strings.Contains(body, "# TYPE "+hpaMetric+" gauge") {
 		t.Fatalf("%q is not declared a gauge on /metrics:\n%s", hpaMetric, body)
+	}
+}
+
+// blockingSink never finishes a write until released, so the Recorder's
+// bounded buffer fills.
+type blockingSink struct{ release chan struct{} }
+
+func (s blockingSink) WriteBatch(ctx context.Context, _ []requestlog.Record) error {
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+	}
+	return nil
+}
+
+func (blockingSink) Prune(context.Context, time.Time) (int64, error) { return 0, nil }
+
+// TestMetricsRoute_ServesTheRequestLogDroppedCounter is ADR-0058 E1.1 (#2342):
+// the request-log records a full buffer drops are counted on /metrics, and
+// the counter moves when the buffer is full.
+func TestMetricsRoute_ServesTheRequestLogDroppedCounter(t *testing.T) {
+	srv := newMetricsServer(t)
+	read := func() int64 {
+		status, body := scrape(t, srv.URL+"/metrics")
+		if status != http.StatusOK {
+			t.Fatalf("status = %d", status)
+		}
+		if !strings.Contains(body, "# TYPE "+requestlog.MetricRequestLogDropped+" counter") {
+			t.Fatalf("scrape does not carry %s:\n%s", requestlog.MetricRequestLogDropped, body)
+		}
+		for _, line := range strings.Split(body, "\n") {
+			if value, ok := strings.CutPrefix(line, requestlog.MetricRequestLogDropped+" "); ok {
+				n, err := strconv.ParseInt(value, 10, 64)
+				if err != nil {
+					t.Fatalf("value %q: %v", value, err)
+				}
+				return n
+			}
+		}
+		t.Fatalf("no sample line for %s", requestlog.MetricRequestLogDropped)
+		return 0
+	}
+	before := read()
+
+	sink := blockingSink{release: make(chan struct{})}
+	recorder := requestlog.New(sink, nil)
+	// The writer holds at most one batch; the buffer holds BufferSize more.
+	sent := requestlog.BufferSize + requestlog.FlushBatch + 100
+	for range sent {
+		recorder.Record(requestlog.Record{Route: "/llm/v1/chat/completions"})
+	}
+	close(sink.release)
+	stop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	recorder.Stop(stop)
+
+	if recorder.Dropped() < 100 {
+		t.Fatalf("recorder dropped %d, want at least 100", recorder.Dropped())
+	}
+	// The counter is process-wide: another test's recorder may drop too, so
+	// the route must show at least this recorder's drops.
+	if got := read() - before; got < recorder.Dropped() {
+		t.Fatalf("/metrics moved by %d, want at least the %d the recorder dropped", got, recorder.Dropped())
 	}
 }

@@ -496,21 +496,23 @@ fn hydration_reason(error: &SandboxCallError) -> &'static str {
 }
 
 fn hydration_failure(reason: &'static str, index: usize) -> CodePreparationFailure {
-    tracing::warn!(
+    elitea_faults::fault!(
+        tracing::Level::WARN,
+        code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
         event = "code_hydration_failed",
-        reason,
-        index,
-        "Python dependency hydration failed"
+        reason = reason,
+        index = index
     );
     CodePreparationFailure::Failed
 }
 
 fn hydration_unconfirmed(reason: &'static str, index: usize) -> CodePreparationFailure {
-    tracing::warn!(
+    elitea_faults::fault!(
+        tracing::Level::WARN,
+        code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
         event = "code_hydration_unconfirmed",
-        reason,
-        index,
-        "Python dependency hydration could not be confirmed"
+        reason = reason,
+        index = index
     );
     CodePreparationFailure::Unconfirmed
 }

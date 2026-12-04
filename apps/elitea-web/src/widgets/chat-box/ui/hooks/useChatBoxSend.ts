@@ -13,10 +13,7 @@ import { t } from "@/shared/i18n";
 
 import { pickIdAndUuid } from "../ChatBox.helpers";
 import { useOneConversationCreate } from "./useOneConversationCreate";
-import {
-  NO_STREAM_TRANSPORT,
-  type StreamStartOutcome,
-} from "./useChatBoxHandlers.helpers";
+import { NO_STREAM_TRANSPORT, type StreamStartOutcome } from "./useChatBoxHandlers.helpers";
 import {
   adhocParticipants,
   buildChatStreamContext,
@@ -33,6 +30,7 @@ import {
   type UploadAttachmentsOutcome,
 } from "./useChatBoxSend.helpers";
 import { addressedIdsOf, isPeopleOnlyPayload, NO_TARGET, startParticipantId, targetForAddressed, type ResolvedTarget } from "./useChatBoxSend.floor";
+import { useResolveSendUnattendedGrant } from "./useChatBoxSend.unattended";
 
 /** @public Params for `useChatBoxSend`. */
 export interface UseChatBoxSendParams {
@@ -82,6 +80,8 @@ export interface UseChatBoxSendParams {
   readonly unattended?: (() => Readonly<Record<string, unknown>> | undefined) | undefined;
   /** Steering frames of the owned run (contract 1.27), passed to the transport. */
   readonly onSteerEvent?: ((event: string, frame: ExecutionEventData) => void) | undefined;
+  /** When defined and not on an agent editor surface, sends unpinned turns with `orchestrator: { enabled }`. */
+  readonly orchestratorEnabled?: boolean | undefined;
 }
 
 /** @public */
@@ -154,7 +154,14 @@ export function useChatBoxSend(
   );
   // The composer's target and the roster an address picks from (one dependency for the start callback's budget).
   const { target = NO_TARGET } = params;
-  const routing = useMemo(() => ({ target, participants: params.participants }), [target, params.participants]);
+  const routing = useMemo(
+    () => ({
+      target,
+      participants: params.participants,
+      orchestratorEnabled: !isAgentsPage ? params.orchestratorEnabled : undefined,
+    }),
+    [target, params.participants, isAgentsPage, params.orchestratorEnabled],
+  );
   // The participant the last turn went to: its answer keeps that identity, even when the message addressed another agent or the history moves the target mid-turn.
   const [turn, setTurn] = useState<{ readonly conversationUuid: string; readonly target: ResolvedTarget }>();
   const answerer = turn !== undefined && turn.conversationUuid === params.conversationUuid ? turn.target : target;
@@ -170,6 +177,7 @@ export function useChatBoxSend(
   });
   const { startDetailed, resumeDetailed, regenerateDetailed } = transport;
   const requireTestTransport = useEditorTestTransport(params.editorTest, transport);
+  const resolveUnattendedGrant = useResolveSendUnattendedGrant(projectIdString, unattended);
 
   const startStreamedExecution = useCallback(
     async ({
@@ -194,15 +202,16 @@ export function useChatBoxSend(
       // That resolver joins on `entity_name='dummy'` and answers 422 for an
       // agent participant.
       const sendTarget = targetForAddressed(routing.target, routing.participants, addressedIdsOf(payload["addressedTo"])); // ADR-0050 7c
-      const isApplicationTurn =
-        resolveStartContract(sendTarget.participant) === conversationApi.contracts.application;
+      const orchestratorFlag = routing.orchestratorEnabled;
+      const contract = resolveStartContract(sendTarget.participant, orchestratorFlag);
+      const isApplicationTurn = contract === conversationApi.contracts.application;
       if (
         (sendTarget.participant as { readonly entity_name?: unknown } | null | undefined)
           ?.entity_name === "user"
       )
         return requireTestTransport(NO_STREAM_TRANSPORT);
       const targetParticipantId = sendTarget.participantId;
-      const grant = unattended?.();
+      const grant = await resolveUnattendedGrant(sendTarget.participant);
       const bodyParams = {
         mcpTokens: await getExecutionTokens(projectIdString),
         conversationUuid,
@@ -210,6 +219,7 @@ export function useChatBoxSend(
         payload,
         ...modelRequest,
         isApplicationTurn,
+        ...(orchestratorFlag !== undefined ? { orchestratorEnabled: orchestratorFlag } : {}),
         // An address the composer's target is not part of goes to the first addressee.
         participantId: startParticipantId({ isApplicationTurn, redirected: sendTarget !== routing.target, payloadParticipantId: payload["participant_id"], targetParticipantId }),
       };
@@ -220,7 +230,7 @@ export function useChatBoxSend(
       if (body === undefined) return requireTestTransport(NO_STREAM_TRANSPORT);
       setTurn({ conversationUuid, target: sendTarget });
       const start = (startBody: Record<string, unknown>) =>
-        startDetailed({ projectId, conversationUuid, contract: resolveStartContract(sendTarget.participant), body: startBody });
+        startDetailed({ projectId, conversationUuid, contract, body: startBody });
       const outcome = await start(body);
       // ADR-0045: "Run to completion" is on by default, but an administrator
       // can turn grants off. Then the control hides for this page load. A
@@ -239,7 +249,7 @@ export function useChatBoxSend(
       modelRequest,
       getInternalToolsForSend,
       routing,
-      unattended,
+      resolveUnattendedGrant,
     ],
   );
 
@@ -357,14 +367,8 @@ export function useChatBoxSend(
   const uploadAttachmentsForSend = useCallback(
     async (conversationId: string | number, files: readonly File[]) => {
       const cfg = getConfig();
-      if (cfg.status !== "ok" || projectId === undefined)
-        return { success: true, uploaded: [] };
-      const outcome = await deps.uploadAttachments({
-        baseUrl: cfg.config.vite_server_url,
-        projectId: String(projectId),
-        conversationId: String(conversationId),
-        attachments: files,
-      });
+      if (cfg.status !== "ok" || projectId === undefined) return { success: true, uploaded: [] };
+      const outcome = await deps.uploadAttachments({ baseUrl: cfg.config.vite_server_url, projectId: String(projectId), conversationId: String(conversationId), attachments: files });
       return { success: outcome.success, uploaded: outcome.uploaded };
     },
     [deps, projectId],
@@ -376,11 +380,7 @@ export function useChatBoxSend(
     (turn: ReattachableTurn): boolean => {
       if (projectId === undefined || conversationUuid === undefined) return false;
       return reattach({
-        projectId,
-        conversationUuid,
-        executionId: turn.executionId,
-        responseMessageId: turn.messageId,
-        questionId: turn.questionId,
+        projectId, conversationUuid, executionId: turn.executionId, responseMessageId: turn.messageId, questionId: turn.questionId,
         ...(turn.replay ? { replay: turn.replay } : {}),
       });
     },
@@ -388,13 +388,8 @@ export function useChatBoxSend(
   );
 
   return {
-    startStreamedExecution,
-    continueStreamedExecution,
-    regenerateStreamedExecution,
-    reattachStreamedExecution,
-    isStreaming: transport.isStreaming,
-    stopStreamedExecution: transport.stop, streamTarget: transport.runTarget,
-    createConversationForSend,
-    uploadAttachmentsForSend,
+    startStreamedExecution, continueStreamedExecution, regenerateStreamedExecution, reattachStreamedExecution,
+    isStreaming: transport.isStreaming, stopStreamedExecution: transport.stop, streamTarget: transport.runTarget,
+    createConversationForSend, uploadAttachmentsForSend,
   };
 }

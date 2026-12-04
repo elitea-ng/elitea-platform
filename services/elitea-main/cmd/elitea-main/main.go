@@ -127,6 +127,11 @@ func main() {
 		os.Exit(0)
 	}
 
+	// The security signals derived from admin.access.changed (ADR-0059 R1.6),
+	// before any command runs, so the server and every operator command
+	// (admin-role among them) derive them in the transaction of the change.
+	installedSecuritySignals.Store(installSecuritySignals(os.LookupEnv, len(os.Args) > 1))
+
 	// A one-shot operator command in the same image (legacy_pgvector_orphans.go):
 	// it runs and exits, and never starts the service.
 	if len(os.Args) > 1 && os.Args[1] == legacyOrphansCommand {
@@ -365,6 +370,17 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	defer pool.Close()
 	enableProvisionalGrants(ctx, pool, logger)
+	// The security signal keys (ADR-0058 E0.14a): read again on a timer, and
+	// a dropped episode raised while the deployment key is missing. Deferred
+	// after pool.Close, so it is stopped and joined before the pool closes.
+	defer startSecuritySignalKeys(ctx, installedSecuritySignals.Load(), pool, logger)()
+	// The gateway's signals that could not be published and have no table
+	// backstop (ADR-0058 E1.10c): platform.signal_dropped from the per-replica
+	// counts the gateway writes. Joined before the pool closes.
+	defer startGatewayDropPoller(ctx, installedSecuritySignals.Load(), pool, logger)()
+	// The severity overrides (ADR-0058 decision 8): read once before the
+	// server serves. A failure is logged; the first signal reads them again.
+	primeSecuritySignalOverrides(ctx, installedSecuritySignals.Load(), pool, logger)
 
 	// The credential governance profile (ADR-0039, #1111). Resolved before any
 	// admission path exists, so a refused governed boot admits nothing.
@@ -386,12 +402,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The runtime safety metrics (ADR-0041: active suspensions, breaker
 	// trips), served on the main metrics listener with the audit export's.
 	safetyMetrics := breaker.NewMetrics()
-	// The break-glass metrics (ADR-0059 R2.10a): the active elevations, read
-	// from the ledger at scrape time, and this replica's activations.
-	var breakGlassMetrics *adminaccess.BreakGlassMetrics
-	if pool != nil {
-		breakGlassMetrics = adminaccess.NewBreakGlassMetrics(pool)
-	}
+	// The break-glass metrics (ADR-0059 R2.10a, R2.10b): the active
+	// elevations and the overdue reviews, read from the ledger at scrape
+	// time, and this replica's activations.
+	breakGlassMetrics := newBreakGlassMetrics(pool)
 	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool,
 		safetyMetrics, breakGlassMetrics, logger)
 	if err != nil {
@@ -409,6 +423,26 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := startSecurityAuditRelay(ctx, credentialAdmission, credentialRevision, pool, logger, securityAuditExporter(auditExport)); err != nil {
 		return err
 	}
+	// Deferred after pool.Close, so it is stopped and joined before the pool
+	// closes, like the key timer.
+	stopSignalWindowSweeper, err := startSignalWindowSweeper(ctx, installedSecuritySignals.Load(), pool, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalWindowSweeper()
+	// The idle epoch rotator (ADR-0058 E0.7b): joined before the pool
+	// closes, like the window sweeper.
+	stopSignalIdleRotator, err := startSignalIdleRotator(ctx, installedSecuritySignals.Load(), pool, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalIdleRotator()
+	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
+	// after pool.Close, so its final drain runs after the HTTP servers
+	// stopped and before the pool closes. The request-path producers (E2.x,
+	// the remote agent inbound refusals of E2.7) offer to it.
+	signalBuffer, stopSignalBuffer := startSecuritySignalBuffer(ctx, installedSecuritySignals.Load(), pool, logger)
+	defer stopSignalBuffer()
 	// agentIdentity.Broker opens the run-scoped agent session at a governed
 	// run's first credential redemption (#1118).
 	securityInvalidations, err := securityInvalidationsAtBoot(credentialAdmission, logger)
@@ -851,6 +885,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// needs it and the block that builds it is conditional. Nil is the
 	// "no server-side sessions" value every consumer accepts.
 	var sessionManager *browsersession.Manager
+	// browserSessionStore is the store behind sessionManager: it ends a
+	// session's elevation with the session (ADR-0059 R2.11), so the
+	// elevation start controls name it (elevation_start_controls.go).
+	var browserSessionStore *browsersession.PostgresStore
+	// sealedSignIn composes the sealed break-glass sign-in page (ADR-0059
+	// R2.7b); nil without a single sign-on plane.
+	var sealedSignIn *api.SealedSignInComposition
 	oidcCfg, err := v2auth.OIDCConfigFromEnv()
 	if err != nil {
 		return fmt.Errorf("load OIDC configuration: %w", err)
@@ -866,30 +907,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// replacing or disabling a provider needs no restart — only introducing the
 	// first one on a deployment that had none does.
 	identityProviderStore := identityproviders.NewStore(pool)
-	var storedSAMLProvider, storedOIDCProvider bool
-	storedSAMLProvider, err = v2auth.HasEnabledSAMLProvider(ctx, identityProviderStore)
-	if err == nil {
-		storedOIDCProvider, err = v2auth.HasEnabledOIDCProvider(ctx, identityProviderStore)
-	}
-	switch {
-	case err == nil:
-	case identityproviders.IsSchemaMissing(err):
-		// The migration has not been applied to this database yet. Warn and
-		// continue WITHOUT the browser-auth plane, which is what this
-		// deployment did before the table existed at all.
-		//
-		// Failing the boot here would turn a schema-ordering hiccup — a pod
-		// that starts before the migration job finishes — into a total outage,
-		// and it would do so on deployments that use form authentication and
-		// never federate a login.
-		logger.Warn("identity provider table is absent; starting without single sign-on",
-			"err", err)
-	default:
-		// Any OTHER read failure IS fatal. A deployment that can reach its
-		// database and still cannot read this table must not start silently
-		// unfederated, with every login answering "single sign-on is not
-		// available" and no statement of why.
-		return fmt.Errorf("read the enabled identity provider: %w", err)
+	// A broken stored row is a degraded provider, never a failed boot
+	// (stored_identity_providers.go; ADR-0059 R2.7b).
+	storedSAMLProvider, storedOIDCProvider, err := storedIdentityProvidersAtBoot(ctx, identityProviderStore, logger)
+	if err != nil {
+		return err
 	}
 	var oidcSAMLHandler *v2auth.SAMLHandler
 	if oidcCfg != nil || storedOIDCProvider || storedSAMLProvider {
@@ -930,6 +952,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				return fmt.Errorf("compose the browser session manager: %w", managerErr)
 			}
 			sessionManager = browserSessions
+			browserSessionStore = store
 			logger.Info("server-side browser sessions are enabled",
 				"idle_timeout", sessionPolicy.IdleTimeout,
 				"absolute_lifetime", sessionPolicy.AbsoluteLifetime,
@@ -974,6 +997,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		); err != nil {
 			return err
 		}
+		// The sealed break-glass sign-in page (ADR-0059 R2.7b): the way in
+		// while the identity provider is down. The router mounts it only
+		// with every control of an elevation (internal/api/sealed_signin.go).
+		sealedSignIn, err = sealedSignInComposition(os.Getenv, pool, sessionManager != nil, appSecretKey,
+			authDocumentTrustedProxyCIDRs, logger)
+		if err != nil {
+			return err
+		}
 	}
 
 	// Governed Entra custody and exchangers (#1117). Nil with the flag off
@@ -983,7 +1014,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
-	if entraGoverned != nil {
+	if entraGoverned != nil && entraGoverned.Unsettled {
+		oidcOIDCHandler = oidcOIDCHandler.WithEntraUnsettled()
+	} else if entraGoverned != nil {
 		oidcOIDCHandler = oidcOIDCHandler.WithEntraGovernance(entraGoverned.Delegations)
 		oidcSessionHandler = oidcSessionHandler.WithEntraGovernance(entraGoverned.Delegations)
 	}
@@ -1046,7 +1079,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	// Inbound remote agents (ADR-0044 decision 4): delegation assertions
 	// on the MCP endpoint and the governed agent invocation policy.
-	remoteAgentInbound, err := remoteAgentInboundAtBoot(credentialAdmission, os.LookupEnv, pool, publicOrigin, logger)
+	remoteAgentInbound, err := remoteAgentInboundAtBoot(credentialAdmission, os.LookupEnv, pool, publicOrigin, logger,
+		remoteAgentRefusalSignals(signalBuffer))
 	if err != nil {
 		return err
 	}
@@ -1073,6 +1107,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+
+	// The sign-in planes Main started with, for the rules of a Form sign-in
+	// beside single sign-on (ADR-0059 R2.15): the resolver, the sign-in
+	// record and the posture check read them. An identity provider enabled
+	// in the database is read per request.
+	adminaccess.SetSignInPlanes(signInPlanesAtBoot(oidcCfg, oidcSessionHandler != nil, formGraph))
 
 	// A deployment where nobody can sign in through a browser is legal (an
 	// API-only install), but it is never what a first install meant.
@@ -2182,6 +2222,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 
 	var currentIndexStart http.Handler
 	var currentAgentStart http.Handler
+	var currentOrchestratorCapabilities http.Handler
+	var internalOrchestratorAdmit http.Handler
 	// The support assistant's half of the agent-execution wiring. It is
 	// assigned ONLY inside the `publicRoutes.AgentStart != nil` guard below:
 	// assigning a nil concrete value to an interface variable yields a
@@ -2629,6 +2671,26 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			)
 			if err != nil {
 				return fmt.Errorf("compose current agent-start route: %w", err)
+			}
+		}
+		if publicRoutes.OrchestratorCapabilities != nil {
+			currentOrchestratorCapabilities, err = agentexecutionapi.NewOrchestratorCapabilitiesRoute(
+				publicRoutes.OrchestratorCapabilities,
+				apiGroupAuth,
+				runTokens.Validator,
+				legacyrbac.NewPostgresResolver(pool),
+			)
+			if err != nil {
+				return fmt.Errorf("compose current orchestrator-capabilities route: %w", err)
+			}
+			internalOrchestratorAdmit, err = agentexecutionapi.NewOrchestratorAdmitLaunchRoute(
+				publicRoutes.OrchestratorCapabilities,
+				apiGroupAuth,
+				runTokens.Validator,
+				legacyrbac.NewPostgresResolver(pool),
+			)
+			if err != nil {
+				return fmt.Errorf("compose internal orchestrator-admit route: %w", err)
 			}
 		}
 		if publicRoutes.ToolkitExecuteRead != nil {
@@ -3200,9 +3262,21 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	defer stopMonitor()
 	go readinessMonitor.Run(monitorCtx)
 	r := api.NewRouter(api.RouterConfig{
+		// The access refusal signals of the request path (ADR-0058 E2.6a
+		// access.authz_denied, E2.9 access.escalation_refused).
+		AccessRefusals: accessRefusalSignals(signalBuffer),
+		// The client key those signals record: the limiters' trusted-proxy
+		// resolver; no trusted proxy list, no address.
+		AccessRefusalClientKey: accessRefusalClientKey(scimClientAddresses),
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
-		PostureInitialGlobalAdmins:    firstLoginPolicy.InitialGlobalAdmins,
+		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
+		// The break-glass posture checks (ADR-0059 R2.14b): the start-time
+		// configuration they read. The trusted proxy list is the one the
+		// sign-in limiters key on.
+		PostureBreakGlass:             breakGlassPostureSources(os.Getenv, scimClientAddresses.Configured()),
 		RetentionAdmin:                v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)),
+		ElevationStart:                elevationStartControls(browserSessionStore, formGraph.FormSessionStore()),
+		SealedSignIn:                  sealedSignIn,
 		AgentIdentityAdmin:            agentIdentity.Admin,
 		CredentialGrantsAdmin:         credentialGrantsAdminHandler,
 		CredentialProbe:               credentialProbeHandler,
@@ -3243,6 +3317,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DelegationCache:               runSafetySections.delegation,
 		ApprovalPolicyCache:           runSafetySections.approvalPolicy,
 		ContentControlsCache:          runSafetySections.contentControls,
+		SecuritySignalOverridesCache:  securitySignalOverridesCache(installedSecuritySignals.Load()),
 		AgentToolsCache:               runSafetySections.agentTools,
 		NativeAccess:                  native.validator,
 		NativeSecureCookies:           os.Getenv("COOKIE_SECURE") != "false",
@@ -3280,26 +3355,27 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			OIDCHandler:                oidcOIDCHandler,
 			SAMLHandler:                oidcSAMLHandler,
 		},
-		ProductionAuth:                productionAuth,
-		ProductionRuntime:             productionRuntime,
-		CurrentProjectInfo:            currentProjectInfo,
-		CurrentIndexTypes:             currentIndexTypes,
-		AttachmentExtensions:          attachmentExtensions,
-		AttachmentExtractionWarmer:    attachmentExtractionWarmer,
-		CurrentApplicationSkills:      currentApplicationSkills,
-		CurrentPromptContextReads:     currentPromptContextReads,
-		CurrentProjectList:            currentProjectList,
-		CurrentSocialAuthors:          currentSocialAuthors,
-		CurrentSocialAvatar:           currentSocialAvatar,
-		CurrentConfigurationAvailable: currentConfigurationAvailable,
-		CurrentConfigurationRead:      currentConfigurationRead,
-		CurrentConfigurationTypes:     currentConfigurationTypes,
-		InternalConfigurationTools:    internalConfigurationTools,
-		CurrentConfigurationMutation:  currentConfigurationMutation,
-		CurrentIndexStart:             currentIndexStart,
-		DeepWiki:                      deepwikiRoute,
-		Inventory:                     inventoryRoute,
-		CurrentAgentStart:             currentAgentStart,
+		ProductionAuth:                  productionAuth,
+		ProductionRuntime:               productionRuntime,
+		CurrentProjectInfo:              currentProjectInfo,
+		CurrentIndexTypes:               currentIndexTypes,
+		AttachmentExtensions:            attachmentExtensions,
+		AttachmentExtractionWarmer:      attachmentExtractionWarmer,
+		CurrentApplicationSkills:        currentApplicationSkills,
+		CurrentPromptContextReads:       currentPromptContextReads,
+		CurrentProjectList:              currentProjectList,
+		CurrentSocialAuthors:            currentSocialAuthors,
+		CurrentSocialAvatar:             currentSocialAvatar,
+		CurrentConfigurationAvailable:   currentConfigurationAvailable,
+		CurrentConfigurationRead:        currentConfigurationRead,
+		CurrentConfigurationTypes:       currentConfigurationTypes,
+		InternalConfigurationTools:      internalConfigurationTools,
+		CurrentConfigurationMutation:    currentConfigurationMutation,
+		CurrentIndexStart:               currentIndexStart,
+		DeepWiki:                        deepwikiRoute,
+		Inventory:                       inventoryRoute,
+		CurrentAgentStart:               currentAgentStart,
+		CurrentOrchestratorCapabilities: currentOrchestratorCapabilities,
 		// The support assistant's predict route delegates to the SAME
 		// agent-execution use case CurrentAgentStart's HTTP route drives — not a
 		// second pipeline. A support turn is an ordinary agent run in a hidden
@@ -3370,7 +3446,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// routes without also claiming a transcript reader.
 		SharedChatStore:      sharedChatLinksRepository(pool),
 		SharedChatTranscript: sharedChatTranscriptRepository(pool),
-		SkillsRepo:           skillsRepository(pool),
+		SkillsRepo:           skillsRepository(pool, objectStore),
 		FoldersRepo:          foldersRepository(pool),
 		EntityFoldersRepo:    entityFoldersRepository(pool),
 		// Skills pinned to a conversation and a project's trust in foreign skill
@@ -3440,6 +3516,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionRules:               dbActionRulesRepository(pool),
 		DBActionGuard:               dbActionGuard,
 	})
+	// The route templates signal.api may hold (ADR-0058 decision 7).
+	setSecuritySignalRoutes(installedSecuritySignals.Load(), r, logger)
+	// The drain of the gateway's security signal stream (ADR-0058 E1.8,
+	// #2349). Started after the route table is set, so a backlog it drains
+	// at start-up is checked against the router's routes. Deferred after the
+	// pool's and the NATS connection's close, so it is stopped and joined
+	// first.
+	defer startSecuritySignalDrain(ctx, installedSecuritySignals.Load(), pool, eventsNATS, os.LookupEnv, logger)()
 	if deletionReconcilerErr != nil {
 		return fmt.Errorf("start project deletion reconciler: %w", deletionReconcilerErr)
 	}
@@ -3471,7 +3555,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The internal platform gRPC listener (#1359 D1), when the runtime
 	// configuration opens one.
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
-		services, err := platformServices(r, platformClientsFromEnv(os.Getenv), logger)
+		services, err := platformServicesWithAdmit(r, internalOrchestratorAdmit, platformClientsFromEnv(os.Getenv), logger)
 		if err != nil {
 			return nil, err
 		}
@@ -3561,11 +3645,11 @@ func sharedChatTranscriptRepository(pool *pgxpool.Pool) sharedchat.TranscriptSto
 	return dbrepos.NewSharedChatLinksRepo(pool)
 }
 
-func skillsRepository(pool *pgxpool.Pool) v2skills.Repository {
+func skillsRepository(pool *pgxpool.Pool, store storage.ObjectStore) v2skills.Repository {
 	if pool == nil {
 		return nil
 	}
-	return dbrepos.NewSkillsRepo(pool)
+	return dbrepos.NewSkillsRepo(pool).WithObjectStore(store)
 }
 
 func conversationSkillsRepository(pool *pgxpool.Pool) v2conversationskills.Repository {

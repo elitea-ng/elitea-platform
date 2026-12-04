@@ -1345,7 +1345,120 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// (admin) and models.db_action_rules.list (admin, editor, viewer),
 	// including the per-project override rows. No foreign key to
 	// centry.project.
-	require.EqualValues(t, 288, Head(shared))
+	//
+	// 289: shared/0289_admin_elevation_unreviewed_item.sql, the item kind
+	// `unreviewed` of elitea_auth.admin_elevation_items that dates the move to
+	// unreviewed_no_reviewer, one per elevation, backfilled at the migration
+	// for elevations already in that state (issue 2607, ADR-0059 R2.14b). No
+	// permission.
+	//
+	// 291: shared/0291_scim_administration_role_bindings.sql, a SCIM group
+	// binding can name an administration role: scim_group_bindings.mode
+	// (project or administration), project_id nullable, and a CHECK that keeps
+	// the two shapes apart (issue 2550, ADR-0059 R4.4a). No permission.
+	//
+	// 292: shared/0292_admin_access_history_indexes.sql, the indexes of the
+	// access history: the central override rows of centry.audit_events
+	// (partial, skipped without the table), admin_role_grants and
+	// admin_elevations newest first (issue 2621, ADR-0059 R3.17). No
+	// permission. 290 stays a gap: an added migration must sit above the
+	// base head (scripts/database/check-migration-version.sh).
+	//
+	// 293: shared/0293_admin_console_areas_removed.sql, deletes the row
+	// admin_console.admin_console_areas that 0273 wrote, now that the console's
+	// six areas are its only navigation (issue 2623, ADR-0059 R4.9). Data
+	// only. No permission.
+	//
+	// 294: shared/0294_security_signal_ledger.sql, the security signal
+	// ledger: elitea_runtime.security_signals with its own hash chain per
+	// (partition, epoch), the head table security_signal_heads, the
+	// append-only and delete-guard triggers, and the delete seam
+	// security_signal_row_deletable (issue 2326, ADR-0058 E0.2). No
+	// permission.
+	//
+	// 295: shared/0295_security_signal_subjects.sql, the user to random
+	// surrogate mapping of the signal ledger,
+	// elitea_runtime.security_signal_subjects, with its erasure_pending
+	// marker and a trigger that keeps the mapping immutable (issue 2327,
+	// ADR-0058 E0.3). No permission.
+	//
+	// 296: shared/0296_security_signal_coalescing.sql, the coalescing
+	// windows elitea_runtime.security_signal_windows (one row per window key
+	// and aligned window start: count, first and last seen, the folded
+	// lists of at most 20 ids) and the notice reference index
+	// security_signal_references (two ids and a time) (issue 2329, ADR-0058
+	// E0.5a). No permission.
+	//
+	// 297: shared/0297_account_email_lookup_index.sql, an expression index on
+	// lower(auth_core__user.email) for the case-insensitive account lookup of
+	// security signal ingest, created only where the bootstrap table exists
+	// (issue 2628, ADR-0058 E0.4b). No permission.
+	//
+	// 298: shared/0298_security_signal_rule_counters.sql, the rule counters
+	// elitea_runtime.security_signal_counters (one row per rule, group digest
+	// and distinct member) and the rule fires security_signal_rule_fires (one
+	// derived signal per rule, group and aligned window, at most 20
+	// contributing event ids) (issue 2355, ADR-0058 E1.14a). No permission.
+	//
+	// 299: shared/0299_execution_root_budgets.sql, creates
+	// elitea_runtime.execution_root_budgets to hold monotonic per-root token,
+	// cost, child-spawn, depth, and hard-deadline bounds.
+	//
+	// 300: shared/0300_retention_class_security_signal.sql, the retention
+	// class security_signal: the data_class CHECK of retention_policy dropped
+	// and added again with eight classes, and its platform row seeded (min 30
+	// days, keep forever, no override) (issue 2331, ADR-0058 E0.7a1). No
+	// permission.
+	//
+	// 301: shared/0301_audit_events_trace_identity.sql, a BEFORE INSERT
+	// trigger on centry.audit_events that fills trace_id and span_id of a row
+	// inserted with none, so every writer's row is a trace on the Audit
+	// Trail (issue 2473, ADR-0058 E10.1). No data, no permission.
+	//
+	// 302: shared/0302_security_signal_event_ids.sql, the nullable uuid
+	// event_id on gateway.guardrail_verdicts and gateway.llm_request_logs and
+	// request_event_id on the verdicts, catalogue changes only: no index, no
+	// default, no CHECK (issue 2342, ADR-0058 E1.1). No permission.
+	//
+	// 303: shared/0303_security_signal_project_settings.sql, the project
+	// severity override store elitea_runtime.security_signal_project_settings
+	// (one row per project, signal type and row key; a project can only
+	// raise) (issue 2337, ADR-0058 E0.10a). No permission.
+	//
+	// 304: shared/0304_security_signal_epoch_retention.sql,
+	// security_signal_row_deletable admits a row of a closed epoch whose
+	// newest row is older than the security_signal maximum, and the untouched
+	// seeded platform row moves to 400 days (issue 2631, ADR-0058 E0.7a2). No
+	// table, no permission.
+	//
+	// 305: shared/0305_audit_export_sink_records.sql, export sinks as
+	// records: elitea_runtime.audit_export_sinks (seeded from the existing
+	// cursor rows and, disabled, from dead-letter names without one), the
+	// one-row install fact audit_export_install with the function
+	// elitea_runtime.is_fresh_install(), and audit_export_cursors re-keyed
+	// by (stream, sink_id, partition_key) with every position carried over
+	// (issue 2482, ADR-0058 E11.2a). No permission.
+	//
+	// 306: shared/0306_security_signal_link_cutover.sql, the frozen table
+	// elitea_runtime.security_signal_link_cutover: per partition, the first
+	// epoch that must start with a signed epoch link (issue 2332, ADR-0058
+	// E0.7b). No permission.
+	//
+	// 307: shared/0307_gateway_signal_publish_failures.sql, the table
+	// gateway.security_signal_publish_failures where each gateway replica
+	// writes its cumulative count of security signals never published, by
+	// type, and elitea-main its last observation for platform.signal_dropped
+	// (issue 2651, ADR-0058 E1.10c). Primary key only, no index elsewhere, no
+	// permission.
+	//
+	// 308: shared/0308_security_signal_legal_hold.sql, the legal hold keys of
+	// the security signal ledger (five nullable columns repeating the chained
+	// form's person surrogates and agent ids, backfilled, with a partial index
+	// each, covered by the append-only trigger), the pin test
+	// elitea_runtime.security_signal_epoch_pinned and the delete function
+	// that refuses a pinned epoch (issue 2333, ADR-0058 E0.7c). No table, no
+	// permission.
+	require.EqualValues(t, 308, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -1692,7 +1805,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// partial index on chat_conversations (author_id,
 	// meta->>'client_request_id') for the idempotent create (#3077). No
 	// permission.
-	require.EqualValues(t, 255, Head(tenant))
+	//
+	// 256: tenant/0256_skill_package_files_and_spec.sql, skill_version_files,
+	// skill_file_content_refs, and skill_versions.{manifest_sha256,
+	// frontmatter_json, run_settings} for skill package bundles and Agent
+	// Skills Spec frontmatter. No permission.
+	require.EqualValues(t, 256, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
@@ -1705,7 +1823,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 16: agentstate/0016_sandbox_run_failure_detail.sql, the durable copy of
 	// the output a failed Code node ends its run with, so a worker restart
 	// before the terminal keeps it (#2234).
+	// 17: agentstate/0017_widen_checkpoint_thread_ids_1024.sql, widens native
+	// checkpoint and session writer thread_id ceilings to 1024 UTF-8 bytes so
+	// 6-tier nested checkpoint paths persist cleanly.
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 16, Head(agentState))
+	require.EqualValues(t, 17, Head(agentState))
 }

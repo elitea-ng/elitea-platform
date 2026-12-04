@@ -844,13 +844,18 @@ async fn assemble_chain(
     usize,
 ) {
     let (sessions, checkpointer) = state();
-    let versions = BTreeMap::from([((5, 6), plain_agent(Vec::new()))]);
+    let mut versions = BTreeMap::new();
+    let mut tools = Vec::with_capacity(nodes);
+    let mut aliases = Vec::with_capacity(nodes);
+    for index in 0..nodes {
+        let identity = (5 + index as u64, 6 + index as u64);
+        let alias = format!("worker{index}");
+        versions.insert(identity, plain_agent(Vec::new()));
+        tools.push(reference(identity, "agent", &alias));
+        aliases.push(alias);
+    }
     let (assembler, _, reads) = process(&sessions, &checkpointer, &versions, Vec::new());
-    let aliases = vec!["worker".to_owned(); nodes];
-    let request = root_request(
-        &chain_yaml(&aliases),
-        vec![reference((5, 6), "agent", "worker")],
-    );
+    let request = root_request(&chain_yaml(&aliases), tools);
     let result = assembler.assemble(authorized(&request)).await.map(|_| ());
     let reads = reads.lock().expect("version reads").len();
     (result, reads)

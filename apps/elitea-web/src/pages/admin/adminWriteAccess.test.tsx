@@ -29,7 +29,6 @@ function serveDocument(level: 'read' | 'write'): void {
         ],
         roles: [],
         elevation: null,
-        admin_console_areas: true,
       }),
     ),
   );

@@ -226,6 +226,24 @@ message AgentExecutionInputV1 {
   // the same marks. Workers are upgraded before Main, because a worker from
   // an earlier release refuses this tag.
   optional string recalled_memory_tag = 78;
+  // Orchestrator mode configuration for unpinned chat turns (Stage 1 capability
+  // index, search-only overflow, and delegation depth ceiling). Absent for
+  // direct agent/pipeline turns and plain-LLM adhoc turns.
+  OrchestratorConfigV1 orchestrator_config = 79;
+}
+
+// Configuration for an unpinned Orchestrator turn, frozen at admission by Main.
+message OrchestratorConfigV1 {
+  bool enabled = 1;
+  // Compact JSON array of CapabilityIndexV1 entries when total_capabilities <= 64
+  // and encoded size <= 16 KiB; empty in search-only mode.
+  bytes capability_index_json = 2;
+  // True when actor-visible capabilities exceed the Stage 1 budget, directing
+  // the Orchestrator to use search_capabilities instead of an inline index.
+  bool search_only_mode = 3;
+  uint32 total_capabilities = 4;
+  uint32 max_delegation_depth = 5;
+  reserved 6 to 15;
 }
 
 // The run's sub-agent policy (ADR-0050 decision 4).

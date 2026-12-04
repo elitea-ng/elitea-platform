@@ -160,6 +160,21 @@ spec:
               value: {{ include "nats-bootstrap.int" (list "deltas.writeback.maxDeliver" .Values.natsBootstrap.deltas.writeback.maxDeliver) }}
             - name: NATS_WRITEBACK_MAX_PENDING
               value: {{ include "nats-bootstrap.int" (list "deltas.writeback.maxAckPending" .Values.natsBootstrap.deltas.writeback.maxAckPending) }}
+            # GATEWAY_SECURITY_SIGNALS (ADR-0058 section 4, #2343). max_age is
+            # the clamp min(7d, securitySignals.retentionDays), the value
+            # elitea-main reads as its reconcile window.
+            - name: NATS_SIGNALS_MAX_AGE
+              value: {{ include "elitea.securitySignalStreamMaxAge" . | quote }}
+            - name: NATS_SIGNALS_MAX_BYTES
+              value: {{ include "nats-bootstrap.int" (list "securitySignals.maxBytes" .Values.natsBootstrap.securitySignals.maxBytes) }}
+            - name: NATS_SIGNALS_DUPE_WINDOW
+              value: {{ .Values.natsBootstrap.securitySignals.duplicateWindow | quote }}
+            - name: NATS_SIGNALS_ACK_WAIT
+              value: {{ .Values.natsBootstrap.securitySignals.ingest.ackWait | quote }}
+            - name: NATS_SIGNALS_MAX_DELIVER
+              value: {{ include "nats-bootstrap.int" (list "securitySignals.ingest.maxDeliver" .Values.natsBootstrap.securitySignals.ingest.maxDeliver) }}
+            - name: NATS_SIGNALS_MAX_PENDING
+              value: {{ include "nats-bootstrap.int" (list "securitySignals.ingest.maxAckPending" .Values.natsBootstrap.securitySignals.ingest.maxAckPending) }}
             - name: NATS_PRESENCE_TTL
               value: {{ .Values.natsBootstrap.presence.ttl | quote }}
             - name: NATS_RT_VALIDATE_MAX_MSGS

@@ -597,4 +597,22 @@ describe('ApplicationAnswer caption time', () => {
 
     expect(screen.getByText(/2 days ago/)).toBeInTheDocument();
   });
+
+  it('renders the answer surface as a full-width card with border styling and swarm badge for child replies', () => {
+    const answer = {
+      id: 'answer-card-1',
+      role: 'assistant',
+      content: 'Card styled response.',
+    } as unknown as ChatMessage;
+    renderWithTheme(
+      <ApplicationAnswer
+        answer={answer}
+        messageId={answer.id}
+        author={{ participantName: 'Elitea', isSwarmChild: true, swarmAgentName: 'Researcher' }}
+      />,
+    );
+    expect(screen.getByText('Researcher')).toBeInTheDocument();
+    const surface = screen.getByTestId('chat-answer-content');
+    expect(surface).toHaveStyle({ width: '100%' });
+  });
 });

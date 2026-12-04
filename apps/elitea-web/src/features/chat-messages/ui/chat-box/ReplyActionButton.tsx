@@ -32,9 +32,13 @@ function replyActionSx(theme: Theme, pressed = false) {
     height: '1.75rem',
     padding: 0,
     borderRadius: theme.vars.shape.radiusSm,
-    color: pressed ? theme.vars.palette.primary.main : theme.vars.palette.text.metrics,
+    color: pressed ? theme.vars.palette.role.signal : theme.vars.palette.role.textMuted,
+    transition: 'background-color 120ms ease, color 120ms ease',
     '& svg': { width: '1rem', height: '1rem' },
-    '&:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
+    '&:hover': {
+      background: theme.vars.palette.role.hover,
+      color: pressed ? theme.vars.palette.role.signal : theme.vars.palette.role.text,
+    },
   } as const;
 }
 
@@ -85,10 +89,8 @@ export function ReplyActionsRow({ shown, align = 'start', className, children }:
         alignItems: 'center',
         alignSelf: align === 'end' ? 'flex-end' : 'flex-start',
         gap: 0.5,
-        // A 28px target around a 16px icon: pulling a left-hand row out by
-        // the 6px inset puts its first icon on the message's own edge.
-        marginLeft: align === 'end' ? 0 : '-0.375rem',
-        marginTop: '-0.25rem',
+        marginLeft: align === 'end' ? 0 : -0.5,
+        marginTop: 0,
         opacity: shown ? 1 : 0,
         transition: 'opacity 120ms',
         '&:focus-within': { opacity: 1 },

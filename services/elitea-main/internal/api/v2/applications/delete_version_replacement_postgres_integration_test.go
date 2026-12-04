@@ -216,10 +216,10 @@ func TestHandlerPostgres_DeleteVersionRefusesAReplacementThatClosesACycle(t *tes
 }
 
 // Review item 8: the replacement is walked for the whole composition, not only
-// in the parent being checked. P1 attaches P2 and the version being deleted;
-// P2 attaches it too. The replacement is a 2-level agent, so through P2 it puts
-// a fourth level under P1, which neither parent shows when only its own
-// reference is swapped.
+// in the parent being checked. P1 attaches P2 -> P3 -> P4 and the version being
+// deleted; P4 attaches it too. The replacement is a 3-level agent, so through
+// P2 -> P3 -> P4 it puts a seventh level under P1, which neither parent shows
+// when only its own reference is swapped.
 func TestHandlerPostgres_DeleteVersionWalksTheReplacementThroughEveryParent(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
@@ -230,13 +230,19 @@ func TestHandlerPostgres_DeleteVersionWalksTheReplacementThroughEveryParent(t *t
 	}
 
 	leafApp, leafVersion := create("depth-leaf")
+	subApp, subVersion := create("depth-sub")
+	attachSubAgentReference(t, pool, subApp, subVersion, leafApp, leafVersion)
 	targetApp, targetBase := create("depth-target")
 	_, second := do(t, router, http.MethodPost, "/versions/prompt_lib/1/"+targetApp, map[string]any{"name": "v2"})
 	targetSecond := second["id"].(string)
-	// The replacement (base) is two levels: it attaches the leaf.
-	attachSubAgentReference(t, pool, targetApp, targetBase, leafApp, leafVersion)
+	// The replacement (base) is three levels: depth-target -> depth-sub -> depth-leaf.
+	attachSubAgentReference(t, pool, targetApp, targetBase, subApp, subVersion)
+	p4App, p4Version := create("depth-p4")
+	p4Tool := attachSubAgentReference(t, pool, p4App, p4Version, targetApp, targetSecond)
+	p3App, p3Version := create("depth-p3")
+	attachSubAgentReference(t, pool, p3App, p3Version, p4App, p4Version)
 	p2App, p2Version := create("depth-p2")
-	p2Tool := attachSubAgentReference(t, pool, p2App, p2Version, targetApp, targetSecond)
+	attachSubAgentReference(t, pool, p2App, p2Version, p3App, p3Version)
 	p1App, p1Version := create("depth-p1")
 	attachSubAgentReference(t, pool, p1App, p1Version, p2App, p2Version)
 	attachSubAgentReference(t, pool, p1App, p1Version, targetApp, targetSecond)
@@ -245,10 +251,10 @@ func TestHandlerPostgres_DeleteVersionWalksTheReplacementThroughEveryParent(t *t
 		"/version/prompt_lib/1/"+targetApp+"/"+targetSecond+"?replacement_version_id="+targetBase, nil)
 	message, _ := body["error"].(string)
 	if recorder.Code != http.StatusBadRequest ||
-		!strings.Contains(message, `"depth-p1" → "depth-p2" → "depth-target" → "depth-leaf"`) {
-		t.Fatalf("a re-point nesting a fourth level answered %d %s", recorder.Code, recorder.Body.String())
+		!strings.Contains(message, `"depth-p1" → "depth-p2" → "depth-p3" → "depth-p4" → "depth-target" → "depth-sub" → "depth-leaf"`) {
+		t.Fatalf("a re-point nesting a seventh level answered %d %s", recorder.Code, recorder.Body.String())
 	}
-	if got := referencedVersionID(t, pool, p2Tool); got != targetSecond {
+	if got := referencedVersionID(t, pool, p4Tool); got != targetSecond {
 		t.Errorf("the refused re-point moved the reference to %q", got)
 	}
 }

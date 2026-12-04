@@ -39,6 +39,7 @@ import {
   type AdminReason,
   type DangerousActionKey,
 } from './adminDangerousAction';
+import { reasonCodeLabel } from './adminReasonCodeLabel';
 
 /** How far the action reaches: `count` undefined is "unknown", never zero. */
 export interface AdminDangerReach {
@@ -71,25 +72,6 @@ export interface AdminDangerousActionDialogProps {
   readonly onConfirm: (reason: AdminReason) => void;
   /** Extra facts the page knows (a list of the targets, a partial failure). */
   readonly children?: ReactNode;
-}
-
-function codeLabel(code: string): string {
-  switch (code) {
-    case 'incident':
-      return t('pages.admin.dangerous.code.incident', 'Incident');
-    case 'request':
-      return t('pages.admin.dangerous.code.request', 'Request');
-    case 'maintenance':
-      return t('pages.admin.dangerous.code.maintenance', 'Maintenance');
-    case 'correction':
-      return t('pages.admin.dangerous.code.correction', 'Correction');
-    case 'offboarding':
-      return t('pages.admin.dangerous.code.offboarding', 'Offboarding');
-    case REASON_CODE_OTHER:
-      return t('pages.admin.dangerous.code.other', 'Other');
-    default:
-      return code;
-  }
 }
 
 function reachText(reach: AdminDangerReach): string {
@@ -159,7 +141,7 @@ function ReasonFields({ code, text, disabled, onCode, onText }: ReasonFieldsProp
         <option value="">{t('pages.admin.dangerous.reasonCodeChoose', 'Choose a reason')}</option>
         {ADMIN_REASON_CODES.map((value) => (
           <option key={value} value={value}>
-            {codeLabel(value)}
+            {reasonCodeLabel(value)}
           </option>
         ))}
       </TextField>

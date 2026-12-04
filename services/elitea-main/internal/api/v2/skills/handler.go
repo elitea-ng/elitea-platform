@@ -3,17 +3,17 @@ package skills
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
+	posixpath "path"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
-	"gopkg.in/yaml.v3"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -74,6 +74,17 @@ type SkillVersion struct {
 	// proposes and the one skillpublish's ExportFork prefers when nothing
 	// else pins one. Mirrors ApplicationVersionDetail's own `is_default`.
 	IsDefault bool `json:"is_default,omitempty"`
+	// ManifestSHA256 is the deterministic digest of skill_version_files for
+	// this version (0256_skill_package_files_and_spec.sql).
+	ManifestSHA256 string `json:"manifest_sha256,omitempty"`
+	// Frontmatter holds validated Agent Skills Spec frontmatter fields
+	// (disable-model-invocation, user-invocable, argument-hint, license,
+	// compatibility, allowed-tools, foreign metadata).
+	Frontmatter map[string]any `json:"frontmatter_json,omitempty"`
+	// RunSettings holds per-version standalone run configuration.
+	RunSettings map[string]any `json:"run_settings,omitempty"`
+	// Files carries the package file manifest (never file bytes).
+	Files []SkillFileEntry `json:"files,omitempty"`
 }
 
 // SkillVersionAuthor is one skill version's creator — the same `{id, email,
@@ -127,17 +138,20 @@ type Skill struct {
 	DefaultVersionID string `json:"default_version_id,omitempty"`
 	// Trust is what the project trusts of the skill's base text; absent when the
 	// skill has no base version.
-	Trust     *SkillTrust `json:"trust,omitempty"`
-	CreatedAt time.Time   `json:"created_at"`
-	UpdatedAt time.Time   `json:"updated_at"`
+	Trust                 *SkillTrust `json:"trust,omitempty"`
+	UnusedFrontmatterKeys []string    `json:"unused_frontmatter_keys,omitempty"`
+	CreatedAt             time.Time   `json:"created_at"`
+	UpdatedAt             time.Time   `json:"updated_at"`
 }
 
 // skillVersionInput lets Create accept the {versions: [{name, instructions, tags}]}
 // shape the frontend's createSkill() sends, distinct from Update's flat shape.
 type skillVersionInput struct {
-	Name         string   `json:"name,omitempty"`
-	Instructions string   `json:"instructions,omitempty"`
-	Tags         []string `json:"tags,omitempty"`
+	Name         string         `json:"name,omitempty"`
+	Instructions string         `json:"instructions,omitempty"`
+	Tags         []string       `json:"tags,omitempty"`
+	Frontmatter  map[string]any `json:"frontmatter_json,omitempty"`
+	RunSettings  map[string]any `json:"run_settings,omitempty"`
 }
 
 type createRequest struct {
@@ -145,11 +159,15 @@ type createRequest struct {
 	Description  string              `json:"description"`
 	Instructions string              `json:"instructions,omitempty"`
 	Tags         []string            `json:"tags,omitempty"`
+	Frontmatter  map[string]any      `json:"frontmatter_json,omitempty"`
+	RunSettings  map[string]any      `json:"run_settings,omitempty"`
 	Versions     []skillVersionInput `json:"versions,omitempty"`
 }
 
-func (r createRequest) toSkill() Skill {
+func (r createRequest) toSkill() (Skill, error) {
 	sk := Skill{Name: r.Name, Description: r.Description, Instructions: r.Instructions, Tags: r.Tags}
+	fm := r.Frontmatter
+	rs := r.RunSettings
 	if len(r.Versions) > 0 {
 		if sk.Instructions == "" {
 			sk.Instructions = r.Versions[0].Instructions
@@ -157,8 +175,37 @@ func (r createRequest) toSkill() Skill {
 		if sk.Tags == nil {
 			sk.Tags = r.Versions[0].Tags
 		}
+		if fm == nil && r.Versions[0].Frontmatter != nil {
+			fm = r.Versions[0].Frontmatter
+		}
+		if rs == nil && r.Versions[0].RunSettings != nil {
+			rs = r.Versions[0].RunSettings
+		}
 	}
-	return sk
+	if fm != nil || rs != nil {
+		cleanedFM, err := ValidateAndCleanFrontmatter(fm)
+		if err != nil {
+			return Skill{}, err
+		}
+		validatedRS, err := ValidateRunSettings(rs)
+		if err != nil {
+			return Skill{}, err
+		}
+		// Keep a non-nil empty map when the caller explicitly passed {} so
+		// updates can clear frontmatter_json / run_settings while nil means
+		// "not provided / preserve existing".
+		if fm != nil && cleanedFM == nil {
+			cleanedFM = map[string]any{}
+		}
+		if rs != nil && validatedRS == nil {
+			validatedRS = map[string]any{}
+		}
+		sk.VersionDetails = &SkillVersion{
+			Frontmatter: cleanedFM,
+			RunSettings: validatedRS,
+		}
+	}
+	return sk, nil
 }
 
 type ListParams struct {
@@ -337,17 +384,39 @@ type VersionCreateInput struct {
 	Name         string
 	Instructions string
 	Tags         []string
+	Frontmatter  map[string]any
+	RunSettings  map[string]any
 	// SourceVersionID names the version to clone Instructions/Tags from when
 	// both are empty. Empty means `base`.
 	SourceVersionID string
 }
 
 type Handler struct {
-	repo Repository
+	repo  Repository
+	files PackageFileRepository
 }
 
-func NewHandler(repo Repository) *Handler {
-	return &Handler{repo: repo}
+// HandlerOption configures optional dependencies on Handler.
+type HandlerOption func(*Handler)
+
+// WithPackageFiles wires a PackageFileRepository explicitly.
+func WithPackageFiles(files PackageFileRepository) HandlerOption {
+	return func(h *Handler) {
+		h.files = files
+	}
+}
+
+func NewHandler(repo Repository, opts ...HandlerOption) *Handler {
+	h := &Handler{repo: repo}
+	if pf, ok := repo.(PackageFileRepository); ok {
+		h.files = pf
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(h)
+		}
+	}
+	return h
 }
 
 func (h *Handler) Routes() chi.Router {
@@ -430,9 +499,19 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpdateBytes)
 
 	var req createRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			apierr.Write(w, &apierr.APIError{
+				Status:  http.StatusRequestEntityTooLarge,
+				Code:    "payload_too_large",
+				Message: "request body exceeds maximum allowed size",
+			})
+			return
+		}
 		apierr.Write(w, apierr.BadRequest("invalid request body"))
 		return
 	}
@@ -442,7 +521,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("authenticated skill author is required"))
 		return
 	}
-	skill := req.toSkill()
+	skill, err := req.toSkill()
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
 	if err := entitylimits.CheckName("name", skill.Name); err != nil {
 		apierr.Write(w, err)
 		return
@@ -470,10 +553,12 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 // Instructions, the new version clones SourceVersionID's content (default
 // `base`) rather than being created empty.
 type createVersionRequest struct {
-	Name            string   `json:"name"`
-	Instructions    string   `json:"instructions,omitempty"`
-	Tags            []string `json:"tags,omitempty"`
-	SourceVersionID string   `json:"source_version_id,omitempty"`
+	Name            string         `json:"name"`
+	Instructions    string         `json:"instructions,omitempty"`
+	Tags            []string       `json:"tags,omitempty"`
+	Frontmatter     map[string]any `json:"frontmatter_json,omitempty"`
+	RunSettings     map[string]any `json:"run_settings,omitempty"`
+	SourceVersionID string         `json:"source_version_id,omitempty"`
 }
 
 // CreateVersion serves POST /skill/{mode}/{projectID}/{skillID} — the route
@@ -482,9 +567,19 @@ type createVersionRequest struct {
 func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	skillID := chi.URLParam(r, "skillID")
+	r.Body = http.MaxBytesReader(w, r.Body, maxUpdateBytes)
 
 	var req createVersionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			apierr.Write(w, &apierr.APIError{
+				Status:  http.StatusRequestEntityTooLarge,
+				Code:    "payload_too_large",
+				Message: "request body exceeds maximum allowed size",
+			})
+			return
+		}
 		apierr.Write(w, apierr.BadRequest("invalid request body"))
 		return
 	}
@@ -505,6 +600,16 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
+	cleanedFM, err := ValidateAndCleanFrontmatter(req.Frontmatter)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	validatedRS, err := ValidateRunSettings(req.RunSettings)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
 
 	authorID, ok := skillAuthor(r)
 	if !ok {
@@ -516,6 +621,8 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 		Name:            name,
 		Instructions:    req.Instructions,
 		Tags:            req.Tags,
+		Frontmatter:     cleanedFM,
+		RunSettings:     validatedRS,
 		SourceVersionID: req.SourceVersionID,
 	})
 	if err != nil {
@@ -628,15 +735,20 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("invalid request body"))
 		return
 	}
-	if err := entitylimits.CheckName("name", req.Name); err != nil {
+	skill, err := req.toSkill()
+	if err != nil {
 		apierr.Write(w, err)
 		return
 	}
-	if err := entitylimits.CheckDescription("description", req.Description); err != nil {
+	if err := entitylimits.CheckName("name", skill.Name); err != nil {
 		apierr.Write(w, err)
 		return
 	}
-	if err := checkInstructionsLength(req.toSkill().Instructions); err != nil {
+	if err := entitylimits.CheckDescription("description", skill.Description); err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if err := checkInstructionsLength(skill.Instructions); err != nil {
 		apierr.Write(w, err)
 		return
 	}
@@ -648,9 +760,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	// the one named version.
 	var updated Skill
 	if versionID != "" {
-		updated, err = h.repo.UpdateVersion(r.Context(), projectID, skillID, versionID, req.toSkill())
+		updated, err = h.repo.UpdateVersion(r.Context(), projectID, skillID, versionID, skill)
 	} else {
-		updated, err = h.repo.Update(r.Context(), projectID, skillID, req.toSkill())
+		updated, err = h.repo.Update(r.Context(), projectID, skillID, skill)
 	}
 	if err != nil {
 		apierr.Write(w, err)
@@ -833,58 +945,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- Import / Export ---------------------------------------------------------
-//
-// Both round-trip the same YAML-frontmatter-plus-markdown-body format the
-// frontend's import wizard parses client-side for preview
-// (apps/elitea-web parseMdFrontmatter / the old app's parseMdFrontmatter):
-//
-//	---
-//	name: ...
-//	description: ...
-//	tags: [...]
-//	---
-//	<instructions body>
-
-type skillFrontmatter struct {
-	Name        string   `yaml:"name"`
-	Description string   `yaml:"description"`
-	Tags        []string `yaml:"tags,omitempty"`
-}
-
-var frontmatterPattern = regexp.MustCompile(`(?s)^---\r?\n(.*?)\r?\n---\r?\n?(.*)$`)
-
-func serializeSkillMarkdown(sk Skill) (string, error) {
-	fm := skillFrontmatter{Name: sk.Name, Description: sk.Description, Tags: sk.Tags}
-	yamlBytes, err := yaml.Marshal(fm)
-	if err != nil {
-		return "", fmt.Errorf("render frontmatter: %w", err)
-	}
-	return "---\n" + string(yamlBytes) + "---\n" + sk.Instructions, nil
-}
-
-func parseSkillMarkdown(content string) (name, description, instructions string, tags []string, err error) {
-	content = strings.TrimPrefix(content, "\ufeff")
-	content = strings.TrimLeft(content, " \t\r\n")
-	if !strings.HasPrefix(content, "---") {
-		return "", "", "", nil, fmt.Errorf("file is missing required metadata: must start with a YAML frontmatter block (enclosed in ---)")
-	}
-
-	m := frontmatterPattern.FindStringSubmatch(content)
-	if m == nil {
-		return "", "", "", nil, fmt.Errorf("invalid md format: missing closing ---")
-	}
-
-	var fm skillFrontmatter
-	if err := yaml.Unmarshal([]byte(m[1]), &fm); err != nil {
-		return "", "", "", nil, fmt.Errorf("invalid frontmatter: %w", err)
-	}
-	if fm.Name == "" || fm.Description == "" {
-		return "", "", "", nil, fmt.Errorf(`frontmatter must contain "name" and "description"`)
-	}
-
-	return fm.Name, fm.Description, strings.TrimSpace(m[2]), fm.Tags, nil
-}
+// ---- Import / Export & Package Files -----------------------------------------
 
 func sanitizeFilename(name string) string {
 	var b strings.Builder
@@ -903,50 +964,33 @@ func sanitizeFilename(name string) string {
 	return result
 }
 
-// maxImportBytes bounds the multipart/JSON body accepted by Import.
-const maxImportBytes = 10 << 20 // 10MiB
-
-// Import accepts a .md file (multipart form field "file") OR a JSON
-// {content, filename} body, matching skillsApi.ts/skillsApi.js's skillImport
-// contract. Only .md is accepted; a duplicate skill name reuses the existing
-// skill and returns a `notice` field instead of erroring.
+// Import accepts .md, .zip, or .skill archives (multipart form field "file") OR
+// a JSON {content, filename} body for Markdown imports. Supports Agent Skills
+// Spec frontmatter, package files (references/, scripts/, assets/), and Claude
+// plugin archives (.claude-plugin/plugin.json).
 func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
+	r.Body = http.MaxBytesReader(w, r.Body, MaxImportUploadBytes+64*1024)
 
-	content, filename, err := readImportPayload(r)
+	raw, filename, _, err := readImportPayload(r)
 	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			apierr.Write(w, &apierr.APIError{
+				Status:  http.StatusRequestEntityTooLarge,
+				Code:    "payload_too_large",
+				Message: "import upload exceeds 32 MB limit",
+			})
+			return
+		}
 		apierr.Write(w, apierr.BadRequest(err.Error()))
 		return
 	}
 
-	if filename != "" && !strings.HasSuffix(strings.ToLower(filename), ".md") {
-		apierr.Write(w, apierr.BadRequest("only .md files can be imported"))
-		return
-	}
-
-	name, description, instructions, tags, err := parseSkillMarkdown(content)
-	if err != nil {
-		apierr.Write(w, apierr.BadRequest(err.Error()))
-		return
-	}
-	if err := entitylimits.CheckName("name", name); err != nil {
-		apierr.Write(w, err)
-		return
-	}
-	if err := entitylimits.CheckDescription("description", description); err != nil {
-		apierr.Write(w, err)
-		return
-	}
-	if err := checkInstructionsLength(instructions); err != nil {
-		apierr.Write(w, err)
-		return
-	}
-
-	if existing, found, lookupErr := h.repo.GetByName(r.Context(), projectID, name); lookupErr == nil && found {
-		writeJSON(w, http.StatusOK, skillWithNotice{
-			Skill:  existing,
-			Notice: fmt.Sprintf("A skill named %q already exists; reusing it.", name),
-		})
+	lowerName := strings.ToLower(strings.TrimSpace(filename))
+	isPackage := strings.HasSuffix(lowerName, ".zip") || strings.HasSuffix(lowerName, ".skill")
+	if filename != "" && !strings.HasSuffix(lowerName, ".md") && !isPackage {
+		apierr.Write(w, apierr.BadRequest("skill import only accepts .md, .zip, or .skill files"))
 		return
 	}
 
@@ -955,18 +999,140 @@ func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("authenticated skill author is required"))
 		return
 	}
-	created, err := h.repo.Create(r.Context(), projectID, Skill{
-		AuthorID:     authorID,
-		Name:         name,
-		Description:  description,
-		Instructions: instructions,
-		Tags:         tags,
-	})
+
+	if isPackage {
+		h.importPackageArchive(w, r, projectID, authorID, raw)
+		return
+	}
+	if !IsTextContent(raw) {
+		apierr.Write(w, apierr.BadRequest("could not read file as UTF-8 text"))
+		return
+	}
+
+	doc, err := ParseAndValidateSkillMarkdown(string(raw))
 	if err != nil {
 		apierr.Write(w, err)
 		return
 	}
+
+	if existing, found, lookupErr := h.repo.GetByName(r.Context(), projectID, doc.Name); lookupErr == nil && found {
+		writeJSON(w, http.StatusOK, skillWithNotice{
+			Skill:  existing,
+			Notice: fmt.Sprintf("A skill named %q already exists; reusing it.", doc.Name),
+		})
+		return
+	}
+
+	pkg := documentToPackageImport(doc, nil)
+	created, err := h.persistImportedPackage(r.Context(), projectID, authorID, pkg)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	created.UnusedFrontmatterKeys = doc.UnusedKeys
 	writeJSON(w, http.StatusCreated, created)
+}
+
+func (h *Handler) importPackageArchive(w http.ResponseWriter, r *http.Request, projectID string, authorID int64, raw []byte) {
+	pluginPkgs, isPlugin, err := ReadPluginZIP(raw)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if isPlugin {
+		imports := make([]SkillPackageImport, 0, len(pluginPkgs))
+		for _, p := range pluginPkgs {
+			imports = append(imports, documentToPackageImport(p.Document, p.Files))
+		}
+		createdList, err := h.persistImportedPlugin(r.Context(), projectID, authorID, imports)
+		if err != nil {
+			apierr.Write(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"skills": createdList})
+		return
+	}
+
+	mdText, pkgFiles, err := ReadSkillZIP(raw)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	doc, err := ParseAndValidateSkillMarkdown(mdText)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	pkg := documentToPackageImport(doc, pkgFiles)
+	created, err := h.persistImportedPackage(r.Context(), projectID, authorID, pkg)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	created.UnusedFrontmatterKeys = doc.UnusedKeys
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func documentToPackageImport(doc ParsedSkillDocument, files []SkillPackageFileData) SkillPackageImport {
+	entries := make([]SkillFileEntry, 0, len(files))
+	for _, f := range files {
+		entries = append(entries, f.Entry)
+	}
+	return SkillPackageImport{
+		Name:           doc.Name,
+		Description:    doc.Description,
+		Instructions:   doc.Body,
+		Tags:           doc.Tags,
+		Frontmatter:    doc.Frontmatter,
+		RunSettings:    doc.RunSettings,
+		Files:          files,
+		ManifestSHA256: ComputeManifestSHA256(entries),
+		UnusedKeys:     doc.UnusedKeys,
+	}
+}
+
+func (h *Handler) persistImportedPackage(ctx context.Context, projectID string, authorID int64, pkg SkillPackageImport) (Skill, error) {
+	if h.files != nil {
+		return h.files.ImportSkillPackage(ctx, projectID, authorID, pkg)
+	}
+	if len(pkg.Files) > 0 {
+		return Skill{}, &apierr.APIError{
+			Status:  http.StatusServiceUnavailable,
+			Code:    "service_unavailable",
+			Message: "skill package storage is not configured",
+		}
+	}
+	var details *SkillVersion
+	if len(pkg.Frontmatter) > 0 || len(pkg.RunSettings) > 0 {
+		details = &SkillVersion{
+			Frontmatter: pkg.Frontmatter,
+			RunSettings: pkg.RunSettings,
+		}
+	}
+	return h.repo.Create(ctx, projectID, Skill{
+		AuthorID:       authorID,
+		Name:           pkg.Name,
+		Description:    pkg.Description,
+		Instructions:   pkg.Instructions,
+		Tags:           pkg.Tags,
+		VersionDetails: details,
+	})
+}
+
+func (h *Handler) persistImportedPlugin(ctx context.Context, projectID string, authorID int64, pkgs []SkillPackageImport) ([]Skill, error) {
+	if h.files != nil {
+		return h.files.ImportPluginPackages(ctx, projectID, authorID, pkgs)
+	}
+	created := make([]Skill, 0, len(pkgs))
+	for _, pkg := range pkgs {
+		sk, err := h.persistImportedPackage(ctx, projectID, authorID, pkg)
+		if err != nil {
+			return nil, err
+		}
+		sk.UnusedFrontmatterKeys = pkg.UnusedKeys
+		created = append(created, sk)
+	}
+	return created, nil
 }
 
 type skillWithNotice struct {
@@ -974,20 +1140,32 @@ type skillWithNotice struct {
 	Notice string `json:"notice"`
 }
 
-func readImportPayload(r *http.Request) (content, filename string, err error) {
+func readImportPayload(r *http.Request) (raw []byte, filename string, isBinary bool, err error) {
 	contentType := r.Header.Get("Content-Type")
 	if strings.HasPrefix(contentType, "multipart/") {
-		if parseErr := r.ParseMultipartForm(maxImportBytes); parseErr != nil {
-			return "", "", fmt.Errorf("invalid multipart form: %w", parseErr)
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
+		if parseErr := r.ParseMultipartForm(MaxImportUploadBytes); parseErr != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(parseErr, &maxErr) {
+				return nil, "", true, parseErr
+			}
+			return nil, "", true, fmt.Errorf("invalid multipart form: %w", parseErr)
 		}
 		file, header, formErr := r.FormFile("file")
 		if formErr == nil {
 			defer func() { _ = file.Close() }()
-			body, readErr := io.ReadAll(io.LimitReader(file, maxImportBytes))
+			body, readErr := io.ReadAll(io.LimitReader(file, MaxImportUploadBytes+1))
 			if readErr != nil {
-				return "", "", fmt.Errorf("failed to read uploaded file: %w", readErr)
+				return nil, "", true, fmt.Errorf("failed to read uploaded file: %w", readErr)
 			}
-			return string(body), header.Filename, nil
+			if int64(len(body)) > MaxImportUploadBytes {
+				return nil, "", true, fmt.Errorf("uploaded file exceeds %s limit", describeSize(MaxImportUploadBytes))
+			}
+			return body, header.Filename, true, nil
 		}
 	}
 
@@ -995,29 +1173,48 @@ func readImportPayload(r *http.Request) (content, filename string, err error) {
 		Content  string `json:"content"`
 		Filename string `json:"filename"`
 	}
-	if decodeErr := json.NewDecoder(io.LimitReader(r.Body, maxImportBytes)).Decode(&body); decodeErr != nil || body.Content == "" {
-		return "", "", fmt.Errorf("missing file or content")
+	if decodeErr := json.NewDecoder(io.LimitReader(r.Body, MaxImportUploadBytes)).Decode(&body); decodeErr != nil || strings.TrimSpace(body.Content) == "" {
+		if decodeErr != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(decodeErr, &maxErr) {
+				return nil, "", false, decodeErr
+			}
+		}
+		return nil, "", false, fmt.Errorf("missing file or content")
 	}
-	return body.Content, body.Filename, nil
+	return []byte(body.Content), body.Filename, false, nil
 }
 
-// Export renders the selected skill version as a markdown blob (YAML
-// frontmatter + instructions body) matching skillExportMd's contract: a
-// text/markdown body with a Content-Disposition filename header the
-// frontend parses to name the downloaded file.
+// Export renders the selected skill version as Markdown (.md), or as a ZIP
+// archive (<folder>/SKILL.md + package files) when the version holds files.
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	skillID := chi.URLParam(r, "skillID")
 	versionID := chi.URLParam(r, "versionID")
 
-	// #874: the {versionID} segment was already accepted by the route
-	// (skill_export/{mode}/{projectID}/{skillID}/{versionID}) but never read
-	// here — every export answered `base`'s content regardless. serializeSkillMarkdown
-	// reads sk.Instructions/sk.Tags, which GetVersion sets to the requested
-	// version.
 	var sk Skill
+	var files []SkillPackageFileData
 	var err error
-	if versionID != "" {
+	if h.files != nil {
+		var cleanSkillID string
+		cleanSkillID, err = rowID(skillID, "skill_id")
+		if err != nil {
+			apierr.Write(w, apierr.BadRequest(err.Error()))
+			return
+		}
+		var cleanVersionID string
+		if versionID != "" {
+			cleanVersionID, err = rowID(versionID, "version_id")
+			if err != nil {
+				apierr.Write(w, apierr.BadRequest(err.Error()))
+				return
+			}
+		}
+		var pkg SkillExportPackage
+		pkg, err = h.files.ExportVersionPackage(r.Context(), projectID, cleanSkillID, cleanVersionID)
+		sk = pkg.Skill
+		files = pkg.Files
+	} else if versionID != "" {
 		sk, err = h.repo.GetVersion(r.Context(), projectID, skillID, versionID)
 	} else {
 		sk, err = h.repo.Get(r.Context(), projectID, skillID)
@@ -1027,9 +1224,27 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	content, err := serializeSkillMarkdown(sk)
+	content, err := composeExportYAML(sk)
 	if err != nil {
 		apierr.Write(w, apierr.Internal("failed to render skill markdown"))
+		return
+	}
+
+	w.Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
+	if len(files) > 0 {
+		stem := SlugifySkillName(sk.Name)
+		if sk.VersionDetails != nil && sk.VersionDetails.Name != "" && sk.VersionDetails.Name != "base" {
+			stem = stem + "." + SlugifySkillName(sk.VersionDetails.Name)
+		}
+		zipBytes, zipErr := BuildSkillZIP(SlugifySkillName(sk.Name), content, files)
+		if zipErr != nil {
+			apierr.Write(w, apierr.Internal("failed to build skill archive"))
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.zip"`, sanitizeFilename(stem)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(zipBytes)
 		return
 	}
 
@@ -1038,6 +1253,274 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(content))
+}
+
+// ---- Package File Endpoints --------------------------------------------------
+
+func (h *Handler) requirePackageFilesRepo(w http.ResponseWriter) bool {
+	if h.files == nil {
+		apierr.Write(w, &apierr.APIError{
+			Status:  http.StatusServiceUnavailable,
+			Code:    "service_unavailable",
+			Message: "skill package storage is not configured",
+		})
+		return false
+	}
+	return true
+}
+
+func (h *Handler) extractPackageFilePath(r *http.Request) (string, error) {
+	rawPath := r.URL.RawPath
+	if rawPath == "" {
+		rawPath = r.URL.EscapedPath()
+	}
+	if err := ValidateRawFilePathParam(rawPath); err != nil {
+		return "", err
+	}
+	return NormalizeSkillFilePath(chi.URLParam(r, "*"))
+}
+
+// ListFiles serves GET /elitea_core/skill_files/{mode}/{projectID}/{skillID}/{versionID}.
+func (h *Handler) ListFiles(w http.ResponseWriter, r *http.Request) {
+	if !h.requirePackageFilesRepo(w) {
+		return
+	}
+	projectID := chi.URLParam(r, "projectID")
+	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	files, err := h.files.ListVersionFiles(r.Context(), projectID, skillID, versionID)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if files == nil {
+		files = []SkillFileEntry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"files": files})
+}
+
+// GetFile serves GET /elitea_core/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*.
+func (h *Handler) GetFile(w http.ResponseWriter, r *http.Request) {
+	if !h.requirePackageFilesRepo(w) {
+		return
+	}
+	projectID := chi.URLParam(r, "projectID")
+	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	filePath, err := h.extractPackageFilePath(r)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	entry, data, err := h.files.GetVersionFile(r.Context(), projectID, skillID, versionID, filePath)
+	if err != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		apierr.Write(w, err)
+		return
+	}
+	baseName := sanitizeFilename(posixpath.Base(entry.Path))
+	w.Header().Set("Content-Type", entry.ContentType)
+	w.Header().Set("ETag", fmt.Sprintf("%q", entry.SHA256))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, baseName))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+// PutFile serves PUT /elitea_core/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*.
+func (h *Handler) PutFile(w http.ResponseWriter, r *http.Request) {
+	if !h.requirePackageFilesRepo(w) {
+		return
+	}
+	projectID := chi.URLParam(r, "projectID")
+	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	filePath, err := h.extractPackageFilePath(r)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+
+	const envelopeOverhead = 64 * 1024
+	contentType := r.Header.Get("Content-Type")
+	maxBody := MaxFileSizeBytes + envelopeOverhead
+	if strings.HasPrefix(contentType, "application/json") {
+		maxBody = MaxFileSizeBytes*6 + envelopeOverhead
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+
+	var data []byte
+	if strings.HasPrefix(contentType, "multipart/") {
+		defer func() {
+			if r.MultipartForm != nil {
+				_ = r.MultipartForm.RemoveAll()
+			}
+		}()
+		if parseErr := r.ParseMultipartForm(maxBody); parseErr != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(parseErr, &maxErr) {
+				apierr.Write(w, &apierr.APIError{
+					Status:  http.StatusRequestEntityTooLarge,
+					Code:    "payload_too_large",
+					Message: fmt.Sprintf("upload exceeds %s limit", describeSize(MaxFileSizeBytes)),
+				})
+				return
+			}
+			apierr.Write(w, apierr.BadRequest("invalid multipart upload"))
+			return
+		}
+		file, _, formErr := r.FormFile("file")
+		if formErr != nil {
+			apierr.Write(w, apierr.BadRequest("missing multipart 'file' part"))
+			return
+		}
+		defer func() { _ = file.Close() }()
+		readBytes, readErr := io.ReadAll(io.LimitReader(file, MaxFileSizeBytes+1))
+		if readErr != nil {
+			apierr.Write(w, apierr.BadRequest("failed to read uploaded file"))
+			return
+		}
+		if int64(len(readBytes)) > MaxFileSizeBytes {
+			apierr.Write(w, &apierr.APIError{
+				Status:  http.StatusRequestEntityTooLarge,
+				Code:    "payload_too_large",
+				Message: fmt.Sprintf("file exceeds %s limit", describeSize(MaxFileSizeBytes)),
+			})
+			return
+		}
+		data = readBytes
+	} else {
+		var body struct {
+			Content *string `json:"content"`
+		}
+		dec := json.NewDecoder(r.Body)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&body); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				apierr.Write(w, &apierr.APIError{
+					Status:  http.StatusRequestEntityTooLarge,
+					Code:    "payload_too_large",
+					Message: fmt.Sprintf("upload exceeds %s limit", describeSize(MaxFileSizeBytes)),
+				})
+				return
+			}
+			apierr.Write(w, apierr.BadRequest(`send a multipart 'file' part or JSON {"content": "..."}`))
+			return
+		}
+		if body.Content == nil {
+			apierr.Write(w, apierr.BadRequest(`missing "content" field`))
+			return
+		}
+		data = []byte(*body.Content)
+	}
+
+	entry, err := h.files.PutVersionFile(r.Context(), projectID, skillID, versionID, filePath, data)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, entry)
+}
+
+// RenameFile serves PATCH /elitea_core/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*.
+func (h *Handler) RenameFile(w http.ResponseWriter, r *http.Request) {
+	if !h.requirePackageFilesRepo(w) {
+		return
+	}
+	projectID := chi.URLParam(r, "projectID")
+	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	oldPath, err := h.extractPackageFilePath(r)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
+	var body struct {
+		NewPath string `json:"new_path"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		apierr.Write(w, apierr.BadRequest("invalid rename body"))
+		return
+	}
+	newPath, err := NormalizeSkillFilePath(body.NewPath)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+
+	entry, err := h.files.RenameVersionFile(r.Context(), projectID, skillID, versionID, oldPath, newPath)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, entry)
+}
+
+// DeleteFile serves DELETE /elitea_core/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*.
+func (h *Handler) DeleteFile(w http.ResponseWriter, r *http.Request) {
+	if !h.requirePackageFilesRepo(w) {
+		return
+	}
+	projectID := chi.URLParam(r, "projectID")
+	skillID, err := rowID(chi.URLParam(r, "skillID"), "skill_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	versionID, err := rowID(chi.URLParam(r, "versionID"), "version_id")
+	if err != nil {
+		apierr.Write(w, apierr.BadRequest(err.Error()))
+		return
+	}
+	filePath, err := h.extractPackageFilePath(r)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	if err := h.files.DeleteVersionFile(r.Context(), projectID, skillID, versionID, filePath); err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

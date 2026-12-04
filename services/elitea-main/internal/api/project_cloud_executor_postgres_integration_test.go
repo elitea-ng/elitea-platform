@@ -62,6 +62,7 @@ func newCloudSwitchRouter(pool *pgxpool.Pool, userID int, projectPermissions ...
 		Pool:               pool,
 		SkillsRepo:         struct{ v2skills.Repository }{},
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		AuthValidator:      testTokenValidator{user: user},
 		PrincipalValidator: testPrincipalValidator{},
 		// The project gates resolve through this; it grants only in project 2.

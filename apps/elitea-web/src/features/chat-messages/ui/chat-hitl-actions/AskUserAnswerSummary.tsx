@@ -54,7 +54,7 @@ export function AskUserAnswerSummary({ toolActions }: AskUserAnswerSummaryProps)
     <Box data-testid="ask-user-answer-summary" sx={containerSx}>
       {items.map((item, index) => (
         <Box key={`${index}-${item.question}`} sx={itemSx}>
-          <Typography variant="bodyMedium" sx={questionSx}>
+          <Typography variant="labelMedium" sx={questionSx}>
             {`${index + 1}. ${item.question}`}
           </Typography>
           {item.answer && (
@@ -70,15 +70,23 @@ export function AskUserAnswerSummary({ toolActions }: AskUserAnswerSummaryProps)
 
 const containerSx: SxProps<Theme> = (theme) => ({
   width: '100%',
+  boxSizing: 'border-box',
   display: 'flex',
   flexDirection: 'column',
-  gap: '1rem',
-  padding: '1rem 1.25rem',
-  marginBottom: '1rem',
+  gap: 1.5,
+  p: 2,
+  mb: 1,
   borderRadius: theme.vars.shape.radiusMd,
-  background: theme.vars.palette.background.secondary,
-  border: `0.0625rem solid ${theme.vars.palette.border.cardsOutlines}`,
+  backgroundColor: theme.vars.palette.role.elevated,
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  boxShadow: theme.vars.palette.boxShadow.aiAnswer,
 });
-const itemSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.125rem' };
-const questionSx: SxProps<Theme> = (theme) => ({ fontWeight: 600, color: theme.vars.palette.text.primary });
-const answerSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.secondary });
+const itemSx: SxProps<Theme> = (theme) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 0.5,
+  pl: 1.5,
+  borderLeft: `2px solid ${theme.vars.palette.role.primary}`,
+});
+const questionSx: SxProps<Theme> = (theme) => ({ fontWeight: 600, color: theme.vars.palette.role.text });
+const answerSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.role.textMuted });

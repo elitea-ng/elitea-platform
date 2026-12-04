@@ -12,19 +12,22 @@
  *
  * The layout reads the console capability document (ADR-0059 decision 6,
  * R3.1b, issue 2611) and mounts its two refetch triggers (an admin 403, the
- * window regaining focus). The document's `admin_console_areas` switch (R3.2,
- * issue 2532) chooses the navigation:
+ * window regaining focus). The navigation is the six labelled areas, each
+ * with the items the document opens, and a typed URL whose item the document
+ * does not open shows the access-denied page (`./AdminConsoleOutlet`). The
+ * two unlabelled groups that an upgrade kept for one release are gone (R4.9,
+ * issue 2623).
  *
- *  - on: the six labelled areas, each with the items the document opens, and
- *    the access-denied page for a typed URL whose item it does not open
- *    (`./AdminConsoleOutlet`);
- *  - off (an upgraded deployment, for one release): the two unlabelled groups
- *    of `./adminNavGroups`, unchanged.
+ * Until the document answers the column shows its loading state, and when the
+ * read fails, its error with a retry, never an empty navigation. The page
+ * itself renders meanwhile: the server answers for its routes either way.
  *
- * The switch rides in the document, so until the document answers the column
- * shows its loading state, and when the read fails, its error with a retry,
- * never an empty navigation. The page itself renders meanwhile: the server
- * answers for its routes either way.
+ * Above the page, the break-glass banner (R3.10b, issue 2617) shows on every
+ * page of an elevated session, from the same document.
+ *
+ * It also mounts the round trip of a critical action (ADR-0059 R4.1): a
+ * write refused for want of a recent sign-in goes through the sign-in and is
+ * offered again on return (`./useCriticalActionSignIn`).
  */
 import type { ReactNode } from 'react';
 
@@ -33,26 +36,35 @@ import { Outlet } from '@tanstack/react-router';
 import Box from '@mui/material/Box';
 
 import { AdminConsoleOutlet } from './AdminConsoleOutlet';
+import { BreakGlassBanner } from './BreakGlassBanner';
 import { AdminConsoleStatus } from './AdminConsoleStatus';
 import { AdminNav } from './AdminNav';
 import { visibleConsoleNavAreas } from './adminConsoleAreas';
 import { useAdminConsole, useAdminConsoleRefresh } from './api/adminConsoleApi';
+import { useCriticalActionSignIn } from './useCriticalActionSignIn';
 
 export function AdminLayout(): ReactNode {
-  const { status, retry, areasEnabled, itemLevel } = useAdminConsole();
+  const { status, retry, itemLevel } = useAdminConsole();
   useAdminConsoleRefresh();
-  const areas = areasEnabled === true ? visibleConsoleNavAreas(itemLevel) : undefined;
+  const criticalReplay = useCriticalActionSignIn();
+  const areas = status === 'success' ? visibleConsoleNavAreas(itemLevel) : undefined;
   let navigation: ReactNode;
   if (status !== 'success') navigation = <AdminConsoleStatus status={status} onRetry={retry} />;
   // A document that opens no area: the no-access page, with nothing to navigate to (issue 2533).
-  else if (areas?.length === 0) navigation = null;
+  else if (areas === undefined || areas.length === 0) navigation = null;
   else navigation = <AdminNav areas={areas} />;
   return (
     <Box sx={{ display: 'flex', height: '100vh', width: '100%', overflow: 'hidden' }}>
       {navigation}
-      <Box component="main" sx={{ flex: 1, minWidth: 0, height: '100%', overflow: 'hidden' }}>
-        {areas === undefined ? <Outlet /> : <AdminConsoleOutlet itemLevel={itemLevel} areas={areas} />}
+      <Box
+        component="main"
+        sx={{ flex: 1, minWidth: 0, height: '100%', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        <BreakGlassBanner />
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          {areas === undefined ? <Outlet /> : <AdminConsoleOutlet itemLevel={itemLevel} areas={areas} />}
+        </Box>
       </Box>
+      {criticalReplay}
     </Box>
   );
 }

@@ -10,8 +10,12 @@
  * role the picker would not offer (one that holds nothing), so it can be
  * taken away.
  *
- * Nothing is disabled for the caller's own permissions: the server refuses a
- * role the caller may not give or take, and the page shows why.
+ * The Users page disables nothing for the caller's own permissions: the
+ * server refuses a role the caller may not give or take, and the page shows
+ * why. The Access page (R3.9b, issue 2615) passes `refusals`, the server's
+ * own answer from `GET /admin/access/role-definitions`: a refused role is
+ * shown disabled with the reason, ticked or not, so it can be neither given
+ * nor taken here. Nothing in this component decides a refusal.
  */
 import { useState } from 'react';
 
@@ -31,11 +35,19 @@ export interface AdminUserRolesSelectProps {
   readonly roles: readonly AdministrationRole[];
   readonly disabled: boolean;
   readonly onSave: (roleNames: string[]) => void;
+  /** Role name → why the caller may not give or take it (the server's answer). */
+  readonly refusals?: ReadonlyMap<string, string> | undefined;
+  /** Which roles the menu lists besides the held ones; the Users page's rule by default. */
+  readonly offered?: ((role: AdministrationRole) => boolean) | undefined;
 }
 
 /** The offered roles, then any held role the matrix does not offer. */
-function optionsFor(held: readonly string[], roles: readonly AdministrationRole[]): AdministrationRole[] {
-  const options = roles.filter((role) => isOfferedRole(role) || held.includes(role.name));
+function optionsFor(
+  held: readonly string[],
+  roles: readonly AdministrationRole[],
+  offered: (role: AdministrationRole) => boolean = isOfferedRole,
+): AdministrationRole[] {
+  const options = roles.filter((role) => offered(role) || held.includes(role.name));
   for (const name of held) {
     if (!options.some((role) => role.name === name)) {
       options.push({ name, builtIn: false, marker: null, displayName: undefined, holdsPermissions: false });
@@ -66,13 +78,13 @@ interface MenuState {
   readonly draft: string[];
 }
 
-export function AdminUserRolesSelect({ held, roles, disabled, onSave }: AdminUserRolesSelectProps) {
+export function AdminUserRolesSelect({ held, roles, disabled, onSave, refusals, offered }: AdminUserRolesSelectProps) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   // The set last sent, shown while the save is in flight (`disabled`) so the
   // cell does not snap back to the old roles until the listing refetches.
   const [sent, setSent] = useState<string[] | null>(null);
   const shown = menu?.draft ?? (disabled && sent !== null ? sent : [...held]);
-  const options = optionsFor([...new Set([...held, ...shown])], roles);
+  const options = optionsFor([...new Set([...held, ...shown])], roles, offered);
   const byName = new Map(options.map((role) => [role.name, role]));
   const label = (name: string) => adminRoleLabel(name, byName.get(name));
 
@@ -81,7 +93,7 @@ export function AdminUserRolesSelect({ held, roles, disabled, onSave }: AdminUse
       const next = mergedSet(held, menu.opened, menu.draft);
       if (!sameSet(next, held)) {
         // The options' order, so the request does not depend on the click order.
-        const ordered = optionsFor(next, roles).map((role) => role.name).filter((name) => next.includes(name));
+        const ordered = optionsFor(next, roles, offered).map((role) => role.name).filter((name) => next.includes(name));
         setSent(ordered);
         onSave(ordered);
       }
@@ -111,12 +123,21 @@ export function AdminUserRolesSelect({ held, roles, disabled, onSave }: AdminUse
         }
         sx={{ width: '100%' }}
       >
-        {options.map((role) => (
-          <MenuItem key={role.name} value={role.name} sx={{ maxWidth: '28rem', whiteSpace: 'normal' }}>
-            <BaseCheckbox size="small" checked={shown.includes(role.name)} />
-            <ListItemText primary={label(role.name)} secondary={adminRoleDescription(role)} />
-          </MenuItem>
-        ))}
+        {options.map((role) => {
+          const refusal = refusals?.get(role.name);
+          return (
+            <MenuItem
+              key={role.name}
+              value={role.name}
+              disabled={refusal !== undefined}
+              data-testid={`admin-role-option-${role.name}`}
+              sx={{ maxWidth: '28rem', whiteSpace: 'normal' }}
+            >
+              <BaseCheckbox size="small" checked={shown.includes(role.name)} />
+              <ListItemText primary={label(role.name)} secondary={refusal ?? adminRoleDescription(role)} />
+            </MenuItem>
+          );
+        })}
       </Select>
     </Box>
   );

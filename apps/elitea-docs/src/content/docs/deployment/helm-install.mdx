@@ -51,6 +51,26 @@ kubectl create secret generic elitea-break-glass-webhook -n <namespace> \
 Then set `main.breakGlass.noticeWebhook.existingSecret: elitea-break-glass-webhook`. A receiver on a private address also needs `main.breakGlass.noticeWebhook.egressAllowlist`. Unset, no webhook is sent and the notices go by e-mail only. See [The out-of-band notice webhook](/deployment/configuration#the-out-of-band-notice-webhook) for the payload and the retries.
 </Accordion>
 
+## Break-glass: the sealed sign-in range and the alerts
+
+Two more optional keys prepare the [break-glass runbook](/deployment/break-glass-runbook) for the day the identity provider is down.
+
+**`main.breakGlass.sealedSourceCidrs`** limits the sealed sign-in page (`/auth/break-glass`) to a source network range, as a list of CIDRs. Empty (the default) admits every address. The chart sets it on Main only, as `ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS`:
+
+```yaml
+global:
+  trustedProxyCidrs: ["10.0.0.0/8"]   # your ingress or load balancer
+main:
+  breakGlass:
+    sealedSourceCidrs: ["10.40.0.0/24"]
+```
+
+- The chart **refuses to render** a range while no trusted proxy list reaches Main: `global.trustedProxyCidrs`, or the `trusted_proxy_cidrs` of the inline authentication document (`main.fileConfig.authConfig.document`). Behind an ingress, Main sees the client address only through the trusted proxy list. Without it, every request has the ingress's address, and the range admits or refuses everyone.
+- The schema refuses an entry that is not CIDR-shaped (IPv4 octets up to 255, prefix lengths up to 32 or 128). Main parses every entry at start and refuses to start on one that still does not parse, so check a new range on one release first.
+- Record an address inside the range that does **not** depend on the identity provider, for example a bastion with a local account. A VPN that signs in through the same provider does not count. See [The address inside the source range](/deployment/break-glass-runbook#the-address-inside-the-source-range).
+
+**`main.breakGlass.alerts`** (`enabled: true` by default, and `labels` for your alert routing) renders one `PrometheusRule` with `EliteaBreakGlassActive` (an elevation is active, `critical`), `EliteaBreakGlassReviewOverdue` (a review is past its time, `warning`) and `EliteaBreakGlassMetricsUnreadable` (Main cannot read the gauges, `warning`). It renders only where the Prometheus Operator API exists and something scrapes Main's metrics port (the safety or audit export `PodMonitor`). See [Alerts](/deployment/break-glass-runbook#alerts).
+
 ## Two settings with no chart default
 
 The chart **refuses to render** while either of these is empty — there is no safe guess for either, and a guessed value would look armed while guarding nothing:

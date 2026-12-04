@@ -78,6 +78,8 @@ import (
 	saml2 "github.com/russellhaering/gosaml2"
 	"github.com/russellhaering/gosaml2/types"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -213,8 +215,7 @@ func NewSAMLHandler(
 func (h *SAMLHandler) resolve(w http.ResponseWriter, r *http.Request) (*samlRuntime, bool) {
 	runtime, err := h.runtime(r.Context())
 	if err != nil {
-		slog.Error("SAML: no usable identity provider", "err", err)
-		http.Error(w, "single sign-on is not available", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
 		return nil, false
 	}
 	return runtime, true
@@ -236,14 +237,12 @@ func (h *SAMLHandler) Metadata(w http.ResponseWriter, r *http.Request) {
 	}
 	descriptor, err := serviceProviderMetadata(runtime)
 	if err != nil {
-		slog.Error("SAML: metadata could not be built", "err", err)
-		http.Error(w, "metadata is not available", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
 		return
 	}
 	document, err := xml.MarshalIndent(descriptor, "", "  ")
 	if err != nil {
-		slog.Error("SAML: metadata could not be encoded", "err", err)
-		http.Error(w, "metadata is not available", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/samlmetadata+xml")
@@ -325,14 +324,12 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// that signs the redirect the way the specification says.
 	document, err := runtime.provider.BuildAuthRequestDocumentNoSig()
 	if err != nil {
-		slog.Error("SAML: authentication request could not be built", "err", err)
-		http.Error(w, "single sign-on is not available", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
 		return
 	}
 	requestID := document.Root().SelectAttrValue("ID", "")
 	if requestID == "" || strings.ContainsAny(requestID, oidcStateLimitSeparator+"|") {
-		slog.Error("SAML: the authentication request carries no usable ID")
-		http.Error(w, "single sign-on is not available", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, nil))
 		return
 	}
 
@@ -342,7 +339,7 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// assertion's AuthnInstant to the limit.
 	limit, limited, err := requestedAuthenticationLimit(r.URL.Query())
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, err))
 		return
 	}
 	requestedTarget := r.URL.Query().Get("target_to")
@@ -350,7 +347,7 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	if limited && requestedTarget != "" && target != requestedTarget {
 		// As on the OIDC plane: a limited sign-in returns to one page, so a
 		// target it cannot follow is the caller's error, said so.
-		http.Error(w, "target_to must be a same-origin relative path", http.StatusBadRequest)
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, nil))
 		return
 	}
 	if limited {
@@ -365,8 +362,9 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// ACS's form: an assertion cannot be made to count as a fresh
 	// authentication by anything the browser or the identity provider sends.
 	http.SetCookie(w, &http.Cookie{
-		Name:     samlRequestCookie,
-		Value:    signBrowserValue(h.secretKey, encodeLoginHead(requestID, limit, limited)+"|"+target),
+		Name: samlRequestCookie,
+		Value: signBrowserValue(h.secretKey,
+			encodeBoundLoginHead(requestID, limit, limited, boundSessionRef(h.sessions, r, limited))+"|"+target),
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   h.secureCookies,
@@ -380,8 +378,7 @@ func (h *SAMLHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// redirect through the login.
 	authURL, err := runtime.provider.BuildAuthURLRedirect("", document)
 	if err != nil {
-		slog.Error("SAML: authentication request could not be encoded", "err", err)
-		http.Error(w, "single sign-on is not available", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
 		return
 	}
 	// The sign-in page passes the address a person typed. Microsoft Entra ID
@@ -414,18 +411,18 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	login, ok := h.consumeRequestCookie(w, r)
 	requestID, target := login.requestID, login.targetTo
 	if !ok {
-		http.Error(w, "missing or invalid login request cookie", http.StatusBadRequest)
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuthSamlMissingCookie, nil))
 		return
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxSAMLResponseBytes)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "invalid assertion response", http.StatusBadRequest)
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, err))
 		return
 	}
 	encoded := r.PostFormValue("SAMLResponse")
 	if encoded == "" {
-		http.Error(w, "missing SAMLResponse", http.StatusBadRequest)
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuthSamlMissingResponse, nil))
 		return
 	}
 
@@ -467,17 +464,17 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 
 	userID, err := h.provisionFor(r.Context(), runtime, assertion.NameID, email, name)
 	if err != nil {
-		h.writeProvisioningFailure(w, err, email)
+		h.writeProvisioningFailureWithRequest(w, r, err, email)
 		return
 	}
 
 	numericUserID, ok := sessionUserID(userID)
 	if !ok {
-		slog.Error("SAML: provisioning returned an unusable user id", "user_id", userID)
-		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+			faults.New(faults.AuthUserProvisioningFailed, nil, slog.String("provider", "saml")))
 		return
 	}
-	if !issueBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, browsersession.NewSession{
+	if issued, _ := issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
 		UserID:   numericUserID,
 		Email:    email,
 		Provider: browsersession.ProviderSAML,
@@ -491,7 +488,9 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		AuthenticatedAt:           authenticatedAt,
 		AuthenticationTimeUnknown: !proven,
 		AuthenticationProven:      proven,
-	}, r) {
+		// The statement before any skew reading: a step-up compares it.
+		StatedAuthenticatedAt: statedAuthnInstant(assertion.AuthnInstant, proven),
+	}, r); !issued {
 		return
 	}
 	ensurePersonalProject(h.personalProjects, userID, h.personalProjectWait)
@@ -560,6 +559,9 @@ func (h *SAMLHandler) consumeRequestCookie(
 		request.requestID = head[:limitAt]
 	}
 	request.limit, request.limited = decodeLoginHead(head)
+	if request.limited {
+		request.sessionRef = decodeLoginSessionRef(head)
+	}
 	if request.requestID == "" {
 		return samlLoginRequest{}, false
 	}
@@ -803,6 +805,10 @@ func (h *SAMLHandler) WithFirstLoginPolicy(policy FirstLoginPolicy) *SAMLHandler
 // writeProvisioningFailure maps the resolution's outcomes to responses, in the
 // same words the OIDC path uses.
 func (h *SAMLHandler) writeProvisioningFailure(w http.ResponseWriter, err error, email string) {
+	h.writeProvisioningFailureWithRequest(w, nil, err, email)
+}
+
+func (h *SAMLHandler) writeProvisioningFailureWithRequest(w http.ResponseWriter, r *http.Request, err error, email string) {
 	switch {
 	case errors.Is(err, errUserSuspended):
 		slog.Warn("SAML: suspended user attempted login", "email", email)
@@ -822,7 +828,16 @@ func (h *SAMLHandler) writeProvisioningFailure(w http.ResponseWriter, err error,
 		slog.Warn("SAML: refused a login that names two accounts", "email", email)
 		http.Error(w, "this identity is already linked to another account", http.StatusConflict)
 	default:
-		slog.Error("SAML: user provisioning failed", "err", err, "email", email)
-		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+			faults.New(faults.AuthUserProvisioningFailed, err, slog.String("provider", "saml")))
 	}
+}
+
+// statedAuthnInstant is a proven AuthnInstant as the provider stated it, or
+// zero.
+func statedAuthnInstant(authnInstant *time.Time, proven bool) time.Time {
+	if !proven || authnInstant == nil {
+		return time.Time{}
+	}
+	return authnInstant.UTC()
 }

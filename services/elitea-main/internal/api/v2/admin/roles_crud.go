@@ -491,7 +491,7 @@ func roleLifecycleChange(
 ) securityaudit.AdminAccessChanged {
 	change := securityaudit.AdminAccessChanged{
 		SubjectType: "role",
-		SubjectID:   target.mode + ":" + name,
+		SubjectID:   adminaccess.RoleSubjectID(target.mode, name),
 		Change:      securityaudit.AccessChange{Kind: kind, Mode: target.mode},
 	}
 	if kind == securityaudit.AccessRoleDeleted {

@@ -311,7 +311,9 @@ impl OrdinaryNoToolProfile {
         common: CommonProfile,
     ) -> Result<Self, NativeAgentAssemblyError> {
         if request.kind != AgentExecutionKind::Application {
-            return Err(unsupported_profile());
+            return Err(unsupported_profile_because(
+                "pipeline execution requires an application request",
+            ));
         }
         let model = application_model_for_agent_type(request, "pipeline")?;
         check_temperature(&model, request.payload.model_reasoning)?;
@@ -458,7 +460,11 @@ impl OrdinaryNoToolProfile {
         match version.get("agent_type") {
             None if expected_agent_type == "agent" => {}
             Some(Value::String(value)) if value == expected_agent_type => {}
-            Some(Value::String(_)) => return Err(unsupported_profile()),
+            Some(Value::String(_)) => {
+                return Err(unsupported_profile_because(
+                    "nested version agent_type does not match expected type",
+                ));
+            }
             Some(_) | None => return Err(invalid_profile()),
         }
         validate_feature_array(version.get("tools"), true)?;
@@ -774,7 +780,11 @@ fn validate_common_profile(
 ) -> Result<CommonProfile, NativeAgentAssemblyError> {
     let payload = &request.payload;
     match &payload.user_input {
-        UserInput::ContentBlocks(_) => return Err(unsupported_profile()),
+        UserInput::ContentBlocks(_) => {
+            return Err(unsupported_profile_because(
+                "structured content blocks user_input is not supported",
+            ));
+        }
         UserInput::Text(text)
             if (text.is_empty()
                 && !matches!(
@@ -796,62 +806,8 @@ fn validate_common_profile(
         payload.conversation_id.as_deref(),
     )?;
     let step_compaction = context_management.step_policy(&payload.context_settings)?;
-    let allows_mcp_authority = matches!(
-        mode,
-        CommonProfileMode::DirectGuardrailContinuation | CommonProfileMode::McpAuthorization
-    );
-    let regeneration = mode == CommonProfileMode::Regenerate;
-    // Fresh turns and regeneration can reuse session credentials without resuming a guard.
-    let allows_session_tokens = allows_mcp_authority
-        || matches!(
-            mode,
-            CommonProfileMode::Fresh
-                | CommonProfileMode::Regenerate
-                | CommonProfileMode::FanoutWake
-                | CommonProfileMode::IdleCompaction
-        );
-    let output_continuation = mode == CommonProfileMode::OutputContinuation;
-    let valid_truncated_content = payload
-        .truncated_content
-        .as_deref()
-        .is_some_and(|value| value.len() <= MAX_OUTPUT_CONTINUATION_BYTES && !value.contains('\0'));
-    if (!allows_session_tokens && !payload.mcp_tokens.is_empty())
-        || (!allows_mcp_authority
-            && (!payload.ignored_mcp_servers.is_empty()
-                || !payload.user_declined_mcp_servers.is_empty()))
-        || payload.checkpoint_id.is_some()
-        || payload.is_regenerate != regeneration
-        || payload.supports_vision
-        || payload.return_chat_history
-        || payload.auto_approve_sensitive_actions
-        || payload.parallel_reconcile.is_some()
-        || !payload.parallel_terminal_errors.is_empty()
-        || payload.exception_handling_enabled == Some(true)
-        || payload.debug_mode.is_some()
-        || payload.next_input_suggestion.enabled
-        || payload.debug
-        || !(payload.meta.is_empty()
-            || (mode == CommonProfileMode::FanoutWake
-                && payload.meta.len() == 1
-                && payload
-                    .meta
-                    .contains_key(super::graph::fanout_wake::FANOUT_WAKE_META_KEY))
-            || (mode == CommonProfileMode::IdleCompaction
-                && payload.meta.len() == 1
-                && super::idle_compaction::requested(payload))
-            || (mode == CommonProfileMode::DirectGuardrailContinuation
-                && payload.meta.len() == 1
-                && super::graph::static_tool_pause::parse_static_tool_decisions(&payload.meta)
-                    .ok()
-                    .flatten()
-                    .is_some()))
-        || !matches!(
-            payload.persona.as_str(),
-            "generic" | "qa" | "nerdy" | "quirky" | "cynical" | "none" | "bare"
-        )
-        || (output_continuation != valid_truncated_content)
-    {
-        return Err(unsupported_profile());
+    if let Some(reason) = unsupported_common_profile_reason(payload, mode) {
+        return Err(unsupported_profile_because(reason));
     }
     // #606: attachments are no longer an unsupported profile — their chunks are
     // rendered into the human message by `attachments::append_attachment_parts`
@@ -872,21 +828,36 @@ fn validate_common_profile(
             | CommonProfileMode::FanoutWake
             | CommonProfileMode::IdleCompaction
     );
-    if (starts_without_interrupt && has_direct_hitl_fields)
-        || (!starts_without_interrupt && !has_direct_hitl_fields)
-        || (mode == CommonProfileMode::McpAuthorization
-            && (payload.hitl_resume
-                || payload.hitl_action.is_some()
-                || payload.hitl_value.is_some()
-                || !payload.hitl_decisions.is_empty()))
-        || (output_continuation
-            && (!payload.should_continue
-                || payload.hitl_resume
-                || payload.hitl_action.is_some()
-                || payload.hitl_value.is_some()
-                || !payload.hitl_decisions.is_empty()))
+    if starts_without_interrupt && has_direct_hitl_fields {
+        return Err(unsupported_profile_because(
+            "continuation or hitl fields supplied on a non-continuation start",
+        ));
+    }
+    if !starts_without_interrupt && !has_direct_hitl_fields {
+        return Err(unsupported_profile_because(
+            "continuation start requires continuation or hitl fields",
+        ));
+    }
+    if mode == CommonProfileMode::McpAuthorization
+        && (payload.hitl_resume
+            || payload.hitl_action.is_some()
+            || payload.hitl_value.is_some()
+            || !payload.hitl_decisions.is_empty())
     {
-        return Err(unsupported_profile());
+        return Err(unsupported_profile_because(
+            "mcp authorization continuation cannot carry hitl resume fields",
+        ));
+    }
+    if mode == CommonProfileMode::OutputContinuation
+        && (!payload.should_continue
+            || payload.hitl_resume
+            || payload.hitl_action.is_some()
+            || payload.hitl_value.is_some()
+            || !payload.hitl_decisions.is_empty())
+    {
+        return Err(unsupported_profile_because(
+            "output continuation requires should_continue without hitl resume fields",
+        ));
     }
     if !payload
         .thread_id
@@ -1089,7 +1060,11 @@ fn admitted_history_entry(value: &Value) -> Result<HistoryEntry<'_>, NativeAgent
         (Some("user"), _) => "user",
         (Some("assistant"), None) => "model",
         (Some("assistant"), Some(_)) | (None, _) => return Err(invalid_profile()),
-        (Some(_), _) => return Err(unsupported_profile()),
+        (Some(_), _) => {
+            return Err(unsupported_profile_because(
+                "unsupported chat_history message role",
+            ));
+        }
     };
     let parts = message
         .get("content")
@@ -1113,7 +1088,11 @@ fn admitted_history_entry(value: &Value) -> Result<HistoryEntry<'_>, NativeAgent
         attachments::validate_marker(part.get(attachments::ATTACHMENT_MARKER_KEY))?;
         match part.get("type").and_then(Value::as_str) {
             Some("text") => {}
-            Some(_) => return Err(unsupported_profile()),
+            Some(_) => {
+                return Err(unsupported_profile_because(
+                    "unsupported chat_history content part type",
+                ));
+            }
             None => return Err(invalid_profile()),
         }
         let text = part
@@ -1363,7 +1342,11 @@ fn application_model_for_agent_type(
     match version.get("agent_type") {
         None if expected_agent_type == "agent" => {}
         Some(Value::String(value)) if value == expected_agent_type => {}
-        Some(Value::String(_)) => return Err(unsupported_profile()),
+        Some(Value::String(_)) => {
+            return Err(unsupported_profile_because(
+                "application version agent_type does not match expected type",
+            ));
+        }
         Some(_) | None => return Err(invalid_profile()),
     }
     validate_feature_array(version.get("tools"), true)?;
@@ -1398,12 +1381,18 @@ fn application_model_for_agent_type(
         .and_then(Value::as_object)
         .ok_or_else(invalid_profile)?;
     if kwargs.len() != 1 {
-        return Err(unsupported_profile());
+        return Err(unsupported_profile_because(
+            "application llm.kwargs must contain only openai_compatible",
+        ));
     }
     let compatible = match kwargs.get("openai_compatible") {
         Some(Value::Bool(value)) => *value,
         Some(_) => return Err(invalid_profile()),
-        None => return Err(unsupported_profile()),
+        None => {
+            return Err(unsupported_profile_because(
+                "application llm.kwargs is missing openai_compatible",
+            ));
+        }
     };
     validate_model(
         settings,
@@ -1453,7 +1442,9 @@ fn validate_empty_feature_array(
     if values.is_empty() {
         Ok(())
     } else {
-        Err(unsupported_profile())
+        Err(unsupported_profile_because(
+            "non-empty legacy feature array is not supported",
+        ))
     }
 }
 
@@ -1707,7 +1698,9 @@ fn validate_model(
             .get("stream")
             .is_some_and(|value| value != &Value::Bool(true))
     {
-        return Err(unsupported_profile());
+        return Err(unsupported_profile_because(
+            "unsupported llm_settings key or non-streaming model configuration",
+        ));
     }
     let compatible = match compatibility_override {
         Some(value) => value,
@@ -1891,11 +1884,117 @@ fn bounded_text(value: &str, maximum: usize) -> bool {
         && !value.bytes().any(|byte| matches!(byte, b'\r' | b'\n' | 0))
 }
 
+fn unsupported_common_profile_reason(
+    payload: &super::request::AgentExecutionPayload,
+    mode: CommonProfileMode,
+) -> Option<&'static str> {
+    let allows_mcp_authority = matches!(
+        mode,
+        CommonProfileMode::DirectGuardrailContinuation | CommonProfileMode::McpAuthorization
+    );
+    let regeneration = mode == CommonProfileMode::Regenerate;
+    // Fresh turns and regeneration can reuse session credentials without resuming a guard.
+    let allows_session_tokens = allows_mcp_authority
+        || matches!(
+            mode,
+            CommonProfileMode::Fresh
+                | CommonProfileMode::Regenerate
+                | CommonProfileMode::FanoutWake
+                | CommonProfileMode::IdleCompaction
+        );
+    let output_continuation = mode == CommonProfileMode::OutputContinuation;
+    let valid_truncated_content = payload
+        .truncated_content
+        .as_deref()
+        .is_some_and(|value| value.len() <= MAX_OUTPUT_CONTINUATION_BYTES && !value.contains('\0'));
+    if !allows_session_tokens && !payload.mcp_tokens.is_empty() {
+        return Some("mcp_tokens supplied on a start mode that does not admit session tokens");
+    }
+    if !allows_mcp_authority
+        && (!payload.ignored_mcp_servers.is_empty()
+            || !payload.user_declined_mcp_servers.is_empty())
+    {
+        return Some("mcp authorization server lists supplied outside authorization continuation");
+    }
+    if payload.checkpoint_id.is_some() {
+        return Some("client-supplied checkpoint_id is not admitted");
+    }
+    if payload.is_regenerate != regeneration {
+        return Some("is_regenerate flag does not match execution start mode");
+    }
+    if payload.supports_vision {
+        return Some("supports_vision flag is not admitted");
+    }
+    if payload.return_chat_history {
+        return Some("return_chat_history flag is not admitted");
+    }
+    if payload.auto_approve_sensitive_actions {
+        return Some("auto_approve_sensitive_actions flag is not admitted");
+    }
+    if payload.parallel_reconcile.is_some() {
+        return Some("parallel_reconcile payload is not admitted");
+    }
+    if !payload.parallel_terminal_errors.is_empty() {
+        return Some("parallel_terminal_errors payload is not admitted");
+    }
+    if payload.exception_handling_enabled == Some(true) {
+        return Some("exception_handling_enabled is not admitted");
+    }
+    if payload.debug_mode.is_some() {
+        return Some("debug_mode is not admitted");
+    }
+    if payload.next_input_suggestion.enabled {
+        return Some("next_input_suggestion is not admitted");
+    }
+    if payload.debug {
+        return Some("debug flag is not admitted");
+    }
+    let meta_admitted = payload.meta.is_empty()
+        || (mode == CommonProfileMode::Continuation
+            && payload.meta.len() == 1
+            && payload
+                .meta
+                .contains_key(super::graph::static_pause::PIPELINE_STATIC_RESUME_META_KEY)
+            && super::graph::static_pause::PipelineTextContinuation::from_payload(payload).is_ok())
+        || (mode == CommonProfileMode::FanoutWake
+            && payload.meta.len() == 1
+            && payload
+                .meta
+                .contains_key(super::graph::fanout_wake::FANOUT_WAKE_META_KEY))
+        || (mode == CommonProfileMode::IdleCompaction
+            && payload.meta.len() == 1
+            && super::idle_compaction::requested(payload))
+        || (mode == CommonProfileMode::DirectGuardrailContinuation
+            && payload.meta.len() == 1
+            && super::graph::static_tool_pause::parse_static_tool_decisions(&payload.meta)
+                .ok()
+                .flatten()
+                .is_some());
+    if !meta_admitted {
+        return Some("unsupported payload.meta keys for execution start mode");
+    }
+    if !matches!(
+        payload.persona.as_str(),
+        "generic" | "qa" | "nerdy" | "quirky" | "cynical" | "none" | "bare"
+    ) {
+        return Some("unsupported persona value");
+    }
+    if output_continuation != valid_truncated_content {
+        return Some("output continuation truncated_content mismatch");
+    }
+    None
+}
+
 fn unsupported_profile() -> NativeAgentAssemblyError {
+    unsupported_profile_because("profile capability is not admitted yet")
+}
+
+fn unsupported_profile_because(detail: &'static str) -> NativeAgentAssemblyError {
     NativeAgentAssemblyError::new(
         NativeAgentAssemblyErrorCode::UnsupportedCapability,
         "the authorized agent profile requires a capability that is not admitted yet",
     )
+    .with_cause("native_agent.unsupported_profile", Some(detail))
 }
 
 pub(super) fn invalid_profile() -> NativeAgentAssemblyError {
@@ -1908,7 +2007,9 @@ pub(super) fn invalid_profile() -> NativeAgentAssemblyError {
 fn internal_tool_profile_error(error: InternalToolError) -> NativeAgentAssemblyError {
     match error {
         InternalToolError::InvalidInput => invalid_profile(),
-        InternalToolError::UnsupportedCapability => unsupported_profile(),
+        InternalToolError::UnsupportedCapability => {
+            unsupported_profile_because("unsupported internal_tool capability requested")
+        }
         InternalToolError::ResourceExhausted => resource_exhausted_profile(),
     }
 }

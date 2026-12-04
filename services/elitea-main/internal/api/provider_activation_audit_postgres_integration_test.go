@@ -85,6 +85,7 @@ func TestActivatingAProviderWritesAnAuditRow(t *testing.T) {
 	router := asConsoleSession(NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		AuthValidator:      testTokenValidator{user: privilegedAuditTestUser()},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
@@ -163,6 +164,7 @@ DELETE FROM auth_core__role_permission
 	router := asConsoleSession(NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		AuthValidator:      testTokenValidator{user: privilegedAuditTestUser()},
 		PrincipalValidator: testPrincipalValidator{},
 	}), privilegedAuditTestUser())

@@ -61,15 +61,20 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed refused refused refused refused refused restricted restricted write   POST /api/v2/admin/access/elevations/{elevationID}/acknowledge browser_session
 allowed allowed refused refused refused refused restricted restricted approve POST /api/v2/admin/access/elevations/{elevationID}/approve browser_session
 allowed allowed refused refused refused refused restricted restricted approve POST /api/v2/admin/access/elevations/{elevationID}/deny browser_session
+allowed allowed refused refused refused allowed allowed    allowed    write   POST /api/v2/admin/access/elevations/{elevationID}/end browser_session
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/elevations/{elevationID}/review browser_session
 allowed allowed refused refused allowed refused restricted restricted approve POST /api/v2/admin/access/elevations/{elevationID}/review browser_session
+allowed allowed refused refused refused allowed restricted restricted write   POST /api/v2/admin/access/elevations/{elevationID}/start browser_session
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/history -
+allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/legacy_permissions -
+allowed allowed refused refused refused refused restricted restricted write   POST /api/v2/admin/access/legacy_permissions/{role}/replace -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/posture -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/access/reverts browser_session
 allowed allowed refused refused refused refused restricted restricted write   POST /api/v2/admin/access/reverts/{itemID}/handled browser_session
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/role-definitions -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/role-definitions/compare -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/roles -
+allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/roles/{user_id}/suggestion -
 allowed allowed refused refused refused refused restricted restricted read    GET /api/v2/admin/access/sealed_credentials -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/access/tokens -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/agent_identities -
@@ -120,6 +125,7 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused restricted restricted write   PUT /api/v2/admin/email/administration -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/email/test/administration -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/entitlements -
+allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/entitlements/access_review -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/execution_suspensions -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/execution_suspensions -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/admin/execution_suspensions/{suspension_id}:resume -
@@ -137,10 +143,10 @@ allowed allowed allowed refused refused refused allowed    allowed    write   DE
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/gateway/default_model/ -
 allowed allowed allowed refused refused refused allowed    allowed    write   PUT /api/v2/admin/gateway/default_model/ -
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/gateway/governance -
-allowed allowed allowed refused refused refused restricted restricted write   POST /api/v2/admin/gateway/governance -
+allowed allowed allowed refused refused refused allowed    allowed    write   POST /api/v2/admin/gateway/governance -
 allowed allowed allowed refused refused refused allowed    allowed    read    POST /api/v2/admin/gateway/governance/validate-cel -
-allowed allowed allowed refused refused refused restricted restricted write   DELETE /api/v2/admin/gateway/governance/{id} -
-allowed allowed allowed refused refused refused restricted restricted write   PUT /api/v2/admin/gateway/governance/{id} -
+allowed allowed allowed refused refused refused allowed    allowed    write   DELETE /api/v2/admin/gateway/governance/{id} -
+allowed allowed allowed refused refused refused allowed    allowed    write   PUT /api/v2/admin/gateway/governance/{id} -
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/gateway/logs -
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/gateway/metered-prices -
 allowed allowed allowed refused refused refused allowed    allowed    write   PUT /api/v2/admin/gateway/metered-prices -
@@ -211,7 +217,6 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/platform_routines/administration/{id} -
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_schemas/{mode} -
 allowed allowed allowed refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_suggestions/{mode}/{key} -
-allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section admin_console
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section agents
@@ -247,6 +252,7 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section remote_agents
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section resources
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section run_caps
+allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section security_signals
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section service_descriptors
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section session_policy
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section skill_publishing
@@ -254,7 +260,6 @@ allowed allowed refused refused refused refused allowed    allowed    read    GE
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section voice_features
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section web_search
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/admin/plugin_config_values/administration/{plugin} section worker_egress
-allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section admin_console
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_lifecycle
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agent_publishing
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section agents
@@ -290,6 +295,7 @@ allowed allowed refused refused refused refused allowed    allowed    write   PU
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section remote_agents
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section resources
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section run_caps
+allowed allowed refused refused refused refused restricted restricted write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section security_signals
 refused refused refused refused refused refused refused    refused    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section service_descriptors
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section session_policy
 allowed allowed refused refused refused refused allowed    allowed    write   PUT /api/v2/admin/plugin_config_values/administration/{plugin} section skill_publishing
@@ -317,6 +323,7 @@ allowed allowed refused refused refused refused allowed    allowed    write   PO
 allowed refused refused refused refused refused restricted restricted write   POST /api/v2/admin/scim_clients/administration/{id}/rotate -
 allowed allowed refused allowed refused refused allowed    allowed    read    GET /api/v2/admin/scim_group_bindings/administration -
 allowed allowed refused refused refused refused restricted restricted write   POST /api/v2/admin/scim_group_bindings/administration -
+allowed allowed refused allowed refused refused allowed    allowed    read    GET /api/v2/admin/scim_group_bindings/administration/administration_roles -
 allowed allowed refused allowed refused refused allowed    allowed    read    GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID} -
 allowed allowed refused refused refused refused restricted restricted write   DELETE /api/v2/admin/scim_group_bindings/administration/{id} -
 allowed allowed refused refused refused refused restricted restricted write   PUT /api/v2/admin/scim_group_bindings/administration/{id} -
@@ -376,7 +383,7 @@ allowed allowed allowed allowed refused refused allowed    allowed    read    GE
 allowed allowed allowed refused refused refused allowed    allowed    write   PUT /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID} -
 allowed allowed allowed allowed refused refused allowed    allowed    read    GET /api/v2/elitea_core/user_budgets/administration/{projectID} -
 allowed allowed refused allowed refused refused allowed    allowed    write   POST /api/v2/projects/project/{mode} -
-allowed allowed refused allowed refused refused restricted restricted write   DELETE /api/v2/projects/project/{mode}/{projectID} -
+allowed allowed refused allowed refused refused allowed    allowed    write   DELETE /api/v2/projects/project/{mode}/{projectID} -
 allowed allowed refused refused refused refused allowed    allowed    write   POST /api/v2/secrets/hide/{mode}/{projectID}/{name} -
 allowed allowed refused refused refused refused allowed    allowed    write   DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name} -
 allowed allowed refused refused refused refused allowed    allowed    read    GET /api/v2/secrets/secret/{mode}/{projectID}/{name} -

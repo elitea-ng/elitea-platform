@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { marked, type MarkedToken } from 'marked';
 
 import { combineSx } from '../lib/combineSx';
-import { stampTokenPositions, type SpokenRange } from '../lib/spokenRange';
+import { spokenOverlapWithin, stampTokenPositions, type SpokenRange } from '../lib/spokenRange';
+import { splitStreamingMarkdown } from '../lib/streamingMarkdown';
 import { Token } from '../Token';
 
 /** @public shared/ui component API — consumed once a features/widgets/pages caller exists (none does yet in this pass). */
@@ -25,13 +26,103 @@ export interface MarkdownProps {
   spokenRange?: SpokenRange | undefined;
 }
 
+function tokenSpokenSlice(
+  spokenRange: SpokenRange | undefined,
+  startPos: number,
+  rawLength: number,
+): SpokenRange | undefined {
+  const overlap = spokenOverlapWithin(spokenRange, startPos, rawLength);
+  return overlap ? { start: startPos + overlap.start, end: startPos + overlap.end } : undefined;
+}
+
+interface MemoizedTokenProps {
+  readonly token: MarkedToken;
+  readonly renderHtml: boolean;
+  readonly startPos: number;
+  readonly tokenSpokenRange: SpokenRange | undefined;
+}
+
+const MemoizedToken = memo(
+  function MemoizedToken({ token, renderHtml, startPos, tokenSpokenRange }: MemoizedTokenProps): ReactNode {
+    return (
+      <Token
+        token={token}
+        renderHtml={renderHtml}
+        spokenRange={tokenSpokenRange}
+        startPos={startPos}
+      />
+    );
+  },
+  (prev, next) =>
+    prev.renderHtml === next.renderHtml &&
+    prev.startPos === next.startPos &&
+    prev.token.type === next.token.type &&
+    prev.token.raw === next.token.raw &&
+    prev.tokenSpokenRange?.start === next.tokenSpokenRange?.start &&
+    prev.tokenSpokenRange?.end === next.tokenSpokenRange?.end,
+);
+
+const CompletedMarkdownBlocks = memo(function CompletedMarkdownBlocks({
+  source,
+  renderHtml,
+  spokenRange,
+}: {
+  readonly source: string;
+  readonly renderHtml: boolean;
+  readonly spokenRange: SpokenRange | undefined;
+}): ReactNode {
+  const stamped = useMemo(
+    () => (source ? stampTokenPositions(marked.lexer(source) as MarkedToken[]) : []),
+    [source],
+  );
+  if (stamped.length === 0) return null;
+  return stamped.map(({ token, startPos }) => (
+    <MemoizedToken
+      key={startPos}
+      token={token}
+      renderHtml={renderHtml}
+      startPos={startPos}
+      tokenSpokenRange={tokenSpokenSlice(spokenRange, startPos, token.raw.length)}
+    />
+  ));
+});
+
+function TrailingMarkdownBlock({
+  source,
+  baseOffset,
+  renderHtml,
+  spokenRange,
+}: {
+  readonly source: string;
+  readonly baseOffset: number;
+  readonly renderHtml: boolean;
+  readonly spokenRange: SpokenRange | undefined;
+}): ReactNode {
+  const stamped = useMemo(
+    () => (source ? stampTokenPositions(marked.lexer(source) as MarkedToken[]) : []),
+    [source],
+  );
+  if (stamped.length === 0) return null;
+  return stamped.map(({ token, startPos }) => {
+    const absStart = baseOffset + startPos;
+    return (
+      <Token
+        key={absStart}
+        token={token}
+        renderHtml={renderHtml}
+        spokenRange={tokenSpokenSlice(spokenRange, absStart, token.raw.length)}
+        startPos={absStart}
+      />
+    );
+  });
+}
+
 /**
  * Lexes `children` into a `marked` block-token tree and renders each token
- * through `Token`. Ported from
- * `apps/elitea-ui/src/[fsd]/shared/ui/markdown/Markdown.jsx` — see
- * `Token`/`DefaultMarkdown`'s doc comments for the sanitize-before-render
- * boundary and the deviations from the baseline's `mui-markdown`-based
- * implementation.
+ * through `Token`, splitting completed leading blocks from the trailing live
+ * streaming block so streaming 4KB+ responses avoid $O(M^2)$ re-lexing and
+ * re-sanitization of prior blocks. Every rendered HTML leaf still passes
+ * through `DefaultMarkdown` -> `sanitizeMarkdownHtml` (DOMPurify).
  *
  * `whiteSpace: 'pre-wrap'` cascading to every descendant (matching the
  * baseline's `Markdown.jsx` container styles exactly) is what makes a
@@ -48,11 +139,18 @@ export function Markdown({
   'data-testid': dataTestId,
   spokenRange,
 }: MarkdownProps): ReactNode {
-  const tokens = useMemo(() => marked.lexer(children), [children]);
-  // `marked.lexer()`'s return type admits `Tokens.Generic` (marked's own
-  // extension point); this app registers no marked extensions, so every
-  // lexed token is actually a `MarkedToken`.
-  const stamped = useMemo(() => stampTokenPositions(tokens as MarkedToken[]), [tokens]);
+  const { completedSource, trailingSource } = useMemo(
+    () => splitStreamingMarkdown(children),
+    [children],
+  );
+  const completedSpokenRange = useMemo(
+    () => (spokenRange && spokenRange.start < completedSource.length ? spokenRange : undefined),
+    [completedSource.length, spokenRange],
+  );
+  const trailingSpokenRange = useMemo(
+    () => (spokenRange && spokenRange.end > completedSource.length ? spokenRange : undefined),
+    [completedSource.length, spokenRange],
+  );
 
   return (
     <Box
@@ -72,16 +170,17 @@ export function Markdown({
         sx,
       )}
     >
-      {stamped.map(({ token, startPos }, index) => (
-        // eslint-disable-next-line react/no-array-index-key -- marked tokens have no stable identity across re-renders
-        <Token
-          key={index}
-          token={token}
-          renderHtml={renderHtml}
-          spokenRange={spokenRange}
-          startPos={startPos}
-        />
-      ))}
+      <CompletedMarkdownBlocks
+        source={completedSource}
+        renderHtml={renderHtml}
+        spokenRange={completedSpokenRange}
+      />
+      <TrailingMarkdownBlock
+        source={trailingSource}
+        baseOffset={completedSource.length}
+        renderHtml={renderHtml}
+        spokenRange={trailingSpokenRange}
+      />
     </Box>
   );
 }

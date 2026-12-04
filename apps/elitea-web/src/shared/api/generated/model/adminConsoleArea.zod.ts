@@ -56,7 +56,7 @@ export const AdminConsoleArea = zod
       .describe("At most eight, in console order. Never empty."),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:125 — one area with at least one item the caller can open.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:145 — one area with at least one item the caller can open.\n",
   );
 
 export type AdminConsoleArea = zod.input<typeof AdminConsoleArea>;

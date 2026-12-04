@@ -1238,6 +1238,7 @@ impl super::graph::PipelineApplicationResolver for RecursiveReviewResolver {
             events: None,
             display_name: "review-child".to_owned(),
             static_pauses: self.child.static_pause_catalog(),
+            printer_pauses: self.child.printer_pause_catalog(),
         })
     }
 }

@@ -56,7 +56,7 @@ pub const MAX_FANOUT_ORDINAL: usize = MAX_FANOUT_CHILDREN;
 
 /// Agent path tiers including the fan-out member tier. Matches Main
 /// `MaxHierarchyTiers`.
-pub const MAX_AGENT_PATH_TIERS: usize = 3;
+pub const MAX_AGENT_PATH_TIERS: usize = 6;
 
 /// Serialized bytes of one child's projected outputs.
 pub const MAX_CHILD_RESULT_BYTES: usize = 512 * 1024;

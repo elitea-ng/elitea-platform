@@ -84,6 +84,7 @@ import type {
   PublishSkill400,
   PublishSkill403,
   PublishSkillBody,
+  PutSkillFileBody,
   SetSkillRelation200,
   SetSkillRelation201,
   SetSkillRelationBody,
@@ -94,6 +95,10 @@ import type {
   SkillIconBindRefusal,
   SkillIconBindRequest,
   SkillIconDeleteRefusal,
+  SkillPackageFile,
+  SkillPackageFileDeleteResponse,
+  SkillPackageFileListResponse,
+  SkillPackageFileRenameRequest,
   SkillSetDefaultVersionRequest,
   SkillTrustStatus,
   SkillValidationResult,
@@ -9048,6 +9053,1470 @@ export function useExportSkillVersion<
     projectId,
     skillId,
     versionId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listSkillFilesResponse200 = {
+  data: SkillPackageFileListResponse;
+  status: 200;
+};
+
+export type listSkillFilesResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type listSkillFilesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listSkillFilesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listSkillFilesResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type listSkillFilesResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type listSkillFilesResponseSuccess = listSkillFilesResponse200 & {
+  headers: Headers;
+};
+export type listSkillFilesResponseError = (
+  | listSkillFilesResponse400
+  | listSkillFilesResponse401
+  | listSkillFilesResponse403
+  | listSkillFilesResponse404
+  | listSkillFilesResponse503
+) & {
+  headers: Headers;
+};
+
+export type listSkillFilesResponse =
+  listSkillFilesResponseSuccess | listSkillFilesResponseError;
+
+export const getListSkillFilesUrl = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+) => {
+  return `/elitea_core/skill_files/prompt_lib/${projectId}/${skillId}/${versionId}`;
+};
+
+/**
+ * Lists validated references/, scripts/, and assets/ files on a skill version.
+ * @summary List package files for a skill version
+ */
+export const listSkillFiles = async (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listSkillFilesResponse> => {
+  return eliteaFetch<listSkillFilesResponse>(
+    getListSkillFilesUrl(projectId, skillId, versionId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListSkillFilesQueryKey = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+) => {
+  return [
+    `/elitea_core/skill_files/prompt_lib/${projectId}/${skillId}/${versionId}`,
+  ] as const;
+};
+
+export const getListSkillFilesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSkillFiles>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListSkillFilesQueryKey(projectId, skillId, versionId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listSkillFiles>>> = ({
+    signal,
+  }) =>
+    listSkillFiles(projectId, skillId, versionId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      skillId !== null &&
+      skillId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSkillFiles>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListSkillFilesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSkillFiles>>
+>;
+export type ListSkillFilesQueryError =
+  N400Response | N401Response | N403Response | N404Response | void;
+
+export function useListSkillFiles<
+  TData = Awaited<ReturnType<typeof listSkillFiles>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSkillFiles>>,
+          TError,
+          Awaited<ReturnType<typeof listSkillFiles>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSkillFiles<
+  TData = Awaited<ReturnType<typeof listSkillFiles>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSkillFiles>>,
+          TError,
+          Awaited<ReturnType<typeof listSkillFiles>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSkillFiles<
+  TData = Awaited<ReturnType<typeof listSkillFiles>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List package files for a skill version
+ */
+
+export function useListSkillFiles<
+  TData = Awaited<ReturnType<typeof listSkillFiles>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof listSkillFiles>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListSkillFilesQueryOptions(
+    projectId,
+    skillId,
+    versionId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getSkillFileResponse200 = {
+  data: Blob;
+  status: 200;
+};
+
+export type getSkillFileResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type getSkillFileResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getSkillFileResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getSkillFileResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type getSkillFileResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type getSkillFileResponseSuccess = getSkillFileResponse200 & {
+  headers: Headers;
+};
+export type getSkillFileResponseError = (
+  | getSkillFileResponse400
+  | getSkillFileResponse401
+  | getSkillFileResponse403
+  | getSkillFileResponse404
+  | getSkillFileResponse503
+) & {
+  headers: Headers;
+};
+
+export type getSkillFileResponse =
+  getSkillFileResponseSuccess | getSkillFileResponseError;
+
+export const getGetSkillFileUrl = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+) => {
+  return `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`;
+};
+
+/**
+ * Streams the raw bytes of a validated skill package file with sandbox CSP and nosniff headers.
+ * @summary Download a skill package file
+ */
+export const getSkillFile = async (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getSkillFileResponse> => {
+  return eliteaFetch<getSkillFileResponse>(
+    getGetSkillFileUrl(projectId, skillId, versionId, path),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetSkillFileQueryKey = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+) => {
+  return [
+    `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`,
+  ] as const;
+};
+
+export const getGetSkillFileQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSkillFile>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSkillFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetSkillFileQueryKey(projectId, skillId, versionId, path);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getSkillFile>>> = ({
+    signal,
+  }) =>
+    getSkillFile(projectId, skillId, versionId, path, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      skillId !== null &&
+      skillId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined &&
+      path !== null &&
+      path !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSkillFile>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSkillFileQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSkillFile>>
+>;
+export type GetSkillFileQueryError =
+  N400Response | N401Response | N403Response | N404Response | void;
+
+export function useGetSkillFile<
+  TData = Awaited<ReturnType<typeof getSkillFile>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSkillFile>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSkillFile>>,
+          TError,
+          Awaited<ReturnType<typeof getSkillFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetSkillFile<
+  TData = Awaited<ReturnType<typeof getSkillFile>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSkillFile>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSkillFile>>,
+          TError,
+          Awaited<ReturnType<typeof getSkillFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetSkillFile<
+  TData = Awaited<ReturnType<typeof getSkillFile>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSkillFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Download a skill package file
+ */
+
+export function useGetSkillFile<
+  TData = Awaited<ReturnType<typeof getSkillFile>>,
+  TError = N400Response | N401Response | N403Response | N404Response | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getSkillFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetSkillFileQueryOptions(
+    projectId,
+    skillId,
+    versionId,
+    path,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type putSkillFileResponse200 = {
+  data: SkillPackageFile;
+  status: 200;
+};
+
+export type putSkillFileResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type putSkillFileResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type putSkillFileResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type putSkillFileResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type putSkillFileResponse409 = {
+  data: N409Response;
+  status: 409;
+};
+
+export type putSkillFileResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type putSkillFileResponseSuccess = putSkillFileResponse200 & {
+  headers: Headers;
+};
+export type putSkillFileResponseError = (
+  | putSkillFileResponse400
+  | putSkillFileResponse401
+  | putSkillFileResponse403
+  | putSkillFileResponse404
+  | putSkillFileResponse409
+  | putSkillFileResponse503
+) & {
+  headers: Headers;
+};
+
+export type putSkillFileResponse =
+  putSkillFileResponseSuccess | putSkillFileResponseError;
+
+export const getPutSkillFileUrl = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+) => {
+  return `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`;
+};
+
+/**
+ * NOTE: internal/api/v2/skills/handler.go PutFile. Also accepts JSON
+ * `{"content": "..."}` for inline text edits, while multipart upload is
+ * documented here so orval keeps single-shape request types.
+ * @summary Upload or update a skill package file
+ */
+export const putSkillFile = async (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  putSkillFileBody: PutSkillFileBody,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<putSkillFileResponse> => {
+  const formData = new FormData();
+  formData.append(`file`, putSkillFileBody.file);
+
+  return eliteaFetch<putSkillFileResponse>(
+    getPutSkillFileUrl(projectId, skillId, versionId, path),
+    {
+      ...options,
+      method: "PUT",
+      body: formData,
+    },
+  );
+};
+
+export const getPutSkillFileQueryKey = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  putSkillFileBody?: PutSkillFileBody,
+) => {
+  return [
+    "PUT",
+    `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`,
+    putSkillFileBody,
+  ] as const;
+};
+
+export const getPutSkillFileQueryOptions = <
+  TData = Awaited<ReturnType<typeof putSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  putSkillFileBody: PutSkillFileBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof putSkillFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getPutSkillFileQueryKey(
+      projectId,
+      skillId,
+      versionId,
+      path,
+      putSkillFileBody,
+    );
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof putSkillFile>>> = ({
+    signal,
+  }) =>
+    putSkillFile(projectId, skillId, versionId, path, putSkillFileBody, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      skillId !== null &&
+      skillId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined &&
+      path !== null &&
+      path !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof putSkillFile>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type PutSkillFileQueryResult = NonNullable<
+  Awaited<ReturnType<typeof putSkillFile>>
+>;
+export type PutSkillFileQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | N404Response
+  | N409Response
+  | void;
+
+export function usePutSkillFile<
+  TData = Awaited<ReturnType<typeof putSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  putSkillFileBody: PutSkillFileBody,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof putSkillFile>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putSkillFile>>,
+          TError,
+          Awaited<ReturnType<typeof putSkillFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePutSkillFile<
+  TData = Awaited<ReturnType<typeof putSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  putSkillFileBody: PutSkillFileBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof putSkillFile>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putSkillFile>>,
+          TError,
+          Awaited<ReturnType<typeof putSkillFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePutSkillFile<
+  TData = Awaited<ReturnType<typeof putSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  putSkillFileBody: PutSkillFileBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof putSkillFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Upload or update a skill package file
+ */
+
+export function usePutSkillFile<
+  TData = Awaited<ReturnType<typeof putSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  putSkillFileBody: PutSkillFileBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof putSkillFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPutSkillFileQueryOptions(
+    projectId,
+    skillId,
+    versionId,
+    path,
+    putSkillFileBody,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type renameSkillFileResponse200 = {
+  data: SkillPackageFile;
+  status: 200;
+};
+
+export type renameSkillFileResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type renameSkillFileResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type renameSkillFileResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type renameSkillFileResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type renameSkillFileResponse409 = {
+  data: N409Response;
+  status: 409;
+};
+
+export type renameSkillFileResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type renameSkillFileResponseSuccess = renameSkillFileResponse200 & {
+  headers: Headers;
+};
+export type renameSkillFileResponseError = (
+  | renameSkillFileResponse400
+  | renameSkillFileResponse401
+  | renameSkillFileResponse403
+  | renameSkillFileResponse404
+  | renameSkillFileResponse409
+  | renameSkillFileResponse503
+) & {
+  headers: Headers;
+};
+
+export type renameSkillFileResponse =
+  renameSkillFileResponseSuccess | renameSkillFileResponseError;
+
+export const getRenameSkillFileUrl = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+) => {
+  return `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`;
+};
+
+/**
+ * @summary Rename or move a skill package file within allowed folders
+ */
+export const renameSkillFile = async (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<renameSkillFileResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<renameSkillFileResponse>(
+    getRenameSkillFileUrl(projectId, skillId, versionId, path),
+    {
+      ...options,
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(skillPackageFileRenameRequest),
+    },
+  );
+};
+
+export const getRenameSkillFileQueryKey = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  skillPackageFileRenameRequest?: SkillPackageFileRenameRequest,
+) => {
+  return [
+    "PATCH",
+    `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`,
+    skillPackageFileRenameRequest,
+  ] as const;
+};
+
+export const getRenameSkillFileQueryOptions = <
+  TData = Awaited<ReturnType<typeof renameSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renameSkillFile>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getRenameSkillFileQueryKey(
+      projectId,
+      skillId,
+      versionId,
+      path,
+      skillPackageFileRenameRequest,
+    );
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof renameSkillFile>>> = ({
+    signal,
+  }) =>
+    renameSkillFile(
+      projectId,
+      skillId,
+      versionId,
+      path,
+      skillPackageFileRenameRequest,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      skillId !== null &&
+      skillId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined &&
+      path !== null &&
+      path !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof renameSkillFile>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type RenameSkillFileQueryResult = NonNullable<
+  Awaited<ReturnType<typeof renameSkillFile>>
+>;
+export type RenameSkillFileQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | N404Response
+  | N409Response
+  | void;
+
+export function useRenameSkillFile<
+  TData = Awaited<ReturnType<typeof renameSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renameSkillFile>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof renameSkillFile>>,
+          TError,
+          Awaited<ReturnType<typeof renameSkillFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRenameSkillFile<
+  TData = Awaited<ReturnType<typeof renameSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renameSkillFile>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof renameSkillFile>>,
+          TError,
+          Awaited<ReturnType<typeof renameSkillFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRenameSkillFile<
+  TData = Awaited<ReturnType<typeof renameSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renameSkillFile>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Rename or move a skill package file within allowed folders
+ */
+
+export function useRenameSkillFile<
+  TData = Awaited<ReturnType<typeof renameSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  skillPackageFileRenameRequest: SkillPackageFileRenameRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renameSkillFile>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getRenameSkillFileQueryOptions(
+    projectId,
+    skillId,
+    versionId,
+    path,
+    skillPackageFileRenameRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteSkillFileResponse200 = {
+  data: SkillPackageFileDeleteResponse;
+  status: 200;
+};
+
+export type deleteSkillFileResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type deleteSkillFileResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteSkillFileResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type deleteSkillFileResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type deleteSkillFileResponse409 = {
+  data: N409Response;
+  status: 409;
+};
+
+export type deleteSkillFileResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type deleteSkillFileResponseSuccess = deleteSkillFileResponse200 & {
+  headers: Headers;
+};
+export type deleteSkillFileResponseError = (
+  | deleteSkillFileResponse400
+  | deleteSkillFileResponse401
+  | deleteSkillFileResponse403
+  | deleteSkillFileResponse404
+  | deleteSkillFileResponse409
+  | deleteSkillFileResponse503
+) & {
+  headers: Headers;
+};
+
+export type deleteSkillFileResponse =
+  deleteSkillFileResponseSuccess | deleteSkillFileResponseError;
+
+export const getDeleteSkillFileUrl = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+) => {
+  return `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`;
+};
+
+/**
+ * @summary Delete a skill package file from a draft version
+ */
+export const deleteSkillFile = async (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteSkillFileResponse> => {
+  return eliteaFetch<deleteSkillFileResponse>(
+    getDeleteSkillFileUrl(projectId, skillId, versionId, path),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteSkillFileQueryKey = (
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+) => {
+  return [
+    "DELETE",
+    `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${path}`,
+  ] as const;
+};
+
+export const getDeleteSkillFileQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSkillFile>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDeleteSkillFileQueryKey(projectId, skillId, versionId, path);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof deleteSkillFile>>> = ({
+    signal,
+  }) =>
+    deleteSkillFile(projectId, skillId, versionId, path, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      skillId !== null &&
+      skillId !== undefined &&
+      versionId !== null &&
+      versionId !== undefined &&
+      path !== null &&
+      path !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteSkillFile>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteSkillFileQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteSkillFile>>
+>;
+export type DeleteSkillFileQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | N404Response
+  | N409Response
+  | void;
+
+export function useDeleteSkillFile<
+  TData = Awaited<ReturnType<typeof deleteSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSkillFile>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteSkillFile>>,
+          TError,
+          Awaited<ReturnType<typeof deleteSkillFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteSkillFile<
+  TData = Awaited<ReturnType<typeof deleteSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSkillFile>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteSkillFile>>,
+          TError,
+          Awaited<ReturnType<typeof deleteSkillFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteSkillFile<
+  TData = Awaited<ReturnType<typeof deleteSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSkillFile>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Delete a skill package file from a draft version
+ */
+
+export function useDeleteSkillFile<
+  TData = Awaited<ReturnType<typeof deleteSkillFile>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | N404Response
+    | N409Response
+    | void,
+>(
+  projectId: string,
+  skillId: number,
+  versionId: number,
+  path: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSkillFile>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteSkillFileQueryOptions(
+    projectId,
+    skillId,
+    versionId,
+    path,
     options,
   );
 

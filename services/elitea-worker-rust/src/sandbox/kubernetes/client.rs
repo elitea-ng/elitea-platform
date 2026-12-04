@@ -8,6 +8,7 @@ use kube::{
 use std::time::Duration;
 
 const API_TIMEOUT: Duration = Duration::from_secs(15);
+const CONFLICT_ATTEMPTS: usize = 5;
 
 #[path = "dependency_content.rs"]
 mod dependency_content;
@@ -186,23 +187,29 @@ impl KubernetesClient {
         identity: &PodIdentity,
         uid: &str,
     ) -> Result<(), ControlError> {
-        let pod = self
-            .observe(identity, Some(uid))
-            .await?
-            .ok_or(ControlError::Running)?;
-        let params = DeleteParams {
-            grace_period_seconds: Some(5),
-            preconditions: Some(Preconditions {
-                uid: Some(uid.to_owned()),
-                resource_version: pod.metadata.resource_version,
-            }),
-            ..DeleteParams::default()
-        };
-        tokio::time::timeout(API_TIMEOUT, self.pods.delete(&identity.name, &params))
-            .await
-            .map_err(|_| ControlError::Timeout)?
-            .map_err(|_| ControlError::Api)?;
-        Ok(())
+        for _ in 0..CONFLICT_ATTEMPTS {
+            let pod = self
+                .observe(identity, Some(uid))
+                .await?
+                .ok_or(ControlError::Running)?;
+            let params = DeleteParams {
+                grace_period_seconds: Some(5),
+                preconditions: Some(Preconditions {
+                    uid: Some(uid.to_owned()),
+                    resource_version: pod.metadata.resource_version,
+                }),
+                ..DeleteParams::default()
+            };
+            match tokio::time::timeout(API_TIMEOUT, self.pods.delete(&identity.name, &params))
+                .await
+                .map_err(|_| ControlError::Timeout)?
+            {
+                Ok(_) => return Ok(()),
+                Err(kube::Error::Api(error)) if error.code == 409 => {}
+                Err(_) => return Err(ControlError::Api),
+            }
+        }
+        Err(ControlError::Api)
     }
 
     /// Send bounded lifecycle input through exec stdin, never command arguments.
@@ -343,35 +350,58 @@ impl KubernetesClient {
             return Err(ControlError::Running);
         }
         // Delete first while the receipt finalizer still retains the Pod.
-        self.request_stop(identity, uid).await?;
-        let pod = self
-            .observe(identity, Some(uid))
-            .await?
-            .ok_or(ControlError::Identity)?;
-        let version = pod
-            .metadata
-            .resource_version
-            .ok_or(ControlError::Identity)?;
-        let finalizers: Vec<_> = pod
-            .metadata
-            .finalizers
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|value| value != super::FINALIZER)
-            .collect();
-        let patch = serde_json::json!({"metadata":{"uid":uid,"resourceVersion":version,"finalizers":finalizers}});
-        tokio::time::timeout(
-            API_TIMEOUT,
-            self.pods.patch(
-                &identity.name,
-                &PatchParams::default(),
-                &Patch::Merge(&patch),
-            ),
-        )
-        .await
-        .map_err(|_| ControlError::Timeout)?
-        .map_err(|_| ControlError::Api)?;
-        Ok(())
+        if pod.metadata.deletion_timestamp.is_none() {
+            match self.request_stop(identity, uid).await {
+                Ok(()) => {}
+                Err(ControlError::Running) => return Ok(()),
+                Err(error) => return Err(error),
+            }
+        }
+        for _ in 0..CONFLICT_ATTEMPTS {
+            let Some(pod) = self.observe(identity, Some(uid)).await? else {
+                return Ok(());
+            };
+            let value = serde_json::to_value(&pod).map_err(|_| ControlError::Identity)?;
+            if !confirmed_terminated(&value, identity, uid)? {
+                return Err(ControlError::Running);
+            }
+            let existing = pod.metadata.finalizers.unwrap_or_default();
+            if !existing.iter().any(|value| value == super::FINALIZER) {
+                return Ok(());
+            }
+            let version = pod
+                .metadata
+                .resource_version
+                .ok_or(ControlError::Identity)?;
+            let finalizers: Vec<_> = existing
+                .into_iter()
+                .filter(|value| value != super::FINALIZER)
+                .collect();
+            let patch = serde_json::json!({
+                "metadata": {
+                    "uid": uid,
+                    "resourceVersion": version,
+                    "finalizers": finalizers
+                }
+            });
+            match tokio::time::timeout(
+                API_TIMEOUT,
+                self.pods.patch(
+                    &identity.name,
+                    &PatchParams::default(),
+                    &Patch::Merge(&patch),
+                ),
+            )
+            .await
+            .map_err(|_| ControlError::Timeout)?
+            {
+                Ok(_) => return Ok(()),
+                Err(kube::Error::Api(error)) if error.code == 409 => {}
+                Err(kube::Error::Api(error)) if error.code == 404 => return Ok(()),
+                Err(_) => return Err(ControlError::Api),
+            }
+        }
+        Err(ControlError::Api)
     }
 
     /// Require a kubelet-reported terminal container state on the original Pod.
@@ -813,6 +843,269 @@ mod tests {
                 usize::from(terminated)
             );
         }
+    }
+
+    fn terminated_pod(
+        identity: &PodIdentity,
+        uid: &str,
+        rv: &str,
+        finalizers: &[&str],
+        deletion_ts: Option<&str>,
+    ) -> serde_json::Value {
+        let mut metadata = json!({
+            "name": identity.name,
+            "namespace": "execution",
+            "uid": uid,
+            "resourceVersion": rv,
+            "annotations": {
+                "sandbox.elitea.ai/job": identity.job,
+                "sandbox.elitea.ai/request": identity.request
+            },
+            "finalizers": finalizers
+        });
+        if let Some(ts) = deletion_ts {
+            metadata["deletionTimestamp"] = json!(ts);
+        }
+        json!({
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": metadata,
+            "status": {"containerStatuses": [{"name": "code", "state": {"terminated": {"exitCode": 0}}}]}
+        })
+    }
+
+    #[tokio::test]
+    async fn cleanup_retries_finalizer_patch_on_409_conflict_with_fresh_resource_version() {
+        use http_body_util::BodyExt;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let identity = PodIdentity::new(&[1; 32], &[2; 32]);
+        let patches = Arc::new(AtomicUsize::new(0));
+        let deletes = Arc::new(AtomicUsize::new(0));
+        let rv = Arc::new(AtomicUsize::new(12));
+        let patches_seen = patches.clone();
+        let deletes_seen = deletes.clone();
+        let rv_seen = rv.clone();
+        let base_pod = terminated_pod(
+            &identity,
+            "original",
+            "12",
+            &[super::super::FINALIZER, "other.example/retained"],
+            None,
+        );
+        let client = Client::new(
+            tower::service_fn(move |request: http::Request<kube::client::Body>| {
+                let mut pod = base_pod.clone();
+                let patches_seen = patches_seen.clone();
+                let deletes_seen = deletes_seen.clone();
+                let rv_seen = rv_seen.clone();
+                async move {
+                    let current_rv = rv_seen.load(Ordering::SeqCst).to_string();
+                    pod["metadata"]["resourceVersion"] = json!(current_rv);
+                    if request.method() == http::Method::DELETE {
+                        deletes_seen.fetch_add(1, Ordering::SeqCst);
+                        return Ok::<_, std::convert::Infallible>(response(200, &pod));
+                    }
+                    if request.method() == http::Method::PATCH {
+                        let attempt = patches_seen.fetch_add(1, Ordering::SeqCst);
+                        let bytes = request.into_body().collect().await.unwrap().to_bytes();
+                        let patch: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                        assert_eq!(patch["metadata"]["uid"], "original");
+                        assert_eq!(patch["metadata"]["resourceVersion"], current_rv);
+                        assert_eq!(
+                            patch["metadata"]["finalizers"],
+                            json!(["other.example/retained"])
+                        );
+                        if attempt < 2 {
+                            rv_seen.fetch_add(1, Ordering::SeqCst);
+                            return Ok(response(
+                                409,
+                                &json!({"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Conflict","message":"optimistic lock","code":409}),
+                            ));
+                        }
+                    }
+                    Ok(response(200, &pod))
+                }
+            }),
+            "execution",
+        );
+        KubernetesClient::new(client, "execution".into())
+            .cleanup(&identity, "original")
+            .await
+            .unwrap();
+        assert_eq!(deletes.load(Ordering::SeqCst), 1);
+        assert_eq!(patches.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn cleanup_stops_after_bounded_409_conflicts_and_rejects_replacement_uid() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let identity = PodIdentity::new(&[1; 32], &[2; 32]);
+        let patches = Arc::new(AtomicUsize::new(0));
+        let seen = patches.clone();
+        let pod_a = terminated_pod(
+            &identity,
+            "original",
+            "20",
+            &[super::super::FINALIZER],
+            None,
+        );
+        let client = Client::new(
+            tower::service_fn(move |request: http::Request<kube::client::Body>| {
+                let pod = pod_a.clone();
+                let seen = seen.clone();
+                async move {
+                    if request.method() == http::Method::PATCH {
+                        seen.fetch_add(1, Ordering::SeqCst);
+                        return Ok::<_, std::convert::Infallible>(response(
+                            409,
+                            &json!({"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Conflict","message":"optimistic lock","code":409}),
+                        ));
+                    }
+                    Ok(response(200, &pod))
+                }
+            }),
+            "execution",
+        );
+        let err = KubernetesClient::new(client, "execution".into())
+            .cleanup(&identity, "original")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ControlError::Api));
+        assert_eq!(patches.load(Ordering::SeqCst), CONFLICT_ATTEMPTS);
+
+        // Replacement UID observed during 409 retry fails closed immediately.
+        let patches = Arc::new(AtomicUsize::new(0));
+        let seen = patches.clone();
+        let original_pod = terminated_pod(
+            &identity,
+            "original",
+            "21",
+            &[super::super::FINALIZER],
+            None,
+        );
+        let replacement_pod = terminated_pod(
+            &identity,
+            "replacement",
+            "22",
+            &[super::super::FINALIZER],
+            None,
+        );
+        let client = Client::new(
+            tower::service_fn(move |request: http::Request<kube::client::Body>| {
+                let seen = seen.clone();
+                let pod = if seen.load(Ordering::SeqCst) == 0 {
+                    original_pod.clone()
+                } else {
+                    replacement_pod.clone()
+                };
+                async move {
+                    if request.method() == http::Method::PATCH {
+                        seen.fetch_add(1, Ordering::SeqCst);
+                        return Ok::<_, std::convert::Infallible>(response(
+                            409,
+                            &json!({"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Conflict","message":"optimistic lock","code":409}),
+                        ));
+                    }
+                    Ok(response(200, &pod))
+                }
+            }),
+            "execution",
+        );
+        let err = KubernetesClient::new(client, "execution".into())
+            .cleanup(&identity, "original")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ControlError::Identity));
+        assert_eq!(patches.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn cleanup_retries_delete_on_409_and_skips_delete_when_deletion_timestamp_is_set() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let identity = PodIdentity::new(&[1; 32], &[2; 32]);
+        let deletes = Arc::new(AtomicUsize::new(0));
+        let patches = Arc::new(AtomicUsize::new(0));
+        let d_seen = deletes.clone();
+        let p_seen = patches.clone();
+        let pod_a = terminated_pod(
+            &identity,
+            "original",
+            "30",
+            &[super::super::FINALIZER],
+            None,
+        );
+        let client = Client::new(
+            tower::service_fn(move |request: http::Request<kube::client::Body>| {
+                let d_seen = d_seen.clone();
+                let p_seen = p_seen.clone();
+                let pod = pod_a.clone();
+                async move {
+                    if request.method() == http::Method::DELETE {
+                        let attempt = d_seen.fetch_add(1, Ordering::SeqCst);
+                        if attempt == 0 {
+                            return Ok::<_, std::convert::Infallible>(response(
+                                409,
+                                &json!({"kind":"Status","apiVersion":"v1","status":"Failure","reason":"Conflict","message":"optimistic lock","code":409}),
+                            ));
+                        }
+                    } else if request.method() == http::Method::PATCH {
+                        p_seen.fetch_add(1, Ordering::SeqCst);
+                    }
+                    Ok(response(200, &pod))
+                }
+            }),
+            "execution",
+        );
+        KubernetesClient::new(client, "execution".into())
+            .cleanup(&identity, "original")
+            .await
+            .unwrap();
+        assert_eq!(deletes.load(Ordering::SeqCst), 2);
+        assert_eq!(patches.load(Ordering::SeqCst), 1);
+
+        // When deletionTimestamp is already set, cleanup skips DELETE and removes finalizer directly.
+        let deletes = Arc::new(AtomicUsize::new(0));
+        let patches = Arc::new(AtomicUsize::new(0));
+        let d_seen = deletes.clone();
+        let p_seen = patches.clone();
+        let deleting_pod = terminated_pod(
+            &identity,
+            "original",
+            "31",
+            &[super::super::FINALIZER],
+            Some("2026-12-01T20:05:25Z"),
+        );
+        let client = Client::new(
+            tower::service_fn(move |request: http::Request<kube::client::Body>| {
+                let d_seen = d_seen.clone();
+                let p_seen = p_seen.clone();
+                let pod = deleting_pod.clone();
+                async move {
+                    if request.method() == http::Method::DELETE {
+                        d_seen.fetch_add(1, Ordering::SeqCst);
+                    } else if request.method() == http::Method::PATCH {
+                        p_seen.fetch_add(1, Ordering::SeqCst);
+                    }
+                    Ok::<_, std::convert::Infallible>(response(200, &pod))
+                }
+            }),
+            "execution",
+        );
+        KubernetesClient::new(client, "execution".into())
+            .cleanup(&identity, "original")
+            .await
+            .unwrap();
+        assert_eq!(deletes.load(Ordering::SeqCst), 0);
+        assert_eq!(patches.load(Ordering::SeqCst), 1);
     }
 
     #[test]

@@ -719,7 +719,7 @@ async fn second_ordinary_graph_scope_produces_bounded_exact_activation_chain() {
     assert_eq!(fixture.models.lock().unwrap().len(), 2);
 }
 #[tokio::test]
-async fn third_ordinary_graph_scope_is_refused_before_provider_effects() {
+async fn fourth_ordinary_graph_scope_admits_and_fifth_is_refused_before_provider_effects() {
     let mut input = two_scope_versions();
     input.insert(
         (35, 45),
@@ -729,16 +729,57 @@ async fn third_ordinary_graph_scope_is_refused_before_provider_effects() {
             vec![reference((36, 46), "agent", "worker")],
         ),
     );
-    input.insert((36, 46), version("agent", "Leaf", vec![]));
-    let fixture = Fixture::new(input);
+    input.insert(
+        (36, 46),
+        version(
+            "agent",
+            "Scope3",
+            vec![reference((37, 47), "pipeline", "inner")],
+        ),
+    );
+    input.insert(
+        (37, 47),
+        version(
+            "pipeline",
+            DELEGATE_GRAPH,
+            vec![reference((38, 48), "agent", "worker")],
+        ),
+    );
+    input.insert(
+        (38, 48),
+        version(
+            "agent",
+            "Scope4",
+            vec![reference((39, 49), "pipeline", "inner")],
+        ),
+    );
+    input.insert((39, 49), version("pipeline", STATIC_GRAPH, vec![]));
+    let four_fixture = Fixture::new(input.clone());
+    let (runtime, skipped) = four_fixture
+        .build(reference((31, 41), "pipeline", "outer"))
+        .await
+        .expect("four ordinary graph scopes must assemble");
+    assert!(runtime.is_some());
+    assert_eq!(skipped, []);
+
+    input.insert(
+        (39, 49),
+        version(
+            "pipeline",
+            DELEGATE_GRAPH,
+            vec![reference((40, 50), "agent", "worker")],
+        ),
+    );
+    input.insert((40, 50), version("agent", "Leaf", vec![]));
+    let five_fixture = Fixture::new(input);
     assert_refused_as_composition_bound(
-        fixture
+        five_fixture
             .build(reference((31, 41), "pipeline", "outer"))
             .await,
         super::bound::ORDINARY_GRAPH_SCOPES,
     );
-    assert!(fixture.models.lock().unwrap().is_empty());
-    assert!(!fixture.reads.lock().unwrap().contains(&(36, 46)));
+    assert!(five_fixture.models.lock().unwrap().is_empty());
+    assert!(!five_fixture.reads.lock().unwrap().contains(&(40, 50)));
 }
 #[tokio::test]
 async fn second_scope_mixed_cycle_is_refused_before_provider_effects() {
@@ -762,28 +803,26 @@ async fn second_scope_mixed_cycle_is_refused_before_provider_effects() {
     assert_eq!(fixture.reads.lock().unwrap().last(), Some(&(31, 41)));
 }
 #[tokio::test]
-async fn second_scope_mixed_graph_depth_is_refused_before_provider_effects() {
+async fn mixed_graph_depth_past_six_is_refused_before_provider_effects() {
     let mut input = two_scope_versions();
-    input.insert(
-        (30, 40),
-        version(
-            "pipeline",
-            DELEGATE_GRAPH,
-            vec![reference((31, 41), "pipeline", "worker")],
-        ),
-    );
-    input.insert(
-        (29, 39),
-        version(
-            "pipeline",
-            DELEGATE_GRAPH,
-            vec![reference((30, 40), "pipeline", "worker")],
-        ),
-    );
+    // Chain 6 more pipelines above (31, 41): (25, 35) -> ... -> (30, 40) -> (31, 41) -> ...
+    // Total pipeline depth reaches > MAX_PIPELINE_COMPOSITION_DEPTH (6).
+    for step in 0..6_u64 {
+        let id = (25 + step, 35 + step);
+        let next = (26 + step, 36 + step);
+        input.insert(
+            id,
+            version(
+                "pipeline",
+                DELEGATE_GRAPH,
+                vec![reference(next, "pipeline", "worker")],
+            ),
+        );
+    }
     let fixture = Fixture::new(input);
     assert_refused_as_composition_bound(
         fixture
-            .build(reference((29, 39), "pipeline", "outer"))
+            .build(reference((25, 35), "pipeline", "outer"))
             .await,
         super::bound::PIPELINE_DEPTH,
     );
@@ -1337,6 +1376,7 @@ fn composition_bounds_match_the_shared_contract() {
         crate::agents::pipeline::scoped_applications::MAX_ORDINARY_GRAPH_SCOPES
     );
     assert_eq!(limit("max_application_hops"), super::MAX_APPLICATION_HOPS);
+    assert_eq!(limit("max_edge_traversals"), super::MAX_EDGE_TRAVERSALS);
     assert_eq!(
         limit("max_checkpoint_paths"),
         crate::agents::pipeline::composition::MAX_PIPELINE_CHECKPOINT_PATHS
@@ -1802,4 +1842,218 @@ async fn a_member_invocation_of_a_saved_agent_costs_a_small_constant() {
         per_member < 100 * 1_024,
         "per-member invocation costs {per_member} bytes"
     );
+}
+
+async fn materialize_diamond_root(
+    fixture: &Fixture,
+    root_tools: Vec<Value>,
+    scope: DelegationScope,
+) -> MaterializedApplicationRuntime {
+    let root_version = version("agent", "Root", root_tools);
+    let frozen =
+        FrozenToolSnapshot::from_version_details(root_version.as_object().unwrap()).unwrap();
+    let tool_policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).unwrap());
+    let profile =
+        OrdinaryNoToolProfile::validate(&ordinary_request(AgentExecutionKind::Application))
+            .unwrap();
+    let authority = test_runtime_context_authority();
+    let context = Arc::new(
+        fixture
+            .platform
+            .redeem_elitea_context(&authority)
+            .await
+            .unwrap(),
+    );
+    let model_sessions = ModelScopeSessions::new(
+        ModelScopeBackend::Local(Arc::new(adk_rust::session::InMemorySessionService::new())),
+        "asymmetric-diamond".to_owned(),
+        1,
+        [1; 32],
+    );
+    let (materialized, _) = materialize_application_runtime(
+        &frozen.apply_policy(&tool_policy),
+        &fixture.platform,
+        &authority,
+        context,
+        &profile,
+        ApplicationToolDependencies::new(
+            fixture.facade.clone(),
+            tool_policy,
+            Arc::new(crate::toolkits::AdkHttpMcpConnector::new()),
+            &Map::new(),
+        )
+        .with_model_scopes(model_sessions)
+        .with_conversation_thread(THREAD.to_owned())
+        .with_materialization(ApplicationMaterializationPath::new(
+            ApplicationContinuation::Scoped,
+        ))
+        .with_delegation(scope),
+        None,
+    )
+    .await
+    .unwrap();
+    materialized.unwrap()
+}
+
+#[tokio::test]
+async fn asymmetric_agent_diamond_deduplicates_hops_without_double_charging() {
+    use elitea_agent_runtime::delegation::{DelegationPolicy, NarrowingMode};
+    let mut versions = BTreeMap::new();
+    let mut leaf_refs = Vec::new();
+    for index in 0_u64..20 {
+        let id = (10 + index, 100 + index);
+        versions.insert(id, version("agent", "Leaf", vec![]));
+        leaf_refs.push(reference(id, "agent", &format!("leaf_{index}")));
+    }
+    versions.insert((7, 8), version("agent", "Shared", leaf_refs));
+    versions.insert(
+        (5, 6),
+        version("agent", "Mid", vec![reference((7, 8), "agent", "shared")]),
+    );
+    versions.insert(
+        (1, 2),
+        version("agent", "Left", vec![reference((7, 8), "agent", "shared")]),
+    );
+    versions.insert(
+        (3, 4),
+        version("agent", "Right", vec![reference((5, 6), "agent", "mid")]),
+    );
+
+    let fixture = Fixture::new(versions);
+    let policy = DelegationPolicy::new(6, NarrowingMode::Enforce, []).unwrap();
+    let root_tools = vec![
+        reference((1, 2), "agent", "left"),
+        reference((3, 4), "agent", "right"),
+    ];
+    let materialized = materialize_diamond_root(
+        &fixture,
+        root_tools,
+        DelegationScope::root(Arc::new(policy), GrantSet::unconstrained()),
+    )
+    .await;
+    assert_eq!(materialized.tools.len(), 2);
+    // 24 unique versions (Left, Right, Mid, Shared, 20 leaves) vs 44 un-memoized hops.
+    assert_eq!(fixture.reads.lock().unwrap().len(), 24);
+}
+
+#[tokio::test]
+async fn agent_diamond_isolates_differing_narrowed_grants() {
+    use elitea_agent_runtime::delegation::{
+        DelegationGrant, DelegationPolicy, EdgeKey, EdgeKind, NarrowingMode,
+    };
+    let versions = BTreeMap::from([
+        ((7, 8), version("agent", "Shared", vec![])),
+        (
+            (1, 2),
+            version("agent", "Left", vec![reference((7, 8), "agent", "shared")]),
+        ),
+        (
+            (3, 4),
+            version("agent", "Right", vec![reference((7, 8), "agent", "shared")]),
+        ),
+    ]);
+    let edge = |id: u64, caller: u64, classes: &[&str]| {
+        let class_set = classes
+            .iter()
+            .map(|c| (*c).to_owned())
+            .collect::<BTreeSet<_>>();
+        let grants = GrantSet::from_callee(&[], &class_set);
+        (
+            EdgeKey {
+                caller,
+                callee: 7,
+                kind: EdgeKind::AgentTool,
+            },
+            DelegationGrant::new(id, grants.digest(), grants).unwrap(),
+        )
+    };
+    let policy = DelegationPolicy::new(6, NarrowingMode::Enforce, ["public".to_owned()])
+        .unwrap()
+        .with_grants(0, [edge(1, 1, &["pii"])])
+        .unwrap();
+    let fixture = Fixture::with_data_classes(versions, BTreeMap::from([((7, 8), vec!["pii"])]));
+    let root_grants = GrantSet::from_callee(&[], &BTreeSet::from(["public".to_owned()]));
+    let materialized = materialize_diamond_root(
+        &fixture,
+        vec![
+            reference((1, 2), "agent", "left"),
+            reference((3, 4), "agent", "right"),
+        ],
+        DelegationScope::root(Arc::new(policy), root_grants),
+    )
+    .await;
+    assert_eq!(fixture.reads.lock().unwrap().len(), 3);
+    let left_ev = materialized.tools[0]
+        .child_tools
+        .delegation_of("elitea_agent_7_v_8")
+        .unwrap();
+    let right_ev = materialized.tools[1]
+        .child_tools
+        .delegation_of("elitea_agent_7_v_8")
+        .unwrap();
+    assert!(left_ev.refusal.is_none());
+    assert!(right_ev.refusal.is_some());
+    assert_ne!(
+        left_ev.effective_grant_digest,
+        right_ev.effective_grant_digest
+    );
+}
+
+#[tokio::test]
+async fn pipeline_diamond_bind_avoids_exceeding_edge_traversal_cap() {
+    let mut versions = BTreeMap::new();
+    let mut shared_yaml =
+        String::from("state: {input: str, messages: list, answer: str}\nentry_point: n0\nnodes:\n");
+    let mut shared_tools = Vec::new();
+    for i in 0_u64..24 {
+        let leaf_id = (100 + i, 200 + i);
+        versions.insert(leaf_id, version("pipeline", PLAIN_GRAPH, vec![]));
+        let alias = format!("leaf_{i}");
+        shared_tools.push(reference(leaf_id, "pipeline", &alias));
+        let next = if i + 1 == 24 {
+            "END".to_owned()
+        } else {
+            format!("n{}", i + 1)
+        };
+        let _ = std::fmt::Write::write_fmt(
+            &mut shared_yaml,
+            format_args!(
+                "  - id: n{i}\n    type: agent\n    tool: {alias}\n    input_mapping: {{task: {{type: variable, value: input}}}}\n    output: [answer]\n    transition: {next}\n"
+            ),
+        );
+    }
+    versions.insert((10, 11), version("pipeline", &shared_yaml, shared_tools));
+    let mut root_yaml =
+        String::from("state: {input: str, messages: list, answer: str}\nentry_point: b0\nnodes:\n");
+    let mut root_tools = Vec::new();
+    for branch in 0_u64..3 {
+        let branch_id = (2 + branch, 3 + branch);
+        let branch_yaml = "state: {input: str, messages: list, answer: str}\nentry_point: call_shared\nnodes:\n  - id: call_shared\n    type: agent\n    tool: shared\n    input_mapping: {task: {type: variable, value: input}}\n    output: [answer]\n    transition: END\n";
+        versions.insert(
+            branch_id,
+            version(
+                "pipeline",
+                branch_yaml,
+                vec![reference((10, 11), "pipeline", "shared")],
+            ),
+        );
+        let alias = format!("branch_{branch}");
+        root_tools.push(reference(branch_id, "pipeline", &alias));
+        let next = if branch + 1 == 3 {
+            "END".to_owned()
+        } else {
+            format!("b{}", branch + 1)
+        };
+        let _ = std::fmt::Write::write_fmt(
+            &mut root_yaml,
+            format_args!(
+                "  - id: b{branch}\n    type: agent\n    tool: {alias}\n    input_mapping: {{task: {{type: variable, value: input}}}}\n    output: [answer]\n    transition: {next}\n"
+            ),
+        );
+    }
+    versions.insert((1, 2), version("pipeline", &root_yaml, root_tools));
+    let fixture = Fixture::new(versions);
+    let (def, _runtimes) = fixture.saved_tool_runtimes_for((1, 2)).await;
+    assert_eq!(def.application_nodes().count(), 3);
+    assert_eq!(fixture.reads.lock().unwrap().len(), 29);
 }

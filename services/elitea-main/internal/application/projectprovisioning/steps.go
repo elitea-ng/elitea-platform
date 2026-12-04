@@ -486,6 +486,11 @@ DELETE FROM elitea_runtime.execution_jobs
 WHERE resource_project_id = $1 OR projection_project_id = $1`,
 		},
 		{
+			// Per-root orchestrator budget envelopes (shared/0299).
+			table:     "elitea_runtime.execution_root_budgets",
+			statement: `DELETE FROM elitea_runtime.execution_root_budgets WHERE project_id = $1`,
+		},
+		{
 			// A desktop thread's queued hand-offs (shared/0282); they
 			// cascade from the project too.
 			table:     "elitea_runtime.local_floor_hands",

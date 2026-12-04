@@ -16,7 +16,7 @@ import { server } from '@/test/setup';
 import { AdminRetention } from './Retention';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
+import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 
 interface RecordedRequest {
   readonly method: string;
@@ -94,7 +94,6 @@ beforeEach(() => {
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('AdminRetention - policies', () => {
@@ -156,6 +155,38 @@ describe('AdminRetention - policies', () => {
     expect(recorded[0]!.method).toBe('DELETE');
     expect(recorded[0]!.body).toEqual({ reasonCode: 'incident' });
     expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/conversation\/projects\/4$/);
+  });
+});
+
+describe('AdminRetention - security signals (ADR-0058, issues 2331 and 2631)', () => {
+  it('shows the security_signal row with its label, note and seeded 400 days, and saves it', async () => {
+    const signals = policy({
+      data_class: 'security_signal',
+      min_age_days: 30,
+      max_age_days: 400,
+      floor_days: 30,
+      enforced_by: 'elitea-scheduler security signal epoch sweeper (scheduler.security_signal_retention)',
+    });
+    server.use(http.get('*/admin/retention/policies', () => HttpResponse.json({ policies: [...POLICIES, signals] })));
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminRetention />);
+    const row = await screen.findByTestId('admin-retention-row-security_signal');
+    expect(within(row).getByText('Security signals')).toBeInTheDocument();
+    expect(
+      screen.getByText('Deleted in whole closed epochs (a week for the platform, a month per project) once the newest signal of an epoch is older than the maximum. The seeded 400 days applies without a save.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Maximum (days): Security signals')).toHaveValue('400');
+    await user.click(within(row).getByRole('button', { name: 'Save' }));
+    await confirmDangerousAction(user, 'Security signals');
+    await waitFor(() => expect(recorded).toHaveLength(1));
+    expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/security_signal$/);
+    expect(recorded[0]!.body).toEqual({
+      min_age_days: 30,
+      max_age_days: 400,
+      allow_project_override: false,
+      reason_code: 'incident',
+      reason: 'ticket 42',
+    });
   });
 });
 
@@ -223,8 +254,7 @@ describe('AdminRetention - view only', () => {
 // for either of its permissions, so each tab checks its own.
 describe('AdminRetention - one permission of two', () => {
   it('lets a legal-hold manager place holds while the retention policy stays disabled', async () => {
-    serveConsoleLevel('write', 'data-retention');
-    window.admin_ui_config = { permissions: ['legal_hold.manage'], vite_server_url: '/api/v2' };
+    serveConsoleLevelActions('write', ['data-retention'], ['legal_hold_manage']);
     const user = userEvent.setup();
     renderAdminRoute(<AdminRetention />);
 

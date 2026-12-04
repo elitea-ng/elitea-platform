@@ -8,11 +8,17 @@ import {
   createSkill,
   createSkillVersion,
   deleteSkill,
+  deleteSkillFile,
   exportSkill,
+  exportSkillPackage,
   fetchSkill,
   fetchSkills,
   generateSkillDraft,
+  getSkillFile,
   importSkill,
+  listSkillFiles,
+  putSkillFile,
+  renameSkillFile,
   setDefaultSkillVersion,
   updateSkill,
 } from './skillsApi';
@@ -176,5 +182,51 @@ describe('skills API', () => {
       ),
     );
     await expect(exportSkill('project-1', 'skill-1', 'v2')).resolves.toBe('# Skill');
+  });
+
+  it('exports binary ZIP package using Content-Disposition filename and manages package files', async () => {
+    const calls: string[] = [];
+    server.use(
+      http.get(`${BASE}/elitea_core/skill_export/prompt_lib/:projectId/:skillId`, () =>
+        new HttpResponse(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/zip',
+            'Content-Disposition': 'attachment; filename="pkg-skill.zip"',
+          },
+        }),
+      ),
+      http.get(`${BASE}/elitea_core/skill_files/prompt_lib/:projectId/:skillId/:versionId`, () =>
+        HttpResponse.json({
+          files: [{ path: 'references/a.md', size: 3, sha256: 'a'.repeat(64), content_type: 'text/markdown', is_text: true }],
+        }),
+      ),
+      http.get(`${BASE}/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/*`, () =>
+        HttpResponse.text('abc', { headers: { 'Content-Type': 'text/markdown' } }),
+      ),
+      http.put(`${BASE}/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/*`, ({ request }) => {
+        calls.push(`PUT:${request.headers.get('content-type') ?? ''}`);
+        return HttpResponse.json({ path: 'references/a.md', size: 3, sha256: 'a'.repeat(64), content_type: 'text/markdown', is_text: true });
+      }),
+      http.patch(`${BASE}/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/*`, () =>
+        HttpResponse.json({ path: 'references/b.md', size: 3, sha256: 'a'.repeat(64), content_type: 'text/markdown', is_text: true }),
+      ),
+      http.delete(`${BASE}/elitea_core/skill_file/prompt_lib/:projectId/:skillId/:versionId/*`, () =>
+        HttpResponse.json({ ok: true }),
+      ),
+    );
+
+    const exported = await exportSkillPackage('project-1', 'skill-1');
+    expect(exported.filename).toBe('pkg-skill.zip');
+    expect(exported.contentType).toBe('application/zip');
+
+    await expect(listSkillFiles('project-1', 'skill-1', 'v1')).resolves.toHaveLength(1);
+    const content = await getSkillFile('project-1', 'skill-1', 'v1', 'references/a.md');
+    expect(new TextDecoder().decode(content.data)).toBe('abc');
+
+    await putSkillFile('project-1', 'skill-1', 'v1', 'references/a.md', 'new text');
+    await renameSkillFile('project-1', 'skill-1', 'v1', 'references/a.md', 'references/b.md');
+    await deleteSkillFile('project-1', 'skill-1', 'v1', 'references/b.md');
+    expect(calls[0]).toContain('application/json');
   });
 });

@@ -171,3 +171,33 @@ func uniqueRequiredHeader(headers http.Header, name string) (string, error) {
 	}
 	return values[0], nil
 }
+
+// NewClientAddressResolver is the resolver of the sealed break-glass sign-in
+// page (sealed.go): the same trusted-hop interpretation as the Form plane's,
+// built from the deployment's trusted proxy list alone. Unlike
+// NewTrustedProxyResolver it accepts an EMPTY list, which means that no
+// proxy is trusted: the socket peer is the client. Behind an ingress that
+// is not in the list every request then has the ingress's address; the
+// posture check of ADR-0059 R2.14b reports that, and the chart refuses a
+// source range without the list (R2.7c).
+func NewClientAddressResolver(cidrs []string) (*TrustedProxyResolver, error) {
+	if len(cidrs) > maxTrustedProxyCIDRs {
+		return nil, ErrInvalidForwardedRequest
+	}
+	trusted := make([]netip.Prefix, 0, len(cidrs))
+	for _, raw := range cidrs {
+		prefix, err := netip.ParsePrefix(strings.TrimSpace(raw))
+		if err != nil {
+			return nil, ErrInvalidForwardedRequest
+		}
+		trusted = append(trusted, prefix.Masked())
+	}
+	return &TrustedProxyResolver{trusted: trusted}, nil
+}
+
+// ResolveClientAddress is the client address ResolveClientKey keys on: the
+// socket peer, or for a trusted peer the rightmost X-Forwarded-For hop that
+// is not a trusted proxy.
+func (r *TrustedProxyResolver) ResolveClientAddress(request *http.Request) (netip.Addr, error) {
+	return r.resolveClientIP(request)
+}

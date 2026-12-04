@@ -708,10 +708,10 @@ test('a circular sub-agent graph cannot be published', async ({ request }) => {
   }
 });
 
-test('a sub-agent chain is refused at the link that would make a fourth agent level', async ({ request }) => {
+test('a sub-agent chain is refused at the link that would make a seventh agent level', async ({ request }) => {
   const projectId = await resolvePublishAuthorProjectId(request);
   const chain: Agent[] = [];
-  for (let tier = 0; tier < 4; tier += 1) {
+  for (let tier = 0; tier < 7; tier += 1) {
     chain.push(await createPublishableAgent(request, autotestName(`sa9_t${tier}`), projectId));
   }
   const link = (from: number) =>
@@ -723,35 +723,33 @@ test('a sub-agent chain is refused at the link that would make a fourth agent le
     );
 
   try {
-    // PLAN §8.8: at most three agents on a path, the root included. Linked top
-    // down, the first two links hold three agents and are accepted.
-    for (const from of [0, 1]) {
+    // Softened acyclic nesting bound: at most six agents on a path, the root included.
+    // Linked top down, the first five links hold six agents and are accepted.
+    for (const from of [0, 1, 2, 3, 4]) {
       const linked = await link(from);
       expect(linked.status(), await refusal(linked)).toBe(201);
     }
 
-    // THE BOUNDARY: the third link is checked from every agent that reaches the
-    // one it is added to, so the top of the chain sees a fourth level and the
+    // THE BOUNDARY: the sixth link is checked from every agent that reaches the
+    // one it is added to, so the top of the chain sees a seventh level and the
     // link is refused, typed and naming the path, and nothing is written.
-    const deep = await link(2);
+    const deep = await link(5);
     expect(deep.status(), await refusal(deep)).toBe(400);
     const refusedLink = (await deep.json()) as Record<string, unknown>;
     expect(refusedLink['code']).toBe('APPLICATION_COMPOSITION_INVALID');
-    expect(String(refusedLink['error'])).toContain('nested more than 3 levels deep');
-    expect(String(refusedLink['error'])).toContain(
-      `"${chain[0]!.name}" → "${chain[1]!.name}" → "${chain[2]!.name}" → "${chain[3]!.name}"`,
-    );
+    expect(String(refusedLink['error'])).toContain('nested more than 6 levels deep');
+    expect(String(refusedLink['error'])).toContain(chain.map((a) => `"${a.name}"`).join(' → '));
     expect(
-      (await subAgentsOf(request, chain[2]!.id, chain[2]!.versionId, projectId)).length,
+      (await subAgentsOf(request, chain[5]!.id, chain[5]!.versionId, projectId)).length,
       'a refused link was written',
     ).toBe(0);
 
-    // …and the three agents that were linked publish: the pre-publish check
+    // …and the six agents that were linked publish: the pre-publish check
     // finds no structural problem in them.
     const validated = await publishValidate(request, projectId, chain[0]!.versionId, {
       version_name: versionName('ok'),
     });
-    expect(validated.status(), `a three-agent chain was refused: ${await refusal(validated)}`).toBe(200);
+    expect(validated.status(), `a six-agent chain was refused: ${await refusal(validated)}`).toBe(200);
   } finally {
     await cleanUp(request, projectId, chain);
   }

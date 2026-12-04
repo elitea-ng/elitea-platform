@@ -11,7 +11,7 @@
  * for features/ (R-L1, `.dependency-cruiser.cjs`'s `no-sideways-features`).
  */
 import type { ComponentRef } from 'react';
-import { memo, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { Box } from '@mui/material';
 import { useNavBlockerStore } from '@/widgets/app-shell';
@@ -73,6 +73,15 @@ type NewChatInputHandle = ComponentRef<typeof NewChatInput>;
 
 export type { ChatBoxHandle };
 
+function useOrchestratorModeState(conversationUuid: string | undefined, isAgentsPage: boolean | undefined) {
+  const [enabled, setEnabled] = useState(true);
+  useEffect(() => {
+    setEnabled(true);
+  }, [conversationUuid]);
+  const onToggle = useCallback(() => setEnabled((prev) => !prev), []);
+  return isAgentsPage ? { enabled: undefined, binding: undefined } : { enabled, binding: { enabled, onToggle } };
+}
+
 const ChatBoxInner = memo(function ChatBox({
   ref,
   conversation,
@@ -95,18 +104,18 @@ const ChatBoxInner = memo(function ChatBox({
   const onConversationCreated = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
   const { userId, userName, userAvatar, llmSettings, onSetLLMSettings, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
   const { conversationId, conversationParticipants, conversationUuid, conversationMeta, isConversationSending, projectIdString } = deriveChatBoxIds(activeConversation, projectId);
-  const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants);
+  const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants, conversationId, pendingConversationId);
 
   const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage }));
   const messages = data.messageList.messages;
   // ADR-0050 D7c: who an unaddressed message goes to, derived once for the send, the stream identity, the attachments gate and "To:".
   const target = useResolvedTarget(activeParticipant, conversationParticipants, messages, conversationMeta);
-  const { participantForEditor, normalisedParticipants, agentEditorParticipantDetails, isFetchingParticipantDetails, assistantName, areAttachmentsGated, grantableTools, welcomeMessage, participantStarters } = useChatBoxParticipant({ activeParticipant, conversationParticipants, target, isAgentsPage });
+  const { participantForEditor, normalisedParticipants, agentEditorParticipantDetails, isFetchingParticipantDetails, assistantName, areAttachmentsGated, grantableTools, canOfferUnattended, welcomeMessage, participantStarters } = useChatBoxParticipant({ activeParticipant, conversationParticipants, target, isAgentsPage });
   const activeParticipantVersions = agentEditorParticipantDetails?.versions;
   // #1988: the bound agent's own starters, unless the caller supplied a list (the editor's test pane passes its live form).
   const effectiveStarters = conversationStarters ?? participantStarters;
-  // ADR-0045: "Run to completion", on by default: the grant each send carries.
-  const unattended = useChatBoxUnattended(conversationUuid, grantableTools, !editorTest);
+  // ADR-0045: "Run to completion", on by default for agents (never in editorTest, pipelines, or unresolved application targets).
+  const unattended = useChatBoxUnattended(conversationUuid, grantableTools, !editorTest && canOfferUnattended);
 
   // Local state (mentions, slash/skill phases, participant guards, etc.) —
   // called after participant normalisation so its version-missing guard can
@@ -173,6 +182,7 @@ const ChatBoxInner = memo(function ChatBox({
     setSelectedModel: data.setSelectedModel,
   });
   const { configuredModelProjectId } = modelSelection;
+  const orchestrator = useOrchestratorModeState(conversationUuid, isAgentsPage);
   const sendTransport = useChatBoxSend({
     deps: { createConversation: lifecycle.createConversation, uploadAttachments: data.attachments.upload.uploadAttachments },
     setChatHistory: data.setChatHistory,
@@ -193,6 +203,7 @@ const ChatBoxInner = memo(function ChatBox({
     editorTest,
     onSteerEvent: applySteeringEvent,
     unattended: unattended.wire,
+    orchestratorEnabled: orchestrator.enabled,
   });
   const { startStreamedExecution, continueStreamedExecution, regenerateStreamedExecution, reattachStreamedExecution, createConversationForSend } = sendTransport;
   // Per-interrupt cards across tabs; a fan-out wake attaches.
@@ -351,7 +362,7 @@ const ChatBoxInner = memo(function ChatBox({
             participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
             inputState={{ ...inputState, isStreaming, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
-            tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended }}
+            tools={{ internal: internalTools, model: modelSelection, llmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
             extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
           />
         )}

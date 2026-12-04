@@ -179,3 +179,74 @@ it('sends to, attributes the answer to, and gates attachments on the agent the h
   // Nothing in the turn (the optimistic question, the streamed answer) moved the gate to A.
   expect(applicationReads).not.toContain('143');
 }, INTEGRATION_TIMEOUT_MS);
+
+it('routes explicit null ("Switch to model") to unpinned Orchestrator with Option A badge & toggle', async () => {
+  const user = userEvent.setup();
+  const requests: { url: string; body: Record<string, unknown> }[] = [];
+  const DUMMY = { id: '903', entity_name: 'dummy' };
+  const CONVERSATION_WITH_DUMMY = { ...CONVERSATION, participants: [USER, AGENT_A, AGENT_B, DUMMY] };
+  server.use(
+    http.post(`*/elitea_core/messages/prompt_lib/2/${UUID}`, async ({ request }) => {
+      requests.push({ url: request.url, body: (await request.json()) as Record<string, unknown> });
+      return HttpResponse.json({ execution_id: 'exec-orch', response_message_id: RESPONSE_ID, execution_generation: GENERATION, events_url: EVENTS_URL });
+    }),
+  );
+
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
+  const socketClient = createTestSocketClient();
+  function Root(): ReactElement {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <SocketClientContext.Provider value={socketClient}>
+          <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+            <ChatBox
+              projectId="2"
+              conversation={{ active: CONVERSATION_WITH_DUMMY }}
+              participant={{ active: null }}
+              user={{ id: '6', name: 'Reader', avatar: '' }}
+              setChatHistory={(next) => { if (typeof next !== 'function') history = next as readonly ChatMessage[]; }}
+            />
+          </ThemeProvider>
+        </SocketClientContext.Provider>
+      </QueryClientProvider>
+    );
+  }
+  const router = createRouter({
+    routeTree: createRootRoute({ component: Root }),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    context: { auth: { getSelectedProjectId: () => '2' } },
+  });
+  render(<RouterProvider router={router} />);
+
+  const toggle = await screen.findByTestId('chat-orchestrator-toggle');
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(toggle).toHaveTextContent('Orchestrator');
+
+  const input = await screen.findByTestId('chat-message-input');
+  await user.click(input);
+  await user.keyboard('delegate to ops agent');
+  await waitFor(() => expect(screen.getByTestId('chat-send-button')).toBeEnabled());
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
+  expect(requests).toHaveLength(1);
+  expect(requests[0]?.url).toContain('execution_contract=agent.execute.orchestrator.v1');
+  expect(requests[0]?.body).toMatchObject({ participant_id: 903, orchestrator: { enabled: true } });
+
+  // Finish the turn with Main's terminal full_message frame so the composer re-enables, then toggle Orchestrator off for raw LLM chat.
+  act(() => {
+    registry.emit('execution.node_event', JSON.stringify({ type: 'full_message', stream_id: UUID, message_id: RESPONSE_ID,
+      execution_generation: GENERATION, content: 'Delegated reply', response_metadata: {}, created_at: '2026-11-09T10:11:00Z' }), '1');
+  });
+  await waitFor(() => expect(toggle).toBeEnabled());
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(toggle).toHaveTextContent('Direct LLM');
+
+  await user.click(input);
+  await user.keyboard('raw question');
+  await waitFor(() => expect(screen.getByTestId('chat-send-button')).toBeEnabled());
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(requests).toHaveLength(2));
+  expect(requests[1]?.url).toContain('execution_contract=agent.execute.adhoc.v1');
+  expect(requests[1]?.body).toMatchObject({ participant_id: 903, orchestrator: { enabled: false } });
+}, INTEGRATION_TIMEOUT_MS);

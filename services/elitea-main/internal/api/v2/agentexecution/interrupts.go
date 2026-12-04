@@ -11,6 +11,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
@@ -76,6 +78,17 @@ func (f interruptLogFields) attrs() []any {
 	}
 }
 
+func (f interruptLogFields) slogAttrs() []slog.Attr {
+	return []slog.Attr{
+		slog.String("response_message_id", f.responseMessageID),
+		slog.String("interrupt_key_prefix", f.keyPrefix),
+		slog.Int64("actor_id", f.actorID),
+		slog.String("state", string(f.state)),
+		slog.Int64("revision", f.revision),
+		slog.Bool("replay", f.replay),
+	}
+}
+
 func interruptKeyPrefix(key string) string {
 	if len(key) < 12 {
 		return ""
@@ -105,7 +118,7 @@ func NewCurrentExecutionInterruptRoute(useCase ExecutionInterruptUseCase, authCo
 		for _, item := range listed.Interrupts {
 			body.Interrupts = append(body.Interrupts, interruptListItem{Card: item.Card, State: item.State, Revision: item.Revision})
 		}
-		writeInterruptJSON(w, body)
+		writeInterruptJSON(w, r, body)
 	})
 	decide := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		selector, ok := interruptSelector(w, r)
@@ -159,7 +172,7 @@ func interruptSelector(w http.ResponseWriter, r *http.Request) (domain.Selector,
 	user, authenticated := auth.UserFromContext(r.Context())
 	actor, owning := user.OwningUserID()
 	if !authenticated || !owning {
-		writeError(w, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(w, r, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return domain.Selector{}, false
 	}
 	projectID, valid := positiveCanonicalID(chi.URLParam(r, "projectID"))
@@ -173,12 +186,12 @@ func interruptSelector(w http.ResponseWriter, r *http.Request) (domain.Selector,
 
 // writeInterruptJSON writes a 200 without HTML escaping, so stored card text
 // reaches the client as the bytes the ledger holds.
-func writeInterruptJSON(w http.ResponseWriter, value any) {
+func writeInterruptJSON(w http.ResponseWriter, r *http.Request, value any) {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(value); err != nil {
-		writeError(w, http.StatusInternalServerError, "Interrupt request failed")
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.Unexpected(err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -207,11 +220,11 @@ func writeInterruptError(w http.ResponseWriter, r *http.Request, err error, fiel
 		writeInterruptCode(w, http.StatusConflict, "agent_interrupt_credential_refused",
 			"The sign-in could not be used for this run. Only the person who started the run can sign in for it.")
 	case errors.Is(err, domain.ErrNotAllowed):
-		writeError(w, http.StatusForbidden, "insufficient permissions")
+		writeRequestFault(w, r, http.StatusForbidden, faults.ApiForbidden, err)
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
-		writeError(w, http.StatusGatewayTimeout, "Interrupt request timed out")
+		writeRequestFault(w, r, http.StatusGatewayTimeout, faults.ApiGatewayTimeout, err)
 	default:
 		slog.ErrorContext(r.Context(), "execution interrupt request failed", append(fields.attrs(), "err", err)...)
-		writeError(w, http.StatusInternalServerError, "Interrupt request failed")
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.Unexpected(err, fields.slogAttrs()...))
 	}
 }

@@ -30,6 +30,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
 
 // auditTable is the one table this file reads. Qualified with the shared
@@ -41,6 +43,7 @@ const auditTable = `centry.audit_events`
 // because the legacy runtime accepts the same filter set on all four.
 type auditFilters struct {
 	search      string
+	tab         audit.AuditTab
 	eventTypes  []string
 	httpMethod  string
 	onlyErrors  bool
@@ -59,6 +62,7 @@ func parseAuditFilters(r *http.Request) auditFilters {
 	query := r.URL.Query()
 	return auditFilters{
 		search:      query.Get("search"),
+		tab:         auditTab(query.Get("tab")),
 		eventTypes:  splitEventTypes(query.Get("event_type")),
 		httpMethod:  strings.ToUpper(query.Get("http_method")),
 		onlyErrors:  strings.EqualFold(query.Get("is_error"), "true"),
@@ -105,9 +109,33 @@ func writeInvalidDateRange(w http.ResponseWriter) {
 	})
 }
 
-// splitEventTypes accepts the legacy comma-separated list. The page always
-// sends one — the active tab's whole set ("api,socketio,rpc,agent,tool,llm")
-// when no type is chosen — so a single-element result is the exception, not the rule.
+// auditTab reads the `tab` parameter (ADR-0058 E10.2): "user" or "system",
+// anything else no tab.
+func auditTab(raw string) audit.AuditTab {
+	switch tab := audit.AuditTab(strings.ToLower(strings.TrimSpace(raw))); tab {
+	case audit.TabUser, audit.TabSystem:
+		return tab
+	}
+	return ""
+}
+
+// tabCondition restricts the rows to one Audit Trail tab. The system tab is
+// the system types of the vocabulary (audit.SystemEventTypes); the user tab
+// is every OTHER type, so a type no tab names (a new writer's, or a legacy
+// type such as llm stored by an earlier runtime) is shown on the user tab
+// rather than on none. An explicit event_type filter still applies on top.
+func (f auditFilters) tabCondition(alias string, args *argList) string {
+	switch f.tab {
+	case audit.TabSystem:
+		return fmt.Sprintf("%s.event_type = ANY(%s)", alias, args.add(audit.SystemEventTypes()))
+	case audit.TabUser:
+		return fmt.Sprintf("NOT (%s.event_type = ANY(%s))", alias, args.add(audit.SystemEventTypes()))
+	}
+	return ""
+}
+
+// splitEventTypes accepts the legacy comma-separated list. The page sends one
+// type, or none and `tab` instead; an older client sends a tab's whole set.
 func splitEventTypes(raw string) []string {
 	if raw == "" {
 		return nil
@@ -178,6 +206,9 @@ func (f auditFilters) conditions(alias string, args *argList, includeDuration bo
 			"(%[1]s.action ILIKE %[2]s OR %[1]s.tool_name ILIKE %[2]s OR %[1]s.user_email ILIKE %[2]s OR %[1]s.model_name ILIKE %[2]s)",
 			alias, pattern))
 	}
+	if condition := f.tabCondition(alias, args); condition != "" {
+		where = append(where, condition)
+	}
 	if len(f.eventTypes) > 0 {
 		where = append(where, fmt.Sprintf("%s.event_type = ANY(%s)", alias, args.add(f.eventTypes)))
 	}
@@ -194,7 +225,7 @@ func (f auditFilters) conditions(alias string, args *argList, includeDuration bo
 		where = append(where, fmt.Sprintf("%s.project_id = %s", alias, args.add(*f.projectID)))
 	}
 	if f.traceID != "" {
-		where = append(where, fmt.Sprintf("%s.trace_id = %s", alias, args.add(f.traceID)))
+		where = append(where, traceCondition(alias, f.traceID, args))
 	}
 	if f.entityName != "" {
 		where = append(where, fmt.Sprintf("%s.entity_name ILIKE %s", alias, args.add("%"+f.entityName+"%")))
@@ -221,6 +252,24 @@ func (f auditFilters) rangeConditions(alias string, args *argList, includeDurati
 		where = append(where, fmt.Sprintf("%s.duration_ms < %s", alias, args.add(*f.durationMax)))
 	}
 	return where
+}
+
+// untracedTraceKeyPrefix keys the trace of a row stored without a trace id
+// (traceKeySQL): 'row-' and the row id. Real trace ids are hex.
+const untracedTraceKeyPrefix = "row-"
+
+// traceCondition filters to one trace. A 'row-<id>' key (an untraced row's
+// one-span trace, as the trace reads list it) matches that row when it has no
+// trace id, and a trace id spelled the same way, should one exist; anything
+// else is a trace id. Both arms are index lookups (trace_id, primary key).
+func traceCondition(alias, traceID string, args *argList) string {
+	if raw, ok := strings.CutPrefix(traceID, untracedTraceKeyPrefix); ok {
+		if id, err := strconv.ParseInt(raw, 10, 64); err == nil && id > 0 && strconv.FormatInt(id, 10) == raw {
+			return fmt.Sprintf("(%[1]s.trace_id = %[2]s OR (%[1]s.trace_id IS NULL AND %[1]s.id = %[3]s))",
+				alias, args.add(traceID), args.add(id))
+		}
+	}
+	return fmt.Sprintf("%s.trace_id = %s", alias, args.add(traceID))
 }
 
 // whereClause joins predicates, or renders TRUE when there are none, so a

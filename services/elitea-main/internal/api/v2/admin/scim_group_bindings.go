@@ -55,93 +55,111 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
-// bindingPair is the (project, role) a binding gives its members.
+// bindingPair is the (project, role) a project binding gives its members.
 type bindingPair struct {
 	projectID int
 	roleName  string
 }
 
-// checkBindingAssignment applies the subset rule of the no-escalation rule
-// (issue 2488) to a binding write. A binding ASSIGNS its role in its project to
-// every member the directory pushes, so writing one is assigning that role, and
-// moving or deleting one is removing the old role. The caller must hold every
-// permission of each pair it gives or takes, in that pair's project. Checking
-// only the bindings the caller is a member of would not do: the caller can
-// author a binding for a group it is in before the directory pushes it.
-// A binding grants project roles only (scimdirectory.verifyProjectRole), so it
-// cannot reach the administration plane. A super_admin holder is exempt.
+// errBindingModeRequired refuses a change of an administration binding whose
+// body does not name the mode.
+var errBindingModeRequired = errors.New("admin: a change of an administration binding names its mode")
+
+// bindingWriteCheck resolves the caller of a binding write and returns the
+// check the store runs inside its transaction, under the role-writes lock,
+// with the binding as stored (scimdirectory.BindingCheck). `next` is what the
+// write gives, nil for a delete.
 //
-// `bindingID` is the binding being moved or deleted, or 0 for a create.
+// Two rules decide, by what the write gives and what the stored binding gave:
 //
-// guardBindingWrite answers the request itself when the write is refused. On
-// success it returns `release`, which the handler defers: the store commits
-// in its own transaction, so the role-writes lock is held by a
-// adminaccess.HoldRoleWrites hold from before the check until after that
-// commit, and the caller is read again under it.
-func (h *Handler) guardBindingWrite(
-	w http.ResponseWriter, r *http.Request, bindingID int64, next *bindingPair,
-) (release func(), ok bool) {
+//   - A PROJECT binding: the subset rule of the no-escalation rule (issue
+//     2488). A binding ASSIGNS its role in its project to every member the
+//     directory pushes, so writing one is assigning that role, and moving or
+//     deleting one is removing the old role. The caller must hold every
+//     permission of each pair it gives or takes, in that pair's project.
+//     Checking only the bindings the caller is a member of would not do: the
+//     caller can author a binding for a group it is in before the directory
+//     pushes it. A super_admin holder is exempt.
+//   - An ADMINISTRATION binding (ADR-0059 R4.4a): administrationBindingRule.
+//     Creating, changing or deleting one needs identity.sso.trust.manage by a
+//     standing role, and no elevation may do it.
+//
+// The administration rule is also applied here, before the transaction, so a
+// refused caller is answered without a database. The check applies both
+// again under the lock, with the caller read again, so a concurrent role
+// write cannot outdate it before the commit.
+//
+// It answers the request itself when the write is refused.
+func (h *Handler) bindingWriteCheck(
+	w http.ResponseWriter, r *http.Request, next *scimGroupBindingBody,
+) (adminaccess.Caller, scimdirectory.BindingCheck, bool) {
 	caller, refusal := adminaccess.ResolveCaller(r, h.resolver)
 	if refusal != nil {
 		adminaccess.Write(w, r, refusal)
-		return nil, false
+		return adminaccess.Caller{}, nil, false
 	}
-	unreadable := adminaccess.Unresolved("the binding could not be read, so the change was refused")
-	if h.pool == nil {
-		// Only a super_admin, which the rule exempts, writes without a database
-		// to check against (the store seam's own tests).
-		if caller.SuperAdmin {
-			return func() {}, true
+	if next != nil && next.administration() {
+		if refusal := administrationBindingRule(caller, next.RoleName); refusal != nil {
+			writeBindingRefusal(w, r, refusal)
+			return adminaccess.Caller{}, nil, false
 		}
-		adminaccess.Write(w, r, unreadable)
-		return nil, false
 	}
-	ctx := r.Context()
-	hold, release, err := adminaccess.HoldRoleWrites(ctx, h.pool)
-	if err != nil {
-		adminaccess.Write(w, r, unreadable)
-		return nil, false
+	if h.pool == nil && !caller.SuperAdmin {
+		// Only a super_admin, which the subset rule exempts, writes without a
+		// database to check against (the store seam's own tests).
+		adminaccess.Write(w, r, adminaccess.Unresolved("the binding could not be read, so the change was refused"))
+		return adminaccess.Caller{}, nil, false
 	}
-	if caller, err = caller.Reload(ctx); err != nil {
-		release()
-		adminaccess.Write(w, r, adminaccess.Unresolved("your own permissions could not be read, so the change was refused"))
-		return nil, false
+	check := func(ctx context.Context, tx pgx.Tx, current *scimdirectory.Group) error {
+		reloaded, err := caller.Reload(ctx)
+		if err != nil {
+			return adminaccess.Unresolved("your own permissions could not be read, so the change was refused")
+		}
+		var pairs []bindingPair
+		if next != nil {
+			if next.administration() {
+				if refusal := administrationBindingRule(reloaded, next.RoleName); refusal != nil {
+					return refusal
+				}
+			} else {
+				pairs = append(pairs, bindingPair{projectID: next.ProjectID, roleName: next.RoleName})
+			}
+		}
+		if current != nil {
+			if current.Mode == scimdirectory.BindingModeAdministration {
+				// Changing or deleting an administration binding takes the role
+				// from its members: the same trust decision as writing it.
+				if refusal := administrationBindingRule(reloaded, ""); refusal != nil {
+					return refusal
+				}
+				if next != nil && !next.modeSent {
+					// A client that does not know the mode (the console before
+					// #2622) would move the binding to a project, and take the
+					// role from every member, without saying so.
+					return errBindingModeRequired
+				}
+			} else {
+				pairs = append(pairs, bindingPair{projectID: current.ProjectID, roleName: current.RoleName})
+			}
+		}
+		if refusal := checkBindingPairs(ctx, tx, reloaded, pairs); refusal != nil {
+			return refusal
+		}
+		return nil
 	}
-	if refusal := h.checkBindingAssignment(ctx, hold, caller, bindingID, next); refusal != nil {
-		release()
-		adminaccess.Write(w, r, refusal)
-		return nil, false
-	}
-	return release, true
+	return caller, check, true
 }
 
-func (h *Handler) checkBindingAssignment(
-	ctx context.Context, q adminaccess.Querier, caller adminaccess.Caller, bindingID int64, next *bindingPair,
+// checkBindingPairs applies the subset rule to each project pair a write
+// gives or takes. A super_admin holder is exempt.
+func checkBindingPairs(
+	ctx context.Context, q adminaccess.Querier, caller adminaccess.Caller, pairs []bindingPair,
 ) *adminaccess.Refusal {
 	if caller.SuperAdmin {
 		return nil
 	}
 	unreadable := adminaccess.Unresolved("the binding could not be read, so the change was refused")
-	pairs := []bindingPair{}
-	if next != nil {
-		pairs = append(pairs, *next)
-	}
-	if bindingID != 0 {
-		var current bindingPair
-		err := q.QueryRow(ctx,
-			`SELECT project_id, role_name FROM elitea_auth.scim_group_bindings WHERE id = $1`, bindingID,
-		).Scan(&current.projectID, &current.roleName)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			// The store answers a missing binding with its own 404.
-		case err != nil:
-			return unreadable
-		default:
-			pairs = append(pairs, current)
-		}
-	}
 	for _, pair := range pairs {
-		var roleIDs []int
 		var roleID int
 		err := q.QueryRow(ctx,
 			`SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = $2`,
@@ -153,8 +171,7 @@ func (h *Handler) checkBindingAssignment(
 		case err != nil:
 			return unreadable
 		}
-		roleIDs = append(roleIDs, roleID)
-		required, err := adminaccess.ProjectRolesPermissions(ctx, q, pair.projectID, roleIDs)
+		required, err := adminaccess.ProjectRolesPermissions(ctx, q, pair.projectID, []int{roleID})
 		if err != nil {
 			return unreadable
 		}
@@ -182,9 +199,9 @@ func (h *Handler) checkBindingAssignment(
 type SCIMGroupBindingStore interface {
 	ListGroups(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]scimdirectory.Group, int, error)
 	ProjectRoleNames(ctx context.Context, projectID int) ([]string, error)
-	CreateBinding(ctx context.Context, displayName string, projectID int, roleName string) (scimdirectory.Group, error)
-	UpdateBinding(ctx context.Context, id int64, displayName string, projectID int, roleName string) (scimdirectory.Group, error)
-	DeleteGroup(ctx context.Context, id int64) error
+	CreateBindingChecked(ctx context.Context, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck) (scimdirectory.Group, error)
+	UpdateBindingChecked(ctx context.Context, id int64, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck) (scimdirectory.Group, error)
+	DeleteBindingChecked(ctx context.Context, id int64, actor int64, check scimdirectory.BindingCheck) error
 }
 
 // WithSCIMGroupBindings supplies the binding store. Without it every route here
@@ -217,10 +234,31 @@ const (
 )
 
 // scimGroupBindingBody is the wire shape of one authored binding.
+//
+// `mode` is `project` (the default when absent) or `administration` (ADR-0059
+// R4.4a). An administration binding names no project: `project_id` is absent,
+// null or 0, and `role_name` is a built-in administration role other than
+// super_admin and admin.
 type scimGroupBindingBody struct {
 	DisplayName string `json:"display_name"`
+	Mode        string `json:"mode"`
 	ProjectID   int    `json:"project_id"`
 	RoleName    string `json:"role_name"`
+	// modeSent: the body named the mode. A body without it is a project
+	// binding, except as a change of an administration binding, which is
+	// refused (errBindingModeRequired).
+	modeSent bool
+}
+
+func (b scimGroupBindingBody) administration() bool {
+	return b.Mode == scimdirectory.BindingModeAdministration
+}
+
+func (b scimGroupBindingBody) spec(actor int64) scimdirectory.BindingSpec {
+	return scimdirectory.BindingSpec{
+		DisplayName: b.DisplayName, Mode: b.Mode, ProjectID: b.ProjectID,
+		RoleName: b.RoleName, ActorUserID: actor,
+	}
 }
 
 // scimGroupBindingView is what a read returns.
@@ -234,6 +272,9 @@ type scimGroupBindingView struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"display_name"`
 	ExternalID  string `json:"external_id,omitempty"`
+	// Mode is `project` or `administration`. An administration binding has
+	// project_id 0 and no project_name.
+	Mode        string `json:"mode"`
 	ProjectID   int    `json:"project_id"`
 	ProjectName string `json:"project_name,omitempty"`
 	RoleName    string `json:"role_name"`
@@ -251,6 +292,7 @@ func scimGroupBindingToView(group scimdirectory.Group) scimGroupBindingView {
 		ID:          strconv.FormatInt(group.ID, 10),
 		DisplayName: group.DisplayName,
 		ExternalID:  group.ExternalID,
+		Mode:        group.Mode,
 		ProjectID:   group.ProjectID,
 		ProjectName: group.ProjectName,
 		RoleName:    group.RoleName,
@@ -377,15 +419,13 @@ func (h *Handler) SCIMGroupBindingCreate(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	release, ok := h.guardBindingWrite(w, r, 0, &bindingPair{projectID: body.ProjectID, roleName: body.RoleName})
+	caller, check, ok := h.bindingWriteCheck(w, r, &body)
 	if !ok {
 		return
 	}
-	defer release()
-	group, err := h.scimGroupBindings.CreateBinding(
-		r.Context(), body.DisplayName, body.ProjectID, body.RoleName)
+	group, err := h.scimGroupBindings.CreateBindingChecked(r.Context(), body.spec(caller.UserID), check)
 	if err != nil {
-		writeSCIMGroupBindingFailure(w, err)
+		writeSCIMGroupBindingFailure(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"binding": scimGroupBindingToView(group)})
@@ -409,15 +449,13 @@ func (h *Handler) SCIMGroupBindingSave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	release, ok := h.guardBindingWrite(w, r, id, &bindingPair{projectID: body.ProjectID, roleName: body.RoleName})
+	caller, check, ok := h.bindingWriteCheck(w, r, &body)
 	if !ok {
 		return
 	}
-	defer release()
-	group, err := h.scimGroupBindings.UpdateBinding(
-		r.Context(), id, body.DisplayName, body.ProjectID, body.RoleName)
+	group, err := h.scimGroupBindings.UpdateBindingChecked(r.Context(), id, body.spec(caller.UserID), check)
 	if err != nil {
-		writeSCIMGroupBindingFailure(w, err)
+		writeSCIMGroupBindingFailure(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"binding": scimGroupBindingToView(group)})
@@ -436,13 +474,12 @@ func (h *Handler) SCIMGroupBindingDelete(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	release, ok := h.guardBindingWrite(w, r, id, nil)
+	caller, check, ok := h.bindingWriteCheck(w, r, nil)
 	if !ok {
 		return
 	}
-	defer release()
-	if err := h.scimGroupBindings.DeleteGroup(r.Context(), id); err != nil {
-		writeSCIMGroupBindingFailure(w, err)
+	if err := h.scimGroupBindings.DeleteBindingChecked(r.Context(), id, caller.UserID, check); err != nil {
+		writeSCIMGroupBindingFailure(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -466,13 +503,28 @@ func decodeSCIMGroupBinding(w http.ResponseWriter, r *http.Request) (scimGroupBi
 	}
 	body.DisplayName = strings.TrimSpace(body.DisplayName)
 	body.RoleName = strings.TrimSpace(body.RoleName)
+	body.Mode = strings.TrimSpace(body.Mode)
+	body.modeSent = body.Mode != ""
+	if body.Mode == "" {
+		body.Mode = scimdirectory.BindingModeProject
+	}
 	switch {
+	case body.Mode != scimdirectory.BindingModeProject && body.Mode != scimdirectory.BindingModeAdministration:
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "mode must be project or administration",
+		})
+		return scimGroupBindingBody{}, false
+	case body.administration() && body.ProjectID != 0:
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "an administration binding names no project: leave project_id out",
+		})
+		return scimGroupBindingBody{}, false
 	case body.DisplayName == "":
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "a group name is required: it is what an identity provider's push is matched on",
 		})
 		return scimGroupBindingBody{}, false
-	case body.ProjectID <= 0:
+	case !body.administration() && body.ProjectID <= 0:
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "a project is required: a group push never creates one",
 		})
@@ -491,13 +543,37 @@ func decodeSCIMGroupBinding(w http.ResponseWriter, r *http.Request) (scimGroupBi
 const scimGroupBindingMaxBytes = 64 << 10
 
 // writeSCIMGroupBindingFailure maps a store outcome onto a response that names
-// what an operator has to change.
-func writeSCIMGroupBindingFailure(w http.ResponseWriter, err error) {
+// what an operator has to change. A refusal of a rule (the subset rule, the
+// administration binding rule, the last-administrator rule) is written by the
+// rule package's writer, so its audit row names the refusal.
+func writeSCIMGroupBindingFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var (
 		unknownProject scimdirectory.UnknownProjectError
 		roleMissing    scimdirectory.RoleMissingError
+		notBindable    scimdirectory.RoleNotBindableError
+		refusal        *adminaccess.Refusal
+		unknownMember  scimdirectory.UnknownMemberError
+		protected      *scimdirectory.ProtectedError
 	)
 	switch {
+	case errors.Is(err, errBindingModeRequired):
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "the binding gives an administration role: send \"mode\": \"administration\" to keep it, " +
+				"or \"mode\": \"project\" to move it to a project role",
+		})
+	case errors.As(err, &unknownMember):
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "a member of the group has no account (" + unknownMember.Value + "); the binding was not changed",
+		})
+	case errors.As(err, &protected):
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "a member of the group cannot receive the new role: " + protected.Reason +
+				"; the binding was not changed",
+		})
+	case errors.As(err, &refusal):
+		writeBindingRefusal(w, r, refusal)
+	case errors.As(err, &notBindable):
+		writeBindingRefusal(w, r, roleNotBindable(notBindable.RoleName, notBindable.Reason))
 	case errors.As(err, &unknownProject):
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "no project " + strconv.Itoa(unknownProject.ProjectID) + " exists",

@@ -165,6 +165,18 @@ func TestParseInvocationBoundsAndIdentity(t *testing.T) {
 	if parsed, err := ParseInvocation(scoped); err != nil || parsed.ScopeRef == nil || !parsed.ScopeRef.Valid() {
 		t.Fatalf("valid scope_ref refused by ParseInvocation: %v", err)
 	}
+	atThreadLimit := inv
+	atThreadLimit.ThreadID = strings.Repeat("t", MaxThreadIDBytes)
+	atThreadLimit.ActivationID = VisitID(atThreadLimit.ThreadID, atThreadLimit.NodeID, atThreadLimit.Step, BindingBytes(atThreadLimit.BindingDigest))
+	if parsed, err := ParseInvocation(atThreadLimit); err != nil || len(parsed.ThreadID) != MaxThreadIDBytes {
+		t.Fatalf("1024-byte thread_id refused by ParseInvocation: %v", err)
+	}
+	overThreadLimit := inv
+	overThreadLimit.ThreadID = strings.Repeat("t", MaxThreadIDBytes+1)
+	overThreadLimit.ActivationID = VisitID(overThreadLimit.ThreadID, overThreadLimit.NodeID, overThreadLimit.Step, BindingBytes(overThreadLimit.BindingDigest))
+	if _, err := ParseInvocation(overThreadLimit); FailureCode(err) != CodeInvalidInput {
+		t.Fatalf("1025-byte thread_id admitted or wrong error: %v", err)
+	}
 }
 
 func TestFreezeSnapshotAdmitsInputAndSettingsTimeout(t *testing.T) {

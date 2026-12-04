@@ -12,6 +12,8 @@ mod compiled;
 mod dependency_delivery;
 #[path = "docker_hydration.rs"]
 mod hydration;
+#[path = "docker_runtime_cleanup.rs"]
+mod runtime_cleanup;
 pub(crate) use compiled::SnapshotReconciliation;
 
 use super::{
@@ -27,7 +29,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use super::runtime::CodeJobRuntime;
 use tokio::sync::Semaphore;
 
-use super::ledger::{JobLease, JobLedger, JobRecord, JobScope, LedgerError, Phase};
+use super::ledger::{
+    JobLease, JobLedger, JobRecord, JobScope, LedgerError, Phase, WorkspaceRuntimeReceipt,
+};
+use runtime_cleanup::PendingRuntimeCleanups;
 
 pub(crate) const LEASE_SECONDS: i32 = 60;
 pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(20);
@@ -53,6 +58,7 @@ pub struct DockerSupervisor {
     preparation_languages: Vec<Language>,
     native_platform: Option<super::native_bundle::NativePlatform>,
     compiled_profile: Option<std::sync::Arc<super::compiled_snapshot::SnapshotProfile>>,
+    pending_cleanups: PendingRuntimeCleanups,
 }
 
 /// Receipts contain untrusted code output. Graph state projection remains a
@@ -161,6 +167,7 @@ impl DockerSupervisor {
             preparation_languages: vec![Language::Python],
             native_platform: None,
             compiled_profile: None,
+            pending_cleanups: PendingRuntimeCleanups::default(),
         })
     }
 
@@ -406,6 +413,7 @@ impl DockerSupervisor {
     pub(super) async fn recover_cancellations(&self) {
         let mut interval = tokio::time::interval(Duration::from_secs(2));
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut tick: u64 = 0;
         loop {
             interval.tick().await;
             if let Err(error) = self.reconcile_cancellations().await {
@@ -417,6 +425,8 @@ impl DockerSupervisor {
             if let Err(error) = self.reconcile_code_no_effect_cleanup().await {
                 tracing::error!(error = %error, "sandbox sealed no-effect allocations could not be read; cleanup will retry");
             }
+            self.reconcile_stopped_runtime_cleanup_tick(tick).await;
+            tick = tick.wrapping_add(1);
         }
     }
 
@@ -493,11 +503,21 @@ impl DockerSupervisor {
                     return Ok(expired);
                 }
                 self.ledger.mark_dispatched(lease).await?;
+                log_sandbox_container_dispatch(identity.runtime_id().unwrap_or(""));
                 // Uncertain acknowledgement leaves the durable dispatched row;
                 // recovery reads the existing runtime, never creates another one.
                 self.runtime
                     .dispatch(&identity)
                     .await
+                    .inspect_err(|_| {
+                        elitea_faults::fault!(
+                            tracing::Level::ERROR,
+                            code = elitea_faults::codes::SANDBOX_JOB_DISPATCH_FAILED,
+                            event = "sandbox_job_dispatch_failed",
+                            stage = "initial_dispatch",
+                            runtime_id = identity.runtime_id().unwrap_or("")
+                        );
+                    })
                     .map_err(SupervisorError::Runtime)?;
             }
             let identity = self.bound_identity(scope).await?;
@@ -528,6 +548,15 @@ impl DockerSupervisor {
                     self.runtime
                         .dispatch(&identity)
                         .await
+                        .inspect_err(|_| {
+                            elitea_faults::fault!(
+                                tracing::Level::ERROR,
+                                code = elitea_faults::codes::SANDBOX_JOB_DISPATCH_FAILED,
+                                event = "sandbox_job_dispatch_failed",
+                                stage = "recover_signal",
+                                runtime_id = identity.runtime_id().unwrap_or("")
+                            );
+                        })
                         .map_err(SupervisorError::Runtime)?;
                     recover_signal = false;
                 }
@@ -565,6 +594,12 @@ impl DockerSupervisor {
         let (phase, code) = if self.ledger.cancellation_requested(scope).await? {
             (Phase::Cancelled, "sandbox.cancelled")
         } else {
+            elitea_faults::fault!(
+                tracing::Level::ERROR,
+                code = elitea_faults::codes::SANDBOX_JOB_FAILED,
+                event = "sandbox_job_expired_failed",
+                failure_code = code
+            );
             (Phase::Failed, code)
         };
         self.ledger.finish(lease, phase, None, Some(code)).await?;
@@ -728,6 +763,12 @@ impl DockerSupervisor {
         // that asked for the run can show the model a compiler diagnostic or
         // an exception (#2223). Never part of `result`.
         let detail = if phase == Phase::Failed {
+            elitea_faults::fault!(
+                tracing::Level::ERROR,
+                code = elitea_faults::codes::SANDBOX_JOB_FAILED,
+                event = "sandbox_job_receipt_failed",
+                failure_code = failure.unwrap_or("sandbox.code_failed")
+            );
             failure_detail(bytes)
         } else {
             None
@@ -759,20 +800,26 @@ impl DockerSupervisor {
         // A durable receipt is sufficient for recovery even when cleanup fails.
         // Never force-remove a live workload or discard the persisted result.
         let identity = self.bound_identity(scope).await?;
-        let cleanup_pending = match self.ledger.terminal_workspace_runtime(scope).await? {
-            Some(receipt) => self
-                .runtime
-                .cleanup_workspace(&identity, &receipt)
-                .await
-                .is_err(),
-            None => self.runtime.cleanup(&identity).await.is_err(),
-        };
+        let workspace_receipt = self.ledger.terminal_workspace_runtime(scope).await?;
+        let cleanup_pending = self
+            .cleanup_runtime_target(&identity, workspace_receipt.as_ref())
+            .await
+            .is_err();
         if cleanup_pending {
+            self.pending_cleanups.record_pending(
+                scope.clone(),
+                identity.clone(),
+                workspace_receipt,
+                tokio::time::Instant::now(),
+            );
             tracing::warn!(
                 operation = "sandbox.runtime_cleanup",
                 job = ?identity,
                 "Sandbox receipt is durable; stopped runtime cleanup needs retry"
             );
+        } else {
+            self.pending_cleanups.clear(scope);
+            self.confirm_cleanup_best_effort(scope, &identity).await;
         }
         Ok(Reconciliation::Terminal {
             record,
@@ -1003,3 +1050,11 @@ mod workspace_hydration;
 pub(crate) use workspace_hydration::{
     WorkspaceAdmission, WorkspaceCursor, WorkspaceReconciliation,
 };
+
+fn log_sandbox_container_dispatch(runtime_id: &str) {
+    tracing::info!(
+        event = "sandbox_job_dispatch_started",
+        runtime_id,
+        "Dispatching isolated sandbox execution container"
+    );
+}

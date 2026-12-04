@@ -6,6 +6,7 @@
  * test is therefore evidence that a real recorded run renders through the real
  * SSE seam — not that a hand-written frame satisfies a hand-written reducer.
  */
+import { useLayoutEffect } from "react";
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -142,6 +143,14 @@ function okStart(
   );
 }
 
+async function flushRaf(): Promise<void> {
+  await act(async () => {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+}
+
 /** Start a run and wait for its stream, the preamble every case below shares. */
 async function started(api: {
   current: UseChatStreamTransportResult | undefined;
@@ -185,6 +194,7 @@ describe("useChatStreamTransport", () => {
     act(() => {
       registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', message_id: RESPONSE_MESSAGE_ID, content: 'New joke' }));
     });
+    await flushRaf();
     expect(history.current.find((message) => message.id === RESPONSE_MESSAGE_ID)?.questionId).toBe(decisionId);
     expect(history.current.filter((message) => message.id === decisionId)).toHaveLength(1);
   });
@@ -402,6 +412,7 @@ describe("useChatStreamTransport", () => {
         nodeEvent({ type: "agent_llm_chunk", content: "sibling output" }),
       );
     });
+    await flushRaf();
     expect(history.current[0]?.content).toContain("sibling output");
   });
 
@@ -1104,6 +1115,7 @@ describe("stream ownership (#328)", () => {
         nodeEvent({ type: "agent_llm_chunk", content: "first answer" }),
       );
     });
+    await flushRaf();
     expect(first.current[0]?.content).toBe("first answer");
 
     // The user opens another conversation. ChatBox does NOT unmount — it
@@ -1328,6 +1340,7 @@ describe("resume after a drop (#329)", () => {
         nodeEvent({ type: "agent_llm_chunk", content: "chat " }),
         "12",
       );
+      vi.advanceTimersByTime(20);
     });
     expect(history.current[0]?.content).toBe("MOCK: chat ");
 
@@ -1425,6 +1438,7 @@ describe("resume after a drop (#329)", () => {
     expect(errors).toEqual(["Connection interrupted. Reconnecting to the existing run."]);
     act(() => {
       registry.emit("execution.node_event", nodeEvent({ type: "agent_llm_chunk", content: " recovered" }), "42");
+      vi.advanceTimersByTime(20);
     });
     expect(history.current[0]?.content).toContain("recovered");
   });
@@ -1870,6 +1884,7 @@ describe('reattach after a reload mid-turn (#6654)', () => {
     act(() => {
       registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', content: 'answer' }));
     });
+    await flushRaf();
     // Not "...answer", and the seeded tool row is not kept twice.
     expect(history.current[1]?.content).toBe('answer');
     expect(history.current[1]?.toolActions ?? []).toHaveLength(0);
@@ -1961,5 +1976,135 @@ describe('reattach after a reload mid-turn (#6654)', () => {
     });
     expect(opened).toBe(false);
     expect(registry.getOpen()).toHaveLength(1);
+  });
+});
+
+describe('requestAnimationFrame SSE delta batching and synchronous flush', () => {
+  it('coalesces rapid agent_llm_chunk deltas in one frame into a single setChatHistory commit', async () => {
+    okStart();
+    let historyCommits = 0;
+    const api: { current: UseChatStreamTransportResult | undefined } = { current: undefined };
+    const history: { current: readonly ChatMessage[] } = { current: [pendingAssistant()] };
+
+    function SpyProbe(): null {
+      api.current = useChatStreamTransport({
+        setChatHistory: (updater) => {
+          historyCommits += 1;
+          history.current = updater(history.current);
+        },
+        context: { name: 'Agent', now: () => '2026-08-13T00:00:00.000Z' },
+      });
+      return null;
+    }
+
+    render(<SpyProbe />);
+    await started(api);
+
+    act(() => {
+      for (let i = 0; i < 20; i += 1) {
+        registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', content: `t${i} ` }));
+      }
+    });
+
+    // Not committed per-token yet; waiting for the animation frame.
+    expect(historyCommits).toBe(0);
+    expect(history.current[0]?.content).toBe('');
+
+    await flushRaf();
+
+    expect(historyCommits).toBe(1);
+    expect(history.current[0]?.content).toBe(
+      Array.from({ length: 20 }, (_, i) => `t${i} `).join(''),
+    );
+  });
+
+  it('flushes buffered deltas synchronously on terminal pipeline_finish without losing tokens', async () => {
+    okStart();
+    const { api, history, Probe } = harness();
+    render(<Probe />);
+    await started(api);
+
+    act(() => {
+      registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', content: 'Hello ' }));
+      registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', content: 'world' }));
+      registry.emit('execution.node_event', nodeEvent({ type: 'pipeline_finish' }));
+    });
+    expect(history.current[0]?.content).toBe('Hello world');
+    expect(history.current[0]?.isStreaming).toBe(false);
+  });
+
+  it('flushes buffered deltas synchronously on execution.failed before recording the failure', async () => {
+    okStart();
+    const { api, history, Probe } = harness();
+    render(<Probe />);
+    await started(api);
+
+    act(() => {
+      registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', content: 'partial-' }));
+      registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', content: 'before-error' }));
+      registry.emit('execution.failed', JSON.stringify({ code: 'INTERNAL', safe_message: 'stream failed' }));
+    });
+    expect(history.current[0]?.content).toBe('partial-before-error');
+    expect(history.current[0]?.exception).toContain('stream failed');
+  });
+
+  it('discards queued conversation-A rAF deltas if conversationUuid switches to B before passive useEffect detach runs', async () => {
+    okStart();
+    const pendingCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+      pendingCallbacks.push(cb);
+      return pendingCallbacks.length;
+    });
+    const cancelSpy = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+
+    try {
+      const api: { current: UseChatStreamTransportResult | undefined } = { current: undefined };
+      const first: { current: readonly ChatMessage[] } = { current: [pendingAssistant()] };
+      const second: { current: readonly ChatMessage[] } = { current: [] };
+
+      function RacingProbe({
+        conversationUuid,
+        target,
+      }: {
+        readonly conversationUuid: string;
+        readonly target: { current: readonly ChatMessage[] };
+      }): null {
+        api.current = useChatStreamTransport({
+          conversationUuid,
+          setChatHistory: (updater) => {
+            target.current = updater(target.current);
+          },
+          context: { name: 'Agent', now: () => '2026-08-13T00:00:00.000Z' },
+        });
+        // Runs synchronously after render commit and BEFORE passive useEffect detach():
+        // simulates a queued rAF firing during the A -> B switch window.
+        useLayoutEffect(() => {
+          if (conversationUuid === 'uuid-2') {
+            while (pendingCallbacks.length > 0) {
+              pendingCallbacks.shift()?.(0);
+            }
+          }
+        }, [conversationUuid]);
+        return null;
+      }
+
+      const { rerender } = render(<RacingProbe conversationUuid="uuid-1" target={first} />);
+      await started(api);
+
+      act(() => {
+        registry.emit('execution.node_event', nodeEvent({ type: 'agent_llm_chunk', content: 'stale-from-A' }));
+      });
+      expect(pendingCallbacks).toHaveLength(1);
+      expect(first.current[0]?.content).toBe('');
+
+      rerender(<RacingProbe conversationUuid="uuid-2" target={second} />);
+
+      expect(second.current).toEqual([]);
+      expect(first.current[0]?.content).toBe('');
+      expect(registry.getOpen()).toHaveLength(0);
+    } finally {
+      rafSpy.mockRestore();
+      cancelSpy.mockRestore();
+    }
   });
 });

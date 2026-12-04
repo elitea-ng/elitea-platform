@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/ssewriter"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -129,28 +132,28 @@ func (h *Handler) finishResumeStream(w http.ResponseWriter, cursor resumeCursor,
 
 func (h *Handler) resumeToolStream(w http.ResponseWriter, r *http.Request, schema string) {
 	if !strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
-		http.Error(w, "SSE response required", http.StatusNotAcceptable)
+		httperr.Write(w, r, slog.Default(), http.StatusNotAcceptable, faults.New(faults.McpSseRequired, nil))
 		return
 	}
 	cursor, err := h.resumeCodec.open(r.Header.Get("Last-Event-ID"), time.Now())
 	projectID, ok := runProjectID(r)
 	if err != nil || !ok || cursor.ProjectID != projectID || cursor.Scope != chi.URLParam(r, "*") {
-		http.Error(w, "resume cursor unavailable", http.StatusNotFound)
+		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.McpResumeCursorUnavailable, err))
 		return
 	}
 	actorID, refusal := h.authorizeRun(r, projectID)
 	if refusal != nil || actorID != cursor.ActorID {
-		http.Error(w, "resume cursor unavailable", http.StatusForbidden)
+		httperr.Write(w, r, slog.Default(), http.StatusForbidden, faults.New(faults.McpResumeCursorUnavailable, nil))
 		return
 	}
 	s, err := parseScope(cursor.Scope)
 	if err != nil {
-		http.Error(w, "resume cursor unavailable", http.StatusNotFound)
+		httperr.Write(w, r, slog.Default(), http.StatusNotFound, faults.New(faults.McpResumeCursorUnavailable, err))
 		return
 	}
 	tools, err := h.source.tools(r.Context(), schema, s)
 	if err != nil {
-		http.Error(w, "resume lookup unavailable", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.McpResumeLookupUnavailable, err))
 		return
 	}
 	var target Tool
@@ -165,7 +168,7 @@ func (h *Handler) resumeToolStream(w http.ResponseWriter, r *http.Request, schem
 		}
 	}
 	if !found {
-		http.Error(w, "resume cursor unavailable", http.StatusForbidden)
+		httperr.Write(w, r, slog.Default(), http.StatusForbidden, faults.New(faults.McpResumeCursorUnavailable, nil))
 		return
 	}
 	if cursor.Complete {
@@ -174,7 +177,7 @@ func (h *Handler) resumeToolStream(w http.ResponseWriter, r *http.Request, schem
 	}
 	service, toolkitReady := h.toolkitExecute.(ToolkitResumeUseCase)
 	if cursor.ToolkitResult != nil && !toolkitReady {
-		http.Error(w, "toolkit observation unavailable", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.McpToolkitObservationUnavailable, nil))
 		return
 	}
 	if startResumeStream(w, r.Header.Get("Last-Event-ID")) != nil {

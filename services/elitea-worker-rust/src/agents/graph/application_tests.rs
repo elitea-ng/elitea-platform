@@ -112,6 +112,7 @@ fn shared_pipeline_resolver(graph: Arc<CompiledGraph>) -> Arc<dyn PipelineApplic
         alias: "Research Agent".to_owned(),
         participant: ResolvedApplicationParticipant::Pipeline {
             static_pauses: super::static_pause::StaticPauseCatalog::default(),
+            printer_pauses: super::printer::PrinterPauseCatalog::default(),
             graph,
             variable_types: BTreeMap::new(),
             events: None,
@@ -926,6 +927,7 @@ fn child_variable_resolver(
         alias: "Research Agent".into(),
         participant: ResolvedApplicationParticipant::Pipeline {
             static_pauses: super::static_pause::StaticPauseCatalog::default(),
+            printer_pauses: super::printer::PrinterPauseCatalog::default(),
             graph: Arc::new(graph),
             variable_types,
             events: None,
@@ -1024,6 +1026,7 @@ async fn child_input_type_failure_keeps_public_reason_through_event_stream() {
         alias: "Research Agent".into(),
         participant: ResolvedApplicationParticipant::Pipeline {
             static_pauses: super::static_pause::StaticPauseCatalog::default(),
+            printer_pauses: super::printer::PrinterPauseCatalog::default(),
             variable_types: child.declared_variable_types(),
             graph: Arc::new(
                 child
@@ -1125,6 +1128,7 @@ async fn run_parent_with_saved_child(
         alias: "Research Agent".into(),
         participant: ResolvedApplicationParticipant::Pipeline {
             static_pauses: super::static_pause::StaticPauseCatalog::default(),
+            printer_pauses: super::printer::PrinterPauseCatalog::default(),
             variable_types: child.declared_variable_types(),
             graph: Arc::new(
                 child
@@ -1438,6 +1442,7 @@ impl PipelineApplicationResolver for CountingPipelineResolver {
                 .with_checkpointer_arc(checkpointer);
         Ok(ResolvedApplicationParticipant::Pipeline {
             static_pauses: super::static_pause::StaticPauseCatalog::default(),
+            printer_pauses: super::printer::PrinterPauseCatalog::default(),
             graph: Arc::new(graph),
             variable_types: BTreeMap::new(),
             events: None,

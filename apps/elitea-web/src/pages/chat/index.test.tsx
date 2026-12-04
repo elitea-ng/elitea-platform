@@ -928,6 +928,80 @@ describe('ChatPage fresh-chat participant reload', () => {
       renderAt(`/chat/${CONVERSATION}`, page);
       await waitFor(() => expect(screen.getByLabelText('Model Selector Menu')).toHaveTextContent('Reload Pipeline'), { timeout: 5000 });
       expect(creates).toHaveLength(1);
+
+      // Click "Switch to model" ("X") -> persists explicit model/Orchestrator selection across reload even with an attached participant.
+      await user.click(await screen.findByRole('button', { name: 'Switch to model' }));
+      await waitFor(() => {
+        const afterUnselect = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, { cid: string; pid: string }[]>;
+        expect(afterUnselect[PROJECT]).toContainEqual({ cid: CONVERSATION, pid: '__model__' });
+      }, { timeout: 5000 });
+      expect(await screen.findByTestId('chat-orchestrator-toggle')).toBeInTheDocument();
+
+      cleanup();
+      renderAt(`/chat/${CONVERSATION}`, page);
+      expect(await screen.findByTestId('chat-orchestrator-toggle')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Switch to model' })).toBeNull();
+      expect(screen.queryByText('Reload Pipeline')).toBeNull();
+    } finally {
+      cleanup();
+      useSelectedProjectStore.setState({ project: originalProject });
+      if (originalWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', originalWidth);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'offsetWidth');
+      if (originalSelection === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, originalSelection);
+    }
+  }, testTimeout(15000));
+
+  it('scopes Switch to model to the active conversation across SPA navigation', async () => {
+    const key = 'ActiveConversationParticipantKey';
+    const originalSelection = localStorage.getItem(key);
+    const originalProject = useSelectedProjectStore.getState().project;
+    const originalWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, value: 800 });
+    useSelectedProjectStore.setState({ project: { id: PROJECT, name: 'SPA scope test' } });
+    localStorage.setItem(key, JSON.stringify({ [PROJECT]: [{ cid: CONVERSATION, pid: '135' }] }));
+    const CONV_B = '777002';
+    const participantA = { id: 135, entity_name: 'application', entity_meta: { id: '147', project_id: PROJECT, name: 'Conv A Pipeline' }, entity_settings: { agent_type: 'pipeline', version_id: '170' } };
+    const participantB = { id: 235, entity_name: 'application', entity_meta: { id: '247', project_id: PROJECT, name: 'Conv B Agent' }, entity_settings: { agent_type: 'react', version_id: '270' } };
+    server.use(
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/147`, () => HttpResponse.json({ id: '147', project_id: PROJECT, name: 'Conv A Pipeline', agent_type: 'pipeline', version_details: { id: '170', name: 'base' }, versions: [{ id: '170', name: 'base' }] })),
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/247`, () => HttpResponse.json({ id: '247', project_id: PROJECT, name: 'Conv B Agent', agent_type: 'react', version_details: { id: '270', name: 'base' }, versions: [{ id: '270', name: 'base' }] })),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
+        HttpResponse.json({ id: Number(CONVERSATION), uuid: 'conversation-uuid-5', name: 'Conv A', participants: [participantA] }),
+      ),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONV_B}`, () =>
+        HttpResponse.json({ id: Number(CONV_B), uuid: 'conversation-uuid-6', name: 'Conv B', participants: [participantB] }),
+      ),
+      http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONV_B}`, () =>
+        HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
+      ),
+      http.get(`${BASE}/elitea_core/message_traces/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ items: [], total: 0 })),
+      http.get(`${BASE}/elitea_core/message_traces/prompt_lib/${PROJECT}/${CONV_B}`, () => HttpResponse.json({ items: [], total: 0 })),
+      http.get(`${BASE}/configurations/tts_voices/${PROJECT}`, () => HttpResponse.json({ items: [] })),
+      http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 })),
+      http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/${PROJECT}/${CONV_B}`, () => HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 })),
+    );
+    try {
+      const router = renderAt(`/chat/${CONVERSATION}`, () => <ChatPage />);
+      const user = userEvent.setup();
+      await waitFor(() => expect(screen.getByLabelText('Model Selector Menu')).toHaveTextContent('Conv A Pipeline'), { timeout: 5000 });
+      await user.click(await screen.findByRole('button', { name: 'Switch to model' }));
+      expect(await screen.findByTestId('chat-orchestrator-toggle')).toBeInTheDocument();
+
+      // SPA navigation to Conv B (no stored selection): must NOT leak Conv A's __model__ / Orchestrator toggle.
+      await act(async () => {
+        await router.navigate({ to: '/chat/$conversationId', params: { conversationId: CONV_B } });
+      });
+      await waitFor(() => {
+        expect(screen.queryByTestId('chat-orchestrator-toggle')).toBeNull();
+      }, { timeout: 5000 });
+
+      // Navigating back to Conv A restores its explicit __model__ selection.
+      await act(async () => {
+        await router.navigate({ to: '/chat/$conversationId', params: { conversationId: CONVERSATION } });
+      });
+      expect(await screen.findByTestId('chat-orchestrator-toggle')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Switch to model' })).toBeNull();
     } finally {
       cleanup();
       useSelectedProjectStore.setState({ project: originalProject });

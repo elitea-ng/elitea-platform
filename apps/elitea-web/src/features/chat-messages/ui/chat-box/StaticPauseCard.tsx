@@ -19,6 +19,8 @@ import { CheckedIcon } from '@/shared/ui/icons/checked-icon';
 /** @public Props for `StaticPauseCard`. */
 export interface StaticPauseCardProps {
   readonly nodeName: string;
+  readonly message?: string | undefined;
+  readonly guidance?: string | undefined;
   readonly disabled?: boolean;
   readonly error?: string | undefined;
   readonly onContinue: () => void;
@@ -27,26 +29,68 @@ export interface StaticPauseCardProps {
 const styles = {
   container: (theme: Theme) => ({
     width: '100%',
+    boxSizing: 'border-box',
     display: 'flex',
     flexDirection: 'column',
-    padding: '0.875rem 1rem 0.9375rem',
-    gap: '0.75rem',
+    p: 2,
+    gap: 1.5,
     borderRadius: theme.vars.shape.radiusMd,
-    background: theme.vars.palette.background.chatContinueBackground,
+    backgroundColor: theme.vars.palette.role.elevated,
+    border: `1px solid ${theme.vars.palette.role.border}`,
+    borderLeft: `3px solid ${theme.vars.palette.role.signal}`,
+    boxShadow: theme.vars.palette.boxShadow.aiAnswer,
     alignItems: 'flex-start',
   }),
-  message: (theme: Theme) => ({ color: theme.vars.palette.text.secondary }),
-  buttons: { display: 'flex', gap: '0.625rem', alignItems: 'center', flexWrap: 'wrap' },
+  message: (theme: Theme) => ({ color: theme.vars.palette.role.text }),
+  printerContent: (theme: Theme) => ({
+    color: theme.vars.palette.role.text,
+    backgroundColor: theme.vars.palette.role.surface,
+    border: `1px solid ${theme.vars.palette.role.border}`,
+    borderLeft: `2px solid ${theme.vars.palette.role.signal}`,
+    borderRadius: theme.vars.shape.radiusSm,
+    px: 1.5,
+    py: 1,
+    boxSizing: 'border-box',
+    width: '100%',
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+  }),
+  guidance: (theme: Theme) => ({
+    color: theme.vars.palette.role.textMuted,
+    borderTop: `1px solid ${theme.vars.palette.role.border}`,
+    pt: 1,
+    width: '100%',
+  }),
+  error: (theme: Theme) => ({ color: theme.vars.palette.role.danger }),
+  buttons: { display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', pt: 0.5 },
 } as const;
 
-export function StaticPauseCard({ disabled = false, error, onContinue }: StaticPauseCardProps): ReactNode {
+export function StaticPauseCard({ message, guidance, disabled = false, error, onContinue }: StaticPauseCardProps): ReactNode {
+  const printerMessage =
+    typeof message === 'string' && message.trim() !== '' && message !== 'Execution paused. Reply to continue.'
+      ? message
+      : undefined;
+  const guidanceText = typeof guidance === 'string' && guidance.trim() !== '' ? guidance : undefined;
   return (
     <Box data-testid="chat-static-pause-panel" sx={styles.container}>
-      <Typography variant="bodyMedium" component="p" sx={styles.message}>
-        {t('features.chatMessages.staticPause.message', 'Execution paused at static interrupt. Choose the action to proceed or type the continuation message in chat.')}
-      </Typography>
+      {printerMessage ? (
+        <>
+          <Typography data-testid="chat-static-pause-content" variant="bodyMedium" component="div" sx={styles.printerContent}>
+            {printerMessage}
+          </Typography>
+          {guidanceText && (
+            <Typography data-testid="chat-static-pause-guidance" variant="bodySmall" component="p" sx={styles.guidance}>
+              {guidanceText}
+            </Typography>
+          )}
+        </>
+      ) : (
+        <Typography variant="bodyMedium" component="p" sx={styles.message}>
+          {t('features.chatMessages.staticPause.message', 'Execution paused at static interrupt. Choose the action to proceed or type the continuation message in chat.')}
+        </Typography>
+      )}
       {error && (
-        <Typography variant="bodySmall" component="p" role="alert" sx={{ color: 'error.main' }}>
+        <Typography variant="bodySmall" component="p" role="alert" sx={styles.error}>
           {error}
         </Typography>
       )}

@@ -136,6 +136,18 @@ const (
 	CodeSetLocked = "role_set_locked"
 )
 
+// RoleRefusalCodes are the refusal codes of the role policy, in the order
+// above. Each one written through Write is also an access.escalation_refused
+// security signal (ADR-0058 E2.9, #2570); the coverage test of
+// internal/securitysignal fails when one has no severity row in the
+// registry. A new code of the role policy must be added here.
+func RoleRefusalCodes() []string {
+	return []string{
+		CodePermissionNotHeld, CodeOwnRoleLocked, CodeReservedPermission, CodeSuperAdminRequired,
+		CodeSelfEscalation, CodeCallerUnresolved, CodeSelfAssignment, CodeSetLocked,
+	}
+}
+
 // ReservedRoleName is refused as the name of a new role, or as the new name of
 // a rename (ADR-0059 decision 3): it is the name of the break-glass section.
 const ReservedRoleName = "break_glass"

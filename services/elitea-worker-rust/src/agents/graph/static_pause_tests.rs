@@ -618,6 +618,7 @@ impl super::application::PipelineApplicationResolver for StaticChildResolver {
                 graph: Arc::new(graph),
                 variable_types: self.definition.declared_variable_types(),
                 static_pauses: self.definition.static_pause_catalog(),
+                printer_pauses: self.definition.printer_pause_catalog(),
                 events: None,
                 display_name: "Research Agent".to_owned(),
             },
@@ -1075,4 +1076,263 @@ async fn public_pause_identity_rejects_another_occurrence_and_missing_static_sel
         checkpointer.load(THREAD).await.unwrap().unwrap().state["count"],
         json!(0)
     );
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // Covers full pause -> projection -> probe -> resume -> checkpoint settle flow.
+async fn saved_child_printer_pause_propagates_and_resumes_without_root_printer() {
+    let child = PipelineDefinition::from_yaml(
+        r#"
+state:
+  count: {type: int, value: 0}
+entry_point: show
+nodes:
+  - id: show
+    type: printer
+    input_mapping:
+      printer: {type: fixed, value: "child ready"}
+    transition: tick
+  - id: tick
+    type: state_modifier
+    template: "{{ count + 1 }}"
+    input: [count]
+    output: [count]
+    transition: END
+"#,
+    )
+    .unwrap();
+    let parent = PipelineDefinition::from_yaml(PARENT).unwrap();
+    assert!(parent.printer_pause_catalog().is_empty());
+    let runtimes = super::compiler::PipelineNodeRuntimes::new(
+        None,
+        None,
+        Some(Arc::new(StaticChildResolver {
+            definition: child.clone(),
+            runtimes: super::compiler::PipelineNodeRuntimes::default(),
+        })),
+    );
+    let printer_family = super::static_pause::PrinterPauseFamily::new(
+        parent.printer_pause_catalog(),
+        BTreeMap::from([("delegate".to_owned(), child.printer_pause_catalog())]),
+    );
+    let static_family = super::static_pause::StaticPauseFamily::new(
+        parent.static_pause_catalog(),
+        BTreeMap::from([("delegate".to_owned(), child.static_pause_catalog())]),
+    );
+    let (checkpointer, sessions) = fixture().await;
+    let paused = run_nested(
+        &parent,
+        &runtimes,
+        checkpointer.clone(),
+        sessions.clone(),
+        None,
+    )
+    .await;
+    let binding =
+        crate::agents::events::pipeline_printer_event_binding(&paused[0], ROOT, THREAD).unwrap();
+    assert_eq!(binding.nested_checkpoints().len(), 1);
+    assert!(binding.output().contains("child ready"));
+    assert_eq!(
+        checkpointer
+            .load(&format!("{THREAD}/delegate"))
+            .await
+            .unwrap()
+            .unwrap()
+            .pending_nodes,
+        ["show_reset"]
+    );
+    let mut projector =
+        AgentEventProjector::new(AgentEventProjectionContext::pipeline_fixture(json!({}))).unwrap();
+    projector.start(Utc::now()).unwrap();
+    assert_eq!(
+        projector.project(&paused[0]).unwrap().into_iter().count(),
+        0
+    );
+    let projected = projector
+        .finish_after_eos(CompletedAgentBrowserOutput::fixture("fallback"), Utc::now())
+        .unwrap()
+        .into_iter()
+        .collect::<Vec<_>>();
+    assert_eq!(
+        projected
+            .iter()
+            .map(|event| event.r#type.as_str())
+            .collect::<Vec<_>>(),
+        ["agent_response", "full_message"]
+    );
+    let agent_response_text = std::str::from_utf8(&projected[0].content).unwrap();
+    assert!(agent_response_text.contains("child ready"));
+    assert!(
+        projected
+            .iter()
+            .all(|event| event.r#type != "pipeline_finish")
+    );
+
+    let session = get_session(sessions.as_ref()).await;
+    let empty_family = super::static_pause::PrinterPauseFamily::default();
+    assert!(
+        !PipelineTextContinuation::probe_printer_pause(
+            session.as_ref(),
+            checkpointer.as_ref(),
+            ROOT,
+            THREAD,
+            &empty_family,
+            "continue",
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        PipelineTextContinuation::probe_printer_pause(
+            session.as_ref(),
+            checkpointer.as_ref(),
+            ROOT,
+            THREAD,
+            &printer_family,
+            "continue",
+        )
+        .await
+        .unwrap()
+    );
+    let resume = PipelineTextContinuation::ordinary_message()
+        .resolve_with_families(
+            session.as_ref(),
+            checkpointer.as_ref(),
+            ROOT,
+            THREAD,
+            &printer_family,
+            &static_family,
+            "continue",
+        )
+        .await
+        .unwrap()
+        .preserve_descendant_static_inputs();
+    run_nested(
+        &parent,
+        &runtimes,
+        checkpointer.clone(),
+        sessions,
+        Some(resume),
+    )
+    .await;
+    let leaf = checkpointer
+        .load(&format!("{THREAD}/delegate"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(leaf.state["count"], json!(1));
+    assert_eq!(leaf.pending_nodes, [] as [String; 0]);
+    assert_eq!(
+        checkpointer
+            .load(THREAD)
+            .await
+            .unwrap()
+            .unwrap()
+            .pending_nodes,
+        [] as [String; 0]
+    );
+}
+
+#[tokio::test]
+async fn deeper_saved_child_printer_pause_validates_full_descendant_path_and_resumes() {
+    let leaf = PipelineDefinition::from_yaml(
+        r#"
+state:
+  count: {type: int, value: 0}
+entry_point: show
+nodes:
+  - id: show
+    type: printer
+    input_mapping:
+      printer: {type: fixed, value: "deep ready"}
+    transition: tick
+  - id: tick
+    type: state_modifier
+    template: "{{ count + 1 }}"
+    input: [count]
+    output: [count]
+    transition: END
+"#,
+    )
+    .unwrap();
+    let middle = PipelineDefinition::from_yaml(&PARENT.replace("delegate", "specialist")).unwrap();
+    let root = PipelineDefinition::from_yaml(PARENT).unwrap();
+    let middle_runtime = super::compiler::PipelineNodeRuntimes::new(
+        None,
+        None,
+        Some(Arc::new(StaticChildResolver {
+            definition: leaf.clone(),
+            runtimes: super::compiler::PipelineNodeRuntimes::default(),
+        })),
+    );
+    let runtime = super::compiler::PipelineNodeRuntimes::new(
+        None,
+        None,
+        Some(Arc::new(StaticChildResolver {
+            definition: middle.clone(),
+            runtimes: middle_runtime,
+        })),
+    );
+    let printer_family = super::static_pause::PrinterPauseFamily::new(
+        root.printer_pause_catalog(),
+        BTreeMap::from([(
+            "delegate/specialist".to_owned(),
+            leaf.printer_pause_catalog(),
+        )]),
+    );
+    let static_family = super::static_pause::StaticPauseFamily::new(
+        root.static_pause_catalog(),
+        BTreeMap::from([
+            ("delegate".to_owned(), middle.static_pause_catalog()),
+            (
+                "delegate/specialist".to_owned(),
+                leaf.static_pause_catalog(),
+            ),
+        ]),
+    );
+    let (checkpointer, sessions) = fixture().await;
+    let paused = run_nested(
+        &root,
+        &runtime,
+        checkpointer.clone(),
+        sessions.clone(),
+        None,
+    )
+    .await;
+    let binding =
+        crate::agents::events::pipeline_printer_event_binding(&paused[0], ROOT, THREAD).unwrap();
+    assert_eq!(binding.nested_checkpoints().len(), 2);
+    assert_eq!(
+        binding.nested_checkpoints()[1].thread_id(),
+        format!("{THREAD}/delegate/specialist")
+    );
+    let session = get_session(sessions.as_ref()).await;
+    let resume = PipelineTextContinuation::ordinary_message()
+        .resolve_with_families(
+            session.as_ref(),
+            checkpointer.as_ref(),
+            ROOT,
+            THREAD,
+            &printer_family,
+            &static_family,
+            "continue",
+        )
+        .await
+        .unwrap()
+        .preserve_descendant_static_inputs();
+    run_nested(
+        &root,
+        &runtime,
+        checkpointer.clone(),
+        sessions,
+        Some(resume),
+    )
+    .await;
+    let final_leaf = checkpointer
+        .load(&format!("{THREAD}/delegate/specialist"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(final_leaf.state["count"], json!(1));
+    assert_eq!(final_leaf.pending_nodes, [] as [String; 0]);
 }

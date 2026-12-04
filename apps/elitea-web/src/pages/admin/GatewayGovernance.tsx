@@ -42,8 +42,8 @@
  * `llm.policy.view`, the writes on `llm.policy.manage` or
  * `llm.guardrails.manage`, each or `configuration.governance`, and a write is
  * then decided by the kind of the row (a guardrail needs
- * `llm.guardrails.manage`). `window.admin_ui_config.permissions` hides the nav
- * item and never gates anything — see `./adminUiConfig`.
+ * `llm.guardrails.manage`). The capability document's `guardrails_manage`
+ * action disables the guardrail controls and never gates anything.
  */
 import { useState } from 'react';
 
@@ -62,7 +62,7 @@ import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { GovernanceDialog } from './GovernanceDialog';
 import { GovernanceGuardrailPresetDialog } from './GovernanceGuardrailPresetDialog';
 import { GovernanceTable } from './GovernanceTable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWriteControl } from './adminWriteAccess';
 import { useGatewayGovernancePage } from './useGatewayGovernancePage';
 
@@ -79,10 +79,7 @@ function GatewayGovernancePage() {
   const writeControl = useAdminWriteControl();
   // A guardrail needs llm.guardrails.manage (or the legacy name): an LLM
   // manager writes the other kinds but not this one (ADR-0059 decision 3).
-  const guardrailControl = useAdminActionControl(
-    ADMIN_ACTION_PERMISSION.guardrailsManage,
-    ADMIN_ACTION_PERMISSION.governanceLegacy,
-  );
+  const guardrailControl = useAdminActionControl(ADMIN_ACTION.guardrailsManage);
   const [presetOpen, setPresetOpen] = useState(false);
 
   return (

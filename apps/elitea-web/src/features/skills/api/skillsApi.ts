@@ -3,7 +3,9 @@ import { unwrapList } from '@/shared/api/unwrap';
 
 import type {
   SkillDraft,
+  SkillImportResponse,
   SkillListPage,
+  SkillPackageFile,
   SkillRecord,
   SkillWriteInput,
 } from '../model/types';
@@ -24,6 +26,30 @@ function jsonOptions(method: 'POST' | 'PUT' | 'PATCH', body: unknown): RequestIn
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   };
+}
+
+function encodeSkillFilePath(filePath: string): string {
+  const cleaned = filePath.trim().replace(/^\.\//, '');
+  const segments = cleaned.split('/');
+  if (segments.length < 2 || segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {
+    throw new Error('Invalid skill package file path.');
+  }
+  return segments.map(encodeURIComponent).join('/');
+}
+
+function parseFilenameFromDisposition(header: string | null | undefined, fallback: string): string {
+  if (!header) return fallback;
+  const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+  if (star?.[1]) {
+    try {
+      return decodeURIComponent(star[1].trim());
+    } catch {
+      return fallback;
+    }
+  }
+  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(header);
+  if (plain?.[1]) return plain[1].trim();
+  return fallback;
 }
 
 export interface ListSkillsOptions {
@@ -86,7 +112,15 @@ export function createSkill(projectId: string, input: SkillWriteInput): Promise<
     jsonOptions('POST', {
       name: input.name.trim(),
       description: input.description.trim(),
-      versions: [{ name: 'base', instructions: input.instructions, tags: input.tags }],
+      versions: [
+        {
+          name: 'base',
+          instructions: input.instructions,
+          tags: input.tags,
+          ...(input.frontmatter_json !== undefined ? { frontmatter_json: input.frontmatter_json } : {}),
+          ...(input.run_settings !== undefined ? { run_settings: input.run_settings } : {}),
+        },
+      ],
     }),
   );
 }
@@ -105,6 +139,8 @@ export function updateSkill(
       description: input.description.trim(),
       instructions: input.instructions,
       tags: input.tags,
+      ...(input.frontmatter_json !== undefined ? { frontmatter_json: input.frontmatter_json } : {}),
+      ...(input.run_settings !== undefined ? { run_settings: input.run_settings } : {}),
     }),
   );
 }
@@ -112,7 +148,7 @@ export function updateSkill(
 export function createSkillVersion(
   projectId: string,
   skillId: string,
-  input: Pick<SkillWriteInput, 'instructions' | 'tags'> & { readonly name: string },
+  input: Pick<SkillWriteInput, 'instructions' | 'tags' | 'frontmatter_json' | 'run_settings'> & { readonly name: string },
 ): Promise<SkillRecord> {
   return fetchData<SkillRecord>(
     `/elitea_core/skill/prompt_lib/${projectId}/${skillId}`,
@@ -142,14 +178,6 @@ export function setDefaultSkillVersion(
   );
 }
 
-/**
- * restoreSkillVersion is the rollback (#874): it copies `versionId`'s
- * instructions/tags back onto `base` and returns the skill with `base` as
- * `version_details`. Skills have no distinguished "currently active" row to
- * repoint the way agents' "Set as default" does — the unversioned GET/PUT/
- * DELETE and every fresh attachment both read `base` directly — so restoring
- * a version means overwriting the one row those actually use.
- */
 export function restoreSkillVersion(
   projectId: string,
   skillId: string,
@@ -161,13 +189,6 @@ export function restoreSkillVersion(
   );
 }
 
-/**
- * deleteSkillVersion removes one NAMED version — a thin, explicitly-named
- * wrapper over deleteSkill(projectId, skillId, versionId) so a caller that
- * means "delete this version" does not have to remember that the whole-skill
- * delete and the version delete share one function distinguished only by an
- * optional argument.
- */
 export function deleteSkillVersion(
   projectId: string,
   skillId: string,
@@ -183,10 +204,10 @@ export function generateSkillDraft(projectId: string, description: string): Prom
   );
 }
 
-export function importSkill(projectId: string, file: File): Promise<SkillRecord & { readonly notice?: string }> {
+export function importSkill(projectId: string, file: File): Promise<SkillImportResponse> {
   const body = new FormData();
   body.append('file', file);
-  return fetchData<SkillRecord & { readonly notice?: string }>(
+  return fetchData<SkillImportResponse>(
     `/elitea_core/skill_import/prompt_lib/${projectId}`,
     { method: 'POST', body },
   );
@@ -201,3 +222,104 @@ export async function exportSkill(
   return fetchData<string>(`/elitea_core/skill_export/prompt_lib/${projectId}/${skillId}${suffix}`);
 }
 
+export interface ExportedSkillPackage {
+  readonly blob: Blob;
+  readonly filename: string;
+  readonly contentType: string;
+}
+
+export async function exportSkillPackage(
+  projectId: string,
+  skillId: string,
+  versionId?: string,
+  fallbackStem = 'skill',
+): Promise<ExportedSkillPackage> {
+  const suffix = versionId ? `/${versionId}` : '';
+  const envelope = await eliteaFetch<Envelope<ArrayBuffer>>(
+    `/elitea_core/skill_export/prompt_lib/${projectId}/${skillId}${suffix}`,
+    { method: 'GET' },
+    { binary: true },
+  );
+  const contentType = envelope.headers?.get('content-type') ?? 'text/markdown';
+  const isZip = contentType.includes('zip');
+  const fallback = `${fallbackStem || 'skill'}${isZip ? '.zip' : '.md'}`;
+  const filename = parseFilenameFromDisposition(envelope.headers?.get('content-disposition'), fallback);
+  return {
+    blob: new Blob([envelope.data], { type: contentType }),
+    filename,
+    contentType,
+  };
+}
+
+export async function listSkillFiles(
+  projectId: string,
+  skillId: string,
+  versionId: string,
+): Promise<readonly SkillPackageFile[]> {
+  const data = await fetchData<{ readonly files?: readonly SkillPackageFile[] }>(
+    `/elitea_core/skill_files/prompt_lib/${projectId}/${skillId}/${versionId}`,
+  );
+  return data.files ?? [];
+}
+
+export async function getSkillFile(
+  projectId: string,
+  skillId: string,
+  versionId: string,
+  filePath: string,
+): Promise<{ readonly data: ArrayBuffer; readonly contentType: string }> {
+  const encoded = encodeSkillFilePath(filePath);
+  const envelope = await eliteaFetch<Envelope<ArrayBuffer>>(
+    `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${encoded}`,
+    { method: 'GET' },
+    { binary: true },
+  );
+  return {
+    data: envelope.data,
+    contentType: envelope.headers?.get('content-type') ?? 'application/octet-stream',
+  };
+}
+
+export function putSkillFile(
+  projectId: string,
+  skillId: string,
+  versionId: string,
+  filePath: string,
+  payload: File | string,
+): Promise<SkillPackageFile> {
+  const encoded = encodeSkillFilePath(filePath);
+  const url = `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${encoded}`;
+  if (typeof payload === 'string') {
+    return fetchData<SkillPackageFile>(url, jsonOptions('PUT', { content: payload }));
+  }
+  const body = new FormData();
+  body.append('file', payload);
+  return fetchData<SkillPackageFile>(url, { method: 'PUT', body });
+}
+
+export function renameSkillFile(
+  projectId: string,
+  skillId: string,
+  versionId: string,
+  oldPath: string,
+  newPath: string,
+): Promise<SkillPackageFile> {
+  const encoded = encodeSkillFilePath(oldPath);
+  return fetchData<SkillPackageFile>(
+    `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${encoded}`,
+    jsonOptions('PATCH', { new_path: newPath }),
+  );
+}
+
+export async function deleteSkillFile(
+  projectId: string,
+  skillId: string,
+  versionId: string,
+  filePath: string,
+): Promise<void> {
+  const encoded = encodeSkillFilePath(filePath);
+  await fetchData<unknown>(
+    `/elitea_core/skill_file/prompt_lib/${projectId}/${skillId}/${versionId}/${encoded}`,
+    { method: 'DELETE' },
+  );
+}

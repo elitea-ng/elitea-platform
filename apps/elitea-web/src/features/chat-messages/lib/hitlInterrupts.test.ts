@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { getInterruptIdentity, normalizeHitlInterrupt, reconcileHitlInterrupts } from './hitlInterrupts';
+import { normaliseAssistantMessage } from '@/entities/message/lib/normalise';
+import type { MessageGroupMetaWire } from '@/entities/message/lib/wire';
 
 import type { HitlInterrupt } from '../ui/chat-hitl-actions/ChatHitlActions';
 
@@ -138,11 +140,40 @@ describe('reconcileHitlInterrupts', () => {
 });
 
 describe('normalizeHitlInterrupt — hierarchy bounds', () => {
-  it('keeps a positive sibling ordinal and drops a path past three tiers', () => {
-    const tier = (n: number) => ({ name: `agent-${n}`, call_id: `call-${n}` });
+  it('keeps a positive sibling ordinal, preserves up to six tiers across live and reload, and drops a path past six tiers', () => {
+    const tier = (n: number) => ({ name: `agent-${n}`, call_id: `call-${n}`, ...(n === 2 ? { sibling_ordinal: 3 } : {}) });
+    const sixTiers = [tier(1), tier(2), tier(3), tier(4), tier(5), tier(6)];
+    const sevenTiers = [...sixTiers, tier(7)];
     expect(normalizeHitlInterrupt({ sibling_ordinal: 2 }).sibling_ordinal).toBe(2);
     expect(normalizeHitlInterrupt({ sibling_ordinal: 0 }).sibling_ordinal).toBeUndefined();
-    expect(normalizeHitlInterrupt({ parent_agent_path: [tier(1), tier(2), tier(3)] }).parent_agent_path).toHaveLength(3);
-    expect(normalizeHitlInterrupt({ parent_agent_path: [tier(1), tier(2), tier(3), tier(4)] }).parent_agent_path).toEqual([]);
+    const liveSix = normalizeHitlInterrupt({
+      interrupt_id: 'int-6',
+      parent_agent_path: sixTiers,
+      sibling_ordinal: 3,
+    });
+    expect(liveSix.parent_agent_path).toHaveLength(6);
+    expect(liveSix.parent_agent_name).toBe('agent-6');
+    expect(liveSix.parent_agent_call_id).toBe('call-6');
+    expect(normalizeHitlInterrupt({ parent_agent_path: sevenTiers }).parent_agent_path).toEqual([]);
+
+    const reloaded = normaliseAssistantMessage(
+      {
+        id: 10,
+        uuid: 'msg-10',
+        content: '',
+        created_at: '2026-12-02T00:00:00Z',
+        meta: {
+          hitl_interrupts: [{ interrupt_id: 'int-6', parent_agent_path: sixTiers, sibling_ordinal: 3 }],
+        } as unknown as MessageGroupMetaWire,
+      },
+      [],
+      undefined,
+    );
+    expect(reloaded.hitlInterrupts?.[0]).toMatchObject({
+      parent_agent_name: liveSix.parent_agent_name,
+      parent_agent_call_id: liveSix.parent_agent_call_id,
+      parent_agent_path: sixTiers,
+      sibling_ordinal: liveSix.sibling_ordinal,
+    });
   });
 });

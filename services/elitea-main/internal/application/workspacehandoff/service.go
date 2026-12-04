@@ -597,12 +597,12 @@ func (s *Service) record(ctx context.Context, thread Thread, userID int64, metho
 	duration := float64(s.now().Sub(started).Microseconds()) / 1000
 	event := audit.Event{
 		Timestamp: s.now().UTC(), ProjectID: audit.ID(thread.ProjectID),
-		EventType: "agent", Action: truncate(action, 512), HTTPMethod: method, HTTPRoute: route,
+		EventType: audit.EventTypeAgent, Action: truncate(action, 512), HTTPMethod: method, HTTPRoute: route,
 		StatusCode: &status, DurationMS: &duration,
 		EntityType: workspacestore.AuditEntityType, EntityName: thread.ConversationUUID,
 	}
 	if system {
-		event.EventType = "schedule"
+		event.EventType = audit.EventTypeSchedule
 	}
 	if userID > 0 {
 		event.UserID = audit.ID(userID)

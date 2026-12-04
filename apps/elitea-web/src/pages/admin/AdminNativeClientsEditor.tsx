@@ -32,7 +32,7 @@ import type { NativeClient } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { AdminWritableSection } from './AdminWritable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { AdminNativeClientDialog } from './AdminNativeClientDialog';
 import { NativeClientTable } from './AdminNativeClientTable';
@@ -201,7 +201,7 @@ export function AdminNativeClientsEditor() {
 function NativeClientsEditor() {
   const listQuery = useAdminNativeClients();
   const access = useAdminWritable(ADMIN_ITEM.clientApplications);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.nativeClients).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.nativeClients).disabled;
   const saveMutation = access.guard(useSaveNativeClient());
   const enabledMutation = access.guard(useSetNativeClientEnabled());
   const deleteMutation = access.guard(useDeleteNativeClient());

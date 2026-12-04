@@ -1,0 +1,13 @@
+{
+  "eventTypes": [
+    { "event_type": "api", "tab": "user" },
+    { "event_type": "agent", "tab": "user" },
+    { "event_type": "tool", "tab": "user" },
+    { "event_type": "chat", "tab": "user" },
+    { "event_type": "session", "tab": "user" },
+    { "event_type": "retention", "tab": "user" },
+    { "event_type": "legal_hold", "tab": "user" },
+    { "event_type": "schedule", "tab": "system" },
+    { "event_type": "admin_task", "tab": "system" }
+  ]
+}

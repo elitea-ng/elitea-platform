@@ -39,7 +39,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
 // ErrEntitlementNotFound reports that no account or role has the id.
@@ -399,7 +398,7 @@ func nullableText(value string) any {
 
 // ListUsers answers one page of accounts, each with its grants, and the
 // number of accounts the filter matches. startIndex is one-based.
-func (s *Entitlements) ListUsers(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]entitlements.UserEntitlements, int, error) {
+func (s *Entitlements) ListUsers(ctx context.Context, filter entitlements.Filter, startIndex, count int) ([]entitlements.UserEntitlements, int, error) {
 	if err := s.ready(); err != nil {
 		return nil, 0, err
 	}
@@ -521,7 +520,7 @@ WITH grp AS (
 
 // ListGroups answers one page of role groups with their members and
 // permissions, and the number the filter matches.
-func (s *Entitlements) ListGroups(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]entitlements.Group, int, error) {
+func (s *Entitlements) ListGroups(ctx context.Context, filter entitlements.Filter, startIndex, count int) ([]entitlements.Group, int, error) {
 	if err := s.ready(); err != nil {
 		return nil, 0, err
 	}

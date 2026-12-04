@@ -153,24 +153,40 @@ value and says why.
 {{- end -}}
 {{- end -}}
 {{- /*
-The two cross-account flows, and nothing else (#1076):
+The three GATEWAY cross-account flows, and nothing else (#1076):
   * GATEWAY's soft alerts, a STREAM export to MAIN only;
   * GATEWAY's budget-writeback consumer, three SERVICE exports to SCHEDULER
     only — its INFO and MSG.NEXT API subjects (imported under the
-    JS.GATEWAY.API prefix) and its ack subjects.
+    JS.GATEWAY.API prefix) and its ack subjects;
+  * GATEWAY's security-signal-ingest consumer (ADR-0058 section 4, #2343),
+    the same three SERVICE exports to MAIN only, imported by MAIN under its
+    own JS.GATEWAY.API prefix.
 */ -}}
 {{- $alerts := "gateway.events.project.*.events" -}}
-{{- $wb := "GATEWAY_BUDGET_DELTAS.budget-writeback" -}}
-{{- $services := dict (printf "$JS.API.CONSUMER.INFO.%s" $wb) "" (printf "$JS.API.CONSUMER.MSG.NEXT.%s" $wb) "stream" (printf "$JS.ACK.%s.>" $wb) "" -}}
-{{- $serviceTo := dict (printf "$JS.API.CONSUMER.INFO.%s" $wb) (printf "JS.GATEWAY.API.CONSUMER.INFO.%s" $wb) (printf "$JS.API.CONSUMER.MSG.NEXT.%s" $wb) (printf "JS.GATEWAY.API.CONSUMER.MSG.NEXT.%s" $wb) (printf "$JS.ACK.%s.>" $wb) "" -}}
+{{- $services := dict -}}
+{{- $serviceTo := dict -}}
+{{- $serviceAcct := dict -}}
+{{- range $pair := list (list "GATEWAY_BUDGET_DELTAS.budget-writeback" "SCHEDULER") (list "GATEWAY_SECURITY_SIGNALS.security-signal-ingest" "MAIN") -}}
+{{- $c := index $pair 0 -}}
+{{- $to := index $pair 1 -}}
+{{- $_ := set $services (printf "$JS.API.CONSUMER.INFO.%s" $c) "" -}}
+{{- $_ := set $services (printf "$JS.API.CONSUMER.MSG.NEXT.%s" $c) "stream" -}}
+{{- $_ := set $services (printf "$JS.ACK.%s.>" $c) "" -}}
+{{- $_ := set $serviceTo (printf "$JS.API.CONSUMER.INFO.%s" $c) (printf "JS.GATEWAY.API.CONSUMER.INFO.%s" $c) -}}
+{{- $_ := set $serviceTo (printf "$JS.API.CONSUMER.MSG.NEXT.%s" $c) (printf "JS.GATEWAY.API.CONSUMER.MSG.NEXT.%s" $c) -}}
+{{- $_ := set $serviceTo (printf "$JS.ACK.%s.>" $c) "" -}}
+{{- $_ := set $serviceAcct (printf "$JS.API.CONSUMER.INFO.%s" $c) $to -}}
+{{- $_ := set $serviceAcct (printf "$JS.API.CONSUMER.MSG.NEXT.%s" $c) $to -}}
+{{- $_ := set $serviceAcct (printf "$JS.ACK.%s.>" $c) $to -}}
+{{- end -}}
 {{- range $acct := list "MAIN" "SCHEDULER" "WORKER" "SUBAPP" -}}
 {{- if get (get $accounts $acct) "exports" -}}
-{{- fail (printf "account %s exports subjects. GATEWAY (its soft alerts to MAIN, its budget-writeback drain to SCHEDULER) and RUNTIME (its worker durables to WORKER) are the only exporters; any other export turns a plane boundary back into a shared subject space (#1076)." $acct) -}}
+{{- fail (printf "account %s exports subjects. GATEWAY (its soft alerts and its security-signal drain to MAIN, its budget-writeback drain to SCHEDULER) and RUNTIME (its worker durables to WORKER) are the only exporters; any other export turns a plane boundary back into a shared subject space (#1076)." $acct) -}}
 {{- end -}}
 {{- end -}}
 {{- range $acct := list "GATEWAY" "RUNTIME" "SUBAPP" -}}
 {{- if get (get $accounts $acct) "imports" -}}
-{{- fail (printf "account %s imports subjects. The only imports are MAIN's of GATEWAY's %s, SCHEDULER's of GATEWAY's budget-writeback services and WORKER's of RUNTIME's worker-durable services (#1076)." $acct $alerts) -}}
+{{- fail (printf "account %s imports subjects. The only imports are MAIN's of GATEWAY's %s and security-signal-ingest services, SCHEDULER's of GATEWAY's budget-writeback services and WORKER's of RUNTIME's worker-durable services (#1076)." $acct $alerts) -}}
 {{- end -}}
 {{- end -}}
 {{- $exports := get (get $accounts "GATEWAY") "exports" | default list -}}
@@ -178,22 +194,27 @@ The two cross-account flows, and nothing else (#1076):
 {{- range $e := $exports -}}
 {{- $okAlert := and (hasKey $e "stream") (not (hasKey $e "service")) (eq (toString (get $e "stream")) $alerts) (eq ((get $e "accounts") | default list | join ",") "MAIN") (eq (len (keys $e)) 2) -}}
 {{- $svc := toString (get $e "service") -}}
-{{- $okService := and (hasKey $e "service") (not (hasKey $e "stream")) (hasKey $services $svc) (eq ((get $e "accounts") | default list | join ",") "SCHEDULER") (eq (toString (get $e "response_type" | default "")) (get $services $svc)) -}}
+{{- $okService := and (hasKey $e "service") (not (hasKey $e "stream")) (hasKey $services $svc) (eq ((get $e "accounts") | default list | join ",") (get $serviceAcct $svc)) (eq (toString (get $e "response_type" | default "")) (get $services $svc)) -}}
 {{- if $okService -}}
 {{- range $k := keys $e -}}
 {{- if not (has $k (list "service" "accounts" "response_type")) -}}{{- $okService = false -}}{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- if not (or $okAlert $okService) -}}
-{{- fail (printf "GATEWAY export %v is neither the soft-alert stream %s to accounts [MAIN] nor one of the budget-writeback services (%s) to accounts [SCHEDULER] with its response type. Another subject, another account or an unrestricted export would let another plane reach the gateway's subjects (#1076)." $e $alerts (keys $services | sortAlpha | join ", ")) -}}
+{{- fail (printf "GATEWAY export %v is neither the soft-alert stream %s to accounts [MAIN], nor one of the budget-writeback services to accounts [SCHEDULER], nor one of the security-signal-ingest services to accounts [MAIN], with its response type (%s). Another subject, another account or an unrestricted export would let another plane reach the gateway's subjects (#1076)." $e $alerts (keys $services | sortAlpha | join ", ")) -}}
 {{- end -}}
 {{- if $okService }}{{ $_ := set $exported $svc true }}{{ end -}}
 {{- end -}}
 {{- $imports := get (get $accounts "MAIN") "imports" | default list -}}
 {{- range $i := $imports -}}
 {{- $st := get $i "stream" | default dict -}}
-{{- if or (hasKey $i "service") (ne (toString (get $st "account")) "GATEWAY") (ne (toString (get $st "subject")) $alerts) (hasKey $st "to") (hasKey $i "to") -}}
-{{- fail (printf "MAIN import %v is not GATEWAY's soft-alert stream %s, unmapped. Anything else widens what MAIN receives from another plane (#1076)." $i $alerts) -}}
+{{- $okAlert := and (not (hasKey $i "service")) (eq (toString (get $st "account")) "GATEWAY") (eq (toString (get $st "subject")) $alerts) (not (hasKey $st "to")) (not (hasKey $i "to")) -}}
+{{- $sv := get $i "service" | default dict -}}
+{{- $subj := toString (get $sv "subject") -}}
+{{- $to := toString (get $i "to" | default "") -}}
+{{- $okSignal := and (hasKey $i "service") (not (hasKey $i "stream")) (eq (toString (get $sv "account")) "GATEWAY") (hasKey $services $subj) (eq (get $serviceAcct $subj | default "") "MAIN") (eq $to (get $serviceTo $subj)) (hasKey $exported $subj) -}}
+{{- if not (or $okAlert $okSignal) -}}
+{{- fail (printf "MAIN import %v is neither GATEWAY's soft-alert stream %s, unmapped, nor one of GATEWAY's exported security-signal-ingest services, mapped as elitea-main's JetStream API prefix (JS.GATEWAY.API) expects. Anything else widens what MAIN receives from or reaches in another plane (#1076)." $i $alerts) -}}
 {{- end -}}
 {{- end -}}
 {{- $simports := get (get $accounts "SCHEDULER") "imports" | default list -}}
@@ -201,7 +222,7 @@ The two cross-account flows, and nothing else (#1076):
 {{- $sv := get $i "service" | default dict -}}
 {{- $subj := toString (get $sv "subject") -}}
 {{- $to := toString (get $i "to" | default "") -}}
-{{- if or (hasKey $i "stream") (ne (toString (get $sv "account")) "GATEWAY") (not (hasKey $services $subj)) (ne $to (get $serviceTo $subj)) (not (hasKey $exported $subj)) -}}
+{{- if or (hasKey $i "stream") (ne (toString (get $sv "account")) "GATEWAY") (not (hasKey $services $subj)) (ne (get $serviceAcct $subj | default "") "SCHEDULER") (ne $to (get $serviceTo $subj)) (not (hasKey $exported $subj)) -}}
 {{- fail (printf "SCHEDULER import %v is not one of GATEWAY's exported budget-writeback services, mapped as the scheduler's JetStream API prefix (JS.GATEWAY.API) expects. Anything else widens what the scheduler reaches in GATEWAY (#1076)." $i) -}}
 {{- end -}}
 {{- end -}}

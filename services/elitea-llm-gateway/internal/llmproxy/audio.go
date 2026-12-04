@@ -42,12 +42,13 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/maximhq/bifrost/core/providers/openai"
 	"github.com/maximhq/bifrost/core/schemas"
+	"google.golang.org/grpc/codes"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/cost"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 )
 
 // MetricAudioUnpriced counts audio responses the gateway could not price.
@@ -211,18 +212,26 @@ var (
 func (h *Handler) checkAudioAdmission(w http.ResponseWriter, ctx context.Context, provider, model string, probes []cost.Units) bool {
 	v := h.admissionVerdict(ctx, model)
 	if !v.allow {
-		if v.retryAfter > 0 {
-			w.Header().Set("Retry-After", strconv.FormatInt(int64(v.retryAfter/time.Second)+1, 10))
-		}
-		writeBudgetRefusal(w, v)
+		h.writeBudgetVerdictRefusal(w, ctx, provider, v)
 		return false
 	}
 	if !v.budgeted || h.audioModelPriced(ctx, provider, model, probes) {
 		return true
 	}
 	audioRefusedUnpricedModel.Add(1)
+	providerStr := gatewaycodes.NormalizeProvider(provider)
+	gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
+		HTTPStatus: http.StatusNotImplemented,
+		ErrorType:  "invalid_request_error",
+		ErrorCode:  "audio_unpriced",
+		Reason:     "AUDIO_UNPRICED",
+		Provider:   providerStr,
+		GRPCCode:   codes.Unimplemented,
+	})
 	h.logger.WarnContext(ctx, "audio: the project has a budget and the catalog carries no rate for this model; refusing the request",
-		"provider", provider, "model", model, "metric", MetricAudioRefusedUnpricedModel)
+		"provider", providerStr, "model", model,
+		"reason", "AUDIO_UNPRICED", "error_code", "audio_unpriced",
+		"metric", MetricAudioRefusedUnpricedModel)
 	writeError(w, http.StatusNotImplemented, "invalid_request_error",
 		"the model `"+model+"` has no audio price in the catalogue, and the project has a budget; the request was refused", "audio_unpriced")
 	return false
@@ -283,7 +292,7 @@ func (h *Handler) Speech(w http.ResponseWriter, r *http.Request) {
 
 	resp, bErr := h.router.SpeechRequest(ctx, bifReq)
 	if bErr != nil {
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if resp == nil {
@@ -371,7 +380,7 @@ func (h *Handler) Transcription(w http.ResponseWriter, r *http.Request) {
 
 	resp, bErr := h.router.TranscriptionRequest(ctx, bifReq)
 	if bErr != nil {
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if resp == nil {

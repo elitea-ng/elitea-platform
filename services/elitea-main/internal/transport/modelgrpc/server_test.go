@@ -23,12 +23,16 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	llmv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/llm/v1"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy/gatewaytest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth/grpcauthtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/modelgrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -598,5 +602,80 @@ func TestImageEditReadsTheBodyOnDemandAndRefusesASecondHead(t *testing.T) {
 	stream = &editStream{ctx: context.Background(), frames: []*llmv1.ImageEditRequest{multipartHead(), data("ab"), multipartHead()}, release: released}
 	if err := service.ImageEdit(stream); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("a second head = %v, want InvalidArgument", err)
+	}
+}
+
+func TestModelServicePropagatesTraceparentFromIncomingMetadata(t *testing.T) {
+	pki := grpcauthtest.NewPKI(t)
+	var seenTraceparent string
+	var seenExecutionID string
+	address := start(t, pki, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenTraceparent = r.Header.Get("Traceparent")
+		seenExecutionID = r.Header.Get("X-Elitea-Execution-Id")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+
+	const wantTP = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	ctx := metadata.AppendToOutgoingContext(bearer(context.Background(), goodToken), "traceparent", wantTP)
+	resp, err := client(t, address, pki.ClientTLS(t, workerName)).Embeddings(ctx, &llmv1.EmbeddingsRequest{
+		Call: &llmv1.ModelCall{ProjectId: "7", ExecutionId: "exec-model-123"},
+		Body: []byte(`{"input":"hi"}`),
+	})
+	if err != nil {
+		t.Fatalf("Embeddings: %v", err)
+	}
+	if string(resp.GetBody()) != `{"ok":true}` {
+		t.Fatalf("body = %s", resp.GetBody())
+	}
+	if seenTraceparent != wantTP {
+		t.Fatalf("Traceparent header = %q, want %q", seenTraceparent, wantTP)
+	}
+	if seenExecutionID != "exec-model-123" {
+		t.Fatalf("X-Elitea-Execution-Id = %q, want exec-model-123", seenExecutionID)
+	}
+}
+
+func TestModelService_PreservesTraceContextThroughOtelMiddlewareWhilePublicIngressStartsNewRoot(t *testing.T) {
+	prev := otel.GetTracerProvider()
+	tp := sdktrace.NewTracerProvider()
+	otel.SetTracerProvider(tp)
+	t.Cleanup(func() {
+		_ = tp.Shutdown(context.Background())
+		otel.SetTracerProvider(prev)
+	})
+
+	pki := grpcauthtest.NewPKI(t)
+	var seenSC trace.SpanContext
+	router := apimw.OtelMiddlewareWithTrust(nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenSC = trace.SpanContextFromContext(r.Context())
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+	address := start(t, pki, router)
+
+	const wantTraceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
+	ctx := metadata.AppendToOutgoingContext(
+		bearer(context.Background(), goodToken),
+		"traceparent", "00-"+wantTraceHex+"-00f067aa0ba902b7-01",
+		"tracestate", "worker=mtls",
+	)
+	if _, err := client(t, address, pki.ClientTLS(t, workerName)).Embeddings(ctx, &llmv1.EmbeddingsRequest{
+		Call: &llmv1.ModelCall{ProjectId: "7", ExecutionId: "exec-model-otel"},
+		Body: []byte(`{"input":"hi"}`),
+	}); err != nil {
+		t.Fatalf("Embeddings over mTLS modelgrpc: %v", err)
+	}
+	if seenSC.TraceID().String() != wantTraceHex || seenSC.TraceState().String() != "worker=mtls" {
+		t.Fatalf("mTLS modelgrpc span through OtelMiddleware = (%s, %q), want (%s, %q)", seenSC.TraceID(), seenSC.TraceState().String(), wantTraceHex, "worker=mtls")
+	}
+
+	publicReq := httptest.NewRequest(http.MethodPost, "/llm/v1/embeddings", strings.NewReader(`{"input":"hi"}`))
+	publicReq.RemoteAddr = "198.51.100.77:51234"
+	publicReq.Header.Set("traceparent", "00-"+wantTraceHex+"-00f067aa0ba902b7-01")
+	publicReq.Header.Set("tracestate", "public=forged")
+	router.ServeHTTP(httptest.NewRecorder(), publicReq)
+	if !seenSC.IsValid() || seenSC.TraceID().String() == wantTraceHex || seenSC.TraceState().Len() != 0 {
+		t.Fatalf("public HTTP request inherited forged trace context: (%s, %q)", seenSC.TraceID(), seenSC.TraceState().String())
 	}
 }

@@ -71,7 +71,7 @@ func TestPresidioMasksCodePointSpans(t *testing.T) {
 		t.Fatalf("request = %+v", seen)
 	}
 	v := col.Verdicts()
-	if len(v) != 1 || v[0].Outcome != OutcomeMasked || strings.Join(v[0].Labels, ",") != "email_address,us_ssn" {
+	if len(v) != 1 || v[0].Outcome != OutcomeMasked || strings.Join(v[0].Labels, ",") != "confidence:medium,email_address,us_ssn" {
 		t.Fatalf("verdicts = %+v", v)
 	}
 	assertNoContent(t, v, "jürgen", "078-05")

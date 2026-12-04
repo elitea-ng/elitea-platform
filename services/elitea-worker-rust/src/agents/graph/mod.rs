@@ -215,7 +215,7 @@ pub(crate) use parallel::{
     ParentSaveProbe, PreparedChildCheckpoint, holds_parallel_occurrence,
     is_parallel_resource_exhausted,
 };
-pub(crate) use printer::{PRINTER_PAUSE_METADATA_KEY, PrinterPauseCatalog, PrinterPauseMetadata};
+pub(crate) use printer::{PRINTER_PAUSE_METADATA_KEY, PrinterPauseMetadata};
 
 pub(super) use code_runtime::CodeSandboxRuntime;
 pub(super) use code_tool::SandboxAnalysisRunner;
