@@ -351,6 +351,9 @@ func (h *Handler) rateVerdict(ctx context.Context, model string, mode admissionM
 				dec.Class.String(), dec.Limit, dec.Bucket),
 			code:       gatewaycodes.CodeRateLimitExceeded,
 			retryAfter: dec.RetryAfter,
+			limit:      limitRatePolicy,
+			rateClass:  dec.Class.String(),
+			rateBucket: dec.Bucket,
 		}
 	}
 	return budgetAllowed
