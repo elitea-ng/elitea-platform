@@ -85,6 +85,11 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 		if r.Role != "" {
 			in.Labels = append(in.Labels, LabelRole+r.Role)
 		}
+	case accesssignal.KindCrossTenant:
+		var ok bool
+		if in, ok = crossTenantInput(r); !ok {
+			return Input{}, false
+		}
 	default:
 		return Input{}, false
 	}

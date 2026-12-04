@@ -211,6 +211,10 @@ type Buffer struct {
 	// the queued entries.
 	mu        sync.Mutex
 	abandoned bool
+
+	// candidates suppresses repeated cross-tenant candidates
+	// (cross_tenant_signals.go).
+	candidates *candidateRepeats
 }
 
 // ErrBufferConfig reports a Buffer built without an ingester or a database.
@@ -247,6 +251,7 @@ func NewBuffer(cfg BufferConfig) (*Buffer, error) {
 		ingester: cfg.Ingester, db: cfg.DB, batch: cfg.Batch, interval: cfg.Interval,
 		ticker: cfg.Ticker, dropped: newDroppedCounter(cfg.Meter), logger: cfg.Logger,
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
+		candidates: newCandidateRepeats(),
 	}
 	b.abort, b.abortWrites = context.WithCancel(context.Background())
 	b.queues[BudgetPreAuth] = make(chan Input, budget(cfg.PreAuthBudget, DefaultPreAuthBudget))
@@ -270,6 +275,11 @@ func (b *Buffer) Offer(budget Budget, in Input) bool {
 	if b.closing.Load() {
 		b.dropped.add(1, DropClosed)
 		return false
+	}
+	if !b.candidates.admit(in) {
+		// A repeat of a cross-tenant candidate within the window: its rows
+		// would be folded, and its check was made already. Not a loss.
+		return true
 	}
 	budget = budget.resolved()
 	q := b.queues[budget]
@@ -429,6 +439,20 @@ func (b *Buffer) flush(ctx context.Context, batch []Input) {
 	defer cancel()
 	stop := context.AfterFunc(b.abort, cancel)
 	defer stop()
+	// Cross-tenant candidates are checked here, off the request path
+	// (cross_tenant_signals.go): a refused candidate is not a loss; one whose
+	// check could not run is counted with the ingest errors.
+	defer clear(batch)
+	batch, unchecked := resolveCrossTenant(ctx, b.db, batch)
+	if unchecked > 0 && b.isAbandoned() {
+		b.dropped.add(int64(unchecked), DropShutdownDeadline)
+	} else if unchecked > 0 {
+		b.dropped.add(int64(unchecked), DropIngestError)
+		b.logger.Warn("security signal cross-tenant checks failed; candidates dropped", "signals", unchecked)
+	}
+	if len(batch) == 0 {
+		return
+	}
 	err := pgx.BeginFunc(ctx, b.db, func(tx pgx.Tx) error {
 		_, err := b.ingester.IngestBatch(ctx, tx, batch)
 		return err

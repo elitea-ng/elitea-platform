@@ -280,7 +280,7 @@ The remote agent signal carries the request's trace id (`correlation.trace_id`) 
 
 ### Access refusals raise signals
 
-Two refusals made while a request is answered raise one signal each: a permission the caller does not hold, and a role or permission change the role policy refuses. The signal never changes the refusal. The status, the body and the headers stay the same, and the request does not wait for the signal: it is offered to the request-path queue ([above](#signals-raised-while-a-request-is-answered-a-bounded-buffer-with-two-budgets)) in the budget for signed-in callers, and a full queue drops and counts it. The Audit Trail rows are unchanged and written independently.
+Refusals made while a request is answered raise one signal each: a permission the caller does not hold, a role or permission change the role policy refuses, and a request that reaches into another project. The signal never changes the refusal. The status, the body and the headers stay the same, and the request does not wait for the signal: it is offered to the request-path queue ([above](#signals-raised-while-a-request-is-answered-a-bounded-buffer-with-two-budgets)) in the budget for signed-in callers, and a full queue drops and counts it. The Audit Trail rows are unchanged and written independently.
 
 #### Authorization denials (`access.authz_denied`)
 
@@ -288,7 +288,8 @@ The permission gate raises [`access.authz_denied`](/reference/security-signal-ty
 
 - the caller holds none of the permissions the route requires (label `reason:permission_not_held`);
 - the permission resolver refuses the caller (`reason:principal_denied`);
-- a desktop or mobile session reaches an administration-mode gate, which no native session passes (`reason:native_session`).
+- a desktop or mobile session reaches an administration-mode gate, which no native session passes (`reason:native_session`);
+- an LLM call uses an access token bound to a project that is no longer available (HTTP 403 `project_inactive`, `reason:project_inactive`, in the bound project's partition).
 
 | Gate | Partition |
 | --- | --- |
@@ -314,6 +315,23 @@ Each refusal of the [no-escalation rule](/admin/users-and-roles#no-escalation) r
 A [severity override](#configure-security-signals-severity-overrides) can change a row.
 
 A refusal in the administration plane (the Roles matrix, the Users page, `/admin/modes`, the administration project-member routes) is in the platform partition. A project member changing the roles of a project is in that project's partition. The signal carries the refusal code (label `code`), the role being changed (label `role`, dropped and counted when the role name is not a plain name) and the permissions involved (label `permission`, at most 14). A string that is not a permission name is recorded as `unknown_permission`. The other refusals of the same writer stay audit rows only: the last administrator, a role managed by a SCIM group, and the reserved break-glass account.
+
+#### Cross-tenant refusals (`access.cross_tenant`)
+
+A request that reaches into a project outside the caller's reach is the clearest sign of a caller probing other tenants. Elitea hides these refusals by design: another project's conversation is answered 404, like one that does not exist; a stranger to a project gets 403; a project selector the caller may not use is ignored. Each one still raises [`access.cross_tenant`](/reference/security-signal-types) (`medium`) in the partition of **the project that was reached**, so that project's administrators see it. The caller is the actor: a surrogate in the ledger and a pseudonym in that project's view. The caller's own project receives nothing.
+
+| Refusal | Answer (unchanged) | Label `reason` | Raised when |
+| --- | --- | --- | --- |
+| A project route names a project the caller is not a member of | 403 `forbidden` | `non_member` | The project exists. A project id that exists nowhere raises nothing: there is no project to hold the signal. |
+| An LLM call's project selector header names a project the caller may not use | 200, served from the caller's own project | `selector_not_entitled` | The project exists and the caller is not a member of it. |
+| An LLM call with a token bound to one project selects another | 400 `project_scope_conflict` | `binding_conflict` | The selected project exists and the caller is not a member of it. |
+| A conversation uuid of another project, on any conversation route, including the chat attachment routes, which name their conversation | 404 | `foreign_entity` | The conversation exists in exactly one other project, and the caller is not a member of it. |
+
+The refusal itself reads nothing extra and waits for nothing: its status, body and timing are the same as before, and a 404 for another project's conversation stays indistinguishable from "not found". The checks in the last column run later, off the request path, when the signal is stored. A conversation is found through the record of its runs, so a conversation that never ran is not found and raises nothing. An id that exists nowhere (a deleted conversation, a stale link) raises nothing, and neither does an id found in two projects, because it is not evidence.
+
+A foreign-entity signal names the entity in the label `entity`, as its kind and uuid (`entity:conversation:<uuid>`; never a name). The detection rule for probing counts distinct entities.
+
+**Expect some noise from stale selectors.** A web client can keep sending a project selector header after its user has left that project. Each such call raises a `selector_not_entitled` signal in the project the user left. The signal is `medium` by design, and the probing rule needs several distinct entities in a short window, so stale selectors alone do not make it fire. A repeated candidate (the same reason, caller, project and entity) is checked once per minute, the coalescing window, so a client that sends a stale selector on every call does not crowd out other signals.
 
 ### Security signal keys
 

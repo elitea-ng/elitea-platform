@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -184,4 +185,142 @@ type resolverFunc func(context.Context, auth.User, string, string) (auth.Permiss
 
 func (f resolverFunc) ResolvePermissions(ctx context.Context, u auth.User, mode, project string) (auth.PermissionResolution, error) {
 	return f(ctx, u, mode, project)
+}
+
+// standingRow answers the project access query: not a member, the project
+// exists.
+type standingRow struct{}
+
+func (standingRow) Scan(dest ...any) error {
+	*(dest[0].(*bool)), *(dest[1].(*bool)) = false, true
+	return nil
+}
+
+type standingQuerier struct{}
+
+func (standingQuerier) QueryRow(context.Context, string, ...any) pgx.Row { return standingRow{} }
+
+// The cross-tenant refusal of the project access gate (E2.6b) never waits
+// either: the same stuck ingester, 1 000 refusals of a stranger.
+func TestCrossTenantRefusalsNeverWaitForAStuckIngester(t *testing.T) {
+	ing := &fakeBatchIngester{block: make(chan struct{}), entered: make(chan struct{}, 1)}
+	defer close(ing.block)
+	b, reader := newTestBuffer(t, ing, BufferConfig{AuthenticatedBudget: MinBufferBudget, Batch: 16})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go b.Run(ctx)
+
+	var offered atomic.Int64
+	sink := countingSink{inner: AccessRefusalSignals{Buffer: b}, n: &offered}
+	router := chi.NewRouter()
+	router.Use(accesssignal.Middleware(sink, nil))
+	router.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "42", UserID: "42"})))
+		})
+	})
+	router.With(middleware.RequireProjectAccessWith(standingQuerier{})).
+		Get("/api/v2/projects/{projectID}/x", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	srv := httptest.NewServer(http.TimeoutHandler(router, 200*time.Millisecond, "deadline"))
+	defer srv.Close()
+
+	const requests = 1000
+	for n := range requests {
+		started := time.Now()
+		resp, err := srv.Client().Get(srv.URL + "/api/v2/projects/77/x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("request %d: status %d (the handler deadline passed)", n, resp.StatusCode)
+		}
+		if elapsed := time.Since(started); elapsed > 200*time.Millisecond {
+			t.Fatalf("request %d took %v", n, elapsed)
+		}
+	}
+	if offered.Load() != requests {
+		t.Fatalf("offered %d signals, want one per refusal (%d)", offered.Load(), requests)
+	}
+	if got := droppedCounts(t, reader); got[DropBufferFullAuthed] == 0 {
+		t.Fatalf("dropped %v: the overflow belongs to the authenticated budget", got)
+	}
+}
+
+func TestDeriveCrossTenant(t *testing.T) {
+	conv := "0193a1b2-c3d4-7e5f-8a9b-000000000001"
+	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 5,
+		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation,
+		EntityID: conv, ClientKey: "203.0.113.7"})
+	if !ok || in.Type != TypeCrossTenant || in.crossTenant == nil || in.crossTenant.key != conv ||
+		in.ClientKey != "203.0.113.7" || in.Disposition != DispositionRejected {
+		t.Fatalf("input %+v", in)
+	}
+	if !slices.Contains(in.Labels, LabelEntity+"conversation:"+conv) || !slices.Contains(in.Labels, LabelReason+"foreign_entity") {
+		t.Fatalf("labels %v", in.Labels)
+	}
+	// CheckNone needs no check: its partition is final.
+	in, ok = DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Reason: "non_member"})
+	if !ok || in.crossTenant != nil || in.ProjectID != 9 {
+		t.Fatalf("input %+v", in)
+	}
+	for name, r := range map[string]accesssignal.Refusal{
+		"no user":         {Kind: accesssignal.KindCrossTenant, ProjectID: 9},
+		"no project":      {Kind: accesssignal.KindCrossTenant, UserID: 7},
+		"entity not uuid": {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Check: accesssignal.CheckEntityOwner, EntityKind: accesssignal.EntityConversation, EntityID: "42"},
+		"unknown kind":    {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Check: accesssignal.CheckEntityOwner, EntityKind: "attachment", EntityID: conv},
+	} {
+		if _, ok := DeriveAccessRefusalSignal(r); ok {
+			t.Errorf("%s: derived a signal", name)
+		}
+	}
+}
+
+// project_inactive from a token with no resolvable user still raises its
+// access.authz_denied, with an unknown actor.
+func TestAnAuthzDenialWithNoUserIsStillASignal(t *testing.T) {
+	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, ProjectID: 4, Code: "project_inactive"})
+	if !ok || in.Actor.Type != "unknown" || in.ProjectID != 4 || !slices.Contains(in.Labels, LabelReason+"project_inactive") {
+		t.Fatalf("input %+v %v", in, ok)
+	}
+}
+
+func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	r := newCandidateRepeats()
+	r.now = func() time.Time { return now }
+	candidate := func(project int64) Input {
+		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: project,
+			Check: accesssignal.CheckProjectNonMember, Reason: "selector_not_entitled"})
+		if !ok {
+			t.Fatal("not derived")
+		}
+		return in
+	}
+	if !r.admit(candidate(9)) {
+		t.Fatal("the first candidate was suppressed")
+	}
+	if r.admit(candidate(9)) {
+		t.Fatal("a repeat inside the window was offered")
+	}
+	if !r.admit(candidate(10)) {
+		t.Fatal("another project was suppressed")
+	}
+	plain := Input{Type: TypeAuthzDenied}
+	if !r.admit(plain) {
+		t.Fatal("a signal that is not a candidate was suppressed")
+	}
+	if !r.admit(plain) {
+		t.Fatal("a repeated signal that is not a candidate was suppressed")
+	}
+	now = now.Add(crossTenantRepeatWindow)
+	if !r.admit(candidate(9)) {
+		t.Fatal("a candidate after the window was suppressed")
+	}
+	for n := range maxCandidateRepeats + 10 {
+		r.admit(candidate(int64(100 + n)))
+	}
+	if len(r.seen) > maxCandidateRepeats {
+		t.Fatalf("remembered %d candidates, bound %d", len(r.seen), maxCandidateRepeats)
+	}
 }

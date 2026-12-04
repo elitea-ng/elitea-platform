@@ -21,6 +21,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -2364,9 +2366,33 @@ func (h *Handler) authorizeConversation(w http.ResponseWriter, r *http.Request) 
 	err := h.repo.AuthorizeChatResource(r.Context(), chi.URLParam(r, "projectID"), kind, id)
 	if err != nil {
 		apierr.Write(w, err)
+		signalForeignConversation(r, kind, id, err)
 		return false
 	}
 	return true
+}
+
+// signalForeignConversation records a conversation uuid that is not in the
+// project of the path (ADR-0058 E2.6b): the signal's consumer, off the
+// request path, keeps it only when the conversation is in exactly one other
+// project the caller is not a member of. Only a uuid names a conversation
+// across projects; a numeric id, a message and a canvas do not. The chat
+// attachment routes name their conversation and pass this gate first, so a
+// foreign attachment is signalled as its conversation; an attachment 404
+// after the gate is a file missing from the caller's own conversation.
+func signalForeignConversation(r *http.Request, kind, id string, err error) {
+	var apiErr *apierr.APIError
+	if kind != "conversation" || !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+		return
+	}
+	if _, parseErr := uuid.Parse(id); parseErr != nil {
+		return
+	}
+	project, parseErr := strconv.ParseInt(chi.URLParam(r, "projectID"), 10, 64)
+	if parseErr != nil || project <= 0 {
+		return
+	}
+	apimw.SignalForeignEntity(r, project, accesssignal.EntityConversation, id)
 }
 
 func applyCreatePersonalization(conv *Conversation, personalization map[string]any) {

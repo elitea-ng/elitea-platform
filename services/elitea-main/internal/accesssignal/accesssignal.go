@@ -20,8 +20,12 @@ package accesssignal
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Kind is the signal type of a refusal.
@@ -34,7 +38,38 @@ const (
 	// KindEscalationRefused is access.escalation_refused: the role policy
 	// refused a role or permission change (E2.9, #2570).
 	KindEscalationRefused Kind = "access.escalation_refused"
+	// KindCrossTenant is access.cross_tenant: a request reached into a
+	// project outside the caller's reach (E2.6b, #2656). Its partition is
+	// the project that was reached, decided by Check.
+	KindCrossTenant Kind = "access.cross_tenant"
 )
+
+// Check is what the signal's consumer must establish, off the request path,
+// before a KindCrossTenant refusal becomes a signal. The code that refuses
+// adds no database read: the consumer reads.
+type Check uint8
+
+const (
+	// CheckNone: the refusing code already knows ProjectID exists and the
+	// caller is not a member of it.
+	CheckNone Check = iota
+	// CheckProjectExists: ProjectID names the project that was asked for;
+	// the signal is kept only when that project exists.
+	CheckProjectExists
+	// CheckProjectNonMember: as CheckProjectExists, and the caller is not a
+	// member of it.
+	CheckProjectNonMember
+	// CheckEntityOwner: ProjectID is the project of the path, which does not
+	// hold the entity. The signal is kept only when the entity exists in
+	// exactly one other project and the caller is not a member of it; that
+	// project becomes the partition.
+	CheckEntityOwner
+)
+
+// EntityConversation is the entity kind of a CheckEntityOwner refusal: a
+// conversation uuid (a chat attachment route names its conversation, so it
+// is checked as the conversation).
+const EntityConversation = "conversation"
 
 // Refusal is one refused request, as the code that refused it saw it. It
 // holds ids, enumerations and registry names only: never the caller's own
@@ -65,6 +100,16 @@ type Refusal struct {
 	TraceID string
 	// Time is when the refusal was decided; zero means now.
 	Time time.Time
+	// Reason is why a KindCrossTenant refusal was made (the refusing
+	// code's enumeration).
+	Reason string
+	// Check is what the consumer must establish for KindCrossTenant.
+	Check Check
+	// EntityKind and EntityID name the foreign entity of a CheckEntityOwner
+	// refusal: an enumeration and a uuid, never a name. EntityID is carried
+	// in the signal.
+	EntityKind string
+	EntityID   string
 	// ClientKey is the request's client key (Emit fills it from the
 	// context): the trusted-proxy-resolved client address for IPv4, its /64
 	// for IPv6; empty when the resolver could not interpret the request.
@@ -157,4 +202,43 @@ func Emit(ctx context.Context, r Refusal) {
 		r.ClientKey = ClientKey(ctx)
 	}
 	sink.AccessRefused(r)
+}
+
+// RouteOf is the route template of the request, or "" when the router
+// matches none (an unmatched request is never a template; ingest would
+// drop it). A gate attached with Use on a mounted sub-router runs before
+// chi has matched the endpoint, so the pattern so far ends in "/*": the
+// template is then found from the root router, without changing the
+// request's routing context.
+func RouteOf(r *http.Request) string {
+	rc := chi.RouteContext(r.Context())
+	if rc == nil {
+		return ""
+	}
+	pattern := rc.RoutePattern()
+	if (pattern == "" || strings.HasSuffix(pattern, "*")) && rc.Routes != nil {
+		path := r.URL.RawPath
+		if path == "" {
+			path = r.URL.Path
+		}
+		if found := rc.Routes.Find(chi.NewRouteContext(), r.Method, path); found != "" {
+			pattern = found
+		}
+	}
+	return pattern
+}
+
+// Request fills the request-derived fields of r: the route template (when
+// empty) and the trace id. The caller sets the user.
+func Request(req *http.Request, r Refusal) Refusal {
+	if req == nil {
+		return r
+	}
+	if r.Route == "" {
+		r.Route = RouteOf(req)
+	}
+	if span := trace.SpanContextFromContext(req.Context()); span.HasTraceID() && r.TraceID == "" {
+		r.TraceID = span.TraceID().String()
+	}
+	return r
 }
