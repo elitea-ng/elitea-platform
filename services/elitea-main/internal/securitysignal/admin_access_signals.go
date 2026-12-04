@@ -361,16 +361,20 @@ func InstallAuditSignals(ingester *Ingester) (uninstall func()) {
 	}
 	return securityaudit.InstallFilteredAppendObserver(ingester.observeAppend, observes,
 		securityaudit.TypeAdminAccessChanged, securityaudit.TypeAdminElevation, securityaudit.TypeDecision,
-		securityaudit.TypeConfigChanged)
+		securityaudit.TypeConfigChanged, securityaudit.TypeAgentSession)
 }
 
-// observes narrows the decision events to the refused sealed sign-in and
-// the config.changed events to those marked with a detection-weakening
-// change: any other decision or config.changed append opens no savepoint.
+// observes narrows the decision events to the refused sealed sign-in and the
+// denied credential decisions, the agent.session events to the denied ones
+// (#2366), and the config.changed events to those marked with a
+// detection-weakening change: any other append of these types opens no
+// savepoint.
 func observes(e securityaudit.SecurityEvent) bool {
 	switch e.Type {
 	case securityaudit.TypeDecision:
-		return e.Action == SealedSignInRefusedAction
+		return e.Action == SealedSignInRefusedAction || isCredentialDenial(e)
+	case securityaudit.TypeAgentSession:
+		return isCredentialDenial(e)
 	case securityaudit.TypeConfigChanged:
 		return len(securityaudit.ControlDisabledChanges(e)) > 0
 	}
@@ -378,9 +382,13 @@ func observes(e securityaudit.SecurityEvent) bool {
 }
 
 // DeriveSignal answers the signal one appended security audit event gives,
-// from the R1.6 or the R2.4 producer, and false for an event that gives none.
+// from the R1.6, the R2.4 or the credential-denial (#2366) producer, and
+// false for an event that gives none.
 func DeriveSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	if in, ok := DeriveAdminAccessSignal(e); ok {
+		return in, true
+	}
+	if in, ok := DeriveCredentialDeniedSignal(e); ok {
 		return in, true
 	}
 	return DeriveBreakGlassSignal(e)
@@ -413,6 +421,7 @@ func (i *Ingester) observeAppend(ctx context.Context, tx pgx.Tx, e securityaudit
 			return err
 		})
 		if err != nil {
+			i.countDerivedFailure(err)
 			i.logDropped(ctx, in, "audit_event:"+e.ID, err)
 			if first == nil {
 				first = err
@@ -425,6 +434,15 @@ func (i *Ingester) observeAppend(ctx context.Context, tx pgx.Tx, e securityaudit
 		return nil
 	}
 	return first
+}
+
+// countDerivedFailure counts a derived signal that a database failure lost
+// (reason ingest_error). A refusal is counted by ingest (result rejected)
+// and not again here, as for the request-path buffer.
+func (i *Ingester) countDerivedFailure(err error) {
+	if err != nil && !errors.Is(err, ErrRejected) {
+		i.dropped.add(1, DropIngestError)
+	}
 }
 
 // logDropped logs a signal the ingest refused or failed (counted there), by

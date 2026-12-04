@@ -428,9 +428,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	defer stopSignalWindowSweeper()
 	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
 	// after pool.Close, so its final drain runs after the HTTP servers
-	// stopped and before the pool closes. The request-path producers (E2.x)
-	// offer to it.
-	_, stopSignalBuffer := startSecuritySignalBuffer(ctx, installedSecuritySignals.Load(), pool, logger)
+	// stopped and before the pool closes. The request-path producers (E2.x,
+	// the remote agent inbound refusals of E2.7) offer to it.
+	signalBuffer, stopSignalBuffer := startSecuritySignalBuffer(ctx, installedSecuritySignals.Load(), pool, logger)
 	defer stopSignalBuffer()
 	// agentIdentity.Broker opens the run-scoped agent session at a governed
 	// run's first credential redemption (#1118).
@@ -1072,7 +1072,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	// Inbound remote agents (ADR-0044 decision 4): delegation assertions
 	// on the MCP endpoint and the governed agent invocation policy.
-	remoteAgentInbound, err := remoteAgentInboundAtBoot(credentialAdmission, os.LookupEnv, pool, publicOrigin, logger)
+	remoteAgentInbound, err := remoteAgentInboundAtBoot(credentialAdmission, os.LookupEnv, pool, publicOrigin, logger,
+		remoteAgentRefusalSignals(signalBuffer))
 	if err != nil {
 		return err
 	}

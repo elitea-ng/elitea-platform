@@ -13,6 +13,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
@@ -61,9 +62,13 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *s
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))
+	// A refused delegation the worker reports (ADR-0058 E2.7, #2366), in the
+	// transaction that accepts its frame.
+	uninstallDelegation := delegationnotice.InstallRefusalHook(securitysignal.DelegationRefusedSignals(ingester))
 	return &securitySignals{
 		keys: keySet, ingester: ingester, overrides: overrides,
 		uninstall: func() {
+			uninstallDelegation()
 			uninstallHook()
 			uninstallAudit()
 		},
