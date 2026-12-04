@@ -30,6 +30,11 @@ type Refusal struct {
 	// Bindings are the SCIM group bindings that manage the role of a
 	// CodeRoleManagedByGroup refusal.
 	Bindings []ManagedBinding
+	// PlaneProjectID is the project of a refusal of the PROJECT plane (a
+	// project member changing that project's roles): its security signal
+	// is in that project's partition. 0 is the administration plane (the
+	// platform partition). It is not part of the answer.
+	PlaneProjectID int64
 	// Status is the HTTP status of the answer; 0 is 403. The last-administrator
 	// rule answers 409 (CodeLastAdministrator), and so does a managed role
 	// (CodeRoleManagedByGroup).
@@ -104,6 +109,7 @@ func Write(w http.ResponseWriter, r *http.Request, refusal *Refusal) {
 		annotation.ProjectID = audit.ID(refusal.ProjectID)
 	}
 	audit.Annotate(r.Context(), annotation)
+	signalEscalationRefused(r, refusal)
 	slog.WarnContext(r.Context(), "role change refused by a role rule",
 		"code", refusal.Code, "role", refusal.Role, "permissions", refusal.Permissions,
 		"project_id", refusal.ProjectID, "method", r.Method, "path", r.URL.Path)

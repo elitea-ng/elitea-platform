@@ -20,6 +20,7 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
@@ -202,7 +203,17 @@ type RouterConfig struct {
 	// see internal/api/webedge): /app and /docs are relayed to elitea-web.
 	// Compose sets it, and so does the chart whenever it renders elitea-web.
 	// Nil when nothing serves the SPA next to this process.
-	WebUpstream        *url.URL
+	WebUpstream *url.URL
+	// AccessRefusals receives the access refusals of the request path (the
+	// permission gate's access.authz_denied and the role policy's
+	// access.escalation_refused, ADR-0058 E2.6a and E2.9): it is put on
+	// every request's context (internal/accesssignal). Nil sends none.
+	AccessRefusals accesssignal.Sink
+	// AccessRefusalClientKey resolves the client key an access refusal
+	// signal records, through the deployment's trusted proxy list (the
+	// limiters' resolver). Nil records no address.
+	AccessRefusalClientKey accesssignal.ClientKeyFunc
+
 	Auth               AuthDeps
 	AuthValidator      apimw.TokenValidator
 	PrincipalValidator apimw.PrincipalValidator
@@ -1927,6 +1938,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// mTLS hops (such as modelgrpc) attach WithTrustedTraceContext explicitly.
 	r.Use(apimw.OtelMiddleware)
 	r.Use(apimw.Recover)
+	// The sink of the access refusal signals, before any gate runs.
+	r.Use(accesssignal.Middleware(cfg.AccessRefusals, cfg.AccessRefusalClientKey))
 
 	r.Mount("/", health.RoutesWithDeps(cfg.HealthDeps))
 

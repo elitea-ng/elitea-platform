@@ -63,6 +63,10 @@ var surfaceRouterUnsetFields = map[string]string{
 	"PostureBreakGlass": "the start-time configuration the break-glass access posture checks read (sign-in " +
 		"planes, trusted proxies, sealed range, notice webhook); the posture route mounts without it behind " +
 		"the same access.roles.view gate, no permission decision",
+	"AccessRefusals": "the sink of the access refusal signals (ADR-0058 E2.6a, E2.9): it receives a refusal " +
+		"the gates and the role policy already decided, never decides one, and changes no answer",
+	"AccessRefusalClientKey": "the client key resolver of the access refusal signals: it reads the request's " +
+		"address through the trusted proxy list and decides nothing",
 	"AgentToolsCache":              reasonSectionCache,
 	"ApprovalPolicyCache":          reasonSectionCache,
 	"ContentControlsCache":         reasonSectionCache,

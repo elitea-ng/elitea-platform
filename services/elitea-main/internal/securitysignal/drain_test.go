@@ -689,3 +689,29 @@ func TestDrainSettlesMessagesDeliveredWithAFetchError(t *testing.T) {
 		t.Fatal("a drain whose only fetch failed reports progress")
 	}
 }
+
+// A unique violation is a conflict with a concurrent writer, which a
+// redelivery resolves: it is not a refusal of the data.
+func TestAUniqueViolationIsNotAStorageRefusal(t *testing.T) {
+	cases := map[string]bool{"23505": false, "23502": true, "23514": true, "23503": true, "22001": true, "40001": false, "08006": false}
+	for code, want := range cases {
+		if got := storageRefused(&pgconn.PgError{Code: code}); got != want {
+			t.Errorf("storageRefused(%s) = %v, want %v", code, got, want)
+		}
+	}
+}
+
+// Only a RejectError terminates a message; any other per-item error is
+// redelivered.
+func TestOnlyARejectErrorTerminatesAnItem(t *testing.T) {
+	d := &Drain{logger: slog.New(slog.DiscardHandler), counts: map[string]uint64{}}
+	ev := &events{}
+	transient, rejected := &fakeMsg{id: "a", ev: ev}, &fakeMsg{id: "b", ev: ev}
+	d.settleResults(
+		[]drainItem{{msg: transient}, {msg: rejected}},
+		[]BatchResult{{Err: errors.New("savepoint failed")}, {Err: &RejectError{Reason: "type"}}},
+	)
+	if c := d.Counts(); c["nak/"+DrainReasonTransient] != 1 || c["terminated/"+DrainReasonRejectedPrefix+"type"] != 1 {
+		t.Fatalf("counts = %v", c)
+	}
+}

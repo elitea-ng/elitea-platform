@@ -45,6 +45,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -217,9 +218,11 @@ type Input struct {
 	// that person (their surrogate); otherwise it is dropped and counted
 	// (FieldAccount), and the signal names no account.
 	AccountIdentifier string
-	// ClientKey is the limiter's client key; it is chained as a keyed
-	// digest, and kept in clear in the side column only for a signal with
-	// no person subject.
+	// ClientKey is the client key: the trusted-proxy-resolved client
+	// address for IPv4 and its /64 for IPv6 (browserauth.AttemptClientKey).
+	// It is chained as a keyed digest, and kept in clear in the side column
+	// for an access.* signal only, with or without a person; erasure nulls
+	// it on the person's rows (Delete). It is never logged.
 	ClientKey string
 	// Summary marks a summary signal of a closed window (the sweeper,
 	// E0.5b): it is never coalesced and the rule counters do not see it.
@@ -321,6 +324,20 @@ type Ingester struct {
 	// lost is the episode of signals dropped for a missing deployment key
 	// (dropped.go).
 	lost lostEpisode
+	// routes is the router's route table (SetRoutes): the only route
+	// templates signal.api may hold. Nil until set: every route is dropped.
+	routes atomic.Pointer[RouteTable]
+}
+
+// SetRoutes gives ingest the route table of the router Main serves, built
+// once at start-up (NewRouteTable). A signal.api that starts with "/" is a
+// route template and is kept only when the table holds it (ADR-0058
+// decision 7, "a route template from the router's own table"); before the
+// table is set, every route is dropped and counted.
+func (i *Ingester) SetRoutes(t *RouteTable) {
+	if i != nil {
+		i.routes.Store(t)
+	}
 }
 
 // NewIngester builds the ingester.
@@ -519,7 +536,15 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if err := checkInputShape(in); err != nil {
 		return prepared{}, err
 	}
+	route, routeDrops := i.routeOf(in.API)
+	if route != "" || len(routeDrops) > 0 {
+		in.API = ""
+	}
 	in, drops := sanitize(in)
+	if route != "" {
+		in.API = route
+	}
+	drops = append(routeDrops, drops...)
 	if in.Origin != "" && in.Origin != OriginServer && in.AccountIdentifier != "" {
 		// A client never names the person a signal is about.
 		in.AccountIdentifier = ""
