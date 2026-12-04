@@ -307,7 +307,7 @@ func closeEnvelope(part string, start int, open opening) Segment {
 func isLowerHex(value string) bool {
 	for i := 0; i < len(value); i++ {
 		c := value[i]
-		if !('0' <= c && c <= '9') && !('a' <= c && c <= 'f') {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}

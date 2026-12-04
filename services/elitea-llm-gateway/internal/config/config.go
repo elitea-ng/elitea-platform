@@ -22,6 +22,8 @@ const (
 	// DefaultGRPCClients admits elitea-main's client certificate, whose one
 	// DNS SAN is "elitea-main".
 	DefaultGRPCClients = "dns:elitea-main"
+	// DefaultFirstPartyEngines are the engines this release ships.
+	DefaultFirstPartyEngines = "deepwiki,inventory"
 
 	// DefaultShutdownTimeout is the ceiling on srv.Shutdown()'s context.
 	// It MUST be ≥150s and rise together with the Deployment's
@@ -177,6 +179,11 @@ type Config struct {
 	// (GATEWAY_GRPC_CLIENTS, comma-separated "dns:<name>" or spiffe:// IDs of
 	// the client certificate).
 	GRPCClients string
+	// FirstPartyEngines lists the engine ids whose signed assembler
+	// ("engine:<id>", ADR-0058 E1.19) is trusted (GATEWAY_FIRST_PARTY_ENGINES,
+	// comma-separated; default DefaultFirstPartyEngines, the shipped engines).
+	// Another engine is a plain, untrusted assembler.
+	FirstPartyEngines string
 	// DatabaseURL is the Postgres DSN (Fernet vault + governance rows live here).
 	DatabaseURL string
 	// ShutdownTimeout bounds graceful shutdown; ≥150s (§9.5).
@@ -482,6 +489,7 @@ func fromEnvDefaults() Config {
 		HTTPAddr:            envOr("GATEWAY_HTTP_ADDR", ":8083"),
 		GRPCAddr:            envOr("GATEWAY_GRPC_ADDR", DefaultGRPCAddr),
 		GRPCClients:         envOr("GATEWAY_GRPC_CLIENTS", DefaultGRPCClients),
+		FirstPartyEngines:   envOr("GATEWAY_FIRST_PARTY_ENGINES", DefaultFirstPartyEngines),
 		DatabaseURL:         envOr("DATABASE_URL", "postgres://localhost:5432/elitea?sslmode=disable"),
 		ShutdownTimeout:     durationOr("GATEWAY_SHUTDOWN_TIMEOUT", DefaultShutdownTimeout),
 		InitialPoolSize:     intOr("GATEWAY_INITIAL_POOL_SIZE", DefaultInitialPoolSize),

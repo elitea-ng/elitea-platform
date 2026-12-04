@@ -39,6 +39,9 @@ var identityHeaders = []string{
 	"X-Elitea-User-Id",
 	"X-Elitea-Tenant-Id",
 	"X-Elitea-Execution-Id",
+	// The assembler (ADR-0058 E1.19): read by the handler only after a v3
+	// verification.
+	"X-Elitea-Assembler",
 	"X-Elitea-Identity-Signature",
 }
 

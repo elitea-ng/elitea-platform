@@ -586,6 +586,8 @@ func main() {
 	logger.Info("stream disconnect billing configured",
 		"grace", cfg.StreamGrace, "drain_max_inflight", cfg.StreamDrainLimit)
 	logRealtimeMode(logger, cfg)
+	// ADR-0058 E1.19: the engines whose signed assembler is trusted.
+	handlerOpts = append(handlerOpts, llmproxy.WithFirstPartyEngines(strings.Split(cfg.FirstPartyEngines, ",")))
 	handler := llmproxy.NewHandler(
 		llmproxy.NewBifrostRouter(srv.Core()),
 		logger,

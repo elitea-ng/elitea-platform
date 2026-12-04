@@ -174,3 +174,81 @@ func TestSignIdentityHeaders_ChoosesTheVersionByPresence(t *testing.T) {
 		t.Fatalf("execution id header = %q, want exec-9", got)
 	}
 }
+
+// ---- scheme v3: the assembler (ADR-0058 E1.19, #2567) ----
+
+// sha256_hmac("v3\n42\n7\ntenant-a\nexec-9\nworker") under frozenSecret.
+// Byte for byte the literal in elitea-main's identity_signature_version_test.go.
+const frozenV3Digest = "sha256=50eec4465d1ce494938d7b1038191d717b4ce4a37adf88b3449c1480312bd253"
+
+func v3Headers(assembler, signature string) http.Header {
+	h := http.Header{}
+	h.Set(headerProjectID, "42")
+	h.Set(headerUserID, "7")
+	h.Set(headerTenantID, "tenant-a")
+	h.Set(headerExecutionID, "exec-9")
+	if assembler != "" {
+		h.Set(headerAssembler, assembler)
+	}
+	h.Set(headerSignature, signature)
+	return h
+}
+
+func TestCanonicalV3IsFrozen(t *testing.T) {
+	if got := hmacHex(t, frozenSecret, "v3\n42\n7\ntenant-a\nexec-9\nworker"); got != frozenV3Digest {
+		t.Fatalf("frozen v3 digest is stale: computed %s, literal %s", got, frozenV3Digest)
+	}
+	id := identity{projectID: "42", userID: "7", tenantID: "tenant-a", executionID: "exec-9", assembler: "worker"}
+	if got := id.sign([]byte(frozenSecret)); got != frozenV3Digest {
+		t.Fatalf("v3 signature = %s", got)
+	}
+	assembler, ok := verifyIdentity(v3Headers("worker", frozenV3Digest), []byte(frozenSecret))
+	if !ok || assembler != "worker" {
+		t.Fatalf("v3 = %q, %v", assembler, ok)
+	}
+}
+
+// A v3 tuple with a changed assembler fails the signature check.
+func TestV3ChangedAssemblerFails(t *testing.T) {
+	for _, changed := range []string{"engine:deepwiki", "Worker", "worker "} {
+		if _, ok := verifyIdentity(v3Headers(changed, frozenV3Digest), []byte(frozenSecret)); ok {
+			t.Fatalf("assembler %q verified under the worker's signature", changed)
+		}
+	}
+}
+
+// A v2 signature is accepted and gives an empty assembler, also with an
+// assembler header riding along; v1 likewise.
+func TestV2AndV1GiveAnEmptyAssembler(t *testing.T) {
+	for _, rider := range []string{"", "worker", "engine:deepwiki"} {
+		assembler, ok := verifyIdentity(v3Headers(rider, frozenV2Digest), []byte(frozenSecret))
+		if !ok || assembler != "" {
+			t.Fatalf("v2 with %q = %q, %v", rider, assembler, ok)
+		}
+		v1 := http.Header{}
+		v1.Set(headerProjectID, "42")
+		v1.Set(headerUserID, "7")
+		v1.Set(headerTenantID, "tenant-a")
+		v1.Set(headerSignature, frozenV1Digest)
+		if rider != "" {
+			v1.Set(headerAssembler, rider)
+		}
+		if assembler, ok := verifyIdentity(v1, []byte(frozenSecret)); !ok || assembler != "" {
+			t.Fatalf("v1 with %q = %q, %v", rider, assembler, ok)
+		}
+	}
+}
+
+// A v3 signature with an empty assembler is refused: the header absent, or
+// present and empty.
+func TestV3WithAnEmptyAssemblerIsRefused(t *testing.T) {
+	empty := hmacHex(t, frozenSecret, "v3\n42\n7\ntenant-a\nexec-9\n")
+	if _, ok := verifyIdentity(v3Headers("", empty), []byte(frozenSecret)); ok {
+		t.Fatal("a v3 signature without an assembler verified")
+	}
+	h := v3Headers("", empty)
+	h["X-Elitea-Assembler"] = []string{""}
+	if _, ok := verifyIdentity(h, []byte(frozenSecret)); ok {
+		t.Fatal("a v3 signature with an empty assembler header verified")
+	}
+}
