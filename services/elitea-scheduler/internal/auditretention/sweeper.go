@@ -78,10 +78,18 @@
 // means the export is off and nothing is held. A read failure fails the pass:
 // a destructive pass with an unknown export position deletes nothing.
 //
-// Switching the export off leaves its positions behind, and they keep holding
-// rows back; the pass logs a warning once the position is older than the
-// window. Delete the stream's rows to release them:
-// DELETE FROM elitea_runtime.audit_export_cursors WHERE stream = 'admin_audit'.
+// Since shared 0305 every position belongs to a sink record
+// (elitea_runtime.audit_export_sinks, foreign key ON DELETE CASCADE). The
+// position statement reads only stream and position columns, which both the
+// 0196 and the 0305 form have, so a scheduler of either release works on
+// either schema; a deleted sink record has no cursor left to read. The relay
+// retires the record of a sink dropped from the configuration on its next
+// pass. Switching the export off entirely stops the relay, so its positions
+// stay behind and keep holding rows back; the pass logs a warning once the
+// position is older than the window. Retire the sink records to release
+// them, as the relay does: delete the records no dead letter names (their
+// positions cascade), then the positions of the rest (DELETE FROM
+// elitea_runtime.audit_export_cursors).
 //
 // # Where the window lives, and why it is not an admin setting
 //
@@ -511,7 +519,7 @@ func (s *Sweeper) runOnce(ctx context.Context) (string, error) {
 		s.logger.Warn("auditretention: the SIEM export position has not moved within the retention window; expired rows after it are kept",
 			"export_position_updated_at", hold.UpdatedAt.Format(time.RFC3339),
 			"export_txid", hold.TxID, "export_id", hold.ID,
-			"hint", "if audit export was switched off: DELETE FROM elitea_runtime.audit_export_cursors WHERE stream = 'admin_audit'")
+			"hint", "if audit export was switched off, retire its sink records (admin guide: Audit evidence and retention, Export sinks and their positions); to release this stream alone: DELETE FROM elitea_runtime.audit_export_cursors WHERE stream = 'admin_audit'")
 	}
 
 	if !stats.Drained {
