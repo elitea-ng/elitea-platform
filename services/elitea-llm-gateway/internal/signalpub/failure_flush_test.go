@@ -139,9 +139,16 @@ func TestNoFlusherWithoutAPublisherOrAStore(t *testing.T) {
 }
 
 func TestReplicaIDIsPerProcessAndBounded(t *testing.T) {
-	t.Setenv("HOSTNAME", strings.Repeat("p", 300))
-	a, b := NewReplicaID(), NewReplicaID()
+	long := func() (string, error) { return strings.Repeat("p", 300), nil }
+	a, b := replicaID(long), replicaID(long)
 	if a == b || len(a) > 128 || !strings.HasPrefix(a, strings.Repeat("p", 100)+"-") {
 		t.Fatalf("replica ids %q %q", a, b)
+	}
+	none := replicaID(func() (string, error) { return "", errors.New("no host name") })
+	if !strings.HasPrefix(none, "gateway-") || len(none) != len("gateway-")+12 {
+		t.Fatalf("replica id without a host name = %q", none)
+	}
+	if NewReplicaID() == "" {
+		t.Fatal("empty replica id")
 	}
 }

@@ -167,18 +167,22 @@ func (f *FailureFlusher) Flush(ctx context.Context) error {
 	return nil
 }
 
-// NewReplicaID is the pod name (HOSTNAME) and a random suffix minted per
-// process, so a restart writes a new row.
+// NewReplicaID is the host name (in Kubernetes the kubelet sets it to the
+// pod name) and a random suffix minted per process, so a restart writes a
+// new row. Without a host name it is "gateway" and the suffix; the id is
+// held for the process lifetime by the flusher.
 func NewReplicaID() string {
-	host := strings.TrimSpace(os.Getenv("HOSTNAME"))
-	if host == "" {
-		host, _ = os.Hostname()
+	return replicaID(os.Hostname)
+}
+
+func replicaID(hostname func() (string, error)) string {
+	host, err := hostname()
+	host = strings.TrimSpace(host)
+	if err != nil || host == "" {
+		host = "gateway"
 	}
 	if len(host) > 100 {
 		host = host[:100]
-	}
-	if host == "" {
-		host = "gateway"
 	}
 	var b [6]byte
 	_, _ = rand.Read(b[:])
