@@ -133,7 +133,7 @@ const answerPrefixSx = (theme: Theme) => ({
 const answerChipSx = (theme: Theme) => ({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 0.5,
+  gap: 1,
   minHeight: '1.5rem',
   maxWidth: '100%',
   px: 1,

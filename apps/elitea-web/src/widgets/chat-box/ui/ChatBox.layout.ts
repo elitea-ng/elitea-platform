@@ -33,5 +33,7 @@ export function chatShellSx(isEmpty: boolean): SxProps<Theme> {
  * to replace.
  */
 export function chatColumnSx(isEmpty: boolean): SxProps<Theme> {
-  return isEmpty ? { flex: '0 0 auto', px: 2 } : { flex: 1, minHeight: 0, px: 2 };
+  return isEmpty
+    ? { flex: '0 0 auto', px: 2 }
+    : { flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 2 };
 }

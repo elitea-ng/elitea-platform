@@ -41,7 +41,7 @@ function WorkbenchBody({ children }: { readonly children: ReactNode }): ReactNod
             flex: 1,
             minHeight: 0,
             minWidth: 0,
-            display: isFull ? 'none' : isOpen ? { xs: 'none', lg: 'flex' } : 'flex',
+            display: isFull ? 'none' : isOpen ? { xs: 'none', md: 'flex' } : 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
           }}

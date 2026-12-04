@@ -94,8 +94,8 @@ export function TranscriptViewerPane(): ReactNode {
     <Box
       data-testid="chat-transcript-viewer"
       sx={(theme: Theme) => ({
-        flex: viewer.viewerMode === 'full' ? 1 : '0 0 46%',
-        minWidth: 320,
+        flex: viewer.viewerMode === 'full' ? 1 : { xs: '1 1 auto', md: '0 0 42%' },
+        minWidth: { xs: 0, md: 300 },
         display: 'flex',
         flexDirection: 'column',
         borderLeft: `1px solid ${theme.vars.palette.role.border}`,
