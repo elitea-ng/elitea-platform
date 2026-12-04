@@ -98,6 +98,9 @@ var (
 		Name: "gateway_security_signal_publish_failed_total", Kind: "counter",
 		Help:   "Security signals not published, by signal type and the stream the type routes to (signal, volume): the stream refused the publish (full, no permission), the publish failed (no NATS connection, a timeout), or signing is off. For content.provider_refusal, edge identity refusals and gateway egress refusals this is the only record.",
 		Labels: []Label{{Name: "type", Values: SignalTypes}, {Name: "stream", Values: SignalStreams, Exhaustive: true}},
+		// A type is served at zero on the one stream it routes to; "other"
+		// (a type outside the closed set) on both.
+		Seeded: func(v []string) bool { return v[0] == Other || natsconn.SecuritySignalStreamFor(v[0]) == v[1] },
 	})
 )
 

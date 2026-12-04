@@ -145,6 +145,22 @@ func TestStatusClassAndHistogram(t *testing.T) {
 // has exactly the two values signal and volume, never "other", and each
 // type is counted under the stream its route sends it to.
 func TestPublishFailedStreamLabelHasExactlyTwoValues(t *testing.T) {
+	// Seeded at zero: each type on the one stream it routes to, never on
+	// the other.
+	fresh := newFamily(&Family{Name: "x", Kind: "counter", Labels: SignalPublishFailed.Labels, Seeded: SignalPublishFailed.Seeded})
+	var seeded strings.Builder
+	fresh.Write(&seeded)
+	for _, line := range []string{`type="resource.rate_limited",stream="signal"`, `type="content.prompt_injection",stream="volume"`} {
+		if strings.Contains(seeded.String(), line) {
+			t.Errorf("a series the route table never counts is served: %s", line)
+		}
+	}
+	for _, line := range []string{`type="resource.rate_limited",stream="volume"} 0`, `type="content.prompt_injection",stream="signal"} 0`,
+		`type="other",stream="signal"} 0`, `type="other",stream="volume"} 0`} {
+		if !strings.Contains(seeded.String(), line) {
+			t.Errorf("%s is not served at zero:\n%s", line, seeded.String())
+		}
+	}
 	before := map[string]uint64{}
 	for _, ty := range SignalTypes {
 		before[ty] = SignalPublishFailedValue(ty)

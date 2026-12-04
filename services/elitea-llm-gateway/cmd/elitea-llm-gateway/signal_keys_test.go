@@ -292,7 +292,7 @@ func TestTheGatewayServesWithEachSignalKeyAbsent(t *testing.T) {
 			}
 			// The publisher (E1.4a, #2345): with no NATS there is none, nothing
 			// is published, and both of its counters are served at zero.
-			for _, line := range []string{signalpub.MetricDropped + " 0\n", signalpub.MetricPublishFailed + `{type="content.provider_refusal"} 0` + "\n"} {
+			for _, line := range []string{signalpub.MetricDropped + " 0\n", signalpub.MetricPublishFailed + `{type="content.provider_refusal",stream="signal"} 0` + "\n"} {
 				if !strings.Contains(body, line) {
 					t.Errorf("the scrape does not serve %q:\n%s", line, body)
 				}
