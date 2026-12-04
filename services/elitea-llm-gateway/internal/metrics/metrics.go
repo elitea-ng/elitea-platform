@@ -28,10 +28,16 @@ import (
 const Other = "other"
 
 // Label is one label of a family and its closed set of values ("other" is
-// always admitted as well).
+// admitted as well unless the label is Exhaustive).
 type Label struct {
 	Name   string
 	Values []string
+	// Exhaustive marks a label whose value is computed by code from a closed
+	// table that has no other value (the stream of a signal type): no
+	// "other" series exists for it. A value outside the set is still counted
+	// as "other" rather than as the raw string; the family's caller makes
+	// that unreachable.
+	Exhaustive bool
 }
 
 // Family is one metric family: a counter or a histogram.
@@ -137,7 +143,7 @@ func newFamily(f *Family) *Family {
 		var next [][]string
 		for _, c := range combos {
 			values := l.Values
-			if !slices.Contains(values, Other) {
+			if !l.Exhaustive && !slices.Contains(values, Other) {
 				values = append(slices.Clone(values), Other)
 			}
 			for _, v := range values {

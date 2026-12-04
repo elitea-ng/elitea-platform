@@ -192,6 +192,26 @@ mutate "$TMP/m-sig-imp-subject.yaml" 'accts["MAIN"]["imports"].append({"service"
 refuse "nats: MAIN imports the signal subject"     "MAIN import"            "${NA[@]}" -f "$TMP/m-sig-imp-subject.yaml"
 mutate "$TMP/m-sig-imp-wb.yaml" 'accts["MAIN"]["imports"].append({"service": {"account": "GATEWAY", "subject": "$JS.API.CONSUMER.INFO.GATEWAY_BUDGET_DELTAS.budget-writeback"}, "to": "JS.GATEWAY.API.CONSUMER.INFO.GATEWAY_BUDGET_DELTAS.budget-writeback"})'
 refuse "nats: MAIN imports the scheduler's consumer" "MAIN import"          "${NA[@]}" -f "$TMP/m-sig-imp-wb.yaml"
+# The volume stream's drain (ADR-0058 E1.20a, #2569): the same three service
+# subjects on security-signal-volume-ingest, to MAIN only. An export the
+# guard does not list fails the render until the guard is updated with it.
+VOL="GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+mutate "$TMP/m-vol-any-consumer.yaml" 'next(e for e in accts["GATEWAY"]["exports"] if e.get("service","").startswith("$JS.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS_VOLUME"))["service"] = "$JS.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS_VOLUME.*"'
+refuse "nats: volume pull export widened to any consumer" "security-signal-volume-ingest services" "${NA[@]}" -f "$TMP/m-vol-any-consumer.yaml"
+mutate "$TMP/m-vol-to-sched.yaml" 'next(e for e in accts["GATEWAY"]["exports"] if e.get("service","").startswith("$JS.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS_VOLUME"))["accounts"] = ["MAIN", "SCHEDULER"]'
+refuse "nats: volume pull export to another account" "security-signal-volume-ingest services" "${NA[@]}" -f "$TMP/m-vol-to-sched.yaml"
+mutate "$TMP/m-vol-new-export.yaml" 'accts["GATEWAY"]["exports"].append({"stream": "gateway.security.volume.v1.*", "accounts": ["MAIN"]})'
+refuse "nats: an unlisted export of the volume subject" "GATEWAY export"   "${NA[@]}" -f "$TMP/m-vol-new-export.yaml"
+mutate "$TMP/m-vol-create-export.yaml" 'accts["GATEWAY"]["exports"].append({"service": "$JS.API.CONSUMER.CREATE.'"$VOL"'.>", "accounts": ["MAIN"]})'
+refuse "nats: a volume consumer-create service export" "security-signal-volume-ingest services" "${NA[@]}" -f "$TMP/m-vol-create-export.yaml"
+mutate "$TMP/m-vol-main-create.yaml" 'user("MAIN","elitea-main")["permissions"]["publish"]["allow"].append("$JS.API.CONSUMER.CREATE.'"$VOL"'.>")'
+refuse "nats: elitea-main may create the volume consumer" "only the account's bootstrap creates consumers" "${NA[@]}" -f "$TMP/m-vol-main-create.yaml"
+mutate "$TMP/m-vol-gw-create.yaml" 'user("GATEWAY","elitea-llm-gateway")["permissions"]["publish"]["allow"].append("$JS.API.CONSUMER.CREATE.'"$VOL"'.>")'
+refuse "nats: the gateway may create the volume consumer" "only the account's bootstrap creates consumers" "${NA[@]}" -f "$TMP/m-vol-gw-create.yaml"
+mutate "$TMP/m-vol-imp-subject.yaml" 'accts["MAIN"]["imports"].append({"service": {"account": "GATEWAY", "subject": "gateway.security.volume.v1.*"}})'
+refuse "nats: MAIN imports the volume subject"     "MAIN import"            "${NA[@]}" -f "$TMP/m-vol-imp-subject.yaml"
+mutate "$TMP/m-vol-imp-to.yaml" 'next(i for i in accts["MAIN"]["imports"] if "MSG.NEXT.GATEWAY_SECURITY_SIGNALS_VOLUME" in i.get("service",{}).get("subject",""))["to"] = "$JS.API.CONSUMER.MSG.NEXT.'"$VOL"'"'
+refuse "nats: MAIN volume import off the API prefix" "MAIN import"          "${NA[@]}" -f "$TMP/m-vol-imp-to.yaml"
 # The worker's way into RUNTIME (#1081 review S1): nine service subjects on its
 # three durables, imported under its JetStream API prefix.
 mutate "$TMP/m-worker-back.yaml" 'accts["RUNTIME"]["users"].append(dict(user("WORKER","elitea-worker"))); accts["WORKER"]["users"] = [u for u in accts["WORKER"]["users"] if not u["user"].endswith("/elitea-worker")]'
@@ -462,6 +482,7 @@ for i in ALL:
         check(f"{i} may not create or update a stream", not made, made)
 WB = "GATEWAY_BUDGET_DELTAS.budget-writeback"
 SIG = "GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+VOL = "GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
 check("GATEWAY exports exactly the soft-alert stream to MAIN, the budget-writeback services to SCHEDULER and the security-signal-ingest services to MAIN",
       accts["GATEWAY"].get("exports") == [
           {"stream": ALERTS, "accounts": ["MAIN"]},
@@ -471,6 +492,9 @@ check("GATEWAY exports exactly the soft-alert stream to MAIN, the budget-writeba
           {"service": f"$JS.API.CONSUMER.INFO.{SIG}", "accounts": ["MAIN"]},
           {"service": f"$JS.API.CONSUMER.MSG.NEXT.{SIG}", "response_type": "stream", "accounts": ["MAIN"]},
           {"service": f"$JS.ACK.{SIG}.>", "accounts": ["MAIN"]},
+          {"service": f"$JS.API.CONSUMER.INFO.{VOL}", "accounts": ["MAIN"]},
+          {"service": f"$JS.API.CONSUMER.MSG.NEXT.{VOL}", "response_type": "stream", "accounts": ["MAIN"]},
+          {"service": f"$JS.ACK.{VOL}.>", "accounts": ["MAIN"]},
       ], accts["GATEWAY"].get("exports"))
 check("SCHEDULER imports exactly those services, the API under the scheduler's prefix JS.GATEWAY.API",
       accts["SCHEDULER"].get("imports") == [
@@ -488,6 +512,9 @@ check("MAIN imports exactly GATEWAY's soft-alert stream and the security-signal-
           {"service": {"account": "GATEWAY", "subject": f"$JS.API.CONSUMER.INFO.{SIG}"}, "to": f"JS.GATEWAY.API.CONSUMER.INFO.{SIG}"},
           {"service": {"account": "GATEWAY", "subject": f"$JS.API.CONSUMER.MSG.NEXT.{SIG}"}, "to": f"JS.GATEWAY.API.CONSUMER.MSG.NEXT.{SIG}"},
           {"service": {"account": "GATEWAY", "subject": f"$JS.ACK.{SIG}.>"}},
+          {"service": {"account": "GATEWAY", "subject": f"$JS.API.CONSUMER.INFO.{VOL}"}, "to": f"JS.GATEWAY.API.CONSUMER.INFO.{VOL}"},
+          {"service": {"account": "GATEWAY", "subject": f"$JS.API.CONSUMER.MSG.NEXT.{VOL}"}, "to": f"JS.GATEWAY.API.CONSUMER.MSG.NEXT.{VOL}"},
+          {"service": {"account": "GATEWAY", "subject": f"$JS.ACK.{VOL}.>"}},
       ], accts["MAIN"].get("imports"))
 mainp = users.get(URI("elitea-main"), {})
 check("elitea-main publishes presence on its own family, never the gateway's",
@@ -503,7 +530,12 @@ check("the gateway cannot publish on elitea-main's presence family", not any(p.s
 mainpub = mainp.get("publish", {}).get("allow", [])
 check("elitea-main reaches GATEWAY through exactly the three security-signal-ingest subjects",
       sorted(p for p in mainpub if p.startswith("JS.GATEWAY.") or p.startswith("$JS.ACK.GATEWAY")) ==
-      sorted([f"JS.GATEWAY.API.CONSUMER.INFO.{SIG}", f"JS.GATEWAY.API.CONSUMER.MSG.NEXT.{SIG}", f"$JS.ACK.{SIG}.>"]), mainpub)
+      sorted([f"JS.GATEWAY.API.CONSUMER.INFO.{SIG}", f"JS.GATEWAY.API.CONSUMER.MSG.NEXT.{SIG}", f"$JS.ACK.{SIG}.>",
+              f"JS.GATEWAY.API.CONSUMER.INFO.{VOL}", f"JS.GATEWAY.API.CONSUMER.MSG.NEXT.{VOL}", f"$JS.ACK.{VOL}.>"]), mainpub)
+check("elitea-main may publish on neither security-signal subject",
+      not any(p.startswith("gateway.security.") or p in ("gateway.>", ">") for p in mainpub), mainpub)
+check("the gateway publishes the volume subjects and reads the volume stream's info (ADR-0058 E1.20a)",
+      "gateway.security.volume.v1.*" in gwp and "$JS.API.STREAM.INFO.GATEWAY_SECURITY_SIGNALS_VOLUME" in gwp, gwp)
 check("the gateway publishes the v1 security-signal subjects and reads the signal stream's info",
       "gateway.security.signal.v1.*" in gwp and "$JS.API.STREAM.INFO.GATEWAY_SECURITY_SIGNALS" in gwp, gwp)
 check("the gateway may not touch any consumer ($JS.API.CONSUMER.> denied)",
@@ -514,6 +546,10 @@ check("the GATEWAY bootstrap creates the signal stream and exactly its one consu
       all(p in bgwp for p in ("$JS.API.STREAM.CREATE.GATEWAY_SECURITY_SIGNALS", "$JS.API.STREAM.UPDATE.GATEWAY_SECURITY_SIGNALS",
                              f"$JS.API.CONSUMER.CREATE.{SIG}.>", f"$JS.API.CONSUMER.INFO.{SIG}"))
       and not any(p.startswith("$JS.API.CONSUMER.CREATE.GATEWAY_SECURITY_SIGNALS.") and not p.startswith(f"$JS.API.CONSUMER.CREATE.{SIG}.") for p in bgwp), bgwp)
+check("the GATEWAY bootstrap creates the volume stream and exactly its one consumer",
+      all(p in bgwp for p in ("$JS.API.STREAM.CREATE.GATEWAY_SECURITY_SIGNALS_VOLUME", "$JS.API.STREAM.UPDATE.GATEWAY_SECURITY_SIGNALS_VOLUME",
+                             f"$JS.API.CONSUMER.CREATE.{VOL}.>", f"$JS.API.CONSUMER.INFO.{VOL}"))
+      and not any(p.startswith("$JS.API.CONSUMER.CREATE.GATEWAY_SECURITY_SIGNALS_VOLUME.") and not p.startswith(f"$JS.API.CONSUMER.CREATE.{VOL}.") for p in bgwp), bgwp)
 RT_DURABLES = (("ELITEA_RT_V1_VALIDATE", "elitea-configuration-worker-v1"), ("ELITEA_RT_V1_AGENT", "elitea-agent-worker-v1"), ("ELITEA_RT_V1_INDEX", "elitea-index-worker-v1"))
 # The governed durables (ADR-0039, #1115) follow the legacy three.
 RT_DURABLES += tuple((st, du.replace("-worker-v1", "-worker-governed-v1")) for st, du in RT_DURABLES)
@@ -677,9 +713,12 @@ check("no bootstrap env value renders in scientific notation", not sci, sci)
 for key, want in (("NATS_DELTAS_MAX_BYTES", "1073741824"), ("NATS_DELTAS_MAX_MSGS", "5000000"),
                   ("NATS_WRITEBACK_MAX_DELIVER", "-1"), ("NATS_WRITEBACK_MAX_PENDING", "40000"),
                   ("NATS_SIGNALS_MAX_BYTES", "1073741824"), ("NATS_SIGNALS_MAX_DELIVER", "-1"),
-                  ("NATS_SIGNALS_MAX_PENDING", "1000")):
+                  ("NATS_SIGNALS_MAX_PENDING", "1000"),
+                  ("NATS_SIGNALS_VOLUME_MAX_BYTES", "268435456"), ("NATS_SIGNALS_VOLUME_MAX_DELIVER", "-1"),
+                  ("NATS_SIGNALS_VOLUME_MAX_PENDING", "1000")):
     check(f"bootstrap env {key} renders as the integer {want}", env.get(key) == want, env.get(key))
 check("bootstrap env NATS_SIGNALS_MAX_AGE is the unclamped 7-day window by default", env.get("NATS_SIGNALS_MAX_AGE") == "168h", env.get("NATS_SIGNALS_MAX_AGE"))
+check("bootstrap env NATS_SIGNALS_VOLUME_MAX_AGE is the volume stream's own 24h by default", env.get("NATS_SIGNALS_VOLUME_MAX_AGE") == "24h", env.get("NATS_SIGNALS_VOLUME_MAX_AGE"))
 check("the bootstrap connects to every account", env.get("NATS_BOOTSTRAP_ACCOUNTS") == "main gateway runtime worker", env.get("NATS_BOOTSTRAP_ACCOUNTS"))
 check("the bootstrap presents no single identity (NATS_TLS_*_FILE)", not any(k.startswith("NATS_TLS_") and k.endswith("_FILE") for k in env))
 check("the bootstrap Job pod is what the NetworkPolicy admits", bjob["spec"]["template"]["metadata"]["labels"].get("app.kubernetes.io/name") == "nats-bootstrap")
@@ -995,7 +1034,7 @@ check("the SCHEDULER imports use the scheduler code's JetStream API prefix", cod
 hit = re.search(r'MainGatewayJSAPIPrefix\s*=\s*"([^"]+)"', (root / "libs/go/natsconn/natsconn.go").read_text())
 main_prefix = hit.group(1) if hit else None
 mtos = [i.get("to", "") for i in accts["MAIN"].get("imports", []) if "$JS.API." in i.get("service", {}).get("subject", "")]
-check("the MAIN service imports use elitea-main's JetStream API prefix", main_prefix and len(mtos) == 2 and all(t.startswith(main_prefix + ".") for t in mtos), (main_prefix, mtos))
+check("the MAIN service imports use elitea-main's JetStream API prefix", main_prefix and len(mtos) == 4 and all(t.startswith(main_prefix + ".") for t in mtos), (main_prefix, mtos))
 # Likewise the workers (#1081 review S1): natsconn.WorkerRuntimeJSAPIPrefix,
 # the Rust worker's own constant, and the WORKER
 # imports must all name the same prefix, or a secured worker's bind answers

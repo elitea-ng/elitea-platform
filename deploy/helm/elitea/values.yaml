@@ -947,6 +947,9 @@ nats:
       #   * GATEWAY exports, as services, the INFO / MSG.NEXT / ACK subjects
       #     of exactly the security-signal-ingest consumer to MAIN (ADR-0058
       #     section 4, #2343), imported under the JS.GATEWAY.API prefix;
+      #   * GATEWAY exports, as services, the INFO / MSG.NEXT / ACK subjects
+      #     of exactly the security-signal-volume-ingest consumer to MAIN
+      #     (ADR-0058 E1.20a, #2569), imported the same way;
       #   * RUNTIME exports, as services, the INFO / MSG.NEXT / ACK subjects
       #     of exactly its three worker durables to WORKER.
       # Nothing else crosses.
@@ -969,7 +972,7 @@ nats:
       # grant that is missing fails that test; a grant nothing uses is noise
       # to be removed. templates/nats/guards.yaml refuses a render without the
       # five accounts, with a user outside them, with an export or import
-      # other than the four flows above, or with a grant that lets anyone
+      # other than the five flows above, or with a grant that lets anyone
       # delete or purge a stream.
       accounts:
         MAIN:
@@ -997,6 +1000,20 @@ nats:
             - service:
                 account: GATEWAY
                 subject: "$JS.ACK.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>"
+            # The second drain (ADR-0058 E1.20a, #2569): GATEWAY's
+            # security-signal-volume-ingest consumer on the volume stream, the
+            # same three service imports under the same prefix.
+            - service:
+                account: GATEWAY
+                subject: "$JS.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+              to: "JS.GATEWAY.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+            - service:
+                account: GATEWAY
+                subject: "$JS.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+              to: "JS.GATEWAY.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+            - service:
+                account: GATEWAY
+                subject: "$JS.ACK.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest.>"
           users:
             # elitea-main: the project SSE relay, the canvas presence roster
             # it publishes, the presence KV bucket it reads and writes, and
@@ -1048,6 +1065,11 @@ nats:
                     - "JS.GATEWAY.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
                     - "JS.GATEWAY.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
                     - "$JS.ACK.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>"
+                    # The second drain (#2569): the volume stream's consumer,
+                    # the same three subjects.
+                    - "JS.GATEWAY.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+                    - "JS.GATEWAY.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+                    - "$JS.ACK.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest.>"
                   deny:
                     # The gateway's family, imported: elitea-main reads it and
                     # never speaks for the gateway on it.
@@ -1132,6 +1154,18 @@ nats:
             - service: "$JS.ACK.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>"
               accounts:
                 - MAIN
+            # The volume stream's drain (ADR-0058 E1.20a, #2569), to MAIN
+            # only, the same three subjects on its one durable.
+            - service: "$JS.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+              accounts:
+                - MAIN
+            - service: "$JS.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
+              response_type: stream
+              accounts:
+                - MAIN
+            - service: "$JS.ACK.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest.>"
+              accounts:
+                - MAIN
           users:
             # elitea-llm-gateway: the budget and rate-limit counter streams
             # (Nats-Incr), the write-behind delta stream, the soft-alert
@@ -1149,11 +1183,15 @@ nats:
                     # and read the stream's info. No consumer: the deny on
                     # $JS.API.CONSUMER.> below keeps it out of the drain.
                     - "gateway.security.signal.v1.*"
+                    # The volume types (resource.*, access.authn_*) go to
+                    # their own stream (ADR-0058 E1.20a, #2569).
+                    - "gateway.security.volume.v1.*"
                     - "$KV.GATEWAY_ALERT_COOLDOWN.>"
                     - "$JS.API.STREAM.INFO.GATEWAY_BUDGET"
                     - "$JS.API.STREAM.INFO.GATEWAY_RATELIMIT"
                     - "$JS.API.STREAM.INFO.GATEWAY_BUDGET_DELTAS"
                     - "$JS.API.STREAM.INFO.GATEWAY_SECURITY_SIGNALS"
+                    - "$JS.API.STREAM.INFO.GATEWAY_SECURITY_SIGNALS_VOLUME"
                     - "$JS.API.STREAM.INFO.KV_GATEWAY_ALERT_COOLDOWN"
                     # ReadBudget / ReadRateLimit (GetLastMsgForSubject). The
                     # bootstrap creates the counter streams with allow_direct,
@@ -1177,8 +1215,8 @@ nats:
                     - "_INBOX_elitea-llm-gateway.>"
 
             # elitea-nats-bootstrap-gateway: creates and reconciles GATEWAY's
-            # five assets, the scheduler's budget-writeback pull consumer and
-            # elitea-main's security-signal-ingest pull consumer.
+            # six assets, the scheduler's budget-writeback pull consumer and
+            # elitea-main's two security-signal pull consumers.
             # Publishes no data.
             - user: "spiffe://elitea.internal/nats/elitea-nats-bootstrap-gateway"
               permissions:
@@ -1202,10 +1240,15 @@ nats:
                     - "$JS.API.STREAM.INFO.GATEWAY_SECURITY_SIGNALS"
                     - "$JS.API.STREAM.CREATE.GATEWAY_SECURITY_SIGNALS"
                     - "$JS.API.STREAM.UPDATE.GATEWAY_SECURITY_SIGNALS"
+                    - "$JS.API.STREAM.INFO.GATEWAY_SECURITY_SIGNALS_VOLUME"
+                    - "$JS.API.STREAM.CREATE.GATEWAY_SECURITY_SIGNALS_VOLUME"
+                    - "$JS.API.STREAM.UPDATE.GATEWAY_SECURITY_SIGNALS_VOLUME"
                     - "$JS.API.CONSUMER.CREATE.GATEWAY_BUDGET_DELTAS.budget-writeback.>"
                     - "$JS.API.CONSUMER.INFO.GATEWAY_BUDGET_DELTAS.budget-writeback"
                     - "$JS.API.CONSUMER.CREATE.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>"
                     - "$JS.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+                    - "$JS.API.CONSUMER.CREATE.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest.>"
+                    - "$JS.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS_VOLUME.security-signal-volume-ingest"
                 subscribe:
                   allow:
                     - "_INBOX_elitea-nats-bootstrap-gateway.>"
@@ -1871,6 +1914,38 @@ natsBootstrap:
       maxDeliver: -1
       # MaxAckPending. Set explicitly: --defaults gives 1000 too, but a
       # value stated here is the value an operator can see and change.
+      maxAckPending: 1000
+
+  # GATEWAY_SECURITY_SIGNALS_VOLUME: the gateway's second security-signal
+  # stream, for the high-volume types (ADR-0058 E1.20a, #2569): resource.*
+  # (rate-limit and budget refusals) and access.authn_* (failed identity
+  # checks), subjects gateway.security.volume.v1.*, drained by elitea-main's
+  # durable pull consumer security-signal-volume-ingest. Its own byte limit
+  # and its own max_age, so a flood of those refusals fills only this
+  # stream: with it full, a content signal (a blocked prompt attack) is still
+  # accepted on GATEWAY_SECURITY_SIGNALS. content.* never goes here. File
+  # storage, discard policy NEW, like the content stream.
+  securitySignalsVolume:
+    # max_age, a Go duration. Smaller than the content stream's: the rows
+    # of a rate-limit or budget refusal are backfilled by reconcile from the
+    # request log anyway, and a flood is not worth keeping for a week. It
+    # must not exceed the content stream's max_age (min(7 days,
+    # securitySignals.retentionDays)): elitea-main checks the age of a signed
+    # signal on both streams against that one window, and the render fails
+    # when this value is larger. Whole hours (for example "24h", "72h").
+    maxAge: "24h"
+    # MaxBytes, RESERVED against the server's max_file_store, separate from
+    # the content stream's 1 GiB (the two never share a limit).
+    maxBytes: 268435456   # 256 MiB
+    # Publish-side dedup on Nats-Msg-Id = the signal's event id.
+    duplicateWindow: "12m"
+    # elitea-main's durable pull consumer security-signal-volume-ingest; the
+    # bootstrap creates it, elitea-main binds, pulls and acks.
+    ingest:
+      ackWait: "30s"
+      # -1: no cap, as for the content stream: access.authn_failed has no
+      # table backstop, so a signal is never dropped after N failed ingests.
+      maxDeliver: -1
       maxAckPending: 1000
 
   # ELITEA_CANVAS_PRESENCE KV TTL. At least elitea-main's 120s roster TTL, or a

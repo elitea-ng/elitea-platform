@@ -32,11 +32,58 @@ const (
 // stream or the consumer does not exist yet.
 var ErrSignalConsumerMissing = errors.New("the security signal consumer does not exist")
 
-// verifySignalConsumer checks what the drain depends on: a pull consumer
-// (a push consumer would deliver wherever its subject says), filtered to
-// exactly the signal subjects, with explicit acks (a message is acked after
-// its ingest commits).
+// GatewaySignalStream names one of the gateway's two security signal
+// streams and elitea-main's consumer on it (ADR-0058 section 4; the volume
+// stream is E1.20a, #2569). Each stream has its own drain: its own
+// supervisor, goroutine, database connection, counters and lag source, so a
+// flood on one never holds back the other. Both feed the same ingest and
+// the same verifier.
+type GatewaySignalStream struct {
+	// Name, Subjects and Consumer are the stream, its subject filter and the
+	// durable pull consumer the GATEWAY bootstrap creates.
+	Name, Subjects, Consumer string
+	// Label is the stream's name in counters and logs: signal or volume.
+	Label string
+	// LagSource is its source of the ingest lag gauge.
+	LagSource string
+}
+
+// The two streams.
+var (
+	// ContentSignalStream carries every type but the volume ones; content.*
+	// always.
+	ContentSignalStream = GatewaySignalStream{
+		Name: natsconn.SecuritySignalStream, Subjects: natsconn.SecuritySignalSubjects,
+		Consumer: natsconn.SecuritySignalConsumer, Label: natsconn.SecuritySignalStreamLabel,
+		LagSource: LagSourceGatewayStream,
+	}
+	// VolumeSignalStream carries resource.* and access.authn_*.
+	VolumeSignalStream = GatewaySignalStream{
+		Name: natsconn.SecuritySignalVolumeStream, Subjects: natsconn.SecuritySignalVolumeSubjects,
+		Consumer: natsconn.SecuritySignalVolumeConsumer, Label: natsconn.SecuritySignalVolumeStreamLabel,
+		LagSource: LagSourceGatewayVolumeStream,
+	}
+)
+
+// orContent is s, or the content stream when s is the zero value.
+func (s GatewaySignalStream) orContent() GatewaySignalStream {
+	if s.Name == "" {
+		return ContentSignalStream
+	}
+	return s
+}
+
+// verifySignalConsumer checks the content stream's consumer
+// (GatewaySignalStream.verifyConsumer).
 func verifySignalConsumer(cfg jetstream.ConsumerConfig) error {
+	return ContentSignalStream.verifyConsumer(cfg)
+}
+
+// verifyConsumer checks what the drain depends on: a pull consumer (a push
+// consumer would deliver wherever its subject says), filtered to exactly
+// the stream's subjects, with explicit acks (a message is acked after its
+// ingest commits).
+func (s GatewaySignalStream) verifyConsumer(cfg jetstream.ConsumerConfig) error {
 	if cfg.DeliverSubject != "" {
 		return errors.New("it is a push consumer; the signal drain pulls")
 	}
@@ -44,8 +91,8 @@ func verifySignalConsumer(cfg jetstream.ConsumerConfig) error {
 	if cfg.FilterSubject != "" {
 		filters = append([]string{cfg.FilterSubject}, filters...)
 	}
-	if len(filters) != 1 || filters[0] != natsconn.SecuritySignalSubjects {
-		return fmt.Errorf("it filters %v; the signal drain reads exactly %s", filters, natsconn.SecuritySignalSubjects)
+	if len(filters) != 1 || filters[0] != s.Subjects {
+		return fmt.Errorf("it filters %v; the signal drain reads exactly %s", filters, s.Subjects)
 	}
 	if cfg.AckPolicy != jetstream.AckExplicitPolicy {
 		return fmt.Errorf("its ack policy is %s; the signal drain acks each signal after it is stored", cfg.AckPolicy)
@@ -89,11 +136,13 @@ func collect(mb jetstream.MessageBatch, err error) ([]DrainMessage, error) {
 	return out, nil
 }
 
-// BindGatewaySignalDrain binds security-signal-ingest, checks it and
-// returns a drain over it. js is Main's JetStream context through the
-// MAIN import prefix (natsconn.MainGatewayJSAPIPrefix) in a cluster.
+// BindGatewaySignalDrain binds the consumer of cfg.Stream (the content
+// stream's security-signal-ingest when unset), checks it and returns a
+// drain over it. js is Main's JetStream context through the MAIN import
+// prefix (natsconn.MainGatewayJSAPIPrefix) in a cluster.
 func BindGatewaySignalDrain(ctx context.Context, js SignalConsumerBinder, cfg DrainConfig) (*Drain, error) {
-	stream, durable := natsconn.SecuritySignalStream, natsconn.SecuritySignalConsumer
+	cfg.Stream = cfg.Stream.orContent()
+	stream, durable := cfg.Stream.Name, cfg.Stream.Consumer
 	cons, err := js.Consumer(ctx, stream, durable)
 	if err != nil {
 		if errors.Is(err, jetstream.ErrConsumerNotFound) || errors.Is(err, jetstream.ErrStreamNotFound) {
@@ -105,7 +154,7 @@ func BindGatewaySignalDrain(ctx context.Context, js SignalConsumerBinder, cfg Dr
 	if info == nil {
 		return nil, fmt.Errorf("bind %s/%s: no consumer info", stream, durable)
 	}
-	if err := verifySignalConsumer(info.Config); err != nil {
+	if err := cfg.Stream.verifyConsumer(info.Config); err != nil {
 		return nil, fmt.Errorf("consumer %s/%s: %w; it is configured by the nats-bootstrap Job — re-run it", stream, durable, err)
 	}
 	cfg.Fetch = jsDrainFetcher{cons: cons}
@@ -120,7 +169,10 @@ type DrainBindFunc func(ctx context.Context) (*Drain, error)
 // NATS is down), drains, and binds again when the consumer is lost. One
 // warning per outage, one line when it attaches again.
 type DrainSupervisor struct {
-	Bind   DrainBindFunc
+	Bind DrainBindFunc
+	// Stream names the stream in the supervisor's log lines (the content
+	// stream when unset).
+	Stream GatewaySignalStream
 	Logger *slog.Logger
 	// MinBackoff and MaxBackoff bound the retry delay (1 s, 30 s).
 	MinBackoff time.Duration
@@ -147,6 +199,7 @@ func (s *DrainSupervisor) defaults() {
 	if s.Sleep == nil {
 		s.Sleep = sleepCtx
 	}
+	s.Stream = s.Stream.orContent()
 }
 
 // Run binds, drains until the consumer is lost or ctx ends, and binds
@@ -170,7 +223,7 @@ func (s *DrainSupervisor) Run(ctx context.Context) {
 			delay = s.MinBackoff
 		}
 		s.Logger.Warn("security signal drain: the consumer was lost; binding again",
-			"stream", natsconn.SecuritySignalStream, "consumer", natsconn.SecuritySignalConsumer, "after", delay.String())
+			"stream", s.Stream.Name, "consumer", s.Stream.Consumer, "after", delay.String())
 		if !s.Sleep(ctx, delay) {
 			return
 		}
@@ -189,7 +242,7 @@ func (s *DrainSupervisor) attach(ctx context.Context) (*Drain, bool) {
 		cancel()
 		if err == nil {
 			s.Logger.Info("security signal drain: attached to the consumer",
-				"stream", natsconn.SecuritySignalStream, "consumer", natsconn.SecuritySignalConsumer, "attempts", attempt)
+				"stream", s.Stream.Name, "consumer", s.Stream.Consumer, "attempts", attempt)
 			return d, true
 		}
 		if ctx.Err() != nil {
@@ -198,7 +251,7 @@ func (s *DrainSupervisor) attach(ctx context.Context) (*Drain, bool) {
 		if attempt == 1 {
 			s.Logger.Warn("security signal drain: cannot attach to the consumer; retrying with backoff. "+
 				"Gateway signals wait in the stream meanwhile, for up to its max_age",
-				"stream", natsconn.SecuritySignalStream, "consumer", natsconn.SecuritySignalConsumer, "err", err)
+				"stream", s.Stream.Name, "consumer", s.Stream.Consumer, "err", err)
 		} else {
 			s.Logger.Debug("security signal drain: attach retry failed", "attempt", attempt, "err", err)
 		}

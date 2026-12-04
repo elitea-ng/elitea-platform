@@ -180,3 +180,20 @@ func writePair(t *testing.T, m Material, cn string) []byte {
 	}
 	return der
 }
+
+// The route table of the security signal streams (ADR-0058 E1.20a, #2569).
+func TestSecuritySignalRoute(t *testing.T) {
+	for typ, want := range map[string]string{
+		"resource.rate_limited":    "gateway.security.volume.v1.resource_rate_limited",
+		"resource.budget_exceeded": "gateway.security.volume.v1.resource_budget_exceeded",
+		"access.authn_failed":      "gateway.security.volume.v1.access_authn_failed",
+		"access.authn_throttled":   "gateway.security.volume.v1.access_authn_throttled",
+		"access.authz_denied":      "gateway.security.signal.v1.access_authz_denied",
+		"content.prompt_injection": "gateway.security.signal.v1.content_prompt_injection",
+		"egress.host_refused":      "gateway.security.signal.v1.egress_host_refused",
+	} {
+		if got := SecuritySignalSubjectFor(typ); got != want {
+			t.Errorf("SecuritySignalSubjectFor(%q) = %q, want %q", typ, got, want)
+		}
+	}
+}

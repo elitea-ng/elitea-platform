@@ -135,7 +135,8 @@ const (
 )
 
 // metricDrain counts the drain's messages, written
-// elitea_security_signal_drain_total. result is received, ingested,
+// elitea_security_signal_drain_total. stream is signal or volume (each
+// stream has its own drain, E1.20a #2569); result is received, ingested,
 // duplicate, coalesced, subject_withheld, nak or terminated; reason is the
 // bounded reason of a nak or a termination, else empty.
 const metricDrain = "elitea.security_signal.drain"
@@ -148,6 +149,9 @@ type DrainIngester interface {
 
 // DrainConfig builds a Drain.
 type DrainConfig struct {
+	// Stream is the stream this drain reads (the content stream when
+	// unset): its label on the drain counter and its lag source.
+	Stream   GatewaySignalStream
 	Fetch    DrainFetcher
 	DB       TxBeginner
 	Ingester DrainIngester
@@ -156,7 +160,8 @@ type DrainConfig struct {
 	MaxAge time.Duration
 	// PauseInterval defaults to DefaultDrainPauseInterval.
 	PauseInterval time.Duration
-	// Metrics receive the drain's lag report (source gateway_stream); nil
+	// Metrics receive the drain's lag report (the stream's lag source:
+	// gateway_stream or gateway_volume_stream); nil
 	// means the ingester's (Ingester.Metrics), else none.
 	Metrics *SignalMetrics
 	Meter   metric.Meter
@@ -169,6 +174,7 @@ type DrainConfig struct {
 
 // Drain drains the gateway's signal stream: one goroutine (Run).
 type Drain struct {
+	stream   GatewaySignalStream
 	fetch    DrainFetcher
 	db       TxBeginner
 	ingester DrainIngester
@@ -206,7 +212,8 @@ func NewDrain(cfg DrainConfig) (*Drain, error) {
 		return nil, errors.New("security signal drain: a fetcher, a database, an ingester and a verifier are required")
 	}
 	d := &Drain{
-		fetch: cfg.Fetch, db: cfg.DB, ingester: cfg.Ingester, verifier: cfg.Verifier,
+		stream: cfg.Stream.orContent(),
+		fetch:  cfg.Fetch, db: cfg.DB, ingester: cfg.Ingester, verifier: cfg.Verifier,
 		maxAge: cfg.MaxAge, pause: cfg.PauseInterval, logger: cfg.Logger, now: cfg.Now, sleep: cfg.Sleep,
 		counts: map[string]uint64{},
 	}
@@ -219,6 +226,8 @@ func NewDrain(cfg DrainConfig) (*Drain, error) {
 	if d.logger == nil {
 		d.logger = slog.Default()
 	}
+	// Every line names the stream: the two drains log alike.
+	d.logger = d.logger.With("signal_stream", d.stream.Label)
 	if d.now == nil {
 		d.now = time.Now
 	}
@@ -232,13 +241,13 @@ func NewDrain(cfg DrainConfig) (*Drain, error) {
 	}
 	// A drain bound again replaces the previous drain's report.
 	d.signals = cfg.Metrics
-	cfg.Metrics.SetLagSource(LagSourceGatewayStream, d.lag)
+	cfg.Metrics.SetLagSource(d.stream.LagSource, d.lag)
 	meter := cfg.Meter
 	if meter == nil {
 		meter = otel.Meter("elitea-main")
 	}
 	if c, err := meter.Int64Counter(metricDrain,
-		metric.WithDescription("Gateway security signal messages drained, by result (received, ingested, duplicate, coalesced, subject_withheld, nak, terminated) and the reason of a nak or a termination.")); err == nil {
+		metric.WithDescription("Gateway security signal messages drained, by stream (signal, volume), result (received, ingested, duplicate, coalesced, subject_withheld, nak, terminated) and the reason of a nak or a termination.")); err == nil {
 		d.counter = c
 	}
 	return d, nil
@@ -618,7 +627,7 @@ func (d *Drain) term(m DrainMessage, reason string) {
 func (d *Drain) count(result, reason string, n int) {
 	if d.counter != nil {
 		d.counter.Add(context.Background(), int64(n), metric.WithAttributes(
-			attribute.String("result", result), attribute.String("reason", reason)))
+			attribute.String("stream", d.stream.Label), attribute.String("result", result), attribute.String("reason", reason)))
 	}
 	d.mu.Lock()
 	d.counts[result+"/"+reason] += uint64(n)

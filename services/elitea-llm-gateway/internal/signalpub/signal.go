@@ -22,10 +22,10 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 )
 
 // WireVersion is the version of the wire type, the "v" field.
@@ -33,7 +33,12 @@ const WireVersion = 1
 
 // SubjectPrefix is the subject root of the security signal stream
 // (natsconn.SecuritySignalSubjects without its wildcard).
-const SubjectPrefix = "gateway.security.signal.v1."
+const SubjectPrefix = natsconn.SecuritySignalSubjectPrefix
+
+// VolumeSubjectPrefix is the subject root of the volume stream
+// (natsconn.SecuritySignalVolumeSubjects without its wildcard; ADR-0058
+// E1.20a, #2569).
+const VolumeSubjectPrefix = natsconn.SecuritySignalVolumeSubjectPrefix
 
 // MaxLabels bounds Signal.Labels.
 const MaxLabels = 16
@@ -72,12 +77,22 @@ func ParseType(s string) (Type, error) {
 	return Type(s), nil
 }
 
-// Subject is the message subject of a signal of type t: the subject root and
-// the type with its dot written as an underscore, so that it is one subject
-// token (the stream's filter gateway.security.signal.v1.* matches one
-// token). A category has no underscore, so the token is unambiguous.
+// Subject is the message subject of a signal of type t: the subject root of
+// its stream (Stream) and the type with its dot written as an underscore, so
+// that it is one subject token (each stream's filter, gateway.security.
+// signal.v1.* and gateway.security.volume.v1.*, matches one token). A
+// category has no underscore, so the token is unambiguous.
 func (t Type) Subject() string {
-	return SubjectPrefix + strings.Replace(string(t), ".", "_", 1)
+	return natsconn.SecuritySignalSubjectFor(string(t))
+}
+
+// Stream is the stream a signal of type t is published to: "volume" for
+// resource.* and access.authn_*, "signal" for every other type, content.*
+// always (ADR-0058 E1.20a, #2569). The route is the one table of
+// natsconn.SecuritySignalStreamFor, which elitea-main's decoder reads too, so
+// the two cannot disagree on which subject a type may arrive on.
+func (t Type) Stream() string {
+	return natsconn.SecuritySignalStreamFor(string(t))
 }
 
 // Disposition is one of the shared dispositions (libs/go/guardrailoutcome).

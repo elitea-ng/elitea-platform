@@ -14,8 +14,10 @@ package signalpub
 //   - gateway_security_signal_dropped_total: the buffer was full (the NEW
 //     signal is dropped; the queued ones are kept), or the signal failed its
 //     grammar (an empty event id included), or the publisher was stopped;
-//   - gateway_security_signal_publish_failed_total{type} (labelled by the
-//     closed set internal/metrics.SignalTypes, E1.10a #2351): the publish was refused
+//   - gateway_security_signal_publish_failed_total{type,stream} (labelled by
+//     the closed set internal/metrics.SignalTypes, E1.10a #2351, and the
+//     stream the type routes to, signal or volume, E1.20a #2569): the
+//     publish was refused
 //     (a full stream, no permission), failed (no connection, a timeout), or
 //     nothing was published because signing is off (elitea-main refuses an
 //     unsigned message).
@@ -333,7 +335,7 @@ func (p *Publisher) drop(t Type, reason string) {
 }
 
 func (p *Publisher) fail(t Type, reason string) {
-	metrics.SignalPublishFailed.Inc(string(t))
+	metrics.IncSignalPublishFailed(string(t))
 	p.count(p.failed, t, reason)
 }
 

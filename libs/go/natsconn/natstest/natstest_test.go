@@ -71,8 +71,8 @@ func TestEveryIdentityIsInItsPlanesAccount(t *testing.T) {
 func TestBootstrapOwnsAndReconcilesTheAssets(t *testing.T) {
 	s := natstest.Start(t)
 	out := s.Bootstrap(t, nil) // also asserts no bootstrap identity hit a violation
-	if !strings.Contains(out, "19 of 19 expected assertions") {
-		t.Fatalf("bootstrap did not verify nineteen assets:\n%s", out)
+	if !strings.Contains(out, "21 of 21 expected assertions") {
+		t.Fatalf("bootstrap did not verify twenty-one assets:\n%s", out)
 	}
 	for _, acct := range []string{"main", "gateway", "runtime"} {
 		if !strings.Contains(out, "account "+acct+": reconciling") {

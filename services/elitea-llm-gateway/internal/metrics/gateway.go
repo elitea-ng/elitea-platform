@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 )
 
@@ -34,6 +35,10 @@ var (
 		"resource.rate_limited", "resource.budget_exceeded",
 		"access.authn_failed", "egress.host_refused",
 	}
+	// SignalStreams are the two security signal streams (ADR-0058 E1.20a,
+	// #2569): natsconn.SecuritySignalStreamFor answers one of them for every
+	// type, so the stream label has no "other".
+	SignalStreams = []string{natsconn.SecuritySignalStreamLabel, natsconn.SecuritySignalVolumeStreamLabel}
 )
 
 // refusalByCode maps a gateway error code (the request log's error_code)
@@ -71,30 +76,42 @@ var (
 	Requests = newFamily(&Family{
 		Name: "gateway_requests_total", Kind: "counter",
 		Help:   "Requests the gateway answered on /llm, by route class (inference, metered, other) and status class (2xx, 3xx, 4xx, 5xx, other).",
-		Labels: []Label{{"route_class", RouteClasses}, {"status_class", StatusClasses}},
+		Labels: []Label{{Name: "route_class", Values: RouteClasses}, {Name: "status_class", Values: StatusClasses}},
 	})
 	RequestDuration = newFamily(&Family{
 		Name: "gateway_request_duration_seconds", Kind: "histogram",
 		Help:    "Time from admission to the end of the response of a /llm request, streams included, by route class.",
-		Labels:  []Label{{"route_class", RouteClasses}},
+		Labels:  []Label{{Name: "route_class", Values: RouteClasses}},
 		Buckets: RequestDurationBuckets,
 	})
 	Refusals = newFamily(&Family{
 		Name: "gateway_refusals_total", Kind: "counter",
 		Help:   "Requests answered with a 4xx or 5xx status, by reason mapped from the gateway error code; other holds every code without a reason, provider errors included.",
-		Labels: []Label{{"reason", RefusalReasons}},
+		Labels: []Label{{Name: "reason", Values: RefusalReasons}},
 	})
 	GuardrailOutcomes = newFamily(&Family{
 		Name: "gateway_guardrail_outcomes_total", Kind: "counter",
 		Help:   "Guardrail detector outcomes, by stage (input, output) and outcome (pass, flagged, warned, masked, blocked, error_open, error_closed). error_open is a detector that failed on a fail-open entry: the request was served uninspected by it.",
-		Labels: []Label{{"stage", GuardrailStages}, {"outcome", guardrailoutcome.Outcomes()}},
+		Labels: []Label{{Name: "stage", Values: GuardrailStages}, {Name: "outcome", Values: guardrailoutcome.Outcomes()}},
 	})
 	SignalPublishFailed = newFamily(&Family{
 		Name: "gateway_security_signal_publish_failed_total", Kind: "counter",
-		Help:   "Security signals not published, by signal type: the stream refused the publish (full, no permission), the publish failed (no NATS connection, a timeout), or signing is off. For content.provider_refusal, edge identity refusals and gateway egress refusals this is the only record.",
-		Labels: []Label{{"type", SignalTypes}},
+		Help:   "Security signals not published, by signal type and the stream the type routes to (signal, volume): the stream refused the publish (full, no permission), the publish failed (no NATS connection, a timeout), or signing is off. For content.provider_refusal, edge identity refusals and gateway egress refusals this is the only record.",
+		Labels: []Label{{Name: "type", Values: SignalTypes}, {Name: "stream", Values: SignalStreams, Exhaustive: true}},
 	})
 )
+
+// IncSignalPublishFailed counts one security signal not published: its type
+// (closed set SignalTypes) and the stream the route table sends it to, which
+// is always one of SignalStreams.
+func IncSignalPublishFailed(signalType string) {
+	SignalPublishFailed.Inc(signalType, natsconn.SecuritySignalStreamFor(signalType))
+}
+
+// SignalPublishFailedValue is the count of one type (tests).
+func SignalPublishFailedValue(signalType string) uint64 {
+	return SignalPublishFailed.Value(signalType, natsconn.SecuritySignalStreamFor(signalType))
+}
 
 // Families lists every labelled family /metrics serves, in order.
 func Families() []*Family {

@@ -19,14 +19,15 @@ var closedLabels = map[string][]string{
 	"gateway_request_duration_seconds":             {"route_class"},
 	"gateway_refusals_total":                       {"reason"},
 	"gateway_guardrail_outcomes_total":             {"stage", "outcome"},
-	"gateway_security_signal_publish_failed_total": {"type"},
+	"gateway_security_signal_publish_failed_total": {"type", "stream"},
 }
 
 func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {
 	// Move every family, also with values outside the closed sets.
 	ObserveRequest(RequestFacts{RouteClass: "/llm/v1/chat/completions?user=7", Status: 403, ErrorCode: "project 42 refused", Duration: time.Second,
 		Verdicts: []Verdict{{Stage: "input", Outcome: "error_open"}, {Stage: "tool", Outcome: "exploded"}}})
-	SignalPublishFailed.Inc("user.42")
+	SignalPublishFailed.Inc("user.42", "signal")
+	IncSignalPublishFailed("user.43")
 
 	if len(Families()) != len(closedLabels) {
 		t.Fatalf("%d families, %d in the closed table", len(Families()), len(closedLabels))
@@ -69,7 +70,7 @@ func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {
 			}
 		}
 	}
-	for _, leak := range []string{"?user", "project 42", "tool", "exploded", "user.42", "/llm/"} {
+	for _, leak := range []string{"?user", "project 42", "tool", "exploded", "user.42", "user.43", "/llm/"} {
 		if strings.Contains(body, leak) {
 			t.Errorf("a raw value %q reached the output", leak)
 		}
@@ -100,7 +101,7 @@ func TestUnknownRefusalIsOther(t *testing.T) {
 	if strings.Contains(b.String(), "brand_new_error_type") {
 		t.Fatal("the raw error type became a label value")
 	}
-	for _, want := range []string{`gateway_requests_total{route_class="inference",status_class="other"}`, `gateway_security_signal_publish_failed_total{type="other"}`, `gateway_guardrail_outcomes_total{stage="other",outcome="other"}`} {
+	for _, want := range []string{`gateway_requests_total{route_class="inference",status_class="other"}`, `gateway_security_signal_publish_failed_total{type="other",stream="signal"}`, `gateway_guardrail_outcomes_total{stage="other",outcome="other"}`} {
 		var all strings.Builder
 		Write(&all)
 		if !strings.Contains(all.String(), want) {
@@ -120,7 +121,7 @@ func TestStatusClassAndHistogram(t *testing.T) {
 			t.Errorf("StatusClass(%d) = %q, want %q", status, got, want)
 		}
 	}
-	f := newFamily(&Family{Name: "test_seconds", Kind: "histogram", Help: "h", Labels: []Label{{"route_class", RouteClasses}}, Buckets: []float64{1, 10}})
+	f := newFamily(&Family{Name: "test_seconds", Kind: "histogram", Help: "h", Labels: []Label{{Name: "route_class", Values: RouteClasses}}, Buckets: []float64{1, 10}})
 	f.Observe(0.5, "inference")
 	f.Observe(5, "inference")
 	f.Observe(50, "inference")
@@ -137,5 +138,38 @@ func TestStatusClassAndHistogram(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("histogram lacks %q:\n%s", want, b.String())
 		}
+	}
+}
+
+// The stream label of the refused-publish counter (ADR-0058 E1.20a, #2569)
+// has exactly the two values signal and volume, never "other", and each
+// type is counted under the stream its route sends it to.
+func TestPublishFailedStreamLabelHasExactlyTwoValues(t *testing.T) {
+	before := map[string]uint64{}
+	for _, ty := range SignalTypes {
+		before[ty] = SignalPublishFailedValue(ty)
+		IncSignalPublishFailed(ty)
+	}
+	IncSignalPublishFailed("resource.not_a_type")
+	IncSignalPublishFailed("not a type at all")
+	for _, ty := range SignalTypes {
+		if got := SignalPublishFailedValue(ty) - before[ty]; got != 1 {
+			t.Errorf("%s moved by %d, want 1", ty, got)
+		}
+	}
+	if got := SignalPublishFailed.Value("resource.rate_limited", "volume"); got == 0 {
+		t.Error("resource.rate_limited is not counted under the volume stream")
+	}
+	if got := SignalPublishFailed.Value("content.prompt_injection", "volume"); got != 0 {
+		t.Error("a content type was counted under the volume stream")
+	}
+	var b strings.Builder
+	SignalPublishFailed.Write(&b)
+	values := map[string]bool{}
+	for _, m := range regexp.MustCompile(`stream="([^"]*)"`).FindAllStringSubmatch(b.String(), -1) {
+		values[m[1]] = true
+	}
+	if len(values) != 2 || !values["signal"] || !values["volume"] {
+		t.Fatalf("stream label values %v, want exactly signal and volume:\n%s", values, b.String())
 	}
 }

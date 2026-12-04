@@ -35,6 +35,13 @@
 #     consumer GATEWAY_SECURITY_SIGNALS/security-signal-ingest
 #                                    the durable PULL consumer elitea-main
 #                                    drains through service imports
+#     stream GATEWAY_SECURITY_SIGNALS_VOLUME  the high-volume security signal
+#                                    types (resource.*, access.authn_*;
+#                                    ADR-0058 E1.20a), subjects
+#                                    gateway.security.volume.v1.*; discard
+#                                    new, its own byte limit and max_age
+#     consumer GATEWAY_SECURITY_SIGNALS_VOLUME/security-signal-volume-ingest
+#                                    elitea-main's second durable PULL consumer
 #   account RUNTIME (the runtime command bus, docs/runtime-command-bus.md)
 #     stream ELITEA_RT_V1_VALIDATE   } one WorkQueue stream per route, subjects
 #     stream ELITEA_RT_V1_AGENT      } elitea.rt.v1.<route>.d.<sha256(delivery_id)>,
@@ -111,6 +118,14 @@
 #   NATS_SIGNALS_ACK_WAIT       security-signal-ingest AckWait (default 30s)
 #   NATS_SIGNALS_MAX_DELIVER    security-signal-ingest MaxDeliver (default -1)
 #   NATS_SIGNALS_MAX_PENDING    security-signal-ingest MaxAckPending (default 1000)
+#   NATS_SIGNALS_VOLUME_MAX_AGE GATEWAY_SECURITY_SIGNALS_VOLUME MaxAge (default
+#                               24h; the chart refuses one above
+#                               NATS_SIGNALS_MAX_AGE). Printed on every run.
+#   NATS_SIGNALS_VOLUME_MAX_BYTES  MaxBytes (default 256 MiB, its own limit)
+#   NATS_SIGNALS_VOLUME_DUPE_WINDOW  duplicate window (default 12m)
+#   NATS_SIGNALS_VOLUME_ACK_WAIT     security-signal-volume-ingest AckWait (30s)
+#   NATS_SIGNALS_VOLUME_MAX_DELIVER  its MaxDeliver (default -1)
+#   NATS_SIGNALS_VOLUME_MAX_PENDING  its MaxAckPending (default 1000)
 #   NATS_PRESENCE_TTL           ELITEA_CANVAS_PRESENCE TTL (default 2m — must
 #                               be at least elitea-main's 120s roster TTL)
 #   NATS_RT_VALIDATE_MAX_MSGS   } a command stream's capacity (MaxMsgs, 1..1024;
@@ -140,6 +155,12 @@ SIGNALS_DUPE_WINDOW="${NATS_SIGNALS_DUPE_WINDOW:-12m}"
 SIGNALS_ACK_WAIT="${NATS_SIGNALS_ACK_WAIT:-30s}"
 SIGNALS_MAX_DELIVER="${NATS_SIGNALS_MAX_DELIVER:--1}"
 SIGNALS_MAX_PENDING="${NATS_SIGNALS_MAX_PENDING:-1000}"
+SIGNALS_VOLUME_MAX_AGE="${NATS_SIGNALS_VOLUME_MAX_AGE:-24h}"
+SIGNALS_VOLUME_MAX_BYTES="${NATS_SIGNALS_VOLUME_MAX_BYTES:-268435456}"   # 256 MiB
+SIGNALS_VOLUME_DUPE_WINDOW="${NATS_SIGNALS_VOLUME_DUPE_WINDOW:-12m}"
+SIGNALS_VOLUME_ACK_WAIT="${NATS_SIGNALS_VOLUME_ACK_WAIT:-30s}"
+SIGNALS_VOLUME_MAX_DELIVER="${NATS_SIGNALS_VOLUME_MAX_DELIVER:--1}"
+SIGNALS_VOLUME_MAX_PENDING="${NATS_SIGNALS_VOLUME_MAX_PENDING:-1000}"
 PRESENCE_TTL="${NATS_PRESENCE_TTL:-2m}"
 RT_VALIDATE_MAX_MSGS="${NATS_RT_VALIDATE_MAX_MSGS:-1024}"
 RT_AGENT_MAX_MSGS="${NATS_RT_AGENT_MAX_MSGS:-1024}"
@@ -364,7 +385,7 @@ bootstrap_main() {
 
 # ── account GATEWAY ─────────────────────────────────────────────────────────
 bootstrap_gateway() {
-  expect 7
+  expect 9
   # GATEWAY_BUDGET: the budget counter stream. AllowMsgCounter makes every
   # publish carrying Nats-Incr an atomic add whose running total comes back in
   # the PubAck. allow_direct is what the gateway reads the total with (a direct
@@ -476,6 +497,36 @@ bootstrap_gateway() {
     --max-pending "${SIGNALS_MAX_PENDING}" \
     --description "elitea-main security-signal ingest (ADR-0058 section 4)"
 
+  # GATEWAY_SECURITY_SIGNALS_VOLUME: the high-volume signal types
+  # (resource.*, access.authn_*; ADR-0058 E1.20a). Its own byte limit and
+  # max_age: a flood of refusals fills only this stream, and with it full a
+  # content signal is still accepted on GATEWAY_SECURITY_SIGNALS. Discard
+  # NEW for the same reason as the content stream.
+  log "GATEWAY_SECURITY_SIGNALS_VOLUME: max_age ${SIGNALS_VOLUME_MAX_AGE}; max_bytes ${SIGNALS_VOLUME_MAX_BYTES}"
+  ensure_stream GATEWAY_SECURITY_SIGNALS_VOLUME file \
+    --subjects "gateway.security.volume.v1.*" \
+    --replicas "${REPLICAS}" \
+    --retention limits \
+    --discard new \
+    --max-age "${SIGNALS_VOLUME_MAX_AGE}" \
+    --max-bytes "${SIGNALS_VOLUME_MAX_BYTES}" \
+    --max-msgs=-1 \
+    --max-msgs-per-subject=-1 \
+    --max-msg-size=-1 \
+    --dupe-window "${SIGNALS_VOLUME_DUPE_WINDOW}" \
+    --no-allow-rollup \
+    --no-deny-delete \
+    --no-deny-purge
+
+  # security-signal-volume-ingest: elitea-main's second durable pull
+  # consumer, drained by its own loop so a flood here never holds back the
+  # content stream's drain.
+  ensure_pull_consumer GATEWAY_SECURITY_SIGNALS_VOLUME security-signal-volume-ingest "gateway.security.volume.v1.*" \
+    --wait "${SIGNALS_VOLUME_ACK_WAIT}" \
+    --max-deliver="${SIGNALS_VOLUME_MAX_DELIVER}" \
+    --max-pending "${SIGNALS_VOLUME_MAX_PENDING}" \
+    --description "elitea-main security-signal volume ingest (ADR-0058 E1.20a)"
+
   assert_asset stream GATEWAY_BUDGET
   assert_asset stream GATEWAY_RATELIMIT
   assert_asset stream GATEWAY_BUDGET_DELTAS
@@ -483,6 +534,8 @@ bootstrap_gateway() {
   assert_asset consumer GATEWAY_BUDGET_DELTAS budget-writeback
   assert_asset stream GATEWAY_SECURITY_SIGNALS
   assert_asset consumer GATEWAY_SECURITY_SIGNALS security-signal-ingest
+  assert_asset stream GATEWAY_SECURITY_SIGNALS_VOLUME
+  assert_asset consumer GATEWAY_SECURITY_SIGNALS_VOLUME security-signal-volume-ingest
 }
 
 # ── account RUNTIME ─────────────────────────────────────────────────────────
