@@ -1,0 +1,162 @@
+package securitysignal
+
+// The gateway wire type, version 1 (#2345, #2349): Main decodes the bytes of
+// the shared case file into the ingest value, refuses what does not fit,
+// and checks the signed event time against the stream's max_age.
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+type wireInput struct {
+	EventID     string          `json:"event_id"`
+	Type        string          `json:"type"`
+	Disposition string          `json:"disposition"`
+	Detector    *SignalDetector `json:"detector"`
+	Labels      []string        `json:"labels"`
+	ProjectID   int64           `json:"project_id"`
+	Actor       struct {
+		Type   string `json:"type"`
+		UserID int64  `json:"user_id"`
+		Role   string `json:"role"`
+	} `json:"actor"`
+	Target      *Target        `json:"target"`
+	ExecutionID string         `json:"execution_id"`
+	Time        time.Time      `json:"time"`
+	Origin      string         `json:"origin"`
+	Locator     *SignalLocator `json:"locator"`
+}
+
+func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
+	raw, err := os.ReadFile("testdata/gateway-signal-wire.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Cases []struct {
+			Name    string    `json:"name"`
+			Subject string    `json:"subject"`
+			Body    string    `json:"body"`
+			Input   wireInput `json:"input"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range doc.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			in, err := DecodeGatewaySignal(c.Subject, c.Input.EventID, []byte(c.Body))
+			if err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			want := Input{
+				EventID: c.Input.EventID, Type: c.Input.Type, Disposition: Disposition(c.Input.Disposition),
+				Detector: c.Input.Detector, Labels: c.Input.Labels, ProjectID: c.Input.ProjectID,
+				Actor:  InputActor{Type: c.Input.Actor.Type, UserID: c.Input.Actor.UserID, Role: c.Input.Actor.Role},
+				Target: c.Input.Target, ExecutionID: c.Input.ExecutionID, Time: c.Input.Time,
+				Origin: c.Input.Origin, Locator: c.Input.Locator,
+			}
+			if !reflect.DeepEqual(in, want) {
+				t.Fatalf("decoded\n%+v\nwant\n%+v", in, want)
+			}
+			if GatewaySignalSubject(in.Type) != c.Subject {
+				t.Fatalf("subject of %s = %s, want %s", in.Type, GatewaySignalSubject(in.Type), c.Subject)
+			}
+		})
+	}
+}
+
+func TestDecodeGatewaySignalRefusals(t *testing.T) {
+	const id = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
+	const subject = "gateway.security.signal.v1.content_provider_refusal"
+	good := `{"v":1,"event_id":"` + id + `","type":"content.provider_refusal","disposition":"blocked","time":"2026-12-04T10:11:12Z","origin":"server"}`
+	if _, err := DecodeGatewaySignal(subject, id, []byte(good)); err != nil {
+		t.Fatalf("the good body: %v", err)
+	}
+	// A field Main does not know is ignored (a newer gateway may add one).
+	if _, err := DecodeGatewaySignal(subject, id, []byte(strings.Replace(good, `"origin"`, `"new_field":3,"origin"`, 1))); err != nil {
+		t.Fatalf("an unknown field: %v", err)
+	}
+	for _, c := range []struct {
+		name, subject, eventID, body, field string
+	}{
+		{"not json", subject, id, `{"v":1`, "json"},
+		{"two documents", subject, id, good + good, "json"},
+		{"version 2", subject, id, strings.Replace(good, `"v":1`, `"v":2`, 1), "v"},
+		{"another event id", subject, "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d", good, "event_id"},
+		{"another subject", "gateway.security.signal.v1.content_secret", id, good, "subject"},
+		{"client origin", subject, id, strings.Replace(good, `"server"`, `"client"`, 1), "origin"},
+		{"no time", subject, id, strings.Replace(good, `"time":"2026-12-04T10:11:12Z",`, "", 1), "time"},
+		{"negative user", subject, id, strings.Replace(good, `"origin"`, `"user_id":-1,"origin"`, 1), "id"},
+		{"unknown stage", subject, id, strings.Replace(good, `"origin"`, `"stage":"prompt","origin"`, 1), "stage"},
+		{"bad locator", subject, id, strings.Replace(good, `"origin":"server"`, `"origin":"server","locator":{"part_index":0,"start":9,"end":1}`, 1), "locator"},
+		{"seventeen labels", subject, id, strings.Replace(good, `"origin"`, `"labels":["a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a"],"origin"`, 1), "labels"},
+	} {
+		_, err := DecodeGatewaySignal(c.subject, c.eventID, []byte(c.body))
+		var de *DecodeError
+		if !errors.As(err, &de) || de.Field != c.field || !errors.Is(err, ErrNotDecodable) {
+			t.Errorf("%s: err = %v, want a DecodeError on %s", c.name, err, c.field)
+		}
+	}
+}
+
+func TestRouteTemplateParametersBecomeLabelSafe(t *testing.T) {
+	if got := routeLabel("/llm/v1/models/{id}"); got != "/llm/v1/models/:id" {
+		t.Fatalf("routeLabel = %q", got)
+	}
+	if _, ok := Name("route:" + routeLabel("/llm/v1/models/{id}")); !ok {
+		t.Fatal("the route label does not pass the label grammar")
+	}
+}
+
+func TestGatewaySignalAgeWindow(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	maxAge := 7 * 24 * time.Hour
+	for _, c := range []struct {
+		at   time.Time
+		want string
+	}{
+		{now, ""},
+		{now.Add(-maxAge), ""},
+		{now.Add(-maxAge - gatewaySignalSkew + time.Second), ""},
+		{now.Add(-maxAge - gatewaySignalSkew - time.Second), AgeExpired},
+		{now.Add(gatewaySignalSkew), ""},
+		{now.Add(gatewaySignalSkew + time.Second), AgeFuture},
+	} {
+		if got := checkGatewaySignalAge(c.at, now, maxAge); got != c.want {
+			t.Errorf("age of %v: %q, want %q", now.Sub(c.at), got, c.want)
+		}
+	}
+}
+
+func TestParseGatewaySignalMaxAge(t *testing.T) {
+	for raw, want := range map[string]struct {
+		d   time.Duration
+		err bool
+	}{
+		"":       {DefaultGatewaySignalMaxAge, false},
+		"  ":     {DefaultGatewaySignalMaxAge, false},
+		"72h":    {72 * time.Hour, false},
+		"168h":   {168 * time.Hour, false},
+		"7 days": {DefaultGatewaySignalMaxAge, true},
+		"-1h":    {DefaultGatewaySignalMaxAge, true},
+		"0s":     {DefaultGatewaySignalMaxAge, true},
+	} {
+		d, err := ParseGatewaySignalMaxAge(raw)
+		if d != want.d || (err != nil) != want.err {
+			t.Errorf("%q: %v, %v; want %v, error %v", raw, d, err, want.d, want.err)
+		}
+	}
+	if DefaultGatewaySignalMaxAge != 7*24*time.Hour {
+		t.Fatal("the default max_age is the ADR's 7 days")
+	}
+}

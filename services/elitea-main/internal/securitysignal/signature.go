@@ -277,6 +277,17 @@ func (v *SignatureVerifier) verify(subject string, header map[string][]string, b
 	return "", &SignatureError{Reason: SignatureUnknownKey}
 }
 
+// KeysHeld reports whether Main holds at least one gateway public key: when
+// it holds none every message is refused with SignatureKeyMissing, so the
+// drain pauses instead of terminating them (E1.8, #2349).
+func (v *SignatureVerifier) KeysHeld() bool {
+	if v == nil || v.keys == nil {
+		return false
+	}
+	held, err := v.keys.GatewayVerifyKeys()
+	return err == nil && len(held) > 0
+}
+
 // refuse counts a refusal and writes the log line when one is due.
 func (v *SignatureVerifier) refuse(ctx context.Context, reason string) {
 	if v.refused != nil {
