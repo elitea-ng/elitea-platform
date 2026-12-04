@@ -418,7 +418,7 @@ func (h *Handler) recordScheduleAudit(
 	// made the request.
 	h.recorder.Record(context.WithoutCancel(ctx), audit.Event{
 		Timestamp:  time.Now().UTC(),
-		EventType:  "schedule",
+		EventType:  audit.EventTypeSchedule,
 		Action:     action,
 		ProjectID:  audit.ID(projectID),
 		UserID:     audit.ID(schedule.AuthorID),

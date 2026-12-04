@@ -732,7 +732,7 @@ func (s *Service) record(ctx context.Context, userID, projectID int64, route str
 		Timestamp:  s.now().UTC(),
 		UserID:     audit.ID(userID),
 		ProjectID:  audit.ID(projectID),
-		EventType:  "agent",
+		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: "POST",
 		HTTPRoute:  route,

@@ -156,15 +156,19 @@ func NewPostgresRecorder(pool *pgxpool.Pool, logger *slog.Logger) *PostgresRecor
 
 // Record enqueues an event. It never blocks and never fails; see the type doc.
 //
-// The ctx argument is part of the Recorder interface and is deliberately NOT
-// used to cancel the write: the request's context is cancelled the moment the
+// The ctx argument gives the row its trace identity (TraceIdentity: the
+// caller's OpenTelemetry span when it has one; context.WithoutCancel keeps
+// it). It is deliberately NOT used to cancel the write: the request's context is cancelled the moment the
 // response is finished, which is precisely when this event becomes writable. An
 // audit row that disappears because its request completed would be a trail with
 // a hole in it exactly where the successful requests are.
-func (r *PostgresRecorder) Record(_ context.Context, event Event) {
+func (r *PostgresRecorder) Record(ctx context.Context, event Event) {
 	if r == nil {
 		return
 	}
+	// The identity is taken here, on the caller's goroutine, because the span
+	// lives in the caller's context and the worker never sees it.
+	fillTraceIdentity(ctx, &event)
 	select {
 	case r.queue <- item{event: &event}:
 	default:
@@ -262,7 +266,7 @@ func (r *PostgresRecorder) write(events []Event) {
 
 	batch := &pgx.Batch{}
 	for i := range events {
-		e := normalize(events[i])
+		e := normalize(context.Background(), events[i])
 		batch.Queue(insertSQL,
 			e.Timestamp, e.UserID, nullable(e.UserEmail), e.ProjectID,
 			e.EventType, e.Action, nullable(e.HTTPMethod), nullable(e.HTTPRoute),
@@ -315,14 +319,18 @@ func (r *PostgresRecorder) reportDrops(reason string, cause error) {
 	r.log.Warn("audit events dropped", attrs...)
 }
 
-// normalize clamps every string to its column width and fills the two NOT NULL
-// columns that have no database default.
-func normalize(e Event) Event {
+// normalize clamps every string to its column width, fills the two NOT NULL
+// columns that have no database default, and gives the row a trace identity
+// when it has none (ADR-0058 E10.1): the OpenTelemetry span in ctx, else made
+// up. Record has already filled it from the caller's context; this is the
+// backstop for an event that reached the batch without one.
+func normalize(ctx context.Context, e Event) Event {
+	fillTraceIdentity(ctx, &e)
 	if e.Timestamp.IsZero() {
 		e.Timestamp = time.Now().UTC()
 	}
 	if e.EventType == "" {
-		e.EventType = "api"
+		e.EventType = EventTypeAPI
 	}
 	if e.Action == "" {
 		e.Action = "(unnamed)"

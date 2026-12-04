@@ -498,25 +498,117 @@ func TestAuditTracesDurationFilterAppliesToTheTraceNotTheSpan(t *testing.T) {
 	}
 }
 
-func TestAuditTracesExcludeSpansWithNoTrace(t *testing.T) {
+// ADR-0058 E10.1: a row stored with no trace id (before shared 0301 gave
+// every row one) is a one-span trace
+// keyed 'row-<id>' in the default Traces view and the trace heatmap, and the
+// trace_id filter takes that key as well as a real trace id.
+func TestAuditTracesShowARowStoredWithNoTraceAsATraceOfItsOwn(t *testing.T) {
 	pool := newAuditPool(t)
 	router := auditRouter(eliteacore.NewHandler(pool))
 
-	if _, err := pool.Exec(context.Background(), `
+	var untracedID int64
+	// newAuditPool applies the bootstrap table only, without the trigger of
+	// shared 0301, so this row is stored exactly as one written before it.
+	if err := pool.QueryRow(context.Background(), `
 INSERT INTO centry.audit_events (timestamp, event_type, action, duration_ms, is_error)
-VALUES ($1, 'api', 'untraced', 5, false)`, baseInstant); err != nil {
+VALUES ($1, 'api', 'untraced', 5, false) RETURNING id`, baseInstant).Scan(&untracedID); err != nil {
 		t.Fatalf("seed untraced span: %v", err)
 	}
 	seedAuditEvents(t, pool, []seedSpan{
-		{eventType: "api", action: "traced", projectID: 1, durationMS: 5, traceID: "t-real", spanID: "s"},
+		{offset: time.Second, eventType: "api", action: "traced", projectID: 1, durationMS: 5, traceID: "t-real", spanID: "s"},
+		{offset: 2 * time.Second, eventType: "api", action: "traced child", projectID: 1, durationMS: 5,
+			traceID: "t-real", spanID: "s2", parentSpan: "s"},
 	})
+	key := fmt.Sprintf("row-%d", untracedID)
 
-	if listing := readTraces(t, router, "limit=50"); listing.Total != 1 {
-		t.Fatalf("total = %d, want 1 (the untraced span must not become a trace)", listing.Total)
+	listing := readTraces(t, router, "limit=50")
+	if listing.Total != 2 || len(listing.Rows) != 2 {
+		t.Fatalf("traces = %d rows / total %d, want 2 / 2 (the untraced row is a trace of its own)",
+			len(listing.Rows), listing.Total)
 	}
-	// It is still a SPAN, though — the flat listing does not filter it out.
-	if listing := readSpans(t, router, "limit=50"); listing.Total != 2 {
-		t.Fatalf("span total = %d, want 2", listing.Total)
+	byKey := map[string]auditTraceRow{}
+	for _, row := range listing.Rows {
+		byKey[row.TraceID] = row
+	}
+	untraced, ok := byKey[key]
+	if !ok || untraced.SpanCount != 1 || untraced.RootAction == nil || *untraced.RootAction != "untraced" {
+		t.Fatalf("trace %s = %+v, want one span rooted at the untraced row", key, untraced)
+	}
+	if real := byKey["t-real"]; real.SpanCount != 2 || real.RootAction == nil || *real.RootAction != "traced" {
+		t.Fatalf("trace t-real = %+v, want two spans rooted at traced", real)
+	}
+
+	// The trace_id filter: the row key, and a real trace id.
+	if spans := readSpans(t, router, "limit=50&trace_id="+key); spans.Total != 1 || spans.Rows[0].ID != untracedID {
+		t.Fatalf("spans of %s = %+v, want the one untraced row", key, spans)
+	}
+	if spans := readSpans(t, router, "limit=50&trace_id=t-real"); spans.Total != 2 {
+		t.Fatalf("spans of t-real = %d, want 2", spans.Total)
+	}
+	if traces := readTraces(t, router, "limit=50&trace_id="+key); traces.Total != 1 || traces.Rows[0].TraceID != key {
+		t.Fatalf("traces filtered to %s = %+v", key, traces)
+	}
+	if spans := readSpans(t, router, "limit=50&trace_id=row-999999"); spans.Total != 0 {
+		t.Fatalf("an unknown row key matched %d spans", spans.Total)
+	}
+
+	from, to := baseInstant.Add(-5*time.Minute), baseInstant.Add(5*time.Minute)
+	heatmap := decodeOK[heatmapBody](t,
+		auditGet(t, router, heatmapURL("audit_trace_heatmap", from, to, "")), "GET audit_trace_heatmap")
+	if heatmap.Metadata.TotalTraces != 2 {
+		t.Fatalf("total_traces = %d, want 2 (the untraced row counted)", heatmap.Metadata.TotalTraces)
+	}
+}
+
+// ADR-0058 E10.2: the default query of each tab (`tab=user|system`, no type
+// chosen) returns the types the vocabulary files on it. The user tab is every
+// type that is not a system type, so legal_hold, retention, session and chat
+// rows show there, and so does a legacy type no writer emits any more (llm),
+// which the type dropdown no longer offers.
+func TestAuditTabsReturnTheirTypesAndTheUserTabKeepsUnknownTypes(t *testing.T) {
+	pool := newAuditPool(t)
+	router := auditRouter(eliteacore.NewHandler(pool))
+
+	types := []string{"api", "legal_hold", "retention", "session", "chat", "llm", "socketio", "schedule", "admin_task"}
+	spans := make([]seedSpan, 0, len(types))
+	for i, eventType := range types {
+		spans = append(spans, seedSpan{offset: time.Duration(i) * time.Second, eventType: eventType,
+			action: eventType + ".row", projectID: 1, durationMS: 5, traceID: "t-" + eventType, spanID: "s"})
+	}
+	seedAuditEvents(t, pool, spans)
+
+	seen := func(listing auditSpanListing) map[string]bool {
+		found := map[string]bool{}
+		for _, row := range listing.Rows {
+			found[row.EventType] = true
+		}
+		return found
+	}
+	user := seen(readSpans(t, router, "limit=50&tab=user"))
+	for _, want := range []string{"api", "legal_hold", "retention", "session", "chat", "llm", "socketio"} {
+		if !user[want] {
+			t.Errorf("the user tab does not show the %s row", want)
+		}
+	}
+	for _, unwanted := range []string{"schedule", "admin_task"} {
+		if user[unwanted] {
+			t.Errorf("the user tab shows the system %s row", unwanted)
+		}
+	}
+	system := seen(readSpans(t, router, "limit=50&tab=system"))
+	if len(system) != 2 || !system["schedule"] || !system["admin_task"] {
+		t.Errorf("the system tab shows %v, want schedule and admin_task", system)
+	}
+	// The Traces view, the default, too.
+	if traces := readTraces(t, router, "limit=50&tab=user"); traces.Total != 7 {
+		t.Errorf("user tab traces = %d, want 7", traces.Total)
+	}
+	// A chosen type narrows within the tab.
+	if listing := readSpans(t, router, "limit=50&tab=user&event_type=legal_hold"); listing.Total != 1 {
+		t.Errorf("legal_hold on the user tab = %d rows, want 1", listing.Total)
+	}
+	if listing := readSpans(t, router, "limit=50&tab=system&event_type=legal_hold"); listing.Total != 0 {
+		t.Errorf("legal_hold on the system tab = %d rows, want 0", listing.Total)
 	}
 }
 

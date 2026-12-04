@@ -187,7 +187,7 @@ The ingest step never upgrades the value a producer sets. A `stale_lease` or `re
 
 ### Security signal keys
 
-Five keys protect the signal ledger and what leaves it. None of them is stored in the database, and the chart renders no key material: each key is a file in a mounted Kubernetes Secret, and Elitea reads the file named by an environment variable. A later release adds the bootstrap Job that creates the Secrets once on install or upgrade, and the chart values that mount them or point at your own Secret.
+Five keys protect the signal ledger and what leaves it. None of them is stored in the database, and the chart renders no key material: each key is a file in a mounted Kubernetes Secret, and Elitea reads the file named by an environment variable. The key bootstrap tool in the elitea-main image creates each missing key Secret once and never changes an existing one (see [Security signal keys](/deployment/operations#security-signal-keys) in Day-2 operations); a later release adds the chart's hook Job that runs it on install and upgrade, and the chart values that mount the Secrets or point at your own.
 
 | Key | Held by | What it protects | What losing it costs |
 | --- | --- | --- | --- |
@@ -214,6 +214,15 @@ The secret is used as the bytes of the string and must be at least 32 bytes; a g
 | `ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE` | The gateway's signing public keys. |
 | `ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR` | The directory of the operator sinks' key files, one `<sink name>.json` per sink. |
 | `ELITEA_SECURITY_SIGNALS_SINK_NAMES` | The operator sinks that need a pseudonym key, separated by commas. |
+
+**Environment variables of the LLM gateway.** The gateway reads its two keys the same way and in the same formats:
+
+| Variable | Key |
+| --- | --- |
+| `ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE` | The gateway content digest key file. |
+| `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE` | The gateway signing key file (Ed25519 private key; the newest of two signs). |
+
+A missing or invalid gateway key never stops the gateway either: it serves model calls, the feature that needs the key is off, one log line records each change, and the gauge `gateway_signal_key_state{key}` reports 1 (present), 0 (missing) or -1 (invalid). The gateway's keys do not appear in Elitea's key posture: the gauge on the gateway's own metrics is their signal.
 
 **A missing key never stops Elitea.** Elitea starts and serves with any key absent, including on a fresh install whose keys do not exist yet. A key whose variable is unset or whose file is absent is `missing`; a file that does not parse (a secret shorter than 32 bytes, a bad PEM block) is `invalid` and behaves as missing. The feature that needs the key is off. Each change of a key's state writes one log line that names the key, its state and its key ids, and counts on `elitea_security_signal_key_state_changes_total`; the gauge `elitea_security_signal_key_state` reports each key as 1 (present), 0 (missing) or -1 (invalid). No log line, error or metric holds key bytes. The files are read again every 30 seconds in the background (recording a signal never reads a file), so a key mounted later is picked up without a restart. A read that fails after a good one keeps the last good keys: the key stays `present`, its posture reason says the reload failed, and the gauge `elitea_security_signal_key_reload_failed` reads 1 until a read succeeds. Alert on it: such a key works now, but the next restart would start without it. A one-shot operator command (such as `elitea-main admin-role`) logs a missing key at debug level only; the server's warning is the one to act on.
 
