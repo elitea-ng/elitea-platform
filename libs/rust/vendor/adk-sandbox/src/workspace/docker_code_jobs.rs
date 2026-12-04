@@ -553,6 +553,12 @@ fn skill_script_hydrator_host_config(
     hydrator_host.cap_drop = Some(vec!["ALL".into()]);
     hydrator_host.cap_add = Some(vec!["CHOWN".into()]);
     hydrator_host.security_opt = Some(vec!["no-new-privileges:true".into()]);
+    // Override build_host_config()'s uid=10001 /workspace tmpfs so uid=0 (without CAP_DAC_OVERRIDE)
+    // can traverse /workspace to chmod/chown /workspace/out.
+    hydrator_host.tmpfs = Some(HashMap::from([(
+        "/workspace".into(),
+        "rw,noexec,nosuid,nodev,size=1m,uid=0,gid=0,mode=0700".into(),
+    )]));
     hydrator_host.mounts = Some(vec![
         bollard::models::Mount {
             target: Some("/workspace/skill".into()),
@@ -1001,7 +1007,11 @@ mod tests {
 
     #[test]
     fn skill_script_hydrator_host_config_is_airgapped_ro_and_only_adds_chown() {
-        let base = host_config(None, None, DEFAULT_NETWORK_MODE, Some(DEFAULT_PIDS_LIMIT));
+        let mut base = host_config(None, None, DEFAULT_NETWORK_MODE, Some(DEFAULT_PIDS_LIMIT));
+        base.tmpfs = Some(HashMap::from([(
+            "/workspace".into(),
+            "rw,noexec,nosuid,nodev,size=256m,uid=10001,gid=10001,mode=0700".into(),
+        )]));
         let cfg = skill_script_hydrator_host_config(base, "skill-v", "in-v", "out-v");
         assert_eq!(cfg.network_mode.as_deref(), Some("none"));
         assert_eq!(cfg.readonly_rootfs, Some(true));
@@ -1010,6 +1020,13 @@ mod tests {
         assert_eq!(
             cfg.security_opt.as_deref(),
             Some(&["no-new-privileges:true".to_owned()][..])
+        );
+        assert_eq!(
+            cfg.tmpfs
+                .as_ref()
+                .and_then(|m| m.get("/workspace"))
+                .map(String::as_str),
+            Some("rw,noexec,nosuid,nodev,size=1m,uid=0,gid=0,mode=0700")
         );
         let targets: Vec<Option<&str>> = cfg
             .mounts
