@@ -426,6 +426,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalWindowSweeper()
+	// The idle epoch rotator (ADR-0058 E0.7b): joined before the pool
+	// closes, like the window sweeper.
+	stopSignalIdleRotator, err := startSignalIdleRotator(ctx, installedSecuritySignals.Load(), pool, logger)
+	if err != nil {
+		return err
+	}
+	defer stopSignalIdleRotator()
 	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
 	// after pool.Close, so its final drain runs after the HTTP servers
 	// stopped and before the pool closes. The request-path producers (E2.x)
