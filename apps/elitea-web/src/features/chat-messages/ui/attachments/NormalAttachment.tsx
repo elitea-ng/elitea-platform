@@ -163,7 +163,7 @@ export function NormalAttachment({
    */
   const canvasSource = useMemo(() => {
     const plan = planAttachmentDownload(attachment ?? {});
-    if (plan.kind !== 'artifact-storage') return undefined;
+    if (plan.kind !== 'artifact-storage' || !isSafeArtifactFilepath(plan.filepath)) return undefined;
     const parsed = parseAttachmentFilepath(plan.filepath);
     if (parsed === null) return undefined;
     if (detectCanvasFileOpenKind(parsed.filename) === undefined) return undefined;

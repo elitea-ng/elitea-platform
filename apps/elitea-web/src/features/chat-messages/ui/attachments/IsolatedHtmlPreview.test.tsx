@@ -109,6 +109,15 @@ describe('IsolatedHtmlPreview security boundary', () => {
       reason: 'invalid',
       byteLength: 28,
     });
+
+    const startMs = performance.now();
+    const redosProbe = buildSandboxedHtmlSrcDoc(`<head${' '.repeat(60_000)}`);
+    const elapsedMs = performance.now() - startMs;
+    expect(elapsedMs).toBeLessThan(100);
+    expect(redosProbe.ok).toBe(true);
+    if (redosProbe.ok) {
+      expect(redosProbe.srcDoc.startsWith('<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy"')).toBe(true);
+    }
   });
 });
 

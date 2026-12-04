@@ -23,7 +23,7 @@ const HTML_FILE_EXT_RE = /\.html?$/i;
 const HTML_MIME_RE = /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i;
 const SAFE_HTML_BLOB_MIME_RE = /^(?:text\/html|application\/xhtml\+xml|text\/plain|application\/octet-stream)(?:\s*;|$)/i;
 const SAFE_HEAD_PREFIX_RE =
-  /^(?:\uFEFF)?\s*(?:<!doctype\s+html\s*>\s*)?(?:<html(?:\s+[^<>'"]*)?>\s*)?<head(?:\s+[^<>'"]*)?>/i;
+  /^(?:\uFEFF)?\s*(?:<!doctype\s+html\s*>\s*)?(?:<html(?:\s[^<>'"]*)?>\s*)?<head(?:\s[^<>'"]*)?>/i;
 
 const textEncoder = new TextEncoder();
 

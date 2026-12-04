@@ -53,17 +53,20 @@ export function IsolatedHtmlPreview({ html, title, onDownload }: IsolatedHtmlPre
   const prepared = useMemo(() => buildSandboxedHtmlSrcDoc(html), [html]);
 
   if (!prepared.ok) {
-    const isTooLarge = prepared.reason === 'size_exceeded';
+    const message =
+      prepared.reason === 'size_exceeded'
+        ? t(
+            'features.chatMessages.htmlPreview.tooLarge',
+            'HTML preview is limited to {{limitMiB}} MiB. Download the file to view it locally.',
+            { limitMiB: Math.round(MAX_HTML_PREVIEW_BYTES / (1024 * 1024)) },
+          )
+        : prepared.reason === 'invalid'
+          ? t('features.chatMessages.htmlPreview.unsupportedType', 'Unsupported binary payload for HTML preview.')
+          : t('features.chatMessages.htmlPreview.empty', 'The HTML file is empty and cannot be previewed.');
     return (
       <Box data-testid="html-preview-fallback" sx={fallbackSx}>
         <Typography variant="bodyMedium" sx={(theme: Theme) => ({ color: theme.vars.palette.role.text })}>
-          {isTooLarge
-            ? t(
-                'features.chatMessages.htmlPreview.tooLarge',
-                'HTML preview is limited to {{limitMiB}} MiB. Download the file to view it locally.',
-                { limitMiB: Math.round(MAX_HTML_PREVIEW_BYTES / (1024 * 1024)) },
-              )
-            : t('features.chatMessages.htmlPreview.empty', 'The HTML file is empty and cannot be previewed.')}
+          {message}
         </Typography>
         {onDownload && (
           <BaseBtn data-testid="html-preview-download-fallback" variant="contained" size="small" onClick={onDownload}>
