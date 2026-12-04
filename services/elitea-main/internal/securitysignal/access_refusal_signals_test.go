@@ -297,15 +297,21 @@ func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
 		}
 		return in
 	}
-	if !r.admit(candidate(9)) || r.admit(candidate(9)) {
+	if !r.admit(candidate(9)) {
+		t.Fatal("the first candidate was suppressed")
+	}
+	if r.admit(candidate(9)) {
 		t.Fatal("a repeat inside the window was offered")
 	}
 	if !r.admit(candidate(10)) {
 		t.Fatal("another project was suppressed")
 	}
 	plain := Input{Type: TypeAuthzDenied}
-	if !r.admit(plain) || !r.admit(plain) {
+	if !r.admit(plain) {
 		t.Fatal("a signal that is not a candidate was suppressed")
+	}
+	if !r.admit(plain) {
+		t.Fatal("a repeated signal that is not a candidate was suppressed")
 	}
 	now = now.Add(crossTenantRepeatWindow)
 	if !r.admit(candidate(9)) {
