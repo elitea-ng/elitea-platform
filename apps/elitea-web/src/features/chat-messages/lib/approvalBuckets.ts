@@ -14,7 +14,8 @@
  * `Sub (1)` and `Sub (2)`; they are never folded by name while any identity
  * exists. Fan-out members (Parallel branches, Map items) reuse this contract.
  */
-import { getActionOwnerPath, normalizeExecutionHierarchy, type AgentPathTier } from './executionHierarchy';
+import { getActionOwnerPath, getSubAgentName, normalizeExecutionHierarchy, type AgentPathTier } from './executionHierarchy';
+import type { SubAgentGroupable } from '@/entities/message/lib/subAgentGrouping';
 import { computeBreadcrumbs, type BreadcrumbEntry } from './subAgentBreadcrumbs';
 
 /** Agent kind for the bucket header icon: `'pipeline'`, `'application'` or `''`. */
@@ -180,4 +181,27 @@ export function groupToolkitAuthorizationActions<A extends object>(
     }),
     hasSubAgents: order.length > 0,
   };
+}
+
+function resolveParticipantOwnerName(action: SubAgentGroupable): string {
+  const fromPath = getSubAgentName(action as unknown as Parameters<typeof getSubAgentName>[0]);
+  if (fromPath) return fromPath;
+  if (typeof action.parent_agent_name === 'string' && action.parent_agent_name) {
+    return action.parent_agent_name;
+  }
+  const name = (action as { name?: unknown }).name;
+  return typeof name === 'string' ? name : '';
+}
+
+/** Derive participant kind (`pipeline` | `application`) keyed by sub-agent display name. */
+export function deriveSubAgentTypeByName(actions: readonly SubAgentGroupable[]): SubAgentTypeByName {
+  const map: Record<string, string> = {};
+  for (const action of actions) {
+    const toolMeta = (action as { toolMeta?: Record<string, unknown> }).toolMeta ?? {};
+    const kind = toolMeta['agent_type'] ?? toolMeta['toolkit_type'];
+    if (kind !== 'pipeline' && kind !== 'application') continue;
+    const owner = resolveParticipantOwnerName(action);
+    if (owner) map[owner] = kind;
+  }
+  return map;
 }

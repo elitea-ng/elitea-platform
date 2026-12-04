@@ -117,9 +117,11 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
     () => (action.toolOutputs === undefined ? undefined : convertJsonToString(action.toolOutputs)),
     [action.toolOutputs],
   );
+  const candidateText = action.content || formattedOutputs || '';
+  const cleanCandidate = candidateText.trim().toLowerCase() === 'error' ? '' : candidateText;
   const displayText =
     isError || action.status === 'processing'
-      ? action.content || formattedOutputs || fanoutMemberPreview(action.toolMeta, action.status, isError)
+      ? cleanCandidate || fanoutMemberPreview(action.toolMeta, action.status, isError)
       : '';
 
   const presentation = resolveSemanticStepPresentation(action);

@@ -124,6 +124,9 @@ export interface ToolCallStepWire {
     readonly name?: string;
     readonly model_name?: string;
     readonly display_name?: string;
+    readonly display_target?: string;
+    readonly loaded_skill?: string;
+    readonly agent_type?: string;
     readonly icon_meta?: unknown;
     readonly metadata?: {
       /** Main projects this inert proof. The UI parses its exact versioned shape. */
@@ -132,6 +135,7 @@ export interface ToolCallStepWire {
       readonly toolkit_type?: string;
       readonly display_name?: string;
       readonly agent_type?: string;
+      readonly fanout_v1?: unknown;
     };
   };
   readonly metadata?: {
@@ -140,6 +144,8 @@ export interface ToolCallStepWire {
     readonly original_name?: string;
     readonly checkpoint_ns?: string;
     readonly toolkit_type?: string;
+    readonly agent_type?: string;
+    readonly fanout_v1?: unknown;
     readonly parent_agent_name?: string;
     readonly parent_agent_call_id?: string;
     /** The Worker's ancestry overlay (`[{name, call_id, sibling_ordinal?}]`, ≤3 tiers); read defensively. */

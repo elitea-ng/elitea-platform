@@ -709,3 +709,143 @@ func TestCurrentAgentLegacyInterruptLookalikeIsStillAnError(t *testing.T) {
 		})
 	}
 }
+
+func TestCurrentAgentTraceDisplayTargetAndFanoutPersistence(t *testing.T) {
+	t.Run("allowlisted semantic tools project bounded display_target", func(t *testing.T) {
+		longPath := "references/" + strings.Repeat("a", 300) + "\x07\n.md"
+		cases := []struct {
+			name        string
+			entry       map[string]any
+			wantTarget  string
+			wantSkill   string
+			wantAgentTp string
+		}{
+			{
+				name: "load_skill",
+				entry: map[string]any{
+					"tool_name":   "load_skill",
+					"tool_inputs": map[string]any{"skill": "w3a-multi-artifact-skill", "secret": "redacted-fixture-value"},
+				},
+				wantTarget: "w3a-multi-artifact-skill",
+				wantSkill:  "w3a-multi-artifact-skill",
+			},
+			{
+				name: "read_skill_file_truncates_and_strips_ctrl",
+				entry: map[string]any{
+					"tool_name":   "read_skill_file",
+					"tool_inputs": map[string]any{"skill": "w3a-multi-artifact-skill", "path": longPath},
+				},
+				wantTarget: "references/" + strings.Repeat("a", 245),
+				wantSkill:  "w3a-multi-artifact-skill",
+			},
+			{
+				name: "run_skill_script",
+				entry: map[string]any{
+					"tool_name":   "run_skill_script",
+					"tool_inputs": map[string]any{"skill": "w3a-multi-artifact-skill", "script_path": "scripts/generate_artifacts.py"},
+				},
+				wantTarget: "scripts/generate_artifacts.py",
+				wantSkill:  "w3a-multi-artifact-skill",
+			},
+			{
+				name: "read_project_context",
+				entry: map[string]any{
+					"tool_name":   "read_project_context",
+					"tool_inputs": map[string]any{"entry_path": "architecture/payments.md"},
+				},
+				wantTarget: "architecture/payments.md",
+			},
+			{
+				name: "spawn_agent",
+				entry: map[string]any{
+					"tool_name":   "spawn_agent",
+					"tool_inputs": map[string]any{"label": "fallback", "profile": map[string]any{"name": "Skills Finder"}},
+				},
+				wantTarget: "Skills Finder",
+			},
+			{
+				name: "launch_capability_serde_completed_path",
+				entry: map[string]any{
+					"tool_name":   "launch_capability",
+					"tool_inputs": map[string]any{"kind": "pipeline", "id": 42, "task": "ignore"},
+					"tool_output": `{"Completed":{"output":"done","parent_agent_path":["orchestrator","Release Gate Pipeline"]}}`,
+				},
+				wantTarget:  "Release Gate Pipeline",
+				wantAgentTp: "pipeline",
+			},
+			{
+				name: "launch_capability_id_fallback",
+				entry: map[string]any{
+					"tool_name":   "launch_capability",
+					"tool_inputs": map[string]any{"kind": "agent", "id": 7, "task": "secret prompt"},
+				},
+				wantTarget:  "agent #7",
+				wantAgentTp: "application",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				attrs := currentAgentToolCallAttrs(tc.entry)
+				tm := currentAgentMap(attrs, "tool_meta")
+				if got := currentAgentString(tm["display_target"]); got != tc.wantTarget {
+					t.Fatalf("display_target = %q, want %q", got, tc.wantTarget)
+				}
+				if tc.wantSkill != "" {
+					if got := currentAgentString(tm["loaded_skill"]); got != tc.wantSkill {
+						t.Fatalf("loaded_skill = %q, want %q", got, tc.wantSkill)
+					}
+				}
+				if tc.wantAgentTp != "" {
+					if got := currentAgentString(tm["agent_type"]); got != tc.wantAgentTp {
+						t.Fatalf("agent_type = %q, want %q", got, tc.wantAgentTp)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("non_semantic tools do not leak tool_inputs into attrs", func(t *testing.T) {
+		for _, tool := range []string{"run_code", "http_request"} {
+			attrs := currentAgentToolCallAttrs(map[string]any{
+				"tool_name": tool,
+				"tool_inputs": map[string]any{
+					"skill":      "should-not-copy",
+					"path":       "/etc/passwd",
+					"code":       "print(1)",
+					"headers":    map[string]any{"Authorization": "Bearer secret"},
+					"entry_path": "nope",
+				},
+			})
+			tm := currentAgentMap(attrs, "tool_meta")
+			if _, leaked := tm["display_target"]; leaked {
+				t.Fatalf("%s leaked display_target into attrs.tool_meta: %#v", tool, tm)
+			}
+		}
+	})
+
+	t.Run("fanout_v1 metadata preserves bounded display fields and drops unknown fields", func(t *testing.T) {
+		attrs := currentAgentToolCallAttrs(map[string]any{
+			"tool_name": "worker",
+			"metadata": map[string]any{
+				"fanout_v1": map[string]any{
+					"kind":       "parallel",
+					"node":       "fan_node",
+					"member":     "left",
+					"activation": "act-123",
+					"ordinal":    1,
+					"total":      3,
+					"extra_leak": "drop-me",
+				},
+			},
+		})
+		md := currentAgentMap(attrs, "metadata")
+		fanout := currentAgentMap(md, "fanout_v1")
+		if fanout["kind"] != "parallel" || fanout["node"] != "fan_node" || fanout["ordinal"] != int64(1) || fanout["total"] != int64(3) {
+			t.Fatalf("unexpected normalized fanout_v1 = %#v", fanout)
+		}
+		if _, leaked := fanout["extra_leak"]; leaked {
+			t.Fatalf("fanout_v1 kept unknown key: %#v", fanout)
+		}
+	})
+}

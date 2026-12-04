@@ -5,10 +5,9 @@ const ORCHESTRATOR_PLUMBING_TOOL_NAMES = new Set([
   'describe_capability',
   'wait_agent',
   'spawn_agent',
-  'launch_capability',
 ]);
 
-const CONTEXT_TOOL_NAMES = new Set(['read_project_context', 'search_project_context', 'list_project_context']);
+const CONTEXT_TOOL_NAMES = new Set(['read_project_context', 'load_project_context', 'search_project_context', 'list_project_context']);
 const SKILL_TOOL_NAMES = new Set([
   'load_skill',
   'read_skill_file',
@@ -53,6 +52,53 @@ function firstText(record: Record<string, unknown> | undefined, keys: readonly s
 function plainTextFallback(raw: unknown): string {
   const text = asText(raw);
   return text && !text.startsWith('{') ? text : '';
+}
+
+function parentAgentPathLeaf(container: Record<string, unknown> | undefined): string {
+  const path = container?.['parent_agent_path'];
+  if (!Array.isArray(path)) return '';
+  for (let i = path.length - 1; i >= 0; i--) {
+    const item = path[i];
+    if (typeof item === 'string') {
+      const cleaned = item.trim();
+      if (cleaned) return cleaned;
+    } else if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
+      const name = asText((item as Record<string, unknown>)['name']);
+      if (name) return name;
+    }
+  }
+  return '';
+}
+
+function resolveLaunchCapabilityTarget(action: {
+  readonly toolInputs?: unknown;
+  readonly toolOutputs?: unknown;
+  readonly toolMeta?: Record<string, unknown> | undefined;
+}): string {
+  const metaTarget = asText(action.toolMeta?.['display_target']);
+  if (metaTarget) return metaTarget;
+
+  const outputs = asRecord(action.toolOutputs);
+  const directLeaf = parentAgentPathLeaf(outputs);
+  if (directLeaf) return directLeaf;
+  for (const variant of ['Completed', 'Failed', 'Paused']) {
+    const nestedLeaf = parentAgentPathLeaf(asRecord(outputs?.[variant]));
+    if (nestedLeaf) return nestedLeaf;
+  }
+
+  const inputs = asRecord(action.toolInputs);
+  const explicitName = firstText(inputs, ['name']);
+  if (explicitName) return explicitName;
+
+  const kind = asText(inputs?.['kind']);
+  const rawId = inputs?.['id'];
+  const positiveId =
+    (typeof rawId === 'number' && Number.isInteger(rawId) && rawId > 0) ||
+    (typeof rawId === 'string' && /^\d+$/.test(rawId.trim()) && Number(rawId.trim()) > 0);
+  if (kind && positiveId) {
+    return `${kind} #${String(rawId).trim()}`;
+  }
+  return '';
 }
 
 export interface SemanticStepPresentation {
@@ -102,6 +148,9 @@ export function isOrchestratorPlumbingAction(
     readonly original_name?: string | null | undefined;
     readonly status?: string | null | undefined;
     readonly isError?: boolean | undefined;
+    readonly toolInputs?: unknown;
+    readonly toolOutputs?: unknown;
+    readonly toolMeta?: Record<string, unknown> | undefined;
   },
 ): boolean {
   if (isReasoningAction(action)) return false;
@@ -109,6 +158,9 @@ export function isOrchestratorPlumbingAction(
   if (action.isError || action.status === 'error' || action.status === 'action_required') return false;
   const name = asText(action.name).toLowerCase();
   const originalName = asText(action.original_name).toLowerCase();
+  if (name === 'launch_capability' || originalName === 'launch_capability') {
+    return resolveLaunchCapabilityTarget(action) === '';
+  }
   return ORCHESTRATOR_PLUMBING_TOOL_NAMES.has(name) || ORCHESTRATOR_PLUMBING_TOOL_NAMES.has(originalName);
 }
 
@@ -130,7 +182,17 @@ export function resolveSemanticStepPresentation(
   const inputs = asRecord(action.toolInputs);
   const outputs = asRecord(action.toolOutputs);
   const rawArgText = plainTextFallback(action.toolInputs);
+  const metaTarget = asText(action.toolMeta?.['display_target']);
+  const loadedSkill = asText(action.toolMeta?.['loaded_skill']);
 
+  if (lower === 'launch_capability' || rawName.toLowerCase() === 'launch_capability') {
+    return {
+      category: 'toolkit',
+      labelKey: 'features.chatMessages.delegation.v3CalledSavedEntity',
+      labelDefault: 'Called saved:',
+      target: resolveLaunchCapabilityTarget(action) || rawArgText || 'Saved entity',
+    };
+  }
   if (lower === 'run_skill_script' || rawName.toLowerCase() === 'run_skill_script') {
     return {
       category: 'skill',
@@ -138,7 +200,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillCodeRunning'
         : 'features.chatMessages.stepCategory.skillCodeExec',
       labelDefault: isRunning ? 'Executing skill code file:' : 'Executed skill code file:',
-      target: firstText(inputs, ['script_path', 'path', 'file']) || firstText(outputs, ['script_path', 'path']) || firstText(inputs, ['skill', 'skill_name']) || rawArgText || 'Skill script',
+      target: firstText(inputs, ['script_path', 'path', 'file']) || firstText(outputs, ['script_path', 'path']) || firstText(inputs, ['skill', 'skill_name']) || metaTarget || loadedSkill || rawArgText || 'Skill script',
     };
   }
   if (lower === 'read_skill_file' || lower === 'load_skill_resource' || rawName.toLowerCase() === 'read_skill_file' || rawName.toLowerCase() === 'load_skill_resource') {
@@ -148,7 +210,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillFileLoading'
         : 'features.chatMessages.stepCategory.skillFileLoad',
       labelDefault: isRunning ? 'Loading skill file:' : 'Loaded skill file:',
-      target: firstText(inputs, ['path', 'file', 'file_path', 'resource_path']) || firstText(outputs, ['path', 'file_path']) || firstText(inputs, ['skill', 'skill_name']) || rawArgText || 'Skill file',
+      target: firstText(inputs, ['path', 'file', 'file_path', 'resource_path']) || firstText(outputs, ['path', 'file_path']) || firstText(inputs, ['skill', 'skill_name']) || metaTarget || loadedSkill || rawArgText || 'Skill file',
     };
   }
   if (lower === 'load_skill' || rawName.toLowerCase() === 'load_skill') {
@@ -158,7 +220,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillLoading'
         : 'features.chatMessages.stepCategory.skill',
       labelDefault: isRunning ? 'Loading skill:' : 'Loaded skill:',
-      target: firstText(inputs, ['skill', 'skill_name', 'name']) || firstText(outputs, ['skill', 'skill_name', 'name']) || rawArgText || 'Skill',
+      target: firstText(inputs, ['skill', 'skill_name', 'name']) || firstText(outputs, ['skill', 'skill_name', 'name']) || metaTarget || loadedSkill || rawArgText || 'Skill',
     };
   }
   if (lower === 'list_skills' || rawName.toLowerCase() === 'list_skills') {
@@ -168,7 +230,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillListing'
         : 'features.chatMessages.stepCategory.skillList',
       labelDefault: isRunning ? 'Listing skills:' : 'Listed skills:',
-      target: firstText(inputs, ['query', 'filter']) || rawArgText || 'Available skills',
+      target: firstText(inputs, ['query', 'filter']) || metaTarget || rawArgText || 'Available skills',
     };
   }
   if (lower === 'search_project_context' || rawName.toLowerCase() === 'search_project_context') {
@@ -178,7 +240,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.contextSearching'
         : 'features.chatMessages.stepCategory.contextSearch',
       labelDefault: isRunning ? 'Searching project context:' : 'Searched project context:',
-      target: firstText(inputs, ['query']) || rawArgText || 'Project context',
+      target: firstText(inputs, ['query']) || metaTarget || rawArgText || 'Project context',
     };
   }
   if (lower === 'list_project_context' || rawName.toLowerCase() === 'list_project_context') {
@@ -188,7 +250,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.contextListing'
         : 'features.chatMessages.stepCategory.contextList',
       labelDefault: isRunning ? 'Listing project context:' : 'Listed project context:',
-      target: firstText(inputs, ['prefix', 'path']) || rawArgText || 'Project entries',
+      target: firstText(inputs, ['prefix', 'path']) || metaTarget || rawArgText || 'Project entries',
     };
   }
   if (category === 'context') {
@@ -198,7 +260,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.contextLoading'
         : 'features.chatMessages.stepCategory.context',
       labelDefault: isRunning ? 'Loading project context:' : 'Loaded project context:',
-      target: firstText(inputs, ['entry_path', 'path', 'title', 'query']) || firstText(outputs, ['entry_path', 'path', 'title']) || rawArgText || 'Project context',
+      target: firstText(inputs, ['entry_path', 'path', 'title', 'query']) || firstText(outputs, ['entry_path', 'path', 'title']) || metaTarget || rawArgText || 'Project context',
     };
   }
   if (category === 'skill') {
@@ -208,7 +270,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillLoading'
         : 'features.chatMessages.stepCategory.skill',
       labelDefault: isRunning ? 'Loading skill:' : 'Loaded skill:',
-      target: firstText(inputs, ['script_path', 'path', 'file', 'skill', 'skill_name', 'name']) || rawArgText || 'Skill',
+      target: firstText(inputs, ['script_path', 'path', 'file', 'skill', 'skill_name', 'name']) || metaTarget || loadedSkill || rawArgText || 'Skill',
     };
   }
   const toolkitName = asText(action.toolMeta?.['display_name']) || asText(action.toolMeta?.['toolkit_name']);

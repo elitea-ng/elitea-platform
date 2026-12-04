@@ -56,6 +56,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -254,7 +255,44 @@ func (h *Handler) listSteps(
 SELECT trace.id, trace.message_group_id, trace.kind, trace.tool_name,
        trace.parent_agent_name, trace.parent_agent_call_id,
        trace.started_at, trace.finished_at, trace.is_error,
-       trace.step_type, trace.model_name, trace.finish_reason, trace.attrs
+       trace.step_type, trace.model_name, trace.finish_reason, trace.attrs,
+       CASE
+           WHEN trace.kind = 'tool_call'
+            AND COALESCE(trace.attrs->'tool_meta'->>'display_target', '') = ''
+            AND trace.tool_name IN (
+                'load_skill', 'read_skill_file', 'load_skill_resource',
+                'run_skill_script', 'list_skills',
+                'read_project_context', 'load_project_context',
+                'search_project_context', 'list_project_context',
+                'spawn_agent', 'launch_capability'
+            )
+           THEN LEFT(COALESCE(CASE trace.tool_name
+               WHEN 'run_skill_script' THEN COALESCE(NULLIF(trace.tool_inputs->>'script_path', ''), NULLIF(trace.tool_inputs->>'path', ''), NULLIF(trace.tool_inputs->>'file', ''), NULLIF(trace.tool_inputs->>'skill', ''), NULLIF(trace.tool_inputs->>'skill_name', ''))
+               WHEN 'read_skill_file' THEN COALESCE(NULLIF(trace.tool_inputs->>'path', ''), NULLIF(trace.tool_inputs->>'file', ''), NULLIF(trace.tool_inputs->>'file_path', ''), NULLIF(trace.tool_inputs->>'resource_path', ''), NULLIF(trace.tool_inputs->>'skill', ''))
+               WHEN 'load_skill_resource' THEN COALESCE(NULLIF(trace.tool_inputs->>'path', ''), NULLIF(trace.tool_inputs->>'file', ''), NULLIF(trace.tool_inputs->>'resource_path', ''), NULLIF(trace.tool_inputs->>'skill', ''))
+               WHEN 'load_skill' THEN COALESCE(NULLIF(trace.tool_inputs->>'skill', ''), NULLIF(trace.tool_inputs->>'skill_name', ''), NULLIF(trace.tool_inputs->>'name', ''))
+               WHEN 'list_skills' THEN COALESCE(NULLIF(trace.tool_inputs->>'query', ''), NULLIF(trace.tool_inputs->>'filter', ''))
+               WHEN 'read_project_context' THEN COALESCE(NULLIF(trace.tool_inputs->>'entry_path', ''), NULLIF(trace.tool_inputs->>'path', ''), NULLIF(trace.tool_inputs->>'title', ''), NULLIF(trace.tool_inputs->>'query', ''))
+               WHEN 'load_project_context' THEN COALESCE(NULLIF(trace.tool_inputs->>'entry_path', ''), NULLIF(trace.tool_inputs->>'path', ''), NULLIF(trace.tool_inputs->>'title', ''), NULLIF(trace.tool_inputs->>'query', ''))
+               WHEN 'search_project_context' THEN NULLIF(trace.tool_inputs->>'query', '')
+               WHEN 'list_project_context' THEN COALESCE(NULLIF(trace.tool_inputs->>'prefix', ''), NULLIF(trace.tool_inputs->>'path', ''))
+               WHEN 'spawn_agent' THEN COALESCE(NULLIF(trace.tool_inputs->'profile'->>'name', ''), NULLIF(trace.tool_inputs->>'display_name', ''), NULLIF(trace.tool_inputs->>'label', ''))
+               WHEN 'launch_capability' THEN COALESCE(NULLIF(trace.tool_inputs->>'name', ''), CASE WHEN NULLIF(trace.tool_inputs->>'kind', '') IS NOT NULL AND NULLIF(trace.tool_inputs->>'id', '') IS NOT NULL THEN (trace.tool_inputs->>'kind') || ' #' || (trace.tool_inputs->>'id') END)
+           END, ''), 256)
+           ELSE ''
+       END AS fallback_target,
+       CASE
+           WHEN trace.kind = 'tool_call'
+            AND trace.tool_name = 'launch_capability'
+            AND COALESCE(trace.attrs->'tool_meta'->>'agent_type', '') = ''
+           THEN CASE LOWER(COALESCE(trace.tool_inputs->>'kind', ''))
+               WHEN 'pipeline' THEN 'pipeline'
+               WHEN 'agent' THEN 'application'
+               WHEN 'application' THEN 'application'
+               ELSE ''
+           END
+           ELSE ''
+       END AS fallback_agent_type
 FROM %s.chat_message_trace_step AS trace
 JOIN %s.chat_message_group AS message_group ON message_group.id = trace.message_group_id
 WHERE %s
@@ -273,15 +311,18 @@ LIMIT %s OFFSET %s`,
 	for pgRows.Next() {
 		var item listItem
 		var attrs []byte
+		var fallbackTarget string
+		var fallbackAgentType string
 		if err := pgRows.Scan(
 			&item.ID, &item.MessageGroupID, &item.Kind, &item.ToolName,
 			&item.ParentAgentName, &item.ParentAgentCallID,
 			&item.StartedAt, &item.FinishedAt, &item.IsError,
 			&item.StepType, &item.ModelName, &item.FinishReason, &attrs,
+			&fallbackTarget, &fallbackAgentType,
 		); err != nil {
 			return nil, err
 		}
-		item.Attrs = rawJSON(attrs)
+		item.Attrs = mergeFallbackDisplayTarget(attrs, fallbackTarget, fallbackAgentType)
 		items = append(items, item)
 	}
 	return items, pgRows.Err()
@@ -499,6 +540,61 @@ func rawJSON(raw []byte) any {
 		return nil
 	}
 	return json.RawMessage(raw)
+}
+
+const fallbackDisplayTargetMaxRunes = 256
+
+func sanitizeFallbackText(value string) string {
+	var b strings.Builder
+	b.Grow(len(value))
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	cleaned := strings.TrimSpace(b.String())
+	if cleaned == "" {
+		return ""
+	}
+	if utf8.RuneCountInString(cleaned) > fallbackDisplayTargetMaxRunes {
+		runes := []rune(cleaned)
+		return strings.TrimSpace(string(runes[:fallbackDisplayTargetMaxRunes]))
+	}
+	return cleaned
+}
+
+func mergeFallbackDisplayTarget(attrsRaw []byte, fallbackTarget, fallbackAgentType string) any {
+	target := sanitizeFallbackText(fallbackTarget)
+	agentType := sanitizeFallbackText(fallbackAgentType)
+	if target == "" && agentType == "" {
+		return rawJSON(attrsRaw)
+	}
+	var attrs map[string]any
+	if len(attrsRaw) > 0 {
+		if err := json.Unmarshal(attrsRaw, &attrs); err != nil {
+			return rawJSON(attrsRaw)
+		}
+	}
+	if attrs == nil {
+		attrs = map[string]any{}
+	}
+	toolMeta, ok := attrs["tool_meta"].(map[string]any)
+	if !ok || toolMeta == nil {
+		toolMeta = map[string]any{}
+	}
+	if target != "" {
+		if existing, _ := toolMeta["display_target"].(string); strings.TrimSpace(existing) == "" {
+			toolMeta["display_target"] = target
+		}
+	}
+	if agentType != "" {
+		if existing, _ := toolMeta["agent_type"].(string); strings.TrimSpace(existing) == "" {
+			toolMeta["agent_type"] = agentType
+		}
+	}
+	attrs["tool_meta"] = toolMeta
+	return attrs
 }
 
 func writeJSON(w http.ResponseWriter, code int, payload any) {

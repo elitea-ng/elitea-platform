@@ -8413,6 +8413,7 @@
   "features.chatMessages.delegation.savedPipeline": "Calling saved pipeline:",
   "features.chatMessages.delegation.subagent": "Spawning subagent:",
   "features.chatMessages.delegation.v3CalledSaved": "Called saved",
+  "features.chatMessages.delegation.v3CalledSavedEntity": "Called saved:",
   "features.chatMessages.delegation.v3Spawned": "Spawned",
   "features.chatMessages.emptyThought": "No reasoning text recorded.",
   "features.chatMessages.executionTreeTitle": "Execution tree",

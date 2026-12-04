@@ -69,7 +69,9 @@ describe('groupTraceStepsByMessageGroup', () => {
     expect(status?.tool_meta?.display_name).toBe('Status');
     expect(status?.timestamp_finish).toBe('2026-09-18T10:00:02Z');
     expect(status?.error).toBeUndefined();
-    expect(create?.error).toBe('error');
+    expect(create?.is_error).toBe(true);
+    expect(create?.status).toBe('error');
+    expect(create?.error).toBeUndefined();
   });
 
   it('carries the row identity the modal fetches the body with', () => {
@@ -137,5 +139,37 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
     const coordStep = (message.toolActions ?? []).find((action) => action.traceStepId === 99);
     expect(coordStep?.parent_agent_name).toBeNull();
     expect(coordStep?.toolMeta).toMatchObject({ ls_model_name: 'gpt-5.6-luna' });
+  });
+
+  it('round-trips display_target, loaded_skill, agent_type, and fanout_v1 onto restored toolActions', () => {
+    const semanticRows: readonly TraceStepRow[] = [
+      {
+        id: 201,
+        message_group_id: 1121,
+        kind: 'tool_call',
+        tool_name: 'run_skill_script',
+        started_at: '2026-09-18T10:00:01Z',
+        finished_at: '2026-09-18T10:00:02Z',
+        is_error: false,
+        attrs: {
+          tool_meta: {
+            display_target: 'scripts/generate_artifacts.py',
+            loaded_skill: 'w3a-multi-artifact-skill',
+            agent_type: 'pipeline',
+          },
+          metadata: {
+            fanout_v1: { kind: 'parallel', ordinal: 1, total: 2 },
+          },
+        },
+      },
+    ];
+    const message = normaliseAssistantMessage(group({}), [], undefined, groupTraceStepsByMessageGroup(semanticRows).get('1121'));
+    const [restored] = message.toolActions ?? [];
+    expect(restored?.toolMeta).toMatchObject({
+      display_target: 'scripts/generate_artifacts.py',
+      loaded_skill: 'w3a-multi-artifact-skill',
+      agent_type: 'pipeline',
+      fanout_v1: { kind: 'parallel', ordinal: 1, total: 2 },
+    });
   });
 });

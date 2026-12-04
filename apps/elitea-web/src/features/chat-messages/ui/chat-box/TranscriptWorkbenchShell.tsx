@@ -27,10 +27,10 @@ function WorkbenchBody({ footer, children }: { readonly footer?: ReactNode; read
     >
       <Box
         sx={{
-          flex: 1,
+          flex: isOpen && !isFull ? '1 1 50%' : 1,
           minHeight: 0,
-          minWidth: 0,
-          display: isFull ? 'none' : isOpen ? { xs: 'none', md: 'flex' } : 'flex',
+          minWidth: isOpen && !isFull ? { xs: 0, md: 360 } : 0,
+          display: isFull ? 'none' : isOpen ? (viewer?.railOpen ? { xs: 'none', xl: 'flex' } : { xs: 'none', md: 'flex' }) : 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
         }}

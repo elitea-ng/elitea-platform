@@ -127,9 +127,16 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
     () => (open ? toolPayloadText(toolAction.toolOutputs ?? toolAction.content) : ''),
     [open, toolAction.toolOutputs, toolAction.content],
   );
-  // Only a RESTORED pin with nothing of its own asks for anything: a live step
-  // carries its body and no row identity, so this never fires for one.
-  const detail = useTraceStepDetail(toolAction, open && ownInput === '' && ownOutput === '');
+  // Only a RESTORED pin missing input or output fetches its row detail: a live step
+  // carries its body and no traceStepId, so this never fires for one.
+  const hasPlaceholderErrorOnly = ownOutput.trim().toLowerCase() === 'error';
+  const detail = useTraceStepDetail(
+    toolAction,
+    open &&
+      toolAction.traceStepId !== undefined &&
+      ownInput === '' &&
+      (ownOutput === '' || hasPlaceholderErrorOnly),
+  );
   const inputText = useMemo(() => {
     if (!open) return '';
     const resolvedInput = ownInput === '' && detail !== undefined ? toolPayloadText(detail.toolInputs) : ownInput;
@@ -137,12 +144,13 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
   }, [detail, open, ownInput, toolAction.toolMeta]);
   const outputText = useMemo(() => {
     if (!open) return '';
-    const resolvedOutput = ownOutput === '' && detail !== undefined ? detail.output : ownOutput;
+    const resolvedOutput =
+      (ownOutput === '' || hasPlaceholderErrorOnly) && detail !== undefined ? detail.output : ownOutput;
     return (
       resolvedOutput ||
       fanoutMemberFallbackOutput(toolAction.toolMeta, toolAction.status, Boolean(toolAction.isError))
     );
-  }, [detail, open, ownOutput, toolAction.isError, toolAction.status, toolAction.toolMeta]);
+  }, [detail, hasPlaceholderErrorOnly, open, ownOutput, toolAction.isError, toolAction.status, toolAction.toolMeta]);
   const artifactRefs = useMemo(
     () => (open ? extractToolArtifactRefs(outputText || toolAction.toolOutputs, toolAction.toolMeta) : []),
     [open, outputText, toolAction.toolOutputs, toolAction.toolMeta],

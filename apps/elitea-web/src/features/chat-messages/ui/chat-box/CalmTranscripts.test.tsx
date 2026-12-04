@@ -654,4 +654,155 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     await user.click(stepToggle);
     expect(within(viewer).getByTestId('chat-transcript-view-details')).toBeVisible();
   });
+
+  it('restores exact semantic names, saved-entity launch_capability labels, and error ToolModal details after reload', async () => {
+    const user = userEvent.setup();
+    const { http, HttpResponse } = await import('msw');
+    const { server } = await import('@/test/setup');
+    const { configureGeneratedClient } = await import('@/shared/api/generated/mutator');
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+
+    const requestedGroupIds: string[] = [];
+    server.use(
+      http.get('*/elitea_core/message_trace/prompt_lib/1/103', ({ request }) => {
+        const url = new URL(request.url);
+        requestedGroupIds.push(url.searchParams.get('message_group_id') ?? '');
+        return HttpResponse.json({
+          id: 103,
+          message_group_id: 24,
+          kind: 'tool_call',
+          tool_name: 'run_skill_script',
+          tool_inputs: { skill: 'w3a-multi-artifact-skill', script_path: 'scripts/generate_artifacts.py' },
+          tool_output: '{"error":"output_artifact_upload_failed","detail":"HTTP 404: bucket not found"}',
+          is_error: true,
+        });
+      }),
+    );
+
+    const at = '2026-12-04T10:00:00Z';
+
+    const reloadedActions = asActions([
+      {
+        id: 'trace-101',
+        type: 'tool',
+        name: 'load_skill',
+        status: 'complete',
+        created_at: at,
+        timestamp: at,
+        traceStepId: 101,
+        traceMessageGroupId: 24,
+        toolMeta: { display_target: 'w3a-multi-artifact-skill', loaded_skill: 'w3a-multi-artifact-skill' },
+      },
+      {
+        id: 'trace-102',
+        type: 'tool',
+        name: 'read_skill_file',
+        status: 'complete',
+        created_at: at,
+        timestamp: at,
+        traceStepId: 102,
+        traceMessageGroupId: 24,
+        toolMeta: { display_target: 'references/guide.md', loaded_skill: 'w3a-multi-artifact-skill' },
+      },
+      {
+        id: 'trace-103',
+        type: 'tool',
+        name: 'run_skill_script',
+        status: 'error',
+        isError: true,
+        created_at: at,
+        timestamp: at,
+        traceStepId: 103,
+        traceMessageGroupId: 24,
+        toolMeta: { display_target: 'scripts/generate_artifacts.py', loaded_skill: 'w3a-multi-artifact-skill' },
+      },
+      {
+        id: 'trace-104',
+        type: 'tool',
+        name: 'read_project_context',
+        status: 'complete',
+        created_at: at,
+        timestamp: at,
+        traceStepId: 104,
+        traceMessageGroupId: 24,
+        toolMeta: { display_target: 'architecture/payments.md' },
+      },
+      {
+        id: 'trace-105',
+        type: 'tool',
+        name: 'launch_capability',
+        status: 'complete',
+        created_at: at,
+        timestamp: at,
+        traceStepId: 105,
+        traceMessageGroupId: 24,
+        toolMeta: { display_target: 'w3a-saved-analyst-openai', agent_type: 'application' },
+      },
+      {
+        id: 'trace-106',
+        type: 'tool',
+        name: 'ReviewStep',
+        status: 'complete',
+        created_at: at,
+        timestamp: at,
+        traceStepId: 106,
+        traceMessageGroupId: 24,
+        parent_agent_name: 'ReleasePipeline',
+        parent_agent_call_id: 'call-rel-1',
+        parent_agent_path: [{ name: 'ReleasePipeline', call_id: 'call-rel-1' }],
+        toolMeta: { agent_type: 'pipeline', fanout_v1: { kind: 'parallel', ordinal: 1, total: 2 } },
+      },
+      {
+        id: 'trace-107',
+        type: 'tool',
+        name: 'ScanStep',
+        status: 'complete',
+        created_at: at,
+        timestamp: at,
+        traceStepId: 107,
+        traceMessageGroupId: 24,
+        parent_agent_name: 'SecurityAgent',
+        parent_agent_call_id: 'call-sec-1',
+        parent_agent_path: [{ name: 'SecurityAgent', call_id: 'call-sec-1' }],
+        toolMeta: { agent_type: 'application', fanout_v1: { kind: 'parallel', ordinal: 2, total: 2 } },
+      },
+    ]);
+
+    const message: ChatMessage = {
+      id: 'msg-reload-semantic',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: 'Summary.',
+      createdAt: at,
+      toolActions: reloadedActions as unknown as ChatMessage['toolActions'],
+    };
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[message]} projectId="1" />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    expect(screen.getByText('w3a-multi-artifact-skill')).toBeVisible();
+    expect(screen.getByText('references/guide.md')).toBeVisible();
+    expect(screen.getByText('scripts/generate_artifacts.py')).toBeVisible();
+    expect(screen.getByText('architecture/payments.md')).toBeVisible();
+    expect(screen.getByText('Called saved:')).toBeVisible();
+    expect(screen.getByText('w3a-saved-analyst-openai')).toBeVisible();
+    expect(screen.queryByText('launch_capability')).toBeNull();
+    expect(screen.queryByText('Skill')).toBeNull();
+    expect(screen.queryByText('Skill file')).toBeNull();
+    expect(screen.queryByText('Skill script')).toBeNull();
+    expect(screen.queryByText('error')).toBeNull();
+    expect(screen.getByText('Saved Pipeline')).toBeVisible();
+    expect(screen.getByText('Saved Agent')).toBeVisible();
+    expect(screen.getByTestId('chat-fanout-parallel-group')).toHaveTextContent('Parallel · 2 concurrent runs');
+
+    const failedRow = screen.getByText('scripts/generate_artifacts.py');
+    await user.click(failedRow);
+    await waitFor(() => expect(requestedGroupIds).toEqual(['24']));
+    expect(await screen.findByText(/output_artifact_upload_failed/)).toBeVisible();
+  });
 });

@@ -85,7 +85,17 @@ export function TranscriptStepRow({
   }
 
   if (step.kind !== 'child_call' && step.kind !== 'message_out') {
-    if (isOrchestratorPlumbingAction({ name: step.name, type: 'tool', status: step.status, isError: step.isError })) {
+    if (
+      isOrchestratorPlumbingAction({
+        name: step.name,
+        type: 'tool',
+        status: step.status,
+        isError: step.isError,
+        toolInputs: step.toolInputs,
+        toolOutputs: step.toolOutputs,
+        toolMeta: step.toolMeta,
+      })
+    ) {
       return null;
     }
   }

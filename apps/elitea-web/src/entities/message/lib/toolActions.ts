@@ -227,23 +227,35 @@ function resolveToolActionName(step: ToolCallStepWire): string {
   return step.tool_name || step.name || 'Tool Call';
 }
 
+function extractSemanticToolMeta(step: ToolCallStepWire): Record<string, unknown> {
+  const toolMeta = step.tool_meta ?? {};
+  const nestedMeta = toolMeta.metadata ?? {};
+  const meta = step.metadata ?? {};
+  const out: Record<string, unknown> = {
+    agent_type: toolMeta.agent_type ?? nestedMeta.agent_type ?? meta.agent_type,
+  };
+  if (toolMeta.display_target !== undefined) out.display_target = toolMeta.display_target;
+  if (toolMeta.loaded_skill !== undefined) out.loaded_skill = toolMeta.loaded_skill;
+  const fanout = nestedMeta.fanout_v1 ?? meta.fanout_v1;
+  if (fanout !== undefined) out.fanout_v1 = fanout;
+  if (step.pause) out.pause = step.pause;
+  return out;
+}
+
 /** `toolMeta` object (lines 225-236). */
-function buildToolCallMeta(
-  step: ToolCallStepWire,
-  toolkitName: string,
-  toolkitType: string,
-): Record<string, unknown> {
+function buildToolCallMeta(step: ToolCallStepWire, toolkitName: string, toolkitType: string): Record<string, unknown> {
+  const toolMeta = step.tool_meta ?? {};
+  const meta = step.metadata ?? {};
   return {
-    ls_model_name: step.tool_meta?.model_name,
+    ls_model_name: toolMeta.model_name,
     toolkit_name: toolkitName,
-    display_name: step.tool_meta?.display_name || step.tool_meta?.metadata?.display_name,
+    display_name: toolMeta.display_name || toolMeta.metadata?.display_name,
     toolkit_type: toolkitType,
-    mcp_server_url: step.metadata?.mcp_server_url,
-    langgraph_node: step.metadata?.langgraph_node,
-    icon_meta: step.tool_meta?.icon_meta,
-    agent_type: step.tool_meta?.metadata?.agent_type,
+    mcp_server_url: meta.mcp_server_url,
+    langgraph_node: meta.langgraph_node,
+    icon_meta: toolMeta.icon_meta,
+    ...extractSemanticToolMeta(step),
     ...codeDebugToolMeta(step),
-    ...(step.pause ? { pause: step.pause } : {}),
   };
 }
 
@@ -348,7 +360,7 @@ function isWrapperCompletion(action: ToolActionDraft, name: string): boolean {
     !action.parent_agent_name &&
     (action.name === name || action.original_name === name) &&
     !action.isError &&
-    !!action.toolOutputs
+    Boolean(action.toolOutputs || (action.traceStepId !== undefined && action.status === ToolActionStatus.complete))
   );
 }
 

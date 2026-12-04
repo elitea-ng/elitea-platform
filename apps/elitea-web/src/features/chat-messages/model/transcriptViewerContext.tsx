@@ -35,7 +35,7 @@ export interface TranscriptViewerProviderProps {
 export function TranscriptViewerProvider({ runs, onSteerRun, children }: TranscriptViewerProviderProps): ReactNode {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [viewerMode, setViewerMode] = useState<TranscriptViewerMode>('closed');
-  const [railOpen, setRailOpen] = useState<boolean>(true);
+  const [railOpen, setRailOpen] = useState<boolean>(() => (typeof window === 'undefined' ? true : window.innerWidth >= 1440));
 
   const runById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
 
@@ -63,7 +63,11 @@ export function TranscriptViewerProvider({ runs, onSteerRun, children }: Transcr
   }, []);
 
   const toggleFullView = useCallback(() => {
-    setViewerMode((prev) => (prev === 'full' ? 'split' : 'full'));
+    setViewerMode((prev) => {
+      const next = prev === 'full' ? 'split' : 'full';
+      if (next === 'full') setRailOpen(true);
+      return next;
+    });
   }, []);
 
   const toggleRail = useCallback(() => {

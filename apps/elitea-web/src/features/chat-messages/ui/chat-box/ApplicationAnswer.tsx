@@ -33,6 +33,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
+import { deriveSubAgentTypeByName } from '../../lib/approvalBuckets';
 import { messageNodeRecoveryBinding } from '../../lib/nodeRecoveryBinding';
 import { NodeRecoveryNotice } from './NodeRecoveryNotice';
 import { SkippedCapabilitiesNotice } from './SkippedCapabilitiesNotice';
@@ -185,6 +186,8 @@ export function ApplicationAnswer({
     return { swarmChildActions: swarm, nonSwarmChildActions: others };
   }, [toolActions, isProcessing]);
 
+  const subAgentTypeByName = useMemo(() => deriveSubAgentTypeByName(nonSwarmChildActions), [nonSwarmChildActions]);
+
   const authRequiredActions = useMemo(
     () => toolActions.filter((action) => asDraft(action).status === ToolActionStatus.actionRequired),
     [toolActions],
@@ -269,7 +272,14 @@ export function ApplicationAnswer({
 
       {!isProcessing && toolActions.length === 0 && <PersistedMessageTrace value={answer.persistedTrace} />}
 
-      {nonSwarmChildActions.length > 0 && <ApplicationAnswerThinking actions={nonSwarmChildActions} isStreaming={isActivelyProcessing} pendingInstanceKeys={pendingInstanceKeys} />}
+      {nonSwarmChildActions.length > 0 && (
+        <ApplicationAnswerThinking
+          actions={nonSwarmChildActions}
+          isStreaming={isActivelyProcessing}
+          subAgentTypeByName={subAgentTypeByName}
+          pendingInstanceKeys={pendingInstanceKeys}
+        />
+      )}
 
       <CloudSubAgents lanes={answer.subAgents} notices={answer.delegationNotices} />
 

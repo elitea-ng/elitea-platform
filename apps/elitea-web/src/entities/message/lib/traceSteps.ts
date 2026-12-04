@@ -95,8 +95,8 @@ function toToolCallStep(row: TraceStepRow): ToolCallStepWire {
     ...(toolMeta === undefined ? {} : { tool_meta: toolMeta }),
     ...(row.started_at ? { timestamp_start: row.started_at } : {}),
     ...(row.finished_at ? { timestamp_finish: row.finished_at } : {}),
-    ...(status === undefined ? {} : { status }),
-    ...(row.is_error === true ? { is_error: true, error: 'error' } : {}),
+    ...(status === undefined ? (row.is_error === true ? { status: 'error' } : {}) : { status }),
+    ...(row.is_error === true ? { is_error: true } : {}),
   };
 }
 
