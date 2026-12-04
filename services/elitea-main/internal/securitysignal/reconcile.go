@@ -110,7 +110,8 @@ const (
 	reconcileSourceRefusals = "refusals"
 )
 
-// The candidate queries: by time through the tables' own indexes
+// The candidate queries ($6 of the verdict query is guardrailoutcome.Pass,
+// bound, never spelled): by time through the tables' own indexes
 // (idx_guardrail_verdicts_time; idx_llm_request_logs_errors, partial on
 // status >= 400), keyset-paged on (occurred_at, id), bounded by the window
 // and the grace, anti-joined to the ledger's unique event_id (both columns
@@ -124,7 +125,7 @@ SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0), COALESC
  WHERE v.occurred_at >= $1 AND v.occurred_at < $2
    AND (v.occurred_at, v.id) > ($3, $4)
    AND v.event_id IS NOT NULL
-   AND v.outcome <> 'pass'
+   AND v.outcome <> $6
    AND NOT EXISTS (SELECT 1 FROM elitea_runtime.security_signals s
                     WHERE s.event_id = v.event_id AND s.signal_type <> 'chain.epoch_link')
  ORDER BY v.occurred_at, v.id
@@ -579,11 +580,11 @@ func (r *Reconciler) dropFolded(ctx context.Context, tx pgx.Tx, inputs []Input) 
 
 // read returns a page of candidate rows of a source.
 func (r *Reconciler) read(ctx context.Context, tx pgx.Tx, source string, c *reconcileCursor, lower, upper time.Time) ([]reconcileRow, error) {
-	query := reconcileVerdictQuery
+	query, args := reconcileVerdictQuery, []any{lower, upper, c.at, c.id, r.cfg.PageSize, guardrailoutcome.Pass}
 	if source == reconcileSourceRefusals {
-		query = reconcileRefusalQuery
+		query, args = reconcileRefusalQuery, args[:5]
 	}
-	rows, err := tx.Query(ctx, query, lower, upper, c.at, c.id, r.cfg.PageSize)
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", source, err)
 	}
