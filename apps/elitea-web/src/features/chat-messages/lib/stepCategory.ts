@@ -1,5 +1,3 @@
-import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
-
 export type SemanticStepCategory = 'context' | 'skill' | 'mcp' | 'toolkit';
 
 const ORCHESTRATOR_PLUMBING_TOOL_NAMES = new Set([
@@ -24,13 +22,47 @@ function asText(value: unknown): string {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>;
+        }
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+function firstText(record: Record<string, unknown> | undefined, keys: readonly string[]): string {
+  if (!record) return '';
+  for (const key of keys) {
+    const text = asText(record[key]);
+    if (text) return text;
+  }
+  return '';
+}
+
+export interface SemanticStepPresentation {
+  readonly category: SemanticStepCategory;
+  readonly labelKey: string;
+  readonly labelDefault: string;
+  readonly target: string;
 }
 
 /** Classifies a tool action into Context, Skill, MCP, or Toolkit for calm activity rows. */
-export function classifyStepCategory(action: Pick<ToolActionDraft, 'name' | 'original_name' | 'toolMeta'>): SemanticStepCategory {
+function classifyStepCategory(action: {
+  readonly name?: string | undefined;
+  readonly original_name?: string | undefined;
+  readonly toolMeta?: Record<string, unknown> | undefined;
+}): SemanticStepCategory {
   const name = asText(action.name).toLowerCase();
   const originalName = asText(action.original_name).toLowerCase();
   const toolkitType = asText(action.toolMeta?.['toolkit_type']).toLowerCase();
@@ -75,26 +107,112 @@ export function isOrchestratorPlumbingAction(
   return ORCHESTRATOR_PLUMBING_TOOL_NAMES.has(name) || ORCHESTRATOR_PLUMBING_TOOL_NAMES.has(originalName);
 }
 
-/** Concise target label extracted from tool metadata or arguments. */
-export function extractSemanticTarget(action: Pick<ToolActionDraft, 'name' | 'toolInputs' | 'toolMeta'>): string {
-  const name = asText(action.name);
-  const lowerName = name.toLowerCase();
+/** Resolves calm V3 category, action verb label, and semantic target without exposing internal skill/context tool names. */
+export function resolveSemanticStepPresentation(
+  action: {
+    readonly name?: string | undefined;
+    readonly original_name?: string | undefined;
+    readonly status?: string | undefined;
+    readonly toolInputs?: unknown;
+    readonly toolOutputs?: unknown;
+    readonly toolMeta?: Record<string, unknown> | undefined;
+  },
+): SemanticStepPresentation {
+  const category = classifyStepCategory(action);
+  const rawName = asText(action.name);
+  const lower = (asText(action.original_name) || rawName).toLowerCase();
+  const isRunning = action.status === 'processing' || action.status === 'running';
   const inputs = asRecord(action.toolInputs);
-  if (inputs) {
-    const contextPath = asText(inputs['entry_path']) || asText(inputs['path']);
-    if (CONTEXT_TOOL_NAMES.has(lowerName) && contextPath) return contextPath;
-    const skillName =
-      asText(inputs['skill']) ||
-      asText(inputs['skill_name']) ||
-      asText(inputs['file']) ||
-      asText(inputs['script_path']);
-    if (SKILL_TOOL_NAMES.has(lowerName) && skillName) return skillName;
+  const outputs = asRecord(action.toolOutputs);
+
+  if (lower === 'run_skill_script' || rawName.toLowerCase() === 'run_skill_script') {
+    return {
+      category: 'skill',
+      labelKey: isRunning
+        ? 'features.chatMessages.stepCategory.skillCodeRunning'
+        : 'features.chatMessages.stepCategory.skillCodeExec',
+      labelDefault: isRunning ? 'Executing skill code file:' : 'Executed skill code file:',
+      target: firstText(inputs, ['script_path', 'path', 'file']) || firstText(outputs, ['script_path', 'path']) || firstText(inputs, ['skill', 'skill_name']) || 'Skill script',
+    };
+  }
+  if (lower === 'read_skill_file' || lower === 'load_skill_resource' || rawName.toLowerCase() === 'read_skill_file' || rawName.toLowerCase() === 'load_skill_resource') {
+    return {
+      category: 'skill',
+      labelKey: isRunning
+        ? 'features.chatMessages.stepCategory.skillFileLoading'
+        : 'features.chatMessages.stepCategory.skillFileLoad',
+      labelDefault: isRunning ? 'Loading skill file:' : 'Loaded skill file:',
+      target: firstText(inputs, ['path', 'file', 'file_path', 'resource_path']) || firstText(outputs, ['path', 'file_path']) || firstText(inputs, ['skill', 'skill_name']) || 'Skill file',
+    };
+  }
+  if (lower === 'load_skill' || rawName.toLowerCase() === 'load_skill') {
+    return {
+      category: 'skill',
+      labelKey: isRunning
+        ? 'features.chatMessages.stepCategory.skillLoading'
+        : 'features.chatMessages.stepCategory.skill',
+      labelDefault: isRunning ? 'Loading skill:' : 'Loaded skill:',
+      target: firstText(inputs, ['skill', 'skill_name', 'name']) || firstText(outputs, ['skill', 'skill_name', 'name']) || 'Skill',
+    };
+  }
+  if (lower === 'list_skills' || rawName.toLowerCase() === 'list_skills') {
+    return {
+      category: 'skill',
+      labelKey: isRunning
+        ? 'features.chatMessages.stepCategory.skillListing'
+        : 'features.chatMessages.stepCategory.skillList',
+      labelDefault: isRunning ? 'Listing skills:' : 'Listed skills:',
+      target: firstText(inputs, ['query', 'filter']) || 'Available skills',
+    };
+  }
+  if (lower === 'search_project_context' || rawName.toLowerCase() === 'search_project_context') {
+    return {
+      category: 'context',
+      labelKey: isRunning
+        ? 'features.chatMessages.stepCategory.contextSearching'
+        : 'features.chatMessages.stepCategory.contextSearch',
+      labelDefault: isRunning ? 'Searching project context:' : 'Searched project context:',
+      target: firstText(inputs, ['query']) || 'Project context',
+    };
+  }
+  if (lower === 'list_project_context' || rawName.toLowerCase() === 'list_project_context') {
+    return {
+      category: 'context',
+      labelKey: isRunning
+        ? 'features.chatMessages.stepCategory.contextListing'
+        : 'features.chatMessages.stepCategory.contextList',
+      labelDefault: isRunning ? 'Listing project context:' : 'Listed project context:',
+      target: firstText(inputs, ['prefix', 'path']) || 'Project entries',
+    };
+  }
+  if (category === 'context') {
+    return {
+      category: 'context',
+      labelKey: isRunning
+        ? 'features.chatMessages.stepCategory.contextLoading'
+        : 'features.chatMessages.stepCategory.context',
+      labelDefault: isRunning ? 'Loading project context:' : 'Loaded project context:',
+      target: firstText(inputs, ['entry_path', 'path', 'title', 'query']) || firstText(outputs, ['entry_path', 'path', 'title']) || 'Project context',
+    };
+  }
+  if (category === 'skill') {
+    return {
+      category: 'skill',
+      labelKey: isRunning
+        ? 'features.chatMessages.stepCategory.skillLoading'
+        : 'features.chatMessages.stepCategory.skill',
+      labelDefault: isRunning ? 'Loading skill:' : 'Loaded skill:',
+      target: firstText(inputs, ['script_path', 'path', 'file', 'skill', 'skill_name', 'name']) || 'Skill',
+    };
   }
   const toolkitName = asText(action.toolMeta?.['display_name']) || asText(action.toolMeta?.['toolkit_name']);
-  if (toolkitName && name && toolkitName.toLowerCase() !== name.toLowerCase()) {
-    return `${toolkitName} · ${name}`;
+  const target = toolkitName && rawName && toolkitName.toLowerCase() !== rawName.toLowerCase()
+    ? `${toolkitName} · ${rawName}`
+    : (rawName || 'Action');
+  if (category === 'mcp') {
+    return { category, labelKey: 'features.chatMessages.stepCategory.mcp', labelDefault: 'MCP call:', target };
   }
-  return name || 'Action';
+  return { category: 'toolkit', labelKey: 'features.chatMessages.stepCategory.toolkit', labelDefault: 'Toolkit call:', target };
 }
 
 /** Compact duration string matching v3 calm transcripts (`<1s`, `8s`, `1m 4s`). */

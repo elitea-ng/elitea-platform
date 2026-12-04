@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import Collapse from '@mui/material/Collapse';
@@ -10,6 +10,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { ExecutionRunNode, ExecutionRunStep } from '../../lib/transcriptRuns';
 import { useTranscriptViewer } from '../../model/transcriptViewerContext';
+import { TranscriptSteerFooter } from './TranscriptSteerFooter';
 import { RunMetadataLine, TranscriptStepRow } from './TranscriptViewerRows';
 
 const LazyToolModal = lazy(() => import('../ToolModal').then((module) => ({ default: module.ToolModal })));
@@ -26,7 +27,23 @@ function runStatusLabel(status: ExecutionRunNode['status']): string {
       return t('features.chatMessages.statusStopped', 'Stopped');
     case 'completed':
     default:
-      return t('features.chatMessages.statusCompleted', 'Done');
+      return t('features.chatMessages.statusCompleted', 'Completed');
+  }
+}
+
+function runStatusSoftBg(theme: Theme, status: ExecutionRunNode['status']): string {
+  switch (status) {
+    case 'running':
+      return `color-mix(in srgb, ${theme.vars.palette.role.signal} 12%, transparent)`;
+    case 'needs_you':
+      return `color-mix(in srgb, ${theme.vars.palette.role.warning} 14%, transparent)`;
+    case 'failed':
+      return `color-mix(in srgb, ${theme.vars.palette.role.danger} 13%, transparent)`;
+    case 'completed':
+      return `color-mix(in srgb, ${theme.vars.palette.role.success} 13%, transparent)`;
+    case 'stopped':
+    default:
+      return theme.vars.palette.role.elevated;
   }
 }
 
@@ -50,9 +67,6 @@ export function TranscriptViewerPane(): ReactNode {
   const viewer = useTranscriptViewer();
   const [briefOpen, setBriefOpen] = useState(false);
   const [inspectedStep, setInspectedStep] = useState<ExecutionRunStep | undefined>(undefined);
-  const [steerDraft, setSteerDraft] = useState('');
-  const [steerBusy, setSteerBusy] = useState(false);
-  const [steerError, setSteerError] = useState<string | null>(null);
 
   const activeRun = viewer?.activeRun;
   const activeRunId = activeRun?.id;
@@ -60,34 +74,11 @@ export function TranscriptViewerPane(): ReactNode {
   useEffect(() => {
     setBriefOpen(false);
     setInspectedStep(undefined);
-    setSteerDraft('');
-    setSteerError(null);
   }, [activeRunId]);
-
-  const handleSteerSubmit = useCallback(async (event: SyntheticEvent) => {
-    event.preventDefault();
-    const trimmed = steerDraft.trim();
-    if (!trimmed || !viewer?.onSteerRun || !activeRun) return;
-    setSteerBusy(true);
-    setSteerError(null);
-    try {
-      await viewer.onSteerRun(activeRun.id, trimmed);
-      setSteerDraft('');
-    } catch (err) {
-      setSteerError(
-        err instanceof Error && err.message
-          ? err.message
-          : t('features.chatMessages.steerFailed', 'Failed to send steering message.'),
-      );
-    } finally {
-      setSteerBusy(false);
-    }
-  }, [activeRun, steerDraft, viewer]);
 
   if (!viewer || viewer.viewerMode === 'closed' || !activeRun) return null;
 
   const breadcrumbs = viewer.getBreadcrumbChain(activeRun.id);
-  const showSteer = Boolean(viewer.onSteerRun && activeRun.steerable);
   const statusText = runStatusLabel(activeRun.status);
 
   return (
@@ -116,13 +107,14 @@ export function TranscriptViewerPane(): ReactNode {
       >
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
           <Box data-testid="chat-transcript-breadcrumb" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flexWrap: 'wrap' }}>
+            <Typography variant="labelSmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}>
+              {t('features.chatMessages.tierRoot', 'Root')}
+            </Typography>
             {breadcrumbs.map((crumb, idx) => (
               <Box key={crumb.id} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
-                {idx > 0 && (
-                  <Typography variant="labelSmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textDisabled })}>
-                    ›
-                  </Typography>
-                )}
+                <Typography variant="labelSmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textDisabled })}>
+                  ›
+                </Typography>
                 <Box
                   component="button"
                   type="button"
@@ -136,9 +128,10 @@ export function TranscriptViewerPane(): ReactNode {
                     fontSize: theme.typography.labelSmall.fontSize,
                     fontWeight: idx === breadcrumbs.length - 1 ? 600 : 400,
                     color: idx === breadcrumbs.length - 1 ? theme.vars.palette.role.text : theme.vars.palette.role.signal,
+                    fontVariantNumeric: 'tabular-nums',
                   })}
                 >
-                  {crumb.name}
+                  {crumb.tier > 0 ? `T${crumb.tier} ${crumb.name}` : crumb.name}
                 </Box>
               </Box>
             ))}
@@ -188,7 +181,7 @@ export function TranscriptViewerPane(): ReactNode {
               px: 1,
               py: 0.5,
               borderRadius: theme.vars.shape.radiusSm,
-              backgroundColor: activeRun.status === 'running' ? theme.vars.palette.role.selected : theme.vars.palette.role.elevated,
+              backgroundColor: runStatusSoftBg(theme, activeRun.status),
               color: runStatusColor(theme, activeRun.status),
               fontWeight: 500,
               flexShrink: 0,
@@ -237,7 +230,7 @@ export function TranscriptViewerPane(): ReactNode {
         )}
       </Box>
 
-      <Box sx={{ flex: 1, overflowY: 'auto', p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <Box sx={{ flex: 1, overflowY: 'auto', px: 2.5, py: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {activeRun.guardrailsCount > 0 && (
           <Typography
             variant="labelSmall"
@@ -256,87 +249,29 @@ export function TranscriptViewerPane(): ReactNode {
           </Typography>
         )}
 
-        {activeRun.steps.map((step) => (
-          <TranscriptStepRow
-            key={step.id}
-            step={step}
-            onInspect={setInspectedStep}
-            onOpenChild={viewer.openRun}
-          />
-        ))}
+        {activeRun.steps.length > 0 && (
+          <Box
+            data-testid="chat-transcript-steps-card"
+            sx={(theme: Theme) => ({
+              borderRadius: theme.vars.shape.radiusMd,
+              backgroundColor: theme.vars.palette.role.bg,
+              border: `1px solid ${theme.vars.palette.role.border}`,
+              overflow: 'hidden',
+            })}
+          >
+            {activeRun.steps.map((step) => (
+              <TranscriptStepRow
+                key={step.id}
+                step={step}
+                onInspect={setInspectedStep}
+                onOpenChild={viewer.openRun}
+              />
+            ))}
+          </Box>
+        )}
       </Box>
 
-      {showSteer && (
-        <Box
-          sx={(theme: Theme) => ({
-            px: 2,
-            py: 1.5,
-            borderTop: `1px solid ${theme.vars.palette.role.border}`,
-            backgroundColor: theme.vars.palette.role.bg,
-          })}
-        >
-          <Box
-            component="form"
-            data-testid="chat-transcript-steer-form"
-            onSubmit={(event) => { void handleSteerSubmit(event); }}
-            sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
-          >
-            <Box
-              component="input"
-              type="text"
-              value={steerDraft}
-              onChange={(event) => {
-                setSteerDraft(event.target.value);
-                if (steerError) setSteerError(null);
-              }}
-              placeholder={
-                activeRun.tier > 0
-                  ? t('features.chatMessages.steerInputPlaceholder', 'Message this subagent in place...')
-                  : t('features.chatMessages.steerPlaceholder', 'Send guidance to active run...')
-              }
-              aria-label={
-                activeRun.tier > 0
-                  ? t('features.chatMessages.steerInputPlaceholder', 'Message this subagent in place...')
-                  : t('features.chatMessages.steerPlaceholder', 'Send guidance to active run...')
-              }
-              disabled={steerBusy}
-              sx={(theme: Theme) => ({
-                flex: 1,
-                minWidth: 0,
-                border: `1px solid ${theme.vars.palette.role.border}`,
-                borderRadius: theme.vars.shape.radiusSm,
-                backgroundColor: theme.vars.palette.role.surface,
-                color: theme.vars.palette.role.text,
-                px: 1.5,
-                py: 1,
-                fontFamily: theme.typography.fontFamily,
-                fontSize: theme.typography.bodySmall.fontSize,
-              })}
-            />
-            <BaseBtn type="submit" size="small" variant="contained" disabled={steerBusy || steerDraft.trim() === ''}>
-              {t('features.chatMessages.steerSend', 'Steer')}
-            </BaseBtn>
-          </Box>
-          {steerError && (
-            <Typography
-              role="alert"
-              variant="labelSmall"
-              data-testid="chat-transcript-steer-error"
-              sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.danger })}
-            >
-              {steerError}
-            </Typography>
-          )}
-          <Typography
-            variant="labelSmall"
-            sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.textMuted })}
-          >
-            {activeRun.tier > 0
-              ? t('features.chatMessages.steerCaptionChild', 'Sends mid-flight guidance to the active parent turn for {{name}}.', { name: activeRun.name })
-              : t('features.chatMessages.steerCaptionRoot', 'Bidirectional steering — guides this active run mid-flight without restarting it.')}
-          </Typography>
-        </Box>
-      )}
+      <TranscriptSteerFooter activeRun={activeRun} onSteerRun={viewer.onSteerRun} />
 
       {inspectedStep && (
         <Suspense fallback={null}>

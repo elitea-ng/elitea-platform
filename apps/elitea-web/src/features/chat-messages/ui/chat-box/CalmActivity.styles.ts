@@ -48,24 +48,6 @@ export const calmTimelineRailSx = (theme: Theme) => ({
   borderLeft: `1px solid ${theme.vars.palette.role.border}`,
 });
 
-export const calmStepRowSx = (theme: Theme) => ({
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 1,
-  px: 1,
-  py: 0.5,
-  borderRadius: theme.vars.shape.radiusSm,
-  border: '1px solid transparent',
-  backgroundColor: 'transparent',
-  cursor: 'pointer',
-  minWidth: 0,
-  transition: 'background-color 120ms ease, border-color 120ms ease',
-  '&:hover': {
-    backgroundColor: theme.vars.palette.role.hover,
-  },
-});
-
 export const calmBracketGroupSx = (theme: Theme) => ({
   display: 'flex',
   flexDirection: 'column',

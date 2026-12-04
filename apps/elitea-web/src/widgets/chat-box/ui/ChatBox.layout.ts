@@ -13,6 +13,7 @@
  * it over both. Plain data, so they are also directly assertable in a test
  * without mounting the widget.
  */
+import type { ReactNode } from 'react';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 /** The outer column that holds the transcript region and the composer. */
@@ -35,5 +36,18 @@ export function chatShellSx(isEmpty: boolean): SxProps<Theme> {
 export function chatColumnSx(isEmpty: boolean): SxProps<Theme> {
   return isEmpty
     ? { flex: '0 0 auto', px: 2 }
-    : { flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 2 };
+    : { flex: 1, minHeight: 0, width: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 };
+}
+
+/** Places the composer inside the left workbench column whenever a conversation has started. */
+export function resolveChatSteeringAndComposer(
+  isEmpty: boolean,
+  composerNode: ReactNode,
+): {
+  readonly steering: boolean | { readonly enabled: boolean; readonly footer: ReactNode };
+  readonly centeredComposer: ReactNode;
+} {
+  return isEmpty
+    ? { steering: true, centeredComposer: composerNode }
+    : { steering: { enabled: true, footer: composerNode }, centeredComposer: null };
 }

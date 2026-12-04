@@ -114,12 +114,14 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     expect(screen.queryByText('Thinking step')).toBeNull();
   });
 
-  it('classifies Project Context, Skill, MCP, Toolkit, Parallel, and Map -> Reduce steps cleanly', async () => {
+  it('classifies Project Context, Skill, MCP, Toolkit, Parallel, and Map -> Reduce steps cleanly without raw skill tool names', async () => {
     const user = userEvent.setup();
     const at = '2026-12-04T10:00:00Z';
     const actions = asActions([
-      { id: 'c1', type: 'tool', name: 'read_project_context', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'ctx' },
-      { id: 's1', type: 'tool', name: 'load_skill', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'skill' },
+      { id: 'c1', type: 'tool', name: 'read_project_context', status: 'complete', created_at: at, timestamp: at, toolInputs: { entry_path: 'architecture/overview.md' }, toolOutputs: 'ctx' },
+      { id: 's1', type: 'tool', name: 'load_skill', status: 'complete', created_at: at, timestamp: at, toolInputs: { skill: 'pci-webhook-audit' }, toolOutputs: 'skill' },
+      { id: 's2', type: 'tool', name: 'read_skill_file', status: 'complete', created_at: at, timestamp: at, toolInputs: JSON.stringify({ path: 'references/guide.md' }), toolOutputs: 'guide' },
+      { id: 's3', type: 'tool', name: 'run_skill_script', status: 'complete', created_at: at, timestamp: at, toolInputs: { script_path: 'scripts/generate_artifacts.py' }, toolOutputs: 'artifacts' },
       { id: 'm1', type: 'tool', name: 'fetch_doc', status: 'complete', created_at: at, timestamp: at, toolMeta: { toolkit_type: 'mcp' }, toolOutputs: 'mcp-out' },
       { id: 'k1', type: 'tool', name: 'jira_search', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'tk-out' },
       { id: 'p1', type: 'tool', name: 'Alpha', original_name: 'Alpha', status: 'complete', parent_agent_call_id: 'call-p1', created_at: at, timestamp: at, toolMeta: { toolkit_type: 'application' } },
@@ -155,7 +157,16 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     await user.click(screen.getByRole('button', { name: /Worked for/ }));
 
     expect(screen.getByText('Loaded project context:')).toBeVisible();
+    expect(screen.getByText('architecture/overview.md')).toBeVisible();
     expect(screen.getByText('Loaded skill:')).toBeVisible();
+    expect(screen.getByText('pci-webhook-audit')).toBeVisible();
+    expect(screen.getByText('Loaded skill file:')).toBeVisible();
+    expect(screen.getByText('references/guide.md')).toBeVisible();
+    expect(screen.getByText('Executed skill code file:')).toBeVisible();
+    expect(screen.getByText('scripts/generate_artifacts.py')).toBeVisible();
+    expect(screen.queryByText('load_skill')).toBeNull();
+    expect(screen.queryByText('read_skill_file')).toBeNull();
+    expect(screen.queryByText('run_skill_script')).toBeNull();
     expect(screen.getByText('MCP call:')).toBeVisible();
     expect(screen.getByText('Toolkit call:')).toBeVisible();
     expect(screen.getByTestId('chat-fanout-parallel-group')).toHaveTextContent('Parallel · 2 concurrent runs');
@@ -242,11 +253,17 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     await user.click(within(statusBar).getByTestId('chat-runs-toggle-btn'));
     const viewer = screen.getByTestId('chat-transcript-viewer');
     expect(viewer).toBeVisible();
-    expect(screen.getByTestId('chat-execution-tree-rail')).toBeVisible();
-    expect(screen.getAllByTestId('chat-execution-tree-item')).toHaveLength(2);
-    expect(within(viewer).getByTestId('chat-transcript-breadcrumb')).toHaveTextContent(/ResearchPipeline.*›.*LeafReviewer/);
-    expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('T2');
+    const rail = screen.getByTestId('chat-execution-tree-rail');
+    expect(rail).toBeVisible();
+    expect(within(rail).getAllByTestId('chat-execution-tree-item')).toHaveLength(2);
+    expect(within(rail).getByText(/T1 ·/)).toBeVisible();
+    expect(within(rail).getByText(/T2 ·/)).toBeVisible();
+    expect(within(viewer).getByTestId('chat-transcript-breadcrumb')).toHaveTextContent(/Root.*›.*T1 ResearchPipeline.*›.*T2 LeafReviewer/);
     expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('claude-sonnet');
+    expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('1 step');
+    expect(within(viewer).getByTestId('chat-transcript-steps-card')).toBeVisible();
+    expect(within(viewer).getByTestId('chat-transcript-steer-footer')).toBeVisible();
+    expect(within(viewer).getByRole('button', { name: 'Steer' })).toBeDisabled();
     expect(screen.queryByTestId('chat-transcript-steer-form')).toBeNull();
 
     // Check Task brief collapsed by default and plain-text escaped
@@ -259,8 +276,11 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     expect(briefBody).toHaveTextContent('<script>alert(9)</script>Audit dependencies');
     expect(briefBody.querySelector('script')).toBeNull();
 
-    // Full view <-> Split view toggle, inspect step -> ToolModal, and close
-    await user.click(within(viewer).getAllByTestId('chat-transcript-step-row')[0]!);
+    // Expand inline hairline step row -> click View details -> ToolModal, then toggle Full/Split view & close
+    const firstStepToggle = within(viewer).getAllByTestId('chat-transcript-step-toggle')[0]!;
+    await user.click(firstStepToggle);
+    expect(firstStepToggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(within(viewer).getAllByTestId('chat-transcript-view-details')[0]!);
     expect(await screen.findByRole('dialog')).toBeVisible();
     await user.keyboard('{Escape}');
 

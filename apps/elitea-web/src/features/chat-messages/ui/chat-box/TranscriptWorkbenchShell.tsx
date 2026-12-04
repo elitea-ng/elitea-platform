@@ -8,7 +8,7 @@ import { ExecutionTreeRail } from './ExecutionTreeRail';
 import { RunsStatusPill } from './RunsStatusPill';
 import { TranscriptViewerPane } from './TranscriptViewerPane';
 
-function WorkbenchBody({ children }: { readonly children: ReactNode }): ReactNode {
+function WorkbenchBody({ footer, children }: { readonly footer?: ReactNode; readonly children: ReactNode }): ReactNode {
   const viewer = useTranscriptViewer();
   const isOpen = Boolean(viewer && viewer.viewerMode !== 'closed' && viewer.activeRun);
   const isFull = Boolean(viewer && viewer.viewerMode === 'full' && viewer.activeRun);
@@ -21,7 +21,7 @@ function WorkbenchBody({ children }: { readonly children: ReactNode }): ReactNod
         minWidth: 0,
         width: '100%',
         display: 'flex',
-        flexDirection: 'column',
+        flexDirection: 'row',
         overflow: 'hidden',
       }}
     >
@@ -30,32 +30,23 @@ function WorkbenchBody({ children }: { readonly children: ReactNode }): ReactNod
           flex: 1,
           minHeight: 0,
           minWidth: 0,
-          width: '100%',
-          display: 'flex',
-          flexDirection: 'row',
+          display: isFull ? 'none' : isOpen ? { xs: 'none', md: 'flex' } : 'flex',
+          flexDirection: 'column',
           overflow: 'hidden',
         }}
       >
-        <Box
-          sx={{
-            flex: 1,
-            minHeight: 0,
-            minWidth: 0,
-            display: isFull ? 'none' : isOpen ? { xs: 'none', md: 'flex' } : 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden',
-          }}
-        >
+        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 2 }}>
           {children}
         </Box>
-        {isOpen && (
-          <>
-            <TranscriptViewerPane />
-            <ExecutionTreeRail />
-          </>
-        )}
+        <RunsStatusPill />
+        {footer ? <Box sx={{ flexShrink: 0, px: 2 }}>{footer}</Box> : null}
       </Box>
-      <RunsStatusPill />
+      {isOpen && (
+        <>
+          <TranscriptViewerPane />
+          <ExecutionTreeRail />
+        </>
+      )}
     </Box>
   );
 }
@@ -63,13 +54,14 @@ function WorkbenchBody({ children }: { readonly children: ReactNode }): ReactNod
 export interface TranscriptWorkbenchShellProps {
   readonly runs: readonly ExecutionRunNode[];
   readonly onSteerRun?: ((runId: string, text: string) => Promise<void> | void) | undefined;
+  readonly footer?: ReactNode;
   readonly children: ReactNode;
 }
 
-export function TranscriptWorkbenchShell({ runs, onSteerRun, children }: TranscriptWorkbenchShellProps): ReactNode {
+export function TranscriptWorkbenchShell({ runs, onSteerRun, footer, children }: TranscriptWorkbenchShellProps): ReactNode {
   return (
     <TranscriptViewerProvider runs={runs} onSteerRun={onSteerRun}>
-      <WorkbenchBody>{children}</WorkbenchBody>
+      <WorkbenchBody footer={footer}>{children}</WorkbenchBody>
     </TranscriptViewerProvider>
   );
 }

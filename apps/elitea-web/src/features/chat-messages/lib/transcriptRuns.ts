@@ -127,7 +127,7 @@ function collectCloudLanes(lanes: readonly CloudSubAgentLane[] | undefined, mess
       dagCacheHit: false,
       status: mapLaneStatus(lane.status),
       parallelGroup: lanes.length > 1 ? `Parallel · ${lanes.length}` : undefined,
-      duration: '—',
+      duration: '',
       stepsCount: lane.steps ?? steps.length,
       tokensLabel: tokens > 0 ? `${tokens.toLocaleString()} tokens` : undefined,
       brief: lane.label ?? lane.displayName ?? 'Temporary sub-agent task.',

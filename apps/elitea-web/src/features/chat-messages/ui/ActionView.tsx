@@ -15,7 +15,7 @@ import { convertJsonToString } from '@/shared/lib/json';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { fanoutMemberPreview } from '../lib/fanoutMemberDetails';
-import { classifyStepCategory, extractSemanticTarget, type SemanticStepCategory } from '../lib/stepCategory';
+import { resolveSemanticStepPresentation } from '../lib/stepCategory';
 import { BudgetUsageLink, toolResultBudgetCode } from './error-trace/BudgetUsageLink';
 import { PullRequestLink } from './PullRequestLink';
 import { StepCategoryIcon } from './chat-box/StepCategoryIcon';
@@ -106,20 +106,6 @@ function errorWashSurface(theme: Theme): string {
   return `color-mix(in srgb, ${theme.vars.palette.role.danger} 10%, ${theme.vars.palette.role.elevated})`;
 }
 
-function semanticCategoryLabel(category: SemanticStepCategory): string {
-  switch (category) {
-    case 'context':
-      return t('features.chatMessages.stepCategory.context', 'Loaded project context:');
-    case 'skill':
-      return t('features.chatMessages.stepCategory.skill', 'Loaded skill:');
-    case 'mcp':
-      return t('features.chatMessages.stepCategory.mcp', 'MCP call:');
-    case 'toolkit':
-    default:
-      return t('features.chatMessages.stepCategory.toolkit', 'Toolkit call:');
-  }
-}
-
 /**
  * `ActionView` — renders a calm borderless inline tool/context/skill row in the
  * timeline. Clicking opens `ToolModal` with full split INPUT | OUTPUT detail.
@@ -136,9 +122,10 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
       ? action.content || formattedOutputs || fanoutMemberPreview(action.toolMeta, action.status, isError)
       : '';
 
-  const category = classifyStepCategory(action);
-  const categoryLabel = semanticCategoryLabel(category);
-  const stepTitle = extractSemanticTarget(action);
+  const presentation = resolveSemanticStepPresentation(action);
+  const category = presentation.category;
+  const categoryLabel = t(presentation.labelKey, presentation.labelDefault);
+  const stepTitle = presentation.target;
 
   const handleClick = (): void => {
     onClick?.();

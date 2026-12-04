@@ -22,12 +22,25 @@ import { SubAgentLaneCard } from '@/shared/ui/sub-agent-lane';
 import { t } from '@/shared/i18n';
 
 import { useTranscriptViewer } from '../../model/transcriptViewerContext';
+import { resolveSemanticStepPresentation } from '../../lib/stepCategory';
 import { AgentAvatar } from './AgentAvatar';
 import { calmBracketGroupSx, calmGroupHeaderSx } from './CalmActivity.styles';
 import { StepCategoryIcon } from './StepCategoryIcon';
 
 function toolLine(item: Extract<CloudSubAgentLane['items'][number], { type: 'tool' }>): string {
   const state = item.ok === undefined ? '…' : item.ok ? '✓' : '✗';
+  const presentation = resolveSemanticStepPresentation({
+    name: item.tool,
+    status: item.ok === undefined ? 'processing' : item.ok ? 'complete' : 'error',
+    toolInputs: item.argsSummary,
+    toolOutputs: item.summary,
+  });
+  const isSemanticSkillOrContext = presentation.category === 'skill' || presentation.category === 'context';
+  if (isSemanticSkillOrContext) {
+    const label = t(presentation.labelKey, presentation.labelDefault);
+    const result = item.summary === undefined ? '' : ` → ${item.summary}`;
+    return `${state} ${label} ${presentation.target}${result}`;
+  }
   const args = item.argsSummary === undefined ? '' : ` ${item.argsSummary}`;
   const result = item.summary === undefined ? '' : ` → ${item.summary}`;
   return `${state} ${item.tool}${args}${result}`;

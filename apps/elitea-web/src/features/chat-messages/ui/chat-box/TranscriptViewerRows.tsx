@@ -1,29 +1,57 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
+import Collapse from '@mui/material/Collapse';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
-import { classifyStepCategory, extractSemanticTarget, formatActionsDuration, isOrchestratorPlumbingAction } from '../../lib/stepCategory';
+import {
+  formatActionsDuration,
+  isOrchestratorPlumbingAction,
+  resolveSemanticStepPresentation,
+} from '../../lib/stepCategory';
 import type { ExecutionRunNode, ExecutionRunStep } from '../../lib/transcriptRuns';
-import { calmPlainPreSx, calmStepRowSx } from './CalmActivity.styles';
+import { calmPlainPreSx } from './CalmActivity.styles';
 import { StepCategoryIcon } from './StepCategoryIcon';
 import { ThoughtBurstRow } from './ThoughtBurstRow';
 
-function stepCategoryLabel(category: ReturnType<typeof classifyStepCategory>): string {
-  switch (category) {
-    case 'context':
-      return t('features.chatMessages.stepCategory.context', 'Loaded project context:');
-    case 'skill':
-      return t('features.chatMessages.stepCategory.skill', 'Loaded skill:');
-    case 'mcp':
-      return t('features.chatMessages.stepCategory.mcp', 'MCP call:');
-    case 'toolkit':
-    default:
-      return t('features.chatMessages.stepCategory.toolkit', 'Toolkit call:');
+const hairlineRowSx = (theme: Theme) => ({
+  px: 1.75,
+  py: 1.25,
+  borderBottom: `1px solid ${theme.vars.palette.role.border}`,
+  '&:last-child': {
+    borderBottom: 'none',
+  },
+});
+
+const accordionHeaderBtnSx = (theme: Theme) => ({
+  width: '100%',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 1.5,
+  py: 0.25,
+  border: 'none',
+  background: 'transparent',
+  cursor: 'pointer',
+  textAlign: 'left' as const,
+  minWidth: 0,
+  color: theme.vars.palette.role.text,
+  fontFamily: theme.typography.fontFamily,
+  '&:hover': {
+    color: theme.vars.palette.role.primaryHover,
+  },
+});
+
+function rowRightMeta(step: ExecutionRunStep): string {
+  if (step.durationLabel) return step.durationLabel;
+  if (step.isError || step.status === 'error') return t('features.chatMessages.stepMetaError', 'Failed');
+  if (step.status === 'processing' || step.status === 'running') {
+    return t('features.chatMessages.statusRunning', 'Running');
   }
+  return t('features.chatMessages.stepMetaComplete', 'Complete');
 }
 
 export function TranscriptStepRow({
@@ -35,128 +63,196 @@ export function TranscriptStepRow({
   readonly onInspect: (step: ExecutionRunStep) => void;
   readonly onOpenChild: (childRunId: string) => void;
 }): ReactNode {
+  const [expanded, setExpanded] = useState(step.kind === 'message_out');
+
   if (step.kind === 'thought') {
     return (
-      <ThoughtBurstRow
-        action={{
-          id: step.id,
-          name: step.name,
-          content: step.summaryText,
-          thinking: step.summaryText,
-          status: step.status,
-          isError: step.isError,
-          traceStepId: step.traceStepId,
-          traceMessageGroupId: step.traceMessageGroupId,
-        }}
-      />
+      <Box sx={hairlineRowSx}>
+        <ThoughtBurstRow
+          action={{
+            id: step.id,
+            name: step.name,
+            content: step.summaryText,
+            thinking: step.summaryText,
+            status: step.status,
+            isError: step.isError,
+            traceStepId: step.traceStepId,
+            traceMessageGroupId: step.traceMessageGroupId,
+          }}
+        />
+      </Box>
     );
   }
 
-  if (step.kind === 'child_call' && step.childRunId) {
-    return (
+  if (step.kind !== 'child_call' && step.kind !== 'message_out') {
+    if (isOrchestratorPlumbingAction({ name: step.name, type: 'tool', status: step.status, isError: step.isError })) {
+      return null;
+    }
+  }
+
+  const isRunning = step.status === 'processing' || step.status === 'running';
+  const isError = Boolean(step.isError || step.status === 'error');
+  const stepInput = {
+    name: step.name,
+    status: step.status,
+    ...(step.toolMeta !== undefined ? { toolMeta: step.toolMeta } : {}),
+    ...(step.toolInputs !== undefined ? { toolInputs: step.toolInputs } : {}),
+    ...(step.toolOutputs !== undefined ? { toolOutputs: step.toolOutputs } : {}),
+  };
+  const presentation = step.kind === 'child_call' || step.kind === 'message_out'
+    ? null
+    : resolveSemanticStepPresentation(stepInput);
+  const categoryLabel = presentation ? t(presentation.labelKey, presentation.labelDefault) : '';
+  const rowTitle = step.kind === 'child_call'
+    ? `${t('features.chatMessages.delegation.childCallPrefix', 'Called helper:')} ${step.name}`
+    : step.kind === 'message_out'
+      ? step.name
+      : presentation?.target || step.name;
+  const hasDetailModal = step.kind !== 'message_out' && (step.toolInputs !== undefined || step.toolOutputs !== undefined);
+
+  return (
+    <Box data-testid="chat-transcript-step-row" sx={hairlineRowSx}>
       <Box
         component="button"
         type="button"
-        data-testid="chat-transcript-child-link"
-        onClick={() => onOpenChild(step.childRunId!)}
-        sx={(theme: Theme) => ({
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 1,
-          alignSelf: 'flex-start',
-          px: 1,
-          py: 0.5,
-          borderRadius: theme.vars.shape.radiusSm,
-          border: `1px solid ${theme.vars.palette.role.border}`,
-          backgroundColor: theme.vars.palette.role.selected,
-          color: theme.vars.palette.role.signal,
-          cursor: 'pointer',
-          fontFamily: theme.typography.fontFamily,
-          fontSize: theme.typography.labelSmall.fontSize,
-          fontWeight: 500,
-          '&:hover': {
-            backgroundColor: theme.vars.palette.role.hover,
-            borderColor: theme.vars.palette.role.primary,
-          },
-        })}
+        data-testid="chat-transcript-step-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+        sx={accordionHeaderBtnSx}
       >
-        <Box
-          component="span"
-          aria-hidden="true"
-          sx={(theme: Theme) => ({
-            width: 6,
-            height: 6,
-            borderRadius: theme.vars.shape.radiusPill,
-            backgroundColor: step.isError ? theme.vars.palette.role.danger : theme.vars.palette.role.success,
-            flexShrink: 0,
-          })}
-        />
-        <span>{step.name}</span>
-        <span>↗</span>
-      </Box>
-    );
-  }
-
-  if (step.kind === 'message_out') {
-    return (
-      <Box sx={calmPlainPreSx}>
-        {step.summaryText}
-      </Box>
-    );
-  }
-
-  if (isOrchestratorPlumbingAction({ name: step.name, type: 'tool', status: step.status, isError: step.isError })) {
-    return null;
-  }
-
-  const stepInput = {
-    name: step.name,
-    ...(step.toolMeta !== undefined ? { toolMeta: step.toolMeta } : {}),
-    ...(step.toolInputs !== undefined ? { toolInputs: step.toolInputs } : {}),
-  };
-  const category = classifyStepCategory(stepInput);
-  const categoryLabel = stepCategoryLabel(category);
-  const stepTitle = extractSemanticTarget(stepInput);
-  const isError = Boolean(step.isError || step.status === 'error');
-  return (
-    <Box
-      data-testid="chat-transcript-step-row"
-      sx={calmStepRowSx}
-      onClick={() => onInspect(step)}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1 }}>
-        <Box
-          component="span"
-          aria-hidden="true"
-          sx={(theme: Theme) => ({
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            color: theme.vars.palette.role.textMuted,
-          })}
-        >
-          <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="9 18 15 12 9 6" />
-          </svg>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1 }}>
+          <Box
+            component="span"
+            aria-hidden="true"
+            sx={(theme: Theme) => ({
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              color: theme.vars.palette.role.textMuted,
+              transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
+              transition: 'transform 160ms ease',
+            })}
+          >
+            <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </Box>
+          {isRunning && (
+            <Box
+              component="span"
+              aria-hidden="true"
+              sx={(theme: Theme) => ({
+                width: 7,
+                height: 7,
+                borderRadius: theme.vars.shape.radiusPill,
+                backgroundColor: theme.vars.palette.role.signal,
+                flexShrink: 0,
+              })}
+            />
+          )}
+          {presentation ? <StepCategoryIcon category={presentation.category} /> : null}
+          {categoryLabel && (
+            <Typography
+              variant="labelSmall"
+              component="span"
+              sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, flexShrink: 0 })}
+            >
+              {categoryLabel}
+            </Typography>
+          )}
+          <Typography
+            variant="labelSmall"
+            component="span"
+            sx={(theme: Theme) => ({
+              fontWeight: 500,
+              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            })}
+          >
+            {rowTitle}
+          </Typography>
         </Box>
-        <Typography variant="labelSmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, flexShrink: 0 })}>
-          {categoryLabel}
-        </Typography>
-        <StepCategoryIcon category={category} />
         <Typography
           variant="labelSmall"
+          component="span"
           sx={(theme: Theme) => ({
-            fontWeight: 600,
-            color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.textMuted,
+            fontVariantNumeric: 'tabular-nums',
+            flexShrink: 0,
           })}
         >
-          {stepTitle}
+          {rowRightMeta(step)}
         </Typography>
       </Box>
+      <Collapse in={expanded}>
+        <Box sx={{ mt: 1, ml: 2.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
+          {step.kind === 'message_out' ? (
+            <Box sx={calmPlainPreSx}>{step.summaryText}</Box>
+          ) : (
+            step.summaryText && (
+              <Typography
+                variant="bodySmall"
+                sx={(theme: Theme) => ({
+                  color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.textMuted,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  lineHeight: 1.5,
+                })}
+              >
+                {step.summaryText}
+              </Typography>
+            )
+          )}
+          {(step.kind === 'child_call' && step.childRunId) || hasDetailModal ? (
+            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
+              {step.kind === 'child_call' && step.childRunId && (
+                <Box
+                  component="button"
+                  type="button"
+                  data-testid="chat-transcript-child-link"
+                  onClick={() => onOpenChild(step.childRunId!)}
+                  sx={(theme: Theme) => ({
+                    border: 'none',
+                    background: 'transparent',
+                    p: 0,
+                    cursor: 'pointer',
+                    color: theme.vars.palette.role.signal,
+                    fontFamily: theme.typography.fontFamily,
+                    fontSize: theme.typography.labelSmall.fontSize,
+                    fontWeight: 500,
+                    '&:hover': { textDecoration: 'underline' },
+                  })}
+                >
+                  {t('features.chatMessages.openChildTranscript', 'Open child transcript →')}
+                </Box>
+              )}
+              {hasDetailModal && (
+                <Box
+                  component="button"
+                  type="button"
+                  data-testid="chat-transcript-view-details"
+                  onClick={() => onInspect(step)}
+                  sx={(theme: Theme) => ({
+                    border: 'none',
+                    background: 'transparent',
+                    p: 0,
+                    cursor: 'pointer',
+                    color: theme.vars.palette.role.textMuted,
+                    fontFamily: theme.typography.fontFamily,
+                    fontSize: theme.typography.labelSmall.fontSize,
+                    '&:hover': { color: theme.vars.palette.role.signal, textDecoration: 'underline' },
+                  })}
+                >
+                  {t('features.chatMessages.viewDetails', 'View details')}
+                </Box>
+              )}
+            </Box>
+          ) : null}
+        </Box>
+      </Collapse>
     </Box>
   );
 }
@@ -180,13 +276,16 @@ export function RunMetadataLine({ run }: { readonly run: ExecutionRunNode }): Re
       ? formatActionsDuration([{ created_at: run.startedAtMs }], true, liveNowMs)
       : run.duration;
 
-  const tierLabel = run.tier === 0 ? t('features.chatMessages.tierRoot', 'Root') : `T${run.tier}`;
+  const cleanDuration = effectiveDuration && effectiveDuration !== '—' ? effectiveDuration : undefined;
+  const stepsLabel =
+    run.stepsCount === 1
+      ? t('features.chatMessages.metaStepSingle', '1 step')
+      : t('features.chatMessages.metaStepsCount', '{{count}} steps', { count: run.stepsCount });
   const items = [
     run.kindLabel,
-    tierLabel,
     run.model,
-    effectiveDuration,
-    t('features.chatMessages.metaStepsCount', '{{count}} steps', { count: run.stepsCount }),
+    cleanDuration,
+    stepsLabel,
     run.tokensLabel,
   ].filter(Boolean);
 

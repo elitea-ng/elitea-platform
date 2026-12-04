@@ -105,6 +105,8 @@ export function ChatMessageList({
   assistant: { name: assistantName, conversationUuid, readerName } = {},
   steering,
 }: ChatMessageListProps): ReactNode {
+  const steeringEnabled = typeof steering === 'boolean' ? steering : Boolean(steering?.enabled);
+  const footer = typeof steering === 'object' ? steering.footer : undefined;
   const scrollRef = useRef<SimpleBarInstance | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const messageRowRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -203,7 +205,7 @@ export function ChatMessageList({
   }, [messageIdToView, chatHistory, setMessageIdToView]);
 
   if (!chatHistory?.length) {
-    return (
+    const emptyNode = (
       <Box
         sx={{
           display: 'flex',
@@ -216,11 +218,17 @@ export function ChatMessageList({
         {emptyState ?? t('features.chatMessages.noMessages', 'No messages yet')}
       </Box>
     );
+    return footer ? (
+      <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', px: 2 }}>
+        {emptyNode}
+        {footer}
+      </Box>
+    ) : emptyNode;
   }
 
   return (
     <TraceStepDetailProvider projectId={projectId}>
-    <TranscriptWorkbenchShell runs={runs} onSteerRun={steering && projectId && isStreaming ? handleSteerRun : undefined}>
+    <TranscriptWorkbenchShell runs={runs} onSteerRun={steeringEnabled && projectId && isStreaming ? handleSteerRun : undefined} footer={footer}>
     <ScrollableContainer ref={scrollRef}>
       {/*
         * A plain `<ul>`, NOT MUI's `<List>`: `shared/brand/mui-overrides/
@@ -368,7 +376,7 @@ export function ChatMessageList({
                   }}
                 />
               )}
-              {!isUser && steering && (
+              {!isUser && steeringEnabled && (
                 <SteeringMessages responseMessageId={messageId} transcriptIds={transcriptIds} isLive={messageIsStreaming || Boolean(message.isLoading)} />
               )}
             </Box>
