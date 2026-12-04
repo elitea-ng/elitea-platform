@@ -150,7 +150,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // (executionIDFromHeader, verifiedExecutionID).
 func (p *Proxy) identity(r *http.Request) Identity {
 	id := resolveIdentity(r.Context(), r.Header, p.verifier)
-	return Identity{ProjectID: id.projectID, UserID: id.userID, TenantID: id.tenantID, ExecutionID: id.executionID}
+	return Identity{ProjectID: id.projectID, UserID: id.userID, TenantID: id.tenantID, ExecutionID: id.executionID, Assembler: id.assembler}
 }
 
 // writeResponse copies the gateway's answer to the browser. Every body write

@@ -12,6 +12,7 @@ package repos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -173,4 +174,39 @@ SELECT EXISTS (
 		return false, fmt.Errorf("verify callback execution attribution: %w", err)
 	}
 	return ok, nil
+}
+
+// CallbackEngine implements llmproxy.CallbackEngineResolver: the engine a
+// callback token was minted for, the provider of its recorded grant
+// (CallbackTokenGrants.Facts: a live token with a project binding and a grant
+// for that project). The llmproxy edge asks only after the callback execution
+// id verified against the same token; the facts must also name projectID and
+// userID, or the answer is "" (no engine).
+func (v *ExecutionAttributionVerifier) CallbackEngine(ctx context.Context, projectID, userID, tokenID string) (string, error) {
+	if v == nil || v.pool == nil {
+		return "", nil
+	}
+	project, err := strconv.ParseInt(projectID, 10, 64)
+	if err != nil {
+		return "", nil
+	}
+	user, err := strconv.ParseInt(userID, 10, 64)
+	if err != nil {
+		return "", nil
+	}
+	token, err := strconv.ParseInt(tokenID, 10, 64)
+	if err != nil {
+		return "", nil
+	}
+	facts, err := NewCallbackTokenGrants(v.pool).Facts(ctx, token)
+	if errors.Is(err, ErrCallbackTokenFactsNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if facts.ProjectID != project || facts.UserID != user {
+		return "", nil
+	}
+	return facts.Provider, nil
 }

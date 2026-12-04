@@ -170,3 +170,17 @@ func TestStripIdentityHeaders(t *testing.T) {
 		}
 	}
 }
+
+// The public route: a caller's own X-Elitea-Assembler never reaches the
+// signature, and the outbound tuple stays v1/v2.
+func TestInjectIdentityStripsAnInboundAssembler(t *testing.T) {
+	out := http.Header{}
+	out.Set(HeaderAssembler, "worker")
+	injectIdentity(assemblerCtx(AssemblerPeers{}, "-"), out, []byte(frozenSecret), nil)
+	if out.Get(HeaderAssembler) != "" {
+		t.Fatalf("the inbound assembler survived: %v", out)
+	}
+	if assembler, ok := VerifiedIdentityAssembler(out, []byte(frozenSecret)); !ok || assembler != "" {
+		t.Fatalf("outbound = %q, %v", assembler, ok)
+	}
+}

@@ -10,8 +10,8 @@ import (
 )
 
 func TestStripClientIdentityHeadersDeletesEveryListedName(t *testing.T) {
-	if len(middleware.ClientIdentityHeaders) != 14 {
-		t.Fatalf("ClientIdentityHeaders has %d names, want 14; extend this test with the list, never shorten the list",
+	if len(middleware.ClientIdentityHeaders) != 15 {
+		t.Fatalf("ClientIdentityHeaders has %d names, want 15; extend this test with the list, never shorten the list",
 			len(middleware.ClientIdentityHeaders))
 	}
 	var seen http.Header

@@ -79,6 +79,32 @@ func TestPlatformListenerRefusesNoModelServiceClients(t *testing.T) {
 	}
 }
 
+// The assembler peers (ADR-0058 E1.19) are read from their variables, and
+// a value that is not a workload identity is a boot error naming it. Empty
+// is allowed: no peer is mapped.
+func TestPlatformListenerAssemblerPeers(t *testing.T) {
+	env := map[string]string{
+		ModelServiceClientsEnv:        "dns:elitea-worker",
+		ModelServiceWorkerIdentityEnv: " spiffe://elitea/ns/x/sa/agent-worker ",
+		ModelServiceEngineIdentityEnv: "dns:elitea-subapp-callback",
+	}
+	clients := platformClientsFromEnv(func(name string) string { return env[name] })
+	if clients.ModelWorker != "spiffe://elitea/ns/x/sa/agent-worker" || clients.ModelEngine != "dns:elitea-subapp-callback" {
+		t.Fatalf("clients = %+v", clients)
+	}
+	if _, err := platformServices(http.NotFoundHandler(), clients, nil); err != nil {
+		t.Fatal(err)
+	}
+	for envName, bad := range map[string]platformClients{
+		ModelServiceWorkerIdentityEnv: {Model: "dns:elitea-worker", ModelWorker: "agent-worker"},
+		ModelServiceEngineIdentityEnv: {Model: "dns:elitea-worker", ModelEngine: "elitea-subapp-callback"},
+	} {
+		if _, err := platformServices(http.NotFoundHandler(), bad, nil); err == nil || !strings.Contains(err.Error(), envName) {
+			t.Errorf("%s: err=%v", envName, err)
+		}
+	}
+}
+
 func testPlatformServices() ([]runtimegrpc.PlatformService, error) {
 	return platformServices(http.NotFoundHandler(), platformClients{Model: "dns:elitea-worker"}, nil)
 }

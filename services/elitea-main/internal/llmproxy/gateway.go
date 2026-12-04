@@ -32,6 +32,10 @@ type Identity struct {
 	UserID      string
 	TenantID    string
 	ExecutionID string
+	// Assembler is who built the request (assembler.go): "worker",
+	// "engine:<id>" or empty. Only this package derives it, from a verified
+	// peer identity; it is signed under scheme v3.
+	Assembler string
 }
 
 // Request is one /llm request.

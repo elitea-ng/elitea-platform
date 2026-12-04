@@ -42,6 +42,7 @@ var identityMetadata = []string{
 	"X-Elitea-User-Id",
 	"X-Elitea-Tenant-Id",
 	"X-Elitea-Execution-Id",
+	"X-Elitea-Assembler",
 	"X-Elitea-Identity-Signature",
 }
 
