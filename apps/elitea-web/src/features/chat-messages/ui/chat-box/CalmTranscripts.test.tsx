@@ -598,4 +598,60 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const toggleBtn = screen.getByTestId('chat-runs-toggle-btn');
     expect(toggleBtn.querySelector('[data-status="failed"]')).not.toBeNull();
   });
+
+  it('keeps View details on reloaded persisted steps with traceStepId and preserves plain-text CloudSubAgents argsSummary', async () => {
+    const user = userEvent.setup();
+    const at = '2026-12-04T10:00:00Z';
+    const reloadedMsg: ChatMessage = {
+      id: 'msg-reloaded-trace',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: 'All done.',
+      createdAt: at,
+      toolActions: asActions([
+        {
+          id: 'persisted-1',
+          type: 'tool',
+          name: 'read_skill_file',
+          status: 'complete',
+          created_at: at,
+          timestamp: at,
+          traceStepId: 777,
+          traceMessageGroupId: 55,
+          parent_agent_name: 'ArtifactAgent',
+          parent_agent_call_id: 'call-aa',
+          parent_agent_path: [{ name: 'ArtifactAgent', call_id: 'call-aa' }],
+        },
+      ]) as unknown as ChatMessage['toolActions'],
+      subAgents: [
+        {
+          agentId: 'cloud-plain',
+          parentCallId: 'call-cp',
+          ordinal: 1,
+          displayName: 'SkillWorker',
+          status: 'completed',
+          items: [
+            { type: 'tool', callId: 'c1', tool: 'load_skill', argsSummary: 'pci-webhook-audit', ok: true, summary: 'Ready' },
+          ],
+          result: 'Completed audit.',
+        },
+      ],
+    };
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[reloadedMsg]} projectId="2" />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'SkillWorker' }));
+    expect(screen.getByText(/Loaded skill: pci-webhook-audit → Ready/)).toBeVisible();
+
+    await user.click(screen.getByTestId('chat-runs-toggle-btn'));
+    const viewer = screen.getByTestId('chat-transcript-viewer');
+    const stepToggle = within(viewer).getAllByTestId('chat-transcript-step-toggle')[0]!;
+    await user.click(stepToggle);
+    expect(within(viewer).getByTestId('chat-transcript-view-details')).toBeVisible();
+  });
 });

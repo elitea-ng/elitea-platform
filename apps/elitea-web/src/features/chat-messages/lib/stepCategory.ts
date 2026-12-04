@@ -50,6 +50,11 @@ function firstText(record: Record<string, unknown> | undefined, keys: readonly s
   return '';
 }
 
+function plainTextFallback(raw: unknown): string {
+  const text = asText(raw);
+  return text && !text.startsWith('{') ? text : '';
+}
+
 export interface SemanticStepPresentation {
   readonly category: SemanticStepCategory;
   readonly labelKey: string;
@@ -124,6 +129,7 @@ export function resolveSemanticStepPresentation(
   const isRunning = action.status === 'processing' || action.status === 'running';
   const inputs = asRecord(action.toolInputs);
   const outputs = asRecord(action.toolOutputs);
+  const rawArgText = plainTextFallback(action.toolInputs);
 
   if (lower === 'run_skill_script' || rawName.toLowerCase() === 'run_skill_script') {
     return {
@@ -132,7 +138,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillCodeRunning'
         : 'features.chatMessages.stepCategory.skillCodeExec',
       labelDefault: isRunning ? 'Executing skill code file:' : 'Executed skill code file:',
-      target: firstText(inputs, ['script_path', 'path', 'file']) || firstText(outputs, ['script_path', 'path']) || firstText(inputs, ['skill', 'skill_name']) || 'Skill script',
+      target: firstText(inputs, ['script_path', 'path', 'file']) || firstText(outputs, ['script_path', 'path']) || firstText(inputs, ['skill', 'skill_name']) || rawArgText || 'Skill script',
     };
   }
   if (lower === 'read_skill_file' || lower === 'load_skill_resource' || rawName.toLowerCase() === 'read_skill_file' || rawName.toLowerCase() === 'load_skill_resource') {
@@ -142,7 +148,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillFileLoading'
         : 'features.chatMessages.stepCategory.skillFileLoad',
       labelDefault: isRunning ? 'Loading skill file:' : 'Loaded skill file:',
-      target: firstText(inputs, ['path', 'file', 'file_path', 'resource_path']) || firstText(outputs, ['path', 'file_path']) || firstText(inputs, ['skill', 'skill_name']) || 'Skill file',
+      target: firstText(inputs, ['path', 'file', 'file_path', 'resource_path']) || firstText(outputs, ['path', 'file_path']) || firstText(inputs, ['skill', 'skill_name']) || rawArgText || 'Skill file',
     };
   }
   if (lower === 'load_skill' || rawName.toLowerCase() === 'load_skill') {
@@ -152,7 +158,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillLoading'
         : 'features.chatMessages.stepCategory.skill',
       labelDefault: isRunning ? 'Loading skill:' : 'Loaded skill:',
-      target: firstText(inputs, ['skill', 'skill_name', 'name']) || firstText(outputs, ['skill', 'skill_name', 'name']) || 'Skill',
+      target: firstText(inputs, ['skill', 'skill_name', 'name']) || firstText(outputs, ['skill', 'skill_name', 'name']) || rawArgText || 'Skill',
     };
   }
   if (lower === 'list_skills' || rawName.toLowerCase() === 'list_skills') {
@@ -162,7 +168,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillListing'
         : 'features.chatMessages.stepCategory.skillList',
       labelDefault: isRunning ? 'Listing skills:' : 'Listed skills:',
-      target: firstText(inputs, ['query', 'filter']) || 'Available skills',
+      target: firstText(inputs, ['query', 'filter']) || rawArgText || 'Available skills',
     };
   }
   if (lower === 'search_project_context' || rawName.toLowerCase() === 'search_project_context') {
@@ -172,7 +178,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.contextSearching'
         : 'features.chatMessages.stepCategory.contextSearch',
       labelDefault: isRunning ? 'Searching project context:' : 'Searched project context:',
-      target: firstText(inputs, ['query']) || 'Project context',
+      target: firstText(inputs, ['query']) || rawArgText || 'Project context',
     };
   }
   if (lower === 'list_project_context' || rawName.toLowerCase() === 'list_project_context') {
@@ -182,7 +188,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.contextListing'
         : 'features.chatMessages.stepCategory.contextList',
       labelDefault: isRunning ? 'Listing project context:' : 'Listed project context:',
-      target: firstText(inputs, ['prefix', 'path']) || 'Project entries',
+      target: firstText(inputs, ['prefix', 'path']) || rawArgText || 'Project entries',
     };
   }
   if (category === 'context') {
@@ -192,7 +198,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.contextLoading'
         : 'features.chatMessages.stepCategory.context',
       labelDefault: isRunning ? 'Loading project context:' : 'Loaded project context:',
-      target: firstText(inputs, ['entry_path', 'path', 'title', 'query']) || firstText(outputs, ['entry_path', 'path', 'title']) || 'Project context',
+      target: firstText(inputs, ['entry_path', 'path', 'title', 'query']) || firstText(outputs, ['entry_path', 'path', 'title']) || rawArgText || 'Project context',
     };
   }
   if (category === 'skill') {
@@ -202,7 +208,7 @@ export function resolveSemanticStepPresentation(
         ? 'features.chatMessages.stepCategory.skillLoading'
         : 'features.chatMessages.stepCategory.skill',
       labelDefault: isRunning ? 'Loading skill:' : 'Loaded skill:',
-      target: firstText(inputs, ['script_path', 'path', 'file', 'skill', 'skill_name', 'name']) || 'Skill',
+      target: firstText(inputs, ['script_path', 'path', 'file', 'skill', 'skill_name', 'name']) || rawArgText || 'Skill',
     };
   }
   const toolkitName = asText(action.toolMeta?.['display_name']) || asText(action.toolMeta?.['toolkit_name']);

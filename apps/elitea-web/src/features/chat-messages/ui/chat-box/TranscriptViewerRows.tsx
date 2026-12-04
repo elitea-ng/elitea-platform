@@ -18,8 +18,8 @@ import { StepCategoryIcon } from './StepCategoryIcon';
 import { ThoughtBurstRow } from './ThoughtBurstRow';
 
 const hairlineRowSx = (theme: Theme) => ({
-  px: 1.75,
-  py: 1.25,
+  px: 2,
+  py: 1,
   borderBottom: `1px solid ${theme.vars.palette.role.border}`,
   '&:last-child': {
     borderBottom: 'none',
@@ -32,7 +32,7 @@ const accordionHeaderBtnSx = (theme: Theme) => ({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: 1.5,
-  py: 0.25,
+  py: 0.5,
   border: 'none',
   background: 'transparent',
   cursor: 'pointer',
@@ -108,7 +108,9 @@ export function TranscriptStepRow({
     : step.kind === 'message_out'
       ? step.name
       : presentation?.target || step.name;
-  const hasDetailModal = step.kind !== 'message_out' && (step.toolInputs !== undefined || step.toolOutputs !== undefined);
+  const hasDetailModal =
+    step.kind !== 'message_out' &&
+    (step.toolInputs !== undefined || step.toolOutputs !== undefined || step.traceStepId !== undefined);
 
   return (
     <Box data-testid="chat-transcript-step-row" sx={hairlineRowSx}>
@@ -188,7 +190,7 @@ export function TranscriptStepRow({
         </Typography>
       </Box>
       <Collapse in={expanded}>
-        <Box sx={{ mt: 1, ml: 2.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box sx={{ mt: 1, ml: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
           {step.kind === 'message_out' ? (
             <Box sx={calmPlainPreSx}>{step.summaryText}</Box>
           ) : (

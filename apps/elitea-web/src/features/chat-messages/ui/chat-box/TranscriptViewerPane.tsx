@@ -230,7 +230,7 @@ export function TranscriptViewerPane(): ReactNode {
         )}
       </Box>
 
-      <Box sx={{ flex: 1, overflowY: 'auto', px: 2.5, py: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Box sx={{ flex: 1, overflowY: 'auto', px: 2, py: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
         {activeRun.guardrailsCount > 0 && (
           <Typography
             variant="labelSmall"

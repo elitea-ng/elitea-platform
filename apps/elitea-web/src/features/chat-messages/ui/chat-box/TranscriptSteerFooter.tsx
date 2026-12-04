@@ -62,7 +62,7 @@ export function TranscriptSteerFooter({ activeRun, onSteerRun }: TranscriptSteer
       <Box
         data-testid="chat-transcript-steer-footer"
         sx={(theme: Theme) => ({
-          px: 2.5,
+          px: 2,
           py: 1.5,
           borderTop: `1px solid ${theme.vars.palette.role.border}`,
           backgroundColor: theme.vars.palette.role.bg,
@@ -95,7 +95,7 @@ export function TranscriptSteerFooter({ activeRun, onSteerRun }: TranscriptSteer
         </Box>
         <Typography
           variant="labelSmall"
-          sx={(theme: Theme) => ({ display: 'block', mt: 0.75, color: theme.vars.palette.role.textMuted })}
+          sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.textMuted })}
         >
           {t('features.chatMessages.steerCompletedCaption', 'Bidirectional steering — available while a subagent is running.')}
         </Typography>
@@ -107,7 +107,7 @@ export function TranscriptSteerFooter({ activeRun, onSteerRun }: TranscriptSteer
     <Box
       data-testid="chat-transcript-steer-footer"
       sx={(theme: Theme) => ({
-        px: 2.5,
+        px: 2,
         py: 1.5,
         borderTop: `1px solid ${theme.vars.palette.role.border}`,
         backgroundColor: theme.vars.palette.role.bg,
@@ -159,7 +159,7 @@ export function TranscriptSteerFooter({ activeRun, onSteerRun }: TranscriptSteer
       )}
       <Typography
         variant="labelSmall"
-        sx={(theme: Theme) => ({ display: 'block', mt: 0.75, color: theme.vars.palette.role.textMuted })}
+        sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.textMuted })}
       >
         {activeRun.tier > 0
           ? t('features.chatMessages.steerCaptionChild', 'Sends mid-flight guidance to the active parent turn for {{name}}.', { name: activeRun.name })

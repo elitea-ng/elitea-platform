@@ -70,7 +70,7 @@ function TreeBranch({
                 gap: 0.5,
                 width: '100%',
                 textAlign: 'left',
-                px: 1.25,
+                px: 1.5,
                 py: 1,
                 borderRadius: theme.vars.shape.radiusMd,
                 border: '1px solid transparent',
@@ -269,7 +269,7 @@ export function ExecutionTreeRail(): ReactNode {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          px: 1.75,
+          px: 2,
           borderBottom: `1px solid ${theme.vars.palette.role.border}`,
         })}
       >
