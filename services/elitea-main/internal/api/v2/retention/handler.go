@@ -73,7 +73,7 @@ var enforcedBy = map[retention.DataClass]string{
 	retention.ClassGatewayRequestLog: "LLM gateway hourly prune",
 	retention.ClassAdminAudit:        "elitea-scheduler audit retention sweeper (after an administrator saves this row; until then AUDIT_RETENTION_DAYS)",
 	retention.ClassSecurityAudit:     "elitea-scheduler security audit outbox sweeper (after an administrator saves this row; until then SECURITY_AUDIT_OUTBOX_RETENTION_DAYS)",
-	retention.ClassSecuritySignal:    "not enforced yet: security signals are kept until the signal ledger's epoch sweeper ships; no maximum can be saved before then",
+	retention.ClassSecuritySignal:    "elitea-scheduler security signal epoch sweeper (scheduler.security_signal_retention), whole closed epochs by their newest row; the seeded row applies without a save",
 }
 
 type policyView struct {

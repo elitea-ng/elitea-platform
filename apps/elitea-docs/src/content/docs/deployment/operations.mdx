@@ -115,6 +115,10 @@ The window is the shorter of 7 days and this value. The chart gives the same val
 
 When the stream is full (1 GiB by default, `natsBootstrap.securitySignals.maxBytes`), it refuses new signals and keeps the old ones. It reserves that space in the NATS file store, next to the 1 GiB of `GATEWAY_BUDGET_DELTAS`. See `deploy/helm/elitea/NATS.md` for the stream, its consumer and its permissions.
 
+## Security-signal ledger retention
+
+The security signal ledger is pruned by whole epochs, not row by row. elitea-main opens a new epoch in a partition on the first signal once the open epoch is a week old (the platform partition) or a calendar month old (a project partition). The elitea-scheduler routine `scheduler.security_signal_retention` deletes, every hour, each closed epoch whose newest signal is older than the `security_signal` maximum (400 days by default, set on the admin **Data retention** page). It never deletes the open epoch, so a partition with no new signal keeps its open epoch past the maximum until its next write; idle rotation comes with the signed epoch link of a later release. A legal hold does not pin signal epochs yet. The routine pauses in a maintenance window, reads no environment variable, and logs one line per pass with the rows and epochs it deleted and whether it drained. A pass stops after 50 batches of 1000 rows and the next pass continues. See [Epochs and retention of the ledger](/admin/enterprise-controls/audit-evidence-and-retention#epochs-and-retention-of-the-ledger).
+
 ## Maintenance windows
 
 Turn maintenance mode on in **Configuration › Maintenance** (see [Features and configuration](/admin/features-and-configuration)). While it is on, the API answers `503` with `"maintenance": true` and your title and message, and the app shows the splash screen. Sign-in, SCIM, the admin console's own routes and the platform settings read the app polls stay open, so the window can always be ended from inside it. The switch takes effect within ten seconds on every replica.
