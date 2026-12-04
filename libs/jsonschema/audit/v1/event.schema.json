@@ -491,6 +491,31 @@
               "description": "A capability: signed, expiring and bound to this signal."
             }
           }
+        },
+        "api": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The route template or the operation a refused call named (OCSF api of API Activity), never a full URL. Optional and additive: absent on every signal type that has no API call, and on events written before it existed."
+        },
+        "src_endpoint": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "svc_name": {
+              "enum": [
+                "elitea-main",
+                "elitea-worker",
+                "elitea-llm-gateway",
+                "elitea-scheduler",
+                "elitea-egress-proxy",
+                "elitea-subapp-host"
+              ],
+              "description": "The calling workload of an internal call."
+            }
+          },
+          "description": "Where a refused call came from (OCSF src_endpoint). Optional and additive. It is an object so that later members, such as the exported form of an outside caller's address, are added to this v1 envelope without a new version; a call from outside carries no src_endpoint until then."
         }
       },
       "description": "One security signal. The fields are ADR-0058 decision 1; the registry of E0.1b owns the types, severities and the OCSF class. The actor of a signal is a surrogate or a pseudonym, never a clear user id or email."

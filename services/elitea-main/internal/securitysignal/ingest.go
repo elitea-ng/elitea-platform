@@ -224,6 +224,14 @@ type Input struct {
 	// Summary marks a summary signal of a closed window (the sweeper,
 	// E0.5b): it is never coalesced and the rule counters do not see it.
 	Summary *Summary
+	// API is the route template or the operation the refused call named
+	// (signal.api): the Name grammar; a value that fails is dropped and
+	// counted (FieldAPI).
+	API string
+	// SourceService is the calling workload of an internal call
+	// (signal.src_endpoint.svc_name), one of SourceServices; any other value
+	// is dropped and counted (FieldSourceService), never stored.
+	SourceService string
 	// NoticeReference is the blocked notice's reference (E6.x): a random
 	// 128-bit value written as a uuid, never the event id. It resolves to
 	// the ledger row, or to the window when the signal is folded
@@ -310,6 +318,9 @@ type Ingester struct {
 	authors   map[string]AuthorResolver
 	accounts  AccountResolver
 	drops     fieldDropMetrics
+	// dropped counts the derived signals a database failure lost
+	// (elitea_security_signals_dropped_total, reason ingest_error).
+	dropped droppedCounter
 	// lost is the episode of signals dropped for a missing deployment key
 	// (dropped.go).
 	lost lostEpisode
@@ -336,7 +347,7 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 		registry: cfg.Registry, keys: cfg.Keys, overrides: cfg.Overrides,
 		appender: NewAppenderWith(AppenderConfig{Meter: cfg.Meter, Now: cfg.EpochNow, Signer: cfg.Signer}), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
 		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
-		drops: newFieldDropMetrics(cfg.Meter),
+		drops: newFieldDropMetrics(cfg.Meter), dropped: newDroppedCounter(cfg.Meter),
 	}
 }
 

@@ -491,9 +491,7 @@ func TestRunStepsRecordRetentionIgnoresStaleExportCursors(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.run_step_heads SET updated_at = $1`, old); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.audit_export_cursors (stream, sink, last_txid, last_id) VALUES ('run_steps', 'webhook', 0, 0)`); err != nil {
-		t.Fatal(err)
-	}
+	insertRunStepsCursor(t, pool, "webhook")
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.retention_policy SET max_age_days = 7 WHERE scope = 'platform' AND data_class = 'step_record'`); err != nil {
 		t.Fatal(err)
 	}
@@ -514,6 +512,60 @@ func TestRunStepsRecordRetentionIgnoresStaleExportCursors(t *testing.T) {
 	}
 	if stats := sweep([]string{"otlp"}); stats.DeletedRuns != 1 {
 		t.Fatalf("a removed sink's cursor held the run: %+v", stats)
+	}
+}
+
+// insertRunStepsCursor gives an operator sink record (0305) a run_steps
+// position at the start of the stream, behind every step.
+func insertRunStepsCursor(t *testing.T, pool *pgxpool.Pool, sink string) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+WITH k AS (
+    INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin) VALUES ($1, $1, 'operator')
+    ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+    RETURNING id
+)
+INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, last_txid, last_id)
+SELECT 'run_steps', k.id, 0, 0 FROM k`, sink); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Deleting a sink record removes its cursors (ON DELETE CASCADE), so neither
+// the expired-run listing nor DeleteRun waits for that sink any more, even
+// while its name is still passed as configured.
+func TestRunStepsRecordRetentionStopsWaitingForADeletedSinkRecord(t *testing.T) {
+	pool, store, service, _ := setUpRunSteps(t)
+	ctx := context.Background()
+	seedEgressExecution(t, pool, "exec-rs-deleted-sink", 3, 31)
+	if _, err := service.Report(ctx, "exec-rs-deleted-sink", 1, twoToolsAndARetrieval()); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-10 * 24 * time.Hour)
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.run_step_heads SET updated_at = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+	// DeleteRun also waits for stored content; this test is about the cursor.
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.run_steps SET inputs_object_key = NULL, outputs_object_key = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	insertRunStepsCursor(t, pool, "webhook")
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+	sinks := []string{"webhook"}
+	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, sinks, 10); err != nil || len(runs) != 0 {
+		t.Fatalf("expired runs with the sink behind = %v, %v; want none", runs, err)
+	}
+	if deleted, err := store.DeleteRun(ctx, "exec-rs-deleted-sink", cutoff, sinks); err != nil || deleted {
+		t.Fatalf("DeleteRun with the sink behind = %v, %v; want held", deleted, err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sinks WHERE name = 'webhook'`); err != nil {
+		t.Fatal(err)
+	}
+	if runs, err := store.ExpiredRuns(ctx, 3, cutoff, sinks, 10); err != nil || len(runs) != 1 {
+		t.Fatalf("expired runs after deleting the sink record = %v, %v; want the run", runs, err)
+	}
+	if deleted, err := store.DeleteRun(ctx, "exec-rs-deleted-sink", cutoff, sinks); err != nil || !deleted {
+		t.Fatalf("DeleteRun after deleting the sink record = %v, %v; want deleted", deleted, err)
 	}
 }
 
