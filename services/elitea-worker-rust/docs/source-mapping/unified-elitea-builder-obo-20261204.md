@@ -14,7 +14,8 @@ Branch: `feat/w3a-elitea-builder-obo` (base `58cc6329e`)
 - **Deliberately NOT ported from Centry & Hardening Additions (`W3A-OBO-01`..`W3A-OBO-03`):**
   - `W3A-OBO-01` (Principal & gRPC hardening): `ValidateOBO` issues `AuthType: "internal_obo"` (`CredentialKindRun`) verified directly through `authsvc.PrincipalValidator` / `legacyrbac.PostgresResolver`; `InternalToolService` rejects conflicting/duplicate `x-elitea-internal-obo` headers or bearer mismatches, enforces OBO across orchestrator/capability RPCs, preserves actor bearers on `InvokeToolkit`, and startup fails closed in OIDC/SAML/auth-config/production/SaaS/runtime-enabled modes when signing keys are absent.
   - `W3A-OBO-02` (Fail-closed redaction & scrubbing): `redact.go` fails closed past `maxSecretScanDepth` and scrubs inline PEM keys, URL userinfo, auth headers, and token prefixes across all string leaves; Rust `mcp_internal.rs` scrubs `TextResourceContents.text`, `uri`, and `structured_content` recursively.
-  - `W3A-OBO-03` (Apply lifecycle, TOCTOU & E2E minting): Two-phase `ClaimApply -> CompleteApply / ReleaseClaim` prevents permanent loss on pre-mutation failure while fencing concurrent applies; entity-specific RBAC & `application.update` and `project_context` optimistic revision checks run inside `builder_apply` alongside user-only `ConfirmChangeset` REST route; `EliteaClientTokenService` -> `runtime_context.rs` -> `ordinary.rs` (`InternalOboMcpConnector`) and `internal_mcp.go` (`elitea_builder`) wire real `eio1.` issuance and execution.
+  - `W3A-OBO-03` (Apply lifecycle, TOCTOU & E2E minting): Two-phase `ClaimApply -> CompleteApply / ReleaseClaim` prevents permanent loss on pre-mutation failure while fencing concurrent applies; entity-specific RBAC & `application.update` and `project_context` optimistic revision checks run inside `builder_apply` alongside user-only `ConfirmChangeset` REST route; `EliteaClientTokenService` -> `runtime_context.rs` -> `ordinary.rs` & `pipeline.rs` (`InternalOboMcpConnector`) and `internal_mcp.go` (`elitea_builder` deduplicating legacy `skill_builder`/`project_context_builder`) wire real `eio1.` issuance and execution.
+  - `W3A-OBO-04` (Prose credential matcher, Web client sync & governed internal-builder admission): `redact.go` distinguishes explicit `Authorization:`/`Proxy-Authorization:` headers and plausible token/base64 payloads from ordinary `"Basic"`/`"Bearer"` prose; `apps/elitea-web/src/shared/api/generated` is regenerated in sync with `api/openapi/v2.yaml` (`confirmBuilderChangeset`); `libs/rust/agent-runtime/src/toolkits/mcp/governed.rs` materializes `mcp_elitea_internal_*` entries on `INTERNAL_TOOLS_ORIGIN` directly through `InternalOboMcpConnector` on governed runs (while keeping spoofed external/self-credentialed MCP entries refused as `toolkit_not_governable`), and `ordinary.rs`/`pipeline.rs` propagate `InternalOboMcpConnector` to nested agent and saved-pipeline toolsets.
 
 ## 2. Changed Paths
 
@@ -23,6 +24,7 @@ Branch: `feat/w3a-elitea-builder-obo` (base `58cc6329e`)
   - `services/elitea-main/internal/infra/db/migrations/001_initial.sql` (tenant schema convergence)
   - `services/elitea-main/internal/infra/db/migrate/manifest_test.go` (tenant head `257`)
   - `services/elitea-main/api/openapi/v2.yaml` + `services/elitea-main/internal/api/generated/api.gen.go` (`oapi-codegen@v2.7.2`)
+  - `apps/elitea-web/src/shared/api/generated/{applications/applications.ts,applications/applications.msw.ts,model/confirmBuilderChangeset200.zod.ts,model/index.ts}` (Orval sync)
 - Go Main — Internal OBO, Auth, Storage, gRPC & Startup:
   - `services/elitea-main/internal/api/v2/mcp/internal_obo.go` (new) & `internal_obo_test.go` (new)
   - `services/elitea-main/internal/api/middleware/internal_obo.go` (new) & `auth.go`
@@ -41,8 +43,8 @@ Branch: `feat/w3a-elitea-builder-obo` (base `58cc6329e`)
   - `services/elitea-main/internal/api/v2/mcp/{scope.go,catalog.go,handler.go,server.go}`
 - Rust Platform RPC, Agent Runtime & Worker:
   - `libs/rust/platform-rpc/src/{lib.rs,internal_tools.rs}`
-  - `libs/rust/agent-runtime/src/toolkits/{mcp.rs,mcp/governed.rs,mcp_internal.rs,mod.rs,snapshot.rs}`
-  - `services/elitea-worker-rust/src/agents/{internal_tools.rs,ordinary.rs}`
+  - `libs/rust/agent-runtime/src/toolkits/{mcp.rs,mcp/governed.rs,mcp_governed_tests.rs,mcp_internal.rs,mod.rs,snapshot.rs}`
+  - `services/elitea-worker-rust/src/agents/{internal_tools.rs,ordinary.rs,pipeline.rs}`
   - `services/elitea-worker-rust/src/transport/{runtime_context.rs,runtime_context_tests.rs,runtime_context_workspace_tests.rs}`
 
 ## 3. Enforced Properties & §3a Proving Tests
@@ -91,16 +93,17 @@ Branch: `feat/w3a-elitea-builder-obo` (base `58cc6329e`)
 ## 5. Verification Results, Skips & Honest Fixture Statement
 
 - **Test & Audit Execution (post-final-edit):**
-  - `go test -race -count=1 ./internal/api/v2/mcp/... ./internal/infra/db/migrate ./internal/infra/db/migrations ./internal/infra/authsvc/... ./internal/infra/legacyrbac/... ./internal/infra/storage/... ./internal/transport/internaltoolgrpc/... ./cmd/elitea-main/... ./internal/api/middleware/... ./internal/application/agentexecution ./internal/mcpregistry/... ./internal/runtimecomposition/... ./internal/api/oapiserver`: **PASS** across all 18 packages (0 failures).
-  - `go test -race -count=1 ./internal/api`: **PASS** (`110.212s`, including `TestProductionRouterMatchesMainComposedRouteSurface`).
-  - `~/go/bin/govulncheck ./...` (`services/elitea-main`): **PASS** (`0` vulnerabilities in imported/called symbols; 1 uncalled module advisory pre-existing).
+  - `go test -race -count=1 ./internal/api/v2/mcp/... ./internal/infra/db/migrate ./internal/infra/db/migrations ./internal/infra/authsvc/... ./internal/infra/legacyrbac/... ./internal/infra/storage/... ./internal/transport/internaltoolgrpc/... ./cmd/elitea-main/... ./internal/api/middleware/... ./internal/application/agentexecution ./internal/mcpregistry/... ./internal/runtimecomposition/... ./internal/api/oapiserver`: **PASS** across all 17 tested packages (`authtest` has `[no test files]`, 0 failures).
+  - `node scripts/check-generated-client.mjs` & `npm run typecheck` (`apps/elitea-web`): **PASS** (`1401 files compared`, `tsc --noEmit` exit `0`).
+  - `~/go/bin/govulncheck ./...` (`services/elitea-main`): **PASS** (`0` vulnerabilities in called/imported symbols; 1 uncalled module advisory pre-existing).
   - `cargo clippy --offline --locked --lib --tests -- -D warnings` (`libs/rust` and `services/elitea-worker-rust`): **PASS** (exit 0).
-  - `cargo test --offline --locked -p elitea-platform-rpc -p elitea-agent-runtime --lib`: **PASS** (`elitea-agent-runtime`: **1,963 passed, 0 failed, 1 ignored** in `19.69s`; `elitea-platform-rpc`: **6 passed, 0 failed** in `0.00s`).
-  - `cargo test --offline --locked --lib -- agents::internal_tools transport::runtime_context` (`services/elitea-worker-rust`): **PASS** (**62 passed, 0 failed**, `3,399` filtered out in `0.13s`).
-  - `cargo deny --offline --all-features check advisories` (`services/elitea-worker-rust`): **PASS** (`advisories ok`).
+  - `cargo test --offline --locked -p elitea-platform-rpc -p elitea-agent-runtime --lib`: **PASS** (`elitea-agent-runtime`: **1,964 passed, 0 failed, 1 ignored** in `14.68s`, including `internal_builder_is_materialized_with_internal_obo_on_governed_runs`; `elitea-platform-rpc`: **6 passed, 0 failed** in `0.00s`).
+  - `cargo test --offline --locked --lib -- agents::internal_tools transport::runtime_context agents::governed_nested agents::ordinary agents::pipeline` (`services/elitea-worker-rust`): **PASS** (**489 passed, 0 failed, 4 ignored**, `2,968` filtered out in `1.17s`).
+  - `cargo deny --offline --all-features check advisories` (`libs/rust` and `services/elitea-worker-rust`): **PASS** (`advisories ok`).
 - **Skipped / Environment Boundaries:**
   - PostgreSQL-gated integration tests skipped cleanly (`ELITEA_TEST_DATABASE_URL` unset): `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep`.
   - Unrelated package `internal/api/v2/eliteacore`: pre-existing failure in `TestBlueprintsImportRoundTrip` (`the blueprints hold 0 agents; at least one is required` — missing blueprints directory).
+  - Narrow create-crash boundary: if `builder_apply` performs an entity `create` and the process crashes between the remote create commit and `CompleteApply`, lease expiry allows re-claim without a remote-side creation idempotency key.
 - **Fixtures & Real-Browser Status:**
   - All unit and race tests in this PR run against deterministic in-memory stores/HTTP probes/stubs (`MemoryBuilderChangesetStore`, `rolePermissionResolver`, `fakeContextChecker`, `stubBuilderAppExecutor`). No Docker/Kind stack or browser rehearsal was booted in this PR scope.
 

@@ -242,6 +242,36 @@ func TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs(t *testin
 	if d1["changeset_id"] != d2["changeset_id"] {
 		t.Fatalf("expected fingerprint deduplication to reuse changeset_id (%v != %v)", d1["changeset_id"], d2["changeset_id"])
 	}
+
+	// 4. Ordinary prose mentioning "Basic" / "bearer" must pass builder_propose, whereas
+	// explicit headers or plausible token payloads must still be rejected.
+	proseBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"create","changes":{"name":"DocsAgent","description":"Basic authentication overview for bearer token flow","instructions":"Basic usage guide:\nExplain bearer access and Authorization: Bearer {{secret.API_TOKEN}}."}}}}`
+	proseRes := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", proseBody))
+	isErrProse, dProse := decodeBuilderResultText(t, proseRes)
+	if isErrProse || dProse["status"] != "ready" {
+		t.Fatalf("ordinary Bearer/Basic prose must pass builder_propose, got isErr=%v %+v", isErrProse, dProse)
+	}
+	for _, secretCase := range []struct {
+		name string
+		body string
+	}{
+		{
+			"inline_authorization_header",
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"create","changes":{"name":"BadDoc","instructions":"Authorization: Bearer inline-demo-token"}}}}`,
+		},
+		{
+			"inline_basic_credentials",
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"create","changes":{"name":"BadBasic","instructions":"Use Basic dXNlcjpwYXNz to log in"}}}}`,
+		},
+	} {
+		t.Run(secretCase.name, func(t *testing.T) {
+			res := resultOf(t, post(t, r, "/app/7/mcp/elitea_core/builder", secretCase.body))
+			isErr, decoded := decodeBuilderResultText(t, res)
+			if !isErr || decoded["code"] != ErrCodeCredentialsViaForm {
+				t.Fatalf("expected CREDENTIALS_VIA_FORM for %s, got isErr=%v %+v", secretCase.name, isErr, decoded)
+			}
+		})
+	}
 }
 
 func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {

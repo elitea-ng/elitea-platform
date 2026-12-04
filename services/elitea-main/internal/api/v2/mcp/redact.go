@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/base64"
 	"regexp"
 	"strings"
 	"unicode"
@@ -55,8 +56,6 @@ var secretHeaderNames = map[string]struct{}{
 }
 
 var rawCredentialValuePrefixes = []string{
-	"bearer ",
-	"basic ",
 	"eio1.",
 	"er1.",
 	"elmrt_",
@@ -74,10 +73,11 @@ var rawCredentialValuePrefixes = []string{
 }
 
 var (
-	pemPrivateKeyRe  = regexp.MustCompile(`(?is)-----BEGIN [A-Z0-9 _-]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 _-]*PRIVATE KEY-----|\z)`)
-	urlUserInfoRe    = regexp.MustCompile(`(?i)\b(https?|wss?|ftp|postgres(?:ql)?|mysql|redis|amqps?)://([^\s/"'@:]+):([^\s/@"']+)@`)
-	authSchemeRe     = regexp.MustCompile(`(?i)\b(bearer|basic)\s+([^\s"'` + "`" + `,;)}\]]+)`)
-	rawTokenInlineRe = regexp.MustCompile(`(?i)\b(?:eio1\.|er1\.|elmrt_|sk-|ghp_|gho_|ghu_|ghs_|glpat-|xoxb-|xoxp-|akia|aiza)[A-Za-z0-9._+/=-]{3,}`)
+	pemPrivateKeyRe    = regexp.MustCompile(`(?is)-----BEGIN [A-Z0-9 _-]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 _-]*PRIVATE KEY-----|\z)`)
+	urlUserInfoRe      = regexp.MustCompile(`(?i)\b(https?|wss?|ftp|postgres(?:ql)?|mysql|redis|amqps?)://([^\s/"'@:]+):([^\s/@"']+)@`)
+	authHeaderSchemeRe = regexp.MustCompile(`(?i)(\b(?:proxy-)?authorization\s*:\s*(?:bearer|basic)\s+)(\{\{[^{}]+\}\}|[^\s"'` + "`" + `,;)}\]\\]+)`)
+	authSchemeRe       = regexp.MustCompile(`(?i)\b(bearer|basic)\s+(\{\{[^{}]+\}\}|[^\s"'` + "`" + `,;)}\]\\]+)`)
+	rawTokenInlineRe   = regexp.MustCompile(`(?i)\b(?:eio1\.|er1\.|elmrt_|sk-|ghp_|gho_|ghu_|ghs_|glpat-|xoxb-|xoxp-|akia|aiza)[A-Za-z0-9._+/=-]{3,}`)
 )
 
 // isSecretReferenceValue returns true for vault placeholders like "{{secret.FOO}}".
@@ -140,6 +140,75 @@ func splitIdentifierWords(s string) []string {
 	return words
 }
 
+// looksLikeCredentialPayloadForScheme requires free-text Bearer/Basic matches
+// to look like real credential payloads so normal prose ("Basic usage", "bearer token flow")
+// does not trigger false positives.
+func looksLikeCredentialPayloadForScheme(scheme, candidate string) bool {
+	trimmed := strings.TrimSpace(candidate)
+	if trimmed == "" || trimmed == redactedSecretMask || isSecretReferenceValue(trimmed) {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	for _, prefix := range rawCredentialValuePrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	switch strings.ToLower(scheme) {
+	case "bearer":
+		if strings.HasPrefix(trimmed, "eyJ") && strings.Contains(trimmed, ".") && len(trimmed) >= 16 {
+			return true
+		}
+		if len(trimmed) < 20 {
+			return false
+		}
+		var hasUpper, hasLower, hasDigit bool
+		for _, r := range trimmed {
+			switch {
+			case r >= 'A' && r <= 'Z':
+				hasUpper = true
+			case r >= 'a' && r <= 'z':
+				hasLower = true
+			case r >= '0' && r <= '9':
+				hasDigit = true
+			}
+		}
+		return hasDigit || (hasUpper && hasLower) || strings.ContainsAny(trimmed, "+/=_")
+	case "basic":
+		if len(trimmed) < 8 {
+			return false
+		}
+		for _, enc := range []*base64.Encoding{
+			base64.StdEncoding,
+			base64.RawStdEncoding,
+			base64.URLEncoding,
+			base64.RawURLEncoding,
+		} {
+			decoded, err := enc.DecodeString(trimmed)
+			if err != nil || !bytesContainsPrintableColonPair(decoded) {
+				continue
+			}
+			return true
+		}
+		return false
+	default:
+		return false
+	}
+}
+
+func bytesContainsPrintableColonPair(decoded []byte) bool {
+	colon := -1
+	for i, b := range decoded {
+		if b < 0x20 || b > 0x7e {
+			return false
+		}
+		if b == ':' && colon < 0 {
+			colon = i
+		}
+	}
+	return colon > 0 && len(decoded) > colon+1
+}
+
 // looksLikeRawCredentialValue detects bearer/basic/token-prefixed strings that must
 // never be smuggled in model tool calls or emitted unredacted in trace outputs.
 func looksLikeRawCredentialValue(value string) bool {
@@ -150,6 +219,16 @@ func looksLikeRawCredentialValue(value string) bool {
 	lower := strings.ToLower(trimmed)
 	for _, prefix := range rawCredentialValuePrefixes {
 		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	for _, m := range authHeaderSchemeRe.FindAllStringSubmatch(trimmed, -1) {
+		if len(m) == 3 && m[2] != redactedSecretMask && !isSecretReferenceValue(m[2]) {
+			return true
+		}
+	}
+	for _, m := range authSchemeRe.FindAllStringSubmatch(trimmed, -1) {
+		if len(m) == 3 && looksLikeCredentialPayloadForScheme(m[1], m[2]) {
 			return true
 		}
 	}
@@ -219,12 +298,22 @@ func RedactCredentialString(text string) string {
 	}
 	out := pemPrivateKeyRe.ReplaceAllString(text, redactedSecretMask)
 	out = urlUserInfoRe.ReplaceAllString(out, "${1}://"+redactedSecretMask+"@")
+	out = authHeaderSchemeRe.ReplaceAllStringFunc(out, func(match string) string {
+		parts := authHeaderSchemeRe.FindStringSubmatch(match)
+		if len(parts) != 3 {
+			return redactedSecretMask
+		}
+		if isSecretReferenceValue(parts[2]) || parts[2] == redactedSecretMask {
+			return match
+		}
+		return parts[1] + redactedSecretMask
+	})
 	out = authSchemeRe.ReplaceAllStringFunc(out, func(match string) string {
 		parts := authSchemeRe.FindStringSubmatch(match)
 		if len(parts) != 3 {
 			return redactedSecretMask
 		}
-		if isSecretReferenceValue(parts[2]) {
+		if !looksLikeCredentialPayloadForScheme(parts[1], parts[2]) {
 			return match
 		}
 		return parts[1] + " " + redactedSecretMask

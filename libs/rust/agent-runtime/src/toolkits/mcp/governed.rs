@@ -112,6 +112,23 @@ pub async fn materialize_governed_mcp_toolsets(
     let mut out = GovernedMcpToolsets::default();
     let mut admitted = Vec::with_capacity(references.len());
     for reference in references {
+        if reference.is_internal_builder() {
+            let config = RemoteMcpConfig::parse(reference, &Map::new())?
+                .with_assertions(policy.egress().assertions())
+                .with_egress(policy.egress());
+            if crate::toolkits::mcp_internal::is_internal_tools_endpoint(config.endpoint()) {
+                // Internal builders on INTERNAL_TOOLS_ORIGIN are frozen
+                // credential-free by Main and served over InternalToolService
+                // with claim-bound eio1. OBO headers attached by
+                // InternalOboMcpConnector.
+                let session = connector.connect_session(&config).await?;
+                out.toolsets.push(
+                    super::materialize_discovered_session(reference, &config, &session, policy)
+                        .await?,
+                );
+                continue;
+            }
+        }
         let Some(server) = GovernedServer::admit(reference, policy)? else {
             tracing::warn!(
                 event = "agent_toolkit_refused",
