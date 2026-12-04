@@ -436,6 +436,40 @@ retention write below the stream's `max_age` (#2649). This differs from the
 ADR's text, which has the bootstrap read the classes; it is recorded as an
 ADR gap.
 
+### Signed security-signal messages (ADR-0058 section 4, #2344)
+
+The NATS permissions above decide who may publish on
+`gateway.security.signal.v1.*`. They do not prove that a message came from the
+gateway: a workload that holds a stolen `elitea-llm-gateway` credential can
+publish there too. So the gateway signs every signal message with its Ed25519
+signing key (`internal/signalpub`; key file
+`ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE`). elitea-main verifies the
+exact received bytes before it decodes anything
+(`internal/securitysignal/signature.go`; public keys
+`ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE`, one or two during a
+rotation, and the key id picks the key).
+
+- Signed bytes: `key_id 0x0a subject 0x0a event_id 0x0a body`, where the event
+  id is the `Nats-Msg-Id` header (the JetStream dedup id) and the body is the
+  message data exactly as published. Headers: `Elitea-Signature-Key-Id` and
+  `Elitea-Signature` (`ed25519:` and the padded base64 of the signature).
+  `services/elitea-main/internal/securitysignal/testdata/signed-frames.json`
+  pins the framing in both Go modules.
+- Refused before decode, counted in
+  `elitea_security_signal_signature_refused_total{reason}`: `unsigned`,
+  `malformed`, `unknown_key`, `bad_signature`, `key_missing` (elitea-main
+  holds no gateway public key). A refused message is never ingested. The
+  consumer (#2349) terminates it so it cannot block the stream.
+- The gateway counts its sign results in
+  `gateway_security_signal_sign_total{result}` (`signed`, `key_missing`,
+  `bad_message`). With no signing key it signs nothing, and the publisher
+  (#2345) publishes nothing that elitea-main would refuse.
+- Not covered: a writer of the database. Reconcile (#2350) builds signals from
+  `gateway.guardrail_verdicts` and `gateway.llm_request_logs` rows, and the
+  default chart gives elitea-main, the scheduler and the gateway one DSN.
+- An exact redelivery verifies again and is a duplicate at ingest (the ledger
+  is unique on the event id).
+
 ## NATS Server version
 
 **NATS Server 2.12.0+ is required** for `Nats-Incr` (ADR-49). Both profiles
