@@ -157,7 +157,6 @@ func TestOutOfBoundsSignalsAreRefused(t *testing.T) {
 		{"a disposition the type cannot have", ReasonDisposition, func(s *securityv1.ReportedSignalV1) { s.Disposition = "blocked" }},
 		{"no event id", ReasonEventID, func(s *securityv1.ReportedSignalV1) { s.EventId = "" }},
 		{"an event id that is not a UUID", ReasonEventID, func(s *securityv1.ReportedSignalV1) { s.EventId = "event-1" }},
-		{"an event id not in canonical form", ReasonEventID, func(s *securityv1.ReportedSignalV1) { s.EventId = strings.ToUpper(s.EventId) }},
 		{"the nil event id", ReasonEventID, func(s *securityv1.ReportedSignalV1) { s.EventId = "00000000-0000-0000-0000-000000000000" }},
 		{"no time", ReasonTime, func(s *securityv1.ReportedSignalV1) { s.OccurredAtUnixMs = 0 }},
 		{"older than an hour", ReasonTime, func(s *securityv1.ReportedSignalV1) {
@@ -216,6 +215,24 @@ func TestOutOfBoundsSignalsAreRefused(t *testing.T) {
 				t.Fatalf("the answer repeats a request value: %q", msg)
 			}
 		})
+	}
+}
+
+// An event id in another spelling is the same event: it reaches the
+// ingester in canonical form, and two spellings in one batch are one id.
+func TestEventIDIsCanonical(t *testing.T) {
+	ingester := &recorder{}
+	server, _ := newServer(t, ingester)
+	upper := valid()
+	upper.EventId = strings.ToUpper(upper.EventId)
+	if _, err := server.Report(peerContext(caller), request(upper)); err != nil {
+		t.Fatal(err)
+	}
+	if got := ingester.batches[0][0].EventID; got != valid().EventId {
+		t.Fatalf("event id reached the ingester as %q", got)
+	}
+	if _, err := server.Report(peerContext(caller), request(valid(), upper)); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("one event id in two spellings: %v", err)
 	}
 }
 

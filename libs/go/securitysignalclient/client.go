@@ -265,11 +265,13 @@ func (c *Client) send(batch []*securityv1.ReportedSignalV1, closing bool) {
 			return
 		case codes.InvalidArgument:
 			// The service refuses a whole batch for one bad signal: send
-			// each alone, once, so only the bad one is lost.
+			// each half again (with the same bounded attempts), so only the
+			// bad signal is lost, in about log2(batch) extra calls per bad
+			// signal.
 			if len(batch) > 1 {
-				for _, one := range batch {
-					c.sendOne(one)
-				}
+				half := len(batch) / 2
+				c.send(batch[:half], closing)
+				c.send(batch[half:], closing)
 				return
 			}
 			c.drop(ReasonInvalid, 1)
@@ -289,18 +291,6 @@ func (c *Client) send(batch []*securityv1.ReportedSignalV1, closing bool) {
 			closing = true
 		}
 		wait *= 2
-	}
-}
-
-func (c *Client) sendOne(msg *securityv1.ReportedSignalV1) {
-	switch code := c.call([]*securityv1.ReportedSignalV1{msg}); code {
-	case codes.OK:
-	case codes.InvalidArgument:
-		c.drop(ReasonInvalid, 1)
-	case codes.Unauthenticated, codes.PermissionDenied, codes.Unimplemented:
-		c.drop(ReasonRefused, 1)
-	default:
-		c.drop(ReasonUnavailable, 1)
 	}
 }
 
@@ -330,8 +320,14 @@ func (c *Client) toProto(s Signal) *securityv1.ReportedSignalV1 {
 		Labels: append([]string(nil), s.Labels...), ClientKey: s.ClientKey,
 	}
 	if s.Count > 1 {
+		// A summary without its first occurrence, or one that starts after
+		// it ends, starts when it ends: Main would refuse it otherwise.
+		first := s.FirstSeen
+		if first.IsZero() || first.After(s.OccurredAt) {
+			first = s.OccurredAt
+		}
 		msg.Count = s.Count
-		msg.FirstSeenUnixMs = s.FirstSeen.UnixMilli()
+		msg.FirstSeenUnixMs = first.UnixMilli()
 	}
 	return msg
 }

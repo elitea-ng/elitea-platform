@@ -291,6 +291,17 @@ if cmp -s "$WORK/signal-again.yaml" "$WORK/signal-again-2.yaml"; then
 else
   fail "the security-signal render differs between two runs"
 fi
+# The hand-set refusal names where each list really comes from: the
+# security-signal list never names the worker.
+if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+  --set-string main.env.ELITEA_SECURITY_SIGNAL_CLIENTS=dns:someone >/dev/null 2>"$WORK/err.txt"; then
+  fail "ELITEA_SECURITY_SIGNAL_CLIENTS set by hand rendered"
+elif grep -q "renders it from the sub-application callback identity (when DeepWiki or Inventory runs) and main.runtime.securitySignalService.extraClients" "$WORK/err.txt" \
+  && ! grep -q "worker" "$WORK/err.txt"; then
+  pass "the security-signal hand-set refusal names its real sources, not the worker"
+else
+  fail "the security-signal hand-set refusal: $(tail -1 "$WORK/err.txt")"
+fi
 for pair in ELITEA_ARTIFACT_SERVICE_CLIENTS:artifactService ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS:internalToolService ELITEA_SECURITY_SIGNAL_CLIENTS:securitySignalService; do
   var="${pair%%:*}"; key="${pair#*:}"
   refuses "$var set by hand" "main.env.$var must not be set" --set-string "main.env.$var=dns:someone"

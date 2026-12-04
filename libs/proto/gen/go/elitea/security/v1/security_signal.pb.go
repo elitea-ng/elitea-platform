@@ -24,7 +24,8 @@ const (
 // One signal. Every bound below is checked on receipt.
 type ReportedSignalV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The reporter-minted event id: a UUID, the idempotency key.
+	// The reporter-minted event id: a UUID (any spelling; Main keeps its
+	// canonical lower-case form), the idempotency key. The nil UUID is refused.
 	EventId string `protobuf:"bytes,1,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	// A registered signal type that reporters may report (the server's
 	// closed table of reportable types), at most 128 bytes.

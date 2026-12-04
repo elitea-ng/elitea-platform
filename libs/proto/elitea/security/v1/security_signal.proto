@@ -30,7 +30,8 @@ service SecuritySignalService {
 
 // One signal. Every bound below is checked on receipt.
 message ReportedSignalV1 {
-  // The reporter-minted event id: a UUID, the idempotency key.
+  // The reporter-minted event id: a UUID (any spelling; Main keeps its
+  // canonical lower-case form), the idempotency key. The nil UUID is refused.
   string event_id = 1;
   // A registered signal type that reporters may report (the server's
   // closed table of reportable types), at most 128 bytes.

@@ -37,8 +37,9 @@ var projectExistsSQL = "SELECT " + projectaccess.ProjectExists(1)
 // IngestReported stores a reported batch in tx (READ COMMITTED, as for
 // Ingest). It returns nil when every signal is stored (written, folded into
 // an open window, or a duplicate of a stored event id). A *RejectError is
-// the first refusal: the caller must roll tx back, since the signals before
-// it may have been written. Any other error is a database failure.
+// the first refusal: the caller must roll tx back (a refusal found while
+// storing may follow written signals). Any other error is a database
+// failure. Outcomes are counted only for a batch stored whole.
 //
 // Unknown projects are checked first, so a batch refused for its project
 // counts that refusal and offers nothing to ingest.
@@ -70,14 +71,36 @@ func (i *Ingester) IngestReported(ctx context.Context, tx pgx.Tx, inputs []Input
 	if refused != nil {
 		return refused
 	}
-	results, err := i.IngestBatch(ctx, tx, inputs)
+	// Every input is checked before anything is stored, so a refused batch
+	// stores nothing and counts only its refusals: no outcome is counted for
+	// a signal the caller then rolls back.
+	all := make([]prepared, len(inputs))
+	ready := make([]int, 0, len(inputs))
+	for n, in := range inputs {
+		p, err := i.prepare(ctx, tx, in)
+		if err != nil {
+			i.countErr(ctx, err)
+			return err
+		}
+		all[n] = p
+		ready = append(ready, n)
+	}
+	if len(ready) == 0 {
+		return nil
+	}
+	_, outs, errs, err := i.storeAll(ctx, tx, all, ready)
 	if err != nil {
+		i.countErr(ctx, err)
 		return err
 	}
-	for _, r := range results {
-		if r.Err != nil {
-			return r.Err
+	for _, e := range errs {
+		if e != nil {
+			i.countErr(ctx, e)
+			return e
 		}
+	}
+	for k, n := range ready {
+		i.countOutcome(ctx, inputs[n].EventID, outs[k])
 	}
 	return nil
 }

@@ -1341,7 +1341,13 @@ the runtime is a list nothing reads.
 {{- $key := index $pair 1 -}}
 {{- $service := index $pair 2 -}}
 {{- if hasKey $env $name -}}
-{{- fail (printf "main.env.%s must not be set: the chart renders it from the worker's identity (worker.runtimeSession.expectedIdentity)%s and main.runtime.%s.extraClients. A name in both maps makes a duplicate ConfigMap key. Move extra identities to main.runtime.%s.extraClients." $name (ternary ", the sub-application callback identity (when DeepWiki or Inventory runs)" ", the sub-application callback identity (when Inventory runs)" (ne $key "internalToolService")) $key $key) -}}
+{{- $sources := "the worker's identity (worker.runtimeSession.expectedIdentity), the sub-application callback identity (when DeepWiki or Inventory runs)" -}}
+{{- if eq $key "internalToolService" -}}
+{{- $sources = "the worker's identity (worker.runtimeSession.expectedIdentity), the sub-application callback identity (when Inventory runs)" -}}
+{{- else if eq $key "securitySignalService" -}}
+{{- $sources = "the sub-application callback identity (when DeepWiki or Inventory runs)" -}}
+{{- end -}}
+{{- fail (printf "main.env.%s must not be set: the chart renders it from %s and main.runtime.%s.extraClients. A name in both maps makes a duplicate ConfigMap key. Move extra identities to main.runtime.%s.extraClients." $name $sources $key $key) -}}
 {{- end -}}
 {{- $extra := (get $runtime $key | default dict).extraClients | default list -}}
 {{- if not (kindIs "slice" $extra) -}}

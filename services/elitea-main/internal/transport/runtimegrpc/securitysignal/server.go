@@ -227,7 +227,7 @@ func (s *Server) validate(request *securityv1.ReportRequestV1) ([]Signal, string
 
 func toSignal(r *securityv1.ReportedSignalV1, now time.Time) (Signal, string) {
 	id, err := uuid.Parse(r.GetEventId())
-	if err != nil || id == uuid.Nil || id.String() != r.GetEventId() {
+	if err != nil || id == uuid.Nil {
 		return Signal{}, ReasonEventID
 	}
 	typ, disposition := r.GetType(), r.GetDisposition()
@@ -266,7 +266,9 @@ func toSignal(r *securityv1.ReportedSignalV1, now time.Time) (Signal, string) {
 		return Signal{}, ReasonClientKey
 	}
 	signal := Signal{
-		EventID: r.GetEventId(), Type: typ, Disposition: disposition, OccurredAt: occurred,
+		// Any spelling uuid.Parse reads, stored in its canonical form, so a
+		// retry spelled differently is still the same event.
+		EventID: id.String(), Type: typ, Disposition: disposition, OccurredAt: occurred,
 		ProjectID: r.GetProjectId(), ActorUserID: r.GetActorUserId(),
 		Labels: append([]string(nil), r.GetLabels()...), ClientKey: key, Count: 1,
 	}

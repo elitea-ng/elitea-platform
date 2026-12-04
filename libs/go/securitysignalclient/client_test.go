@@ -211,7 +211,7 @@ func TestRefusedCallerIsNotRetried(t *testing.T) {
 }
 
 // One bad signal refuses a whole batch on the server; the client resends
-// each signal alone so only the bad one is lost.
+// halves so only the bad one is lost.
 func TestInvalidBatchIsSplit(t *testing.T) {
 	gate := make(chan struct{})
 	service := &fakeService{answer: func(_ context.Context, n int, r *securityv1.ReportRequestV1) error {
@@ -244,9 +244,68 @@ func TestInvalidBatchIsSplit(t *testing.T) {
 	if got := client.Dropped(ReasonInvalid); got != 1 {
 		t.Fatalf("dropped %d as invalid, want only the bad one", got)
 	}
-	// 1 held call, 1 refused batch of 3, then 3 single sends.
+	// 1 held call, the refused batch of 3, then its halves: [good] and
+	// [bad good], refused again, then [bad] and [good].
+	if got := service.calls.Load(); got != 6 {
+		t.Fatalf("made %d calls, want 6", got)
+	}
+}
+
+// A part of a split batch keeps the bounded retries: a passing failure
+// while the halves are sent does not drop them.
+func TestSplitHalvesAreRetried(t *testing.T) {
+	gate := make(chan struct{})
+	service := &fakeService{answer: func(_ context.Context, n int, r *securityv1.ReportRequestV1) error {
+		switch {
+		case n == 1:
+			<-gate
+			return nil
+		case len(r.GetSignals()) == 2:
+			return status.Error(codes.InvalidArgument, "refused")
+		case n == 3:
+			return status.Error(codes.Unavailable, "blip")
+		}
+		return nil
+	}}
+	client, err := New(Config{Client: service, Backoff: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Report(Signal{Type: "access.authn_failed", Disposition: "rejected"})
+	waitFor(t, func() bool { return service.calls.Load() == 1 })
+	client.Report(Signal{Type: "access.authn_failed", Disposition: "rejected"})
+	client.Report(Signal{Type: "access.authn_failed", Disposition: "rejected"})
+	close(gate)
+	// Before Close: a closing client makes one attempt per batch.
+	waitFor(t, func() bool { return service.calls.Load() == 5 })
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := client.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// held, the refused pair, the first half (blip), its retry, the second.
 	if got := service.calls.Load(); got != 5 {
 		t.Fatalf("made %d calls, want 5", got)
+	}
+	if client.Dropped(ReasonUnavailable) != 0 || client.Dropped(ReasonInvalid) != 0 {
+		t.Fatalf("dropped unavailable=%d invalid=%d", client.Dropped(ReasonUnavailable), client.Dropped(ReasonInvalid))
+	}
+}
+
+// A summary without its first occurrence is sent as starting when it ends,
+// never with a time Main refuses.
+func TestSummaryFirstSeenDefaultsToOccurredAt(t *testing.T) {
+	client := &Client{now: time.Now}
+	at := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	for _, first := range []time.Time{{}, at.Add(time.Minute)} {
+		msg := client.toProto(Signal{Type: "egress.host_refused", OccurredAt: at, Count: 12, FirstSeen: first})
+		if msg.GetCount() != 12 || msg.GetFirstSeenUnixMs() != at.UnixMilli() {
+			t.Fatalf("first seen %v: sent count %d first %d", first, msg.GetCount(), msg.GetFirstSeenUnixMs())
+		}
+	}
+	msg := client.toProto(Signal{Type: "egress.host_refused", OccurredAt: at, Count: 12, FirstSeen: at.Add(-time.Minute)})
+	if msg.GetFirstSeenUnixMs() != at.Add(-time.Minute).UnixMilli() {
+		t.Fatal("a valid first occurrence was changed")
 	}
 }
 
