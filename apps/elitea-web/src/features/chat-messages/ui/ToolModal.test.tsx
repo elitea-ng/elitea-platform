@@ -335,4 +335,18 @@ describe('ToolModal clickable artifact chips', () => {
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
     expect(iframe.getAttribute('srcdoc')).toContain('Preview Body');
   });
+
+  it('uses an opaque surface palette background without MUI overlay bleed-through', () => {
+    renderWithTheme(
+      <ToolModal
+        open
+        onClose={vi.fn()}
+        toolAction={{ name: 'search_docs', toolInputs: { q: 'kittens' }, toolOutputs: 'found 3' }}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog');
+    const style = window.getComputedStyle(dialog);
+    expect(style.backgroundImage).toBe('none');
+  });
 });

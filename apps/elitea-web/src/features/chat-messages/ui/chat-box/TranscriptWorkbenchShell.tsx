@@ -41,7 +41,7 @@ function WorkbenchBody({ children }: { readonly children: ReactNode }): ReactNod
             flex: 1,
             minHeight: 0,
             minWidth: 0,
-            display: isFull ? 'none' : 'flex',
+            display: isFull ? 'none' : isOpen ? { xs: 'none', lg: 'flex' } : 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
           }}
@@ -50,8 +50,8 @@ function WorkbenchBody({ children }: { readonly children: ReactNode }): ReactNod
         </Box>
         {isOpen && (
           <>
-            <ExecutionTreeRail />
             <TranscriptViewerPane />
+            <ExecutionTreeRail />
           </>
         )}
       </Box>

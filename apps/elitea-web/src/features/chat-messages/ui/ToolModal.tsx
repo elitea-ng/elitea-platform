@@ -82,8 +82,9 @@ function toolModalTitle(type: string | undefined, name: string | undefined): str
 
 const styles = {
   paper: (theme: Theme) => ({
-    backgroundColor: theme.vars.palette.background.secondary,
-    border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    backgroundColor: theme.vars.palette.role.surface,
+    backgroundImage: 'none',
+    border: `0.0625rem solid ${theme.vars.palette.role.border}`,
     borderRadius: theme.vars.shape.radiusSm,
     maxWidth: '75rem',
     minHeight: '80vh',
@@ -95,15 +96,15 @@ const styles = {
     alignItems: 'center',
     gap: theme.spacing(3),
     padding: theme.spacing(2, 4),
-    backgroundColor: theme.vars.palette.background.tabPanel,
-    borderBottom: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+    backgroundColor: theme.vars.palette.role.bg,
+    borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
   }),
   content: (theme: Theme) => ({
     padding: 0,
     display: 'grid',
     gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
     columnGap: '0.0625rem',
-    backgroundColor: theme.vars.palette.border.lines,
+    backgroundColor: theme.vars.palette.role.surface,
     overflow: 'hidden',
     minHeight: 0,
     flex: 1,

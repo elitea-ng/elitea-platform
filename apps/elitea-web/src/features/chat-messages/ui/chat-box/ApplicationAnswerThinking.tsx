@@ -24,7 +24,7 @@ import type { SubAgentTool } from '../sub-agent-section/subAgentIcon.helpers';
 import { convertJsonToString } from '@/shared/lib/json';
 import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 
-import { formatActionsDuration, isReasoningAction } from '../../lib/stepCategory';
+import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from '../../lib/stepCategory';
 import { partitionActionsIntoBlocks } from '../../lib/subAgentGrouping';
 import type { PartitionedBlock, SubAgentGroupable } from '../../lib/subAgentGrouping';
 import { subAgentActionOutputText } from '../../lib/subAgentActionOutput';
@@ -46,6 +46,7 @@ import {
   type SubBlock,
 } from '../../lib/thinkingBlocks.helpers';
 import { calmBracketGroupSx, calmGroupHeaderSx, calmOuterAccordionSlotSx, calmTimelineRailSx } from './CalmActivity.styles';
+import { StepCategoryIcon } from './StepCategoryIcon';
 import { ThoughtBurstRow } from './ThoughtBurstRow';
 
 /** Loosely-typed defensive read of a `SubAgentGroupable`'s richer runtime fields (id/content/status/toolOutputs/...). */
@@ -232,7 +233,14 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
             sx={calmBracketGroupSx}
           >
             <Box sx={calmGroupHeaderSx}>
-              <Typography variant="labelSmall" sx={(theme: Theme) => ({ fontWeight: 600, color: theme.vars.palette.role.aiText })}>
+              <StepCategoryIcon category={isMap ? 'map_reduce' : 'parallel'} />
+              <Typography
+                variant="labelSmall"
+                sx={(theme: Theme) => ({
+                  fontWeight: 500,
+                  color: isMap ? theme.vars.palette.role.aiText : theme.vars.palette.role.signal,
+                })}
+              >
                 {isMap
                   ? t('features.chatMessages.fanoutMapStage', 'Map → Reduce · {{count}} items', { count: parallelRun.length })
                   : t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: parallelRun.length })}
@@ -281,9 +289,13 @@ export function ApplicationAnswerThinking({
     setOpenedByReader(value);
   }, []);
 
-  const blocks = useMemo(
-    () => partitionActionsIntoBlocks(actions, { deriveName: deriveActionName, deriveInstanceKey: deriveActionInstanceKey, classifyWrapper }),
+  const visibleActions = useMemo(
+    () => actions.filter((action) => !isOrchestratorPlumbingAction(asDraft(action))),
     [actions],
+  );
+  const blocks = useMemo(
+    () => partitionActionsIntoBlocks(visibleActions, { deriveName: deriveActionName, deriveInstanceKey: deriveActionInstanceKey, classifyWrapper }),
+    [visibleActions],
   );
   const decorated = useMemo(() => decorateSubBlocks(blocks, subAgentTypeByName), [blocks, subAgentTypeByName]);
   const duration = useMemo(
@@ -291,7 +303,7 @@ export function ApplicationAnswerThinking({
     [actions, isStreaming, liveNowMs],
   );
 
-  if (!actions.length) return null;
+  if (!visibleActions.length) return null;
 
   return (
     <BasicAccordion

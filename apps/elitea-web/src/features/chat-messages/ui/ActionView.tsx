@@ -102,13 +102,6 @@ export interface ActionViewProps {
   readonly isSelected?: boolean;
 }
 
-function statusToneColor(theme: Theme, status: string | undefined, isError: boolean): string {
-  if (isError) return theme.vars.palette.role.danger;
-  if (status === 'complete') return theme.vars.palette.role.success;
-  if (status === 'processing' || status === 'running') return theme.vars.palette.role.signal;
-  return theme.vars.palette.role.textMuted;
-}
-
 function errorWashSurface(theme: Theme): string {
   return `color-mix(in srgb, ${theme.vars.palette.role.danger} 10%, ${theme.vars.palette.role.elevated})`;
 }
@@ -128,9 +121,8 @@ function semanticCategoryLabel(category: SemanticStepCategory): string {
 }
 
 /**
- * `ActionView` — renders a single tool action (thinking step, tool call,
- * or LLM response) in the streaming or completed state. Clicking it opens
- * a `ToolModal` with that action's full input/output detail.
+ * `ActionView` — renders a calm borderless inline tool/context/skill row in the
+ * timeline. Clicking opens `ToolModal` with full split INPUT | OUTPUT detail.
  */
 export function ActionView({ action, onClick, isSelected = false }: ActionViewProps): ReactNode {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -140,18 +132,13 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
     [action.toolOutputs],
   );
   const displayText =
-    action.content ||
-    formattedOutputs ||
-    fanoutMemberPreview(action.toolMeta, action.status, isError);
+    isError || action.status === 'processing'
+      ? action.content || formattedOutputs || fanoutMemberPreview(action.toolMeta, action.status, isError)
+      : '';
 
   const category = classifyStepCategory(action);
   const categoryLabel = semanticCategoryLabel(category);
-  const semanticTarget =
-    category === 'context' || category === 'skill' ? extractSemanticTarget(action) : '';
-  const stepTitle =
-    semanticTarget && semanticTarget !== (action.name || '')
-      ? `${action.name || action.type || 'Action'} · ${semanticTarget}`
-      : (action.name || action.type || 'Action');
+  const stepTitle = extractSemanticTarget(action);
 
   const handleClick = (): void => {
     onClick?.();
@@ -164,108 +151,84 @@ export function ActionView({ action, onClick, isSelected = false }: ActionViewPr
   return (
     <>
       <Box
-        // The only handle a browser test has on a tool INVOCATION row. The
-        // row's text is the tool name, which also appears in the answer text
-        // beside it, so `getByText` cannot tell "the runtime ran a tool" from
-        // "the model mentioned one" (measured: the toolkit journeys' mock
-        // quotes the tool result in the reply). `data-tool-action-name`
-        // carries the name so the assertion names one row rather than
-        // matching whichever row happens to contain the string.
         data-testid="chat-tool-action"
         data-tool-action-name={action.name ?? ''}
         onClick={handleClick}
         sx={(theme: Theme) => ({
           px: 1,
           py: 0.5,
-          mb: 0.5,
           borderRadius: theme.vars.shape.radiusSm,
-          border: `1px solid ${
-            isError
-              ? theme.vars.palette.role.danger
-              : isSelected
-                ? theme.vars.palette.role.primary
-                : theme.vars.palette.role.border
-          }`,
+          border: isError
+            ? `1px solid ${theme.vars.palette.role.danger}`
+            : isSelected
+              ? `1px solid ${theme.vars.palette.role.primary}`
+              : '1px solid transparent',
           backgroundColor: isError
             ? errorWashSurface(theme)
             : isSelected
               ? theme.vars.palette.role.selected
-              : theme.vars.palette.role.surface,
+              : 'transparent',
           cursor: 'pointer',
           overflow: 'hidden',
           transition: 'background-color 120ms ease, border-color 120ms ease',
           '&:hover': {
             backgroundColor: isError ? errorWashSurface(theme) : theme.vars.palette.role.hover,
-            borderColor: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.borderStrong,
           },
         })}
       >
-        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1 }}>
-            <StepCategoryIcon category={category} />
-            <Typography
-              variant="labelSmall"
-              component="span"
-              sx={(theme: Theme) => ({
-                color: theme.vars.palette.role.textMuted,
-                flexShrink: 0,
-              })}
-            >
-              {categoryLabel}
-            </Typography>
-            <Typography
-              variant="labelSmall"
-              component="span"
-              sx={(theme: Theme) => ({
-                color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
-                fontWeight: 600,
-                minWidth: 0,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              })}
-            >
-              {stepTitle}
-            </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+          <Box
+            component="span"
+            aria-hidden="true"
+            sx={(theme: Theme) => ({
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              color: theme.vars.palette.role.textMuted,
+            })}
+          >
+            <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
           </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
-            {action.status && (
-              <Typography
-                variant="labelSmall"
-                component="span"
-                sx={(theme: Theme) => ({
-                  px: 1,
-                  borderRadius: theme.vars.shape.radiusPill,
-                  border: `1px solid ${theme.vars.palette.role.border}`,
-                  backgroundColor: theme.vars.palette.role.elevated,
-                  color: statusToneColor(theme, action.status, isError),
-                })}
-              >
-                {action.status}
-              </Typography>
-            )}
-            <Typography
-              variant="labelSmall"
-              component="span"
-              sx={(theme: Theme) => ({
-                color: theme.vars.palette.role.primary,
-                fontWeight: 500,
-              })}
-            >
-              {t('features.chatMessages.viewDetails', 'View details')}
-            </Typography>
-          </Box>
+          <Typography
+            variant="labelSmall"
+            component="span"
+            sx={(theme: Theme) => ({
+              color: theme.vars.palette.role.textMuted,
+              flexShrink: 0,
+            })}
+          >
+            {categoryLabel}
+          </Typography>
+          <StepCategoryIcon category={category} />
+          <Typography
+            variant="labelSmall"
+            component="span"
+            sx={(theme: Theme) => ({
+              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
+              fontWeight: 600,
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            })}
+          >
+            {stepTitle}
+          </Typography>
         </Box>
         {displayText && (
           <Typography
             variant="bodySmall"
             sx={(theme: Theme) => ({
               mt: 0.5,
+              ml: 2,
               display: '-webkit-box',
               WebkitBoxOrient: 'vertical',
-              WebkitLineClamp: 3,
+              WebkitLineClamp: 2,
               overflow: 'hidden',
-              color: theme.vars.palette.role.textMuted,
+              color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.textMuted,
               whiteSpace: 'pre-wrap',
               wordBreak: 'break-word',
             })}

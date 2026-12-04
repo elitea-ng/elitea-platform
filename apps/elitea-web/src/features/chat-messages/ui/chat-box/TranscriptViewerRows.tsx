@@ -6,11 +6,25 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
-import { classifyStepCategory, formatActionsDuration } from '../../lib/stepCategory';
+import { classifyStepCategory, extractSemanticTarget, formatActionsDuration, isOrchestratorPlumbingAction } from '../../lib/stepCategory';
 import type { ExecutionRunNode, ExecutionRunStep } from '../../lib/transcriptRuns';
-import { calmLinkTextSx, calmPlainPreSx, calmStepRowSx } from './CalmActivity.styles';
+import { calmPlainPreSx, calmStepRowSx } from './CalmActivity.styles';
 import { StepCategoryIcon } from './StepCategoryIcon';
 import { ThoughtBurstRow } from './ThoughtBurstRow';
+
+function stepCategoryLabel(category: ReturnType<typeof classifyStepCategory>): string {
+  switch (category) {
+    case 'context':
+      return t('features.chatMessages.stepCategory.context', 'Loaded project context:');
+    case 'skill':
+      return t('features.chatMessages.stepCategory.skill', 'Loaded skill:');
+    case 'mcp':
+      return t('features.chatMessages.stepCategory.mcp', 'MCP call:');
+    case 'toolkit':
+    default:
+      return t('features.chatMessages.stepCategory.toolkit', 'Toolkit call:');
+  }
+}
 
 export function TranscriptStepRow({
   step,
@@ -40,16 +54,45 @@ export function TranscriptStepRow({
 
   if (step.kind === 'child_call' && step.childRunId) {
     return (
-      <Box sx={calmStepRowSx} onClick={() => onOpenChild(step.childRunId!)}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1 }}>
-          <StepCategoryIcon category="delegation" />
-          <Typography variant="bodySmall" sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {step.name}
-          </Typography>
-        </Box>
-        <Typography variant="labelSmall" sx={calmLinkTextSx}>
-          {t('features.chatMessages.openChildTranscript', 'Open child transcript →')}
-        </Typography>
+      <Box
+        component="button"
+        type="button"
+        data-testid="chat-transcript-child-link"
+        onClick={() => onOpenChild(step.childRunId!)}
+        sx={(theme: Theme) => ({
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 1,
+          alignSelf: 'flex-start',
+          px: 1,
+          py: 0.5,
+          borderRadius: theme.vars.shape.radiusSm,
+          border: `1px solid ${theme.vars.palette.role.border}`,
+          backgroundColor: theme.vars.palette.role.selected,
+          color: theme.vars.palette.role.signal,
+          cursor: 'pointer',
+          fontFamily: theme.typography.fontFamily,
+          fontSize: theme.typography.labelSmall.fontSize,
+          fontWeight: 500,
+          '&:hover': {
+            backgroundColor: theme.vars.palette.role.hover,
+            borderColor: theme.vars.palette.role.primary,
+          },
+        })}
+      >
+        <Box
+          component="span"
+          aria-hidden="true"
+          sx={(theme: Theme) => ({
+            width: 6,
+            height: 6,
+            borderRadius: theme.vars.shape.radiusPill,
+            backgroundColor: step.isError ? theme.vars.palette.role.danger : theme.vars.palette.role.success,
+            flexShrink: 0,
+          })}
+        />
+        <span>{step.name}</span>
+        <span>↗</span>
       </Box>
     );
   }
@@ -62,10 +105,18 @@ export function TranscriptStepRow({
     );
   }
 
-  const category = classifyStepCategory({
+  if (isOrchestratorPlumbingAction({ name: step.name, type: 'tool' })) {
+    return null;
+  }
+
+  const stepInput = {
     name: step.name,
     ...(step.toolMeta !== undefined ? { toolMeta: step.toolMeta } : {}),
-  });
+    ...(step.toolInputs !== undefined ? { toolInputs: step.toolInputs } : {}),
+  };
+  const category = classifyStepCategory(stepInput);
+  const categoryLabel = stepCategoryLabel(category);
+  const stepTitle = extractSemanticTarget(stepInput);
   const isError = Boolean(step.isError || step.status === 'error');
   return (
     <Box
@@ -73,43 +124,37 @@ export function TranscriptStepRow({
       sx={calmStepRowSx}
       onClick={() => onInspect(step)}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, flex: 1 }}>
+        <Box
+          component="span"
+          aria-hidden="true"
+          sx={(theme: Theme) => ({
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            color: theme.vars.palette.role.textMuted,
+          })}
+        >
+          <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </Box>
+        <Typography variant="labelSmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, flexShrink: 0 })}>
+          {categoryLabel}
+        </Typography>
         <StepCategoryIcon category={category} />
         <Typography
           variant="labelSmall"
           sx={(theme: Theme) => ({
             fontWeight: 600,
             color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
-            flexShrink: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
           })}
         >
-          {step.name}
-        </Typography>
-        {step.summaryText && (
-          <Typography
-            variant="bodySmall"
-            sx={(theme: Theme) => ({
-              color: theme.vars.palette.role.textMuted,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            })}
-          >
-            {step.summaryText}
-          </Typography>
-        )}
-      </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
-        <Typography
-          variant="labelSmall"
-          sx={(theme: Theme) => ({
-            color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.textDisabled,
-          })}
-        >
-          {step.status}
-        </Typography>
-        <Typography variant="labelSmall" sx={calmLinkTextSx}>
-          {t('features.chatMessages.viewDetails', 'View details')}
+          {stepTitle}
         </Typography>
       </Box>
     </Box>
@@ -137,33 +182,24 @@ export function RunMetadataLine({ run }: { readonly run: ExecutionRunNode }): Re
 
   const tierLabel = run.tier === 0 ? t('features.chatMessages.tierRoot', 'Root') : `T${run.tier}`;
   const items = [
-    `${t('features.chatMessages.metaTier', 'Tier')}: ${tierLabel}`,
-    `${t('features.chatMessages.metaKind', 'Kind')}: ${run.kindLabel}`,
-    run.model ? `${t('features.chatMessages.metaModel', 'Model')}: ${run.model}` : undefined,
-    `${t('features.chatMessages.metaDuration', 'Duration')}: ${effectiveDuration}`,
-    `${t('features.chatMessages.metaSteps', 'Steps')}: ${run.stepsCount}`,
-    run.tokensLabel ? `${t('features.chatMessages.metaUsage', 'Usage')}: ${run.tokensLabel}` : undefined,
+    run.kindLabel,
+    tierLabel,
+    run.model,
+    effectiveDuration,
+    t('features.chatMessages.metaStepsCount', '{{count}} steps', { count: run.stepsCount }),
+    run.tokensLabel,
   ].filter(Boolean);
 
   return (
-    <Box
+    <Typography
+      variant="labelSmall"
       data-testid="chat-transcript-meta"
       sx={(theme: Theme) => ({
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: 1.5,
-        px: 1.5,
-        py: 1,
-        borderBottom: `1px solid ${theme.vars.palette.role.border}`,
         color: theme.vars.palette.role.textMuted,
+        fontVariantNumeric: 'tabular-nums',
       })}
     >
-      {items.map((entry) => (
-        <Typography key={entry} variant="labelSmall" component="span">
-          {entry}
-        </Typography>
-      ))}
-    </Box>
+      {items.join(' · ')}
+    </Typography>
   );
 }

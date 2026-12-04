@@ -58,6 +58,10 @@ export interface SubAgentLaneCardProps {
   readonly variant: SubAgentLaneVariant;
   /** The host's avatar for the lane; absent draws none. */
   readonly avatar?: ReactNode;
+  /** Optional handler to open the subagent's full transcript in the viewer pane. */
+  readonly onOpenTranscript?: (() => void) | undefined;
+  /** Optional override test id for the open-transcript pill button. */
+  readonly openTranscriptTestId?: string | undefined;
   /** The lane's own tool rows and text, in order, as the host renders them. */
   readonly children?: ReactNode;
 }
@@ -99,7 +103,7 @@ const TEST_IDS: Readonly<Record<SubAgentLaneVariant, { readonly prefix: string; 
 const rootSx = (variant: SubAgentLaneVariant) => (theme: Theme) =>
   variant === 'transcript'
     ? { marginLeft: 3, paddingLeft: 1, borderLeft: `2px solid ${theme.vars.palette.divider}` }
-    : { paddingLeft: 1, borderLeft: `2px dashed ${theme.vars.palette.divider}` };
+    : { py: 0.5 };
 
 const headerSx = (theme: Theme) => ({
   display: 'flex',
@@ -112,12 +116,87 @@ const headerSx = (theme: Theme) => ({
   '&:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
 });
 
+const answerRowSx = {
+  display: 'flex',
+  alignItems: 'center',
+  flexWrap: 'wrap' as const,
+  gap: 1,
+  width: '100%',
+};
+
+const answerPrefixSx = (theme: Theme) => ({
+  color: theme.vars.palette.role.textMuted,
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
+});
+
+const answerChipSx = (theme: Theme) => ({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 0.5,
+  minHeight: '1.5rem',
+  maxWidth: '100%',
+  px: 1,
+  py: 0.5,
+  borderRadius: theme.vars.shape.radiusSm,
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  backgroundColor: theme.vars.palette.role.selected,
+  color: theme.vars.palette.role.signal,
+  transition: 'background-color 120ms ease, border-color 120ms ease',
+  '&:hover': {
+    backgroundColor: theme.vars.palette.role.hover,
+    borderColor: theme.vars.palette.role.primary,
+  },
+});
+
+const answerDotSx = (status: SubAgentLaneStatus) => (theme: Theme) => ({
+  width: '0.375rem',
+  height: '0.375rem',
+  borderRadius: theme.vars.shape.radiusPill,
+  flexShrink: 0,
+  backgroundColor:
+    status === 'running'
+      ? theme.vars.palette.role.signal
+      : status === 'failed' || status === 'budget_exhausted' || status === 'cancelled'
+        ? theme.vars.palette.role.danger
+        : theme.vars.palette.role.success,
+});
+
+const openTranscriptPillSx = (theme: Theme) => ({
+  px: 1,
+  py: 0.5,
+  borderRadius: theme.vars.shape.radiusSm,
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  backgroundColor: theme.vars.palette.role.selected,
+  color: theme.vars.palette.role.signal,
+  cursor: 'pointer',
+  flexShrink: 0,
+  fontFamily: theme.typography.fontFamily,
+  fontSize: theme.typography.labelSmall.fontSize,
+  fontWeight: 500,
+  lineHeight: 1.4,
+  '&:hover': {
+    backgroundColor: theme.vars.palette.role.hover,
+    borderColor: theme.vars.palette.role.primary,
+  },
+});
+
 const badgeSx = (theme: Theme) => ({
   flexShrink: 0,
   paddingX: 0.5,
   borderRadius: theme.vars.shape.radiusSm,
   border: `1px dashed ${theme.vars.palette.divider}`,
   color: theme.vars.palette.text.secondary,
+});
+
+const answerBodySx = (theme: Theme) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 0.5,
+  mt: 1,
+  ml: 1,
+  pl: 1.5,
+  borderLeft: `1px solid ${theme.vars.palette.role.border}`,
 });
 
 const resultSx = (theme: Theme) => ({
@@ -131,42 +210,142 @@ const resultSx = (theme: Theme) => ({
 
 const nameSx = { flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
 
-export function SubAgentLaneCard({ lane, variant, avatar, children }: SubAgentLaneCardProps): ReactNode {
+interface LaneHeaderProps {
+  readonly lane: SubAgentLaneSummary;
+  readonly prefix: string;
+  readonly bodyId: string;
+  readonly open: boolean;
+  readonly running: boolean;
+  readonly spent: string | null;
+  readonly title: string;
+  readonly avatar?: ReactNode;
+  readonly onToggle: () => void;
+  readonly onOpenTranscript?: (() => void) | undefined;
+  readonly openTranscriptTestId?: string | undefined;
+}
+
+function AnswerLaneHeader({
+  lane,
+  prefix,
+  bodyId,
+  open,
+  running,
+  spent,
+  title,
+  avatar,
+  onToggle,
+  onOpenTranscript,
+  openTranscriptTestId,
+}: LaneHeaderProps): ReactNode {
+  return (
+    <Box sx={answerRowSx}>
+      <Typography variant="labelSmall" component="span" sx={answerPrefixSx}>
+        {t('shared.ui.subAgentLane.spawned', 'Spawned')}
+      </Typography>
+      <ButtonBase aria-expanded={open} aria-controls={bodyId} onClick={onToggle} sx={answerChipSx}>
+        <Box aria-hidden sx={{ display: 'flex', '& svg': { width: '0.875rem', height: '0.875rem' } }}>
+          {open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+        </Box>
+        <Box component="span" aria-hidden sx={answerDotSx(lane.status)} />
+        {avatar}
+        <Typography variant="bodySmall" component="span" sx={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {title}
+        </Typography>
+      </ButtonBase>
+      {onOpenTranscript && (
+        <Box
+          component="button"
+          type="button"
+          data-testid={openTranscriptTestId ?? `${prefix}-open-transcript`}
+          aria-label={t('shared.ui.subAgentLane.openTranscript', 'Open transcript for {{name}}', { name: title })}
+          onClick={onOpenTranscript}
+          sx={openTranscriptPillSx}
+        >
+          ↗
+        </Box>
+      )}
+      {lane.temporary === true && (
+        <Typography variant="labelSmall" component="span" data-testid={`${prefix}-temporary`} sx={answerPrefixSx}>
+          {t('shared.ui.subAgentLane.temporary', 'Temporary')}
+        </Typography>
+      )}
+      {spent !== null && (
+        <Typography variant="labelSmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, flexShrink: 0 })}>
+          {spent}
+        </Typography>
+      )}
+      <Box component="output" sx={(theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0, color: theme.vars.palette.role.textMuted })} data-testid={`${prefix}-status`}>
+        {running && <CircularProgress size="0.75rem" />}
+        <Typography variant="labelSmall" component="span">
+          {statusLabel(lane.status)}
+        </Typography>
+      </Box>
+    </Box>
+  );
+}
+
+function TranscriptLaneHeader({ lane, prefix, bodyId, open, running, spent, title, avatar, onToggle }: LaneHeaderProps): ReactNode {
+  return (
+    <ButtonBase aria-expanded={open} aria-controls={bodyId} onClick={onToggle} sx={headerSx}>
+      <Box aria-hidden sx={{ display: 'flex', '& svg': { width: '1rem', height: '1rem' } }}>
+        {open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+      </Box>
+      {avatar}
+      <Typography variant="labelSmall" component="span" sx={nameSx}>
+        {title}
+      </Typography>
+      {lane.temporary === true && (
+        <Typography variant="bodySmall" component="span" data-testid={`${prefix}-temporary`} sx={badgeSx}>
+          {t('shared.ui.subAgentLane.temporary', 'Temporary')}
+        </Typography>
+      )}
+      {spent !== null && (
+        <Typography variant="bodySmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, flexShrink: 0 })}>
+          {spent}
+        </Typography>
+      )}
+      <Box component="output" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }} data-testid={`${prefix}-status`}>
+        {running && <CircularProgress size="0.75rem" />}
+        <Typography variant="bodySmall" component="span">
+          {statusLabel(lane.status)}
+        </Typography>
+      </Box>
+    </ButtonBase>
+  );
+}
+
+export function SubAgentLaneCard({ lane, variant, avatar, onOpenTranscript, openTranscriptTestId, children }: SubAgentLaneCardProps): ReactNode {
   const running = lane.status === 'running';
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? running;
   const ids = TEST_IDS[variant];
   const bodyId = `${ids.prefix}-${lane.agentId}`;
-  const spent = usage(lane);
+  const headerProps: LaneHeaderProps = {
+    lane,
+    prefix: ids.prefix,
+    bodyId,
+    open,
+    running,
+    spent: usage(lane),
+    title: subAgentLaneTitle(lane),
+    avatar,
+    onToggle: () => setChosen(!open),
+    onOpenTranscript,
+    openTranscriptTestId,
+  };
+
   return (
     <Box data-testid={ids.root} sx={rootSx(variant)}>
-      <ButtonBase aria-expanded={open} aria-controls={bodyId} onClick={() => setChosen(!open)} sx={headerSx}>
-        <Box aria-hidden sx={{ display: 'flex', '& svg': { width: '1rem', height: '1rem' } }}>
-          {open ? <ExpandMoreIcon /> : <ChevronRightIcon />}
-        </Box>
-        {avatar}
-        <Typography variant="labelSmall" component="span" sx={nameSx}>
-          {subAgentLaneTitle(lane)}
-        </Typography>
-        {lane.temporary === true && (
-          <Typography variant="bodySmall" component="span" data-testid={`${ids.prefix}-temporary`} sx={badgeSx}>
-            {t('shared.ui.subAgentLane.temporary', 'Temporary')}
-          </Typography>
-        )}
-        {spent !== null && (
-          <Typography variant="bodySmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, flexShrink: 0 })}>
-            {spent}
-          </Typography>
-        )}
-        <Box component="output" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }} data-testid={`${ids.prefix}-status`}>
-          {running && <CircularProgress size="0.75rem" />}
-          <Typography variant="bodySmall" component="span">
-            {statusLabel(lane.status)}
-          </Typography>
-        </Box>
-      </ButtonBase>
+      {variant === 'answer' ? <AnswerLaneHeader {...headerProps} /> : <TranscriptLaneHeader {...headerProps} />}
       <Collapse in={open} unmountOnExit>
-        <Box id={bodyId} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, marginTop: 0.5, ...(variant === 'answer' ? { paddingX: 0.5 } : {}) }}>
+        <Box
+          id={bodyId}
+          sx={
+            variant === 'answer'
+              ? answerBodySx
+              : { display: 'flex', flexDirection: 'column', gap: 0.5, marginTop: 0.5 }
+          }
+        >
           {children}
           {lane.result !== undefined && (
             <Typography variant="bodySmall" component="pre" data-testid={`${ids.prefix}-result`} sx={resultSx}>

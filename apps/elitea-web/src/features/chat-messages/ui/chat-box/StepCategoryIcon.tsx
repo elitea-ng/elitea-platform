@@ -6,14 +6,16 @@ import type { Theme } from '@mui/material/styles';
 import type { SemanticStepCategory } from '../../lib/stepCategory';
 
 export interface StepCategoryIconProps {
-  readonly category: SemanticStepCategory | 'thought' | 'delegation';
+  readonly category: SemanticStepCategory | 'thought' | 'delegation' | 'parallel' | 'map_reduce';
 }
 
 function toneColor(theme: Theme, category: StepCategoryIconProps['category']): string {
   switch (category) {
     case 'thought':
     case 'delegation':
+    case 'map_reduce':
       return theme.vars.palette.role.ai;
+    case 'parallel':
     case 'context':
     case 'skill':
     case 'mcp':
@@ -73,6 +75,21 @@ export function StepCategoryIcon({ category }: StepCategoryIconProps): ReactNode
           <circle cx="4" cy="4" r="1.8" stroke="currentColor" strokeWidth="1.3" />
           <circle cx="12" cy="12" r="1.8" stroke="currentColor" strokeWidth="1.3" />
           <path d="M5.6 4.8C8.5 5.2 9.5 7 10.6 10.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+      )}
+      {category === 'parallel' && (
+        <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M8 6v12" />
+          <path d="M16 6v12" />
+          <circle cx="8" cy="6" r="2" />
+          <circle cx="16" cy="6" r="2" />
+        </svg>
+      )}
+      {category === 'map_reduce' && (
+        <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M3 6h18" />
+          <path d="M7 12h10" />
+          <path d="M10 18h4" />
         </svg>
       )}
     </Box>

@@ -29,11 +29,14 @@ describe('ActionView', () => {
     expect(screen.getByTestId('chat-tool-action-partial-output')).toHaveTextContent(/partial output/i);
   });
 
-  it('says nothing of the kind for an ordinary complete result', () => {
-    renderWithTheme(<ActionView action={{ name: 'read_file', toolOutputs: 'a short result' }} />);
+  it('hides settled inline tool output on quiet rows while still keeping error/processing previews', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<ActionView action={{ name: 'read_file', status: 'complete', toolOutputs: 'a short result' }} />);
 
     expect(screen.queryByTestId('chat-tool-action-partial-output')).toBeNull();
-    expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('a short result');
+    expect(screen.getByTestId('chat-tool-action')).not.toHaveTextContent('a short result');
+    await user.click(screen.getByTestId('chat-tool-action'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('a short result');
   });
 
   it('says nothing of the kind for a chunked output that DID arrive whole', () => {
@@ -76,7 +79,8 @@ describe('ActionView', () => {
         }}
       />,
     );
-    expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('wrote report.json');
+    expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('write_report');
+    expect(screen.getByTestId('chat-tool-action')).not.toHaveTextContent('wrote report.json');
   });
 
   it('does not mount ToolModal or stringify complex inputs while closed across many rows, and lazy-mounts on click', async () => {

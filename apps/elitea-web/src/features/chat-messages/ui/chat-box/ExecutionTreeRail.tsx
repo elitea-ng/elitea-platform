@@ -42,8 +42,8 @@ export function ExecutionTreeRail(): ReactNode {
           flexDirection: 'column',
           alignItems: 'center',
           p: 0.5,
-          borderRight: `1px solid ${theme.vars.palette.role.border}`,
-          backgroundColor: theme.vars.palette.role.surface,
+          borderLeft: `1px solid ${theme.vars.palette.role.border}`,
+          backgroundColor: theme.vars.palette.role.bg,
         })}
       >
         <Box
@@ -60,7 +60,7 @@ export function ExecutionTreeRail(): ReactNode {
             p: 0.5,
           })}
         >
-          ▸
+          ◂
         </Box>
       </Box>
     );
@@ -76,8 +76,8 @@ export function ExecutionTreeRail(): ReactNode {
         flexShrink: 0,
         display: 'flex',
         flexDirection: 'column',
-        borderRight: `1px solid ${theme.vars.palette.role.border}`,
-        backgroundColor: theme.vars.palette.role.surface,
+        borderLeft: `1px solid ${theme.vars.palette.role.border}`,
+        backgroundColor: theme.vars.palette.role.bg,
         overflowY: 'auto',
       })}
     >
@@ -86,7 +86,7 @@ export function ExecutionTreeRail(): ReactNode {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          px: 1,
+          px: 1.5,
           py: 1,
           borderBottom: `1px solid ${theme.vars.palette.role.border}`,
         })}
@@ -108,7 +108,7 @@ export function ExecutionTreeRail(): ReactNode {
             p: 0.5,
           })}
         >
-          ◂
+          ▸
         </Box>
       </Box>
       <Box sx={{ display: 'flex', flexDirection: 'column', p: 0.5, gap: 0.5 }}>

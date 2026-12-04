@@ -23,7 +23,8 @@ import { t } from '@/shared/i18n';
 
 import { useTranscriptViewer } from '../../model/transcriptViewerContext';
 import { AgentAvatar } from './AgentAvatar';
-import { calmGroupHeaderSx, calmLinkTextSx } from './CalmActivity.styles';
+import { calmBracketGroupSx, calmGroupHeaderSx } from './CalmActivity.styles';
+import { StepCategoryIcon } from './StepCategoryIcon';
 
 function toolLine(item: Extract<CloudSubAgentLane['items'][number], { type: 'tool' }>): string {
   const state = item.ok === undefined ? '…' : item.ok ? '✓' : '✗';
@@ -53,7 +54,12 @@ function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
   const runId = `subagent:${lane.agentId}`;
   const hasRun = Boolean(viewer?.getRun(runId));
   return (
-    <SubAgentLaneCard lane={{ ...lane, temporary: true }} variant="answer" avatar={<AgentAvatar ephemeral avatarKey={lane.avatar} size="1rem" />}>
+    <SubAgentLaneCard
+      lane={{ ...lane, temporary: true }}
+      variant="answer"
+      avatar={<AgentAvatar ephemeral avatarKey={lane.avatar} size="1rem" />}
+      onOpenTranscript={hasRun && viewer ? () => viewer.openRun(runId) : undefined}
+    >
       {lane.items.map((item, index) => (
         <Typography
           key={item.type === 'tool' ? `c${item.callId}` : `t${String(index)}`}
@@ -72,25 +78,6 @@ function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
           ))}
         </Box>
       )}
-      {hasRun && viewer && (
-        <Box sx={{ pt: 0.5 }}>
-          <Typography
-            component="button"
-            type="button"
-            variant="labelSmall"
-            data-testid="cloud-subagent-open-transcript"
-            onClick={() => viewer.openRun(runId)}
-            sx={(theme: Theme) => ({
-              ...calmLinkTextSx(theme),
-              border: 'none',
-              background: 'transparent',
-              p: 0,
-            })}
-          >
-            {t('features.chatMessages.openFullTranscript', 'Open full transcript →')}
-          </Typography>
-        </Box>
-      )}
     </SubAgentLaneCard>
   );
 }
@@ -103,22 +90,12 @@ export function CloudSubAgents({ lanes, notices }: { readonly lanes: readonly Cl
       {lanes === undefined || lanes.length === 0 ? null : (
         <Box
           data-testid="cloud-subagents"
-          sx={(theme: Theme) => ({
-            width: '100%',
-            boxSizing: 'border-box',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 1,
-            p: 1,
-            mb: 1,
-            borderRadius: theme.vars.shape.radiusMd,
-            border: `1px solid ${theme.vars.palette.role.border}`,
-            backgroundColor: theme.vars.palette.role.elevated,
-          })}
+          sx={lanes.length >= 2 ? calmBracketGroupSx : { width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 1, mb: 1 }}
         >
           {lanes.length >= 2 && (
             <Box sx={calmGroupHeaderSx}>
-              <Typography variant="labelSmall" sx={(theme: Theme) => ({ fontWeight: 600, color: theme.vars.palette.role.aiText })}>
+              <StepCategoryIcon category="parallel" />
+              <Typography variant="labelSmall" sx={(theme: Theme) => ({ fontWeight: 500, color: theme.vars.palette.role.signal })}>
                 {t('features.chatMessages.fanoutParallel', 'Parallel · {{count}} concurrent runs', { count: lanes.length })}
               </Typography>
             </Box>

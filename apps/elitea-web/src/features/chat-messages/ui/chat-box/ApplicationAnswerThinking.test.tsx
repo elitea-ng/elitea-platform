@@ -124,18 +124,24 @@ describe('ApplicationAnswerThinking', () => {
     expect(completedSerialize).toHaveBeenCalledTimes(1);
   });
 
-  it('renders each tool step with a separate status badge alongside the step name', () => {
+  it('renders each tool step as a calm quiet row without complete pill or raw JSON dump', () => {
     renderWithTheme(
       <ApplicationAnswerThinking
         actions={actions([
           { id: 'c1', type: 'tool', name: 'lookup', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'found' },
+          { id: 'c2', type: 'tool', name: 'spawn_agent', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'spawned' },
+          { id: 'c3', type: 'tool', name: 'search_capabilities', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'caps' },
         ])}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: /Worked for/ }));
     const row = screen.getByTestId('chat-tool-action');
     expect(row.getAttribute('data-tool-action-name')).toBe('lookup');
+    expect(within(row).getByText('Toolkit call:')).toBeVisible();
     expect(within(row).getByText('lookup')).toBeVisible();
-    expect(within(row).getByText('complete')).toBeVisible();
+    expect(within(row).queryByText('complete')).toBeNull();
+    expect(within(row).queryByText('found')).toBeNull();
+    expect(screen.queryByText('spawn_agent')).toBeNull();
+    expect(screen.queryByText('search_capabilities')).toBeNull();
   });
 });

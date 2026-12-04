@@ -26,6 +26,7 @@ import { foldTranscript, renderFolded } from './SideTalk';
 import { UserMessage } from './UserMessage';
 import { useStickToBottom } from './useStickToBottom';
 
+import { newSteeringKey, queueSteering } from '@/entities/conversation/api/steeringApi';
 import { useChatSessionStore } from '@/entities/conversation';
 import { useAgentAvatarMotion } from '../../model/agentAvatar.store';
 import { newestAnswerByParticipant } from './answerAvatars';
@@ -131,6 +132,15 @@ export function ChatMessageList({
     [chatHistory],
   );
   const runs = useMemo(() => buildTranscriptRuns(chatHistory), [chatHistory]);
+  const handleSteerRun = useCallback(async (runId: string, text: string): Promise<void> => {
+    const targetRun = runs.find((run) => run.id === runId);
+    if (!targetRun || !projectId) return;
+    const content = targetRun.tier > 0 ? `[Guidance for ${targetRun.name}]: ${text}` : text;
+    const result = await queueSteering({ projectId, responseMessageId: targetRun.messageId }, content, newSteeringKey());
+    if (!result.ok) {
+      throw new Error(result.code ?? 'steering_failed');
+    }
+  }, [projectId, runs]);
 
   // Land at the bottom on open/send and follow a streaming reply while the
   // reader stays at the bottom — see `useStickToBottom` for why the message
@@ -180,7 +190,7 @@ export function ChatMessageList({
 
   return (
     <TraceStepDetailProvider projectId={projectId}>
-    <TranscriptWorkbenchShell runs={runs}>
+    <TranscriptWorkbenchShell runs={runs} onSteerRun={steering && projectId ? handleSteerRun : undefined}>
     <ScrollableContainer ref={scrollRef}>
       {/*
         * A plain `<ul>`, NOT MUI's `<List>`: `shared/brand/mui-overrides/

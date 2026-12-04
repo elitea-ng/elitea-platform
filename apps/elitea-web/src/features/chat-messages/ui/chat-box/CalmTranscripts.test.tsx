@@ -110,6 +110,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     expect(body.querySelector('img')).toBeNull();
     expect(body.querySelector('[onerror]')).toBeNull();
     expect(body.querySelector('[style]')).toBeNull();
+    expect(screen.queryByText('Thinking step')).toBeNull();
   });
 
   it('classifies Project Context, Skill, MCP, Toolkit, Parallel, and Map -> Reduce steps cleanly', async () => {
@@ -158,8 +159,9 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     expect(screen.getByText('Toolkit call:')).toBeVisible();
     expect(screen.getByTestId('chat-fanout-parallel-group')).toHaveTextContent('Parallel · 2 concurrent runs');
     expect(screen.getByTestId('chat-fanout-map-group')).toHaveTextContent('Map → Reduce · 2 items');
-    expect(screen.getAllByText('Calling saved agent:').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Calling saved pipeline:')).toBeVisible();
+    expect(screen.getAllByText('Called saved').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Saved Agent').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Saved Pipeline').length).toBeGreaterThanOrEqual(1);
   });
 
   it('opens Execution Tree + Transcript Viewer from nested runs, escapes XSS, and gates Phase-2 Steer', async () => {
@@ -242,8 +244,8 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     expect(screen.getByTestId('chat-execution-tree-rail')).toBeVisible();
     expect(screen.getAllByTestId('chat-execution-tree-item')).toHaveLength(2);
     expect(within(viewer).getByTestId('chat-transcript-breadcrumb')).toHaveTextContent(/ResearchPipeline.*›.*LeafReviewer/);
-    expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('Tier: T2');
-    expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('Model: claude-sonnet');
+    expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('T2');
+    expect(within(viewer).getByTestId('chat-transcript-meta')).toHaveTextContent('claude-sonnet');
     expect(screen.queryByTestId('chat-transcript-steer-form')).toBeNull();
 
     // Check Task brief collapsed by default and plain-text escaped
@@ -341,11 +343,105 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
         <ChatMessageList chatHistory={[cloudMsg]} projectId="2" />
       </QueryClientProvider>,
     );
-    await user.click(screen.getByRole('button', { name: /Hawk/ }));
+    await user.click(screen.getByRole('button', { name: 'Hawk' }));
     const openBtn = screen.getByTestId('cloud-subagent-open-transcript');
     await user.click(openBtn);
     const viewer = screen.getByTestId('chat-transcript-viewer');
     expect(viewer).toBeVisible();
     expect(within(viewer).getByTestId('chat-transcript-breadcrumb')).toHaveTextContent('Hawk');
+  });
+
+  it('suppresses orchestrator plumbing steps while keeping Worked for duration and spawned chips', async () => {
+    const user = userEvent.setup();
+    const at = '2026-12-04T10:00:00Z';
+    const actions = asActions([
+      { id: 'plumb-1', type: 'tool', name: 'search_capabilities', status: 'complete', created_at: at, timestamp: at, toolOutputs: '{}' },
+      { id: 'plumb-2', type: 'tool', name: 'describe_capability', status: 'complete', created_at: at, timestamp: at, toolOutputs: '{}' },
+      { id: 'plumb-3', type: 'tool', name: 'spawn_agent', status: 'complete', created_at: at, timestamp: at, toolOutputs: '{}' },
+      { id: 'plumb-4', type: 'tool', name: 'wait_agent', status: 'complete', created_at: at, timestamp: at, toolOutputs: '{}' },
+      { id: 'plumb-5', type: 'tool', name: 'launch_capability', status: 'complete', created_at: at, timestamp: at, toolOutputs: '{}' },
+      { id: 'f1', type: 'tool', name: 'grep_f', status: 'complete', parent_agent_name: 'Falcon', parent_agent_call_id: 'call-f1', parent_agent_path: [{ name: 'Falcon', call_id: 'call-f1' }], created_at: at, timestamp: '2026-12-04T10:00:04Z' },
+      { id: 'o1', type: 'tool', name: 'grep_o', status: 'complete', parent_agent_name: 'Osprey', parent_agent_call_id: 'call-o1', parent_agent_path: [{ name: 'Osprey', call_id: 'call-o1' }], created_at: at, timestamp: '2026-12-04T10:00:05Z' },
+    ]);
+    const message: ChatMessage = {
+      id: 'msg-plumb',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: 'Done.',
+      createdAt: at,
+      toolActions: actions as unknown as ChatMessage['toolActions'],
+    };
+
+    renderWithTheme(
+      <TranscriptWorkbenchShell runs={buildTranscriptRuns([message])}>
+        <ApplicationAnswerThinking isStreaming={false} actions={actions} />
+      </TranscriptWorkbenchShell>,
+    );
+    await user.click(screen.getByRole('button', { name: /Worked for 5s/ }));
+
+    expect(screen.queryByText('search_capabilities')).toBeNull();
+    expect(screen.queryByText('describe_capability')).toBeNull();
+    expect(screen.queryByText('spawn_agent')).toBeNull();
+    expect(screen.queryByText('wait_agent')).toBeNull();
+    expect(screen.queryByText('launch_capability')).toBeNull();
+    expect(screen.getByTestId('chat-fanout-parallel-group')).toHaveTextContent('Parallel · 2 concurrent runs');
+    expect(screen.getAllByText('Spawned').length).toBe(2);
+    expect(screen.getAllByText('Temporary').length).toBe(2);
+    expect(screen.getAllByTestId('chat-subagent-open-transcript-pill').length).toBe(2);
+  });
+
+  it('wires ChatMessageList live steering directly through queueSteering when steering prop is enabled', async () => {
+    const { http, HttpResponse } = await import('msw');
+    const { server } = await import('@/test/setup');
+    const { configureGeneratedClient } = await import('@/shared/api/generated/mutator');
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+
+    const posted: Array<{ content: string }> = [];
+    server.use(
+      http.post('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000123/steering', async ({ request }) => {
+        posted.push((await request.json()) as { content: string });
+        return HttpResponse.json({ id: 'steer-1', state: 'pending', content: posted[0]!.content }, { status: 202 });
+      }),
+      http.get('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000123/steering', () =>
+        HttpResponse.json([]),
+      ),
+    );
+
+    const at = '2026-12-04T10:00:00Z';
+    const message: ChatMessage = {
+      id: '00000000-0000-4000-8000-000000000123',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: '',
+      createdAt: at,
+      isLoading: true,
+      toolActions: asActions([
+        {
+          id: 'w-steer',
+          type: 'tool',
+          name: 'WorkerA',
+          status: 'processing',
+          created_at: at,
+          timestamp: at,
+          parent_agent_call_id: 'call-wa',
+          parent_agent_path: [{ name: 'WorkerA', call_id: 'call-wa' }],
+        },
+      ]) as unknown as ChatMessage['toolActions'],
+    };
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[message]} isStreaming projectId="2" steering />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('chat-runs-toggle-btn'));
+    const form = screen.getByTestId('chat-transcript-steer-form');
+    const input = within(form).getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Prioritize auth checks' } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(posted).toEqual([{ content: '[Guidance for WorkerA]: Prioritize auth checks' }]));
   });
 });

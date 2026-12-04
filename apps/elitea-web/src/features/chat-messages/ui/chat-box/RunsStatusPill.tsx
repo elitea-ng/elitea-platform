@@ -31,65 +31,111 @@ export function RunsStatusPill(): ReactNode {
     }
   };
 
+  const dotColor = (theme: Theme) =>
+    counts.needsYou > 0
+      ? theme.vars.palette.role.warning
+      : counts.running > 0
+        ? theme.vars.palette.role.signal
+        : theme.vars.palette.role.success;
+
   return (
     <Box
       data-testid="chat-runs-status-bar"
-      sx={(theme: Theme) => ({
+      sx={{
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
+        justifyContent: 'flex-start',
         gap: 1,
         px: 2,
         py: 0.5,
-        borderTop: `1px solid ${theme.vars.palette.role.border}`,
-        backgroundColor: theme.vars.palette.role.surface,
-      })}
+        backgroundColor: 'transparent',
+      }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+      <Box
+        component="button"
+        type="button"
+        data-testid="chat-runs-toggle-btn"
+        onClick={handleToggle}
+        sx={(theme: Theme) => ({
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 1,
+          px: 1.5,
+          py: 0.5,
+          borderRadius: theme.vars.shape.radiusPill,
+          border: `1px solid ${viewer.viewerMode === 'closed' ? theme.vars.palette.role.border : theme.vars.palette.role.primary}`,
+          backgroundColor: viewer.viewerMode === 'closed' ? theme.vars.palette.role.surface : theme.vars.palette.role.selected,
+          color: theme.vars.palette.role.text,
+          cursor: 'pointer',
+          fontFamily: theme.typography.fontFamily,
+          fontSize: theme.typography.labelSmall.fontSize,
+          fontWeight: 500,
+          fontVariantNumeric: 'tabular-nums',
+          transition: 'background-color 120ms ease, border-color 120ms ease',
+          '&:hover': {
+            backgroundColor: theme.vars.palette.role.hover,
+            borderColor: theme.vars.palette.role.primary,
+          },
+        })}
+      >
+        <Box
+          component="span"
+          aria-hidden="true"
+          sx={(theme: Theme) => ({
+            width: 8,
+            height: 8,
+            borderRadius: theme.vars.shape.radiusPill,
+            backgroundColor: dotColor(theme),
+            flexShrink: 0,
+          })}
+        />
+        {t('features.chatMessages.runsBadge', 'Runs ({{count}})', { count: counts.total })}
+      </Box>
+      {activeSummary && (
         <Box
           component="button"
           type="button"
-          data-testid="chat-runs-toggle-btn"
-          onClick={handleToggle}
+          data-testid="chat-runs-status-pill"
+          onClick={viewer.openPriorityRun}
           sx={(theme: Theme) => ({
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 0.5,
-            px: 1,
-            py: 0,
+            gap: 1,
+            px: 1.5,
+            py: 0.5,
             borderRadius: theme.vars.shape.radiusPill,
-            border: `1px solid ${viewer.viewerMode === 'closed' ? theme.vars.palette.role.border : theme.vars.palette.role.primary}`,
-            backgroundColor: viewer.viewerMode === 'closed' ? theme.vars.palette.role.elevated : theme.vars.palette.role.selected,
-            color: theme.vars.palette.role.text,
+            border: `1px solid ${theme.vars.palette.role.border}`,
+            backgroundColor: theme.vars.palette.role.surface,
+            color: counts.needsYou > 0 ? theme.vars.palette.role.warning : theme.vars.palette.role.signal,
             cursor: 'pointer',
             fontFamily: theme.typography.fontFamily,
             fontSize: theme.typography.labelSmall.fontSize,
-            fontWeight: 600,
-            lineHeight: 1.7,
+            fontWeight: 500,
+            fontVariantNumeric: 'tabular-nums',
+            transition: 'background-color 120ms ease, border-color 120ms ease',
             '&:hover': {
               backgroundColor: theme.vars.palette.role.hover,
+              borderColor: theme.vars.palette.role.primary,
             },
           })}
         >
-          {t('features.chatMessages.runsBadge', 'Runs ({{count}})', { count: counts.total })}
-        </Box>
-        {activeSummary && (
-          <Typography
-            variant="labelSmall"
-            data-testid="chat-runs-status-pill"
+          <Box
+            component="span"
+            aria-hidden="true"
             sx={(theme: Theme) => ({
-              px: 1,
+              width: 8,
+              height: 8,
               borderRadius: theme.vars.shape.radiusPill,
-              backgroundColor: theme.vars.palette.role.elevated,
-              border: `1px solid ${theme.vars.palette.role.border}`,
-              color: counts.needsYou > 0 ? theme.vars.palette.role.warning : theme.vars.palette.role.signal,
-              fontWeight: 500,
+              backgroundColor: dotColor(theme),
+              flexShrink: 0,
             })}
-          >
-            {activeSummary}
+          />
+          <span>{activeSummary}</span>
+          <Typography variant="labelSmall" component="span" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}>
+            ›
           </Typography>
-        )}
-      </Box>
+        </Box>
+      )}
     </Box>
   );
 }

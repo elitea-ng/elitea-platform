@@ -2,6 +2,14 @@ import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 
 export type SemanticStepCategory = 'context' | 'skill' | 'mcp' | 'toolkit';
 
+const ORCHESTRATOR_PLUMBING_TOOL_NAMES = new Set([
+  'search_capabilities',
+  'describe_capability',
+  'wait_agent',
+  'spawn_agent',
+  'launch_capability',
+]);
+
 const CONTEXT_TOOL_NAMES = new Set(['read_project_context', 'search_project_context', 'list_project_context']);
 const SKILL_TOOL_NAMES = new Set([
   'load_skill',
@@ -42,8 +50,21 @@ export function classifyStepCategory(action: Pick<ToolActionDraft, 'name' | 'ori
 }
 
 /** Returns true when a tool action represents a model reasoning burst rather than a tool call. */
-export function isReasoningAction(action: { readonly type?: string | undefined }): boolean {
+export function isReasoningAction(action: { readonly type?: string | null | undefined }): boolean {
   return action.type === 'llm' || action.type === 'thinking_step' || action.type === 'summary';
+}
+
+/**
+ * Returns true for internal Orchestrator/delegation discovery and launch plumbing
+ * that surfaces higher-level delegation chips instead of raw coordinator tool rows.
+ */
+export function isOrchestratorPlumbingAction(
+  action: { readonly type?: string | null | undefined; readonly name?: string | null | undefined; readonly original_name?: string | null | undefined },
+): boolean {
+  if (isReasoningAction(action)) return false;
+  const name = asText(action.name).toLowerCase();
+  const originalName = asText(action.original_name).toLowerCase();
+  return ORCHESTRATOR_PLUMBING_TOOL_NAMES.has(name) || ORCHESTRATOR_PLUMBING_TOOL_NAMES.has(originalName);
 }
 
 /** Concise target label extracted from tool metadata or arguments. */
@@ -53,7 +74,11 @@ export function extractSemanticTarget(action: Pick<ToolActionDraft, 'name' | 'to
   if (inputs) {
     const contextPath = asText(inputs['entry_path']) || asText(inputs['path']);
     if (CONTEXT_TOOL_NAMES.has(name) && contextPath) return contextPath;
-    const skillName = asText(inputs['skill']) || asText(inputs['skill_name']) || asText(inputs['file']);
+    const skillName =
+      asText(inputs['skill']) ||
+      asText(inputs['skill_name']) ||
+      asText(inputs['file']) ||
+      asText(inputs['script_path']);
     if (SKILL_TOOL_NAMES.has(name) && skillName) return skillName;
   }
   const toolkitName = asText(action.toolMeta?.['display_name']) || asText(action.toolMeta?.['toolkit_name']);

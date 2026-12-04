@@ -9,8 +9,7 @@ import { t } from '@/shared/i18n';
 
 import { formatActionsDuration } from '../../lib/stepCategory';
 import { useTraceStepDetail } from '../../model/traceStepDetail';
-import { calmPlainPreSx } from './CalmActivity.styles';
-import { StepCategoryIcon } from './StepCategoryIcon';
+import { calmPlainThoughtBodySx } from './CalmActivity.styles';
 
 interface ThoughtBurstAction {
   readonly id?: string | undefined;
@@ -40,16 +39,10 @@ function resolveInlineThoughtText(action: ThoughtBurstAction): string {
   return typeof action.content === 'string' ? action.content.trim() : '';
 }
 
-function isGenericStepName(name: string | undefined): boolean {
-  if (!name) return true;
-  const normalized = name.trim().toLowerCase();
-  return normalized === '' || normalized === 'llm' || normalized === 'thinking_step' || normalized === 'summary';
-}
-
 /**
- * Calm collapsed model reasoning burst (`Thought for Ns`).
+ * Calm collapsed model reasoning burst (`› Thought for Ns`).
  * Expands inline plain text (hydrating persisted rows lazily via `useTraceStepDetail` on click)
- * without JSON inspection chrome.
+ * without purple icons, redundant step subtitles, or JSON inspection chrome.
  */
 export function ThoughtBurstRow({
   action,
@@ -79,7 +72,7 @@ export function ThoughtBurstRow({
   }, []);
 
   return (
-    <Box data-testid="chat-thought-burst" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+    <Box data-testid="chat-thought-burst" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, py: 0.5 }}>
       <Box
         component="button"
         type="button"
@@ -88,7 +81,7 @@ export function ThoughtBurstRow({
         sx={(theme: Theme) => ({
           display: 'flex',
           alignItems: 'center',
-          gap: 1,
+          gap: 0.5,
           width: '100%',
           textAlign: 'left',
           border: 'none',
@@ -104,29 +97,28 @@ export function ThoughtBurstRow({
           },
         })}
       >
-        <StepCategoryIcon category="thought" />
-        <Typography variant="bodySmall" component="span" sx={{ fontWeight: 500 }}>
-          {t('features.chatMessages.thoughtBurstFor', 'Thought for {{duration}}', { duration: durationLabel })}
-        </Typography>
-        {!isGenericStepName(action.name) && (
-          <Typography
-            variant="labelSmall"
-            component="span"
-            sx={(theme: Theme) => ({ color: theme.vars.palette.role.textDisabled })}
-          >
-            {action.name}
-          </Typography>
-        )}
-        <Typography
-          variant="labelSmall"
+        <Box
           component="span"
-          sx={(theme: Theme) => ({ ml: 'auto', color: theme.vars.palette.role.textDisabled })}
+          aria-hidden="true"
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
+            transition: 'transform 160ms ease',
+          }}
         >
-          {expanded ? '▾' : '▸'}
+          <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </Box>
+        <Typography variant="bodySmall" component="span" sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
+          {t('features.chatMessages.thoughtBurstFor', 'Thought for {{duration}}', { duration: durationLabel })}
         </Typography>
       </Box>
       <Collapse in={expanded}>
-        <Box sx={calmPlainPreSx} data-testid="chat-thought-burst-body">
+        <Box sx={calmPlainThoughtBodySx} data-testid="chat-thought-burst-body">
           {needsHydration && detail === undefined
             ? t('features.chatMessages.loadingThought', 'Loading reasoning...')
             : displayText || t('features.chatMessages.emptyThought', 'No reasoning text recorded.')}
