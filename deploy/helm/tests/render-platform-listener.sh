@@ -224,6 +224,27 @@ expect "extraClients render as given, without repeats" \
   "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_MODEL_SERVICE_CLIENTS' "$WORK/extra.yaml")" \
   "dns:elitea-subapp-callback,spiffe://x.test/ns/a/sa/worker"
 
+# The assembler peers (ADR-0058 E1.19): derived from the worker's identity and
+# the callback identity, overridable, empty maps nobody.
+expect "assembler: the worker peer is the worker's SPIFFE ID" "$(cm ELITEA_MODEL_SERVICE_WORKER_IDENTITY)" "spiffe://elitea.standalone/ns/default/sa/agent-worker"
+expect "assembler: no engine peer without an engine" "$(cm ELITEA_MODEL_SERVICE_ENGINE_IDENTITY)" ""
+expect "assembler: no worker peer without the worker (extraClients alone map nobody)" \
+  "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_MODEL_SERVICE_WORKER_IDENTITY' "$WORK/extra.yaml")" ""
+expect "assembler: no engine peer from extraClients alone" \
+  "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_MODEL_SERVICE_ENGINE_IDENTITY' "$WORK/extra.yaml")" ""
+helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+  --set-json 'main.runtime.modelService.extraClients=["dns:callback.example","spiffe://x.test/ns/a/sa/fleet"]' \
+  --set-string main.runtime.modelService.engineIdentity=dns:callback.example \
+  --set-string main.runtime.modelService.workerIdentity=spiffe://x.test/ns/a/sa/fleet >"$WORK/assembler.yaml"
+expect "assembler: an explicit worker identity wins" \
+  "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_MODEL_SERVICE_WORKER_IDENTITY' "$WORK/assembler.yaml")" "spiffe://x.test/ns/a/sa/fleet"
+expect "assembler: an explicit engine identity (a callback certificate admitted through extraClients) wins" \
+  "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_MODEL_SERVICE_ENGINE_IDENTITY' "$WORK/assembler.yaml")" "dns:callback.example"
+refuses "an engine identity that is not a workload identity" "main.runtime.modelService.engineIdentity \"callback\" is not a workload identity" \
+  --set-string main.runtime.modelService.engineIdentity=callback
+refuses "a worker identity override that is not a workload identity" "main.runtime.modelService.workerIdentity \"agent-worker\" is not a workload identity" \
+  --set-string main.runtime.modelService.workerIdentity=agent-worker
+
 refuses "the worker without its SPIFFE ID" "needs worker.runtimeSession.expectedIdentity" \
   --set worker.enabled=true --set main.runtime.indexIngestDispatch.enabled=false --set-string main.runtime.indexIngestDispatch.commandStream= \
   --set-string worker.runtimeSession.expectedIdentity=

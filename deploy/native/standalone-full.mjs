@@ -599,6 +599,9 @@ export default function table(ctx) {
           ...listener("CONTENT", 9445, "content-server"),
           ...listener("PLATFORM", 9446, "content-server"),
           ELITEA_MODEL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
+          // ADR-0058 E1.19: the assembler peers of the model service.
+          ELITEA_MODEL_SERVICE_WORKER_IDENTITY: spiffe,
+          ELITEA_MODEL_SERVICE_ENGINE_IDENTITY: 'dns:elitea-subapp-callback',
           ELITEA_ARTIFACT_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
           ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
           ELITEA_VECTOR_INTROSPECTION_CLIENTS: "dns:elitea-vector",

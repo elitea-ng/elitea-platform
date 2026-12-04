@@ -98,6 +98,9 @@ spec:
               - X-Elitea-Project-Id
               - X-Elitea-User-Id
               - X-Elitea-Tenant-Id
+              # The assembler of the signed tuple (ADR-0058 E1.19): elitea-main
+              # sets it from a verified peer identity only.
+              - X-Elitea-Assembler
               # The runtime execution a /llm call was made from. Legitimate from
               # the runtime worker, which does not pass this edge; never from a
               # browser. elitea-main itself KEEPS this one name (the desktop

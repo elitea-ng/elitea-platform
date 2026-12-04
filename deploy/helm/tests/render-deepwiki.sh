@@ -409,6 +409,9 @@ mc() { printf '%s' "$manifest" | yq eval-all "select(.kind == \"ConfigMap\" and 
 for var in ELITEA_MODEL_SERVICE_CLIENTS ELITEA_ARTIFACT_SERVICE_CLIENTS; do
   expect "elitea-main's $var admits the callback identity" "$(mc $var | tr ',' '\n' | grep -cx 'dns:elitea-subapp-callback')" "1"
 done
+# ADR-0058 E1.19: the engine's model calls carry an assembler from the
+# callback identity (the engine id itself comes from the callback token).
+expect "elitea-main maps the callback identity to the engine assembler" "$(mc ELITEA_MODEL_SERVICE_ENGINE_IDENTITY)" "dns:elitea-subapp-callback"
 expect "no HTTP callback origin is rendered" "$(mc ELITEA_DEEPWIKI_CALLBACK_BASE_URL)" "null"
 np() { printf '%s' "$manifest" | yq eval-all "select(.kind == \"NetworkPolicy\" and .metadata.name == \"elitea-main-netpol\") | .spec.ingress[] | select(.ports[0].port == $1) | .from[].podSelector.matchLabels.\"app.kubernetes.io/name\"" - | grep -cx elitea-deepwiki || true; }
 expect "elitea-main admits DeepWiki on the platform port" "$(np 9446)" "1"

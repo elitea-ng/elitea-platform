@@ -167,6 +167,8 @@ assert doc['public_origin'] == 'https://elitea.example.test', doc['public_origin
 assert doc['trusted_proxy_cidrs'] == ['10.0.0.0/8', '35.191.0.0/16'], doc['trusted_proxy_cidrs']
 gw = env_of('Deployment', 'elitea-llm-gateway', 'elitea-llm-gateway')
 assert gw['GATEWAY_SELF_LLM_ORIGINS']['value'] == 'https://elitea.example.test/llm,http://elitea-main:8080/llm', gw['GATEWAY_SELF_LLM_ORIGINS']
+# ADR-0058 E1.19: the gateway trusts the shipped engines' signed assembler.
+assert gw['GATEWAY_FIRST_PARTY_ENGINES']['value'] == 'deepwiki,inventory', gw['GATEWAY_FIRST_PARTY_ENGINES']
 spiffe = 'spiffe://elitea.example.test/ns/elitea/sa/agent-worker'
 assert spiffe in m['ELITEA_MODEL_SERVICE_CLIENTS'], m['ELITEA_MODEL_SERVICE_CLIENTS']
 rt = json.loads(cm('elitea-worker-runtime')['runtime.json'])
@@ -178,13 +180,15 @@ assert ing['tls'] == [{'secretName': 'elitea-tls', 'hosts': ['elitea.example.tes
 render public-explicit "${BASE[@]}" "${CLEAR[@]}" --set-string global.publicUrl=https://elitea.example.test \
   --set-string main.env.DEPLOYMENT_URL=https://other.example.test \
   --set-string worker.runtimeSession.expectedIdentity=spiffe://custom.test/ns/x/sa/agent-worker \
-  --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://other.example.test/llm/v1
+  --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://other.example.test/llm/v1 \
+  --set-string llmGateway.env.GATEWAY_FIRST_PARTY_ENGINES=inventory
 check "an explicit value wins over global.publicUrl" public-explicit "
 m = cm('elitea-main-config')
 assert m['DEPLOYMENT_URL'] == 'https://other.example.test', m['DEPLOYMENT_URL']
 assert 'spiffe://custom.test/ns/x/sa/agent-worker' in m['ELITEA_MODEL_SERVICE_CLIENTS'], m['ELITEA_MODEL_SERVICE_CLIENTS']
 gw = env_of('Deployment', 'elitea-llm-gateway', 'elitea-llm-gateway')
 assert gw['GATEWAY_SELF_LLM_ORIGINS']['value'] == 'https://other.example.test/llm/v1'
+assert gw['GATEWAY_FIRST_PARTY_ENGINES']['value'] == 'inventory', gw['GATEWAY_FIRST_PARTY_ENGINES']
 "
 refuse "a publicUrl with a path" "/global/publicUrl" "${BASE[@]}" --set-string global.publicUrl=https://elitea.example.test/app
 
