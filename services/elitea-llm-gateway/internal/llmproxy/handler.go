@@ -761,6 +761,8 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 	// The output guardrails run on the decoded answer before any byte of it
 	// is written. A blocked answer is still billed below.
 	if bErr == nil && resp != nil {
+		// A provider filter result only adds a signal (provider_refusal.go).
+		h.noteAnswerRefusal(ctx, provider, model, resp)
 		if v := h.applyOutputGuardrails(ctx, provider, model, chatResponseTargets(resp)); v != nil {
 			h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 		} else {
@@ -1016,6 +1018,7 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 	}
 	// Write the response first, then bill asynchronously (FIX #18). The
 	// output guardrails run before the write; a blocked answer is billed.
+	h.noteAnswerRefusal(ctx, provider, model, resp) // provider_refusal.go
 	if v := h.applyOutputGuardrails(ctx, provider, model, responsesResponseTargets(resp)); v != nil {
 		h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 	} else {
@@ -1190,6 +1193,8 @@ func (h *Handler) writeGuardedUnary(
 	targets func() guardTargets,
 ) {
 	if bErr == nil && resp != nil {
+		// A provider filter result only adds a signal (provider_refusal.go).
+		h.noteAnswerRefusal(ctx, provider, model, resp)
 		if v := h.applyOutputGuardrails(ctx, provider, model, targets()); v != nil {
 			h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 			return
@@ -1281,6 +1286,9 @@ func (h *Handler) streamOpenAI(
 		// Capture usage from the final usage-carrying chunk (providers send
 		// usage in the last chunk before [DONE]; earlier chunks have Usage=nil).
 		s.observe(chunk)
+		// The chunk with a finish reason may carry a provider filter result
+		// (provider_refusal.go); it only adds a signal.
+		h.noteAnswerRefusal(ctx, provider, model, chunk.BifrostChatResponse)
 		// The output guardrails filter the content deltas in place. A block
 		// ends the stream with the refusal as the error event.
 		if v := gs.chatChunk(ctx, chunk.BifrostChatResponse); v != nil {
@@ -1393,6 +1401,9 @@ func (h *Handler) streamResponses(
 		// Capture usage from the response.completed event (carries Response.Usage).
 		s.observe(chunk)
 		sr := chunk.BifrostResponsesStreamResponse
+		// The terminal event's response may carry a provider filter result
+		// (provider_refusal.go); it only adds a signal.
+		h.noteAnswerRefusal(ctx, provider, model, sr.Response)
 		before, drop, blocked := gs.responsesEvent(ctx, sr)
 		if blocked != nil {
 			h.logGuardrailRefusal(ctx, provider, model, blocked)
@@ -1512,6 +1523,9 @@ func (h *Handler) streamAnthropic(
 		// Capture usage from the response.completed event.
 		s.observe(chunk)
 		sr := chunk.BifrostResponsesStreamResponse
+		// The terminal event's response may carry a provider filter result
+		// (provider_refusal.go); it only adds a signal.
+		h.noteAnswerRefusal(ctx, provider, model, sr.Response)
 		before, drop, blocked := gs.responsesEvent(ctx, sr)
 		if blocked != nil {
 			h.logGuardrailRefusal(ctx, provider, model, blocked)

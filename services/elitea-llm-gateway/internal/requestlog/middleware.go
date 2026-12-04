@@ -36,6 +36,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -82,22 +83,25 @@ type Enrichment struct {
 	// minted at admission by Middleware. It is set once before the handle is
 	// published on the context and never written again, so it is read
 	// without the mutex.
-	eventID    uuid.UUID
-	mu         sync.Mutex
-	sealed     bool
-	provider   string
-	model      string
-	streaming  bool
-	errorCode  string
-	promptToks int64
-	outputToks int64
-	cacheRead  int64
-	cacheWrite int64
-	reasoning  int64
-	owner      string
-	metered    *MeteredFields
-	image      *ImageFields
-	guardrails []guardrail.Verdict
+	eventID uuid.UUID
+	// providerRefusal latches the request's one content.provider_refusal
+	// signal (ClaimProviderRefusal).
+	providerRefusal atomic.Bool
+	mu              sync.Mutex
+	sealed          bool
+	provider        string
+	model           string
+	streaming       bool
+	errorCode       string
+	promptToks      int64
+	outputToks      int64
+	cacheRead       int64
+	cacheWrite      int64
+	reasoning       int64
+	owner           string
+	metered         *MeteredFields
+	image           *ImageFields
+	guardrails      []guardrail.Verdict
 }
 
 // FromContext returns the enrichment handle for this request, or nil when the
@@ -116,6 +120,17 @@ func (e *Enrichment) EventID() uuid.UUID {
 		return uuid.Nil
 	}
 	return e.eventID
+}
+
+// ClaimProviderRefusal reports true exactly once per request: the first
+// caller publishes the request's content.provider_refusal signal (ADR-0058
+// E1.13), and a later recognition of the same request (a retry, a fallback
+// provider, a second choice) publishes nothing. False on a nil handle.
+func (e *Enrichment) ClaimProviderRefusal() bool {
+	if e == nil {
+		return false
+	}
+	return e.providerRefusal.CompareAndSwap(false, true)
 }
 
 // SetModel records which provider and model served the request.
