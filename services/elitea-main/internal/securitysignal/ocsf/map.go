@@ -53,6 +53,8 @@ type Event struct {
 	Actor        *Actor         `json:"actor,omitempty"`
 	Entity       *Entity        `json:"entity,omitempty"`
 	Privileges   []string       `json:"privileges,omitempty"`
+	API          *API           `json:"api,omitempty"`
+	SrcEndpoint  *Endpoint      `json:"src_endpoint,omitempty"`
 	Unmapped     map[string]any `json:"unmapped,omitempty"`
 }
 
@@ -110,6 +112,17 @@ type Actor struct {
 	User *User `json:"user"`
 }
 
+// API is the OCSF api object: the operation a refused call named.
+type API struct {
+	Operation string `json:"operation"`
+}
+
+// Endpoint is the OCSF network endpoint object; only the calling workload
+// of an internal call is carried.
+type Endpoint struct {
+	SvcName string `json:"svc_name"`
+}
+
 // Entity is the OCSF managed entity object.
 type Entity struct {
 	Name string `json:"name"`
@@ -139,6 +152,9 @@ const (
 	findingStatusNew = 1
 	statusSuccess    = 1
 	statusFailure    = 2
+	// activityOther is the API Activity activity of a refused call: none of
+	// Create, Read, Update or Delete is true of it.
+	activityOther = 99
 )
 
 // Map is the OCSF form of one envelope, with the titles of reg (nil for
@@ -307,9 +323,22 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		setClass(out, class, activity, "")
 		out.Entity = &Entity{Name: roles[0], Type: "role"}
 		out.StatusID = statusSuccess
+	case ClassAPIActivity:
+		// The principal, the operation and the calling workload. A refused
+		// call from outside has no src_endpoint yet (Partial, #2365): a
+		// Detection Finding.
+		user := personActor(e.Actor)
+		if user == nil || s.API == "" || s.SrcEndpoint == nil || s.SrcEndpoint.SvcName == "" {
+			return false
+		}
+		setClass(out, class, activityOther, "Refuse")
+		out.Actor = &Actor{User: user}
+		out.API = &API{Operation: s.API}
+		out.SrcEndpoint = &Endpoint{SvcName: s.SrcEndpoint.SvcName}
+		out.StatusID = statusFailure
 	default:
-		// API Activity and Network Activity: the envelope carries no api,
-		// src_endpoint or dst_endpoint yet (Pending).
+		// Network Activity: the envelope carries no dst_endpoint yet
+		// (Pending).
 		return false
 	}
 	return true

@@ -121,6 +121,15 @@ func withClassFields(e auditexport.Event) auditexport.Event {
 		e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelRole+"editor", securitysignal.LabelRole+"viewer")
 	case securitysignal.TypeAdminRoleChanged:
 		e.Signal.Labels = append(e.Signal.Labels, securitysignal.LabelKind+"role_permissions", securitysignal.LabelRole+"investigators")
+	case "access.credential_denied":
+		// A credential denied to a run: the worker called the credential
+		// plane (#2366).
+		e.Signal.API = "credential.use"
+		e.Signal.SrcEndpoint = &auditexport.SignalEndpoint{SvcName: "elitea-worker"}
+	case "access.delegation_refused":
+		// A delegation the worker refused (#2366).
+		e.Signal.API = "delegation.agent_tool"
+		e.Signal.SrcEndpoint = &auditexport.SignalEndpoint{SvcName: "elitea-worker"}
 	}
 	if e.Signal.Category == securitysignal.DerivedCategory {
 		e.Signal.Count = 6
@@ -215,12 +224,29 @@ func missing(t *testing.T) []missingCase {
 	capStop.Actor = auditexport.Actor{Type: "system", ID: "scheduler", Role: "subject"}
 	// 4001: an invalid run token with no destination.
 	token := build("egress.token_invalid", 8005)
+	// 6003: a refused remote agent assertion is a call from outside: it
+	// names its operation but has no src_endpoint until #2365.
+	inbound := build("access.delegation_refused", 8006)
+	inbound.Signal.API, inbound.Signal.SrcEndpoint = "mcp.endpoint", nil
+	// 6003: a credential denied to an agent session names no person.
+	session := build("access.credential_denied", 8007)
+	session.Actor = auditexport.Actor{Type: "system", ID: "agent-identity-broker", Role: "subject"}
+	// An agent.session deny does not record who asked: no src_endpoint.
+	session.Signal.API, session.Signal.SrcEndpoint = "agent_session.open", nil
+	// 6003: a delegation the worker refused has the calling agent as its
+	// actor, not a person: a Detection Finding although api and
+	// src_endpoint are present.
+	agentCaller := build("access.delegation_refused", 8008)
+	agentCaller.Actor = auditexport.Actor{Type: "agent", ID: "2", Role: "subject"}
 	return []missingCase{
 		{"3002 without user", authn, []string{"user"}},
 		{"3005 without user", membership, []string{"user", "privileges"}},
 		{"3004 without entity", role, []string{"entity"}},
 		{"6003 without actor and api", capStop, []string{"actor", "api", "src_endpoint"}},
 		{"4001 without dst_endpoint", token, []string{"dst_endpoint", "src_endpoint"}},
+		{"6003 from outside without src_endpoint", inbound, []string{"actor", "api", "src_endpoint"}},
+		{"6003 without a person actor", session, []string{"actor", "api", "src_endpoint"}},
+		{"6003 worker-refused delegation with an agent actor", agentCaller, []string{"actor", "api", "src_endpoint"}},
 	}
 }
 
@@ -515,5 +541,23 @@ func TestAnUnknownTypeIsExportedAsAFindingTitledByItsType(t *testing.T) {
 	}
 	if _, err := Map(auditexport.Event{Time: "2026-12-03T09:30:00Z", Source: auditexport.SourceSecuritySignal}, nil); err != ErrNoEventID {
 		t.Errorf("no event id: %v", err)
+	}
+}
+
+// The derived refusals of #2366 are API Activity with a failure status: the
+// principal, the operation and the calling workload, and no placeholder.
+func TestDerivedRefusalsFillAPIActivity(t *testing.T) {
+	for _, name := range []string{"access.credential_denied", "access.delegation_refused"} {
+		typ, _ := securitysignal.Builtin().Lookup(name)
+		out, _ := mapped(t, withClassFields(signalEnvelope(typ, typ.Severity[0], 7001)))
+		if out.ClassUID != ClassAPIActivity || out.StatusID != statusFailure || out.ActivityID != activityOther {
+			t.Fatalf("%s: class %d status %d activity %d", name, out.ClassUID, out.StatusID, out.ActivityID)
+		}
+		if out.Actor == nil || out.Actor.User == nil || out.Actor.User.UID != surrogate {
+			t.Fatalf("%s: actor %+v", name, out.Actor)
+		}
+		if out.API == nil || out.API.Operation == "" || out.SrcEndpoint == nil || out.SrcEndpoint.SvcName != "elitea-worker" {
+			t.Fatalf("%s: api %+v src_endpoint %+v", name, out.API, out.SrcEndpoint)
+		}
 	}
 }

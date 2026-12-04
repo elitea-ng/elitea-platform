@@ -261,7 +261,10 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		Type: in.Type, TaxonomyVersion: TaxonomyVersion, Category: categoryOf(in.Type),
 		Severity: p.severity, DefaultSeverity: p.defaultSeverity, Confidence: p.confidence,
 		Disposition: in.Disposition, Detector: in.Detector, Locator: in.Locator,
-		Attribution: attribution, Labels: in.Labels, Origin: p.origin,
+		Attribution: attribution, Labels: in.Labels, Origin: p.origin, API: in.API,
+	}
+	if in.SourceService != "" {
+		sig.SrcEndpoint = &SignalEndpoint{SvcName: in.SourceService}
 	}
 	if s := in.Summary; s != nil {
 		sig.Count, sig.Folded = s.Count, s.Folded

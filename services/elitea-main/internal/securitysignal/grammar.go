@@ -48,6 +48,8 @@ const (
 	FieldTargetRelease  = "target.release_id"
 	FieldTraceID        = "correlation.trace_id"
 	FieldAccount        = "account"
+	FieldAPI            = "api"
+	FieldSourceService  = "src_endpoint.svc_name"
 )
 
 // Reasons of a dropped value.
@@ -501,6 +503,11 @@ func sanitize(in Input) (Input, []FieldDrop) {
 		}
 	}
 	check(FieldTraceID, &in.TraceID, TraceID)
+	check(FieldAPI, &in.API, Name)
+	if in.SourceService != "" && !slices.Contains(SourceServices, in.SourceService) {
+		in.SourceService = ""
+		drop(FieldSourceService, DropGrammar)
+	}
 	if in.AccountIdentifier != "" {
 		if _, ok := AccountIdentifier(in.AccountIdentifier); !ok {
 			in.AccountIdentifier = ""

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -80,6 +81,28 @@ type Signal struct {
 	DedupKey        string            `json:"dedup_key,omitempty"`
 	Origin          string            `json:"origin,omitempty"`
 	Evidence        *SignalEvidence   `json:"evidence,omitempty"`
+	// API is the route template or the operation a refused call named
+	// (OCSF api of API Activity, ADR-0058 decision 1): the Name grammar,
+	// never a full URL. Optional and additive (#2366): a row without it
+	// chains the bytes it always did.
+	API string `json:"api,omitempty"`
+	// SrcEndpoint is where a refused call came from (OCSF src_endpoint).
+	// Optional and additive (#2366).
+	SrcEndpoint *SignalEndpoint `json:"src_endpoint,omitempty"`
+}
+
+// SignalEndpoint is the source of a refused call. SvcName names the calling
+// workload of an internal call, from the closed set SourceServices. It is
+// an object so that later members (the exported form of an outside
+// caller's address, #2365) are additive and need no new envelope version.
+type SignalEndpoint struct {
+	SvcName string `json:"svc_name,omitempty"`
+}
+
+// SourceServices are the workloads signal.src_endpoint.svc_name may name.
+var SourceServices = []string{
+	"elitea-main", "elitea-worker", "elitea-llm-gateway", "elitea-scheduler",
+	"elitea-egress-proxy", "elitea-subapp-host",
 }
 
 // SignalDetector is the detector of a signal.
@@ -255,6 +278,14 @@ func (e Entry) validate() error {
 	}
 	if ev := s.Evidence; ev != nil && ev.Digest != "" && !keyedShaped(ev.Digest) {
 		return bad("signal.evidence.digest (a keyed digest)")
+	}
+	if s.API != "" {
+		if norm, ok := Name(s.API); !ok || norm != s.API {
+			return bad("signal.api")
+		}
+	}
+	if ep := s.SrcEndpoint; ep != nil && !slices.Contains(SourceServices, ep.SvcName) {
+		return bad("signal.src_endpoint.svc_name")
 	}
 	if s.DedupKey != "" && !keyedShaped(s.DedupKey) {
 		return bad("signal.dedup_key (a keyed digest)")
