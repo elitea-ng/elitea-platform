@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
 
 // captureSink records what it was asked to write.
@@ -384,18 +385,26 @@ func TestARecordIsWrittenEvenWhenTheHandlerPanics(t *testing.T) {
 	}
 }
 
-// TestNoRecorderMeansNoWrapper — a deployment without a log pays nothing, not
-// even the wrapper's allocation.
-func TestNoRecorderMeansNoWrapper(t *testing.T) {
-	var handed http.ResponseWriter
-	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { handed = w })
-	wrapped := Middleware(nil)(inner)
-
-	original := httptest.NewRecorder()
-	wrapped.ServeHTTP(original, httptest.NewRequest(http.MethodGet, "/", nil))
-
-	if handed != http.ResponseWriter(original) {
-		t.Error("a nil recorder still wrapped the ResponseWriter")
+// TestNoRecorderKeepsNoEnrichmentButCounts — a deployment without a log
+// writes no row and keeps no enrichment (handlers see no event id), but the
+// labelled request metrics still count (ADR-0058 E1.10a): the wrapper is
+// what sees the final status and error code.
+func TestNoRecorderKeepsNoEnrichmentButCounts(t *testing.T) {
+	var enrichment *Enrichment
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		enrichment = FromContext(r.Context())
+		if setter, ok := w.(RefusalCodeSetter); ok {
+			setter.SetRefusalCode("rate_limit_exceeded")
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	before := metrics.Refusals.Value("rate_limited")
+	Middleware(nil)(inner).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	if enrichment != nil {
+		t.Error("a nil recorder still attached an enrichment")
+	}
+	if got := metrics.Refusals.Value("rate_limited") - before; got != 1 {
+		t.Errorf("the refusal moved gateway_refusals_total{reason=rate_limited} by %d, want 1", got)
 	}
 }
 

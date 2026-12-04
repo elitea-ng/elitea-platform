@@ -1,0 +1,132 @@
+package metrics
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// forbidden are label names that would name an identity: never on any
+// gateway family.
+var forbidden = []string{"user", "user_id", "project", "project_id", "agent", "agent_id", "application", "tenant", "execution"}
+
+// The closed label names of each family. A family that gains a label, or a
+// label outside this table, fails here.
+var closedLabels = map[string][]string{
+	"gateway_requests_total":                       {"route_class", "status_class"},
+	"gateway_request_duration_seconds":             {"route_class"},
+	"gateway_refusals_total":                       {"reason"},
+	"gateway_guardrail_outcomes_total":             {"stage", "outcome"},
+	"gateway_security_signal_publish_failed_total": {"type"},
+}
+
+func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {
+	// Move every family, also with values outside the closed sets.
+	ObserveRequest(RequestFacts{RouteClass: "/llm/v1/chat/completions?user=7", Status: 403, ErrorCode: "project 42 refused", Duration: time.Second,
+		Verdicts: []Verdict{{Stage: "input", Outcome: "error_open"}, {Stage: "tool", Outcome: "exploded"}}})
+	SignalPublishFailed.Inc("user.42")
+
+	if len(Families()) != len(closedLabels) {
+		t.Fatalf("%d families, %d in the closed table", len(Families()), len(closedLabels))
+	}
+	for _, f := range Families() {
+		want, ok := closedLabels[f.Name]
+		if !ok {
+			t.Fatalf("family %s is not in the closed table", f.Name)
+		}
+		var names []string
+		for _, l := range f.Labels {
+			names = append(names, l.Name)
+			if slices.Contains(forbidden, l.Name) {
+				t.Errorf("%s has the identity label %s", f.Name, l.Name)
+			}
+		}
+		if !slices.Equal(names, want) {
+			t.Errorf("%s labels %v, want %v", f.Name, names, want)
+		}
+	}
+
+	var b strings.Builder
+	Write(&b)
+	body := b.String()
+	line := regexp.MustCompile(`^([a-z_]+)\{([^}]*)\} \S+$`)
+	pair := regexp.MustCompile(`([a-z_]+)="([^"]*)"`)
+	for _, l := range strings.Split(strings.TrimSpace(body), "\n") {
+		if strings.HasPrefix(l, "#") {
+			continue
+		}
+		m := line.FindStringSubmatch(l)
+		if m == nil {
+			t.Fatalf("unreadable line %q", l)
+		}
+		family := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(m[1], "_bucket"), "_sum"), "_count")
+		allowed := append(slices.Clone(closedLabels[family]), "le")
+		for _, kv := range pair.FindAllStringSubmatch(m[2], -1) {
+			if slices.Contains(forbidden, kv[1]) || !slices.Contains(allowed, kv[1]) {
+				t.Errorf("line %q has the label %s outside the closed set", l, kv[1])
+			}
+		}
+	}
+	for _, leak := range []string{"?user", "project 42", "tool", "exploded", "user.42", "/llm/"} {
+		if strings.Contains(body, leak) {
+			t.Errorf("a raw value %q reached the output", leak)
+		}
+	}
+}
+
+func TestUnknownRefusalIsOther(t *testing.T) {
+	for code, want := range map[string]string{
+		"guardrail_blocked": "guardrail_blocked", "guardrail_unavailable": "guardrail_unavailable",
+		"rate_limit_exceeded": "rate_limited", "budget_exceeded": "budget_exceeded",
+		"model_not_permitted": "model_not_allowed", "loop_breaker_open": "loop_breaker",
+		"circular_routing_detected": "loop_breaker", "unauthenticated": "identity_refused", "forbidden": "identity_refused",
+		"some_provider_error_type": Other, "": Other, "rate_limit_error": Other,
+	} {
+		if got := RefusalReason(code); got != want {
+			t.Errorf("RefusalReason(%q) = %q, want %q", code, got, want)
+		}
+	}
+	before := Refusals.Value(Other)
+	ObserveRequest(RequestFacts{RouteClass: "inference", Status: 502, ErrorCode: "brand_new_error_type"})
+	if got := Refusals.Value(Other) - before; got != 1 {
+		t.Fatalf("an unknown refusal moved other by %d, want 1", got)
+	}
+	var b strings.Builder
+	Refusals.Write(&b)
+	if strings.Contains(b.String(), "brand_new_error_type") {
+		t.Fatal("the raw error type became a label value")
+	}
+	for _, r := range RefusalReasons {
+		if !strings.Contains(b.String(), `reason="`+r+`"`) {
+			t.Errorf("reason %q is not served from the first scrape", r)
+		}
+	}
+}
+
+func TestStatusClassAndHistogram(t *testing.T) {
+	for status, want := range map[int]string{200: "2xx", 302: "3xx", 429: "4xx", 503: "5xx", 101: Other, 0: Other} {
+		if got := StatusClass(status); got != want {
+			t.Errorf("StatusClass(%d) = %q, want %q", status, got, want)
+		}
+	}
+	f := newFamily(&Family{Name: "test_seconds", Kind: "histogram", Help: "h", Labels: []Label{{"route_class", RouteClasses}}, Buckets: []float64{1, 10}})
+	f.Observe(0.5, "inference")
+	f.Observe(5, "inference")
+	f.Observe(50, "inference")
+	var b strings.Builder
+	f.Write(&b)
+	for _, want := range []string{
+		`test_seconds_bucket{route_class="inference",le="1"} 1`,
+		`test_seconds_bucket{route_class="inference",le="10"} 2`,
+		`test_seconds_bucket{route_class="inference",le="+Inf"} 3`,
+		`test_seconds_sum{route_class="inference"} 55.5`,
+		`test_seconds_count{route_class="inference"} 3`,
+		`test_seconds_count{route_class="metered"} 0`,
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("histogram lacks %q:\n%s", want, b.String())
+		}
+	}
+}
