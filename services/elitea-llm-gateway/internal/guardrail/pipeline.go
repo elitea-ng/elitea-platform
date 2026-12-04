@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
 // Pipeline is the guardrail rows that apply to one request at one stage, with
@@ -72,16 +74,17 @@ func (p *Pipeline) Check(ctx context.Context, content string) (masked string, bl
 	if !p.Active() {
 		return content, nil
 	}
-	res := p.run(ctx, content, allDetectors)
+	res := p.run(ctx, content, allDetectors, false)
 	if res.blocked != nil {
 		return "", res.blocked
 	}
 	return applyMasks(content, res.spans), nil
 }
 
-// run evaluates the selected detectors on one content.
-func (p *Pipeline) run(ctx context.Context, content string, filter detectorFilter) result {
-	blocked, spans := p.runRows(ctx, []string{content}, nil, filter)
+// run evaluates the selected detectors on one content. windowed marks a
+// window of a streamed answer: its verdicts carry no locator (signal.go).
+func (p *Pipeline) run(ctx context.Context, content string, filter detectorFilter, windowed bool) result {
+	blocked, spans := p.runRows(ctx, []string{content}, nil, filter, windowed)
 	if blocked != nil {
 		return result{blocked: blocked}
 	}
@@ -93,11 +96,11 @@ func (p *Pipeline) run(ctx context.Context, content string, filter detectorFilte
 // Each row runs under ONE deadline, its timeout. A block, or a failure of a
 // closed row, stops the run: a later row sends no content anywhere. It
 // returns the refusing verdict, or the mask spans of each part.
-func (p *Pipeline) runRows(ctx context.Context, parts []string, tool []bool, filter detectorFilter) (*Verdict, [][]span) {
+func (p *Pipeline) runRows(ctx context.Context, parts []string, tool []bool, filter detectorFilter, windowed bool) (*Verdict, [][]span) {
 	spans := make([][]span, len(parts))
 	for _, row := range p.Rows {
 		rowCtx, cancel := context.WithTimeout(ctx, row.Timeout)
-		blocked := p.runRow(rowCtx, row, parts, tool, filter, spans)
+		blocked := p.runRow(rowCtx, row, parts, tool, filter, spans, windowed)
 		cancel()
 		if blocked != nil {
 			return blocked, nil
@@ -118,7 +121,7 @@ func detectorParts(d *Detector, n int, tool []bool) []int {
 	return idx
 }
 
-func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, tool []bool, filter detectorFilter, spans [][]span) *Verdict {
+func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, tool []bool, filter detectorFilter, spans [][]span, windowed bool) *Verdict {
 	for _, d := range row.Detectors {
 		if !filter(d) {
 			continue
@@ -136,7 +139,7 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, tool []
 		latency := time.Since(started)
 		v := Verdict{
 			Stage: p.Stage, Row: row.Name, Detector: d.Name, DetectorType: d.Type,
-			Action: d.Action, FailMode: row.FailMode, Slot: d.Slot,
+			Action: d.Action, FailMode: row.FailMode, Slot: d.Slot, Windowed: windowed,
 		}
 		if err != nil {
 			v.Labels = []string{LabelDetectorError}
@@ -157,11 +160,15 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, tool []
 				if f.Score > v.MaxScore {
 					v.MaxScore = f.Score
 				}
+				v.Confidence = guardrailoutcome.MaxConfidence(v.Confidence, findingConfidence(d.Type, f))
 				found = append(found, views[i].spans(f)...)
 			}
 		}
 		if partial {
 			v.Labels = append(v.Labels, LabelPartialCoverage)
+		}
+		if !windowed {
+			v.Locator = firstLocator(found)
 		}
 		switch {
 		case v.Findings == 0:
@@ -274,7 +281,7 @@ func (p *Pipeline) checkParts(ctx context.Context, parts []string, tool []bool) 
 	if !p.Active() || len(parts) == 0 {
 		return parts, nil
 	}
-	blocked, spans := p.runRows(ctx, parts, tool, allDetectors)
+	blocked, spans := p.runRows(ctx, parts, tool, allDetectors, false)
 	if blocked != nil {
 		return nil, blocked
 	}

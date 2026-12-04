@@ -579,6 +579,10 @@ func main() {
 	// Nothing on the request path waits for it; nil without NATS.
 	signalPublisher := buildSignalPublisher(natsConfigured, srv.NATS, signalSigner, signalResolver, logger)
 	handlerOpts = append(handlerOpts, llmproxy.WithSignalPublisher(signalPublisher))
+	// ADR-0058 E1.10c (#2651): the per-type count of signals never
+	// published, written to the database for elitea-main's
+	// platform.signal_dropped; off the request path.
+	stopFailureFlush := startFailureFlusher(signalPublisher, pool, logger)
 	logger.Info("stream disconnect billing configured",
 		"grace", cfg.StreamGrace, "drain_max_inflight", cfg.StreamDrainLimit)
 	logRealtimeMode(logger, cfg)
@@ -669,7 +673,7 @@ func main() {
 	// store after this goroutine passed the wiring block, and the drain has to
 	// see the store the handler actually billed through (issue #315).
 	if err := shutdownSequence(context.Background(), handler,
-		signalFlushingServers{httpShutdowner: newGatewayServers(srv, gatewayGRPC, cfg.ShutdownTimeout), signals: signalPublisher},
+		signalFlushingServers{httpShutdowner: newGatewayServers(srv, gatewayGRPC, cfg.ShutdownTimeout), signals: signalPublisher, stopFlush: stopFailureFlush},
 		handler, handler, plane.current()); err != nil {
 		slog.Error("gateway shutdown error", "err", err)
 		failed = true

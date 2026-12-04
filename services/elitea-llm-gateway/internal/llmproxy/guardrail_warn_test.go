@@ -51,7 +51,7 @@ func TestGuardrailWarnLetsTheRequestThroughUnchangedAndRecordsWarned(t *testing.
 	}
 	v := verdicts[0]
 	if v.Outcome != guardrail.OutcomeWarned || v.Action != guardrail.ActionWarn || v.DetectorType != guardrail.TypePersonalData ||
-		strings.Join(v.Labels, ",") != "email,payment-card" || v.Findings != 2 {
+		strings.Join(v.Labels, ",") != "confidence:high,email,payment-card" || v.Findings != 2 {
 		t.Fatalf("verdict = %+v", v)
 	}
 	if strings.Contains(strings.Join(v.Labels, ""), "corp-mail") || strings.Contains(strings.Join(v.Labels, ""), "4111") {

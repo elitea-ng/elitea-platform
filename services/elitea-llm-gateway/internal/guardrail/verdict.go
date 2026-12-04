@@ -1,7 +1,9 @@
 package guardrail
 
 import (
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -99,6 +101,19 @@ type Verdict struct {
 	// request (request_event_id), stamped by requestlog when the handler
 	// records the verdicts. uuid.Nil when the request is not logged.
 	RequestEventID uuid.UUID `json:"-"`
+	// Confidence is the highest declared confidence of the verdict's
+	// findings (signal.go); empty when it has none. The labels carry it as
+	// confidence:<level>.
+	Confidence string `json:"-"`
+	// Locator is the part index and byte range of the first finding, nil
+	// for a verdict with no finding and for a streamed output verdict.
+	Locator *Locator `json:"-"`
+	// Windowed marks a verdict of a streamed answer, evaluated per window.
+	Windowed bool `json:"-"`
+	// DecidedAt is when the verdict reached its outcome: the first check,
+	// or the later check that raised the outcome (a streamed window). The
+	// security signal of the verdict carries it as its time.
+	DecidedAt time.Time `json:"-"`
 }
 
 func outcomeRank(o string) int {
@@ -147,7 +162,13 @@ func (c *Collector) add(v Verdict, latency time.Duration) {
 		v.LatencyMS = latency.Milliseconds()
 		v.Runs = 1
 		v.EventID = uuid.New()
-		v.Labels = boundLabels(dedupe(v.Labels))
+		if v.DecidedAt.IsZero() {
+			v.DecidedAt = time.Now()
+		}
+		v.Labels = verdictLabels(v.Labels, v.Confidence)
+		if v.Windowed {
+			v.Locator = nil
+		}
 		c.byKey[key] = &v
 		c.order = append(c.order, key)
 		return
@@ -160,8 +181,21 @@ func (c *Collector) add(v Verdict, latency time.Duration) {
 	}
 	if outcomeRank(v.Outcome) > outcomeRank(cur.Outcome) {
 		cur.Outcome = v.Outcome
+		cur.DecidedAt = v.DecidedAt
+		if cur.DecidedAt.IsZero() {
+			cur.DecidedAt = time.Now()
+		}
 	}
-	cur.Labels = boundLabels(dedupe(append(cur.Labels, v.Labels...)))
+	cur.Confidence = guardrailoutcome.MaxConfidence(cur.Confidence, v.Confidence)
+	cur.Windowed = cur.Windowed || v.Windowed
+	switch {
+	case cur.Windowed:
+		cur.Locator = nil
+	case v.Locator != nil && (cur.Locator == nil || v.Locator.before(*cur.Locator)):
+		l := *v.Locator
+		cur.Locator = &l
+	}
+	cur.Labels = verdictLabels(append(cur.Labels, v.Labels...), cur.Confidence)
 }
 
 // Verdicts returns the merged verdicts in first-seen order.
@@ -175,6 +209,10 @@ func (c *Collector) Verdicts() []Verdict {
 	for _, k := range c.order {
 		v := *c.byKey[k]
 		v.Labels = append([]string(nil), v.Labels...)
+		if v.Locator != nil {
+			l := *v.Locator
+			v.Locator = &l
+		}
 		out = append(out, v)
 	}
 	return out
@@ -196,9 +234,40 @@ func dedupe(in []string) []string {
 	return out
 }
 
-func boundLabels(in []string) []string {
-	if len(in) > maxVerdictLabels {
-		return in[:maxVerdictLabels]
+// verdictLabels is the bounded, sorted label set of a verdict. A
+// confidence:<level> label in the input is dropped (an adapter cannot state
+// the verdict's confidence through a finding label) and the verdict's own
+// confidence label is added. The slot and confidence labels are kept inside
+// the bound (guardrail.MaxLabels) before any finding label: they decide the
+// verdict's signal (libs/go/guardrailoutcome.MapVerdict).
+func notPersonalData(l string) bool { return !guardrailoutcome.IsPersonalDataLabel(l) }
+
+func verdictLabels(in []string, confidence string) []string {
+	var reserved, rest []string
+	for _, l := range dedupe(in) {
+		switch {
+		case strings.HasPrefix(l, guardrailoutcome.LabelConfidencePrefix):
+		case isReservedLabel(l):
+			reserved = append(reserved, l)
+		default:
+			rest = append(rest, l)
+		}
 	}
-	return in
+	if confidence != "" {
+		reserved = append(reserved, guardrailoutcome.ConfidenceLabel(confidence))
+	}
+	if room := maxVerdictLabels - len(reserved); len(rest) > room {
+		kept, dropped := rest[:room:room], rest[room:]
+		// The labels decide the signal type (guardrailoutcome.MapVerdict): a
+		// cut must not turn a verdict with a harm label into personal data
+		// only, so one dropped non-personal-data label replaces the last kept
+		// one when every kept label names personal data.
+		if room > 0 && !slices.ContainsFunc(kept, notPersonalData) {
+			if i := slices.IndexFunc(dropped, notPersonalData); i >= 0 {
+				kept[room-1] = dropped[i]
+			}
+		}
+		rest = kept
+	}
+	return dedupe(append(rest, reserved...))
 }

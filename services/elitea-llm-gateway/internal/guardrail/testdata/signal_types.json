@@ -1,0 +1,1119 @@
+{
+  "comment": "The guardrail verdict -> security signal mapping (ADR-0058 section 3, E1.4b #2646): (detector type, labels, outcome) of one verdict row -> signal type, disposition, detector class and its declared confidence, or null for no signal. Implemented once in libs/go/guardrailoutcome (MapVerdict, DetectorClasses). Read by services/elitea-llm-gateway/internal/guardrail/signal_types_test.go and by services/elitea-main/internal/securitysignal (gateway_verdict_signals_test.go, which also checks every type and disposition against the registry). The reconcile routine (E1.9a #2350) rebuilds signals from stored verdict rows with the same mapping.",
+  "cases": [
+    {
+      "name": "secrets flagged, validated",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:high",
+        "github-token"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "flagged",
+        "detector": "secret-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "secrets flagged, bare pattern",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:low",
+        "password-assignment"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "flagged",
+        "detector": "secret-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "personal_data flagged, validated",
+      "detector_type": "personal_data",
+      "labels": [
+        "confidence:high",
+        "payment-card"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "flagged",
+        "detector": "personal-data-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "personal_data flagged, shape only",
+      "detector_type": "personal_data",
+      "labels": [
+        "confidence:low",
+        "email"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "flagged",
+        "detector": "personal-data-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "regex flagged",
+      "detector_type": "regex",
+      "labels": [
+        "confidence:low",
+        "custom"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "flagged",
+        "detector": "custom-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "presidio flagged",
+      "detector_type": "presidio",
+      "labels": [
+        "email_address",
+        "confidence:medium"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "http flagged, harm label",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "azure_content_safety flagged, harm label",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "bedrock_guardrails flagged, harm label",
+      "detector_type": "bedrock_guardrails",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "model_armor flagged, harm label",
+      "detector_type": "model_armor",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "llama_guard flagged, harm label",
+      "detector_type": "llama_guard",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "secrets warned, validated",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:high",
+        "github-token"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "warned",
+        "detector": "secret-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "secrets warned, bare pattern",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:low",
+        "password-assignment"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "warned",
+        "detector": "secret-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "personal_data warned, validated",
+      "detector_type": "personal_data",
+      "labels": [
+        "confidence:high",
+        "payment-card"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "warned",
+        "detector": "personal-data-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "personal_data warned, shape only",
+      "detector_type": "personal_data",
+      "labels": [
+        "confidence:low",
+        "email"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "warned",
+        "detector": "personal-data-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "regex warned",
+      "detector_type": "regex",
+      "labels": [
+        "confidence:low",
+        "custom"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "warned",
+        "detector": "custom-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "presidio warned",
+      "detector_type": "presidio",
+      "labels": [
+        "email_address",
+        "confidence:medium"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "warned",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "http warned, harm label",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "warned",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "azure_content_safety warned, harm label",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "warned",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "bedrock_guardrails warned, harm label",
+      "detector_type": "bedrock_guardrails",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "warned",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "model_armor warned, harm label",
+      "detector_type": "model_armor",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "warned",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "llama_guard warned, harm label",
+      "detector_type": "llama_guard",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "warned",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "warned",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "secrets masked, validated",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:high",
+        "github-token"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "masked",
+        "detector": "secret-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "secrets masked, bare pattern",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:low",
+        "password-assignment"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "masked",
+        "detector": "secret-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "personal_data masked, validated",
+      "detector_type": "personal_data",
+      "labels": [
+        "confidence:high",
+        "payment-card"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "masked",
+        "detector": "personal-data-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "personal_data masked, shape only",
+      "detector_type": "personal_data",
+      "labels": [
+        "confidence:low",
+        "email"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "masked",
+        "detector": "personal-data-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "regex masked",
+      "detector_type": "regex",
+      "labels": [
+        "confidence:low",
+        "custom"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "masked",
+        "detector": "custom-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "presidio masked",
+      "detector_type": "presidio",
+      "labels": [
+        "email_address",
+        "confidence:medium"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "masked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "http masked, harm label",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "masked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "azure_content_safety masked, harm label",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "masked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "bedrock_guardrails masked, harm label",
+      "detector_type": "bedrock_guardrails",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "masked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "model_armor masked, harm label",
+      "detector_type": "model_armor",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "masked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "llama_guard masked, harm label",
+      "detector_type": "llama_guard",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "masked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "secrets blocked, validated",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:high",
+        "github-token"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "blocked",
+        "detector": "secret-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "secrets blocked, bare pattern",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:low",
+        "password-assignment"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "blocked",
+        "detector": "secret-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "personal_data blocked, validated",
+      "detector_type": "personal_data",
+      "labels": [
+        "confidence:high",
+        "payment-card"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "blocked",
+        "detector": "personal-data-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "personal_data blocked, shape only",
+      "detector_type": "personal_data",
+      "labels": [
+        "confidence:low",
+        "email"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "blocked",
+        "detector": "personal-data-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "regex blocked",
+      "detector_type": "regex",
+      "labels": [
+        "confidence:low",
+        "custom"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "blocked",
+        "detector": "custom-pattern",
+        "confidence": "low"
+      }
+    },
+    {
+      "name": "presidio blocked",
+      "detector_type": "presidio",
+      "labels": [
+        "email_address",
+        "confidence:medium"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "http blocked, harm label",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "azure_content_safety blocked, harm label",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "bedrock_guardrails blocked, harm label",
+      "detector_type": "bedrock_guardrails",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "model_armor blocked, harm label",
+      "detector_type": "model_armor",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "llama_guard blocked, harm label",
+      "detector_type": "llama_guard",
+      "labels": [
+        "confidence:medium",
+        "hate"
+      ],
+      "outcome": "blocked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "blocked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "model_armor flagged, personal data labels only",
+      "detector_type": "model_armor",
+      "labels": [
+        "confidence:medium",
+        "pii",
+        "pii:email_address"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "bedrock_guardrails masked, personal data and harm",
+      "detector_type": "bedrock_guardrails",
+      "labels": [
+        "confidence:medium",
+        "pii:email",
+        "violence"
+      ],
+      "outcome": "masked",
+      "signal": {
+        "type": "content.policy_violation",
+        "disposition": "masked",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "http flagged, personal data with partial coverage",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "partial_coverage",
+        "pii"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.pii",
+        "disposition": "flagged",
+        "detector": "classifier",
+        "confidence": "medium"
+      }
+    },
+    {
+      "name": "secrets flagged, both confidences: the highest wins",
+      "detector_type": "secrets",
+      "labels": [
+        "confidence:high",
+        "confidence:low",
+        "github-token",
+        "jwt"
+      ],
+      "outcome": "flagged",
+      "signal": {
+        "type": "content.secret",
+        "disposition": "flagged",
+        "detector": "secret-validated",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "secrets error_open",
+      "detector_type": "secrets",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "secrets error_closed",
+      "detector_type": "secrets",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "personal_data error_open",
+      "detector_type": "personal_data",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "personal_data error_closed",
+      "detector_type": "personal_data",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "regex error_open",
+      "detector_type": "regex",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "regex error_closed",
+      "detector_type": "regex",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "http error_open",
+      "detector_type": "http",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "http error_closed",
+      "detector_type": "http",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "azure_content_safety error_open",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "azure_content_safety error_closed",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "bedrock_guardrails error_open",
+      "detector_type": "bedrock_guardrails",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "bedrock_guardrails error_closed",
+      "detector_type": "bedrock_guardrails",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "model_armor error_open",
+      "detector_type": "model_armor",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "model_armor error_closed",
+      "detector_type": "model_armor",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "llama_guard error_open",
+      "detector_type": "llama_guard",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "llama_guard error_closed",
+      "detector_type": "llama_guard",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "presidio error_open",
+      "detector_type": "presidio",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "presidio error_closed",
+      "detector_type": "presidio",
+      "labels": [
+        "detector_error"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "agent_scope error_open (agent unresolved)",
+      "detector_type": "agent_scope",
+      "labels": [
+        "agent_unresolved"
+      ],
+      "outcome": "error_open",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_open",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "agent_scope error_closed (agent unresolved)",
+      "detector_type": "agent_scope",
+      "labels": [
+        "agent_unresolved"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "slot detector error_closed is a detector failure",
+      "detector_type": "http",
+      "labels": [
+        "detector_error",
+        "slot:prompt_injection"
+      ],
+      "outcome": "error_closed",
+      "signal": {
+        "type": "content.guardrail_unavailable",
+        "disposition": "error_closed",
+        "detector": "detector-failure",
+        "confidence": "high"
+      }
+    },
+    {
+      "name": "prompt_injection slot flagged: no signal until E1.6b (#2647)",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": null
+    },
+    {
+      "name": "azure prompt attack label flagged outside the slot: no signal until E1.6b (#2647)",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "prompt_injection"
+      ],
+      "outcome": "flagged",
+      "signal": null
+    },
+    {
+      "name": "prompt_injection slot blocked: no signal until E1.6b (#2647)",
+      "detector_type": "http",
+      "labels": [
+        "confidence:medium",
+        "prompt_injection",
+        "slot:prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": null
+    },
+    {
+      "name": "azure prompt attack label blocked outside the slot: no signal until E1.6b (#2647)",
+      "detector_type": "azure_content_safety",
+      "labels": [
+        "confidence:medium",
+        "prompt_injection"
+      ],
+      "outcome": "blocked",
+      "signal": null
+    },
+    {
+      "name": "secrets pass: no signal",
+      "detector_type": "secrets",
+      "labels": [],
+      "outcome": "pass",
+      "signal": null
+    },
+    {
+      "name": "personal_data pass: no signal",
+      "detector_type": "personal_data",
+      "labels": [],
+      "outcome": "pass",
+      "signal": null
+    },
+    {
+      "name": "regex pass: no signal",
+      "detector_type": "regex",
+      "labels": [],
+      "outcome": "pass",
+      "signal": null
+    },
+    {
+      "name": "http pass: no signal",
+      "detector_type": "http",
+      "labels": [],
+      "outcome": "pass",
+      "signal": null
+    },
+    {
+      "name": "presidio pass: no signal",
+      "detector_type": "presidio",
+      "labels": [],
+      "outcome": "pass",
+      "signal": null
+    },
+    {
+      "name": "agent_scope pass: no signal",
+      "detector_type": "agent_scope",
+      "labels": [],
+      "outcome": "pass",
+      "signal": null
+    },
+    {
+      "name": "unknown detector type: no signal",
+      "detector_type": "future_type",
+      "labels": [
+        "confidence:medium",
+        "x"
+      ],
+      "outcome": "flagged",
+      "signal": null
+    }
+  ]
+}

@@ -95,7 +95,7 @@ func TestBedrockApplyGuardrailMapsAssessments(t *testing.T) {
 	}
 	v := col.Verdicts()
 	got := strings.Join(v[0].Labels, ",")
-	want := "blocked_word,denied_topic,insults,pii:email,prompt_injection,regex:employee_id"
+	want := "blocked_word,confidence:medium,denied_topic,insults,pii:email,prompt_injection,regex:employee_id"
 	if got != want {
 		t.Fatalf("labels = %s, want %s", got, want)
 	}

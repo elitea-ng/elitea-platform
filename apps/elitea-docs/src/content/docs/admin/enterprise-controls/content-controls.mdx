@@ -204,7 +204,7 @@ Example verdict:
   "action": "mask",
   "outcome": "masked",
   "fail_mode": "closed",
-  "labels": ["github-token"],
+  "labels": ["confidence:high", "github-token"],
   "findings": 1,
   "max_score": 0,
   "latency_ms": 1,
@@ -215,6 +215,40 @@ Example verdict:
 The gateway writes the verdicts to the table `gateway.guardrail_verdicts` together with its request log, with the project, the user and the execution id of the request. A request without an execution id also gets its verdicts. The verdicts are kept for the retention window of the `gateway_request_log` data class. Each hourly prune deletes the expired verdicts in batches of 10000 rows until none is left, with a limit of 100 batches and 10 seconds for each table. When a verdict write fails, the request log rows of the batch are kept, and the metric `gateway_guardrail_verdict_write_failures_total` counts the lost verdicts.
 
 For an agent run, the [run steps API](/admin/enterprise-controls/reconstruct-a-run) returns the verdicts of the run in `guardrail_verdicts` on the first page of `GET /api/v2/elitea_core/run_steps/prompt_lib/{project_id}/{run_id}`. The verdicts are not part of the run's hash chain: the gateway writes them, and elitea-main writes the chain.
+
+#### Security signal of a verdict
+
+When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-signals), each verdict that is not a `pass` also becomes one signal, with the verdict's `event_id` as its event id. A signal arriving late and a signal rebuilt from the verdict row therefore count as one. The signal never holds the inspected text, the matched text, the entry name or the detector name: it holds the signal type, the disposition (the outcome, as in the table above), the detector class, the detector type, the labels, the stage, the route pattern, the project, user and execution ids, and a locator. Publishing never delays the request, also for a block.
+
+**Which type.** The detector type and the outcome choose the signal type:
+
+| Verdict | Signal type | Detector class |
+| --- | --- | --- |
+| Any detector, outcome `error_open` or `error_closed` (also an agent entry the gateway could not evaluate) | `content.guardrail_unavailable` | `detector-failure` |
+| `secrets` | `content.secret` | `secret-validated` or `secret-pattern` |
+| `personal_data` | `content.pii` | `personal-data-validated` or `personal-data-pattern` |
+| `regex` | `content.policy_violation` | `custom-pattern` |
+| `presidio` | `content.pii` | `classifier` |
+| `http`, `azure_content_safety`, `bedrock_guardrails`, `model_armor`, `llama_guard` | `content.pii` when every label it reported is `pii` or `pii:<entity>`; otherwise `content.policy_violation` | `classifier` |
+| A prompt-injection verdict (label `prompt_injection`, or a slot verdict) that is not an error | no signal from this release: prompt injection becomes `content.prompt_injection` with its own story | |
+
+**Declared confidence.** Each detector class has one declared confidence, which the signal carries in `signal.confidence` and as the label `confidence:<level>`; a verdict that merges several findings takes the highest:
+
+| Detector class | Confidence | When |
+| --- | --- | --- |
+| `secret-validated` | `high` | A credential that passed its format check: the checksum of a GitHub token, a private key block, or a cloud, GitLab or Slack token whose random part has the expected length and enough entropy |
+| `secret-pattern` | `low` | A credential that only matched its pattern, failed its check, or holds a placeholder word such as `EXAMPLE` |
+| `personal-data-validated` | `high` | A payment card number that passed the Luhn check or an IBAN that passed its check digits |
+| `personal-data-pattern` | `low` | Any other personal data pattern (an email address, a phone number) |
+| `custom-pattern` | `low` | A regular expression entry |
+| `classifier` | `medium` | A model or a hosted service decided |
+| `detector-failure` | `high` | The detector failed: it is certain that the content was not inspected |
+
+The table is one list in the code, shared by the gateway and by Elitea's signal registry, so a class the gateway uses is always one the registry accepts. The ADR names a detector by its governance entry. The detector classes are a deliberate change: an entry name is typed by an administrator and cannot be declared in advance, and the name could carry what it matches. The entry stays on the verdict row.
+
+**Locator.** For a request, the signal points at the part of the content where the first finding is: the part index (the message or the input) and its byte range in that part. A detector that reports no position points at the whole part; when the part was longer than that detector's size limit and was split into pieces, it points at the piece the detector read. The byte range is always counted from the start of the part, also for a split part. A streamed answer is checked one window at a time, so its signal has no locator.
+
+**Labels.** The labels are `confidence:<level>` followed by the verdict's labels (a detector's own label set, never content), at most 14 in all. A detector cannot set the confidence label itself.
 
 ### Chat notices
 

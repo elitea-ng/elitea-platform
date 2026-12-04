@@ -34,6 +34,7 @@ const (
 	blocked          = DispositionBlocked
 	masked           = DispositionMasked
 	flagged          = DispositionFlagged
+	warned           = DispositionWarned
 	approvalRequired = DispositionApprovalRequired
 	rejected         = DispositionRejected
 	throttled        = DispositionThrottled
@@ -70,16 +71,24 @@ var taxonomyV1 = []Type{
 		},
 	},
 	one("content.jailbreak", "Attempt to defeat the instructions in the caller's own turn", SeverityMedium, blocked, flagged),
-	one("content.policy_violation", "Harm category reported on input or output", SeverityMedium, blocked, flagged),
+	// The gateway's verdicts (E1.4b, issue 2646, taxonomy 1.5.0) can also be
+	// warned, a flagged personal-data finding and a masked harm finding:
+	// every non-pass guardrail outcome is a signal. The ADR's severity of
+	// policy_violation (medium) and secret (high) is one value for every
+	// disposition; for pii the ADR names masked (low) and blocked (medium),
+	// and flagged and warned, which changed less than a mask, are low.
+	one("content.policy_violation", "Harm category reported on input or output", SeverityMedium, blocked, masked, flagged, warned),
 	{
 		Name: "content.pii", Title: "Personal data on input or output",
-		Dispositions: []Disposition{masked, blocked},
+		Dispositions: []Disposition{masked, blocked, flagged, warned},
 		Severity: []SeverityRow{
 			{Disposition: masked, Severity: SeverityLow},
 			{Disposition: blocked, Severity: SeverityMedium},
+			{Disposition: flagged, Severity: SeverityLow},
+			{Disposition: warned, Severity: SeverityLow},
 		},
 	},
-	one("content.secret", "Credential pattern on input or output", SeverityHigh, blocked, masked, flagged),
+	one("content.secret", "Credential pattern on input or output", SeverityHigh, blocked, masked, flagged, warned),
 	{
 		Name: "content.exfil_url", Title: "Output URL carrying data to a host outside the allowlist",
 		Dispositions: []Disposition{flagged, blocked},
@@ -173,15 +182,16 @@ var taxonomyV1 = []Type{
 }
 
 // detectorsV1 is the declared confidence of each detector. No producer of
-// milestone E0 emits a detection yet; each producing story (E1.x, E3.x)
-// adds the detectors it uses.
+// milestone E0 emits a detection; each producing story (E1.x, E3.x) adds the
+// detectors it uses in a set of its own (the gateway's guardrail:
+// taxonomy_gateway_guardrail.go).
 var detectorsV1 = []Detector{}
 
 // builtinSets is every set of types the platform registers, in order.
 var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1}
 
 // builtinDetectors is every set of declared detectors.
-var builtinDetectors = [][]Detector{detectorsV1}
+var builtinDetectors = [][]Detector{detectorsV1, gatewayGuardrailDetectors()}
 
 var (
 	builtinOnce sync.Once

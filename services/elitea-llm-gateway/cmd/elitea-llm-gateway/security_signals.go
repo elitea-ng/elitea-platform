@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
@@ -68,13 +70,39 @@ const signalPublisherStopTimeout = 3 * time.Second
 type signalFlushingServers struct {
 	httpShutdowner
 	signals *signalpub.Publisher
+	// stopFlush writes the last publish failure counts and stops the
+	// flusher, after the publisher stopped (its last failures included).
+	stopFlush func()
 }
 
 func (s signalFlushingServers) Close() {
 	ctx, cancel := context.WithTimeout(context.Background(), signalPublisherStopTimeout)
 	s.signals.Stop(ctx)
 	cancel()
+	if s.stopFlush != nil {
+		s.stopFlush()
+	}
 	s.httpShutdowner.Close()
+}
+
+// startFailureFlusher writes the publisher's per-type count of signals
+// never published to gateway.security_signal_publish_failures every 15
+// seconds (ADR-0058 E1.10c, #2651), and returns the function that writes a
+// last time and stops it. Without a publisher (no NATS) or a database there
+// is nothing to write, and the returned function does nothing.
+func startFailureFlusher(p *signalpub.Publisher, pool *pgxpool.Pool, logger *slog.Logger) func() {
+	if p == nil || pool == nil {
+		return func() {}
+	}
+	f := signalpub.NewFailureFlusher(signalpub.FailureFlusherConfig{
+		Publisher: p, Store: signalpub.PoolFailureStore{Pool: pool}, Logger: logger,
+	})
+	logger.Info("security signal publish failure counts are written to the database",
+		"interval", signalpub.FailureFlushInterval, "replica", f.ReplicaID())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); f.Run(ctx) }()
+	return func() { cancel(); <-done }
 }
 
 // signalPublisherMetrics are the two plain counters of the publisher on
