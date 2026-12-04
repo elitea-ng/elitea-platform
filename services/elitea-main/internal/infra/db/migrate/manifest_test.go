@@ -1403,7 +1403,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 299: shared/0299_execution_root_budgets.sql, creates
 	// elitea_runtime.execution_root_budgets to hold monotonic per-root token,
 	// cost, child-spawn, depth, and hard-deadline bounds.
-	require.EqualValues(t, 299, Head(shared))
+	//
+	// 300: shared/0300_retention_class_security_signal.sql, the retention
+	// class security_signal: the data_class CHECK of retention_policy dropped
+	// and added again with eight classes, and its platform row seeded (min 30
+	// days, keep forever, no override) (issue 2331, ADR-0058 E0.7a1). No
+	// permission.
+	require.EqualValues(t, 300, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

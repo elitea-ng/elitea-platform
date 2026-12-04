@@ -65,6 +65,13 @@ jobs:
       - name: Upgrade notes are one file per change
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-upgrading-notes.mjs
+      # The retention data classes are listed in four places (the newest
+      # retention_policy CHECK, retention.go Classes, the admin page's label
+      # switch and the API's enforcedBy map); they must agree (ADR-0058
+      # decision 7, issue 2331).
+      - name: Retention data classes agree across SQL, Go, web and the API
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-retention-classes.mjs
       # What's new entries are one file per change too: what-is-new.mdx holds
       # no section, each entry is apps/elitea-docs/src/content/whats-new/*.md.
       - name: What's new entries are one file per change
@@ -163,7 +170,9 @@ jobs:
           # action-archive-list.mjs is the action set eng-runner-image.yml
           # bakes into the pool image (the codeload 429 fix); its reader and
           # the runner's cache layout are tested here.
-          for t in check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          # check-retention-classes.mjs holds the four lists of retention data
+          # classes together; it runs above.
+          for t in check-retention-classes check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?
