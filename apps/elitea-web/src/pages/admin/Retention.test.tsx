@@ -158,13 +158,14 @@ describe('AdminRetention - policies', () => {
   });
 });
 
-describe('AdminRetention - security signals (ADR-0058, issue 2331)', () => {
-  it('shows the security_signal row with its label and note, and saves it keep forever', async () => {
+describe('AdminRetention - security signals (ADR-0058, issues 2331 and 2631)', () => {
+  it('shows the security_signal row with its label, note and seeded 400 days, and saves it', async () => {
     const signals = policy({
       data_class: 'security_signal',
       min_age_days: 30,
+      max_age_days: 400,
       floor_days: 30,
-      enforced_by: 'not enforced yet',
+      enforced_by: 'elitea-scheduler security signal epoch sweeper (scheduler.security_signal_retention)',
     });
     server.use(http.get('*/admin/retention/policies', () => HttpResponse.json({ policies: [...POLICIES, signals] })));
     const user = userEvent.setup();
@@ -172,16 +173,16 @@ describe('AdminRetention - security signals (ADR-0058, issue 2331)', () => {
     const row = await screen.findByTestId('admin-retention-row-security_signal');
     expect(within(row).getByText('Security signals')).toBeInTheDocument();
     expect(
-      screen.getByText('Security signals are kept until the signal ledger sweeper ships. A maximum is not available yet.'),
+      screen.getByText('Deleted in whole closed epochs (a week for the platform, a month per project) once the newest signal of an epoch is older than the maximum. The seeded 400 days applies without a save.'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Maximum (days): Security signals')).toHaveValue('');
+    expect(screen.getByLabelText('Maximum (days): Security signals')).toHaveValue('400');
     await user.click(within(row).getByRole('button', { name: 'Save' }));
     await confirmDangerousAction(user, 'Security signals');
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/security_signal$/);
     expect(recorded[0]!.body).toEqual({
       min_age_days: 30,
-      max_age_days: null,
+      max_age_days: 400,
       allow_project_override: false,
       reason_code: 'incident',
       reason: 'ticket 42',

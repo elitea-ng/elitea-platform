@@ -185,7 +185,8 @@ func TestZeroHandlerAnswers503(t *testing.T) {
 	}
 }
 
-// Every data class names what enforces it, security_signal included (#2331).
+// Every data class names what enforces it, security_signal included (#2331,
+// enforced by the epoch sweeper since #2631).
 func TestListReturnsEnforcedByForEveryClass(t *testing.T) {
 	store := &fakeStore{}
 	for _, class := range retention.Classes {
@@ -214,7 +215,7 @@ func TestListReturnsEnforcedByForEveryClass(t *testing.T) {
 			t.Errorf("%s has no enforced_by", p.DataClass)
 		}
 		if p.DataClass == string(retention.ClassSecuritySignal) &&
-			(p.FloorDays != 30 || !strings.Contains(p.EnforcedBy, "not enforced yet")) {
+			(p.FloorDays != 30 || !strings.Contains(p.EnforcedBy, "scheduler.security_signal_retention")) {
 			t.Errorf("security_signal: floor %d, enforced_by %q", p.FloorDays, p.EnforcedBy)
 		}
 	}

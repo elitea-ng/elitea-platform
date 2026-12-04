@@ -126,6 +126,10 @@ Each elitea-main replica drains `GATEWAY_SECURITY_SIGNALS` through the durable c
 
 A message is removed from the stream only after its transaction committed, or when it can never be stored. Several replicas drain the same consumer safely: each signal is stored once, by its event id.
 
+## Security-signal ledger retention
+
+The security signal ledger is pruned by whole epochs, not row by row. elitea-main opens a new epoch in a partition on the first signal once the open epoch is a week old (the platform partition) or a calendar month old (a project partition). The elitea-scheduler routine `scheduler.security_signal_retention` deletes, every hour, each closed epoch whose newest signal is older than the `security_signal` maximum (400 days by default, set on the admin **Data retention** page). It never deletes the open epoch, so a partition with no new signal keeps its open epoch past the maximum until its next write; idle rotation comes with the signed epoch link of a later release. A legal hold does not pin signal epochs yet. The routine pauses in a maintenance window, reads no environment variable, and logs one line per pass with the rows and epochs it deleted and whether it drained. A pass stops after 50 batches of 1000 rows and the next pass continues. See [Epochs and retention of the ledger](/admin/enterprise-controls/audit-evidence-and-retention#epochs-and-retention-of-the-ledger).
+
 ## Maintenance windows
 
 Turn maintenance mode on in **Configuration › Maintenance** (see [Features and configuration](/admin/features-and-configuration)). While it is on, the API answers `503` with `"maintenance": true` and your title and message, and the app shows the splash screen. Sign-in, SCIM, the admin console's own routes and the platform settings read the app polls stay open, so the window can always be ended from inside it. The switch takes effect within ten seconds on every replica.

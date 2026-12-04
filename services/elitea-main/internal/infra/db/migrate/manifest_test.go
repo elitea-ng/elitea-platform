@@ -1424,7 +1424,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// severity override store elitea_runtime.security_signal_project_settings
 	// (one row per project, signal type and row key; a project can only
 	// raise) (issue 2337, ADR-0058 E0.10a). No permission.
-	require.EqualValues(t, 303, Head(shared))
+	//
+	// 304: shared/0304_security_signal_epoch_retention.sql,
+	// security_signal_row_deletable admits a row of a closed epoch whose
+	// newest row is older than the security_signal maximum, and the untouched
+	// seeded platform row moves to 400 days (issue 2631, ADR-0058 E0.7a2). No
+	// table, no permission.
+	require.EqualValues(t, 304, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
