@@ -24,7 +24,8 @@ const (
 	// project, as before.
 	CrossTenantReasonSelector = "selector_not_entitled"
 	// CrossTenantReasonBinding: a token bound to one project selected
-	// another (HTTP 400 project_scope_conflict).
+	// another the caller is not a member of (HTTP 400
+	// project_scope_conflict).
 	CrossTenantReasonBinding = "binding_conflict"
 	// CrossTenantReasonForeignEntity: the entity the request named belongs
 	// to another project (HTTP 404, as for an entity that does not exist).
@@ -52,10 +53,9 @@ func emitCrossTenant(r *http.Request, userID int64, project int, check accesssig
 // SignalForeignEntity records that the entity a request named was not found
 // in the project of the path, for a handler that answers 404: the consumer
 // keeps the signal only when the entity exists in exactly one other project
-// the caller is not a member of. entityID is a uuid; key is the storage key
-// the owner is found by (an attachment object key), used for the lookup
-// only. It reads nothing and never blocks.
-func SignalForeignEntity(r *http.Request, pathProject int64, kind, entityID, key string) {
+// the caller is not a member of. entityID is a uuid. It reads nothing and
+// never blocks.
+func SignalForeignEntity(r *http.Request, pathProject int64, kind, entityID string) {
 	if r == nil || accesssignal.SinkFrom(r.Context()) == nil || pathProject <= 0 {
 		return
 	}
@@ -75,7 +75,6 @@ func SignalForeignEntity(r *http.Request, pathProject int64, kind, entityID, key
 		Check:      accesssignal.CheckEntityOwner,
 		EntityKind: kind,
 		EntityID:   entityID,
-		EntityKey:  key,
 	}))
 }
 

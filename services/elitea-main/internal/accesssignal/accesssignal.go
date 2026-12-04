@@ -60,17 +60,16 @@ const (
 	// member of it.
 	CheckProjectNonMember
 	// CheckEntityOwner: ProjectID is the project of the path, which does not
-	// hold the entity. The signal is kept only when EntityKey exists in
+	// hold the entity. The signal is kept only when the entity exists in
 	// exactly one other project and the caller is not a member of it; that
 	// project becomes the partition.
 	CheckEntityOwner
 )
 
-// The entity kinds of a CheckEntityOwner refusal.
-const (
-	EntityConversation = "conversation"
-	EntityAttachment   = "attachment"
-)
+// EntityConversation is the entity kind of a CheckEntityOwner refusal: a
+// conversation uuid (a chat attachment route names its conversation, so it
+// is checked as the conversation).
+const EntityConversation = "conversation"
 
 // Refusal is one refused request, as the code that refused it saw it. It
 // holds ids, enumerations and registry names only: never the caller's own
@@ -111,10 +110,6 @@ type Refusal struct {
 	// in the signal.
 	EntityKind string
 	EntityID   string
-	// EntityKey is the storage key the owner is looked up by (an attachment
-	// object key). It may hold text the caller chose (a file name): it is
-	// used for the lookup only, never stored, logged or exported.
-	EntityKey string
 	// ClientKey is the request's client key (Emit fills it from the
 	// context): the trusted-proxy-resolved client address for IPv4, its /64
 	// for IPv6; empty when the resolver could not interpret the request.

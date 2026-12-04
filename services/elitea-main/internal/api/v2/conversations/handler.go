@@ -2376,7 +2376,10 @@ func (h *Handler) authorizeConversation(w http.ResponseWriter, r *http.Request) 
 // project of the path (ADR-0058 E2.6b): the signal's consumer, off the
 // request path, keeps it only when the conversation is in exactly one other
 // project the caller is not a member of. Only a uuid names a conversation
-// across projects; a numeric id, a message and a canvas do not.
+// across projects; a numeric id, a message and a canvas do not. The chat
+// attachment routes name their conversation and pass this gate first, so a
+// foreign attachment is signalled as its conversation; an attachment 404
+// after the gate is a file missing from the caller's own conversation.
 func signalForeignConversation(r *http.Request, kind, id string, err error) {
 	var apiErr *apierr.APIError
 	if kind != "conversation" || !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
@@ -2389,18 +2392,7 @@ func signalForeignConversation(r *http.Request, kind, id string, err error) {
 	if parseErr != nil || project <= 0 {
 		return
 	}
-	apimw.SignalForeignEntity(r, project, accesssignal.EntityConversation, id, "")
-}
-
-// signalForeignAttachment records an attachment key that is not in the
-// project of the path, for the same check by the object's bucket. The key
-// holds the file name the caller chose: it is used for the lookup only, and
-// the signal names the conversation uuid.
-func signalForeignAttachment(r *http.Request, project int64, conversationUUID, key string) {
-	if _, err := uuid.Parse(conversationUUID); err != nil {
-		return
-	}
-	apimw.SignalForeignEntity(r, project, accesssignal.EntityAttachment, conversationUUID, key)
+	apimw.SignalForeignEntity(r, project, accesssignal.EntityConversation, id)
 }
 
 func applyCreatePersonalization(conv *Conversation, personalization map[string]any) {

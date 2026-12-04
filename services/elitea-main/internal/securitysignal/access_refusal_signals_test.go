@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -251,18 +250,13 @@ func TestCrossTenantRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 func TestDeriveCrossTenant(t *testing.T) {
 	conv := "0193a1b2-c3d4-7e5f-8a9b-000000000001"
 	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 5,
-		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityAttachment,
-		EntityID: conv, EntityKey: conv + "/secret plan.pdf", ClientKey: "203.0.113.7"})
-	if !ok || in.Type != TypeCrossTenant || in.crossTenant == nil || in.crossTenant.key != conv+"/secret plan.pdf" ||
+		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation,
+		EntityID: conv, ClientKey: "203.0.113.7"})
+	if !ok || in.Type != TypeCrossTenant || in.crossTenant == nil || in.crossTenant.key != conv ||
 		in.ClientKey != "203.0.113.7" || in.Disposition != DispositionRejected {
 		t.Fatalf("input %+v", in)
 	}
-	for _, l := range in.Labels {
-		if strings.Contains(l, "secret plan") {
-			t.Fatalf("label %q holds the caller's file name", l)
-		}
-	}
-	if !slices.Contains(in.Labels, LabelEntity+"attachment:"+conv) || !slices.Contains(in.Labels, LabelReason+"foreign_entity") {
+	if !slices.Contains(in.Labels, LabelEntity+"conversation:"+conv) || !slices.Contains(in.Labels, LabelReason+"foreign_entity") {
 		t.Fatalf("labels %v", in.Labels)
 	}
 	// CheckNone needs no check: its partition is final.
@@ -274,10 +268,53 @@ func TestDeriveCrossTenant(t *testing.T) {
 		"no user":         {Kind: accesssignal.KindCrossTenant, ProjectID: 9},
 		"no project":      {Kind: accesssignal.KindCrossTenant, UserID: 7},
 		"entity not uuid": {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Check: accesssignal.CheckEntityOwner, EntityKind: accesssignal.EntityConversation, EntityID: "42"},
-		"unknown kind":    {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Check: accesssignal.CheckEntityOwner, EntityKind: "prompt", EntityID: conv},
+		"unknown kind":    {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: 9, Check: accesssignal.CheckEntityOwner, EntityKind: "attachment", EntityID: conv},
 	} {
 		if _, ok := DeriveAccessRefusalSignal(r); ok {
 			t.Errorf("%s: derived a signal", name)
 		}
+	}
+}
+
+// project_inactive from a token with no resolvable user still raises its
+// access.authz_denied, with an unknown actor.
+func TestAnAuthzDenialWithNoUserIsStillASignal(t *testing.T) {
+	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, ProjectID: 4, Code: "project_inactive"})
+	if !ok || in.Actor.Type != "unknown" || in.ProjectID != 4 || !slices.Contains(in.Labels, LabelReason+"project_inactive") {
+		t.Fatalf("input %+v %v", in, ok)
+	}
+}
+
+func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	r := newCandidateRepeats()
+	r.now = func() time.Time { return now }
+	candidate := func(project int64) Input {
+		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: project,
+			Check: accesssignal.CheckProjectNonMember, Reason: "selector_not_entitled"})
+		if !ok {
+			t.Fatal("not derived")
+		}
+		return in
+	}
+	if !r.admit(candidate(9)) || r.admit(candidate(9)) {
+		t.Fatal("a repeat inside the window was offered")
+	}
+	if !r.admit(candidate(10)) {
+		t.Fatal("another project was suppressed")
+	}
+	plain := Input{Type: TypeAuthzDenied}
+	if !r.admit(plain) || !r.admit(plain) {
+		t.Fatal("a signal that is not a candidate was suppressed")
+	}
+	now = now.Add(crossTenantRepeatWindow)
+	if !r.admit(candidate(9)) {
+		t.Fatal("a candidate after the window was suppressed")
+	}
+	for n := range maxCandidateRepeats + 10 {
+		r.admit(candidate(int64(100 + n)))
+	}
+	if len(r.seen) > maxCandidateRepeats {
+		t.Fatalf("remembered %d candidates, bound %d", len(r.seen), maxCandidateRepeats)
 	}
 }

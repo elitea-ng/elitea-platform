@@ -12,18 +12,20 @@
     may not use (served from the caller's own project, as before), when the
     project exists and the caller is not a member;
   - an LLM call with a token bound to one project that selects another (400
-    `project_scope_conflict`), when the selected project exists;
-  - a conversation uuid or a chat attachment of another project (404), when
-    the conversation exists in exactly one other project and the caller is
-    not a member of it.
+    `project_scope_conflict`), when the selected project exists and the
+    caller is not a member of it;
+  - a conversation uuid of another project on any conversation route,
+    including the chat attachment routes (404), when the conversation exists
+    in exactly one other project and the caller is not a member of it.
 - An LLM call with a token bound to an unavailable project (403
   `project_inactive`) raises `access.authz_denied` in the bound project.
 - Every status and body is unchanged. The refusing code reads nothing extra;
   the existence and membership checks run when the signal is stored, off the
   request path. An id that exists nowhere, or in two projects, raises
   nothing. A conversation that never ran is not found.
-- A foreign-entity signal carries the label `entity:<kind>:<uuid>`, never a
-  file name.
+- A foreign-entity signal carries the label `entity:conversation:<uuid>`,
+  never a name. A repeated candidate (same reason, caller, project, entity)
+  is checked once per minute.
 
 **Who is affected.** SIEM and audit consumers of the signal export: the new
 signals reach the ledger and, with the export switch on, the SIEM. A web

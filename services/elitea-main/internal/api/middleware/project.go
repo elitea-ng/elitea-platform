@@ -283,10 +283,12 @@ func resolveEdgeProject(
 		}
 		projectID, ok := admitSelectorAgainstBinding(w, r, boundID)
 		if !ok {
-			// The token reaches its bound project only: the project it
-			// selected is outside its reach (E2.6b), kept when it exists.
+			// The project the token selected, when it exists and the caller
+			// is not a member of it (E2.6b): a member selecting their own
+			// project with another project's token is a mistake, not a
+			// reach into another tenant.
 			if requested, present := projectSelectorFromHeaders(r.Header); present {
-				emitCrossTenant(r, callerUserID(user), requested, accesssignal.CheckProjectExists, CrossTenantReasonBinding)
+				emitCrossTenant(r, callerUserID(user), requested, accesssignal.CheckProjectNonMember, CrossTenantReasonBinding)
 			}
 		}
 		return projectID, ok

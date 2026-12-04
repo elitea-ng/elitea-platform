@@ -18,23 +18,32 @@ package securitysignal
 //     and for the latter the caller must not be a member. A project id that
 //     exists nowhere is not a partition: no signal, so a caller cannot make
 //     partitions out of arbitrary ids.
-//   - CheckEntityOwner: the entity (a conversation uuid, an attachment key)
-//     must exist in exactly one project other than the path's (a
-//     conversation by the central run-step heads: one with no run is not
-//     found), and the
+//   - CheckEntityOwner: the conversation uuid must exist in exactly one
+//     project other than the path's (by the central run-step heads: a
+//     conversation with no run is not found), and the
 //     caller must not be a member of it. An id that exists nowhere (a stale
 //     link, a deleted entity), or in two projects, is not evidence: no
 //     signal.
 //
 // A candidate the check refuses is dropped silently: it is a decision, not a
-// loss. A candidate whose check cannot run (a database error) is dropped and
-// counted with the batch's ingest errors.
+// loss. Each candidate is checked under its own savepoint and within
+// crossTenantCheckBudget for the whole batch, so one failed or slow check
+// costs only the candidates it reaches, never the batch's other signals; a
+// candidate whose check cannot run is dropped and counted with the ingest
+// errors.
+//
+// Repeats are bounded before they reach the queue (Buffer.Offer,
+// candidateRepeats): one candidate per (reason, caller, project, entity) per
+// crossTenantRepeatWindow, the coalescing window, so a client that keeps a
+// stale selector on every call costs one check a minute, not one per call,
+// and cannot crowd the other signals of the authenticated budget out.
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -73,16 +82,10 @@ func crossTenantInput(r accesssignal.Refusal) (Input, bool) {
 	case accesssignal.CheckNone, accesssignal.CheckProjectExists, accesssignal.CheckProjectNonMember:
 	case accesssignal.CheckEntityOwner:
 		id, err := uuid.Parse(r.EntityID)
-		if err != nil || (r.EntityKind != accesssignal.EntityConversation && r.EntityKind != accesssignal.EntityAttachment) {
+		if err != nil || r.EntityKind != accesssignal.EntityConversation {
 			return Input{}, false
 		}
-		key := r.EntityKey
-		if r.EntityKind == accesssignal.EntityConversation {
-			key = id.String()
-		}
-		if key == "" {
-			return Input{}, false
-		}
+		key := id.String()
 		in.Labels = append(in.Labels, LabelEntity+r.EntityKind+":"+id.String())
 		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID, kind: r.EntityKind, key: key}
 		return in, true
@@ -105,17 +108,6 @@ const (
 SELECT DISTINCT project_id FROM elitea_runtime.run_step_heads
  WHERE conversation_uuid = $1::uuid AND project_id > 0
  LIMIT 2`
-	// An attachment is found by its key, "<conversation uuid>/<file
-	// name>" (the chat attachment routes): its owner is the conversation's
-	// project (conversationOwnersSQL on the key's uuid), and the object must
-	// be in a live bucket of that project (migration 0057; the per-bucket
-	// key index). objects has no index on the key alone, so the owner is
-	// never searched across every bucket.
-	attachmentInProjectSQL = `
-SELECT EXISTS (
-  SELECT 1 FROM elitea_storage.objects o
-    JOIN elitea_storage.buckets b ON b.id = o.bucket_id
-   WHERE b.project_id = $1 AND b.deleted_at IS NULL AND o.key = $2)`
 )
 
 // projectStandingSQL answers whether $1 exists and whether user $2 may act
@@ -125,10 +117,14 @@ var projectStandingSQL = "SELECT " + projectaccess.ProjectExists(1) + ", " + pro
 // errCrossTenantCheck reports a check that could not run.
 var errCrossTenantCheck = errors.New("cross-tenant check failed")
 
-// resolveCrossTenant makes each candidate's check and answers the batch
+// crossTenantCheckBudget bounds the checks of one batch, apart from the
+// ingest transaction's time: a slow check cannot spend the flush's deadline.
+const crossTenantCheckBudget = 2 * time.Second
+
+// resolveCrossTenant makes each candidate's check and answers a new slice
 // with refused candidates removed and kept ones placed in their partition,
 // and how many candidates could not be checked (dropped too). Signals with
-// no candidate pass unchanged.
+// no candidate pass unchanged. batch itself is not changed.
 func resolveCrossTenant(ctx context.Context, db TxBeginner, batch []Input) ([]Input, int) {
 	candidates := 0
 	for _, in := range batch {
@@ -139,38 +135,98 @@ func resolveCrossTenant(ctx context.Context, db TxBeginner, batch []Input) ([]In
 	if candidates == 0 {
 		return batch, 0
 	}
-	// partition[n] is the candidate's partition, 0 when it is not evidence.
-	partition := make([]int64, len(batch))
-	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		for n, in := range batch {
-			if in.crossTenant == nil {
-				continue
-			}
-			project, ok, err := checkCrossTenant(ctx, tx, in.crossTenant)
-			if err != nil {
-				return err
-			}
-			if ok {
-				partition[n] = project
-			}
-		}
-		return nil
-	})
-	out := batch[:0]
-	for n, in := range batch {
-		switch {
-		case in.crossTenant == nil:
-			out = append(out, in)
-		case err == nil && partition[n] > 0:
-			in.ProjectID, in.crossTenant = partition[n], nil
-			out = append(out, in)
-		}
-	}
-	clear(batch[len(out):])
+	ctx, cancel := context.WithTimeout(ctx, crossTenantCheckBudget)
+	defer cancel()
+	out := make([]Input, 0, len(batch))
+	failed := 0
+	tx, err := db.Begin(ctx)
 	if err != nil {
-		return out, candidates
+		tx = nil
+	} else {
+		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	}
-	return out, 0
+	for _, in := range batch {
+		if in.crossTenant == nil {
+			out = append(out, in)
+			continue
+		}
+		if tx == nil {
+			failed++
+			continue
+		}
+		project, ok, err := checkCrossTenantSavepoint(ctx, tx, in.crossTenant)
+		switch {
+		case err != nil:
+			failed++
+		case ok:
+			in.ProjectID, in.crossTenant = project, nil
+			out = append(out, in)
+		}
+	}
+	return out, failed
+}
+
+// checkCrossTenantSavepoint runs one check under its own savepoint, so a
+// failed statement does not abort the checks of the other candidates.
+func checkCrossTenantSavepoint(ctx context.Context, tx pgx.Tx, c *crossTenantCheck) (int64, bool, error) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return 0, false, fmt.Errorf("%w: savepoint: %w", errCrossTenantCheck, err)
+	}
+	project, ok, err := checkCrossTenant(ctx, sp, c)
+	if err != nil {
+		_ = sp.Rollback(ctx)
+		return 0, false, err
+	}
+	if err := sp.Commit(ctx); err != nil {
+		return 0, false, fmt.Errorf("%w: savepoint: %w", errCrossTenantCheck, err)
+	}
+	return project, ok, nil
+}
+
+// crossTenantRepeatWindow is how long a repeated candidate is suppressed:
+// the coalescing window, which would fold its rows anyway.
+const crossTenantRepeatWindow = 60 * time.Second
+
+// maxCandidateRepeats bounds the remembered candidates; past it the oldest
+// half is forgotten (a forgotten repeat costs one more check, never a loss).
+const maxCandidateRepeats = 4096
+
+// candidateRepeats remembers recent candidates by (reason, caller, project,
+// entity). It holds ids and enumerations only, in memory.
+type candidateRepeats struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+	now  func() time.Time
+}
+
+func newCandidateRepeats() *candidateRepeats {
+	return &candidateRepeats{seen: map[string]time.Time{}, now: time.Now}
+}
+
+// admit reports whether in should be offered: true for a signal that is not
+// a candidate, and for a candidate not seen within the window.
+func (r *candidateRepeats) admit(in Input) bool {
+	c := in.crossTenant
+	if c == nil || r == nil {
+		return true
+	}
+	key := fmt.Sprintf("%d|%d|%d|%s|%v", c.check, c.userID, c.pathProj, c.key, in.Labels)
+	now := r.now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if at, ok := r.seen[key]; ok && now.Sub(at) < crossTenantRepeatWindow {
+		return false
+	}
+	if len(r.seen) >= maxCandidateRepeats {
+		for k, at := range r.seen {
+			if now.Sub(at) >= crossTenantRepeatWindow || len(r.seen) > maxCandidateRepeats/2 {
+				delete(r.seen, k)
+			}
+		}
+	}
+	r.seen[key] = now
+	return true
 }
 
 // checkCrossTenant answers the partition of one candidate, and false when
@@ -179,14 +235,7 @@ func checkCrossTenant(ctx context.Context, tx pgx.Tx, c *crossTenantCheck) (int6
 	project := c.pathProj
 	nonMember := c.check == accesssignal.CheckProjectNonMember || c.check == accesssignal.CheckEntityOwner
 	if c.check == accesssignal.CheckEntityOwner {
-		conversation := c.key
-		if c.kind == accesssignal.EntityAttachment {
-			conversation, _, _ = strings.Cut(c.key, "/")
-		}
-		if _, err := uuid.Parse(conversation); err != nil {
-			return 0, false, nil
-		}
-		rows, err := tx.Query(ctx, conversationOwnersSQL, conversation)
+		rows, err := tx.Query(ctx, conversationOwnersSQL, c.key)
 		if err != nil {
 			return 0, false, fmt.Errorf("%w: owner: %w", errCrossTenantCheck, err)
 		}
@@ -198,15 +247,6 @@ func checkCrossTenant(ctx context.Context, tx pgx.Tx, c *crossTenantCheck) (int6
 			return 0, false, nil
 		}
 		project = owners[0]
-		if c.kind == accesssignal.EntityAttachment {
-			var found bool
-			if err := tx.QueryRow(ctx, attachmentInProjectSQL, project, c.key).Scan(&found); err != nil {
-				return 0, false, fmt.Errorf("%w: attachment: %w", errCrossTenantCheck, err)
-			}
-			if !found {
-				return 0, false, nil
-			}
-		}
 	}
 	if project <= 0 || project > 1<<31-1 || c.userID > 1<<31-1 {
 		return 0, false, nil

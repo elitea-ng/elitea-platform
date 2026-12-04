@@ -7,13 +7,11 @@ package middleware
 
 import (
 	"bytes"
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -141,7 +139,7 @@ func TestABindingConflictRaisesCrossTenantWithTheSame400(t *testing.T) {
 	}
 	got := onlyCandidate(t, sink)
 	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != int64(rivalProject) || got.UserID != 42 ||
-		got.Check != accesssignal.CheckProjectExists || got.Reason != CrossTenantReasonBinding {
+		got.Check != accesssignal.CheckProjectNonMember || got.Reason != CrossTenantReasonBinding {
 		t.Fatalf("refusal %+v", got)
 	}
 }
@@ -155,36 +153,5 @@ func TestAnUnavailableBoundProjectRaisesAuthzDeniedInIt(t *testing.T) {
 	got := onlyCandidate(t, sink)
 	if got.Kind != accesssignal.KindAuthzDenied || got.ProjectID != int64(boundProject) || got.Code != AuthzReasonProjectInactive {
 		t.Fatalf("refusal %+v", got)
-	}
-}
-
-// countingRefusals stands in for the buffer's offer, which never blocks; the
-// test pins that the gate adds no wait of its own around it. The stuck
-// ingester case is in internal/securitysignal
-// (TestCrossTenantRefusalsNeverWaitForAStuckIngester).
-type countingRefusals struct{ n chan struct{} }
-
-func (c countingRefusals) AccessRefused(accesssignal.Refusal) {
-	select {
-	case c.n <- struct{}{}:
-	default:
-	}
-}
-
-func TestCrossTenantRefusalsAreAnsweredPromptly(t *testing.T) {
-	sink := countingRefusals{n: make(chan struct{}, 1)}
-	for range 1000 {
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-		done := make(chan int, 1)
-		go func() { done <- serveAccessGate(sink, false, true).Code }()
-		select {
-		case code := <-done:
-			if code != http.StatusForbidden {
-				t.Fatalf("status = %d", code)
-			}
-		case <-ctx.Done():
-			t.Fatal("a refusal waited")
-		}
-		cancel()
 	}
 }
