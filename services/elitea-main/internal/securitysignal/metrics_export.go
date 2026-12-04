@@ -98,7 +98,7 @@ var LagSources = []string{LagSourceBuffer, LagSourceGatewayStream}
 // reason missing here.
 var rejectionReasons = []string{
 	"type", "disposition", "attribute", "severity", "detector", "entry",
-	ReasonKeyMissing, ReasonSeverityOverrides,
+	ReasonKeyMissing, ReasonSeverityOverrides, ReasonProject,
 }
 
 // fieldDropReasons is the closed set of FieldDrop reasons; each is exported
