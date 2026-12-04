@@ -153,6 +153,7 @@ PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	proactivity	none	
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	remote_agents	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	resources	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	run_caps	none	false	allow	allowed
+PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	security_signals	none	false	deny	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	service_descriptors	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	session_policy	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	skill_publishing	none	false	allow	allowed

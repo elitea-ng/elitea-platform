@@ -279,6 +279,11 @@ type RouterConfig struct {
 	// sections and the approval policy's rule tiers. An admin save drops it.
 	// Nil leaves the cache TTL as the only refresh.
 	ContentControlsCache admin.SectionInvalidator
+	// SecuritySignalOverridesCache is the per-replica cache of the security
+	// signal severity overrides (ADR-0058 decision 8) that ingest applies; a
+	// security_signals save drops it. Nil leaves the cache TTL as the only
+	// refresh.
+	SecuritySignalOverridesCache admin.SectionInvalidator
 	// AgentToolsCache is the per-replica cache of the agents section
 	// (ADR-0050 decision 3); an admin save drops it. Nil leaves the cache
 	// TTL as the only refresh.
@@ -2885,6 +2890,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithDelegationReview(delegationReview),
 					admin.WithApprovalPolicyCache(cfg.ApprovalPolicyCache),
 					admin.WithContentControlsCache(cfg.ContentControlsCache),
+					admin.WithSecuritySignalOverridesCache(cfg.SecuritySignalOverridesCache),
 					admin.WithAgentToolsCache(cfg.AgentToolsCache),
 					admin.WithBrandingAssets(brandingAssets),
 					admin.WithMailer(adminMailer),

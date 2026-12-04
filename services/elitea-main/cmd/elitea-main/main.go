@@ -374,6 +374,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// a dropped episode raised while the deployment key is missing. Deferred
 	// after pool.Close, so it is stopped and joined before the pool closes.
 	defer startSecuritySignalKeys(ctx, installedSecuritySignals.Load(), pool, logger)()
+	// The severity overrides (ADR-0058 decision 8): read once before the
+	// server serves. A failure is logged; the first signal reads them again.
+	primeSecuritySignalOverrides(ctx, installedSecuritySignals.Load(), pool, logger)
 
 	// The credential governance profile (ADR-0039, #1111). Resolved before any
 	// admission path exists, so a refused governed boot admits nothing.
@@ -3290,6 +3293,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DelegationCache:               runSafetySections.delegation,
 		ApprovalPolicyCache:           runSafetySections.approvalPolicy,
 		ContentControlsCache:          runSafetySections.contentControls,
+		SecuritySignalOverridesCache:  securitySignalOverridesCache(installedSecuritySignals.Load()),
 		AgentToolsCache:               runSafetySections.agentTools,
 		NativeAccess:                  native.validator,
 		NativeSecureCookies:           os.Getenv("COOKIE_SECURE") != "false",

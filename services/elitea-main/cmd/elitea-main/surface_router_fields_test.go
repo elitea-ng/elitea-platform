@@ -66,6 +66,7 @@ var surfaceRouterUnsetFields = map[string]string{
 	"AgentToolsCache":         reasonSectionCache,
 	"ApprovalPolicyCache":     reasonSectionCache,
 	"ContentControlsCache":    reasonSectionCache,
+	"SecuritySignalOverridesCache": reasonSectionCache,
 	"DelegationCache":         reasonSectionCache,
 	"RunCapsCache":            reasonSectionCache,
 	"SessionPolicyCache":      reasonSectionCache,
