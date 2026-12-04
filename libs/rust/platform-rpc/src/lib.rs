@@ -97,6 +97,78 @@ impl Bearer {
     }
 }
 
+/// The metadata header carrying a signed `eio1.` internal OBO run token
+/// alongside mTLS on `elitea.runtime.v1.InternalToolService`.
+pub const INTERNAL_OBO_METADATA_HEADER: &str = "x-elitea-internal-obo";
+
+/// Maximum accepted byte length for an `eio1.` internal OBO token.
+pub const MAX_INTERNAL_OBO_TOKEN_BYTES: usize = 4096;
+
+/// Scrub any raw `eio1.` internal OBO token occurrences from log lines, errors,
+/// event payloads, or LLM context before persistence/emission.
+#[must_use]
+pub fn scrub_internal_obo_tokens(text: &str) -> String {
+    if !text.contains("eio1.") {
+        return text.to_owned();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(idx) = rest.find("eio1.") {
+        out.push_str(&rest[..idx]);
+        out.push_str("****");
+        let after_prefix = &rest[idx + "eio1.".len()..];
+        let token_len = after_prefix
+            .find(|ch: char| {
+                !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.')
+            })
+            .unwrap_or(after_prefix.len());
+        rest = &after_prefix[token_len..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Signed internal OBO run token (`eio1.<payload>.<mac>`), zeroized on drop,
+/// redacted in `Debug`/`Display`, and sent strictly in sensitive gRPC metadata.
+#[derive(Clone)]
+pub struct InternalRunToken(Zeroizing<String>);
+
+impl InternalRunToken {
+    /// Parses a trimmed `eio1.` internal OBO token suitable for gRPC metadata.
+    #[must_use]
+    pub fn new(token: &str) -> Option<Self> {
+        let token = token.trim();
+        (token.starts_with("eio1.")
+            && token.len() <= MAX_INTERNAL_OBO_TOKEN_BYTES
+            && token.bytes().all(|byte| (0x21..=0x7e).contains(&byte)))
+        .then(|| Self(Zeroizing::new(token.to_owned())))
+    }
+
+    /// Raw token bytes for metadata attachment only. Never log or place in LLM context.
+    #[must_use]
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    pub(crate) fn metadata(&self) -> Option<AsciiMetadataValue> {
+        let mut value = MetadataValue::try_from(self.0.as_str()).ok()?;
+        value.set_sensitive(true);
+        Some(value)
+    }
+}
+
+impl std::fmt::Debug for InternalRunToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("InternalRunToken(<redacted>)")
+    }
+}
+
+impl std::fmt::Display for InternalRunToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
+}
+
 impl std::fmt::Debug for Bearer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Bearer(<redacted>)")
@@ -127,6 +199,23 @@ mod tests {
         let value = request.metadata().get("authorization").expect("metadata");
         assert!(value.is_sensitive());
         assert_eq!(value.to_str().ok(), Some("Bearer tok-1"));
+    }
+
+    #[test]
+    fn internal_run_token_is_redacted_and_scrubbed() {
+        assert!(InternalRunToken::new("not-obo").is_none());
+        assert!(InternalRunToken::new("eio1.has space").is_none());
+        let raw = "eio1.eyJ2IjoxfQ.abcdef123";
+        let token = InternalRunToken::new(raw).expect("valid eio1 token");
+        assert_eq!(token.expose(), raw);
+        assert!(!format!("{token:?}").contains("eio1."));
+        assert!(!format!("{token}").contains("eio1."));
+        let md = token.metadata().expect("metadata");
+        assert!(md.is_sensitive());
+        assert_eq!(
+            scrub_internal_obo_tokens(&format!("error using token {raw} in call")),
+            "error using token **** in call"
+        );
     }
 
     #[test]

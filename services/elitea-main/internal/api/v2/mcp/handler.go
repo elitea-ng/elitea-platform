@@ -151,6 +151,7 @@ import (
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitdiscovery"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -239,7 +240,10 @@ type Handler struct {
 	internalProjectContext internalProjectContextExecutor
 	// internalSecrets executes the fixed project-secret builder through the
 	// same encrypted-vault handler instance as the current REST surface.
-	internalSecrets internalSecretExecutor
+	internalSecrets   internalSecretExecutor
+	builderChangesets BuilderChangesetStore
+	builderAudit      audit.Recorder
+	builderSessions   builderSessionTracker
 }
 
 // Option configures an MCP handler without weakening the required constructor
@@ -393,6 +397,8 @@ func NewHandler(
 		handler.registry = mcpregistry.NewStore(pool)
 		handler.internalApplications = newPostgresInternalApplicationExecutor(pool)
 		handler.internalSkills = newPostgresInternalSkillExecutor(pool)
+		handler.builderChangesets = NewPostgresBuilderChangesetStore(pool)
+		handler.builderAudit = audit.NewPostgresRecorder(pool, nil)
 	}
 	for _, opt := range opts {
 		opt(handler)

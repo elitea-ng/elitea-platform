@@ -317,6 +317,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := requireStrongSigningSecrets(os.Getenv); err != nil {
 		return err
 	}
+	if _, oboKeyWarning, err := internalOBOKeyFromEnv(os.Getenv); err != nil {
+		return err
+	} else if oboKeyWarning != "" {
+		logger.Warn(oboKeyWarning, "variable", internalOBOSigningKeyEnv)
+	}
 	if masterKeyWarning != "" {
 		// The development opt-out. Loud on purpose: the operator cannot tell
 		// this shape apart from a key that failed to arrive.
@@ -1151,6 +1156,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	runTokens, err := runTokensAtBoot(credentialAdmission, formGraph, pool)
 	if err != nil {
 		return err
+	}
+	internalOBO, _, err := internalOBOAtBoot(os.Getenv, pool)
+	if err != nil {
+		return err
+	}
+	var mcpInternalOBO apimw.InternalOBOValidator
+	if internalOBO.Verifier != nil {
+		mcpInternalOBO = internalOBO.Verifier
 	}
 
 	// The sign-in planes Main started with, for the rules of a Form sign-in
@@ -3551,6 +3564,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// returns zero, and it looked like a field that gated nothing. The five
 		// routes are declared in the handler's own Routes() method.
 		WebhookRepo: webhooksRepository(pool),
+		MCPInternalOBO: mcpInternalOBO,
 		// The project SSE stream's transport: the live-update NATS bus, or a
 		// nil interface when ELITEA_EVENTS_NATS_URL is unset (the route is
 		// then deliberately unregistered and startup logs it). Its former
@@ -3614,7 +3628,13 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// configuration opens one.
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
 		platformClientLists := platformClientsFromEnv(os.Getenv)
-		services, err := platformServicesWithAdmit(r, internalOrchestratorAdmit, platformClientLists, logger)
+		var grpcOBO interface {
+			ValidateOBOGRPC(context.Context, string, int64, string) error
+		}
+		if internalOBO.Verifier != nil {
+			grpcOBO = internalOBO.Verifier
+		}
+		services, err := platformServicesWithOBO(r, internalOrchestratorAdmit, grpcOBO, platformClientLists, logger)
 		if err != nil {
 			return nil, err
 		}

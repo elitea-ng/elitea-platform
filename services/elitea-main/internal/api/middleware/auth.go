@@ -99,6 +99,9 @@ type AuthConfig struct {
 	// artifact routes set it. Everywhere else such a token is refused with
 	// 403 before any validator runs.
 	RunTokens *RunTokenScope
+	// InternalOBO admits eio1. internal OBO run tokens exclusively on the
+	// MCP runtime route group. Nil rejects eio1. with 403 everywhere else.
+	InternalOBO *InternalOBOScope
 }
 
 // Auth authenticates every request against exactly five credential sources:
@@ -213,6 +216,10 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 					serveRunToken(next, w, r, cfg, sourceAPIKey, apiKey)
 					return
 				}
+				if hasInternalOBOPrefix(apiKey) {
+					serveInternalOBOToken(next, w, r, cfg, sourceAPIKey, apiKey)
+					return
+				}
 				user, err := validateToken(r.Context(), cfg, apiKey)
 				if err != nil {
 					writeTokenRefusal(w, r, sourceAPIKey, cfg, err)
@@ -325,6 +332,10 @@ func Auth(cfg AuthConfig) func(http.Handler) http.Handler {
 
 			if runtoken.HasPrefix(token) {
 				serveRunToken(next, w, r, cfg, sourceToken, token)
+				return
+			}
+			if hasInternalOBOPrefix(token) {
+				serveInternalOBOToken(next, w, r, cfg, sourceToken, token)
 				return
 			}
 			user, err := validateToken(r.Context(), cfg, token)
