@@ -256,7 +256,7 @@ A flood of equal signals, such as one client's repeated refusals, must not fill 
 3. **The window row.** Every later signal with the same key in the same window writes no ledger row. It only updates the window row: a count, the time it was last seen, and the first 20 event ids, run ids and conversation ids of the signals folded into it. The count goes on past 20.
 4. **The summary.** When the window has ended, a sweeper closes it and writes one summary signal with the count and the folded ids (see [The summary signal](#the-summary-signal) below). A flood is one first row plus one summary row, in the ledger and in your SIEM.
 
-**Windows are fixed and aligned to UTC.** The default window is 60 seconds: 09:00:00 to 09:01:00, then 09:01:00 to 09:02:00, and so on. A signal at exactly 09:01:00 belongs to the second window only. A signal type can set its own window, up to 7 days, and its own key: a one-day window is a UTC calendar day, and a per-person key gives one row per person per day (the administrators' local sign-in signal uses this). A type can also never coalesce: each of its signals is its own ledger row. The three administration types for role, membership and provider route changes do this, because each change has its own audit event and severity ([Security signal types](/reference/security-signal-types#administration-types)); the rule counters still see every one. Elitea's own clock picks the window when the signal is recorded, not the time the producer put on the signal, so a late batch never reopens an old window. The window row keeps the signals' own first and last times.
+**Windows are fixed and aligned to UTC.** The default window is 60 seconds: 09:00:00 to 09:01:00, then 09:01:00 to 09:02:00, and so on. A signal at exactly 09:01:00 belongs to the second window only. A signal type can set its own window, up to 7 days, and its own key: a one-day window is a UTC calendar day, and a per-person key gives one row per person per day (the administrators' local sign-in signal uses this). A type can also never coalesce: each of its signals is its own ledger row. The three administration types for role, membership and provider route changes do this, because each change has its own audit event and severity ([Security signal types](/reference/security-signal-types#administration-types)); so does `platform.control_disabled`, because each detection-weakening change is its own fact with its own severity (two guardrail rows disabled in one minute, or a critical break-glass approval switch after a guardrail change, are separate rows). The rule counters still see every one. Elitea's own clock picks the window when the signal is recorded, not the time the producer put on the signal, so a late batch never reopens an old window. The window row keeps the signals' own first and last times.
 
 **The grouping key.** The default key is `signal.dedup_key`: the type, the owning project, the person's surrogate, the agent, the detector and the disposition, and for a signal with no signed-in person the limiter's client key, so two clients never share a window. A per-person key is a keyed hash of the type, the owning project and the person's surrogate. Both hold the owning project, so a window never carries ids of another project. A signal whose person is pending erasure is grouped as a signal with no person; the held person gets no window of their own.
 
@@ -290,6 +290,29 @@ A summary is an ordinary ledger row. It is chained in its partition, so the part
 The metric `elitea_security_signal_window_sweep_total` counts the windows by `result`: `summarized`, `closed_empty` (a window of one signal), `closed_no_summary` or `failed` (left for the next sweep). A summary written by the sweeper is also counted in `elitea_security_signal_ingest_total`. The sweep interval and the grace are fixed in this release; a chart setting for them comes later.
 
 Retention of window rows and references follows the `security_signal` class, and they are deleted with a project's signals; both come with later releases.
+
+### Changes to guardrail rows are audited and raise platform.control_disabled
+
+A guardrail row of the LLM gateway (an entry of type `guardrail` under `/gateway/governance` in the admin console) is a control: turning it off, or letting it fail open, makes the platform detect less. Every create, update and delete of a guardrail row writes one `ai.elitea.security.v1.config.changed` security audit event in the same database transaction as the change, with the action `config.guardrail.created`, `config.guardrail.updated` or `config.guardrail.deleted`, the row id as the resource (resource type `guardrail`), and these reason codes:
+
+- `type:<kind>` and, when an update changed the kind, `from_type:<kind>`;
+- `name:<name>` when the row's name is a reason code (lower-case letters, digits and `_.:-`); otherwise the row id identifies it;
+- `field:<name>` for each field an update changed, by name only, for example `field:enabled` or `field:data.guardrail.detectors`;
+- `enabled:<true|false>` and `fail_mode:<open|closed>`, the effective fail mode after the change;
+- `control_disabled:<change>` for each detection-weakening change (below).
+
+The event never holds a pattern, a term list, an adapter URL or a secret reference. An update that repeats the stored row writes no event, and a row of another kind writes none.
+
+The change is compared on the stored row before and after the write, both read in the transaction. Two changes are detection-weakening, and each raises one [`platform.control_disabled`](/reference/security-signal-types) signal (severity `high`) with the label `change`:
+
+| `change` | When |
+| --- | --- |
+| `guardrail_row_disabled` | An enabled guardrail row is disabled, deleted, or changed into another kind of governance entry. |
+| `fail_mode_open` | The effective fail mode goes from `closed` to `open`, whether the row is enabled or not. A row that names no fail mode is `closed` while one of its detectors blocks or masks, so changing the last such detector to `flag` or `warn` opens it. |
+
+The two are independent: one update that disables a row and opens its fail mode raises both. Creating a row, enabling one, closing a fail mode, and deleting a disabled row raise nothing. The signal carries the change kind, the source audit event (label `audit_event`) and the row (label `resource`, `guardrail:<id>`), and names the administrator as the actor.
+
+The signal is recorded in the same transaction as the change and its audit event, so a change that fails or rolls back leaves neither. If the audit event cannot be written, the change is refused (HTTP 500) and nothing is changed. If the signal cannot be recorded (for example, no deployment key is in place yet), it is counted and dropped, and the change and its audit event still commit.
 
 ### Detection rules: counters and derived signals
 
