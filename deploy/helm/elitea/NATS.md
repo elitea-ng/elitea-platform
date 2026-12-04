@@ -459,7 +459,8 @@ rotation, and the key id picks the key).
   `elitea_security_signal_signature_refused_total{reason}`: `unsigned`,
   `malformed`, `unknown_key`, `bad_signature`, `key_missing` (elitea-main
   holds no gateway public key). A refused message is never ingested. The
-  consumer (#2349) terminates it so it cannot block the stream.
+  drain (#2349, below) terminates it so it cannot block the stream; with no
+  gateway public key at all it pauses instead.
 - The gateway counts its sign results in
   `gateway_security_signal_sign_total{result}` (`signed`, `key_missing`,
   `bad_message`). With no signing key it signs nothing, and the publisher
@@ -469,6 +470,50 @@ rotation, and the key id picks the key).
   default chart gives elitea-main, the scheduler and the gateway one DSN.
 - An exact redelivery verifies again and is a duplicate at ingest (the ledger
   is unique on the event id).
+
+### The gateway's publisher and Main's drain (ADR-0058 section 4, #2345, #2349)
+
+**Publisher (gateway, `internal/signalpub`).** One message per signal on
+`gateway.security.signal.v1.<category>_<name>` (the type with its dot as an
+underscore, so it is one token under the stream's `*` filter), body the
+version 1 JSON wire type, `Nats-Msg-Id` = the event id, signed as above.
+`Publish` never blocks: a buffer of 4096 signals, two workers, one publish
+each with a 2 s bound and no retry. A full buffer drops the new signal
+(`gateway_security_signal_dropped_total`); a refused or failed publish, or
+no signing key, moves `gateway_security_signal_publish_failed_total`. Without
+`GATEWAY_NATS_URL` there is no publisher. The gateway does not bind the
+stream at start: a missing stream fails a publish (counted), never the start.
+
+**Drain (elitea-main, `internal/securitysignal`, drain.go).** Main drains
+the stream through its service imports: it opens a JetStream context with
+`natsconn.MainGatewayJSAPIPrefix` on the live-update connection
+(`ELITEA_EVENTS_NATS_URL`; the default prefix in compose's one-account
+posture), binds `security-signal-ingest` (it must be a pull consumer
+filtered to exactly `gateway.security.signal.v1.*` with explicit acks), and
+never creates or changes a consumer. A supervisor binds again with backoff
+(1 s to 30 s) when the consumer is missing or lost; the backoff resets only
+after a drain fetched successfully, so a bind that works with a pull that
+does not never loops tightly. Each fetch takes up to 100 waiting
+messages, or waits up to 5 s for the next one; each message is verified,
+decoded, checked against the signed event time
+(older than `ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE` plus 5 minutes, or more
+than 5 minutes ahead: terminated as `expired` / `future`; unset or not a
+duration means 7 days), and ingested in one transaction; `InProgress`
+resets each message's 30 s AckWait just before the transaction (bounded at
+20 s), and a message is acked only after the commit. Terminated with a
+counted reason: a refused signature, an undecodable body, the age window,
+a permanent ingest refusal (`rejected:<reason>`), and a row the database
+refuses for its data (SQLSTATE class 22 or 23: the batch is then ingested
+one signal at a time, and only that one is terminated as
+`storage_refused`). Nak'd with 5 s doubling
+to 60 s (MaxDeliver -1, so only `max_age` bounds it): a database or ingest
+failure. Paused (no fetch, re-checked every 30 s, one log line per change):
+no gateway public key, no deployment HMAC key, or severity overrides never
+read. Counter: `elitea_security_signal_drain_total{result,reason}`. Every
+replica drains; ingest is idempotent on the event id, so there is no
+advisory lock and no in-memory dedup. The drain holds one database
+connection at a time and is joined at shutdown before the pool and the
+NATS connection close.
 
 ## NATS Server version
 

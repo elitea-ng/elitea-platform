@@ -337,6 +337,15 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 	}
 }
 
+// DigestKeyReady reports whether the deployment key is held: without it
+// every signal is refused with ReasonKeyMissing, so the gateway drain
+// pauses instead of offering signals (E1.8, #2349). It writes nothing and
+// counts nothing.
+func (i *Ingester) DigestKeyReady() bool {
+	_, err := currentDigestKey(i.keys)
+	return err == nil
+}
+
 // Results of the ingest counter.
 const (
 	resultIngested        = "ingested"

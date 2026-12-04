@@ -156,8 +156,8 @@ retentionDays). The bootstrap Job has no database access, so the operator
 states the shortest of the guardrail verdict and request-log retention classes
 in that value; empty means "not shorter than 7 days". ONE source for three
 readers: the bootstrap (NATS_SIGNALS_MAX_AGE) and elitea-main
-(ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE, read by the reconcile routine and the
-retention-write check). Rendered in hours, a duration both nats CLI and Go
+(ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE, read by the signal drain's age check
+(#2349), the reconcile routine and the retention-write check). Rendered in hours, a duration both nats CLI and Go
 parse. A value that is not a whole number of days of at least 1 fails the
 render.
 */}}

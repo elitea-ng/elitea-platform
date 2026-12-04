@@ -148,7 +148,7 @@ When the request-log buffer is full, the gateway drops new records. `gateway_req
 
 ### Signed security signal messages
 
-The gateway reports security signals to Elitea as NATS messages on `gateway.security.signal.v1.*`. It signs each message with its Ed25519 signing key, and Elitea checks the signature before it reads the message. The signature covers the key id, the subject, the event id (the message's `Nats-Msg-Id`) and the message body exactly as sent. A body therefore cannot be moved to another subject or another event id. The signature and the key id travel in the headers `Elitea-Signature` and `Elitea-Signature-Key-Id`. This release ships the signing and the check. The gateway does not publish signals yet, and Elitea does not read the stream yet: both come in a later release.
+The gateway reports security signals to Elitea as NATS messages on `gateway.security.signal.v1.*`. It signs each message with its Ed25519 signing key, and Elitea checks the signature before it reads the message. The signature covers the key id, the subject, the event id (the message's `Nats-Msg-Id`) and the message body exactly as sent. A body therefore cannot be moved to another subject or another event id. The signature and the key id travel in the headers `Elitea-Signature` and `Elitea-Signature-Key-Id`. See [Gateway security signals](#gateway-security-signals) for what the gateway publishes and how Elitea reads it.
 
 **What the signature is for.** It protects against a party that can publish on the NATS subject but is not the gateway, for example another workload with a stolen NATS credential. Elitea refuses a message that has no signature, names a key id it does not hold, or does not verify. It never decodes or stores such a message. The refusal is counted by reason in `elitea_security_signal_signature_refused_total` (`unsigned`, `malformed`, `unknown_key`, `bad_signature`, `key_missing`), and a warning with the counts is logged at most once a minute. No key, signature or message content is ever logged or exported.
 
@@ -157,6 +157,25 @@ The gateway reports security signals to Elitea as NATS messages on `gateway.secu
 **Keys and rotation.** The gateway signs with the newest key in `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE`. Elitea accepts the one or two public keys in `ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE`, and the key id of a message picks the key. During a rotation, put both public keys in Elitea's file first, then the new private key in the gateway's. A message signed by a key that is not in Elitea's file is refused. See [Security signal keys](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-keys) for the formats.
 
 **Without a key.** Model calls are always served. If the gateway has no signing key, it signs nothing and reports itself off: `gateway_security_signal_sign_total{result="key_missing"}` counts the messages it could not sign. If Elitea has no gateway public key, every gateway message is refused with the reason `key_missing`. In both cases, a signal that has a verdict or request-log row can still be rebuilt from that row by the reconcile routine.
+
+### Gateway security signals
+
+When `GATEWAY_NATS_URL` is set, the gateway can publish a security signal for a decision it made, as one message on the NATS stream `GATEWAY_SECURITY_SIGNALS`. Elitea reads the stream and stores each signal once in its signal ledger. This release ships the publisher and the reader. Turning guardrail verdicts and refusals into signals comes in later releases, so the gateway publishes no signal yet.
+
+**What a signal holds.** Identifiers, closed sets of values, counts and short labels from a detector's label set: the event id, the signal type, the disposition, the detector, the project, user, execution and agent ids, the stage, the route pattern, the time, and a part index and byte range into the content. A signal never holds the prompt, the answer, the matched text or a credential. The gateway checks each field against its format before it publishes, and a test fails if a field that could hold text is added.
+
+**Never in the way of a call.** Publishing is asynchronous, also for a block. The request hands the signal to a buffer of 4,096 signals and goes on; it never waits for NATS. Two workers publish from the buffer: they look up the agent of the execution (from the gateway's agent cache), sign the message, and publish it once on `gateway.security.signal.v1.<category>_<name>` with the event id as `Nats-Msg-Id`. There is no retry.
+
+**What is counted** on the gateway's `/metrics`:
+
+- `gateway_security_signal_dropped_total`: signals dropped before publishing. The buffer was full (the newest signal is dropped and the queued ones are kept), the signal did not match its format, or the gateway was shutting down.
+- `gateway_security_signal_publish_failed_total`: signals not published. The stream refused the message (it is full, or the gateway may not publish there), the publish failed (no NATS connection, a timeout), or the gateway has no signing key. Without a signing key nothing is published, because Elitea refuses unsigned messages.
+
+A signal that has a guardrail verdict or request-log row is not lost when it is dropped or not published: the reconcile routine rebuilds it from that row. Three kinds have no row: `content.provider_refusal`, sign-in refusals at the edge, and egress refusals at the gateway. For them the failure counter is the only record. At shutdown the gateway publishes what is still in the buffer, for up to 3 seconds, before it closes NATS.
+
+**How Elitea reads the stream.** Elitea pulls the stream through its durable consumer `security-signal-ingest`. For each message it checks the signature, reads the body, refuses an event time older than the stream's `max_age` plus 5 minutes (or more than 5 minutes in the future), stores the batch in one transaction, and confirms the message only after the transaction committed. A message that cannot be stored (bad signature, unreadable body, event time outside the window, refused by the signal registry, or a row the database refuses for its data) is removed from the stream and counted. It never blocks the messages behind it. A database failure leaves the message in the stream, and it is delivered again after 5 seconds, then 10, 20, 40 and 60 seconds. If Elitea has no gateway public key or no deployment HMAC key, or could not read the severity overrides, it stops reading until the problem is fixed. The signals wait in the stream meanwhile. See [Security signals do not arrive](/deployment/operations#security-signals-do-not-arrive).
+
+Until a later release declares the gateway's detectors, Elitea refuses every gateway signal that names a detector, with the reason `rejected:detector`. This is expected and is not a fault.
 
 ## Read status, usage, logs, and alerts
 

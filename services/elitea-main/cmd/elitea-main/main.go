@@ -636,6 +636,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		logger.Warn("live-update plane disabled: " + eventsNATSURLEnv + " is unset, so " +
 			"/api/v2/events/prompt_lib/{projectID} is not registered and canvas presence is per-replica")
 	}
+	// The drain of the gateway's security signal stream (ADR-0058 E1.8,
+	// #2349). Deferred after the pool's and the NATS connection's close, so
+	// it is stopped and joined first.
+	defer startSecuritySignalDrain(ctx, installedSecuritySignals.Load(), pool, eventsNATS, os.LookupEnv, logger)()
 	domainEvents := newDomainEventsPublisher(webhookDispatcher)
 
 	// public.pipeline_runs' repository (migrations/shared/0124) — the write

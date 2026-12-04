@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/overhead"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/pkg/ssewriter"
 )
@@ -241,6 +242,9 @@ type Handler struct {
 	// NATS. nil falls back to the rate limiter's resolver; with neither, an
 	// agent-scoped guardrail applies its fail mode (guardrail_gate.go).
 	agents *policy.AgentResolver
+	// signals is the security signal publisher (ADR-0058 E1.4a, #2345);
+	// nil (a working no-op) without NATS. WithSignalPublisher.
+	signals *signalpub.Publisher
 	// noAgentResolverLog logs once that agent-scoped guardrails cannot be
 	// evaluated because no agent resolver is wired.
 	noAgentResolverLog sync.Once
