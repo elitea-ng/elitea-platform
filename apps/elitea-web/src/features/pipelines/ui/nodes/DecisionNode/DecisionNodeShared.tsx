@@ -47,19 +47,20 @@
  * instead of the baseline's bare JSX literal.
  */
 import type { ReactNode } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import Box from '@mui/material/Box';
 import Chip from '@mui/material/Chip';
 import Tooltip from '@mui/material/Tooltip';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { useTheme } from '@mui/material/styles';
-import { useEdges, useNodes } from '@xyflow/react';
+import { useStore, type ReactFlowState } from '@xyflow/react';
 
 import { PipelineNodeTypes } from '../../../lib/flow-editor/constants/flowEditor.constants';
 import { getNodeFieldInfo, NODE_FIELD_KEYS } from '../../../lib/flow-editor/constants/nodeFieldInfo.constants';
 import { getBorderColorAndTooltip } from '../../../lib/flow-editor/helpers/decisionOutput.helpers';
-import type { DecisionOutputBorderColor } from '../../../lib/flow-editor/helpers/decisionOutput.helpers';
-import type { FlowGraphEdge, FlowGraphNode } from '../../../lib/flow-editor/helpers/pipelineFlow.types';
+import type { DecisionOutputBorderColor, DecisionOutputBorderInfo } from '../../../lib/flow-editor/helpers/decisionOutput.helpers';
+import type { FlowGraphNode } from '../../../lib/flow-editor/helpers/pipelineFlow.types';
 import { HeadingChip } from '@/shared/ui/HeadingChip';
 import { InfoTooltip } from '@/shared/ui/InfoTooltip';
 import { RemoveIcon } from '@/shared/ui/icons/remove-icon';
@@ -73,10 +74,39 @@ export interface DecisionOutputsProps {
   readonly disabled?: boolean | undefined;
 }
 
+const BORDER_INFO_BY_CODE: Readonly<Record<string, DecisionOutputBorderInfo>> = {
+  '0': getBorderColorAndTooltip([], [], '', '__missing__'),
+  '1': getBorderColorAndTooltip([], [{ id: '__present__' } as FlowGraphNode], '', '__present__'),
+  '2': getBorderColorAndTooltip(
+    [{ id: '__e__', source: '', target: '__present__' }],
+    [{ id: '__present__' } as FlowGraphNode],
+    '',
+    '__present__',
+  ),
+};
+
 export function DecisionOutputs(props: DecisionOutputsProps): ReactNode {
   const { id, decisionOutput, onRemoveOutput, isRunningPipeline, disabled } = props;
-  const edges = useEdges() as unknown as readonly FlowGraphEdge[];
-  const nodes = useNodes() as unknown as readonly FlowGraphNode[];
+  const connectivityKey = useStore(
+    useCallback(
+      (state: ReactFlowState) =>
+        decisionOutput
+          .map(item => {
+            const hasNode = state.nodeLookup.has(item) || state.nodes.some(node => node.id === item);
+            if (!hasNode) return '0';
+            return state.edges.some(edge => edge.source === id && edge.target === item) ? '2' : '1';
+          })
+          .join(','),
+      [decisionOutput, id],
+    ),
+  );
+  const borderInfos = useMemo(
+    () =>
+      connectivityKey
+        .split(',')
+        .map(code => BORDER_INFO_BY_CODE[code] ?? BORDER_INFO_BY_CODE['0']!),
+    [connectivityKey],
+  );
   const theme = useTheme();
   const styles = decisionOutputsStyles();
 
@@ -99,8 +129,8 @@ export function DecisionOutputs(props: DecisionOutputsProps): ReactNode {
       </Box>
 
       <Box sx={styles.outputsBorderContainer}>
-        {decisionOutput.map(item => {
-          const { borderColor, tooltip } = getBorderColorAndTooltip(edges, nodes, id, item);
+        {decisionOutput.map((item, index) => {
+          const { borderColor, tooltip } = borderInfos[index] ?? BORDER_INFO_BY_CODE['0']!;
           return (
             <Tooltip
               key={item}

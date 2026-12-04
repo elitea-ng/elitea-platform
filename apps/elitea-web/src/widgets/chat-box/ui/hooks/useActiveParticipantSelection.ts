@@ -21,7 +21,7 @@
  * ids are unique per row, so switching conversations or detaching the
  * participant drops the fallback with no teardown of its own.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 /** `ChatBoxProps['participant']` — the host's active participant plus its setter. */
 export interface ActiveParticipantProp {
@@ -46,20 +46,50 @@ function findParticipantRow(participants: readonly unknown[] | undefined, id: st
   return participants?.find((row) => participantRowId(row) === id);
 }
 
+function normalizeConversationKey(key: string | number | undefined): string | undefined {
+  if (key === undefined) return undefined;
+  const text = String(key);
+  return text === '' ? undefined : text;
+}
+
 export function useActiveParticipantSelection(
   participant: ActiveParticipantProp | undefined,
   conversationParticipants: readonly unknown[] | undefined,
+  conversationKey?: string | number,
+  pendingConversationKey?: string | number,
 ): ActiveParticipantSelection {
-  const [picked, setPicked] = useState<unknown>(undefined);
+  const currentKey = normalizeConversationKey(conversationKey ?? pendingConversationKey);
+  const [pickedState, setPickedState] = useState<{
+    readonly key: string | undefined;
+    readonly value: unknown;
+  }>({ key: currentKey, value: undefined });
+
+  useEffect(() => {
+    setPickedState((prev) => {
+      if (prev.key === currentKey) return prev;
+      if (prev.key === undefined && currentKey !== undefined) {
+        return { key: currentKey, value: prev.value };
+      }
+      return { key: currentKey, value: undefined };
+    });
+  }, [currentKey]);
+
   const hostOnChange = participant?.onChange;
   const onChangeParticipant = useCallback((next: unknown) => {
-    setPicked(next);
+    setPickedState({ key: currentKey, value: next });
     hostOnChange?.(next);
-  }, [hostOnChange]);
-  const pickedId = participantRowId(picked);
-  const remembered = useMemo(
-    () => findParticipantRow(conversationParticipants, pickedId),
-    [conversationParticipants, pickedId],
-  );
-  return { activeParticipant: participant?.active ?? remembered, onChangeParticipant };
+  }, [currentKey, hostOnChange]);
+
+  const keyMatches =
+    pickedState.key === currentKey ||
+    (pickedState.key === undefined && currentKey !== undefined);
+  const effectivePicked = keyMatches ? pickedState.value : undefined;
+  const pickedId = participantRowId(effectivePicked);
+  const remembered = useMemo(() => {
+    if (effectivePicked === null) return null;
+    return findParticipantRow(conversationParticipants, pickedId);
+  }, [conversationParticipants, effectivePicked, pickedId]);
+  const activeParticipant =
+    participant?.active !== undefined ? participant.active : remembered;
+  return { activeParticipant, onChangeParticipant };
 }

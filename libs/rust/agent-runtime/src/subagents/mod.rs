@@ -163,9 +163,9 @@ pub const DEPTH_EXCEEDED: &str = "subagent_depth_exceeded";
 /// How deep sub-agents go when the host sets nothing: a child never starts
 /// children.
 pub const DEFAULT_MAX_DEPTH: u32 = 1;
-/// The deepest a host may allow (`agents.subagents_max_depth`, #1824): a
-/// child may start children, and those never start more.
-pub const MAX_DEPTH: u32 = 2;
+/// The deepest a host may allow (`agents.subagents_max_depth`, #1824): up to
+/// four nested sub-agent levels within `MAX_CHILDREN_PER_TURN`.
+pub const MAX_DEPTH: u32 = 4;
 
 // The parallel cap is a fan-out like the graph's: held to the same budget.
 const _: () = assert!(MAX_CONCURRENT_CHILDREN <= fanout_budget::MAX_PARALLEL_BRANCHES);

@@ -161,7 +161,7 @@ func (f *StreamFilter) Finish(ctx context.Context) (string, *Verdict) {
 	}
 	f.done = true
 	if f.flagging && f.full.Len() > 0 {
-		res := f.p.run(ctx, f.full.String(), flagDetector)
+		res := f.p.run(ctx, f.full.String(), flagDetector, true)
 		if res.blocked != nil {
 			// A closed flag row whose detector failed. The text is already
 			// out; the stream still ends with the refusal.
@@ -174,7 +174,7 @@ func (f *StreamFilter) Finish(ctx context.Context) (string, *Verdict) {
 func (f *StreamFilter) evaluate(ctx context.Context, final bool) (string, *Verdict) {
 	text := f.tail + f.pending
 	base := len(f.tail)
-	res := f.p.run(ctx, text, liveDetector)
+	res := f.p.run(ctx, text, liveDetector, true)
 	if res.blocked != nil {
 		f.done = true
 		f.pending = ""

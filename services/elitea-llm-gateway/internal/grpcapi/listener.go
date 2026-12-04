@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/grpcrecover"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
 )
 
@@ -100,8 +101,16 @@ func NewServer(addr string, tlsConfig *tls.Config, allow Allowlist, service *Ser
 	}
 	server := grpc.NewServer(
 		grpc.Creds(credentials.NewTLS(tlsConfig)),
-		grpc.ChainUnaryInterceptor(allow.UnaryInterceptor()),
-		grpc.ChainStreamInterceptor(allow.StreamInterceptor()),
+		grpc.ChainUnaryInterceptor(
+			grpcrecover.UnaryServerInterceptor(service.logger),
+			allow.UnaryInterceptor(),
+			observabilityUnaryInterceptor(service.logger),
+		),
+		grpc.ChainStreamInterceptor(
+			grpcrecover.StreamServerInterceptor(service.logger),
+			allow.StreamInterceptor(),
+			observabilityStreamInterceptor(service.logger),
+		),
 		grpc.MaxRecvMsgSize(maxRecvMessage),
 		grpc.MaxSendMsgSize(maxSendMessage),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
@@ -131,12 +140,19 @@ func (s *Server) Serve(lis net.Listener) error {
 	return nil
 }
 
+// ListeningMsg is the line ListenAndServe logs once the listener is bound,
+// with its address.
+const ListeningMsg = "GatewayService gRPC listener listening"
+
 // ListenAndServe listens on the configured address and serves.
 func (s *Server) ListenAndServe() error {
 	lis, err := net.Listen("tcp", s.addr)
 	if err != nil {
 		return fmt.Errorf("grpcapi: listen on %s: %w", s.addr, err)
 	}
+	// The bound address, as the HTTP listener logs its own: with port 0 the
+	// kernel picks it, and a test (or an operator) reads it from here.
+	s.service.logger.Info(ListeningMsg, "addr", lis.Addr().String())
 	return s.Serve(lis)
 }
 

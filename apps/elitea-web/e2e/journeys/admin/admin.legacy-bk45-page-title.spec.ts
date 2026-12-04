@@ -7,7 +7,7 @@
  * admin route tree updates `document.title` per section — grepped for
  * `document.title`/`useTitle`/a `title:` route-meta field across
  * `src/entries/admin`, `src/pages/admin`; none exists. Navigating between
- * Users/Roles/Projects therefore leaves the tab reading the same generic
+ * Users/Access/Projects therefore leaves the tab reading the same generic
  * "Elitea Admin" the issue complains about, with no per-page context.
  *
  * Marked `test.fail` per this package's rules (product gap, not small to
@@ -20,16 +20,17 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
-test('#4406: product gap — the admin tab title changes per section (Users vs Roles)', async ({ page }) => {
+test('#4406: product gap — the admin tab title changes per section (Users vs Access)', async ({ page }) => {
   test.fail(true, '#4406: product gap — document.title is a static "Elitea Admin" on every admin route; no per-section title wiring exists in src/entries/admin');
 
   await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
   const usersTitle = await page.title();
 
-  await page.goto(BASE_URL + '/admin/app/roles', { waitUntil: 'domcontentloaded' });
-  const rolesTitle = await page.title();
+  // The old Roles page is the Matrix tab of Access since issue 2615.
+  await page.goto(BASE_URL + '/admin/app/access', { waitUntil: 'domcontentloaded' });
+  const accessTitle = await page.title();
 
-  expect(rolesTitle, 'the tab title should reflect the current admin section').not.toBe(usersTitle);
+  expect(accessTitle, 'the tab title should reflect the current admin section').not.toBe(usersTitle);
   expect(usersTitle).toBe('Users - Elitea Admin');
-  expect(rolesTitle).toBe('Roles - Elitea Admin');
+  expect(accessTitle).toBe('Access - Elitea Admin');
 });

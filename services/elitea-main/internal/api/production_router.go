@@ -225,6 +225,10 @@ func mountReviewedAPIRoutes(r chi.Router, cfg RouterConfig) {
 		r.Method(http.MethodPost, agentexecutionapi.CurrentRegenerationPath, cfg.CurrentAgentStart)
 		r.Method(http.MethodPost, agentexecutionapi.CurrentContinuationPath, cfg.CurrentAgentStart)
 	}
+	if cfg.CurrentOrchestratorCapabilities != nil {
+		r.Method(http.MethodPost, agentexecutionapi.CurrentOrchestratorSearchPath, cfg.CurrentOrchestratorCapabilities)
+		r.Method(http.MethodPost, agentexecutionapi.CurrentOrchestratorDescribePath, cfg.CurrentOrchestratorCapabilities)
+	}
 	if cfg.CurrentNodeRecovery != nil {
 		r.Method(http.MethodGet, agentexecutionapi.CurrentNodeRecoveryPath, cfg.CurrentNodeRecovery)
 		r.Method(http.MethodPost, agentexecutionapi.CurrentNodeRecoveryActionPath, cfg.CurrentNodeRecovery)

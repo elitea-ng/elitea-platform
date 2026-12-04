@@ -17,27 +17,38 @@
  * imply — the dialog falls back to a numeric project id and a typed role name,
  * and SAYS that it did. Rendering an empty picker would read as "this
  * deployment has no projects".
+ *
+ * ## The administration target (ADR-0059 R4.4b, issue 2622)
+ *
+ * A caller the server says may write it (a standing global administrator)
+ * also chooses "An administration role": the binding then gives a built-in
+ * administration role and names no project (`./AdminScimBindingAdministrationField`).
+ * Every other caller sees no such target, and an existing administration
+ * binding opens read-only for them.
  */
 import { useEffect, useMemo, useState } from "react";
 
 import Alert from "@mui/material/Alert";
-import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 
 import { t } from "@/shared/i18n";
 
-import { useAdminProjects, type AdminProjectRow } from "./api/adminProjectsApi";
-import { useAdminScimGroupProjectRoles } from "./api/adminScimGroupBindingsApi";
-import type {
-  AdminScimGroupBinding,
-  AdminScimGroupBindingDraft,
+import { AdministrationRoleField, ModeField } from "./AdminScimBindingAdministrationField";
+import { ProjectField, RoleField } from "./AdminScimBindingProjectFields";
+import { useAdminProjects } from "./api/adminProjectsApi";
+import {
+  useAdminScimAdministrationRoles,
+  useAdminScimGroupProjectRoles,
+  type AdminScimAdministrationRoles,
+  type AdminScimGroupBinding,
+  type AdminScimGroupBindingDraft,
+  type AdminScimGroupBindingMode,
 } from "./api/adminScimGroupBindingsApi";
 
 /**
@@ -51,164 +62,6 @@ import type {
  */
 const PROJECT_PAGE_SIZE = 200;
 
-/**
- * The project field.
- *
- * A picker when the project listing can be read, and a numeric id when it
- * cannot — the listing is gated on `projects.projects.projects.view`, which the
- * binding permission does not imply. The fallback SAYS why it is there: an
- * empty picker would read as "this deployment has no projects".
- */
-function ProjectField({
-  unavailable,
-  loading,
-  projects,
-  selected,
-  projectId,
-  onSelect,
-}: {
-  readonly unavailable: boolean;
-  readonly loading: boolean;
-  readonly projects: readonly AdminProjectRow[];
-  readonly selected: AdminProjectRow | undefined;
-  readonly projectId: string;
-  readonly onSelect: (projectId: string) => void;
-}) {
-  if (unavailable) {
-    return (
-      <>
-        <Alert
-          severity="warning"
-          data-testid="admin-scim-binding-projects-error"
-        >
-          {t(
-            "pages.admin.scimGroups.dialog.projectsUnavailable",
-            "The project list could not be read, so the project must be entered by its id. It needs the project view permission.",
-          )}
-        </Alert>
-        <TextField
-          label={t("pages.admin.scimGroups.dialog.projectId", "Project id")}
-          value={projectId}
-          onChange={(event) => {
-            onSelect(event.target.value.replace(/\D/gu, ""));
-          }}
-          fullWidth
-          slotProps={{
-            htmlInput: { "data-testid": "admin-scim-binding-project-id" },
-          }}
-        />
-      </>
-    );
-  }
-  return (
-    <Autocomplete
-      options={projects}
-      value={selected ?? null}
-      loading={loading}
-      getOptionLabel={(project) => `${project.name} (#${String(project.id)})`}
-      isOptionEqualToValue={(option, value) => option.id === value.id}
-      onChange={(_event, project) => {
-        onSelect(project === null ? "" : String(project.id));
-      }}
-      renderInput={(params) => (
-        <TextField
-          {...params}
-          label={t("pages.admin.scimGroups.dialog.project", "Project")}
-          helperText={t(
-            "pages.admin.scimGroups.dialog.projectHelp",
-            "The project this group grants access to. A group push never creates one.",
-          )}
-          // The whole of the Autocomplete's own slotProps is carried through and
-          // only `htmlInput` is extended: replacing the object would drop the
-          // input adornments the control renders its buttons into.
-          slotProps={{
-            ...params.slotProps,
-            htmlInput: {
-              ...params.slotProps?.htmlInput,
-              "data-testid": "admin-scim-binding-project",
-            },
-          }}
-        />
-      )}
-    />
-  );
-}
-
-/**
- * The role field. A select over the CHOSEN PROJECT's own roles, so a binding
- * cannot name a role the project does not have; typed when those roles cannot
- * be read.
- */
-function RoleField({
-  typed,
-  loading,
-  roles,
-  projectChosen,
-  value,
-  onChange,
-}: {
-  readonly typed: boolean;
-  readonly loading: boolean;
-  readonly roles: readonly string[];
-  readonly projectChosen: boolean;
-  readonly value: string;
-  readonly onChange: (role: string) => void;
-}) {
-  if (!typed && projectChosen && !loading && roles.length === 0) {
-    // An EMPTY answer is a true one: this project carries no roles, so no
-    // binding on it can grant anything. Offering the platform defaults here is
-    // how a control comes to suggest a value its own save refuses.
-    return (
-      <Alert severity="warning" data-testid="admin-scim-binding-no-roles">
-        {t(
-          "pages.admin.scimGroups.dialog.noRoles",
-          "This project has no roles, so a group cannot grant anything on it. Provision the project, or choose another.",
-        )}
-      </Alert>
-    );
-  }
-  if (typed) {
-    return (
-      <TextField
-        label={t("pages.admin.scimGroups.dialog.role", "Role")}
-        helperText={t(
-          "pages.admin.scimGroups.dialog.roleHelpTyped",
-          "The project role every member of this group receives. A project is provisioned with admin, editor, viewer and system.",
-        )}
-        value={value}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        fullWidth
-        slotProps={{ htmlInput: { "data-testid": "admin-scim-binding-role" } }}
-      />
-    );
-  }
-  return (
-    <TextField
-      select
-      label={t("pages.admin.scimGroups.dialog.role", "Role")}
-      helperText={t(
-        "pages.admin.scimGroups.dialog.roleHelp",
-        "The project role every member of this group receives. Membership on this platform is always a role on a project.",
-      )}
-      value={value}
-      disabled={!projectChosen || loading}
-      onChange={(event) => {
-        onChange(event.target.value);
-      }}
-      fullWidth
-      slotProps={{ htmlInput: { "data-testid": "admin-scim-binding-role" } }}
-    >
-      {roles.map((role) => (
-        <MenuItem key={role} value={role}>
-          {role}
-        </MenuItem>
-      ))}
-    </TextField>
-  );
-}
-
 export interface AdminScimGroupBindingDialogProps {
   readonly open: boolean;
   readonly editing: AdminScimGroupBinding | undefined;
@@ -216,6 +69,139 @@ export interface AdminScimGroupBindingDialogProps {
   readonly serverError: string | undefined;
   readonly onClose: () => void;
   readonly onSubmit: (draft: AdminScimGroupBindingDraft) => void;
+}
+
+interface ProjectTargetProps {
+  readonly projectId: string;
+  readonly roleName: string;
+  readonly onProject: (projectId: string) => void;
+  readonly onRole: (role: string) => void;
+}
+
+/** The project and its role, read from the server. */
+function ProjectTarget({ projectId, roleName, onProject, onRole }: ProjectTargetProps) {
+  const projectsQuery = useAdminProjects({
+    limit: PROJECT_PAGE_SIZE,
+    offset: 0,
+  });
+  const projects = useMemo(
+    () => projectsQuery.data?.rows ?? [],
+    [projectsQuery.data],
+  );
+  const projectsUnavailable = projectsQuery.error != null;
+  // The project's OWN roles, and only once a project is chosen. NOT the general
+  // role listing: it answers a hardcoded admin/editor/viewer for a project that
+  // carries no role rows, and a control fed by that offers a role its own save
+  // then refuses. See useAdminScimGroupProjectRoles.
+  const rolesQuery = useAdminScimGroupProjectRoles(Number(projectId));
+  const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
+  return (
+    <>
+      <ProjectField
+        unavailable={projectsUnavailable}
+        loading={projectsQuery.isLoading}
+        projects={projects}
+        selected={projects.find((project) => String(project.id) === projectId)}
+        projectId={projectId}
+        onSelect={(id) => {
+          onProject(id);
+          // The role belongs to the project, so it cannot outlive a change
+          // of project.
+          onRole("");
+        }}
+      />
+      <RoleField
+        typed={rolesQuery.error != null || projectsUnavailable}
+        loading={rolesQuery.isLoading}
+        roles={roles}
+        projectChosen={projectId !== ""}
+        value={roleName}
+        onChange={onRole}
+      />
+    </>
+  );
+}
+
+interface DraftFields {
+  readonly displayName: string;
+  readonly mode: AdminScimGroupBindingMode;
+  readonly projectId: string;
+  readonly roleName: string;
+}
+
+/** Whether the draft can be saved, by its target. */
+function draftComplete(draft: DraftFields, administration: AdminScimAdministrationRoles | undefined): boolean {
+  if (draft.displayName.trim() === "" || draft.roleName.trim() === "") return false;
+  if (draft.mode === "administration") {
+    return (
+      administration?.callerMayBind === true &&
+      administration.roles.some((role) => role.name === draft.roleName && role.bindable)
+    );
+  }
+  const projectId = Number(draft.projectId);
+  return Number.isInteger(projectId) && projectId > 0;
+}
+
+interface TargetProps {
+  readonly draft: DraftFields;
+  readonly administration: AdminScimAdministrationRoles | undefined;
+  readonly administrationLoading: boolean;
+  /** The administration roles could not be read. */
+  readonly administrationFailed: boolean;
+  readonly onMode: (mode: AdminScimGroupBindingMode) => void;
+  readonly onProject: (projectId: string) => void;
+  readonly onRole: (role: string) => void;
+}
+
+/** The target: a project role, or (for a caller who may) an administration role. */
+function BindingTarget({
+  draft,
+  administration,
+  administrationLoading,
+  administrationFailed,
+  onMode,
+  onProject,
+  onRole,
+}: TargetProps) {
+  const mayBind = administration?.callerMayBind === true;
+  // An administration binding waits for the server's answer: a lock shown
+  // while it loads, or after it failed, would claim the caller may not.
+  if (draft.mode === "administration" && administration === undefined) {
+    return administrationFailed ? (
+      <Alert severity="error" data-testid="admin-scim-binding-admin-failed">
+        {t(
+          "pages.admin.scimGroups.dialog.adminFailed",
+          "The administration roles could not be read. Close the dialog and try again.",
+        )}
+      </Alert>
+    ) : null;
+  }
+  if (draft.mode === "administration" && !mayBind) {
+    return (
+      <Alert severity="info" data-testid="admin-scim-binding-admin-locked">
+        {t(
+          "pages.admin.scimGroups.dialog.adminLocked",
+          "This binding gives the administration role {{role}}. Only a global administrator, without an elevation, changes it.",
+          { role: draft.roleName },
+        )}
+      </Alert>
+    );
+  }
+  return (
+    <>
+      {mayBind ? <ModeField value={draft.mode} onChange={onMode} /> : null}
+      {draft.mode === "administration" ? (
+        <AdministrationRoleField
+          roles={administration?.roles ?? []}
+          loading={administrationLoading}
+          value={draft.roleName}
+          onChange={onRole}
+        />
+      ) : (
+        <ProjectTarget projectId={draft.projectId} roleName={draft.roleName} onProject={onProject} onRole={onRole} />
+      )}
+    </>
+  );
 }
 
 export function AdminScimGroupBindingDialog({
@@ -227,6 +213,7 @@ export function AdminScimGroupBindingDialog({
   onSubmit,
 }: AdminScimGroupBindingDialogProps) {
   const [displayName, setDisplayName] = useState("");
+  const [mode, setMode] = useState<AdminScimGroupBindingMode>("project");
   const [projectId, setProjectId] = useState("");
   const [roleName, setRoleName] = useState("");
 
@@ -235,52 +222,30 @@ export function AdminScimGroupBindingDialog({
   // same row must not show the previous row's values.
   useEffect(() => {
     if (!open) return;
+    const administration = editing?.mode === "administration";
     setDisplayName(editing?.display_name ?? "");
-    setProjectId(editing === undefined ? "" : String(editing.project_id));
+    setMode(administration ? "administration" : "project");
+    setProjectId(editing === undefined || administration ? "" : String(editing.project_id));
     setRoleName(editing?.role_name ?? "");
   }, [open, editing]);
 
-  const projectsQuery = useAdminProjects({
-    limit: PROJECT_PAGE_SIZE,
-    offset: 0,
-  });
-  const projects = useMemo(
-    () => projectsQuery.data?.rows ?? [],
-    [projectsQuery.data],
-  );
-  const projectsUnavailable = projectsQuery.error != null;
-
-  const numericProjectId = Number(projectId);
-  // The project's OWN roles, and only once a project is chosen. NOT the general
-  // role listing: it answers a hardcoded admin/editor/viewer for a project that
-  // carries no role rows, and a control fed by that offers a role its own save
-  // then refuses. See useAdminScimGroupProjectRoles.
-  const rolesQuery = useAdminScimGroupProjectRoles(numericProjectId);
-  const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
-  const rolesUnavailable = rolesQuery.error != null;
-
-  const selectedProject = projects.find(
-    (project) => String(project.id) === projectId,
-  );
-
-  const complete =
-    displayName.trim() !== "" &&
-    Number.isInteger(numericProjectId) &&
-    numericProjectId > 0 &&
-    roleName.trim() !== "";
+  const administrationQuery = useAdminScimAdministrationRoles(open);
+  const draft = { displayName, mode, projectId, roleName };
+  const complete = draftComplete(draft, administrationQuery.data);
 
   const submit = (): void => {
     if (!complete) return;
-    const draft = {
+    const next: AdminScimGroupBindingDraft = {
       displayName: displayName.trim(),
-      projectId: numericProjectId,
+      mode,
+      projectId: mode === "project" ? Number(projectId) : 0,
       roleName: roleName.trim(),
     };
     // `id` is SPREAD IN only when there is one. `exactOptionalPropertyTypes`
     // distinguishes an absent property from one set to `undefined`, and the
     // absent one is what "this is a new binding" means to the client — it
     // chooses POST over PUT.
-    onSubmit(editing === undefined ? draft : { ...draft, id: editing.id });
+    onSubmit(editing === undefined ? next : { ...next, id: editing.id });
   };
 
   return (
@@ -339,27 +304,18 @@ export function AdminScimGroupBindingDialog({
             }}
           />
 
-          <ProjectField
-            unavailable={projectsUnavailable}
-            loading={projectsQuery.isLoading}
-            projects={projects}
-            selected={selectedProject}
-            projectId={projectId}
-            onSelect={(id) => {
-              setProjectId(id);
-              // The role belongs to the project, so it cannot outlive a change
-              // of project.
+          <BindingTarget
+            draft={draft}
+            administration={administrationQuery.data}
+            administrationLoading={administrationQuery.isLoading}
+            administrationFailed={administrationQuery.isError}
+            onMode={(next) => {
+              setMode(next);
+              // A role of one target is no role of the other.
               setRoleName("");
             }}
-          />
-
-          <RoleField
-            typed={rolesUnavailable || projectsUnavailable}
-            loading={rolesQuery.isLoading}
-            roles={roles}
-            projectChosen={projectId !== ""}
-            value={roleName}
-            onChange={setRoleName}
+            onProject={setProjectId}
+            onRole={setRoleName}
           />
         </Stack>
       </DialogContent>

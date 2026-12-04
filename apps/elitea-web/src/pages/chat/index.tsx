@@ -181,7 +181,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   useMarkConversationReadOnView({ projectId, conversationId, revision: messageCountOf(activeConversation) });
   useAutoConversationName(projectId, activeConversation);
   const llm = useChatModelSettings({ activeConversation, projectId, userId: user?.id });
-  const { getLocalActiveParticipant, setLocalActiveParticipant, clearLocalActiveParticipant } = useLocalActiveParticipant();
+  const { getLocalActiveParticipant, setLocalActiveParticipant, setLocalModelSelected, clearLocalActiveParticipant } = useLocalActiveParticipant();
   const { mutate: deleteParticipant } = useDeleteParticipantMutation();
   const removeError = useParticipantRemoveError();
   /**
@@ -233,10 +233,17 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   // participant list has loaded (baseline: `ChatWrapper.jsx`'s own
   // mount-time `getLocalActiveParticipant` read).
   useEffect(() => {
-    if (!conversationId || !activeConversation?.participants?.length) return;
+    if (!conversationId || !activeConversation?.participants?.length) {
+      setActiveParticipant(undefined);
+      return;
+    }
     // `useLocalActiveParticipant` is `@ts-nocheck` (see that file) — its
     // exports are untyped (`any`) from this call site's perspective.
-    const local = getLocalActiveParticipant(conversationId) as { readonly participantId?: string };
+    const local = getLocalActiveParticipant(conversationId) as { readonly participantId?: string; readonly isExplicitModel?: boolean };
+    if (local.isExplicitModel) {
+      setActiveParticipant(null);
+      return;
+    }
     const found = findActiveParticipantById(activeConversation.participants, local.participantId);
     setActiveParticipant(found);
     // Only re-run when the conversation identity or its participant list changes.
@@ -248,8 +255,17 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
 
   const handleChangeParticipant = (participant: unknown) => {
     setActiveParticipant(participant);
-    const id = (participant as { readonly id?: string } | null)?.id;
-    if (conversationId && id) setLocalActiveParticipant(conversationId, id);
+    if (!conversationId) return;
+    if (participant === null) {
+      setLocalModelSelected(conversationId);
+      return;
+    }
+    const id = (participant as { readonly id?: string } | null | undefined)?.id;
+    if (id) {
+      setLocalActiveParticipant(conversationId, String(id));
+    } else {
+      clearLocalActiveParticipant(conversationId);
+    }
   };
 
   const handleDeleteParticipant = useCallback(

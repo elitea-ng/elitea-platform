@@ -72,9 +72,9 @@ const (
 
 // EntitlementSource is *repos.Entitlements.
 type EntitlementSource interface {
-	ListUsers(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]entitlements.UserEntitlements, int, error)
+	ListUsers(ctx context.Context, filter entitlements.Filter, startIndex, count int) ([]entitlements.UserEntitlements, int, error)
 	GetUser(ctx context.Context, id int64) (entitlements.UserEntitlements, error)
-	ListGroups(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]entitlements.Group, int, error)
+	ListGroups(ctx context.Context, filter entitlements.Filter, startIndex, count int) ([]entitlements.Group, int, error)
 	GetGroup(ctx context.Context, id string) (entitlements.Group, error)
 	RecordExport(ctx context.Context, record repos.EntitlementExportAudit) error
 }

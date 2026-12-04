@@ -12,7 +12,7 @@ use super::agent_lease::{
 };
 use super::agent_preparation::{
     AgentFailureTerminal, AgentInputMaterializer, AuthorizedAgentRun, CheckpointInputError,
-    PreInvocationTerminalCause, prepare_checkpoint_input,
+    PreInvocationTerminalCause, prepare_checkpoint_input_with_orchestrator,
 };
 use super::native_agent_lifecycle::assembly_failure;
 use super::output_delivery::{
@@ -81,7 +81,7 @@ where
                 return retain(lease, kind, error.code().as_str(), error.retryable()).await;
             }
         };
-        let request = match prepare_checkpoint_input(
+        let request = match prepare_checkpoint_input_with_orchestrator(
             self.input.as_ref(),
             &live,
             &verified,
@@ -90,9 +90,10 @@ where
         )
         .await
         {
-            Ok((request, grant)) => {
-                // The recovered run keeps the unattended grant of its input.
+            Ok((request, grant, orchestrator)) => {
+                // The recovered run keeps the unattended grant and orchestrator config of its input.
                 verified.attach_unattended_grant(grant);
+                verified.attach_orchestrator_config(orchestrator);
                 request
             }
             Err(CheckpointInputError::Lease(error))

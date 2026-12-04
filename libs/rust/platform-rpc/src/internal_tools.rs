@@ -282,6 +282,197 @@ impl InternalToolClient {
             "the toolkit invocation ended without a result",
         ))
     }
+
+    /// Stage 1 overflow search across actor-visible project capabilities.
+    ///
+    /// # Errors
+    ///
+    /// A refusal or transport failure.
+    pub async fn search_capabilities(
+        &self,
+        bearer: &Bearer,
+        req: SearchCapabilitiesRequest,
+    ) -> Result<SearchCapabilitiesResponse, ToolCallError> {
+        let request = bearer.request(pb::SearchCapabilitiesRequestV1 {
+            project_id: req.project_id,
+            query: req.query,
+            kinds: req.kinds,
+            tags: req.tags,
+            limit: req.limit,
+        });
+        let resp = self
+            .inner
+            .clone()
+            .search_capabilities(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        Ok(SearchCapabilitiesResponse {
+            items: resp
+                .items
+                .into_iter()
+                .map(|item| CapabilityEntry {
+                    id: item.id,
+                    version_id: item.version_id,
+                    kind: item.kind,
+                    name: item.name,
+                    tags: item.tags,
+                    summary: item.summary,
+                    trust: item.trust,
+                })
+                .collect(),
+            total_matching: resp.total_matching,
+        })
+    }
+
+    /// Stage 2 bounded capability metadata retrieval.
+    ///
+    /// # Errors
+    ///
+    /// A refusal (including `404` for hidden/missing capability) or transport failure.
+    pub async fn describe_capability(
+        &self,
+        bearer: &Bearer,
+        req: DescribeCapabilityRequest,
+    ) -> Result<DescribeCapabilityResponse, ToolCallError> {
+        let request = bearer.request(pb::DescribeCapabilityRequestV1 {
+            project_id: req.project_id,
+            kind: req.kind,
+            id: req.id,
+            version_id: req.version_id,
+        });
+        let resp = self
+            .inner
+            .clone()
+            .describe_capability(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        Ok(DescribeCapabilityResponse {
+            id: resp.id,
+            version_id: resp.version_id,
+            kind: resp.kind,
+            name: resp.name,
+            trust: resp.trust,
+            spec_json: resp.spec_json,
+            truncated: resp.truncated,
+        })
+    }
+
+    /// Stage 3 delegated launch admission check in PostgreSQL.
+    ///
+    /// # Errors
+    ///
+    /// A refusal or transport failure.
+    pub async fn admit_delegated_launch(
+        &self,
+        bearer: &Bearer,
+        req: AdmitDelegatedLaunchRequest,
+    ) -> Result<AdmitDelegatedLaunchResponse, ToolCallError> {
+        let request = bearer.request(pb::AdmitDelegatedLaunchRequestV1 {
+            project_id: req.project_id,
+            parent_execution_id: req.parent_execution_id,
+            parent_generation: req.parent_generation,
+            kind: req.kind,
+            id: req.id,
+            version_id: req.version_id,
+            active_ancestor_ids: req.active_ancestor_ids,
+            current_depth: req.current_depth,
+        });
+        let resp = self
+            .inner
+            .clone()
+            .admit_delegated_launch(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        Ok(AdmitDelegatedLaunchResponse {
+            admitted: resp.admitted,
+            refusal_code: resp.refusal_code,
+            refusal_message: resp.refusal_message,
+            application_id: resp.application_id,
+            version_id: resp.version_id,
+            kind: resp.kind,
+            name: resp.name,
+            frozen_application_json: resp.frozen_application_json,
+            grant_json: resp.grant_json,
+            required_toolkit_types: resp.required_toolkit_types,
+            required_data_classes: resp.required_data_classes,
+        })
+    }
+}
+
+/// Stage 1 / `SearchCapabilities` capability descriptor.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CapabilityEntry {
+    pub id: i64,
+    pub version_id: i64,
+    pub kind: String,
+    pub name: String,
+    pub tags: Vec<String>,
+    pub summary: String,
+    pub trust: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchCapabilitiesRequest {
+    pub project_id: i64,
+    pub query: String,
+    pub kinds: Vec<String>,
+    pub tags: Vec<String>,
+    pub limit: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchCapabilitiesResponse {
+    pub items: Vec<CapabilityEntry>,
+    pub total_matching: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DescribeCapabilityRequest {
+    pub project_id: i64,
+    pub kind: String,
+    pub id: i64,
+    pub version_id: i64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DescribeCapabilityResponse {
+    pub id: i64,
+    pub version_id: i64,
+    pub kind: String,
+    pub name: String,
+    pub trust: String,
+    pub spec_json: Bytes,
+    pub truncated: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AdmitDelegatedLaunchRequest {
+    pub project_id: i64,
+    pub parent_execution_id: String,
+    pub parent_generation: u64,
+    pub kind: String,
+    pub id: i64,
+    pub version_id: i64,
+    pub active_ancestor_ids: Vec<i64>,
+    pub current_depth: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AdmitDelegatedLaunchResponse {
+    pub admitted: bool,
+    pub refusal_code: String,
+    pub refusal_message: String,
+    pub application_id: i64,
+    pub version_id: i64,
+    pub kind: String,
+    pub name: String,
+    pub frozen_application_json: Bytes,
+    pub grant_json: Bytes,
+    pub required_toolkit_types: Vec<String>,
+    pub required_data_classes: Vec<String>,
 }
 
 /// One saved-toolkit tool run ([`InternalToolClient::invoke_toolkit`]).

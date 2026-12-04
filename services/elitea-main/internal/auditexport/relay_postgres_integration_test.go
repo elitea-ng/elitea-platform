@@ -70,6 +70,12 @@ func TestMain(m *testing.M) {
 
 func newExportPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	return newExportPoolFrom(t, exportTemplate)
+}
+
+// newExportPoolFrom copies one template database into an isolated database.
+func newExportPoolFrom(t *testing.T, template string) *pgxpool.Pool {
+	t.Helper()
 	databaseURL := testpg.DSN(os.Getenv(databaseURLEnv))
 	if databaseURL == "" {
 		t.Skipf("set %s to run the audit export integration tests", databaseURLEnv)
@@ -82,7 +88,7 @@ func newExportPool(t *testing.T) *pgxpool.Pool {
 	}
 	defer adminPool.Close()
 	databaseName := fmt.Sprintf("elitea_auditexport_%d_%d_%d", os.Getpid(), time.Now().UnixNano(), exportDBSeq.Add(1))
-	if err := dbtest.CreateFromTemplate(ctx, adminPool, exportTemplate, databaseName); err != nil {
+	if err := dbtest.CreateFromTemplate(ctx, adminPool, template, databaseName); err != nil {
 		t.Fatalf("create isolated database: %v", err)
 	}
 	config, err := pgxpool.ParseConfig(databaseURL)
@@ -174,7 +180,9 @@ func cursor(t *testing.T, pool *pgxpool.Pool, sink string) position {
 	t.Helper()
 	var at position
 	if err := pool.QueryRow(context.Background(),
-		`SELECT last_txid, last_id FROM elitea_runtime.audit_export_cursors WHERE stream = $1 AND sink = $2`,
+		`SELECT c.last_txid, c.last_id FROM elitea_runtime.audit_export_cursors c
+		   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
+		  WHERE c.stream = $1 AND k.name = $2 AND c.partition_key = ''`,
 		StreamAdminAudit, sink).Scan(&at.txid, &at.id); err != nil {
 		t.Fatal(err)
 	}
@@ -456,16 +464,21 @@ func TestAuditEventsRelayGivesEachSinkItsOwnPosition(t *testing.T) {
 		t.Fatal("the recovered sink's catch-up resent rows to the healthy sink")
 	}
 
-	// A sink dropped from the configuration loses its position, so it no
-	// longer holds the retention sweep back.
+	// A sink dropped from the configuration loses its record and, through
+	// the cascade, its position, so it no longer holds the retention sweep
+	// back.
 	solo := newRelay(t, pool, healthy, nil)
 	relay.Close() // releases the relay lock at once, so solo's pass runs
 	if _, err := solo.Drain(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	var n int
-	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE sink = 'webhook'`).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("removed sink's position rows = %d, %v", n, err)
+	if err := pool.QueryRow(context.Background(), `
+SELECT (SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE name = 'webhook')
+     + (SELECT count(*) FROM elitea_runtime.audit_export_cursors c
+          LEFT JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
+         WHERE k.id IS NULL OR k.name = 'webhook')`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("removed sink's record and position rows = %d, %v", n, err)
 	}
 }
 

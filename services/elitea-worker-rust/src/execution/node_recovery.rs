@@ -92,15 +92,16 @@ where
                 .map_err(|_| "node_recovery.input_invalid")?;
             let message = crate::agents::parse_agent_execution_input(bytes.as_bytes())
                 .map_err(|_| "node_recovery.input_invalid")?;
-            let (request, grant) =
-                crate::agents::protocol::request_and_grant_from(message, kind, binding)
+            let (request, grant, orchestrator) =
+                crate::agents::protocol::request_with_attachments_from(message, kind, binding)
                     .map_err(|_| "node_recovery.input_invalid")?;
-            // The recovered run keeps the unattended grant of its input.
+            // The recovered run keeps the unattended grant and orchestrator config of its input.
             let command = crate::agents::session::AuthorizedNativeCommandBinding::from_verified(
                 &verified, &request,
             )
             .map_err(|_| "node_recovery.command_invalid")?
-            .with_unattended_grant(grant);
+            .with_unattended_grant(grant)
+            .with_orchestrator_config(orchestrator.map(Arc::new));
             let visit = self
                 .authorized
                 .inspect_node_recovery(

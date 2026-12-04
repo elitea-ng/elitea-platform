@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,9 +25,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
-	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	gatewayv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/gateway/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 )
 
 // Identity metadata: the X-Elitea-* header names, lower-cased. elitea-main
@@ -45,17 +47,18 @@ var identityHeaders = []string{
 // request; Host and Content-Length are set from the call itself; the identity
 // tuple is accepted from metadata only.
 var droppedRequestHeaders = map[string]bool{
-	"Connection":          true,
-	"Keep-Alive":          true,
-	"Proxy-Connection":    true,
-	"Proxy-Authenticate":  true,
-	"Proxy-Authorization": true,
-	"Te":                  true,
-	"Trailer":             true,
-	"Transfer-Encoding":   true,
-	"Upgrade":             true,
-	"Host":                true,
-	"Content-Length":      true,
+	"Connection":           true,
+	"Keep-Alive":           true,
+	"Proxy-Connection":     true,
+	"Proxy-Authenticate":   true,
+	"Proxy-Authorization":  true,
+	"Te":                   true,
+	"Trailer":              true,
+	"Transfer-Encoding":    true,
+	"Upgrade":              true,
+	"Host":                 true,
+	"Content-Length":       true,
+	"X-Elitea-Support-Ref": true,
 }
 
 func init() {
@@ -131,10 +134,10 @@ var (
 // body; contentLength is its size, or -1 when it streams.
 func newRequest(ctx context.Context, rt route, head *gatewayv1.HttpRequestHead, body io.Reader, contentLength int64) (*http.Request, error) {
 	if head == nil || !rt.admits(head) {
-		return nil, status.Error(codes.InvalidArgument, "the request head names a method or path this RPC does not serve")
+		return nil, invalidGRPCArgument(ctx, "the request head names a method or path this RPC does not serve")
 	}
 	if strings.ContainsAny(head.GetRawQuery(), "#\r\n\x00") {
-		return nil, status.Error(codes.InvalidArgument, "the request query is malformed")
+		return nil, invalidGRPCArgument(ctx, "the request query is malformed")
 	}
 	target := &url.URL{Path: head.GetPath(), RawQuery: head.GetRawQuery()}
 	if body == nil {
@@ -142,7 +145,7 @@ func newRequest(ctx context.Context, rt route, head *gatewayv1.HttpRequestHead, 
 	}
 	req, err := http.NewRequestWithContext(ctx, head.GetMethod(), target.RequestURI(), body)
 	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, "the request head is malformed")
+		return nil, invalidGRPCArgument(ctx, "the request head is malformed")
 	}
 	req.RequestURI = target.RequestURI()
 	req.Proto, req.ProtoMajor, req.ProtoMinor = "HTTP/1.1", 1, 1
@@ -153,7 +156,7 @@ func newRequest(ctx context.Context, rt route, head *gatewayv1.HttpRequestHead, 
 	for _, h := range head.GetHeaders() {
 		name := http.CanonicalHeaderKey(h.GetName())
 		if name == "" || strings.ContainsAny(name, " :\r\n\x00") {
-			return nil, status.Error(codes.InvalidArgument, "the request head carries a malformed header name")
+			return nil, invalidGRPCArgument(ctx, "the request head carries a malformed header name")
 		}
 		upgradeHeader := rt.upgrade && (name == "Connection" || name == "Upgrade")
 		if droppedRequestHeaders[name] && !upgradeHeader {
@@ -161,7 +164,7 @@ func newRequest(ctx context.Context, rt route, head *gatewayv1.HttpRequestHead, 
 		}
 		for _, v := range h.GetValues() {
 			if strings.ContainsAny(v, "\r\n\x00") {
-				return nil, status.Error(codes.InvalidArgument, "the request head carries a malformed header value")
+				return nil, invalidGRPCArgument(ctx, "the request head carries a malformed header value")
 			}
 			req.Header.Add(name, v)
 		}
@@ -170,14 +173,17 @@ func newRequest(ctx context.Context, rt route, head *gatewayv1.HttpRequestHead, 
 	for _, name := range identityHeaders {
 		values := incoming.Get(strings.ToLower(name))
 		if len(values) > 1 {
-			return nil, status.Error(codes.InvalidArgument, "an identity metadata entry is repeated")
+			return nil, invalidGRPCArgument(ctx, "an identity metadata entry is repeated")
 		}
 		if len(values) == 1 && values[0] != "" {
 			if strings.ContainsAny(values[0], "\r\n\x00") {
-				return nil, status.Error(codes.InvalidArgument, "an identity metadata entry is malformed")
+				return nil, invalidGRPCArgument(ctx, "an identity metadata entry is malformed")
 			}
 			req.Header.Set(name, values[0])
 		}
+	}
+	if ref := faults.SupportRef(ctx); ref != "" {
+		req.Header.Set("X-Elitea-Support-Ref", ref)
 	}
 	// Host is the name the caller dialled, as it was on the HTTP hop: the
 	// realtime Origin rule compares against it.
@@ -193,14 +199,30 @@ func newRequest(ctx context.Context, rt route, head *gatewayv1.HttpRequestHead, 
 // serveHTTP runs handler and turns a handler panic into a call error. net/http
 // recovers a panicking handler per connection; a gRPC server does not, so
 // without this one bad request would end the process.
-func serveHTTP(handler http.Handler, w http.ResponseWriter, req *http.Request) (err error) {
+func serveHTTP(logger *slog.Logger, handler http.Handler, w http.ResponseWriter, req *http.Request) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			if p == http.ErrAbortHandler { //nolint:errorlint // the sentinel is panicked by value
-				err = status.Error(codes.Aborted, "the handler aborted the response")
+				err = gatewaycodes.Refusal{
+					GRPCCode:  codes.Aborted,
+					ErrorCode: gatewaycodes.CodeAborted,
+					Reason:    gatewaycodes.ReasonHandlerAborted,
+					Provider:  gatewaycodes.ProviderGateway,
+					Message:   "the handler aborted the response",
+				}.GRPCStatus(faults.SupportRef(req.Context())).Err()
 				return
 			}
-			err = status.Errorf(codes.Internal, "the handler failed: %v", p)
+			if logger == nil {
+				logger = slog.Default()
+			}
+			faults.Log(req.Context(), logger, slog.LevelError, faults.Panic(p, slog.String("http_path", req.URL.Path)))
+			err = gatewaycodes.Refusal{
+				GRPCCode:  codes.Internal,
+				ErrorCode: gatewaycodes.CodeInternalPanic,
+				Reason:    gatewaycodes.ReasonInternalPanic,
+				Provider:  gatewaycodes.ProviderGateway,
+				Message:   fmt.Sprintf("%s (%s)", faults.InternalPanic.Sentence(), faults.InternalPanic),
+			}.GRPCStatus(faults.SupportRef(req.Context())).Err()
 		}
 	}()
 	handler.ServeHTTP(w, req)
@@ -364,7 +386,13 @@ func (w *bufferWriter) Write(b []byte) (int, error) {
 		w.status = http.StatusOK
 	}
 	if w.body.Len()+len(b) > maxUnaryResponse {
-		w.err = status.Errorf(codes.ResourceExhausted, "the response exceeds %d bytes", maxUnaryResponse)
+		w.err = gatewaycodes.Refusal{
+			GRPCCode:  codes.ResourceExhausted,
+			ErrorCode: gatewaycodes.CodeResponseTooLarge,
+			Reason:    gatewaycodes.ReasonResponseTooLarge,
+			Provider:  gatewaycodes.ProviderGateway,
+			Message:   fmt.Sprintf("the response exceeds %d bytes", maxUnaryResponse),
+		}.GRPCStatus("").Err()
 		return 0, w.err
 	}
 	return w.body.Write(b)

@@ -4,9 +4,9 @@
 //! command when a value differs from the default: the administrator's
 //! maximum delegation depth and narrowing mode (platform configuration
 //! section `delegation`), and the root agent's declared data classes (its
-//! agent registry row). Absent is the default: depth 4, enforced, no root
-//! data class. A depth out of range, an unknown mode or a malformed class
-//! fails the command closed at verification.
+//! agent registry row). Absent is the default: depth 6 (`DEFAULT_MAX_DEPTH`),
+//! enforced, no root data class. A depth out of range, an unknown mode or a
+//! malformed class fails the command closed at verification.
 
 use elitea_agent_runtime::delegation::{
     DEFAULT_MAX_DEPTH, DelegationGrant, DelegationPolicy, DelegationPolicyError, EdgeKey, EdgeKind,
@@ -139,7 +139,7 @@ mod tests {
     fn absent_is_the_default_policy() {
         let policy = policy_from_command(&command(None)).expect("default");
         assert_eq!(policy, DelegationPolicy::default());
-        assert_eq!(policy.max_depth(), 4);
+        assert_eq!(policy.max_depth(), DEFAULT_MAX_DEPTH);
     }
 
     #[test]
@@ -156,7 +156,7 @@ mod tests {
         assert_eq!(policy.root_data_classes().len(), 2);
         let zero = policy_from_command(&command(Some(WorkerDelegationPolicyV1::default())))
             .expect("zero is the default depth");
-        assert_eq!(zero.max_depth(), 4);
+        assert_eq!(zero.max_depth(), DEFAULT_MAX_DEPTH);
     }
 
     #[test]

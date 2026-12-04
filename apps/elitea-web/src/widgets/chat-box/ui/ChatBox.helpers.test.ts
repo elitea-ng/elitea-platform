@@ -74,13 +74,13 @@ describe('buildAgentEditorProps', () => {
 
 
 describe('switchToModel', () => {
-  it('clears the active participant, then picks the model', () => {
+  it('explicitly switches the active participant to null (model/orchestrator), then picks the model', () => {
     const calls: string[] = [];
     switchToModel(
       (next) => calls.push(`participant:${String(next)}`),
       () => calls.push('model'),
     )();
-    expect(calls).toEqual(['participant:undefined', 'model']);
+    expect(calls).toEqual(['participant:null', 'model']);
   });
 });
 

@@ -67,10 +67,11 @@ func (d AgentExecutionDispatch) Validate() error {
 			return ErrInvalidAgentExecutionDispatch
 		}
 	}
-	for _, value := range []string{d.Traceparent, d.Tracestate} {
-		if value != "" && !validAgentDispatchText(value) {
-			return ErrInvalidAgentExecutionDispatch
-		}
+	if d.Traceparent != "" && !validAgentDispatchBoundedText(d.Traceparent, executiondomain.MaxTraceparentBytes) {
+		return ErrInvalidAgentExecutionDispatch
+	}
+	if d.Tracestate != "" && !validAgentDispatchBoundedText(d.Tracestate, executiondomain.MaxTraceStateBytes) {
+		return ErrInvalidAgentExecutionDispatch
 	}
 	if !agentCapability(d.CapabilityID) ||
 		(d.SIOEvent != "chat_predict" && d.SIOEvent != "chat_continue_predict") ||
@@ -83,7 +84,11 @@ func (d AgentExecutionDispatch) Validate() error {
 }
 
 func validAgentDispatchText(value string) bool {
-	return value != "" && len(value) <= executiondomain.MaxIndexMetaCorrelationBytes &&
+	return validAgentDispatchBoundedText(value, executiondomain.MaxIndexMetaCorrelationBytes)
+}
+
+func validAgentDispatchBoundedText(value string, maxBytes int) bool {
+	return value != "" && len(value) <= maxBytes &&
 		!strings.ContainsAny(value, "\x00\r\n")
 }
 

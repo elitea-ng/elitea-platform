@@ -20,8 +20,13 @@ use crate::state::postgres_session_tests::IsolatedPostgres;
 /// lock-timeout assertions below).
 const LOCK_WAIT_CLOCK_SKEW: Duration = Duration::from_millis(50);
 
-const CHECKPOINT_MIGRATION: &str =
-    include_str!("../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql");
+const CHECKPOINT_MIGRATION: &str = concat!(
+    include_str!("../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql"),
+    "\n",
+    include_str!(
+        "../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
+    ),
+);
 
 fn authority() -> CheckpointWriterAuthority {
     CheckpointWriterAuthority::new(

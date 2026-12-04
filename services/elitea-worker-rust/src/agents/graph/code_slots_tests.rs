@@ -261,7 +261,7 @@ fn a_refusal_is_one_fault_line_with_its_cause_and_no_user_data() {
     let code = elitea_faults::codes::PIPELINE_CODE_DEADLINE_INSUFFICIENT;
     let refusals: Vec<_> = lines
         .iter()
-        .filter(|line| line["code"] == code.as_str())
+        .filter(|line| line.get("code").and_then(serde_json::Value::as_str) == Some(code.as_str()))
         .collect();
     assert_eq!(refusals.len(), 3, "{}", output.stdout);
     assert!(
@@ -368,7 +368,9 @@ fn slot_waits_and_supervisor_busy_are_one_info_line_each() {
     let waited = elitea_faults::codes::PIPELINE_CODE_SLOT_WAITED;
     let waits: Vec<_> = lines
         .iter()
-        .filter(|line| line["code"] == waited.as_str())
+        .filter(|line| {
+            line.get("code").and_then(serde_json::Value::as_str) == Some(waited.as_str())
+        })
         .collect();
     assert_eq!(waits.len(), 1, "{}", output.stdout);
     let wait = waits[0];
@@ -386,7 +388,7 @@ fn slot_waits_and_supervisor_busy_are_one_info_line_each() {
     let busy = elitea_faults::codes::PIPELINE_CODE_SUPERVISOR_BUSY;
     let busy_lines: Vec<_> = lines
         .iter()
-        .filter(|line| line["code"] == busy.as_str())
+        .filter(|line| line.get("code").and_then(serde_json::Value::as_str) == Some(busy.as_str()))
         .collect();
     assert_eq!(busy_lines.len(), 2, "one per attempt: {}", output.stdout);
     for line in busy_lines {
@@ -596,7 +598,7 @@ fn a_fanout_refusal_is_one_fault_line_with_its_numbers() {
     let code = elitea_faults::codes::GRAPH_FANOUT_DEADLINE_INSUFFICIENT;
     let refusals: Vec<_> = lines
         .iter()
-        .filter(|line| line["code"] == code.as_str())
+        .filter(|line| line.get("code").and_then(serde_json::Value::as_str) == Some(code.as_str()))
         .collect();
     assert_eq!(refusals.len(), 1, "{}", output.stdout);
     let line = refusals[0];

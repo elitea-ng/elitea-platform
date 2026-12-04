@@ -14,8 +14,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate
- * (see `./adminUiConfig`). The read is gated server-side on
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. The read is gated server-side on
  * `configuration.scheduling.schedules.view` and the write on `...edit`.
  *
  * "What is running right now, and can it be stopped" is Admin > Tasks

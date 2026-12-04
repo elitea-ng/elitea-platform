@@ -13,7 +13,6 @@ import { useId, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Collapse from '@mui/material/Collapse';
-import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -26,6 +25,24 @@ import type { HitlQuestion } from '../../lib/hitlInterrupts';
 
 import { AnswerQuestionsControl } from './AnswerQuestionsControl';
 import { BlockWithCommentControl } from './BlockWithCommentControl';
+import {
+  buttonContainerSx,
+  clarifyingContainerSx,
+  containerSx,
+  messageSx,
+  paramKeySx,
+  paramListSx,
+  paramRowSx,
+  paramsHeaderSx,
+  paramsWrapperSx,
+  paramValueSx,
+  primaryTextSx,
+  secondaryTextSx,
+  sensitiveActionBlockSx,
+  sensitiveContainerSx,
+  sensitivePolicySx,
+  sensitiveTitleSx,
+} from './ChatHitlActions.styles';
 import { EditControl } from './EditControl';
 
 const SENSITIVE_PARAM_MASK = '***';
@@ -329,70 +346,3 @@ export function ChatHitlActions({
     </Box>
   );
 }
-
-const containerSx: SxProps<Theme> = (theme) => ({
-  width: '100%',
-  display: 'flex',
-  flexDirection: 'column',
-  padding: '0.875rem 1rem 0.9375rem',
-  gap: '0.75rem',
-  borderRadius: theme.vars.shape.radiusMd,
-  background: theme.vars.palette.background.chatContinueBackground,
-  alignItems: 'flex-start',
-});
-
-const clarifyingContainerSx: SxProps<Theme> = {
-  width: '100%', display: 'flex', flexDirection: 'column', gap: '0.75rem', alignItems: 'flex-start',
-};
-
-const sensitiveContainerSx: SxProps<Theme> = (theme) => ({
-  width: '100%',
-  display: 'flex',
-  flexDirection: 'column',
-  padding: '0.625rem 0.75rem',
-  gap: '0.375rem',
-  borderRadius: theme.vars.shape.radiusMd,
-  background: theme.vars.palette.background.chatContinueBackground,
-  border: `0.0625rem solid ${theme.vars.palette.warning.main}`,
-  alignItems: 'flex-start',
-});
-
-const sensitiveTitleSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.warning.main });
-const sensitiveActionBlockSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.125rem' };
-const secondaryTextSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.secondary });
-const primaryTextSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.primary });
-const sensitivePolicySx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.secondary, fontStyle: 'italic' });
-const messageSx: SxProps<Theme> = (theme) => ({ color: theme.vars.palette.text.secondary });
-const buttonContainerSx: SxProps<Theme> = { display: 'flex', gap: '0.625rem', alignItems: 'center', flexWrap: 'wrap' };
-
-const paramsWrapperSx: SxProps<Theme> = (theme) => ({
-  width: '100%',
-  borderRadius: theme.vars.shape.radiusSm,
-  border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
-  overflow: 'hidden',
-});
-const paramsHeaderSx: SxProps<Theme> = (theme) => ({
-  width: '100%',
-  border: 'none',
-  textAlign: 'left',
-  font: 'inherit',
-  display: 'flex',
-  alignItems: 'center',
-  padding: '0.375rem 0.625rem',
-  cursor: 'pointer',
-  userSelect: 'none',
-  backgroundColor: theme.vars.palette.background.aiProviderAccordion.default,
-  '&:hover': { backgroundColor: theme.vars.palette.background.aiProviderAccordion.hover },
-});
-const paramListSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.375rem 0.625rem' };
-const paramRowSx: SxProps<Theme> = { display: 'flex', gap: '0.5rem', alignItems: 'flex-start' };
-const paramKeySx: SxProps<Theme> = (theme) => ({
-  fontWeight: 600,
-  color: theme.vars.palette.text.secondary,
-  flexShrink: 0,
-});
-const paramValueSx: SxProps<Theme> = (theme) => ({
-  fontWeight: 400,
-  color: theme.vars.palette.text.primary,
-  wordBreak: 'break-word',
-});

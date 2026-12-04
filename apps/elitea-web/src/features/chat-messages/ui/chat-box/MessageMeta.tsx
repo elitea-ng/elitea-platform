@@ -39,9 +39,9 @@ export function MessageMeta({ createdAt, memoriesUsed }: MessageMetaProps): Reac
       sx={(theme: Theme) => ({
         display: 'flex',
         alignItems: 'center',
-        gap: 0.75,
+        gap: 1,
         marginLeft: 0.5,
-        color: theme.vars.palette.text.metrics,
+        color: theme.vars.palette.role.textMuted,
       })}
     >
       {hasMemories && (
@@ -54,6 +54,12 @@ export function MessageMeta({ createdAt, memoriesUsed }: MessageMetaProps): Reac
             size="small"
             variant="outlined"
             data-testid="chat-message-memories-used"
+            sx={(theme: Theme) => ({
+              borderColor: theme.vars.palette.role.border,
+              backgroundColor: theme.vars.palette.role.surface,
+              color: theme.vars.palette.role.textMuted,
+              borderRadius: theme.vars.shape.radiusPill,
+            })}
           />
         </Tooltip>
       )}

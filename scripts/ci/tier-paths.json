@@ -130,8 +130,11 @@
         "scripts/ci/check-gateway-toolchain.sh",
         "docs/ARCHITECTURE.md",
         "services/elitea-main/internal/transport/internal_listener_checks_test.go",
+        "services/elitea-main/internal/securitysignal/keys/testdata/key-formats.json",
+        "services/elitea-main/internal/securitysignal/testdata/signed-frames.json",
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
+        "libs/go/guardrailoutcome/**",
         "deploy/helm/elitea/values.yaml",
         "deploy/helm/elitea/values-nats-ha.yaml",
         "deploy/helm/elitea/templates/nats/**",
@@ -325,6 +328,7 @@
         "scripts/ci/check-ci-image-references.mjs",
         "scripts/ci/check-workflow-cache-writes.mjs",
         "scripts/ci/check-e2e-paths.mjs",
+        "scripts/ci/check-e2e-reauth-window.mjs",
         ".github/workflows/ci-web-e2e.yml",
         ".github/workflows/ci-build-once.yml",
         "scripts/ci/stack-image-hash.mjs",
@@ -374,6 +378,7 @@
         "scripts/ci/check-ci-image-references.mjs",
         "scripts/ci/check-workflow-cache-writes.mjs",
         "scripts/ci/check-e2e-paths.mjs",
+        "scripts/ci/check-e2e-reauth-window.mjs",
         ".github/workflows/ci-web-e2e.yml",
         ".github/workflows/ci-build-once.yml",
         "scripts/ci/stack-image-hash.mjs",
@@ -444,6 +449,7 @@
         "scripts/ci/stack-image-hash.mjs",
         "scripts/ci/check-e2e-paths.mjs",
         ".github/workflows/ci-build-once.yml",
+        "scripts/acceptance/etl/pipelines/**",
         ".github/workflows/ci-rust.yml"
       ]
     },
@@ -464,6 +470,7 @@
         "services/elitea-main/internal/runtimecomposition/current_rust_worker_toolkit_capability_snapshot.json",
         "services/elitea-main/internal/rustonly/rust_only_toolkit_tools.json",
         "services/elitea-main/internal/infra/extract/testdata/**",
+        "scripts/acceptance/etl/pipelines/**",
         ".github/workflows/ci-rust-shared.yml"
       ]
     },

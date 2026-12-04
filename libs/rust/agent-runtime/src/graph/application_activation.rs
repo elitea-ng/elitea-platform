@@ -93,7 +93,7 @@ impl ApplicationActivationCheckpointer {
         inputs: &Value,
     ) -> Result<ApplicationActivationGuard, GraphError> {
         if parent_thread.is_empty()
-            || parent_thread.len() > 480
+            || parent_thread.len() > 1024
             || parent_thread.chars().any(char::is_control)
             || definition_digest == [0; 32]
             || !super::yaml::valid_graph_id(node_name)
@@ -140,14 +140,14 @@ impl ApplicationActivationCheckpointer {
             None => serde_json::Map::new(),
             Some(_) => return Err(activation_error()),
         };
-        if family.len() > 3 {
+        if family.len() > 6 {
             return Err(activation_error());
         }
         family.insert(
             thread,
             serde_json::to_value(&activation).map_err(|_| activation_error())?,
         );
-        if family.len() > 3 {
+        if family.len() > 6 {
             return Err(activation_error());
         }
         checkpoint

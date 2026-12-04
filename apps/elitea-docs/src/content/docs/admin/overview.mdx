@@ -21,12 +21,12 @@ The sidebar lists the console's pages in six labelled areas, in this order. Each
 | **Projects** | Projects, App Requests |
 | **Models and spend** | Providers and models, Models and pricing, Tool prices, Usage, Logs, LLM Governance, Budgets and alerts |
 | **Agents and governance** | Agent registry, Connector requests, Delegations awaiting review, Toolkits, Credential inventory, Permission trimming, Kill switch |
-| **Security** | Audit Trail, Data retention |
+| **Security** | Audit Trail, Access history, Break-glass, Data retention |
 | **Platform** | Configuration, Features, Branding, E-mail, Schedules and tasks, Service Descriptors, Secrets, Client applications |
 
 **Schedules and tasks** is one item for two pages: the recurring schedules and the background tasks. A strip of two tabs at the top of either page links the other, and the item is marked on both. The old addresses `/admin/app/schedules` and `/admin/app/tasks` keep working.
 
-**Access** lists every administration role: what it opens, and whether you may give it to someone (see [Users and roles](/admin/users-and-roles#role-definitions)). The permission matrix, `/admin/app/roles`, is reached from Access by a caller who can read it. **Identity providers**, **SCIM** and **Client applications** are the editors that used to be sections of **Configuration**; their Configuration sections now link to these pages. The LLM gateway tabs that were in **Configuration › LLM Proxy** are the pages of **Models and spend** (see [LLM proxy](/admin/llm-proxy#where-the-pages-were)).
+**Access** shows who holds which administration role and changes it, what each role opens, the tokens with administration access, the break-glass account and the permission matrix, each as a tab (see [Users and roles](/admin/users-and-roles#the-access-page)). The old matrix address, `/admin/app/roles`, opens the Matrix tab. **Identity providers**, **SCIM** and **Client applications** are the editors that used to be sections of **Configuration**; their Configuration sections now link to these pages. The LLM gateway tabs that were in **Configuration › LLM Proxy** are the pages of **Models and spend** (see [LLM proxy](/admin/llm-proxy#where-the-pages-were)).
 
 ## What a narrow role sees
 
@@ -34,11 +34,27 @@ The areas and items in the sidebar come from the [capability document](#what-the
 
 | Role | Areas and items |
 | --- | --- |
-| Global administrator, Platform administrator | All six areas and all their items |
-| LLM manager | Projects (Projects, view only), Models and spend (all seven items; Usage and Logs view only) |
-| Project administrator (all projects) | People and access (SCIM), Projects (Projects, App Requests), Models and spend (Budgets and alerts) |
-| Security auditor | People and access (Access, view only), Security (Audit Trail) |
-| Emergency access | None: its one item, Break-glass, has no page yet |
+| [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator) | All six areas and all their items |
+| [LLM manager](/admin/roles/llm-manager) | Projects (Projects, view only), Models and spend (all seven items; Usage and Logs view only) |
+| [Project administrator (all projects)](/admin/roles/project-administrator) | People and access (SCIM, view only), Projects (Projects, App Requests), Models and spend (Budgets and alerts, view only) |
+| [Security auditor](/admin/roles/security-auditor) | People and access (Access, view only), Security (Audit Trail and Access history, both view only; Break-glass, to review elevations) |
+| [Emergency access](/admin/roles/emergency-access) | Security (Break-glass, to request an elevation) |
+
+## The Security area
+
+**Security** is the home of the Security auditor. It holds up to five items. Security signals is not in the console yet:
+
+| Item | What it is | Who sees it |
+| --- | --- | --- |
+| **Security signals** | One item for the signal overview, the signals, the detection rules and the export. It appears when those pages ship. | Not in the console yet. |
+| **Audit Trail** | The [record of what happened](/admin/audit-trail), at `/admin/app/audit`. | A role that reads the audit trail. |
+| **Access history** | [Role changes, elevations and central overrides](/admin/audit-trail#access-history), at `/admin/app/security/access-history`. | A role that reads administration roles. |
+| **Break-glass** | The [elevation requests, approvals and reviews](/admin/break-glass), at `/admin/app/security/break-glass`. | A holder of any `access.breakglass.*` permission. |
+| **Data retention** | Retention policies and legal holds, at `/admin/app/retention`. It has no view-only form. | A holder of `retention.manage` or `legal_hold.manage`. |
+
+The Security auditor does not see **Data retention**. **Credential inventory** is not in this area. It is in **Agents and governance**.
+
+A person whose roles open only the Security area lands on its first item. The Security auditor also reads **Access** in **People and access**. So the auditor lands on **Home**, with one card for each of the two areas.
 
 ## Home
 
@@ -49,10 +65,15 @@ The console opens on **Home**, at `/admin/app`, and **Home** at the top of the s
 | App requests awaiting a decision | can decide App Requests |
 | Connector requests awaiting a decision | can decide Connector requests |
 | Delegations awaiting review | can decide Delegations awaiting review |
+| Elevation requests awaiting your answer | can change Break-glass and hold `access.breakglass.approve` |
+| Elevations awaiting your review | can change Break-glass and hold `access.breakglass.review` and can read the list of elevations |
+| Changes to revert after an unauthorized elevation | can change Break-glass and hold `access.breakglass.manage` |
 
 Each queue shows how many requests wait in it and links to its page. A queue you can only view is not shown, since nothing in it waits for you. When a count cannot be read, Home says so instead of showing zero.
 
-If your roles open only one area, the console skips Home and opens that area's first item. If they open no area, the console shows a page that says you have no administration access and whom to ask: your deployment's IT support contact, or otherwise the people who manage the deployment. That page has no sidebar and names no administrator.
+Home also shows the elevation of your browser session and, when you may ask for one, your own break-glass request (see [Break-glass access](/admin/break-glass#on-home)).
+
+If your roles open only one area, the console skips Home and opens that area's first item. The exception is a role that opens Break-glass alone (Emergency access): its Home is the break-glass request form. If they open no area, the console shows a page that says you have no administration access and whom to ask: your deployment's IT support contact, or otherwise the people who manage the deployment. That page has no sidebar and names no administrator.
 
 If you type the address of a page your roles do not open, the console shows an access-denied page for that item instead. It names the item, lists the roles that open it, and says whom to ask: the IT support contact your deployment has set, or otherwise the people who manage the deployment. It never names an administrator. If the roles cannot be read, the page says so rather than claiming that no role opens the item.
 
@@ -64,7 +85,7 @@ A role can open a page to read it without being able to change it. On such a pag
 
 The level comes from the same capability document as the sidebar: each item is open to you to read or to change. If the console cannot read the document, it does not turn a page read-only; the server answers each change for itself, as before. If it cannot read the roles that can change the page, the notice says the page is view only without naming a role.
 
-Every page of the console that can change something has this mode; a page with nothing to change, such as **Agent registry** or **Audit Trail**, has no notice. An action whose permission is narrower than its page is checked on its own: on **Data retention**, for example, a role that holds only `legal_hold.manage` can place and release legal holds while the retention policy stays disabled. Some parts of a page have their own level, so you can be able to change one part and only read another:
+Every page of the console that can change something has this mode; a page with nothing to change, such as **Agent registry**, **Audit Trail** or **Access history**, has no notice. An action whose permission is narrower than its page is checked on its own, from the actions the capability document lists: on **Data retention**, for example, a role that holds only `legal_hold.manage` can place and release legal holds while the retention policy stays disabled. Some parts of a page have their own level, so you can be able to change one part and only read another:
 
 - Each LLM Proxy tab (providers and models, models and pricing, tool prices, budget alerts).
 - The **Identity providers** and **SCIM** pages. On both, the trust controls have a level of their own: adding, deleting, turning on or off a provider and changing its issuer, metadata, certificates, secret or identity attributes, and creating, rotating or deleting a SCIM client, need `identity.sso.trust.manage` or a global administrator. A role with only `identity.sso.settings.manage`, and the platform administrator, see those controls disabled with a notice that says so, and keep the provider's name, scopes and login domains, revoking a SCIM client, and the group bindings.
@@ -74,9 +95,9 @@ A control that used to be hidden from a role that cannot use it, such as **New r
 
 While the console reads the capability document, the sidebar shows that it is loading. If the read fails, the sidebar says so and offers **Try again**; it never shows an empty menu for a failed read.
 
-### The six areas on an upgraded deployment
+### The earlier navigation is gone
 
-The six areas are controlled by **Admin › Features › Administration console › Six labelled areas** (`admin_console_areas`). A new deployment has it on. On a deployment upgraded from a release that already had administrators, the upgrade turns it off for one release, so administrators keep the navigation they know: two unlabelled groups, with **Roles** among the first, and **Tasks** and **Schedules & Tasks** as two items. In that navigation an item is listed when you hold a permission its page accepts. Turn the setting on when you are ready; a later release removes the old navigation.
+Every deployment shows the six areas. The earlier navigation, two unlabelled groups, and the **Admin › Features › Administration console** setting that kept it on an upgraded deployment were removed after one release.
 
 ## Dangerous actions ask for a reason
 
@@ -120,6 +141,7 @@ The console has no theme switch of its own. It uses the theme that you choose in
   <Card title="Budgets" icon="wallet">Per-project and per-member spend limits.</Card>
   <Card title="Toolkits" icon="wrench">Which toolkit types this deployment offers, and to which projects.</Card>
   <Card title="Audit Trail" icon="history">The deployment-wide record of what happened.</Card>
+  <Card title="Access history" icon="shield-check">Role changes, break-glass elevations and writes by a central permission.</Card>
 </CardGroup>
 
 <CardGroup cols={2}>
@@ -139,14 +161,16 @@ There is no LiteLLM section. LiteLLM has been replaced by a standalone gateway s
 
 ## What each page can and cannot decide
 
-`window`-injected permission flags in the console are presentation only: they decide what the sidebar shows, never what a request is allowed to do. Every read and write is re-authorized on the server against the actual permission that route requires. A typed URL to a page your account cannot use still reaches it — and still gets refused there.
+What the console shows is presentation only: it decides what the sidebar and the pages show, never what a request is allowed to do. Every read and write is re-authorized on the server against the actual permission that route requires. A typed URL to a page your account cannot use shows the access-denied page, and the server refuses the request itself.
+
+The page the server sends carries only whether you may open the console at all; it carries no list of permissions.
 
 ## What the console shows follows your roles
 
-The server states what the console may show in one capability document, `GET /api/v2/admin/console`. It lists the six areas of the console (People and access, Projects, Models and spend, Agents and governance, Security and Platform), the items of each area that your roles open, and for each item whether you can change it (`write`) or only look at it (`read`). It also lists your administration roles, and carries `admin_console_areas`, the setting that turns the six areas on. An item that none of your roles opens is not in the document, and an area with no such item is not either.
+The server states what the console may show in one capability document, `GET /api/v2/admin/console`. It lists the six areas of the console (People and access, Projects, Models and spend, Agents and governance, Security and Platform), the items of each area that your roles open, and for each item whether you can change it (`write`) or only look at it (`read`). It also lists the actions your roles hold that are narrower than their item, such as `project_delete` or `legal_hold_manage`, by ids that name no permission, and your administration roles. An item that none of your roles opens is not in the document, and an area with no such item is not either.
 
 The document is computed from the same permission table that the server's checks use, so the console and the server cannot disagree about what a role may do. It names roles, never permissions and never people. If you hold no administration role, the document is empty rather than refused, so the console can tell "you have no access" apart from "the request failed".
 
 `GET /api/v2/admin/console/items/{item_id}` names the roles, built-in and custom, that open one item, so a page you cannot open can tell you which role to ask for. It names no administrator.
 
-The sidebar's six areas are drawn from this document. Like the permission list described above, it only decides what to show: the server still checks every request.
+The sidebar's six areas are drawn from this document, and the console reads nothing else to decide what to show. The document only decides what to show: the server still checks every request.

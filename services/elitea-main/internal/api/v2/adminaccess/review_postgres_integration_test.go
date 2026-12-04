@@ -282,3 +282,47 @@ WHERE event -> 'data' ->> 'action' = $1 AND event -> 'data' -> 'elevation' ->> '
 		}
 	}
 }
+
+// The review queue of Home (R3.3b) is the reviewers recorded at the end: the
+// auditor and the uninvolved administrator see the ended elevation, the
+// holder and the approver never do, and a review takes it out of every queue.
+func TestTheReviewQueueIsTheRecordedReviewersOfPendingReviews(t *testing.T) {
+	h := newReviewHarness(t)
+	elevation := h.ended(t, registry.ElevationPathApproved)
+	queue := func(reviewer int64) []uuid.UUID {
+		t.Helper()
+		rows, total, err := registry.ElevationsAwaitingReview(t.Context(), h.pool, reviewer, 50, 0)
+		if err != nil {
+			t.Fatalf("the queue of %d: %v", reviewer, err)
+		}
+		ids := []uuid.UUID{}
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		if total != len(ids) {
+			t.Fatalf("the queue of %d: total %d, rows %d", reviewer, total, len(ids))
+		}
+		return ids
+	}
+	for name, reviewer := range map[string]int64{"auditor": h.auditor, "admin": h.admin} {
+		if got := queue(reviewer); !slices.Equal(got, []uuid.UUID{elevation.ID}) {
+			t.Errorf("the %s's queue is %v, want the ended elevation", name, got)
+		}
+	}
+	for name, involved := range map[string]int64{"holder": h.holder, "approver": h.approver} {
+		if got := queue(involved); len(got) != 0 {
+			t.Errorf("the %s's queue is %v, want none", name, got)
+		}
+	}
+
+	rec := call(t, h.router(t), sessionOf(h.auditor, h.auditorRef), http.MethodPost, reviewPath(elevation.ID),
+		`{"outcome":"justified","note":"matches the ticket"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("review: %d %s", rec.Code, rec.Body)
+	}
+	for name, reviewer := range map[string]int64{"auditor": h.auditor, "admin": h.admin} {
+		if got := queue(reviewer); len(got) != 0 {
+			t.Errorf("after the review the %s's queue is %v, want none", name, got)
+		}
+	}
+}

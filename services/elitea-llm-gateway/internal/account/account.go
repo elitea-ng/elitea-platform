@@ -37,6 +37,7 @@ import (
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/hopmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/overhead"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
@@ -526,12 +527,13 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		if a.isSelfReferential(c.apiBase) {
 			a.logger.WarnContext(ctx, "rejected self-referential provider credential",
 				"reason", SelfReferentialCredentialReason,
+				"error_code", gatewaycodes.CodeSelfReferentialCredential,
 				"project_id", projectID,
 				// The credential may belong to the public project rather than
 				// the caller (issue #316); name its owner so an operator looks
 				// the row up in the right schema.
 				"credential_project_id", c.ownerProjectID,
-				"provider", string(provider),
+				"provider", gatewaycodes.NormalizeProvider(string(provider)),
 				"config_id", c.configID,
 			)
 			return nil, fmt.Errorf("account: credential %s: %w", c.configID, ErrSelfReferentialCredential)
@@ -550,9 +552,10 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 			// can look the row up. The error carries no host either.
 			a.logger.WarnContext(ctx, "rejected provider credential: api_base host is not on the egress allowlist",
 				"reason", EgressNotAllowedReason,
+				"error_code", gatewaycodes.CodeEgressNotAllowed,
 				"project_id", projectID,
 				"credential_project_id", c.ownerProjectID,
-				"provider", string(provider),
+				"provider", gatewaycodes.NormalizeProvider(string(provider)),
 				"config_id", c.configID,
 			)
 			return nil, fmt.Errorf("account: credential %s: %w", c.configID, ErrEgressNotAllowed)
@@ -577,11 +580,13 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 			}
 		}
 		if err != nil {
+			reason := credentialRejectionReason(err)
 			a.logger.WarnContext(ctx, "rejected provider credential",
-				"reason", credentialRejectionReason(err),
+				"reason", reason,
+				"error_code", gatewaycodes.ErrorCodeForAccountReason(reason),
 				"project_id", projectID,
 				"credential_project_id", c.ownerProjectID,
-				"provider", string(provider),
+				"provider", gatewaycodes.NormalizeProvider(string(provider)),
 				"config_id", c.configID,
 				"skipped", !linked,
 			)
@@ -623,11 +628,13 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 
 		key, err := buildKey(provider, c, apiKey, requestModelFromContext(ctx), dispatchKindFromContext(ctx))
 		if err != nil {
+			reason := credentialRejectionReason(err)
 			a.logger.WarnContext(ctx, "rejected provider credential",
-				"reason", credentialRejectionReason(err),
+				"reason", reason,
+				"error_code", gatewaycodes.ErrorCodeForAccountReason(reason),
 				"project_id", projectID,
 				"credential_project_id", c.ownerProjectID,
-				"provider", string(provider),
+				"provider", gatewaycodes.NormalizeProvider(string(provider)),
 				"config_id", c.configID,
 			)
 			return nil, fmt.Errorf("account: credential %s: %w", c.configID, err)

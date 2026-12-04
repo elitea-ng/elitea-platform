@@ -346,7 +346,7 @@ impl ParallelEventScope {
                 return Err(pipeline_node_event_channel_error());
             }
         }
-        if depth > 3 {
+        if depth > crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH {
             return Err(pipeline_node_event_channel_error());
         }
         Ok(())

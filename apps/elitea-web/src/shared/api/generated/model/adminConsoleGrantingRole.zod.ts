@@ -50,7 +50,7 @@ export const AdminConsoleGrantingRole = zod
     level: zod.enum(["read", "write"]),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/console.go:158 — a role that opens the item, at the level it opens it.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/console.go:182 — a role that opens the item, at the level it opens it.\n",
   );
 
 export type AdminConsoleGrantingRole = zod.input<

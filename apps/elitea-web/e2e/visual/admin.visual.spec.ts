@@ -21,11 +21,10 @@
  * `routes.visual.spec.ts`'s `shellSettled()` waits on a permission-gated sidebar
  * link and the resolved project name, because the main app's sidebar renders
  * SHORTER while `GET /auth/permissions/...` is in flight. The admin nav has no
- * such hazard and the difference is structural, not incidental:
- * `adminNavItems.visibleAdminNavGroups()` filters on
- * `window.admin_ui_config.permissions`, which the Go adminui handler substitutes
- * into the HTML at request time (`src/pages/admin/adminUiConfig.ts`). There is
- * no query behind the nav, so it is at full length on first paint.
+ * such hazard: the nav renders nothing until the capability document
+ * (`GET /admin/console`) answers, and then every area it opens at once (R4.9,
+ * issue 2623). `adminShellSettled()` waits for an item of the last area, so a
+ * shot never catches the nav before the document.
  *
  * What DOES vary is the rail width: `adminNavCollapsed.ts` persists the
  * collapsed flag in `localStorage['el.admin.nav.collapsed']`. Each test builds a
@@ -86,6 +85,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
+import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 
@@ -123,6 +123,12 @@ function adminVolatileRegions(page: Page): Locator[] {
     // window, then a use count and a locale date of the last use, all of which
     // follow when the stack seeded its agents and what earlier journeys ran.
     page.getByTestId('permission-trimming-usage'),
+    // `When` on the access history, and the elevation steps' times: the wall
+    // clock of whenever the stack was seeded.
+    page.getByTestId('admin-access-history-time'),
+    // The period of the access review export on Access: it defaults to the
+    // first day of last month and today, so it moves with the date of the run.
+    page.getByTestId('admin-access-review-date'),
   ];
 }
 
@@ -146,11 +152,11 @@ const ADMIN_SCREENSHOT_STYLE = fileURLToPath(new URL('./admin-screenshot.css', i
  * so its visibility is the inverse of the collapsed state, read off the real
  * DOM rather than off `localStorage`.
  */
-async function adminShellSettled(page: Page): Promise<void> {
+async function adminShellSettled(page: Page, navLabel = 'Schedules and tasks'): Promise<void> {
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
-  await expect(
-    page.getByRole('navigation', { name: 'Admin navigation' }).getByText('Schedules and tasks'),
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('navigation', { name: 'Admin navigation' }).getByText(navLabel)).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 /**
@@ -238,9 +244,19 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/access
     name: 'admin-access',
     path: '/admin/app/access',
-    // A role row: the table mounts only once the role definitions resolved
-    // (the loading branch is a progress bar), and super_admin is always there.
-    landmark: (page) => page.getByTestId('admin-access-role-super_admin'),
+    // The Administrators tab (R3.9b): a holder row mounts only once both the
+    // holders and the role definitions resolved (the loading branch is a
+    // progress bar), and the admin persona always holds a role.
+    landmark: (page) => page.getByRole('main').getByText('e2e-admin@autotest.local').first(),
+    light: true,
+  },
+  {
+    // @covers /admin/app/security/access-history
+    name: 'admin-access-history',
+    path: '/admin/app/security/access-history',
+    // The first read answers with rows or with none; both render only after it.
+    // The times are the moment the stack was seeded, so they are masked.
+    landmark: (page) => page.getByTestId('access-history-table').or(page.getByTestId('access-history-empty')),
   },
   {
     // @covers /admin/app/identity-providers
@@ -597,6 +613,20 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) =>
       page.getByTestId('permission-trimming-table').or(page.getByTestId('permission-trimming-empty')),
   },
+  {
+    // @covers /admin/app/security/break-glass
+    name: 'admin-break-glass',
+    path: '/admin/app/security/break-glass',
+    // The request form (ADR-0059 R3.10a, issue 2541). The admin persona may
+    // ask and asks for nothing, so its own half is the form, which renders
+    // only once `GET .../elevations/mine` resolved. The approval queue below
+    // it lists what the persona journeys leave waiting at that moment, so it
+    // is masked.
+    landmark: (page) => page.getByTestId('break-glass-request-form'),
+    // The records below the form (R3.11: the reviews, the revert list and
+    // the history) list what the journeys left behind as well.
+    mask: (page) => [page.getByTestId('break-glass-queue'), page.getByTestId('break-glass-records')],
+  },
 ];
 
 for (const route of ADMIN_ROUTES) {
@@ -631,11 +661,11 @@ for (const route of ADMIN_ROUTES) {
  * what MUI's `colorSchemeSelector` resolves against, so polling it is polling
  * the thing the stylesheet keys off.
  */
-async function useLightScheme(page: Page): Promise<void> {
+async function useLightScheme(page: Page, navLabel?: string): Promise<void> {
   await keepThemeOffTheServer(page);
   await page.evaluate(() => window.localStorage.setItem('el-mode', 'light'));
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await adminShellSettled(page);
+  await adminShellSettled(page, navLabel);
   await expect
     .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-el-scheme')), {
       timeout: 10_000,
@@ -719,6 +749,169 @@ test('@visual admin-account-menu', async ({ page }) => {
   await expect(menu.getByTestId('account-menu-version')).toBeVisible();
   await shootAdmin(page, 'admin-account-menu');
 });
+
+/*
+ * Break-glass (ADR-0059 R3.10a/R3.10b, issues 2541 and 2617): the page of one
+ * request, as the request e-mail links it, and the banner of an elevated
+ * session in both schemes.
+ */
+test('@visual admin-break-glass-request', async ({ page }) => {
+  // @covers /admin/app/break-glass/requests/$requestId
+  // An id no request has: the page says the request no longer waits. A
+  // waiting request would put a person, a reason and a time left on the
+  // screen, which follow the journeys that ran before.
+  await page.goto(BASE_URL + '/admin/app/break-glass/requests/00000000-0000-7000-8000-000000000000', {
+    waitUntil: 'domcontentloaded',
+  });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('break-glass-request-gone')).toBeVisible({ timeout: 20_000 });
+  await noProgressBar(page);
+  await shootAdmin(page, 'admin-break-glass-request');
+});
+
+/**
+ * Serves the console document of this session with an elevation added, so
+ * the banner shows without a second person, a fresh sign-in and a real
+ * elevation of the shared admin persona. The banner reads nothing else.
+ */
+async function serveElevatedDocument(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/console'),
+    async (route) => {
+      const response = await route.fetch();
+      const document = (await response.json()) as Record<string, unknown>;
+      const now = Date.now();
+      await route.fulfill({
+        response,
+        json: {
+          ...document,
+          elevation: {
+            id: '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a',
+            level: 'admin',
+            expires_at: new Date(now + 30 * 60_000).toISOString(),
+            server_time: new Date(now).toISOString(),
+          },
+        },
+      });
+    },
+  );
+}
+
+for (const scheme of ['dark', 'light'] as const) {
+  test(`@visual admin-break-glass-banner${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // The time left is the expiry less the server time, both in the served
+    // document, counted on the browser's clock from the moment it arrived.
+    // A fixed browser clock keeps it at exactly 30 minutes ("30 min 00 s")
+    // however long the shot takes, so the sentence is compared, not masked:
+    // a mask over a sentence whose width moves with the seconds moved with it.
+    await page.clock.setFixedTime(new Date());
+    await serveElevatedDocument(page);
+    await page.goto(BASE_URL + '/admin/app/security/break-glass', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    const banner = page.getByTestId('break-glass-banner');
+    await expect(banner).toHaveAttribute('data-state', 'active', { timeout: 20_000 });
+    await expect(page.getByTestId('break-glass-banner-text')).toContainText('30 min 00 s');
+    await expect(page.getByTestId('break-glass-request-form')).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot(`admin-break-glass-banner${scheme === 'light' ? '-light' : ''}.png`, {
+      fullPage: false,
+      // The queue and the records follow what the journeys leave behind.
+      mask: [...adminVolatileRegions(page), page.getByTestId('break-glass-queue'), page.getByTestId('break-glass-records')],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
+ * The review after use (ADR-0059 R3.11, issue 2542): one review, served from
+ * the `v2.yaml` example of `getElevationReview` so the elevation, its
+ * changes, its grant and its reviewers are the same on every run; the ledger
+ * of the e2e stack follows the journeys that ran before.
+ */
+const REVIEW_EXAMPLE_ID = ELEVATION_REVIEW_EXAMPLE.elevation.id;
+
+test('@visual admin-break-glass-review', async ({ page }) => {
+  // @covers /admin/app/break-glass/reviews/$elevationId
+  const review = ELEVATION_REVIEW_EXAMPLE;
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/access/elevations/${REVIEW_EXAMPLE_ID}/review`),
+    (route) => route.fulfill({ json: review }),
+  );
+  await page.goto(BASE_URL + `/admin/app/break-glass/reviews/${REVIEW_EXAMPLE_ID}`, { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('break-glass-review-changes')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('break-glass-review-form')).toBeVisible();
+  await noProgressBar(page);
+  await shootAdmin(page, 'admin-break-glass-review');
+});
+
+/*
+ * Home of the emergency persona (ADR-0059 R3.3b, issue 2612): `emergency_access`
+ * opens Break-glass alone, so Home is the request form with the sealed
+ * sign-in runbook. The persona's own request follows the break-glass journeys,
+ * so the page is served "no request" for the shot.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  test.describe(`emergency persona (${scheme})`, () => {
+    test.use({ storageState: STORAGE_STATE.personas.emergency_access });
+
+    test(`@visual admin-home-emergency${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+      await page.route(
+        (url) => url.pathname.endsWith('/api/v2/admin/access/elevations/mine'),
+        (route) =>
+          route.fulfill({
+            json: { request: null, approving_roles: ['admin', 'super_admin'], default_duration_minutes: 60, max_duration_minutes: 240 },
+          }),
+      );
+      await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+      // The persona's console has one item: its expanded rail shows "Break-glass", not "Schedules and tasks".
+      await adminShellSettled(page, 'Break-glass');
+      if (scheme === 'light') await useLightScheme(page, 'Break-glass');
+      await expect(page.getByTestId('admin-home-emergency')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId('break-glass-request-form')).toBeVisible({ timeout: 20_000 });
+      await noProgressBar(page);
+      await shootAdmin(page, `admin-home-emergency${scheme === 'light' ? '-light' : ''}`);
+    });
+  });
+}
+
+/*
+ * Home and navigation of each built-in role (ADR-0059 R3.13b, issue 2618),
+ * each as the persona that holds that role alone (`fixtures/adminPersonas`).
+ * The emergency persona's Home is the request form, above. The landmark is
+ * the persona's first area card; the queue counts follow what other specs
+ * leave behind, so they are hidden (`admin-screenshot.css`), and the shot
+ * waits until none still reads "Counting…", whose width differs from a count.
+ */
+const PERSONA_HOMES = [
+  { role: 'super_admin', shot: 'admin-home-global-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
+  { role: 'admin', shot: 'admin-home-platform-admin', firstArea: 'people_access', navLabel: 'Schedules and tasks' },
+  { role: 'llm_manager', shot: 'admin-home-llm-manager', firstArea: 'projects', navLabel: 'Tool prices' },
+  { role: 'project_administrator', shot: 'admin-home-project-administrator', firstArea: 'people_access', navLabel: 'App Requests' },
+  { role: 'security_auditor', shot: 'admin-home-security-auditor', firstArea: 'people_access', navLabel: 'Audit Trail' },
+] as const;
+
+for (const persona of PERSONA_HOMES) {
+  test.describe(`${persona.role} persona`, () => {
+    test.use({ storageState: STORAGE_STATE.personas[persona.role] });
+
+    test(`@visual ${persona.shot}`, async ({ page }) => {
+      // @covers /admin/app/
+      await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+      await adminShellSettled(page, persona.navLabel);
+      await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId(`admin-home-area-${persona.firstArea}`)).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator('[data-testid^="admin-home-queue-count-"]', { hasText: 'Counting' })).toHaveCount(0, {
+        timeout: 20_000,
+      });
+      await noProgressBar(page);
+      await shootAdmin(page, persona.shot);
+    });
+  });
+}
 
 test.describe('short window', () => {
   test.use({ viewport: { width: 1024, height: 600 } });

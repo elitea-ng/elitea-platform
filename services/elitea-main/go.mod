@@ -21,6 +21,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/elitea-ng/elitea-platform/libs/go/egresslib v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/faults v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/natsconn v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/go/secretstrength v0.0.0-00010101000000-000000000000
@@ -157,3 +158,5 @@ replace github.com/elitea-ng/elitea-platform/libs/go/natsconn => ../../libs/go/n
 replace github.com/elitea-ng/elitea-platform/libs/go/routines => ../../libs/go/routines
 
 replace github.com/elitea-ng/elitea-platform/libs/go/secretstrength => ../../libs/go/secretstrength
+
+replace github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome => ../../libs/go/guardrailoutcome

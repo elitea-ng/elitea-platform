@@ -29,6 +29,7 @@ const (
 	// not by the idle polling interval alone.
 	defaultSSEWriteTimeout         = 10 * time.Second
 	defaultSSEAuthorizationTimeout = 2 * time.Second
+	defaultSSEReauthorizeInterval  = 2 * time.Second
 )
 
 var (
@@ -89,6 +90,8 @@ type EventHandler struct {
 	batchSize              int
 	writeTimeout           time.Duration
 	authorizationTimeout   time.Duration
+	reauthorizeInterval    time.Duration
+	now                    func() time.Time
 	authorizationAdmission *sseAuthorizationGate
 	admission              *sseAdmissionGate
 	// delegationReviewer stamps what the viewer may do about a delegation
@@ -170,6 +173,8 @@ func NewEventHandlerWithStreamLimits(
 		batchSize:              defaultReplayBatchSize,
 		writeTimeout:           defaultSSEWriteTimeout,
 		authorizationTimeout:   defaultSSEAuthorizationTimeout,
+		reauthorizeInterval:    defaultSSEReauthorizeInterval,
+		now:                    time.Now,
 		authorizationAdmission: authorizationAdmission,
 		admission:              admission,
 	}, nil
@@ -257,6 +262,7 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var lastAuthCheck time.Time
 	for {
 		if len(events) > 0 {
 			// A delegation notice is stamped for the viewer BEFORE the write
@@ -295,6 +301,7 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 			if err := h.reauthorize(r.Context(), principalID, projectID, executionID); err != nil {
 				return
 			}
+			lastAuthCheck = h.currentTime()
 			events, err = h.repository.Replay(r.Context(), projectID, executionID, cursor, h.batchSize)
 			if err != nil {
 				return
@@ -307,10 +314,15 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Project suspension or role revocation closes the stream before another
-		// repository fetch. The waiter bounds idle detection to two seconds; the
-		// already-authorized write exposure is documented with the write timeout.
-		if err := h.reauthorize(r.Context(), principalID, projectID, executionID); err != nil {
-			return
+		// repository fetch. Reauthorization is time-gated to at most once per
+		// two-second revocation window after the first post-wake check so rapid
+		// NATS bursts do not multiply DB QPS, while still failing closed on the
+		// first wake/tick and as soon as the 2s window expires.
+		if lastAuthCheck.IsZero() || h.currentTime().Sub(lastAuthCheck) >= h.effectiveReauthorizeInterval() {
+			if err := h.reauthorize(r.Context(), principalID, projectID, executionID); err != nil {
+				return
+			}
+			lastAuthCheck = h.currentTime()
 		}
 		if heartbeat {
 			if err := stream.writeAndFlush(func() error {
@@ -325,6 +337,20 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+func (h *EventHandler) currentTime() time.Time {
+	if h != nil && h.now != nil {
+		return h.now()
+	}
+	return time.Now()
+}
+
+func (h *EventHandler) effectiveReauthorizeInterval() time.Duration {
+	if h != nil && h.reauthorizeInterval > 0 {
+		return h.reauthorizeInterval
+	}
+	return defaultSSEReauthorizeInterval
 }
 
 func (h *EventHandler) authorizeInitial(

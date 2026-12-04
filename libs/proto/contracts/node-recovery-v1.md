@@ -22,7 +22,7 @@ Receipt schema is `elitea.pipeline.node-recovery-required.v1`. It has exactly
 `attempt`, `failure_class`, `stop_reason`, `replay_safety`, `allowed_actions`.
 Identities are lowercase, nonzero 64-character hex. Revisions are positive,
 steps unsigned including zero, integers at most 9223372036854775807, attempts
-1..16, node IDs 1..128 ASCII `[A-Za-z0-9_.:-]`, graph threads 1..512 UTF-8 bytes
+1..16, node IDs 1..128 ASCII `[A-Za-z0-9_.:-]`, graph threads 1..1024 UTF-8 bytes
 without Unicode controls, U+2028 or U+2029. Unknown keys, duplicates, nulls,
 trailing data and terminal failure/stop reasons fail.
 

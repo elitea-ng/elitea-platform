@@ -764,7 +764,7 @@ impl HttpActionInvocationV3 {
             || self.attempt >= MAX_HTTP_ATTEMPTS
             || !valid_graph_id(&self.node_id)
             || self.thread_id.is_empty()
-            || self.thread_id.len() > 512
+            || self.thread_id.len() > 1024
             || !valid_hex_digest(&self.activation_id)
             || !valid_hex_digest(&self.binding_digest)
             || !valid_hex_digest(&self.inputs_digest)

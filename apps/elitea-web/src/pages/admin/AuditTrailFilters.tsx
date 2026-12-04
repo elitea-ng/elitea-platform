@@ -31,7 +31,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { DateRangeField } from '@/features/analytics';
 import { t } from '@/shared/i18n';
 
-import { SYSTEM_EVENT_TYPES, USER_EVENT_TYPES } from './api/adminAuditApi';
+import { eventTypesOfTab } from './api/adminAuditApi';
 import { DATE_PRESETS } from './auditFormat';
 import type { AuditDraftFilters, AuditTab } from './useAdminAuditTrailPage';
 
@@ -48,6 +48,10 @@ export function eventTypeLabel(eventType: string): string {
     agent: t('pages.admin.audit.type.agent', 'Agent'),
     tool: t('pages.admin.audit.type.tool', 'Tool'),
     llm: t('pages.admin.audit.type.llm', 'LLM'),
+    chat: t('pages.admin.audit.type.chat', 'Chat'),
+    session: t('pages.admin.audit.type.session', 'Sign-in session'),
+    retention: t('pages.admin.audit.type.retention', 'Retention'),
+    legal_hold: t('pages.admin.audit.type.legalHold', 'Legal hold'),
     schedule: t('pages.admin.audit.type.schedule', 'Schedule'),
     admin_task: t('pages.admin.audit.type.adminTask', 'Admin Task'),
   };
@@ -80,9 +84,10 @@ export const AuditTrailFilters = memo(function AuditTrailFilters({
   // caller's to hold.
   const [openPicker, setOpenPicker] = useState<'from' | 'to' | null>(null);
 
-  // The two tabs offer different types, because they ARE different sets: the
-  // server is asked for the whole set when none is chosen.
-  const typeOptions = tab === 'user' ? USER_EVENT_TYPES : SYSTEM_EVENT_TYPES;
+  // The types the server's vocabulary files on this tab. Legacy types no
+  // writer emits (socketio, rpc, llm) are not offered; their stored rows
+  // still show under "All" on the user tab.
+  const typeOptions = eventTypesOfTab(tab);
 
   return (
     <Box

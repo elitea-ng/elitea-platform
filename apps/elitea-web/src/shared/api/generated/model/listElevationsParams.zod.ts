@@ -48,6 +48,7 @@ export const listElevationsParamsLimitMax = 200;
 export const listElevationsParamsOffsetDefault = 0;
 export const listElevationsParamsOffsetMin = 0;
 
+export const listElevationsParamsAwaitingReviewDefault = false;
 export const ListElevationsParams = zod.object({
   limit: zod
     .int()
@@ -58,6 +59,9 @@ export const ListElevationsParams = zod.object({
     .int()
     .min(listElevationsParamsOffsetMin)
     .default(listElevationsParamsOffsetDefault),
+  awaiting_review: zod
+    .boolean()
+    .default(listElevationsParamsAwaitingReviewDefault),
 });
 
 export type ListElevationsParams = zod.input<typeof ListElevationsParams>;

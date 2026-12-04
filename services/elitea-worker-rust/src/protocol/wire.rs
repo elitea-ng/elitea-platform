@@ -96,8 +96,13 @@ mod merge_contract_tests {
                 .unwrap()
                 .contains(71)
         );
+        assert!(
+            scan_message(&[0xc2, 0x04, 0x00], Schema::WorkerCommand)
+                .unwrap()
+                .contains(72)
+        );
         assert!(matches!(
-            scan_message(&[0xc2, 0x04, 0x00], Schema::WorkerCommand),
+            scan_message(&[0xca, 0x04, 0x00], Schema::WorkerCommand),
             Err(super::ProtocolError::IncompatibleVersion(_))
         ));
         // The reference holds 1-3; an unknown nested field 4 is refused.
@@ -404,6 +409,8 @@ pub(crate) enum Schema {
     WorkerOutputContracts,
     /// `WorkerCommandV1.content_controls` (field 71, ADR-0043 #1500).
     WorkerContentControls,
+    /// `WorkerCommandV1.root_budget` (field 72, Track E).
+    RootBudgetEnvelope,
 }
 
 #[derive(Clone, Copy)]
@@ -583,8 +590,9 @@ const fn field_rule(schema: Schema, field: u32) -> Option<FieldRule> {
             // 65 is the governed security context reference (#1115), 66 the
             // public egress policy (#1490), 67 the delegation policy (#1501),
             // 68 the approval policy (#1498), 69 the run caps (#1498), 70
-            // the output contracts and 71 the content controls (#1500).
-            1..=3 | 5 | 8..=14 | 16..=20 | 23..=25 | 65..=71 => Some(length()),
+            // the output contracts, 71 the content controls (#1500), and 72
+            // the root budget envelope (Track E).
+            1..=3 | 5 | 8..=14 | 16..=20 | 23..=25 | 65..=72 => Some(length()),
             4 | 6..=7 | 21..=22 => Some(varint()),
             // Preserve the complete language-neutral capability oneof.
             32..=36 | 64 => Some(FieldRule {
@@ -650,6 +658,7 @@ const fn field_rule(schema: Schema, field: u32) -> Option<FieldRule> {
         Schema::WorkerRunCaps => run_caps_rule(field),
         Schema::WorkerOutputContracts => output_contracts_rule(field),
         Schema::WorkerContentControls => content_controls_rule(field),
+        Schema::RootBudgetEnvelope => root_budget_rule(field),
         Schema::SecurityContextReference
         | Schema::SecurityContext
         | Schema::CallerContext
@@ -754,6 +763,16 @@ const fn content_controls_rule(field: u32) -> Option<FieldRule> {
 const fn run_caps_rule(field: u32) -> Option<FieldRule> {
     match field {
         1..=3 => Some(varint()),
+        _ => None,
+    }
+}
+
+/// `RootBudgetEnvelopeV1` (Track E): `root_execution_id` (1) is length-delimited,
+/// 2..=6 are token/cost/deadline/spawn/depth integers.
+const fn root_budget_rule(field: u32) -> Option<FieldRule> {
+    match field {
+        1 => Some(length()),
+        2..=6 => Some(varint()),
         _ => None,
     }
 }

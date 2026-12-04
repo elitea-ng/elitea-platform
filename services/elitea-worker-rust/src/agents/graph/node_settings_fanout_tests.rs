@@ -995,6 +995,7 @@ impl PipelineApplicationResolver for ChildPipelineResolver {
             graph: Arc::new(graph),
             variable_types: self.child.declared_variable_types(),
             static_pauses: self.child.static_pause_catalog(),
+            printer_pauses: self.child.printer_pause_catalog(),
             events: self.events.clone(),
             display_name: "silver_batch".to_owned(),
         })

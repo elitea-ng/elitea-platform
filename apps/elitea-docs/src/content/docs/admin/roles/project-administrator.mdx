@@ -1,0 +1,44 @@
+---
+title: "Project administrator (all projects)"
+description: "The narrow role for every project (project_administrator): projects, their members and guarded settings, what it cannot do, the second-account risk, and how to assign it."
+---
+
+The **Project administrator (all projects)** is the built-in administration role `project_administrator`. It administers every project of the deployment from the admin console, without being a member of them. It is not the project-level "admin" role that a member holds inside one project.
+
+## What it can do
+
+- **Projects.** List, create, edit, suspend and delete every project (`projects.projects.*`).
+- **Members of any project.** Add, change and remove members on the admin **Projects** page (`projects.members.manage`), and invite in bulk (`invites.bulkusers`, `invites.bulkprojects`). The member routes take e-mail addresses, so the role needs no user directory.
+- **Guarded settings of any project.** Read and change the cloud executor, worker egress, AI disclosure, browser and computer-use settings of a project it is not a member of (`projects.settings.view`, `projects.settings.manage`). Each such change is recorded as a central override. See [Administer a project you are not a member of](/admin/projects#administer-a-project-you-are-not-a-member-of).
+- **App requests.** Decide application and project requests (`admin.moderation`, `admin.moderation.edit`).
+- **Read** the project budgets, the role definitions and the project role matrix, and the SCIM group bindings.
+
+In the console it sees **People and access** (SCIM, view only), **Projects** (Projects and App Requests) and **Models and spend** (Budgets and alerts, view only). Home shows one card for each area and the App Requests queue.
+
+## What it cannot do
+
+- Change platform configuration or any LLM setting.
+- Change an identity provider or a SCIM group binding, or edit the project role matrix (`configuration.roles.user_project_permissions.edit` stays with the platform administrator).
+- Give or take an administration role, suspend or delete a user.
+- Configure the credentials, models or toolkits of a project: those configurations stay with the project's members.
+- Read project content (conversations, artifacts, secret values) without a membership.
+- Give itself a membership, or widen its own permissions in a project: the member routes and the bulk invite refuse it with `403 role_self_escalation`. The refusal names two ways in: a member of the project who manages its members, or an operator with `elitea-main admin-role`.
+
+The [separation matrix](/admin/users-and-roles#what-each-role-cannot-do) pins these refusals in CI.
+
+## A second account is detected, not prevented
+
+The rule against self-escalation stops a project administrator from adding the own account to a project. It does not stop the role from:
+
+- adding a second account that the same person controls, or inviting a fresh address, and reading the project's content through it;
+- two project administrators adding each other, or each other's second accounts.
+
+This is a decision of the platform owner (ADR-0059, owner decision 8): it is **detected, not prevented**. The security signal `access.admin_membership_granted` detects it and does not prevent it: it is raised for every membership that a person writes through a central permission into a project they are not a member of, `high` when the new member holds an administration role or the write is a bulk invite. The membership signal names the account that received the membership, by its surrogate. The detection rule `derived.admin_membership_spread` counts these signals per person and raises one `high` signal when one person writes memberships into more than 5 projects within 24 hours, or gives one account memberships in more than 5 projects. You can tune the threshold and window, but not delete the rule ([Detection rules](/admin/enterprise-controls/audit-evidence-and-retention#rules)). Signals are recorded once the deployment key ships with a later release. Until then the same writes are in the security audit chain: each central member write appends the event `admin.access.changed` of the kind `project_membership`, with `actor_is_member`, `member_holds_admin_role` and `bulk`, which your SIEM receives through the [audit export](/admin/audit-trail#export-to-your-siem). Alert on the events where `actor_is_member` is false.
+
+Give the role to people you would trust with project content, and review the memberships they write.
+
+## How to assign it
+
+- **In the console.** Tick **Project administrator (all projects)** in the person's role picker on **People and access › Users**, or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). The caller needs `admin.auth.users` and must hold every permission of the role: a global or platform administrator does. Nobody gives a role to themselves. It is a critical action: the console asks for a recent sign-in and a reason.
+- **From a directory group.** A global administrator can bind a SCIM group to `project_administrator`. See [Bind SCIM groups to an administration role](/admin/authentication#bind-scim-groups-to-an-administration-role).
+- **From the command line.** `elitea-main admin-role grant <e-mail> project_administrator` (see [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line)).

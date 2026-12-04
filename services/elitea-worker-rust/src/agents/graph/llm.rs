@@ -2021,6 +2021,14 @@ impl Node for LlmNode {
             error_code = tracing::field::Empty,
         );
         let result = async {
+            tracing::info!(
+                node = self.name(),
+                node_type = "llm",
+                selected_toolkit_count,
+                selected_tool_count,
+                structured_output = self.definition.structured_output(),
+                "Dispatching pipeline LLM node execution"
+            );
             if let Some(admitted) = &self.settings {
                 return self.execute_with_settings(context, admitted).await;
             }

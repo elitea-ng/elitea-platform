@@ -15,11 +15,12 @@
  */
 import type { ComponentProps, ReactNode, RefObject } from 'react';
 
+import { Box } from '@mui/material';
 import { AttachmentButton, ChatInternalToolsConfigButton, ClearChatButton, PlusChatButton, SendButton, VoiceButton } from '@/widgets/chat';
 import type { AttachmentButtonHandle, PlusChatButtonEntitySubmenus, VoiceButtonHandle, VoiceButtonInputHandle } from '@/widgets/chat';
 import { FileList, HighlightedText } from '@/features/chat-messages';
 import { NewChatInput, VoiceControlButton } from '@/features/chat-input';
-import { LLMModelSelector } from '@/widgets/llm-model-selector';
+import { LLMModelSelector, OrchestratorModeBadge } from '@/widgets/llm-model-selector';
 import { RunToCompletionControl } from '@/features/unattended';
 import { t } from '@/shared/i18n';
 
@@ -147,6 +148,8 @@ export interface ChatBoxInputSlotsProps {
   readonly native?: boolean;
   /** "Run to completion" (ADR-0045), on by default; it sits after the voice controls, before Send. None when it is not offered. */
   readonly runToCompletion?: { readonly unattended: ChatBoxUnattended; readonly disabled: boolean } | undefined;
+  /** Option A Orchestrator indicator & toggle beside the model selector on unpinned chat turns. */
+  readonly orchestrator?: { readonly enabled: boolean; readonly onToggle: () => void; readonly disabled?: boolean } | undefined;
 }
 
 export interface ChatBoxInputSlotsResult {
@@ -224,6 +227,23 @@ function runToCompletionNode(binding: ChatBoxInputSlotsProps['runToCompletion'])
   );
 }
 
+/** Option A Orchestrator indicator placed beside the model picker when unpinned on chat pages. */
+function renderModelSelectorSlot(
+  modelSelectorProps: ComponentProps<typeof LLMModelSelector>,
+  isAgentsPage: boolean,
+  orchestrator: ChatBoxInputSlotsProps['orchestrator'],
+): ReactNode {
+  if (isAgentsPage || orchestrator === undefined) {
+    return <LLMModelSelector {...modelSelectorProps} />;
+  }
+  return (
+    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' }}>
+      <OrchestratorModeBadge enabled={orchestrator.enabled} onToggle={orchestrator.onToggle} disabled={orchestrator.disabled} />
+      <LLMModelSelector {...modelSelectorProps} />
+    </Box>
+  );
+}
+
 /** Builds `NewChatInput`'s `slots` prop bundle — a function (not a component) so its return type slots directly into `NewChatInput`'s `slots` prop without an extra wrapper element. Prop objects are built as local consts (not inline `{...optField(...)}` spreads) so their `optField`-derived string keys aren't parsed as JSX-nested literals by the `i18next/no-literal-string` gate. */
 export function buildChatBoxInputSlots({
   attachments,
@@ -242,6 +262,7 @@ export function buildChatBoxInputSlots({
   voiceInput,
   native = NATIVE,
   runToCompletion,
+  orchestrator,
 }: ChatBoxInputSlotsProps): ChatBoxInputSlotsResult {
   const runControl = runToCompletionNode(runToCompletion);
   const attachmentButtonProps = {
@@ -339,7 +360,13 @@ export function buildChatBoxInputSlots({
         {runControl}
       </>
     ),
-    modelSelector: <LLMModelSelector {...modelSelectorProps} />,
+    modelSelector: renderModelSelectorSlot(modelSelectorProps, isAgentsPage, orchestrator),
+  };
+  const composerToolsProps = {
+    model: { ...model, shown: model.shown ?? true },
+    clearChat,
+    voice,
+    ...optField('orchestrator', orchestrator),
   };
   // The desktop's chat row: [+] [model ⌄] [⋯] … [mic] [send]. The agents
   // page keeps the web's controls (its own clear and model controls sit
@@ -350,7 +377,7 @@ export function buildChatBoxInputSlots({
     ...webSlots,
     sendControl: (props: SendControlSlotProps) => <SendButton {...buildSendButtonProps(props)} native />,
     attachmentButton: <PlusChatButton {...plusButtonProps} native />,
-    clearChat: <ChatBoxComposerTools model={{ ...model, shown: model.shown ?? true }} clearChat={clearChat} voice={voice} />,
+    clearChat: <ChatBoxComposerTools {...composerToolsProps} />,
     voiceButton: (
       <>
         <VoiceButton ref={refs.voiceButtonRef} inputRef={refs.voiceInputRef} disabled={false} onRecordingChange={voiceInput.onRecordingChange} onError={voiceInput.onError} projectId={voice.projectId} native />

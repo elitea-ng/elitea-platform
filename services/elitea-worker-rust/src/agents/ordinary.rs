@@ -361,6 +361,8 @@ impl OrdinaryNativeAgentAssembler {
             runtime_context,
             session: session_authority,
             state_writer_lease,
+            orchestrator,
+            root_budget,
         } = redeemed;
         // Client contract 1.27: the claim's live lease also fences the
         // steering queue of this turn.
@@ -512,7 +514,8 @@ impl OrdinaryNativeAgentAssembler {
         let db_session_journal = event_source
             .as_ref()
             .map(|session| session.db_session_journal(self.sessions.checkpoint_limits()));
-        let (runtime, fresh_execution_mode) = self
+        let orchestrator_enabled = orchestrator.as_ref().is_some_and(|cfg| cfg.enabled);
+        let (runtime, fresh_execution_mode, launch_deps) = self
             .materialize_runtime(
                 &tool_snapshot,
                 &toolkit_kinds,
@@ -532,6 +535,7 @@ impl OrdinaryNativeAgentAssembler {
                 browser_host.as_ref(),
                 &recalled,
                 plan.execution_deadline().ok(),
+                orchestrator_enabled,
             )
             .await?;
         let runtime = runtime
@@ -649,59 +653,110 @@ impl OrdinaryNativeAgentAssembler {
         let browser = browser_host.map(|host| Arc::clone(host.session()));
         let output_continuation = matches!(&start, AdmittedNativeStart::OutputContinuation);
         tracing::Span::current().record("output_continuation", output_continuation);
-        // The read-only sub-agents (#1226): on the toggle, and on every
-        // cloud-executor workspace turn. Bound last, so a child is offered
-        // the read-only tools of every toolset above.
-        let runtime =
-            if profile.internal_tools().subagents_enabled() || context.workspace().is_some() {
+        let runtime = if let Some(orch_cfg) = orchestrator.as_ref().filter(|cfg| cfg.enabled) {
+            let preamble = super::orchestrator::compose_orchestrator_instructions(orch_cfg, "");
+            let budget = root_budget.clone().unwrap_or_else(|| {
+                Arc::new(
+                    super::orchestrator::RootBudgetTracker::default_for_execution(
+                        context.execution_id(),
+                        orch_cfg.max_delegation_depth,
+                    ),
+                )
+            });
+            let mut runtime = runtime.with_orchestrator_preamble(Some(preamble));
+            if let (Some(platform_channel), Some(deps)) =
+                (self.model_facade.platform_channel(), launch_deps)
+            {
                 let (adapter, _) = model_adapter(&profile);
-                let invocation = model_invocation(&profile, "", output_continuation, &tool_policy);
-                let facade = Arc::clone(&self.model_facade);
-                let context = Arc::clone(&context);
+                let fallback_invocation =
+                    model_invocation(&profile, "", output_continuation, &tool_policy);
                 let model_project_id = profile.model_project_id();
-                let subagent_models = profile.subagent_policy().clone();
-                // ADR-0050 decision 3: the agent's `subagent_tools` over its
-                // toolkits (without them a child keeps the read-only rule).
-                // The toolkit types are lent either way, so a `profile.tools`
-                // key can name a toolkit by its type.
-                let grant = elitea_agent_runtime::tool_envelope::SubAgentGrant::new(
-                    profile.tool_envelope().cloned().unwrap_or_default(),
-                    toolkit_kinds.clone(),
+                let fallback_llm = serde_json::json!({
+                    "model_name": fallback_invocation.model_name,
+                    "model_project_id": model_project_id,
+                    "openai_compatible": adapter == ModelAdapterKind::OpenAiCompatible,
+                });
+                let launcher =
+                    Arc::new(super::orchestrator::RuntimeLaunchCapabilityRunner { deps });
+                let orch_runtime = Arc::new(super::orchestrator::OrchestratorRuntime {
+                    client: elitea_platform_rpc::internal_tools::InternalToolClient::new(
+                        platform_channel,
+                    ),
+                    bearer_token: context.model_facade_token(),
+                    project_id: i64::try_from(context.resource_project_id()).unwrap_or(0),
+                    parent_execution_id: context.execution_id().to_owned(),
+                    parent_generation: runtime_context.redemption_binding().generation,
+                    fallback_llm_settings: Some(fallback_llm),
+                    delegation_scope: delegation_root.clone(),
+                    egress: Arc::new(tool_policy.egress().policy().clone()),
+                    budget,
+                    launcher,
+                    active_ancestors: std::sync::Mutex::new(Vec::new()),
+                });
+                runtime = runtime.with_orchestrator_toolset(
+                    super::orchestrator::orchestrator_toolset(orch_runtime),
                 );
-                // ADR-0050 decision 9d (#1614): a brief names only what this
-                // agent sees; each spawn goes to the execution's ledger. The
-                // messages it may quote carry their short ids (#1831).
-                let view = super::subagents::BriefView::new(
-                    plan.tag_message_refs(),
-                    &current_attachments,
-                    profile.agent_memory().map(|_| Arc::clone(&recalled)),
-                );
-                let binding = runtime_context.redemption_binding();
-                let ledger = crate::protocol::ephemeral_agents::EphemeralAgentRegistry::global()
-                    .ledger(binding.execution_id, binding.generation);
-                runtime.with_subagents(move |toolsets, excluded| {
-                    super::subagents::toolset(
-                        super::subagents::WorkerSubAgents {
-                            facade,
-                            context,
-                            adapter,
-                            model_project_id,
-                            invocation,
-                            toolsets: super::subagents::WorkerSubAgents::child_toolsets(toolsets),
-                            models: Arc::clone(&subagent_models.models),
-                            configs: std::sync::Mutex::default(),
-                            view,
-                            ledger,
-                        },
-                        excluded,
-                        delegation_root.clone(),
-                        grant,
-                        subagent_models.max_depth,
-                    )
-                })
-            } else {
-                runtime
-            };
+            }
+            runtime
+        } else {
+            runtime
+        };
+        // The read-only sub-agents (#1226): on the toggle, on every
+        // cloud-executor workspace turn, and when unpinned Orchestrator mode
+        // is active. Bound last, so a child is offered the read-only tools of
+        // every toolset above.
+        let runtime = if profile.internal_tools().subagents_enabled()
+            || context.workspace().is_some()
+            || orchestrator_enabled
+        {
+            let (adapter, _) = model_adapter(&profile);
+            let invocation = model_invocation(&profile, "", output_continuation, &tool_policy);
+            let facade = Arc::clone(&self.model_facade);
+            let context = Arc::clone(&context);
+            let model_project_id = profile.model_project_id();
+            let subagent_models = profile.subagent_policy().clone();
+            // ADR-0050 decision 3: the agent's `subagent_tools` over its
+            // toolkits (without them a child keeps the read-only rule).
+            // The toolkit types are lent either way, so a `profile.tools`
+            // key can name a toolkit by its type.
+            let grant = elitea_agent_runtime::tool_envelope::SubAgentGrant::new(
+                profile.tool_envelope().cloned().unwrap_or_default(),
+                toolkit_kinds.clone(),
+            );
+            // ADR-0050 decision 9d (#1614): a brief names only what this
+            // agent sees; each spawn goes to the execution's ledger. The
+            // messages it may quote carry their short ids (#1831).
+            let view = super::subagents::BriefView::new(
+                plan.tag_message_refs(),
+                &current_attachments,
+                profile.agent_memory().map(|_| Arc::clone(&recalled)),
+            );
+            let binding = runtime_context.redemption_binding();
+            let ledger = crate::protocol::ephemeral_agents::EphemeralAgentRegistry::global()
+                .ledger(binding.execution_id, binding.generation);
+            runtime.with_subagents(move |toolsets, excluded| {
+                super::subagents::toolset(
+                    super::subagents::WorkerSubAgents {
+                        facade,
+                        context,
+                        adapter,
+                        model_project_id,
+                        invocation,
+                        toolsets: super::subagents::WorkerSubAgents::child_toolsets(toolsets),
+                        models: Arc::clone(&subagent_models.models),
+                        configs: std::sync::Mutex::default(),
+                        view,
+                        ledger,
+                    },
+                    excluded,
+                    delegation_root.clone(),
+                    grant,
+                    subagent_models.max_depth,
+                )
+            })
+        } else {
+            runtime
+        };
         let model = self.bind_model(
             &profile,
             &runtime.instruction_suffix(profile.instructions()),
@@ -761,7 +816,15 @@ impl OrdinaryNativeAgentAssembler {
         browser_host: Option<&elitea_agent_runtime::toolkits::BrowserToolHost>,
         recalled: &Arc<super::agent_memory_tools::RecalledEntries>,
         execution_deadline: Option<tokio::time::Instant>,
-    ) -> Result<(OrdinaryRuntimeBindings, NativeToolExecutionMode), NativeAgentAssemblyError> {
+        orchestrator_enabled: bool,
+    ) -> Result<
+        (
+            OrdinaryRuntimeBindings,
+            NativeToolExecutionMode,
+            Option<Arc<super::orchestrator::LaunchMaterializationDeps>>,
+        ),
+        NativeAgentAssemblyError,
+    > {
         // propose_agent binds beside the sub-agents (the same rule as their
         // binding in the runner), when the version grants the capability.
         let proposals_bound = profile.can_propose_agents()
@@ -882,12 +945,14 @@ impl OrdinaryNativeAgentAssembler {
         // FU-353: also build the lazy index authority when nested applications
         // are attached, so a nested agent or saved pipeline with a `memory` or
         // index toolkit works even when the root holds no index catalog.
-        let index_authority =
-            if snapshot_carries_index_catalog(tool_snapshot) || nested_application_count > 0 {
-                self.index_tool_authority(runtime_context, &context, profile, &toolkit_model_budget)
-            } else {
-                Err(IndexToolsWithheld::NotRequested)
-            };
+        let index_authority = if snapshot_carries_index_catalog(tool_snapshot)
+            || nested_application_count > 0
+            || orchestrator_enabled
+        {
+            self.index_tool_authority(runtime_context, &context, profile, &toolkit_model_budget)
+        } else {
+            Err(IndexToolsWithheld::NotRequested)
+        };
         let index_support = match index_authority.as_ref() {
             Ok(authority) => IndexToolSupport::Lent(authority),
             Err(reason) => IndexToolSupport::Withheld(*reason),
@@ -998,6 +1063,50 @@ impl OrdinaryNativeAgentAssembler {
                 Arc::clone(tool_policy.egress()),
             )) as Arc<dyn super::graph::db_action_runtime::PipelineDbActionExecutor>
         });
+        let http_executor: Option<
+            Arc<dyn super::graph::http_action_runtime::PipelineHttpActionExecutor>,
+        > = Some(Arc::new(
+            super::graph::http_action_runtime::ClaimHttpActionExecutor::new(
+                Arc::clone(&self.platform),
+                Arc::clone(runtime_context),
+            ),
+        ));
+        let saved_child_registrar: Option<
+            Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>,
+        > = Some(Arc::new(
+            super::pipeline::saved_child_scope_provider::ClaimSavedChildScopeRegistrar::new(
+                Arc::clone(&self.platform),
+                Arc::clone(runtime_context),
+            ),
+        ));
+        let governed = governed_client(&self.platform, runtime_context);
+        let launch_deps = orchestrator_enabled.then(|| {
+            Arc::new(super::orchestrator::LaunchMaterializationDeps {
+                platform: Arc::clone(&self.platform),
+                runtime_context: Arc::clone(runtime_context),
+                elitea_context: Arc::clone(&context),
+                fallback_profile: profile.clone(),
+                model_facade: Arc::clone(&self.model_facade),
+                policy: Arc::clone(tool_policy),
+                mcp_connector: Arc::clone(&self.mcp_connector),
+                mcp_tokens: mcp_tokens.clone(),
+                model_scopes: model_scopes.clone(),
+                conversation_thread_id: conversation_thread_id.clone(),
+                pipeline_tool_journals: pipeline_tool_journals.clone(),
+                code: code.clone(),
+                artifacts: Some(nested_artifact_authority.clone()),
+                index_tools: index_authority.clone(),
+                attachment_library: nested_attachment_library.clone(),
+                caller_attachments_enabled,
+                agent_memory: nested_agent_memory.clone(),
+                execution_deadline,
+                http_executor: http_executor.clone(),
+                saved_child_registrar: saved_child_registrar.clone(),
+                db_executor: shared_db_executor.clone(),
+                db_session_journal: db_session_journal.clone(),
+                governed: governed.clone(),
+            })
+        });
         let (materialized, skipped_pipelines) = materialize_application_toolset(
             tool_snapshot,
             self.platform.as_ref(),
@@ -1019,20 +1128,7 @@ impl OrdinaryNativeAgentAssembler {
             .with_attachments(nested_attachment_library, caller_attachments_enabled)
             .with_agent_memory(nested_agent_memory)
             .with_execution_deadline(execution_deadline)
-            .with_http_action_capabilities(
-                Some(Arc::new(
-                    super::graph::http_action_runtime::ClaimHttpActionExecutor::new(
-                        Arc::clone(&self.platform),
-                        Arc::clone(runtime_context),
-                    ),
-                )),
-                Some(Arc::new(
-                    super::pipeline::saved_child_scope_provider::ClaimSavedChildScopeRegistrar::new(
-                        Arc::clone(&self.platform),
-                        Arc::clone(runtime_context),
-                    ),
-                )),
-            )
+            .with_http_action_capabilities(http_executor, saved_child_registrar)
             .with_db_action_capabilities(shared_db_executor, db_session_journal)
             .with_delegation(super::application_tools::root_delegation_scope(
                 runtime_context,
@@ -1041,7 +1137,7 @@ impl OrdinaryNativeAgentAssembler {
             ))
             // A governed run (#1474): nested agents and saved pipelines
             // redeem through the same seam as this agent's own toolkits.
-            .with_governed(governed_client(&self.platform, runtime_context)),
+            .with_governed(governed),
         )
         .await?;
         // #990 review 4: named whether or not a single child survived — an
@@ -1317,6 +1413,7 @@ impl OrdinaryNativeAgentAssembler {
             .with_toolkit_attribution(toolkit_attribution)
             .with_egress(Arc::clone(tool_policy.egress())),
             fresh_execution_mode,
+            launch_deps,
         ))
     }
 
@@ -1654,6 +1751,12 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
             // Admission also constructs the command-bound projection/session
             // plan, so deterministic local failures happen before PAT issuance.
             tracing::Span::current().record("stage", "admission");
+            tracing::info!(
+                event = "agent_assembly_started",
+                execution_kind = ?assembly.request().kind,
+                session_backend = self.sessions.name(),
+                "Assembling direct agent execution session"
+            );
             let tool_policy = policy_for_guardrails(
                 assembly.request().payload.toolkit_guardrails.as_ref(),
                 &self.tool_policy,
@@ -1675,6 +1778,12 @@ impl NativeAgentAssembler for OrdinaryNativeAgentAssembler {
                 .resolve_attachment_contents(self.platform.as_ref(), true)
                 .await;
             tracing::Span::current().record("stage", "admission");
+            tracing::info!(
+                event = "agent_runner_redeem_started",
+                execution_kind = ?assembly.request().kind,
+                session_backend = self.sessions.name(),
+                "Redeeming execution authority and building direct agent runner"
+            );
             let redeemed = self
                 .redeem_for_runner(assembly, tool_policy.as_ref())
                 .await?;

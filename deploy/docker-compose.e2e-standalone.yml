@@ -270,6 +270,12 @@ services:
       # browser — see the oidc-mock service's comment for why that symmetry is
       # a hard requirement and not a convenience.
       OIDC_ISSUER_URL: "http://oidc.localhost:${E2E_OIDC_PORT:-9400}"
+      # The E2E stack only (ADR-0059 R4.1, issue 2547): critical actions ask
+      # for a sign-in younger than this, and the journeys run them from
+      # sessions signed in once at setup, up to a shard's 40 minutes earlier.
+      # The product default (15m) stays in every deploy path;
+      # scripts/ci/check-e2e-reauth-window.mjs keeps this value out of them.
+      ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: "24h"
       # Identity-provider egress guard: the mock sits on the compose network
       # (a private address) here and on loopback natively. Development only.
       ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"

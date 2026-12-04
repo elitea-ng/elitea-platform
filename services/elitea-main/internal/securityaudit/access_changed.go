@@ -24,6 +24,9 @@ const (
 	// role assigned or removed). Subject user; before and after are the
 	// person's roles of the mode; Source is the grant history source of
 	// R0.10 (console, api, scim, migration, bootstrap, operator, review).
+	// A direct grant of a role a SCIM group already gives (issue 2622)
+	// leaves the set unchanged: before equals after, and Fields names each
+	// role as "direct_grant:<role>".
 	AccessRoleAssignment AccessChangeKind = "role_assignment"
 	// AccessRolePermissions: a role's permission set was edited. Subject
 	// role; before and after are its permissions.
@@ -80,6 +83,20 @@ const (
 	// switch-off). The signal platform.control_disabled with the change kind
 	// break_glass_approval_off (R2.4) is derived from approval_off_requested.
 	AccessBreakGlassApproval AccessChangeKind = "break_glass_approval"
+	// AccessSessionReauthenticated: a limited sign-in renewed the
+	// authentication time of the browser session that started it, in place
+	// (ADR-0059 decision 5, "Path 1" step 4; issue 2597). Subject user; the
+	// AuthenticationRef is the session's stable reference; Fields
+	// ["authenticated_at", "session_secret"]: the session counts as recently
+	// authenticated, and its cookie value was replaced. No set changes.
+	AccessSessionReauthenticated AccessChangeKind = "session_reauthenticated"
+	// AccessBreakGlassFormAdmin: break_glass.refuse_form_admin changed
+	// (ADR-0059 R2.15, issue 2529). Subject configuration_section/break_glass;
+	// Fields ["refuse_form_admin"]; before and after are ["refuse_form_admin"]
+	// while the refusal is on and empty while it is off. ReasonCode is
+	// form_admin_refusal_on or form_admin_refusal_off; the switch-off opens
+	// the Form sessions of administrators beside single sign-on again.
+	AccessBreakGlassFormAdmin AccessChangeKind = "break_glass_form_admin"
 )
 
 var accessChangeKinds = map[AccessChangeKind]bool{
@@ -94,6 +111,8 @@ var accessChangeKinds = map[AccessChangeKind]bool{
 	AccessGlobalProviderRoute:      true,
 	AccessIdentityTrust:            true,
 	AccessBreakGlassApproval:       true,
+	AccessSessionReauthenticated:   true,
+	AccessBreakGlassFormAdmin:      true,
 }
 
 // Valid reports whether k is a known change kind.
@@ -105,7 +124,7 @@ func AccessChangeKinds() []AccessChangeKind {
 	return []AccessChangeKind{
 		AccessRoleAssignment, AccessRolePermissions, AccessRoleCreated, AccessRoleDeleted, AccessRoleRenamed,
 		AccessProjectPermissionsPushed, AccessTokenScopes, AccessProjectMembership, AccessGlobalProviderRoute,
-		AccessIdentityTrust, AccessBreakGlassApproval,
+		AccessIdentityTrust, AccessBreakGlassApproval, AccessSessionReauthenticated, AccessBreakGlassFormAdmin,
 	}
 }
 
@@ -130,9 +149,14 @@ type AccessChange struct {
 	Before []string
 	After  []string
 	// Fields names the fields a provider or trust change changed ("issuer",
-	// "secret", "base_url", "deleted", "created"), never their values.
+	// "secret", "base_url", "deleted", "created"), never their values. On an
+	// operator role_assignment or role_permissions change it is
+	// ["override_last_administrator"] when --override-last-administrator let
+	// the change remove the last administrator.
 	Fields []string
-	// Source is the grant history source of a role assignment (R0.10).
+	// Source is the grant history source of a role assignment (R0.10), and
+	// "operator" on the role_permissions event of the operator command's
+	// reset (`elitea-main admin-role reset`).
 	Source string
 	// Mode is the role mode of a role kind ("administration", "default").
 	Mode string
@@ -143,6 +167,17 @@ type AccessChange struct {
 	ReasonCode string
 	// Membership is set on AccessProjectMembership only.
 	Membership *MembershipFacts
+	// LockedRoles names, sorted, the roles the change touched that were
+	// locked when it was made: central roles with a built-in record (a row
+	// in elitea_auth.admin_role_seeds, adminaccess.StoredRole.Locked). On
+	// AccessRoleAssignment the touched roles are those assigned or removed
+	// and those of a direct grant; on AccessRolePermissions the subject
+	// role. Empty on every other kind: the roles API refuses to rename or
+	// delete a locked role, a new role has no record, and a project role is
+	// never locked. A consumer rates the change from this fact (ADR-0059
+	// R1.6) and never re-reads role state, which may have changed since.
+	// Added after R1.5: an event written before it has no locked_roles.
+	LockedRoles []string
 }
 
 // MembershipFacts are what R1.6 rates a central membership write by.
@@ -167,6 +202,9 @@ type accessData struct {
 	ElevationID string          `json:"elevation_id,omitempty"`
 	ReasonCode  string          `json:"reason_code,omitempty"`
 	Membership  *membershipData `json:"membership,omitempty"`
+	// LockedRoles is appended after the R1.5 fields and omitted when empty,
+	// so an event without it encodes to the bytes it was chained with.
+	LockedRoles []string `json:"locked_roles,omitempty"`
 }
 
 type membershipData struct {
@@ -188,6 +226,7 @@ func (c *AccessChange) data() *accessData {
 		Fields:      c.Fields,
 		ElevationID: c.ElevationID,
 		ReasonCode:  c.ReasonCode,
+		LockedRoles: c.LockedRoles,
 	}
 	if c.Membership != nil {
 		d.Membership = &membershipData{
@@ -230,8 +269,11 @@ func (c *AccessChange) validate(e SecurityEvent) error {
 			return err
 		}
 	}
+	if len(c.LockedRoles) > 0 && c.Kind != AccessRoleAssignment && c.Kind != AccessRolePermissions {
+		return fmt.Errorf("%w: locked roles belong to a role assignment or a role permissions change only", ErrInvalidEvent)
+	}
 	for name, set := range map[string][]string{
-		"before": c.Before, "after": c.After, "fields": c.Fields,
+		"before": c.Before, "after": c.After, "fields": c.Fields, "locked_roles": c.LockedRoles,
 	} {
 		if len(set) > maxAccessSetItems {
 			return fmt.Errorf("%w: access.%s exceeds %d items", ErrInvalidEvent, name, maxAccessSetItems)

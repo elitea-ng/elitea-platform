@@ -274,3 +274,121 @@ func TestBreakGlassSectionNeedsItsPermission(t *testing.T) {
 		t.Error("the schema list hides break_glass from a holder of access.breakglass.manage")
 	}
 }
+
+// break_glass.refuse_form_admin (ADR-0059 R2.15): a boolean of the section,
+// off by default. A value of another type is a 400; true is stored and is
+// what the resolver reads, together with an enabled identity provider.
+func TestBreakGlassRefuseFormAdminIsABooleanTheResolverReads(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	router := breakGlassRouter(t, pool, breakGlassResolver(nil, adminaccess.AccessBreakglassManage))
+	previous := adminaccess.CurrentSignInPlanes()
+	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{SingleSignOnFromEnvironment: true, SingleSignOnMounted: true, FormSignIn: true})
+	t.Cleanup(func() { adminaccess.SetSignInPlanes(previous) })
+
+	if refused, err := adminaccess.FormAdministrationRefused(t.Context(), pool); err != nil || refused {
+		t.Fatalf("by default: refused %v (%v), want off", refused, err)
+	}
+	for _, value := range []any{"true", 1} {
+		if code, body := saveBreakGlass(t, router, map[string]any{platformconfig.KeyBreakGlassRefuseFormAdmin: value}); code != http.StatusBadRequest {
+			t.Errorf("%v: status %d (%s), want 400", value, code, body.Error)
+		}
+	}
+	if code, body := saveBreakGlass(t, router, map[string]any{platformconfig.KeyBreakGlassRefuseFormAdmin: true}); code != http.StatusOK {
+		t.Fatalf("true: status %d (%s), want 200", code, body.Error)
+	}
+	if refused, err := adminaccess.FormAdministrationRefused(t.Context(), pool); err != nil || !refused {
+		t.Fatalf("saved on, OIDC from the environment: refused %v (%v), want on", refused, err)
+	}
+	// OIDC configured but the single sign-on plane not mounted: no refusal.
+	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{SingleSignOnFromEnvironment: true, FormSignIn: true})
+	if refused, err := adminaccess.FormAdministrationRefused(t.Context(), pool); err != nil || refused {
+		t.Fatalf("saved on, single sign-on not mounted: refused %v (%v), want off", refused, err)
+	}
+	adminaccess.SetSignInPlanes(adminaccess.SignInPlanes{FormSignIn: true})
+	if refused, err := adminaccess.FormAdministrationRefused(t.Context(), pool); err != nil || refused {
+		t.Fatalf("saved on, no identity provider: refused %v (%v), want off", refused, err)
+	}
+}
+
+// formAdminEvents answers the reason codes of the
+// admin.access.break_glass_form_admin events of the outbox, in order.
+func formAdminEvents(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `
+SELECT event -> 'data' -> 'access' ->> 'reason_code'
+FROM elitea_runtime.security_audit_outbox
+WHERE event_type = $1 AND event -> 'data' ->> 'action' = 'admin.access.break_glass_form_admin'
+ORDER BY seq`, string(securityaudit.TypeAdminAccessChanged))
+	if err != nil {
+		t.Fatalf("read the outbox: %v", err)
+	}
+	defer rows.Close()
+	var codes []string
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			t.Fatal(err)
+		}
+		codes = append(codes, code)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return codes
+}
+
+// Switching refuse_form_admin on needs only the section; switching it off
+// needs a standing super_admin, like switching approval off. Each change
+// writes one admin.access.changed event in the save's transaction, and a
+// save that changes nothing writes none.
+func TestBreakGlassRefuseFormAdminOffNeedsAStandingSuperAdmin(t *testing.T) {
+	pool := newPATExpiryCorpusPool(t)
+	on := map[string]any{platformconfig.KeyBreakGlassRefuseFormAdmin: true}
+	off := map[string]any{platformconfig.KeyBreakGlassRefuseFormAdmin: false}
+	section := breakGlassRouter(t, pool, breakGlassResolver(nil, adminaccess.AccessBreakglassManage))
+
+	// Off while it is already off changes nothing and is allowed.
+	if code, body := saveBreakGlass(t, section, off); code != http.StatusOK {
+		t.Fatalf("off while off: %d %s", code, body.Error)
+	}
+	if code, body := saveBreakGlass(t, section, on); code != http.StatusOK {
+		t.Fatalf("on by a holder of the section: %d %s", code, body.Error)
+	}
+	if code, body := saveBreakGlass(t, section, on); code != http.StatusOK {
+		t.Fatalf("on while on: %d %s", code, body.Error)
+	}
+	if events := formAdminEvents(t, pool); !slices.Equal(events, []string{"form_admin_refusal_on"}) {
+		t.Fatalf("events = %v, want one form_admin_refusal_on", events)
+	}
+
+	for name, resolver := range map[string]permissionResolverFunc{
+		"a holder of the section": breakGlassResolver(nil, adminaccess.AccessBreakglassManage),
+		"super_admin only by an elevation": breakGlassResolver([]string{adminaccess.SuperAdminPermission},
+			adminaccess.AccessBreakglassManage),
+	} {
+		if code, _ := saveBreakGlass(t, breakGlassRouter(t, pool, resolver), off); code != http.StatusForbidden {
+			t.Errorf("off by %s: status %d, want 403", name, code)
+		}
+	}
+	if !storedBreakGlass(t, pool).Bool(platformconfig.KeyBreakGlassRefuseFormAdmin, false) {
+		t.Fatal("a refused switch-off was stored")
+	}
+
+	superAdmin := breakGlassResolver(nil, adminaccess.AccessBreakglassManage, adminaccess.SuperAdminPermission)
+	failing := breakGlassRouter(t, pool, superAdmin, admin.WithAccessAuditAppender(securityaudit.FailingAppender{}))
+	if code, _ := saveBreakGlass(t, failing, off); code != http.StatusInternalServerError {
+		t.Fatalf("a switch-off whose event fails answered %d, want 500", code)
+	}
+	if !storedBreakGlass(t, pool).Bool(platformconfig.KeyBreakGlassRefuseFormAdmin, false) {
+		t.Fatal("a switch-off without its event was stored")
+	}
+	if code, body := saveBreakGlass(t, breakGlassRouter(t, pool, superAdmin), off); code != http.StatusOK {
+		t.Fatalf("off by a standing super_admin: %d %s", code, body.Error)
+	}
+	if storedBreakGlass(t, pool).Bool(platformconfig.KeyBreakGlassRefuseFormAdmin, true) {
+		t.Fatal("the switch-off was not stored")
+	}
+	if events := formAdminEvents(t, pool); !slices.Equal(events, []string{"form_admin_refusal_on", "form_admin_refusal_off"}) {
+		t.Fatalf("events = %v, want on then off", events)
+	}
+}

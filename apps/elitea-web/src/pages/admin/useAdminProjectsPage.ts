@@ -15,8 +15,8 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { t } from '@/shared/i18n';
 
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
-import { adminUiShowsControlFor } from './adminUiConfig';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
+import { useAdminConsole } from './api/adminConsoleApi';
 import { useAdminWritable } from './adminWriteAccess';
 import { downloadCsv, fetchAllPages } from './adminCsv';
 import { buildAdminProjectsCsv } from './adminProjectsCsv';
@@ -122,6 +122,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
   // At the `read` level of the projects item the writes are disabled, not
   // hidden, and go through the read-only guard (R3.4b, issue 2613).
   const access = useAdminWritable(ADMIN_ITEM.projects);
+  const editsProjects = useAdminConsole().holdsAction(ADMIN_ACTION.projectsEdit) === true;
 
   const listQuery = useAdminProjects({
     limit: ADMIN_PROJECTS_PAGE_SIZE,
@@ -282,7 +283,7 @@ export function useAdminProjectsPage(): AdminProjectsPageState {
     memberProject,
     activityProject,
     cloudExecutorProject,
-    canEditProjects: access.writable && adminUiShowsControlFor(ADMIN_ACTION_PERMISSION.projectsEdit),
+    canEditProjects: access.writable && editsProjects,
 
     onTabChange,
     onSearchChange,

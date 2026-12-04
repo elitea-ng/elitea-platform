@@ -52,7 +52,7 @@ import { BasicAccordion, type AccordionItem } from '@/shared/ui/BasicAccordion';
 import { t } from '@/shared/i18n';
 
 import { TimeLine } from '../run-state-timeline';
-import { RunStatus, StateItemView, StateValueModal } from './RunStateDialog.parts';
+import { RunFailureBanner, RunStatus, StateItemView, StateValueModal } from './RunStateDialog.parts';
 import { HeaderActions } from './RunStateDialog.status';
 import { isRunFinished, stepStateValues } from './runStateValues';
 import {
@@ -102,6 +102,18 @@ interface SelectedStateValue {
   readonly value: unknown;
 }
 
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+function firstNonEmptyString(values: readonly unknown[]): string | undefined {
+  for (const value of values) {
+    const found = nonEmptyString(value);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 export function RunStateDialog(props: RunStateDialogProps): ReactNode {
   const { data, state, open, onClose, onStop, onDelete, editorHeight = 0, editorWidth = 0 } = props;
 
@@ -114,6 +126,10 @@ export function RunStateDialog(props: RunStateDialogProps): ReactNode {
   const lastOuterIndex = findLastOuterStepIndex(steps);
   const effectiveSelectedStep = steps.length > 0 ? Math.min(selectedStep, steps.length - 1) : 0;
   const variables = useMemo(() => Object.keys(state ?? { input: '', messages: [] }), [state]);
+  const isErrorStatus = data.status === FlowEditorConstants.PipelineStatus.Error;
+  const failureCode = nonEmptyString(data['failureCode']);
+  const supportRef = firstNonEmptyString([data['supportRef'], data['executionId'], data['taskId']]);
+  const rawFailureMessage = firstNonEmptyString([data['error'], steps[effectiveSelectedStep]?.error]);
 
   const onSelect = useCallback((index: number) => setSelectedStep(index), []);
 
@@ -184,6 +200,13 @@ export function RunStateDialog(props: RunStateDialogProps): ReactNode {
               </Box>
             </Box>
             <Box sx={contentContainerSx}>
+              {isErrorStatus && (
+                <RunFailureBanner
+                  failureCode={failureCode}
+                  rawMessage={rawFailureMessage}
+                  supportRef={supportRef}
+                />
+              )}
               <TimeLine
                 key={data.label}
                 steps={steps}

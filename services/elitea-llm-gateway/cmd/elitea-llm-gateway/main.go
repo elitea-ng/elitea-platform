@@ -32,14 +32,19 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/logx"
+	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/libs/go/secretstrength"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/api"
@@ -53,6 +58,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalkeys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 )
 
@@ -61,7 +68,7 @@ func main() {
 
 	level := new(slog.LevelVar)
 	level.Set(parseLevel(cfg.LogLevel))
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+	logger := slog.New(logx.Wrap(newPostgresRedactingHandler(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level})), describeForLog))
 	slog.SetDefault(logger)
 
 	// A configuration value that must never fall back to a default is wrong:
@@ -95,6 +102,16 @@ func main() {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
+
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{},
+		propagation.Baggage{},
+	))
+	obsProvider, err := observability.New(ctx, observability.ConfigFromEnv("elitea-llm-gateway", ""))
+	if err != nil {
+		logger.Error("FATAL: failed to initialize observability", "err", err)
+		os.Exit(1)
+	}
 
 	// Base mux, passed to the server as its http.Handler; the /llm chi router
 	// is mounted below once the embedded bifrost client is available. /healthz
@@ -160,6 +177,21 @@ func main() {
 	// armed with different values.
 	hopMarker := hopmarker.New([]byte(cfg.HopSecret))
 	logHopMarkerMode(logger, hopMarker.Armed())
+
+	// ADR-0058 E0.14d (#2640): the security signal keys, the content digest
+	// key and the signing key. Unlike the vault master key above, a missing
+	// or invalid key never stops the gateway: Load never fails, the feature
+	// that needs the key is off, one log line per change of state, and
+	// gateway_signal_key_state on /metrics reports it. The files are read
+	// again every 30 seconds, so a key mounted later is picked up.
+	signalKeys := signalkeys.Load(signalkeys.Config{Lookup: os.LookupEnv, Logger: logger})
+	go signalKeys.Run(ctx)
+	// ADR-0058 E1.3 (#2344): the signer of the security signal messages
+	// the gateway publishes; elitea-main refuses a message it cannot
+	// verify. With no signing key it is off and signs nothing. The
+	// publisher (E1.4a, #2345) takes this signer;
+	// gateway_security_signal_sign_total counts its results.
+	signalSigner := signalpub.New(signalKeys.Signer())
 
 	// Keyless PLATFORM credentials (GATEWAY_WORKLOAD_IDENTITY_ENABLED). ONE
 	// token source serves both halves — the Account for /llm traffic and the
@@ -274,6 +306,9 @@ func main() {
 	var (
 		budgetOpts []llmproxy.HandlerOption
 		govStore   *governance.GovernanceStore
+		// signalResolver fills the application id of a security signal
+		// (#2345): the agent resolver below, when there is a database.
+		signalResolver signalpub.AgentResolver
 	)
 	nc := srv.NATS()
 	if nc != nil && pool != nil {
@@ -396,6 +431,7 @@ func main() {
 			Resolver: agentResolver,
 		})
 		budgetOpts = append(budgetOpts, llmproxy.WithAgentResolver(agentResolver))
+		signalResolver = agentResolver
 		if policyStore.Current().HasAgentGuardrails() {
 			logger.Info("GUARDRAIL AGENT SCOPE ENABLED: agent-scoped guardrail rows resolve the run's agent from " +
 				"the database, with or without NATS. A failed lookup applies the row's fail mode. " +
@@ -430,7 +466,10 @@ func main() {
 
 	// Mounted here, after the limiter exists, so both can report its state.
 	natsConfigured := cfg.NATSURL != ""
-	mux.Handle("/metrics", makeMetricsHandler(gatewayMetrics(rateLimitsMetric(policyLimiter, natsConfigured, rateRules(policyStore))...)))
+	mux.Handle("/metrics", makeMetricsHandler(gatewayMetrics(append(
+		rateLimitsMetric(policyLimiter, natsConfigured, rateRules(policyStore)),
+		signalKeysMetric(signalKeys),
+		signalSignMetric(signalSigner))...)))
 	// /readyz reads the LIVE enforcement plane (plane, plane.unwired), not the
 	// store this goroutine saw at boot: the monitor's NATS recovery can install
 	// enforcement while the process runs, and a pod that recovers must return
@@ -536,6 +575,14 @@ func main() {
 		// so the edge audits a call once.
 		handlerOpts = append(handlerOpts, llmproxy.WithMeteredLedger(&llmproxy.PoolMeteredLedger{Pool: pool}))
 	}
+	// ADR-0058 E1.4a (#2345): the asynchronous security signal publisher.
+	// Nothing on the request path waits for it; nil without NATS.
+	signalPublisher := buildSignalPublisher(natsConfigured, srv.NATS, signalSigner, signalResolver, logger)
+	handlerOpts = append(handlerOpts, llmproxy.WithSignalPublisher(signalPublisher))
+	// ADR-0058 E1.10c (#2651): the per-type count of signals never
+	// published, written to the database for elitea-main's
+	// platform.signal_dropped; off the request path.
+	stopFailureFlush := startFailureFlusher(signalPublisher, pool, logger)
 	logger.Info("stream disconnect billing configured",
 		"grace", cfg.StreamGrace, "drain_max_inflight", cfg.StreamDrainLimit)
 	logRealtimeMode(logger, cfg)
@@ -626,7 +673,7 @@ func main() {
 	// store after this goroutine passed the wiring block, and the drain has to
 	// see the store the handler actually billed through (issue #315).
 	if err := shutdownSequence(context.Background(), handler,
-		newGatewayServers(srv, gatewayGRPC, cfg.ShutdownTimeout),
+		signalFlushingServers{httpShutdowner: newGatewayServers(srv, gatewayGRPC, cfg.ShutdownTimeout), signals: signalPublisher, stopFlush: stopFailureFlush},
 		handler, handler, plane.current()); err != nil {
 		slog.Error("gateway shutdown error", "err", err)
 		failed = true
@@ -648,6 +695,10 @@ func main() {
 	drainCtx, cancelDrain := context.WithTimeout(context.Background(), 5*time.Second)
 	requestLogger.Stop(drainCtx)
 	cancelDrain()
+
+	if !shutdownObservability(obsProvider, logger) {
+		failed = true
+	}
 
 	if failed {
 		os.Exit(1)
@@ -1127,6 +1178,76 @@ type gatewayMetric struct {
 	kind string
 	help string
 	v    expvar.Var
+	// samples, when set, writes one labelled line per sample in place of
+	// the single unlabelled value of v.
+	samples func() []metricSample
+}
+
+// metricSample is one labelled line of a gatewayMetric.
+type metricSample struct {
+	// labels is the rendered label set, such as `key="gateway_signing"`.
+	labels string
+	value  int
+}
+
+// metricSignalKeyState is the name of the security signal key gauge.
+const metricSignalKeyState = "gateway_signal_key_state"
+
+// signalKeysMetric is gateway_signal_key_state{key}: 1 present, 0 missing,
+// -1 invalid, one line per key (ADR-0058 E0.14d, #2640). The label is a key
+// kind, a closed set; no key byte or path is ever a label.
+func signalKeysMetric(keys *signalkeys.Set) gatewayMetric {
+	samples := func() []metricSample {
+		var out []metricSample
+		for _, e := range keys.States() {
+			out = append(out, metricSample{labels: `key="` + string(e.Kind) + `"`, value: e.State.GaugeValue()})
+		}
+		return out
+	}
+	return gatewayMetric{
+		name: metricSignalKeyState,
+		kind: "gauge",
+		help: "State of each security signal key of the gateway: 1 present, 0 missing, -1 invalid. A key that is not present turns its feature off; model calls are served.",
+		v: expvar.Func(func() any {
+			out := map[string]int{}
+			for _, sample := range samples() {
+				out[sample.labels] = sample.value
+			}
+			return out
+		}),
+		samples: samples,
+	}
+}
+
+// metricSignalSign is the name of the security signal sign counter.
+const metricSignalSign = "gateway_security_signal_sign_total"
+
+// signalSignMetric is gateway_security_signal_sign_total{result}: the
+// security signal messages the signer was asked to sign, by result
+// (signed, key_missing, bad_message; ADR-0058 E1.3, #2344). The label is a
+// closed set; no key byte, signature or message content is ever a label.
+func signalSignMetric(signer *signalpub.Signer) gatewayMetric {
+	samples := func() []metricSample {
+		counts := signer.Counts()
+		out := make([]metricSample, 0, len(signalpub.Results))
+		for _, r := range signalpub.Results {
+			out = append(out, metricSample{labels: `result="` + r + `"`, value: int(counts[r])})
+		}
+		return out
+	}
+	return gatewayMetric{
+		name: metricSignalSign,
+		kind: "counter",
+		help: "Security signal messages the gateway was asked to sign, by result: signed, key_missing (no signing key: nothing is signed, elitea-main refuses unsigned messages), bad_message.",
+		v: expvar.Func(func() any {
+			out := map[string]int{}
+			for _, sample := range samples() {
+				out[sample.labels] = sample.value
+			}
+			return out
+		}),
+		samples: samples,
+	}
 }
 
 // gatewayMetrics lists every variable GET /metrics serves, in a fixed order.
@@ -1173,9 +1294,11 @@ func gatewayMetrics(extra ...gatewayMetric) []gatewayMetric {
 			v:    expvar.Get(name),
 		})
 	}
-	// ADR-0043: the guardrail verdicts that a failed INSERT dropped. The
-	// request log rows of the same batch are written, so the request log
-	// counters do not show this loss.
+	// ADR-0043: the guardrail verdicts that were dropped unwritten. A failed
+	// INSERT is retried and held (ADR-0058 E1.1); only an overflow of the held
+	// queue, a row the database refuses permanently, or the queue left at a
+	// clean shutdown drops. The request log rows of the same batch are
+	// written, so the request log counters do not show this loss.
 	metrics = append(metrics, gatewayMetric{
 		name: llmproxy.MetricGuardrailAgentUnresolved,
 		kind: "counter",
@@ -1184,8 +1307,22 @@ func gatewayMetrics(extra ...gatewayMetric) []gatewayMetric {
 	}, gatewayMetric{
 		name: requestlog.MetricGuardrailVerdictWriteFailures,
 		kind: "counter",
-		help: "Count of guardrail verdicts dropped because their INSERT failed. The request log rows of the batch are written.",
+		help: "Count of guardrail verdicts dropped unwritten: a failed INSERT is retried and held for the next batch; only an overflow of the held queue (oldest first, not counted while the table is missing), a row the database refuses permanently, or the queue left at shutdown drops. A crash is not counted.",
 		v:    expvar.Get(requestlog.MetricGuardrailVerdictWriteFailures),
+	}, gatewayMetric{
+		// ADR-0058 E1.1: the verdict INSERTs whose outcome was unknown (the
+		// connection failed after the statement was sent) and that were
+		// written again; each may have left a duplicate with the same event_id.
+		name: requestlog.MetricGuardrailVerdictUnknownOutcome,
+		kind: "counter",
+		help: "Count of guardrail verdict INSERTs retried after an unknown outcome (the connection failed after the statement was sent). Each may leave duplicate verdict rows with the same event_id; readers that join on event_id see one fact.",
+		v:    expvar.Get(requestlog.MetricGuardrailVerdictUnknownOutcome),
+	}, gatewayMetric{
+		// ADR-0058 E1.1: the request-log records a full buffer dropped.
+		name: requestlog.MetricRequestLogDropped,
+		kind: "counter",
+		help: "Count of request-log records dropped because the bounded request-log buffer was full. A dropped row is also a lost table backstop for a refused request's security signal.",
+		v:    expvar.Get(requestlog.MetricRequestLogDropped),
 	})
 	// Issue #323: the audio money-path controls. An audio provider may sell by
 	// the second or by the character, not by the token. The gateway prices all
@@ -1257,6 +1394,9 @@ func gatewayMetrics(extra ...gatewayMetric) []gatewayMetric {
 			v:    expvar.Get(failmode.MetricBudgetRecoveryFailuresTotal),
 		},
 	)
+	// ADR-0058 E1.4a (#2345): the security signal publisher's plain
+	// counters.
+	metrics = append(metrics, signalPublisherMetrics()...)
 	return metrics
 }
 
@@ -1363,6 +1503,12 @@ func makeMetricsHandler(metrics []gatewayMetric) http.HandlerFunc {
 			}
 			b.WriteString("# HELP " + m.name + " " + m.help + "\n")
 			b.WriteString("# TYPE " + m.name + " " + m.kind + "\n")
+			if m.samples != nil {
+				for _, sample := range m.samples() {
+					b.WriteString(m.name + "{" + sample.labels + "} " + strconv.Itoa(sample.value) + "\n")
+				}
+				continue
+			}
 			b.WriteString(m.name + " " + m.v.String() + "\n")
 		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")

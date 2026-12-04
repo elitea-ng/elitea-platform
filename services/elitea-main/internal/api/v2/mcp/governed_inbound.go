@@ -29,6 +29,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -164,8 +166,7 @@ func (g *GovernedInbound) serveOAuth(w http.ResponseWriter, r *http.Request, nex
 		refuse(w, challenge+`, error="invalid_token"`)
 		return
 	case err != nil:
-		g.logger.WarnContext(r.Context(), "governed MCP inbound user resolution unavailable")
-		http.Error(w, `{"error":"authentication unavailable"}`, http.StatusServiceUnavailable)
+		httperr.Write(w, r, g.logger, http.StatusServiceUnavailable, faults.New(faults.McpAuthenticationUnavailable, err))
 		return
 	}
 	ctx := auth.ContextWithAuthenticatedUser(r.Context(), user, auth.AuthenticationSourceToken)

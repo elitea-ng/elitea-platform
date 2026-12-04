@@ -1,0 +1,307 @@
+package signalconfig
+
+// The security signal configuration (ADR-0058 decision 8, story E0.10a,
+// issue 2337): the config.changed event of a security_signals section save,
+// and the project severity override store (shared 0303,
+// elitea_runtime.security_signal_project_settings). Every change is one
+// security audit event in the transaction of the write, carrying the keys
+// (or the type and row) changed and never a value that could hold text.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"regexp"
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+)
+
+// Actions of the config.changed events of the security signal configuration.
+const (
+	ActionSecuritySignalsConfigChanged  = "config.security_signals.changed"
+	ActionSecuritySignalsProjectSet     = "config.security_signals.project_override.set"
+	ActionSecuritySignalsProjectDeleted = "config.security_signals.project_override.deleted"
+)
+
+// Resource types of those events.
+const (
+	securitySignalsConfigResource  = "platform_config"
+	securitySignalsProjectResource = "security_signal_project_settings"
+)
+
+var (
+	securitySignalsAuditOnce     sync.Once
+	securitySignalsAuditAppender *securityaudit.PostgresAppender
+	securitySignalsAuditErr      error
+)
+
+func securitySignalsAppender() (*securityaudit.PostgresAppender, error) {
+	securitySignalsAuditOnce.Do(func() {
+		securitySignalsAuditAppender, securitySignalsAuditErr = securityaudit.NewPostgresAppender("elitea-main")
+	})
+	return securitySignalsAuditAppender, securitySignalsAuditErr
+}
+
+// auditReasonPart keeps a reason code inside the audit grammar.
+var auditReasonPart = regexp.MustCompile(`^[a-z0-9][a-z0-9_.:-]{0,100}$`)
+
+// RecordSecuritySignalsConfigChangeTx appends the one config.changed event
+// of a security_signals save, in its transaction. prior is the section as
+// stored before the save, saved the keys of the save. The reasons name the
+// keys whose value changed ("key:<name>"), or "no_change", then each
+// severity override the save set or changed ("override:<severity>:<type>"
+// or "override:<severity>:<type>:<row>") and removed
+// ("override_removed:<type>[:<row>]"). Type names, rows and severities are
+// registry values, never free text. Past maxOverrideReasons the rest is one
+// "override_changes_more:<n>".
+func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior platformconfig.Values, saved map[string]any, author string) error {
+	changed := make([]string, 0, len(saved))
+	for key, value := range saved {
+		if old, ok := prior[key]; ok && decodedJSONEqual(old, value) {
+			continue
+		}
+		if auditReasonPart.MatchString(key) {
+			changed = append(changed, "key:"+key)
+		}
+	}
+	sort.Strings(changed)
+	if len(changed) == 0 {
+		changed = []string{"no_change"}
+	}
+	if _, ok := saved[KeySecuritySignalsSeverityOverrides]; ok {
+		changed = append(changed, overrideChangeReasons(prior, platformconfig.Values(saved))...)
+	}
+	appender, err := securitySignalsAppender()
+	if err != nil {
+		return fmt.Errorf("security signals config: the audit appender: %w", err)
+	}
+	if _, err := appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
+		Type:         securityaudit.TypeConfigChanged,
+		Action:       ActionSecuritySignalsConfigChanged,
+		Effect:       securityaudit.EffectAllow,
+		Reasons:      changed,
+		PrincipalRef: author,
+		ResourceType: securitySignalsConfigResource,
+		ResourceID:   securitySignalsConfigResource + ":" + SectionSecuritySignals,
+	}); err != nil {
+		return fmt.Errorf("security signals config: append the audit event: %w", err)
+	}
+	return nil
+}
+
+// maxOverrideReasons keeps the event within the audit list bound (32) next
+// to the key reasons (at most 6).
+const maxOverrideReasons = 24
+
+// overrideChangeReasons lists the overrides a save set, changed or removed.
+func overrideChangeReasons(prior, saved platformconfig.Values) []string {
+	index := func(v platformconfig.Values) map[string]securitysignal.Severity {
+		out := map[string]securitysignal.Severity{}
+		for _, o := range SecuritySignalSettingsFromValues(v).SeverityOverrides {
+			target := o.Type
+			if o.RowKey != "" {
+				target += ":" + o.RowKey
+			}
+			out[target] = o.Severity
+		}
+		return out
+	}
+	before, after := index(prior), index(saved)
+	var reasons []string
+	for target, sev := range after {
+		if old, ok := before[target]; !ok || old != sev {
+			reasons = append(reasons, "override:"+string(sev)+":"+target)
+		}
+	}
+	for target := range before {
+		if _, ok := after[target]; !ok {
+			reasons = append(reasons, "override_removed:"+target)
+		}
+	}
+	sort.Strings(reasons)
+	kept := reasons[:0]
+	more := 0
+	for _, r := range reasons {
+		if len(kept) < maxOverrideReasons && auditReasonCode.MatchString(r) {
+			kept = append(kept, r)
+		} else {
+			more++
+		}
+	}
+	if more > 0 {
+		kept = append(kept, "override_changes_more:"+strconv.Itoa(more))
+	}
+	return kept
+}
+
+// auditReasonCode is the audit grammar of one reason.
+var auditReasonCode = regexp.MustCompile(`^[a-z0-9][a-z0-9_.:-]{0,127}$`)
+
+// decodedJSONEqual compares two decoded JSON values after one encoding round, so a
+// stored float64 and a saved float64 of the same number are equal.
+func decodedJSONEqual(a, b any) bool {
+	var na, nb any
+	ea, errA := json.Marshal(a)
+	eb, errB := json.Marshal(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	_ = json.Unmarshal(ea, &na)
+	_ = json.Unmarshal(eb, &nb)
+	return reflect.DeepEqual(na, nb)
+}
+
+// ErrSecuritySignalProjectOverride refuses a project override.
+var ErrSecuritySignalProjectOverride = errors.New("security signal project override refused")
+
+// ListSecuritySignalProjectOverridesVia reads every project override row
+// (ProjectOverrideLoader).
+func ListSecuritySignalProjectOverridesVia(ctx context.Context, query platformconfig.QueryFunc) ([]ProjectSeverityOverride, error) {
+	return listProjectOverrides(ctx, query, `
+SELECT project_id, signal_type, row_key, severity, updated_by, updated_at
+FROM elitea_runtime.security_signal_project_settings
+ORDER BY project_id, signal_type, row_key`)
+}
+
+// ListSecuritySignalProjectOverridesTx reads one project's rows.
+func ListSecuritySignalProjectOverridesTx(ctx context.Context, tx pgx.Tx, projectID int64) ([]ProjectSeverityOverride, error) {
+	return listProjectOverrides(ctx, txQuery(tx), `
+SELECT project_id, signal_type, row_key, severity, updated_by, updated_at
+FROM elitea_runtime.security_signal_project_settings
+WHERE project_id = $1
+ORDER BY signal_type, row_key`, projectID)
+}
+
+func txQuery(tx pgx.Tx) platformconfig.QueryFunc {
+	return func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
+		return tx.Query(ctx, sql, args...)
+	}
+}
+
+func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, sql string, args ...any) ([]ProjectSeverityOverride, error) {
+	rows, err := query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ProjectSeverityOverride
+	for rows.Next() {
+		var (
+			o        ProjectSeverityOverride
+			severity string
+			by       int64
+			at       time.Time
+		)
+		if err := rows.Scan(&o.ProjectID, &o.Type, &o.RowKey, &severity, &by, &at); err != nil {
+			return nil, err
+		}
+		o.Severity = securitysignal.Severity(severity)
+		o.UpdatedBy, o.UpdatedAt = strconv.FormatInt(by, 10), at
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// SetSecuritySignalProjectOverrideTx writes one project override and its
+// config.changed event. It refuses an unknown type or row, a severity below
+// the platform's effective value of any row it changes (read in tx), and a
+// new row past MaxSeverityOverrides for the project.
+func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *securitysignal.Registry, projectID int64, o SeverityOverride, authorID int64) error {
+	if projectID <= 0 || authorID <= 0 {
+		return fmt.Errorf("%w: a project and an author are required", ErrSecuritySignalProjectOverride)
+	}
+	if reg == nil {
+		reg = securitysignal.Builtin()
+	}
+	// One writer per project at a time: the cap and the check see the rows
+	// of the project as they are.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, int32(0x0303_2337), int32(projectID%(1<<31))); err != nil {
+		return fmt.Errorf("security signal project override: lock: %w", err)
+	}
+	values, err := platformconfig.LoadVia(ctx, txQuery(tx), SectionSecuritySignals)
+	if err != nil {
+		return fmt.Errorf("security signal project override: read the platform section: %w", err)
+	}
+	platform := SecuritySignalSettingsFromValues(values).SeverityOverrides
+	existing, err := ListSecuritySignalProjectOverridesTx(ctx, tx, projectID)
+	if err != nil {
+		return fmt.Errorf("security signal project override: read the project rows: %w", err)
+	}
+	set := NewSeverityOverrideSet(reg, platform, existing)
+	if err := set.CheckProjectOverride(o); err != nil {
+		return fmt.Errorf("%w: %w", ErrSecuritySignalProjectOverride, err)
+	}
+	if !set.HasProjectOverride(projectID, o) && len(existing) >= MaxSeverityOverrides {
+		return fmt.Errorf("%w: a project holds at most %d overrides", ErrSecuritySignalProjectOverride, MaxSeverityOverrides)
+	}
+	if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by, updated_at)
+VALUES ($1, $2, $3, $4, $5, now())
+ON CONFLICT (project_id, signal_type, row_key)
+DO UPDATE SET severity = EXCLUDED.severity, updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at`,
+		projectID, o.Type, o.RowKey, string(o.Severity), authorID); err != nil {
+		return fmt.Errorf("security signal project override: write: %w", err)
+	}
+	return appendProjectOverrideEvent(ctx, tx, ActionSecuritySignalsProjectSet, projectID, o, authorID)
+}
+
+// DeleteSecuritySignalProjectOverrideTx removes one project override and
+// writes its config.changed event; false when there was none.
+func DeleteSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, projectID int64, signalType, rowKey string, authorID int64) (bool, error) {
+	if projectID <= 0 || authorID <= 0 {
+		return false, fmt.Errorf("%w: a project and an author are required", ErrSecuritySignalProjectOverride)
+	}
+	tag, err := tx.Exec(ctx, `
+DELETE FROM elitea_runtime.security_signal_project_settings
+WHERE project_id = $1 AND signal_type = $2 AND row_key = $3`, projectID, signalType, rowKey)
+	if err != nil {
+		return false, fmt.Errorf("security signal project override: delete: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	o := SeverityOverride{Type: signalType, RowKey: rowKey}
+	return true, appendProjectOverrideEvent(ctx, tx, ActionSecuritySignalsProjectDeleted, projectID, o, authorID)
+}
+
+func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID int64, o SeverityOverride, authorID int64) error {
+	reasons := []string{}
+	if auditReasonPart.MatchString(o.Type) {
+		reasons = append(reasons, "type:"+o.Type)
+	}
+	if o.RowKey == "" {
+		reasons = append(reasons, "row:all")
+	} else if auditReasonPart.MatchString(o.RowKey) {
+		reasons = append(reasons, "row:"+o.RowKey)
+	}
+	if o.Severity != "" {
+		reasons = append(reasons, "severity:"+string(o.Severity))
+	}
+	appender, err := securitySignalsAppender()
+	if err != nil {
+		return fmt.Errorf("security signal project override: the audit appender: %w", err)
+	}
+	if _, err := appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
+		Type:            securityaudit.TypeConfigChanged,
+		TenantProjectID: projectID,
+		Action:          action,
+		Effect:          securityaudit.EffectAllow,
+		Reasons:         reasons,
+		PrincipalRef:    strconv.FormatInt(authorID, 10),
+		ResourceType:    securitySignalsProjectResource,
+		ResourceID:      strconv.FormatInt(projectID, 10),
+	}); err != nil {
+		return fmt.Errorf("security signal project override: append the audit event: %w", err)
+	}
+	return nil
+}

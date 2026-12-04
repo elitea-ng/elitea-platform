@@ -1,5 +1,20 @@
 {
-  "areas": [],
+  "areas": [
+    {
+      "id": "security",
+      "label_key": "pages.admin.console.area.security",
+      "items": [
+        {
+          "id": "break-glass",
+          "label_key": "pages.admin.console.item.break-glass",
+          "level": "write"
+        }
+      ]
+    }
+  ],
+  "actions": [
+    "break_glass_request"
+  ],
   "roles": [
     {
       "name": "emergency_access",
@@ -7,6 +22,5 @@
       "built_in": true
     }
   ],
-  "elevation": null,
-  "admin_console_areas": true
+  "elevation": null
 }

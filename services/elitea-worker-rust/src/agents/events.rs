@@ -25,7 +25,8 @@ use serde_json::{Value, json};
 
 use super::direct_hitl::sensitive_call_identity;
 use super::graph::static_pause::{
-    STATIC_PAUSE_MESSAGE, STATIC_PAUSE_METADATA_KEY, StaticPauseMetadata,
+    ChildPrinterPauseData, PRINTER_CHILD_GUARDRAIL_TYPE, STATIC_PAUSE_MESSAGE,
+    STATIC_PAUSE_METADATA_KEY, StaticPauseMetadata,
 };
 use super::graph::{
     PIPELINE_APPLICATION_HITL_SCHEMA, PIPELINE_COMPLETED_CONTENT, PIPELINE_COMPLETED_METADATA_KEY,
@@ -87,6 +88,7 @@ const MAX_PROJECTED_EVENTS_PER_ADK_EVENT: usize = 3
     + 2 * MAX_TOOL_CALLS_PER_MODEL_TURN * MAX_TOOL_RESULT_CHUNKS
     + MAX_TOOL_OUTPUT_CHUNK_EVENTS_PER_ADK_EVENT;
 const MAX_ADK_EVENT_ID_BYTES: usize = 512;
+const MAX_DESCENDANT_THREAD_BYTES: usize = 1024;
 const MAX_ADK_PARTS_PER_EVENT: usize = 256;
 const MAX_CONTEXT_TEXT_BYTES: usize = 2_048;
 const MAX_COMPLETED_CONTENT_BYTES: usize = 4 * 1024 * 1024;
@@ -102,7 +104,7 @@ const PIPELINE_TOOL_HITL_SCHEMA: &str = "elitea.graph.tool-confirmation.v1";
 const PIPELINE_MCP_AUTH_SCHEMA: &str = "elitea.graph.mcp-authorization.v1";
 const PIPELINE_CLARIFYING_SCHEMA: &str = "elitea.graph.clarifying-question.v1";
 const MAX_PIPELINE_HITL_MESSAGE_BYTES: usize = 8 * 1024;
-const MAX_NESTED_PIPELINE_CHECKPOINTS: usize = 3;
+const MAX_NESTED_PIPELINE_CHECKPOINTS: usize = 6;
 const MAX_PIPELINE_INTERRUPT_MESSAGE_BYTES: usize = MAX_PIPELINE_HITL_MESSAGE_BYTES
     + MAX_NESTED_PIPELINE_CHECKPOINTS * (MAX_PIPELINE_NODE_IDENTITY_BYTES + 2);
 const MAX_PIPELINE_NODE_IDENTITY_BYTES: usize = 128;
@@ -1442,6 +1444,18 @@ impl AgentEventProjector {
                 self.state = ProjectionState::StaticComplete;
                 return Ok(batch);
             }
+            if child_interrupt.printer_pause {
+                let thread = self
+                    .context
+                    .graph_checkpoint_thread_id
+                    .as_deref()
+                    .ok_or_else(AgentEventProjectionError::invalid_state)?;
+                let binding =
+                    pipeline_printer_event_binding(event, &self.context.root_agent_name, thread)?;
+                self.pipeline_result = Some(binding.output().to_owned());
+                self.state = ProjectionState::PrinterComplete;
+                return Ok(batch);
+            }
             return replace_nested_interrupt_identity(
                 batch,
                 &child_interrupt.interrupt_id,
@@ -1945,9 +1959,16 @@ impl AgentEventProjector {
             child_event.branch.clear();
         }
         let mut batch = descendant.projector.project(&child_event)?;
-        if matches!(descendant.projector.state, ProjectionState::StaticComplete) {
+        if matches!(
+            descendant.projector.state,
+            ProjectionState::StaticComplete | ProjectionState::PrinterComplete
+        ) {
             let completion = CompletedAgentBrowserOutput {
-                content: STATIC_PAUSE_MESSAGE.to_owned(),
+                content: descendant
+                    .projector
+                    .pipeline_result
+                    .clone()
+                    .unwrap_or_else(|| STATIC_PAUSE_MESSAGE.to_owned()),
                 thread_id: descendant.projector.context.thread_id.clone(),
                 execution_finished: false,
                 context_info: Value::Null,
@@ -1998,6 +2019,7 @@ impl AgentEventProjector {
         match guardrail_type {
             "pipeline_node_recovery" => self.project_pipeline_node_recovery(event, &payload),
             "pipeline_static" => self.project_pipeline_static(event),
+            PRINTER_CHILD_GUARDRAIL_TYPE => self.project_pipeline_printer(event, &payload),
             "pipeline_hitl" => self.project_pipeline_hitl(event, &payload),
             "sensitive_tool" => self.project_pipeline_tool_confirmation(event, &payload),
             "mcp_auth" => self.project_pipeline_mcp_authorization(event, &payload),
@@ -4030,7 +4052,10 @@ impl AgentEventProjector {
         };
         if !self.active_tools.is_empty()
             && !static_tools
-            && !matches!(self.state, ProjectionState::StaticComplete)
+            && !matches!(
+                self.state,
+                ProjectionState::StaticComplete | ProjectionState::PrinterComplete
+            )
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
@@ -4597,7 +4622,7 @@ impl PipelineHitlData {
         {
             return Err(AgentEventProjectionError::invalid_state());
         }
-        Ok(())
+        validate_pipeline_hitl_message(&self.message)
     }
 }
 
@@ -5068,6 +5093,7 @@ pub(crate) struct PipelinePrinterEventBinding {
     checkpoint_id: String,
     output: String,
     metadata: PrinterPauseMetadata,
+    nested_checkpoints: Vec<NestedPipelineCheckpoint>,
 }
 
 impl PipelinePrinterEventBinding {
@@ -5079,6 +5105,16 @@ impl PipelinePrinterEventBinding {
     #[must_use]
     pub(crate) fn output(&self) -> &str {
         &self.output
+    }
+
+    #[must_use]
+    pub(crate) fn metadata(&self) -> &PrinterPauseMetadata {
+        &self.metadata
+    }
+
+    #[must_use]
+    pub(crate) fn nested_checkpoints(&self) -> &[NestedPipelineCheckpoint] {
+        &self.nested_checkpoints
     }
 
     #[must_use]
@@ -5099,6 +5135,44 @@ impl PipelinePrinterEventBinding {
     #[must_use]
     pub(crate) fn node_digest(&self) -> &str {
         &self.metadata.node_digest
+    }
+
+    pub(crate) fn public_proof(&self, event: &Event) -> Result<Value, AgentEventProjectionError> {
+        let payload = GraphInterruptPayload::from_event(event)
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        let path: Vec<Value> = self
+            .nested_checkpoints
+            .iter()
+            .map(|entry| {
+                json!({
+                    "node_name": entry.node_name(),
+                    "thread_id": entry.thread_id(),
+                    "checkpoint_id": entry.checkpoint_id(),
+                })
+            })
+            .collect();
+        let identity = serde_json::to_vec(&json!([
+            event.invocation_id,
+            payload.thread_id,
+            self.checkpoint_id,
+            self.metadata,
+            path
+        ]))
+        .map_err(|_| AgentEventProjectionError::invalid_state())?;
+        let pause_id = format!(
+            "pipeline-printer:sha256:{}",
+            hex(digest::digest(&digest::SHA256, &identity).as_ref())
+        );
+        Ok(json!({
+            "revision": 1,
+            "pause_id": pause_id,
+            "checkpoint_id": self.checkpoint_id,
+            "node_name": self.metadata.node_name,
+            "reset_node_name": self.metadata.reset_node_name,
+            "definition_digest": self.metadata.definition_digest,
+            "node_digest": self.metadata.node_digest,
+            "descendant_path": path,
+        }))
     }
 }
 
@@ -5361,6 +5435,65 @@ pub(crate) fn pipeline_mcp_auth_event_binding(
     pipeline_mcp_auth_event_binding_from_payload(event, &payload, root_agent_name, thread_id)
 }
 
+/// Sanitizes one text field for `fanout-interrupt-card.v1` (`<= max_bytes`
+/// UTF-8 bytes, no control chars or Unicode line/paragraph separators).
+fn sanitize_card_text(raw: &str, max_bytes: usize) -> Option<String> {
+    let mut cleaned = String::with_capacity(raw.len().min(max_bytes));
+    let mut prev_space = true;
+    for ch in raw.chars() {
+        if matches!(ch, '\r' | '\n' | '\t' | ' ' | '\u{2028}' | '\u{2029}') {
+            if !prev_space {
+                cleaned.push(' ');
+                prev_space = true;
+            }
+            continue;
+        }
+        if ch.is_control() {
+            continue;
+        }
+        cleaned.push(ch);
+        prev_space = false;
+    }
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut end = trimmed.len().min(max_bytes);
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    let bounded = trimmed[..end].trim_end();
+    (!bounded.is_empty()).then(|| bounded.to_owned())
+}
+
+/// Splits Printer pause output (`"<body>\n\n-----\n*<final_message>*"`) into
+/// separate user-facing card content (`display.message`, `<= 8192` bytes) and
+/// continuation guidance (`display.policy_message`, `<= 2048` bytes).
+fn fanout_printer_display_parts(raw: &str, fallback: &str) -> (String, Option<String>) {
+    const MAX_CARD_MESSAGE_BYTES: usize = 8192;
+    const MAX_CARD_POLICY_MESSAGE_BYTES: usize = 2048;
+    match raw.rsplit_once("\n\n-----\n") {
+        Some((body, tail)) => {
+            let content = sanitize_card_text(body, MAX_CARD_MESSAGE_BYTES);
+            let clean_tail = tail
+                .trim()
+                .strip_prefix('*')
+                .and_then(|rest| rest.strip_suffix('*'))
+                .unwrap_or(tail);
+            let guidance = sanitize_card_text(clean_tail, MAX_CARD_POLICY_MESSAGE_BYTES);
+            if let Some(message) = content {
+                (message, guidance)
+            } else {
+                (guidance.unwrap_or_else(|| fallback.to_owned()), None)
+            }
+        }
+        None => (
+            sanitize_card_text(raw, MAX_CARD_MESSAGE_BYTES).unwrap_or_else(|| fallback.to_owned()),
+            None,
+        ),
+    }
+}
+
 /// The card a fan-out child's replayed pause shows (contract §4), bound by the
 /// same typed bindings the root path uses and in the same order as
 /// `parallel_cards::child_card`. The digest covers the full private pending
@@ -5522,12 +5655,30 @@ pub(crate) fn fanout_card_parts(
             &pending,
         );
     }
-    let binding = pipeline_static_event_binding(event, root_agent_name, thread_id)?;
+    if let Ok(binding) = pipeline_static_event_binding(event, root_agent_name, thread_id) {
+        let pending = binding.public_proof(event)?;
+        let display = CardDisplay {
+            guardrail_type: "pipeline_static",
+            message: STATIC_PAUSE_MESSAGE.to_owned(),
+            node_name: Some(binding.metadata.node_name.clone()),
+            ..CardDisplay::default()
+        };
+        return parts(
+            CardKind::HitlNode,
+            &["continue".to_owned()],
+            display,
+            &pending,
+        );
+    }
+    let binding = pipeline_printer_event_binding(event, root_agent_name, thread_id)?;
     let pending = binding.public_proof(event)?;
+    let (message, policy_message) =
+        fanout_printer_display_parts(binding.output(), STATIC_PAUSE_MESSAGE);
     let display = CardDisplay {
         guardrail_type: "pipeline_static",
-        message: STATIC_PAUSE_MESSAGE.to_owned(),
-        node_name: Some(binding.metadata.node_name.clone()),
+        message,
+        node_name: Some(binding.node_name().to_owned()),
+        policy_message,
         ..CardDisplay::default()
     };
     parts(
@@ -5567,39 +5718,80 @@ fn pipeline_printer_event_binding_from_payload(
     root_agent_name: &str,
     thread_id: &str,
 ) -> Result<PipelinePrinterEventBinding, AgentEventProjectionError> {
-    validate_graph_interrupt_event_with_metadata_count(event, root_agent_name, 2)?;
-    let metadata = serde_json::from_str::<PrinterPauseMetadata>(
-        event
-            .provider_metadata
-            .get(PRINTER_PAUSE_METADATA_KEY)
-            .ok_or_else(AgentEventProjectionError::invalid_state)?,
-    )
-    .map_err(|_| AgentEventProjectionError::invalid_state())?;
-    if !metadata.validate()
-        || payload.kind != "after"
-        || payload.node.as_deref() != Some(metadata.node_name.as_str())
-        || payload.message.is_some()
-        || payload.data.is_some()
-        || payload.thread_id != thread_id
-        || !valid_graph_checkpoint_identity(&payload.checkpoint_id)
-        || event
-            .provider_metadata
-            .keys()
-            .any(|key| key != INTERRUPT_METADATA_KEY && key != PRINTER_PAUSE_METADATA_KEY)
-    {
+    if payload.thread_id != thread_id || !valid_graph_checkpoint_identity(&payload.checkpoint_id) {
         return Err(AgentEventProjectionError::invalid_state());
     }
-    let content = event
-        .content()
-        .ok_or_else(AgentEventProjectionError::invalid_state)?;
-    let [Part::Text { text }] = content.parts.as_slice() else {
+    if event
+        .provider_metadata
+        .contains_key(PRINTER_PAUSE_METADATA_KEY)
+    {
+        validate_graph_interrupt_event_with_metadata_count(event, root_agent_name, 2)?;
+        let metadata = serde_json::from_str::<PrinterPauseMetadata>(
+            event
+                .provider_metadata
+                .get(PRINTER_PAUSE_METADATA_KEY)
+                .ok_or_else(AgentEventProjectionError::invalid_state)?,
+        )
+        .map_err(|_| AgentEventProjectionError::invalid_state())?;
+        if !metadata.validate()
+            || payload.kind != "after"
+            || payload.node.as_deref() != Some(metadata.node_name.as_str())
+            || payload.message.is_some()
+            || payload.data.is_some()
+            || event
+                .provider_metadata
+                .keys()
+                .any(|key| key != INTERRUPT_METADATA_KEY && key != PRINTER_PAUSE_METADATA_KEY)
+        {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let content = event
+            .content()
+            .ok_or_else(AgentEventProjectionError::invalid_state)?;
+        let [Part::Text { text }] = content.parts.as_slice() else {
+            return Err(AgentEventProjectionError::invalid_state());
+        };
+        validate_pipeline_hitl_message(text)?;
+        if !elitea_agent_runtime::graph::printer::valid_printer_output(text) {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        return Ok(PipelinePrinterEventBinding {
+            checkpoint_id: payload.checkpoint_id.clone(),
+            output: text.clone(),
+            metadata,
+            nested_checkpoints: Vec::new(),
+        });
+    }
+    validate_graph_interrupt_event(event, root_agent_name)?;
+    if payload.kind != "dynamic" || payload.node.is_some() {
         return Err(AgentEventProjectionError::invalid_state());
-    };
-    validate_pipeline_hitl_message(text)?;
+    }
+    let (raw, nested_checkpoints) = pipeline_interrupt_data(payload, thread_id)?;
+    if nested_checkpoints.is_empty() {
+        return Err(AgentEventProjectionError::invalid_state());
+    }
+    let child = serde_json::from_value::<ChildPrinterPauseData>(raw)
+        .map_err(|_| AgentEventProjectionError::invalid_state())?;
+    if child.guardrail_type != PRINTER_CHILD_GUARDRAIL_TYPE || !child.metadata.validate() {
+        return Err(AgentEventProjectionError::invalid_state());
+    }
+    validate_pipeline_hitl_message(&child.output)?;
+    if !elitea_agent_runtime::graph::printer::valid_printer_output(&child.output) {
+        return Err(AgentEventProjectionError::invalid_state());
+    }
+    validate_pipeline_interrupt_message(
+        payload
+            .message
+            .as_deref()
+            .ok_or_else(AgentEventProjectionError::invalid_state)?,
+        &format!("Interrupt after '{}'", child.metadata.node_name),
+        &nested_checkpoints,
+    )?;
     Ok(PipelinePrinterEventBinding {
         checkpoint_id: payload.checkpoint_id.clone(),
-        output: text.clone(),
-        metadata,
+        output: child.output,
+        metadata: child.metadata,
+        nested_checkpoints,
     })
 }
 
@@ -5778,6 +5970,7 @@ struct NestedPipelineInterruptProjection {
     interrupt_id: String,
     call_digest: String,
     static_pause: bool,
+    printer_pause: bool,
 }
 
 #[allow(clippy::too_many_lines)] // Keep event validation, original lineage, and browser projection in one ordered path.
@@ -5850,9 +6043,18 @@ fn nested_pipeline_interrupt_child_event(
         return Ok(None);
     };
     let static_pause = guardrail_type == "pipeline_static";
+    let printer_pause = guardrail_type == PRINTER_CHILD_GUARDRAIL_TYPE;
     let leaf_static = if static_pause && nested.data.get("subgraph").is_none() {
         Some(
             serde_json::from_value::<StaticPauseMetadata>(nested.data.clone())
+                .map_err(|_| AgentEventProjectionError::invalid_state())?,
+        )
+    } else {
+        None
+    };
+    let leaf_printer = if printer_pause && nested.data.get("subgraph").is_none() {
+        Some(
+            serde_json::from_value::<ChildPrinterPauseData>(nested.data.clone())
                 .map_err(|_| AgentEventProjectionError::invalid_state())?,
         )
     } else {
@@ -5862,6 +6064,15 @@ fn nested_pipeline_interrupt_child_event(
         GraphInterruptPayload {
             kind: metadata.kind.clone(),
             node: Some(metadata.node_name.clone()),
+            message: None,
+            data: None,
+            thread_id: nested.thread.clone(),
+            checkpoint_id: nested.checkpoint_id.clone(),
+        }
+    } else if let Some(printer) = &leaf_printer {
+        GraphInterruptPayload {
+            kind: "after".to_owned(),
+            node: Some(printer.metadata.node_name.clone()),
             message: None,
             data: None,
             thread_id: nested.thread.clone(),
@@ -5894,6 +6105,13 @@ fn nested_pipeline_interrupt_child_event(
             serde_json::to_string(&metadata)
                 .map_err(|_| AgentEventProjectionError::invalid_state())?,
         );
+    } else if let Some(printer) = leaf_printer {
+        child_event.set_content(adk_rust::Content::new("assistant").with_text(printer.output));
+        child_event.provider_metadata.insert(
+            PRINTER_PAUSE_METADATA_KEY.to_owned(),
+            serde_json::to_string(&printer.metadata)
+                .map_err(|_| AgentEventProjectionError::invalid_state())?,
+        );
     }
     child_event.provider_metadata.insert(
         DESCENDANT_CONTAINER_INVOCATION_KEY.to_owned(),
@@ -5912,6 +6130,7 @@ fn nested_pipeline_interrupt_child_event(
         interrupt_id,
         call_digest,
         static_pause,
+        printer_pause,
     }))
 }
 
@@ -5944,6 +6163,33 @@ fn nested_pipeline_interrupt_identity(
             }
             let hash = format!("sha256:{}", hex(context.finish().as_ref()));
             (format!("pipeline-static:{hash}"), hash)
+        }
+        PRINTER_CHILD_GUARDRAIL_TYPE => {
+            pipeline_printer_event_binding_from_payload(
+                event,
+                payload,
+                root_agent_name,
+                root_thread_id,
+            )?;
+            let mut context = digest::Context::new(&digest::SHA256);
+            context.update(b"elitea.pipeline-printer-interrupt.v1\0");
+            let encoded = canonical_json(
+                payload
+                    .data
+                    .as_ref()
+                    .ok_or_else(AgentEventProjectionError::invalid_state)?,
+            )?;
+            for field in [
+                event.invocation_id.as_bytes(),
+                payload.thread_id.as_bytes(),
+                payload.checkpoint_id.as_bytes(),
+                encoded.as_slice(),
+            ] {
+                context.update(&(field.len() as u64).to_be_bytes());
+                context.update(field);
+            }
+            let hash = format!("sha256:{}", hex(context.finish().as_ref()));
+            (format!("pipeline-printer:{hash}"), hash)
         }
         "pipeline_hitl" => {
             let binding = pipeline_hitl_event_binding_from_payload(
@@ -7006,6 +7252,12 @@ fn valid_tool_identity(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
+fn valid_descendant_thread(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= MAX_DESCENDANT_THREAD_BYTES
+        && !value.chars().any(char::is_control)
+}
+
 /// The checkpoint thread a pipeline descendant's own graph pauses on.
 ///
 /// Two parents can own a pipeline child, and the thread is derived — never
@@ -7038,7 +7290,7 @@ fn descendant_checkpoint_thread(
         };
     }
     let checkpoint_thread_id = marker
-        .filter(|value| valid_tool_identity(value))
+        .filter(|value| valid_descendant_thread(value))
         .ok_or_else(AgentEventProjectionError::invalid_state)?;
     let member_thread = event
         .provider_metadata
@@ -7051,7 +7303,7 @@ fn descendant_checkpoint_thread(
                         && value["call"].as_str() == Some(parent_call_id)
                 })
                 .and_then(|value| value["thread"].as_str().map(str::to_owned))
-                .filter(|thread| valid_tool_identity(thread))
+                .filter(|thread| valid_descendant_thread(thread))
                 .ok_or_else(AgentEventProjectionError::invalid_state)
         })
         .transpose()?;
@@ -7522,7 +7774,7 @@ mod fanout_member_tier_tests {
     }
 
     #[test]
-    fn the_member_tier_counts_toward_three_agent_path_tiers() {
+    fn the_member_tier_counts_toward_six_agent_path_tiers() {
         let prefix = vec![AgentPathTier {
             name: "Coordinator".to_owned(),
             call_id: "call_coordinator".to_owned(),
@@ -7534,23 +7786,29 @@ mod fanout_member_tier_tests {
             object.insert("parent_agent_path".to_owned(), Value::Array(tiers));
             overlay_hierarchy_object(&mut object, &prefix).map(|()| object)
         };
-        // Coordinator, member (ordinal 64) and one nested agent: three tiers.
-        let three = with(vec![
+        // Coordinator, member (ordinal 64) and four nested agents: six tiers.
+        let six = with(vec![
             tier(&member, 64),
-            json!({"name": "Sub", "call_id": "call_sub"}),
+            json!({"name": "Sub1", "call_id": "call_sub_1"}),
+            json!({"name": "Sub2", "call_id": "call_sub_2"}),
+            json!({"name": "Sub3", "call_id": "call_sub_3"}),
+            json!({"name": "Leaf", "call_id": "call_leaf"}),
         ])
-        .expect("three tiers fit");
-        assert_eq!(three["parent_agent_path"].as_array().map(Vec::len), Some(3));
-        assert_eq!(three["parent_agent_path"][1]["sibling_ordinal"], 64);
-        assert_eq!(three["parent_agent_call_id"], "call_sub");
+        .expect("six tiers fit");
+        assert_eq!(six["parent_agent_path"].as_array().map(Vec::len), Some(6));
+        assert_eq!(six["parent_agent_path"][1]["sibling_ordinal"], 64);
+        assert_eq!(six["parent_agent_call_id"], "call_leaf");
         assert!(
             with(vec![
                 tier(&member, 2),
-                json!({"name": "Sub", "call_id": "call_sub"}),
+                json!({"name": "Sub1", "call_id": "call_sub_1"}),
+                json!({"name": "Sub2", "call_id": "call_sub_2"}),
+                json!({"name": "Sub3", "call_id": "call_sub_3"}),
+                json!({"name": "Sub4", "call_id": "call_sub_4"}),
                 json!({"name": "Leaf", "call_id": "call_leaf"}),
             ])
             .is_err(),
-            "a fourth tier is refused"
+            "a seventh tier is refused"
         );
     }
 }

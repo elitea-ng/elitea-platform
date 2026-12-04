@@ -76,7 +76,7 @@ impl CodeLifecycle {
             || !identity(&self.execution_id, 256)
             || !decimal(&self.generation, true)
             || !decimal(&self.graph_step, false)
-            || !identity(&self.graph_thread_id, 512)
+            || !identity(&self.graph_thread_id, 1024)
             || !super::yaml::valid_graph_id(&self.node_id)
             || self.activation_id.len() != 64
             || !self

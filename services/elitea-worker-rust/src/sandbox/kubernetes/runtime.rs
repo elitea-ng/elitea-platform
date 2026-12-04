@@ -24,6 +24,13 @@ pub struct KubernetesRuntime {
 }
 
 fn failure(error: ControlError) -> SandboxError {
+    elitea_faults::fault!(
+        tracing::Level::ERROR,
+        code = elitea_faults::codes::SANDBOX_KUBERNETES_JOB_FAILED,
+        event = "sandbox_kubernetes_runtime_failed",
+        control_error = ?error,
+        reason = %error
+    );
     SandboxError::ExecutionFailed(error.to_string())
 }
 

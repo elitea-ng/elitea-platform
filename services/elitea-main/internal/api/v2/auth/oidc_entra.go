@@ -57,6 +57,23 @@ func (h *OIDCHandler) WithEntraGovernance(custody EntraCustody) *OIDCHandler {
 	return h
 }
 
+// ErrEntraUnsettled refuses a provider marked `entra` whose governed custody
+// was not built at boot: the stored row was unreadable then (ADR-0059 R2.7b).
+// A restart after the repair builds it.
+var ErrEntraUnsettled = errors.New("the Entra provider was unreadable at startup; restart Main to govern it")
+
+// WithEntraUnsettled is the composition root's answer when credential
+// governance is on and the stored OIDC provider could not be read at boot:
+// a provider marked `entra` is refused until a restart, never signed in
+// without its custody. A provider without the marker is unaffected.
+func (h *OIDCHandler) WithEntraUnsettled() *OIDCHandler {
+	if h == nil {
+		return h
+	}
+	h.entraUnsettled = true
+	return h
+}
+
 // WithEntraGovernance makes logout revoke the delegations the session
 // created. nil leaves the handler unchanged.
 func (h *SessionHandler) WithEntraGovernance(custody EntraCustody) *SessionHandler {
@@ -206,6 +223,25 @@ func (h *SessionHandler) revokeEntraSession(ctx context.Context, cookieValue str
 	}
 	if _, err := h.entraCustody.RevokeSession(ctx, sessionID); err != nil {
 		slog.Error("logout could not revoke the session's delegations", "err", err)
+	}
+}
+
+// releaseReplacedSession revokes the delegations held under a session's
+// RETIRED cookie value: a step-up (issue 2597) replaces the value in place,
+// and a logout revokes by the value it presents, so whatever stays bound to
+// the old one could never be revoked by the person. replaced "" (no step-up)
+// does nothing. The sign-in proceeds whatever it returns.
+func (h *OIDCHandler) releaseReplacedSession(ctx context.Context, replaced string) {
+	if replaced == "" || h.entraCustody == nil {
+		return
+	}
+	sessionID, err := browsersession.ParseCookieValue(replaced)
+	if err != nil {
+		return
+	}
+	if _, err := h.entraCustody.RevokeSession(ctx, sessionID); err != nil {
+		slog.Error("OIDC Entra: the delegations of the re-authenticated session's old cookie could not be revoked",
+			"err", err)
 	}
 }
 

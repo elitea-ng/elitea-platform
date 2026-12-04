@@ -129,7 +129,8 @@ pub(crate) struct MapIdentity {
 impl ParallelActivation {
     fn from_context(source: &FanoutSource, context: &NodeContext) -> Result<Self, GraphError> {
         if context.config.thread_id.is_empty()
-            || context.config.thread_id.len() > 512
+            || context.config.thread_id.len()
+                > crate::agents::pipeline::scoped_applications::MAX_CHECKPOINT_THREAD_BYTES
             || context.config.thread_id.chars().any(char::is_control)
         {
             return Err(parallel_error(
@@ -1007,7 +1008,10 @@ impl AdkParallelBranchRuntime {
             if !child.admitted_threads.contains(&child.thread_id)
                 || child.admitted_threads.len() > 129
                 || child.admitted_threads.iter().any(|thread| {
-                    thread.is_empty() || thread.len() > 512 || thread.chars().any(char::is_control)
+                    thread.is_empty()
+                        || thread.len()
+                            > crate::agents::pipeline::scoped_applications::MAX_CHECKPOINT_THREAD_BYTES
+                        || thread.chars().any(char::is_control)
                 })
             {
                 return Err(parallel_error(
@@ -2474,7 +2478,8 @@ fn branch_failure(code: &str) -> ChildFailure {
             super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE => {
                 super::fanout_code_child::CHILD_EFFECT_UNKNOWN_MESSAGE
             }
-            _ => "The branch failed.",
+            _ => elitea_faults::Code::lookup(code)
+                .map_or("The branch failed.", elitea_faults::Code::sentence),
         },
     )
 }
@@ -2715,6 +2720,17 @@ pub(super) fn graph_error_code(error: &GraphError) -> &'static str {
         if let Some(code) = super::agent::model_gateway_code_in_message(inner) {
             return code;
         }
+        // Preserve typed pipeline/graph codes emitted by DB, HTTP, DirectTool,
+        // Application, and node-recovery nodes across fan-out branches.
+        if let Some(code) = super::agent::typed_graph_code_in_message(inner) {
+            return code;
+        }
+    }
+    if let GraphError::Other(message) = error
+        && let Some(code_part) = message.strip_prefix("pipeline.node_recovery.failed: ")
+        && let Some(code) = super::agent::typed_graph_code_in_message(code_part.trim())
+    {
+        return code;
     }
     match error {
         GraphError::InvalidGraph(_) => "graph.invalid",
@@ -2866,7 +2882,16 @@ fn valid_failure_code(code: &str) -> bool {
             | BRANCH_TOOL_UNAVAILABLE_CODE
             | crate::protocol::output::CODE_DEADLINE_INSUFFICIENT_UPSTREAM_CODE
             | super::node_recovery_runtime::CHILD_EFFECT_UNKNOWN_CODE
-    )
+            | "pipeline.input_invalid"
+            | "pipeline.input_limit"
+            | "pipeline.result_invalid"
+            | "pipeline.result_limit"
+            | "pipeline.tool_failed"
+            | "pipeline.tool_unavailable"
+            | "pipeline.node_recovery.cancelled"
+            | "pipeline.node_recovery.failed"
+    ) || elitea_faults::Code::lookup(code).is_some()
+        || super::agent::typed_graph_code_in_message(code) == Some(code)
 }
 
 /// The activation refusal of W3-2 D3: the registered code and sentence.
@@ -2916,5 +2941,122 @@ mod error_code_tests {
             message: format!("provider said {inner}"),
         };
         assert_eq!(graph_error_code(&other), "graph.node_execution_failed");
+    }
+
+    struct NoopBranchRuntime;
+
+    #[async_trait]
+    impl ParallelBranchRuntime for NoopBranchRuntime {
+        fn validate(&self, _: &ParallelNodeDefinition) -> Result<(), GraphError> {
+            Ok(())
+        }
+        async fn prepare(
+            &self,
+            _: &mut ParallelActivation,
+            _: &ParallelNodeDefinition,
+            _: &NodeContext,
+        ) -> Result<Vec<PreparedParallelBranch>, GraphError> {
+            Ok(Vec::new())
+        }
+        async fn invoke(
+            &self,
+            _: &ParallelActivation,
+            _: PreparedParallelBranch,
+            _: &NodeContext,
+        ) -> ParallelBranchOutcome {
+            ParallelBranchOutcome::Cancelled
+        }
+        fn pause_cards(
+            &self,
+            _: &ParallelBranchDefinition,
+            _: &ParallelBranchPause,
+        ) -> Result<Vec<ParallelPauseCard>, GraphError> {
+            Ok(Vec::new())
+        }
+        fn project_result(
+            &self,
+            _: &ParallelBranchDefinition,
+            _: &State,
+        ) -> Result<ParallelBranchTerminal, GraphError> {
+            unreachable!("not used for failed receipt restoration")
+        }
+        async fn resume_input(
+            &self,
+            _: &ParallelBranchDefinition,
+            _: &ParallelBranchPause,
+            _: &[ParallelDecision],
+        ) -> Result<State, GraphError> {
+            unreachable!("not used for failed receipt restoration")
+        }
+    }
+
+    #[tokio::test]
+    async fn valid_failure_code_accepts_typed_graph_codes_only_and_restores_failed_receipt() {
+        for code in [
+            "pipeline.code_failed",
+            "pipeline.code_cancelled",
+            "pipeline.code_authorization_failed",
+            "pipeline.code_preparation_failed",
+            "pipeline.node_errors.exhausted",
+            "pipeline.node_settings.invalid",
+            "graph.fanout.member_failed",
+            "graph.fanout.deadline_insufficient",
+            "agent.recovery_refused",
+        ] {
+            assert!(
+                valid_failure_code(code),
+                "typed graph code {code} should be accepted by valid_failure_code"
+            );
+        }
+
+        assert!(!valid_failure_code("hit the recursion limit while running"));
+        assert!(!valid_failure_code("pipeline.code_failed: extra prose"));
+
+        let store: Arc<dyn Checkpointer> = Arc::new(adk_rust::graph::MemoryCheckpointer::new());
+        let child_thread = "branch-child-code-failed";
+        let mut saved = Checkpoint::new(
+            child_thread,
+            State::default(),
+            1,
+            vec!["code_node".to_owned()],
+        );
+        let expected_checkpoint_id = saved.checkpoint_id.clone();
+        saved.metadata.insert(
+            "elitea.graph.parallel.branch-receipt.v1".to_owned(),
+            serde_json::to_value(BranchReceipt::Failed {
+                code: "pipeline.code_failed".to_owned(),
+            })
+            .expect("serialize failed receipt"),
+        );
+        saved.metadata.insert(
+            "elitea.graph.parallel.branch-receipt-checkpoint.v1".to_owned(),
+            Value::String(expected_checkpoint_id.clone()),
+        );
+        let branch = ParallelBranchDefinition::map_item(0, "code_node");
+
+        let outcome = restored_outcome(
+            &NoopBranchRuntime,
+            &branch,
+            child_thread,
+            &store,
+            saved,
+            false,
+        )
+        .expect("pipeline.code_failed receipt should restore cleanly");
+
+        match outcome {
+            Some(ParallelBranchOutcome::Failed {
+                failure,
+                checkpoint_id,
+            }) => {
+                assert_eq!(failure.code, "pipeline.code_failed");
+                assert_eq!(
+                    checkpoint_id.as_deref(),
+                    Some(expected_checkpoint_id.as_str())
+                );
+            }
+            Some(_) => panic!("expected Failed outcome"),
+            None => panic!("expected Failed outcome, got None"),
+        }
     }
 }

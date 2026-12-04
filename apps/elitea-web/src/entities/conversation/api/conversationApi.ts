@@ -217,6 +217,7 @@ export function useRegenerateMutation(): UseMutationResult<AgentExecutionStart, 
  */
 export const AGENT_EXECUTE_APPLICATION_CONTRACT = 'agent.execute.application.v1';
 export const AGENT_EXECUTE_ADHOC_CONTRACT = 'agent.execute.adhoc.v1';
+export const AGENT_EXECUTE_ORCHESTRATOR_CONTRACT = 'agent.execute.orchestrator.v1';
 export const AGENT_REGENERATE_CONTRACT = 'agent.regenerate.v1';
 
 /**

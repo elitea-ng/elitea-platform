@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/overhead"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/pkg/ssewriter"
 )
@@ -241,6 +242,9 @@ type Handler struct {
 	// NATS. nil falls back to the rate limiter's resolver; with neither, an
 	// agent-scoped guardrail applies its fail mode (guardrail_gate.go).
 	agents *policy.AgentResolver
+	// signals is the security signal publisher (ADR-0058 E1.4a, #2345);
+	// nil (a working no-op) without NATS. WithSignalPublisher.
+	signals *signalpub.Publisher
 	// noAgentResolverLog logs once that agent-scoped guardrails cannot be
 	// evaluated because no agent resolver is wired.
 	noAgentResolverLog sync.Once
@@ -714,7 +718,7 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The input guardrails, before the budget gate for the same reason.
-	defer recordGuardrailVerdicts(ctx)
+	defer h.recordGuardrailVerdicts(ctx, r)
 	if !h.applyInputGuardrails(w, ctx, provider, model, policy.TrafficGeneration, chatRequestTexts(bifReq), chatToolResultTexts(bifReq)) {
 		sc.cancel() // rejected before dispatch: nothing owns the context
 		return
@@ -734,6 +738,7 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 		// The prompt estimate is billed only when a streaming caller
 		// disconnects (issue #1201). It is measured lazily, at that moment.
 		setPromptEstimate(ctx, func() int64 { return chatPromptEstimate(bifReq) })
+		h.logModelDispatch(ctx, "Forwarding chat model completion request to provider", provider, model, true)
 		ch, bErr := h.router.ChatCompletionStreamRequest(ctx, bifReq)
 		// Stamp before streamOpenAI: beginStream writes the response head, and
 		// a header set after that never reaches the client.
@@ -747,6 +752,7 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sc.cancel()
+	h.logModelDispatch(ctx, "Forwarding chat model completion request to provider", provider, model, false)
 	resp, bErr := h.router.ChatCompletionRequest(ctx, bifReq)
 	// Stamp AFTER the router returns: credential resolution is the part of the
 	// overhead that runs inside that call (issue #17). writeUnary below writes
@@ -755,16 +761,18 @@ func (h *Handler) Chat(w http.ResponseWriter, r *http.Request) {
 	// The output guardrails run on the decoded answer before any byte of it
 	// is written. A blocked answer is still billed below.
 	if bErr == nil && resp != nil {
+		// A provider filter result only adds a signal (provider_refusal.go).
+		h.noteAnswerRefusal(ctx, provider, model, resp)
 		if v := h.applyOutputGuardrails(ctx, provider, model, chatResponseTargets(resp)); v != nil {
-			writeGuardrailRefusal(w, v)
+			h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 		} else {
-			h.writeUnary(w, resp, bErr)
+			h.writeUnaryContext(ctx, w, resp, bErr)
 		}
 	} else {
 		// Write the response FIRST (client-visible), then bill asynchronously.
 		// updateUsage spawns a bounded goroutine so the HTTP response latency
 		// does not include the NATS billing round-trip (FIX #18).
-		h.writeUnary(w, resp, bErr)
+		h.writeUnaryContext(ctx, w, resp, bErr)
 	}
 	if bErr == nil && resp != nil {
 		in, out := usageFromChatResponse(resp)
@@ -791,7 +799,7 @@ func (h *Handler) TextCompletion(w http.ResponseWriter, r *http.Request) {
 	}
 	// FIX #4: enforce the budget gate before calling the provider.
 	provider, model := providerModelFromTextReq(bifReq)
-	defer recordGuardrailVerdicts(ctx)
+	defer h.recordGuardrailVerdicts(ctx, r)
 	if !h.applyInputGuardrails(w, ctx, provider, model, policy.TrafficGeneration, textRequestTexts(bifReq), nil) {
 		return
 	}
@@ -799,6 +807,7 @@ func (h *Handler) TextCompletion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.logModelDispatch(ctx, "Forwarding text completion request to provider", provider, model, false)
 	resp, bErr := h.router.TextCompletionRequest(ctx, bifReq)
 	h.writeGuardedUnary(w, ctx, provider, model, resp, bErr, func() guardTargets { return textResponseTargets(resp) })
 	if bErr == nil && resp != nil {
@@ -829,7 +838,7 @@ func (h *Handler) Embeddings(w http.ResponseWriter, r *http.Request) {
 	provider, model := providerModelFromEmbeddingReq(bifReq)
 	// Embeddings (and so indexing) run only the input rows that opt in
 	// with apply_to_embeddings, and no output row.
-	defer recordGuardrailVerdicts(ctx)
+	defer h.recordGuardrailVerdicts(ctx, r)
 	if !h.applyInputGuardrails(w, ctx, provider, model, policy.TrafficEmbedding, embeddingRequestTexts(bifReq), nil) {
 		return
 	}
@@ -837,8 +846,9 @@ func (h *Handler) Embeddings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.logModelDispatch(ctx, "Forwarding embeddings request to provider", provider, model, false)
 	resp, bErr := h.router.EmbeddingRequest(ctx, bifReq)
-	h.writeUnary(w, resp, bErr)
+	h.writeUnaryContext(ctx, w, resp, bErr)
 	if bErr == nil && resp != nil {
 		in, out := usageFromEmbeddingResponse(resp)
 		h.updateUsage(ctx, provider, model, in, out, identityProjectFromCtx(ctx), identityUserFromCtx(ctx))
@@ -872,7 +882,7 @@ func (h *Handler) Responses(w http.ResponseWriter, r *http.Request) {
 		sc.cancel() // rejected before dispatch: nothing owns the context
 		return
 	}
-	defer recordGuardrailVerdicts(ctx)
+	defer h.recordGuardrailVerdicts(ctx, r)
 	if !h.applyInputGuardrails(w, ctx, provider, model, policy.TrafficGeneration, responsesRequestTexts(bifReq), responsesToolResultTexts(bifReq)) {
 		sc.cancel() // rejected before dispatch: nothing owns the context
 		return
@@ -885,6 +895,7 @@ func (h *Handler) Responses(w http.ResponseWriter, r *http.Request) {
 	if streaming {
 		// Billed only when a streaming caller disconnects (issue #1201).
 		setPromptEstimate(ctx, func() int64 { return responsesPromptEstimate(bifReq) })
+		h.logModelDispatch(ctx, "Forwarding responses request to provider", provider, model, true)
 		ch, bErr := h.router.ResponsesStreamRequest(ctx, bifReq)
 		// FIX #5: pass billing context so streamResponses can call updateUsage
 		// after the channel drains with the final usage chunk.
@@ -892,6 +903,7 @@ func (h *Handler) Responses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sc.cancel()
+	h.logModelDispatch(ctx, "Forwarding responses request to provider", provider, model, false)
 	resp, bErr := h.router.ResponsesRequest(ctx, bifReq)
 	h.writeGuardedUnary(w, ctx, provider, model, resp, bErr, func() guardTargets { return responsesResponseTargets(resp) })
 	// FIX #3: bill the unary response after writing to the client.
@@ -930,9 +942,10 @@ func (h *Handler) ImageGeneration(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.logModelDispatch(ctx, "Forwarding image generation request to provider", provider, model, false)
 	resp, bErr := h.router.ImageGenerationRequest(ctx, bifReq)
 	// Write the response first, then bill asynchronously (FIX #18).
-	h.writeUnary(w, resp, bErr)
+	h.writeUnaryContext(ctx, w, resp, bErr)
 	if bErr == nil && resp != nil {
 		// Bill the images actually returned: token usage when the provider
 		// reported it, else the catalog per-image price, else the flagged
@@ -972,7 +985,7 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 		sc.cancel() // rejected before dispatch: nothing owns the context
 		return
 	}
-	defer recordGuardrailVerdicts(ctx)
+	defer h.recordGuardrailVerdicts(ctx, r)
 	if !h.applyInputGuardrails(w, ctx, provider, model, policy.TrafficGeneration, responsesRequestTexts(bifReq), responsesToolResultTexts(bifReq)) {
 		sc.cancel() // rejected before dispatch: nothing owns the context
 		return
@@ -986,6 +999,7 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 	if streaming {
 		// Billed only when a streaming caller disconnects (issue #1201).
 		setPromptEstimate(ctx, func() int64 { return responsesPromptEstimate(bifReq) })
+		h.logModelDispatch(ctx, "Forwarding Anthropic messages request to provider", provider, model, true)
 		ch, bErr := h.router.ResponsesStreamRequest(ctx, bifReq)
 		// FIX #5: pass billing context so streamAnthropic can call updateUsage
 		// after the channel drains with the final usage-carrying chunk.
@@ -993,18 +1007,20 @@ func (h *Handler) Messages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sc.cancel()
+	h.logModelDispatch(ctx, "Forwarding Anthropic messages request to provider", provider, model, false)
 	resp, bErr := h.router.ResponsesRequest(ctx, bifReq)
 	if bErr != nil {
 		// Fix round-3 #4: spec §2.5 mandates OpenAI-shaped errors on ALL /llm
 		// routes, including /llm/v1/messages. Use writeOpenAIError, not
 		// writeAnthropicError, so the error body is {"error":{message,type,code}}.
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	// Write the response first, then bill asynchronously (FIX #18). The
 	// output guardrails run before the write; a blocked answer is billed.
+	h.noteAnswerRefusal(ctx, provider, model, resp) // provider_refusal.go
 	if v := h.applyOutputGuardrails(ctx, provider, model, responsesResponseTargets(resp)); v != nil {
-		writeGuardrailRefusal(w, v)
+		h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 	} else {
 		writeJSON(w, http.StatusOK, anthropic.ToAnthropicResponsesResponse(ctx, resp))
 	}
@@ -1040,7 +1056,7 @@ func (h *Handler) CountTokens(w http.ResponseWriter, r *http.Request) {
 	resp, bErr := h.router.CountTokensRequest(ctx, bifReq)
 	if bErr != nil {
 		// Fix round-3 #4: spec §2.5 — OpenAI-shaped errors on ALL /llm routes.
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	writeJSON(w, http.StatusOK, anthropic.ToAnthropicCountTokensResponse(resp))
@@ -1128,6 +1144,19 @@ func modelNameFromPath(path string) string {
 	return strings.Trim(name, "/")
 }
 
+func (h *Handler) logModelDispatch(ctx context.Context, message, provider, model string, stream bool) {
+	if h.logger == nil {
+		return
+	}
+	h.logger.InfoContext(ctx, message,
+		"event", "llm_gateway_dispatch",
+		"provider", refusalToken(provider),
+		"model", refusalToken(model),
+		"stream", stream,
+		"project_id", identityProjectFromCtx(ctx),
+	)
+}
+
 // NotFound writes an OpenAI-shaped 404 for any unmounted /llm path so the
 // surface returns a structured error body rather than chi's bare 404 text.
 func (h *Handler) NotFound(w http.ResponseWriter, r *http.Request) {
@@ -1142,11 +1171,11 @@ func (h *Handler) MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 
 // ---- shared response helpers ----
 
-// writeUnary marshals a successful bifrost response as JSON, or maps a
+// writeUnaryContext marshals a successful bifrost response as JSON, or maps a
 // *schemas.BifrostError to an OpenAI-shaped error body with the right status.
-func (h *Handler) writeUnary(w http.ResponseWriter, resp interface{}, bErr *schemas.BifrostError) {
+func (h *Handler) writeUnaryContext(ctx context.Context, w http.ResponseWriter, resp interface{}, bErr *schemas.BifrostError) {
 	if bErr != nil {
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -1164,12 +1193,14 @@ func (h *Handler) writeGuardedUnary(
 	targets func() guardTargets,
 ) {
 	if bErr == nil && resp != nil {
+		// A provider filter result only adds a signal (provider_refusal.go).
+		h.noteAnswerRefusal(ctx, provider, model, resp)
 		if v := h.applyOutputGuardrails(ctx, provider, model, targets()); v != nil {
-			writeGuardrailRefusal(w, v)
+			h.writeGuardrailRefusalContext(ctx, w, provider, model, v)
 			return
 		}
 	}
-	h.writeUnary(w, resp, bErr)
+	h.writeUnaryContext(ctx, w, resp, bErr)
 }
 
 // streamOpenAI writes the OpenAI SSE framing: each chunk is a data-only frame,
@@ -1197,7 +1228,7 @@ func (h *Handler) streamOpenAI(
 ) {
 	if bErr != nil {
 		sc.cancel()
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if ch == nil {
@@ -1205,7 +1236,7 @@ func (h *Handler) streamOpenAI(
 		// (observed from bifrost's responses-stream path); ranging over it
 		// would hang the request forever. Surface it as a 502 instead.
 		sc.cancel()
-		h.logger.Error("stream router returned nil channel with nil error", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening chat stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return
@@ -1246,7 +1277,7 @@ func (h *Handler) streamOpenAI(
 			continue
 		}
 		if chunk.BifrostError != nil {
-			h.logProviderRefusal(chunk.BifrostError)
+			h.logProviderRefusalContext(ctx, chunk.BifrostError)
 			data, _ := json.Marshal(openAIErrorBody(chunk.BifrostError))
 			_ = sw.Data(string(data))
 			s.settleEarly(lossReasonProviderError)
@@ -1255,9 +1286,13 @@ func (h *Handler) streamOpenAI(
 		// Capture usage from the final usage-carrying chunk (providers send
 		// usage in the last chunk before [DONE]; earlier chunks have Usage=nil).
 		s.observe(chunk)
+		// The chunk with a finish reason may carry a provider filter result
+		// (provider_refusal.go); it only adds a signal.
+		h.noteAnswerRefusal(ctx, provider, model, chunk.BifrostChatResponse)
 		// The output guardrails filter the content deltas in place. A block
 		// ends the stream with the refusal as the error event.
 		if v := gs.chatChunk(ctx, chunk.BifrostChatResponse); v != nil {
+			h.logGuardrailRefusal(ctx, provider, model, v)
 			_ = sw.Data(guardrailErrorJSON(v))
 			s.settleEarly(lossReasonGuardrail)
 			return
@@ -1276,6 +1311,7 @@ func (h *Handler) streamOpenAI(
 	// Release the text the guardrails still hold.
 	extra, blocked := gs.finishChat(ctx)
 	if blocked != nil {
+		h.logGuardrailRefusal(ctx, provider, model, blocked)
 		_ = sw.Data(guardrailErrorJSON(blocked))
 		s.settleClean()
 		return
@@ -1310,7 +1346,7 @@ func (h *Handler) streamResponses(
 ) {
 	if bErr != nil {
 		sc.cancel()
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if ch == nil {
@@ -1318,7 +1354,7 @@ func (h *Handler) streamResponses(
 		// (observed from bifrost's responses-stream path); ranging over it
 		// would hang the request forever. Surface it as a 502 instead.
 		sc.cancel()
-		h.logger.Error("stream router returned nil channel with nil error", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening responses stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return
@@ -1353,7 +1389,7 @@ func (h *Handler) streamResponses(
 			continue
 		}
 		if chunk.BifrostError != nil {
-			h.logProviderRefusal(chunk.BifrostError)
+			h.logProviderRefusalContext(ctx, chunk.BifrostError)
 			data, _ := json.Marshal(openAIErrorBody(chunk.BifrostError))
 			_ = sw.Event("error", string(data))
 			s.settleEarly(lossReasonProviderError)
@@ -1365,8 +1401,12 @@ func (h *Handler) streamResponses(
 		// Capture usage from the response.completed event (carries Response.Usage).
 		s.observe(chunk)
 		sr := chunk.BifrostResponsesStreamResponse
+		// The terminal event's response may carry a provider filter result
+		// (provider_refusal.go); it only adds a signal.
+		h.noteAnswerRefusal(ctx, provider, model, sr.Response)
 		before, drop, blocked := gs.responsesEvent(ctx, sr)
 		if blocked != nil {
+			h.logGuardrailRefusal(ctx, provider, model, blocked)
 			_ = sw.Event("error", guardrailErrorJSON(blocked))
 			s.settleEarly(lossReasonGuardrail)
 			return
@@ -1394,6 +1434,7 @@ func (h *Handler) streamResponses(
 	}
 	leftover, blocked := gs.finishResponses(ctx)
 	if blocked != nil {
+		h.logGuardrailRefusal(ctx, provider, model, blocked)
 		_ = sw.Event("error", guardrailErrorJSON(blocked))
 		s.settleClean()
 		return
@@ -1428,13 +1469,13 @@ func (h *Handler) streamAnthropic(
 		// Fix round-3 #4: spec §2.5 — OpenAI-shaped errors on ALL /llm routes,
 		// including the Anthropic /v1/messages streaming pre-error path.
 		sc.cancel()
-		h.writeOpenAIError(w, bErr)
+		h.writeOpenAIErrorContext(ctx, w, bErr)
 		return
 	}
 	if ch == nil {
 		// Router contract violation (nil chan + nil error) — see streamResponses.
 		sc.cancel()
-		h.logger.Error("stream router returned nil channel with nil error", "provider", provider, "model", model)
+		h.logger.ErrorContext(ctx, "Upstream provider stream returned nil channel while opening Anthropic messages stream", "provider", refusalToken(provider), "model", refusalToken(model))
 		writeError(w, http.StatusBadGateway, "api_error",
 			"upstream stream could not be established", "bad_gateway")
 		return
@@ -1469,6 +1510,7 @@ func (h *Handler) streamAnthropic(
 			continue
 		}
 		if chunk.BifrostError != nil {
+			h.logProviderRefusalContext(ctx, chunk.BifrostError)
 			// ToAnthropicResponsesStreamError returns a complete
 			// "event: error\ndata: ...\n\n" frame.
 			_ = sw.Raw(anthropic.ToAnthropicResponsesStreamError(chunk.BifrostError))
@@ -1481,8 +1523,12 @@ func (h *Handler) streamAnthropic(
 		// Capture usage from the response.completed event.
 		s.observe(chunk)
 		sr := chunk.BifrostResponsesStreamResponse
+		// The terminal event's response may carry a provider filter result
+		// (provider_refusal.go); it only adds a signal.
+		h.noteAnswerRefusal(ctx, provider, model, sr.Response)
 		before, drop, blocked := gs.responsesEvent(ctx, sr)
 		if blocked != nil {
+			h.logGuardrailRefusal(ctx, provider, model, blocked)
 			_ = sw.Event("error", anthropicGuardrailErrorJSON(blocked))
 			s.settleEarly(lossReasonGuardrail)
 			return
@@ -1501,6 +1547,7 @@ func (h *Handler) streamAnthropic(
 	}
 	leftover, blocked := gs.finishResponses(ctx)
 	if blocked != nil {
+		h.logGuardrailRefusal(ctx, provider, model, blocked)
 		_ = sw.Event("error", anthropicGuardrailErrorJSON(blocked))
 		s.settleClean()
 		return

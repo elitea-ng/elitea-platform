@@ -39,9 +39,9 @@
     "graph_thread": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 512,
+      "maxLength": 1024,
       "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$",
-      "description": "Main and Worker also require at most 512 UTF-8 bytes."
+      "description": "Main and Worker also require at most 1024 UTF-8 bytes."
     },
     "step": {
       "type": "integer",

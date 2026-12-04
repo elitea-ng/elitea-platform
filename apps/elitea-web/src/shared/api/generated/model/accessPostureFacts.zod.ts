@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { AccessPostureCredential } from "./accessPostureCredential.zod";
 import { AccessPosturePerson } from "./accessPosturePerson.zod";
 
 export const AccessPostureFacts = zod
@@ -48,7 +49,7 @@ export const AccessPostureFacts = zod
     count: zod
       .int()
       .describe(
-        "How many things the check found (roles, tokens, people or configured entries).",
+        "How many things the check found (roles, tokens, people, credentials, elevations or configured entries).\n",
       ),
     roles: zod
       .array(zod.string())
@@ -56,8 +57,16 @@ export const AccessPostureFacts = zod
     people: zod
       .array(AccessPosturePerson)
       .describe(
-        "The people the finding is about, for the checks about who holds a role.",
+        "The people the finding is about, for the checks about who holds a role or a permission.",
       ),
+    credentials: zod
+      .array(AccessPostureCredential)
+      .describe(
+        "The sealed credentials the finding is about, for the break-glass checks.",
+      ),
+    elevations: zod
+      .array(zod.uuid())
+      .describe("The ids of the elevations the finding is about."),
   })
   .describe(
     "NOTE(W2): internal/api/v2/adminaccess/posture.go (postureFactsBody).\n",

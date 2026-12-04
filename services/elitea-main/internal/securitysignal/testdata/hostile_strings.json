@@ -1,0 +1,99 @@
+{
+  "description": "Hostile strings shared by the ingest grammar tests (E0.4b, #2628), the no-content journey (E0.12, #2339) and the sink-format tests (E4.5, E4.7). Each value must be refused by every field grammar named in refused_by (host, url_host, name, id), or by all of them when refused_by is absent. Values are JSON-escaped; invalid UTF-8 cannot be written in JSON and the tests add it themselves.",
+  "values": [
+    {
+      "name": "pipe",
+      "value": "evil|host.example.com"
+    },
+    {
+      "name": "cef header",
+      "value": "CEF:0|Vendor|Product|1|100|name|10|"
+    },
+    {
+      "name": "equals sign",
+      "value": "act=blocked"
+    },
+    {
+      "name": "cef extension pair",
+      "value": "x suser=admin"
+    },
+    {
+      "name": "backslash",
+      "value": "host\\example.com"
+    },
+    {
+      "name": "line feed",
+      "value": "host.example.com\nsrc=10.0.0.1"
+    },
+    {
+      "name": "carriage return",
+      "value": "host.example.com\rsrc=10.0.0.1"
+    },
+    {
+      "name": "second record",
+      "value": "a\r\n<13>1 2026-12-02T00:00:00Z forged - - - - x"
+    },
+    {
+      "name": "nul",
+      "value": "host\u0000example.com"
+    },
+    {
+      "name": "tab",
+      "value": "host\texample.com"
+    },
+    {
+      "name": "escape",
+      "value": "host\u001b[31mexample.com"
+    },
+    {
+      "name": "unit separator",
+      "value": "host\u001fexample.com"
+    },
+    {
+      "name": "delete",
+      "value": "host\u007fexample.com"
+    },
+    {
+      "name": "c1 control",
+      "value": "host\u0085example.com"
+    },
+    {
+      "name": "bidi override",
+      "value": "host\u202eexample.com"
+    },
+    {
+      "name": "zero width space",
+      "value": "host\u200bexample.com"
+    },
+    {
+      "name": "double quote",
+      "value": "host\"example.com"
+    },
+    {
+      "name": "angle brackets",
+      "value": "<script>"
+    },
+    {
+      "name": "json breakout",
+      "value": "\",\"severity\":\"info"
+    },
+    {
+      "name": "over-long host",
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddde",
+      "refused_by": [
+        "host",
+        "url_host",
+        "name"
+      ]
+    },
+    {
+      "name": "unicode lookalike host",
+      "value": "\u0430pple.com",
+      "refused_by": [
+        "host",
+        "url_host",
+        "id"
+      ]
+    }
+  ]
+}

@@ -99,15 +99,21 @@ func TestAnAttachThatClosesACycleIsRefusedAndWritesNothing(t *testing.T) {
 
 func TestAgentTiersAreRefusedOnlyPastTheLimit(t *testing.T) {
 	pool := newPublishCopyPool(t)
-	// The limit: three agent tiers, the root included.
-	top := seedComposed(t, pool, "Top", "agent", "top")
-	middle := seedComposed(t, pool, "Middle", "agent", "middle")
-	leaf := seedComposed(t, pool, "Leaf", "agent", "leaf")
-	mustAttach(t, pool, middle, leaf)
-	mustAttach(t, pool, top, middle)
-	// One more: a chain of three under a new root is four tiers.
+	// The limit: MaxAgentTiers (6) agent tiers, the root included.
+	chain := make([]savedVersion, applicationcomposition.MaxAgentTiers)
+	names := make([]string, applicationcomposition.MaxAgentTiers+1)
+	names[0] = `"Root"`
+	for i := range chain {
+		label := fmt.Sprintf("Tier %d", i+1)
+		chain[i] = seedComposed(t, pool, label, "agent", "work")
+		names[i+1] = fmt.Sprintf("%q", label)
+	}
+	for i := len(chain) - 2; i >= 0; i-- {
+		mustAttach(t, pool, chain[i], chain[i+1])
+	}
+	// One more: a chain of six under a new root is seven tiers.
 	root := seedComposed(t, pool, "Root", "agent", "root")
-	expectRefused(t, pool, root, top, `"Root" → "Top" → "Middle" → "Leaf"`)
+	expectRefused(t, pool, root, chain[0], strings.Join(names, " → "))
 }
 
 func TestAPausingPipelineUnderAPipelineAgentNodeIsRefusedAtAttachAndAtSave(t *testing.T) {
@@ -226,7 +232,7 @@ func TestTheCompositionCheckAtItsHopBudgetIsFast(t *testing.T) {
 	if slowest > 2*time.Second {
 		t.Fatalf("a bounded walk took %s", slowest)
 	}
-	expectRefused(t, pool, root, seedComposed(t, pool, "One too many", "agent", "leaf"), "more than 25")
+	expectRefused(t, pool, root, seedComposed(t, pool, "One too many", "agent", "leaf"), fmt.Sprintf("more than %d", applicationcomposition.MaxApplicationHops))
 }
 
 // Review item 7: turning an agent into a pipeline walks its stored
@@ -310,18 +316,23 @@ func TestJudgingParticipantsCostsAFixedNumberOfStatements(t *testing.T) {
 }
 
 // Review round 2 (C, PLAN §8.8): a chain linked top-down is refused at the link
-// that would make a fourth agent level, from the top of the chain, although the
+// that would make a seventh agent level, from the top of the chain, although the
 // parent being linked holds only two levels itself.
 func TestAnAttachIsRefusedWhenAnAncestorWouldPassTheLimit(t *testing.T) {
 	pool := newPublishCopyPool(t)
-	chain := make([]savedVersion, 5)
+	chain := make([]savedVersion, applicationcomposition.MaxAgentTiers+1)
+	trail := make([]string, len(chain))
 	for n := range chain {
-		chain[n] = seedComposed(t, pool, fmt.Sprintf("Tier %d", n), "agent", "work")
+		label := fmt.Sprintf("Tier %d", n)
+		chain[n] = seedComposed(t, pool, label, "agent", "work")
+		trail[n] = fmt.Sprintf("%q", label)
 	}
-	mustAttach(t, pool, chain[0], chain[1])
-	mustAttach(t, pool, chain[1], chain[2])
-	expectRefused(t, pool, chain[2], chain[3], "Agents are nested more than 3 levels deep",
-		`"Tier 0" → "Tier 1" → "Tier 2" → "Tier 3"`)
+	for n := 0; n < applicationcomposition.MaxAgentTiers-1; n++ {
+		mustAttach(t, pool, chain[n], chain[n+1])
+	}
+	expectRefused(t, pool, chain[applicationcomposition.MaxAgentTiers-1], chain[applicationcomposition.MaxAgentTiers],
+		fmt.Sprintf("Agents are nested more than %d levels deep", applicationcomposition.MaxAgentTiers),
+		strings.Join(trail, " → "))
 }
 
 // The upward walk costs a few batched statements per level, not per ancestor:

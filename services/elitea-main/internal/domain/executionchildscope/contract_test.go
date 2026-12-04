@@ -149,3 +149,39 @@ func TestRequestedPurposesNeverConferMissingAdmission(t *testing.T) {
 		}
 	}
 }
+
+func TestMemberPathSupportsSixTiersAndRefusesSevenTiers(t *testing.T) {
+	wire, _ := ownerWireFixture(t)
+	sixTierPath := "n1/n2/n3/n4/n5/n6"
+	sixTierThread := wire.Family.ChildThreadID + "/" + sixTierPath
+	wire.Family.AdmittedThreads = append(wire.Family.AdmittedThreads, sixTierThread)
+	wire.Members = append(wire.Members, Member{
+		MemberPath:             sixTierPath,
+		ThreadID:               sixTierThread,
+		ApplicationID:          31,
+		VersionID:              41,
+		FrozenDefinitionSHA256: wire.Members[0].FrozenDefinitionSHA256,
+		YAMLSHA256:             wire.Members[0].YAMLSHA256,
+		AllowedNodeIDs:         []string{"send"},
+		SourceReference:        wire.Members[0].SourceReference,
+	})
+	wire.Canonicalize()
+	if _, err := DecodeWire(wire.CanonicalBytes()); err != nil {
+		t.Fatalf("six-tier member_path rejected: %v", err)
+	}
+
+	maxSixSegments := strings.Repeat("a", 128) + "/" + strings.Repeat("b", 128) + "/" + strings.Repeat("c", 128) + "/" + strings.Repeat("d", 128) + "/" + strings.Repeat("e", 128) + "/" + strings.Repeat("f", 128)
+	if !validMemberPath(maxSixSegments) {
+		t.Fatalf("6x128B valid member_path rejected (len=%d)", len(maxSixSegments))
+	}
+
+	sevenTierPath := "n1/n2/n3/n4/n5/n6/n7"
+	if validMemberPath(sevenTierPath) {
+		t.Fatal("seven-tier member_path accepted")
+	}
+	wire.Members[1].MemberPath = sevenTierPath
+	wire.Canonicalize()
+	if _, err := DecodeWire(wire.CanonicalBytes()); err == nil {
+		t.Fatal("seven-tier member_path wire accepted")
+	}
+}

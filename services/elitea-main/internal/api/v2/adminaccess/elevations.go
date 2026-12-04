@@ -11,8 +11,7 @@ package adminaccess
 //	GET  /api/v2/admin/access/elevations/pending               the approval queue
 //	GET  /api/v2/admin/access/elevations                       the history
 //
-// None of them starts an elevation: the start and the end are R2.2c (issue
-// 2597). The rules of the ledger (registry.RequestElevation,
+// The start and the end are R2.2c (issue 2597, start.go). The rules of the ledger (registry.RequestElevation,
 // registry.AnswerElevationRequest) are checked in the transaction; this file
 // adds what only the request knows:
 //
@@ -111,6 +110,9 @@ type ElevationStore interface {
 	// requests), at most limit rows, and the size of the whole queue.
 	Pending(ctx context.Context, now time.Time, lifetime time.Duration, exclude int64, limit int) ([]registry.ElevationRecord, int, error)
 	History(ctx context.Context, limit, offset int) ([]registry.ElevationRecord, int, error)
+	// AwaitingReview reads the review queue of reviewer: the elevations in
+	// review_pending that recorded reviewer as a reviewer when they ended.
+	AwaitingReview(ctx context.Context, reviewer int64, limit, offset int) ([]registry.ElevationRecord, int, error)
 	People(ctx context.Context, ids []int64) (map[int64]Person, error)
 	// HoldsStanding reports whether the person holds permission through a
 	// standing role.
@@ -177,6 +179,11 @@ func (p *PostgresElevations) History(ctx context.Context, limit, offset int) ([]
 	return registry.ElevationHistory(ctx, p.pool, limit, offset)
 }
 
+// AwaitingReview implements ElevationStore.
+func (p *PostgresElevations) AwaitingReview(ctx context.Context, reviewer int64, limit, offset int) ([]registry.ElevationRecord, int, error) {
+	return registry.ElevationsAwaitingReview(ctx, p.pool, reviewer, limit, offset)
+}
+
 // HoldsStanding implements ElevationStore.
 func (p *PostgresElevations) HoldsStanding(ctx context.Context, userID int64, permission string) (bool, error) {
 	return registry.HoldsStandingPermission(ctx, p.pool, userID, permission)
@@ -214,6 +221,10 @@ type ElevationsHandler struct {
 	settings BreakGlassSettingsReader
 	roles    RoleReader
 	now      func() time.Time
+	// starts and provisional run the start and the end (start.go, R2.2c);
+	// nil mounts neither route.
+	starts      ElevationStartStore
+	provisional func() bool
 }
 
 // NewElevationsHandler returns the handler. A nil store, settings reader or
@@ -245,6 +256,10 @@ type ElevationGates struct {
 	Approve func(http.Handler) http.Handler
 	// History is access.roles.view: the history.
 	History func(http.Handler) http.Handler
+	// End is the gate of the early end (R2.2c): access.breakglass.request
+	// or access.breakglass.approve. The ledger then admits the holder and a
+	// STANDING approver only.
+	End func(http.Handler) http.Handler
 }
 
 // Register mounts the routes on the /api/v2/admin router. The credential
@@ -260,6 +275,7 @@ func (h *ElevationsHandler) Register(r chi.Router, gates ElevationGates) {
 	approve.Post(ElevationDenyPath, h.Deny)
 	approve.Get(ElevationsPendingPath, h.Pending)
 	history.Get(ElevationsPath, h.History)
+	h.registerStarts(r, gates)
 }
 
 // ElevationCredentialAdmitted reports whether a credential may call an
@@ -337,11 +353,21 @@ type elevationView struct {
 type ownElevationBody struct {
 	Request        *elevationView `json:"request"`
 	ApprovingRoles []string       `json:"approving_roles"`
+	// DefaultDurationMinutes and MaxDurationMinutes are the break_glass
+	// section's online default and cap, which a request is held to: the
+	// request form reads them here, since a requester need not hold the
+	// section (R3.10a, issue 2541).
+	DefaultDurationMinutes int64 `json:"default_duration_minutes"`
+	MaxDurationMinutes     int64 `json:"max_duration_minutes"`
 }
 
 type elevationListBody struct {
 	Total int             `json:"total"`
 	Rows  []elevationView `json:"rows"`
+	// ApprovalLevel is the level the caller's approval gives, on the
+	// approval queue only: the approver's own (decision 5, step 3), shown
+	// before the approver confirms (R3.10a).
+	ApprovalLevel string `json:"approval_level,omitempty"`
 }
 
 /* ── the writes ────────────────────────────────────────────────────────── */
@@ -490,7 +516,11 @@ func (h *ElevationsHandler) Mine(w http.ResponseWriter, r *http.Request) {
 		h.writeReadError(w, r, err)
 		return
 	}
-	body := ownElevationBody{ApprovingRoles: make([]string, 0, len(roles))}
+	body := ownElevationBody{
+		ApprovingRoles:         make([]string, 0, len(roles)),
+		DefaultDurationMinutes: int64(settings.OnlineDefault / time.Minute),
+		MaxDurationMinutes:     int64(settings.OnlineMax / time.Minute),
+	}
 	for _, role := range roles {
 		if role.Marker == string(registry.MarkerUnassignable) {
 			continue
@@ -541,10 +571,22 @@ func (h *ElevationsHandler) Pending(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: max(total, len(views)), Rows: views})
+	// The level is the approver's, read as the approval reads it: the
+	// super_admin permission through a standing role.
+	superAdmin, err := h.store.HoldsStanding(r.Context(), actor, registry.SuperAdminPermission)
+	if err != nil {
+		h.writeReadError(w, r, err)
+		return
+	}
+	level := registry.ElevationLevelAdmin
+	if superAdmin {
+		level = registry.ElevationLevelSuperAdmin
+	}
+	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: max(total, len(views)), Rows: views, ApprovalLevel: level})
 }
 
-// History answers the ledger newest first, paged by limit and offset.
+// History answers the ledger newest first, paged by limit and offset. With
+// awaiting_review=true it answers the caller's review queue instead (R3.3b).
 func (h *ElevationsHandler) History(w http.ResponseWriter, r *http.Request) {
 	_, actor, ok := h.caller(w, r)
 	if !ok {
@@ -552,6 +594,14 @@ func (h *ElevationsHandler) History(w http.ResponseWriter, r *http.Request) {
 	}
 	limit, offset, ok := pageOf(w, r)
 	if !ok {
+		return
+	}
+	awaiting, ok := awaitingReviewOf(w, r)
+	if !ok {
+		return
+	}
+	if awaiting {
+		h.awaitingReview(w, r, actor, limit, offset)
 		return
 	}
 	reviewer, err := h.store.HoldsStanding(r.Context(), actor, registry.AccessBreakglassReview)
@@ -577,7 +627,42 @@ func (h *ElevationsHandler) History(w http.ResponseWriter, r *http.Request) {
 	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: total, Rows: views})
 }
 
+// awaitingReview answers the elevations whose review waits for actor: in
+// review_pending, with actor among the reviewers recorded when they ended
+// (R2.9a). The caller is a recorded reviewer of every row, and a reviewer
+// reads the reason in the review, so every row carries its reason text.
+func (h *ElevationsHandler) awaitingReview(w http.ResponseWriter, r *http.Request, actor int64, limit, offset int) {
+	settings, ok := h.readSettings(w, r)
+	if !ok {
+		return
+	}
+	queue, total, err := h.store.AwaitingReview(r.Context(), actor, limit, offset)
+	if err != nil {
+		h.writeReadError(w, r, err)
+		return
+	}
+	views, ok := h.views(w, r, queue, h.now().UTC(), settings.RequestLifetime, func(registry.ElevationRecord) bool { return true })
+	if !ok {
+		return
+	}
+	writeElevationJSON(w, http.StatusOK, elevationListBody{Total: total, Rows: views})
+}
+
 /* ── helpers ───────────────────────────────────────────────────────────── */
+
+// awaitingReviewOf reads the awaiting_review query parameter: absent is
+// false, and anything but true or false is a 400.
+func awaitingReviewOf(w http.ResponseWriter, r *http.Request) (bool, bool) {
+	switch r.URL.Query().Get("awaiting_review") {
+	case "", "false":
+		return false, true
+	case "true":
+		return true, true
+	default:
+		writeElevationRefusal(w, http.StatusBadRequest, CodeElevationRequestInvalid, "awaiting_review must be true or false")
+		return false, false
+	}
+}
 
 // caller answers the principal and its account, or writes the refusal.
 func (h *ElevationsHandler) caller(w http.ResponseWriter, r *http.Request) (auth.User, int64, bool) {

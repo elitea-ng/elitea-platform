@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -25,5 +26,16 @@ func TestTheFanoutChildBoundIsTheContractBound(t *testing.T) {
 	}
 	if contract.MaxChildren != maxFanoutChildren {
 		t.Fatalf("contract max_children %d, Main %d", contract.MaxChildren, maxFanoutChildren)
+	}
+}
+
+func TestFanoutCodeChildThreadAdmits1024BytesAndRefuses1025(t *testing.T) {
+	atLimit := "m1:" + strings.Repeat("a", 1024-3)
+	overLimit := "m1:" + strings.Repeat("a", 1025-3)
+	if !FanoutCodeChildThread("map_item", atLimit, "root") {
+		t.Fatal("1024-byte fanout child thread refused")
+	}
+	if FanoutCodeChildThread("map_item", overLimit, "root") {
+		t.Fatal("1025-byte fanout child thread admitted")
 	}
 }

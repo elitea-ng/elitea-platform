@@ -1012,7 +1012,18 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // risk tier. The agent editor's Run caps section calls it, so MANIFEST_ENTRY_COUNT moves too.
 // 614 -> 619 (5e-2 DB actions): listDbActionRules, createDbActionRule, getDbActionRule,
 // updateDbActionRule, listDbActionRuleNames.
-const GENERATED_OPERATION_COUNT = 619;
+// 619 -> 621 (issue 2597, ADR-0059 R2.2c, 2026-12-01): startElevation and endElevation, the
+// break-glass start and end. The console that calls them is R3.10 (issue 2541), so
+// MANIFEST_ENTRY_COUNT is unchanged.
+// 621 -> 624 (issues 2549 and 2551, ADR-0059 R4.3 and R4.5, 2026-12-01): exportAccessReview,
+// listLegacyPermissionRoles and replaceLegacyPermissions. The Access page calls them through
+// pages/admin, like the other Access reads, so MANIFEST_ENTRY_COUNT is unchanged.
+// 624 -> 625 (issue 2620, ADR-0059 R3.16, 2026-12-02): getAdministratorRoleSuggestion. The
+// Access page calls it through pages/admin, like the other Access reads, so
+// MANIFEST_ENTRY_COUNT is unchanged.
+// 625 -> 630 (skills package files): listSkillFiles, getSkillFile, putSkillFile, renameSkillFile,
+// deleteSkillFile; MANIFEST_ENTRY_COUNT moved 408 -> 413 alongside them.
+const GENERATED_OPERATION_COUNT = 630;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1367,8 +1378,10 @@ const GENERATED_OPERATION_COUNT = 619;
  * editor's Run caps section. Generated.
  *
  * 404 -> 408 (5e-2 DB actions): the four DB action rule operations for Settings › DB Actions.
+ *
+ * 408 -> 413: the five skill package file operations (list, get, put, rename, delete).
  */
-const MANIFEST_ENTRY_COUNT = 408;
+const MANIFEST_ENTRY_COUNT = 413;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

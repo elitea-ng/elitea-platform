@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -33,32 +34,32 @@ func NewCurrentNodeRecoveryRoute(useCase CurrentNodeRecoveryUseCase, authConfig 
 		user, authenticated := auth.UserFromContext(r.Context())
 		actor, owning := user.OwningUserID()
 		if !authenticated || !owning {
-			writeError(w, http.StatusUnauthorized, "authentication required")
+			writeRequestFault(w, r, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 			return
 		}
 		selector := app.Selector{ProjectID: projectID, ActorUserID: actor, ResponseMessageID: chi.URLParam(r, "responseMessageID")}
 		if !valid || selector.Validate() != nil {
-			writeError(w, http.StatusBadRequest, "Invalid node recovery request")
+			writeRequestFault(w, r, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 			return
 		}
 		if r.Method == http.MethodGet {
 			if r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
-				writeError(w, http.StatusBadRequest, "Invalid node recovery request")
+				writeRequestFault(w, r, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 				return
 			}
 			graphThread, queryOK := parseNodeRecoveryReadThread(r.URL.RawQuery)
 			if !queryOK {
-				writeError(w, http.StatusBadRequest, "Invalid node recovery request")
+				writeRequestFault(w, r, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 				return
 			}
 			selector.GraphThread = graphThread
 			if selector.Validate() != nil {
-				writeError(w, http.StatusBadRequest, "Invalid node recovery request")
+				writeRequestFault(w, r, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 				return
 			}
 			state, err := useCase.Read(r.Context(), selector)
 			if err != nil {
-				writeNodeRecoveryError(w, err, true)
+				writeNodeRecoveryError(w, r, err, true)
 				return
 			}
 			writeJSON(w, http.StatusOK, state)
@@ -66,17 +67,17 @@ func NewCurrentNodeRecoveryRoute(useCase CurrentNodeRecoveryUseCase, authConfig 
 		}
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
 		if err != nil || r.URL.RawQuery != "" {
-			writeError(w, http.StatusBadRequest, "Invalid node recovery request")
+			writeRequestFault(w, r, http.StatusBadRequest, faults.ApiInvalidRequest, err)
 			return
 		}
 		request, err := domain.DecodeRequest(raw)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "Invalid node recovery request")
+			writeRequestFault(w, r, http.StatusBadRequest, faults.ApiInvalidRequest, err)
 			return
 		}
 		outcome, err := useCase.Submit(r.Context(), app.Submission{Selector: selector, Request: request})
 		if err != nil {
-			writeNodeRecoveryError(w, err, false)
+			writeNodeRecoveryError(w, r, err, false)
 			return
 		}
 		writeJSON(w, http.StatusAccepted, outcome)
@@ -113,7 +114,7 @@ func parseNodeRecoveryReadThread(rawQuery string) (string, bool) {
 	return threads[0], true
 }
 
-func writeNodeRecoveryError(w http.ResponseWriter, err error, read bool) {
+func writeNodeRecoveryError(w http.ResponseWriter, r *http.Request, err error, read bool) {
 	status := http.StatusBadGateway
 	if errors.Is(err, app.ErrInvalid) {
 		status = http.StatusBadRequest
@@ -127,5 +128,5 @@ func writeNodeRecoveryError(w http.ResponseWriter, err error, read bool) {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		status = http.StatusGatewayTimeout
 	}
-	writeError(w, status, "Node recovery is unavailable for this request")
+	writeRequestFault(w, r, status, faults.ExecutionNodeRecoveryUnavailable, err)
 }

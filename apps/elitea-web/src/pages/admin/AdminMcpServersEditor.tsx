@@ -46,7 +46,7 @@ import { t } from '@/shared/i18n';
 
 import { AdminMcpServerDialog } from './AdminMcpServerDialog';
 import { AdminWritableSection } from './AdminWritable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { configFailureField, configFailureReason } from './api/adminConfigurationApi';
 import {
@@ -110,7 +110,7 @@ function McpServerTable({
   readonly onEdit: (server: AdminMcpServer) => void;
   readonly onRemove: (server: AdminMcpServer) => void;
 }) {
-  const viewOnly = useAdminActionControl(ADMIN_ACTION_PERMISSION.mcpCatalogueManage).disabled;
+  const viewOnly = useAdminActionControl(ADMIN_ACTION.mcpCatalogueManage).disabled;
   return (
     <TableContainer>
       {/* Named, so the table has an accessible name for a screen reader and a
@@ -235,7 +235,7 @@ export function AdminMcpServersEditor() {
 function McpServersEditor() {
   const listQuery = useAdminMcpServers();
   const access = useAdminWritable(ADMIN_ITEM.toolkits);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.mcpCatalogueManage).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.mcpCatalogueManage).disabled;
   const saveMutation = access.guard(useSaveAdminMcpServer());
   const deleteMutation = access.guard(useDeleteAdminMcpServer());
 

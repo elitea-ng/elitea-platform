@@ -49,6 +49,41 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `agent_progress.output_rejected` | Main refused this run's progress update, so the turn will be recovered from its last checkpoint. | Read the cause; if Main keeps refusing updates for new runs, check the Worker and Main versions. | operator | no | elitea-worker-rust |
 | `agent_progress.output_unavailable` | Main's output service did not answer a progress update, so the update is kept and sent again. | Check Main's runtime listener; the Worker reconnects on its own. | operator | yes | elitea-worker-rust |
 
+### api
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `api.authentication_required` | Authentication is required to access this resource. | Sign in or provide a valid credential and try again. | user | no | elitea-main |
+| `api.forbidden` | You do not have permission to perform this action. | Ask a project or platform administrator to grant the required permission. | user | no | elitea-main |
+| `api.gateway_timeout` | The request timed out while waiting for the backend operation. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `api.invalid_request` | The request is invalid or malformed. | Check the request path, query parameters, headers, and JSON body, then try again. | user | no | elitea-main |
+| `api.not_found` | The requested resource was not found. | Check the identifier and project, then try again. | user | no | elitea-main |
+
+### auth
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `auth.saml_missing_cookie` | The assertion request has a missing or invalid login request cookie. | Restart single sign-on from the login page. | user | no | elitea-main |
+| `auth.saml_missing_response` | The assertion request is missing SAMLResponse. | Restart single sign-on from the identity provider. | user | no | elitea-main |
+| `auth.session_create_failed` | The browser session could not be created. | Try signing in again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+| `auth.sso_unavailable` | Single sign-on is not available right now. | Check identity provider configuration and database health, then try again. | both | yes | elitea-main |
+| `auth.too_many_attempts` | Too many sign-in attempts were made from this client. | Wait for the retry window to elapse before signing in again. | user | yes | elitea-main |
+| `auth.user_provisioning_failed` | User provisioning failed during single sign-on. | Report the support reference to an administrator to check identity provider attributes and account status. | both | no | elitea-main |
+
+### browsersession
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `browsersession.authorization_unavailable` | Browser session authorization is temporarily unavailable. | Check PostgreSQL and permission resolution health, then try again. | both | yes | elitea-main |
+| `browsersession.ended` | This browser session has already ended. | Start a new run if you need a live browser view. | user | no | elitea-main |
+| `browsersession.lookup_unavailable` | The browser session store is temporarily unavailable. | Check PostgreSQL connectivity and try again. | both | yes | elitea-main |
+| `browsersession.not_found` | The browser session was not found. | Check the session identifier and confirm the run is still active. | user | no | elitea-main |
+| `browsersession.origin_not_allowed` | The request origin is not allowed to view this browser session. | Open the browser view from an allowed platform origin. | user | no | elitea-main |
+| `browsersession.supervisor_busy` | The browser supervisor is busy and cannot open another view right now. | Wait a few seconds and try again. | both | yes | elitea-main |
+| `browsersession.too_many_views` | Too many browser session views are currently open for this user. | Close an existing browser view and wait before retrying. | user | yes | elitea-main |
+| `browsersession.unavailable` | The browser session supervisor could not be reached or refused the view. | Check the browser supervisor service and Main logs using the support reference. | both | yes | elitea-main |
+| `browsersession.websocket_required` | A browser session view requires a WebSocket upgrade request. | Connect using a WebSocket client. | user | no | elitea-main |
+
 ### code
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
@@ -64,14 +99,49 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `dependency.database_unavailable` | Main lost its database; requests that need it fail and Workers get retryable answers until it is back. | Check PostgreSQL and PgBouncer; Main resumes on its own when the database answers again. | operator | yes | elitea-main |
 | `dependency.nats_unavailable` | Main lost NATS; admitted runs wait in the outbox and claimed runs continue. | Check the NATS server; Main reconnects on its own. | operator | yes | elitea-main |
 
+### events
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `events.source_unavailable` | The project event source is temporarily unavailable. | Check NATS connectivity and Main logs using the support reference. | both | yes | elitea-main |
+| `events.stream_unsupported` | The response writer does not support server-sent event streaming. | Check that no buffering proxy or middleware strips streaming support. | operator | no | elitea-main |
+
+### execution
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `execution.cancel_failed` | Main could not stop the agent execution. | Check whether the execution is still running and try again; if it persists, report the support reference. | both | yes | elitea-main |
+| `execution.cancel_not_allowed` | Message is not active or cannot be stopped by this user. | Refresh the conversation to confirm the run's current status. | user | no | elitea-main |
+| `execution.capacity_busy` | The service is busy processing other requests, so the execution could not be admitted. | Wait a few seconds and try again. | user | yes | elitea-main |
+| `execution.idempotency_conflict` | The agent execution request conflicts with an existing turn. | Use a new request identifier for a new turn or retry with the original payload. | user | no | elitea-main |
+| `execution.launch_failed` | Main could not launch the agent execution. | Read the cause and support reference; if the request was valid, check Main's database and admission dependencies. | both | n/a | elitea-main |
+| `execution.node_recovery_unavailable` | Node recovery is unavailable for this request. | Refresh the conversation and check whether the failed node can still be recovered. | user | n/a | elitea-main |
+| `execution.pause_failed` | Main could not record or settle a pause on the agent execution. | Read the cause and support reference, and check Main's database and credential delegation store. | operator | yes | elitea-main |
+| `execution.resume_failed` | Main could not resume or continue the paused agent execution. | Refresh the conversation state and try again; if it repeats, report the support reference. | both | n/a | elitea-main |
+| `execution.task_expansion_unsupported` | Task meta and task result are not served on this transport; read the response message items. | Remove the meta and result query parameters and read the response message items instead. | user | no | elitea-main |
+| `execution.task_not_found` | Task not found. | Check the task identifier and project, then try again. | user | no | elitea-main |
+| `execution.task_status_unavailable` | Main could not read the agent task status. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
+
 ### graph
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `graph.execution_failed` | Pipeline graph execution stopped with a node or runtime error. | Read the node error lines for this support reference to see which node stopped the graph. | operator | no | elitea-worker-rust |
 | `graph.fanout.agent_tool_pipeline_unsupported` | A Map item or Parallel branch runs a saved Agent whose saved pipeline tool holds a Code or Agent node, or is reached through another Agent, so the pipeline was refused before it started. | Nothing on the platform; the author removes that node from the pipeline tool, or attaches the pipeline to the Agent directly. | operator | no | elitea-worker-rust |
 | `graph.fanout.child_failed` | A Map item or Parallel branch failed; this line names its own code, its fixed sentence and a safe cause chain, so the fan-out failure can be traced to one item. | Find the item by item and item_ref (the support_ref of its failed join entry); member_code and cause say why it failed. | operator | n/a | elitea-worker-rust |
 | `graph.fanout.code_below_root` | A Map or Parallel whose worker or branch is a Code node sits inside a saved child pipeline, so the pipeline was refused before it started: fan-out Code runs only in the started pipeline for now. | Nothing on the platform; the author moves the Map or Parallel into the started pipeline, or runs the Code inside a child pipeline without a fan-out. | operator | no | elitea-worker-rust |
 | `graph.fanout.deadline_insufficient` | A fan-out node with Code items was refused before it started because its items cannot finish before the run's deadline. | Nothing on the platform; the user lowers the item count or raises the node's concurrency, or the run is given more time. | operator | no | elitea-worker-rust |
+| `graph.recursion_limit` | Pipeline execution stopped because it reached the graph recursion limit. | Check the pipeline graph for unbounded loops or excessive cycles before running again. | both | no | elitea-worker-rust |
+
+### httpaction
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `httpaction.dispatch_failed` | An HTTP action dispatch or durability step failed with an uncertain or unavailable outcome. | Check the target service, database, and artifact storage; reconcile non-retryable effects before re-running. | operator | n/a | elitea-main |
+| `httpaction.egress_denied` | An HTTP action request was refused by Main's outbound egress policy. | Check the target host against the HTTP action egress allowlist and ensure no private or loopback destination is used. | both | no | elitea-main |
+| `httpaction.policy_denied` | Main refused an HTTP action because the guardrail policy, credential, or retry rule denied it. | Check the agent's toolkit policy, the action rule configuration, and the referenced credential permissions. | both | no | elitea-main |
+| `httpaction.request_invalid` | An HTTP action invocation failed request validation or response projection. | Check the HTTP action rule template, inputs, and expected response contract. | both | no | elitea-main |
+| `httpaction.response_limit_exceeded` | An HTTP action response exceeded the configured byte limit or could not be stored as an artifact. | Raise the rule's response limit or configure an output artifact bucket for large payloads. | both | no | elitea-main |
 
 ### internal
 
@@ -80,11 +150,45 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `internal.panic` | A component crashed on an unexpected condition; the request or task it was handling failed. | Report the support reference to the platform team; the log line holds the bounded stack. | both | n/a | all |
 | `internal.unexpected` | An unexpected error stopped this request. | Try again; if it repeats, report the support reference to the platform team. | both | n/a | all |
 
+### inventory
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `inventory.not_enabled` | Inventory is not enabled in this deployment. | Ask an administrator to configure the Inventory service if it is needed. | user | no | elitea-main |
+
+### llmproxy
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `llmproxy.audio_limit_exceeded` | Main stopped an audio model request at the edge because it exceeded size, concurrency, or deadline bounds. | Reduce the audio payload size or concurrent audio requests and try again. | both | no | elitea-main |
+| `llmproxy.gateway_unavailable` | Main could not reach the LLM gateway for this model request. | Check the LLM gateway service health, mTLS certificates, and support reference in both Main and gateway logs. | operator | yes | elitea-main |
+| `llmproxy.realtime_accept_failed` | Main failed to upgrade the realtime WebSocket connection after the LLM gateway accepted it. | Check ingress WebSocket headers and support_ref in Main logs. | operator | yes | elitea-main |
+| `llmproxy.stream_broken` | The LLM gateway response stream ended unexpectedly before completion. | Search Main and LLM gateway logs by support_ref to inspect the interrupted model call. | operator | yes | elitea-main |
+
+### mcp
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `mcp.authentication_unavailable` | Authentication lookup is temporarily unavailable for this MCP request. | Check Main's database and try again. | both | yes | elitea-main |
+| `mcp.resume_cursor_unavailable` | The MCP resume cursor is expired, invalid, or not available to this caller. | Start a fresh MCP tool call instead of resuming the expired stream. | user | no | elitea-main |
+| `mcp.resume_lookup_unavailable` | The MCP tool catalog could not be read while resuming the stream. | Try reconnecting shortly; if it repeats, check Main's database. | both | yes | elitea-main |
+| `mcp.sse_required` | Resuming an MCP tool stream requires an event-stream Accept header. | Send Accept for event-stream when reconnecting with a resume cursor. | user | no | elitea-main |
+| `mcp.toolkit_observation_unavailable` | Toolkit run observation is not available on this server. | Retry later or start a fresh MCP tool call. | both | yes | elitea-main |
+
+### output
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `output.authorization_failed` | Main refused a Worker output stream because its workload session could not be authorized. | Check the Worker workload identity and session state, then inspect Main logs around the run. | operator | no | elitea-main |
+| `output.frame_rejected` | Main rejected an execution output frame from a Worker. | Read error_code and cause; retryable rejections heal within the Worker lease, while protocol or binding mismatches require checking Main and Worker versions. | operator | n/a | elitea-main |
+| `output.runtime_failure_recorded` | A Worker reported a terminal runtime failure for an execution, and Main recorded it. | Read runtime_code and search Worker logs by support_ref to inspect the execution failure. | operator | n/a | elitea-main |
+
 ### pipeline
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `pipeline.aggregate.failed` | The Aggregate node could not aggregate this input. | Check the node's source and aggregation settings against the state it reads, then run the pipeline again. | user | no | elitea-worker-rust |
+| `pipeline.application_node.failed` | The saved Agent or pipeline node failed during child execution. | Check the child failure line and support reference for the inner node error. | operator | no | elitea-worker-rust |
 | `pipeline.code.deadline_insufficient` | A Code attempt was refused before it started because the run's remaining time is shorter than the Code timeout plus the observation margin. | Nothing when the run was near its end; when cause is slot_wait, the Worker was full, so raise code_slots together with the Supervisor's concurrency. | operator | no | elitea-worker-rust |
 | `pipeline.code.failed` | The Code node could not complete this execution. | Check the node's code, inputs and limits, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.code.main_retrying` | Main answered a Code visit or intent call with a retryable failure, so the Worker sends the same idempotent call again until the attempt's deadline. | Nothing when it is rare; main_code names Main's registered cause when Main gave one (for example code.registration_contended), otherwise reason says how the call failed. | operator | yes | elitea-worker-rust |
@@ -92,10 +196,16 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `pipeline.code.slot_waited` | A Code attempt waited more than a second for a slot because this Worker was already running as many Code attempts on that Supervisor as its code_slots allow. | Nothing when it is rare; if it repeats, raise code_slots together with the Supervisor's concurrency. | operator | n/a | elitea-worker-rust |
 | `pipeline.code.supervisor_busy` | The sandbox Supervisor answered busy to a Code attempt, so the attempt keeps its slot and retries with backoff until the Supervisor has room. | Nothing when it is rare; if it repeats, more Worker slots share the Supervisor than its concurrency allows, so lower code_slots or raise the concurrency. | operator | yes | elitea-worker-rust |
 | `pipeline.code.timeout` | The Code node exceeded its execution timeout. | Increase the node's timeout or optimize the code, then run the pipeline again. | user | yes | elitea-worker-rust |
+| `pipeline.db.egress_refused` | The DB node could not run because database egress or authorization was refused. | Check the database egress allowlist, policy, and credentials for this project. | both | no | elitea-worker-rust |
 | `pipeline.db.failed` | The DB node could not complete this database operation. | Check the DB action rule, SQL statements, parameters, and target database state, then run the pipeline again. | user | no | elitea-worker-rust |
+| `pipeline.db.marker_table_missing` | The DB node stopped because the target database is missing the idempotency marker table. | Provision the idempotency marker table in the target database, then run the pipeline again. | both | no | elitea-worker-rust |
+| `pipeline.db.result_too_large` | The DB node stopped because its query result exceeded the size limit. | Narrow the query filter or row limit, then run the pipeline again. | both | no | elitea-worker-rust |
 | `pipeline.db.timeout` | The DB node exceeded its execution timeout. | Increase the node timeout within the 120 second limit or optimize the SQL statements, then run the pipeline again. | user | yes | elitea-worker-rust |
+| `pipeline.db.unavailable` | The DB node could not reach its database dependency. | Check target database connectivity and retry the pipeline. | both | yes | elitea-worker-rust |
+| `pipeline.http.egress_denied` | The HTTP Request node was refused by egress or authorization policy. | Check the HTTP egress policy, target host allowlist, and credentials. | both | no | elitea-worker-rust |
 | `pipeline.http.failed` | The HTTP Request node could not complete this call. | Check the HTTP action rule, inputs, and target service response, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.http.timeout` | The HTTP Request node exceeded its execution timeout. | Increase the node timeout within the 30 second limit or check the target service response time, then run the pipeline again. | user | yes | elitea-worker-rust |
+| `pipeline.http.unavailable` | The HTTP Request node could not reach Main or the target service. | Check Main's HTTP action service and target availability, then retry the pipeline. | both | yes | elitea-worker-rust |
 | `pipeline.llm.failed` | The LLM node could not complete this model call. | Check the model configuration and prompt inputs, then run the pipeline again. | user | no | elitea-worker-rust |
 | `pipeline.llm.rate_limited` | The model gateway rate limit stopped the LLM node. | Wait briefly or raise the node's retry settings, then run the pipeline again. | user | yes | elitea-worker-rust |
 | `pipeline.llm.timeout` | The LLM node exceeded its execution timeout. | Increase the node's timeout or simplify the prompt, then run the pipeline again. | user | yes | elitea-worker-rust |
@@ -104,7 +214,9 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `pipeline.mcp.timeout` | The MCP tool node exceeded its execution timeout. | Increase the node's timeout or check the MCP server response time, then run the pipeline again. | user | yes | elitea-worker-rust |
 | `pipeline.node.failed_continued` | A pipeline node failed and its settings recorded the failure in node_errors, so the run went on. | Nothing for the platform; read the node_errors entry with the same support reference to see which node failed. | operator | n/a | elitea-worker-rust |
 | `pipeline.node_errors.exhausted` | This run already recorded the most node failures one run may hold, so the next failure stopped the run instead of continuing. | Fix the node that keeps failing, or stop it from looping, then run the pipeline again. | both | no | elitea-worker-rust |
+| `pipeline.node_recovery.attempt_failed` | A recoverable pipeline node attempt failed and recorded its recovery decision. | Inspect the node_id, failure_class, and recovery decision; retries or error routes continue automatically when configured. | operator | n/a | elitea-worker-rust |
 | `pipeline.node_recovery.child_effect_unknown` | A Code item of a Map or Parallel was interrupted after it may have started and no owner proof showed its effect, so it ended typed and was not run again. | Find the item by its support_ref in the run's failed join entry and check the target system for its effect; the run's other items are unaffected. | operator | no | elitea-worker-rust |
+| `pipeline.node_recovery.stopped` | A recoverable pipeline node reached a terminal stop and ended execution. | Read the preceding attempt failure and terminal_code for this support reference before retrying. | operator | no | elitea-worker-rust |
 | `pipeline.node_settings.invalid` | A node's settings block in this pipeline is invalid, so the Worker refused to compile the pipeline. | Fix the node's settings in the pipeline editor; the editor and Main name the node and the setting. | operator | no | elitea-worker-rust |
 | `pipeline.recovery.agent_definition_changed` | A checkpoint reclaim found that the saved Agent a root Agent node runs is no longer the definition its stopped step started with, so the run ended typed and the changed Agent did not run. | Nothing to repair on the platform; the saved Agent's version was edited during the run, so the user starts the run again with the current version. | operator | no | elitea-worker-rust |
 | `pipeline.recovery.agent_definition_unproven` | A checkpoint reclaim could not prove which saved Agent version a root Agent node's stopped step started with, so the run ended typed and nothing was repeated. | Nothing to repair on the platform; the step was started by an older Worker or Main gave no definition digest, so the version could not be proven and the user starts the run again. | operator | no | elitea-worker-rust |
@@ -197,11 +309,24 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `runtime.toolkit_run_authorization_failed` | The platform could not authorize this tool run's credentials or context. | Check the tool run's credentials and context in Main's lines for this support reference. | user | no | elitea-worker-rust |
 | `runtime.unsupported_capability` | Configuration type is not supported. | Check that the Worker version supports this configuration type; upgrade the Worker if it is older than Main. | user | no | elitea-worker-rust |
 
+### sandbox
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `sandbox.job.dispatch_failed` | The sandbox supervisor could not dispatch or observe the code runtime. | Check the container or Kubernetes runtime health and ledger connectivity, then reconcile. | operator | yes | elitea-worker-rust |
+| `sandbox.job.failed` | The sandbox code job failed or exceeded a runtime limit. | Inspect the job failure_code and runtime limits for this execution. | operator | no | elitea-worker-rust |
+| `sandbox.kubernetes.job_failed` | A Kubernetes sandbox job operation failed or timed out. | Check Kubernetes pod status, RuntimeClass isolation, and API connectivity. | operator | yes | elitea-worker-rust |
+| `sandbox.material.prepare_failed` | Sandbox material preparation failed before execution. | Check the sandbox material manifest and workspace volume permissions. | operator | no | elitea-worker-rust |
+| `sandbox.preparation.failed` | Sandbox dependency preparation failed and could not produce a verified bundle. | Check dependency declarations, preparation network policy, and supervisor logs for this run. | operator | no | elitea-worker-rust |
+| `sandbox.preparation.invalid_receipt` | Sandbox dependency preparation produced an invalid receipt or bundle metadata. | Inspect the preparation marker and supervisor receipt before retrying preparation. | operator | no | elitea-worker-rust |
+| `sandbox.supervisor.exit_failed` | The sandbox supervisor exited with an error. | Check the supervisor configuration, runtime profile, and container health. | operator | no | elitea-worker-rust |
+
 ### toolkit
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `toolkit.oauth_discovery_failed` | The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider. | Use an https discovery endpoint that publishes OAuth metadata; an administrator can allow a private host with ELITEA_MCP_OAUTH_EGRESS_ALLOWLIST. | both | no | elitea-main |
+| `toolkit.operation_failed` | The server failed to complete the toolkit request. | Try again; if it repeats, report the support reference to the platform team. | both | yes | elitea-main |
 | `toolkit.settings_unresolved` | The toolkit's settings could not be resolved, so the request could not run. | Check the toolkit's credentials and configuration, then reload the page. | both | yes | elitea-main |
 
 ### workload

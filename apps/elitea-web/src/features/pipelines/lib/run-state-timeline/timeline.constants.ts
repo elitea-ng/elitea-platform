@@ -14,9 +14,9 @@ export const GROUP_TOGGLE_BUTTON_HEIGHT = '1.75rem';
 /** Larger counts collapse to `99+`, so a big group cannot squeeze its name out of the step. */
 export const MAX_BADGE_COUNT = 99;
 /** Matches `entities/message` hierarchy normalization depth cap. */
-export const MAX_HIERARCHY_DEPTH = 3;
+export const MAX_HIERARCHY_DEPTH = 6;
 /** Matches `nodeSettings.helpers.ts` (`max_node_errors: 64`) bound per step scan. */
 export const MAX_NODE_ERRORS_SCAN = 64;
-/** Upper bound on normalized hierarchy string identifiers (matches `toolActions.ts`). */
-export const MAX_HIERARCHY_CALL_ID_LENGTH = 512;
+/** Upper bound on normalized hierarchy string identifiers (matches `toolActions.ts` and widened 1024B thread IDs). */
+export const MAX_HIERARCHY_CALL_ID_LENGTH = 1024;
 export const MAX_HIERARCHY_NAME_LENGTH = 2048;

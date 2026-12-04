@@ -216,6 +216,12 @@ impl Node for DecisionNode {
         );
         let result = async {
             tracing::Span::current().record("stage", "prompt_projection");
+            tracing::info!(
+                node = self.name(),
+                node_type = "decision",
+                route_count = self.definition.routes.route_count(),
+                "Dispatching pipeline decision node execution"
+            );
             let input = self
                 .definition
                 .execution_input(&context.state)

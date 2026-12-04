@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
@@ -87,5 +87,55 @@ describe('ApplicationAnswerThinking', () => {
     );
     const summary = screen.getByTestId('chat-answer-nested-agent-accordion-summary-Sub');
     expect(summary.querySelector('.MuiCircularProgress-root')).toBeNull();
+  });
+
+  it('memoizes completed action rows so appending a streaming action does not re-stringify prior rows', () => {
+    const completedSerialize = vi.fn(() => ({ ok: true }));
+    const firstCompleted = {
+      id: 'c1',
+      type: 'tool',
+      name: 'lookup',
+      status: 'complete',
+      created_at: at,
+      timestamp: at,
+      toolOutputs: { toJSON: completedSerialize },
+    };
+    const secondAction = {
+      id: 'c2',
+      type: 'tool',
+      name: 'search',
+      status: 'processing',
+      created_at: at,
+      timestamp: at,
+      toolOutputs: 'partial',
+    };
+
+    const { rerender } = renderWithTheme(
+      <ApplicationAnswerThinking isStreaming actions={actions([firstCompleted])} />,
+    );
+    expect(completedSerialize).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ApplicationAnswerThinking
+        isStreaming
+        actions={actions([firstCompleted, secondAction])}
+      />,
+    );
+    expect(completedSerialize).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders each tool step with a separate status badge alongside the step name', () => {
+    renderWithTheme(
+      <ApplicationAnswerThinking
+        actions={actions([
+          { id: 'c1', type: 'tool', name: 'lookup', status: 'complete', created_at: at, timestamp: at, toolOutputs: 'found' },
+        ])}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Thought for/ }));
+    const row = screen.getByTestId('chat-tool-action');
+    expect(row.getAttribute('data-tool-action-name')).toBe('lookup');
+    expect(within(row).getByText('lookup')).toBeVisible();
+    expect(within(row).getByText('complete')).toBeVisible();
   });
 });

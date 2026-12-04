@@ -24,6 +24,7 @@ import (
 // and what the project's access rules hide through the same sources as the
 // egress policy. Every statement is read-only.
 var _ workerdelegation.PrincipalReader = (*WorkerEgressSources)(nil)
+var _ workerdelegation.OrchestratorToolkitLister = (*WorkerEgressSources)(nil)
 
 // ErrPrincipalSecurityContextInvalid is a governed command whose stored
 // security context is missing or does not match its reference: the run's
@@ -376,4 +377,38 @@ ORDER BY 1, 2`, projectID)
 		return nil, fmt.Errorf("delegation access: read the credential use grants: %w", err)
 	}
 	return uses, nil
+}
+
+// ListProjectToolkitIDs lists up to limit toolkit IDs in projectID for Stage 1
+// Orchestrator search-only PrincipalBound assembly.
+func (s *WorkerEgressSources) ListProjectToolkitIDs(ctx context.Context, projectID int64, limit int) ([]int64, error) {
+	if projectID <= 0 || limit <= 0 {
+		return nil, nil
+	}
+	schema, err := tenantSchema(strconv.FormatInt(projectID, 10))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
+SELECT id::bigint
+FROM %s.elitea_tools
+WHERE type <> 'application'
+ORDER BY id
+LIMIT $1`, schema), limit)
+	if err != nil {
+		return nil, fmt.Errorf("worker delegation: list project toolkits: %w", err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("worker delegation: scan project toolkit id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("worker delegation: iterate project toolkits: %w", err)
+	}
+	return ids, nil
 }

@@ -18,6 +18,7 @@ import type { ReactNode } from 'react';
 import { Fragment } from 'react';
 
 import Box from '@mui/material/Box';
+import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import type { AuthorizationBuckets, HitlBuckets } from '../../lib/approvalBuckets';
@@ -61,7 +62,7 @@ export interface AnswerApprovalsProps {
   readonly extraBuckets?: readonly { readonly instanceKey: string; readonly name: string; readonly label?: string | undefined; readonly agentType?: string }[];
 }
 
-const groupsSx = { display: 'flex', flexDirection: 'column', gap: '0.75rem', width: '100%' } as const;
+const groupsSx = { display: 'flex', flexDirection: 'column', gap: 1.5, width: '100%' } as const;
 
 export function AnswerApprovals({
   authorizationBuckets,
@@ -86,6 +87,8 @@ export function AnswerApprovals({
         <StaticPauseCard
           key={interruptId || `hitl-${index}`}
           nodeName={interrupt.node_name ?? ''}
+          message={interrupt.message}
+          guidance={interrupt.policy_message}
           disabled={disabled}
           onContinue={() => onHitlResume?.({ action: 'continue', interruptId })}
         />
@@ -125,7 +128,7 @@ export function AnswerApprovals({
           continueLabel={t('features.chatMessages.authorization.skip', 'Skip')}
         />
         {ownerOnly && (
-          <Typography variant="bodySmall" sx={{ marginTop: '0.25rem' }}>
+          <Typography variant="bodySmall" sx={(theme: Theme) => ({ mt: 0.5, color: theme.vars.palette.role.textMuted })}>
             {t('features.chatMessages.authorization.ownerOnly', 'Only the person who started this run can sign in for it.')}
           </Typography>
         )}

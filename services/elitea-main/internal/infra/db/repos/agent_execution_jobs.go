@@ -751,6 +751,25 @@ WHERE execution_id = $1 AND generation = $2`,
 		int64(admission.Record.Job.Generation), admissionSafetyRecord{ToolkitTypes: toolkitTypes}); err != nil {
 		return executionapp.AdmissionOutcome{}, nil, err
 	}
+	if admission.RootBudget != nil {
+		budget := admission.RootBudget
+		if _, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.execution_root_budgets (
+    root_execution_id, project_id, max_tokens, max_cost_micros,
+    max_child_spawns, max_delegation_depth, hard_deadline
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (root_execution_id) DO NOTHING`,
+			budget.RootExecutionID,
+			int32(resourceProject),
+			int64(budget.MaxTokens),
+			int64(budget.MaxCostMicros),
+			int32(budget.MaxChildSpawns),
+			int32(budget.MaxDelegationDepth),
+			budget.HardDeadline.UTC(),
+		); err != nil {
+			return executionapp.AdmissionOutcome{}, nil, fmt.Errorf("record root budget envelope: %w", err)
+		}
+	}
 	// A continuation is a new execution of the same response. The whole-run
 	// wall cap counts from the start of the run it continues (ADR-0041
 	// decision 3), so it copies that run's start.
@@ -902,6 +921,9 @@ WHERE execution_id = $1 AND generation = $2`,
 		},
 	); err != nil {
 		return executionapp.AdmissionOutcome{}, nil, fmt.Errorf("insert agent command outbox: %w", err)
+	}
+	if err := persistOutboxTraceContext(ctx, pgxExecutor{queryer: tx}, admission.Record.Outbox.ID); err != nil {
+		return executionapp.AdmissionOutcome{}, nil, err
 	}
 	facts := recordFacts(admission.Record, timing.AdmittedAt, agentApplicationVersionID(admission))
 	facts.applicationID, facts.governed = admission.ApplicationID(), admission.GovernedCredentials

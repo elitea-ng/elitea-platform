@@ -1648,15 +1648,16 @@ fn real_pg_supervisor_busy_is_one_info_line_per_attempt() {
     let busy = elitea_faults::codes::PIPELINE_CODE_SUPERVISOR_BUSY;
     let busy_lines: Vec<_> = lines
         .iter()
-        .filter(|line| line["code"] == busy.as_str())
+        .filter(|line| line.get("code").and_then(serde_json::Value::as_str) == Some(busy.as_str()))
         .collect();
     assert_eq!(busy_lines.len(), 1, "{}", output.stdout);
     assert_eq!(busy_lines[0]["level"], "INFO");
     assert_eq!(busy_lines[0]["supervisor_target"], "sandbox.internal:9446");
     assert!(
-        !lines
-            .iter()
-            .any(|line| line["code"] == elitea_faults::codes::PIPELINE_CODE_SLOT_WAITED.as_str()),
+        !lines.iter().any(|line| {
+            line.get("code").and_then(serde_json::Value::as_str)
+                == Some(elitea_faults::codes::PIPELINE_CODE_SLOT_WAITED.as_str())
+        }),
         "an uncontended acquire logs nothing"
     );
 }

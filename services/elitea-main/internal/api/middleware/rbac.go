@@ -178,17 +178,28 @@ func RequireResolvedMembershipPermissions(
 			// Fail closed, exactly as RequireResolvedPermissionsForProject
 			// does: a route composed without a resolver refuses everyone
 			// rather than running ungated.
-			if resolver == nil || nativeAtAdministrationGate(user, mode) {
+			if resolver == nil {
+				apierr.WriteStatus(w, http.StatusForbidden, "insufficient permissions")
+				return
+			}
+			// The membership gate names no project: its signals are in the
+			// platform partition.
+			if nativeAtAdministrationGate(user, mode) {
+				emitAuthzDenied(r, mode, "", callerUserID(user), required, AuthzReasonNativeSession)
 				apierr.WriteStatus(w, http.StatusForbidden, "insufficient permissions")
 				return
 			}
 
 			resolution, err := resolver.ResolveMembershipPermissions(r.Context(), user, mode)
 			if err != nil {
+				if errors.Is(err, auth.ErrPermissionDenied) {
+					emitAuthzDenied(r, mode, "", callerUserID(user), required, AuthzReasonPrincipalDenied)
+				}
 				writeResolverError(w, r, err)
 				return
 			}
 			if !hasIntersection(requiredSet, permissionSet(resolution.Permissions)) {
+				emitAuthzDenied(r, mode, "", resolution.UserID, required, AuthzReasonNotHeld)
 				apierr.WriteStatus(w, http.StatusForbidden, "insufficient permissions")
 				return
 			}
@@ -236,6 +247,7 @@ func RequireResolvedPermissionsForProject(
 				return
 			}
 			if nativeAtAdministrationGate(user, mode) {
+				emitAuthzDenied(r, mode, resolvedProjectID, callerUserID(user), required, AuthzReasonNativeSession)
 				apierr.WriteStatus(w, http.StatusForbidden, "insufficient permissions")
 				return
 			}
@@ -247,10 +259,14 @@ func RequireResolvedPermissionsForProject(
 				resolvedProjectID,
 			)
 			if err != nil {
+				if errors.Is(err, auth.ErrPermissionDenied) {
+					emitAuthzDenied(r, mode, resolvedProjectID, callerUserID(user), required, AuthzReasonPrincipalDenied)
+				}
 				writeResolverError(w, r, err)
 				return
 			}
 			if !hasIntersection(requiredSet, permissionSet(resolution.Permissions)) {
+				emitAuthzDenied(r, mode, resolvedProjectID, resolution.UserID, required, AuthzReasonNotHeld)
 				apierr.WriteStatus(w, http.StatusForbidden, "insufficient permissions")
 				return
 			}

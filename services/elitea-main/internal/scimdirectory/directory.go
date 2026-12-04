@@ -37,6 +37,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // ErrNotFound reports that no account carries the identifier.
@@ -131,7 +132,32 @@ func reservedIdentity(address, displayName string) string {
 // refusal in the audit trail). Letting a SCIM credential suspend
 // administrators would let it lock the operators out of the screen that
 // undoes it.
+//
+// An administration role that a SCIM group binding gives (ADR-0059 R4.4a)
+// does not count: the identity provider already decides who holds it, so the
+// directory may also deprovision that person. The last administrator stays
+// protected by its own rule, checked before this guard.
 func guardTarget(ctx context.Context, tx pgx.Tx, id int) error {
+	var managedBindings bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'elitea_auth' AND table_name = 'scim_group_bindings' AND column_name = 'mode'
+)`).Scan(&managedBindings); err != nil {
+		return err
+	}
+	notManaged := ""
+	if managedBindings {
+		notManaged = `
+		               AND NOT EXISTS (
+		                   SELECT 1
+		                     FROM elitea_auth.scim_group_members AS member
+		                     JOIN elitea_auth.scim_group_bindings AS binding ON binding.id = member.binding_id
+		                    WHERE binding.mode = 'administration'
+		                      AND member.user_id = assignment.user_id
+		                      AND member.role_id = assignment.role_id
+		               )`
+	}
 	var (
 		email         string
 		administrator bool
@@ -143,7 +169,7 @@ func guardTarget(ctx context.Context, tx pgx.Tx, id int) error {
 		              FROM auth_core__user_role AS assignment
 		              JOIN auth_core__role AS role ON role.id = assignment.role_id
 		             WHERE assignment.user_id = account.id
-		               AND role.mode = 'administration'
+		               AND role.mode = 'administration'`+notManaged+`
 		        )
 		   FROM auth_core__user AS account
 		  WHERE account.id = $1
@@ -157,7 +183,8 @@ func guardTarget(ctx context.Context, tx pgx.Tx, id int) error {
 	}
 	if administrator {
 		return &ProtectedError{
-			Reason:        "account holds an administration role — remove the role, then let the IdP retry",
+			Reason: "account holds an administration role that no SCIM group gives — remove the role " +
+				"in the console, then let the IdP retry",
 			Administrator: true,
 		}
 	}
@@ -244,6 +271,10 @@ type User struct {
 type Store struct {
 	pool        *pgxpool.Pool
 	memoryUsers cleanupjournal.MemoryUserJournal
+	// accessAudit appends the admin.access.changed event of an administration
+	// role a group binding gives or takes; nil appends through the PostgreSQL
+	// appender of this package's source.
+	accessAudit securityaudit.Appender
 }
 
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }

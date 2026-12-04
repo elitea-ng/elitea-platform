@@ -50,6 +50,8 @@ const (
 // internal/api/adminsurface/composed.go, or listed here with a reason a
 // reviewer can check against router.go.
 var surfaceRouterUnsetFields = map[string]string{
+	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
+		"the authentication middleware, that makes no administration decision",
 	"AdminUI": "the admin SPA shell; its administration-mode resolution is a presentation hint injected into " +
 		"the page (adminui resolvePermissions), never a decision, and every route the SPA calls resolves again",
 	"AgentAssertionWellKnown": "the public well-known document of the native agent assertion issuer; " +
@@ -58,20 +60,28 @@ var surfaceRouterUnsetFields = map[string]string{
 		"behind their default-mode gates",
 	"PostureInitialGlobalAdmins": "the configured bootstrap list one access posture check reads; the " +
 		"posture route mounts without it behind the same access.roles.view gate, no permission decision",
-	"AgentToolsCache":         reasonSectionCache,
-	"ApprovalPolicyCache":     reasonSectionCache,
-	"ContentControlsCache":    reasonSectionCache,
-	"DelegationCache":         reasonSectionCache,
-	"RunCapsCache":            reasonSectionCache,
-	"SessionPolicyCache":      reasonSectionCache,
-	"ApplicationData":         reasonProjectDeletion,
-	"LegacyVectorDatabases":   reasonProjectDeletion,
-	"MemoryData":              reasonProjectDeletion,
-	"ProjectVectorData":       reasonProjectDeletion,
-	"OnProjectProvisioner":    "a callback that starts the deletion reconciler with the provisioner; no route",
-	"OnToolkitCleanupJournal": "a callback that starts the toolkit deletion reconciler; no route",
-	"ProjectCleanupContext":   "the lifetime of the deletion reconcilers; no route",
-	"PlatformModelDefaults":   "the default model a new project is seeded with, after project create admitted",
+	"PostureBreakGlass": "the start-time configuration the break-glass access posture checks read (sign-in " +
+		"planes, trusted proxies, sealed range, notice webhook); the posture route mounts without it behind " +
+		"the same access.roles.view gate, no permission decision",
+	"AccessRefusals": "the sink of the access refusal signals (ADR-0058 E2.6a, E2.9): it receives a refusal " +
+		"the gates and the role policy already decided, never decides one, and changes no answer",
+	"AccessRefusalClientKey": "the client key resolver of the access refusal signals: it reads the request's " +
+		"address through the trusted proxy list and decides nothing",
+	"AgentToolsCache":              reasonSectionCache,
+	"ApprovalPolicyCache":          reasonSectionCache,
+	"ContentControlsCache":         reasonSectionCache,
+	"SecuritySignalOverridesCache": reasonSectionCache,
+	"DelegationCache":              reasonSectionCache,
+	"RunCapsCache":                 reasonSectionCache,
+	"SessionPolicyCache":           reasonSectionCache,
+	"ApplicationData":              reasonProjectDeletion,
+	"LegacyVectorDatabases":        reasonProjectDeletion,
+	"MemoryData":                   reasonProjectDeletion,
+	"ProjectVectorData":            reasonProjectDeletion,
+	"OnProjectProvisioner":         "a callback that starts the deletion reconciler with the provisioner; no route",
+	"OnToolkitCleanupJournal":      "a callback that starts the toolkit deletion reconciler; no route",
+	"ProjectCleanupContext":        "the lifetime of the deletion reconcilers; no route",
+	"PlatformModelDefaults":        "the default model a new project is seeded with, after project create admitted",
 	"AgentImportModels": "the model catalogue an agent import pins each agent's model against, read after " +
 		"the import route's default-mode gate admitted; nil keeps the file's settings and changes no decision",
 	"AttachmentExtensions":       "the attachment extensions the discovery document lists; no route",
@@ -93,8 +103,9 @@ var surfaceRouterUnsetFields = map[string]string{
 	"ConfigStoredResolver":          reasonConfigurationsRuntime,
 	"DelegatedAuthToolkitSettings":  reasonConfigurationsRuntime,
 	"InternalConfigurationTools":    reasonConfigurationsRuntime,
-	"CurrentAgentCancel":            reasonRuntimeRoute,
-	"CurrentAgentStart":             reasonRuntimeRoute,
+	"CurrentAgentCancel":              reasonRuntimeRoute,
+	"CurrentAgentStart":               reasonRuntimeRoute,
+	"CurrentOrchestratorCapabilities": reasonRuntimeRoute,
 	"CurrentAgentSteering":          reasonRuntimeRoute,
 	"CurrentApplicationSkills":      reasonRuntimeRoute,
 	"CurrentApplicationTask":        reasonRuntimeRoute,
@@ -148,8 +159,8 @@ var surfaceRouterUnsetFields = map[string]string{
 	"ToolkitWorkerCapability":    reasonToolkits,
 	"ToolkitRegistry": "the built-in toolkit types the Configuration suggestions list; the suggestions route " +
 		"is decided by its route gate, which Drive reads, and answers 503 without the source",
-	"DBActionGuard":          "the egress guard of the project DB action rules; it refuses a destination, never a caller",
-	"DBActionRules":          "the project DB action rules, gated in the default mode against {projectID}",
+	"DBActionGuard": "the egress guard of the project DB action rules; it refuses a destination, never a caller",
+	"DBActionRules": "the project DB action rules, gated in the default mode against {projectID}",
 	"DelegationGoverned": "whether the governed profile is on, read by the delegation grant store after the " +
 		"route admitted; nil reads off",
 	"DomainEvents":        "the domain event publisher; nil publishes nothing and decides nothing",

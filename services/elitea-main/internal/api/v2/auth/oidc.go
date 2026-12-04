@@ -17,6 +17,8 @@ import (
 	"errors"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
@@ -92,6 +94,11 @@ type OIDCHandler struct {
 	// envRuntime is the fallback built from OIDC_ISSUER_URL at boot. Nil on a
 	// deployment configured only through the admin page.
 	envRuntime *oidcRuntime
+	// envConfig is the environment provider's configuration, kept to build
+	// envRuntime on first use when discovery failed at startup; envMu
+	// guards both.
+	envConfig *OIDCConfig
+	envMu     sync.Mutex
 
 	// envOption is the environment fallback's sign-in page entry
 	// (OIDC_DISPLAY_NAME, OIDC_LOGIN_DOMAINS). Read once, with envRuntime.
@@ -114,6 +121,10 @@ type OIDCHandler struct {
 	// credential governance is on; the `entra` provider marker is then
 	// ignored.
 	entraCustody EntraCustody
+
+	// entraUnsettled refuses a provider marked `entra` while governance is
+	// on and its custody could not be built at boot (WithEntraUnsettled).
+	entraUnsettled bool
 }
 
 // NewOIDCHandler builds the handler.
@@ -139,12 +150,20 @@ func NewOIDCHandler(ctx context.Context, cfg *OIDCConfig, pool *pgxpool.Pool, se
 	}
 	handler.egressClient = client
 	if cfg != nil {
+		// Discovery reaches the identity provider. A provider that is down
+		// at startup must not stop Main: the sealed break-glass sign-in
+		// (ADR-0059 R2.7b) is the way in exactly then. The runtime is built
+		// on the first sign-in instead (environmentRuntime). A configuration
+		// that does not parse still stops Main (OIDCConfigFromEnv).
+		handler.envConfig = cfg
+		handler.envOption = oidcEnvironmentOption()
 		environment, err := newOIDCRuntimeFromEnvironment(ctx, client, cfg)
 		if err != nil {
-			return nil, err
+			slog.ErrorContext(ctx, "OIDC: the environment provider could not be discovered at startup; "+
+				"it is retried on the next sign-in", "err", err)
+		} else {
+			handler.envRuntime = environment
 		}
-		handler.envRuntime = environment
-		handler.envOption = oidcEnvironmentOption()
 	}
 	return handler, nil
 }
@@ -194,8 +213,7 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 		// The cause is logged, never returned: it names the issuer, the vault
 		// entry, or the database, and this response goes to an unauthenticated
 		// browser.
-		slog.Error("OIDC: no usable identity provider for this login", "err", err)
-		http.Error(w, "single sign-on is not available", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
 		return
 	}
 
@@ -204,7 +222,7 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// callback holds the id_token to it. See recent_authentication.go.
 	limit, limited, err := requestedAuthenticationLimit(r.URL.Query())
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, err))
 		return
 	}
 	requestedTarget := r.URL.Query().Get("target_to")
@@ -214,13 +232,13 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 		// follow. A limited sign-in is started by the console to return to
 		// one page, so a target it cannot follow is the caller's error and
 		// is said so, rather than silently landing somewhere else.
-		http.Error(w, "target_to must be a same-origin relative path", http.StatusBadRequest)
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, nil))
 		return
 	}
 
 	rawState := make([]byte, 16)
 	if _, err := rand.Read(rawState); err != nil {
-		http.Error(w, "failed to initialize OIDC state", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.Unexpected(err))
 		return
 	}
 	stateNonce := base64.RawURLEncoding.EncodeToString(rawState)
@@ -228,7 +246,10 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 	// The limit is bound to the SIGNED state, never read again from the
 	// callback's query: a caller who could drop it there would get an
 	// unlimited sign-in for a login the console asked to be limited.
-	stateValue := encodeLoginHead(stateNonce, limit, limited) + "|" + targetTo
+	// A limited sign-in also binds the session that started it, which the
+	// callback renews in place (issue 2597).
+	stateValue := encodeBoundLoginHead(stateNonce, limit, limited, boundSessionRef(h.sessions, r, limited)) +
+		"|" + targetTo
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     oidcStateCookie,
@@ -242,7 +263,7 @@ func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	rawNonce := make([]byte, 16)
 	if _, err := rand.Read(rawNonce); err != nil {
-		http.Error(w, "failed to initialize OIDC state", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.Unexpected(err))
 		return
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(rawNonce)
@@ -355,6 +376,9 @@ func (h *OIDCHandler) consumeState(cookieValue, queryState string) (oidcLoginSta
 		login.targetTo = safeRedirectTarget(state[separator+1:])
 	}
 	login.limit, login.limited = decodeLoginHead(head)
+	if login.limited {
+		login.sessionRef = decodeLoginSessionRef(head)
+	}
 	return login, true
 }
 
@@ -401,8 +425,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	// the token against the wrong issuer.
 	runtime, err := h.runtime(ctx)
 	if err != nil {
-		slog.Error("OIDC: no usable identity provider for this callback", "err", err)
-		http.Error(w, "single sign-on is not available", http.StatusServiceUnavailable)
+		httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
 		return
 	}
 
@@ -464,15 +487,13 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	// goes through the same guarded client as discovery.
 	token, err := runtime.oauth2Cfg.Exchange(oidc.ClientContext(ctx, runtime.client), code, oauth2.VerifierOption(codeVerifier))
 	if err != nil {
-		slog.Error("OIDC token exchange failed", "err", err)
-		http.Error(w, "token exchange failed", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
 		return
 	}
 
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok {
-		slog.Error("OIDC: no id_token in token response")
-		http.Error(w, "no id_token in response", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, nil))
 		return
 	}
 
@@ -495,8 +516,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		AuthTime *float64 `json:"auth_time"`
 	}
 	if err := idToken.Claims(&claims); err != nil {
-		slog.Error("OIDC: failed to parse claims", "err", err)
-		http.Error(w, "failed to parse claims", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError, faults.New(faults.AuthSsoUnavailable, err))
 		return
 	}
 
@@ -597,31 +617,38 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "email claim is not verified", http.StatusForbidden)
 			return
 		}
-		slog.Error("OIDC: user provisioning failed", "err", err, "email", claims.Email)
-		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+			faults.New(faults.AuthUserProvisioningFailed, err, slog.String("provider", "oidc")))
 		return
 	}
 
 	numericUserID, ok := sessionUserID(userID)
 	if !ok {
-		slog.Error("OIDC: provisioning returned an unusable user id", "user_id", userID)
-		http.Error(w, "user provisioning failed", http.StatusInternalServerError)
+		httperr.Write(w, r, slog.Default(), http.StatusInternalServerError,
+			faults.New(faults.AuthUserProvisioningFailed, nil, slog.String("provider", "oidc")))
 		return
 	}
-	if !issueBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, browsersession.NewSession{
+	issued, replaced := issueOrStepUpBrowserSession(w, h.sessions, h.secretKey, h.secureCookies, login.sessionRef, browsersession.NewSession{
 		UserID:          numericUserID,
 		Email:           claims.Email,
 		Provider:        browsersession.ProviderOIDC,
 		AuthenticatedAt: authenticatedAt,
+		// The statement before any skew reading: a step-up compares it.
+		StatedAuthenticatedAt: statedAuthTime(claims.AuthTime),
 		// No auth_time: the provider did not say when the person last
 		// authenticated, and the sign-in time is not proof of it.
 		AuthenticationTimeUnknown: authenticatedAt.IsZero(),
 		// auth_time is the provider's statement of the authentication, so
 		// a stated one is proof (shared 0264).
 		AuthenticationProven: !authenticatedAt.IsZero(),
-	}, r) {
+	}, r)
+	if !issued {
 		return
 	}
+	// A step-up retired the old cookie value, and the delegations held
+	// under its digest can no longer be revoked by a logout: release them
+	// now. The step-up's own assertion is retained under the new value.
+	h.releaseReplacedSession(ctx, replaced)
 	if runtime.entra != nil {
 		h.retainAssertion(ctx, runtime, entraIdentity, token.AccessToken,
 			issuedSessionCookie(w.Header()), numericUserID)

@@ -46,7 +46,7 @@ internal/db/sqlcgen/auth_provisioning.sql.go | const hasAuthAdministrationAdminR
 # admin.auth.users.super_admin; the caller is tested by the permission, the
 # role being given or taken is named.
 internal/api/v2/admin/users.go | func (Handler).setAdminRole | const:adminaccess.SuperAdminRole | 2 | kept | The early guard: the difference gives or takes super_admin, so the caller must hold admin.auth.users.super_admin (resolveAssigningCaller).
-internal/api/v2/admin/users.go | func (Handler).checkCentralRoles | const:adminaccess.SuperAdminRole | 1 | kept | The same guard under the role-writes lock; tests caller.SuperAdmin, the permission.
+internal/api/v2/admin/users.go | func (Handler).checkCentralRoleRules | const:adminaccess.SuperAdminRole | 1 | kept | The same guard under the role-writes lock; tests caller.SuperAdmin, the permission.
 internal/api/v2/admin/modes.go | func (Handler).ModesAssign | const:adminaccess.SuperAdminRole | 1 | kept | Assigning super_admin on the modes route needs the permission.
 internal/adminaccess/role_definition.go | func (Assigner).guards | const:SuperAdminRole | 1 | kept | The role definitions read (R3.9a) answers what checkCentralRoles would: giving or taking super_admin needs admin.auth.users.super_admin; tests caller.SuperAdmin, the permission.
 internal/api/v2/admin/modes.go | func (Handler).ModesRemove | literal:super_admin | 1 | kept | Removing super_admin on the modes route needs the permission, in every mode a legacy database carries the name in.
@@ -91,3 +91,15 @@ internal/infra/storage/postgres_secret_vault.go | const currentAdminVaultID | li
 internal/infra/db/repos/model_default.go | func (CurrentSecretVaultRepository).ClearCurrentModelDefault | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
 internal/infra/db/repos/secret_vault.go | func (CurrentSecretVaultRepository).MutateAdmin | literal:admin | 1 | unrelated | The id of the shared administration secret vault row.
 internal/nativeauth/store.go | const ReasonAdmin | literal:admin | 1 | unrelated | The revocation reason of a device session an administrator revoked.
+
+# ── SCIM group bindings to administration roles (ADR-0059 R4.4a, #2550) ──
+internal/api/v2/admin/scim_admin_role_binding.go | func administrationBindingRule | const:adminaccess.RoleSuperAdmin | 1 | kept | Issue 2550 rules that a group never gives the two seed roles super_admin and admin by name: the rule is about those roles, not a permission. Custom roles, which a name check misses, are refused separately: only a built-in role with a `declared` seed row is bindable (scimdirectory.bindableAdministrationRole). The caller rule of the same function tests permissions (identity.sso.trust.manage, Caller.SuperAdmin) and refuses every elevation.
+internal/api/v2/admin/scim_admin_role_binding.go | func administrationBindingRule | const:adminaccess.RoleAdmin | 1 | kept | As above: admin is the second seed role a group never gives (issue 2550).
+internal/scimdirectory/admin_roles.go | func bindableAdministrationRole | const:adminaccess.RoleSuperAdmin | 1 | kept | The store's own check of the issue 2550 rule, at the write and at every push: super_admin is never bound. The seed-row test that follows refuses custom roles, including a custom role that took a built-in name.
+internal/scimdirectory/admin_roles.go | func bindableAdministrationRole | const:adminaccess.RoleAdmin | 1 | kept | As above, for admin.
+internal/adminaccess/narrow_role_suggestion.go | func NarrowRoles | const:RoleSuperAdmin | 1 | kept | Issue 2620: the narrow role suggestion names the built-in roles other than the two administrator roles; it lists roles from the registry, it decides no access.
+internal/adminaccess/narrow_role_suggestion.go | func NarrowRoles | const:RoleAdmin | 1 | kept | As above, for admin.
+internal/scimdirectory/admin_role_options.go | func classifyOption | const:adminaccess.RoleSuperAdmin | 1 | kept | Issue 2622: the binding editor lists the answers of the issue 2550 rule (scimdirectory.bindableAdministrationRole); it decides nothing, the write applies the rule again.
+internal/scimdirectory/admin_role_options.go | func classifyOption | const:adminaccess.RoleAdmin | 1 | kept | As above, for admin.
+internal/securitysignal/admin_access_signals.go | var administratorRoles | literal:admin | 1 | kept | ADR-0059 decision 8 rates access.admin_role_changed high for "an administrator role": the two names, by decision, matched in the administration mode against the role names an admin.access.changed event carries. It decides a severity, never access.
+internal/securitysignal/admin_access_signals.go | var administratorRoles | literal:super_admin | 1 | kept | As above: the two names, by decision; a severity, never access.

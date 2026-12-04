@@ -14,13 +14,9 @@ import (
 
 // criticalRefusedUntilAnnounced are the critical entries an elevation may do
 // by their value whose writer does not run the announcement yet, so an
-// elevation is refused them (issue filed with ADR-0059 R2.8b).
-var criticalRefusedUntilAnnounced = []string{
-	"POST /api/v2/admin/gateway/governance guardrail",
-	"PUT /api/v2/admin/gateway/governance/{id} guardrail",
-	"DELETE /api/v2/admin/gateway/governance/{id} guardrail",
-	"DELETE /api/v2/projects/project/{mode}/{projectID}",
-}
+// elevation is refused them. It is empty since issue 3087: the governance
+// guardrail writes and the project delete are announced.
+var criticalRefusedUntilAnnounced = []string{}
 
 // Every critical entry that an elevation is not denied by its value is
 // either announced in the transaction of its change or listed as refused;
@@ -90,8 +86,12 @@ func TestArmCriticalChange(t *testing.T) {
 	if refusal := adminaccess.ArmCriticalChange(ctx, route, without); refusal == nil {
 		t.Fatal("no announcer: armed")
 	}
-	// An unannounced critical entry: refused.
+	// An unannounced critical entry: refused. Every critical entry an
+	// elevation may do is announced since issue 3087, so one is taken out of
+	// the list for this check.
 	project := criticalEntry(t, "DELETE /api/v2/projects/project/{mode}/{projectID}")
+	delete(adminaccess.CriticalChangeAnnounced, project.Key())
+	t.Cleanup(func() { adminaccess.CriticalChangeAnnounced[project.Key()] = true })
 	if refusal := adminaccess.ArmCriticalChange(ctx, project, elevated); refusal == nil {
 		t.Fatal("a critical entry whose writer does not announce was admitted")
 	}
