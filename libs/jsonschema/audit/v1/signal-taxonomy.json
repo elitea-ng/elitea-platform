@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.5.0",
+  "taxonomy_version": "1.6.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -1092,6 +1092,16 @@
   ],
   "detectors": [
     {
+      "component": "gateway-admission",
+      "name": "budget",
+      "confidence": "high"
+    },
+    {
+      "component": "gateway-admission",
+      "name": "rate_limit",
+      "confidence": "high"
+    },
+    {
       "component": "gateway-guardrail",
       "name": "classifier",
       "confidence": "medium"
@@ -1125,6 +1135,31 @@
       "component": "gateway-guardrail",
       "name": "secret-validated",
       "confidence": "high"
+    },
+    {
+      "component": "gateway-provider-filter",
+      "name": "anthropic",
+      "confidence": "medium"
+    },
+    {
+      "component": "gateway-provider-filter",
+      "name": "bedrock",
+      "confidence": "medium"
+    },
+    {
+      "component": "gateway-provider-filter",
+      "name": "gemini",
+      "confidence": "medium"
+    },
+    {
+      "component": "gateway-provider-filter",
+      "name": "openai",
+      "confidence": "medium"
+    },
+    {
+      "component": "gateway-provider-filter",
+      "name": "other",
+      "confidence": "medium"
     }
   ]
 }

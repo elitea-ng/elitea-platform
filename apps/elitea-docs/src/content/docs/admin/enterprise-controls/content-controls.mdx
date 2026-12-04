@@ -168,8 +168,8 @@ Embedding requests have no text output, so output entries do not apply to them. 
 
 #### What is not inspected
 
-- Tool call arguments in the request history (the earlier assistant turns), and the provider refusal field.
-- Image, audio, real-time and token count requests.
+- Tool call arguments in the request history (the earlier assistant turns), and the provider refusal field (a provider's own filter result is reported as a signal instead: see [Provider refusals](#provider-refusals)).
+- Image, audio, real-time and token count requests. Every route that is not inspected is listed in [What the gateway does not inspect](#what-the-gateway-does-not-inspect).
 
 ### Evidence
 
@@ -249,6 +249,63 @@ The table is one list in the code, shared by the gateway and by Elitea's signal 
 **Locator.** For a request, the signal points at the part of the content where the first finding is: the part index (the message or the input) and its byte range in that part. A detector that reports no position points at the whole part; when the part was longer than that detector's size limit and was split into pieces, it points at the piece the detector read. The byte range is always counted from the start of the part, also for a split part. A streamed answer is checked one window at a time, so its signal has no locator.
 
 **Labels.** The labels are `confidence:<level>` followed by the verdict's labels (a detector's own label set, never content), at most 14 in all. A detector cannot set the confidence label itself.
+
+### What the gateway does not inspect
+
+The guardrail pipeline inspects the text parts of chat, text completion, responses, messages and embeddings requests (`POST /llm/v1/chat/completions`, `/completions`, `/responses`, `/messages` and `/embeddings`), and the answers of all but embeddings. It does not inspect:
+
+| Path | State |
+| --- | --- |
+| Image and file blocks of a request | Not inspected. A non-goal of ADR-0058. |
+| Realtime, audio and image generation routes | Not inspected. A non-goal of ADR-0058. A later ADR may add transcripts as an input. |
+| Content at upload and at indexing time | Not scanned. Detection is at use time, when the content reaches a model call. Malware scanning of uploads is a non-goal. |
+| Provider-side filter results | Recognised as the security signal `content.provider_refusal` (see [Provider refusals](#provider-refusals)). |
+| A URL in a streamed answer | A detector can flag it, or mask it while the text is still held back. It cannot take back text that was already sent. |
+
+**Every route, stated.** Each route of the gateway is either inspected or listed here with its reason. The list is in the gateway's code, and a test fails when a new route is in neither list, so a route cannot join the uninspected set without this page saying so.
+
+| Route not inspected | Reason |
+| --- | --- |
+| `POST /llm/v1/images/generations` | Image generation is not inspected: a non-goal of ADR-0058. |
+| `POST /llm/v1/images/edits` | Image edits are not inspected: a non-goal of ADR-0058. |
+| `POST /llm/v1/images/variations` | Image variations are not inspected: a non-goal of ADR-0058. |
+| `POST /llm/v1/audio/speech` | Audio is not inspected: a non-goal of ADR-0058; a later ADR may add transcripts as an input. |
+| `POST /llm/v1/audio/transcriptions` | Audio is not inspected: a non-goal of ADR-0058; a later ADR may add transcripts as an input. |
+| `POST /llm/v1/audio/translations` | Audio is not inspected: a non-goal of ADR-0058; a later ADR may add transcripts as an input. |
+| `GET /llm/v1/realtime` | Realtime sessions are not inspected: a non-goal of ADR-0058; a later ADR may add transcripts as an input. |
+| `POST /llm/v1/messages/count_tokens` | Counts tokens only: the provider returns a number, never model text. |
+| `POST /llm/v1/messages/*` | Not a model call: any other messages sub-path is answered 404. |
+| `GET /llm/v1/models` | Not a model call: lists the models a project may use. |
+| `GET /llm/v1/models/*` | Not a model call: describes one model. |
+| `POST /llm/v1/check_connection` | Not a model call on behalf of a person: tests an administrator's provider credential. |
+| `POST /llm/v1/list_provider_models` | Not a model call: lists a provider's models for an administrator. |
+| `POST /llm/v1/list_provider_voices` | Not a model call: lists a provider's voices for an administrator. |
+| `POST /llm/v1/metered/admit` | Not a model call: admits a metered tool operation against the budget. |
+| `POST /llm/v1/metered/settle` | Not a model call: bills a metered tool operation. |
+
+| Part of an inspected request | Reason |
+| --- | --- |
+| Image blocks | Image and file blocks of a request are not inspected: a non-goal of ADR-0058. |
+| File blocks | Image and file blocks of a request are not inspected: a non-goal of ADR-0058. |
+
+#### Provider refusals
+
+A model provider can run its own safety filter and stop or refuse an answer. The gateway passes that answer or error on to the caller unchanged, and, when it publishes [security signals](/admin/llm-proxy#gateway-security-signals), it also reports the provider's decision as one `content.provider_refusal` signal (disposition `blocked`, default severity `low`). It recognises:
+
+| Provider | What the provider reports | Stage |
+| --- | --- | --- |
+| OpenAI, Azure OpenAI | finish reason `content_filter` | output |
+| Azure OpenAI | a prompt refused by the content filter (error code `content_filter`) | input |
+| Anthropic (also on Bedrock and Vertex AI) | stop reason `refusal` | output |
+| Gemini, Vertex AI | finish reason `SAFETY`, `PROHIBITED_CONTENT`, `BLOCKLIST`, `SPII` and the other filter reasons, and a blocked prompt | output; a blocked prompt on the responses route is input |
+| Bedrock | stop reason `content_filtered` or `guardrail_intervened` | output |
+
+The gateway's model library turns most of these into one reason, `content_filter`, before the gateway sees them, so the signal's label `reason:<reason>` holds the reason as the gateway received it, and the detector name says which provider family it came from. A blocked Gemini prompt on a chat request looks like a filtered answer and is reported at the output stage.
+
+- **What it holds.** The provider, the model and the reason as labels (`provider:<name>`, `model:<name>`, `reason:<reason>`), the stage, the route pattern, the project, user and execution ids. Never the answer, the prompt or the provider's message.
+- **Confidence.** `medium`: the detector is component `gateway-provider-filter` with one name per provider family (`openai`, `anthropic`, `gemini`, `bedrock`, `other`). The provider ran its own classifier, and a classifier verdict is `medium` (ADR-0058 decision 1), so these signals count toward the detection rules and the default notifications that need `medium` confidence.
+- **One per request.** The signal carries the event id of the request's request-log row. A request whose prompt one provider refused and whose fallback provider stopped the answer, or whose several choices were filtered, gives one signal.
+- **No rebuild.** The request-log row of a filtered answer does not record the provider's filter result (the row is an ordinary answer, or an ordinary provider error), so a lost provider refusal can never be rebuilt from it, unlike a guardrail verdict or a limit refusal. Instead, the gateway counts each one it could not publish and Elitea raises [`platform.signal_dropped`](/admin/llm-proxy#signals-the-gateway-could-not-publish).
 
 ### Chat notices
 

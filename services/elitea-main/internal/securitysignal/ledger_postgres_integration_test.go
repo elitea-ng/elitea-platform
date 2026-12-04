@@ -342,7 +342,7 @@ func TestVerifierNamesTheBrokenRow(t *testing.T) {
 	})
 	t.Run("a removed row", func(t *testing.T) {
 		var saved []any
-		values := make([]any, 17)
+		values := make([]any, 22)
 		pointers := make([]any, len(values))
 		for i := range values {
 			pointers[i] = &values[i]

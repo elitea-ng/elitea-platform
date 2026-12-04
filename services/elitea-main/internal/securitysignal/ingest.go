@@ -53,6 +53,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
 // Attribution values of signal.attribution.
@@ -245,6 +247,12 @@ type Input struct {
 	// the ledger row, or to the window when the signal is folded
 	// (ResolveReference). Empty when the signal has no notice.
 	NoticeReference string
+
+	// gatewayAPI is set by DecodeGatewaySignal only (gateway_wire.go): API
+	// holds a route template of the gateway's router
+	// (guardrailoutcome.GatewayRoutes), which Main's own route table does
+	// not hold.
+	gatewayAPI bool
 
 	// derived is set by WriteDerived only (derived.go): a producer cannot
 	// name a surrogate or skip the rule counters.
@@ -545,6 +553,11 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 		return prepared{}, err
 	}
 	route, routeDrops := i.routeOf(in.API)
+	if in.gatewayAPI && guardrailoutcome.IsGatewayRoute(in.API) {
+		// A gateway refusal names a route of the gateway's router, not of
+		// Main's (DecodeGatewaySignal): the one list both modules test.
+		route, routeDrops = in.API, nil
+	}
 	if route != "" || len(routeDrops) > 0 {
 		in.API = ""
 	}
