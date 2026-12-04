@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- Shared migration `0300_audit_events_trace_identity.sql` adds a
+- Shared migration `0301_audit_events_trace_identity.sql` adds a
   `BEFORE INSERT` trigger, `audit_events_trace_identity`, on
   `centry.audit_events`. It fills `trace_id` (32 hex digits) and `span_id`
   (16 hex digits) of a row inserted without a trace id. A row that has a

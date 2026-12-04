@@ -29,7 +29,7 @@ import (
 // row.
 //
 // An entropy failure answers "", "": the row is still written (the database
-// trigger of shared migration 0300 then fills the ids), it never fails.
+// trigger of shared migration 0301 then fills the ids), it never fails.
 func TraceIdentity(ctx context.Context) (traceID, spanID string) {
 	if ctx != nil {
 		if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {

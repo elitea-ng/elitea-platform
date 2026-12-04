@@ -1,6 +1,6 @@
 package audit
 
-// The trace identity trigger of shared 0300 (ADR-0058 E10.1, issue 2473)
+// The trace identity trigger of shared 0301 (ADR-0058 E10.1, issue 2473)
 // against a real PostgreSQL, in the convention of
 // chain_postgres_integration_test.go (same TestMain and template). Runs when
 // ELITEA_TEST_DATABASE_URL is set; skips otherwise.

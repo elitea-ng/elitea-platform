@@ -498,7 +498,7 @@ func TestAuditTracesDurationFilterAppliesToTheTraceNotTheSpan(t *testing.T) {
 	}
 }
 
-// ADR-0058 E10.1: a row stored with no trace id (before shared 0300 gave
+// ADR-0058 E10.1: a row stored with no trace id (before shared 0301 gave
 // every row one) is a one-span trace
 // keyed 'row-<id>' in the default Traces view and the trace heatmap, and the
 // trace_id filter takes that key as well as a real trace id.
@@ -508,7 +508,7 @@ func TestAuditTracesShowARowStoredWithNoTraceAsATraceOfItsOwn(t *testing.T) {
 
 	var untracedID int64
 	// newAuditPool applies the bootstrap table only, without the trigger of
-	// shared 0300, so this row is stored exactly as one written before it.
+	// shared 0301, so this row is stored exactly as one written before it.
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO centry.audit_events (timestamp, event_type, action, duration_ms, is_error)
 VALUES ($1, 'api', 'untraced', 5, false) RETURNING id`, baseInstant).Scan(&untracedID); err != nil {

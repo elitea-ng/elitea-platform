@@ -2,7 +2,7 @@
 // centry.audit_events with SQL of its own (the reviewed list of
 // internal/audit's writer guard) against a real PostgreSQL built from the
 // ledgered migration corpus, and checks that every row it writes gets a trace
-// identity from the trigger of shared 0300 and that the hash chain still
+// identity from the trigger of shared 0301 and that the hash chain still
 // verifies (ADR-0058 E10.1, issue 2473).
 //
 // A package of its own, test files only: internal/infra/db/repos and

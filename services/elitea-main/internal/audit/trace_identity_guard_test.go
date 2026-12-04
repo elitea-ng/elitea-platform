@@ -14,7 +14,7 @@ import (
 // E10.1, issue 2473.
 //
 // A row gets its trace identity in Recorder.Record (from the caller's span, or
-// made up) and, as a backstop, from the BEFORE INSERT trigger of shared 0300.
+// made up) and, as a backstop, from the BEFORE INSERT trigger of shared 0301.
 // This guard keeps new writers on those paths:
 //
 //  1. every function outside this package that builds an audit.Event literal
@@ -83,7 +83,7 @@ func TestAuditRowsReachTheTableThroughTheRecorderOrAReviewedInsert(t *testing.T)
 
 // reviewedRawInserts are the writers that insert into centry.audit_events
 // with SQL of their own, and the event type each writes. Their rows get a
-// trace identity from the trigger of shared 0300.
+// trace identity from the trigger of shared 0301.
 var reviewedRawInserts = map[string]string{
 	// The browser session relay: one INSERT ... SELECT per pass.
 	"internal/auth/browsersession/lifecycle.go": EventTypeSession,

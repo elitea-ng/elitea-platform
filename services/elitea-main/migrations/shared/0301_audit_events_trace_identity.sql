@@ -1,4 +1,4 @@
--- 0300_audit_events_trace_identity.sql — every centry.audit_events row gets a
+-- 0301_audit_events_trace_identity.sql — every centry.audit_events row gets a
 -- trace identity (ADR-0058 E10.1, issue 2473).
 --
 --   centry.audit_events_trace_identity()
@@ -34,7 +34,7 @@
 DO $$
 BEGIN
 IF to_regclass('centry.audit_events') IS NULL THEN
-    RAISE NOTICE '0300: centry.audit_events absent, no trace identity trigger';
+    RAISE NOTICE '0301: centry.audit_events absent, no trace identity trigger';
     RETURN;
 END IF;
 

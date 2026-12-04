@@ -48,6 +48,11 @@ function classNote(policy: RetentionPolicy): string | undefined {
         'pages.admin.retention.note.attachment',
         'Attachments are deleted with their conversation. A separate maximum is not available yet.',
       );
+    case 'security_signal':
+      return t(
+        'pages.admin.retention.note.securitySignal',
+        'Security signals are kept until the signal ledger sweeper ships. A maximum is not available yet.',
+      );
     default:
       return undefined;
   }

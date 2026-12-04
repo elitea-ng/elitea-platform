@@ -1994,7 +1994,7 @@ CROSS JOIN LATERAL (SELECT 1 AS project_id) AS proj;
 
 -- ── one audit row stored with NO trace id (ADR-0058 E10.1, issue 2473) ────
 --
--- Shared 0300's BEFORE INSERT trigger gives every new row a trace id, so a
+-- Shared 0301's BEFORE INSERT trigger gives every new row a trace id, so a
 -- row without one can only be a row written before it. Journey 29d asserts
 -- that such a row is still a trace in the default Traces view (keyed
 -- 'row-<id>'), so it is inserted here with that trigger off, for this one

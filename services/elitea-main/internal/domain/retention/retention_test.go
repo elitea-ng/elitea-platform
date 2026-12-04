@@ -21,6 +21,8 @@ func TestSeededDefaultsValidate(t *testing.T) {
 		{Class: ClassGatewayRequestLog, MinAgeDays: 1, MaxAgeDays: days(92)},
 		{Class: ClassAdminAudit, MinAgeDays: 7, MaxAgeDays: days(365)},
 		{Class: ClassSecurityAudit, MinAgeDays: 1},
+		// shared 0300: keep forever until the epoch sweeper (#2631).
+		{Class: ClassSecuritySignal, MinAgeDays: 30},
 	}
 	for _, p := range seeded {
 		if err := ValidatePlatform(p); err != nil {
@@ -143,5 +145,48 @@ func TestStepClassesAreEnforced(t *testing.T) {
 		if err := ValidateOverride(platform, Policy{Class: class, ProjectID: id(7), MaxAgeDays: days(30)}); err != nil {
 			t.Fatalf("%s override: %v", class, err)
 		}
+	}
+}
+
+// security_signal (ADR-0058 decision 7, #2331) is a platform class with a
+// 30-day floor and keep forever allowed. Until the epoch sweeper (#2631)
+// marks it enforced, only keep forever saves: a maximum nothing applies is
+// refused.
+func TestSecuritySignalClass(t *testing.T) {
+	if !Known(ClassSecuritySignal) || Overridable(ClassSecuritySignal) || FloorDays(ClassSecuritySignal) != 30 {
+		t.Fatalf("known %v overridable %v floor %d", Known(ClassSecuritySignal), Overridable(ClassSecuritySignal), FloorDays(ClassSecuritySignal))
+	}
+	if err := ValidatePlatform(Policy{Class: ClassSecuritySignal, MinAgeDays: 30}); err != nil {
+		t.Fatalf("keep forever: %v", err)
+	}
+	for _, n := range []int{29, 30, 400} {
+		if err := ValidatePlatform(Policy{Class: ClassSecuritySignal, MinAgeDays: 30, MaxAgeDays: days(n)}); !errors.Is(err, ErrNotEnforced) {
+			t.Errorf("%d days before the sweeper: got %v, want ErrNotEnforced", n, err)
+		}
+	}
+	if err := ValidatePlatform(Policy{Class: ClassSecuritySignal, MinAgeDays: 30, AllowProjectOverride: true}); !errors.Is(err, ErrNoOverride) {
+		t.Errorf("override allowed: got %v, want ErrNoOverride", err)
+	}
+	platform := Policy{Class: ClassSecuritySignal, MinAgeDays: 30}
+	if err := ValidateOverride(platform, Policy{Class: ClassSecuritySignal, ProjectID: id(7), MaxAgeDays: days(90)}); !errors.Is(err, ErrNoOverride) {
+		t.Errorf("project override: got %v, want ErrNoOverride", err)
+	}
+}
+
+// The bounds the epoch sweeper (#2631) turns on: once enforced, 30 and 400
+// days save and 29 is refused.
+func TestSecuritySignalBoundsOnceEnforced(t *testing.T) {
+	saved := rules[ClassSecuritySignal]
+	t.Cleanup(func() { rules[ClassSecuritySignal] = saved })
+	enforced := saved
+	enforced.enforced = true
+	rules[ClassSecuritySignal] = enforced
+	for _, n := range []int{30, 400} {
+		if err := ValidatePlatform(Policy{Class: ClassSecuritySignal, MinAgeDays: 30, MaxAgeDays: days(n)}); err != nil {
+			t.Errorf("%d days: %v", n, err)
+		}
+	}
+	if err := ValidatePlatform(Policy{Class: ClassSecuritySignal, MaxAgeDays: days(29)}); !errors.Is(err, ErrInvalid) || errors.Is(err, ErrNotEnforced) {
+		t.Errorf("29 days: got %v, want the floor refusal", err)
 	}
 }

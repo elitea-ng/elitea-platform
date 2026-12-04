@@ -206,7 +206,7 @@ type auditTrace struct {
 // whose spans are all instantaneous is 0ms, not NULL.
 //
 // The trace key is traceKeySQL: a row stored with no trace id (before shared
-// 0300 gave every row one) is a trace of its own, keyed 'row-<id>', rather
+// 0301 gave every row one) is a trace of its own, keyed 'row-<id>', rather
 // than left out (ADR-0058 E10.1). `row_id` is that row's id, NULL for a real
 // trace; the root-span lookup uses it.
 const traceAggregateSQL = `
