@@ -132,7 +132,7 @@ func (d *secretsDetector) detect(_ context.Context, _ Env, _ string, content str
 			if allowed(r.allow, content[start:end]) {
 				continue
 			}
-			out = append(out, Finding{Start: start, End: end, Label: r.id, Score: 1})
+			out = append(out, Finding{Start: start, End: end, Label: r.id, Score: 1, Confidence: secretConfidence(r.id, content[start:end])})
 		}
 	}
 	return out, nil

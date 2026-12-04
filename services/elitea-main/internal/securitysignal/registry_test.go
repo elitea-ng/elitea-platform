@@ -55,9 +55,9 @@ type sev struct {
 var wantSeverity = map[string][]sev{
 	"content.prompt_injection":          {{blocked, "", SeverityHigh}, {flagged, "", SeverityMedium}},
 	"content.jailbreak":                 {{blocked, "", SeverityMedium}, {flagged, "", SeverityMedium}},
-	"content.policy_violation":          {{blocked, "", SeverityMedium}, {flagged, "", SeverityMedium}},
-	"content.pii":                       {{masked, "", SeverityLow}, {blocked, "", SeverityMedium}},
-	"content.secret":                    {{blocked, "", SeverityHigh}, {masked, "", SeverityHigh}, {flagged, "", SeverityHigh}},
+	"content.policy_violation":          {{blocked, "", SeverityMedium}, {masked, "", SeverityMedium}, {flagged, "", SeverityMedium}, {warned, "", SeverityMedium}},
+	"content.pii":                       {{masked, "", SeverityLow}, {blocked, "", SeverityMedium}, {flagged, "", SeverityLow}, {warned, "", SeverityLow}},
+	"content.secret":                    {{blocked, "", SeverityHigh}, {masked, "", SeverityHigh}, {flagged, "", SeverityHigh}, {warned, "", SeverityHigh}},
 	"content.exfil_url":                 {{flagged, "", SeverityMedium}, {blocked, "", SeverityHigh}},
 	"content.provider_refusal":          {{blocked, "", SeverityLow}},
 	"content.output_contract_violation": {{rejected, "", SeverityLow}},
@@ -427,7 +427,7 @@ func TestLookupAnswersUnknowns(t *testing.T) {
 	if _, err := r.Floor("content.not_a_type"); !errors.Is(err, ErrUnknownType) {
 		t.Fatalf("unknown type floor: %v", err)
 	}
-	if _, err := r.DefaultSeverity("content.pii", flagged, ""); !errors.Is(err, ErrUnknownDisposition) {
+	if _, err := r.DefaultSeverity("content.provider_refusal", flagged, ""); !errors.Is(err, ErrUnknownDisposition) {
 		t.Fatalf("unknown disposition: %v", err)
 	}
 	// A returned type is a copy: changing it does not change the registry.

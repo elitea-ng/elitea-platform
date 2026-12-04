@@ -1,5 +1,5 @@
 {
-  "comment": "The gateway's security signal wire type, version 1 (ADR-0058 section 4, #2345 publishes, #2349 decodes). The gateway encodes body exactly (services/elitea-llm-gateway/internal/signalpub, wire_test.go) and publishes it on subject; elitea-main decodes it into the ingest value in input (gateway_wire_test.go). Change both sides together.",
+  "comment": "The gateway's security signal wire type, version 1 (ADR-0058 section 4, #2345 publishes, #2349 decodes). The gateway encodes body exactly (services/elitea-llm-gateway/internal/signalpub, wire_test.go) and publishes it on subject; elitea-main decodes it into the ingest value in input (gateway_wire_test.go). Change both sides together. The producer case is also encoded byte for byte by the gateway's verdict producer (internal/llmproxy/guardrail_signal_wire_test.go) and drained end to end through the real consumer (gateway_verdict_drain_postgres_integration_test.go).",
   "cases": [
     {
       "name": "a blocked injection with every field",
@@ -31,6 +31,24 @@
         "actor": {"type": "unknown"},
         "time": "2026-12-04T10:11:12Z",
         "origin": "server"
+      }
+    },
+    {
+      "name": "a blocked secret verdict from the verdict producer (E1.4b)",
+      "subject": "gateway.security.signal.v1.content_secret",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60\",\"type\":\"content.secret\",\"disposition\":\"blocked\",\"confidence\":\"high\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"secret-validated\",\"type\":\"secrets\"},\"labels\":[\"confidence:high\",\"github-token\"],\"project_id\":42,\"user_id\":7,\"execution_id\":\"exec-0193a1b2\",\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-04T10:00:00Z\",\"origin\":\"server\",\"locator\":{\"part_index\":1,\"start\":4,\"end\":44}}",
+      "input": {
+        "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60",
+        "type": "content.secret",
+        "disposition": "blocked",
+        "detector": {"component": "gateway-guardrail", "name": "secret-validated", "type": "secrets"},
+        "labels": ["stage:input", "route:/llm/v1/chat/completions", "confidence:high", "github-token"],
+        "project_id": 42,
+        "actor": {"type": "user", "user_id": 7, "role": "subject"},
+        "execution_id": "exec-0193a1b2",
+        "time": "2026-12-04T10:00:00Z",
+        "origin": "server",
+        "locator": {"part_index": 1, "byte_start": 4, "byte_end": 44}
       }
     }
   ]
