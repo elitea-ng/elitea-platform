@@ -103,7 +103,7 @@ func TestPostgresGuardrailVerdictsInsertAndPrune(t *testing.T) {
 }
 
 // TestPostgresEventIDsLinkVerdictsToTheirRequestLogRow is ADR-0058 E1.1
-// (#2342) against the shipped DDL (shared 0300 on top of the request-log and
+// (#2342) against the shipped DDL (shared 0302 on top of the request-log and
 // verdict migrations): a request served through the middleware writes one
 // request-log row and its verdict rows, each with a unique event_id, and each
 // verdict's request_event_id is the request-log row's event_id.
@@ -127,7 +127,7 @@ func TestPostgresEventIDsLinkVerdictsToTheirRequestLogRow(t *testing.T) {
 		"0139_gateway_request_log_credential_owner_and_cache_tokens.sql",
 		"0225_model_reasoning_control.sql", "0243_gateway_image_pricing.sql",
 		"0214_guardrail_pipeline.sql", "0217_guardrail_cloud_detector_types.sql", "0247_guardrail_warn_action.sql",
-		"0300_security_signal_event_ids.sql",
+		"0302_security_signal_event_ids.sql",
 	} {
 		path := filepath.Join("..", "..", "..", "elitea-main", "migrations", "shared", file)
 		ddl, err := os.ReadFile(path) //nolint:gosec // a fixed in-repo path

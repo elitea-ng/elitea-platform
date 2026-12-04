@@ -1,4 +1,4 @@
--- 0300_security_signal_event_ids.sql — the event id on the gateway's
+-- 0302_security_signal_event_ids.sql — the event id on the gateway's
 -- guardrail verdict rows and request-log rows (ADR-0058 section 4, story
 -- E1.1, issue 2342).
 --
@@ -37,8 +37,8 @@ ALTER TABLE gateway.llm_request_logs
     ADD COLUMN IF NOT EXISTS event_id uuid;
 
 COMMENT ON COLUMN gateway.guardrail_verdicts.event_id IS
-    'ADR-0058 E1.1: the verdict''s event id, minted by the gateway; the Nats-Msg-Id of its signal and the ledger event_id. NULL on rows written before 0300 or under the gateway''s older column list; reconcile skips NULL.';
+    'ADR-0058 E1.1: the verdict''s event id, minted by the gateway; the Nats-Msg-Id of its signal and the ledger event_id. NULL on rows written before 0302 or under the gateway''s older column list; reconcile skips NULL.';
 COMMENT ON COLUMN gateway.guardrail_verdicts.request_event_id IS
     'ADR-0058 E1.1: the event_id of the request-log row of the same request.';
 COMMENT ON COLUMN gateway.llm_request_logs.event_id IS
-    'ADR-0058 E1.1: the request''s event id, minted at admission; on a refused row also the id of its resource.* signal. NULL on rows written before 0300 or under the gateway''s older column list; reconcile skips NULL.';
+    'ADR-0058 E1.1: the request''s event id, minted at admission; on a refused row also the id of its resource.* signal. NULL on rows written before 0302 or under the gateway''s older column list; reconcile skips NULL.';

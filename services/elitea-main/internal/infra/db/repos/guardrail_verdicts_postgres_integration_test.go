@@ -103,7 +103,7 @@ VALUES (3, 8, 'exec-gn-2', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block
 // TestGuardrailVerdictReadsCountADuplicateEventIDOnce pins the #2342 decision:
 // the gateway may write a verdict twice with the same event_id after an
 // INSERT whose outcome was unknown, and the readers show it once. Rows with
-// no event_id (written before migration 0300) stay distinct by their row id.
+// no event_id (written before migration 0302) stay distinct by their row id.
 func TestGuardrailVerdictReadsCountADuplicateEventIDOnce(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	store, err := ComposeRunSteps(pool)
@@ -116,7 +116,7 @@ func TestGuardrailVerdictReadsCountADuplicateEventIDOnce(t *testing.T) {
 VALUES (3, 8, 'exec-dup-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}', $1::uuid)`
 	for _, id := range []any{"6f1c2a4e-0000-4000-8000-000000000001", "6f1c2a4e-0000-4000-8000-000000000001", nil, nil} {
 		if _, err := pool.Exec(ctx, seed, id); err != nil {
-			t.Fatalf("seed verdicts (event_id needs migration 0300): %v", err)
+			t.Fatalf("seed verdicts (event_id needs migration 0302): %v", err)
 		}
 	}
 	listed, err := store.GuardrailVerdicts(ctx, 3, "exec-dup-1", 10)

@@ -1,6 +1,6 @@
 package migrations_test
 
-// shared/0300 adds the ADR-0058 E1.1 event ids (issue 2342) to
+// shared/0302 adds the ADR-0058 E1.1 event ids (issue 2342) to
 // gateway.guardrail_verdicts and gateway.llm_request_logs. The ALTERs must be
 // catalogue changes only: the runner applies every pending file in one
 // transaction, so an index build or a validating CHECK would hold the
@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-const securitySignalEventIDMigration = "shared/0300_security_signal_event_ids.sql"
+const securitySignalEventIDMigration = "shared/0302_security_signal_event_ids.sql"
 
 // Static, so it runs without a database.
 func TestSecuritySignalEventIDMigrationBuildsNoIndexAndNoScan(t *testing.T) {
@@ -22,10 +22,10 @@ func TestSecuritySignalEventIDMigrationBuildsNoIndexAndNoScan(t *testing.T) {
 	}
 	sql := stripSQLComments(string(body))
 	if regexp.MustCompile(`(?i)\bCREATE\s+(UNIQUE\s+)?INDEX\b[^;]*\bON\s+gateway\.(llm_request_logs|guardrail_verdicts)\b`).MatchString(sql) {
-		t.Fatal("0300 builds an index on a gateway request table inside the migration transaction")
+		t.Fatal("0302 builds an index on a gateway request table inside the migration transaction")
 	}
 	if regexp.MustCompile(`(?i)\b(UNIQUE|PRIMARY\s+KEY|CHECK|NOT\s+NULL|DEFAULT|REFERENCES)\b`).MatchString(sql) {
-		t.Fatal("0300 adds a constraint or a default; the new columns must be nullable with no default, no index and no CHECK")
+		t.Fatal("0302 adds a constraint or a default; the new columns must be nullable with no default, no index and no CHECK")
 	}
 }
 
@@ -60,7 +60,7 @@ SELECT EXISTS (
 			t.Fatalf("probe index on gateway.%s.%s: %v", tc.table, tc.column, err)
 		}
 		if indexed {
-			t.Errorf("0300 indexed gateway.%s.%s", tc.table, tc.column)
+			t.Errorf("0302 indexed gateway.%s.%s", tc.table, tc.column)
 		}
 	}
 }
