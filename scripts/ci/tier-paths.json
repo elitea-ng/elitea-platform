@@ -130,6 +130,7 @@
         "scripts/ci/check-gateway-toolchain.sh",
         "docs/ARCHITECTURE.md",
         "services/elitea-main/internal/transport/internal_listener_checks_test.go",
+        "services/elitea-main/internal/securitysignal/keys/testdata/key-formats.json",
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
         "deploy/helm/elitea/values.yaml",

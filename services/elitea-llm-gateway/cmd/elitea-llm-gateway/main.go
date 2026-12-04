@@ -32,6 +32,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -57,6 +58,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 )
 
@@ -174,6 +176,15 @@ func main() {
 	// armed with different values.
 	hopMarker := hopmarker.New([]byte(cfg.HopSecret))
 	logHopMarkerMode(logger, hopMarker.Armed())
+
+	// ADR-0058 E0.14d (#2640): the security signal keys, the content digest
+	// key and the signing key. Unlike the vault master key above, a missing
+	// or invalid key never stops the gateway: Load never fails, the feature
+	// that needs the key is off, one log line per change of state, and
+	// gateway_signal_key_state on /metrics reports it. The files are read
+	// again every 30 seconds, so a key mounted later is picked up.
+	signalKeys := signalkeys.Load(signalkeys.Config{Lookup: os.LookupEnv, Logger: logger})
+	go signalKeys.Run(ctx)
 
 	// Keyless PLATFORM credentials (GATEWAY_WORKLOAD_IDENTITY_ENABLED). ONE
 	// token source serves both halves — the Account for /llm traffic and the
@@ -444,7 +455,9 @@ func main() {
 
 	// Mounted here, after the limiter exists, so both can report its state.
 	natsConfigured := cfg.NATSURL != ""
-	mux.Handle("/metrics", makeMetricsHandler(gatewayMetrics(rateLimitsMetric(policyLimiter, natsConfigured, rateRules(policyStore))...)))
+	mux.Handle("/metrics", makeMetricsHandler(gatewayMetrics(append(
+		rateLimitsMetric(policyLimiter, natsConfigured, rateRules(policyStore)),
+		signalKeysMetric(signalKeys))...)))
 	// /readyz reads the LIVE enforcement plane (plane, plane.unwired), not the
 	// store this goroutine saw at boot: the monitor's NATS recovery can install
 	// enforcement while the process runs, and a pod that recovers must return
@@ -1145,6 +1158,45 @@ type gatewayMetric struct {
 	kind string
 	help string
 	v    expvar.Var
+	// samples, when set, writes one labelled line per sample in place of
+	// the single unlabelled value of v.
+	samples func() []metricSample
+}
+
+// metricSample is one labelled line of a gatewayMetric.
+type metricSample struct {
+	// labels is the rendered label set, such as `key="gateway_signing"`.
+	labels string
+	value  int
+}
+
+// metricSignalKeyState is the name of the security signal key gauge.
+const metricSignalKeyState = "gateway_signal_key_state"
+
+// signalKeysMetric is gateway_signal_key_state{key}: 1 present, 0 missing,
+// -1 invalid, one line per key (ADR-0058 E0.14d, #2640). The label is a key
+// kind, a closed set; no key byte or path is ever a label.
+func signalKeysMetric(keys *signalkeys.Set) gatewayMetric {
+	samples := func() []metricSample {
+		var out []metricSample
+		for _, e := range keys.States() {
+			out = append(out, metricSample{labels: `key="` + string(e.Kind) + `"`, value: e.State.GaugeValue()})
+		}
+		return out
+	}
+	return gatewayMetric{
+		name: metricSignalKeyState,
+		kind: "gauge",
+		help: "State of each security signal key of the gateway: 1 present, 0 missing, -1 invalid. A key that is not present turns its feature off; model calls are served.",
+		v: expvar.Func(func() any {
+			out := map[string]int{}
+			for _, sample := range samples() {
+				out[sample.labels] = sample.value
+			}
+			return out
+		}),
+		samples: samples,
+	}
 }
 
 // gatewayMetrics lists every variable GET /metrics serves, in a fixed order.
@@ -1381,6 +1433,12 @@ func makeMetricsHandler(metrics []gatewayMetric) http.HandlerFunc {
 			}
 			b.WriteString("# HELP " + m.name + " " + m.help + "\n")
 			b.WriteString("# TYPE " + m.name + " " + m.kind + "\n")
+			if m.samples != nil {
+				for _, sample := range m.samples() {
+					b.WriteString(m.name + "{" + sample.labels + "} " + strconv.Itoa(sample.value) + "\n")
+				}
+				continue
+			}
 			b.WriteString(m.name + " " + m.v.String() + "\n")
 		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
