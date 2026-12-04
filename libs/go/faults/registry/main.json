@@ -104,6 +104,422 @@
       "audience": "operator",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "output.authorization_failed",
+      "sentence": "Main refused a Worker output stream because its workload session could not be authorized.",
+      "action": "Check the Worker workload identity and session state, then inspect Main logs around the run.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "output.frame_rejected",
+      "sentence": "Main rejected an execution output frame from a Worker.",
+      "action": "Read error_code and cause; retryable rejections heal within the Worker lease, while protocol or binding mismatches require checking Main and Worker versions.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "output.runtime_failure_recorded",
+      "sentence": "A Worker reported a terminal runtime failure for an execution, and Main recorded it.",
+      "action": "Read runtime_code and search Worker logs by support_ref to inspect the execution failure.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "httpaction.egress_denied",
+      "sentence": "An HTTP action request was refused by Main's outbound egress policy.",
+      "action": "Check the target host against the HTTP action egress allowlist and ensure no private or loopback destination is used.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "httpaction.request_invalid",
+      "sentence": "An HTTP action invocation failed request validation or response projection.",
+      "action": "Check the HTTP action rule template, inputs, and expected response contract.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "httpaction.policy_denied",
+      "sentence": "Main refused an HTTP action because the guardrail policy, credential, or retry rule denied it.",
+      "action": "Check the agent's toolkit policy, the action rule configuration, and the referenced credential permissions.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "httpaction.response_limit_exceeded",
+      "sentence": "An HTTP action response exceeded the configured byte limit or could not be stored as an artifact.",
+      "action": "Raise the rule's response limit or configure an output artifact bucket for large payloads.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "httpaction.dispatch_failed",
+      "sentence": "An HTTP action dispatch or durability step failed with an uncertain or unavailable outcome.",
+      "action": "Check the target service, database, and artifact storage; reconcile non-retryable effects before re-running.",
+      "audience": "operator",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.launch_failed",
+      "sentence": "Main could not launch the agent execution.",
+      "action": "Read the cause and support reference; if the request was valid, check Main's database and admission dependencies.",
+      "audience": "both",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.resume_failed",
+      "sentence": "Main could not resume or continue the paused agent execution.",
+      "action": "Refresh the conversation state and try again; if it repeats, report the support reference.",
+      "audience": "both",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.pause_failed",
+      "sentence": "Main could not record or settle a pause on the agent execution.",
+      "action": "Read the cause and support reference, and check Main's database and credential delegation store.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.cancel_failed",
+      "sentence": "Main could not stop the agent execution.",
+      "action": "Check whether the execution is still running and try again; if it persists, report the support reference.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.cancel_not_allowed",
+      "sentence": "Message is not active or cannot be stopped by this user.",
+      "action": "Refresh the conversation to confirm the run's current status.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.idempotency_conflict",
+      "sentence": "The agent execution request conflicts with an existing turn.",
+      "action": "Use a new request identifier for a new turn or retry with the original payload.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.capacity_busy",
+      "sentence": "The service is busy processing other requests, so the execution could not be admitted.",
+      "action": "Wait a few seconds and try again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.node_recovery_unavailable",
+      "sentence": "Node recovery is unavailable for this request.",
+      "action": "Refresh the conversation and check whether the failed node can still be recovered.",
+      "audience": "user",
+      "retryable": "n/a",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.task_not_found",
+      "sentence": "Task not found.",
+      "action": "Check the task identifier and project, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.task_expansion_unsupported",
+      "sentence": "Task meta and task result are not served on this transport; read the response message items.",
+      "action": "Remove the meta and result query parameters and read the response message items instead.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "execution.task_status_unavailable",
+      "sentence": "Main could not read the agent task status.",
+      "action": "Try again; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "llmproxy.gateway_unavailable",
+      "sentence": "Main could not reach the LLM gateway for this model request.",
+      "action": "Check the LLM gateway service health, mTLS certificates, and support reference in both Main and gateway logs.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "llmproxy.stream_broken",
+      "sentence": "The LLM gateway response stream ended unexpectedly before completion.",
+      "action": "Search Main and LLM gateway logs by support_ref to inspect the interrupted model call.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "llmproxy.audio_limit_exceeded",
+      "sentence": "Main stopped an audio model request at the edge because it exceeded size, concurrency, or deadline bounds.",
+      "action": "Reduce the audio payload size or concurrent audio requests and try again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "llmproxy.realtime_accept_failed",
+      "sentence": "Main failed to upgrade the realtime WebSocket connection after the LLM gateway accepted it.",
+      "action": "Check ingress WebSocket headers and support_ref in Main logs.",
+      "audience": "operator",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "api.invalid_request",
+      "sentence": "The request is invalid or malformed.",
+      "action": "Check the request path, query parameters, headers, and JSON body, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "api.authentication_required",
+      "sentence": "Authentication is required to access this resource.",
+      "action": "Sign in or provide a valid credential and try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "api.forbidden",
+      "sentence": "You do not have permission to perform this action.",
+      "action": "Ask a project or platform administrator to grant the required permission.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "api.not_found",
+      "sentence": "The requested resource was not found.",
+      "action": "Check the identifier and project, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "api.gateway_timeout",
+      "sentence": "The request timed out while waiting for the backend operation.",
+      "action": "Try again; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "events.stream_unsupported",
+      "sentence": "The response writer does not support server-sent event streaming.",
+      "action": "Check that no buffering proxy or middleware strips streaming support.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "events.source_unavailable",
+      "sentence": "The project event source is temporarily unavailable.",
+      "action": "Check NATS connectivity and Main logs using the support reference.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.origin_not_allowed",
+      "sentence": "The request origin is not allowed to view this browser session.",
+      "action": "Open the browser view from an allowed platform origin.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.not_found",
+      "sentence": "The browser session was not found.",
+      "action": "Check the session identifier and confirm the run is still active.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.lookup_unavailable",
+      "sentence": "The browser session store is temporarily unavailable.",
+      "action": "Check PostgreSQL connectivity and try again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.authorization_unavailable",
+      "sentence": "Browser session authorization is temporarily unavailable.",
+      "action": "Check PostgreSQL and permission resolution health, then try again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.ended",
+      "sentence": "This browser session has already ended.",
+      "action": "Start a new run if you need a live browser view.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.websocket_required",
+      "sentence": "A browser session view requires a WebSocket upgrade request.",
+      "action": "Connect using a WebSocket client.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.too_many_views",
+      "sentence": "Too many browser session views are currently open for this user.",
+      "action": "Close an existing browser view and wait before retrying.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.supervisor_busy",
+      "sentence": "The browser supervisor is busy and cannot open another view right now.",
+      "action": "Wait a few seconds and try again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "browsersession.unavailable",
+      "sentence": "The browser session supervisor could not be reached or refused the view.",
+      "action": "Check the browser supervisor service and Main logs using the support reference.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "mcp.sse_required",
+      "sentence": "Resuming an MCP tool stream requires an event-stream Accept header.",
+      "action": "Send Accept for event-stream when reconnecting with a resume cursor.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "mcp.resume_cursor_unavailable",
+      "sentence": "The MCP resume cursor is expired, invalid, or not available to this caller.",
+      "action": "Start a fresh MCP tool call instead of resuming the expired stream.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "mcp.resume_lookup_unavailable",
+      "sentence": "The MCP tool catalog could not be read while resuming the stream.",
+      "action": "Try reconnecting shortly; if it repeats, check Main's database.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "mcp.toolkit_observation_unavailable",
+      "sentence": "Toolkit run observation is not available on this server.",
+      "action": "Retry later or start a fresh MCP tool call.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "mcp.authentication_unavailable",
+      "sentence": "Authentication lookup is temporarily unavailable for this MCP request.",
+      "action": "Check Main's database and try again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "inventory.not_enabled",
+      "sentence": "Inventory is not enabled in this deployment.",
+      "action": "Ask an administrator to configure the Inventory service if it is needed.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "auth.session_create_failed",
+      "sentence": "The browser session could not be created.",
+      "action": "Try signing in again; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "auth.too_many_attempts",
+      "sentence": "Too many sign-in attempts were made from this client.",
+      "action": "Wait for the retry window to elapse before signing in again.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "auth.sso_unavailable",
+      "sentence": "Single sign-on is not available right now.",
+      "action": "Check identity provider configuration and database health, then try again.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "auth.saml_missing_cookie",
+      "sentence": "The assertion request has a missing or invalid login request cookie.",
+      "action": "Restart single sign-on from the login page.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "auth.saml_missing_response",
+      "sentence": "The assertion request is missing SAMLResponse.",
+      "action": "Restart single sign-on from the identity provider.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "auth.user_provisioning_failed",
+      "sentence": "User provisioning failed during single sign-on.",
+      "action": "Report the support reference to an administrator to check identity provider attributes and account status.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "toolkit.operation_failed",
+      "sentence": "The server failed to complete the toolkit request.",
+      "action": "Try again; if it repeats, report the support reference to the platform team.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
     }
   ]
 }

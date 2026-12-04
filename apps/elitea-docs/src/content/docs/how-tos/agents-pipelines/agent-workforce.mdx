@@ -26,6 +26,8 @@ Once a day the platform computes, for each agent, over the last 30 days:
 - thumbs up and down on its answers;
 - when it was last used, and its certification state.
 
+A **guardrail hit** is a verdict of the LLM gateway's guardrails, on a request of one of the agent's runs, where a detector acted on the request or stopped it: the outcome is `flagged`, `warned`, `masked`, `blocked` or `error_closed` (a detector failed and its fail mode refused the request). A `pass` and an `error_open` (a detector failed and the request went on) changed nothing and are not hits. These are the same verdicts the [evaluation figures](/admin/enterprise-controls/content-controls#evidence) count as guardrail events. Until this release, `warned` and `error_closed` verdicts were not counted, so an agent with such verdicts shows more hits from this release on, and the `probation_failed` condition (3 hits) and any rule on `guardrail_hits_30d` can match it sooner.
+
 The tab shows the latest scorecard and the failure-rate trend. Scorecards are kept for 400 days. The daily job pauses during a maintenance window.
 
 ## The ladder

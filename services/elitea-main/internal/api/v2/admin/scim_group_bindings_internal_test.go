@@ -38,6 +38,10 @@ type stubBindingStore struct {
 	// test can assert the page a request produced rather than the rows a stub
 	// chose to return.
 	listedAt [][2]int
+	// current is the stored binding an update or a delete checks against.
+	current *scimdirectory.Group
+	// specs records every spec a write reached the store with.
+	specs []scimdirectory.BindingSpec
 }
 
 func (s *stubBindingStore) ListGroups(
@@ -57,33 +61,55 @@ func (s *stubBindingStore) ProjectRoleNames(context.Context, int) ([]string, err
 	return s.roles, nil
 }
 
-func (s *stubBindingStore) CreateBinding(
-	_ context.Context, displayName string, projectID int, roleName string,
+// CreateBindingChecked runs the check with no transaction and no stored
+// binding, as the store would before its insert, and records the spec.
+func (s *stubBindingStore) CreateBindingChecked(
+	ctx context.Context, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck,
 ) (scimdirectory.Group, error) {
 	if s.err != nil {
 		return scimdirectory.Group{}, s.err
 	}
+	if check != nil {
+		if err := check(ctx, nil, nil); err != nil {
+			return scimdirectory.Group{}, err
+		}
+	}
 	group := scimdirectory.Group{
-		ID: 7, DisplayName: displayName, ProjectID: projectID, RoleName: roleName,
+		ID: 7, DisplayName: spec.DisplayName, Mode: spec.Mode, ProjectID: spec.ProjectID, RoleName: spec.RoleName,
 	}
 	s.created = append(s.created, group)
+	s.specs = append(s.specs, spec)
 	return group, nil
 }
 
-func (s *stubBindingStore) UpdateBinding(
-	_ context.Context, id int64, displayName string, projectID int, roleName string,
+// UpdateBindingChecked runs the check against s.current (nil when unset).
+func (s *stubBindingStore) UpdateBindingChecked(
+	ctx context.Context, id int64, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck,
 ) (scimdirectory.Group, error) {
 	if s.err != nil {
 		return scimdirectory.Group{}, s.err
 	}
+	if check != nil {
+		if err := check(ctx, nil, s.current); err != nil {
+			return scimdirectory.Group{}, err
+		}
+	}
+	s.specs = append(s.specs, spec)
 	return scimdirectory.Group{
-		ID: id, DisplayName: displayName, ProjectID: projectID, RoleName: roleName,
+		ID: id, DisplayName: spec.DisplayName, Mode: spec.Mode, ProjectID: spec.ProjectID, RoleName: spec.RoleName,
 	}, nil
 }
 
-func (s *stubBindingStore) DeleteGroup(_ context.Context, id int64) error {
+func (s *stubBindingStore) DeleteBindingChecked(
+	ctx context.Context, id int64, _ int64, check scimdirectory.BindingCheck,
+) error {
 	if s.err != nil {
 		return s.err
+	}
+	if check != nil {
+		if err := check(ctx, nil, s.current); err != nil {
+			return err
+		}
 	}
 	s.deleted = append(s.deleted, id)
 	return nil

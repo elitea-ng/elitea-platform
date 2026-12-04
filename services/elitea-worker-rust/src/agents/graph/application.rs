@@ -525,6 +525,7 @@ pub(crate) enum ResolvedApplicationParticipant {
         graph: Arc<CompiledGraph>,
         variable_types: BTreeMap<String, String>,
         static_pauses: super::static_pause::StaticPauseCatalog,
+        printer_pauses: super::printer::PrinterPauseCatalog,
         events: Option<PipelineNodeEventSender>,
         display_name: String,
     },
@@ -1265,20 +1266,34 @@ impl ApplicationNode {
             return Err(node_failure(self.name()));
         }
         if !wrapper.contains_key("data") {
-            let ResolvedApplicationParticipant::Pipeline { static_pauses, .. } = &self.participant
+            let ResolvedApplicationParticipant::Pipeline {
+                static_pauses,
+                printer_pauses,
+                ..
+            } = &self.participant
             else {
                 return Err(node_failure(self.name()));
             };
             let inner_message = message
                 .strip_prefix(&format!("{}: ", self.name()))
                 .ok_or_else(|| node_failure(self.name()))?;
-            let metadata = static_pauses
-                .bind_native_message(inner_message, &checkpoint)
-                .ok_or_else(|| node_failure(self.name()))?;
-            wrapper.insert(
-                "data".to_owned(),
-                serde_json::to_value(metadata).map_err(|_| node_failure(self.name()))?,
-            );
+            let encoded = if let Some(metadata) =
+                static_pauses.bind_native_message(inner_message, &checkpoint)
+            {
+                serde_json::to_value(metadata).map_err(|_| node_failure(self.name()))?
+            } else if let Some((metadata, output)) =
+                printer_pauses.bind_native_message(inner_message, &checkpoint)
+            {
+                serde_json::to_value(super::static_pause::ChildPrinterPauseData {
+                    guardrail_type: super::static_pause::PRINTER_CHILD_GUARDRAIL_TYPE.to_owned(),
+                    output: output.to_owned(),
+                    metadata: metadata.clone(),
+                })
+                .map_err(|_| node_failure(self.name()))?
+            } else {
+                return Err(node_failure(self.name()));
+            };
+            wrapper.insert("data".to_owned(), encoded);
         }
         wrapper.insert(
             "checkpoint_id".to_owned(),
@@ -1345,6 +1360,13 @@ impl Node for ApplicationNode {
         );
         let result = async {
             tracing::Span::current().record("stage", "input_mapping");
+            tracing::info!(
+                node = self.name(),
+                node_type = "application",
+                application_alias = self.definition.selection.alias(),
+                output_count = self.definition.output.len(),
+                "Dispatching pipeline application node execution"
+            );
             let task = self.mapped_task(&context.state)?;
             tracing::Span::current().record("stage", "child_execution");
             match &self.participant {
@@ -1446,11 +1468,22 @@ impl Node for ApplicationNode {
         }
         .instrument(span.clone())
         .await;
-        if result.is_ok() {
-            span.record("outcome", "completed");
-        } else {
+        if let Err(ref error) = result {
+            let typed_code = super::agent::typed_graph_code_in_message(&error.to_string())
+                .unwrap_or("pipeline.application_node.failed");
             span.record("outcome", "failed");
-            span.record("error_code", "pipeline.application_node.failed");
+            span.record("error_code", typed_code);
+            span.in_scope(|| {
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::PIPELINE_APPLICATION_NODE_FAILED,
+                    event = "pipeline_application_node_failed",
+                    node_id = %self.name(),
+                    error_code = typed_code
+                );
+            });
+        } else {
+            span.record("outcome", "completed");
         }
         result
     }

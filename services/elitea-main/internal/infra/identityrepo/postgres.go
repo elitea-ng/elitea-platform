@@ -343,7 +343,7 @@ func appendBootstrapRoleAssignment(ctx context.Context, db sqlcgen.DBTX, userID 
 	if err != nil {
 		return fmt.Errorf("identityrepo: %w", err)
 	}
-	event := securityaudit.NewAdminAccessChanged(securityaudit.AdminAccessChanged{
+	change, err := adminaccess.WithLockedRoles(ctx, tx, securityaudit.AdminAccessChanged{
 		SubjectType: "user",
 		SubjectID:   strconv.Itoa(int(userID)),
 		Change: securityaudit.AccessChange{
@@ -351,7 +351,10 @@ func appendBootstrapRoleAssignment(ctx context.Context, db sqlcgen.DBTX, userID 
 			Before: sortedRoles(before), After: sortedRoles(after),
 		},
 	})
-	if err := appender.Append(ctx, tx, event); err != nil {
+	if err != nil {
+		return fmt.Errorf("identityrepo: %w", err)
+	}
+	if err := appender.Append(ctx, tx, securityaudit.NewAdminAccessChanged(change)); err != nil {
 		return fmt.Errorf("identityrepo: record the initial administration role: %w", err)
 	}
 	return nil

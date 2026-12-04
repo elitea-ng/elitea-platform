@@ -84,6 +84,8 @@ COPY libs/go/routines ./libs/go/routines
 COPY libs/go/faults ./libs/go/faults
 # The start-up check of the signing secrets.
 COPY libs/go/secretstrength ./libs/go/secretstrength
+# The guardrail outcome vocabulary, shared with the LLM gateway (issue 2487).
+COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
 COPY services/elitea-main/go.mod services/elitea-main/go.sum ./services/elitea-main/
 WORKDIR /src/services/elitea-main
 # A TRANSIENT proxy.golang.org failure must not fail the build.
@@ -138,7 +140,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/elitea-grpc-health ./cmd/elitea-grpc-health && \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/elitea-keda-cleanup ./cmd/elitea-keda-cleanup
+    go build -trimpath -ldflags="-s -w" -o /out/elitea-keda-cleanup ./cmd/elitea-keda-cleanup && \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -trimpath -ldflags="-s -w" -o /out/elitea-key-bootstrap ./cmd/elitea-key-bootstrap
 
 # ── Vulnerability scan: NOT a stage here. Do not add one back. ────────────────
 # A `FROM aquasec/trivy:latest AS scanner` stage used to sit at this point. No

@@ -97,6 +97,7 @@ export function BlockWithCommentControl({
   return (
     <Box sx={inlineBoxSx}>
       <TextField
+        variant="standard"
         multiline
         minRows={2}
         maxRows={6}
@@ -112,7 +113,7 @@ export function BlockWithCommentControl({
           'Tell the agent why this call is blocked and what to do instead. Press ⌘/Ctrl+Enter to send.',
         )}
         slotProps={{
-          input: { sx: inlineInputSx },
+          input: { disableUnderline: true, sx: inlineInputSx },
           htmlInput: { maxLength: MAX_COMMENT_LENGTH, 'data-testid': textareaTestId },
         }}
       />
@@ -143,21 +144,27 @@ export const inlineBoxSx: SxProps<Theme> = {
   width: '100%',
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  marginTop: '0.125rem',
+  gap: 1,
+  mt: 0.5,
 };
 
 /** @public Shared with `EditControl`. */
 export const inlineInputSx: SxProps<Theme> = (theme) => ({
-  padding: '0.5rem 0.625rem',
-  backgroundColor: theme.vars.palette.background.secondary,
-  color: theme.vars.palette.text.primary,
+  px: 1.5,
+  py: 1,
+  borderRadius: theme.vars.shape.radiusSm,
+  backgroundColor: theme.vars.palette.role.surface,
+  border: `1px solid ${theme.vars.palette.role.borderStrong}`,
+  color: theme.vars.palette.role.text,
+  '&.Mui-focused': {
+    borderColor: theme.vars.palette.role.signal,
+  },
 });
 
 /** @public Shared with `EditControl`. */
 export const inlineActionsSx: SxProps<Theme> = {
   display: 'flex',
-  gap: '0.5rem',
+  gap: 1,
   alignItems: 'center',
   justifyContent: 'flex-end',
 };

@@ -267,6 +267,16 @@ func validateAgentExecutionCommand(command *runtimev1.WorkerCommandV1, config co
 	if agent.GetSioEvent() != "chat_predict" && agent.GetSioEvent() != "chat_continue_predict" {
 		return ErrMalformedWorkerCommand
 	}
+	if budget := command.GetRootBudget(); budget != nil {
+		if budget.GetRootExecutionId() != command.GetRootExecutionId() ||
+			len(budget.GetRootExecutionId()) > config.MaxStringBytes ||
+			strings.ContainsAny(budget.GetRootExecutionId(), "\x00\r\n") ||
+			budget.GetMaxTotalTokens() == 0 ||
+			budget.GetHardDeadlineUnixMs() <= 0 ||
+			budget.GetMaxDelegationDepth() == 0 {
+			return ErrMalformedWorkerCommand
+		}
+	}
 	return nil
 }
 

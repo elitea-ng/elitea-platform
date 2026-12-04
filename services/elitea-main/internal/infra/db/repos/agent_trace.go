@@ -233,14 +233,15 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 	if err != nil {
 		return err
 	}
-	if err := reconcileCurrentAgentTraceRows(
+	changedRows, err := reconcileCurrentAgentTraceRowsDiff(
 		ctx,
 		tx,
 		schema,
 		messageGroupID,
 		existing,
 		desired,
-	); err != nil {
+	)
+	if err != nil {
 		return err
 	}
 	if err := p.recordAgentToolCalls(
@@ -249,7 +250,7 @@ func (p *postgresCurrentAgentTraceProjector) projectAgentTraceDelta(
 		projectID,
 		messageGroupID,
 		frame.Fence.ExecutionID,
-		desired,
+		changedRows,
 		frame.OccurredAt,
 	); err != nil {
 		return err
@@ -1273,24 +1274,14 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 	projectID int64,
 	messageGroupID int64,
 	executionID string,
-	desired []currentAgentTraceRow,
+	changed []currentAgentTraceRow,
 	occurredAt time.Time,
 ) error {
-	calls := make([]currentAgentTraceRow, 0, len(desired))
-	for _, row := range desired {
-		if row.kind == "tool_call" && row.toolName != "" && row.runID != "" {
-			calls = append(calls, row)
+	records := make([]ToolCallRecord, 0, len(changed))
+	for _, row := range changed {
+		if row.kind != "tool_call" || row.toolName == "" || row.runID == "" {
+			continue
 		}
-	}
-	if len(calls) == 0 {
-		return nil
-	}
-	ready, err := p.toolRecordsAvailable(ctx, tx)
-	if err != nil || !ready {
-		return err
-	}
-
-	for _, row := range calls {
 		started := occurredAt
 		if row.startedAt != nil {
 			started = *row.startedAt
@@ -1320,11 +1311,16 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 		if row.finishedAt != nil && !row.finishedAt.Before(started) {
 			record.FinishedAt = *row.finishedAt
 		}
-		if err := RecordToolCall(ctx, tx, record); err != nil {
-			return err
-		}
+		records = append(records, record)
 	}
-	return nil
+	if len(records) == 0 {
+		return nil
+	}
+	ready, err := p.toolRecordsAvailable(ctx, tx)
+	if err != nil || !ready {
+		return err
+	}
+	return RecordToolCalls(ctx, tx, records)
 }
 
 // currentAgentToolkitAttr reads one allowlisted toolkit attribute out of a
@@ -1387,6 +1383,12 @@ func (p *postgresCurrentAgentTraceProjector) toolRecordsAvailable(
 	return ready, nil
 }
 
+type encodedCurrentAgentTraceRow struct {
+	row        currentAgentTraceRow
+	toolInputs []byte
+	attrs      []byte
+}
+
 func reconcileCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
@@ -1395,35 +1397,151 @@ func reconcileCurrentAgentTraceRows(
 	existing,
 	desired []currentAgentTraceRow,
 ) error {
+	_, err := reconcileCurrentAgentTraceRowsDiff(ctx, tx, schema, messageGroupID, existing, desired)
+	return err
+}
+
+func reconcileCurrentAgentTraceRowsDiff(
+	ctx context.Context,
+	tx sqlExecutor,
+	schema string,
+	messageGroupID int64,
+	existing,
+	desired []currentAgentTraceRow,
+) ([]currentAgentTraceRow, error) {
 	existingByKey := make(map[string]currentAgentTraceRow, len(existing))
 	for _, row := range existing {
 		existingByKey[currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%d", row.id))] = row
 	}
 	seen := make(map[string]struct{}, len(desired))
+	toUpdate := make([]encodedCurrentAgentTraceRow, 0, len(desired))
+	updateIdxByID := make(map[int64]int, len(desired))
+	toInsert := make([]encodedCurrentAgentTraceRow, 0, len(desired))
+	changedToolCalls := make([]currentAgentTraceRow, 0, len(desired))
+
 	for index, row := range desired {
 		key := currentAgentTraceNaturalKey(row, fmt.Sprintf("new:%d", index))
+		desiredInputs, desiredAttrs, err := encodeCurrentAgentTraceJSON(row)
+		if err != nil {
+			return nil, err
+		}
 		if current, ok := existingByKey[key]; ok {
 			row.id = current.id
-			if err := updateCurrentAgentTraceRow(ctx, tx, schema, row); err != nil {
-				return err
+			currentInputs, currentAttrs, err := encodeCurrentAgentTraceJSON(current)
+			if err != nil {
+				return nil, err
 			}
-		} else if err := insertCurrentAgentTraceRow(ctx, tx, schema, row); err != nil {
-			return err
+			if !currentAgentTraceRowsEqual(current, currentInputs, currentAttrs, row, desiredInputs, desiredAttrs) {
+				encoded := encodedCurrentAgentTraceRow{
+					row:        row,
+					toolInputs: desiredInputs,
+					attrs:      desiredAttrs,
+				}
+				if pos, queued := updateIdxByID[row.id]; queued {
+					toUpdate[pos] = encoded
+				} else {
+					updateIdxByID[row.id] = len(toUpdate)
+					toUpdate = append(toUpdate, encoded)
+				}
+				if row.kind == "tool_call" && !currentAgentToolCallRecordEqual(current, row) {
+					changedToolCalls = append(changedToolCalls, row)
+				}
+			}
+		} else {
+			toInsert = append(toInsert, encodedCurrentAgentTraceRow{
+				row:        row,
+				toolInputs: desiredInputs,
+				attrs:      desiredAttrs,
+			})
+			if row.kind == "tool_call" {
+				changedToolCalls = append(changedToolCalls, row)
+			}
 		}
 		seen[key] = struct{}{}
 	}
-	for key, row := range existingByKey {
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		if _, err := tx.Exec(ctx, fmt.Sprintf(
-			"DELETE FROM %s WHERE id = $1 AND message_group_id = $2",
-			schema+".chat_message_trace_step",
-		), row.id, messageGroupID); err != nil {
-			return fmt.Errorf("delete collapsed current agent trace row: %w", err)
+
+	toDeleteIDs := make([]int64, 0, len(existing))
+	for _, row := range existing {
+		key := currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%d", row.id))
+		if _, ok := seen[key]; !ok {
+			toDeleteIDs = append(toDeleteIDs, row.id)
 		}
 	}
-	return nil
+
+	if len(toDeleteIDs) > 0 {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(
+			"DELETE FROM %s WHERE message_group_id = $1 AND id = ANY($2::bigint[])",
+			schema+".chat_message_trace_step",
+		), messageGroupID, toDeleteIDs); err != nil {
+			return nil, fmt.Errorf("delete collapsed current agent trace rows: %w", err)
+		}
+	}
+	if len(toUpdate) > 0 {
+		if err := updateCurrentAgentTraceRows(ctx, tx, schema, messageGroupID, toUpdate); err != nil {
+			return nil, err
+		}
+	}
+	if len(toInsert) > 0 {
+		if err := insertCurrentAgentTraceRows(ctx, tx, schema, messageGroupID, toInsert); err != nil {
+			return nil, err
+		}
+	}
+	return changedToolCalls, nil
+}
+
+func currentAgentTraceRowsEqual(
+	existing currentAgentTraceRow,
+	existingToolInputs []byte,
+	existingAttrs []byte,
+	desired currentAgentTraceRow,
+	desiredToolInputs []byte,
+	desiredAttrs []byte,
+) bool {
+	return existing.messageGroupID == desired.messageGroupID &&
+		existing.kind == desired.kind &&
+		existing.runID == desired.runID &&
+		existing.parentAgentName == desired.parentAgentName &&
+		existing.parentAgentCallID == desired.parentAgentCallID &&
+		currentAgentTimePtrEqual(existing.startedAt, desired.startedAt) &&
+		currentAgentTimePtrEqual(existing.finishedAt, desired.finishedAt) &&
+		existing.isError == desired.isError &&
+		existing.hasVisibleContent == desired.hasVisibleContent &&
+		existing.toolName == desired.toolName &&
+		currentAgentStringPtrEqual(existing.toolOutput, desired.toolOutput) &&
+		existing.finishReason == desired.finishReason &&
+		existing.stepType == desired.stepType &&
+		currentAgentStringPtrEqual(existing.text, desired.text) &&
+		currentAgentStringPtrEqual(existing.thinking, desired.thinking) &&
+		existing.modelName == desired.modelName &&
+		bytes.Equal(existingToolInputs, desiredToolInputs) &&
+		bytes.Equal(existingAttrs, desiredAttrs)
+}
+
+func currentAgentToolCallRecordEqual(existing, desired currentAgentTraceRow) bool {
+	return existing.startedAt != nil &&
+		desired.startedAt != nil &&
+		existing.startedAt.Equal(*desired.startedAt) &&
+		currentAgentTimePtrEqual(existing.finishedAt, desired.finishedAt) &&
+		existing.isError == desired.isError &&
+		existing.toolName == desired.toolName &&
+		existing.runID == desired.runID &&
+		currentAgentToolkitIDAttr(existing.attrs) == currentAgentToolkitIDAttr(desired.attrs) &&
+		currentAgentToolkitAttr(existing.attrs, "toolkit_name") == currentAgentToolkitAttr(desired.attrs, "toolkit_name") &&
+		currentAgentToolkitAttr(existing.attrs, "toolkit_type") == currentAgentToolkitAttr(desired.attrs, "toolkit_type")
+}
+
+func currentAgentTimePtrEqual(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Equal(*b)
+}
+
+func currentAgentStringPtrEqual(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func currentAgentTraceNaturalKey(row currentAgentTraceRow, fallback string) string {
@@ -1436,17 +1554,16 @@ func currentAgentTraceNaturalKey(row currentAgentTraceRow, fallback string) stri
 	return row.kind + ":object:" + fallback
 }
 
-func updateCurrentAgentTraceRow(
+func updateCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	row currentAgentTraceRow,
+	messageGroupID int64,
+	rows []encodedCurrentAgentTraceRow,
 ) error {
-	toolInputs, attrs, err := encodeCurrentAgentTraceJSON(row)
-	if err != nil {
-		return err
-	}
-	command, err := tx.Exec(ctx, fmt.Sprintf(`
+	if len(rows) == 1 {
+		item := rows[0]
+		command, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s
 SET kind = $2, run_id = NULLIF($3, ''), parent_agent_name = NULLIF($4, ''),
     parent_agent_call_id = NULLIF($5, ''), started_at = $6, finished_at = $7,
@@ -1455,31 +1572,120 @@ SET kind = $2, run_id = NULLIF($3, ''), parent_agent_name = NULLIF($4, ''),
     finish_reason = NULLIF($13, ''), step_type = NULLIF($14, ''),
     text = $15, thinking = $16, model_name = NULLIF($17, ''), attrs = $18::jsonb
 WHERE id = $1 AND message_group_id = $19`, schema+".chat_message_trace_step"),
-		row.id, row.kind, row.runID, row.parentAgentName, row.parentAgentCallID,
-		row.startedAt, row.finishedAt, row.isError, row.hasVisibleContent,
-		row.toolName, toolInputs, row.toolOutput, row.finishReason, row.stepType,
-		row.text, row.thinking, row.modelName, attrs, row.messageGroupID,
+			item.row.id, item.row.kind, item.row.runID, item.row.parentAgentName, item.row.parentAgentCallID,
+			item.row.startedAt, item.row.finishedAt, item.row.isError, item.row.hasVisibleContent,
+			item.row.toolName, item.toolInputs, item.row.toolOutput, item.row.finishReason, item.row.stepType,
+			item.row.text, item.row.thinking, item.row.modelName, item.attrs, messageGroupID,
+		)
+		if err != nil {
+			return fmt.Errorf("update current agent trace row: %w", err)
+		}
+		if command.RowsAffected() != 1 {
+			return errors.New("current agent trace row update lost its target")
+		}
+		return nil
+	}
+
+	n := len(rows)
+	ids := make([]int64, n)
+	kinds := make([]string, n)
+	runIDs := make([]string, n)
+	parentNames := make([]string, n)
+	parentCallIDs := make([]string, n)
+	startedAts := make([]*time.Time, n)
+	finishedAts := make([]*time.Time, n)
+	isErrors := make([]bool, n)
+	hasVisible := make([]bool, n)
+	toolNames := make([]string, n)
+	toolInputs := make([]*string, n)
+	toolOutputs := make([]*string, n)
+	finishReasons := make([]string, n)
+	stepTypes := make([]string, n)
+	texts := make([]*string, n)
+	thinkings := make([]*string, n)
+	modelNames := make([]string, n)
+	attrs := make([]string, n)
+
+	for i, item := range rows {
+		ids[i] = item.row.id
+		kinds[i] = item.row.kind
+		runIDs[i] = item.row.runID
+		parentNames[i] = item.row.parentAgentName
+		parentCallIDs[i] = item.row.parentAgentCallID
+		startedAts[i] = item.row.startedAt
+		finishedAts[i] = item.row.finishedAt
+		isErrors[i] = item.row.isError
+		hasVisible[i] = item.row.hasVisibleContent
+		toolNames[i] = item.row.toolName
+		if len(item.toolInputs) > 0 {
+			s := string(item.toolInputs)
+			toolInputs[i] = &s
+		}
+		toolOutputs[i] = item.row.toolOutput
+		finishReasons[i] = item.row.finishReason
+		stepTypes[i] = item.row.stepType
+		texts[i] = item.row.text
+		thinkings[i] = item.row.thinking
+		modelNames[i] = item.row.modelName
+		attrs[i] = string(item.attrs)
+	}
+
+	command, err := tx.Exec(ctx, fmt.Sprintf(`
+UPDATE %s AS t
+SET kind = u.kind,
+    run_id = NULLIF(u.run_id, ''),
+    parent_agent_name = NULLIF(u.parent_agent_name, ''),
+    parent_agent_call_id = NULLIF(u.parent_agent_call_id, ''),
+    started_at = u.started_at,
+    finished_at = u.finished_at,
+    is_error = u.is_error,
+    has_visible_content = u.has_visible_content,
+    tool_name = NULLIF(u.tool_name, ''),
+    tool_inputs = u.tool_inputs::jsonb,
+    tool_output = u.tool_output,
+    finish_reason = NULLIF(u.finish_reason, ''),
+    step_type = NULLIF(u.step_type, ''),
+    text = u.text,
+    thinking = u.thinking,
+    model_name = NULLIF(u.model_name, ''),
+    attrs = u.attrs::jsonb
+FROM unnest(
+    $2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[],
+    $7::timestamptz[], $8::timestamptz[], $9::boolean[], $10::boolean[],
+    $11::text[], $12::text[], $13::text[], $14::text[], $15::text[],
+    $16::text[], $17::text[], $18::text[], $19::text[]
+) AS u(
+    id, kind, run_id, parent_agent_name, parent_agent_call_id,
+    started_at, finished_at, is_error, has_visible_content,
+    tool_name, tool_inputs, tool_output, finish_reason, step_type,
+    text, thinking, model_name, attrs
+)
+WHERE t.id = u.id
+  AND t.message_group_id = $1`, schema+".chat_message_trace_step"),
+		messageGroupID, ids, kinds, runIDs, parentNames, parentCallIDs,
+		startedAts, finishedAts, isErrors, hasVisible,
+		toolNames, toolInputs, toolOutputs, finishReasons, stepTypes,
+		texts, thinkings, modelNames, attrs,
 	)
 	if err != nil {
-		return fmt.Errorf("update current agent trace row: %w", err)
+		return fmt.Errorf("update current agent trace rows batch: %w", err)
 	}
-	if command.RowsAffected() != 1 {
+	if int(command.RowsAffected()) != n {
 		return errors.New("current agent trace row update lost its target")
 	}
 	return nil
 }
 
-func insertCurrentAgentTraceRow(
+func insertCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	row currentAgentTraceRow,
+	messageGroupID int64,
+	rows []encodedCurrentAgentTraceRow,
 ) error {
-	toolInputs, attrs, err := encodeCurrentAgentTraceJSON(row)
-	if err != nil {
-		return err
-	}
-	command, err := tx.Exec(ctx, fmt.Sprintf(`
+	if len(rows) == 1 {
+		item := rows[0]
+		command, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s (
     message_group_id, kind, run_id, parent_agent_name, parent_agent_call_id,
     started_at, finished_at, is_error, has_visible_content, tool_name,
@@ -1490,16 +1696,108 @@ INSERT INTO %s (
     $6, $7, $8, $9, NULLIF($10, ''), $11::jsonb, $12,
     NULLIF($13, ''), NULLIF($14, ''), $15, $16, NULLIF($17, ''), $18::jsonb
 )`, schema+".chat_message_trace_step"),
-		row.messageGroupID, row.kind, row.runID, row.parentAgentName,
-		row.parentAgentCallID, row.startedAt, row.finishedAt, row.isError,
-		row.hasVisibleContent, row.toolName, toolInputs, row.toolOutput,
-		row.finishReason, row.stepType, row.text, row.thinking, row.modelName, attrs,
+			messageGroupID, item.row.kind, item.row.runID, item.row.parentAgentName,
+			item.row.parentAgentCallID, item.row.startedAt, item.row.finishedAt, item.row.isError,
+			item.row.hasVisibleContent, item.row.toolName, item.toolInputs, item.row.toolOutput,
+			item.row.finishReason, item.row.stepType, item.row.text, item.row.thinking, item.row.modelName, item.attrs,
+		)
+		if err != nil {
+			return fmt.Errorf("insert current agent trace row: %w", err)
+		}
+		if command.RowsAffected() != 1 {
+			return errors.New("current agent trace row was not inserted")
+		}
+		return nil
+	}
+
+	n := len(rows)
+	kinds := make([]string, n)
+	runIDs := make([]string, n)
+	parentNames := make([]string, n)
+	parentCallIDs := make([]string, n)
+	startedAts := make([]*time.Time, n)
+	finishedAts := make([]*time.Time, n)
+	isErrors := make([]bool, n)
+	hasVisible := make([]bool, n)
+	toolNames := make([]string, n)
+	toolInputs := make([]*string, n)
+	toolOutputs := make([]*string, n)
+	finishReasons := make([]string, n)
+	stepTypes := make([]string, n)
+	texts := make([]*string, n)
+	thinkings := make([]*string, n)
+	modelNames := make([]string, n)
+	attrs := make([]string, n)
+
+	for i, item := range rows {
+		kinds[i] = item.row.kind
+		runIDs[i] = item.row.runID
+		parentNames[i] = item.row.parentAgentName
+		parentCallIDs[i] = item.row.parentAgentCallID
+		startedAts[i] = item.row.startedAt
+		finishedAts[i] = item.row.finishedAt
+		isErrors[i] = item.row.isError
+		hasVisible[i] = item.row.hasVisibleContent
+		toolNames[i] = item.row.toolName
+		if len(item.toolInputs) > 0 {
+			s := string(item.toolInputs)
+			toolInputs[i] = &s
+		}
+		toolOutputs[i] = item.row.toolOutput
+		finishReasons[i] = item.row.finishReason
+		stepTypes[i] = item.row.stepType
+		texts[i] = item.row.text
+		thinkings[i] = item.row.thinking
+		modelNames[i] = item.row.modelName
+		attrs[i] = string(item.attrs)
+	}
+
+	command, err := tx.Exec(ctx, fmt.Sprintf(`
+INSERT INTO %s (
+    message_group_id, kind, run_id, parent_agent_name, parent_agent_call_id,
+    started_at, finished_at, is_error, has_visible_content, tool_name,
+    tool_inputs, tool_output, finish_reason, step_type, text, thinking,
+    model_name, attrs
+)
+SELECT $1,
+       u.kind,
+       NULLIF(u.run_id, ''),
+       NULLIF(u.parent_agent_name, ''),
+       NULLIF(u.parent_agent_call_id, ''),
+       u.started_at,
+       u.finished_at,
+       u.is_error,
+       u.has_visible_content,
+       NULLIF(u.tool_name, ''),
+       u.tool_inputs::jsonb,
+       u.tool_output,
+       NULLIF(u.finish_reason, ''),
+       NULLIF(u.step_type, ''),
+       u.text,
+       u.thinking,
+       NULLIF(u.model_name, ''),
+       u.attrs::jsonb
+FROM unnest(
+    $2::text[], $3::text[], $4::text[], $5::text[],
+    $6::timestamptz[], $7::timestamptz[], $8::boolean[], $9::boolean[],
+    $10::text[], $11::text[], $12::text[], $13::text[], $14::text[],
+    $15::text[], $16::text[], $17::text[], $18::text[]
+) AS u(
+    kind, run_id, parent_agent_name, parent_agent_call_id,
+    started_at, finished_at, is_error, has_visible_content,
+    tool_name, tool_inputs, tool_output, finish_reason, step_type,
+    text, thinking, model_name, attrs
+)`, schema+".chat_message_trace_step"),
+		messageGroupID, kinds, runIDs, parentNames, parentCallIDs,
+		startedAts, finishedAts, isErrors, hasVisible,
+		toolNames, toolInputs, toolOutputs, finishReasons, stepTypes,
+		texts, thinkings, modelNames, attrs,
 	)
 	if err != nil {
-		return fmt.Errorf("insert current agent trace row: %w", err)
+		return fmt.Errorf("insert current agent trace rows batch: %w", err)
 	}
-	if command.RowsAffected() != 1 {
-		return errors.New("current agent trace row was not inserted")
+	if int(command.RowsAffected()) != n {
+		return errors.New("current agent trace rows were not inserted")
 	}
 	return nil
 }

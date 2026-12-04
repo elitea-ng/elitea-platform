@@ -12,7 +12,9 @@
  *
  * `internal/api/v2/admin/roles.go` drops every `system` cell from a submitted
  * body. Disabling the column is a courtesy so the control does not appear to
- * work; it is not the gate.
+ * work; it is not the gate. A role whose set is locked (it has a seed row,
+ * ADR-0059 R0.7; the server answers `role_set_locked`) is disabled the same
+ * way, and its column header says so.
  */
 import { memo, useMemo } from 'react';
 
@@ -57,6 +59,13 @@ export interface PermissionGroupRowProps {
   /** Deprecated names and their holders: a cell a role cannot be given is left out of its aggregate. */
   readonly deprecated?: DeprecatedGrants | undefined;
   readonly readOnly: boolean;
+  /** Role columns whose set the server refuses to edit (`role_set_locked`). */
+  readonly lockedRoles?: ReadonlySet<string> | undefined;
+}
+
+/** A column no edit reaches: `system`, or a role whose set is locked. */
+function fixedColumn(role: string, lockedRoles: ReadonlySet<string> | undefined): boolean {
+  return role === READ_ONLY_ROLE || lockedRoles?.has(role) === true;
 }
 
 export const PermissionGroupRow = memo(function PermissionGroupRow({
@@ -68,6 +77,7 @@ export const PermissionGroupRow = memo(function PermissionGroupRow({
   onToggleGroupRole,
   deprecated,
   readOnly,
+  lockedRoles,
 }: PermissionGroupRowProps) {
   const aggregates = useMemo(() => {
     const result: Record<string, Aggregate> = {};
@@ -109,7 +119,7 @@ export const PermissionGroupRow = memo(function PermissionGroupRow({
             size="small"
             checked={aggregates[role] === 'all'}
             indeterminate={aggregates[role] === 'some'}
-            disabled={readOnly || role === READ_ONLY_ROLE}
+            disabled={readOnly || fixedColumn(role, lockedRoles)}
             aria-label={`${humaniseRole(role)}: ${groupName}`}
             onChange={() => onToggleGroupRole(groupName, role, aggregates[role] !== 'all')}
           />
@@ -131,6 +141,7 @@ export interface PermissionCellRowProps {
   readonly deprecatedHolders?: ReadonlySet<string> | undefined;
   readonly onToggle: (permissionName: string, role: string, value: boolean) => void;
   readonly readOnly: boolean;
+  readonly lockedRoles?: ReadonlySet<string> | undefined;
 }
 
 export const PermissionCellRow = memo(function PermissionCellRow({
@@ -139,6 +150,7 @@ export const PermissionCellRow = memo(function PermissionCellRow({
   deprecatedHolders,
   onToggle,
   readOnly,
+  lockedRoles,
 }: PermissionCellRowProps) {
   return (
     <TableRow data-testid="admin-roles-permission-row" hover>
@@ -168,7 +180,9 @@ export const PermissionCellRow = memo(function PermissionCellRow({
             size="small"
             checked={permission[role] === true}
             disabled={
-              readOnly || role === READ_ONLY_ROLE || (deprecatedHolders !== undefined && !deprecatedHolders.has(role))
+              readOnly ||
+              fixedColumn(role, lockedRoles) ||
+              (deprecatedHolders !== undefined && !deprecatedHolders.has(role))
             }
             aria-label={`${humaniseRole(role)}: ${permission.name}`}
             onChange={() => onToggle(permission.name, role, permission[role] !== true)}

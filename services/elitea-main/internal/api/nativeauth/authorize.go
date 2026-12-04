@@ -355,6 +355,9 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) {
 				"The signed-in account changed after this page was shown. No sign-in was approved.")
 			return
 		}
+		if choice == "allow" && !h.formMayApprove(w, r, user) {
+			return
+		}
 		decision, err := h.cfg.Store.Decide(r.Context(), authorization.ID, choice == "allow", userID)
 		if errors.Is(err, domain.ErrNotPending) {
 			h.errorPage(w, r, http.StatusBadRequest, "This sign-in was already answered or has expired.")
@@ -382,4 +385,28 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, h.redirectWith(decision.RedirectURI, values), http.StatusFound)
 	}
 	h.browser(authorization, handle, apimw.Audit(h.cfg.Audit)(http.HandlerFunc(page)).ServeHTTP).ServeHTTP(w, r)
+}
+
+// formMayApprove refuses the approval of a native sign-in from a Form
+// session while break_glass.refuse_form_admin applies (ADR-0059 R2.15): the
+// native session would hold the person's full permission set, so a Form
+// session that holds no administration permission cannot pass one on. The
+// person approves after a single sign-on sign-in. A refusal or an error has
+// written its page.
+func (h *Handler) formMayApprove(w http.ResponseWriter, r *http.Request, user auth.User) bool {
+	if user.Credential().Kind != auth.CredentialKindForm || h.cfg.FormApprovalRefused == nil {
+		return true
+	}
+	refused, err := h.cfg.FormApprovalRefused(r.Context())
+	if err != nil {
+		slog.ErrorContext(r.Context(), "native authorization: Form approval rule not read", "err", err)
+		h.errorPage(w, r, http.StatusServiceUnavailable, "The sign-in service is temporarily unavailable.")
+		return false
+	}
+	if refused {
+		h.errorPage(w, r, http.StatusForbidden,
+			"Sign in with single sign-on to approve this device. No sign-in was approved.")
+		return false
+	}
+	return true
 }

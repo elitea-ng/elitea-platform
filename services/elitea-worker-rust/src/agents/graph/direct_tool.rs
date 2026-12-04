@@ -27,7 +27,7 @@ use serde_json::{Map, Value, json};
 use thiserror::Error;
 use tracing::Instrument as _;
 
-use super::compiler::{AdmittedNodeSettings, PIPELINE_YAML_BUDGET};
+use super::compiler::{AdmittedNodeFamily, AdmittedNodeSettings, PIPELINE_YAML_BUDGET};
 use super::node_recovery::{NodeFailure, NodeFailureClass, NodeRecoveryPolicy, ReplaySafety};
 use super::node_recovery_owner::{NodeRecoveryOwnerProof, NodeRecoveryOwnerProofKind};
 use super::node_recovery_runtime::{
@@ -1196,7 +1196,18 @@ impl Node for DirectToolNode {
             outcome = tracing::field::Empty,
             error_code = tracing::field::Empty,
         );
-        let result = self.execute_mapped(context).instrument(span.clone()).await;
+        let result = async {
+            tracing::info!(
+                node = self.name(),
+                node_type = self.definition.selection().kind().wire_name(),
+                toolkit = self.definition.selection().alias(),
+                tool = self.definition.selection().tool(),
+                "Dispatching pipeline direct tool node execution"
+            );
+            self.execute_mapped(context).await
+        }
+        .instrument(span.clone())
+        .await;
         match result {
             Ok(output) => {
                 span.record("outcome", "completed");
@@ -1253,19 +1264,30 @@ impl Node for DirectToolNode {
                         1,
                     );
                 }
+                let family = match self.definition.selection.kind {
+                    DirectToolNodeKind::Mcp => AdmittedNodeFamily::Mcp,
+                    DirectToolNodeKind::Toolkit => AdmittedNodeFamily::Toolkit,
+                };
+                let fault_code = direct_tool_failure_fault(family, failure.failure_class());
+                let public_code = failure.public_code();
                 span.record("outcome", "failed");
-                span.record("error_code", "pipeline.toolkit_node.failed");
+                span.record("error_code", fault_code.as_str());
                 span.in_scope(|| {
-                    tracing::error!(
+                    elitea_faults::fault!(
+                        tracing::Level::ERROR,
+                        code = fault_code,
+                        event = "pipeline_direct_tool_failed",
+                        node_id = %self.name(),
+                        execution_id = self.execution_id.as_deref().map_or("", String::as_str),
                         stage = failure.stage,
-                        failure_reason = %failure.cause,
+                        public_code = public_code,
                         upstream_error_code = failure.upstream_code.unwrap_or("none"),
-                        "pipeline direct-tool node failed"
+                        reason = %failure.cause
                     );
                 });
                 if let Some(events) = &self.events {
                     events
-                        .send_execution_failure(failure.public_code())
+                        .send_execution_failure(public_code)
                         .await
                         .map_err(|_| GraphError::NodeExecutionFailed {
                             node: self.name().to_owned(),
@@ -1284,7 +1306,7 @@ impl Node for DirectToolNode {
                             failure.stage, failure.cause
                         )
                     } else {
-                        format!("{}: {}", failure.stage, failure.cause)
+                        format!("{public_code}: {}: {}", failure.stage, failure.cause)
                     },
                 })
             }

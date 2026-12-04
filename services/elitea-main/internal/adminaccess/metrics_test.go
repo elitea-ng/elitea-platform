@@ -63,10 +63,16 @@ func exposition(t *testing.T, metrics *adminaccess.BreakGlassMetrics) string {
 	return b.String()
 }
 
-// Every sample's labels are a closed set: none on the gauge, `path` with a
-// known value on the counter. No user, session, level or credential.
+// reviewTimes are the break_glass section's default review times.
+func reviewTimes(context.Context) (time.Duration, time.Duration, error) {
+	return 72 * time.Hour, 24 * time.Hour, nil
+}
+
+// Every sample's labels are a closed set: none on the gauges (the overdue
+// gauge of R2.10b included), `path` with a known value on the counter. No
+// user, session, level or credential.
 func TestTheBreakGlassMetricsHaveNoUserLabel(t *testing.T) {
-	text := exposition(t, adminaccess.NewBreakGlassMetrics(countQuerier{count: 2}))
+	text := exposition(t, adminaccess.NewBreakGlassMetrics(countQuerier{count: 2}).WithReviewTimes(reviewTimes))
 	sample := regexp.MustCompile(`^([a-z_]+)(\{[^}]*\})? -?[0-9]+$`)
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
@@ -79,7 +85,8 @@ func TestTheBreakGlassMetricsHaveNoUserLabel(t *testing.T) {
 		}
 		seen[match[1]] = true
 		switch match[1] {
-		case adminaccess.MetricElevationsActive, adminaccess.MetricElevationsReadOK:
+		case adminaccess.MetricElevationsActive, adminaccess.MetricElevationsReadOK,
+			adminaccess.MetricElevationReviewsOverdue:
 			if match[2] != "" {
 				t.Errorf("the gauge has labels: %q", line)
 			}
@@ -96,11 +103,15 @@ func TestTheBreakGlassMetricsHaveNoUserLabel(t *testing.T) {
 			}
 		}
 	}
-	if !seen[adminaccess.MetricElevationsActive] || !seen[adminaccess.MetricBreakGlassActivations] {
+	if !seen[adminaccess.MetricElevationsActive] || !seen[adminaccess.MetricBreakGlassActivations] ||
+		!seen[adminaccess.MetricElevationReviewsOverdue] {
 		t.Fatalf("missing a series:\n%s", text)
 	}
 	if !strings.Contains(text, adminaccess.MetricElevationsActive+" 2\n") {
 		t.Errorf("the gauge does not report the database's count:\n%s", text)
+	}
+	if !strings.Contains(text, adminaccess.MetricElevationReviewsOverdue+" 2\n") {
+		t.Errorf("the overdue gauge does not report the database's count:\n%s", text)
 	}
 	for _, path := range []string{"approved", "self", "sealed"} {
 		if !strings.Contains(text, adminaccess.MetricBreakGlassActivations+`{path="`+path+`"} `) {
@@ -109,15 +120,14 @@ func TestTheBreakGlassMetricsHaveNoUserLabel(t *testing.T) {
 	}
 }
 
-// A failed read keeps the last value: a database blip is not "every
-// elevation ended".
 // A failed read writes no gauge sample (neither the last value nor 0, both
 // of which read as correct) and read-ok 0; no database is the same.
 func TestAFailedReadWritesNoGaugeSample(t *testing.T) {
 	querier := &switchingQuerier{count: 3}
-	metrics := adminaccess.NewBreakGlassMetrics(querier)
+	metrics := adminaccess.NewBreakGlassMetrics(querier).WithReviewTimes(reviewTimes)
 	text := exposition(t, metrics)
 	if !strings.Contains(text, adminaccess.MetricElevationsActive+" 3\n") ||
+		!strings.Contains(text, adminaccess.MetricElevationReviewsOverdue+" 3\n") ||
 		!strings.Contains(text, adminaccess.MetricElevationsReadOK+" 1\n") {
 		t.Fatalf("first scrape:\n%s", text)
 	}
@@ -127,13 +137,72 @@ func TestAFailedReadWritesNoGaugeSample(t *testing.T) {
 		"no database":   adminaccess.NewBreakGlassMetrics(nil),
 	} {
 		text := exposition(t, m)
-		if strings.Contains(text, "\n"+adminaccess.MetricElevationsActive+" ") {
+		if strings.Contains(text, "\n"+adminaccess.MetricElevationsActive+" ") ||
+			strings.Contains(text, "\n"+adminaccess.MetricElevationReviewsOverdue+" ") {
 			t.Errorf("%s wrote a gauge sample:\n%s", name, text)
 		}
 		if !strings.Contains(text, adminaccess.MetricElevationsReadOK+" 0\n") {
 			t.Errorf("%s did not say the read failed:\n%s", name, text)
 		}
 	}
+}
+
+// The overdue gauge needs the review times: without them, or when they
+// cannot be read or are not positive, it writes no sample and read-ok 0,
+// while the active gauge still reports.
+func TestTheOverdueGaugeWritesNoSampleWithoutTheReviewTimes(t *testing.T) {
+	for name, times := range map[string]func(context.Context) (time.Duration, time.Duration, error){
+		"no review times": nil,
+		"a failed read": func(context.Context) (time.Duration, time.Duration, error) {
+			return 0, 0, errors.New("the section is unreadable")
+		},
+		"a zero review time": func(context.Context) (time.Duration, time.Duration, error) {
+			return 72 * time.Hour, 0, nil
+		},
+	} {
+		text := exposition(t, adminaccess.NewBreakGlassMetrics(countQuerier{count: 1}).WithReviewTimes(times))
+		if strings.Contains(text, "\n"+adminaccess.MetricElevationReviewsOverdue+" ") {
+			t.Errorf("%s: the overdue gauge wrote a sample:\n%s", name, text)
+		}
+		if !strings.Contains(text, adminaccess.MetricElevationsActive+" 1\n") ||
+			!strings.Contains(text, adminaccess.MetricElevationsReadOK+" 0\n") {
+			t.Errorf("%s: want the active gauge and read-ok 0:\n%s", name, text)
+		}
+	}
+}
+
+// The overdue gauge counts with the predicate the reconciler raises a review
+// on, at the scrape's clock and the section's review times in seconds.
+func TestTheOverdueGaugeUsesTheReviewDeadline(t *testing.T) {
+	clock := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	querier := &recordingQuerier{}
+	metrics := adminaccess.NewBreakGlassMetrics(querier).WithReviewTimes(reviewTimes).
+		WithClock(func() time.Time { return clock })
+	if _, err := metrics.OverdueReviews(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(querier.sql, "review_state = 'review_pending'") ||
+		!strings.Contains(querier.sql, "elevation.path = 'sealed'") {
+		t.Fatalf("the query is not the review deadline predicate:\n%s", querier.sql)
+	}
+	want := []any{clock, (72 * time.Hour).Seconds(), (24 * time.Hour).Seconds()}
+	if !reflect.DeepEqual(querier.args, want) {
+		t.Fatalf("args %v, want %v", querier.args, want)
+	}
+}
+
+type recordingQuerier struct {
+	sql  string
+	args []any
+}
+
+func (q *recordingQuerier) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errors.New("not used")
+}
+
+func (q *recordingQuerier) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
+	q.sql, q.args = sql, args
+	return scriptedRow{values: []any{int64(0)}}
 }
 
 type switchingQuerier struct {

@@ -1,5 +1,6 @@
 /**
- * Admin › Roles — the platform permission matrix (unit A14, issue #200).
+ * Admin › Access › Matrix — the platform permission matrix (unit A14, issue
+ * 200; the Matrix tab of Access since ADR-0059 R3.9b, issue 2615).
  *
  * Reference (read-only): `frontends/admin_ui/frontend/src/pages/RolesPage/`.
  * Rewritten against this app's stack: Redux Toolkit → TanStack Query
@@ -34,8 +35,8 @@
  *
  * ## Authorisation
  *
- * `window.admin_ui_config.permissions` is presentation state and never a gate —
- * see `./adminUiConfig`. Both writes are gated server-side on
+ * The capability document (`./api/adminConsoleApi`) is presentation state and
+ * never a gate. Both writes are gated server-side on
  * `configuration.roles.permissions.edit` and the read on `…view`, resolved from
  * `auth_core__user_role` per request.
  *
@@ -56,12 +57,11 @@ import Typography from '@mui/material/Typography';
 
 import { SimpleSearchBar } from '@/shared/ui/SimpleSearchBar';
 import { t } from '@/shared/i18n';
-import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { RoleNameDialog } from './AdminRoleDialogs';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import { PermissionMatrix } from './PermissionMatrix';
 import { useAdminRolesPage, type AdminRolesPageState } from './useAdminRolesPage';
@@ -117,8 +117,8 @@ function roleWriteText(message: string | undefined): string | undefined {
 const headerActionSx = { whiteSpace: 'nowrap', flexShrink: 0 } as const;
 
 function RolesActions({ state }: { readonly state: AdminRolesPageState }) {
-  const createControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.roleCreate);
-  const applyControl = useAdminActionControl(ADMIN_ACTION_PERMISSION.rolePermissionsEdit);
+  const createControl = useAdminActionControl(ADMIN_ACTION.roleCreate);
+  const applyControl = useAdminActionControl(ADMIN_ACTION.rolePermissionsEdit);
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
       {state.isDirty ? null : (
@@ -184,6 +184,7 @@ function RolesBody({ state }: { readonly state: AdminRolesPageState }) {
       deprecated={state.deprecated}
       search={state.search}
       readOnly={!state.canEdit}
+      lockedRoles={state.lockedRoles}
       onChange={state.onChange}
       renameHandlerFor={state.renameHandlerFor}
       deleteHandlerFor={state.deleteHandlerFor}
@@ -191,7 +192,10 @@ function RolesBody({ state }: { readonly state: AdminRolesPageState }) {
   );
 }
 
-/** The page under the read-only wrapper (R3.4b, issue 2613). */
+/**
+ * The matrix under the read-only wrapper (R3.4b, issue 2613). Since R3.9b
+ * (issue 2615) it is the Matrix tab of Access, and `/roles` opens that tab.
+ */
 export function AdminRoles() {
   return (
     <AdminWritable itemId={ADMIN_ITEM.access}>
@@ -204,7 +208,10 @@ function RolesPage() {
   const state = useAdminRolesPage();
 
   return (
-    <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }}>
+    <Box
+      sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, minHeight: 0 }}
+      data-testid="admin-roles-matrix"
+    >
       <Box
         sx={{
           display: 'flex',
@@ -214,8 +221,8 @@ function RolesPage() {
           flexWrap: 'wrap',
         }}
       >
-        <Typography variant="headingLarge" component="h1">
-          {t('pages.admin.roles.title', 'Roles')}
+        <Typography variant="headingMedium" component="h2">
+          {t('pages.admin.access.matrix', 'Permission matrix')}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <SimpleSearchBar
@@ -295,6 +302,6 @@ function RolesPage() {
         />
       ) : null}
       {state.confirmDialog}
-    </DrawerPage>
+    </Box>
   );
 }

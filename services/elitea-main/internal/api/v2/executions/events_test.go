@@ -1215,3 +1215,153 @@ func TestNewEventHandlerWithStreamLimitsDefaultsFromTheZeroValue(t *testing.T) {
 		t.Fatalf("zero value did not keep the built-in profile: %+v", handler.admission)
 	}
 }
+
+type scriptedClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *scriptedClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *scriptedClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.now = c.now.Add(d)
+	c.mu.Unlock()
+}
+
+type burstWaiter struct {
+	maxWakes int
+	step     time.Duration
+	clock    *scriptedClock
+	onWake   func(wake int) (heartbeat bool)
+	count    int
+}
+
+func (w *burstWaiter) Wait(_ context.Context, _, _ string, _ uint64) (bool, error) {
+	w.count++
+	if w.count > w.maxWakes {
+		return false, context.Canceled
+	}
+	if w.clock != nil && w.step > 0 {
+		w.clock.Advance(w.step)
+	}
+	if w.onWake != nil {
+		return w.onWake(w.count), nil
+	}
+	return false, nil
+}
+
+func TestEventHandlerTimeGatesReauthorizeDuringRapidBurstWithinTwoSeconds(t *testing.T) {
+	const burstEvents = 20
+	clock := &scriptedClock{now: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)}
+	authorizer := &eventAuthorizerStub{}
+	eventsByCursor := make(map[uint64][]DurableEvent, burstEvents+1)
+	for c := uint64(0); c < burstEvents; c++ {
+		eventsByCursor[c] = []DurableEvent{{
+			Cursor: c + 1,
+			Type:   "index.ingest.progress",
+			Data:   json.RawMessage(`{"status":"running"}`),
+		}}
+	}
+	repository := &eventRepositoryStub{events: eventsByCursor}
+	waiter := &burstWaiter{
+		maxWakes: burstEvents - 1,
+		step:     75 * time.Millisecond, // 19 * 75ms = 1.425s < 2s
+		clock:    clock,
+	}
+	handler, err := NewEventHandler(authorizer, repository, waiter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.now = clock.Now
+
+	response := newStreamingRecorder()
+	handler.Stream(response, executionEventsRequest())
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	// Initial auth (1) + first wake reauthorize (1) = 2 total across 19 wakes within < 2s.
+	if authorizer.calls != 2 {
+		t.Fatalf("authorization calls=%d during 1.425s burst, want 2 (1 initial + at most 1 reauthorize within <2s)", authorizer.calls)
+	}
+	for c := 1; c <= burstEvents; c++ {
+		if !strings.Contains(response.Body.String(), "id: "+strconv.Itoa(c)+"\n") {
+			t.Fatalf("missing event cursor %d in SSE output", c)
+		}
+	}
+}
+
+func TestEventHandlerRevokesStreamImmediatelyAfterTwoSecondWindowExpires(t *testing.T) {
+	clock := &scriptedClock{now: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)}
+	var revoked atomic.Bool
+	var authCalls atomic.Int32
+	authorizer := eventAuthorizerFunc(func(context.Context, string, string) error {
+		authCalls.Add(1)
+		if revoked.Load() {
+			return ErrExecutionEventsForbidden
+		}
+		return nil
+	})
+	repository := &eventRepositoryStub{
+		events: map[uint64][]DurableEvent{
+			0: {{Cursor: 1, Type: "index.ingest.progress", Data: json.RawMessage(`{"n":1}`)}},
+			1: {{Cursor: 2, Type: "index.ingest.progress", Data: json.RawMessage(`{"n":2}`)}},
+			2: {{Cursor: 3, Type: "index.ingest.progress", Data: json.RawMessage(`{"n":3}`)}},
+			3: {{Cursor: 4, Type: "index.ingest.progress", Data: json.RawMessage(`{"n":4}`)}},
+			4: {{Cursor: 5, Type: "index.ingest.progress", Data: json.RawMessage(`{"n":5}`)}},
+		},
+	}
+	// Wake 1 at +100ms -> first reauthorize succeeds, lastAuthCheck = t0 + 100ms, fetches event 2.
+	// Wake 2 at +500ms -> < 2s, skipped, fetches event 3.
+	// Wake 3 at +1500ms -> < 2s, skipped; membership revoked while stream is within the <2s window, fetches event 4.
+	// Wake 4 at +2100ms -> >= 2s since t0+100ms! Reauthorize runs immediately, sees revocation, closes stream without heartbeat or fetching event 5.
+	waiter := &burstWaiter{
+		maxWakes: 5,
+		clock:    clock,
+		onWake: func(wake int) bool {
+			switch wake {
+			case 1:
+				clock.Advance(100 * time.Millisecond)
+			case 2:
+				clock.Advance(400 * time.Millisecond)
+			case 3:
+				clock.Advance(1000 * time.Millisecond)
+				revoked.Store(true)
+			case 4:
+				clock.Advance(600 * time.Millisecond) // total +2100ms (>= 2s since +100ms)
+				return true                           // heartbeat must NOT be written after revocation
+			}
+			return false
+		},
+	}
+	handler, err := NewEventHandler(authorizer, repository, waiter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler.now = clock.Now
+
+	response := newStreamingRecorder()
+	handler.Stream(response, executionEventsRequest())
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	if got := authCalls.Load(); got != 3 {
+		t.Fatalf("authorization calls=%d, want 3 (initial + wake1 + wake4 after 2s window)", got)
+	}
+	if !reflect.DeepEqual(repository.cursors, []uint64{0, 1, 2, 3}) {
+		t.Fatalf("revoked stream replayed past the 2s revocation boundary: cursors=%v", repository.cursors)
+	}
+	body := response.Body.String()
+	if strings.Contains(body, "id: 5\n") || strings.Contains(body, ": heartbeat") {
+		t.Fatalf("revoked stream wrote post-revocation data or heartbeat: %q", body)
+	}
+	for _, id := range []string{"id: 1\n", "id: 2\n", "id: 3\n", "id: 4\n"} {
+		if !strings.Contains(body, id) {
+			t.Fatalf("expected pre-revocation event %q in body: %q", id, body)
+		}
+	}
+}

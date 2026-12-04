@@ -11,7 +11,10 @@ import (
 )
 
 const Schema = "elitea.runtime.execution-saved-child-scope.v1"
-const MaxAncestors = 25
+const MaxAncestors = 32
+const MaxEdgeTraversals = 64
+const MaxMemberPathTiers = 6
+const MaxMemberPathBytes = 1024
 const MaxFamilyMembers = 128
 const MaxDefinitionBytes = 1024 * 1024
 const MaxCatalogBytes = 4 * MaxDefinitionBytes
@@ -187,16 +190,16 @@ func (registration Registration) Validate() error {
 }
 
 // Paths are exact static graph member selectors, never filesystem paths. This
-// matches the compiler's ASCII graph identifiers and depth-three saved closure.
+// matches the compiler's ASCII graph identifiers and six-tier saved closure.
 func validMemberPath(path string) bool {
 	if path == "" {
 		return true
 	}
-	if len(path) > 512 {
+	if len(path) > MaxMemberPathBytes {
 		return false
 	}
 	parts := strings.Split(path, "/")
-	if len(parts) > 3 {
+	if len(parts) > MaxMemberPathTiers {
 		return false
 	}
 	for _, part := range parts {

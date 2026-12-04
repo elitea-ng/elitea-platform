@@ -127,9 +127,25 @@ message WorkerCommandV1 {
   // release run.
   WorkerContentControlsV1 content_controls = 71;
 
+  // Monotonic root execution budget envelope created once at root admission
+  // and inherited by all descendants. Absent on turns without a root budget.
+  RootBudgetEnvelopeV1 root_budget = 72;
+
   reserved 15, 26 to 31;
   reserved "grant_template_id";
   reserved 37 to 63;
+}
+
+// Monotonic resource and wall-clock budget shared across a root turn and
+// every launched capability or ephemeral sub-agent it spawns.
+message RootBudgetEnvelopeV1 {
+  string root_execution_id = 1;
+  uint64 max_total_tokens = 2;
+  uint64 max_total_cost_micros = 3;
+  int64 hard_deadline_unix_ms = 4;
+  uint32 max_child_spawns = 5;
+  uint32 max_delegation_depth = 6;
+  reserved 7 to 15;
 }
 
 // How a worker treats public hosts (ADR-0044 decision 2). The policy narrows

@@ -138,7 +138,7 @@ func (p *Proxy) recordMeteredAudit(ctx context.Context, rpc gatewayRPC, id Ident
 		Timestamp:  time.Now().UTC(),
 		UserID:     optionalID(id.UserID),
 		ProjectID:  optionalID(id.ProjectID),
-		EventType:  "agent",
+		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: http.MethodPost,
 		HTTPRoute:  meteredAuditRoute,

@@ -184,3 +184,30 @@ fn phase_identity_is_stable_across_recovery_and_distinct_across_loop_visits() {
     next.graph_step = "5".into();
     assert_ne!(next.run_id(), start.run_id());
 }
+
+#[test]
+fn code_trace_context_allows_1024_byte_graph_thread_and_rejects_1025() {
+    let (sender, _) = pipeline_node_event_channel();
+    let trace = CodeTraceContext::new(
+        "Code_1",
+        CodeLanguage::Python,
+        &[0xaa; 32],
+        &context(&"t".repeat(1024), 1),
+        sender.clone(),
+    )
+    .expect("1024B graph_thread_id should succeed");
+    assert!(trace.bind(("execution-1", 1)).is_ok());
+
+    let too_long = CodeTraceContext::new(
+        "Code_1",
+        CodeLanguage::Python,
+        &[0xaa; 32],
+        &context(&"t".repeat(1025), 1),
+        sender,
+    )
+    .expect("construct context before bind validation");
+    assert!(
+        too_long.bind(("execution-1", 1)).is_err(),
+        "1025B graph_thread_id must be rejected at bind"
+    );
+}

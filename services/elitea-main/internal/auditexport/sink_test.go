@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 type recordingSink struct {
@@ -132,5 +135,23 @@ func TestRefMemoForgetsTheOldestFirst(t *testing.T) {
 	m.add("c")
 	if m.has("a") || !m.has("b") || !m.has("c") {
 		t.Fatalf("memo = %v", m.set)
+	}
+}
+
+// TestSinkTypeMatchesTheMigrationSeed keeps sinkType and the two CASE
+// expressions with which migration 0305 seeds sink records equal.
+func TestSinkTypeMatchesTheMigrationSeed(t *testing.T) {
+	body, err := fs.ReadFile(platformmigrations.Files, "shared/0305_audit_export_sink_records.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`CASE [a-z]+\.sink WHEN 'otlp' THEN 'otlp' WHEN 'decode' THEN 'internal' ELSE 'webhook' END`)
+	if n := len(re.FindAllString(string(body), -1)); n != 2 || strings.Count(string(body), "CASE ") != 2 {
+		t.Fatalf("0305 seeds types with %d expressions of the expected mapping; update sinkType and this test together", n)
+	}
+	for name, want := range map[string]string{"otlp": "otlp", DecodeSinkName: "internal", "webhook": "webhook", "other": "webhook"} {
+		if got := sinkType(name); got != want {
+			t.Errorf("sinkType(%q) = %q, want %q (the 0305 mapping)", name, got, want)
+		}
 	}
 }

@@ -31,6 +31,7 @@ mod model_checkpoint;
 mod model_scope;
 pub(crate) mod native_runtime;
 pub(crate) mod node_recovery_checkpoint;
+pub(crate) mod orchestrator;
 pub(crate) mod ordinary;
 pub(crate) mod output_contract_model;
 pub(crate) mod pipeline;
@@ -74,6 +75,8 @@ mod governed_nested_tests;
 mod instruction_authority_tests;
 #[cfg(test)]
 mod native_runtime_tests;
+#[cfg(test)]
+mod orchestrator_tests;
 #[cfg(test)]
 mod ordinary_tests;
 #[cfg(test)]

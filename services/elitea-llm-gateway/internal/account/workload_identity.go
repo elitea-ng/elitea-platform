@@ -69,6 +69,7 @@ import (
 	"github.com/maximhq/bifrost/core/providers/azure"
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 )
 
@@ -178,7 +179,10 @@ func (a *EliteaAccount) bindDialIdentityToken(
 		clearDialIdentityToken(bctx)
 		a.logger.WarnContext(ctx, "rejected request: a workload-identity DIAL credential is offered beside other "+
 			"credentials; link the model to one credential",
-			"reason", WorkloadIdentityAmbiguousReason, "project_id", projectID, "keys", len(keys))
+			"reason", WorkloadIdentityAmbiguousReason,
+			"error_code", gatewaycodes.CodeWorkloadIdentityAmbiguous,
+			"provider", string(schemas.Azure),
+			"project_id", projectID, "keys", len(keys))
 		return nil, fmt.Errorf("account: %w: link the model to one credential", ErrWorkloadIdentityAmbiguous)
 	}
 
@@ -200,6 +204,8 @@ func (a *EliteaAccount) bindDialIdentityToken(
 		// and never returned to the caller, whose error names the reason only.
 		a.logger.WarnContext(ctx, "rejected provider credential: could not mint the workload-identity ID token",
 			"reason", WorkloadIdentityTokenUnavailableReason,
+			"error_code", gatewaycodes.CodeWorkloadIdentityTokenUnavailable,
+			"provider", string(schemas.Azure),
 			"project_id", projectID,
 			"key_id", key.ID,
 			"err", err,

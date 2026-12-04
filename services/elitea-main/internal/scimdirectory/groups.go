@@ -50,6 +50,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
 // ErrNoBinding reports that no binding names the pushed group. It is what makes
@@ -104,9 +106,13 @@ type Group struct {
 	ProjectID   int
 	ProjectName string
 	RoleName    string
-	Members     []GroupMember
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// Mode is BindingModeProject or BindingModeAdministration (shared 0291).
+	// An administration binding names no project: ProjectID is 0 and RoleName
+	// is a central administration role.
+	Mode      string
+	Members   []GroupMember
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // GroupMember is one account in a group.
@@ -121,7 +127,7 @@ type GroupMember struct {
 }
 
 const groupColumns = `binding.id, binding.display_name, binding.external_id,
-	binding.project_id, binding.role_name, COALESCE(project.name, ''),
+	COALESCE(binding.project_id, 0), binding.role_name, binding.mode, COALESCE(project.name, ''),
 	binding.created_at, binding.updated_at`
 
 const groupSource = `elitea_auth.scim_group_bindings AS binding
@@ -230,104 +236,192 @@ func (s *Store) LookupGroup(ctx context.Context, externalID, displayName string)
 
 /* ── the authored binding ──────────────────────────────────────────────── */
 
-// CreateBinding authors the half a SCIM group cannot carry.
+// BindingSpec is what an administrator authors on a binding.
+type BindingSpec struct {
+	DisplayName string
+	// Mode is BindingModeProject (the default when empty) or
+	// BindingModeAdministration.
+	Mode string
+	// ProjectID is the project of a project binding, and 0 for an
+	// administration binding.
+	ProjectID int
+	RoleName  string
+	// ActorUserID is the administrator who writes the binding. The
+	// administration role changes that a move or a delete makes record them
+	// as the actor; 0 for none.
+	ActorUserID int64
+}
+
+// BindingCheck runs inside the write's transaction, after the role-writes
+// lock and before anything is written. current is the binding as stored, nil
+// for a create. An error refuses the write: nothing is written, and the error
+// is returned to the caller unchanged.
+type BindingCheck func(ctx context.Context, tx pgx.Tx, current *Group) error
+
+func (spec BindingSpec) normalised() (BindingSpec, error) {
+	spec.DisplayName = strings.TrimSpace(spec.DisplayName)
+	spec.RoleName = strings.TrimSpace(spec.RoleName)
+	if spec.Mode == "" {
+		spec.Mode = BindingModeProject
+	}
+	switch {
+	case spec.DisplayName == "":
+		return spec, errors.New("scimdirectory: displayName is required")
+	case spec.RoleName == "":
+		return spec, errors.New("scimdirectory: a role name is required")
+	case spec.Mode == BindingModeAdministration && spec.ProjectID != 0:
+		return spec, errors.New("scimdirectory: an administration binding names no project")
+	case spec.Mode != BindingModeProject && spec.Mode != BindingModeAdministration:
+		return spec, fmt.Errorf("scimdirectory: unknown binding mode %q", spec.Mode)
+	}
+	return spec, nil
+}
+
+// verifyBindingRole checks the role a binding names against the table that
+// owns it: a role of the project, or a bindable administration role.
+func (s *Store) verifyBindingRole(ctx context.Context, q queryRower, spec BindingSpec) error {
+	if spec.Mode == BindingModeAdministration {
+		_, err := bindableAdministrationRole(ctx, q, spec.RoleName)
+		return err
+	}
+	return s.verifyProjectRole(ctx, q, spec.ProjectID, spec.RoleName)
+}
+
+// CreateBinding authors a project binding. See CreateBindingChecked.
+func (s *Store) CreateBinding(ctx context.Context, displayName string, projectID int, roleName string) (Group, error) {
+	return s.CreateBindingChecked(ctx, BindingSpec{
+		DisplayName: displayName, ProjectID: projectID, RoleName: roleName,
+	}, nil)
+}
+
+// CreateBindingChecked authors the half a SCIM group cannot carry.
 //
 // The project and the role are both VERIFIED here, against the tables that own
 // them. A binding that named a missing project or a role the project does not
 // have would be accepted by the admin screen and refused later, on a push, in a
-// log an operator does not read.
-func (s *Store) CreateBinding(ctx context.Context, displayName string, projectID int, roleName string) (Group, error) {
+// log an operator does not read. An administration role is verified the same
+// way: only a bindable built-in role is accepted (bindableAdministrationRole).
+//
+// check runs first, under the role-writes lock, in the same transaction.
+func (s *Store) CreateBindingChecked(ctx context.Context, spec BindingSpec, check BindingCheck) (Group, error) {
 	if s == nil || s.pool == nil {
 		return Group{}, ErrNoPool
 	}
-	displayName = strings.TrimSpace(displayName)
-	roleName = strings.TrimSpace(roleName)
-	if displayName == "" {
-		return Group{}, errors.New("scimdirectory: displayName is required")
-	}
-	if roleName == "" {
-		return Group{}, errors.New("scimdirectory: a role name is required")
-	}
-	if err := s.verifyProjectRole(ctx, s.pool, projectID, roleName); err != nil {
+	spec, err := spec.normalised()
+	if err != nil {
 		return Group{}, err
 	}
-
 	var id int64
-	err := s.pool.QueryRow(ctx,
-		`INSERT INTO elitea_auth.scim_group_bindings (display_name, project_id, role_name)
-		 VALUES ($1, $2, $3) RETURNING id`,
-		displayName, projectID, roleName).Scan(&id)
-	if isUniqueViolation(err) {
-		return Group{}, ErrConflict
-	}
+	err = s.inRoleWrite(ctx, true, func(write *roleWrite) error {
+		if check != nil {
+			if err := check(ctx, write.tx, nil); err != nil {
+				return err
+			}
+		}
+		if err := s.verifyBindingRole(ctx, write.tx, spec); err != nil {
+			return err
+		}
+		err := write.tx.QueryRow(ctx,
+			`INSERT INTO elitea_auth.scim_group_bindings (display_name, mode, project_id, role_name)
+			 VALUES ($1, $2, NULLIF($3, 0), $4) RETURNING id`,
+			spec.DisplayName, spec.Mode, spec.ProjectID, spec.RoleName).Scan(&id)
+		if isUniqueViolation(err) {
+			return ErrConflict
+		}
+		return err
+	})
 	if err != nil {
 		return Group{}, err
 	}
 	return s.GetGroup(ctx, id)
 }
 
-// UpdateBinding re-authors a binding, and MOVES the access it granted.
-//
-// A binding whose project or role changes has already granted memberships under
-// the old pair. They are revoked and re-applied under the new one in a single
-// transaction, because the alternative is a group whose members hold a role the
-// binding no longer names — access an operator has no screen to find and no
-// reason to expect.
+// UpdateBinding re-authors a project binding. See UpdateBindingChecked.
 func (s *Store) UpdateBinding(ctx context.Context, id int64, displayName string, projectID int, roleName string) (Group, error) {
+	return s.UpdateBindingChecked(ctx, id, BindingSpec{
+		DisplayName: displayName, ProjectID: projectID, RoleName: roleName,
+	}, nil)
+}
+
+// UpdateBindingChecked re-authors a binding, and MOVES the access it granted.
+//
+// A binding whose mode, project or role changes has already granted roles
+// under the old values. They are revoked and re-applied under the new ones in
+// a single transaction, because the alternative is a group whose members hold
+// a role the binding no longer names — access an operator has no screen to
+// find and no reason to expect.
+//
+// check runs first, under the role-writes lock, with the binding as stored.
+func (s *Store) UpdateBindingChecked(ctx context.Context, id int64, spec BindingSpec, check BindingCheck) (Group, error) {
 	if s == nil || s.pool == nil {
 		return Group{}, ErrNoPool
 	}
-	displayName = strings.TrimSpace(displayName)
-	roleName = strings.TrimSpace(roleName)
-	if displayName == "" {
-		return Group{}, errors.New("scimdirectory: displayName is required")
-	}
-	if roleName == "" {
-		return Group{}, errors.New("scimdirectory: a role name is required")
-	}
-
-	tx, err := s.pool.Begin(ctx)
+	spec, err := spec.normalised()
 	if err != nil {
 		return Group{}, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	err = s.inRoleWrite(ctx, true, func(write *roleWrite) error {
+		tx := write.tx
+		binding, err := lockBinding(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if check != nil {
+			if err := check(ctx, tx, &binding); err != nil {
+				return err
+			}
+		}
+		if err := s.verifyBindingRole(ctx, tx, spec); err != nil {
+			return err
+		}
+		if binding.Mode == BindingModeAdministration || spec.Mode == BindingModeAdministration {
+			if err := write.touchAdministration(ctx); err != nil {
+				return err
+			}
+		}
 
-	binding, err := lockBinding(ctx, tx, id)
+		moved := binding.Mode != spec.Mode || binding.ProjectID != spec.ProjectID ||
+			!strings.EqualFold(binding.RoleName, spec.RoleName)
+		var members []int
+		if moved {
+			if members, err = ledgerMembers(ctx, tx, id); err != nil {
+				return err
+			}
+			if err := s.revoke(ctx, tx, binding, members, spec.ActorUserID); err != nil {
+				return err
+			}
+			// A ledger row outlives a deleted account (no foreign key on the
+			// user): the move drops it rather than refuse every attempt.
+			if members, err = existingAccounts(ctx, tx, members); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx,
+				`DELETE FROM elitea_auth.scim_group_members
+				  WHERE binding_id = $1 AND NOT (user_id = ANY($2::int[]))`, id, members); err != nil {
+				return err
+			}
+		}
+
+		if _, err := tx.Exec(ctx,
+			`UPDATE elitea_auth.scim_group_bindings
+			    SET display_name = $2, mode = $3, project_id = NULLIF($4, 0), role_name = $5,
+			        updated_at = now()
+			  WHERE id = $1`,
+			id, spec.DisplayName, spec.Mode, spec.ProjectID, spec.RoleName); isUniqueViolation(err) {
+			return ErrConflict
+		} else if err != nil {
+			return err
+		}
+
+		if moved {
+			binding.Mode, binding.ProjectID, binding.RoleName = spec.Mode, spec.ProjectID, spec.RoleName
+			if err := s.grant(ctx, tx, binding, members, spec.ActorUserID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
-		return Group{}, err
-	}
-	if err := s.verifyProjectRole(ctx, tx, projectID, roleName); err != nil {
-		return Group{}, err
-	}
-
-	moved := binding.ProjectID != projectID || !strings.EqualFold(binding.RoleName, roleName)
-	var members []int
-	if moved {
-		if members, err = ledgerMembers(ctx, tx, id); err != nil {
-			return Group{}, err
-		}
-		if err := s.revokeMembers(ctx, tx, binding, members); err != nil {
-			return Group{}, err
-		}
-	}
-
-	if _, err := tx.Exec(ctx,
-		`UPDATE elitea_auth.scim_group_bindings
-		    SET display_name = $2, project_id = $3, role_name = $4, updated_at = now()
-		  WHERE id = $1`,
-		id, displayName, projectID, roleName); isUniqueViolation(err) {
-		return Group{}, ErrConflict
-	} else if err != nil {
-		return Group{}, err
-	}
-
-	if moved {
-		binding.ProjectID, binding.RoleName = projectID, roleName
-		if err := grantMembers(ctx, tx, binding, members); err != nil {
-			return Group{}, err
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return Group{}, err
 	}
 	return s.GetGroup(ctx, id)
@@ -359,40 +453,53 @@ func (s *Store) AdoptGroup(ctx context.Context, id int64, externalID, displayNam
 	return err
 }
 
-// DeleteGroup withdraws everything the group granted and removes the binding.
+// DeleteGroup withdraws everything the group granted and removes the binding:
+// the SCIM `DELETE /Groups/{id}`. See DeleteBindingChecked.
+func (s *Store) DeleteGroup(ctx context.Context, id int64) error {
+	return s.DeleteBindingChecked(ctx, id, 0, nil)
+}
+
+// DeleteBindingChecked withdraws everything the group granted and removes the
+// binding. actor is the administrator who deletes it, 0 for a push.
 //
 // It does NOT delete the project. See the package comment on the users side for
 // the same decision about accounts: a SCIM DELETE means "this no longer exists
 // at the identity provider", and a project holds the work of everyone in it.
-func (s *Store) DeleteGroup(ctx context.Context, id int64) error {
+//
+// check runs first, under the role-writes lock, with the binding as stored.
+func (s *Store) DeleteBindingChecked(ctx context.Context, id int64, actor int64, check BindingCheck) error {
 	if s == nil || s.pool == nil {
 		return ErrNoPool
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
+	return s.inRoleWrite(ctx, true, func(write *roleWrite) error {
+		tx := write.tx
+		binding, err := lockBinding(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if check != nil {
+			if err := check(ctx, tx, &binding); err != nil {
+				return err
+			}
+		}
+		if binding.Mode == BindingModeAdministration {
+			if err := write.touchAdministration(ctx); err != nil {
+				return err
+			}
+		}
+		members, err := ledgerMembers(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := s.revoke(ctx, tx, binding, members, actor); err != nil {
+			return err
+		}
+		// The ledger rows go with the binding: the foreign key in 0098 carries ON
+		// DELETE CASCADE, and both tables are created by that file, so the cascade
+		// is one this corpus is allowed to have.
+		_, err = tx.Exec(ctx, `DELETE FROM elitea_auth.scim_group_bindings WHERE id = $1`, id)
 		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	binding, err := lockBinding(ctx, tx, id)
-	if err != nil {
-		return err
-	}
-	members, err := ledgerMembers(ctx, tx, id)
-	if err != nil {
-		return err
-	}
-	if err := s.revokeMembers(ctx, tx, binding, members); err != nil {
-		return err
-	}
-	// The ledger rows go with the binding: the foreign key in 0098 carries ON
-	// DELETE CASCADE, and both tables are created by that file, so the cascade
-	// is one this corpus is allowed to have.
-	if _, err := tx.Exec(ctx,
-		`DELETE FROM elitea_auth.scim_group_bindings WHERE id = $1`, id); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	})
 }
 
 // ProjectRoleNames lists the roles a project really has, in the order they were
@@ -470,24 +577,24 @@ func (s *Store) replaceMembers(ctx context.Context, tx pgx.Tx, binding Group, me
 			removed = append(removed, member)
 		}
 	}
-	if err := s.revokeMembers(ctx, tx, binding, removed); err != nil {
+	if err := s.revoke(ctx, tx, binding, removed, 0); err != nil {
 		return err
 	}
-	return grantMembers(ctx, tx, binding, members)
+	return s.grant(ctx, tx, binding, members, 0)
 }
 
 // AddGroupMembers grants the members named, and leaves the rest of the group
 // alone.
 func (s *Store) AddGroupMembers(ctx context.Context, id int64, members []int) (Group, error) {
 	return s.applyMembers(ctx, id, func(ctx context.Context, tx pgx.Tx, binding Group) error {
-		return grantMembers(ctx, tx, binding, members)
+		return s.grant(ctx, tx, binding, members, 0)
 	})
 }
 
 // RemoveGroupMembers withdraws the members named.
 func (s *Store) RemoveGroupMembers(ctx context.Context, id int64, members []int) (Group, error) {
 	return s.applyMembers(ctx, id, func(ctx context.Context, tx pgx.Tx, binding Group) error {
-		return s.revokeMembers(ctx, tx, binding, members)
+		return s.revoke(ctx, tx, binding, members, 0)
 	})
 }
 
@@ -544,7 +651,7 @@ func (s *Store) ApplyGroupOperations(ctx context.Context, id int64, operations [
 				}
 
 			case GroupAddMembers:
-				if err := grantMembers(ctx, tx, binding, operation.Members); err != nil {
+				if err := s.grant(ctx, tx, binding, operation.Members, 0); err != nil {
 					return err
 				}
 
@@ -554,7 +661,7 @@ func (s *Store) ApplyGroupOperations(ctx context.Context, id int64, operations [
 				}
 
 			case GroupRemoveMembers:
-				if err := s.revokeMembers(ctx, tx, binding, operation.Members); err != nil {
+				if err := s.revoke(ctx, tx, binding, operation.Members, 0); err != nil {
 					return err
 				}
 			}
@@ -624,6 +731,10 @@ func setBindingExternalID(ctx context.Context, db execer, id int64, externalID s
 // The lock is what makes two pushes of the same group safe. Both would
 // otherwise read the ledger, decide independently what to revoke, and apply the
 // difference between a state neither of them still sees.
+//
+// The transaction takes the role-writes lock first (inRoleWrite), and an
+// administration binding also takes the last-administrator guard: a push that
+// would remove the last administrator is refused whole.
 func (s *Store) applyMembers(
 	ctx context.Context, id int64,
 	apply func(context.Context, pgx.Tx, Group) error,
@@ -631,28 +742,130 @@ func (s *Store) applyMembers(
 	if s == nil || s.pool == nil {
 		return Group{}, ErrNoPool
 	}
-	tx, err := s.pool.Begin(ctx)
+	// Only a push to an administration binding takes the role-writes lock: a
+	// project push changes no central role, and holding a pooled connection
+	// while it waits on the global lock would let a burst of pushes starve the
+	// lock holder of connections. The mode is read before the transaction; a
+	// binding moved to administration in between is found under the row lock,
+	// and the push starts again with the lock.
+	var mode string
+	if err := s.pool.QueryRow(ctx,
+		`SELECT mode FROM elitea_auth.scim_group_bindings WHERE id = $1`, id).Scan(&mode); err != nil &&
+		!errors.Is(err, pgx.ErrNoRows) {
+		return Group{}, err
+	}
+	push := func(write *roleWrite) error {
+		binding, err := lockBinding(ctx, write.tx, id)
+		if err != nil {
+			return err
+		}
+		if binding.Mode == BindingModeAdministration {
+			if err := write.touchAdministration(ctx); err != nil {
+				return err
+			}
+		}
+		if err := apply(ctx, write.tx, binding); err != nil {
+			return err
+		}
+		_, err = write.tx.Exec(ctx,
+			`UPDATE elitea_auth.scim_group_bindings SET updated_at = now() WHERE id = $1`, id)
+		return err
+	}
+	err := s.inRoleWrite(ctx, mode == BindingModeAdministration, push)
+	if errors.Is(err, errNeedsRoleLock) {
+		err = s.inRoleWrite(ctx, true, push)
+	}
 	if err != nil {
-		return Group{}, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	binding, err := lockBinding(ctx, tx, id)
-	if err != nil {
-		return Group{}, err
-	}
-	if err := apply(ctx, tx, binding); err != nil {
-		return Group{}, err
-	}
-	if _, err := tx.Exec(ctx,
-		`UPDATE elitea_auth.scim_group_bindings SET updated_at = now() WHERE id = $1`,
-		id); err != nil {
-		return Group{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return Group{}, err
 	}
 	return s.GetGroup(ctx, id)
+}
+
+// roleWrite is one transaction of a binding write or a push.
+type roleWrite struct {
+	tx pgx.Tx
+	// locked: the transaction took the role-writes lock first.
+	locked bool
+	// guard is the last-administrator guard, taken once the write is known to
+	// touch an administration binding; nil for a project-only write.
+	guard *adminaccess.LastAdministratorGuard
+}
+
+// touchAdministration takes the last-administrator guard before the first
+// administration role change of the transaction.
+func (w *roleWrite) touchAdministration(ctx context.Context) error {
+	if !w.locked {
+		return errNeedsRoleLock
+	}
+	if w.guard != nil {
+		return nil
+	}
+	guard, err := adminaccess.BeginLastAdministratorGuard(ctx, w.tx)
+	if err != nil {
+		return err
+	}
+	w.guard = guard
+	return nil
+}
+
+// errNeedsRoleLock: a write that ran without the role-writes lock found an
+// administration binding. Its transaction is rolled back, and it runs again
+// with the lock.
+var errNeedsRoleLock = errors.New("scimdirectory: the write touches an administration role")
+
+// inRoleWrite runs write in one transaction. With lock, its FIRST statement is
+// adminaccess.LockRoleWrites, as every role write takes it (HoldRoleWrites
+// says why); without it, write must not touch an administration binding
+// (touchAdministration answers errNeedsRoleLock). A binding write and a push serialise with the assignment routes,
+// so a removal there cannot race the ledger here. When write touched an
+// administration binding, the last-administrator rule (ADR-0059 R0.11) is
+// checked before the commit, and a refusal (*adminaccess.Refusal, code
+// last_administrator) rolls everything back.
+//
+// The caller must not hold the lock on another connection: a
+// adminaccess.HoldRoleWrites hold around a call here waits on itself.
+func (s *Store) inRoleWrite(ctx context.Context, lock bool, write func(*roleWrite) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if lock {
+		if err := adminaccess.LockRoleWrites(ctx, tx); err != nil {
+			return err
+		}
+	}
+	state := &roleWrite{tx: tx, locked: lock}
+	if err := write(state); err != nil {
+		return err
+	}
+	if state.guard != nil {
+		refusal, err := state.guard.Check(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if refusal != nil {
+			return refusal
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// grant gives the bound role to each member: a project role or an
+// administration role, by the binding's mode.
+func (s *Store) grant(ctx context.Context, tx pgx.Tx, binding Group, members []int, actor int64) error {
+	if binding.Mode == BindingModeAdministration {
+		return s.grantAdminMembers(ctx, tx, binding, members, actor)
+	}
+	return grantMembers(ctx, tx, binding, members)
+}
+
+// revoke withdraws the claim of the binding on each member, by its mode.
+func (s *Store) revoke(ctx context.Context, tx pgx.Tx, binding Group, members []int, actor int64) error {
+	if binding.Mode == BindingModeAdministration {
+		return s.revokeAdminMembers(ctx, tx, binding, members, actor)
+	}
+	return s.revokeMembers(ctx, tx, binding, members)
 }
 
 // grantMembers gives each member the bound role, and records what it created.
@@ -696,9 +909,10 @@ func grantMembers(ctx context.Context, tx pgx.Tx, binding Group, members []int) 
 		if !created {
 			if err := tx.QueryRow(ctx,
 				`SELECT EXISTS (
-				     SELECT 1 FROM elitea_auth.scim_group_members
-				      WHERE user_id = $1 AND role_id = $2 AND granted
-				 )`, member, roleID).Scan(&created); err != nil {
+				     SELECT 1 FROM elitea_auth.scim_group_members AS member
+				        JOIN elitea_auth.scim_group_bindings AS other ON other.id = member.binding_id
+				      WHERE other.mode = $3 AND member.user_id = $1 AND member.role_id = $2 AND member.granted
+				 )`, member, roleID, BindingModeProject).Scan(&created); err != nil {
 				return err
 			}
 		}
@@ -788,9 +1002,10 @@ func (s *Store) revokeMembers(ctx context.Context, tx pgx.Tx, binding Group, mem
 		var claimed bool
 		if err := tx.QueryRow(ctx,
 			`SELECT EXISTS (
-			     SELECT 1 FROM elitea_auth.scim_group_members
-			      WHERE user_id = $1 AND role_id = $2 AND granted
-			 )`, member, roleID).Scan(&claimed); err != nil {
+			     SELECT 1 FROM elitea_auth.scim_group_members AS member
+			        JOIN elitea_auth.scim_group_bindings AS other ON other.id = member.binding_id
+			      WHERE other.mode = $3 AND member.user_id = $1 AND member.role_id = $2 AND member.granted
+			 )`, member, roleID, BindingModeProject).Scan(&claimed); err != nil {
 			return err
 		}
 		if claimed {
@@ -865,10 +1080,10 @@ func resolveRoleID(ctx context.Context, db queryRower, projectID int, roleName s
 func lockBinding(ctx context.Context, tx pgx.Tx, id int64) (Group, error) {
 	var binding Group
 	err := tx.QueryRow(ctx,
-		`SELECT id, display_name, external_id, project_id, role_name, created_at, updated_at
+		`SELECT id, display_name, external_id, COALESCE(project_id, 0), role_name, mode, created_at, updated_at
 		   FROM elitea_auth.scim_group_bindings WHERE id = $1 FOR UPDATE`, id).
 		Scan(&binding.ID, &binding.DisplayName, &binding.ExternalID,
-			&binding.ProjectID, &binding.RoleName, &binding.CreatedAt, &binding.UpdatedAt)
+			&binding.ProjectID, &binding.RoleName, &binding.Mode, &binding.CreatedAt, &binding.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Group{}, ErrNotFound
 	}
@@ -876,6 +1091,27 @@ func lockBinding(ctx context.Context, tx pgx.Tx, id int64) (Group, error) {
 }
 
 // ledgerMembers reads the accounts this binding claims.
+// existingAccounts answers the ids of members that still have an account, in
+// order.
+func existingAccounts(ctx context.Context, tx pgx.Tx, members []int) ([]int, error) {
+	if len(members) == 0 {
+		return []int{}, nil
+	}
+	rows, err := tx.Query(ctx,
+		`SELECT id FROM auth_core__user WHERE id = ANY($1::int[]) ORDER BY id`, members)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := pgx.CollectRows(rows, pgx.RowTo[int])
+	if err != nil {
+		return nil, err
+	}
+	if existing == nil {
+		existing = []int{}
+	}
+	return existing, nil
+}
+
 func ledgerMembers(ctx context.Context, tx pgx.Tx, id int64) ([]int, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT user_id FROM elitea_auth.scim_group_members
@@ -903,7 +1139,7 @@ func scanGroups(rows pgx.Rows) ([]Group, error) {
 	for rows.Next() {
 		var group Group
 		if err := rows.Scan(&group.ID, &group.DisplayName, &group.ExternalID,
-			&group.ProjectID, &group.RoleName, &group.ProjectName,
+			&group.ProjectID, &group.RoleName, &group.Mode, &group.ProjectName,
 			&group.CreatedAt, &group.UpdatedAt); err != nil {
 			return nil, err
 		}

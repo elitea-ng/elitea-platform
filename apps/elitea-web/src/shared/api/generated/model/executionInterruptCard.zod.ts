@@ -69,7 +69,7 @@ export const executionInterruptCardParentAgentPathItemCallIdMax = 512;
 
 export const executionInterruptCardParentAgentPathItemSiblingOrdinalMax = 64;
 
-export const executionInterruptCardParentAgentPathMax = 3;
+export const executionInterruptCardParentAgentPathMax = 6;
 
 export const executionInterruptCardFanoutV1NodeMax = 128;
 

@@ -59,6 +59,9 @@ type Handler struct {
 	// ai_disclosure, platform_preamble or approval_policy drops
 	// (content_controls.go).
 	contentControls SectionInvalidator
+	// securitySignalOverrides is the severity override cache a security_signals
+	// save drops (ADR-0058 decision 8).
+	securitySignalOverrides SectionInvalidator
 	// agentTools is the cached agents section (ADR-0050 decision 3) a save
 	// of it drops (agent_tools.go).
 	agentTools SectionInvalidator

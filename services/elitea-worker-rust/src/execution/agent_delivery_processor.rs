@@ -252,7 +252,10 @@ where
         span.record("remote_parent", remote_parent);
         Box::pin(
             async move {
-                tracing::info!(event = "agent_delivery_started");
+                tracing::info!(
+                    event = "agent_delivery_started",
+                    "Claiming and executing verified agent command delivery"
+                );
                 match Box::pin(self.process_owned(delivery, verified)).await {
                     Ok(outcome) => {
                         let verdict = outcome.verdict(&delivery_token);

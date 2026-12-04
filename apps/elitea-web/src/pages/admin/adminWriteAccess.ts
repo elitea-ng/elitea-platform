@@ -28,8 +28,7 @@ import { createContext, useContext } from 'react';
 
 import { t } from '@/shared/i18n';
 
-import { adminUiPermissionsKnown, adminUiShowsControlFor } from './adminUiConfig';
-import { useAdminConsole } from './api/adminConsoleApi';
+import { useAdminConsole, type AdminConsoleAction } from './api/adminConsoleApi';
 
 export type AdminItemAccess = 'read' | 'write' | 'none';
 
@@ -143,23 +142,21 @@ export function useAdminWriteControl(): AdminWriteControlState {
 }
 
 /**
- * The state of a control for ONE action whose permission is narrower than its
- * page's item: Create project on Projects, Delete role on Roles. The item is
- * `write` when the caller holds any of its write permissions, so a caller with
- * only `project.create` would otherwise meet an enabled Delete the server
- * refuses. The action is disabled, never hidden, when the page is view only or
- * when the caller lacks the action's permission. Presentation only, read from
- * `window.admin_ui_config.permissions` as the hiding it replaces was; the
- * server still decides every write. Further names are alternatives the
- * server's gate accepts for the same action (a legacy name it narrows).
- * When that list is not the caller's (no
- * config in dev, or a resolver failure the handler reports), the page's state
- * stands: failure must not read as no access.
+ * The state of a control for ONE action narrower than its page's item:
+ * Create project on Projects, Delete role on Roles. The item is `write` when
+ * the caller holds any of its write permissions, so a caller with only
+ * `project.create` would otherwise meet an enabled Delete the server refuses.
+ * The action is disabled, never hidden, when the page is view only or when
+ * the capability document does not list the action (R4.9, issue 2623): the
+ * document's action table names the permissions, legacy alternatives
+ * included, so this names none. Presentation only; the server still decides
+ * every write. While the document is unknown the page's state stands:
+ * failure must not read as no access.
  */
-export function useAdminActionControl(permission: string, ...alternatives: readonly string[]): AdminWriteControlState {
+export function useAdminActionControl(action: AdminConsoleAction): AdminWriteControlState {
   const page = useAdminWriteControl();
-  const held = [permission, ...alternatives].some((name) => adminUiShowsControlFor(name));
-  if (page.disabled || !adminUiPermissionsKnown() || held) return page;
+  const held = useAdminConsole().holdsAction(action);
+  if (page.disabled || held !== false) return page;
   return {
     disabled: true,
     reason: t('pages.admin.viewOnly.actionReason', 'Your roles can change this page, but not with this action.'),

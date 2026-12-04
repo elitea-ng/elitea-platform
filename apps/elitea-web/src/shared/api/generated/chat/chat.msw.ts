@@ -2874,7 +2874,7 @@ export const getListExecutionInterruptsResponseMock = (
         null,
       ]),
       parent_agent_path: Array.from(
-        { length: faker.number.int({ min: 1, max: 3 }) },
+        { length: faker.number.int({ min: 1, max: 6 }) },
         (_, i) => i + 1,
       ).map(() => ({
         name: faker.string.alpha({ length: { min: 1, max: 2048 } }),

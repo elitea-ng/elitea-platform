@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "the newest key signs a JSON body",
+      "key_id": "sign-b",
+      "subject": "gateway.security.signal.v1.content",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+      "body_base64": "eyJ0eXBlIjoiY29udGVudC5wcm9tcHRfaW5qZWN0aW9uIiwic2V2ZXJpdHkiOiJoaWdoIn0=",
+      "framed_hex": "7369676e2d620a676174657761792e73656375726974792e7369676e616c2e76312e636f6e74656e740a30313933613162322d633364342d376535662d386139622d3063316432653366346135620a7b2274797065223a22636f6e74656e742e70726f6d70745f696e6a656374696f6e222c227365766572697479223a2268696768227d",
+      "signature_header": "ed25519:RZKylsGClTck3KoNKhGF9sIG9ZmqRMw34z1RKSImFCNnlozfIDoKMnVMWQo0xtGUmOvd1btKQwyw4hE4aBBsAQ==",
+      "newest_signs": true
+    },
+    {
+      "name": "the retiring key of a rotation",
+      "key_id": "sign-a",
+      "subject": "gateway.security.signal.v1.content",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+      "body_base64": "eyJ0eXBlIjoiY29udGVudC5zZWNyZXQiLCJzZXZlcml0eSI6Im1lZGl1bSJ9",
+      "framed_hex": "7369676e2d610a676174657761792e73656375726974792e7369676e616c2e76312e636f6e74656e740a30313933613162322d633364342d376535662d386139622d3063316432653366346135630a7b2274797065223a22636f6e74656e742e736563726574222c227365766572697479223a226d656469756d227d",
+      "signature_header": "ed25519:hzkb1uw4MR0CFPd4jPFgxDcgFOJd1tBTJTF6HVCCaWbMjX8LdpVN+CWW/7qsq3u5SDXZVez/N1CesnpR+g31Bw==",
+      "newest_signs": false
+    },
+    {
+      "name": "an empty body",
+      "key_id": "sign-b",
+      "subject": "gateway.security.signal.v1.egress",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d",
+      "body_base64": "",
+      "framed_hex": "7369676e2d620a676174657761792e73656375726974792e7369676e616c2e76312e6567726573730a30313933613162322d633364342d376535662d386139622d3063316432653366346135640a",
+      "signature_header": "ed25519:r6H8g8l4LEZQX8pfTR3pa3c9XzSlY7pG4CNW7Qwr69DqomaqDQaiW6airUBgnyMVt+JhcN7Q7rZ8OSzp/h67BQ==",
+      "newest_signs": true
+    },
+    {
+      "name": "a body with newlines and non-UTF-8 bytes is signed as sent",
+      "key_id": "sign-b",
+      "subject": "gateway.security.signal.v1.content",
+      "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5e",
+      "body_base64": "eyJhIjoxfQoA//4K",
+      "framed_hex": "7369676e2d620a676174657761792e73656375726974792e7369676e616c2e76312e636f6e74656e740a30313933613162322d633364342d376535662d386139622d3063316432653366346135650a7b2261223a317d0a00fffe0a",
+      "signature_header": "ed25519:GaVhtR0U3C/IiSXRH5MW2qOm6jQYIh+dAHwBZg5qm8jd1UfP7URaFU5QVfnA5bTACku6pD97Oclyh2T5Fjd3Dw==",
+      "newest_signs": true
+    }
+  ],
+  "description": "Signed security signal frames (ADR-0058 section 4, story E1.3, issue #2344). The gateway signs, and Main verifies, the bytes key_id 0x0a subject 0x0a event_id 0x0a body; the body is the message data exactly as published, the event id is the Nats-Msg-Id header. Headers: Elitea-Signature-Key-Id (the key id) and Elitea-Signature (\"ed25519:\" and the standard padded base64 of the 64-byte signature). The keys are the fixed-seed test keys of ../keys/testdata/key-formats.json (cases named by private_keys_case and public_keys_case), so every signature here is deterministic. Read by elitea-main (internal/securitysignal/signature_test.go) and by the LLM gateway (internal/signalpub/sign_test.go) by relative path; both fail when this file is missing. Never use these keys anywhere else.",
+  "key_formats_file": "../keys/testdata/key-formats.json",
+  "private_keys_case": "ed25519 private: two keys during a rotation, the newest signs",
+  "public_keys_case": "ed25519 public: two keys during a rotation, both verify"
+}

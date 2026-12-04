@@ -233,25 +233,95 @@ pub(crate) fn model_gateway_code_in_message(message: &str) -> Option<&'static st
     model_gateway_error_spec(candidate).map(|(_, static_code, _)| static_code)
 }
 
+/// Extract a registered static `pipeline.*` / `graph.*` / upstream code
+/// from a wrapped graph-error message so `adk-graph` failures keep their
+/// typed error code instead of collapsing into `agent.legacy`.
+pub(crate) fn typed_graph_code_in_message(message: &str) -> Option<&'static str> {
+    let mut inner = super::parallel::unwrap_node_failures(message);
+    if let Some(rest) = inner.strip_prefix("pipeline.node_recovery.failed: ") {
+        inner = rest;
+    }
+    let candidate = inner.split_once(": ").map_or(inner, |(code, _)| code);
+    match candidate {
+        "pipeline.db.egress_refused" => Some("pipeline.db.egress_refused"),
+        "pipeline.db.unavailable" => Some("pipeline.db.unavailable"),
+        "pipeline.db.result_too_large" => Some("pipeline.db.result_too_large"),
+        "pipeline.db.marker_table_missing" => Some("pipeline.db.marker_table_missing"),
+        "pipeline.db.failed" => Some("pipeline.db.failed"),
+        "pipeline.db.timeout" => Some("pipeline.db.timeout"),
+        "pipeline.http.egress_denied" => Some("pipeline.http.egress_denied"),
+        "pipeline.http.unavailable" => Some("pipeline.http.unavailable"),
+        "pipeline.http.failed" => Some("pipeline.http.failed"),
+        "pipeline.http.timeout" => Some("pipeline.http.timeout"),
+        "pipeline.toolkit.failed" => Some("pipeline.toolkit.failed"),
+        "pipeline.toolkit.timeout" => Some("pipeline.toolkit.timeout"),
+        "pipeline.mcp.failed" => Some("pipeline.mcp.failed"),
+        "pipeline.mcp.timeout" => Some("pipeline.mcp.timeout"),
+        "pipeline.application_node.failed" => Some("pipeline.application_node.failed"),
+        "pipeline.child_input_type_invalid" => Some("pipeline.child_input_type_invalid"),
+        "pipeline.input_invalid" => Some("pipeline.input_invalid"),
+        "pipeline.input_limit" => Some("pipeline.input_limit"),
+        "pipeline.tool_unavailable" => Some("pipeline.tool_unavailable"),
+        "pipeline.tool_failed" => Some("pipeline.tool_failed"),
+        "pipeline.result_invalid" => Some("pipeline.result_invalid"),
+        "pipeline.result_limit" => Some("pipeline.result_limit"),
+        "pipeline.code_failed" => Some("pipeline.code_failed"),
+        "pipeline.code_authorization_failed" => Some("pipeline.code_authorization_failed"),
+        "pipeline.code_cancelled" => Some("pipeline.code_cancelled"),
+        "pipeline.code_preparation_failed" => Some("pipeline.code_preparation_failed"),
+        "pipeline.code_preparation_cancelled" => Some("pipeline.code_preparation_cancelled"),
+        "pipeline.code_preparation_unconfirmed" => Some("pipeline.code_preparation_unconfirmed"),
+        "pipeline.node_recovery.cancelled" => Some("pipeline.node_recovery.cancelled"),
+        "pipeline.node_errors.exhausted" => Some("pipeline.node_errors.exhausted"),
+        "pipeline.node_settings.invalid" => Some("pipeline.node_settings.invalid"),
+        "graph.fanout.member_failed" => Some("graph.fanout.member_failed"),
+        "graph.fanout.deadline_insufficient" => Some("graph.fanout.deadline_insufficient"),
+        "graph.recursion_limit" => Some("graph.recursion_limit"),
+        "graph.execution_failed" => Some("graph.execution_failed"),
+        "pipeline.code.deadline_insufficient" => Some("pipeline.code.deadline_insufficient"),
+        "agent.recovery_refused" => Some("agent.recovery_refused"),
+        _ if inner.to_ascii_lowercase().contains("recursion limit") => {
+            Some(elitea_faults::codes::GRAPH_RECURSION_LIMIT.as_str())
+        }
+        _ => None,
+    }
+}
+
 /// Restore a typed `AdkError` when `adk-graph` collapses a typed
-/// `model_gateway.*` / `anthropic_gateway.*` `GraphError` into
-/// `agent.legacy` / `ErrorCategory::Internal` (`FU-343`).
+/// `model_gateway.*` / `anthropic_gateway.*` or pipeline/graph `GraphError`
+/// into `agent.legacy` / `ErrorCategory::Internal` (`FU-343`).
 pub(crate) fn restore_typed_graph_error(error: AdkError) -> AdkError {
     if error.code != "agent.legacy" {
         return error;
     }
-    let Some(code) = model_gateway_code_in_message(&error.message) else {
-        return error;
-    };
-    let Some((category, static_code, message)) = model_gateway_error_spec(code) else {
-        return error;
-    };
-    AdkError::new(ErrorComponent::Model, category, static_code, message)
+    if let Some(code) = model_gateway_code_in_message(&error.message)
+        && let Some((category, static_code, message)) = model_gateway_error_spec(code)
+    {
+        return AdkError::new(ErrorComponent::Model, category, static_code, message);
+    }
+    if let Some(code) = typed_graph_code_in_message(&error.message) {
+        let message = elitea_faults::Code::lookup(code).map_or(
+            "The pipeline execution node failed.",
+            elitea_faults::Code::sentence,
+        );
+        let category = match code {
+            "pipeline.db.egress_refused" | "pipeline.http.egress_denied" => {
+                ErrorCategory::Forbidden
+            }
+            "pipeline.db.unavailable" | "pipeline.http.unavailable" => ErrorCategory::Unavailable,
+            "pipeline.node_recovery.cancelled" => ErrorCategory::Cancelled,
+            _ if code == elitea_faults::codes::GRAPH_RECURSION_LIMIT.as_str() => {
+                ErrorCategory::InvalidInput
+            }
+            _ => ErrorCategory::Internal,
+        };
+        return AdkError::new(ErrorComponent::Agent, category, code, message);
+    }
+    error
 }
 
 use super::printer::{
-    MAX_PRINTER_OUTPUT_BYTES, PRINTER_COMPLETED_STATE, PRINTER_OUTPUT_STATE_KEY,
-    PRINTER_PAUSE_METADATA_KEY, PrinterPauseCatalog,
+    PRINTER_PAUSE_METADATA_KEY, PrinterPauseCatalog, validate_printer_checkpoint,
 };
 
 /// Emit one bounded terminal marker without serializing private graph state.
@@ -438,28 +508,15 @@ impl PrinterInterruptAdapter {
             .await
             .map_err(|_| adk_rust::AdkError::agent("Printer checkpoint lookup failed"))?
             .ok_or_else(|| adk_rust::AdkError::agent("Printer checkpoint is unavailable"))?;
-        let output = checkpoint
-            .state
-            .get(PRINTER_OUTPUT_STATE_KEY)
-            .and_then(serde_json::Value::as_str)
-            .filter(|value| {
-                *value != PRINTER_COMPLETED_STATE
-                    && !value.is_empty()
-                    && value.len() <= MAX_PRINTER_OUTPUT_BYTES
-                    && !value.chars().any(|character| {
-                        character == '\0'
-                            || (character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
-                    })
-            })
-            .ok_or_else(|| adk_rust::AdkError::agent("Printer checkpoint output is invalid"))?;
         if checkpoint.thread_id != payload.thread_id
             || checkpoint.checkpoint_id != payload.checkpoint_id
-            || checkpoint.pending_nodes.as_slice() != [metadata.reset_node_name.as_str()]
         {
             return Err(adk_rust::AdkError::agent(
                 "Printer checkpoint identity is invalid",
             ));
         }
+        let output = validate_printer_checkpoint(&checkpoint, metadata)
+            .map_err(adk_rust::AdkError::agent)?;
         event.set_content(Content::new("assistant").with_text(output));
         event.provider_metadata.insert(
             PRINTER_PAUSE_METADATA_KEY.to_owned(),
@@ -546,8 +603,11 @@ impl Agent for EliteaGraphAgent {
                             );
                             yield Ok(event);
                         }
+                        Err(GraphError::RecursionLimitExceeded(limit)) => {
+                            yield Err(map_direct_recursion_limit(limit));
+                        }
                         Err(error) => {
-                            yield Err(AdkError::agent(error.to_string()));
+                            yield Err(map_direct_graph_error(&error));
                         }
                     }
                 })
@@ -582,6 +642,34 @@ impl Agent for EliteaGraphAgent {
             }
         }))
     }
+}
+
+fn map_direct_recursion_limit(limit: usize) -> AdkError {
+    elitea_faults::fault!(
+        tracing::Level::WARN,
+        code = elitea_faults::codes::GRAPH_RECURSION_LIMIT,
+        event = "graph_recursion_limit_exceeded",
+        recursion_limit = limit
+    );
+    AdkError::new(
+        ErrorComponent::Agent,
+        ErrorCategory::InvalidInput,
+        elitea_faults::codes::GRAPH_RECURSION_LIMIT.as_str(),
+        elitea_faults::codes::GRAPH_RECURSION_LIMIT.sentence(),
+    )
+}
+
+fn map_direct_graph_error(error: &GraphError) -> AdkError {
+    let kind = super::parallel::graph_error_code(error);
+    let restored = restore_typed_graph_error(AdkError::agent(error.to_string()));
+    elitea_faults::fault!(
+        tracing::Level::ERROR,
+        code = elitea_faults::codes::GRAPH_EXECUTION_FAILED,
+        event = "graph_execution_failed",
+        graph_error_kind = kind,
+        typed_code = restored.code
+    );
+    restored
 }
 
 #[cfg(test)]
@@ -785,6 +873,46 @@ mod fu343_tests {
         let restored = restore_typed_graph_error(error);
         assert_eq!(restored.code, "agent.legacy");
         assert_eq!(restored.category, ErrorCategory::Internal);
+    }
+
+    #[test]
+    fn restore_typed_graph_error_and_parallel_preserve_worker_fault_codes() {
+        let cases = [
+            ("pipeline.db.egress_refused", ErrorCategory::Forbidden),
+            ("pipeline.http.egress_denied", ErrorCategory::Forbidden),
+            ("pipeline.db.unavailable", ErrorCategory::Unavailable),
+            ("pipeline.http.unavailable", ErrorCategory::Unavailable),
+            ("pipeline.toolkit.failed", ErrorCategory::Internal),
+            ("pipeline.application_node.failed", ErrorCategory::Internal),
+            ("graph.recursion_limit", ErrorCategory::InvalidInput),
+        ];
+        for (code, expected_category) in cases {
+            let error = AdkError::agent(format!(
+                "Node 'outer' execution failed: Node 'inner' execution failed: {code}: SENTINEL-secret"
+            ));
+            let restored = restore_typed_graph_error(error);
+            assert_eq!(restored.code, code, "{code}");
+            assert_eq!(restored.category, expected_category, "{code}");
+            assert!(!restored.message.contains("SENTINEL"), "{code}");
+
+            let branch_err = GraphError::NodeExecutionFailed {
+                node: "branch".to_owned(),
+                message: format!("Node 'inner' execution failed: {code}: SENTINEL-secret"),
+            };
+            assert_eq!(super::super::parallel::graph_error_code(&branch_err), code);
+        }
+
+        let recovery_wrapped =
+            AdkError::agent("pipeline.node_recovery.failed: pipeline.db.unavailable");
+        let restored_recovery = restore_typed_graph_error(recovery_wrapped);
+        assert_eq!(restored_recovery.code, "pipeline.db.unavailable");
+        assert_eq!(restored_recovery.category, ErrorCategory::Unavailable);
+        let recovery_branch =
+            GraphError::Other("pipeline.node_recovery.failed: pipeline.db.unavailable".to_owned());
+        assert_eq!(
+            super::super::parallel::graph_error_code(&recovery_branch),
+            "pipeline.db.unavailable"
+        );
     }
 
     #[test]

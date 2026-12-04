@@ -106,7 +106,6 @@ function consoleDocument(level: 'read' | 'write') {
     ],
     roles: [{ name: level === 'read' ? 'budget_reader' : 'admin', built_in: level !== 'read' }],
     elevation: null,
-    admin_console_areas: true,
   };
 }
 

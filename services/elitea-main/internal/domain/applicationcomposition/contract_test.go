@@ -29,6 +29,7 @@ func TestBoundsMatchTheSharedContract(t *testing.T) {
 		MaxPipelineDepth       int    `json:"max_pipeline_depth"`
 		MaxOrdinaryGraphScopes int    `json:"max_ordinary_graph_scopes"`
 		MaxApplicationHops     int    `json:"max_application_hops"`
+		MaxEdgeTraversals      int    `json:"max_edge_traversals"`
 		MaxCheckpointPaths     int    `json:"max_checkpoint_paths"`
 		MaxVersionBytes        int    `json:"max_version_bytes"`
 		PublicCode             string `json:"public_code"`
@@ -42,6 +43,7 @@ func TestBoundsMatchTheSharedContract(t *testing.T) {
 		contract.MaxPipelineDepth != applicationcomposition.MaxPipelineDepth ||
 		contract.MaxOrdinaryGraphScopes != applicationcomposition.MaxOrdinaryGraphScopes ||
 		contract.MaxApplicationHops != applicationcomposition.MaxApplicationHops ||
+		contract.MaxEdgeTraversals != applicationcomposition.MaxEdgeTraversals ||
 		contract.MaxCheckpointPaths != applicationcomposition.MaxCheckpointPaths ||
 		contract.MaxVersionBytes != applicationcomposition.MaxVersionBytes ||
 		contract.PublicCode != applicationcomposition.Code ||

@@ -2,6 +2,7 @@ package retention
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,9 +22,13 @@ type fakeStore struct {
 	override    *retention.Policy
 	actor       int64
 	hold        retention.Hold
+	policies    []retention.Policy
 }
 
 func (f *fakeStore) ListPolicies(context.Context) ([]retention.Policy, error) {
+	if f.policies != nil {
+		return f.policies, nil
+	}
 	return []retention.Policy{{Class: retention.ClassConversation}}, nil
 }
 
@@ -177,5 +182,41 @@ func TestZeroHandlerAnswers503(t *testing.T) {
 	rec, _ := serve(t, &Handler{}, http.MethodPost, "/legal_holds", "/legal_holds", `{}`)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status %d, want 503", rec.Code)
+	}
+}
+
+// Every data class names what enforces it, security_signal included (#2331,
+// enforced by the epoch sweeper since #2631).
+func TestListReturnsEnforcedByForEveryClass(t *testing.T) {
+	store := &fakeStore{}
+	for _, class := range retention.Classes {
+		store.policies = append(store.policies, retention.Policy{Class: class})
+	}
+	rec := httptest.NewRecorder()
+	NewHandler(store).ListPolicies(rec, httptest.NewRequest(http.MethodGet, "/retention/policies", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	var body struct {
+		Policies []struct {
+			DataClass  string `json:"data_class"`
+			FloorDays  int    `json:"floor_days"`
+			EnforcedBy string `json:"enforced_by"`
+		} `json:"policies"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Policies) != len(retention.Classes) {
+		t.Fatalf("%d policies, want %d", len(body.Policies), len(retention.Classes))
+	}
+	for _, p := range body.Policies {
+		if p.EnforcedBy == "" {
+			t.Errorf("%s has no enforced_by", p.DataClass)
+		}
+		if p.DataClass == string(retention.ClassSecuritySignal) &&
+			(p.FloorDays != 30 || !strings.Contains(p.EnforcedBy, "scheduler.security_signal_retention")) {
+			t.Errorf("security_signal: floor %d, enforced_by %q", p.FloorDays, p.EnforcedBy)
+		}
 	}
 }

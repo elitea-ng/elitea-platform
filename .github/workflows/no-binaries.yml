@@ -65,6 +65,19 @@ jobs:
       - name: Upgrade notes are one file per change
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-upgrading-notes.mjs
+      # The retention data classes are listed in four places (the newest
+      # retention_policy CHECK, retention.go Classes, the admin page's label
+      # switch and the API's enforcedBy map); they must agree (ADR-0058
+      # decision 7, issue 2331).
+      - name: Retention data classes agree across SQL, Go, web and the API
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-retention-classes.mjs
+      # The guardrail outcome vocabulary is owned by libs/go/guardrailoutcome;
+      # the SQL CHECKs, the OpenAPI enums, the audit schema's disposition enum
+      # and the signal registry must agree with it (ADR-0058, issue 2487).
+      - name: Guardrail outcomes agree across SQL, Go, the contract and the signal registry
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-guardrail-outcomes.mjs
       # What's new entries are one file per change too: what-is-new.mdx holds
       # no section, each entry is apps/elitea-docs/src/content/whats-new/*.md.
       - name: What's new entries are one file per change
@@ -77,6 +90,21 @@ jobs:
       - name: The critical-actions upgrade note matches the registry
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-critical-actions-note.mjs
+      # The E2E stacks sign in once and run critical actions for up to 40
+      # minutes, so they set a 24h recent-sign-in window (ADR-0059 R4.1); that
+      # value must never reach the chart or a standalone deploy path.
+      - name: The E2E recent-sign-in window stays in the E2E stacks
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-e2e-reauth-window.mjs
+      # The break-glass runbook (ADR-0059 R2.10b) keeps the sections an
+      # alert, a posture check or the hardening checklist links to on the day
+      # the identity provider is down: the drill, the database outage, the
+      # environment repair, issuing at incident time, the level for an
+      # identity provider repair and the address inside the source range.
+      # Every docs link to a runbook anchor must resolve.
+      - name: The break-glass runbook keeps its required sections
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-break-glass-runbook.mjs
       # One Rust version everywhere (PR #1297): every rust-toolchain.toml, every
       # `FROM rust:` image (same digest in every stage) and every crate's
       # rust-version, held to the repository-root pin. This workflow has no
@@ -141,11 +169,18 @@ jobs:
           # check-sunset.mjs is the ADR-0059 sunset check (history-gates runs
           # it); sunset-reminder.mjs is the decision of sunset-reminder.yml.
           # check-critical-actions-note.mjs holds the R1.2b upgrade note to the
-          # action table; it runs above.
+          # action table; it runs above. check-e2e-reauth-window.mjs keeps the
+          # E2E window of R4.1 out of every deploy path; it runs above too.
+          # check-break-glass-runbook.mjs holds the R2.10b runbook sections
+          # and the links to them; it runs above.
           # action-archive-list.mjs is the action set eng-runner-image.yml
           # bakes into the pool image (the codeload 429 fix); its reader and
           # the runner's cache layout are tested here.
-          for t in check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note action-archive-list; do
+          # check-retention-classes.mjs holds the four lists of retention data
+          # classes together; it runs above.
+          # check-guardrail-outcomes.mjs holds the guardrail outcome lists
+          # together with libs/go/guardrailoutcome; it runs above.
+          for t in check-retention-classes check-guardrail-outcomes check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

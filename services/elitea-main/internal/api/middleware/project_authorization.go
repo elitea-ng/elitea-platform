@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/projectaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -143,6 +144,12 @@ func requireProjectAccess(pool projectAccessQuerier) func(http.Handler) http.Han
 			// order tells a stranger which project ids exist.
 			if !allowed {
 				apierr.WriteStatus(w, http.StatusForbidden, "forbidden")
+				if projectExists {
+					// A stranger reached an existing project: the signal
+					// goes to that project (E2.6b). An unknown project has
+					// no partition to hold one.
+					emitCrossTenant(r, int64(userID), projectID, accesssignal.CheckNone, CrossTenantReasonNonMember)
+				}
 				return
 			}
 			if !projectExists {

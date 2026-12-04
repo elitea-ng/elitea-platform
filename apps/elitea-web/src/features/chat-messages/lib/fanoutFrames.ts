@@ -77,7 +77,7 @@ function hierarchyOf(raw: Raw): MemberHierarchy | undefined {
   const name = text(raw['parent_agent_name']);
   const callId = text(raw['parent_agent_call_id']);
   if (path.length === 0 && !name && !callId) return { parent_agent_name: '', parent_agent_call_id: '', parent_agent_path: [] };
-  if (path.length === 0 || path.length > 3 || !name || !callId) return undefined;
+  if (path.length === 0 || path.length > 6 || !name || !callId) return undefined;
   return { parent_agent_name: name, parent_agent_call_id: callId, parent_agent_path: path };
 }
 

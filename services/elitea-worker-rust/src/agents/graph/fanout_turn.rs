@@ -52,7 +52,7 @@ impl FanoutTurnAuthority {
         resume: bool,
     ) -> Result<Self, GraphError> {
         if root_thread.is_empty()
-            || root_thread.len() > 512
+            || root_thread.len() > 1024
             || root_thread.chars().any(char::is_control)
             || execution_id.is_empty()
             || execution_id.len() > 256

@@ -262,6 +262,18 @@ func (service *CurrentApplicationStartService) adhocLead(ctx context.Context, re
 	return turntaking.Lead(conversation.Settings, ids), nil
 }
 
+func (service *CurrentApplicationStartService) isOrchestratorFloor(ctx context.Context, request CurrentAdhocStartRequest) (bool, error) {
+	if service.floor == nil || request.TargetParticipantID != 0 || !HumanOrigin(request.TriggerOrigin) ||
+		request.UnattendedContinuation != nil || request.HandoffCompletion != nil || request.ThreadRun != nil {
+		return false, nil
+	}
+	conversation, err := service.floor.ConversationFloor(ctx, request.ProjectID, request.ConversationUUID)
+	if err != nil {
+		return false, err
+	}
+	return conversation.Settings.Policy == turntaking.PolicyOrchestrator, nil
+}
+
 // leadStart is the agent start of a model-chat start that goes to the lead.
 // The model chat's llm_settings are deliberately not carried: they are the
 // composer's model selector for the conversation's plain model, which this

@@ -1,0 +1,41 @@
+---
+title: "Global administrator"
+description: "The owner of the deployment (super_admin): what it can do that no other role can, the rules that still bind it, and how the first one and later ones are assigned."
+---
+
+The **Global administrator** is the built-in administration role `super_admin`. It owns the deployment. Keep the number of people who hold it small: two is a good number, so that one can act when the other is away, and so that neither depends on the other to repair their own access.
+
+## What it can do
+
+It holds every administration permission except `security.signals.reidentify` (no built-in role holds it) and `configuration.service_descriptors` (no upgrade grants it). See [Built-in administration roles](/admin/users-and-roles#built-in-administration-roles) for the table of every role.
+
+It is the only assignable role that can:
+
+- **Make another global administrator.** Giving or taking `super_admin` needs `admin.auth.users.super_admin`, which only this role holds.
+- **Change identity trust.** Create, delete, turn on or turn off an identity provider, change its issuer, metadata, certificates, client credentials or identity fields, re-bind accounts to a new issuer, create, rotate or delete a SCIM client, and bind a SCIM group to an administration role. These actions hold `identity.sso.trust.manage`, which is equivalent to `super_admin` and granted to this role alone. See [Who may change trust](/admin/authentication#who-may-change-trust).
+- **Change its own roles and edit a custom role it holds.** It is exempt from three of the [no-escalation rules](/admin/users-and-roles#no-escalation): "grant and assign only what you hold", "not yourself" and "your own role is locked". It already holds every permission, so the exemption gives it nothing it lacks; without it the top role could not repair its own assignments.
+- **Weaken break-glass on purpose.** Switching break-glass approval off, shortening the approval-off delay and switching off **Refuse Form administration** need `admin.auth.users.super_admin` from a standing role. So does acknowledging an elevation that ended with no reviewer. See [Break-glass access](/admin/break-glass#switching-approval-off).
+- **Approve a break-glass request at the `super_admin` level.** An approval gives the approver's level, so nobody approves `super_admin` without being one.
+
+The role **name** also reaches every project: a standing holder of `super_admin` passes the project access check of every project and is listed as a member of each (see [What the name `super_admin` reaches](/admin/users-and-roles#what-the-name-super_admin-reaches)). The posture check `super_admin_holders` lists who holds it for that reason.
+
+In the console it sees all six areas and every item. Home shows every queue it decides.
+
+## What it cannot do
+
+- **Edit a built-in set.** The permissions of every built-in role are locked for every caller (`403 role_set_locked`). Create a custom role for a different set; the operator command `elitea-main admin-role reset <role>` puts a built-in set back.
+- **Add a seeded-only permission to another role.** `admin.auth.users.super_admin`, `identity.sso.trust.manage` and the four `access.breakglass.*` permissions are granted by migrations only (`403 role_permission_reserved`).
+- **Remove the last administrator.** Nobody can demote, suspend, delete or deactivate the last holder of `admin.auth.users.super_admin` (`409 last_administrator`). Give a second person the role first. See [The last administrator](/admin/users-and-roles#the-last-administrator).
+- **Use a personal access token for a critical action.** A token is refused on every `critical` action, whatever its owner holds. The one exception, the identity trust repair with an `inherit` token of a standing global administrator, ends on the [sunset date](/deployment/upgrade-administrative-roles#the-sunset-date).
+- **Carry the exemption into an elevation.** The exemption is read from standing roles only. A person who reaches the `super_admin` level through break-glass cannot give themselves a role, edit a role they hold, give `super_admin`, or add themselves to a project.
+
+## How to assign it
+
+- **The first one.** `identity.initial_global_admins` (`ELITEA_INITIAL_GLOBAL_ADMINS`) gives `super_admin` to a listed account at its first sign-in, but only while no active account holds it. Empty the list once the first administrator has signed in: the posture check `initial_global_admins_configured` warns while it is set. See [The first global administrator](/admin/authentication#the-first-global-administrator).
+- **Later ones.** An existing global administrator ticks **Global administrator** in the role picker of the person, on **People and access › Users** or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). It is a critical action: the console asks for a recent sign-in and a reason. The API is `POST /api/v2/admin/auth_users/administration` with `action: set_admin_role`.
+- **No administrator left.** An operator with access to the main workload runs `elitea-main admin-role grant <e-mail> super_admin` (see [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line)).
+- **Not from a directory group.** A SCIM group binding never gives `super_admin` (`403 role_not_bindable`), because the people the directory adds to a group later would get it.
+
+<Note>
+Give the [Security auditor](/admin/roles/security-auditor) role to at least one person who is not an administrator, so that a break-glass elevation one administrator approved for another has an independent reviewer.
+</Note>

@@ -14,6 +14,27 @@
       "count": 1,
       "decision": "unrelated",
       "why": "The revocation reason of a device session (revoke_reason admin), not a role."
+    },
+    {
+      "file": "elitea-web/src/pages/admin/breakGlassCopy.ts",
+      "comparison": "case 'admin':",
+      "count": 1,
+      "decision": "unrelated",
+      "why": "The label of the elevation level the server names on a request and in the capability document (ADR-0059 decision 5, R3.10a). It names what an elevation gives; it tests no role of the caller."
+    },
+    {
+      "file": "elitea-web/src/pages/admin/breakGlassCopy.ts",
+      "comparison": "case 'super_admin':",
+      "count": 1,
+      "decision": "unrelated",
+      "why": "The label of the elevation level the server names on a request and in the capability document (ADR-0059 decision 5, R3.10a). It names what an elevation gives; it tests no role of the caller."
+    },
+    {
+      "file": "elitea-web/src/pages/admin/AccessAdministrators.tsx",
+      "comparison": "return holder.roles.some((role) => role.name === 'super_admin' || role.name === 'admin');",
+      "count": 1,
+      "decision": "kept",
+      "why": "Issue 2620 shows the narrow role suggestion for a holder of the two administrator roles by name: it picks which rows show a read-only line, it gives or refuses no access. The server gates the suggestion on access.roles.view and models.admin.audit_trail.view."
     }
   ]
 }

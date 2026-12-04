@@ -16,6 +16,7 @@ import { useSelectedProjectId } from '../../api/useSelectedProjectId';
  * origin) still be read by this port.
  */
 const ACTIVE_CONVERSATION_PARTICIPANT_KEY = 'ActiveConversationParticipantKey';
+export const LOCAL_MODEL_PARTICIPANT_ID = '__model__';
 
 interface ParticipantEntry {
   cid: string;
@@ -47,9 +48,11 @@ export function useLocalActiveParticipant() {
     (conversationId: string) => {
       const list = getLocalActiveParticipantMap()[projectId] || [];
       const foundItem = list.find((item) => item.cid === conversationId) || {};
+      const isExplicitModel = foundItem.pid === LOCAL_MODEL_PARTICIPANT_ID;
       return {
         conversationId: foundItem.cid || '',
-        participantId: foundItem.pid || '',
+        participantId: isExplicitModel ? '' : foundItem.pid || '',
+        isExplicitModel,
       };
     },
     [getLocalActiveParticipantMap, projectId],
@@ -104,7 +107,19 @@ export function useLocalActiveParticipant() {
     [getLocalActiveParticipantMap, projectId],
   );
 
-  return { getLocalActiveParticipant, setLocalActiveParticipant, clearLocalActiveParticipant };
+  const setLocalModelSelected = useCallback(
+    (conversationId: string) => {
+      setLocalActiveParticipant(conversationId, LOCAL_MODEL_PARTICIPANT_ID);
+    },
+    [setLocalActiveParticipant],
+  );
+
+  return {
+    getLocalActiveParticipant,
+    setLocalActiveParticipant,
+    setLocalModelSelected,
+    clearLocalActiveParticipant,
+  };
 }
 
 export default function useLocalActiveParticipantHook() {

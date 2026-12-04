@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/unattendedwire"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -33,6 +35,7 @@ const (
 	CurrentApplicationStartPath              = "/api/v2/elitea_core/messages/prompt_lib/{projectID}/{conversationID}"
 	CurrentApplicationStartContract          = "agent.execute.application.v1"
 	CurrentAdhocStartContract                = "agent.execute.adhoc.v1"
+	CurrentOrchestratorStartContract         = "agent.execute.orchestrator.v1"
 	CurrentRegenerationPath                  = "/api/v2/elitea_core/regenerate/prompt_lib/{projectID}/{responseMessageID}"
 	CurrentRegenerationContract              = "agent.regenerate.v1"
 	CurrentContinuationPath                  = "/api/v2/elitea_core/continue_predict/prompt_lib/{projectID}/{conversationID}"
@@ -210,6 +213,13 @@ type currentApplicationStartBody struct {
 	// 7c): at most 16 positive unique participant ids. Empty or absent: the
 	// conversation's floor decides.
 	AddressedTo []int64 `json:"addressed_to"`
+	// Orchestrator controls whether an unpinned turn runs in autonomous
+	// Orchestrator mode or plain ad-hoc model mode.
+	Orchestrator *startOrchestratorBody `json:"orchestrator"`
+}
+
+type startOrchestratorBody struct {
+	Enabled bool `json:"enabled"`
 }
 
 type currentRegenerationBody struct {
@@ -252,24 +262,26 @@ type currentContinuationBody struct {
 func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter, request *http.Request) {
 	projectID, ok := positiveCanonicalID(chi.URLParam(request, "projectID"))
 	contract := request.URL.Query().Get("execution_contract")
-	if !ok || (contract != CurrentApplicationStartContract && contract != CurrentAdhocStartContract) {
-		writeError(writer, http.StatusBadRequest, "Invalid agent execution request")
+	if !ok || (contract != CurrentApplicationStartContract &&
+		contract != CurrentAdhocStartContract &&
+		contract != CurrentOrchestratorStartContract) {
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 	conversationID := chi.URLParam(request, "conversationID")
 	mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeError(writer, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		writeRequestFault(writer, request, http.StatusUnsupportedMediaType, faults.ApiInvalidRequest, err)
 		return
 	}
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 	actorUserID, ok := user.OwningUserID()
 	if !ok {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 
@@ -279,15 +291,15 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	if err := decoder.Decode(&body); err != nil {
 		var maxBytes *http.MaxBytesError
 		if errors.As(err, &maxBytes) {
-			writeError(writer, http.StatusRequestEntityTooLarge, "request body too large")
+			writeRequestFault(writer, request, http.StatusRequestEntityTooLarge, faults.ApiInvalidRequest, err)
 			return
 		}
-		writeError(writer, http.StatusBadRequest, "Invalid agent execution request")
+		writeInvalidExecutionRequestFault(writer, request, err)
 		return
 	}
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		writeError(writer, http.StatusBadRequest, "Invalid agent execution request")
+		writeInvalidExecutionRequestFault(writer, request, err)
 		return
 	}
 	if body.ProjectID != projectID || body.ConversationUUID != conversationID ||
@@ -303,7 +315,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// somebody was told.
 	mentioned, ok := parseMentionedUserIDs(body.UserIDs, body.UserIDsCamel)
 	if !ok {
-		writeError(writer, http.StatusBadRequest, "Invalid agent execution request")
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 	// A filepath that does not split into a non-empty bucket and a non-empty
@@ -314,7 +326,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// their file.
 	attachments, ok := parseStartAttachments(body.Payload.Attachments)
 	if !ok {
-		writeError(writer, http.StatusBadRequest, "Invalid agent execution request")
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 
@@ -323,7 +335,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	// may read the project's skills.
 	projectSkillIDs, ok := parseProjectSkillPicks(body.Payload.Skills)
 	if !ok {
-		writeError(writer, http.StatusBadRequest, "Invalid agent execution request")
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 	if len(projectSkillIDs) > 0 {
@@ -337,7 +349,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	}
 
 	if !validStartAddressedTo(body.AddressedTo) {
-		writeError(writer, http.StatusBadRequest, "Invalid agent execution request")
+		writeInvalidExecutionRequestFault(writer, request, nil)
 		return
 	}
 	origin := startTriggerOrigin(user)
@@ -372,7 +384,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 				writeUnsupported(writer)
 				return
 			}
-			writeStartError(writer, err)
+			writeStartRequestError(writer, request, err)
 			return
 		}
 		answer := map[string]any{
@@ -395,6 +407,10 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 			writeUnsupportedBecause(writer, []string{"the message names no agent of this conversation to answer it"})
 			return
 		}
+		if body.Orchestrator != nil {
+			writeUnsupported(writer)
+			return
+		}
 		outcome, err = handler.useCase.StartCurrentApplication(
 			request.Context(),
 			agentexecutionapp.CurrentApplicationStartRequest{
@@ -413,13 +429,22 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 				AddressedTo:      body.AddressedTo,
 			},
 		)
-	case CurrentAdhocStartContract:
-		// A model chat has no floor (ADR-0050 decision 7c): addressing
-		// agents through it is refused, not dropped.
+	case CurrentAdhocStartContract, CurrentOrchestratorStartContract:
+		// A plain model chat has no floor (ADR-0050 decision 7c); unpinned
+		// orchestrator turns only apply when addressed_to is empty.
 		if body.ParticipantID < 0 || !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
 			len(body.AddressedTo) > 0 {
 			writeUnsupported(writer)
 			return
+		}
+		orchestratorEnabled := false
+		orchestratorExplicitlyDisabled := false
+		if contract == CurrentOrchestratorStartContract {
+			orchestratorEnabled = body.Orchestrator == nil || body.Orchestrator.Enabled
+			orchestratorExplicitlyDisabled = body.Orchestrator != nil && !body.Orchestrator.Enabled
+		} else if body.Orchestrator != nil {
+			orchestratorEnabled = body.Orchestrator.Enabled
+			orchestratorExplicitlyDisabled = !body.Orchestrator.Enabled
 		}
 		outcome, err = handler.useCase.StartCurrentAdhoc(
 			request.Context(),
@@ -428,22 +453,37 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 				ProjectID: projectID, ActorUserID: actorUserID,
 				ConversationUUID: conversationID, TargetParticipantID: body.ParticipantID,
 				QuestionID: body.QuestionID, UserInput: body.Payload.UserInput,
-				InteractionUUID:  body.InteractionUUID,
-				LLMSettings:      bytes.Clone(body.LLMSettings),
-				Attachments:      attachments,
-				MentionedUserIDs: mentioned,
-				MentionsEveryone: body.SendingToEveryone,
-				TriggerOrigin:    origin,
-				ProjectSkillIDs:  projectSkillIDs,
-				Unattended:       body.Unattended.request(),
+				InteractionUUID:                body.InteractionUUID,
+				LLMSettings:                    bytes.Clone(body.LLMSettings),
+				Attachments:                    attachments,
+				MentionedUserIDs:               mentioned,
+				MentionsEveryone:               body.SendingToEveryone,
+				TriggerOrigin:                  origin,
+				ProjectSkillIDs:                projectSkillIDs,
+				Unattended:                     body.Unattended.request(),
+				OrchestratorEnabled:            orchestratorEnabled,
+				OrchestratorExplicitlyDisabled: orchestratorExplicitlyDisabled,
 			},
 		)
 	}
 	if err != nil {
-		slog.Error("current agent execution start failed", "contract", contract, "err", err)
-		writeStartError(writer, err)
+		writeStartRequestError(writer, request, err,
+			slog.String("operation", "Rejected agent execution start request"),
+			slog.String("contract", contract),
+			slog.Int64("project_id", projectID),
+			slog.String("conversation_uuid", conversationID),
+		)
 		return
 	}
+	slog.InfoContext(request.Context(), "Accepted agent execution start request",
+		slog.Int64("project_id", projectID),
+		slog.String("conversation_uuid", conversationID),
+		slog.String("contract", contract),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", outcome.ResponseMessageID),
+		slog.Bool("created", outcome.Created),
+	)
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id":             outcome.ExecutionID,
 		"execution_id":        outcome.ExecutionID,
@@ -458,22 +498,22 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 	projectID, ok := positiveCanonicalID(chi.URLParam(request, "projectID"))
 	responseMessageID := chi.URLParam(request, "responseMessageID")
 	if !ok || request.URL.Query().Get("execution_contract") != CurrentRegenerationContract {
-		writeError(writer, http.StatusBadRequest, "Invalid agent regeneration request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeError(writer, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		writeRequestFault(writer, request, http.StatusUnsupportedMediaType, faults.ApiInvalidRequest, err)
 		return
 	}
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 	actorUserID, ok := user.OwningUserID()
 	if !ok {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 
@@ -483,15 +523,15 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 	if err := decoder.Decode(&body); err != nil {
 		var maxBytes *http.MaxBytesError
 		if errors.As(err, &maxBytes) {
-			writeError(writer, http.StatusRequestEntityTooLarge, "request body too large")
+			writeRequestFault(writer, request, http.StatusRequestEntityTooLarge, faults.ApiInvalidRequest, err)
 			return
 		}
-		writeError(writer, http.StatusBadRequest, "Invalid agent regeneration request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err)
 		return
 	}
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		writeError(writer, http.StatusBadRequest, "Invalid agent regeneration request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err)
 		return
 	}
 	// `updated_items` is the EDITED question this regeneration runs from (issue
@@ -530,14 +570,21 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		},
 	)
 	if err != nil {
-		slog.Error(
-			"current agent regeneration failed",
-			"response_message_id", responseMessageID,
-			"err", err,
+		writeStartRequestError(writer, request, err,
+			slog.String("operation", "Rejected agent execution regeneration request"),
+			slog.Int64("project_id", projectID),
+			slog.String("response_message_id", responseMessageID),
 		)
-		writeStartError(writer, err)
 		return
 	}
+	slog.InfoContext(request.Context(), "Accepted agent execution regeneration request",
+		slog.Int64("project_id", projectID),
+		slog.String("conversation_uuid", body.ConversationUUID),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", outcome.ResponseMessageID),
+		slog.Bool("created", outcome.Created),
+	)
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id": outcome.ExecutionID, "execution_id": outcome.ExecutionID,
 		"command_id": outcome.CommandID, "response_message_id": outcome.ResponseMessageID,
@@ -553,22 +600,22 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 	if !ok || (contract != CurrentContinuationContract &&
 		contract != CurrentAuthorizationContinuationContract &&
 		contract != CurrentOutputLimitContinuationContract && contract != CurrentStaticContinuationContract) {
-		writeError(writer, http.StatusBadRequest, "Invalid agent continuation request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, nil)
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		writeError(writer, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		writeRequestFault(writer, request, http.StatusUnsupportedMediaType, faults.ApiInvalidRequest, err)
 		return
 	}
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 	actorUserID, ok := user.OwningUserID()
 	if !ok {
-		writeError(writer, http.StatusUnauthorized, "authentication required")
+		writeRequestFault(writer, request, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
 		return
 	}
 
@@ -581,15 +628,15 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 	if err := decoder.Decode(&body); err != nil {
 		var maxBytes *http.MaxBytesError
 		if errors.As(err, &maxBytes) {
-			writeError(writer, http.StatusRequestEntityTooLarge, "request body too large")
+			writeRequestFault(writer, request, http.StatusRequestEntityTooLarge, faults.ApiInvalidRequest, err)
 			return
 		}
-		writeError(writer, http.StatusBadRequest, "Invalid agent continuation request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err)
 		return
 	}
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		writeError(writer, http.StatusBadRequest, "Invalid agent continuation request")
+		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err)
 		return
 	}
 	if body.ProjectID != projectID || body.ConversationUUID != conversationID || body.MessageID == "" {
@@ -684,10 +731,24 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 		continuation,
 	)
 	if err != nil {
-		slog.Error("current agent continuation failed", "response_message_id", body.MessageID, "err", err)
-		writeStartError(writer, err)
+		writeStartRequestError(writer, request, err,
+			slog.String("operation", "Rejected agent execution continuation request"),
+			slog.Int64("project_id", projectID),
+			slog.String("conversation_uuid", conversationID),
+			slog.String("continuation_kind", string(continuation.Kind)),
+			slog.String("response_message_id", body.MessageID),
+		)
 		return
 	}
+	slog.InfoContext(request.Context(), "Accepted agent execution continuation request",
+		slog.Int64("project_id", projectID),
+		slog.String("conversation_uuid", body.ConversationUUID),
+		slog.String("continuation_kind", string(continuation.Kind)),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", outcome.ResponseMessageID),
+		slog.Bool("created", outcome.Created),
+	)
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"task_id": outcome.ExecutionID, "execution_id": outcome.ExecutionID,
 		"command_id": outcome.CommandID, "response_message_id": outcome.ResponseMessageID,
@@ -697,6 +758,10 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 }
 
 func writeStartError(writer http.ResponseWriter, err error) {
+	writeStartRequestError(writer, nil, err)
+}
+
+func writeStartRequestError(writer http.ResponseWriter, request *http.Request, err error, attrs ...slog.Attr) {
 	var capacity *executionapp.AdmissionCapacityError
 	var governed *agentexecutionapp.GovernedCredentialAdmissionError
 	if status, body, refused := safety.HTTPRefusal(err); refused {
@@ -731,7 +796,7 @@ func writeStartError(writer http.ResponseWriter, err error) {
 		})
 	case errors.Is(err, agentexecutionapp.ErrInvalidCurrentAgentStart),
 		errors.Is(err, agentexecutionapp.ErrInvalidAgentAdmission):
-		writeError(writer, http.StatusBadRequest, "Invalid agent execution request")
+		writeInvalidExecutionRequestFault(writer, request, err, attrs...)
 	case pipelinelimits.Refusal(err) != nil:
 		writePipelineLimit(writer, pipelinelimits.Refusal(err))
 	case applicationcomposition.Refusal(err) != nil:
@@ -841,12 +906,12 @@ func writeStartError(writer http.ResponseWriter, err error) {
 			"retryable": false,
 		})
 	case errors.Is(err, executionapp.ErrIdempotencyConflict):
-		writeError(writer, http.StatusConflict, "Agent execution request conflicts with an existing turn")
+		writeRequestFault(writer, request, http.StatusConflict, faults.ExecutionIdempotencyConflict, err, attrs...)
 	case errors.As(err, &capacity):
 		writer.Header().Set("Retry-After", "1")
-		writeError(writer, http.StatusServiceUnavailable, "The service is busy processing other requests. Please try again in a few seconds.")
+		writeRequestFault(writer, request, http.StatusServiceUnavailable, faults.ExecutionCapacityBusy, err, attrs...)
 	default:
-		writeError(writer, http.StatusInternalServerError, "Failed to start agent execution")
+		writeRequestFault(writer, request, http.StatusInternalServerError, faults.ExecutionLaunchFailed, err, attrs...)
 	}
 }
 
@@ -1157,8 +1222,25 @@ func positiveCanonicalID(raw string) (int64, bool) {
 	return id, err == nil && id > 0 && id <= math.MaxInt32 && strconv.FormatInt(id, 10) == raw
 }
 
-func writeError(writer http.ResponseWriter, status int, message string) {
-	writeJSON(writer, status, map[string]string{"error": message})
+func writeRequestFault(writer http.ResponseWriter, request *http.Request, status int, code faults.Code, err error, attrs ...slog.Attr) {
+	httperr.Write(writer, request, slog.Default(), status, faults.New(code, err, attrs...))
+}
+
+func writeInvalidExecutionRequestFault(writer http.ResponseWriter, request *http.Request, err error, attrs ...slog.Attr) {
+	ctx := context.Background()
+	if request != nil {
+		ctx = request.Context()
+	}
+	faults.Log(ctx, slog.Default(), slog.LevelWarn, faults.New(faults.ApiInvalidRequest, err, attrs...))
+	ref := faults.SupportRef(ctx)
+	if ref != "" {
+		writer.Header().Set(httperr.SupportRefHeader, ref)
+	}
+	writeJSON(writer, http.StatusBadRequest, httperr.Body{
+		Error:      "Invalid agent execution request",
+		Code:       faults.ApiInvalidRequest.String(),
+		SupportRef: ref,
+	})
 }
 
 func writeJSON(writer http.ResponseWriter, status int, value any) {

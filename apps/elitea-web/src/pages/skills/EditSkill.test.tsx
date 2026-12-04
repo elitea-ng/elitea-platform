@@ -371,4 +371,27 @@ describe('EditSkill', () => {
     await waitFor(() => expect(deletedVersionId).toBe('v2'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/skills/all/skill-1/v1'));
   });
+
+  it('switches to the Files tab and renders SkillSettingsSection on Instructions', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`${BASE}/elitea_core/skill_files/prompt_lib/:projectId/:skillId/:versionId`, () =>
+        HttpResponse.json({
+          files: [
+            {
+              path: 'references/guide.md',
+              size: 10,
+              sha256: 'a'.repeat(64),
+              content_type: 'text/markdown',
+              is_text: true,
+            },
+          ],
+        }),
+      ),
+    );
+    renderSkillsRoute(<EditSkill />, '/skills/all/skill-1/v1');
+    expect(await screen.findByTestId('skill-settings-section')).toBeInTheDocument();
+    await user.click(screen.getByTestId('skill-editor-tab-files'));
+    expect(await screen.findByText('references/guide.md')).toBeInTheDocument();
+  });
 });

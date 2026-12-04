@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,8 +32,10 @@ import (
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // refusedDatabase names a database no connection reaches: port 1 of the
@@ -157,6 +160,15 @@ func ComposedRouter() (Composed, error) {
 		MandateAttachments:         &v2mandateattachments.Handler{},
 		CredentialReferencesAdmin:  &v2credentialreferences.Handler{},
 		ConsoleRoles:               noConsoleRoles{},
+		// The controls of the elevation start (ADR-0059 R2.2c), all
+		// composed as in cmd/elitea-main, so the start and the end routes are
+		// on the driven surface. Their writes reach the refused pool.
+		ElevationStart: api.ElevationStartControls{
+			Events:            securityaudit.FailingAppender{Err: errors.New("no audit store in the surface router")},
+			Notices:           adminaccess.WriteElevationNotices,
+			SessionEnds:       endingSessions{},
+			ProvisionalGrants: func() bool { return true },
+		},
 
 		// Route groups cmd/elitea-main sets that need no external service
 		// here (ADR-0059 #2985; cmd/elitea-main surface_router_fields_test.go
@@ -326,6 +338,9 @@ func ElevationRequestRoutes() []Route {
 		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/pending"},
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/approve"},
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/deny"},
+		// The start and the early end (R2.2c).
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/start"},
+		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/end"},
 		// The review after use (R2.9a) takes a browser session only, too.
 		{Method: http.MethodGet, Pattern: "/api/v2/admin/access/elevations/{elevationID}/review"},
 		{Method: http.MethodPost, Pattern: "/api/v2/admin/access/elevations/{elevationID}/review"},
@@ -502,6 +517,12 @@ func (elevatedFormSessions) AuthenticateFormSession(r *http.Request) (auth.User,
 	user := Principal()
 	user.AuthType = "session"
 	user.BrowserSessionRef = ElevatedSessionRef
+	// A password entered just now (ADR-0059 R1.10b): the surface measures
+	// what a grant opens, so the recent-authentication check of a critical
+	// action (R4.1) passes and never stands in for a permission refusal.
+	user.BrowserSessionProvider = browsersession.ProviderForm
+	user.BrowserSessionAuthenticatedAt = time.Now()
+	user.BrowserSessionAuthenticationProven = true
 	return user, nil
 }
 
@@ -607,3 +628,9 @@ func (yesRow) Scan(dest ...any) error {
 	}
 	return nil
 }
+
+// endingSessions stands in for the browser session store of production,
+// which ends a session's elevation with the session (R2.11).
+type endingSessions struct{}
+
+func (endingSessions) EndsSessionElevations() bool { return true }

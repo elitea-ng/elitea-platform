@@ -21,8 +21,11 @@
 import type { ReactNode } from 'react';
 
 import Close from '@mui/icons-material/Close';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import FullscreenOutlinedIcon from '@mui/icons-material/FullscreenOutlined';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
@@ -31,8 +34,19 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { handleCopy } from '@/shared/lib/clipboard';
+import {
+  classifyRuntimeFailure,
+  refusalCategoryTitle,
+  refusalFallbackMessage,
+} from '@/shared/lib/runtimeFailure';
 
 import {
+  failureBannerCodeSx,
+  failureBannerHeaderSx,
+  failureBannerMetaSx,
+  failureBannerMetaTextSx,
+  failureBannerSx,
   runStatusContainerSx,
   runStatusTextSx,
   stateItemViewContainerSx,
@@ -97,6 +111,74 @@ export function StateItemView({ onFullScreen, name, valueBefore, valueAfter, isF
         <Box sx={stateItemViewValueBoxSx}>{JSON.stringify(valueAfter)}</Box>
       </Box>
     </Box>
+  );
+}
+
+export interface RunFailureBannerProps {
+  readonly failureCode: string | undefined;
+  readonly rawMessage: string | undefined;
+  readonly supportRef: string | undefined;
+}
+
+export function RunFailureBanner({ failureCode, rawMessage, supportRef }: RunFailureBannerProps): ReactNode {
+  if (!rawMessage && !failureCode && !supportRef) return null;
+  const classification = classifyRuntimeFailure(failureCode);
+  const message =
+    classification.kind === 'refusal' && (!rawMessage || rawMessage === failureCode)
+      ? refusalFallbackMessage(classification.category)
+      : rawMessage;
+  const title =
+    classification.kind === 'refusal'
+      ? refusalCategoryTitle(classification.category)
+      : t('pipelines.flowEditor.state.runFailedTitle', 'Pipeline run failed');
+
+  return (
+    <Alert
+      severity={classification.kind === 'refusal' ? 'warning' : 'error'}
+      sx={failureBannerSx}
+      data-testid="pipeline-run-details-error-banner"
+    >
+      <Box sx={failureBannerHeaderSx}>
+        <Typography variant="labelMedium">{title}</Typography>
+        {failureCode && (
+          <Typography
+            variant="bodySmall"
+            sx={failureBannerCodeSx}
+            data-testid="pipeline-run-details-error-code"
+          >
+            {failureCode}
+          </Typography>
+        )}
+      </Box>
+      {message && (
+        <Typography variant="bodySmall" component="p">
+          {message}
+        </Typography>
+      )}
+      {supportRef && (
+        <Box sx={failureBannerMetaSx}>
+          <Typography
+            variant="bodySmall"
+            sx={failureBannerMetaTextSx}
+            data-testid="pipeline-run-details-error-support-ref"
+          >
+            {t('pipelines.flowEditor.state.supportRefLabel', 'Support ref: {{ref}}', {
+              ref: supportRef,
+            })}
+          </Typography>
+          <Button
+            size="small"
+            startIcon={<ContentCopyIcon fontSize="inherit" />}
+            onClick={() => {
+              void handleCopy(supportRef);
+            }}
+            data-testid="pipeline-run-details-copy-support-ref"
+          >
+            {t('pipelines.flowEditor.state.copySupportRef', 'Copy ref')}
+          </Button>
+        </Box>
+      )}
+    </Alert>
   );
 }
 

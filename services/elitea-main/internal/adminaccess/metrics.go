@@ -13,9 +13,15 @@ package adminaccess
 //     scrape's clock. Alert on max(), not sum(). A scrape whose read fails
 //     writes no sample of it at all, never a last or a seeded value, so the
 //     series goes stale and absent() fires; the read-ok gauge says why.
-//   - elitea_admin_elevations_read_ok: 1 when this scrape read the gauge
-//     from the database, 0 when it could not (no database, an error, the
-//     timeout).
+//   - elitea_admin_elevation_reviews_overdue: the reviews pending past their
+//     review time (story R2.10b, issue 2605): review_pending elevations that
+//     ended longer ago than the break_glass section's review time of their
+//     path, the predicate the reconciler raises them on (review_deadline.go).
+//     Read at scrape time like the first gauge, so every replica reports the
+//     same value; alert on max(). A failed read writes no sample.
+//   - elitea_admin_elevations_read_ok: 1 when this scrape read both gauges
+//     from the database, 0 when it could not read one of them (no database,
+//     an error, the timeout, no review times).
 //   - elitea_break_glass_activations_total{path}: the elevations this
 //     replica started, by path (`approved`, `self`, `sealed`). StartElevation
 //     counts it, so every start path counts without code of its own. It is
@@ -44,6 +50,9 @@ const (
 	MetricElevationsActive      = "elitea_admin_elevations_active"
 	MetricBreakGlassActivations = "elitea_break_glass_activations_total"
 	MetricElevationsReadOK      = "elitea_admin_elevations_read_ok"
+	// MetricElevationReviewsOverdue is the gauge of the overdue reviews
+	// (R2.10b).
+	MetricElevationReviewsOverdue = "elitea_admin_elevation_reviews_overdue"
 )
 
 // metricsQueryTimeout bounds the scrape-time query: a slow database must not
@@ -86,6 +95,9 @@ func BreakGlassActivations(path string) int64 {
 type BreakGlassMetrics struct {
 	db  Querier
 	now func() time.Time
+	// reviewTimes answers the review times of the break_glass section, the
+	// online path's and the sealed path's; nil writes no overdue sample.
+	reviewTimes func(context.Context) (online, sealed time.Duration, err error)
 }
 
 // NewBreakGlassMetrics returns the metrics over db, the platform database.
@@ -99,6 +111,42 @@ func (m *BreakGlassMetrics) WithClock(now func() time.Time) *BreakGlassMetrics {
 		m.now = now
 	}
 	return m
+}
+
+// WithReviewTimes gives the overdue gauge the review times of the
+// break_glass section, read on every scrape (platformconfig.BreakGlassSettings
+// ReviewOnline and ReviewSealed), as the reconciler reads them.
+func (m *BreakGlassMetrics) WithReviewTimes(times func(context.Context) (online, sealed time.Duration, err error)) *BreakGlassMetrics {
+	m.reviewTimes = times
+	return m
+}
+
+// OverdueReviews answers the reviews pending past their review time at the
+// metrics' clock: the predicate the reconciler raises a review on. Bounded by
+// metricsQueryTimeout, the review times read included.
+func (m *BreakGlassMetrics) OverdueReviews(ctx context.Context) (int64, error) {
+	if m == nil || m.db == nil {
+		return 0, errors.New("no database")
+	}
+	if m.reviewTimes == nil {
+		return 0, errors.New("no review times")
+	}
+	ctx, cancel := context.WithTimeout(ctx, metricsQueryTimeout)
+	defer cancel()
+	online, sealed, err := m.reviewTimes(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("read the review times: %w", err)
+	}
+	if online <= 0 || sealed <= 0 {
+		return 0, fmt.Errorf("review times %s and %s are not both positive", online, sealed)
+	}
+	var overdue int64
+	if err := m.db.QueryRow(ctx, `
+SELECT count(*) FROM elitea_auth.admin_elevations elevation
+WHERE `+reviewDue, m.now().UTC(), online.Seconds(), sealed.Seconds()).Scan(&overdue); err != nil {
+		return 0, fmt.Errorf("count the overdue reviews: %w", err)
+	}
+	return overdue, nil
 }
 
 // ActiveElevations answers the elevations active at the metrics' clock: started,
@@ -135,8 +183,18 @@ func (m *BreakGlassMetrics) WriteTextContext(ctx context.Context, w io.Writer) e
 		// No sample: a failed read must not read as "no elevation is active".
 		readOK = 0
 	}
+	overdue, err := m.OverdueReviews(ctx)
+	b.WriteString("# HELP " + MetricElevationReviewsOverdue +
+		" Break-glass reviews pending past their review time, read from the database (the same on every replica; alert on max).\n")
+	b.WriteString("# TYPE " + MetricElevationReviewsOverdue + " gauge\n")
+	if err == nil {
+		fmt.Fprintf(&b, "%s %d\n", MetricElevationReviewsOverdue, overdue)
+	} else {
+		// No sample: a failed read must not read as "no review is overdue".
+		readOK = 0
+	}
 	b.WriteString("# HELP " + MetricElevationsReadOK +
-		" 1 when this scrape read the active elevations from the database, 0 when it could not.\n")
+		" 1 when this scrape read the break-glass gauges from the database, 0 when it could not read one of them.\n")
 	b.WriteString("# TYPE " + MetricElevationsReadOK + " gauge\n")
 	fmt.Fprintf(&b, "%s %d\n", MetricElevationsReadOK, readOK)
 	b.WriteString("# HELP " + MetricBreakGlassActivations + " Break-glass elevations this replica started, by path.\n")

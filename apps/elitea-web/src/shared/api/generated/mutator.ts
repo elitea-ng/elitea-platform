@@ -109,12 +109,47 @@ function requireClient(): HttpClient {
  */
 export class EliteaApiError extends Error {
   readonly failure: HttpFailure;
+  /**
+   * The write that was refused, kept only for a 401 answer to a write (see
+   * `replayableRequest`): a page that sends the person through a fresh
+   * sign-in can send the same write again on return (ADR-0059 R4.1).
+   */
+  readonly request: ReplayableRequest | undefined;
 
-  constructor(failure: HttpFailure) {
+  constructor(failure: HttpFailure, request?: ReplayableRequest) {
     super(describeFailure(failure));
     this.name = 'EliteaApiError';
     this.failure = failure;
+    this.request = request;
   }
+}
+
+/** A write as the mutator received it: enough to send it again. */
+export interface ReplayableRequest {
+  readonly method: HttpMethod;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>> | undefined;
+  /** The JSON text orval (or the caller) serialized; `undefined` for none. */
+  readonly body: string | undefined;
+}
+
+/**
+ * The request a refused write can be sent again with, or `undefined`: only a
+ * 401 to a write whose body is text (or absent) is kept. The headers are the
+ * caller's own (a content type, a reason); the session cookie is the
+ * browser's and never part of them.
+ */
+function replayableRequest(
+  failure: HttpFailure,
+  method: HttpMethod,
+  url: string,
+  headers: Record<string, string> | undefined,
+  body: unknown,
+): ReplayableRequest | undefined {
+  if (failure.kind !== 'http' || failure.status !== 401) return undefined;
+  if (method === 'GET' || method === 'HEAD') return undefined;
+  if (body !== undefined && typeof body !== 'string') return undefined;
+  return { method, url, headers, body };
 }
 
 function describeFailure(failure: HttpFailure): string {
@@ -166,10 +201,19 @@ export async function eliteaFetch<T>(
    * distinction exists. `originRoot` and `binary` are the `/llm` audio
    * routes' needs (`shared/api/voiceTransport.ts`). `stream` answers the
    * unread body of an SSE answer to a POST (the agent draft stream).
+   * `replay` marks a write sent again after a fresh sign-in: its refusal is
+   * not reported to `onRefusedWrite` (no second round trip).
    */
-  transport: { readonly background?: boolean; readonly originRoot?: boolean; readonly binary?: boolean; readonly stream?: boolean } = {},
+  transport: {
+    readonly background?: boolean;
+    readonly originRoot?: boolean;
+    readonly binary?: boolean;
+    readonly stream?: boolean;
+    readonly replay?: boolean;
+  } = {},
 ): Promise<T> {
   const client = requireClient();
+  const { replay, ...transportFlags } = transport;
   const method = toHttpMethod(options.method);
   const headers = toHeaderRecord(options.headers);
   const body = toRequestBody(options.body);
@@ -183,10 +227,34 @@ export async function eliteaFetch<T>(
     ...(body !== undefined ? { body } : {}),
     // The transport flags pass through as given: `http.ts` acts on each one
     // only when it is `true`, so an absent or `false` flag changes nothing.
-    ...transport,
+    ...transportFlags,
   });
   if (result.ok) {
     return { data: result.data, status: result.status, headers: result.headers } as T;
   }
-  throw new EliteaApiError(result.error);
+  const error = new EliteaApiError(result.error, replayableRequest(result.error, method, url, headers, body));
+  if (error.request !== undefined && replay !== true) {
+    for (const listener of refusedWriteListeners) listener(error);
+  }
+  throw error;
+}
+
+/* ── refused writes (ADR-0059 R4.1) ───────────────────────────────────────── */
+
+type RefusedWriteListener = (error: EliteaApiError) => void;
+
+/** The listeners of `onRefusedWrite`; empty until a page subscribes. */
+const refusedWriteListeners = new Set<RefusedWriteListener>();
+
+/**
+ * Calls `listener` with every write refused with 401 (the error carries its
+ * `request`), whoever sent it: a generated hook, a react-query mutation or a
+ * plain call. The admin console uses it to send the person through a fresh
+ * sign-in for a critical action. Answers the unsubscribe.
+ */
+export function onRefusedWrite(listener: RefusedWriteListener): () => void {
+  refusedWriteListeners.add(listener);
+  return () => {
+    refusedWriteListeners.delete(listener);
+  };
 }

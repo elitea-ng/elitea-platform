@@ -575,4 +575,24 @@ describe('normaliseAssistantMessage — a stored pause with mistyped fields', ()
     expect(entries[0]).toMatchObject({ message: 'Please review and take action.', available_actions: ['approve', 'reject'] });
     expect(entries[1]?.['available_actions']).toEqual(['approve', 'reject']);
   });
+
+  it('preserves 6-tier parent_agent_path on reload and drops 7-tier paths whole', () => {
+    const tier = (n: number) => ({ name: `tier-${n}`, call_id: `call-${n}` });
+    const six = [1, 2, 3, 4, 5, 6].map(tier);
+    const seven = [...six, tier(7)];
+    const group = {
+      id: 4, uuid: 'a4', content: '', created_at: '2026-12-02 12:00:00',
+      meta: {
+        hitl_interrupts: [
+          { interrupt_id: 'i-6', parent_agent_path: six },
+          { interrupt_id: 'i-7', parent_agent_path: seven },
+        ],
+      },
+    } as unknown as MessageGroupWire;
+    const entries = (normaliseAssistantMessage(group, [], undefined).hitlInterrupts ?? []) as readonly Record<string, unknown>[];
+    expect(entries[0]?.['parent_agent_path']).toEqual(six);
+    expect(entries[0]?.['parent_agent_name']).toBe('tier-6');
+    expect(entries[0]?.['parent_agent_call_id']).toBe('call-6');
+    expect(entries[1]?.['parent_agent_path']).toEqual([]);
+  });
 });

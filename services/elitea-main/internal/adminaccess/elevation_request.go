@@ -607,6 +607,43 @@ ORDER BY requested_at DESC, id DESC LIMIT $1 OFFSET $2`, limit, offset)
 	return history, total, nil
 }
 
+// awaitingReviewWhere is the review queue of the reviewer $1: the elevations
+// whose review is pending and whose reviewers, recorded when they ended
+// (R2.9a), include $1. Eligibility is that record, not the current roles.
+const awaitingReviewWhere = `
+WHERE elevation.review_state = '` + ElevationReviewPending + `'
+  AND EXISTS (SELECT 1 FROM elitea_auth.admin_elevation_items item
+              WHERE item.elevation_id = elevation.id AND item.kind = '` + ReviewItemReviewer + `'
+                AND item.user_id = $1)`
+
+// ElevationsAwaitingReview reads the review queue of reviewer (ADR-0059
+// R3.3b, the Home queue "reviews that wait for you"): the elevations in
+// review_pending with reviewer among their recorded reviewers, oldest end
+// first, limit rows from offset, and the size of the whole queue. A database
+// without the review items (before shared 0283) has no queue.
+func ElevationsAwaitingReview(ctx context.Context, q Querier, reviewer int64, limit, offset int) ([]ElevationRecord, int, error) {
+	present, err := relationPresent(ctx, q, "elitea_auth.admin_elevation_items")
+	if err != nil || !present {
+		return []ElevationRecord{}, 0, err
+	}
+	var total int
+	if err := q.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_elevations elevation`+awaitingReviewWhere,
+		reviewer).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count the reviews awaiting the reviewer: %w", err)
+	}
+	rows, err := q.Query(ctx, `
+SELECT `+elevationColumns+` FROM elitea_auth.admin_elevations elevation`+awaitingReviewWhere+`
+ORDER BY elevation.ended_at, elevation.id LIMIT $2 OFFSET $3`, reviewer, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read the reviews awaiting the reviewer: %w", err)
+	}
+	queue, err := collectElevations(rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	return queue, total, nil
+}
+
 // HoldsStandingPermission reports whether the unsuspended account userID
 // holds permission through a standing administration role (an elevation
 // never counts).

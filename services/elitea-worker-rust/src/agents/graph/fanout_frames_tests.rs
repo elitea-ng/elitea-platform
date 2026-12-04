@@ -192,23 +192,29 @@ fn agent_path_tiers_limit_and_limit_plus_one() {
         name: name.to_owned(),
         sibling_ordinal: ordinal,
     };
-    let three = MemberHierarchy {
+    let six = MemberHierarchy {
         path: vec![
             tier("Owner", None),
-            tier("Sub", None),
+            tier("Sub1", None),
+            tier("Sub2", None),
+            tier("Sub3", None),
+            tier("Sub4", None),
             tier("Member", Some(1)),
         ],
     };
-    assert!(member_status_event(&member(), &three, MemberLifecycle::End).is_ok());
-    let four = MemberHierarchy {
+    assert!(member_status_event(&member(), &six, MemberLifecycle::End).is_ok());
+    let seven = MemberHierarchy {
         path: vec![
             tier("Owner", None),
-            tier("Sub", None),
+            tier("Sub1", None),
+            tier("Sub2", None),
+            tier("Sub3", None),
+            tier("Sub4", None),
             tier("Deeper", None),
             tier("Member", Some(1)),
         ],
     };
-    assert!(member_status_event(&member(), &four, MemberLifecycle::End).is_err());
+    assert!(member_status_event(&member(), &seven, MemberLifecycle::End).is_err());
 }
 
 #[test]

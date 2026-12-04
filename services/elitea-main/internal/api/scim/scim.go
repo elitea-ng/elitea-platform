@@ -401,9 +401,17 @@ func schemaDocuments() []any {
 			},
 			{
 				"name": "role", "type": "string", "multiValued": false,
-				"description": "The project role every member receives.",
+				"description": "The role every member receives: a project role, or an administration role.",
 				"required":    false, "caseExact": false, "mutability": "readOnly",
 				"returned": "default", "uniqueness": "none",
+			},
+			{
+				"name": "mode", "type": "string", "multiValued": false,
+				"description": "project: the role is a role of the project. administration: the role is " +
+					"a central administration role, and the group names no project.",
+				"required": false, "caseExact": true, "mutability": "readOnly",
+				"returned": "default", "uniqueness": "none",
+				"canonicalValues": []string{scimdirectory.BindingModeProject, scimdirectory.BindingModeAdministration},
 			},
 		},
 		"meta": map[string]any{"resourceType": "Schema", "location": BasePath + "/Schemas/" + schemaProjectGrant},
@@ -567,15 +575,11 @@ func groupResource(group scimdirectory.Group) map[string]any {
 		})
 	}
 	resource := map[string]any{
-		"schemas":     []string{schemaGroup, schemaProjectGrant},
-		"id":          strconv.FormatInt(group.ID, 10),
-		"displayName": group.DisplayName,
-		"members":     members,
-		schemaProjectGrant: map[string]any{
-			"projectId":   group.ProjectID,
-			"projectName": group.ProjectName,
-			"role":        group.RoleName,
-		},
+		"schemas":          []string{schemaGroup, schemaProjectGrant},
+		"id":               strconv.FormatInt(group.ID, 10),
+		"displayName":      group.DisplayName,
+		"members":          members,
+		schemaProjectGrant: projectGrant(group),
 		"meta": map[string]any{
 			"resourceType": "Group",
 			"created":      group.CreatedAt.UTC().Format(time.RFC3339),
@@ -587,6 +591,17 @@ func groupResource(group scimdirectory.Group) map[string]any {
 		resource["externalId"] = group.ExternalID
 	}
 	return resource
+}
+
+// projectGrant is the read-only extension of a group: what the binding gives.
+// An administration binding names no project, so it carries no projectId.
+func projectGrant(group scimdirectory.Group) map[string]any {
+	grant := map[string]any{"role": group.RoleName, "mode": group.Mode}
+	if group.Mode != scimdirectory.BindingModeAdministration {
+		grant["projectId"] = group.ProjectID
+		grant["projectName"] = group.ProjectName
+	}
+	return grant
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

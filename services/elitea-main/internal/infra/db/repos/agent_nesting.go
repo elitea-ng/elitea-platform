@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	currentMaxAgentNestingTiers      = 3
-	currentMaxApplicationNestingHops = 25
+	currentMaxAgentNestingTiers      = 6
+	currentMaxApplicationNestingHops = 32
 	currentMaxNestedSkillNameRunes   = 256
 )
 

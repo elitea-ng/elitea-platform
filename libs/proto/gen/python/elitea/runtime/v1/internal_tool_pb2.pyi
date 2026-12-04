@@ -1,6 +1,7 @@
+from google.protobuf.internal import containers as _containers
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
-from collections.abc import Mapping as _Mapping
+from collections.abc import Iterable as _Iterable, Mapping as _Mapping
 from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
@@ -90,3 +91,119 @@ class InternalToolInvokeFrameV1(_message.Message):
     progress: InternalToolProgressV1
     result_json: bytes
     def __init__(self, progress: _Optional[_Union[InternalToolProgressV1, _Mapping]] = ..., result_json: _Optional[bytes] = ...) -> None: ...
+
+class SearchCapabilitiesRequestV1(_message.Message):
+    __slots__ = ("project_id", "query", "kinds", "tags", "limit")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    QUERY_FIELD_NUMBER: _ClassVar[int]
+    KINDS_FIELD_NUMBER: _ClassVar[int]
+    TAGS_FIELD_NUMBER: _ClassVar[int]
+    LIMIT_FIELD_NUMBER: _ClassVar[int]
+    project_id: int
+    query: str
+    kinds: _containers.RepeatedScalarFieldContainer[str]
+    tags: _containers.RepeatedScalarFieldContainer[str]
+    limit: int
+    def __init__(self, project_id: _Optional[int] = ..., query: _Optional[str] = ..., kinds: _Optional[_Iterable[str]] = ..., tags: _Optional[_Iterable[str]] = ..., limit: _Optional[int] = ...) -> None: ...
+
+class CapabilityIndexEntryV1(_message.Message):
+    __slots__ = ("id", "version_id", "kind", "name", "tags", "summary", "trust")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    TAGS_FIELD_NUMBER: _ClassVar[int]
+    SUMMARY_FIELD_NUMBER: _ClassVar[int]
+    TRUST_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    version_id: int
+    kind: str
+    name: str
+    tags: _containers.RepeatedScalarFieldContainer[str]
+    summary: str
+    trust: str
+    def __init__(self, id: _Optional[int] = ..., version_id: _Optional[int] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., summary: _Optional[str] = ..., trust: _Optional[str] = ...) -> None: ...
+
+class SearchCapabilitiesResponseV1(_message.Message):
+    __slots__ = ("items", "total_matching")
+    ITEMS_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_MATCHING_FIELD_NUMBER: _ClassVar[int]
+    items: _containers.RepeatedCompositeFieldContainer[CapabilityIndexEntryV1]
+    total_matching: int
+    def __init__(self, items: _Optional[_Iterable[_Union[CapabilityIndexEntryV1, _Mapping]]] = ..., total_matching: _Optional[int] = ...) -> None: ...
+
+class DescribeCapabilityRequestV1(_message.Message):
+    __slots__ = ("project_id", "kind", "id", "version_id")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
+    VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    project_id: int
+    kind: str
+    id: int
+    version_id: int
+    def __init__(self, project_id: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[int] = ..., version_id: _Optional[int] = ...) -> None: ...
+
+class DescribeCapabilityResponseV1(_message.Message):
+    __slots__ = ("id", "version_id", "kind", "name", "trust", "spec_json", "truncated")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    TRUST_FIELD_NUMBER: _ClassVar[int]
+    SPEC_JSON_FIELD_NUMBER: _ClassVar[int]
+    TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    version_id: int
+    kind: str
+    name: str
+    trust: str
+    spec_json: bytes
+    truncated: bool
+    def __init__(self, id: _Optional[int] = ..., version_id: _Optional[int] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., trust: _Optional[str] = ..., spec_json: _Optional[bytes] = ..., truncated: _Optional[bool] = ...) -> None: ...
+
+class AdmitDelegatedLaunchRequestV1(_message.Message):
+    __slots__ = ("project_id", "parent_execution_id", "parent_generation", "kind", "id", "version_id", "active_ancestor_ids", "current_depth")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    PARENT_EXECUTION_ID_FIELD_NUMBER: _ClassVar[int]
+    PARENT_GENERATION_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    ID_FIELD_NUMBER: _ClassVar[int]
+    VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    ACTIVE_ANCESTOR_IDS_FIELD_NUMBER: _ClassVar[int]
+    CURRENT_DEPTH_FIELD_NUMBER: _ClassVar[int]
+    project_id: int
+    parent_execution_id: str
+    parent_generation: int
+    kind: str
+    id: int
+    version_id: int
+    active_ancestor_ids: _containers.RepeatedScalarFieldContainer[int]
+    current_depth: int
+    def __init__(self, project_id: _Optional[int] = ..., parent_execution_id: _Optional[str] = ..., parent_generation: _Optional[int] = ..., kind: _Optional[str] = ..., id: _Optional[int] = ..., version_id: _Optional[int] = ..., active_ancestor_ids: _Optional[_Iterable[int]] = ..., current_depth: _Optional[int] = ...) -> None: ...
+
+class AdmitDelegatedLaunchResponseV1(_message.Message):
+    __slots__ = ("admitted", "refusal_code", "refusal_message", "application_id", "version_id", "kind", "name", "frozen_application_json", "grant_json", "required_toolkit_types", "required_data_classes")
+    ADMITTED_FIELD_NUMBER: _ClassVar[int]
+    REFUSAL_CODE_FIELD_NUMBER: _ClassVar[int]
+    REFUSAL_MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    APPLICATION_ID_FIELD_NUMBER: _ClassVar[int]
+    VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    FROZEN_APPLICATION_JSON_FIELD_NUMBER: _ClassVar[int]
+    GRANT_JSON_FIELD_NUMBER: _ClassVar[int]
+    REQUIRED_TOOLKIT_TYPES_FIELD_NUMBER: _ClassVar[int]
+    REQUIRED_DATA_CLASSES_FIELD_NUMBER: _ClassVar[int]
+    admitted: bool
+    refusal_code: str
+    refusal_message: str
+    application_id: int
+    version_id: int
+    kind: str
+    name: str
+    frozen_application_json: bytes
+    grant_json: bytes
+    required_toolkit_types: _containers.RepeatedScalarFieldContainer[str]
+    required_data_classes: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, admitted: _Optional[bool] = ..., refusal_code: _Optional[str] = ..., refusal_message: _Optional[str] = ..., application_id: _Optional[int] = ..., version_id: _Optional[int] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., frozen_application_json: _Optional[bytes] = ..., grant_json: _Optional[bytes] = ..., required_toolkit_types: _Optional[_Iterable[str]] = ..., required_data_classes: _Optional[_Iterable[str]] = ...) -> None: ...

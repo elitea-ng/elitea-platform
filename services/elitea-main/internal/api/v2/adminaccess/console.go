@@ -78,56 +78,47 @@ type Elevation struct {
 	ExpiresAt time.Time
 }
 
-// ElevationReader reads the caller's active elevation; nil, nil when there is
-// none. Story R3.10a (issue 2541) wires it to the elevation ledger of R2.1.
+// ElevationReader reads the active elevation of one person bound to ONE
+// browser session at `now`; nil, nil when there is none. An elevation is
+// bound to the session that asked for it (decision 5, "Bound to one
+// session"), so another session of the same person reads none.
+// *PostgresElevationReader reads the ledger of R2.1 (story R3.10a, issue
+// 2541).
 type ElevationReader interface {
-	ActiveElevation(ctx context.Context, userID int64) (*Elevation, error)
+	ActiveElevation(ctx context.Context, userID, sessionRef int64, now time.Time) (*Elevation, error)
 }
 
-// NoElevation is the ElevationReader until the elevation ledger ships: no
+// NoElevation is the ElevationReader of a composition without a database: no
 // caller has an active elevation.
 type NoElevation struct{}
 
 // ActiveElevation answers none.
-func (NoElevation) ActiveElevation(context.Context, int64) (*Elevation, error) { return nil, nil }
-
-// AreasFlag reads the `admin_console_areas` platform setting (R3.2, issue
-// 2532): whether the console renders the six labelled areas. *PlatformFlags
-// is the production one.
-type AreasFlag interface {
-	ConsoleAreas(ctx context.Context) (bool, error)
+func (NoElevation) ActiveElevation(context.Context, int64, int64, time.Time) (*Elevation, error) {
+	return nil, nil
 }
-
-// DefaultAreas is the AreasFlag with no store: the setting's code default,
-// on.
-type DefaultAreas struct{}
-
-// ConsoleAreas answers the code default.
-func (DefaultAreas) ConsoleAreas(context.Context) (bool, error) { return true, nil }
 
 // Handler serves the two routes.
 type Handler struct {
 	resolver   auth.PermissionResolver
 	roles      RoleReader
 	elevations ElevationReader
-	areas      AreasFlag
+	now        func() time.Time
 }
 
 // NewHandler returns the handler. A nil resolver or role reader answers 503;
-// a nil elevation reader is NoElevation. The areas switch is its code
-// default until WithAreasFlag names a store.
+// a nil elevation reader is NoElevation.
 func NewHandler(resolver auth.PermissionResolver, roles RoleReader, elevations ElevationReader) *Handler {
 	if elevations == nil {
 		elevations = NoElevation{}
 	}
-	return &Handler{resolver: resolver, roles: roles, elevations: elevations, areas: DefaultAreas{}}
+	return &Handler{resolver: resolver, roles: roles, elevations: elevations, now: time.Now}
 }
 
-// WithAreasFlag reads the `admin_console_areas` setting from flag; nil keeps
-// the code default.
-func (h *Handler) WithAreasFlag(flag AreasFlag) *Handler {
-	if flag != nil {
-		h.areas = flag
+// WithClock reads the time from now: the elevation's activity and the
+// document's server time. Tests pin it.
+func (h *Handler) WithClock(now func() time.Time) *Handler {
+	if now != nil {
+		h.now = now
 	}
 	return h
 }
@@ -142,13 +133,13 @@ func (h *Handler) Register(r chi.Router, middlewares ...func(http.Handler) http.
 /* ── the wire shapes (v2.yaml AdminConsoleDocument, AdminConsoleItem) ──── */
 
 type documentBody struct {
-	Areas     []areaBody     `json:"areas"`
+	Areas []areaBody `json:"areas"`
+	// Actions are the ids of the console actions the caller holds
+	// (adminaccess.ConsoleActions), sorted: the controls narrower than their
+	// item (R4.9, issue 2623).
+	Actions   []string       `json:"actions"`
 	Roles     []roleBody     `json:"roles"`
 	Elevation *elevationBody `json:"elevation"`
-	// AdminConsoleAreas is the platform setting of the same name, carried
-	// here so the console needs no second read to know which navigation to
-	// render. It is the same for every caller.
-	AdminConsoleAreas bool `json:"admin_console_areas"`
 }
 
 type areaBody struct {
@@ -173,6 +164,10 @@ type elevationBody struct {
 	ID        string    `json:"id"`
 	Level     string    `json:"level"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// ServerTime is the server's clock when the document was written: the
+	// console counts down from ExpiresAt against it, not against the
+	// browser's clock alone (R3.10b, issue 2617).
+	ServerTime time.Time `json:"server_time"`
 }
 
 type itemDetailBody struct {
@@ -231,18 +226,7 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the console capability document is not configured")
 		return
 	}
-	// The switch only chooses which navigation renders; it grants and hides
-	// nothing the server enforces. An unreadable store answers the code
-	// default, as the other platform switches do (eliteacore
-	// platform_flags.go), rather than failing the document the console
-	// cannot work without.
-	areasOn, err := h.areas.ConsoleAreas(r.Context())
-	if err != nil {
-		slog.WarnContext(r.Context(), "admin console: the admin_console settings are unreadable; answering the default",
-			"error", err)
-		areasOn = true
-	}
-	body := documentBody{Areas: []areaBody{}, Roles: []roleBody{}, AdminConsoleAreas: areasOn}
+	body := documentBody{Areas: []areaBody{}, Actions: []string{}, Roles: []roleBody{}}
 	// No administration route gate admits a native device session
 	// (ADR-0059 decision 7), and the gates refuse it before resolving
 	// anything: so does the document, with no role and no elevation, since
@@ -274,6 +258,7 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		}
 		body.Areas = append(body.Areas, out)
 	}
+	body.Actions = registry.ConsoleActionsHeld(held)
 	if resolution.UserID > 0 {
 		// The roles are the ones the resolution acted with
 		// (PermissionResolution.Roles), from the same query as the areas: a
@@ -289,13 +274,26 @@ func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
 		for _, held := range roles {
 			body.Roles = append(body.Roles, role(held))
 		}
-		elevation, err := h.elevations.ActiveElevation(r.Context(), resolution.UserID)
-		if err != nil {
-			h.fail(w, r, "the elevation could not be read", err)
-			return
-		}
-		if elevation != nil {
-			body.Elevation = &elevationBody{ID: elevation.ID, Level: elevation.Level, ExpiresAt: elevation.ExpiresAt.UTC()}
+		// The elevation of THIS session only: the resolution's session
+		// reference, which is 0 for a credential that can hold none (a
+		// token, a native session) and then reads none. It is the same
+		// reference the resolver grants an elevation's permissions by
+		// (legacyrbac elevationGrants), so a session that resolves to 0
+		// holds no elevated permission either: the document and the access
+		// agree. A request and a start refuse a session reference of 0
+		// (ElevationRequest, ElevationStart), so no such session has one.
+		if resolution.ElevationSessionRef > 0 {
+			now := h.now().UTC()
+			elevation, err := h.elevations.ActiveElevation(r.Context(), resolution.UserID, resolution.ElevationSessionRef, now)
+			if err != nil {
+				h.fail(w, r, "the elevation could not be read", err)
+				return
+			}
+			if elevation != nil {
+				body.Elevation = &elevationBody{
+					ID: elevation.ID, Level: elevation.Level, ExpiresAt: elevation.ExpiresAt.UTC(), ServerTime: now,
+				}
+			}
 		}
 	}
 	writeJSON(w, body)

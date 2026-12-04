@@ -19,9 +19,25 @@
           "id": "audit-trail",
           "label_key": "pages.admin.console.item.audit-trail",
           "level": "read"
+        },
+        {
+          "id": "access-history",
+          "label_key": "pages.admin.console.item.access-history",
+          "level": "read"
+        },
+        {
+          "id": "break-glass",
+          "label_key": "pages.admin.console.item.break-glass",
+          "level": "write"
         }
       ]
     }
+  ],
+  "actions": [
+    "access_read",
+    "access_review_export",
+    "audit_trail_view",
+    "break_glass_review"
   ],
   "roles": [
     {
@@ -30,6 +46,5 @@
       "built_in": true
     }
   ],
-  "elevation": null,
-  "admin_console_areas": true
+  "elevation": null
 }

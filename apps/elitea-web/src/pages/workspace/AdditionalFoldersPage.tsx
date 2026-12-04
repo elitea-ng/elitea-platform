@@ -13,7 +13,7 @@ export default function AdditionalFoldersPage(): React.JSX.Element {
       <Typography component="h1" variant="headingMedium">
         {t('desktop.folders.pageTitle', 'Additional folders')}
       </Typography>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
         {t(
           'desktop.folders.pageHelp',
           'A folder’s agent can read its additional folders, and its file tools cannot change them. Add one under Thread settings in a thread of the folder. Task worktrees use the list of their folder.',

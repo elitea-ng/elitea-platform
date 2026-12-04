@@ -14,7 +14,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import type { AdminDangerousRequest } from './useAdminDangerousConfirm';
-import { ADMIN_ACTION_PERMISSION, ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import { retentionFailureReason, useSetProjectOverride } from './api/adminRetentionApi';
 
@@ -34,6 +34,8 @@ export function classLabel(dataClass: string): string {
       return t('pages.admin.retention.class.adminAudit', 'Admin audit trail');
     case 'security_audit':
       return t('pages.admin.retention.class.securityAudit', 'Security audit outbox');
+    case 'security_signal':
+      return t('pages.admin.retention.class.securitySignal', 'Security signals');
     default:
       return dataClass;
   }
@@ -80,7 +82,7 @@ export function OverrideForm({
   readonly ask: (request: AdminDangerousRequest) => void;
 }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
-  const locked = useAdminActionControl(ADMIN_ACTION_PERMISSION.retentionManage).disabled;
+  const locked = useAdminActionControl(ADMIN_ACTION.retentionManage).disabled;
   const setOverride = access.guard(useSetProjectOverride());
   const [dataClass, setDataClass] = useState(classes[0] ?? '');
   const [projectId, setProjectId] = useState('');

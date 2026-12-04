@@ -3,9 +3,9 @@
  * pages of their own (ADR-0059 decision 6, "the seven gateway tabs ...
  * become items"; R3.5a, issue 2535; finding C5).
  *
- * The panels are the ones `./AdminLlmProxyEditor.tsx` mounts as tabs of the
- * Configuration page, unchanged: this module changes where they mount, not
- * what they do. Each page that writes sits under the read-only wrapper of
+ * The panels were the tabs of the Configuration page's LLM Proxy editor,
+ * which is gone (R4.9, issue 2623): this module changed where they mount,
+ * not what they do. Each page that writes sits under the read-only wrapper of
  * its own console item, as its tab did (R3.4b, issue 2613).
  *
  * Five of the seven are navigation items. The other two follow decision 6,
@@ -17,9 +17,7 @@
  *    beside the Budgets page.
  *
  * `./AdminItemTabs.tsx` draws those two strips. The server still declares
- * the `llm_proxy` managed surface until R4.9 (issue 2623): with the
- * `admin_console_areas` switch off the Configuration page keeps mounting the
- * editor, and with it on its section row links here.
+ * the `llm_proxy` managed surface; its Configuration row links here.
  */
 import type { ReactNode } from 'react';
 

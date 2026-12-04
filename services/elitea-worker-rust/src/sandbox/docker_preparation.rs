@@ -149,6 +149,11 @@ impl DockerSupervisor {
             .try_acquire()
             .map_err(|_| SupervisorError::Busy)?;
         let scope = authorization.scope();
+        tracing::info!(
+            event = "sandbox_preparation_started",
+            language = ?request.language(),
+            "Admitting sandbox dependency preparation request"
+        );
         let record = self.ledger.reserve(scope).await?;
         if !matches!(record.phase, Phase::Reserved | Phase::Dispatched) {
             return self.preparation_terminal(scope, record).await;
@@ -453,6 +458,13 @@ impl DockerSupervisor {
                         Err(SupervisorError::Receipt) => {
                             // Immutable invalid metadata cannot become publishable on reconciliation.
                             // Keep the job nonterminal until the original runtime is confirmed stopped.
+                            elitea_faults::fault!(
+                                tracing::Level::ERROR,
+                                code = elitea_faults::codes::SANDBOX_PREPARATION_INVALID_RECEIPT,
+                                event = "sandbox_preparation_invalid_receipt",
+                                job_key = identity.job_key(),
+                                runtime_id = identity.runtime_id().unwrap_or("")
+                            );
                             return self
                                 .fail_expired_job(
                                     scope,
@@ -483,6 +495,14 @@ impl DockerSupervisor {
                     (_, Some(code)) => code,
                     _ => return Err(SupervisorError::Receipt),
                 };
+                elitea_faults::fault!(
+                    tracing::Level::ERROR,
+                    code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+                    event = "sandbox_preparation_failed",
+                    failure_code = failure,
+                    job_key = identity.job_key(),
+                    runtime_id = identity.runtime_id().unwrap_or("")
+                );
                 return self
                     .fail_expired_job(scope, lease, failure)
                     .await

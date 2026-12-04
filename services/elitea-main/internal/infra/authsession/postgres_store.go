@@ -23,7 +23,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 const (
@@ -37,6 +39,10 @@ const (
 	// lockTimeout bounds the wait for a row lock (rotation against logout).
 	// A wait past it fails closed with ErrUnavailable.
 	lockTimeout = "500ms"
+	// signInLockTimeout bounds the lock waits of Config.OnSignIn, which runs
+	// after the rotation's own locks are held. operationLimit still bounds
+	// the whole operation.
+	signInLockTimeout = "2500ms"
 )
 
 var (
@@ -58,7 +64,17 @@ var (
 type Config struct {
 	TTL         time.Duration
 	PreLoginTTL time.Duration
+	// OnSignIn, when set, runs in the transaction that turns an
+	// unauthenticated session into an authenticated one (a sign-in, not a
+	// re-entry of the password), with the person and the session reference
+	// the new row keeps. An error rolls the sign-in back. The Form graph
+	// records the local sign-in of an administrator beside single sign-on
+	// with it (ADR-0059 R2.15).
+	OnSignIn SignInHook
 }
+
+// SignInHook is Config.OnSignIn.
+type SignInHook func(ctx context.Context, tx pgx.Tx, userID, sessionRef int64) error
 
 type idGenerator func() (string, error)
 
@@ -69,6 +85,7 @@ type PostgresStore struct {
 	ttl         time.Duration
 	preLoginTTL time.Duration
 	generate    idGenerator
+	onSignIn    SignInHook
 }
 
 // NewPostgresStore creates an unmounted server-side session store.
@@ -90,6 +107,7 @@ func newPostgresStore(pool *pgxpool.Pool, config Config, generate idGenerator) (
 		ttl:         config.TTL,
 		preLoginTTL: config.PreLoginTTL,
 		generate:    generate,
+		onSignIn:    config.OnSignIn,
 	}, nil
 }
 
@@ -167,17 +185,52 @@ func authenticatedAtParameter(at *time.Time) any {
 }
 
 // Delete invalidates id. It is idempotent so repeated logout requests succeed.
+// The elevation bound to the session ends with it (endFormSessionElevations).
 func (s *PostgresStore) Delete(ctx context.Context, id string) error {
 	if !validSessionID(id) {
 		return ErrInvalidID
 	}
 	opCtx, cancel := context.WithTimeout(ctx, operationLimit)
 	defer cancel()
-	if _, err := s.pool.Exec(opCtx, `DELETE FROM elitea_auth.form_sessions WHERE id_hash = $1`, IDHash(id)); err != nil {
+	err := pgx.BeginFunc(opCtx, s.pool, func(tx pgx.Tx) error {
+		var ref int64
+		err := tx.QueryRow(opCtx, `DELETE FROM elitea_auth.form_sessions WHERE id_hash = $1 RETURNING ref`,
+			IDHash(id)).Scan(&ref)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		endFormSessionElevations(opCtx, tx, ref)
+		return nil
+	})
+	if err != nil {
 		return storeError(ctx, "delete", err)
 	}
 	return nil
 }
+
+// endFormSessionElevations ends the open elevation bound to the Form session
+// ref, in the transaction that deletes the session, with the end reason
+// `logout` (ADR-0059 R2.11), the same as the browser session store does on a
+// revocation. A failure is logged, never returned: a logout is never refused
+// for the ledger's sake, and the elevation grants nothing once no session
+// presents its reference.
+func endFormSessionElevations(ctx context.Context, tx pgx.Tx, ref int64) {
+	var appender securityaudit.Appender
+	if postgres, err := securityaudit.NewPostgresAppender(adminaccess.PersonEndAppenderSource); err == nil {
+		appender = postgres
+	} else {
+		appender = securityaudit.FailingAppender{Err: err}
+	}
+	adminaccess.EndSessionElevations(ctx, tx, appender, ref, adminaccess.ElevationEndLogout, time.Now().UTC())
+}
+
+// EndsSessionElevations implements adminaccess.SessionElevationEnder: Delete
+// and ConsumeForLogout end the elevation of the Form session they delete
+// (ADR-0059 R2.11).
+func (s *PostgresStore) EndsSessionElevations() bool { return s != nil && s.pool != nil }
 
 // ConsumeForLogout atomically reads and deletes the exact session ID. Missing
 // and expired IDs are idempotent zero-value successes. This operation
@@ -195,11 +248,20 @@ func (s *PostgresStore) ConsumeForLogout(ctx context.Context, id string) (sessio
 		record []byte
 		live   bool
 	)
-	err := s.pool.QueryRow(opCtx, `
+	err := pgx.BeginFunc(opCtx, s.pool, func(tx pgx.Tx) error {
+		var ref int64
+		if err := tx.QueryRow(opCtx, `
 		DELETE FROM elitea_auth.form_sessions
 		WHERE id_hash = $1
-		RETURNING record, expires_at > now()`, IDHash(id),
-	).Scan(&record, &live)
+		RETURNING record, expires_at > now(), ref`, IDHash(id),
+		).Scan(&record, &live, &ref); err != nil {
+			return err
+		}
+		// The elevation bound to the session ends with the logout, also
+		// when the row had expired already (ADR-0059 R2.11).
+		endFormSessionElevations(opCtx, tx, ref)
+		return nil
+	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return sessionstate.State{}, nil
@@ -222,7 +284,7 @@ func (s *PostgresStore) Rotate(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return s.rotateRecord(ctx, id, record, record, 0, state.AuthenticatedAt)
+	return s.rotateRecord(ctx, id, record, record, 0, state.AuthenticatedAt, nil)
 }
 
 // RotateAndReplace atomically invalidates id and installs replacement under a
@@ -234,7 +296,7 @@ func (s *PostgresStore) RotateAndReplace(
 	id string,
 	replacement sessionstate.State,
 ) (string, error) {
-	_, currentRecord, err := s.readRecord(ctx, id)
+	current, currentRecord, err := s.readRecord(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -242,14 +304,24 @@ func (s *PostgresStore) RotateAndReplace(
 	if err != nil {
 		return "", err
 	}
-	return s.rotateRecord(ctx, id, currentRecord, replacementRecord, ttl, replacement.AuthenticatedAt)
+	// A sign-in authenticates a session that had nobody; a re-entry of the
+	// password replaces a session that already had its person.
+	var signIn func(context.Context, pgx.Tx, int64) error
+	if s.onSignIn != nil && current.UserID == nil && replacement.UserID != nil {
+		userID := *replacement.UserID
+		signIn = func(ctx context.Context, tx pgx.Tx, ref int64) error {
+			return s.onSignIn(ctx, tx, userID, ref)
+		}
+	}
+	return s.rotateRecord(ctx, id, currentRecord, replacementRecord, ttl, replacement.AuthenticatedAt, signIn)
 }
 
 // rotateRecord is the two-row compare-and-swap. In one transaction it locks
 // the old row, requires it to be live and byte-equal to what the caller read,
 // creates the new row (retrying an ID collision), and deletes the old row.
 // ttl zero keeps the old row's remaining lifetime. authenticatedAt is the new
-// row's authentication time (nil: unknown).
+// row's authentication time (nil: unknown). signIn, when set, runs last in
+// the transaction with the reference the new row keeps.
 func (s *PostgresStore) rotateRecord(
 	ctx context.Context,
 	id string,
@@ -257,6 +329,7 @@ func (s *PostgresStore) rotateRecord(
 	replacementRecord []byte,
 	ttl time.Duration,
 	authenticatedAt *time.Time,
+	signIn func(context.Context, pgx.Tx, int64) error,
 ) (newID string, err error) {
 	opCtx, cancel := context.WithTimeout(ctx, operationLimit)
 	defer cancel()
@@ -338,6 +411,17 @@ func (s *PostgresStore) rotateRecord(
 	if _, err = tx.Exec(opCtx, `UPDATE elitea_auth.form_sessions SET ref = $2 WHERE id_hash = $1`,
 		IDHash(created), ref); err != nil {
 		return "", storeError(ctx, "rotate", err)
+	}
+	if signIn != nil {
+		// lockTimeout bounds rotation against logout on the session row. The
+		// sign-in record waits on other locks (the security audit chain
+		// head), so it gets its own, longer bound inside operationLimit.
+		if _, err = tx.Exec(opCtx, "SET LOCAL lock_timeout = '"+signInLockTimeout+"'"); err != nil {
+			return "", storeError(ctx, "sign-in record", err)
+		}
+		if err = signIn(opCtx, tx, ref); err != nil {
+			return "", storeError(ctx, "sign-in record", err)
+		}
 	}
 	if err = tx.Commit(opCtx); err != nil {
 		return "", storeError(ctx, "rotate", err)

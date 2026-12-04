@@ -19,6 +19,7 @@ import { server } from '@/test/setup';
 
 import { AdminSchedulesTasks } from './SchedulesTasks';
 import { renderAdminRoute } from './__tests__/testRouter';
+import { serveConsoleActions } from './__tests__/consoleActions';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 import type { AdminRoutineRow } from './api/adminSchedulesApi';
 
@@ -76,9 +77,6 @@ function useRoutineHandlers(): void {
   );
 }
 
-function grantAdminUiPermissions(permissions: string[]): void {
-  window.admin_ui_config = { permissions, vite_server_url: '/api/v2' };
-}
 
 function writes(): RecordedRequest[] {
   return recorded.filter((entry) => entry.method === 'PUT');
@@ -101,16 +99,11 @@ beforeEach(() => {
   recorded = [];
   listBody = () => HttpResponse.json({ rows: ROUTINES, total: ROUTINES.length });
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  grantAdminUiPermissions([
-    'configuration.scheduling.schedules.view',
-    'configuration.scheduling.schedules.edit',
-  ]);
   useRoutineHandlers();
 });
 
 afterEach(() => {
   resetGeneratedClient();
-  delete window.admin_ui_config;
 });
 
 describe('AdminSchedulesTasks - the listing', () => {
@@ -312,7 +305,7 @@ describe('AdminSchedulesTasks - the write', () => {
 
 describe('AdminSchedulesTasks - authorisation is presentation only', () => {
   it('disables the switch and the schedule editor without the edit permission', async () => {
-    grantAdminUiPermissions(['configuration.scheduling.schedules.view']);
+    serveConsoleActions([]);
     renderAdminRoute(<AdminSchedulesTasks />);
     await waitForRoutines();
 

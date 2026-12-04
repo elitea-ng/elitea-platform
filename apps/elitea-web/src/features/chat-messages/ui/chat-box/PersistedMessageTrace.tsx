@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
+import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import { useGetMessageTrace, useListMessageTraces } from '@/shared/api/generated/chat/chat';
 import type { MessageTraceStep, MessageTraceStepDetail } from '@/shared/api/generated/model';
+import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { t } from '@/shared/i18n';
 import { CodeDebugTraceArtifact } from '@/shared/ui/CodeDebugArtifact';
@@ -23,13 +24,99 @@ function readReference(value: unknown): TraceReference | undefined {
   return row as TraceReference;
 }
 
+const traceWellSx = (theme: Theme) => ({
+  p: 1,
+  borderRadius: theme.vars.shape.radiusSm,
+  border: `1px solid ${theme.vars.palette.role.border}`,
+  backgroundColor: theme.vars.palette.role.surface,
+  color: theme.vars.palette.role.text,
+  fontFamily: theme.typography.fontFamilyMono,
+  whiteSpace: 'pre-wrap' as const,
+  overflowWrap: 'anywhere' as const,
+  overflowX: 'auto' as const,
+});
+
+const outerTraceSlotSx = {
+  root: { width: '100%' },
+  accordion: (theme: Theme) => ({
+    background: 'transparent',
+    width: '100%',
+    borderBottom: `1px solid ${theme.vars.palette.role.border}`,
+    pb: 1,
+    '&.Mui-expanded': { margin: 0 },
+  }),
+  summary: (theme: Theme) => ({
+    width: 'fit-content',
+    minHeight: '1.75rem',
+    '&.Mui-expanded': { minHeight: '1.75rem' },
+    borderRadius: theme.vars.shape.radiusPill,
+    px: 1.5,
+    py: 0.5,
+    backgroundColor: theme.vars.palette.role.surface,
+    border: `1px solid ${theme.vars.palette.role.border}`,
+    transition: 'background-color 120ms ease, border-color 120ms ease',
+    '&:hover': {
+      backgroundColor: theme.vars.palette.role.hover,
+      borderColor: theme.vars.palette.role.borderStrong,
+    },
+  }),
+  title: (theme: Theme) => ({ color: theme.vars.palette.role.textMuted, fontWeight: 500 }),
+  details: (theme: Theme) => ({
+    pt: 1,
+    pb: 1,
+    pl: 2,
+    pr: 1,
+    ml: 1.5,
+    mt: 1,
+    borderLeft: `2px solid ${theme.vars.palette.role.border}`,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 1,
+  }),
+} as const;
+
+const stepSlotSx = (isError: boolean) => ({
+  root: { width: '100%' },
+  accordion: (theme: Theme) => ({
+    width: '100%',
+    backgroundColor: theme.vars.palette.role.elevated,
+    border: `1px solid ${isError ? theme.vars.palette.role.danger : theme.vars.palette.role.border}`,
+    borderRadius: theme.vars.shape.radiusMd,
+    '&.Mui-expanded': { margin: 0 },
+  }),
+  summary: { px: 1.5, py: 0.5 },
+  title: (theme: Theme) => ({
+    color: isError ? theme.vars.palette.role.danger : theme.vars.palette.role.text,
+    fontWeight: 500,
+  }),
+  details: { px: 1.5, pb: 1.5, pt: 0.5 },
+});
+
 function TraceDetail({ detail }: { readonly detail: MessageTraceStepDetail }): ReactNode {
-  return <Box sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-    {detail.tool_inputs != null && <Typography component="pre">{JSON.stringify(detail.tool_inputs, null, 2)}</Typography>}
-    {detail.tool_output != null && <Typography component="pre" sx={{ whiteSpace: 'pre-wrap' }}>{detail.tool_output}</Typography>}
-    {detail.thinking && <Typography>{detail.thinking}</Typography>}
-    {detail.text && <Typography>{detail.text}</Typography>}
-  </Box>;
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+      {detail.tool_inputs != null && (
+        <Typography component="pre" variant="bodySmall" sx={traceWellSx}>
+          {JSON.stringify(detail.tool_inputs, null, 2)}
+        </Typography>
+      )}
+      {detail.tool_output != null && (
+        <Typography component="pre" variant="bodySmall" sx={traceWellSx}>
+          {detail.tool_output}
+        </Typography>
+      )}
+      {detail.thinking && (
+        <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, fontStyle: 'italic' })}>
+          {detail.thinking}
+        </Typography>
+      )}
+      {detail.text && (
+        <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.text })}>
+          {detail.text}
+        </Typography>
+      )}
+    </Box>
+  );
 }
 
 function traceStepName(step: MessageTraceStep): string {
@@ -43,16 +130,31 @@ function traceStepName(step: MessageTraceStep): string {
 function StepDetail({ reference, step }: { readonly reference: TraceReference; readonly step: MessageTraceStep }): ReactNode {
   const detail = useGetMessageTrace(reference.projectId, step.id, { message_group_id: reference.messageGroupId });
   const data = detail.data?.data as MessageTraceStepDetail | undefined;
-  return <Box>
-    {detail.isFetching && <Typography component="output">{t('common.loading', 'Loading...')}</Typography>}
-    {detail.isError && <Box role="alert">{t('features.chatMessages.traceReadFailed', 'Execution details could not be loaded.')}<Button onClick={() => { void detail.refetch(); }}>{t('common.retry', 'Retry')}</Button></Box>}
-    {data && <TraceDetail detail={data} />}
-    {data?.id === step.id && data.message_group_id === reference.messageGroupId && <CodeDebugTraceArtifact
-      attrs={data.attrs}
-      projectId={reference.projectId}
-      scopeKey={JSON.stringify([reference.conversationId, reference.messageGroupId, data.id])}
-    />}
-  </Box>;
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      {detail.isFetching && (
+        <Typography component="output" variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}>
+          {t('common.loading', 'Loading...')}
+        </Typography>
+      )}
+      {detail.isError && (
+        <Box role="alert" sx={(theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: 1, color: theme.vars.palette.role.danger })}>
+          <Typography variant="bodySmall">{t('features.chatMessages.traceReadFailed', 'Execution details could not be loaded.')}</Typography>
+          <BaseBtn size="small" variant="secondary" onClick={() => { void detail.refetch(); }}>
+            {t('common.retry', 'Retry')}
+          </BaseBtn>
+        </Box>
+      )}
+      {data && <TraceDetail detail={data} />}
+      {data?.id === step.id && data.message_group_id === reference.messageGroupId && (
+        <CodeDebugTraceArtifact
+          attrs={data.attrs}
+          projectId={reference.projectId}
+          scopeKey={JSON.stringify([reference.conversationId, reference.messageGroupId, data.id])}
+        />
+      )}
+    </Box>
+  );
 }
 
 function stepTitle(step: MessageTraceStep): string {
@@ -70,21 +172,53 @@ function TracePanel({ reference }: { readonly reference: TraceReference }): Reac
   const listing = summary.data?.data as { rows?: MessageTraceStep[] } | undefined;
   const steps = listing?.rows ?? reference.steps;
   const only = steps.length === 1 ? steps[0] : undefined;
-  return <Box>
-    {reference.failed && !summary.isSuccess && <Box role="alert">
-      {t('features.chatMessages.traceReadFailed', 'Execution details could not be loaded.')}
-      <Button onClick={() => { void summary.refetch(); }} disabled={summary.isFetching}>{t('common.retry', 'Retry')}</Button>
-    </Box>}
-    {only !== undefined ? <Box data-testid="trace-single-step">
-      <Typography variant="labelSmall" component="div" sx={{ color: 'text.secondary', mb: 0.5 }}>{stepTitle(only)}</Typography>
-      <StepDetail reference={reference} step={only} />
-    </Box> : steps.map(step => <BasicAccordion key={step.id} uppercase={false} expanded={selected?.id === step.id}
-      onChange={(_event, expanded) => { setSelected(expanded ? step : undefined); }}
-      items={[{
-        title: stepTitle(step),
-        content: selected?.id === step.id ? <StepDetail reference={reference} step={step} /> : null,
-      }]} />)}
-  </Box>;
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      {reference.failed && !summary.isSuccess && (
+        <Box role="alert" sx={(theme: Theme) => ({ display: 'flex', alignItems: 'center', gap: 1, color: theme.vars.palette.role.danger })}>
+          <Typography variant="bodySmall">{t('features.chatMessages.traceReadFailed', 'Execution details could not be loaded.')}</Typography>
+          <BaseBtn size="small" variant="secondary" onClick={() => { void summary.refetch(); }} disabled={summary.isFetching}>
+            {t('common.retry', 'Retry')}
+          </BaseBtn>
+        </Box>
+      )}
+      {only !== undefined ? (
+        <Box
+          data-testid="trace-single-step"
+          sx={(theme: Theme) => ({
+            p: 1.5,
+            borderRadius: theme.vars.shape.radiusMd,
+            border: `1px solid ${only.is_error ? theme.vars.palette.role.danger : theme.vars.palette.role.border}`,
+            backgroundColor: theme.vars.palette.role.elevated,
+          })}
+        >
+          <Typography
+            variant="labelSmall"
+            component="div"
+            sx={(theme: Theme) => ({
+              color: only.is_error ? theme.vars.palette.role.danger : theme.vars.palette.role.textMuted,
+              mb: 1,
+            })}
+          >
+            {stepTitle(only)}
+          </Typography>
+          <StepDetail reference={reference} step={only} />
+        </Box>
+      ) : steps.map((step) => (
+        <BasicAccordion
+          key={step.id}
+          uppercase={false}
+          expanded={selected?.id === step.id}
+          onChange={(_event, expanded) => { setSelected(expanded ? step : undefined); }}
+          slotSx={stepSlotSx(Boolean(step.is_error))}
+          items={[{
+            title: stepTitle(step),
+            content: selected?.id === step.id ? <StepDetail reference={reference} step={step} /> : null,
+          }]}
+        />
+      ))}
+    </Box>
+  );
 }
 
 export function PersistedMessageTrace({ value }: { readonly value: unknown }): ReactNode {
@@ -96,8 +230,16 @@ export function PersistedMessageTrace({ value }: { readonly value: unknown }): R
 /** "Execution details", folded; its steps mount (and fetch) only once it is opened. */
 function PersistedTraceFold({ reference }: { readonly reference: TraceReference }): ReactNode {
   const [open, setOpen] = useState(false);
-  return <BasicAccordion uppercase={false} expanded={open} onChange={(_event, expanded) => { setOpen(expanded); }} items={[{
-    title: t('features.chatMessages.executionDetails', 'Execution details'),
-    content: open ? <TracePanel reference={reference} /> : null,
-  }]} />;
+  return (
+    <BasicAccordion
+      uppercase={false}
+      expanded={open}
+      onChange={(_event, expanded) => { setOpen(expanded); }}
+      slotSx={outerTraceSlotSx}
+      items={[{
+        title: t('features.chatMessages.executionDetails', 'Execution details'),
+        content: open ? <TracePanel reference={reference} /> : null,
+      }]}
+    />
+  );
 }

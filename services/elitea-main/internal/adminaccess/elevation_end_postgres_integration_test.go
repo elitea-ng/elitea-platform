@@ -6,6 +6,8 @@ package adminaccess_test
 // reconciler's orphan pass.
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -16,6 +18,8 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	sessionstate "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/session"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -258,5 +262,78 @@ SELECT revoked_at IS NOT NULL FROM elitea_auth.browser_sessions WHERE ref = $1`,
 	}
 	if !revoked {
 		t.Fatal("the elevated browser session survived the SCIM deactivation")
+	}
+}
+
+// formSessionAt creates a live Form session of the person around at, under
+// a valid Form session id, and answers the id and its reference.
+func formSessionAt(t *testing.T, pool *pgxpool.Pool, userID int64, at time.Time) (string, int64) {
+	t.Helper()
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatal(err)
+	}
+	id := base64.RawURLEncoding.EncodeToString(raw)
+	var ref int64
+	if err := pool.QueryRow(t.Context(), `
+INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
+VALUES ($1, convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::bigint)::text, 'UTF8'),
+        $3::timestamptz + interval '1 day')
+RETURNING ref`, authsession.IDHash(id), userID, at).Scan(&ref); err != nil {
+		t.Fatalf("seed a Form session: %v", err)
+	}
+	return id, ref
+}
+
+// A Form session's logout ends the elevation bound to it, as a browser
+// session's does (R2.11): the Form store deletes the row and ends the
+// elevation in one transaction. Both logout paths of the store do.
+func TestAFormLogoutEndsTheElevationOfThatSession(t *testing.T) {
+	pool := newElevationDatabase(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	forms, err := authsession.NewPostgresStore(pool, authsession.Config{TTL: time.Hour, PreLoginTTL: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, logout := range map[string]func(string) error{
+		"ConsumeForLogout": func(id string) error {
+			// The seeded record is minimal and does not decode; the delete
+			// and the end commit before the decode.
+			if _, err := forms.ConsumeForLogout(t.Context(), id); err != nil && !errors.Is(err, sessionstate.ErrInvalidState) {
+				return err
+			}
+			return nil
+		},
+		"Delete": func(id string) error { return forms.Delete(t.Context(), id) },
+	} {
+		start := validElevationStart()
+		start.UserID = seedPerson(t, pool)
+		start.ApproverUserID = seedPerson(t, pool, adminaccess.RoleAdmin)
+		id, ref := formSessionAt(t, pool, start.UserID, now)
+		start.BrowserSessionRef = ref
+		start.At, start.Duration = now.Add(-time.Minute), time.Hour
+		elevation := startElevation(t, pool, start)
+		other := startAt(t, pool, now.Add(-time.Minute), time.Hour)
+
+		if err := logout(id); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		ended := readElevation(t, pool, elevation.ID)
+		if ended.EndReason != adminaccess.ElevationEndLogout || ended.ReviewState != adminaccess.ElevationReviewPending {
+			t.Fatalf("%s: after the Form logout: %+v", name, ended)
+		}
+		if got := actions(elevationEvents(t, pool, elevation.ID.String())); len(got) != 2 || got[1] != "ended" {
+			t.Fatalf("%s: events = %v, want started then ended", name, got)
+		}
+		if got := readElevation(t, pool, other.ID); !got.EndedAt.IsZero() {
+			t.Fatalf("%s: another session's elevation ended: %+v", name, got)
+		}
+		// A repeated logout finds no row and ends nothing more.
+		if err := logout(id); err != nil {
+			t.Fatalf("%s again: %v", name, err)
+		}
+	}
+	if (&authsession.PostgresStore{}).EndsSessionElevations() {
+		t.Fatal("a Form store with no pool claims to end elevations")
 	}
 }

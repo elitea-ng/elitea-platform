@@ -56,6 +56,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"net/http"
 	"os"
@@ -63,6 +64,8 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -572,9 +575,7 @@ func (h *Handler) AdminPermissionsSave(w http.ResponseWriter, r *http.Request) {
 
 	var body []map[string]json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w,
-			`{"error":"invalid request body: expected an array of permission rows"}`,
-			http.StatusBadRequest)
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, err))
 		return
 	}
 
@@ -1034,7 +1035,7 @@ func (h *Handler) appendRolePermissionChanges(
 		change := securityaudit.AdminAccessChanged{
 			ActorUserID: caller.UserID,
 			SubjectType: "role",
-			SubjectID:   mode + ":" + role,
+			SubjectID:   adminaccess.RoleSubjectID(mode, role),
 			Change: securityaudit.AccessChange{
 				Kind: securityaudit.AccessRolePermissions, Mode: mode,
 				Before: sortedSet(before[role]), After: sortedSet(after),

@@ -45,6 +45,16 @@ service InternalToolService {
   // route's JSON answer ({"ok", "result", "truncated"}). A non-2xx answer is a
   // refusal (status and trailer), its body the route's {"ok": false, "error"}.
   rpc InvokeToolkit(InternalToolInvokeRequestV1) returns (stream InternalToolInvokeFrameV1);
+  // SearchCapabilities searches actor-visible project capabilities (agents,
+  // pipelines, skills, toolkits) for Stage 1 Orchestrator overflow discovery.
+  rpc SearchCapabilities(SearchCapabilitiesRequestV1) returns (SearchCapabilitiesResponseV1);
+  // DescribeCapability returns bounded invocation metadata for a single
+  // actor-visible capability (Stage 2 progressive disclosure).
+  rpc DescribeCapability(DescribeCapabilityRequestV1) returns (DescribeCapabilityResponseV1);
+  // AdmitDelegatedLaunch verifies actor RBAC, folder visibility, composition
+  // acyclicity/depth, and delegation policy inside an admission transaction
+  // before the Worker executes a Stage 3 capability launch.
+  rpc AdmitDelegatedLaunch(AdmitDelegatedLaunchRequestV1) returns (AdmitDelegatedLaunchResponseV1);
 }
 
 // InternalToolScopeV1 names the MCP endpoint: /app/{project_id}/mcp/{scope}.
@@ -123,4 +133,80 @@ message InternalToolInvokeFrameV1 {
     // "truncated": ...}.
     bytes result_json = 2;
   }
+}
+
+message SearchCapabilitiesRequestV1 {
+  int64 project_id = 1;
+  string query = 2;
+  repeated string kinds = 3;
+  repeated string tags = 4;
+  uint32 limit = 5;
+  reserved 6 to 15;
+}
+
+message CapabilityIndexEntryV1 {
+  int64 id = 1;
+  int64 version_id = 2;
+  string kind = 3;
+  string name = 4;
+  repeated string tags = 5;
+  string summary = 6;
+  string trust = 7;
+  reserved 8 to 15;
+}
+
+message SearchCapabilitiesResponseV1 {
+  repeated CapabilityIndexEntryV1 items = 1;
+  uint32 total_matching = 2;
+  reserved 3 to 15;
+}
+
+message DescribeCapabilityRequestV1 {
+  int64 project_id = 1;
+  string kind = 2;
+  int64 id = 3;
+  int64 version_id = 4;
+  reserved 5 to 15;
+}
+
+message DescribeCapabilityResponseV1 {
+  int64 id = 1;
+  int64 version_id = 2;
+  string kind = 3;
+  string name = 4;
+  string trust = 5;
+  // Bounded JSON metadata (<= 32 KiB) containing only invocation-relevant
+  // fields (no secrets/credentials/full YAML).
+  bytes spec_json = 6;
+  bool truncated = 7;
+  reserved 8 to 15;
+}
+
+message AdmitDelegatedLaunchRequestV1 {
+  int64 project_id = 1;
+  string parent_execution_id = 2;
+  uint64 parent_generation = 3;
+  string kind = 4;
+  int64 id = 5;
+  int64 version_id = 6;
+  repeated int64 active_ancestor_ids = 7;
+  uint32 current_depth = 8;
+  reserved 9 to 15;
+}
+
+message AdmitDelegatedLaunchResponseV1 {
+  bool admitted = 1;
+  string refusal_code = 2;
+  string refusal_message = 3;
+  int64 application_id = 4;
+  int64 version_id = 5;
+  string kind = 6;
+  string name = 7;
+  // Frozen application version details JSON when admitted.
+  bytes frozen_application_json = 8;
+  // Canonical delegation grant JSON when applicable.
+  bytes grant_json = 9;
+  repeated string required_toolkit_types = 10;
+  repeated string required_data_classes = 11;
+  reserved 12 to 15;
 }

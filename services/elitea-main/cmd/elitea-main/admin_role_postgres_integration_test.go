@@ -169,6 +169,11 @@ func TestAdminRoleRevokeOfTheLastAdministratorNeedsTheOverride(t *testing.T) {
 		!slices.Contains(events[0], "override:last_administrator") {
 		t.Fatalf("events %v, want one critical override", events)
 	}
+	// The admin.access.changed event of the same change carries the override
+	// too, for a consumer that reads that type alone.
+	if access := requirePair(t, operatorEvents(t, pool)); !slices.Equal(access.access.Fields, []string{"override_last_administrator"}) {
+		t.Fatalf("admin.access.changed fields = %v, want the override", access.access.Fields)
+	}
 
 	// Without the rule in play (a second holder), no flag is needed.
 	second := adminRoleAccount(t, pool, "second@corp.example")
@@ -246,6 +251,10 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 	events := accessEvents(t, pool, adminaccess.AccessActionRoleSetReset)
 	if len(events) != 1 || !slices.Contains(events[0], "override:last_administrator") {
 		t.Fatalf("events %v, want one reset with the override", events)
+	}
+	if access := requirePair(t, operatorEvents(t, pool)); access.access.Kind != "role_permissions" ||
+		!slices.Equal(access.access.Fields, []string{"override_last_administrator"}) {
+		t.Fatalf("admin.access.changed = %+v, want the reset with the override", access.access)
 	}
 }
 

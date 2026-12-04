@@ -52,7 +52,8 @@ package llmproxy
 //
 // Every detector run is a guardrail.Verdict, merged per request in one
 // collector on the request context, and handed to the request log, which
-// writes gateway.guardrail_verdicts (internal/requestlog/verdicts.go).
+// writes gateway.guardrail_verdicts (internal/requestlog/verdicts.go), and
+// each non-pass verdict becomes one security signal (guardrail_signal.go).
 
 import (
 	"context"
@@ -64,10 +65,11 @@ import (
 	"strings"
 
 	"github.com/maximhq/bifrost/core/schemas"
+	"google.golang.org/grpc/codes"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
-	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
 // Refusal codes.
@@ -100,16 +102,6 @@ func guardrailCollector(ctx *schemas.BifrostContext) *guardrail.Collector {
 	col := guardrail.NewCollector()
 	ctx.SetValue(guardrailCollectorKey{}, col)
 	return col
-}
-
-// recordGuardrailVerdicts hands the request's verdicts to the request log.
-// Handlers defer it, so it runs after the last stage.
-func recordGuardrailVerdicts(ctx *schemas.BifrostContext) {
-	col, ok := ctx.Value(guardrailCollectorKey{}).(*guardrail.Collector)
-	if !ok {
-		return
-	}
-	requestlog.FromContext(ctx).SetGuardrailVerdicts(col.Verdicts())
 }
 
 // WithAgentResolver wires the agent resolver for agent-scoped rows. The
@@ -234,6 +226,39 @@ func writeGuardrailRefusal(w http.ResponseWriter, v *guardrail.Verdict) {
 	writeError(w, status, guardrailErrorType, msg, code)
 }
 
+func (h *Handler) logGuardrailRefusal(ctx context.Context, provider, model string, v *guardrail.Verdict) {
+	if v == nil {
+		return
+	}
+	status, code, _ := guardrailRefusal(v)
+	reason := gatewaycodes.ReasonGuardrailBlocked
+	grpcCode := codes.InvalidArgument
+	if code == guardrailCodeUnavailable {
+		reason = gatewaycodes.ReasonGuardrailUnavailable
+		grpcCode = codes.Unavailable
+	}
+	providerStr := gatewaycodes.NormalizeProvider(provider)
+	gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
+		HTTPStatus: status,
+		ErrorType:  guardrailErrorType,
+		ErrorCode:  code,
+		Reason:     reason,
+		Provider:   providerStr,
+		GRPCCode:   grpcCode,
+	})
+	if h != nil && h.logger != nil {
+		h.logger.WarnContext(ctx, "governance: content guardrail refused the request",
+			"provider", providerStr, "model", model,
+			"reason", reason, "error_code", code,
+			"row", v.Row, "detector", v.Detector, "stage", v.Stage, "outcome", string(v.Outcome))
+	}
+}
+
+func (h *Handler) writeGuardrailRefusalContext(ctx context.Context, w http.ResponseWriter, provider, model string, v *guardrail.Verdict) {
+	h.logGuardrailRefusal(ctx, provider, model, v)
+	writeGuardrailRefusal(w, v)
+}
+
 // guardrailErrorJSON is the OpenAI-shaped refusal body for a stream event.
 func guardrailErrorJSON(v *guardrail.Verdict) string {
 	_, code, msg := guardrailRefusal(v)
@@ -261,7 +286,7 @@ func anthropicGuardrailErrorJSON(v *guardrail.Verdict) string {
 func (h *Handler) applyInputGuardrails(w http.ResponseWriter, ctx *schemas.BifrostContext, provider, model, traffic string, texts, tools []*string) bool {
 	pipe, refused := h.guardrailPipeline(ctx, provider, model, guardrail.StageInput, traffic)
 	if refused != nil {
-		writeGuardrailRefusal(w, refused)
+		h.writeGuardrailRefusalContext(ctx, w, provider, model, refused)
 		return false
 	}
 	if pipe == nil || len(texts) == 0 {
@@ -271,7 +296,7 @@ func (h *Handler) applyInputGuardrails(w http.ResponseWriter, ctx *schemas.Bifro
 	// only, and an adapter can read them in another way (Azure Prompt
 	// Shields reads them as documents).
 	if blocked := checkInputScoped(ctx, pipe, texts, tools); blocked != nil {
-		writeGuardrailRefusal(w, blocked)
+		h.writeGuardrailRefusalContext(ctx, w, provider, model, blocked)
 		return false
 	}
 	return true

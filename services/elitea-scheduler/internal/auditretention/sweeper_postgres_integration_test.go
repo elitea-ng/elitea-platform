@@ -416,6 +416,56 @@ UPDATE elitea_runtime.audit_export_cursors c SET last_txid = e.export_txid, last
 	}
 }
 
+// sinkRecordsMigrationPath is elitea-main's migration that makes export sinks
+// records and keys the cursor by (stream, sink_id, partition_key) (#2482).
+const sinkRecordsMigrationPath = "../../../elitea-main/migrations/shared/0305_audit_export_sink_records.sql"
+
+// TestRetentionStopsWaitingForADeletedSinkRecord: after 0305 an old-format
+// position still holds expired rows back (it was carried over), and deleting
+// the sink's record removes its positions, so the next pass no longer waits
+// for that sink.
+func TestRetentionStopsWaitingForADeletedSinkRecord(t *testing.T) {
+	t.Parallel()
+
+	pool := newAuditPool(t)
+	sweeper := newTestSweeper(t, pool, openGate, Config{RetentionDays: 30, BatchSize: 100, MaxBatchesPerPass: 10}, time.Now().UTC())
+	expired := time.Now().UTC().Add(-60 * 24 * time.Hour)
+	applyMainMigration(t, pool, auditExportMigrationPath)
+	delivered := insertAuditRow(t, pool, expired, "expired, exported", "export")
+	pending := insertAuditRow(t, pool, expired, "expired, not yet exported", "export")
+	// Old-format positions: webhook is behind, otlp has passed both rows.
+	if _, err := pool.Exec(context.Background(), `
+INSERT INTO elitea_runtime.audit_export_cursors (stream, sink, last_txid, last_id)
+SELECT 'admin_audit', 'webhook', export_txid, id FROM centry.audit_events WHERE id = $1
+UNION ALL
+SELECT 'admin_audit', 'otlp', export_txid, id FROM centry.audit_events WHERE id = $2`, delivered, pending); err != nil {
+		t.Fatal(err)
+	}
+	applyMainMigration(t, pool, sinkRecordsMigrationPath)
+
+	stats, err := sweeper.Sweep(context.Background())
+	if err != nil || stats.HeldForExport == nil || stats.Deleted != 1 {
+		t.Fatalf("after 0305: stats=%+v err=%v; want the delivered row deleted and the carried-over position holding", stats, err)
+	}
+	if !survivingActions(t, pool)["expired, not yet exported"] {
+		t.Fatal("a row the slower sink has not delivered was deleted")
+	}
+
+	if _, err := pool.Exec(context.Background(), `DELETE FROM elitea_runtime.audit_export_sinks WHERE name = 'webhook'`); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FROM elitea_runtime.audit_export_cursors c
+  LEFT JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
+ WHERE k.id IS NULL`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("cursors without a sink record = %d, %v; the delete must cascade", left, err)
+	}
+	if stats, err := sweeper.Sweep(context.Background()); err != nil || stats.Deleted != 1 {
+		t.Fatalf("after deleting the sink record: stats=%+v err=%v; want the row the deleted sink held deleted", stats, err)
+	}
+}
+
 // auditChainMigrationPath is elitea-main's migration that chains the table
 // (ADR-0042, issue #1499), applied for real for the same reason as
 // bootstrapDDLPath.

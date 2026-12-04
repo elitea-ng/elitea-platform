@@ -22,8 +22,13 @@ const LOCK_WAIT_CLOCK_SKEW: Duration = Duration::from_millis(50);
 
 const TEST_DATABASE_URL: &str = "ELITEA_TEST_DATABASE_URL";
 static DATABASE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-const SESSION_MIGRATION: &str =
-    include_str!("../../../elitea-main/migrations/agentstate/0002_agent_sessions.sql");
+const SESSION_MIGRATION: &str = concat!(
+    include_str!("../../../elitea-main/migrations/agentstate/0002_agent_sessions.sql"),
+    "\n",
+    include_str!(
+        "../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
+    ),
+);
 
 pub(crate) struct IsolatedPostgres {
     pub(crate) pool: PgPool,

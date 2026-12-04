@@ -38,6 +38,42 @@ describe('AddFolderDialog', { timeout: testTimeout(20_000) }, () => {
   });
 
   it.each([
+    ['Escape', async (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['Close', async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Close' }))],
+  ])('grants nothing on %s, and the dialog is named by its title', async (_how, dismiss) => {
+    const ipc = createFakeAdditionalFoldersIpc();
+    const onClose = vi.fn();
+    const user = userEvent.setup({ delay: null });
+    renderWithFolders(<AddFolderDialog workspaceId="w1" picked={PICKED} onClose={onClose} />, ipc);
+    expect(screen.getByRole('dialog', { name: 'Allow this folder to work with /Users/me/code/shared-lib?' })).toBeInTheDocument();
+    await dismiss(user);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(ipc.calls.added).toEqual([]);
+  });
+
+  it('stays open while Allow is in flight: Cancel and Close are off, Escape is ignored, and a refusal is shown', async () => {
+    const ipc = createFakeAdditionalFoldersIpc();
+    let refuse: (error: Error) => void = () => {};
+    ipc.add = () =>
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      });
+    const onClose = vi.fn();
+    const user = userEvent.setup({ delay: null });
+    renderWithFolders(<AddFolderDialog workspaceId="w1" picked={PICKED} onClose={onClose} />, ipc);
+    await user.click(screen.getByTestId('add-folder-dialog-confirm'));
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+    expect(screen.getByTestId('add-folder-dialog-confirm')).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    refuse(new WorkspaceIpcError('pick_expired', 'expired'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This choice expired.');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  });
+
+  it.each([
     ['confirmation_outdated', 'This confirmation is out of date for the desktop app.'],
     ['pick_expired', 'This choice expired.'],
     ['folder_refused', 'the home folder itself cannot be added'],

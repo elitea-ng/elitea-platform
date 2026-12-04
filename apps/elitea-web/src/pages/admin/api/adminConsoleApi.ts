@@ -2,7 +2,9 @@
  * The console capability document (ADR-0059 decision 6, R3.1b, issue 2611).
  *
  * `GET /admin/console` names the areas and items the caller can open, the
- * level of each, the caller's administration roles and the active elevation.
+ * level of each, the actions the caller holds (the controls narrower than
+ * their item, R4.9), the caller's administration roles and the active
+ * elevation.
  * It is the one read the console decides what to show from. The call comes
  * from orval (`getAdminConsoleDocument`); this module holds the envelope
  * peel, the timeout, the selectors and the two refetch triggers.
@@ -49,6 +51,9 @@ const FORBIDDEN_BURST_MS = 250;
 
 type AccessLevel = 'read' | 'write';
 
+/** A console action id (`internal/adminaccess/console_actions.go`). */
+export type AdminConsoleAction = AdminConsoleDocument['actions'][number];
+
 export interface AdminConsole {
   /**
    * `pending` until the first answer; `error` when the read failed or timed
@@ -62,16 +67,12 @@ export interface AdminConsole {
   readonly areaLevel: (areaId: string) => AccessLevel | null | undefined;
   /** The level of the item; `null` when it does not open; `undefined` while unknown. */
   readonly itemLevel: (itemId: string) => AccessLevel | null | undefined;
+  /** Whether the caller holds the action; `undefined` while unknown. */
+  readonly holdsAction: (action: AdminConsoleAction) => boolean | undefined;
   /** The caller's administration roles; `undefined` while unknown. */
   readonly roles: readonly AdminConsoleRole[] | undefined;
   /** The active elevation; `null` when there is none; `undefined` while unknown. */
   readonly elevation: AdminConsoleElevation | null | undefined;
-  /**
-   * The `admin_console_areas` switch (R3.2, issue 2532): `true` for the six
-   * labelled areas, `false` for the two-group navigation; `undefined` while
-   * unknown.
-   */
-  readonly areasEnabled: boolean | undefined;
 }
 
 /** One read, aborted after `CONSOLE_TIMEOUT_MS` or when the query is cancelled. */
@@ -143,9 +144,12 @@ export function useAdminConsole(): AdminConsole {
     },
     areaLevel: (areaId) => (known === undefined ? undefined : levelOfArea(known, areaId)),
     itemLevel: (itemId) => (known === undefined ? undefined : levelOfItem(known, itemId)),
+    // Unknown (`undefined`) while the document is, and for a document without
+    // the list (an older server): page controls then stay enabled and the
+    // server decides, and Home shows no queue (it needs `true`).
+    holdsAction: (action) => known?.actions?.includes(action),
     roles: known?.roles,
     elevation: known === undefined ? undefined : known.elevation,
-    areasEnabled: known?.admin_console_areas,
   };
 }
 

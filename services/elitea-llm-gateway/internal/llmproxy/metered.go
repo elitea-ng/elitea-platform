@@ -310,6 +310,7 @@ func (h *Handler) MeteredAdmit(w http.ResponseWriter, r *http.Request) {
 		if v.retryAfter > 0 {
 			w.Header().Set("Retry-After", strconv.FormatInt(int64(v.retryAfter/time.Second)+1, 10))
 		}
+		h.publishRefusal(ctx, v) // delivered here (resource_signal.go)
 		writeBudgetRefusal(w, v)
 		return
 	}

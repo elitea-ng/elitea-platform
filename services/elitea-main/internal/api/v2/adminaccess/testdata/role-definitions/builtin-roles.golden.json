@@ -147,6 +147,16 @@
               "level": "read"
             },
             {
+              "id": "access-history",
+              "label_key": "pages.admin.console.item.access-history",
+              "level": "write"
+            },
+            {
+              "id": "break-glass",
+              "label_key": "pages.admin.console.item.break-glass",
+              "level": "write"
+            },
+            {
               "id": "data-retention",
               "label_key": "pages.admin.console.item.data-retention",
               "level": "write"
@@ -345,6 +355,16 @@
               "id": "audit-trail",
               "label_key": "pages.admin.console.item.audit-trail",
               "level": "read"
+            },
+            {
+              "id": "access-history",
+              "label_key": "pages.admin.console.item.access-history",
+              "level": "write"
+            },
+            {
+              "id": "break-glass",
+              "label_key": "pages.admin.console.item.break-glass",
+              "level": "write"
             },
             {
               "id": "data-retention",
@@ -547,6 +567,16 @@
               "id": "audit-trail",
               "label_key": "pages.admin.console.item.audit-trail",
               "level": "read"
+            },
+            {
+              "id": "access-history",
+              "label_key": "pages.admin.console.item.access-history",
+              "level": "read"
+            },
+            {
+              "id": "break-glass",
+              "label_key": "pages.admin.console.item.break-glass",
+              "level": "write"
             }
           ]
         }
@@ -562,7 +592,19 @@
       "status": "built_in",
       "locked": true,
       "permission_count": 1,
-      "areas": [],
+      "areas": [
+        {
+          "id": "security",
+          "label_key": "pages.admin.console.area.security",
+          "items": [
+            {
+              "id": "break-glass",
+              "label_key": "pages.admin.console.item.break-glass",
+              "level": "write"
+            }
+          ]
+        }
+      ],
       "held_by_caller": false,
       "assignable_by_caller": true,
       "self_refusal_code": "role_self_assignment"
