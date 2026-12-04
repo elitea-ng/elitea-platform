@@ -70,6 +70,7 @@ var mcpCategories = map[string]string{
 	"elitea_core/discovery":       "fixed internal entity discovery operations",
 	"applications":                "agents in this project whose version carries the `mcp` tag",
 	"elitea_core/applications":    "fixed internal application-builder operations",
+	"elitea_core/builder":         "fixed unified internal builder operations",
 	"elitea_core/project_context": "fixed internal project-context builder operations",
 	"elitea_core/skills":          "fixed internal skill-builder operations",
 	"elitea_core/toolkits":        "fixed internal toolkit-builder operations",

@@ -10,7 +10,10 @@ use bytes::Bytes;
 use tonic::transport::Channel;
 
 use crate::pb::internal_tool_service_client::InternalToolServiceClient;
-use crate::{Bearer, MAX_MESSAGE_BYTES, pb, trailer};
+use crate::{
+    Bearer, INTERNAL_OBO_METADATA_HEADER, InternalRunToken, MAX_MESSAGE_BYTES, pb,
+    scrub_internal_obo_tokens, trailer,
+};
 
 /// The trailer that carries a refusal (`InternalToolRefusalV1`).
 pub const REFUSAL_TRAILER: &str = "elitea-internal-tool-refusal-bin";
@@ -110,7 +113,7 @@ pub fn refusal(status: &tonic::Status) -> Option<Refusal> {
 fn rpc_error(error: pb::InternalToolRpcErrorV1) -> RpcError {
     RpcError {
         code: error.code,
-        message: error.message,
+        message: scrub_internal_obo_tokens(&error.message),
     }
 }
 
@@ -199,10 +202,25 @@ impl InternalToolClient {
         bearer: &Bearer,
         scope: &Scope,
     ) -> Result<Outcome, ToolCallError> {
+        self.list_tools_with_obo(bearer, None, scope).await
+    }
+
+    /// `tools/list` carrying an optional `eio1.` internal OBO token strictly in gRPC metadata.
+    ///
+    /// # Errors
+    ///
+    /// A refusal, the hop failing, or an answer with neither outcome.
+    pub async fn list_tools_with_obo(
+        &self,
+        bearer: &Bearer,
+        obo: Option<&InternalRunToken>,
+        scope: &Scope,
+    ) -> Result<Outcome, ToolCallError> {
         use pb::internal_tool_list_response_v1::Outcome as O;
-        let request = bearer.request(pb::InternalToolListRequestV1 {
+        let mut request = bearer.request(pb::InternalToolListRequestV1 {
             scope: Some(scope.message()),
         });
+        attach_obo_metadata(&mut request, obo);
         let answer = self
             .inner
             .clone()
@@ -230,11 +248,29 @@ impl InternalToolClient {
         name: &str,
         arguments: Bytes,
     ) -> Result<CallStream, ToolCallError> {
-        let request = bearer.request(pb::InternalToolCallRequestV1 {
+        self.call_tool_with_obo(bearer, None, scope, name, arguments)
+            .await
+    }
+
+    /// `tools/call` carrying an optional `eio1.` internal OBO token strictly in gRPC metadata.
+    ///
+    /// # Errors
+    ///
+    /// A refusal or the hop failing before the stream opened.
+    pub async fn call_tool_with_obo(
+        &self,
+        bearer: &Bearer,
+        obo: Option<&InternalRunToken>,
+        scope: &Scope,
+        name: &str,
+        arguments: Bytes,
+    ) -> Result<CallStream, ToolCallError> {
+        let mut request = bearer.request(pb::InternalToolCallRequestV1 {
             scope: Some(scope.message()),
             name: name.to_owned(),
             arguments_json: arguments,
         });
+        attach_obo_metadata(&mut request, obo);
         let stream = self
             .inner
             .clone()
@@ -258,14 +294,30 @@ impl InternalToolClient {
         bearer: &Bearer,
         invoke: InvokeToolkit,
     ) -> Result<Bytes, ToolCallError> {
+        self.invoke_toolkit_with_obo(bearer, None, invoke).await
+    }
+
+    /// Run one tool of a saved toolkit carrying an optional `eio1.` internal OBO
+    /// token strictly in gRPC metadata.
+    ///
+    /// # Errors
+    ///
+    /// A refusal, the hop failing, or a stream that ends without a result.
+    pub async fn invoke_toolkit_with_obo(
+        &self,
+        bearer: &Bearer,
+        obo: Option<&InternalRunToken>,
+        invoke: InvokeToolkit,
+    ) -> Result<Bytes, ToolCallError> {
         use pb::internal_tool_invoke_frame_v1::Frame;
-        let request = bearer.request(pb::InternalToolInvokeRequestV1 {
+        let mut request = bearer.request(pb::InternalToolInvokeRequestV1 {
             project_id: invoke.project_id,
             toolkit_id: invoke.toolkit_id,
             tool_name: invoke.tool_name,
             tool_params_json: invoke.tool_params,
             request_id: invoke.request_id,
         });
+        attach_obo_metadata(&mut request, obo);
         let mut stream = self
             .inner
             .clone()
@@ -484,4 +536,35 @@ pub struct InvokeToolkit {
     /// The JSON object of the tool's arguments; empty is `{}`.
     pub tool_params: Bytes,
     pub request_id: String,
+}
+
+fn attach_obo_metadata<T>(request: &mut tonic::Request<T>, obo: Option<&InternalRunToken>) {
+    if let Some(value) = obo.and_then(InternalRunToken::metadata) {
+        request
+            .metadata_mut()
+            .insert(INTERNAL_OBO_METADATA_HEADER, value);
+    }
+}
+
+#[cfg(test)]
+mod obo_tests {
+    use super::*;
+
+    #[test]
+    fn obo_token_attaches_only_in_sensitive_grpc_metadata() {
+        let token = InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("valid");
+        let mut req = tonic::Request::new(pb::InternalToolListRequestV1 {
+            scope: Some(pb::InternalToolScopeV1 {
+                project_id: 7,
+                scope: "elitea_core/builder".to_owned(),
+            }),
+        });
+        attach_obo_metadata(&mut req, Some(&token));
+        let md = req
+            .metadata()
+            .get(INTERNAL_OBO_METADATA_HEADER)
+            .expect("header");
+        assert!(md.is_sensitive());
+        assert_eq!(md.to_str().ok(), Some("eio1.eyJ2IjoxfQ.sig"));
+    }
 }

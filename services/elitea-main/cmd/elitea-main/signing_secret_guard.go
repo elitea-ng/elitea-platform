@@ -38,6 +38,9 @@ func requireStrongSigningSecrets(getenv func(string) string) error {
 	if err := secretstrength.CheckIfSet("APPLICATION_SECRET_KEY", getenv("APPLICATION_SECRET_KEY")); err != nil {
 		errs = append(errs, err)
 	}
+	if err := secretstrength.CheckIfSet("ELITEA_INTERNAL_OBO_SIGNING_KEY", getenv("ELITEA_INTERNAL_OBO_SIGNING_KEY")); err != nil {
+		errs = append(errs, err)
+	}
 	gatewayCheck := secretstrength.CheckIfSet
 	if strings.TrimSpace(getenv("LLM_GATEWAY_URL")) != "" {
 		gatewayCheck = secretstrength.Check

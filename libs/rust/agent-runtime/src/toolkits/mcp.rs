@@ -633,13 +633,17 @@ impl AdkHttpMcpConnector {
             .configured_bearer()
             .ok_or_else(unsupported_authority)?;
         let scope = scope_of(config.endpoint()).ok_or_else(invalid_configuration)?;
+        let mut toolset = InternalMcpToolset::new(
+            config.toolkit_name(),
+            client,
+            bearer.clone(),
+            scope,
+        );
+        if let Some(obo) = elitea_platform_rpc::InternalRunToken::new(bearer.expose()) {
+            toolset = toolset.with_internal_run_token(obo);
+        }
         Ok(McpSession {
-            toolset: Arc::new(InternalMcpToolset::new(
-                config.toolkit_name(),
-                client,
-                bearer,
-                scope,
-            )),
+            toolset: Arc::new(toolset),
             reuses_listings: false,
         })
     }
