@@ -11,9 +11,9 @@
 // (project). This sweeper deletes an epoch only when it is
 //
 //   - CLOSED: below the partition head's epoch. The open epoch is never
-//     deleted, whatever its age: a partition with no new signal keeps its
-//     open epoch past the maximum until its next write. Idle rotation comes
-//     with the signed epoch link (E0.7b, issue 2332);
+//     deleted, whatever its age. elitea-main closes an idle open epoch that
+//     holds a signal once it is past its boundary (the idle rotator of
+//     E0.7b, issue 2332), so it becomes deletable here;
 //   - EXPIRED: its newest row (the highest partition_seq; recorded_at is set
 //     by the database under the head lock) was recorded before now minus the
 //     security_signal maximum of the platform retention row;

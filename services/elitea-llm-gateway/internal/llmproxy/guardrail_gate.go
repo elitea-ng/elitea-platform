@@ -52,7 +52,8 @@ package llmproxy
 //
 // Every detector run is a guardrail.Verdict, merged per request in one
 // collector on the request context, and handed to the request log, which
-// writes gateway.guardrail_verdicts (internal/requestlog/verdicts.go).
+// writes gateway.guardrail_verdicts (internal/requestlog/verdicts.go), and
+// each non-pass verdict becomes one security signal (guardrail_signal.go).
 
 import (
 	"context"
@@ -69,7 +70,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
-	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
 // Refusal codes.
@@ -102,16 +102,6 @@ func guardrailCollector(ctx *schemas.BifrostContext) *guardrail.Collector {
 	col := guardrail.NewCollector()
 	ctx.SetValue(guardrailCollectorKey{}, col)
 	return col
-}
-
-// recordGuardrailVerdicts hands the request's verdicts to the request log.
-// Handlers defer it, so it runs after the last stage.
-func recordGuardrailVerdicts(ctx *schemas.BifrostContext) {
-	col, ok := ctx.Value(guardrailCollectorKey{}).(*guardrail.Collector)
-	if !ok {
-		return
-	}
-	requestlog.FromContext(ctx).SetGuardrailVerdicts(col.Verdicts())
 }
 
 // WithAgentResolver wires the agent resolver for agent-scoped rows. The

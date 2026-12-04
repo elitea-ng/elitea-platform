@@ -23,8 +23,11 @@
 
 **Limits.**
 
-- A partition with no new signal keeps its open epoch past the maximum until
-  its next write. Idle rotation comes with the signed epoch link (E0.7b).
+- Closed from release 7.11.0 (#2332, see
+  `2026-12-04-2332-signal-epoch-links.md`): elitea-main's idle rotation
+  closes an idle partition's open epoch once it is past its boundary. Before
+  that, a partition with no new signal kept its open epoch past the maximum
+  until its next write.
 - A legal hold does not pin security signal epochs yet: the sweep treats no
   epoch as held until a later release (E0.7c).
 - Coalescing window rows are not deleted by this routine yet.

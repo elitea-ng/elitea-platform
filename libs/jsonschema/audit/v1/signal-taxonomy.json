@@ -1,5 +1,5 @@
 {
-  "taxonomy_version": "1.4.0",
+  "taxonomy_version": "1.5.0",
   "default_window_seconds": 60,
   "types": [
     {
@@ -405,7 +405,9 @@
       "title": "Personal data on input or output",
       "dispositions": [
         "masked",
-        "blocked"
+        "blocked",
+        "flagged",
+        "warned"
       ],
       "default_severity": [
         {
@@ -415,6 +417,14 @@
         {
           "disposition": "blocked",
           "severity": "medium"
+        },
+        {
+          "disposition": "flagged",
+          "severity": "low"
+        },
+        {
+          "disposition": "warned",
+          "severity": "low"
         }
       ],
       "floor": false,
@@ -427,7 +437,9 @@
       "title": "Harm category reported on input or output",
       "dispositions": [
         "blocked",
-        "flagged"
+        "masked",
+        "flagged",
+        "warned"
       ],
       "default_severity": [
         {
@@ -435,7 +447,15 @@
           "severity": "medium"
         },
         {
+          "disposition": "masked",
+          "severity": "medium"
+        },
+        {
           "disposition": "flagged",
+          "severity": "medium"
+        },
+        {
+          "disposition": "warned",
           "severity": "medium"
         }
       ],
@@ -489,7 +509,8 @@
       "dispositions": [
         "blocked",
         "masked",
-        "flagged"
+        "flagged",
+        "warned"
       ],
       "default_severity": [
         {
@@ -502,6 +523,10 @@
         },
         {
           "disposition": "flagged",
+          "severity": "high"
+        },
+        {
+          "disposition": "warned",
           "severity": "high"
         }
       ],
@@ -1065,5 +1090,41 @@
       "window_key": "dedup_key"
     }
   ],
-  "detectors": []
+  "detectors": [
+    {
+      "component": "gateway-guardrail",
+      "name": "classifier",
+      "confidence": "medium"
+    },
+    {
+      "component": "gateway-guardrail",
+      "name": "custom-pattern",
+      "confidence": "low"
+    },
+    {
+      "component": "gateway-guardrail",
+      "name": "detector-failure",
+      "confidence": "high"
+    },
+    {
+      "component": "gateway-guardrail",
+      "name": "personal-data-pattern",
+      "confidence": "low"
+    },
+    {
+      "component": "gateway-guardrail",
+      "name": "personal-data-validated",
+      "confidence": "high"
+    },
+    {
+      "component": "gateway-guardrail",
+      "name": "secret-pattern",
+      "confidence": "low"
+    },
+    {
+      "component": "gateway-guardrail",
+      "name": "secret-validated",
+      "confidence": "high"
+    }
+  ]
 }

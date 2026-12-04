@@ -76,12 +76,15 @@ SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_subject:' 
 // ledger row whose actor or target is the surrogate (an address is personal
 // data, ADR-0058 decision 7). It updates the side column only, which the
 // append-only trigger admits; the chained keyed digest stays, so the chain
-// still verifies. It reads the chained form, as the ledger has no surrogate
+// still verifies. A chain.epoch_link row (EpochLinkType) names no person
+// and holds no client key; it is left out explicitly. It reads the chained
+// form, as the ledger has no surrogate
 // column: the scan is bounded to the rows that still hold a clear key.
 const clearSubjectClientKeysSQL = `
 UPDATE elitea_runtime.security_signals
    SET client_key = NULL
  WHERE client_key IS NOT NULL
+   AND signal_type <> 'chain.epoch_link'
    AND (convert_from(canonical, 'UTF8')::jsonb #>> '{actor,id}' = $1
         OR convert_from(canonical, 'UTF8')::jsonb #>> '{target,id}' = $1)`
 
