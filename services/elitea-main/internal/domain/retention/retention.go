@@ -26,6 +26,11 @@
 //     (internal/application/runevidence): main.step_content_retention
 //     expires and deletes stored step content by its recorded time;
 //     main.step_record_retention deletes whole runs by their last step.
+//   - security_signal: the security signal ledger, its windows, references and
+//     rule counters (ADR-0058 decision 7). Nothing enforces a maximum yet: the
+//     epoch sweeper is E0.7a2 (#2631), which marks the class enforced. Until
+//     then a non-null maximum is refused, so the page never shows a limit
+//     nothing applies.
 package retention
 
 import (
@@ -46,12 +51,13 @@ const (
 	ClassGatewayRequestLog DataClass = "gateway_request_log"
 	ClassAdminAudit        DataClass = "admin_audit"
 	ClassSecurityAudit     DataClass = "security_audit"
+	ClassSecuritySignal    DataClass = "security_signal"
 )
 
 // Classes are the data classes a policy can be stored for.
 var Classes = []DataClass{
 	ClassConversation, ClassAttachment, ClassStepContent, ClassStepRecord,
-	ClassGatewayRequestLog, ClassAdminAudit, ClassSecurityAudit,
+	ClassGatewayRequestLog, ClassAdminAudit, ClassSecurityAudit, ClassSecuritySignal,
 }
 
 // MaxAgeCeilingDays bounds every age at 100 years: a larger number is a typo,
@@ -81,6 +87,9 @@ var rules = map[DataClass]classRules{
 	ClassGatewayRequestLog: {floorDays: 1, forever: false, overridable: false, enforced: true},
 	ClassAdminAudit:        {floorDays: 7, forever: true, overridable: false, enforced: true},
 	ClassSecurityAudit:     {floorDays: 1, forever: true, overridable: false, enforced: true},
+	// ADR-0058: bounds 30 days to keep forever, a platform class only.
+	// enforced turns true with the epoch sweeper (E0.7a2, #2631).
+	ClassSecuritySignal: {floorDays: 30, forever: true, overridable: false, enforced: false},
 }
 
 // Validation errors. ErrInvalid wraps every refusal so a handler can map the
@@ -139,7 +148,10 @@ func ValidatePlatform(p Policy) error {
 		return nil
 	}
 	if !r.enforced {
-		return fmt.Errorf("%w: %s (attachments are deleted with their conversation)", ErrNotEnforced, p.Class)
+		if p.Class == ClassAttachment {
+			return fmt.Errorf("%w: %s (attachments are deleted with their conversation)", ErrNotEnforced, p.Class)
+		}
+		return fmt.Errorf("%w: %s", ErrNotEnforced, p.Class)
 	}
 	maxDays := *p.MaxAgeDays
 	if maxDays < r.floorDays || maxDays > MaxAgeCeilingDays {
