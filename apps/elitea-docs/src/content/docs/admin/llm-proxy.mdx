@@ -134,6 +134,14 @@ The gateway also checks model content. **Content guardrail** entries under **Adm
 
 Each check is a verdict without content in `gateway.guardrail_verdicts`. The verdicts have the same retention as the request log. See [Guardrail pipeline](/admin/enterprise-controls/content-controls#guardrail-pipeline).
 
+### Event ids and the verdict write
+
+Each request-log row and each verdict row has an `event_id`, a random UUID the gateway sets when it decides. A request gets its id when it arrives. Each detector outcome gets its own id, and its `request_event_id` names the request-log row of the same request. The security signal for the same fact has the same id, so a signal that arrives late and a signal rebuilt from these rows count as one. Rows written before the upgrade have no id (`NULL`). Rows written by a gateway that started before the database migration also have none.
+
+Verdicts are written with the request log in batches. When a write fails, the gateway tries it again twice (after 100 ms and after 400 ms). Rows that still fail stay in memory and are written first with the next batch. That queue holds at most 12,000 verdicts. When it is full, the oldest verdicts are dropped and counted in `gateway_guardrail_verdict_write_failures_total`, with one log line when dropping starts and one when the queue drains. Verdicts still in the queue when the gateway shuts down cleanly are counted the same way. A gateway that is killed without a shutdown loses its queue without counting it. The 12,000-row limit is a setting in the gateway code and can be changed (#2342).
+
+When the request-log buffer is full, the gateway drops new records. `gateway_request_log_dropped_total` on the gateway's `/metrics` counts them.
+
 ## Read status, usage, logs, and alerts
 
 <Accordion title="Status">

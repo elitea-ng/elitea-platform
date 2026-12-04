@@ -198,6 +198,11 @@ func hasEventID(records []Record) bool {
 // the tool rows keep their provider, model and status and lose only the four
 // metered columns. A batch with no tool row never names those columns, so the
 // skew of 0174 costs model traffic nothing.
+//
+// The event id (ADR-0058 E1.1, shared 0300) is a group of its own with its own
+// latch (eventIDUntil): a pod that rolls out before 0300 writes its rows
+// without the id (a NULL event_id, which the reconcile routine skips) and
+// loses no row.
 func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 	if s == nil || len(records) == 0 {
 		return nil
