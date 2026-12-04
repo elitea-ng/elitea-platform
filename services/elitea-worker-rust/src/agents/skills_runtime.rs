@@ -36,8 +36,9 @@ use crate::sandbox::skill_script::{
     SKILL_SCRIPT_MAX_STDIN_BYTES, SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
     SKILL_SCRIPT_MAX_TIMEOUT_SECONDS, SKILL_SCRIPT_MIN_TIMEOUT_SECONDS, SkillOutputInspection,
     SkillScriptExecutionReceipt, SkillScriptInputArtifact, SkillScriptSpec,
-    compute_output_manifest_sha256, hex_lower, inspect_single_output_bytes,
-    redact_and_bound_output, valid_clean_rel_path, valid_skill_script_path,
+    SkillScriptUploadedArtifact, compute_output_manifest_sha256, hex_lower,
+    inspect_single_output_bytes, redact_and_bound_output, valid_clean_rel_path,
+    valid_skill_script_path,
 };
 
 pub(crate) const SKILL_RUNTIME_TOOLSET_NAME: &str = "elitea_skills_runtime";
@@ -329,10 +330,17 @@ impl SkillArtifactRegistry {
     }
 }
 
+/// Cached receipt + uploaded artifact descriptors for crash-safe reconciliation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct CachedSkillScriptReceipt {
+    pub receipt: SkillScriptExecutionReceipt,
+    pub uploaded_artifacts: Vec<SkillScriptUploadedArtifact>,
+}
+
 /// Activation-keyed terminal receipt store supporting Worker-local crash reconciliation.
 #[derive(Clone, Default)]
 pub(crate) struct SkillScriptReceiptCache {
-    receipts: Arc<Mutex<BTreeMap<[u8; 32], SkillScriptExecutionReceipt>>>,
+    receipts: Arc<Mutex<BTreeMap<[u8; 32], CachedSkillScriptReceipt>>>,
 }
 
 impl SkillScriptReceiptCache {
@@ -341,14 +349,18 @@ impl SkillScriptReceiptCache {
     }
 
     #[must_use]
-    pub(crate) fn get(&self, activation_key: &[u8; 32]) -> Option<SkillScriptExecutionReceipt> {
+    pub(crate) fn get(&self, activation_key: &[u8; 32]) -> Option<CachedSkillScriptReceipt> {
         self.receipts
             .lock()
             .ok()
             .and_then(|guard| guard.get(activation_key).cloned())
     }
 
-    pub(crate) fn record(&self, activation_key: [u8; 32], receipt: SkillScriptExecutionReceipt) {
+    pub(crate) fn record(
+        &self,
+        activation_key: [u8; 32],
+        receipt: CachedSkillScriptReceipt,
+    ) {
         if let Ok(mut guard) = self.receipts.lock() {
             guard.insert(activation_key, receipt);
         }
@@ -502,6 +514,7 @@ impl ToolCallConfirmation for UntrustedSkillScriptGate {
 pub(crate) struct SkillRuntimeContext {
     pub project_id: i64,
     pub execution_id: String,
+    #[allow(dead_code, reason = "Retained on turn context for diagnostics")]
     pub generation: u64,
     pub conversation_id: String,
     pub unattended: bool,
@@ -680,6 +693,13 @@ pub(crate) struct RunSkillScriptTool {
     ctx: SkillRuntimeContext,
 }
 
+struct StagedSkillOutput {
+    uploaded: SkillScriptUploadedArtifact,
+    collector_item: AgentExecutionOutputAttachmentV1,
+    registry_entry: RegisteredSkillArtifact,
+    summary: Value,
+}
+
 impl RunSkillScriptTool {
     pub(crate) fn new(ctx: SkillRuntimeContext) -> Self {
         Self { ctx }
@@ -851,7 +871,14 @@ impl RunSkillScriptTool {
         &self,
         activation_key: &[u8; 32],
         raw_outputs: &[RawOutputFile],
-    ) -> Result<(SkillOutputInspection, Vec<Value>), Value> {
+    ) -> Result<
+        (
+            SkillOutputInspection,
+            Vec<SkillScriptUploadedArtifact>,
+            Vec<Value>,
+        ),
+        Value,
+    > {
         if raw_outputs.len() > SKILL_SCRIPT_MAX_OUTPUT_FILES {
             return Err(json!({"error": "output_inspection_failed", "reason": "too_many_files"}));
         }
@@ -891,12 +918,14 @@ impl RunSkillScriptTool {
         let output_manifest_sha256 = compute_output_manifest_sha256(&manifest_files)
             .map_err(|err| json!({"error": "output_inspection_failed", "reason": err}))?;
 
-        let artifact_summaries = self.upload_validated_outputs(activation_key, &entries).await?;
+        let (uploaded_artifacts, artifact_summaries) =
+            self.upload_validated_outputs(activation_key, &entries).await?;
         Ok((
             SkillOutputInspection {
                 files: entries,
                 output_manifest_sha256,
             },
+            uploaded_artifacts,
             artifact_summaries,
         ))
     }
@@ -905,9 +934,9 @@ impl RunSkillScriptTool {
         &self,
         activation_key: &[u8; 32],
         entries: &[InspectedOutputEntry],
-    ) -> Result<Vec<Value>, Value> {
+    ) -> Result<(Vec<SkillScriptUploadedArtifact>, Vec<Value>), Value> {
         if entries.is_empty() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         }
         let Some(store) = &self.ctx.artifact_store else {
             return Err(json!({"error": "artifact_store_unavailable"}));
@@ -915,101 +944,183 @@ impl RunSkillScriptTool {
         let bucket = store.attachment_bucket().await;
         let activation_hex = hex_lower(activation_key);
         let activation_prefix = &activation_hex[..16];
-        let mut summaries = Vec::with_capacity(entries.len());
+        let mut staged = Vec::with_capacity(entries.len());
 
         for entry in entries {
-            let key = deterministic_output_object_key(
-                &self.ctx.conversation_id,
-                activation_prefix,
-                &entry.file.path,
+            staged.push(
+                self.upload_one_output(
+                    store.as_ref(),
+                    &bucket,
+                    activation_key,
+                    activation_prefix,
+                    entry,
+                )
+                .await?,
             );
-            store
-                .put_object(&bucket, &key, &entry.file.mime_type, entry.bytes.clone())
-                .await
-                .map_err(|err| {
-                    json!({
-                        "error": "output_artifact_upload_failed",
-                        "path": entry.file.path,
-                        "detail": err
-                    })
-                })?;
+        }
 
-            let art_id = attachment_id(&AttachmentReference::stored(&bucket, &key));
-            let item_uuid = deterministic_attachment_item_uuid(activation_key, &entry.file.path);
-            let attachment_type = if entry.file.kind == "image" {
-                "image"
-            } else {
-                "file"
-            };
-            let chunks = json!([{
-                "type": "text",
-                "text": format!("Generated file: {} ({}, {} bytes)", entry.file.path, entry.file.mime_type, entry.file.size_bytes),
-                "elitea_attachment": {
-                    "bucket": bucket,
-                    "name": key,
-                    "filepath": entry.file.path,
-                    "media_type": entry.file.mime_type,
-                    "item_id": item_uuid,
-                    "sha256": entry.file.sha256,
-                    "size_bytes": entry.file.size_bytes,
-                    "needs_content_extraction": false
-                }
-            }]);
-            if let Some(collector) = &self.ctx.output_attachments {
-                let item = AgentExecutionOutputAttachmentV1 {
-                    item_id: item_uuid,
-                    name: key.clone(),
-                    bucket: bucket.clone(),
-                    attachment_type: attachment_type.to_owned(),
-                    content: serde_json::to_vec(&chunks).unwrap_or_default(),
-                    media_type: entry.file.mime_type.clone(),
-                    size_bytes: entry.file.size_bytes,
-                    sha256: entry.file.sha256.clone(),
-                };
-                if let Err(err) = collector.push(item) {
+        // All PutObject uploads succeeded; commit in-memory collector & registry atomically.
+        if let Some(collector) = &self.ctx.output_attachments {
+            for item in &staged {
+                if let Err(err) = collector.push(item.collector_item.clone()) {
                     return Err(json!({
                         "error": "output_attachment_linkage_failed",
                         "detail": err
                     }));
                 }
             }
-
-            self.ctx.artifact_registry.insert(RegisteredSkillArtifact {
-                artifact_id: art_id.clone(),
-                bucket: bucket.clone(),
-                object_key: key,
-                rel_path: entry.file.path.clone(),
-                mime_type: entry.file.mime_type.clone(),
-                size_bytes: entry.file.size_bytes,
-                sha256: entry.file.sha256.clone(),
-                kind: entry.file.kind.clone(),
-            });
-
-            summaries.push(json!({
-                "artifact_id": art_id,
-                "path": entry.file.path,
-                "mime_type": entry.file.mime_type,
-                "size_bytes": entry.file.size_bytes,
-                "sha256": entry.file.sha256,
-                "kind": entry.file.kind,
-                "reusable_as_input": true
-            }));
         }
-        Ok(summaries)
+        let mut uploaded_records = Vec::with_capacity(staged.len());
+        let mut summaries = Vec::with_capacity(staged.len());
+        for item in staged {
+            self.ctx.artifact_registry.insert(item.registry_entry);
+            uploaded_records.push(item.uploaded);
+            summaries.push(item.summary);
+        }
+        Ok((uploaded_records, summaries))
     }
 
-    fn compact_receipt_response(receipt: &SkillScriptExecutionReceipt) -> Value {
-        let artifacts: Vec<Value> = receipt
-            .artifacts
-            .iter()
-            .map(|a| {
+    async fn upload_one_output(
+        &self,
+        store: &dyn SkillArtifactStore,
+        bucket: &str,
+        activation_key: &[u8; 32],
+        activation_prefix: &str,
+        entry: &InspectedOutputEntry,
+    ) -> Result<StagedSkillOutput, Value> {
+        let key = deterministic_output_object_key(
+            &self.ctx.conversation_id,
+            activation_prefix,
+            &entry.file.path,
+        );
+        store
+            .put_object(bucket, &key, &entry.file.mime_type, entry.bytes.clone())
+            .await
+            .map_err(|err| {
                 json!({
-                    "artifact_id": a.path,
-                    "path": a.path,
-                    "mime_type": a.mime_type,
-                    "size_bytes": a.size_bytes,
-                    "sha256": a.sha256,
-                    "kind": a.kind,
+                    "error": "output_artifact_upload_failed",
+                    "path": entry.file.path,
+                    "detail": err
+                })
+            })?;
+
+        let art_id = attachment_id(&AttachmentReference::stored(bucket, &key));
+        let item_uuid = deterministic_attachment_item_uuid(activation_key, &entry.file.path);
+        let collector_item = AgentExecutionOutputAttachmentV1 {
+            item_id: item_uuid.clone(),
+            name: key.clone(),
+            bucket: bucket.to_owned(),
+            attachment_type: if entry.file.kind == "image" {
+                "image".to_owned()
+            } else {
+                "file".to_owned()
+            },
+            content: serde_json::to_vec(&json!([{
+                "type": "text",
+                "text": format!("Generated file: {} ({}, {} bytes)", entry.file.path, entry.file.mime_type, entry.file.size_bytes),
+                "elitea_attachment": {
+                    "bucket": bucket,
+                    "name": key,
+                    "filepath": format!("/{bucket}/{key}"),
+                    "media_type": entry.file.mime_type,
+                    "item_id": item_uuid,
+                    "sha256": entry.file.sha256,
+                    "size_bytes": entry.file.size_bytes,
+                    "needs_content_extraction": false
+                }
+            }]))
+            .unwrap_or_default(),
+            media_type: entry.file.mime_type.clone(),
+            size_bytes: entry.file.size_bytes,
+            sha256: entry.file.sha256.clone(),
+        };
+        let registry_entry = RegisteredSkillArtifact {
+            artifact_id: art_id.clone(),
+            bucket: bucket.to_owned(),
+            object_key: key.clone(),
+            rel_path: entry.file.path.clone(),
+            mime_type: entry.file.mime_type.clone(),
+            size_bytes: entry.file.size_bytes,
+            sha256: entry.file.sha256.clone(),
+            kind: entry.file.kind.clone(),
+        };
+        let summary = json!({
+            "artifact_id": art_id,
+            "path": entry.file.path,
+            "mime_type": entry.file.mime_type,
+            "size_bytes": entry.file.size_bytes,
+            "sha256": entry.file.sha256,
+            "kind": entry.file.kind,
+            "reusable_as_input": true
+        });
+        Ok(StagedSkillOutput {
+            uploaded: SkillScriptUploadedArtifact {
+                artifact_id: art_id,
+                bucket: bucket.to_owned(),
+                object_key: key,
+                item_uuid,
+                file: entry.file.clone(),
+            },
+            collector_item,
+            registry_entry,
+            summary,
+        })
+    }
+
+    fn compact_receipt_response(&self, cached: &CachedSkillScriptReceipt) -> Value {
+        let receipt = &cached.receipt;
+        let artifacts: Vec<Value> = cached
+            .uploaded_artifacts
+            .iter()
+            .map(|u| {
+                self.ctx.artifact_registry.insert(RegisteredSkillArtifact {
+                    artifact_id: u.artifact_id.clone(),
+                    bucket: u.bucket.clone(),
+                    object_key: u.object_key.clone(),
+                    rel_path: u.file.path.clone(),
+                    mime_type: u.file.mime_type.clone(),
+                    size_bytes: u.file.size_bytes,
+                    sha256: u.file.sha256.clone(),
+                    kind: u.file.kind.clone(),
+                });
+                if let Some(collector) = &self.ctx.output_attachments {
+                    let attachment_type = if u.file.kind == "image" {
+                        "image"
+                    } else {
+                        "file"
+                    };
+                    let chunks = json!([{
+                        "type": "text",
+                        "text": format!("Generated file: {} ({}, {} bytes)", u.file.path, u.file.mime_type, u.file.size_bytes),
+                        "elitea_attachment": {
+                            "bucket": u.bucket,
+                            "name": u.object_key,
+                            "filepath": format!("/{}/{}", u.bucket, u.object_key),
+                            "media_type": u.file.mime_type,
+                            "item_id": u.item_uuid,
+                            "sha256": u.file.sha256,
+                            "size_bytes": u.file.size_bytes,
+                            "needs_content_extraction": false
+                        }
+                    }]);
+                    let _ = collector.push(AgentExecutionOutputAttachmentV1 {
+                        item_id: u.item_uuid.clone(),
+                        name: u.object_key.clone(),
+                        bucket: u.bucket.clone(),
+                        attachment_type: attachment_type.to_owned(),
+                        content: serde_json::to_vec(&chunks).unwrap_or_default(),
+                        media_type: u.file.mime_type.clone(),
+                        size_bytes: u.file.size_bytes,
+                        sha256: u.file.sha256.clone(),
+                    });
+                }
+                json!({
+                    "artifact_id": u.artifact_id,
+                    "path": u.file.path,
+                    "mime_type": u.file.mime_type,
+                    "size_bytes": u.file.size_bytes,
+                    "sha256": u.file.sha256,
+                    "kind": u.file.kind,
                     "reusable_as_input": true
                 })
             })
@@ -1110,12 +1221,11 @@ impl Tool for RunSkillScriptTool {
 
         let activation_key = derive_activation_key(
             &self.ctx.execution_id,
-            self.ctx.generation,
             tool_ctx.function_call_id(),
             &spec,
         );
         if let Some(cached) = self.ctx.receipt_cache.get(&activation_key) {
-            return Ok(Self::compact_receipt_response(&cached));
+            return Ok(self.compact_receipt_response(&cached));
         }
 
         let skill_files = match self.hydrate_skill_package(skill).await {
@@ -1231,35 +1341,40 @@ impl RunSkillScriptTool {
         let stderr_summary =
             redact_and_bound_output(&outcome.stderr, SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES);
 
-        let (inspection, artifact_summaries) = if outcome.exit_code == 0 && outcome.status == "completed" {
-            match self
-                .inspect_and_publish_outputs(&activation_key, &outcome.raw_output_files)
-                .await
-            {
-                Ok(pair) => pair,
-                Err(resp) => return Ok(resp),
-            }
-        } else {
-            let empty_digest = compute_output_manifest_sha256(&[]).unwrap_or_default();
-            (
-                SkillOutputInspection {
-                    files: Vec::new(),
-                    output_manifest_sha256: empty_digest,
-                },
-                Vec::new(),
-            )
-        };
+        let (inspection, uploaded_artifacts, artifact_summaries) =
+            if outcome.exit_code == 0 && outcome.status == "completed" {
+                match self
+                    .inspect_and_publish_outputs(&activation_key, &outcome.raw_output_files)
+                    .await
+                {
+                    Ok(tuple) => tuple,
+                    Err(resp) => return Ok(resp),
+                }
+            } else {
+                let empty_digest = compute_output_manifest_sha256(&[]).unwrap_or_default();
+                (
+                    SkillOutputInspection {
+                        files: Vec::new(),
+                        output_manifest_sha256: empty_digest,
+                    },
+                    Vec::new(),
+                    Vec::new(),
+                )
+            };
 
-        let receipt = SkillScriptExecutionReceipt {
-            status: outcome.status.clone(),
-            exit_code: outcome.exit_code,
-            duration_ms: outcome.duration_ms,
-            stdout_summary: stdout_summary.clone(),
-            stderr_summary: stderr_summary.clone(),
-            output_manifest_sha256: inspection.output_manifest_sha256.clone(),
-            artifacts: inspection.files.into_iter().map(|e| e.file).collect(),
+        let cached = CachedSkillScriptReceipt {
+            receipt: SkillScriptExecutionReceipt {
+                status: outcome.status.clone(),
+                exit_code: outcome.exit_code,
+                duration_ms: outcome.duration_ms,
+                stdout_summary: stdout_summary.clone(),
+                stderr_summary: stderr_summary.clone(),
+                output_manifest_sha256: inspection.output_manifest_sha256.clone(),
+                artifacts: inspection.files.into_iter().map(|e| e.file).collect(),
+            },
+            uploaded_artifacts,
         };
-        self.ctx.receipt_cache.record(activation_key, receipt);
+        self.ctx.receipt_cache.record(activation_key, cached);
 
         Ok(json!({
             "status": outcome.status,
@@ -1389,7 +1504,6 @@ fn clean_input_rel_path(object_key: &str, fallback_id: &str) -> String {
 
 pub(crate) fn derive_activation_key(
     execution_id: &str,
-    generation: u64,
     function_call_id: &str,
     spec: &SkillScriptSpec,
 ) -> [u8; 32] {
@@ -1397,7 +1511,6 @@ pub(crate) fn derive_activation_key(
     ctx.update(ACTIVATION_KEY_DOMAIN);
     for part in [
         execution_id.as_bytes(),
-        &generation.to_be_bytes(),
         function_call_id.as_bytes(),
         &spec.canonical_digest(),
     ] {
@@ -1414,8 +1527,19 @@ pub(crate) fn deterministic_output_object_key(
     activation_prefix: &str,
     rel_path: &str,
 ) -> String {
-    let prefix = format!("{conversation_id}/skill-out/{activation_prefix}/");
-    let candidate = format!("{prefix}{rel_path}");
+    let flat_rel: String = rel_path
+        .replace('/', "--")
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let flat_name = format!("skill-out-{activation_prefix}--{flat_rel}");
+    let candidate = format!("{conversation_id}/{flat_name}");
     if candidate.len() <= MAX_ATTACHMENT_KEY_BYTES {
         return candidate;
     }
@@ -1425,7 +1549,11 @@ pub(crate) fn deterministic_output_object_key(
         .filter(|e| e.len() <= 16)
         .unwrap_or_default();
     let hash_hex = hex_lower(digest::digest(&digest::SHA256, rel_path.as_bytes()).as_ref());
-    format!("{prefix}{}{}", &hash_hex[..24], ext)
+    format!(
+        "{conversation_id}/skill-out-{activation_prefix}--{}{}",
+        &hash_hex[..24],
+        ext
+    )
 }
 
 fn deterministic_attachment_item_uuid(activation_key: &[u8; 32], rel_path: &str) -> String {

@@ -1086,7 +1086,10 @@ impl OrdinaryNativeAgentAssembler {
                 execution_id: context.execution_id().to_owned(),
                 generation: runtime_context.redemption_binding().generation,
                 conversation_id: conversation_id.clone(),
-                unattended: profile.unattended_grant().is_some(),
+                unattended: profile.unattended_grant().is_some()
+                    || profile
+                        .floor()
+                        .is_some_and(|floor| floor.unattended_tools_only),
                 skills: admitted_skills.clone(),
                 reader,
                 artifact_store,
@@ -1231,6 +1234,7 @@ impl OrdinaryNativeAgentAssembler {
             ASK_USER_TOOLSET_NAME.to_owned(),
             super::instruction_authority::TOOLSET_NAME.to_owned(),
             super::attachment_tools::TOOLSET_NAME.to_owned(),
+            super::skills_runtime::SKILL_RUNTIME_TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::planner::TOOLSET_NAME.to_owned(),
             elitea_agent_runtime::lazy_tools::TOOLSET_NAME.to_owned(),
             "elitea_nested_applications".to_owned(),
@@ -1485,7 +1489,10 @@ impl OrdinaryNativeAgentAssembler {
         .with_toolkit_attribution(toolkit_attribution)
         .with_egress(Arc::clone(tool_policy.egress()));
         let bindings = if let Some(catalog) = untrusted_skill_scripts {
-            let unattended = profile.unattended_grant().is_some();
+            let unattended = profile.unattended_grant().is_some()
+                || profile
+                    .floor()
+                    .is_some_and(|floor| floor.unattended_tools_only);
             bindings
                 .with_untrusted_skill_script(catalog.clone())
                 .with_skill_script_gate(|next| {

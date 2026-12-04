@@ -185,6 +185,7 @@ impl PodPolicy {
             "capabilities": {"drop": ["ALL"]},
         });
         base["spec"]["containers"][0]["volumeMounts"] = json!([
+            {"name": "workspace", "mountPath": "/workspace", "readOnly": false},
             {"name": "skill", "mountPath": "/workspace/skill", "readOnly": true},
             {"name": "skill-refs", "mountPath": "/workspace/skill/references", "readOnly": true},
             {"name": "skill-assets", "mountPath": "/workspace/skill/assets", "readOnly": true},
@@ -192,7 +193,60 @@ impl PodPolicy {
             {"name": "out", "mountPath": "/workspace/out", "readOnly": false},
             {"name": "tmp", "mountPath": "/workspace/tmp", "readOnly": false},
         ]);
+        base["spec"]["initContainers"] = json!([
+            {
+                "name": "skill-hydrator",
+                "image": self.image,
+                "imagePullPolicy": "Never",
+                "env": [],
+                "workingDir": "/workspace",
+                "command": [
+                    "sh",
+                    "-c",
+                    "while [ ! -f /workspace/.elitea-hydrated ]; do sleep 0.1; done"
+                ],
+                "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "readOnlyRootFilesystem": true,
+                    "capabilities": {"drop": ["ALL"]},
+                },
+                "resources": {
+                    "requests": {"cpu": "50m", "memory": "64Mi"},
+                    "limits": {"cpu": "250m", "memory": "128Mi"},
+                },
+                "volumeMounts": [
+                    {"name": "workspace", "mountPath": "/workspace", "readOnly": false},
+                    {"name": "skill", "mountPath": "/workspace/skill", "readOnly": false},
+                    {"name": "skill-refs", "mountPath": "/workspace/skill/references", "readOnly": false},
+                    {"name": "skill-assets", "mountPath": "/workspace/skill/assets", "readOnly": false},
+                    {"name": "in", "mountPath": "/workspace/in", "readOnly": false},
+                ],
+            }
+        ]);
+        if let Some(containers) = base["spec"]["containers"].as_array_mut() {
+            containers.push(json!({
+                "name": "output-harvester",
+                "image": self.image,
+                "imagePullPolicy": "Never",
+                "env": [],
+                "workingDir": "/workspace",
+                "command": ["sh", "-c", "while true; do sleep 1; done"],
+                "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "readOnlyRootFilesystem": true,
+                    "capabilities": {"drop": ["ALL"]},
+                },
+                "resources": {
+                    "requests": {"cpu": "10m", "memory": "16Mi"},
+                    "limits": {"cpu": "50m", "memory": "64Mi"},
+                },
+                "volumeMounts": [
+                    {"name": "out", "mountPath": "/workspace/out", "readOnly": true},
+                ],
+            }));
+        }
         base["spec"]["volumes"] = json!([
+            {"name": "workspace", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
             {"name": "skill", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
             {"name": "skill-refs", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
             {"name": "skill-assets", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
@@ -265,6 +319,19 @@ pub fn confirmed_terminated(
     else {
         return Ok(false);
     };
+    let is_skill_script = pod
+        .pointer("/metadata/labels/sandbox.elitea.ai~1mode")
+        .and_then(Value::as_str)
+        == Some("skill-script");
+    if is_skill_script {
+        return Ok(statuses.iter().any(|status| {
+            status.get("name").and_then(Value::as_str) == Some("code")
+                && status
+                    .pointer("/state/terminated/exitCode")
+                    .and_then(Value::as_i64)
+                    .is_some()
+        }));
+    }
     Ok(statuses.len() == 1
         && statuses[0].get("name").and_then(Value::as_str) == Some("code")
         && statuses[0]
@@ -373,6 +440,7 @@ mod tests {
         assert_eq!(container["securityContext"]["capabilities"]["drop"], json!(["ALL"]));
         let mounts = container["volumeMounts"].as_array().unwrap();
         for (path, expected_ro) in [
+            ("/workspace", false),
             ("/workspace/skill", true),
             ("/workspace/skill/references", true),
             ("/workspace/skill/assets", true),
@@ -386,6 +454,22 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing mount {path}"));
             assert_eq!(m["readOnly"], expected_ro, "readOnly mismatch for {path}");
         }
+        assert_eq!(pod["spec"]["initContainers"][0]["name"], "skill-hydrator");
+        assert_eq!(pod["spec"]["containers"][1]["name"], "output-harvester");
+        assert_eq!(
+            pod["spec"]["containers"][1]["volumeMounts"][0]["readOnly"],
+            true
+        );
+        let mut skill_pod_terminated = pod.clone();
+        let identity = PodIdentity::new(&[1; 32], &[2; 32]);
+        skill_pod_terminated["metadata"]["uid"] = json!("skill-uid-1");
+        skill_pod_terminated["status"] = json!({
+            "containerStatuses": [
+                {"name": "code", "state": {"terminated": {"exitCode": 0}}},
+                {"name": "output-harvester", "state": {"running": {"startedAt": "2026-01-01T00:00:00Z"}}}
+            ]
+        });
+        assert!(confirmed_terminated(&skill_pod_terminated, &identity, "skill-uid-1").unwrap());
         let policy = skill_script_deny_network_policy("sandbox").unwrap();
         assert_eq!(policy["kind"], "NetworkPolicy");
         assert_eq!(policy["spec"]["policyTypes"], json!(["Ingress", "Egress"]));

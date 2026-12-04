@@ -427,6 +427,15 @@ struct FakeSupervisor {
 type HoldRule = Arc<dyn Fn(usize, &serde_json::Value) -> bool + Send + Sync>;
 #[tonic::async_trait]
 impl SandboxSupervisorService for FakeSupervisor {
+    type FetchSkillScriptOutputsStream = tokio_stream::wrappers::ReceiverStream<
+        Result<pb::FetchSkillScriptOutputsResponseV1, Status>,
+    >;
+    async fn fetch_skill_script_outputs(
+        &self,
+        _: Request<pb::FetchSkillScriptOutputsRequestV1>,
+    ) -> Result<Response<Self::FetchSkillScriptOutputsStream>, Status> {
+        Err(Status::unimplemented("skill script outputs disabled"))
+    }
     async fn submit_sandbox_job(
         &self,
         request: Request<pb::SubmitSandboxJobRequestV1>,

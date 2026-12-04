@@ -60,6 +60,8 @@ pub struct DockerSupervisor {
     native_platform: Option<super::native_bundle::NativePlatform>,
     compiled_profile: Option<std::sync::Arc<super::compiled_snapshot::SnapshotProfile>>,
     pending_cleanups: PendingRuntimeCleanups,
+    skill_inputs: super::skill_script_runtime::SkillInputStaging,
+    skill_outputs: super::skill_script_runtime::SkillOutputStaging,
 }
 
 /// Receipts contain untrusted code output. Graph state projection remains a
@@ -155,6 +157,12 @@ impl DockerSupervisor {
         {
             return Err(SupervisorError::Invalid);
         }
+        let staging_root = super::skill_script_runtime::default_skill_staging_root(&owner);
+        let skill_inputs = super::skill_script_runtime::SkillInputStaging::new(staging_root.join("in"))
+            .map_err(|_| SupervisorError::Invalid)?;
+        let skill_outputs =
+            super::skill_script_runtime::SkillOutputStaging::new(staging_root.join("out"))
+                .map_err(|_| SupervisorError::Invalid)?;
         Ok(Self {
             ledger,
             runtime,
@@ -169,7 +177,61 @@ impl DockerSupervisor {
             native_platform: None,
             compiled_profile: None,
             pending_cleanups: PendingRuntimeCleanups::default(),
+            skill_inputs,
+            skill_outputs,
         })
+    }
+
+    pub(crate) fn stage_skill_chunk(
+        &self,
+        scope: &JobScope,
+        chunk: &super::skill_script::SkillHydrationChunk,
+        expected_sha256: &str,
+        expected_size: u64,
+    ) -> Result<bool, SupervisorError> {
+        let identity = scope.runtime_identity()?;
+        self.skill_inputs
+            .stage_chunk(
+                identity.job_key(),
+                identity.request_digest(),
+                chunk,
+                expected_sha256,
+                expected_size,
+            )
+            .map_err(|_| SupervisorError::Invalid)
+    }
+
+    pub(crate) async fn read_staged_skill_outputs(
+        &self,
+        scope: &JobScope,
+    ) -> Result<
+        Option<(
+            String,
+            Vec<(super::skill_script::InspectedOutputFile, Vec<u8>)>,
+        )>,
+        SupervisorError,
+    > {
+        let record = self.ledger.read(scope).await?;
+        if record.phase != Phase::Completed {
+            return Ok(None);
+        }
+        let identity = scope.runtime_identity()?;
+        let Some(manifest) = self
+            .skill_outputs
+            .read_manifest(identity.job_key(), identity.request_digest())
+            .map_err(|_| SupervisorError::Receipt)?
+        else {
+            return Ok(None);
+        };
+        let mut out = Vec::with_capacity(manifest.files.len());
+        for (idx, meta) in manifest.files.iter().enumerate() {
+            let bytes = self
+                .skill_outputs
+                .read_file_verified(identity.job_key(), identity.request_digest(), idx, meta)
+                .map_err(|_| SupervisorError::Receipt)?;
+            out.push((meta.clone(), bytes));
+        }
+        Ok(Some((manifest.output_manifest_sha256, out)))
     }
 
     pub(crate) fn configured_concurrency(&self) -> usize {
@@ -616,7 +678,10 @@ impl DockerSupervisor {
             return Ok(Some(expired));
         }
         let manifest = request.manifest().map_err(|_| SupervisorError::Invalid)?;
-        let identity = match self.provision_inert(scope, lease, &manifest).await? {
+        let identity = match self
+            .provision_inert(scope, lease, &manifest, Some(request))
+            .await?
+        {
             InertJob::Ready(identity) => identity,
             InertJob::Stopped(stopped) => return Ok(Some(stopped)),
         };
@@ -737,6 +802,7 @@ impl DockerSupervisor {
         scope: &JobScope,
         lease: &JobLease,
         manifest: &adk_sandbox::workspace::Manifest,
+        request: Option<&PreparedJob>,
     ) -> Result<InertJob, SupervisorError> {
         let identity = self.bound_identity(scope).await?;
         if !self
@@ -748,10 +814,30 @@ impl DockerSupervisor {
             if identity.runtime_id().is_some() {
                 return Err(SupervisorError::Receipt);
             }
-            self.runtime
-                .prepare(&identity, manifest)
-                .await
-                .map_err(SupervisorError::Runtime)?;
+            if let Some(job) = request
+                && let Some(spec) = job.skill_script()
+            {
+                let (skill_tar, input_tar) = self
+                    .skill_inputs
+                    .build_skill_script_tars(
+                        identity.job_key(),
+                        identity.request_digest(),
+                        job,
+                        spec,
+                    )
+                    .map_err(|_| SupervisorError::Invalid)?;
+                self.runtime
+                    .prepare_skill_script(&identity, manifest, spec, &skill_tar, &input_tar)
+                    .await
+                    .map_err(SupervisorError::Runtime)?;
+                self.skill_inputs
+                    .cleanup_job(identity.job_key(), identity.request_digest());
+            } else {
+                self.runtime
+                    .prepare(&identity, manifest)
+                    .await
+                    .map_err(SupervisorError::Runtime)?;
+            }
         }
         let runtime_id = self
             .runtime
@@ -827,6 +913,58 @@ impl DockerSupervisor {
         } else {
             None
         };
+        if phase == Phase::Completed
+            && let Some((expected_manifest_sha256, _)) =
+                super::skill_script_runtime::extract_skill_receipt_output_manifest(bytes)
+                    .map_err(|_| SupervisorError::Receipt)?
+        {
+            let identity = self.bound_identity(scope).await?;
+            let tar_bytes = self
+                .runtime
+                .export_skill_outputs(&identity)
+                .await
+                .map_err(SupervisorError::Runtime)?;
+            let inspection = super::skill_script::inspect_skill_output_tar(&tar_bytes);
+            match inspection {
+                Ok((entries, inspected_manifest))
+                    if inspected_manifest == expected_manifest_sha256 =>
+                {
+                    self.skill_outputs
+                        .stage(
+                            identity.job_key(),
+                            identity.request_digest(),
+                            &entries,
+                            &inspected_manifest,
+                        )
+                        .map_err(|_| SupervisorError::Receipt)?;
+                }
+                Ok(_) => {
+                    self.ledger
+                        .finish_with_detail(
+                            lease,
+                            Phase::Failed,
+                            None,
+                            Some("sandbox.output_manifest_mismatch"),
+                            Some("Skill output manifest digest did not match exported /workspace/out contents."),
+                        )
+                        .await?;
+                    return self.terminal(scope, self.ledger.read(scope).await?).await;
+                }
+                Err(err) => {
+                    let detail = format!("Skill output content inspection failed: {err}");
+                    self.ledger
+                        .finish_with_detail(
+                            lease,
+                            Phase::Failed,
+                            None,
+                            Some("sandbox.output_inspection_failed"),
+                            Some(&detail),
+                        )
+                        .await?;
+                    return self.terminal(scope, self.ledger.read(scope).await?).await;
+                }
+            }
+        }
         // A failed program's own stderr rides on the failed row so the tool
         // that asked for the run can show the model a compiler diagnostic or
         // an exception (#2223). Never part of `result`.

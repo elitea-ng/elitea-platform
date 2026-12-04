@@ -350,7 +350,7 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
             ));
         }
 
-        let job = build_skill_script_job(&invocation, profile)?;
+        let (job, chunked_hydration) = build_skill_script_job(&invocation, profile)?;
         let scope = self
             .authority
             .dispatch_scope()
@@ -377,6 +377,7 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
             &invocation.activation_key,
             digest,
             &job,
+            chunked_hydration.then_some(&invocation),
         )
         .await
     }
@@ -385,10 +386,11 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
 fn build_skill_script_job(
     invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
     profile: &CodeRuntimeProfile,
-) -> Result<PreparedJob, crate::agents::skills_runtime::SkillScriptExecError> {
+) -> Result<(PreparedJob, bool), crate::agents::skills_runtime::SkillScriptExecError> {
+    use base64::Engine as _;
     use crate::agents::skills_runtime::SkillScriptExecError;
     let launcher = format!(
-        "import json, subprocess, sys\nSPEC_PATH = '/workspace/skill/{}'\n",
+        "# elitea-skill-script:{}\n",
         invocation.spec.script_path
     );
     let mut input = BTreeMap::new();
@@ -432,7 +434,44 @@ fn build_skill_script_job(
         "input_artifacts_manifest".to_owned(),
         serde_json::Value::Array(input_entries),
     );
-    PreparedJob::new(
+
+    let total_raw_bytes: usize = invocation
+        .skill_files
+        .iter()
+        .map(|f| f.bytes.len())
+        .chain(invocation.input_files.iter().map(|f| f.bytes.len()))
+        .sum();
+    let chunked_hydration = total_raw_bytes > 450 * 1024;
+    if !chunked_hydration {
+        let mut skill_b64 = serde_json::Map::with_capacity(invocation.skill_files.len());
+        for file in &invocation.skill_files {
+            skill_b64.insert(
+                file.path.clone(),
+                serde_json::Value::String(
+                    base64::engine::general_purpose::STANDARD.encode(&file.bytes),
+                ),
+            );
+        }
+        let mut input_b64 = serde_json::Map::with_capacity(invocation.input_files.len());
+        for file in &invocation.input_files {
+            input_b64.insert(
+                file.meta.path.clone(),
+                serde_json::Value::String(
+                    base64::engine::general_purpose::STANDARD.encode(&file.bytes),
+                ),
+            );
+        }
+        input.insert(
+            "skill_files_b64".to_owned(),
+            serde_json::Value::Object(skill_b64),
+        );
+        input.insert(
+            "input_files_b64".to_owned(),
+            serde_json::Value::Object(input_b64),
+        );
+    }
+
+    let prepared = PreparedJob::new(
         Language::Python,
         launcher,
         input,
@@ -441,7 +480,8 @@ fn build_skill_script_job(
         invocation.spec.timeout_seconds,
     )
     .and_then(|base| base.with_skill_script(invocation.spec.clone()))
-    .map_err(|_| SkillScriptExecError::Rejected("invalid_prepared_skill_job".to_owned()))
+    .map_err(|_| SkillScriptExecError::Rejected("invalid_prepared_skill_job".to_owned()))?;
+    Ok((prepared, chunked_hydration))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -454,15 +494,22 @@ async fn poll_skill_script_execution(
     activation_key: &[u8; 32],
     digest: [u8; 32],
     job: &PreparedJob,
+    mut pending_hydration: Option<&crate::agents::skills_runtime::SkillScriptInvocation>,
 ) -> Result<
     crate::agents::skills_runtime::SkillScriptExecutorOutcome,
     crate::agents::skills_runtime::SkillScriptExecError,
 > {
-    use crate::agents::skills_runtime::{
-        RawOutputFile, SkillScriptExecError, SkillScriptExecutorOutcome,
-    };
+    use crate::agents::skills_runtime::SkillScriptExecError;
     let deadline = observation_deadline(job.skill_script().map_or(30, |s| s.timeout_seconds));
     loop {
+        if let Some(invocation) = pending_hydration {
+            if hydrate_pending_skill_inputs(control, authority, profile, activation_key, job, invocation, deadline).await? {
+                pending_hydration = None;
+            } else {
+                continue;
+            }
+        }
+
         let attempt = control.submit_skill_script_job(&profile.client, authority, activation_key, job);
         let outcome = tokio::time::timeout_at(deadline, attempt)
             .await
@@ -480,41 +527,16 @@ async fn poll_skill_script_execution(
         }
         match outcome {
             Ok(SandboxOutcome::Completed(receipt_bytes)) => {
-                let parsed: serde_json::Value = serde_json::from_slice(&receipt_bytes)
-                    .map_err(|_| SkillScriptExecError::Uncertain("invalid_receipt_json".to_owned()))?;
-                let stdout = parsed["stdout"].as_str().unwrap_or_default().to_owned();
-                let stderr = parsed["stderr"].as_str().unwrap_or_default().to_owned();
-                let exit_code = i32::try_from(parsed["exit_code"].as_i64().unwrap_or(0)).unwrap_or(0);
-                let duration_ms = parsed["duration_ms"].as_u64().unwrap_or(0);
-                let mut raw_output_files = Vec::new();
-                if let Some(files) = parsed.get("output_files").and_then(serde_json::Value::as_array) {
-                    for item in files {
-                        let Some(rel_path) = item.get("path").and_then(serde_json::Value::as_str) else {
-                            continue;
-                        };
-                        let Some(b64) = item.get("content_base64").and_then(serde_json::Value::as_str) else {
-                            continue;
-                        };
-                        if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64) {
-                            raw_output_files.push(RawOutputFile {
-                                rel_path: rel_path.to_owned(),
-                                bytes,
-                            });
-                        }
-                    }
-                }
-                return Ok(SkillScriptExecutorOutcome {
-                    status: "completed".to_owned(),
-                    exit_code,
-                    duration_ms,
-                    stdout,
-                    stderr,
-                    raw_output_files,
-                    reconciled_from_receipt: parsed
-                        .get("reconciled")
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false),
-                });
+                return handle_completed_skill_outcome(
+                    control,
+                    authority,
+                    profile,
+                    activation_key,
+                    job,
+                    &receipt_bytes,
+                    deadline,
+                )
+                .await;
             }
             Ok(SandboxOutcome::Failed { code, detail }) => {
                 return Err(SkillScriptExecError::Failed { code, detail });
@@ -547,6 +569,162 @@ async fn poll_skill_script_execution(
         )
         .await;
     }
+}
+
+async fn hydrate_pending_skill_inputs(
+    control: &AgentControlClient<TonicControlRpc>,
+    authority: &ClaimBoundSandboxAuthority,
+    profile: &CodeRuntimeProfile,
+    activation_key: &[u8; 32],
+    job: &PreparedJob,
+    invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
+    deadline: tokio::time::Instant,
+) -> Result<bool, crate::agents::skills_runtime::SkillScriptExecError> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    let hydrate = async {
+        for file in &invocation.skill_files {
+            control
+                .hydrate_skill_script_file(
+                    &profile.client,
+                    authority,
+                    activation_key,
+                    job,
+                    "skill",
+                    &file.path,
+                    &file.sha256,
+                    &file.bytes,
+                )
+                .await?;
+        }
+        for file in &invocation.input_files {
+            control
+                .hydrate_skill_script_file(
+                    &profile.client,
+                    authority,
+                    activation_key,
+                    job,
+                    "input",
+                    &file.meta.path,
+                    &file.meta.sha256,
+                    &file.bytes,
+                )
+                .await?;
+        }
+        Ok::<(), SandboxCallError>(())
+    };
+    match tokio::time::timeout_at(deadline, hydrate).await {
+        Ok(Ok(())) => Ok(true),
+        Ok(Err(
+            SandboxCallError::Authorization(
+                crate::transport::control_grpc::ControlGrpcError::Unavailable(_),
+            )
+            | SandboxCallError::Submission {
+                code:
+                    tonic::Code::Unavailable
+                    | tonic::Code::DeadlineExceeded
+                    | tonic::Code::Aborted
+                    | tonic::Code::ResourceExhausted,
+                ..
+            },
+        )) => {
+            if tokio::time::Instant::now() >= deadline {
+                return Err(SkillScriptExecError::Uncertain("hydration_timeout".to_owned()));
+            }
+            tokio::time::sleep_until(
+                (tokio::time::Instant::now() + code_timing::CODE_RECONCILE_INTERVAL).min(deadline),
+            )
+            .await;
+            Ok(false)
+        }
+        Ok(Err(err)) => Err(SkillScriptExecError::Rejected(err.to_string())),
+        Err(_) => Err(SkillScriptExecError::Uncertain("hydration_timeout".to_owned())),
+    }
+}
+
+async fn handle_completed_skill_outcome(
+    control: &AgentControlClient<TonicControlRpc>,
+    authority: &ClaimBoundSandboxAuthority,
+    profile: &CodeRuntimeProfile,
+    activation_key: &[u8; 32],
+    job: &PreparedJob,
+    receipt_bytes: &[u8],
+    deadline: tokio::time::Instant,
+) -> Result<
+    crate::agents::skills_runtime::SkillScriptExecutorOutcome,
+    crate::agents::skills_runtime::SkillScriptExecError,
+> {
+    use crate::agents::skills_runtime::{
+        RawOutputFile, SkillScriptExecError, SkillScriptExecutorOutcome,
+    };
+    if let Some(skill_receipt) = crate::sandbox::skill_script::parse_skill_receipt_value(receipt_bytes)
+        .map_err(|_| SkillScriptExecError::Uncertain("invalid_skill_receipt".to_owned()))?
+    {
+        let mut raw_output_files = Vec::new();
+        if !skill_receipt.artifacts.is_empty() {
+            let harvested = tokio::time::timeout_at(
+                deadline,
+                control.fetch_skill_script_outputs(
+                    &profile.client,
+                    authority,
+                    activation_key,
+                    job,
+                    &skill_receipt.output_manifest_sha256,
+                ),
+            )
+            .await
+            .map_err(|_| SkillScriptExecError::Uncertain("output_fetch_timeout".to_owned()))?
+            .map_err(|err| SkillScriptExecError::Uncertain(err.to_string()))?;
+            for (rel_path, bytes) in harvested {
+                raw_output_files.push(RawOutputFile { rel_path, bytes });
+            }
+        }
+        return Ok(SkillScriptExecutorOutcome {
+            status: skill_receipt.status,
+            exit_code: skill_receipt.exit_code,
+            duration_ms: skill_receipt.duration_ms,
+            stdout: skill_receipt.stdout_summary,
+            stderr: skill_receipt.stderr_summary,
+            raw_output_files,
+            reconciled_from_receipt: false,
+        });
+    }
+
+    let parsed: serde_json::Value = serde_json::from_slice(receipt_bytes)
+        .map_err(|_| SkillScriptExecError::Uncertain("invalid_receipt_json".to_owned()))?;
+    let stdout = parsed["stdout"].as_str().unwrap_or_default().to_owned();
+    let stderr = parsed["stderr"].as_str().unwrap_or_default().to_owned();
+    let exit_code = i32::try_from(parsed["exit_code"].as_i64().unwrap_or(0)).unwrap_or(0);
+    let duration_ms = parsed["duration_ms"].as_u64().unwrap_or(0);
+    let mut raw_output_files = Vec::new();
+    if let Some(files) = parsed.get("output_files").and_then(serde_json::Value::as_array) {
+        for item in files {
+            let Some(rel_path) = item.get("path").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(b64) = item.get("content_base64").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64)
+            {
+                raw_output_files.push(RawOutputFile {
+                    rel_path: rel_path.to_owned(),
+                    bytes,
+                });
+            }
+        }
+    }
+    Ok(SkillScriptExecutorOutcome {
+        status: "completed".to_owned(),
+        exit_code,
+        duration_ms,
+        stdout,
+        stderr,
+        raw_output_files,
+        reconciled_from_receipt: parsed
+            .get("reconciled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+    })
 }
 
 impl RemoteCodeRuntime {

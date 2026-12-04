@@ -156,6 +156,7 @@ service SandboxSupervisorService {
   rpc SubmitRustCompiledSnapshot(SubmitRustCompiledSnapshotRequestV1) returns (SubmitRustCompiledSnapshotResponseV1);
   rpc PublishRustCompiledSnapshot(PublishRustCompiledSnapshotRequestV1) returns (PublishRustCompiledSnapshotResponseV1);
   rpc SubmitSandboxJob(SubmitSandboxJobRequestV1) returns (SubmitSandboxJobResponseV1);
+  rpc FetchSkillScriptOutputs(FetchSkillScriptOutputsRequestV1) returns (stream FetchSkillScriptOutputsResponseV1);
   rpc CancelSandboxJob(CancelSandboxJobRequestV1) returns (CancelSandboxJobResponseV1);
   // Content-only lookup cannot reserve a job or start a preparer.
   rpc LookupSandboxDependencies(LookupSandboxDependenciesRequestV1) returns (LookupSandboxDependenciesResponseV1);
@@ -309,6 +310,26 @@ message CancelSandboxJobResponseV1 {
   SandboxJobStatusV1 status = 1;
   bool cleanup_pending = 2;
   reserved 3 to 15;
+}
+
+// Stream validated /workspace/out files from a completed skill-script job.
+// Authenticated by mTLS peer + Ed25519 SignedSandboxJobGrantV1 bound to
+// SkillScriptSpecV1 and PreparedJob fingerprint.
+message FetchSkillScriptOutputsRequestV1 {
+  SignedSandboxJobGrantV1 grant = 1;
+  bytes prepared_job_json = 2;
+  SkillScriptSpecV1 skill_script = 3;
+  reserved 4 to 15;
+}
+
+message FetchSkillScriptOutputsResponseV1 {
+  string path = 1;
+  string sha256 = 2;
+  uint64 total_size_bytes = 3;
+  bytes chunk = 4;
+  bool eof = 5;
+  string output_manifest_sha256 = 6;
+  reserved 7 to 15;
 }
 
 // Lookup only the operator-selected frozen Cargo root before fresh acquisition.

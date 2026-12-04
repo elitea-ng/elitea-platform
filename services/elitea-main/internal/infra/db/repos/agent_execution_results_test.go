@@ -67,6 +67,11 @@ func (s *currentAgentTerminalWriterStub) InsertCurrentAgentAttachmentItem(
 	_ context.Context,
 	arg sqlcgen.InsertCurrentAgentAttachmentItemParams,
 ) error {
+	for _, existing := range s.outputAttachments {
+		if existing.ItemID == arg.ItemID {
+			return nil
+		}
+	}
 	s.outputAttachments = append(s.outputAttachments, arg)
 	return nil
 }
@@ -156,6 +161,48 @@ func TestPersistCurrentAgentTerminalReplacesOnlyItsProvisionalText(t *testing.T)
 		writer.deletedText.ExecutionID != expected.ExecutionID ||
 		writer.deletedText.Generation != int64(expected.Generation) {
 		t.Fatalf("deleted provisional text binding = %+v", writer.deletedText)
+	}
+}
+
+func TestPersistCurrentAgentTerminalPersistsOutputAttachmentsAcrossPauseAndResume(t *testing.T) {
+	writer := &currentAgentTerminalWriterStub{existingSkills: `[]`}
+	att := outputapp.AgentExecutionOutputAttachment{
+		ItemID:         "11111111-1111-1111-1111-111111111111",
+		Name:           "conv-1/skill-out-abc--report.csv",
+		Bucket:         "chat-attachments",
+		AttachmentType: "file",
+		Content:        []byte(`[{"type":"text","text":"report.csv"}]`),
+	}
+	err := persistCurrentAgentTerminal(t.Context(), writer, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		OutputAttachments: []outputapp.AgentExecutionOutputAttachment{att},
+		HITLPause: &currentAgentHITLPause{
+			ThreadID:      "thread-1",
+			Interrupt:     json.RawMessage(`{"interrupt_id":"interrupt-1"}`),
+			Interrupts:    json.RawMessage(`[{"interrupt_id":"interrupt-1"}]`),
+			InvokedSkills: json.RawMessage(`[]`),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.outputAttachments) != 1 || writer.outputAttachments[0].Name != att.Name {
+		t.Fatalf("output attachments after pause = %+v, want 1 row", writer.outputAttachments)
+	}
+	// Continuation replay with same deterministic ItemID is conflict-safe.
+	err = persistCurrentAgentTerminal(t.Context(), writer, outputapp.ExpectedAgentExecution{}, currentAgentTerminal{
+		OutputAttachments: []outputapp.AgentExecutionOutputAttachment{att},
+		FullMessage: &currentAgentFullMessage{
+			Content:       "final",
+			ThreadID:      "thread-1",
+			References:    json.RawMessage(`[]`),
+			InvokedSkills: json.RawMessage(`[]`),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.outputAttachments) != 1 {
+		t.Fatalf("output attachments duplicated after resume: %d", len(writer.outputAttachments))
 	}
 }
 

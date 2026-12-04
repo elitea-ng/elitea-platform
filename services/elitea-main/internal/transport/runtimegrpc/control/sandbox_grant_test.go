@@ -161,7 +161,15 @@ func TestSandboxGrantSkillScriptSpecBindingAndAirGapValidation(t *testing.T) {
 		{name: "not_empty_env", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.EnvEmpty = false }, want: codes.InvalidArgument},
 		{name: "bad_script_dir", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.ScriptPath = "references/hack.py" }, want: codes.InvalidArgument},
 		{name: "script_traversal", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.ScriptPath = "scripts/../hack.py" }, want: codes.InvalidArgument},
+		{name: "hidden_script", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.ScriptPath = "scripts/.hidden.py" }, want: codes.InvalidArgument},
+		{name: "trailing_dot_dir", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.ScriptPath = "scripts/dir./hack.py" }, want: codes.InvalidArgument},
+		{name: "timeout_zero", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.TimeoutSeconds = 0 }, want: codes.InvalidArgument},
 		{name: "timeout_over_max", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.TimeoutSeconds = 121 }, want: codes.InvalidArgument},
+		{name: "dup_input_case", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) {
+			r.SkillScript.InputArtifacts = append(r.SkillScript.InputArtifacts, &runtimev1.SkillScriptInputArtifactV1{
+				ArtifactId: "att-2", Path: "INPUT.csv", Sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", SizeBytes: 16,
+			})
+		}, want: codes.InvalidArgument},
 		{name: "too_many_args", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.Args = make([]string, 33) }, want: codes.InvalidArgument},
 		{name: "cancel_only_rejected", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.CancelOnly = true }, want: codes.InvalidArgument},
 		{name: "bundle_mixed_rejected", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.DependencyBundleSha256 = bytes.Repeat([]byte{9}, 32) }, want: codes.InvalidArgument},

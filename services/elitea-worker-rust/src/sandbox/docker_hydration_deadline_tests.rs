@@ -604,7 +604,7 @@ async fn hydration_fresh_binding_preserves_old_reservation() {
     );
     assert!(matches!(
         supervisor
-            .provision_inert(&scope, &lease, &request.manifest().unwrap())
+            .provision_inert(&scope, &lease, &request.manifest().unwrap(), None)
             .await
             .unwrap(),
         InertJob::Ready(_)

@@ -153,12 +153,11 @@ func validateAndDigestSkillScriptSpec(spec *runtimev1.SkillScriptSpecV1, cancelO
 		return nil, status.Error(codes.InvalidArgument, "The skill script specification failed air-gap or manifest invariants.")
 	}
 	scriptPath := spec.GetScriptPath()
-	if len(scriptPath) == 0 || len(scriptPath) > 256 || !skillScriptPathPattern.MatchString(scriptPath) ||
-		strings.Contains(scriptPath, "..") || strings.Contains(scriptPath, "//") {
+	if !isValidSkillScriptPath(scriptPath) {
 		return nil, status.Error(codes.InvalidArgument, "The skill script path is invalid.")
 	}
-	if spec.GetTimeoutSeconds() > maxSkillScriptTimeoutSeconds {
-		return nil, status.Error(codes.InvalidArgument, "The skill script timeout exceeds 120 seconds.")
+	if spec.GetTimeoutSeconds() < 1 || spec.GetTimeoutSeconds() > maxSkillScriptTimeoutSeconds {
+		return nil, status.Error(codes.InvalidArgument, "The skill script timeout must be between 1 and 120 seconds.")
 	}
 	if dep := spec.GetDependencyBundleSha256(); dep != "" && !isLowerHexSHA256(dep) {
 		return nil, status.Error(codes.InvalidArgument, "The skill script dependency_bundle_sha256 is invalid.")
@@ -178,15 +177,19 @@ func validateAndDigestSkillScriptSpec(spec *runtimev1.SkillScriptSpecV1, cancelO
 		return nil, status.Error(codes.InvalidArgument, "The skill script input_artifacts exceed the count limit.")
 	}
 	var totalBytes uint64
+	seenInputs := make(map[string]struct{}, len(spec.GetInputArtifacts()))
 	for _, item := range spec.GetInputArtifacts() {
 		if item == nil || hasUnknownFields(item.ProtoReflect()) ||
 			!sandboxIdentity(item.GetArtifactId()) ||
-			len(item.GetPath()) == 0 || len(item.GetPath()) > 256 ||
-			strings.HasPrefix(item.GetPath(), "/") || strings.Contains(item.GetPath(), "..") ||
-			strings.ContainsAny(item.GetPath(), "\\\x00\r\n") ||
+			!isCleanRelPath(item.GetPath(), 256) ||
 			!isLowerHexSHA256(item.GetSha256()) {
 			return nil, status.Error(codes.InvalidArgument, "A skill script input artifact is malformed.")
 		}
+		lowerPath := strings.ToLower(item.GetPath())
+		if _, dup := seenInputs[lowerPath]; dup {
+			return nil, status.Error(codes.InvalidArgument, "Duplicate skill script input artifact path.")
+		}
+		seenInputs[lowerPath] = struct{}{}
 		if item.GetSizeBytes() > maxSkillScriptInputTotal-totalBytes {
 			return nil, status.Error(codes.InvalidArgument, "The skill script input_artifacts exceed the 64 MiB total limit.")
 		}
@@ -210,6 +213,26 @@ func isLowerHexSHA256(value string) bool {
 	for i := 0; i < len(value); i++ {
 		c := value[i]
 		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+func isValidSkillScriptPath(path string) bool {
+	if len(path) == 0 || len(path) > 256 || !skillScriptPathPattern.MatchString(path) {
+		return false
+	}
+	return isCleanRelPath(path, 256)
+}
+
+func isCleanRelPath(path string, maxBytes int) bool {
+	if len(path) == 0 || len(path) > maxBytes || strings.HasPrefix(path, "/") || strings.HasSuffix(path, "/") ||
+		strings.ContainsAny(path, "\\\x00\r\n") {
+		return false
+	}
+	for _, seg := range strings.Split(path, "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") || strings.HasSuffix(seg, ".") {
 			return false
 		}
 	}

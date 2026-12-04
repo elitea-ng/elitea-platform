@@ -424,6 +424,25 @@ func (r *SkillsRepo) ListVersionFiles(ctx context.Context, projectID, skillID, v
 	return out, rows.Err()
 }
 
+func findVersionFileExactRow(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, s, versionID, path string) (skills.SkillFileEntry, error) {
+	var e skills.SkillFileEntry
+	err := q.QueryRow(ctx, fmt.Sprintf(`
+		SELECT id, path, path_lower, size_bytes, sha256, content_type, is_text, created_at
+		FROM %s.skill_version_files
+		WHERE skill_version_id = $1 AND path = $2
+		LIMIT 1`, s), versionID, path).
+		Scan(&e.ID, &e.Path, &e.PathLower, &e.Size, &e.SHA256, &e.ContentType, &e.IsText, &e.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return skills.SkillFileEntry{}, apierr.NotFound(fmt.Sprintf("file %q not found in skill version %s", path, versionID))
+	}
+	if err != nil {
+		return skills.SkillFileEntry{}, fmt.Errorf("skills: find exact version file: %w", err)
+	}
+	return e, nil
+}
+
 func findVersionFileRow(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, s, versionID, path string) (skills.SkillFileEntry, error) {
@@ -457,7 +476,7 @@ func (r *SkillsRepo) GetVersionFile(ctx context.Context, projectID, skillID, ver
 	if err := r.ensureReadableSkillVersion(ctx, s, projectID, skillID, versionID); err != nil {
 		return skills.SkillFileEntry{}, nil, err
 	}
-	entry, err := findVersionFileRow(ctx, r.pool, s, versionID, normalized)
+	entry, err := findVersionFileExactRow(ctx, r.pool, s, versionID, normalized)
 	if err != nil {
 		return skills.SkillFileEntry{}, nil, err
 	}
@@ -501,7 +520,7 @@ func (r *SkillsRepo) GetVersionFileVerified(
 			Message: "skill package manifest does not match frozen manifest_sha256",
 		}
 	}
-	entry, err := findVersionFileRow(ctx, r.pool, s, versionID, normalized)
+	entry, err := findVersionFileExactRow(ctx, r.pool, s, versionID, normalized)
 	if err != nil {
 		return skills.VerifiedSkillFileSlice{}, err
 	}

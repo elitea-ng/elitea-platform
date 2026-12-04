@@ -968,12 +968,6 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
     // other malformed field. The marks are kept only on an untrusted
     // snapshot, the only one the model reads in an envelope.
     let marks = crate::untrusted::AuthorMarks::from_object(object).map_err(|_| invalid())?;
-    let untrusted = object.get("trust").and_then(Value::as_str) == Some("untrusted");
-    let marks = if untrusted {
-        marks
-    } else {
-        crate::untrusted::AuthorMarks::default()
-    };
     let text = |key: &str| {
         object
             .get(key)
@@ -1018,6 +1012,19 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
         })
         .transpose()?
         .unwrap_or_default();
+    let untrusted = match object.get("trust") {
+        Some(value) => value.as_str() != Some("trusted"),
+        None => {
+            object.get("skill_version_id").is_some()
+                || object.get("manifest_sha256").is_some()
+                || !files_manifest.is_empty()
+        }
+    };
+    let marks = if untrusted {
+        marks
+    } else {
+        crate::untrusted::AuthorMarks::default()
+    };
     let snapshot = Snapshot {
         id: text("id")?,
         revision: text("revision")?,

@@ -117,6 +117,7 @@ memchr = "=2.8.3"
 # ADR-0034 workspace runs on Docker (src/sandbox/workspace_run_docker.rs);
 # the version adk-sandbox already locks.
 bollard = { version = "=0.18.1", optional = true }
+tar = { version = "=0.4.46", default-features = false }
 futures-util = { version = "=0.3.34", optional = true, default-features = false, features = ["io"] }
 http = "=1.5.0"
 http-body-util = "=0.1.5"

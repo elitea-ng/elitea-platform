@@ -180,12 +180,23 @@ fn stage1_hides_disable_model_invocation_and_renders_package_hints() {
             "scope": "project:1",
             "description": "Builds PNG plots",
             "instructions": "Use scripts/plot.py",
+            "trust": "trusted",
             "argument_hint": "--csv path",
             "manifest_sha256": manifest_sha,
             "files_manifest": [
                 {"path":"references/style.md","size_bytes":10,"is_text":true,"sha256":"c".repeat(64)},
                 {"path":"scripts/plot.py","size_bytes":20,"is_text":true,"sha256":"d".repeat(64)}
             ],
+        }),
+        json!({
+            "id": "skill:4",
+            "name": "EmptyTrustPkg",
+            "revision": content_digest("Empty trust body"),
+            "scope": "project:1",
+            "description": "Should fail closed to untrusted",
+            "instructions": "Empty trust body",
+            "trust": "",
+            "files_manifest": [{"path":"scripts/empty.py","size_bytes":12,"is_text":true,"sha256":"f".repeat(64)}],
         }),
         json!({
             "id": "skill:3",
@@ -208,4 +219,6 @@ fn stage1_hides_disable_model_invocation_and_renders_package_hints() {
     assert!(!rendered.contains("Secret publisher hint"));
     assert!(!rendered.contains("ignored untrusted hint"));
     assert!(rendered.contains("(file_count=1, has_scripts=true)"));
+    assert!(rendered.contains("EmptyTrustPkg\" (written in another project, untrusted)"));
+    assert!(!rendered.contains("Should fail closed to untrusted"));
 }

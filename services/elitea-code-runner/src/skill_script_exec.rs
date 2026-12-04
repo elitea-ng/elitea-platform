@@ -1,0 +1,561 @@
+//! Air-gapped CPython skill-script execution helper (`revision == 6`).
+//! Verifies script and input files with `O_NOFOLLOW` + SHA-256 before spawning
+//! native Python with `env_clear()`, zero shell, and compact receipt output.
+
+use std::collections::BTreeSet;
+use std::fs::File;
+use std::io::{Read as _, Write as _};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use sha2::{Digest as _, Sha256};
+
+use crate::code_prepared_extensions::SkillScriptSpec;
+
+const DEFAULT_PYTHON_BIN: &str = "/usr/local/bin/python3";
+const WORKSPACE_SKILL_DIR: &str = "/workspace/skill";
+const WORKSPACE_IN_DIR: &str = "/workspace/in";
+const WORKSPACE_OUT_DIR: &str = "/workspace/out";
+const WORKSPACE_TMP_DIR: &str = "/workspace/tmp";
+const WORKSPACE_WHEELS_DIR: &str = "/workspace/wheels";
+
+const MAX_OUTPUT_FILES: usize = 32;
+const MAX_OUTPUT_FILE_BYTES: u64 = 25 * 1024 * 1024;
+const MAX_OUTPUT_TOTAL_BYTES: u64 = 50 * 1024 * 1024;
+const MAX_OUTPUT_DEPTH: usize = 4;
+const MAX_OUTPUT_PATH_BYTES: usize = 256;
+const MAX_STDOUT_SUMMARY_BYTES: usize = 4096;
+const MAX_STDERR_SUMMARY_BYTES: usize = 2048;
+const MAX_STDIN_BYTES: usize = 64 * 1024;
+
+#[derive(Serialize)]
+pub(crate) struct OutputManifestItem {
+    pub(crate) path: String,
+    pub(crate) size_bytes: u64,
+    pub(crate) sha256: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SkillScriptReceipt {
+    pub(crate) revision: u8,
+    pub(crate) status: String,
+    pub(crate) exit_code: i32,
+    pub(crate) duration_ms: u64,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+    pub(crate) output_manifest: Vec<OutputManifestItem>,
+}
+
+pub(crate) fn run_from_request(request: &serde_json::Value) -> Result<SkillScriptReceipt, String> {
+    let spec: SkillScriptSpec = serde_json::from_value(
+        request
+            .get("skill_script")
+            .cloned()
+            .ok_or_else(|| "missing skill_script".to_owned())?,
+    )
+    .map_err(|_| "invalid skill_script spec".to_owned())?;
+    spec.validate().map_err(str::to_owned)?;
+    let use_wheels = request
+        .get("dependency_bundle_sha256")
+        .and_then(serde_json::Value::as_str)
+        .is_some()
+        && Path::new(WORKSPACE_WHEELS_DIR).is_dir();
+
+    execute_in_dirs(
+        DEFAULT_PYTHON_BIN,
+        request,
+        &spec,
+        Path::new(WORKSPACE_SKILL_DIR),
+        Path::new(WORKSPACE_IN_DIR),
+        Path::new(WORKSPACE_OUT_DIR),
+        Path::new(WORKSPACE_TMP_DIR),
+        use_wheels.then_some(Path::new(WORKSPACE_WHEELS_DIR)),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn execute_in_dirs(
+    python_bin: &str,
+    request: &serde_json::Value,
+    spec: &SkillScriptSpec,
+    skill_dir: &Path,
+    in_dir: &Path,
+    out_dir: &Path,
+    tmp_dir: &Path,
+    wheels_dir: Option<&Path>,
+) -> Result<SkillScriptReceipt, String> {
+    let input_obj = request
+        .get("input")
+        .and_then(serde_json::Value::as_object)
+        .ok_or_else(|| "missing input map".to_owned())?;
+    let expected_script_sha = expected_skill_file_sha(input_obj, &spec.script_path)?;
+    let script_path = open_and_verify_rel(skill_dir, &spec.script_path, &expected_script_sha, None)?;
+    for artifact in &spec.input_artifacts {
+        open_and_verify_rel(in_dir, &artifact.path, &artifact.sha256, Some(artifact.size_bytes))?;
+    }
+
+    let stdin_bytes = input_obj
+        .get("stdin_utf8")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .as_bytes()
+        .to_vec();
+    if stdin_bytes.len() > MAX_STDIN_BYTES {
+        return Err("stdin exceeds 64 KiB".to_owned());
+    }
+    if let Some(expected_stdin) = &spec.stdin_sha256
+        && sha256_hex(&stdin_bytes) != *expected_stdin
+    {
+        return Err("stdin SHA-256 mismatch".to_owned());
+    }
+
+    let mut cmd = build_python_command(
+        python_bin,
+        &script_path,
+        &spec.args,
+        out_dir,
+        tmp_dir,
+        skill_dir,
+        in_dir,
+        wheels_dir,
+    );
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let started = Instant::now();
+    let mut child = cmd
+        .spawn()
+        .map_err(|err| format!("failed to spawn python3: {err}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(&stdin_bytes);
+    }
+    let child_stdout = child.stdout.take();
+    let child_stderr = child.stderr.take();
+    let out_handle = std::thread::spawn(move || read_bounded_stream(child_stdout, 256 * 1024));
+    let err_handle = std::thread::spawn(move || read_bounded_stream(child_stderr, 128 * 1024));
+
+    let timeout = Duration::from_secs(u64::from(spec.timeout_seconds));
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {
+                if started.elapsed() >= timeout {
+                    timed_out = true;
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                break None;
+            }
+        }
+    };
+
+    let raw_out = out_handle.join().unwrap_or_default();
+    let raw_err = err_handle.join().unwrap_or_default();
+    let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let stdout = truncate_utf8(&raw_out, MAX_STDOUT_SUMMARY_BYTES);
+    let stderr = truncate_utf8(&raw_err, MAX_STDERR_SUMMARY_BYTES);
+
+    if timed_out {
+        return Ok(SkillScriptReceipt {
+            revision: 1,
+            status: "timeout".to_owned(),
+            exit_code: -1,
+            duration_ms,
+            stdout,
+            stderr,
+            output_manifest: Vec::new(),
+        });
+    }
+
+    let exit_code = status.and_then(|s| s.code()).unwrap_or(-1);
+    let succeeded = exit_code == 0;
+    let output_manifest = if succeeded {
+        collect_output_manifest(out_dir)?
+    } else {
+        Vec::new()
+    };
+    Ok(SkillScriptReceipt {
+        revision: 1,
+        status: if succeeded {
+            "completed".to_owned()
+        } else {
+            "failed".to_owned()
+        },
+        exit_code,
+        duration_ms,
+        stdout,
+        stderr,
+        output_manifest,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_python_command(
+    python_bin: &str,
+    script_abs_path: &Path,
+    args: &[String],
+    out_dir: &Path,
+    tmp_dir: &Path,
+    skill_dir: &Path,
+    in_dir: &Path,
+    wheels_dir: Option<&Path>,
+) -> Command {
+    let mut command = Command::new(python_bin);
+    command
+        .env_clear()
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .env("PYTHONNOUSERSITE", "1")
+        .env("HOME", tmp_dir)
+        .env("TMPDIR", tmp_dir)
+        .env("ELITEA_SKILL_DIR", skill_dir)
+        .env("ELITEA_INPUT_DIR", in_dir)
+        .env("ELITEA_OUTPUT_DIR", out_dir)
+        .current_dir(out_dir)
+        .arg(script_abs_path)
+        .args(args);
+    if let Some(wheels) = wheels_dir {
+        command.env("PYTHONPATH", wheels);
+    }
+    command
+}
+
+fn expected_skill_file_sha(
+    input_obj: &serde_json::Map<String, serde_json::Value>,
+    script_path: &str,
+) -> Result<String, String> {
+    let files = input_obj
+        .get("skill_package_files")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| "missing skill_package_files manifest".to_owned())?;
+    for item in files {
+        if item.get("path").and_then(serde_json::Value::as_str) == Some(script_path) {
+            let sha = item
+                .get("sha256")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| "missing script sha256".to_owned())?;
+            return Ok(sha.to_owned());
+        }
+    }
+    Err("script path missing from frozen skill_package_files".to_owned())
+}
+
+fn open_nofollow(path: &Path) -> Result<File, String> {
+    let flags = rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NOFOLLOW;
+    let fd = rustix::fs::open(path, flags, rustix::fs::Mode::empty())
+        .map_err(|err| format!("failed to open {}: {err}", path.display()))?;
+    let file = File::from(fd);
+    let meta = file
+        .metadata()
+        .map_err(|err| format!("failed to stat {}: {err}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("{} is not a regular file", path.display()));
+    }
+    Ok(file)
+}
+
+fn open_and_verify_rel(
+    root: &Path,
+    rel_path: &str,
+    expected_sha256: &str,
+    expected_size: Option<u64>,
+) -> Result<std::path::PathBuf, String> {
+    if rel_path.is_empty()
+        || rel_path.starts_with('/')
+        || rel_path.contains('\\')
+        || rel_path.contains('\0')
+    {
+        return Err("invalid relative path".to_owned());
+    }
+    let mut cur = root.to_path_buf();
+    let segments: Vec<&str> = rel_path.split('/').collect();
+    for (idx, seg) in segments.iter().enumerate() {
+        if seg.is_empty() || matches!(*seg, "." | "..") || seg.starts_with('.') {
+            return Err("invalid path segment".to_owned());
+        }
+        cur.push(seg);
+        if idx + 1 < segments.len() {
+            let lmeta = std::fs::symlink_metadata(&cur)
+                .map_err(|_| format!("missing directory {}", cur.display()))?;
+            if lmeta.file_type().is_symlink() || !lmeta.file_type().is_dir() {
+                return Err("directory traversal or symlink rejected".to_owned());
+            }
+        }
+    }
+    let mut file = open_nofollow(&cur)?;
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if let Some(size) = expected_size
+        && meta.len() != size
+    {
+        return Err(format!("size mismatch on {rel_path}"));
+    }
+    let mut hasher = Sha256::new();
+    let mut buf = [0_u8; 32 * 1024];
+    loop {
+        let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let actual = hex_lower(&hasher.finalize());
+    if actual != expected_sha256 {
+        return Err(format!("SHA-256 verification failed on {rel_path}"));
+    }
+    Ok(cur)
+}
+
+fn collect_output_manifest(out_dir: &Path) -> Result<Vec<OutputManifestItem>, String> {
+    let mut items = Vec::new();
+    let mut total_bytes = 0_u64;
+    let mut seen_lower = BTreeSet::new();
+    walk_output_dir(
+        out_dir,
+        "",
+        1,
+        &mut items,
+        &mut total_bytes,
+        &mut seen_lower,
+    )?;
+    items.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(items)
+}
+
+fn walk_output_dir(
+    dir: &Path,
+    prefix: &str,
+    depth: usize,
+    items: &mut Vec<OutputManifestItem>,
+    total_bytes: &mut u64,
+    seen_lower: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    if depth > MAX_OUTPUT_DEPTH {
+        return Err("output depth exceeds 4".to_owned());
+    }
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name();
+        let Some(name_str) = name.to_str() else {
+            return Err("non-UTF-8 output filename rejected".to_owned());
+        };
+        if name_str.starts_with('.') || name_str.contains('\0') {
+            return Err("hidden dotfile rejected in /workspace/out".to_owned());
+        }
+        let rel = if prefix.is_empty() {
+            name_str.to_owned()
+        } else {
+            format!("{prefix}/{name_str}")
+        };
+        if rel.len() > MAX_OUTPUT_PATH_BYTES {
+            return Err("output path exceeds 256 bytes".to_owned());
+        }
+        let meta = std::fs::symlink_metadata(entry.path()).map_err(|e| e.to_string())?;
+        if meta.file_type().is_symlink() {
+            return Err("symlink rejected in /workspace/out".to_owned());
+        }
+        if meta.file_type().is_dir() {
+            walk_output_dir(
+                &entry.path(),
+                &rel,
+                depth + 1,
+                items,
+                total_bytes,
+                seen_lower,
+            )?;
+            continue;
+        }
+        if !meta.file_type().is_file() {
+            return Err("special file rejected in /workspace/out".to_owned());
+        }
+        if !seen_lower.insert(rel.to_ascii_lowercase()) {
+            return Err("case-insensitive filename collision in /workspace/out".to_owned());
+        }
+        if items.len() >= MAX_OUTPUT_FILES {
+            return Err("output file count exceeds 32".to_owned());
+        }
+        if meta.len() > MAX_OUTPUT_FILE_BYTES {
+            return Err("output file exceeds 25 MiB".to_owned());
+        }
+        *total_bytes = total_bytes
+            .checked_add(meta.len())
+            .filter(|&sum| sum <= MAX_OUTPUT_TOTAL_BYTES)
+            .ok_or_else(|| "total output quota exceeds 50 MiB".to_owned())?;
+        let mut file = open_nofollow(&entry.path())?;
+        let mut hasher = Sha256::new();
+        let mut buf = [0_u8; 32 * 1024];
+        loop {
+            let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+        items.push(OutputManifestItem {
+            path: rel,
+            size_bytes: meta.len(),
+            sha256: hex_lower(&hasher.finalize()),
+        });
+    }
+    Ok(())
+}
+
+fn read_bounded_stream(stream: Option<impl std::io::Read>, cap: usize) -> Vec<u8> {
+    let Some(reader) = stream else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let _ = reader.take(cap as u64).read_to_end(&mut out);
+    out
+}
+
+fn truncate_utf8(bytes: &[u8], max_bytes: usize) -> String {
+    let raw = String::from_utf8_lossy(bytes);
+    if raw.len() <= max_bytes {
+        return raw.into_owned();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !raw.is_char_boundary(end) {
+        end -= 1;
+    }
+    raw[..end].to_owned()
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    hex_lower(&Sha256::digest(bytes))
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(char::from(HEX[usize::from(b >> 4)]));
+        out.push(char::from(HEX[usize::from(b & 0x0f)]));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn python_command_clears_env_sets_minimal_safe_vars_and_cwd() {
+        let cmd = build_python_command(
+            DEFAULT_PYTHON_BIN,
+            Path::new("/workspace/skill/scripts/run.py"),
+            &["--mode".to_owned(), "fast".to_owned()],
+            Path::new("/workspace/out"),
+            Path::new("/workspace/tmp"),
+            Path::new("/workspace/skill"),
+            Path::new("/workspace/in"),
+            None,
+        );
+        assert_eq!(cmd.get_program(), DEFAULT_PYTHON_BIN);
+        assert_eq!(cmd.get_current_dir(), Some(Path::new("/workspace/out")));
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+        assert_eq!(args, ["/workspace/skill/scripts/run.py", "--mode", "fast"]);
+        let envs: std::collections::BTreeMap<_, _> = cmd
+            .get_envs()
+            .map(|(k, v)| (k.to_str().unwrap().to_owned(), v.and_then(|s| s.to_str()).unwrap_or("").to_owned()))
+            .collect();
+        assert_eq!(envs.get("PYTHONDONTWRITEBYTECODE").map(String::as_str), Some("1"));
+        assert_eq!(envs.get("PYTHONNOUSERSITE").map(String::as_str), Some("1"));
+        assert_eq!(envs.get("HOME").map(String::as_str), Some("/workspace/tmp"));
+        assert_eq!(envs.get("ELITEA_OUTPUT_DIR").map(String::as_str), Some("/workspace/out"));
+        assert!(!envs.contains_key("PYTHONPATH"));
+
+        let with_wheels = build_python_command(
+            DEFAULT_PYTHON_BIN,
+            Path::new("/workspace/skill/scripts/run.py"),
+            &[],
+            Path::new("/workspace/out"),
+            Path::new("/workspace/tmp"),
+            Path::new("/workspace/skill"),
+            Path::new("/workspace/in"),
+            Some(Path::new("/workspace/wheels")),
+        );
+        let envs2: std::collections::BTreeMap<_, _> = with_wheels
+            .get_envs()
+            .map(|(k, v)| (k.to_str().unwrap().to_owned(), v.and_then(|s| s.to_str()).unwrap_or("").to_owned()))
+            .collect();
+        assert_eq!(envs2.get("PYTHONPATH").map(String::as_str), Some("/workspace/wheels"));
+    }
+
+    #[test]
+    fn executes_verified_python3_script_without_shell_and_refuses_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("skill");
+        let in_dir = dir.path().join("in");
+        let out_dir = dir.path().join("out");
+        let tmp_dir = dir.path().join("tmp");
+        std::fs::create_dir_all(skill_dir.join("scripts")).unwrap();
+        std::fs::create_dir_all(&in_dir).unwrap();
+        std::fs::create_dir_all(&out_dir).unwrap();
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+
+        let script = b"import os, pathlib, sys\nassert os.environ.get('PYTHONDONTWRITEBYTECODE') == '1'\nassert 'SECRET' not in os.environ\ndata = pathlib.Path(os.environ['ELITEA_INPUT_DIR'], 'data.txt').read_text()\npathlib.Path('result.txt').write_text(data.upper() + ':' + sys.argv[1])\nprint('ok-stdout')\n";
+        std::fs::write(skill_dir.join("scripts/upper.py"), script).unwrap();
+        let input_bytes = b"hello";
+        std::fs::write(in_dir.join("data.txt"), input_bytes).unwrap();
+        let script_sha = sha256_hex(script);
+        let input_sha = sha256_hex(input_bytes);
+        let spec_val = serde_json::json!({
+            "skill_version_id": 7,
+            "manifest_sha256": "a".repeat(64),
+            "script_path": "scripts/upper.py",
+            "args": ["arg1"],
+            "input_artifacts": [{"artifact_id": "att-1", "path": "data.txt", "sha256": input_sha, "size_bytes": 5}],
+            "env_empty": true,
+            "network_none": true,
+            "timeout_seconds": 15
+        });
+        let spec: SkillScriptSpec = serde_json::from_value(spec_val).unwrap();
+        let request = serde_json::json!({
+            "revision": 6,
+            "input": {
+                "skill_package_files": [{"path": "scripts/upper.py", "sha256": script_sha}],
+                "stdin_utf8": ""
+            }
+        });
+        let python = if Path::new(DEFAULT_PYTHON_BIN).exists() {
+            DEFAULT_PYTHON_BIN
+        } else {
+            "python3"
+        };
+        let receipt = execute_in_dirs(
+            python,
+            &request,
+            &spec,
+            &skill_dir,
+            &in_dir,
+            &out_dir,
+            &tmp_dir,
+            None,
+        )
+        .unwrap();
+        assert_eq!(receipt.status, "completed");
+        assert_eq!(receipt.exit_code, 0);
+        assert!(receipt.stdout.contains("ok-stdout"));
+        assert_eq!(receipt.output_manifest.len(), 1);
+        assert_eq!(receipt.output_manifest[0].path, "result.txt");
+        assert_eq!(std::fs::read_to_string(out_dir.join("result.txt")).unwrap(), "HELLO:arg1");
+
+        // Symlinked script is rejected with O_NOFOLLOW before spawning python3.
+        std::fs::remove_file(skill_dir.join("scripts/upper.py")).unwrap();
+        std::fs::write(dir.path().join("outside.py"), script).unwrap();
+        symlink(dir.path().join("outside.py"), skill_dir.join("scripts/upper.py")).unwrap();
+        assert!(
+            execute_in_dirs(python, &request, &spec, &skill_dir, &in_dir, &out_dir, &tmp_dir, None)
+                .is_err()
+        );
+    }
+}

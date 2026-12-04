@@ -1051,7 +1051,7 @@ async fn indexed_execution_provisioning_remains_reserved_and_retains_its_origina
     executor.ledger.reserve(&scope).await.unwrap();
     let first = executor.claim_indexed_transfer(&scope).await.unwrap();
     let InertJob::Ready(identity) = executor
-        .provision_inert(&scope, &first, &request.manifest().unwrap())
+        .provision_inert(&scope, &first, &request.manifest().unwrap(), None)
         .await
         .unwrap()
     else {
@@ -1066,7 +1066,7 @@ async fn indexed_execution_provisioning_remains_reserved_and_retains_its_origina
     let next = executor.claim_indexed_transfer(&scope).await.unwrap();
     assert!(matches!(
         executor
-            .provision_inert(&scope, &next, &request.manifest().unwrap())
+            .provision_inert(&scope, &next, &request.manifest().unwrap(), None)
             .await
             .unwrap(),
         InertJob::Ready(_)

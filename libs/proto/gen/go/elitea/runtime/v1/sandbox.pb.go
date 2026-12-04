@@ -1743,6 +1743,153 @@ func (x *CancelSandboxJobResponseV1) GetCleanupPending() bool {
 	return false
 }
 
+// Stream validated /workspace/out files from a completed skill-script job.
+// Authenticated by mTLS peer + Ed25519 SignedSandboxJobGrantV1 bound to
+// SkillScriptSpecV1 and PreparedJob fingerprint.
+type FetchSkillScriptOutputsRequestV1 struct {
+	state           protoimpl.MessageState   `protogen:"open.v1"`
+	Grant           *SignedSandboxJobGrantV1 `protobuf:"bytes,1,opt,name=grant,proto3" json:"grant,omitempty"`
+	PreparedJobJson []byte                   `protobuf:"bytes,2,opt,name=prepared_job_json,json=preparedJobJson,proto3" json:"prepared_job_json,omitempty"`
+	SkillScript     *SkillScriptSpecV1       `protobuf:"bytes,3,opt,name=skill_script,json=skillScript,proto3" json:"skill_script,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *FetchSkillScriptOutputsRequestV1) Reset() {
+	*x = FetchSkillScriptOutputsRequestV1{}
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FetchSkillScriptOutputsRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FetchSkillScriptOutputsRequestV1) ProtoMessage() {}
+
+func (x *FetchSkillScriptOutputsRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FetchSkillScriptOutputsRequestV1.ProtoReflect.Descriptor instead.
+func (*FetchSkillScriptOutputsRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *FetchSkillScriptOutputsRequestV1) GetGrant() *SignedSandboxJobGrantV1 {
+	if x != nil {
+		return x.Grant
+	}
+	return nil
+}
+
+func (x *FetchSkillScriptOutputsRequestV1) GetPreparedJobJson() []byte {
+	if x != nil {
+		return x.PreparedJobJson
+	}
+	return nil
+}
+
+func (x *FetchSkillScriptOutputsRequestV1) GetSkillScript() *SkillScriptSpecV1 {
+	if x != nil {
+		return x.SkillScript
+	}
+	return nil
+}
+
+type FetchSkillScriptOutputsResponseV1 struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	Path                 string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Sha256               string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	TotalSizeBytes       uint64                 `protobuf:"varint,3,opt,name=total_size_bytes,json=totalSizeBytes,proto3" json:"total_size_bytes,omitempty"`
+	Chunk                []byte                 `protobuf:"bytes,4,opt,name=chunk,proto3" json:"chunk,omitempty"`
+	Eof                  bool                   `protobuf:"varint,5,opt,name=eof,proto3" json:"eof,omitempty"`
+	OutputManifestSha256 string                 `protobuf:"bytes,6,opt,name=output_manifest_sha256,json=outputManifestSha256,proto3" json:"output_manifest_sha256,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *FetchSkillScriptOutputsResponseV1) Reset() {
+	*x = FetchSkillScriptOutputsResponseV1{}
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FetchSkillScriptOutputsResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FetchSkillScriptOutputsResponseV1) ProtoMessage() {}
+
+func (x *FetchSkillScriptOutputsResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FetchSkillScriptOutputsResponseV1.ProtoReflect.Descriptor instead.
+func (*FetchSkillScriptOutputsResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *FetchSkillScriptOutputsResponseV1) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *FetchSkillScriptOutputsResponseV1) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *FetchSkillScriptOutputsResponseV1) GetTotalSizeBytes() uint64 {
+	if x != nil {
+		return x.TotalSizeBytes
+	}
+	return 0
+}
+
+func (x *FetchSkillScriptOutputsResponseV1) GetChunk() []byte {
+	if x != nil {
+		return x.Chunk
+	}
+	return nil
+}
+
+func (x *FetchSkillScriptOutputsResponseV1) GetEof() bool {
+	if x != nil {
+		return x.Eof
+	}
+	return false
+}
+
+func (x *FetchSkillScriptOutputsResponseV1) GetOutputManifestSha256() string {
+	if x != nil {
+		return x.OutputManifestSha256
+	}
+	return ""
+}
+
 // Lookup only the operator-selected frozen Cargo root before fresh acquisition.
 // Revision 3 authority binds the current claim, preparation fingerprint, and root.
 // The supervisor matches its native preparation profile before reading metadata.
@@ -1759,7 +1906,7 @@ type LookupSandboxDependenciesRequestV1 struct {
 
 func (x *LookupSandboxDependenciesRequestV1) Reset() {
 	*x = LookupSandboxDependenciesRequestV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[23]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1771,7 +1918,7 @@ func (x *LookupSandboxDependenciesRequestV1) String() string {
 func (*LookupSandboxDependenciesRequestV1) ProtoMessage() {}
 
 func (x *LookupSandboxDependenciesRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[23]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1784,7 +1931,7 @@ func (x *LookupSandboxDependenciesRequestV1) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use LookupSandboxDependenciesRequestV1.ProtoReflect.Descriptor instead.
 func (*LookupSandboxDependenciesRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{23}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *LookupSandboxDependenciesRequestV1) GetContentGrant() *SignedSandboxJobGrantV1 {
@@ -1813,7 +1960,7 @@ type LookupSandboxDependenciesResponseV1 struct {
 
 func (x *LookupSandboxDependenciesResponseV1) Reset() {
 	*x = LookupSandboxDependenciesResponseV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[24]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1825,7 +1972,7 @@ func (x *LookupSandboxDependenciesResponseV1) String() string {
 func (*LookupSandboxDependenciesResponseV1) ProtoMessage() {}
 
 func (x *LookupSandboxDependenciesResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[24]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1838,7 +1985,7 @@ func (x *LookupSandboxDependenciesResponseV1) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use LookupSandboxDependenciesResponseV1.ProtoReflect.Descriptor instead.
 func (*LookupSandboxDependenciesResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{24}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *LookupSandboxDependenciesResponseV1) GetBundleJson() []byte {
@@ -1870,7 +2017,7 @@ type PrepareSandboxDependenciesRequestV1 struct {
 
 func (x *PrepareSandboxDependenciesRequestV1) Reset() {
 	*x = PrepareSandboxDependenciesRequestV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[25]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1882,7 +2029,7 @@ func (x *PrepareSandboxDependenciesRequestV1) String() string {
 func (*PrepareSandboxDependenciesRequestV1) ProtoMessage() {}
 
 func (x *PrepareSandboxDependenciesRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[25]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1895,7 +2042,7 @@ func (x *PrepareSandboxDependenciesRequestV1) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use PrepareSandboxDependenciesRequestV1.ProtoReflect.Descriptor instead.
 func (*PrepareSandboxDependenciesRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{25}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PrepareSandboxDependenciesRequestV1) GetGrant() *SignedSandboxJobGrantV1 {
@@ -1927,7 +2074,7 @@ type PrepareSandboxDependenciesResponseV1 struct {
 
 func (x *PrepareSandboxDependenciesResponseV1) Reset() {
 	*x = PrepareSandboxDependenciesResponseV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[26]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1939,7 +2086,7 @@ func (x *PrepareSandboxDependenciesResponseV1) String() string {
 func (*PrepareSandboxDependenciesResponseV1) ProtoMessage() {}
 
 func (x *PrepareSandboxDependenciesResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[26]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1952,7 +2099,7 @@ func (x *PrepareSandboxDependenciesResponseV1) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use PrepareSandboxDependenciesResponseV1.ProtoReflect.Descriptor instead.
 func (*PrepareSandboxDependenciesResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{26}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PrepareSandboxDependenciesResponseV1) GetStatus() SandboxJobStatusV1 {
@@ -2000,7 +2147,7 @@ type PublishSandboxDependenciesRequestV1 struct {
 
 func (x *PublishSandboxDependenciesRequestV1) Reset() {
 	*x = PublishSandboxDependenciesRequestV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[27]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2012,7 +2159,7 @@ func (x *PublishSandboxDependenciesRequestV1) String() string {
 func (*PublishSandboxDependenciesRequestV1) ProtoMessage() {}
 
 func (x *PublishSandboxDependenciesRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[27]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2025,7 +2172,7 @@ func (x *PublishSandboxDependenciesRequestV1) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use PublishSandboxDependenciesRequestV1.ProtoReflect.Descriptor instead.
 func (*PublishSandboxDependenciesRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{27}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PublishSandboxDependenciesRequestV1) GetContentGrant() *SignedSandboxJobGrantV1 {
@@ -2054,7 +2201,7 @@ type PublishSandboxDependenciesResponseV1 struct {
 
 func (x *PublishSandboxDependenciesResponseV1) Reset() {
 	*x = PublishSandboxDependenciesResponseV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[28]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2066,7 +2213,7 @@ func (x *PublishSandboxDependenciesResponseV1) String() string {
 func (*PublishSandboxDependenciesResponseV1) ProtoMessage() {}
 
 func (x *PublishSandboxDependenciesResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[28]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2079,7 +2226,7 @@ func (x *PublishSandboxDependenciesResponseV1) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use PublishSandboxDependenciesResponseV1.ProtoReflect.Descriptor instead.
 func (*PublishSandboxDependenciesResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{28}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PublishSandboxDependenciesResponseV1) GetStatus() SandboxJobStatusV1 {
@@ -2126,7 +2273,7 @@ type HydrateSandboxDependenciesRequestV1 struct {
 
 func (x *HydrateSandboxDependenciesRequestV1) Reset() {
 	*x = HydrateSandboxDependenciesRequestV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[29]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2138,7 +2285,7 @@ func (x *HydrateSandboxDependenciesRequestV1) String() string {
 func (*HydrateSandboxDependenciesRequestV1) ProtoMessage() {}
 
 func (x *HydrateSandboxDependenciesRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[29]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2151,7 +2298,7 @@ func (x *HydrateSandboxDependenciesRequestV1) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use HydrateSandboxDependenciesRequestV1.ProtoReflect.Descriptor instead.
 func (*HydrateSandboxDependenciesRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{29}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *HydrateSandboxDependenciesRequestV1) GetExecutionGrant() *SignedSandboxJobGrantV1 {
@@ -2209,7 +2356,7 @@ type HydrateSandboxDependenciesResponseV1 struct {
 
 func (x *HydrateSandboxDependenciesResponseV1) Reset() {
 	*x = HydrateSandboxDependenciesResponseV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[30]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2221,7 +2368,7 @@ func (x *HydrateSandboxDependenciesResponseV1) String() string {
 func (*HydrateSandboxDependenciesResponseV1) ProtoMessage() {}
 
 func (x *HydrateSandboxDependenciesResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[30]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2234,7 +2381,7 @@ func (x *HydrateSandboxDependenciesResponseV1) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use HydrateSandboxDependenciesResponseV1.ProtoReflect.Descriptor instead.
 func (*HydrateSandboxDependenciesResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{30}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *HydrateSandboxDependenciesResponseV1) GetReady() bool {
@@ -2270,7 +2417,7 @@ type SubmitRustCompiledSnapshotRequestV1 struct {
 
 func (x *SubmitRustCompiledSnapshotRequestV1) Reset() {
 	*x = SubmitRustCompiledSnapshotRequestV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[31]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2282,7 +2429,7 @@ func (x *SubmitRustCompiledSnapshotRequestV1) String() string {
 func (*SubmitRustCompiledSnapshotRequestV1) ProtoMessage() {}
 
 func (x *SubmitRustCompiledSnapshotRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[31]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2295,7 +2442,7 @@ func (x *SubmitRustCompiledSnapshotRequestV1) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SubmitRustCompiledSnapshotRequestV1.ProtoReflect.Descriptor instead.
 func (*SubmitRustCompiledSnapshotRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{31}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SubmitRustCompiledSnapshotRequestV1) GetGrant() *SignedSandboxJobGrantV1 {
@@ -2388,7 +2535,7 @@ type SubmitRustCompiledSnapshotResponseV1 struct {
 
 func (x *SubmitRustCompiledSnapshotResponseV1) Reset() {
 	*x = SubmitRustCompiledSnapshotResponseV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[32]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2400,7 +2547,7 @@ func (x *SubmitRustCompiledSnapshotResponseV1) String() string {
 func (*SubmitRustCompiledSnapshotResponseV1) ProtoMessage() {}
 
 func (x *SubmitRustCompiledSnapshotResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[32]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2413,7 +2560,7 @@ func (x *SubmitRustCompiledSnapshotResponseV1) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SubmitRustCompiledSnapshotResponseV1.ProtoReflect.Descriptor instead.
 func (*SubmitRustCompiledSnapshotResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{32}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SubmitRustCompiledSnapshotResponseV1) GetStatus() SandboxJobStatusV1 {
@@ -2490,7 +2637,7 @@ type PublishRustCompiledSnapshotRequestV1 struct {
 
 func (x *PublishRustCompiledSnapshotRequestV1) Reset() {
 	*x = PublishRustCompiledSnapshotRequestV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[33]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2502,7 +2649,7 @@ func (x *PublishRustCompiledSnapshotRequestV1) String() string {
 func (*PublishRustCompiledSnapshotRequestV1) ProtoMessage() {}
 
 func (x *PublishRustCompiledSnapshotRequestV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[33]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2515,7 +2662,7 @@ func (x *PublishRustCompiledSnapshotRequestV1) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use PublishRustCompiledSnapshotRequestV1.ProtoReflect.Descriptor instead.
 func (*PublishRustCompiledSnapshotRequestV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{33}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *PublishRustCompiledSnapshotRequestV1) GetPublishGrant() *SignedSandboxJobGrantV1 {
@@ -2543,7 +2690,7 @@ type PublishRustCompiledSnapshotResponseV1 struct {
 
 func (x *PublishRustCompiledSnapshotResponseV1) Reset() {
 	*x = PublishRustCompiledSnapshotResponseV1{}
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[34]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2555,7 +2702,7 @@ func (x *PublishRustCompiledSnapshotResponseV1) String() string {
 func (*PublishRustCompiledSnapshotResponseV1) ProtoMessage() {}
 
 func (x *PublishRustCompiledSnapshotResponseV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[34]
+	mi := &file_elitea_runtime_v1_sandbox_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2568,7 +2715,7 @@ func (x *PublishRustCompiledSnapshotResponseV1) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use PublishRustCompiledSnapshotResponseV1.ProtoReflect.Descriptor instead.
 func (*PublishRustCompiledSnapshotResponseV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{34}
+	return file_elitea_runtime_v1_sandbox_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *PublishRustCompiledSnapshotResponseV1) GetStatus() SandboxJobStatusV1 {
@@ -2721,7 +2868,18 @@ const file_elitea_runtime_v1_sandbox_proto_rawDesc = "" +
 	"\x05grant\x18\x01 \x01(\v2*.elitea.runtime.v1.SignedSandboxJobGrantV1R\x05grantJ\x04\b\x02\x10\x10\"\x8a\x01\n" +
 	"\x1aCancelSandboxJobResponseV1\x12=\n" +
 	"\x06status\x18\x01 \x01(\x0e2%.elitea.runtime.v1.SandboxJobStatusV1R\x06status\x12'\n" +
-	"\x0fcleanup_pending\x18\x02 \x01(\bR\x0ecleanupPendingJ\x04\b\x03\x10\x10\"\xad\x01\n" +
+	"\x0fcleanup_pending\x18\x02 \x01(\bR\x0ecleanupPendingJ\x04\b\x03\x10\x10\"\xdf\x01\n" +
+	" FetchSkillScriptOutputsRequestV1\x12@\n" +
+	"\x05grant\x18\x01 \x01(\v2*.elitea.runtime.v1.SignedSandboxJobGrantV1R\x05grant\x12*\n" +
+	"\x11prepared_job_json\x18\x02 \x01(\fR\x0fpreparedJobJson\x12G\n" +
+	"\fskill_script\x18\x03 \x01(\v2$.elitea.runtime.v1.SkillScriptSpecV1R\vskillScriptJ\x04\b\x04\x10\x10\"\xdd\x01\n" +
+	"!FetchSkillScriptOutputsResponseV1\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12(\n" +
+	"\x10total_size_bytes\x18\x03 \x01(\x04R\x0etotalSizeBytes\x12\x14\n" +
+	"\x05chunk\x18\x04 \x01(\fR\x05chunk\x12\x10\n" +
+	"\x03eof\x18\x05 \x01(\bR\x03eof\x124\n" +
+	"\x16output_manifest_sha256\x18\x06 \x01(\tR\x14outputManifestSha256J\x04\b\a\x10\x10\"\xad\x01\n" +
 	"\"LookupSandboxDependenciesRequestV1\x12O\n" +
 	"\rcontent_grant\x18\x01 \x01(\v2*.elitea.runtime.v1.SignedSandboxJobGrantV1R\fcontentGrant\x120\n" +
 	"\x14preparation_job_json\x18\x02 \x01(\fR\x12preparationJobJsonJ\x04\b\x03\x10\x10\"L\n" +
@@ -2797,12 +2955,13 @@ const file_elitea_runtime_v1_sandbox_proto_rawDesc = "" +
 	".RUST_COMPILED_PUBLICATION_PHASE_V1_UNSPECIFIED\x10\x00\x121\n" +
 	"-RUST_COMPILED_PUBLICATION_PHASE_V1_EXECUTABLE\x10\x01\x12.\n" +
 	"*RUST_COMPILED_PUBLICATION_PHASE_V1_RELEASE\x10\x02\x12,\n" +
-	"(RUST_COMPILED_PUBLICATION_PHASE_V1_READY\x10\x032\xe5\x0f\n" +
+	"(RUST_COMPILED_PUBLICATION_PHASE_V1_READY\x10\x032\xee\x10\n" +
 	"\x18SandboxSupervisorService\x12\x84\x01\n" +
 	"\x17HydrateSandboxWorkspace\x123.elitea.runtime.v1.HydrateSandboxWorkspaceRequestV1\x1a4.elitea.runtime.v1.HydrateSandboxWorkspaceResponseV1\x12\x8d\x01\n" +
 	"\x1aSubmitRustCompiledSnapshot\x126.elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1\x1a7.elitea.runtime.v1.SubmitRustCompiledSnapshotResponseV1\x12\x90\x01\n" +
 	"\x1bPublishRustCompiledSnapshot\x127.elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1\x1a8.elitea.runtime.v1.PublishRustCompiledSnapshotResponseV1\x12o\n" +
-	"\x10SubmitSandboxJob\x12,.elitea.runtime.v1.SubmitSandboxJobRequestV1\x1a-.elitea.runtime.v1.SubmitSandboxJobResponseV1\x12o\n" +
+	"\x10SubmitSandboxJob\x12,.elitea.runtime.v1.SubmitSandboxJobRequestV1\x1a-.elitea.runtime.v1.SubmitSandboxJobResponseV1\x12\x86\x01\n" +
+	"\x17FetchSkillScriptOutputs\x123.elitea.runtime.v1.FetchSkillScriptOutputsRequestV1\x1a4.elitea.runtime.v1.FetchSkillScriptOutputsResponseV10\x01\x12o\n" +
 	"\x10CancelSandboxJob\x12,.elitea.runtime.v1.CancelSandboxJobRequestV1\x1a-.elitea.runtime.v1.CancelSandboxJobResponseV1\x12\x8a\x01\n" +
 	"\x19LookupSandboxDependencies\x125.elitea.runtime.v1.LookupSandboxDependenciesRequestV1\x1a6.elitea.runtime.v1.LookupSandboxDependenciesResponseV1\x12\x8d\x01\n" +
 	"\x1aPrepareSandboxDependencies\x126.elitea.runtime.v1.PrepareSandboxDependenciesRequestV1\x1a7.elitea.runtime.v1.PrepareSandboxDependenciesResponseV1\x12\x8d\x01\n" +
@@ -2827,7 +2986,7 @@ func file_elitea_runtime_v1_sandbox_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_runtime_v1_sandbox_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_elitea_runtime_v1_sandbox_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
+var file_elitea_runtime_v1_sandbox_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_elitea_runtime_v1_sandbox_proto_goTypes = []any{
 	(SandboxJobStatusV1)(0),                                // 0: elitea.runtime.v1.SandboxJobStatusV1
 	(RustCompiledPublicationPhaseV1)(0),                    // 1: elitea.runtime.v1.RustCompiledPublicationPhaseV1
@@ -2854,31 +3013,33 @@ var file_elitea_runtime_v1_sandbox_proto_goTypes = []any{
 	(*SubmitSandboxJobResponseV1)(nil),                     // 22: elitea.runtime.v1.SubmitSandboxJobResponseV1
 	(*CancelSandboxJobRequestV1)(nil),                      // 23: elitea.runtime.v1.CancelSandboxJobRequestV1
 	(*CancelSandboxJobResponseV1)(nil),                     // 24: elitea.runtime.v1.CancelSandboxJobResponseV1
-	(*LookupSandboxDependenciesRequestV1)(nil),             // 25: elitea.runtime.v1.LookupSandboxDependenciesRequestV1
-	(*LookupSandboxDependenciesResponseV1)(nil),            // 26: elitea.runtime.v1.LookupSandboxDependenciesResponseV1
-	(*PrepareSandboxDependenciesRequestV1)(nil),            // 27: elitea.runtime.v1.PrepareSandboxDependenciesRequestV1
-	(*PrepareSandboxDependenciesResponseV1)(nil),           // 28: elitea.runtime.v1.PrepareSandboxDependenciesResponseV1
-	(*PublishSandboxDependenciesRequestV1)(nil),            // 29: elitea.runtime.v1.PublishSandboxDependenciesRequestV1
-	(*PublishSandboxDependenciesResponseV1)(nil),           // 30: elitea.runtime.v1.PublishSandboxDependenciesResponseV1
-	(*HydrateSandboxDependenciesRequestV1)(nil),            // 31: elitea.runtime.v1.HydrateSandboxDependenciesRequestV1
-	(*HydrateSandboxDependenciesResponseV1)(nil),           // 32: elitea.runtime.v1.HydrateSandboxDependenciesResponseV1
-	(*SubmitRustCompiledSnapshotRequestV1)(nil),            // 33: elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1
-	(*SubmitRustCompiledSnapshotResponseV1)(nil),           // 34: elitea.runtime.v1.SubmitRustCompiledSnapshotResponseV1
-	(*PublishRustCompiledSnapshotRequestV1)(nil),           // 35: elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1
-	(*PublishRustCompiledSnapshotResponseV1)(nil),          // 36: elitea.runtime.v1.PublishRustCompiledSnapshotResponseV1
-	(*ExecutionIdentityV1)(nil),                            // 37: elitea.runtime.v1.ExecutionIdentityV1
-	(*ExecutionFenceV1)(nil),                               // 38: elitea.runtime.v1.ExecutionFenceV1
-	(*SignedWorkerCommandEnvelopeV1)(nil),                  // 39: elitea.runtime.v1.SignedWorkerCommandEnvelopeV1
-	(*RuntimeErrorV1)(nil),                                 // 40: elitea.runtime.v1.RuntimeErrorV1
+	(*FetchSkillScriptOutputsRequestV1)(nil),               // 25: elitea.runtime.v1.FetchSkillScriptOutputsRequestV1
+	(*FetchSkillScriptOutputsResponseV1)(nil),              // 26: elitea.runtime.v1.FetchSkillScriptOutputsResponseV1
+	(*LookupSandboxDependenciesRequestV1)(nil),             // 27: elitea.runtime.v1.LookupSandboxDependenciesRequestV1
+	(*LookupSandboxDependenciesResponseV1)(nil),            // 28: elitea.runtime.v1.LookupSandboxDependenciesResponseV1
+	(*PrepareSandboxDependenciesRequestV1)(nil),            // 29: elitea.runtime.v1.PrepareSandboxDependenciesRequestV1
+	(*PrepareSandboxDependenciesResponseV1)(nil),           // 30: elitea.runtime.v1.PrepareSandboxDependenciesResponseV1
+	(*PublishSandboxDependenciesRequestV1)(nil),            // 31: elitea.runtime.v1.PublishSandboxDependenciesRequestV1
+	(*PublishSandboxDependenciesResponseV1)(nil),           // 32: elitea.runtime.v1.PublishSandboxDependenciesResponseV1
+	(*HydrateSandboxDependenciesRequestV1)(nil),            // 33: elitea.runtime.v1.HydrateSandboxDependenciesRequestV1
+	(*HydrateSandboxDependenciesResponseV1)(nil),           // 34: elitea.runtime.v1.HydrateSandboxDependenciesResponseV1
+	(*SubmitRustCompiledSnapshotRequestV1)(nil),            // 35: elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1
+	(*SubmitRustCompiledSnapshotResponseV1)(nil),           // 36: elitea.runtime.v1.SubmitRustCompiledSnapshotResponseV1
+	(*PublishRustCompiledSnapshotRequestV1)(nil),           // 37: elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1
+	(*PublishRustCompiledSnapshotResponseV1)(nil),          // 38: elitea.runtime.v1.PublishRustCompiledSnapshotResponseV1
+	(*ExecutionIdentityV1)(nil),                            // 39: elitea.runtime.v1.ExecutionIdentityV1
+	(*ExecutionFenceV1)(nil),                               // 40: elitea.runtime.v1.ExecutionFenceV1
+	(*SignedWorkerCommandEnvelopeV1)(nil),                  // 41: elitea.runtime.v1.SignedWorkerCommandEnvelopeV1
+	(*RuntimeErrorV1)(nil),                                 // 42: elitea.runtime.v1.RuntimeErrorV1
 }
 var file_elitea_runtime_v1_sandbox_proto_depIdxs = []int32{
-	37, // 0: elitea.runtime.v1.AuthorizeSandboxJobRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	38, // 1: elitea.runtime.v1.AuthorizeSandboxJobRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	39, // 2: elitea.runtime.v1.AuthorizeSandboxJobRequestV1.signed_command:type_name -> elitea.runtime.v1.SignedWorkerCommandEnvelopeV1
+	39, // 0: elitea.runtime.v1.AuthorizeSandboxJobRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	40, // 1: elitea.runtime.v1.AuthorizeSandboxJobRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	41, // 2: elitea.runtime.v1.AuthorizeSandboxJobRequestV1.signed_command:type_name -> elitea.runtime.v1.SignedWorkerCommandEnvelopeV1
 	4,  // 3: elitea.runtime.v1.AuthorizeSandboxJobRequestV1.skill_script:type_name -> elitea.runtime.v1.SkillScriptSpecV1
 	3,  // 4: elitea.runtime.v1.SkillScriptSpecV1.input_artifacts:type_name -> elitea.runtime.v1.SkillScriptInputArtifactV1
 	6,  // 5: elitea.runtime.v1.AuthorizeSandboxJobResponseV1.grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	40, // 6: elitea.runtime.v1.AuthorizeSandboxJobResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	42, // 6: elitea.runtime.v1.AuthorizeSandboxJobResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
 	6,  // 7: elitea.runtime.v1.HydrateSandboxWorkspaceRequestV1.grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
 	6,  // 8: elitea.runtime.v1.HydrateSandboxWorkspaceRequestV1.read_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
 	4,  // 9: elitea.runtime.v1.HydrateSandboxWorkspaceRequestV1.skill_script:type_name -> elitea.runtime.v1.SkillScriptSpecV1
@@ -2890,53 +3051,57 @@ var file_elitea_runtime_v1_sandbox_proto_depIdxs = []int32{
 	0,  // 15: elitea.runtime.v1.SubmitSandboxJobResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
 	6,  // 16: elitea.runtime.v1.CancelSandboxJobRequestV1.grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
 	0,  // 17: elitea.runtime.v1.CancelSandboxJobResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
-	6,  // 18: elitea.runtime.v1.LookupSandboxDependenciesRequestV1.content_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	6,  // 19: elitea.runtime.v1.PrepareSandboxDependenciesRequestV1.grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	0,  // 20: elitea.runtime.v1.PrepareSandboxDependenciesResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
-	6,  // 21: elitea.runtime.v1.PublishSandboxDependenciesRequestV1.content_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	0,  // 22: elitea.runtime.v1.PublishSandboxDependenciesResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
-	6,  // 23: elitea.runtime.v1.HydrateSandboxDependenciesRequestV1.execution_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	6,  // 24: elitea.runtime.v1.HydrateSandboxDependenciesRequestV1.content_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	6,  // 25: elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1.grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	6,  // 26: elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1.read_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	6,  // 27: elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1.dependency_content_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	0,  // 28: elitea.runtime.v1.SubmitRustCompiledSnapshotResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
-	6,  // 29: elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1.publish_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
-	1,  // 30: elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1.phase:type_name -> elitea.runtime.v1.RustCompiledPublicationPhaseV1
-	0,  // 31: elitea.runtime.v1.PublishRustCompiledSnapshotResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
-	8,  // 32: elitea.runtime.v1.SandboxSupervisorService.HydrateSandboxWorkspace:input_type -> elitea.runtime.v1.HydrateSandboxWorkspaceRequestV1
-	33, // 33: elitea.runtime.v1.SandboxSupervisorService.SubmitRustCompiledSnapshot:input_type -> elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1
-	35, // 34: elitea.runtime.v1.SandboxSupervisorService.PublishRustCompiledSnapshot:input_type -> elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1
-	21, // 35: elitea.runtime.v1.SandboxSupervisorService.SubmitSandboxJob:input_type -> elitea.runtime.v1.SubmitSandboxJobRequestV1
-	23, // 36: elitea.runtime.v1.SandboxSupervisorService.CancelSandboxJob:input_type -> elitea.runtime.v1.CancelSandboxJobRequestV1
-	25, // 37: elitea.runtime.v1.SandboxSupervisorService.LookupSandboxDependencies:input_type -> elitea.runtime.v1.LookupSandboxDependenciesRequestV1
-	27, // 38: elitea.runtime.v1.SandboxSupervisorService.PrepareSandboxDependencies:input_type -> elitea.runtime.v1.PrepareSandboxDependenciesRequestV1
-	29, // 39: elitea.runtime.v1.SandboxSupervisorService.PublishSandboxDependencies:input_type -> elitea.runtime.v1.PublishSandboxDependenciesRequestV1
-	31, // 40: elitea.runtime.v1.SandboxSupervisorService.HydrateSandboxDependencies:input_type -> elitea.runtime.v1.HydrateSandboxDependenciesRequestV1
-	11, // 41: elitea.runtime.v1.SandboxSupervisorService.CodeOwnerRecoveryRead:input_type -> elitea.runtime.v1.CodeOwnerRecoveryReadRequestV1
-	13, // 42: elitea.runtime.v1.SandboxSupervisorService.CodeOwnerRecoverySealNoEffect:input_type -> elitea.runtime.v1.CodeOwnerRecoverySealNoEffectRequestV1
-	15, // 43: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerReadRetainedRuntime:input_type -> elitea.runtime.v1.CodePlatformOwnerReadRetainedRuntimeRequestV1
-	17, // 44: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerReadPendingCall:input_type -> elitea.runtime.v1.CodePlatformOwnerReadPendingCallRequestV1
-	19, // 45: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerPublishReply:input_type -> elitea.runtime.v1.CodePlatformOwnerPublishReplyRequestV1
-	9,  // 46: elitea.runtime.v1.SandboxSupervisorService.HydrateSandboxWorkspace:output_type -> elitea.runtime.v1.HydrateSandboxWorkspaceResponseV1
-	34, // 47: elitea.runtime.v1.SandboxSupervisorService.SubmitRustCompiledSnapshot:output_type -> elitea.runtime.v1.SubmitRustCompiledSnapshotResponseV1
-	36, // 48: elitea.runtime.v1.SandboxSupervisorService.PublishRustCompiledSnapshot:output_type -> elitea.runtime.v1.PublishRustCompiledSnapshotResponseV1
-	22, // 49: elitea.runtime.v1.SandboxSupervisorService.SubmitSandboxJob:output_type -> elitea.runtime.v1.SubmitSandboxJobResponseV1
-	24, // 50: elitea.runtime.v1.SandboxSupervisorService.CancelSandboxJob:output_type -> elitea.runtime.v1.CancelSandboxJobResponseV1
-	26, // 51: elitea.runtime.v1.SandboxSupervisorService.LookupSandboxDependencies:output_type -> elitea.runtime.v1.LookupSandboxDependenciesResponseV1
-	28, // 52: elitea.runtime.v1.SandboxSupervisorService.PrepareSandboxDependencies:output_type -> elitea.runtime.v1.PrepareSandboxDependenciesResponseV1
-	30, // 53: elitea.runtime.v1.SandboxSupervisorService.PublishSandboxDependencies:output_type -> elitea.runtime.v1.PublishSandboxDependenciesResponseV1
-	32, // 54: elitea.runtime.v1.SandboxSupervisorService.HydrateSandboxDependencies:output_type -> elitea.runtime.v1.HydrateSandboxDependenciesResponseV1
-	12, // 55: elitea.runtime.v1.SandboxSupervisorService.CodeOwnerRecoveryRead:output_type -> elitea.runtime.v1.CodeOwnerRecoveryReadResponseV1
-	14, // 56: elitea.runtime.v1.SandboxSupervisorService.CodeOwnerRecoverySealNoEffect:output_type -> elitea.runtime.v1.CodeOwnerRecoverySealNoEffectResponseV1
-	16, // 57: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerReadRetainedRuntime:output_type -> elitea.runtime.v1.CodePlatformOwnerReadRetainedRuntimeResponseV1
-	18, // 58: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerReadPendingCall:output_type -> elitea.runtime.v1.CodePlatformOwnerReadPendingCallResponseV1
-	20, // 59: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerPublishReply:output_type -> elitea.runtime.v1.CodePlatformOwnerPublishReplyResponseV1
-	46, // [46:60] is the sub-list for method output_type
-	32, // [32:46] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	6,  // 18: elitea.runtime.v1.FetchSkillScriptOutputsRequestV1.grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	4,  // 19: elitea.runtime.v1.FetchSkillScriptOutputsRequestV1.skill_script:type_name -> elitea.runtime.v1.SkillScriptSpecV1
+	6,  // 20: elitea.runtime.v1.LookupSandboxDependenciesRequestV1.content_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	6,  // 21: elitea.runtime.v1.PrepareSandboxDependenciesRequestV1.grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	0,  // 22: elitea.runtime.v1.PrepareSandboxDependenciesResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
+	6,  // 23: elitea.runtime.v1.PublishSandboxDependenciesRequestV1.content_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	0,  // 24: elitea.runtime.v1.PublishSandboxDependenciesResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
+	6,  // 25: elitea.runtime.v1.HydrateSandboxDependenciesRequestV1.execution_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	6,  // 26: elitea.runtime.v1.HydrateSandboxDependenciesRequestV1.content_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	6,  // 27: elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1.grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	6,  // 28: elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1.read_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	6,  // 29: elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1.dependency_content_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	0,  // 30: elitea.runtime.v1.SubmitRustCompiledSnapshotResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
+	6,  // 31: elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1.publish_grant:type_name -> elitea.runtime.v1.SignedSandboxJobGrantV1
+	1,  // 32: elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1.phase:type_name -> elitea.runtime.v1.RustCompiledPublicationPhaseV1
+	0,  // 33: elitea.runtime.v1.PublishRustCompiledSnapshotResponseV1.status:type_name -> elitea.runtime.v1.SandboxJobStatusV1
+	8,  // 34: elitea.runtime.v1.SandboxSupervisorService.HydrateSandboxWorkspace:input_type -> elitea.runtime.v1.HydrateSandboxWorkspaceRequestV1
+	35, // 35: elitea.runtime.v1.SandboxSupervisorService.SubmitRustCompiledSnapshot:input_type -> elitea.runtime.v1.SubmitRustCompiledSnapshotRequestV1
+	37, // 36: elitea.runtime.v1.SandboxSupervisorService.PublishRustCompiledSnapshot:input_type -> elitea.runtime.v1.PublishRustCompiledSnapshotRequestV1
+	21, // 37: elitea.runtime.v1.SandboxSupervisorService.SubmitSandboxJob:input_type -> elitea.runtime.v1.SubmitSandboxJobRequestV1
+	25, // 38: elitea.runtime.v1.SandboxSupervisorService.FetchSkillScriptOutputs:input_type -> elitea.runtime.v1.FetchSkillScriptOutputsRequestV1
+	23, // 39: elitea.runtime.v1.SandboxSupervisorService.CancelSandboxJob:input_type -> elitea.runtime.v1.CancelSandboxJobRequestV1
+	27, // 40: elitea.runtime.v1.SandboxSupervisorService.LookupSandboxDependencies:input_type -> elitea.runtime.v1.LookupSandboxDependenciesRequestV1
+	29, // 41: elitea.runtime.v1.SandboxSupervisorService.PrepareSandboxDependencies:input_type -> elitea.runtime.v1.PrepareSandboxDependenciesRequestV1
+	31, // 42: elitea.runtime.v1.SandboxSupervisorService.PublishSandboxDependencies:input_type -> elitea.runtime.v1.PublishSandboxDependenciesRequestV1
+	33, // 43: elitea.runtime.v1.SandboxSupervisorService.HydrateSandboxDependencies:input_type -> elitea.runtime.v1.HydrateSandboxDependenciesRequestV1
+	11, // 44: elitea.runtime.v1.SandboxSupervisorService.CodeOwnerRecoveryRead:input_type -> elitea.runtime.v1.CodeOwnerRecoveryReadRequestV1
+	13, // 45: elitea.runtime.v1.SandboxSupervisorService.CodeOwnerRecoverySealNoEffect:input_type -> elitea.runtime.v1.CodeOwnerRecoverySealNoEffectRequestV1
+	15, // 46: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerReadRetainedRuntime:input_type -> elitea.runtime.v1.CodePlatformOwnerReadRetainedRuntimeRequestV1
+	17, // 47: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerReadPendingCall:input_type -> elitea.runtime.v1.CodePlatformOwnerReadPendingCallRequestV1
+	19, // 48: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerPublishReply:input_type -> elitea.runtime.v1.CodePlatformOwnerPublishReplyRequestV1
+	9,  // 49: elitea.runtime.v1.SandboxSupervisorService.HydrateSandboxWorkspace:output_type -> elitea.runtime.v1.HydrateSandboxWorkspaceResponseV1
+	36, // 50: elitea.runtime.v1.SandboxSupervisorService.SubmitRustCompiledSnapshot:output_type -> elitea.runtime.v1.SubmitRustCompiledSnapshotResponseV1
+	38, // 51: elitea.runtime.v1.SandboxSupervisorService.PublishRustCompiledSnapshot:output_type -> elitea.runtime.v1.PublishRustCompiledSnapshotResponseV1
+	22, // 52: elitea.runtime.v1.SandboxSupervisorService.SubmitSandboxJob:output_type -> elitea.runtime.v1.SubmitSandboxJobResponseV1
+	26, // 53: elitea.runtime.v1.SandboxSupervisorService.FetchSkillScriptOutputs:output_type -> elitea.runtime.v1.FetchSkillScriptOutputsResponseV1
+	24, // 54: elitea.runtime.v1.SandboxSupervisorService.CancelSandboxJob:output_type -> elitea.runtime.v1.CancelSandboxJobResponseV1
+	28, // 55: elitea.runtime.v1.SandboxSupervisorService.LookupSandboxDependencies:output_type -> elitea.runtime.v1.LookupSandboxDependenciesResponseV1
+	30, // 56: elitea.runtime.v1.SandboxSupervisorService.PrepareSandboxDependencies:output_type -> elitea.runtime.v1.PrepareSandboxDependenciesResponseV1
+	32, // 57: elitea.runtime.v1.SandboxSupervisorService.PublishSandboxDependencies:output_type -> elitea.runtime.v1.PublishSandboxDependenciesResponseV1
+	34, // 58: elitea.runtime.v1.SandboxSupervisorService.HydrateSandboxDependencies:output_type -> elitea.runtime.v1.HydrateSandboxDependenciesResponseV1
+	12, // 59: elitea.runtime.v1.SandboxSupervisorService.CodeOwnerRecoveryRead:output_type -> elitea.runtime.v1.CodeOwnerRecoveryReadResponseV1
+	14, // 60: elitea.runtime.v1.SandboxSupervisorService.CodeOwnerRecoverySealNoEffect:output_type -> elitea.runtime.v1.CodeOwnerRecoverySealNoEffectResponseV1
+	16, // 61: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerReadRetainedRuntime:output_type -> elitea.runtime.v1.CodePlatformOwnerReadRetainedRuntimeResponseV1
+	18, // 62: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerReadPendingCall:output_type -> elitea.runtime.v1.CodePlatformOwnerReadPendingCallResponseV1
+	20, // 63: elitea.runtime.v1.SandboxSupervisorService.CodePlatformOwnerPublishReply:output_type -> elitea.runtime.v1.CodePlatformOwnerPublishReplyResponseV1
+	49, // [49:64] is the sub-list for method output_type
+	34, // [34:49] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_sandbox_proto_init() }
@@ -2948,14 +3113,14 @@ func file_elitea_runtime_v1_sandbox_proto_init() {
 	file_elitea_runtime_v1_envelope_proto_init()
 	file_elitea_runtime_v1_errors_proto_init()
 	file_elitea_runtime_v1_sandbox_proto_msgTypes[6].OneofWrappers = []any{}
-	file_elitea_runtime_v1_sandbox_proto_msgTypes[31].OneofWrappers = []any{}
+	file_elitea_runtime_v1_sandbox_proto_msgTypes[33].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_sandbox_proto_rawDesc), len(file_elitea_runtime_v1_sandbox_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   35,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -692,6 +692,11 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 	); err != nil {
 		return err
 	}
+	if err := persistCurrentAgentOutputAttachments(
+		ctx, writer, int64(messageGroupID), terminal.OutputAttachments,
+	); err != nil {
+		return err
+	}
 	if terminal.FanoutParked != nil {
 		if terminal.FullMessage != nil || terminal.HITLPause != nil || terminal.AuthorizationPause != nil {
 			return outputapp.ErrAgentExecutionResultMismatch
@@ -744,11 +749,6 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			sqlcgen.InsertCurrentAgentTextContentParams{ItemID: int64(itemID), Content: message.Content},
 		); err != nil {
 			return fmt.Errorf("insert current agent text content: %w", err)
-		}
-		if err := persistCurrentAgentOutputAttachments(
-			ctx, writer, int64(messageGroupID), terminal.OutputAttachments,
-		); err != nil {
-			return err
 		}
 		rows, err := writer.FinalizeCurrentAgentFullMessage(
 			ctx,

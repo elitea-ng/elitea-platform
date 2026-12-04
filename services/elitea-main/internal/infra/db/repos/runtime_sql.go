@@ -131,7 +131,43 @@ func (e pgxExecutor) InsertCurrentAgentAttachmentItem(
 	ctx context.Context,
 	arg sqlcgen.InsertCurrentAgentAttachmentItemParams,
 ) error {
-	return sqlcgen.New(e.queryer).InsertCurrentAgentAttachmentItem(ctx, arg)
+	const conflictSafeInsertAttachmentItem = `
+WITH item AS (
+    INSERT INTO chat_message_items (
+        uuid, item_type, order_index, meta, message_group_id, created_at
+    )
+    VALUES (
+        $5::uuid,
+        'attachment_message',
+        $6::integer,
+        '{}'::jsonb,
+        $7::integer,
+        now()
+    )
+    ON CONFLICT (uuid) DO NOTHING
+    RETURNING id
+)
+INSERT INTO chat_messages_attachment (id, name, bucket, attachment_type, content)
+SELECT item.id,
+       $1::text,
+       $2::text,
+       $3::text,
+       $4::json
+FROM item
+ON CONFLICT (id) DO NOTHING
+`
+	_, err := e.queryer.Exec(
+		ctx,
+		conflictSafeInsertAttachmentItem,
+		arg.Name,
+		arg.Bucket,
+		arg.AttachmentType,
+		arg.Content,
+		arg.ItemID,
+		arg.OrderIndex,
+		arg.MessageGroupID,
+	)
+	return err
 }
 
 func (e pgxExecutor) FinalizeCurrentAgentFullMessage(

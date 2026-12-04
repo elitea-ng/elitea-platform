@@ -524,6 +524,8 @@ func enrichSkillItemsWithPackages(
 		}
 		if meta.Untrusted {
 			item.TrustState = "untrusted"
+		} else if item.TrustState != "untrusted" {
+			item.TrustState = "trusted"
 		}
 		if meta.PublisherProjectID > 0 && item.GetPublisherProjectId() == 0 {
 			item.PublisherProjectId = meta.PublisherProjectID

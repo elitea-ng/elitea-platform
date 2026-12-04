@@ -523,7 +523,9 @@ async fn run_skill_script_uploads_links_reuses_and_reconciles_without_reexecutio
     let linked = collector.snapshot();
     assert_eq!(linked.len(), 2);
     for att in &linked {
-        assert!(att.name.starts_with(&format!("{conv_id}/skill-out/")));
+        assert!(att.name.starts_with(&format!("{conv_id}/skill-out-")));
+        let leaf = att.name.strip_prefix(&format!("{conv_id}/")).unwrap();
+        assert!(!leaf.contains('/'));
         assert!(uuid::Uuid::parse_str(&att.item_id).is_ok());
     }
     assert_eq!(store.put_calls.load(Ordering::SeqCst), 2);
@@ -544,6 +546,10 @@ async fn run_skill_script_uploads_links_reuses_and_reconciles_without_reexecutio
         .unwrap();
     assert_eq!(replayed["reconciled"], true);
     assert_eq!(replayed["output_manifest_sha256"], first["output_manifest_sha256"]);
+    assert_eq!(
+        replayed["artifacts"][1]["artifact_id"],
+        first["artifacts"][1]["artifact_id"]
+    );
     assert_eq!(executor.calls.load(Ordering::SeqCst), 1);
 
     // Downstream script call reuses the prior output artifact_id via SkillArtifactRegistry!

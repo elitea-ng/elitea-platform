@@ -43,6 +43,8 @@ pub mod process;
 pub mod request;
 pub mod skill_script;
 #[cfg(feature = "sandbox-supervisor")]
+pub mod skill_script_runtime;
+#[cfg(feature = "sandbox-supervisor")]
 pub mod runtime;
 pub mod runtime_loss;
 #[cfg(feature = "sandbox-supervisor")]

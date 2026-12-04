@@ -207,3 +207,47 @@ class AdmitDelegatedLaunchResponseV1(_message.Message):
     required_toolkit_types: _containers.RepeatedScalarFieldContainer[str]
     required_data_classes: _containers.RepeatedScalarFieldContainer[str]
     def __init__(self, admitted: _Optional[bool] = ..., refusal_code: _Optional[str] = ..., refusal_message: _Optional[str] = ..., application_id: _Optional[int] = ..., version_id: _Optional[int] = ..., kind: _Optional[str] = ..., name: _Optional[str] = ..., frozen_application_json: _Optional[bytes] = ..., grant_json: _Optional[bytes] = ..., required_toolkit_types: _Optional[_Iterable[str]] = ..., required_data_classes: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class ReadSkillFileRequestV1(_message.Message):
+    __slots__ = ("project_id", "skill_id", "skill_version_id", "manifest_sha256", "path", "offset_bytes", "max_bytes", "allow_binary")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    SKILL_ID_FIELD_NUMBER: _ClassVar[int]
+    SKILL_VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    MANIFEST_SHA256_FIELD_NUMBER: _ClassVar[int]
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    OFFSET_BYTES_FIELD_NUMBER: _ClassVar[int]
+    MAX_BYTES_FIELD_NUMBER: _ClassVar[int]
+    ALLOW_BINARY_FIELD_NUMBER: _ClassVar[int]
+    project_id: int
+    skill_id: int
+    skill_version_id: int
+    manifest_sha256: str
+    path: str
+    offset_bytes: int
+    max_bytes: int
+    allow_binary: bool
+    def __init__(self, project_id: _Optional[int] = ..., skill_id: _Optional[int] = ..., skill_version_id: _Optional[int] = ..., manifest_sha256: _Optional[str] = ..., path: _Optional[str] = ..., offset_bytes: _Optional[int] = ..., max_bytes: _Optional[int] = ..., allow_binary: _Optional[bool] = ...) -> None: ...
+
+class ReadSkillFileResponseV1(_message.Message):
+    __slots__ = ("path", "manifest_sha256", "file_sha256", "content_type", "is_text", "total_size_bytes", "offset_bytes", "content", "eof", "truncated")
+    PATH_FIELD_NUMBER: _ClassVar[int]
+    MANIFEST_SHA256_FIELD_NUMBER: _ClassVar[int]
+    FILE_SHA256_FIELD_NUMBER: _ClassVar[int]
+    CONTENT_TYPE_FIELD_NUMBER: _ClassVar[int]
+    IS_TEXT_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    OFFSET_BYTES_FIELD_NUMBER: _ClassVar[int]
+    CONTENT_FIELD_NUMBER: _ClassVar[int]
+    EOF_FIELD_NUMBER: _ClassVar[int]
+    TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    path: str
+    manifest_sha256: str
+    file_sha256: str
+    content_type: str
+    is_text: bool
+    total_size_bytes: int
+    offset_bytes: int
+    content: bytes
+    eof: bool
+    truncated: bool
+    def __init__(self, path: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., file_sha256: _Optional[str] = ..., content_type: _Optional[str] = ..., is_text: _Optional[bool] = ..., total_size_bytes: _Optional[int] = ..., offset_bytes: _Optional[int] = ..., content: _Optional[bytes] = ..., eof: _Optional[bool] = ..., truncated: _Optional[bool] = ...) -> None: ...

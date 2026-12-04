@@ -1704,8 +1704,10 @@ fn enrich_skill_object_from_item(
             Value::from(item.publisher_project_id),
         );
     }
-    if item.trust_state == "untrusted" {
+    if item.trust_state != "trusted" {
         obj.insert("trust".to_owned(), Value::String("untrusted".to_owned()));
+    } else if obj.get("trust").and_then(Value::as_str) != Some("untrusted") {
+        obj.insert("trust".to_owned(), Value::String("trusted".to_owned()));
     }
     if !item.manifest_sha256.is_empty() && !obj.contains_key("manifest_sha256") {
         obj.insert(

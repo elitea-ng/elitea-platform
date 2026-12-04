@@ -38,6 +38,19 @@ pub const SKILL_SCRIPT_MAX_IMAGE_PIXELS: u64 = 64_000_000;
 
 pub const SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES: usize = 4096;
 pub const SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES: usize = 2048;
+pub const SKILL_HYDRATION_MAX_CHUNK_BYTES: usize = 1024 * 1024;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SkillHydrationChunk {
+    pub revision: u8,
+    pub target: String,
+    pub path: String,
+    pub sha256: String,
+    pub offset: u64,
+    pub total_size: u64,
+    pub chunk_base64: String,
+}
 
 const SKILL_SCRIPT_SPEC_DIGEST_DOMAIN: &[u8] = b"elitea.sandbox.skill-script-spec.v1\x00";
 const SKILL_OUTPUT_MANIFEST_DOMAIN: &[u8] = b"elitea.sandbox.skill-output-manifest.v1\x00";
@@ -261,15 +274,14 @@ pub fn skill_script_spec_digest(spec: &SkillScriptSpecV1) -> [u8; 32] {
 }
 
 /// Validate `script_path` against `^scripts/[A-Za-z0-9_./-]+\.py$` with no
-/// traversal (`..`) or empty segments (`//`).
+/// traversal (`..`), empty segments (`//`), dotfiles, or trailing dot segments.
 #[must_use]
 pub fn valid_skill_script_path(path: &str) -> bool {
     if path.len() <= "scripts/.py".len()
         || path.len() > 256
         || !path.starts_with("scripts/")
         || !path.as_bytes().ends_with(b".py")
-        || path.contains("..")
-        || path.contains("//")
+        || !valid_clean_rel_path(path, 256, 16)
     {
         return false;
     }
@@ -281,12 +293,14 @@ pub fn valid_skill_script_path(path: &str) -> bool {
     })
 }
 
-/// Validate a clean relative path without traversal, backslashes, NUL, or dotfiles.
+/// Validate a clean relative path without traversal, backslashes, NUL, dotfiles,
+/// or trailing-dot segments.
 #[must_use]
 pub fn valid_clean_rel_path(path: &str, max_bytes: usize, max_depth: usize) -> bool {
     if path.is_empty()
         || path.len() > max_bytes
         || path.starts_with('/')
+        || path.ends_with('/')
         || path.contains('\\')
         || path.bytes().any(|b| b.is_ascii_control())
     {
@@ -296,9 +310,13 @@ pub fn valid_clean_rel_path(path: &str, max_bytes: usize, max_depth: usize) -> b
     if segments.is_empty() || segments.len() > max_depth {
         return false;
     }
-    segments
-        .iter()
-        .all(|seg| !seg.is_empty() && *seg != "." && *seg != ".." && !seg.starts_with('.'))
+    segments.iter().all(|seg| {
+        !seg.is_empty()
+            && *seg != "."
+            && *seg != ".."
+            && !seg.starts_with('.')
+            && !seg.ends_with('.')
+    })
 }
 
 #[must_use]
@@ -737,6 +755,12 @@ fn verify_image_dimensions(
     format: image::ImageFormat,
     bytes: &[u8],
 ) -> Result<(), OutputInspectionError> {
+    if format == image::ImageFormat::Png && is_animated_apng(bytes) {
+        return Err(OutputInspectionError::UnsafeImage(rel_path.to_owned()));
+    }
+    if format == image::ImageFormat::WebP && is_animated_webp(bytes) {
+        return Err(OutputInspectionError::UnsafeImage(rel_path.to_owned()));
+    }
     let reader = image::ImageReader::with_format(Cursor::new(bytes), format);
     let (width, height) = reader
         .into_dimensions()
@@ -752,11 +776,99 @@ fn verify_image_dimensions(
     Ok(())
 }
 
+fn is_animated_apng(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return false;
+    }
+    let mut pos = 8_usize;
+    while pos + 8 <= bytes.len() {
+        let len = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+            as usize;
+        let kind = &bytes[pos + 4..pos + 8];
+        if kind == b"acTL" {
+            return true;
+        }
+        if kind == b"IDAT" || kind == b"IEND" {
+            break;
+        }
+        let Some(next) = pos.checked_add(12).and_then(|v| v.checked_add(len)) else {
+            break;
+        };
+        pos = next;
+    }
+    false
+}
+
+fn is_animated_webp(bytes: &[u8]) -> bool {
+    if bytes.len() < 30 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+        return false;
+    }
+    let mut pos = 12_usize;
+    while pos + 8 <= bytes.len() {
+        let chunk_id = &bytes[pos..pos + 4];
+        let chunk_len = u32::from_le_bytes([
+            bytes[pos + 4],
+            bytes[pos + 5],
+            bytes[pos + 6],
+            bytes[pos + 7],
+        ]) as usize;
+        if chunk_id == b"VP8X" {
+            if let Some(&flags) = bytes.get(pos + 8)
+                && (flags & 0x02) != 0
+            {
+                return true;
+            }
+            return false;
+        }
+        let padded = chunk_len.saturating_add(chunk_len & 1);
+        let Some(next) = pos.checked_add(8).and_then(|v| v.checked_add(padded)) else {
+            break;
+        };
+        pos = next;
+    }
+    false
+}
+
+fn valid_ooxml_or_zip_entry_path(path: &str, is_ooxml: bool) -> bool {
+    if valid_clean_rel_path(path, 512, 16) {
+        return true;
+    }
+    if !is_ooxml
+        || path.is_empty()
+        || path.len() > 512
+        || path.starts_with('/')
+        || path.contains('\\')
+        || path.bytes().any(|b| b.is_ascii_control())
+    {
+        return false;
+    }
+    let segs: Vec<&str> = path.split('/').collect();
+    if segs.is_empty() || segs.len() > 16 {
+        return false;
+    }
+    for (idx, seg) in segs.iter().enumerate() {
+        if seg.is_empty() || matches!(*seg, "." | "..") || seg.ends_with('.') {
+            return false;
+        }
+        if seg.starts_with('.') {
+            let is_rels_file = idx + 1 == segs.len()
+                && *seg == ".rels"
+                && idx > 0
+                && segs[idx - 1] == "_rels";
+            if !is_rels_file {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn verify_zip_or_ooxml(
     rel_path: &str,
-    _ext: &str,
+    ext: &str,
     bytes: &[u8],
 ) -> Result<(), OutputInspectionError> {
+    let is_ooxml = matches!(ext, "docx" | "xlsx" | "pptx");
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|_| OutputInspectionError::UnsafeArchive(rel_path.to_owned(), "invalid_zip"))?;
     if archive.len() > SKILL_SCRIPT_MAX_ZIP_ENTRIES {
@@ -775,89 +887,199 @@ fn verify_zip_or_ooxml(
             }
             _ => OutputInspectionError::UnsafeArchive(rel_path.to_owned(), "corrupt_entry"),
         })?;
-        if entry.encrypted() {
-            return Err(OutputInspectionError::UnsafeArchive(
-                rel_path.to_owned(),
-                "encrypted_entry",
-            ));
-        }
-        if let Some(mode) = entry.unix_mode()
-            && (mode & 0o170_000) == 0o120_000
-        {
-            return Err(OutputInspectionError::UnsafeArchive(
-                rel_path.to_owned(),
-                "symlink_entry",
-            ));
-        }
-        let name = entry
-            .name()
-            .map_err(|_| {
-                OutputInspectionError::UnsafeArchive(rel_path.to_owned(), "invalid_utf8_entry_name")
-            })?
-            .replace('\\', "/");
-        let name_trimmed = name.trim_end_matches('/');
-        if !name_trimmed.is_empty() && !valid_clean_rel_path(name_trimmed, 512, 16) {
-            return Err(OutputInspectionError::UnsafeArchive(
-                rel_path.to_owned(),
-                "path_traversal_entry",
-            ));
-        }
-        let lower = name.to_ascii_lowercase();
-        let macro_ext = Path::new(&lower)
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| matches!(e, "xlsm" | "pptm" | "docm"));
-        if lower.contains("vbaproject.bin")
-            || lower.contains("/vba/")
-            || macro_ext
-        {
-            return Err(OutputInspectionError::UnsafeArchive(
-                rel_path.to_owned(),
-                "vba_macro_forbidden",
-            ));
-        }
-        let uncompressed = entry.size();
-        let compressed = entry.compressed_size().max(1);
-        if uncompressed > SKILL_SCRIPT_MAX_ZIP_UNPACKED_BYTES
-            || uncompressed / compressed > SKILL_SCRIPT_MAX_ZIP_RATIO
-        {
-            return Err(OutputInspectionError::UnsafeArchive(
-                rel_path.to_owned(),
-                "zip_bomb_ratio_or_size",
-            ));
-        }
-        declared_total_unpacked = declared_total_unpacked
-            .checked_add(uncompressed)
-            .filter(|&sum| sum <= SKILL_SCRIPT_MAX_ZIP_UNPACKED_BYTES)
-            .ok_or_else(|| {
-                OutputInspectionError::UnsafeArchive(rel_path.to_owned(), "zip_bomb_total_size")
-            })?;
+        verify_zip_entry(
+            rel_path,
+            is_ooxml,
+            &mut entry,
+            &mut scratch,
+            &mut declared_total_unpacked,
+            &mut actual_total_unpacked,
+        )?;
+    }
+    Ok(())
+}
 
-        let mut entry_actual = 0_u64;
-        loop {
-            let n = entry.read(&mut scratch).map_err(|_| {
-                OutputInspectionError::UnsafeArchive(rel_path.to_owned(), "read_failed")
-            })?;
-            if n == 0 {
-                break;
+fn verify_zip_entry<R: std::io::Read>(
+    rel_path: &str,
+    is_ooxml: bool,
+    entry: &mut zip::read::ZipFile<'_, R>,
+    scratch: &mut [u8; 8192],
+    declared_total_unpacked: &mut u64,
+    actual_total_unpacked: &mut u64,
+) -> Result<(), OutputInspectionError> {
+    let bad = |reason: &'static str| OutputInspectionError::UnsafeArchive(rel_path.to_owned(), reason);
+    if entry.encrypted() {
+        return Err(bad("encrypted_entry"));
+    }
+    if let Some(mode) = entry.unix_mode()
+        && (mode & 0o170_000) == 0o120_000
+    {
+        return Err(bad("symlink_entry"));
+    }
+    let name = entry
+        .name()
+        .map_err(|_| bad("invalid_utf8_entry_name"))?
+        .replace('\\', "/");
+    let name_trimmed = name.trim_end_matches('/');
+    if !name_trimmed.is_empty() && !valid_ooxml_or_zip_entry_path(name_trimmed, is_ooxml) {
+        return Err(bad("path_traversal_entry"));
+    }
+    let lower = name.to_ascii_lowercase();
+    let macro_ext = Path::new(&lower)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| matches!(e, "xlsm" | "pptm" | "docm"));
+    if lower.contains("vbaproject.bin")
+        || lower.contains("vbaprojectsignature.bin")
+        || lower.contains("/vba/")
+        || macro_ext
+    {
+        return Err(bad("vba_macro_forbidden"));
+    }
+    let uncompressed = entry.size();
+    let compressed = entry.compressed_size().max(1);
+    if uncompressed > SKILL_SCRIPT_MAX_ZIP_UNPACKED_BYTES
+        || uncompressed / compressed > SKILL_SCRIPT_MAX_ZIP_RATIO
+    {
+        return Err(bad("zip_bomb_ratio_or_size"));
+    }
+    *declared_total_unpacked = declared_total_unpacked
+        .checked_add(uncompressed)
+        .filter(|&sum| sum <= SKILL_SCRIPT_MAX_ZIP_UNPACKED_BYTES)
+        .ok_or_else(|| bad("zip_bomb_total_size"))?;
+
+    let check_content_types = is_ooxml && lower == "[content_types].xml";
+    let mut content_types_buf = Vec::new();
+    let mut entry_actual = 0_u64;
+    loop {
+        let n = entry.read(scratch).map_err(|_| bad("read_failed"))?;
+        if n == 0 {
+            break;
+        }
+        if check_content_types {
+            if content_types_buf.len() + n > 512 * 1024 {
+                return Err(bad("corrupt_entry"));
             }
-            let n_u64 = u64::try_from(n).unwrap_or(u64::MAX);
-            entry_actual = entry_actual.saturating_add(n_u64);
-            actual_total_unpacked = actual_total_unpacked
-                .checked_add(n_u64)
-                .filter(|&sum| sum <= SKILL_SCRIPT_MAX_ZIP_UNPACKED_BYTES)
-                .ok_or_else(|| {
-                    OutputInspectionError::UnsafeArchive(rel_path.to_owned(), "zip_bomb_actual_size")
-                })?;
-            if entry_actual / compressed > SKILL_SCRIPT_MAX_ZIP_RATIO {
-                return Err(OutputInspectionError::UnsafeArchive(
-                    rel_path.to_owned(),
-                    "zip_bomb_actual_ratio",
-                ));
-            }
+            content_types_buf.extend_from_slice(&scratch[..n]);
+        }
+        let n_u64 = u64::try_from(n).unwrap_or(u64::MAX);
+        entry_actual = entry_actual.saturating_add(n_u64);
+        *actual_total_unpacked = actual_total_unpacked
+            .checked_add(n_u64)
+            .filter(|&sum| sum <= SKILL_SCRIPT_MAX_ZIP_UNPACKED_BYTES)
+            .ok_or_else(|| bad("zip_bomb_actual_size"))?;
+        if entry_actual / compressed > SKILL_SCRIPT_MAX_ZIP_RATIO {
+            return Err(bad("zip_bomb_actual_ratio"));
+        }
+    }
+    if check_content_types {
+        let ct_lower = String::from_utf8_lossy(&content_types_buf).to_ascii_lowercase();
+        if ct_lower.contains("vbaproject") || ct_lower.contains("macroenabled") {
+            return Err(bad("vba_macro_forbidden"));
         }
     }
     Ok(())
+}
+
+/// Inspect a raw TAR archive exported from a container's `/workspace/out`
+/// BEFORE extraction or streaming, rejecting symlinks, hardlinks, FIFOs,
+/// device nodes, traversal, dotfiles, depth > 4, case collisions, > 32 files,
+/// > 25 MiB/file, and > 50 MiB total.
+///
+/// # Errors
+/// Returns [`OutputInspectionError`] on any unsafe tar entry or quota violation.
+pub fn inspect_skill_output_tar(
+    tar_bytes: &[u8],
+) -> Result<(Vec<InspectedOutputEntry>, String), OutputInspectionError> {
+    let mut archive = tar::Archive::new(Cursor::new(tar_bytes));
+    let mut entries = archive
+        .entries()
+        .map_err(|_| OutputInspectionError::UnsafeArchive("out.tar".to_owned(), "invalid_tar"))?;
+    let mut out = Vec::new();
+    let mut total_bytes = 0_u64;
+    let mut lower_paths = BTreeSet::new();
+
+    for next in entries.by_ref() {
+        let mut entry = next
+            .map_err(|_| OutputInspectionError::UnsafeArchive("out.tar".to_owned(), "corrupt_tar_entry"))?;
+        let entry_type = entry.header().entry_type();
+        let raw_path = entry
+            .path()
+            .map_err(|_| OutputInspectionError::UnsafeArchive("out.tar".to_owned(), "invalid_tar_path"))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let stripped = raw_path
+            .strip_prefix("./")
+            .unwrap_or(&raw_path)
+            .strip_prefix("out/")
+            .unwrap_or(raw_path.strip_prefix("./").unwrap_or(&raw_path))
+            .trim_end_matches('/')
+            .to_owned();
+        if entry_type.is_dir() {
+            if !stripped.is_empty() && stripped != "." && stripped != "out" {
+                let depth = stripped.split('/').count();
+                if depth > SKILL_SCRIPT_MAX_OUTPUT_DEPTH
+                    || !valid_clean_rel_path(
+                        &stripped,
+                        SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+                        SKILL_SCRIPT_MAX_OUTPUT_DEPTH,
+                    )
+                {
+                    return Err(OutputInspectionError::InvalidPath(stripped));
+                }
+            }
+            continue;
+        }
+        if entry_type != tar::EntryType::Regular {
+            return Err(OutputInspectionError::UnsafeFilesystemObject(stripped));
+        }
+        if !valid_clean_rel_path(
+            &stripped,
+            SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+            SKILL_SCRIPT_MAX_OUTPUT_DEPTH,
+        ) {
+            return Err(OutputInspectionError::InvalidPath(stripped));
+        }
+        if !lower_paths.insert(stripped.to_ascii_lowercase()) {
+            return Err(OutputInspectionError::CaseCollision(stripped));
+        }
+        if out.len() >= SKILL_SCRIPT_MAX_OUTPUT_FILES {
+            return Err(OutputInspectionError::QuotaExceeded);
+        }
+        let declared_size = entry.size();
+        if declared_size > SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES {
+            return Err(OutputInspectionError::QuotaExceeded);
+        }
+        total_bytes = total_bytes
+            .checked_add(declared_size)
+            .filter(|&sum| sum <= SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES)
+            .ok_or(OutputInspectionError::QuotaExceeded)?;
+        let mut buf = Vec::with_capacity(usize::try_from(declared_size.min(64 * 1024)).unwrap_or(0));
+        let n = (&mut entry)
+            .take(SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES + 1)
+            .read_to_end(&mut buf)
+            .map_err(|_| OutputInspectionError::UnsafeFilesystemObject(stripped.clone()))?;
+        if u64::try_from(n).unwrap_or(u64::MAX) > SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES {
+            return Err(OutputInspectionError::QuotaExceeded);
+        }
+        out.push(inspect_single_output_bytes(&stripped, buf)?);
+    }
+
+    out.sort_by(|a, b| a.file.path.cmp(&b.file.path));
+    let manifest_files: Vec<_> = out.iter().map(|e| e.file.clone()).collect();
+    let manifest_sha256 = compute_output_manifest_sha256(&manifest_files)
+        .map_err(|_| OutputInspectionError::QuotaExceeded)?;
+    Ok((out, manifest_sha256))
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SkillScriptUploadedArtifact {
+    pub artifact_id: String,
+    pub bucket: String,
+    pub object_key: String,
+    pub item_uuid: String,
+    pub file: InspectedOutputFile,
 }
 
 /// Persisted receipt returned by Supervisor & reconciled across Worker crashes.
@@ -904,6 +1126,34 @@ impl SkillScriptExecutionReceipt {
         }
         Ok(())
     }
+}
+
+/// Extract a validated `SkillScriptExecutionReceipt` from supervisor receipt JSON
+/// (handling both outer `elitea-code-runner` `stdout` wrappers and direct receipts).
+///
+/// # Errors
+/// Returns an error tag when the JSON is malformed or receipt invariants fail.
+pub fn parse_skill_receipt_value(
+    receipt_bytes: &[u8],
+) -> Result<Option<SkillScriptExecutionReceipt>, &'static str> {
+    let value: serde_json::Value =
+        serde_json::from_slice(receipt_bytes).map_err(|_| "invalid_receipt_json")?;
+    if value.get("output_manifest_sha256").is_some() {
+        let parsed: SkillScriptExecutionReceipt =
+            serde_json::from_value(value).map_err(|_| "invalid_skill_receipt")?;
+        parsed.validate_terminal()?;
+        return Ok(Some(parsed));
+    }
+    if let Some(stdout) = value.get("stdout").and_then(serde_json::Value::as_str)
+        && let Ok(inner) = serde_json::from_str::<serde_json::Value>(stdout)
+        && inner.get("output_manifest_sha256").is_some()
+    {
+        let parsed: SkillScriptExecutionReceipt =
+            serde_json::from_value(inner).map_err(|_| "invalid_skill_receipt")?;
+        parsed.validate_terminal()?;
+        return Ok(Some(parsed));
+    }
+    Ok(None)
 }
 
 /// Redact secrets/tokens and bound stdout/stderr summaries cleanly.
@@ -1175,8 +1425,84 @@ mod tests {
         let mut valid_png = Cursor::new(Vec::new());
         let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([255, 0, 0, 255]));
         img.write_to(&mut valid_png, image::ImageFormat::Png).unwrap();
-        let entry = inspect_single_output_bytes("chart.png", valid_png.into_inner()).unwrap();
+        let entry = inspect_single_output_bytes("chart.png", valid_png.clone().into_inner()).unwrap();
         assert_eq!(entry.file.kind, "image");
         assert_eq!(entry.file.mime_type, "image/png");
+
+        // 5. Real OOXML (.docx/.xlsx/.pptx) with _rels/.rels passes; vbaProjectSignature.bin & [Content_Types].xml macros fail.
+        let mut valid_docx = Cursor::new(Vec::new());
+        {
+            let mut zw = zip::ZipWriter::new(&mut valid_docx);
+            let opts = zip::write::SimpleFileOptions::default();
+            zw.start_file("_rels/.rels", opts).unwrap();
+            zw.write_all(b"<Relationships/>").unwrap();
+            zw.start_file("word/_rels/document.xml.rels", opts).unwrap();
+            zw.write_all(b"<Relationships/>").unwrap();
+            zw.start_file("[Content_Types].xml", opts).unwrap();
+            zw.write_all(b"<Types><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>").unwrap();
+            zw.start_file("word/document.xml", opts).unwrap();
+            zw.write_all(b"<w:document/>").unwrap();
+            zw.finish().unwrap();
+        }
+        assert!(inspect_single_output_bytes("report.docx", valid_docx.into_inner()).is_ok());
+
+        let mut ct_macro = Cursor::new(Vec::new());
+        {
+            let mut zw = zip::ZipWriter::new(&mut ct_macro);
+            let opts = zip::write::SimpleFileOptions::default();
+            zw.start_file("[Content_Types].xml", opts).unwrap();
+            zw.write_all(b"<Types><Override PartName=\"/xl/vbaProject.bin\" ContentType=\"application/vnd.ms-office.vbaProject\"/></Types>").unwrap();
+            zw.finish().unwrap();
+        }
+        assert!(matches!(
+            inspect_single_output_bytes("sneaky.xlsx", ct_macro.into_inner()),
+            Err(OutputInspectionError::UnsafeArchive(_, "vba_macro_forbidden"))
+        ));
+    }
+
+    #[test]
+    fn output_inspection_rejects_animated_images_and_tar_symlinks() {
+        let mut valid_png = Cursor::new(Vec::new());
+        let img = image::RgbaImage::new(2, 2);
+        img.write_to(&mut valid_png, image::ImageFormat::Png).unwrap();
+        let raw_png = valid_png.into_inner();
+        let mut apng = Vec::new();
+        apng.extend_from_slice(&raw_png[..33]);
+        apng.extend_from_slice(&8_u32.to_be_bytes());
+        apng.extend_from_slice(b"acTL");
+        apng.extend_from_slice(&[0_u8; 12]);
+        apng.extend_from_slice(&raw_png[33..]);
+        assert!(matches!(
+            inspect_single_output_bytes("anim.png", apng),
+            Err(OutputInspectionError::UnsafeImage(_))
+        ));
+
+        let mut anim_webp = Vec::new();
+        anim_webp.extend_from_slice(b"RIFF");
+        anim_webp.extend_from_slice(&20_u32.to_le_bytes());
+        anim_webp.extend_from_slice(b"WEBP");
+        anim_webp.extend_from_slice(b"VP8X");
+        anim_webp.extend_from_slice(&10_u32.to_le_bytes());
+        anim_webp.extend_from_slice(&[0x02, 0, 0, 0, 1, 0, 0, 1, 0, 0]);
+        assert!(matches!(
+            inspect_single_output_bytes("anim.webp", anim_webp),
+            Err(OutputInspectionError::UnsafeImage(_))
+        ));
+
+        // 7. Raw TAR export rejects symlinks before inspection.
+        let mut tar_buf = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_buf);
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(tar::EntryType::Symlink);
+            header.set_size(0);
+            header.set_mode(0o777);
+            builder.append_link(&mut header, "./leak.txt", "/etc/passwd").unwrap();
+            builder.finish().unwrap();
+        }
+        assert!(matches!(
+            inspect_skill_output_tar(&tar_buf),
+            Err(OutputInspectionError::UnsafeFilesystemObject(_))
+        ));
     }
 }

@@ -140,13 +140,24 @@ func (r *ProjectSkillsRepo) ResolveSkillPackageMetadata(
 	if err != nil {
 		return nil, err
 	}
+	access, err := foldervisibility.Resolve(ctx, r.pool, schema)
+	if err != nil {
+		return nil, fmt.Errorf("project skills: folder visibility: %w", err)
+	}
+	predicate := ""
+	args := []any{versionIDs}
+	if access.FolderRestrictions {
+		predicate = " AND " + foldervisibility.ExclusionSQL(schema, "sk.id", "$2", "$3")
+		args = append(args, []string{"skill"}, access.ActorID)
+	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT sv.id, COALESCE(sv.instructions, ''), COALESCE(sv.meta ->> 'parent_project_id', ''),
        COALESCE(sv.manifest_sha256, ''), COALESCE(sv.frontmatter_json, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
-                 WHERE st.skill_id = sv.skill_id AND st.revoked_at IS NULL), '{}'::text[])
+                 WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[])
 FROM %[1]s.skill_versions sv
-WHERE sv.id = ANY($1::bigint[])`, schema), versionIDs)
+JOIN %[1]s.skills sk ON sk.id = sv.skill_id
+WHERE sv.id = ANY($1::bigint[])%[2]s`, schema, predicate), args...)
 	if err != nil {
 		return nil, fmt.Errorf("project skills: package metadata: %w", err)
 	}

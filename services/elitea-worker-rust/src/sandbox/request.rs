@@ -239,6 +239,11 @@ impl PreparedJob {
     pub fn workspace(&self) -> Option<&super::workspace::WorkspaceBinding> {
         self.workspace.as_ref()
     }
+    #[cfg(feature = "sandbox-supervisor")]
+    #[must_use]
+    pub(crate) fn input_field(&self, key: &str) -> Option<&serde_json::Value> {
+        self.input.get(key)
+    }
     #[must_use]
     pub fn native_dependencies(&self) -> Option<&NativeDependencies> {
         self.native_dependencies.as_ref()
