@@ -18,6 +18,7 @@
     (`unsigned`, `malformed`, `unknown_key`, `bad_signature`,
     `key_missing`) and `elitea_security_signal_signature_verified_total`.
     A refusal warning with the counts is logged at most once a minute.
+    These series appear once elitea-main reads the signal stream (E1.8).
   - Gateway `/metrics`: `gateway_security_signal_sign_total{result}`
     (`signed`, `key_missing`, `bad_message`).
 - No key, signature or message content is logged or exported.

@@ -230,6 +230,9 @@ func (v *SignatureVerifier) Verify(ctx context.Context, subject string, header m
 	if v.verified != nil {
 		v.verified.Add(context.WithoutCancel(ctx), 1)
 	}
+	// A burst that ended inside the interval is written by the next message
+	// after it, even a good one.
+	v.FlushRefusalLog()
 	return keyID, nil
 }
 
@@ -274,8 +277,7 @@ func (v *SignatureVerifier) verify(subject string, header map[string][]string, b
 	return "", &SignatureError{Reason: SignatureUnknownKey}
 }
 
-// refuse counts a refusal and writes the log line when one is due: the
-// counts by reason since the last line, never a header value or the body.
+// refuse counts a refusal and writes the log line when one is due.
 func (v *SignatureVerifier) refuse(ctx context.Context, reason string) {
 	if v.refused != nil {
 		v.refused.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(attribute.String("reason", reason)))
@@ -283,8 +285,20 @@ func (v *SignatureVerifier) refuse(ctx context.Context, reason string) {
 	v.mu.Lock()
 	v.counts[reason]++
 	v.pending[reason]++
+	v.mu.Unlock()
+	v.FlushRefusalLog()
+}
+
+// FlushRefusalLog writes the refusal log line when refusals are pending and
+// the last line is at least the interval old: the counts by reason since
+// the last line, never a header value or the body. Verify calls it on every
+// message; a consumer may also call it on its idle tick (E1.8, #2349), so
+// the counts of a burst that ended inside the interval are not held back.
+// The refusal counter is the complete record either way.
+func (v *SignatureVerifier) FlushRefusalLog() {
+	v.mu.Lock()
 	now := v.now()
-	if !v.logged.IsZero() && now.Sub(v.logged) < v.interval {
+	if len(v.pending) == 0 || (!v.logged.IsZero() && now.Sub(v.logged) < v.interval) {
 		v.mu.Unlock()
 		return
 	}

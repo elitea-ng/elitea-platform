@@ -313,7 +313,7 @@ Without them the gateway behaves the reverse of its vault master key, which it r
 
 The gateway has no route to tell Elitea that one of its keys is missing; the gauge and the log line are the signal. Alert on `gateway_signal_key_state < 1` once the key bootstrap release mounts the keys.
 
-Signal messages the gateway could not sign for lack of a key are counted in `gateway_security_signal_sign_total{result="key_missing"}`. Gateway messages that Elitea refused before reading them are counted in `elitea_security_signal_signature_refused_total{reason}`. A steady `unknown_key` or `key_missing` there usually means that Elitea's gateway public key file is out of step with the gateway's signing key, for example a rotation that did not add the new public key first. See [Signed security signal messages](/admin/llm-proxy#signed-security-signal-messages).
+Signal messages the gateway could not sign for lack of a key are counted in `gateway_security_signal_sign_total{result="key_missing"}`. Once Elitea reads the gateway's signal stream (a later release; until then the series does not exist), gateway messages that it refused before reading them are counted in `elitea_security_signal_signature_refused_total{reason}`. A steady `unknown_key` or `key_missing` there usually means that Elitea's gateway public key file is out of step with the gateway's signing key, for example a rotation that did not add the new public key first. See [Signed security signal messages](/admin/llm-proxy#signed-security-signal-messages).
 
 ## Troubleshooting
 

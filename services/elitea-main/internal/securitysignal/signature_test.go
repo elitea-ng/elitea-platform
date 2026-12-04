@@ -423,6 +423,30 @@ func TestRefusalLogIsRateLimitedAndHoldsNoMaterial(t *testing.T) {
 	if second[securitysignal.SignatureBad] != float64(4) || second[securitysignal.SignatureUnknownKey] != float64(1) || second[securitysignal.SignatureUnsigned] != float64(1) {
 		t.Errorf("second log line counts: %v", second)
 	}
+	// A burst that ends inside the interval is not held back: after the
+	// interval, the next message (a good one) or the consumer's tick writes it.
+	for range 3 {
+		_, err := h.v.Verify(context.Background(), c.Subject, c.header(), changed)
+		errs = append(errs, err)
+	}
+	h.v.FlushRefusalLog() // inside the interval: nothing
+	if n := strings.Count(h.logs.String(), "\n"); n != 2 {
+		t.Fatalf("%d log lines, want 2 (the burst waits for the interval)", n)
+	}
+	h.clock.advance(time.Minute)
+	if _, err := h.v.Verify(context.Background(), c.Subject, c.header(), body); err != nil {
+		t.Fatalf("a good message: %v", err)
+	}
+	lines = strings.Split(strings.TrimSpace(h.logs.String()), "\n")
+	var third map[string]any
+	if len(lines) != 3 || json.Unmarshal([]byte(lines[2]), &third) != nil || third[securitysignal.SignatureBad] != float64(3) {
+		t.Fatalf("a good message after the interval must flush the burst's 3 refusals:\n%s", h.logs.String())
+	}
+	h.v.FlushRefusalLog() // nothing pending: nothing
+	if n := strings.Count(h.logs.String(), "\n"); n != 3 {
+		t.Fatalf("a flush with nothing pending wrote a line")
+	}
+
 	sig := strings.TrimPrefix(c.Signature, securitysignal.SignatureScheme+":")
 	var all strings.Builder
 	all.WriteString(h.logs.String())

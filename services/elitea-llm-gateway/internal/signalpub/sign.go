@@ -80,14 +80,21 @@ const (
 	ResultBadMessage = "bad_message"
 )
 
-// Results is every result, in a fixed order.
-var Results = []string{ResultSigned, ResultKeyMissing, ResultBadMessage}
+// Results is every result, in a fixed order: the index of a result here is
+// its slot in Signer.counts.
+var Results = [...]string{idxSigned: ResultSigned, idxKeyMissing: ResultKeyMissing, idxBadMessage: ResultBadMessage}
+
+const (
+	idxSigned = iota
+	idxKeyMissing
+	idxBadMessage
+)
 
 // Signer signs signal messages. It is safe for concurrent use.
 type Signer struct {
 	keys signalkeys.Signer
 	// counts by result, in the order of Results.
-	counts [3]atomic.Int64
+	counts [len(Results)]atomic.Int64
 }
 
 // New builds a signer over the gateway signing key (signalkeys.Set.Signer).
@@ -110,16 +117,16 @@ func (s *Signer) On() bool {
 // no subject or event id, msg is unchanged.
 func (s *Signer) Sign(msg *nats.Msg) error {
 	if msg == nil || msg.Subject == "" || strings.ContainsAny(msg.Subject, "\r\n") {
-		s.count(2)
+		s.count(idxBadMessage)
 		return ErrBadMessage
 	}
 	eventIDs := msg.Header.Values(HeaderEventID)
 	if len(eventIDs) != 1 || eventIDs[0] == "" || strings.ContainsAny(eventIDs[0], "\r\n") {
-		s.count(2)
+		s.count(idxBadMessage)
 		return ErrBadMessage
 	}
 	if s == nil || s.keys == nil {
-		s.count(1)
+		s.count(idxKeyMissing)
 		return ErrSigningOff
 	}
 	// The key id is part of the signed bytes: the newest key signs, over
@@ -128,15 +135,12 @@ func (s *Signer) Sign(msg *nats.Msg) error {
 		return FrameSignedBytes(keyID, msg.Subject, eventIDs[0], msg.Data)
 	})
 	if err != nil {
-		s.count(1)
+		s.count(idxKeyMissing)
 		return ErrSigningOff
-	}
-	if msg.Header == nil {
-		msg.Header = nats.Header{}
 	}
 	msg.Header.Set(HeaderSignatureKeyID, sig.KeyID)
 	msg.Header.Set(HeaderSignature, SignatureScheme+":"+base64.StdEncoding.EncodeToString(sig.Bytes))
-	s.count(0)
+	s.count(idxSigned)
 	return nil
 }
 
