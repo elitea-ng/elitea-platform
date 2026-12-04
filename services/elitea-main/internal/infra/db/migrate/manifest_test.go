@@ -1430,7 +1430,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// newest row is older than the security_signal maximum, and the untouched
 	// seeded platform row moves to 400 days (issue 2631, ADR-0058 E0.7a2). No
 	// table, no permission.
-	require.EqualValues(t, 304, Head(shared))
+	//
+	// 305: shared/0305_audit_export_sink_records.sql, export sinks as
+	// records: elitea_runtime.audit_export_sinks (seeded from the existing
+	// cursor rows and, disabled, from dead-letter names without one), the
+	// one-row install fact audit_export_install with the function
+	// elitea_runtime.is_fresh_install(), and audit_export_cursors re-keyed
+	// by (stream, sink_id, partition_key) with every position carried over
+	// (issue 2482, ADR-0058 E11.2a). No permission.
+	require.EqualValues(t, 305, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
