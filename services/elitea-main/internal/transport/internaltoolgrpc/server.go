@@ -508,7 +508,7 @@ func (s *Server) ReadSkillFile(
 		return nil, status.Error(codes.InvalidArgument, "manifest_sha256 must be a 64-character lowercase hex SHA-256")
 	}
 	rawPath := strings.TrimSpace(request.GetPath())
-	escapedPath, err := encodeCleanRelativePath(rawPath)
+	cleanPath, err := cleanRelativePath(rawPath)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
@@ -527,8 +527,8 @@ func (s *Server) ReadSkillFile(
 		strconv.FormatInt(request.GetProjectId(), 10) + "/" +
 		strconv.FormatInt(request.GetSkillId(), 10) + "/" +
 		strconv.FormatInt(request.GetSkillVersionId(), 10) + "/" +
-		escapedPath + "?" + q.Encode()
-	httpRequest, err := platformcall.NewRequest(ctx, http.MethodGet, fullPath, nil, nil)
+		cleanPath
+	httpRequest, err := platformcall.NewRequest(ctx, http.MethodGet, fullPath, q, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -592,24 +592,23 @@ func isHexSHA256(value string) bool {
 	return true
 }
 
-func encodeCleanRelativePath(raw string) (string, error) {
+func cleanRelativePath(raw string) (string, error) {
 	if raw == "" || len(raw) > 1024 || strings.HasPrefix(raw, "/") || strings.ContainsRune(raw, '\\') ||
-		strings.ContainsRune(raw, '\x00') || strings.ContainsAny(raw, "\r\n\u2028\u2029") {
+		strings.ContainsRune(raw, '\x00') || strings.ContainsAny(raw, "\r\n\u2028\u2029?#") {
 		return "", errors.New("invalid skill file path")
 	}
 	lower := strings.ToLower(raw)
-	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(lower, "%00") {
+	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(lower, "%00") ||
+		strings.Contains(lower, "%2e") || strings.Contains(lower, "%3f") || strings.Contains(lower, "%23") {
 		return "", errors.New("encoded path separators are forbidden")
 	}
 	segments := strings.Split(raw, "/")
-	encoded := make([]string, 0, len(segments))
 	for _, seg := range segments {
 		if seg == "" || seg == "." || seg == ".." {
 			return "", errors.New("path traversal or empty segment is forbidden")
 		}
-		encoded = append(encoded, url.PathEscape(seg))
 	}
-	return strings.Join(encoded, "/"), nil
+	return raw, nil
 }
 
 // request builds one in-process POST.
