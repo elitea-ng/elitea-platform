@@ -2,6 +2,7 @@ package keys
 
 import (
 	"context"
+	"crypto/ed25519"
 	"log/slog"
 	"path/filepath"
 	"regexp"
@@ -184,6 +185,37 @@ var _ securitysignal.GatewayKeySource = (*Set)(nil)
 
 // Signer is the checkpoint, epoch link and reference signer.
 func (s *Set) Signer() Signer { return &fileSigner{src: s.signing} }
+
+// SignEpochLink implements securitysignal.LinkSigner: the newest signing
+// key signs the bytes message builds for its key id (the key id is part of
+// the signed bytes). ErrKeyMissing: the link is written unsigned.
+func (s *Set) SignEpochLink(message func(keyID string) []byte) (securitysignal.LinkSignature, error) {
+	keys, err := s.signing.get()
+	if err != nil {
+		return securitysignal.LinkSignature{}, err
+	}
+	k := keys[newest(keys, func(k PrivateKey) time.Time { return k.Created })]
+	return securitysignal.LinkSignature{KeyID: k.ID, Bytes: ed25519.Sign(k.Key, message(k.ID))}, nil
+}
+
+// EpochLinkPublicKeys implements securitysignal.LinkKeySource: the public
+// keys of every signing key held (both during a rotation).
+func (s *Set) EpochLinkPublicKeys() ([]securitysignal.LinkPublicKey, error) {
+	keys, err := s.Signer().PublicKeys()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]securitysignal.LinkPublicKey, len(keys))
+	for n, k := range keys {
+		out[n] = securitysignal.LinkPublicKey{ID: k.ID, Key: k.Key}
+	}
+	return out, nil
+}
+
+var (
+	_ securitysignal.LinkSigner    = (*Set)(nil)
+	_ securitysignal.LinkKeySource = (*Set)(nil)
+)
 
 // Refresh reads every key file that is due again (ReloadInterval). The
 // accessors never read a file; the server calls Refresh on a timer.

@@ -18,9 +18,26 @@ package securitysignal
 // external sink already received (ADR-0058 E4.8): its signing key is not in
 // the database and the receiver holds the earlier head.
 //
-// Epochs: each epoch is its own chain from partition_seq 1. Until the signed
-// epoch link (E0.7b) exists, the first row of every epoch has a zero
-// prev_hash; E0.7b anchors it to the previous epoch's head.
+// Epochs: each epoch is its own chain from partition_seq 1, whose first row
+// has the zero prev_hash. The first row of every epoch after the first is
+// the signed epoch link (E0.7b, epoch_link.go) that records the previous
+// epoch's head hash and length. VerifyEpoch checks the link's signature and,
+// when the previous epoch is stored, that its last row and length agree with
+// the link; for a closed epoch it also checks itself against the link of the
+// next epoch. Retention deletes the oldest epoch first, newest rows first,
+// so a previous epoch that is gone with no older epoch stored, or the oldest
+// epoch cut short at its newest end, is a prune and is named
+// (Report.PrevPruned, Report.Pruned), never a break; an epoch missing
+// between two stored epochs, a forged link or a missing link is a break.
+// VerifyPartition walks every stored epoch of a partition.
+//
+// Epochs written before E0.7b start with an ordinary signal row (the zero
+// prev_hash and no link). They verify with Start StartLegacy, but only
+// while no linked epoch comes before them: an epoch after a linked epoch
+// must itself start with a link. Rewriting a linked epoch into that older
+// form is still caught, because the link of the next epoch records its head
+// hash and length, back to the open epoch, which the append-only trigger
+// keeps.
 
 import (
 	"bytes"
@@ -54,6 +71,25 @@ func (b *Break) Error() string {
 		b.Partition, b.Epoch, b.PartitionSeq, b.Reason)
 }
 
+// EpochStart is how an epoch's chain is anchored.
+type EpochStart string
+
+const (
+	// StartGenesis: epoch 1, which has no link.
+	StartGenesis EpochStart = "genesis"
+	// LinkSigned: the epoch starts with a link whose signature verifies.
+	LinkSigned EpochStart = "signed"
+	// LinkUnsigned: the link was written while the signing key was missing.
+	// The chain holds, but the epoch is never reported as verified.
+	LinkUnsigned EpochStart = "unsigned"
+	// LinkUnverified: the link is signed, but the verifier holds no public
+	// key of the signing key, so the signature was not checked.
+	LinkUnverified EpochStart = "unverified"
+	// StartLegacy: an epoch written before epoch links existed; accepted
+	// only while no linked epoch comes before it.
+	StartLegacy EpochStart = "legacy"
+)
+
 // Report is the result of verifying one epoch.
 type Report struct {
 	Partition string
@@ -61,15 +97,29 @@ type Report struct {
 	// Checked counts the rows that verified.
 	Checked int64
 	// Current is true when the epoch is the partition's current one; Length
-	// is then the head's last_seq, which the walk must reach. For an earlier
-	// (closed) epoch the length is not stored here: rows removed from the
-	// end of a closed epoch are found by the signed epoch link of E0.7b,
-	// which records the length and head hash of the epoch it closes. Until
-	// then Report.Current false means "verified up to the last stored row".
-	Current bool
-	Length  int64
+	// is then the head's last_seq, which the walk must reach. For a closed
+	// epoch Length is the length the next epoch's link records (LinkedLength
+	// true), or 0 when the next epoch has no link (StartLegacy).
+	Current      bool
+	Length       int64
+	LinkedLength bool
+	// Start is how the epoch is anchored; empty when it has no stored row.
+	Start EpochStart
+	// PrevPruned names a previous epoch that retention deleted (PrunedWhole)
+	// or is deleting (PrunedPartial), as the link of this epoch shows.
+	PrevPruned string
+	// Pruned is PrunedPartial (or PrunedWhole) when this closed epoch was
+	// cut short at its newest end by a sweep in progress, as the next
+	// epoch's link shows.
+	Pruned string
 	// Break is the first place the chain does not verify; nil when it holds.
 	Break *Break
+}
+
+// Verified reports an epoch whose chain holds and whose anchor is trusted:
+// no break, and Start is not LinkUnsigned or LinkUnverified.
+func (r Report) Verified() bool {
+	return r.Break == nil && r.Start != LinkUnsigned && r.Start != LinkUnverified
 }
 
 // DB is what the verifier reads through. Run it in one REPEATABLE READ
@@ -118,8 +168,11 @@ type storedRow struct {
 	hash           []byte
 }
 
-// VerifyEpoch verifies one (partition, epoch) from its first row.
-func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64) (Report, error) {
+// VerifyEpoch verifies one (partition, epoch) from its first row: the chain,
+// its link (whose signature keys verifies; nil keys reports a signed link as
+// LinkUnverified) against the previous epoch, and for a closed epoch itself
+// against the next epoch's link.
+func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64, keys LinkKeySource) (Report, error) {
 	if db == nil {
 		return Report{}, errors.New("security signal verify needs a database")
 	}
@@ -169,7 +222,10 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64) (Rep
 			}
 			return current.canonical, nil
 		})
-	var last []byte
+	var (
+		last  []byte
+		start *storedRow
+	)
 	next := int64(1)
 	for {
 		rows, err := db.Query(ctx, verifyPageSQL, partition, epoch, next, verifyPage)
@@ -199,6 +255,12 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64) (Rep
 				}
 				return report, nil
 			}
+			if row.partitionSeq == 1 {
+				// Checked once the page is read: the connection serves
+				// one query at a time.
+				first := row
+				start = &first
+			}
 			last = row.hash
 			next = row.partitionSeq + 1
 		}
@@ -206,11 +268,31 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64) (Rep
 		if err := rows.Err(); err != nil {
 			return report, fmt.Errorf("read security signals: %w", err)
 		}
+		if start != nil {
+			brk, err := checkStart(ctx, db, &report, start, keys)
+			if err != nil {
+				return report, err
+			}
+			if brk != nil {
+				report.Checked = verifier.Checked()
+				report.Break = brk
+				return report, nil
+			}
+			start = nil
+		}
 		if n < verifyPage {
 			break
 		}
 	}
 	report.Checked = verifier.Checked()
+	if !report.Current && headEpoch > epoch {
+		if err := checkAgainstNextLink(ctx, db, &report, last, keys); err != nil {
+			return report, err
+		}
+		if report.Break != nil {
+			return report, nil
+		}
+	}
 	if report.Current {
 		switch {
 		case report.Checked < report.Length:
@@ -228,8 +310,21 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64) (Rep
 	return report, nil
 }
 
-// agrees checks the queryable columns against the chained form.
+// agrees checks the queryable columns against the chained form. A link row
+// is only valid in the link form, and the reserved link type only there.
 func (r *storedRow) agrees() error {
+	var form struct {
+		Form string `json:"form"`
+	}
+	if err := json.Unmarshal(r.canonical, &form); err != nil {
+		return errors.New("the chained form does not decode")
+	}
+	if form.Form == EpochLinkForm {
+		return r.agreesLink()
+	}
+	if r.signalType == EpochLinkType {
+		return errors.New("the reserved epoch link type outside the link form")
+	}
 	var c Canonical
 	if err := json.Unmarshal(r.canonical, &c); err != nil {
 		return errors.New("the chained form does not decode")

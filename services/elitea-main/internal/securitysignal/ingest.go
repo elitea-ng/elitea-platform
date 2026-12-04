@@ -286,6 +286,9 @@ type IngesterConfig struct {
 	// epoch; nil, the production default, uses the database clock. Separate
 	// from Now so a test that moves the window clock does not rotate epochs.
 	EpochNow func() time.Time
+	// Signer signs the epoch link written at a rotation (E0.7b); nil writes
+	// every link unsigned (counted, never a refusal). keys.Set implements it.
+	Signer LinkSigner
 	// Authors resolves source records to authors, by provenance kind; nil
 	// means BuiltinAuthorResolvers().
 	Authors map[string]AuthorResolver
@@ -331,7 +334,7 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 	}
 	return &Ingester{
 		registry: cfg.Registry, keys: cfg.Keys, overrides: cfg.Overrides,
-		appender: NewAppenderWithClock(cfg.Meter, cfg.EpochNow), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
+		appender: NewAppenderWith(AppenderConfig{Meter: cfg.Meter, Now: cfg.EpochNow, Signer: cfg.Signer}), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
 		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
 		drops: newFieldDropMetrics(cfg.Meter),
 	}

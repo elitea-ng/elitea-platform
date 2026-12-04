@@ -408,7 +408,9 @@ SELECT h.epoch, h.last_seq, h.last_hash,
  WHERE h.partition = $1 FOR UPDATE OF h`
 
 // rotateHeadSQL moves the head to an empty next epoch, the one move besides
-// a one-row advance that the head guard of shared 0294 admits.
+// a one-row advance that the head guard of shared 0294 admits. The link row
+// is appended right after it, in the same transaction, as an ordinary
+// one-row advance.
 const rotateHeadSQL = `
 UPDATE elitea_runtime.security_signal_heads
    SET epoch = epoch + 1, last_seq = 0, last_hash = decode(repeat('00', 32), 'hex'),
@@ -454,27 +456,48 @@ func (a *Appender) lockPartitionHead(ctx context.Context, tx pgx.Tx, partition s
 // Appender writes ledger rows. Ingest (E0.4) is its only production caller.
 type Appender struct {
 	headLockWait metric.Float64Histogram
+	links        metric.Int64Counter
 	// now replaces the database clock in the epoch rotation rule
 	// (epoch.go); nil, the production default, uses the database clock.
 	now func() time.Time
+	// signer signs the epoch link of a rotation (epoch_link.go); nil or a
+	// signer with no key writes the link unsigned.
+	signer LinkSigner
+}
+
+// AppenderConfig builds an Appender.
+type AppenderConfig struct {
+	// Meter may be nil for the global meter.
+	Meter metric.Meter
+	// Now is a test clock for the epoch rotation rule; nil means the
+	// database clock read under the head lock.
+	Now func() time.Time
+	// Signer signs epoch links; nil writes every link unsigned.
+	Signer LinkSigner
 }
 
 // NewAppender builds the appender; meter may be nil for the global meter.
 func NewAppender(meter metric.Meter) *Appender {
-	return NewAppenderWithClock(meter, nil)
+	return NewAppenderWith(AppenderConfig{Meter: meter})
 }
 
 // NewAppenderWithClock is NewAppender with a test clock for the epoch
 // rotation rule; nil means the database clock read under the head lock.
 func NewAppenderWithClock(meter metric.Meter, now func() time.Time) *Appender {
-	return &Appender{headLockWait: newHeadLockWait(meter), now: now}
+	return NewAppenderWith(AppenderConfig{Meter: meter, Now: now})
+}
+
+// NewAppenderWith builds the appender from cfg.
+func NewAppenderWith(cfg AppenderConfig) *Appender {
+	return &Appender{headLockWait: newHeadLockWait(cfg.Meter), links: newEpochLinkCounter(cfg.Meter), now: cfg.Now, signer: cfg.Signer}
 }
 
 // Append chains e after its partition's head, in the current epoch, inside
 // the caller's transaction: one head-row lock, prev_hash, hash, the row and
 // the head move. When the open epoch is due to close (EpochRotationDue), the
-// head first moves to an empty next epoch and the row is its partition_seq
-// 1. An error means nothing is written, and the caller's transaction must be
+// head first moves to an empty next epoch, the signed link row that closes
+// the old epoch is its partition_seq 1 (epoch_link.go), and the row is
+// partition_seq 2, chained from the link. An error means nothing is written, and the caller's transaction must be
 // rolled back.
 //
 // A person actor's id and the provenance author must be surrogates the
@@ -523,14 +546,11 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		now = a.now()
 	}
 	if lastSeq > 0 && epochStart != nil && EpochRotationDue(partition, *epochStart, now) {
-		tag, err := tx.Exec(ctx, rotateHeadSQL, partition, epoch)
+		link, err := a.rotate(ctx, tx, partition, epoch, lastSeq, prev, now)
 		if err != nil {
-			return Row{}, fmt.Errorf("%w: rotate the partition epoch: %w", ErrAppendFailed, err)
+			return Row{}, err
 		}
-		if tag.RowsAffected() != 1 {
-			return Row{}, fmt.Errorf("%w: partition head moved during the epoch rotation", ErrAppendFailed)
-		}
-		epoch, lastSeq, prev = epoch+1, 0, securityaudit.ZeroHash
+		epoch, lastSeq, prev = link.Epoch, link.PartitionSeq, link.Hash
 	}
 
 	seq := lastSeq + 1
@@ -596,4 +616,46 @@ func (a *Appender) AppendAll(ctx context.Context, tx pgx.Tx, entries []Entry) ([
 		rows[i] = row
 	}
 	return rows, nil
+}
+
+// rotate closes epoch of partition (head prev at lastSeq) under the head
+// lock the caller holds: it moves the head to an empty next epoch and
+// appends the link row there as partition_seq 1, in the caller's
+// transaction. The returned row is the link row. A missing signing key
+// writes the link unsigned; it never fails the rotation.
+func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoch, lastSeq int64, prev securityaudit.Hash, at time.Time) (Row, error) {
+	tag, err := tx.Exec(ctx, rotateHeadSQL, partition, epoch)
+	if err != nil {
+		return Row{}, fmt.Errorf("%w: rotate the partition epoch: %w", ErrAppendFailed, err)
+	}
+	if tag.RowsAffected() != 1 {
+		return Row{}, fmt.Errorf("%w: partition head moved during the epoch rotation", ErrAppendFailed)
+	}
+	next := epoch + 1
+	link, signed := buildEpochLink(a.signer, partition, epoch, next, prev, lastSeq)
+	at = at.UTC().Truncate(time.Microsecond)
+	canonical, eventID, err := linkCanonical(partition, next, at, link)
+	if err != nil {
+		return Row{}, err
+	}
+	hash := securityaudit.ChainHash(securityaudit.ZeroHash, canonical)
+	projectID, _ := strconv.ParseInt(partition, 10, 64)
+	row := Row{
+		Partition: partition, Epoch: next, PartitionSeq: 1, EventID: eventID,
+		Canonical: canonical, PrevHash: securityaudit.ZeroHash, Hash: hash,
+	}
+	var moved int64
+	err = tx.QueryRow(ctx, insertSignalSQL,
+		partition, next, int64(1), eventID, projectID, EpochLinkType, epochLinkCategory,
+		string(SeverityInfo), at, nil, nil, canonical,
+		securityaudit.ZeroHash[:], hash[:], nil,
+	).Scan(&row.ID, &row.RecordedAt, &moved)
+	if err != nil {
+		return Row{}, fmt.Errorf("%w: insert the epoch link: %w", ErrAppendFailed, err)
+	}
+	if moved != 1 {
+		return Row{}, fmt.Errorf("%w: partition head moved during the epoch link", ErrAppendFailed)
+	}
+	countEpochLink(ctx, a.links, partition, signed)
+	return row, nil
 }

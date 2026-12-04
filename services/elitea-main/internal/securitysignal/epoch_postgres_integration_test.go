@@ -49,20 +49,22 @@ func TestAppendRotatesTheEpochAtTheBoundary(t *testing.T) {
 			if before.Epoch != 1 || before.PartitionSeq != 2 {
 				t.Fatalf("one second before the boundary: %d/%d, want 1/2", before.Epoch, before.PartitionSeq)
 			}
+			// The rotation writes the epoch link as partition_seq 1 (E0.7b);
+			// the signal is partition_seq 2.
 			at := appendAt(t, pool, c.projectID, 2, boundary)
-			if at.Epoch != 2 || at.PartitionSeq != 1 {
-				t.Fatalf("at the boundary: %d/%d, want 2/1", at.Epoch, at.PartitionSeq)
+			if at.Epoch != 2 || at.PartitionSeq != 2 {
+				t.Fatalf("at the boundary: %d/%d, want 2/2", at.Epoch, at.PartitionSeq)
 			}
 			// The new epoch's age runs from its own first row (recorded by
 			// the database, so in real time here).
 			next := appendAt(t, pool, c.projectID, 3, at.RecordedAt.Add(time.Hour))
-			if next.Epoch != 2 || next.PartitionSeq != 2 {
-				t.Fatalf("after the rotation: %d/%d, want 2/2", next.Epoch, next.PartitionSeq)
+			if next.Epoch != 2 || next.PartitionSeq != 3 {
+				t.Fatalf("after the rotation: %d/%d, want 2/3", next.Epoch, next.PartitionSeq)
 			}
 			if report := verifyEpoch(t, pool, c.partition, 1); report.Break != nil || report.Checked != 2 || report.Current {
 				t.Fatalf("closed epoch: %+v", report)
 			}
-			if report := verifyEpoch(t, pool, c.partition, 2); report.Break != nil || report.Checked != 2 || !report.Current {
+			if report := verifyEpoch(t, pool, c.partition, 2); report.Break != nil || report.Checked != 3 || !report.Current {
 				t.Fatalf("open epoch: %+v", report)
 			}
 		})
@@ -139,10 +141,10 @@ UPDATE elitea_runtime.security_signal_heads
 		}
 		return row
 	}
-	if row := appendOne(0, 1); row.Epoch != 2 || row.PartitionSeq != 1 {
-		t.Fatalf("after an eight-day-old first row: %d/%d, want 2/1", row.Epoch, row.PartitionSeq)
+	if row := appendOne(0, 1); row.Epoch != 2 || row.PartitionSeq != 2 {
+		t.Fatalf("after an eight-day-old first row: %d/%d, want 2/2 (after the link)", row.Epoch, row.PartitionSeq)
 	}
-	if row := appendOne(0, 2); row.Epoch != 2 || row.PartitionSeq != 2 {
-		t.Fatalf("in the fresh epoch: %d/%d, want 2/2", row.Epoch, row.PartitionSeq)
+	if row := appendOne(0, 2); row.Epoch != 2 || row.PartitionSeq != 3 {
+		t.Fatalf("in the fresh epoch: %d/%d, want 2/3", row.Epoch, row.PartitionSeq)
 	}
 }

@@ -178,7 +178,7 @@ func verifyEpoch(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	report, err := VerifyEpoch(ctx, tx, partition, epoch)
+	report, err := VerifyEpoch(ctx, tx, partition, epoch, nil)
 	if err != nil {
 		t.Fatalf("VerifyEpoch: %v", err)
 	}
@@ -538,7 +538,7 @@ func TestVerifierFindsAMissingOrSkippedHead(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	for _, bad := range []string{"007", "+7", "-1", ""} {
-		if _, err := VerifyEpoch(ctx, tx, bad, 1); err == nil {
+		if _, err := VerifyEpoch(ctx, tx, bad, 1, nil); err == nil {
 			t.Errorf("partition %q was accepted", bad)
 		}
 	}
