@@ -57,9 +57,12 @@ const (
 	Workers = 2
 	// PublishTimeout bounds one publish.
 	PublishTimeout = 2 * time.Second
-	// resolveTimeout bounds the agent lookup of one signal (the resolver
-	// has its own 2 s bound and a 10 minute cache).
-	resolveTimeout = 2 * time.Second
+	// resolveTimeout bounds the agent lookup of one signal. The lookup runs
+	// on the publishing workers and is optional (elitea-main attributes by
+	// execution id at ingest), so it is short: a slow database must not
+	// throttle publishing until the buffer drops signals. A cache hit is
+	// immediate; a miss past the bound publishes with no application id.
+	resolveTimeout = 150 * time.Millisecond
 	// maxTypes bounds the per-type tables; past it a type is counted as
 	// otherType. The taxonomy has fewer than a hundred types.
 	maxTypes  = 256

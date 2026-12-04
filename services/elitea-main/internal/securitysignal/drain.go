@@ -403,9 +403,14 @@ func (d *Drain) failBatch(items []drainItem, err error) {
 // storageRefused reports a database refusal of the data itself (SQLSTATE
 // class 22, data exception, or 23, integrity constraint violation), which
 // no redelivery can change; a lost connection or a serialization failure
-// is not one.
+// is not one. A unique violation (23505) is not one either: it is a
+// conflict with a concurrent writer (another replica, a redelivery), which
+// a redelivery resolves, so it is redelivered rather than terminated.
 func storageRefused(err error) bool {
 	c := sqlState(err)
+	if c == "23505" {
+		return false
+	}
 	return strings.HasPrefix(c, "22") || strings.HasPrefix(c, "23")
 }
 
@@ -425,11 +430,14 @@ func (d *Drain) settleResults(items []drainItem, results []BatchResult) {
 			d.ack(m, r.Outcome)
 			continue
 		}
-		reason := ""
 		var re *RejectError
-		if errors.As(r.Err, &re) {
-			reason = re.Reason
+		if !errors.As(r.Err, &re) {
+			// Only ingest's refusal of the signal is permanent; any other
+			// per-item failure is redelivered.
+			d.nak(m, DrainReasonTransient)
+			continue
 		}
+		reason := re.Reason
 		switch reason {
 		case ReasonKeyMissing:
 			// The key went away after the check: Main's fault, not the

@@ -19,10 +19,14 @@
 --       columns repeat values of the chained form for the console, and the
 --       verifier checks that they agree with it.
 --
---       client_key is the clear client key of a signal with no subject: a
---       side column outside the chained form (the chain covers its keyed
---       digest), so a later sweeper can truncate it to /24 or /48 with an
---       UPDATE of that column only.
+--       client_key is the clear client key of an access.* signal, with or
+--       without a person (ADR-0058 decision 7: "Addresses appear only on
+--       access.* signals"; owner decision of 2026-12-04; before it, only a
+--       signal with no subject): a side column outside the chained form
+--       (the chain covers its keyed digest), so a later sweeper can
+--       truncate it to /24 or /48 with an UPDATE of that column only, and
+--       a person's erasure nulls it on that person's rows. A truncated
+--       address is still personal data.
 --
 -- APPEND-ONLY. An UPDATE that changes any column other than client_key is
 -- refused (the run_steps shape of 0205). Every DELETE asks one function,

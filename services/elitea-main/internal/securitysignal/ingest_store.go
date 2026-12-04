@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -352,8 +353,12 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			return Entry{}, entryNotes{}, reject(ReasonKeyMissing, err)
 		}
 		e.ClientKeyDigest = d
-		if subject == "" && !personActor(in.Actor.Type) {
-			// The clear key is a side column of a signal with no subject only.
+		if keepsClearClientKey(in.Type) {
+			// The clear key is a side column of an access.* signal only,
+			// whether or not it names a person (ADR-0058 decision 7,
+			// "Addresses appear only on access.* signals"; owner decision
+			// of 2026-12-04). Erasure nulls it on the person's rows
+			// (Delete); E7.4 truncates it after the longest rule window.
 			e.ClientKey = in.ClientKey
 		}
 	}
@@ -763,4 +768,11 @@ func (i *Ingester) tryAppendAll(ctx context.Context, tx pgx.Tx, all []prepared, 
 		}
 	}
 	return true, nil
+}
+
+// keepsClearClientKey reports whether a signal of signalType keeps the clear
+// client key in the ledger's side column: the access.* types only. Every
+// other type keeps only the chained keyed digest.
+func keepsClearClientKey(signalType string) bool {
+	return strings.HasPrefix(signalType, "access.")
 }

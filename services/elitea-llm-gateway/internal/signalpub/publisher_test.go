@@ -396,3 +396,33 @@ func TestStopDropsWhatIsLeftWhenItsContextEnds(t *testing.T) {
 		t.Fatalf("stopped drops = %d, want the 5 still queued", got)
 	}
 }
+
+// stuckResolver waits for its context: a database that does not answer.
+type stuckResolver struct{}
+
+func (stuckResolver) Resolve(ctx context.Context, _ string) policy.AgentRef {
+	<-ctx.Done()
+	return policy.AgentRef{}
+}
+
+// A slow agent lookup must not throttle publishing: each signal waits at
+// most resolveTimeout for it and is published without the application id.
+func TestASlowAgentLookupDoesNotThrottlePublishing(t *testing.T) {
+	tr := &fakeTransport{}
+	p := newTestPublisher(t, Config{Transport: func() Transport { return tr }, Resolver: stuckResolver{}})
+	const signals = 8
+	start := time.Now()
+	for n := range signals {
+		p.Publish(testSignal(t, n, "content.prompt_injection"))
+	}
+	waitFor(t, func() bool { return len(tr.published()) == signals })
+	// Two workers, four lookups each, at most resolveTimeout apiece.
+	if took := time.Since(start); took > 4*resolveTimeout+time.Second {
+		t.Fatalf("publishing %d signals took %v with a stuck lookup", signals, took)
+	}
+	var got Signal
+	unmarshalStrict(t, tr.published()[0].Data, &got)
+	if got.ApplicationID != 0 {
+		t.Errorf("application_id = %d, want empty", got.ApplicationID)
+	}
+}

@@ -4,15 +4,21 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/netip"
+	"reflect"
 	"slices"
 	"sync/atomic"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -248,4 +254,58 @@ func (h currentDefaultHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 
 func (h currentDefaultHandler) WithGroup(name string) slog.Handler {
 	return h.with(func(handler slog.Handler) slog.Handler { return handler.WithGroup(name) })
+}
+
+// accessRefusalSignals is the sink of the request path's access refusals
+// (internal/accesssignal): the request-path buffer's authenticated budget.
+// A nil buffer gives a nil sink (no typed nil), which sends nothing.
+func accessRefusalSignals(buffer *securitysignal.Buffer) accesssignal.Sink {
+	if buffer == nil {
+		return nil
+	}
+	return securitysignal.AccessRefusalSignals{Buffer: buffer}
+}
+
+// setSecuritySignalRoutes gives ingest the route table of the router Main
+// serves, so a signal.api route template is checked against it. A walk
+// failure leaves the table unset: every route is then dropped and counted,
+// and the signals are still stored.
+func setSecuritySignalRoutes(s *securitySignals, router chi.Routes, logger *slog.Logger) {
+	if s == nil || s.ingester == nil || router == nil {
+		return
+	}
+	table, err := securitysignal.NewRouteTable(router)
+	if err != nil {
+		logger.Error("security signal route table not built; signal routes are dropped", "err", err)
+		return
+	}
+	s.ingester.SetRoutes(table)
+}
+
+// clientAddressResolver is the limiters' caller-address resolver
+// (scim.ClientAddressResolver): an address only when the trusted proxy list
+// is set and the request's hops can be interpreted.
+type clientAddressResolver interface {
+	Resolve(*http.Request) (string, bool)
+}
+
+// accessRefusalClientKey is the client key of an access refusal signal: the
+// resolved client address for IPv4 and its /64 for IPv6
+// (browserauth.AttemptClientKey), the limiters' key. It answers false when
+// the resolver cannot interpret the request, so no address is recorded.
+func accessRefusalClientKey(resolver clientAddressResolver) accesssignal.ClientKeyFunc {
+	if resolver == nil || reflect.ValueOf(resolver).IsNil() {
+		return nil
+	}
+	return func(r *http.Request) (string, bool) {
+		raw, ok := resolver.Resolve(r)
+		if !ok {
+			return "", false
+		}
+		address, err := netip.ParseAddr(raw)
+		if err != nil {
+			return "", false
+		}
+		return browserapp.AttemptClientKey(address), true
+	}
 }

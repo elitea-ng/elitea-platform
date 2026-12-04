@@ -278,6 +278,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"securitysignal/sweeper.go":               "joins a window's first signal by event id; a link is never a window's signal",
 		"securitysignal/coalesce.go":              "joins a notice reference's signal id; a link is never referenced",
 		"securitysignal/buffer.go":                "comment only",
+		"securitysignal/subjects.go":              "erasure nulls client_key; filters signal_type <> chain.epoch_link",
 		"securitysignal/signaltest/signaltest.go": "test fixture",
 	}
 	root := filepath.Join("..", "..")
@@ -306,7 +307,9 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 // panickingSigner stands for a faulty signer.
 type panickingSigner struct{}
 
-func (panickingSigner) SignEpochLink(func(string) []byte) (LinkSignature, error) { panic("signer fault") }
+func (panickingSigner) SignEpochLink(func(string) []byte) (LinkSignature, error) {
+	panic("signer fault")
+}
 
 type nilPointerSigner struct{ k *testLinkKey }
 

@@ -325,7 +325,7 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		out.StatusID = statusSuccess
 	case ClassAPIActivity:
 		// The principal, the operation and the calling workload. A refused
-		// call from outside has no src_endpoint yet (Partial, #2365): a
+		// call from outside has no src_endpoint yet (Partial, #2432): a
 		// Detection Finding.
 		user := personActor(e.Actor)
 		if user == nil || s.API == "" || s.SrcEndpoint == nil || s.SrcEndpoint.SvcName == "" {

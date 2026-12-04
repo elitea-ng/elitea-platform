@@ -647,10 +647,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		logger.Warn("live-update plane disabled: " + eventsNATSURLEnv + " is unset, so " +
 			"/api/v2/events/prompt_lib/{projectID} is not registered and canvas presence is per-replica")
 	}
-	// The drain of the gateway's security signal stream (ADR-0058 E1.8,
-	// #2349). Deferred after the pool's and the NATS connection's close, so
-	// it is stopped and joined first.
-	defer startSecuritySignalDrain(ctx, installedSecuritySignals.Load(), pool, eventsNATS, os.LookupEnv, logger)()
 	domainEvents := newDomainEventsPublisher(webhookDispatcher)
 
 	// public.pipeline_runs' repository (migrations/shared/0124) — the write
@@ -3266,6 +3262,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	defer stopMonitor()
 	go readinessMonitor.Run(monitorCtx)
 	r := api.NewRouter(api.RouterConfig{
+		// The access refusal signals of the request path (ADR-0058 E2.6a
+		// access.authz_denied, E2.9 access.escalation_refused).
+		AccessRefusals: accessRefusalSignals(signalBuffer),
+		// The client key those signals record: the limiters' trusted-proxy
+		// resolver; no trusted proxy list, no address.
+		AccessRefusalClientKey: accessRefusalClientKey(scimClientAddresses),
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
 		// The break-glass posture checks (ADR-0059 R2.14b): the start-time
@@ -3353,24 +3355,24 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			OIDCHandler:                oidcOIDCHandler,
 			SAMLHandler:                oidcSAMLHandler,
 		},
-		ProductionAuth:                productionAuth,
-		ProductionRuntime:             productionRuntime,
-		CurrentProjectInfo:            currentProjectInfo,
-		CurrentIndexTypes:             currentIndexTypes,
-		AttachmentExtensions:          attachmentExtensions,
-		AttachmentExtractionWarmer:    attachmentExtractionWarmer,
-		CurrentApplicationSkills:      currentApplicationSkills,
-		CurrentPromptContextReads:     currentPromptContextReads,
-		CurrentProjectList:            currentProjectList,
-		CurrentSocialAuthors:          currentSocialAuthors,
-		CurrentSocialAvatar:           currentSocialAvatar,
-		CurrentConfigurationAvailable: currentConfigurationAvailable,
-		CurrentConfigurationRead:      currentConfigurationRead,
-		CurrentConfigurationTypes:     currentConfigurationTypes,
-		InternalConfigurationTools:    internalConfigurationTools,
-		CurrentConfigurationMutation:  currentConfigurationMutation,
-		CurrentIndexStart:             currentIndexStart,
-		DeepWiki:                      deepwikiRoute,
+		ProductionAuth:                  productionAuth,
+		ProductionRuntime:               productionRuntime,
+		CurrentProjectInfo:              currentProjectInfo,
+		CurrentIndexTypes:               currentIndexTypes,
+		AttachmentExtensions:            attachmentExtensions,
+		AttachmentExtractionWarmer:      attachmentExtractionWarmer,
+		CurrentApplicationSkills:        currentApplicationSkills,
+		CurrentPromptContextReads:       currentPromptContextReads,
+		CurrentProjectList:              currentProjectList,
+		CurrentSocialAuthors:            currentSocialAuthors,
+		CurrentSocialAvatar:             currentSocialAvatar,
+		CurrentConfigurationAvailable:   currentConfigurationAvailable,
+		CurrentConfigurationRead:        currentConfigurationRead,
+		CurrentConfigurationTypes:       currentConfigurationTypes,
+		InternalConfigurationTools:      internalConfigurationTools,
+		CurrentConfigurationMutation:    currentConfigurationMutation,
+		CurrentIndexStart:               currentIndexStart,
+		DeepWiki:                        deepwikiRoute,
 		Inventory:                       inventoryRoute,
 		CurrentAgentStart:               currentAgentStart,
 		CurrentOrchestratorCapabilities: currentOrchestratorCapabilities,
@@ -3514,6 +3516,14 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionRules:               dbActionRulesRepository(pool),
 		DBActionGuard:               dbActionGuard,
 	})
+	// The route templates signal.api may hold (ADR-0058 decision 7).
+	setSecuritySignalRoutes(installedSecuritySignals.Load(), r, logger)
+	// The drain of the gateway's security signal stream (ADR-0058 E1.8,
+	// #2349). Started after the route table is set, so a backlog it drains
+	// at start-up is checked against the router's routes. Deferred after the
+	// pool's and the NATS connection's close, so it is stopped and joined
+	// first.
+	defer startSecuritySignalDrain(ctx, installedSecuritySignals.Load(), pool, eventsNATS, os.LookupEnv, logger)()
 	if deletionReconcilerErr != nil {
 		return fmt.Errorf("start project deletion reconciler: %w", deletionReconcilerErr)
 	}

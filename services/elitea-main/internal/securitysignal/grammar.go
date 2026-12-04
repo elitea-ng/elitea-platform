@@ -412,6 +412,41 @@ func (t *RouteTable) Len() int {
 	return len(t.patterns)
 }
 
+// maxAPIBytes is the length of signal.api (the envelope schema's maxLength).
+const maxAPIBytes = 128
+
+// routeOf answers a route-template signal.api: the template when the
+// router's table holds it, else a drop. An api that does not start with "/"
+// is an operation name, for sanitize's Name grammar: ("", nil).
+func (i *Ingester) routeOf(api string) (string, []FieldDrop) {
+	if !strings.HasPrefix(api, "/") {
+		return "", nil
+	}
+	if t, ok := i.routes.Load().Template(api); ok && len(t) <= maxAPIBytes {
+		return t, nil
+	}
+	return "", []FieldDrop{{Field: FieldAPI, Reason: DropGrammar}}
+}
+
+// RouteShaped reports the shape of a route template as the ledger stores it
+// in signal.api: a leading "/", at most maxAPIBytes, and only the bytes a
+// chi pattern of this router uses (letters, digits, "_-./:*{}").
+func RouteShaped(s string) bool {
+	if !strings.HasPrefix(s, "/") || len(s) > maxAPIBytes {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case strings.IndexByte("_-./:*{}", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // routeForm is chi's RoutePattern normal form: "/*/" collapsed, a trailing
 // slash removed (chi v5 context.go).
 func routeForm(p string) string {
