@@ -72,6 +72,12 @@ jobs:
       - name: Retention data classes agree across SQL, Go, web and the API
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-retention-classes.mjs
+      # The guardrail outcome vocabulary is owned by libs/go/guardrailoutcome;
+      # the SQL CHECKs, the OpenAPI enums, the audit schema's disposition enum
+      # and the signal registry must agree with it (ADR-0058, issue 2487).
+      - name: Guardrail outcomes agree across SQL, Go, the contract and the signal registry
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-guardrail-outcomes.mjs
       # What's new entries are one file per change too: what-is-new.mdx holds
       # no section, each entry is apps/elitea-docs/src/content/whats-new/*.md.
       - name: What's new entries are one file per change
@@ -172,7 +178,9 @@ jobs:
           # the runner's cache layout are tested here.
           # check-retention-classes.mjs holds the four lists of retention data
           # classes together; it runs above.
-          for t in check-retention-classes check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          # check-guardrail-outcomes.mjs holds the guardrail outcome lists
+          # together with libs/go/guardrailoutcome; it runs above.
+          for t in check-retention-classes check-guardrail-outcomes check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

@@ -132,6 +132,7 @@
         "services/elitea-main/internal/transport/internal_listener_checks_test.go",
         "libs/go/natsconn/**",
         "libs/go/secretstrength/**",
+        "libs/go/guardrailoutcome/**",
         "deploy/helm/elitea/values.yaml",
         "deploy/helm/elitea/values-nats-ha.yaml",
         "deploy/helm/elitea/templates/nats/**",
