@@ -1,0 +1,427 @@
+package securitysignalretention
+
+// Deletion of a deleted project's signal partition (ADR-0058 decision 7
+// "Project deletion", story E0.16a, issue 2562).
+//
+// # Which partitions
+//
+// A partition is a deleted project's when centry.project_deletions (Main
+// shared 0161) has a row for the project AND no centry.project row exists
+// for the id (elitea_runtime.security_signal_project_deleted, shared 0309).
+// The journal row is written by the transaction that deletes the project
+// row, so the partition goes as soon as the project is gone, not after the
+// cleanup steps (completed_at is not read). An id can come back: while a
+// centry.project row exists for it the partition is not touched, and every
+// statement below re-checks that in its own transaction. The scheduler reads
+// the journal directly (a restated database contract): Main does not call
+// the scheduler, nor the reverse.
+//
+// # What goes, in which order
+//
+//  1. Ledger rows, epoch by epoch from the oldest, each epoch in batches of
+//     its newest rows first, of ANY epoch (open or closed, expired or not).
+//     An epoch an active legal hold pins (a project hold on the project, an
+//     agent hold in it, a user hold whose person has a row in it) is
+//     skipped and counted, and goes on a later pass after the release; the
+//     next epoch's signed link stays while the pinned epoch is stored, as
+//     in the retention pass. The reviews of the deleted rows go in the same
+//     statement (when the reviews table exists); notice references cascade.
+//  2. Once no ledger row of the partition is left: its coalescing windows
+//     (their references cascade) and its rule counters, in batches. A
+//     partition a hold keeps, whole or in part, keeps them.
+//  3. Then its head row, through the head guard's own function
+//     (security_signal_head_deletable): a later signal of the id starts a
+//     new chain.
+//
+// The ledger's DELETE trigger and the head guard ask the functions of shared
+// 0309 for every row; the statements repeat them as filters. A DELETE of
+// the same rows without the journal row, or while the project row exists,
+// is refused by the trigger. The pass does not depend on the retention
+// policy (keep forever does not stop it) and runs under the maintenance
+// gate. Each batch is its own transaction under the partition's advisory
+// lock, shared with the retention pass, so two sweepers never work one
+// partition at once.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+)
+
+func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+
+// Restated table names: the reviews table (E5.5a, issue 2407; contract: a
+// signal_id column naming the ledger row id) and the counters of shared
+// 0298. Each may be absent; the pass skips it.
+const (
+	reviewsTable  = "elitea_runtime.security_signal_reviews"
+	countersTable = "elitea_runtime.security_signal_counters"
+	windowsTable  = "elitea_runtime.security_signal_windows"
+)
+
+// projectPassPresentSQL tells a database with the ledger and shared 0309
+// from one without. Without the project test no project partition is
+// deleted, so a scheduler that runs ahead of the migration deletes nothing.
+const projectPassPresentSQL = `SELECT to_regclass('elitea_runtime.security_signals') IS NOT NULL
+	AND to_regclass('elitea_runtime.security_signal_heads') IS NOT NULL
+	AND to_regclass('centry.project_deletions') IS NOT NULL
+	AND to_regclass('centry.project') IS NOT NULL
+	AND to_regprocedure('elitea_runtime.security_signal_project_deleted(text)') IS NOT NULL
+	AND to_regprocedure('elitea_runtime.security_signal_head_deletable(text)') IS NOT NULL`
+
+const sideTablesSQL = `SELECT to_regclass('` + windowsTable + `') IS NOT NULL,
+	to_regclass('` + countersTable + `') IS NOT NULL,
+	to_regclass('` + reviewsTable + `') IS NOT NULL`
+
+// deletedPartitionsSQL lists deleted projects that still have a head, a
+// ledger row, a window or a counter; the windows and counters probes are
+// left out when their table does not exist.
+func deletedPartitionsSQL(windows, counters bool) string {
+	probes := `EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads AS h WHERE h.partition = d.project_id::text)
+        OR EXISTS (SELECT 1 FROM elitea_runtime.security_signals AS s WHERE s.partition = d.project_id::text)`
+	if windows {
+		probes += `
+        OR EXISTS (SELECT 1 FROM ` + windowsTable + ` AS w WHERE w.partition = d.project_id::text)`
+	}
+	if counters {
+		probes += `
+        OR EXISTS (SELECT 1 FROM ` + countersTable + ` AS c WHERE c.project_id = d.project_id)`
+	}
+	return `
+SELECT d.project_id::text
+  FROM centry.project_deletions AS d
+ WHERE d.project_id > 0
+   AND NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = d.project_id)
+   AND (` + probes + `)
+ ORDER BY d.project_id
+ LIMIT $1`
+}
+
+// nextEpochSQL is the partition's lowest stored epoch above $2 (one probe
+// of the chain key).
+const nextEpochSQL = `
+SELECT s.epoch FROM elitea_runtime.security_signals AS s
+ WHERE s.partition = $1 AND s.epoch > $2
+ ORDER BY s.epoch, s.partition_seq
+ LIMIT 1`
+
+// projectEpochSQL answers, in the batch's transaction: the project is still
+// deleted, the epoch still holds a row that is not a kept link, and a hold
+// pins it.
+const projectEpochSQL = `
+SELECT elitea_runtime.security_signal_project_deleted($1),
+       EXISTS (SELECT 1 FROM elitea_runtime.security_signals
+                WHERE partition = $1 AND epoch = $2 AND ` + notKeptLinkSQL + `),
+       coalesce(elitea_runtime.security_signal_epoch_pinned($1, $2), false)`
+
+// projectBatchSQL deletes at most $3 of the newest rows of one epoch of a
+// deleted project's partition, never a kept link, with the reviews of those
+// rows when withReviews. The gate asks the trigger's function once.
+func projectBatchSQL(withReviews bool) string {
+	reviews := ""
+	if withReviews {
+		reviews = `, reviews AS (
+    DELETE FROM ` + reviewsTable + ` AS r USING doomed WHERE r.signal_id = doomed.id
+)`
+	}
+	return `
+WITH gate AS MATERIALIZED (
+    SELECT coalesce(elitea_runtime.security_signal_row_deletable($1, $2), false)
+           AND elitea_runtime.security_signal_project_deleted($1) AS ok
+), doomed AS (
+    SELECT id
+      FROM elitea_runtime.security_signals, gate
+     WHERE gate.ok
+       AND partition = $1 AND epoch = $2
+       AND ` + notKeptLinkSQL + `
+     ORDER BY partition_seq DESC
+     LIMIT $3
+)` + reviews + `
+DELETE FROM elitea_runtime.security_signals AS victim
+ USING doomed
+ WHERE victim.id = doomed.id`
+}
+
+// partitionEmptySQL: the project is still deleted and no ledger row of the
+// partition is left (the windows, counters and head may go).
+const partitionEmptySQL = `
+SELECT elitea_runtime.security_signal_project_deleted($1)
+   AND NOT EXISTS (SELECT 1 FROM elitea_runtime.security_signals WHERE partition = $1)`
+
+const deleteWindowsSQL = `
+DELETE FROM ` + windowsTable + `
+ WHERE id IN (SELECT id FROM ` + windowsTable + ` WHERE partition = $1 LIMIT $2)`
+
+const deleteCountersSQL = `
+DELETE FROM ` + countersTable + `
+ WHERE (rule_id, group_key, member_id) IN (
+       SELECT rule_id, group_key, member_id FROM ` + countersTable + ` WHERE project_id = $1::bigint LIMIT $2)`
+
+// lockHeadSQL waits for an append in flight on the partition (Main locks
+// the head row first); the delete that follows is a new statement, so it
+// sees that append's row and the head guard refuses.
+const lockHeadForDeleteSQL = `SELECT 1 FROM elitea_runtime.security_signal_heads WHERE partition = $1 FOR UPDATE`
+
+const deleteHeadSQL = `
+DELETE FROM elitea_runtime.security_signal_heads
+ WHERE partition = $1 AND elitea_runtime.security_signal_head_deletable($1)`
+
+// ProjectStats is what one project-deletion pass did.
+type ProjectStats struct {
+	Suppressed bool
+	// Absent: the database has no ledger or no shared 0309 yet.
+	Absent bool
+	// Partitions counts deleted projects' partitions the pass removed to the
+	// end (head included).
+	Partitions int
+	// Rows, Windows and Counters count deleted rows; Heads deleted heads.
+	Rows, Windows, Counters int64
+	Heads                   int
+	Batches                 int
+	// Pinned counts epochs a legal hold kept; Busy partitions another
+	// sweeper held.
+	Pinned, Busy int
+}
+
+// SweepProjects runs one project-deletion pass.
+func (s *Sweeper) SweepProjects(ctx context.Context) (ProjectStats, error) {
+	var stats ProjectStats
+	if s.gate(ctx) {
+		stats.Suppressed = true
+		return stats, nil
+	}
+	var present bool
+	if err := s.store.QueryRow(ctx, projectPassPresentSQL).Scan(&present); err != nil {
+		return stats, fmt.Errorf("check the project deletion functions: %w", err)
+	}
+	if !present {
+		stats.Absent = true
+		return stats, nil
+	}
+	var windows, counters, reviews bool
+	if err := s.store.QueryRow(ctx, sideTablesSQL).Scan(&windows, &counters, &reviews); err != nil {
+		return stats, fmt.Errorf("check the signal side tables: %w", err)
+	}
+	partitions, err := s.deletedPartitions(ctx, windows, counters)
+	if err != nil {
+		return stats, err
+	}
+	for _, partition := range partitions {
+		if stats.Batches >= s.cfg.MaxBatchesPerPass {
+			break
+		}
+		if err := s.deletePartition(ctx, partition, windows, counters, reviews, &stats); err != nil {
+			return stats, err
+		}
+	}
+	return stats, nil
+}
+
+func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool) ([]string, error) {
+	rows, err := s.store.Query(ctx, deletedPartitionsSQL(windows, counters), candidatesPerScan)
+	if err != nil {
+		return nil, fmt.Errorf("list deleted projects' signal partitions: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, fmt.Errorf("list deleted projects' signal partitions: %w", err)
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list deleted projects' signal partitions: %w", err)
+	}
+	return out, nil
+}
+
+// deletePartition walks the partition's epochs from the oldest and then
+// removes what hangs on the partition.
+func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows, counters, reviews bool, stats *ProjectStats) error {
+	var after int64
+	for {
+		var epoch int64
+		err := s.store.QueryRow(ctx, nextEpochSQL, partition, after).Scan(&epoch)
+		if isNoRows(err) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("read the epochs of partition %s: %w", partition, err)
+		}
+		after = epoch
+		outcome, err := s.deleteProjectEpoch(ctx, partition, epoch, reviews, stats)
+		if err != nil {
+			return err
+		}
+		switch outcome {
+		case epochBusy:
+			stats.Busy++
+			return nil
+		case epochRefused:
+			// The project came back (or the function refused): touch
+			// nothing more of the partition.
+			return nil
+		case epochPinned:
+			stats.Pinned++
+		case epochBudget:
+			return nil
+		}
+	}
+	done, err := s.deletePartitionRest(ctx, partition, windows, counters, stats)
+	if err != nil {
+		return err
+	}
+	if done {
+		stats.Partitions++
+	}
+	return nil
+}
+
+func (s *Sweeper) deleteProjectEpoch(ctx context.Context, partition string, epoch int64, reviews bool, stats *ProjectStats) (epochOutcome, error) {
+	for {
+		if stats.Batches >= s.cfg.MaxBatchesPerPass {
+			return epochBudget, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return epochBudget, err
+		}
+		removed, outcome, err := s.projectBatch(ctx, partition, epoch, reviews)
+		if err != nil {
+			return epochBudget, err
+		}
+		if outcome != epochGone {
+			return outcome, nil
+		}
+		stats.Batches++
+		stats.Rows += removed
+		if removed < int64(s.cfg.BatchSize) {
+			return epochGone, nil
+		}
+	}
+}
+
+func (s *Sweeper) projectBatch(ctx context.Context, partition string, epoch int64, reviews bool) (int64, epochOutcome, error) {
+	tx, err := s.store.Begin(ctx)
+	if err != nil {
+		return 0, epochBudget, fmt.Errorf("begin a project signal deletion batch: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var locked bool
+	if err := tx.QueryRow(ctx, partitionLockSQL, partition).Scan(&locked); err != nil {
+		return 0, epochBudget, fmt.Errorf("lock security signal partition %s: %w", partition, err)
+	}
+	if !locked {
+		return 0, epochBusy, nil
+	}
+	var deleted, stored, pinned bool
+	if err := tx.QueryRow(ctx, projectEpochSQL, partition, epoch).Scan(&deleted, &stored, &pinned); err != nil {
+		return 0, epochBudget, fmt.Errorf("ask whether partition %s epoch %d may go: %w", partition, epoch, err)
+	}
+	switch {
+	case !deleted:
+		return 0, epochRefused, nil
+	case !stored:
+		return 0, epochEmpty, nil
+	case pinned:
+		return 0, epochPinned, nil
+	}
+	tag, err := tx.Exec(ctx, projectBatchSQL(reviews), partition, epoch, s.cfg.BatchSize)
+	if err != nil {
+		return 0, epochBudget, fmt.Errorf("delete from partition %s epoch %d: %w", partition, epoch, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, epochBudget, fmt.Errorf("commit partition %s epoch %d: %w", partition, epoch, err)
+	}
+	return tag.RowsAffected(), epochGone, nil
+}
+
+// deletePartitionRest deletes the windows, the counters and the head of a
+// partition with no ledger row left, one batch per transaction. It reports
+// whether the partition is gone to the end.
+func (s *Sweeper) deletePartitionRest(ctx context.Context, partition string, windows, counters bool, stats *ProjectStats) (bool, error) {
+	type step struct {
+		on    bool
+		sql   string
+		count *int64
+	}
+	for _, st := range []step{{windows, deleteWindowsSQL, &stats.Windows}, {counters, deleteCountersSQL, &stats.Counters}} {
+		if !st.on {
+			continue
+		}
+		for {
+			if stats.Batches >= s.cfg.MaxBatchesPerPass {
+				return false, nil
+			}
+			removed, ok, err := s.restBatch(ctx, partition, st.sql)
+			if err != nil || !ok {
+				return false, err
+			}
+			stats.Batches++
+			*st.count += removed
+			if removed < int64(s.cfg.BatchSize) {
+				break
+			}
+		}
+	}
+	removed, ok, err := s.restBatch(ctx, partition, "")
+	if err != nil || !ok {
+		return false, err
+	}
+	stats.Heads += int(removed)
+	return true, nil
+}
+
+// restBatch is one transaction under the partition lock: the partition is
+// still a deleted project's with no ledger row, then one bounded delete
+// (sql), or with sql empty the head. ok false: busy, or not (any more) to
+// be deleted.
+func (s *Sweeper) restBatch(ctx context.Context, partition, sql string) (int64, bool, error) {
+	tx, err := s.store.Begin(ctx)
+	if err != nil {
+		return 0, false, fmt.Errorf("begin a project signal deletion batch: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var locked bool
+	if err := tx.QueryRow(ctx, partitionLockSQL, partition).Scan(&locked); err != nil {
+		return 0, false, fmt.Errorf("lock security signal partition %s: %w", partition, err)
+	}
+	if !locked {
+		return 0, false, nil
+	}
+	if sql == "" {
+		// The head: lock it first, so an append in flight commits (and
+		// its row is seen) before the guard's function decides.
+		if _, err := tx.Exec(ctx, lockHeadForDeleteSQL, partition); err != nil {
+			return 0, false, fmt.Errorf("lock the head of partition %s: %w", partition, err)
+		}
+	}
+	var empty bool
+	if err := tx.QueryRow(ctx, partitionEmptySQL, partition).Scan(&empty); err != nil {
+		return 0, false, fmt.Errorf("ask whether partition %s is empty: %w", partition, err)
+	}
+	if !empty {
+		return 0, false, nil
+	}
+	var removed int64
+	if sql == "" {
+		tag, err := tx.Exec(ctx, deleteHeadSQL, partition)
+		if err != nil {
+			return 0, false, fmt.Errorf("delete the head of partition %s: %w", partition, err)
+		}
+		removed = tag.RowsAffected()
+	} else {
+		tag, err := tx.Exec(ctx, sql, partition, s.cfg.BatchSize)
+		if err != nil {
+			return 0, false, fmt.Errorf("delete from partition %s: %w", partition, err)
+		}
+		removed = tag.RowsAffected()
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, false, fmt.Errorf("commit partition %s: %w", partition, err)
+	}
+	return removed, true, nil
+}
