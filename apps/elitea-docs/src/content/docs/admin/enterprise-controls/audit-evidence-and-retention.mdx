@@ -150,7 +150,7 @@ Security signals (ADR-0058) are stored in their own ledger, `elitea_runtime.secu
 **What is not pruned.**
 
 - **The open epoch, however old.** A partition with no new signal keeps its open epoch past the maximum until its next write. Idle rotation comes with the signed epoch link (a later release).
-- **Epochs under a legal hold.** A legal hold does not pin security signal epochs yet: the retention sweep treats no epoch as held. Do not rely on a hold to keep signals until the release that adds it.
+- **Epochs under a legal hold.** A legal hold does not pin security signal epochs yet: the retention sweep treats no epoch as held. Until the release that adds it, save the `security_signal` row as keep forever while you must preserve signals for a matter.
 - **Coalescing window rows** and the notice references that point to a window: not deleted by this routine yet (a later release). A window holds counts, times and up to 20 folded event, run and conversation ids, never a user id or an address. Rule counters and fires are deleted after 7 days (see [Detection rules](#detection-rules-counters-and-derived-signals)).
 
 **Personal data in rows that outlive the maximum.** A ledger row names a person only by a surrogate and keyed digests, never by the user id. Once the person's surrogate mapping is deleted, such a row no longer resolves to them, whether or not it outlived the maximum. A signal with no signed-in person can carry the clear client address as a side column until the address truncation of a later release shortens it; an idle partition's open epoch keeps that address past the maximum too.

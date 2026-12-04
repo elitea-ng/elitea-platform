@@ -32,11 +32,16 @@
   digests. A signal with no signed-in person can carry the clear client
   address until the address truncation of a later release.
 
-**Who is affected.** Deployments whose ledger has signals in a closed epoch
-whose newest row is more than 400 days old. The ledger is recent, so on most
-upgrades nothing is deleted at first. A deployment that saved the class
-(keep forever or another maximum) keeps its saved value.
+**Who is affected.** This changes the default from keep forever to deletion
+after 400 days on every deployment that never saved the `security_signal`
+row. Nothing can be deleted before an epoch is closed and its newest signal
+is 400 days old, and the ledger was introduced in December 2026, so no signal
+is deleted for more than a year after the ledger started recording. A
+deployment that saved the class (keep forever or another maximum) keeps its
+saved value.
 
 **What to do.** To keep signals for longer, save the `security_signal` row on
-**Data retention** with a larger maximum, or keep forever, before upgrading.
-Watch `scheduler.security_signal_retention` on **Schedules & Tasks**.
+**Data retention** with a larger maximum, or keep forever. Because a legal
+hold does not pin signal epochs yet, save keep forever while you must
+preserve signals for a matter. Watch `scheduler.security_signal_retention` on
+**Schedules & Tasks**.

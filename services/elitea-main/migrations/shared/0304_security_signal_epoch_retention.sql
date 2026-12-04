@@ -8,7 +8,8 @@
 --    EXPIRED (its newest row, the one with the highest partition_seq, was
 --    recorded before now() minus the security_signal maximum of the platform
 --    retention row). A NULL maximum (keep forever), a missing policy row or
---    a missing head admits nothing. The open epoch is never deletable,
+--    a missing head admits nothing, and so does a database without the
+--    retention_policy table. The open epoch is never deletable,
 --    whatever its age. recorded_at is the ledger's own time column, set by
 --    the database under the partition head lock, so the highest
 --    partition_seq of an epoch is its newest row.
@@ -30,6 +31,10 @@
 CREATE OR REPLACE FUNCTION elitea_runtime.security_signal_row_deletable(p_partition text, p_epoch bigint)
 RETURNS boolean LANGUAGE plpgsql STABLE AS $fn$
 BEGIN
+    -- Without the policy table nothing is deletable: refuse cleanly.
+    IF to_regclass('elitea_runtime.retention_policy') IS NULL THEN
+        RETURN false;
+    END IF;
     RETURN CASE
         -- E0.7a2: a closed epoch whose newest row is older than the maximum.
         WHEN EXISTS (

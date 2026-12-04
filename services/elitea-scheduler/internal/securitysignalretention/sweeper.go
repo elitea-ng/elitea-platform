@@ -327,6 +327,9 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 			case epochGone:
 				stats.Epochs++
 				progressed = true
+			case epochEmpty:
+				// Another sweeper finished it after the candidate scan.
+				progressed = true
 			case epochBusy:
 				stats.Busy++
 				skip[epoch] = true
@@ -370,7 +373,10 @@ func (s *Sweeper) candidates(ctx context.Context, cutoff time.Time) ([]Epoch, er
 type epochOutcome int
 
 const (
+	// epochGone: this call deleted the epoch's last rows.
 	epochGone epochOutcome = iota
+	// epochEmpty: the epoch had no row left when the batch looked.
+	epochEmpty
 	epochBusy
 	epochRefused
 	epochBudget
@@ -380,6 +386,7 @@ const (
 // another sweeper holds the partition, the function refuses or the pass's
 // batch budget is spent.
 func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (epochOutcome, error) {
+	deletedHere := false
 	for {
 		if stats.Batches >= s.cfg.MaxBatchesPerPass {
 			return epochBudget, nil
@@ -392,6 +399,14 @@ func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (e
 			return epochBudget, err
 		}
 		switch outcome {
+		case epochEmpty:
+			// Nothing left: no batch is counted. The epoch is this call's
+			// when an earlier batch here removed rows (an exact multiple
+			// of BatchSize).
+			if deletedHere {
+				return epochGone, nil
+			}
+			return epochEmpty, nil
 		case epochBusy:
 			return epochBusy, nil
 		case epochRefused:
@@ -401,7 +416,11 @@ func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (e
 		}
 		stats.Batches++
 		stats.Deleted += removed
+		deletedHere = deletedHere || removed > 0
 		if removed < int64(s.cfg.BatchSize) {
+			if !deletedHere {
+				return epochEmpty, nil
+			}
 			return epochGone, nil
 		}
 	}
@@ -428,7 +447,7 @@ func (s *Sweeper) deleteBatch(ctx context.Context, epoch Epoch) (removed int64, 
 	}
 	switch {
 	case !stored:
-		return 0, epochGone, nil
+		return 0, epochEmpty, nil
 	case !deletable:
 		return 0, epochRefused, nil
 	}

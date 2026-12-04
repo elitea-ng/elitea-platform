@@ -267,10 +267,10 @@ type IngesterConfig struct {
 	// Now is the ingest clock that picks a signal's coalescing window;
 	// nil means time.Now. Tests set it.
 	Now func() time.Time
-	// EpochNow is the clock of epoch rotation (epoch.go), compared with the
-	// first row's recorded_at of the partition's open epoch; nil means
-	// time.Now. Separate from Now so a test that moves the window clock does
-	// not rotate epochs.
+	// EpochNow replaces the database clock in epoch rotation (epoch.go),
+	// compared with the first row's recorded_at of the partition's open
+	// epoch; nil, the production default, uses the database clock. Separate
+	// from Now so a test that moves the window clock does not rotate epochs.
 	EpochNow func() time.Time
 	// Authors resolves source records to authors, by provenance kind; nil
 	// means BuiltinAuthorResolvers().

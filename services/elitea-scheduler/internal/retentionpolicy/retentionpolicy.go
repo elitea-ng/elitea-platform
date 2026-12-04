@@ -3,8 +3,8 @@
 // decision 4) for the audit sweepers of this daemon.
 //
 // For the two audit classes (NewReader) only a platform row an
-// administrator has SAVED counts (updated_by NOT NULL). The seeded rows restate the deployment defaults, and following them
-// would override an operator who tuned AUDIT_RETENTION_DAYS or
+// administrator has SAVED counts (updated_by NOT NULL). The seeded rows
+// restate the deployment defaults, and following them would override an operator who tuned AUDIT_RETENTION_DAYS or
 // SECURITY_AUDIT_OUTBOX_RETENTION_DAYS before the policy existed. Until the
 // row is saved, the deployment configuration applies, exactly as before.
 //

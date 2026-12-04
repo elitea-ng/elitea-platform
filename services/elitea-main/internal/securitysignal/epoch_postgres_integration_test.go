@@ -105,3 +105,44 @@ func TestVerifierAcceptsAClosedEpochPrunedFromItsNewestEnd(t *testing.T) {
 		}
 	}
 }
+
+// Without a test clock the rule uses the database clock, the same clock
+// that stamps recorded_at, so a replica's own clock plays no part: an epoch
+// whose first row the database recorded eight days ago rotates on the next
+// append, and a fresh epoch does not.
+func TestRotationUsesTheDatabaseClock(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	// A first platform row recorded eight days ago (an INSERT may set
+	// recorded_at; the head advances by one row, as the guard admits).
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.security_signal_heads (partition) VALUES ('0');
+INSERT INTO elitea_runtime.security_signals
+    (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
+     occurred_at, canonical, prev_hash, hash, recorded_at)
+VALUES ('0', 1, 1, gen_random_uuid(), 0, 'platform.sink_changed', 'platform', 'low',
+        clock_timestamp() - interval '8 days', '{}', decode(repeat('00', 32), 'hex'),
+        decode(repeat('ab', 32), 'hex'), clock_timestamp() - interval '8 days');
+UPDATE elitea_runtime.security_signal_heads
+   SET last_seq = 1, last_hash = decode(repeat('ab', 32), 'hex') WHERE partition = '0'`); err != nil {
+		t.Fatal(err)
+	}
+	appender := NewAppender(nil)
+	appendOne := func(projectID int64, n int) Row {
+		var row Row
+		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			var err error
+			row, err = appender.Append(ctx, tx, testEntry(projectID, n))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	if row := appendOne(0, 1); row.Epoch != 2 || row.PartitionSeq != 1 {
+		t.Fatalf("after an eight-day-old first row: %d/%d, want 2/1", row.Epoch, row.PartitionSeq)
+	}
+	if row := appendOne(0, 2); row.Epoch != 2 || row.PartitionSeq != 2 {
+		t.Fatalf("in the fresh epoch: %d/%d, want 2/2", row.Epoch, row.PartitionSeq)
+	}
+}

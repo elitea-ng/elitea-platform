@@ -475,12 +475,17 @@ func TestTwoReplicasDeleteOnce(t *testing.T) {
 		t.Fatalf("replica: %v", err)
 	}
 	// A replica that saw only busy partitions may stop before the other
-	// finished; one more pass drains what is left.
-	final, err := replicas[0].Sweep(ctx)
-	if err != nil {
-		t.Fatal(err)
+	// finished; passes of one replica drain what is left (bounded).
+	for range 50 {
+		final, err := replicas[0].Sweep(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deleted.Add(final.Deleted)
+		if final.Drained {
+			break
+		}
 	}
-	deleted.Add(final.Deleted)
 	if want := int64(partitions * perEpoch * 2); deleted.Load() != want {
 		t.Fatalf("replicas reported %d deleted rows, want %d", deleted.Load(), want)
 	}
@@ -491,6 +496,28 @@ SELECT count(*) FILTER (WHERE epoch < 3), count(*) FILTER (WHERE epoch = 3) FROM
 	}
 	if left != 0 || current != partitions*2 {
 		t.Fatalf("%d expired rows left, %d current rows (want 0 and %d)", left, current, partitions*2)
+	}
+}
+
+// An epoch with no row left (another replica finished it after the scan)
+// costs no batch and is not counted as deleted; an epoch whose rows are an
+// exact multiple of the batch size is counted once and its empty last look
+// costs no batch.
+func TestEmptyEpochIsNeitherABatchNorADeletion(t *testing.T) {
+	_, pool := newLedgerDB(t)
+	ctx := context.Background()
+	insertEpoch(t, pool, "14", 2, 10, ago(500))
+	setHead(t, pool, "14", 3, 0, nil)
+	sweeper := newSweeper(t, pool, nil, Config{BatchSize: 5})
+
+	var stats Stats
+	outcome, err := sweeper.deleteEpoch(ctx, Epoch{Partition: "14", Epoch: 1}, &stats)
+	if err != nil || outcome != epochEmpty || stats.Batches != 0 || stats.Deleted != 0 {
+		t.Fatalf("empty epoch: outcome %v stats %+v err %v", outcome, stats, err)
+	}
+	got, err := sweeper.Sweep(ctx)
+	if err != nil || got.Deleted != 10 || got.Batches != 2 || got.Epochs != 1 || !got.Drained {
+		t.Fatalf("exact multiple: %+v %v", got, err)
 	}
 }
 
