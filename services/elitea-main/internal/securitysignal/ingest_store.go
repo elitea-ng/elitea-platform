@@ -12,17 +12,18 @@ import (
 )
 
 // selectEventSQL reads a stored row by its event id: the idempotency check.
-// The unique index of the event id serves it.
+// The unique index of the event id serves it. Epoch link rows are chain
+// records, never a signal (epoch_link.go).
 const selectEventSQL = `
 SELECT id, partition, epoch, partition_seq, event_id::text, canonical, prev_hash, hash, recorded_at
   FROM elitea_runtime.security_signals
- WHERE event_id = $1::text::uuid`
+ WHERE event_id = $1::text::uuid AND signal_type <> 'chain.epoch_link'`
 
 // selectEventByIDSQL reads a stored row by its ledger id.
 const selectEventByIDSQL = `
 SELECT id, partition, epoch, partition_seq, event_id::text, canonical, prev_hash, hash, recorded_at
   FROM elitea_runtime.security_signals
- WHERE id = $1`
+ WHERE id = $1 AND signal_type <> 'chain.epoch_link'`
 
 // lookupEvent returns the stored row of an event id, if any.
 func lookupEvent(ctx context.Context, tx pgx.Tx, eventID string) (Row, bool, error) {
