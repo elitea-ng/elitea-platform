@@ -11,6 +11,7 @@ import (
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
 
@@ -288,4 +289,75 @@ func TestUnpinnedAdhocStartOrchestratorRouting(t *testing.T) {
 	if admissions.requests[0].Input.GetOrchestratorConfig() != nil {
 		t.Fatalf("expected plain adhoc with nil orchestrator_config when explicitly disabled")
 	}
+}
+
+func TestStartCurrentAdhocOrchestratorFreezesEliteaBuilderUnlessBlocked(t *testing.T) {
+	runCase := func(name string, orchestratorEnabled bool, policy guardrails.Policy, wantBuilder bool) {
+		t.Helper()
+		t.Run(name, func(t *testing.T) {
+			resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
+				ApplicationID: 31, ApplicationVersionID: 41,
+				Variables:      json.RawMessage(`[]`),
+				VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"model"},"meta":{},"tools":[]}`),
+				ChatHistory:    json.RawMessage(`[]`),
+			}}
+			adhoc := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver}
+			guard := &currentAgentGuardrailStub{policy: policy}
+			freezer, err := NewCurrentApplicationToolSnapshotService(
+				&currentAgentSettingsResolverStub{},
+				&currentAgentNameResolverStub{},
+				currentAgentModelCatalogForTest(true),
+				guard,
+				&currentProjectContextStub{},
+				1,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			admittedAt := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+			admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{
+				ExecutionID: "exec-orch-builder", CommandID: "cmd-orch-builder", Created: true,
+				AdmittedAt: admittedAt, Deadline: admittedAt.Add(time.Minute),
+			}}
+			service, err := NewCurrentApplicationStartService(
+				resolver, adhoc, resolver, resolver, guard, freezer, admissions,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			service.WithOrchestratorCapabilities(stage1CapabilitiesStub{})
+
+			req := leadAdhocRequest()
+			req.ProjectID = 7
+			req.LLMSettings = json.RawMessage(`{"model_name":"model","reasoning_effort":"off"}`)
+			req.OrchestratorEnabled = orchestratorEnabled
+			if !orchestratorEnabled {
+				req.OrchestratorExplicitlyDisabled = true
+			}
+			if _, err := service.StartCurrentAdhoc(context.Background(), req); err != nil {
+				t.Fatalf("StartCurrentAdhoc(%s): %v", name, err)
+			}
+			if len(admissions.requests) != 1 {
+				t.Fatalf("admissions=%d, want 1", len(admissions.requests))
+			}
+			var frozenTools []map[string]any
+			if err := json.Unmarshal(admissions.requests[0].Input.GetTools(), &frozenTools); err != nil {
+				t.Fatalf("decode frozen tools: %v", err)
+			}
+			found := false
+			for _, tool := range frozenTools {
+				if kind, _ := tool["type"].(string); kind == "mcp_elitea_internal_builder" {
+					found = true
+				}
+			}
+			if found != wantBuilder {
+				t.Fatalf("%s: mcp_elitea_internal_builder present=%v, want %v (tools=%s)", name, found, wantBuilder, string(admissions.requests[0].Input.GetTools()))
+			}
+		})
+	}
+
+	runCase("orchestrator_enabled", true, guardrails.Policy{}, true)
+	runCase("orchestrator_disabled", false, guardrails.Policy{}, false)
+	runCase("blocked_elitea_builder", true, guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp_elitea_internal_builder"}}), false)
+	runCase("blocked_mcp_family", true, guardrails.NewPolicy(guardrails.PolicyInput{BlockedToolkits: []string{"mcp"}}), false)
 }
