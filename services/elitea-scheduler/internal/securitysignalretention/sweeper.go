@@ -17,8 +17,16 @@
 //   - EXPIRED: its newest row (the highest partition_seq; recorded_at is set
 //     by the database under the head lock) was recorded before now minus the
 //     security_signal maximum of the platform retention row;
-//   - the OLDEST stored epoch of its partition, so a partition is pruned
-//     from its start and a later epoch never outlives a deletion gap.
+//   - NOT PINNED by a legal hold (E0.7c, issue 2333): an active project,
+//     agent or user hold that covers a row of the epoch keeps it, however
+//     old (elitea_runtime.security_signal_epoch_pinned, shared 0308);
+//   - the OLDEST stored unpinned epoch of its partition, so a partition is
+//     pruned from its start. Only a pinned epoch is ever left behind an
+//     epoch that was deleted: the later epoch's signed link is where
+//     elitea-main's verifier starts (ADR-0058 decision 4). The epoch right
+//     after a pinned one keeps its first row, the signed link that records
+//     the pinned epoch's last hash and length, until the pinned epoch is
+//     deleted, so the held rows stay checkable to their end.
 //
 // Epochs are never partly kept: the rows of a chosen epoch go in bounded
 // batches until none is left. A batch deletes the NEWEST rows of the epoch
@@ -28,10 +36,11 @@
 // # Who decides
 //
 // The ledger's DELETE trigger asks elitea_runtime.security_signal_row_deletable
-// for every row (shared 0304 adds the expired-epoch case). That function is
-// the authority: the delete statement repeats it as a filter, so a policy
-// that was lengthened between two batches stops the deletion with no error,
-// and the rest of the epoch stays. This sweeper only picks candidates and
+// for every row (shared 0304 adds the expired-epoch case, shared 0308 the
+// legal hold refusal). That function is the authority: the delete statement
+// repeats it as a filter, so a policy that was lengthened, or a hold that
+// was placed, between two batches stops the deletion with no error, and the
+// rest of the epoch stays. This sweeper only picks candidates and
 // bounds the work. No database role or GRANT is involved: by default Main,
 // the scheduler and the gateway share one DSN, and the trigger is the
 // second lock behind this application rule. The scheduler writes nothing to
@@ -52,9 +61,17 @@
 // two sweepers never delete the same epoch at once and the newest-first
 // order holds. No transaction spans two batches.
 //
+// # Legal holds
+//
+// Pinning is evaluated on every candidate scan and every batch, never
+// cached: a hold placed after an epoch closed pins it, and a released hold
+// unpins its epochs for the next pass. The candidate scan walks past pinned
+// epochs (counted in Stats.Pinned) to the oldest unpinned one. A hold placed
+// while a batch is running takes effect from the next batch: the running
+// batch's rows were admitted before the hold existed.
+//
 // # Not here
 //
-// Legal holds pin epochs in E0.7c (issue 2333): until then no epoch is held.
 // The wait for an enabled export sink (E4.9, issue 2396) plugs into
 // Config.Hold. Project deletion (E0.16a, issue 2562) and the client-key
 // truncation (E7.4, issue 2432) are other stories.
@@ -87,51 +104,108 @@ const (
 	candidatesPerScan = 100
 )
 
-// ledgerPresentSQL tells a database with the ledger (shared 0294) from one
-// without; the statements below name its tables.
+// ledgerPresentSQL tells a database with the ledger (shared 0294) and the
+// legal hold pin test (shared 0308) from one without; the statements below
+// name them. Without the pin test a pass deletes nothing, so a scheduler
+// that runs ahead of the migration can never delete a held epoch.
 const ledgerPresentSQL = `SELECT to_regclass('elitea_runtime.security_signals') IS NOT NULL
-	AND to_regclass('elitea_runtime.security_signal_heads') IS NOT NULL`
+	AND to_regclass('elitea_runtime.security_signal_heads') IS NOT NULL
+	AND to_regprocedure('elitea_runtime.security_signal_epoch_pinned(text, bigint)') IS NOT NULL`
 
-// candidatesSQL lists, per partition, its oldest stored epoch when that
-// epoch is closed and its newest row was recorded before $1, oldest first.
-// Both lateral reads walk the (partition, epoch, partition_seq) key.
+// keptLinkSQL is true when the epoch w.epoch of w.partition, whose newest
+// stored row is n, holds nothing but its link while the epoch before it
+// still holds a signal (more than a kept link of its own). That link
+// records the earlier epoch's last hash and length, so the sweeper keeps it
+// as long as that epoch is stored (a legal hold keeps it): elitea-main's
+// verifier still checks the held epoch's end against it. It is deleted
+// once the earlier epoch is gone.
+const keptLinkSQL = `(n.partition_seq = 1 AND n.signal_type = 'chain.epoch_link'
+	       AND EXISTS (SELECT 1 FROM elitea_runtime.security_signals AS p
+	                    WHERE p.partition = w.partition AND p.epoch = w.epoch - 1
+	                      AND NOT (p.partition_seq = 1 AND p.signal_type = 'chain.epoch_link')))`
+
+// newestRowSQL is the lateral read of an epoch's newest stored row.
+const newestRowSQL = `(
+	           SELECT s.recorded_at, s.partition_seq, s.signal_type FROM elitea_runtime.security_signals AS s
+	            WHERE s.partition = w.partition AND s.epoch = w.epoch
+	            ORDER BY s.partition_seq DESC
+	            LIMIT 1) AS n`
+
+// candidatesSQL lists, per partition, its oldest stored epoch that is closed,
+// has its newest row recorded before $1, is not pinned by a legal hold and
+// is not a kept link (keptLinkSQL), and the closed, expired epochs it walked
+// past because they are pinned (pinned = true). The walk goes from the
+// oldest stored epoch to the next one (each step one probe of the
+// (partition, epoch, partition_seq) key) while the epoch is closed, expired
+// and pinned or a kept link; epochs are recorded in order, so an epoch that
+// is not expired ends the walk. Unpinned rows sort first, so pinned ones
+// never crowd candidates out of the limit.
 const candidatesSQL = `
-	SELECT h.partition, m.epoch, n.recorded_at
-	  FROM elitea_runtime.security_signal_heads AS h
-	 CROSS JOIN LATERAL (
-	       SELECT s.epoch FROM elitea_runtime.security_signals AS s
-	        WHERE s.partition = h.partition
-	        ORDER BY s.epoch, s.partition_seq
-	        LIMIT 1) AS m
-	 CROSS JOIN LATERAL (
-	       SELECT s.recorded_at FROM elitea_runtime.security_signals AS s
-	        WHERE s.partition = h.partition AND s.epoch = m.epoch
-	        ORDER BY s.partition_seq DESC
-	        LIMIT 1) AS n
-	 WHERE m.epoch < h.epoch AND n.recorded_at < $1
-	 ORDER BY n.recorded_at, h.partition
+	WITH RECURSIVE walk AS (
+	    SELECT h.partition, h.epoch AS head_epoch, m.epoch
+	      FROM elitea_runtime.security_signal_heads AS h
+	     CROSS JOIN LATERAL (
+	           SELECT s.epoch FROM elitea_runtime.security_signals AS s
+	            WHERE s.partition = h.partition
+	            ORDER BY s.epoch, s.partition_seq
+	            LIMIT 1) AS m
+	    UNION ALL
+	    SELECT w.partition, w.head_epoch, nx.epoch
+	      FROM walk AS w
+	     CROSS JOIN LATERAL ` + newestRowSQL + `
+	     CROSS JOIN LATERAL (
+	           SELECT s.epoch FROM elitea_runtime.security_signals AS s
+	            WHERE s.partition = w.partition AND s.epoch > w.epoch
+	            ORDER BY s.epoch, s.partition_seq
+	            LIMIT 1) AS nx
+	     WHERE w.epoch < w.head_epoch
+	       AND n.recorded_at < $1
+	       AND (elitea_runtime.security_signal_epoch_pinned(w.partition, w.epoch) OR ` + keptLinkSQL + `)
+	), steps AS (
+	    SELECT w.partition, w.epoch, n.recorded_at,
+	           elitea_runtime.security_signal_epoch_pinned(w.partition, w.epoch) AS pinned,
+	           ` + keptLinkSQL + ` AS kept_link
+	      FROM walk AS w
+	     CROSS JOIN LATERAL ` + newestRowSQL + `
+	     WHERE w.epoch < w.head_epoch AND n.recorded_at < $1
+	)
+	SELECT partition, epoch, recorded_at, pinned
+	  FROM steps
+	 WHERE NOT kept_link
+	 ORDER BY pinned, recorded_at, partition, epoch
 	 LIMIT $2`
 
 // partitionLockSQL serialises the sweepers of one partition. The key space
 // is this package's own (hashtextextended of a prefixed name).
 const partitionLockSQL = `SELECT pg_try_advisory_xact_lock(hashtextextended('elitea.security_signal_retention/' || $1::text, 0))`
 
+// notKeptLinkSQL leaves out, of the rows of epoch $2, its link while the
+// epoch before it still holds a signal (see keptLinkSQL).
+const notKeptLinkSQL = `NOT (partition_seq = 1 AND signal_type = 'chain.epoch_link'
+	            AND EXISTS (SELECT 1 FROM elitea_runtime.security_signals AS p
+	                         WHERE p.partition = $1 AND p.epoch = $2 - 1
+	                           AND NOT (p.partition_seq = 1 AND p.signal_type = 'chain.epoch_link')))`
+
 // deletableSQL asks the trigger's own function before a batch.
-// An epoch with no row left reads as not deletable (it has no newest row);
-// the EXISTS tells that apart from a refusal.
+// An epoch with no row left (or only a kept link) reads as not deletable or
+// empty; the EXISTS tells that apart from a refusal, and the pin test tells
+// a hold placed since the candidate scan apart from a policy change.
 const deletableSQL = `
 	SELECT coalesce(elitea_runtime.security_signal_row_deletable($1, $2), false),
-	       EXISTS (SELECT 1 FROM elitea_runtime.security_signals WHERE partition = $1 AND epoch = $2)`
+	       EXISTS (SELECT 1 FROM elitea_runtime.security_signals
+	                WHERE partition = $1 AND epoch = $2 AND ` + notKeptLinkSQL + `),
+	       coalesce(elitea_runtime.security_signal_epoch_pinned($1, $2), false)`
 
-// deleteBatchSQL deletes at most $3 of the newest rows of one epoch. The
-// function call has no row reference, so it is evaluated once per statement
-// as a gate; the trigger asks it again per row.
+// deleteBatchSQL deletes at most $3 of the newest rows of one epoch, never
+// a kept link. The function call has no row reference, so it is evaluated
+// once per statement as a gate; the trigger asks it again per row.
 const deleteBatchSQL = `
 	WITH doomed AS (
 	    SELECT id
 	      FROM elitea_runtime.security_signals
 	     WHERE partition = $1 AND epoch = $2
 	       AND elitea_runtime.security_signal_row_deletable($1, $2)
+	       AND ` + notKeptLinkSQL + `
 	     ORDER BY partition_seq DESC
 	     LIMIT $3
 	)
@@ -187,9 +261,12 @@ type Stats struct {
 	Epochs int
 	// Busy counts epochs skipped because another sweeper held the
 	// partition; Refused those the delete function no longer admitted (the
-	// policy changed); Held those the Hold kept.
-	Busy, Refused, Held int
-	// Drained: no expired, closed epoch was left to delete.
+	// policy changed); Held those the Hold kept; Pinned the closed, expired
+	// epochs a legal hold pins (seen by the candidate scan, or pinned
+	// between two batches).
+	Busy, Refused, Held, Pinned int
+	// Drained: no expired, closed epoch that may be deleted was left. A
+	// pinned epoch may not be, so it does not count.
 	Drained bool
 }
 
@@ -259,6 +336,7 @@ func (s *Sweeper) Pass(ctx context.Context) (string, error) {
 		"busy", stats.Busy,
 		"refused", stats.Refused,
 		"held", stats.Held,
+		"pinned", stats.Pinned,
 		"drained", stats.Drained)
 	return routines.OutcomeOK, nil
 }
@@ -304,8 +382,14 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 			return stats, err
 		}
 		progressed := false
-		for _, epoch := range candidates {
+		for _, c := range candidates {
+			epoch := c.Epoch
 			if skip[epoch] {
+				continue
+			}
+			if c.Pinned {
+				stats.Pinned++
+				skip[epoch] = true
 				continue
 			}
 			if s.cfg.Hold != nil {
@@ -336,13 +420,17 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 			case epochRefused:
 				stats.Refused++
 				skip[epoch] = true
+			case epochPinned:
+				stats.Pinned++
+				skip[epoch] = true
 			case epochBudget:
 				return stats, nil
 			}
 		}
 		if !progressed {
 			// Nothing left that this pass may delete. Drained only when no
-			// candidate was skipped either.
+			// candidate was skipped either; a pinned epoch may not be
+			// deleted, so it does not count.
 			stats.Drained = stats.Busy == 0 && stats.Refused == 0 && stats.Held == 0
 			return stats, nil
 		}
@@ -350,16 +438,23 @@ func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
 	return stats, nil
 }
 
-func (s *Sweeper) candidates(ctx context.Context, cutoff time.Time) ([]Epoch, error) {
+// candidate is one row of candidatesSQL.
+type candidate struct {
+	Epoch
+	// Pinned: a legal hold pins the epoch; it is reported, not deleted.
+	Pinned bool
+}
+
+func (s *Sweeper) candidates(ctx context.Context, cutoff time.Time) ([]candidate, error) {
 	rows, err := s.store.Query(ctx, candidatesSQL, cutoff, candidatesPerScan)
 	if err != nil {
 		return nil, fmt.Errorf("list expired security signal epochs: %w", err)
 	}
 	defer rows.Close()
-	var out []Epoch
+	var out []candidate
 	for rows.Next() {
-		var e Epoch
-		if err := rows.Scan(&e.Partition, &e.Epoch, &e.Newest); err != nil {
+		var e candidate
+		if err := rows.Scan(&e.Partition, &e.Epoch.Epoch, &e.Newest, &e.Pinned); err != nil {
 			return nil, fmt.Errorf("list expired security signal epochs: %w", err)
 		}
 		out = append(out, e)
@@ -379,6 +474,8 @@ const (
 	epochEmpty
 	epochBusy
 	epochRefused
+	// epochPinned: a legal hold pins the epoch (placed since the scan).
+	epochPinned
 	epochBudget
 )
 
@@ -409,10 +506,11 @@ func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (e
 			return epochEmpty, nil
 		case epochBusy:
 			return epochBusy, nil
-		case epochRefused:
-			// Not admitted (any more): the policy changed, possibly between
-			// two batches of this epoch. The rest stays, a verifiable prefix.
-			return epochRefused, nil
+		case epochRefused, epochPinned:
+			// Not admitted (any more): the policy changed or a hold was
+			// placed, possibly between two batches of this epoch. The rest
+			// stays, a verifiable prefix.
+			return outcome, nil
 		}
 		stats.Batches++
 		stats.Deleted += removed
@@ -441,13 +539,15 @@ func (s *Sweeper) deleteBatch(ctx context.Context, epoch Epoch) (removed int64, 
 	if !locked {
 		return 0, epochBusy, nil
 	}
-	var deletable, stored bool
-	if err := tx.QueryRow(ctx, deletableSQL, epoch.Partition, epoch.Epoch).Scan(&deletable, &stored); err != nil {
+	var deletable, stored, pinned bool
+	if err := tx.QueryRow(ctx, deletableSQL, epoch.Partition, epoch.Epoch).Scan(&deletable, &stored, &pinned); err != nil {
 		return 0, epochBudget, fmt.Errorf("ask whether partition %s epoch %d is deletable: %w", epoch.Partition, epoch.Epoch, err)
 	}
 	switch {
 	case !stored:
 		return 0, epochEmpty, nil
+	case !deletable && pinned:
+		return 0, epochPinned, nil
 	case !deletable:
 		return 0, epochRefused, nil
 	}

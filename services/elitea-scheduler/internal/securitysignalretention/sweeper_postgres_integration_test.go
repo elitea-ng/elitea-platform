@@ -32,12 +32,16 @@ import (
 
 const migrationsDir = "../../../elitea-main/migrations/shared"
 
-// The migrations, in order. 0304 is this story's.
+// The migrations, in order: the holds (0195), the ledger (0294), its
+// subjects (0295), the retention class (0300), the expired-epoch case
+// (0304) and the legal hold pin test (0308).
 var migrationFiles = []string{
 	"0195_retention_policy.sql",
 	"0294_security_signal_ledger.sql",
+	"0295_security_signal_subjects.sql",
 	"0300_retention_class_security_signal.sql",
 	"0304_security_signal_epoch_retention.sql",
+	"0308_security_signal_legal_hold.sql",
 }
 
 var databaseSequence atomic.Uint64
@@ -45,6 +49,12 @@ var databaseSequence atomic.Uint64
 // newLedgerDB creates an isolated database with the real tables and returns
 // its pool configuration and a pool.
 func newLedgerDB(t *testing.T) (*pgxpool.Config, *pgxpool.Pool) {
+	t.Helper()
+	return newLedgerDBWith(t, migrationFiles)
+}
+
+// newLedgerDBWith is newLedgerDB with the given migrations only.
+func newLedgerDBWith(t *testing.T, files []string) (*pgxpool.Config, *pgxpool.Pool) {
 	t.Helper()
 	databaseURL := testpg.DSN(os.Getenv("ELITEA_TEST_DATABASE_URL"))
 	if databaseURL == "" {
@@ -77,7 +87,7 @@ func newLedgerDB(t *testing.T) (*pgxpool.Config, *pgxpool.Pool) {
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
 	pool := openPool(t, cfg)
-	for _, name := range migrationFiles {
+	for _, name := range files {
 		applyFile(t, pool, name)
 	}
 	return cfg, pool
@@ -116,6 +126,22 @@ func applyFile(t *testing.T, pool *pgxpool.Pool, name string) {
 // returns the last hash.
 func insertEpoch(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, n int, newest time.Time) []byte {
 	t.Helper()
+	return insertEpochKeyed(t, pool, partition, epoch, n, newest, nil)
+}
+
+// holdKey sets one legal hold column (shared 0308) of one row, or its
+// signal_type (an epoch link is "chain.epoch_link").
+type holdKey struct {
+	seq    int
+	column string
+	value  any
+}
+
+// insertEpochKeyed is insertEpoch with legal hold columns set on chosen
+// rows (an INSERT may write them; the append-only trigger refuses any later
+// change).
+func insertEpochKeyed(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, n int, newest time.Time, keys []holdKey) []byte {
+	t.Helper()
 	ctx := context.Background()
 	prev := make([]byte, 32)
 	batch := &pgx.Batch{}
@@ -123,12 +149,26 @@ func insertEpoch(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64
 		canonical := []byte(fmt.Sprintf(`{"partition":%q,"epoch":%d,"partition_seq":%d}`, partition, epoch, i))
 		sum := sha256.Sum256(append(append([]byte{}, prev...), canonical...))
 		recorded := newest.Add(-time.Duration(n-i) * time.Second)
-		batch.Queue(`
+		cols, vals := "", ""
+		signalType := "access.authz_denied"
+		args := []any{partition, epoch, i, uuid.NewString(), mustInt(t, partition), recorded, canonical, prev, sum[:]}
+		for _, k := range keys {
+			switch {
+			case k.seq != i:
+			case k.column == "signal_type":
+				signalType = k.value.(string)
+			default:
+				args = append(args, k.value)
+				cols += ", " + k.column
+				vals += fmt.Sprintf(", $%d", len(args))
+			}
+		}
+		args = append(args, signalType)
+		batch.Queue(fmt.Sprintf(`
 INSERT INTO elitea_runtime.security_signals
     (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
-     occurred_at, canonical, prev_hash, hash, recorded_at)
-VALUES ($1, $2, $3, $4::uuid, $5, 'access.authz_denied', 'access', 'low', $6, $7, $8, $9, $6)`,
-			partition, epoch, i, uuid.NewString(), mustInt(t, partition), recorded, canonical, prev, sum[:])
+     occurred_at, canonical, prev_hash, hash, recorded_at`+cols+`)
+VALUES ($1, $2, $3, $4::uuid, $5, $%[1]d, split_part($%[1]d, '.', 1), 'low', $6, $7, $8, $9, $6`+vals+`)`, len(args)), args...)
 		prev = sum[:]
 	}
 	if err := pool.SendBatch(ctx, batch).Close(); err != nil {
