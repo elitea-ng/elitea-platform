@@ -281,13 +281,20 @@ func TestSinkRecordsSeededFreshFollowsTheInstallFact(t *testing.T) {
 		name  string
 		setup string
 		fresh bool
+		// partial: a smaller account table, as some test templates build
+		// (the relay's later-account step is skipped).
+		partial bool
 	}{
-		{"untouched seed account only", ``, true},
-		{"no account", `TRUNCATE auth_core__user CASCADE`, true},
-		{"seed account and one more", `INSERT INTO auth_core__user (email, name) VALUES ('person@example.com', 'Person')`, false},
-		{"seed account e-mail changed", `UPDATE auth_core__user SET email = 'owner@example.com' WHERE id = 1`, false},
-		{"seed account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE id = 1`, false},
-		{"seed account linked to a provider", `INSERT INTO auth_core__user_provider (user_id, provider_ref) VALUES (1, 'oidc:abc')`, false},
+		{"account table without last_login or provider links", `ALTER TABLE auth_core__user DROP COLUMN last_login; DROP TABLE auth_core__user_provider CASCADE`, true, true},
+		{"account table without last_login, and one more account", `ALTER TABLE auth_core__user DROP COLUMN last_login; DROP TABLE auth_core__user_provider CASCADE; INSERT INTO auth_core__user (email, name) VALUES ('person@example.com', 'Person')`, false, true},
+		{"no account table", `DROP TABLE auth_core__user CASCADE`, true, true},
+		{"account table without an email column", `ALTER TABLE auth_core__user DROP COLUMN email CASCADE`, false, true},
+		{"untouched seed account only", ``, true, false},
+		{"no account", `TRUNCATE auth_core__user CASCADE`, true, false},
+		{"seed account and one more", `INSERT INTO auth_core__user (email, name) VALUES ('person@example.com', 'Person')`, false, false},
+		{"seed account e-mail changed", `UPDATE auth_core__user SET email = 'owner@example.com' WHERE id = 1`, false, false},
+		{"seed account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE id = 1`, false, false},
+		{"seed account linked to a provider", `INSERT INTO auth_core__user_provider (user_id, provider_ref) VALUES (1, 'oidc:abc')`, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -310,6 +317,9 @@ func TestSinkRecordsSeededFreshFollowsTheInstallFact(t *testing.T) {
 			}
 			if got := sinkRecords(t, pool)["webhook"]; got.enabled || !sameFresh(got.seededFresh, &tc.fresh) {
 				t.Fatalf("removed sink's record = %+v; want disabled, seeded_fresh %v", got, tc.fresh)
+			}
+			if tc.partial {
+				return
 			}
 			// By the time the relay starts, a real account exists; the record
 			// still carries the migration's fact.

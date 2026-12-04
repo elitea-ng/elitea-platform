@@ -16,7 +16,7 @@
   migration found a fresh install. Fresh means every account was the
   untouched bootstrap seed account (id 1, `dev@elitea.ai`, never signed in,
   no identity-provider link), or there was no account. The one definition is
-  the SQL function `elitea_runtime.is_fresh_install()`. The migration
+  the SQL function `elitea_runtime.is_fresh_install()`. On a database whose account table lacks a column (`last_login`, the provider links), that test is left out. Without an `email` column only an empty table counts as fresh. The migration
   records its answer once, in `elitea_runtime.audit_export_install`. A later
   release reads `seeded_fresh` for the default of a sink's security signal
   switch: on for a fresh install, off for an upgrade.

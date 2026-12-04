@@ -77,30 +77,48 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.audit_export_install (
 -- account adopted it. Each of those makes the database an upgrade. The
 -- function reads the current state: callers record its answer once, at
 -- migration time, as audit_export_install does.
+--
+-- Not every database the shared history runs on has the full bootstrap
+-- account table (test templates build smaller ones), so the function names
+-- only the columns that exist, through dynamic SQL:
+--   no account table                  -> true (no account at all);
+--   no email column                   -> true only when there is no row (an
+--                                        account that cannot be the seed is
+--                                        real use);
+--   no last_login column              -> that test is left out (no sign-in
+--                                        can have been recorded);
+--   no provider-link table or column  -> that test is left out (no link can
+--                                        exist).
 CREATE OR REPLACE FUNCTION elitea_runtime.is_fresh_install() RETURNS boolean
     LANGUAGE plpgsql STABLE
 AS $fn$
 DECLARE
+    seed   text;
     result boolean;
 BEGIN
     IF to_regclass('public.auth_core__user') IS NULL THEN
         RETURN true;
     END IF;
-    IF to_regclass('public.auth_core__user_provider') IS NULL THEN
-        SELECT NOT EXISTS (
-            SELECT 1 FROM public.auth_core__user AS account
-             WHERE NOT (account.id = 1 AND account.email = 'dev@elitea.ai'
-                        AND account.last_login IS NULL))
-          INTO result;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'auth_core__user'
+                      AND column_name = 'email') THEN
+        EXECUTE 'SELECT NOT EXISTS (SELECT 1 FROM public.auth_core__user)' INTO result;
         RETURN result;
     END IF;
-    SELECT NOT EXISTS (
-        SELECT 1 FROM public.auth_core__user AS account
-         WHERE NOT (account.id = 1 AND account.email = 'dev@elitea.ai'
-                    AND account.last_login IS NULL
-                    AND NOT EXISTS (SELECT 1 FROM public.auth_core__user_provider AS link
-                                     WHERE link.user_id = account.id)))
-      INTO result;
+    seed := 'account.id = 1 AND account.email = ''dev@elitea.ai''';
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'auth_core__user'
+                  AND column_name = 'last_login') THEN
+        seed := seed || ' AND account.last_login IS NULL';
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'auth_core__user_provider'
+                  AND column_name = 'user_id') THEN
+        seed := seed || ' AND NOT EXISTS (SELECT 1 FROM public.auth_core__user_provider AS link'
+                     || ' WHERE link.user_id = account.id)';
+    END IF;
+    EXECUTE 'SELECT NOT EXISTS (SELECT 1 FROM public.auth_core__user AS account WHERE NOT ('
+            || seed || '))' INTO result;
     RETURN result;
 END
 $fn$;
