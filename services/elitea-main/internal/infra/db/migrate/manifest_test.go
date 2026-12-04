@@ -1403,7 +1403,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 299: shared/0299_execution_root_budgets.sql, creates
 	// elitea_runtime.execution_root_budgets to hold monotonic per-root token,
 	// cost, child-spawn, depth, and hard-deadline bounds.
-	require.EqualValues(t, 299, Head(shared))
+	//
+	// 300: shared/0300_audit_events_trace_identity.sql, a BEFORE INSERT
+	// trigger on centry.audit_events that fills trace_id and span_id of a row
+	// inserted with none, so every writer's row is a trace on the Audit
+	// Trail (issue 2473, ADR-0058 E10.1). No data, no permission.
+	require.EqualValues(t, 300, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

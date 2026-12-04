@@ -1,16 +1,20 @@
 package audit
 
 import (
+	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // A value longer than its column makes PostgreSQL refuse the whole INSERT with
 // 22001 — and, batched, every row batched with it. Truncation here is what
 // keeps one over-long action from losing 64 unrelated audit rows.
 func TestNormalizeClampsEveryColumnToItsDeclaredWidth(t *testing.T) {
-	event := normalize(Event{
+	event := normalize(t.Context(), Event{
 		EventType:    strings.Repeat("e", 100),
 		Action:       strings.Repeat("a", 900),
 		HTTPMethod:   strings.Repeat("M", 30),
@@ -75,7 +79,7 @@ func isValidUTF8(value string) bool {
 // INSERT empty: a NULL there fails the row, and an empty event_type would also
 // be filtered out by every tab the SPA offers.
 func TestNormalizeFillsTheNotNullColumns(t *testing.T) {
-	event := normalize(Event{})
+	event := normalize(t.Context(), Event{})
 	if event.EventType != "api" {
 		t.Errorf("event_type = %q, want the api default", event.EventType)
 	}
@@ -133,5 +137,61 @@ func TestAnnotationOverwritesOnlyWhatItSets(t *testing.T) {
 	}
 	if annotation.EntityID == nil || *annotation.EntityID != 42 {
 		t.Errorf("entity_id = %v, want 42", annotation.EntityID)
+	}
+}
+
+var (
+	traceIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	spanIDPattern  = regexp.MustCompile(`^[0-9a-f]{16}$`)
+)
+
+// ADR-0058 E10.1: an event with no trace id is written with one, so the
+// Audit Trail's Traces view, which groups by trace, shows it. Two events get
+// two different traces: each is its own one-span trace.
+func TestNormalizeGivesAnUntracedEventATraceIdentity(t *testing.T) {
+	first := normalize(t.Context(), Event{Action: "kill switch self-test"})
+	second := normalize(t.Context(), Event{Action: "kill switch self-test"})
+	if !traceIDPattern.MatchString(first.TraceID) || !spanIDPattern.MatchString(first.SpanID) {
+		t.Fatalf("trace_id %q / span_id %q, want 32 and 16 lower-case hex digits", first.TraceID, first.SpanID)
+	}
+	if first.TraceID == second.TraceID || first.SpanID == second.SpanID {
+		t.Fatalf("two untraced events share an identity: %q/%q", first.TraceID, first.SpanID)
+	}
+}
+
+// With a valid OpenTelemetry span in the context, the row carries that span's
+// ids, so an audit row and its distributed trace line up.
+func TestNormalizeTakesTheTraceIdentityFromTheOTelSpan(t *testing.T) {
+	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
+	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
+	ctx := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID, SpanID: spanID, TraceFlags: trace.FlagsSampled,
+	}))
+
+	event := normalize(ctx, Event{Action: "x"})
+	if event.TraceID != traceID.String() || event.SpanID != spanID.String() {
+		t.Fatalf("ids = %q/%q, want the span's %s/%s", event.TraceID, event.SpanID, traceID, spanID)
+	}
+
+	// A writer that set its own trace id keeps it.
+	kept := normalize(ctx, Event{TraceID: "abc", SpanID: "def"})
+	if kept.TraceID != "abc" || kept.SpanID != "def" {
+		t.Fatalf("a set identity was replaced: %q/%q", kept.TraceID, kept.SpanID)
+	}
+}
+
+// Record takes the identity on the caller's goroutine: the span lives in the
+// caller's context, which the background writer never sees.
+func TestRecordTakesTheTraceIdentityFromTheCallersContext(t *testing.T) {
+	traceID, _ := trace.TraceIDFromHex("0af7651916cd43dd8448eb211c80319c")
+	spanID, _ := trace.SpanIDFromHex("b7ad6b7169203331")
+	ctx := trace.ContextWithSpanContext(t.Context(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID: traceID, SpanID: spanID,
+	}))
+	recorder := &PostgresRecorder{queue: make(chan item, 1)}
+	recorder.Record(context.WithoutCancel(ctx), Event{Action: "x"})
+	queued := <-recorder.queue
+	if queued.event.TraceID != traceID.String() || queued.event.SpanID != spanID.String() {
+		t.Fatalf("queued ids = %q/%q, want the caller's span", queued.event.TraceID, queued.event.SpanID)
 	}
 }
