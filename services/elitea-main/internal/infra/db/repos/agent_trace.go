@@ -1122,10 +1122,10 @@ func currentAgentToolCallAttrs(entry map[string]any) map[string]any {
 	if toolName == "" {
 		toolName = currentAgentString(rawToolMeta["name"])
 	}
-	if displayTarget, derivedSkill, derivedAgentType := extractCurrentAgentDisplayTarget(toolName, entry); displayTarget != "" || derivedSkill != "" || derivedAgentType != "" {
-		if displayTarget != "" {
-			toolMeta["display_target"] = displayTarget
-		}
+	if displayTarget, derivedSkill, derivedAgentType, semantic := extractCurrentAgentDisplayTarget(toolName, entry); semantic {
+		// Always record display_target (including "") on newly projected semantic
+		// tool rows so listSteps skips TOASTed tool_inputs detoasting via `tool_meta ? 'display_target'`.
+		toolMeta["display_target"] = displayTarget
 		if derivedSkill != "" {
 			if _, exists := toolMeta["loaded_skill"]; !exists {
 				toolMeta["loaded_skill"] = derivedSkill
@@ -1375,10 +1375,10 @@ func launchCapabilityPathNameFromOutput(raw any) string {
 	return ""
 }
 
-func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (target, loadedSkill, agentType string) {
+func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (target, loadedSkill, agentType string, isSemantic bool) {
 	normalizedTool := strings.ToLower(strings.TrimSpace(toolName))
 	if normalizedTool == "" {
-		return "", "", ""
+		return "", "", "", false
 	}
 	rawToolMeta := currentAgentMap(entry, "tool_meta")
 	inputs := currentAgentMap(entry, "tool_inputs")
@@ -1386,12 +1386,14 @@ func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (ta
 
 	switch normalizedTool {
 	case "load_skill":
+		isSemantic = true
 		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "skill", "skill_name", "name")
 		if target == "" {
 			target = existingSkill
 		}
 		loadedSkill = target
 	case "read_skill_file", "load_skill_resource":
+		isSemantic = true
 		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "path", "file", "file_path", "resource_path")
 		if target == "" {
 			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "skill", "skill_name")
@@ -1401,6 +1403,7 @@ func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (ta
 			loadedSkill = existingSkill
 		}
 	case "run_skill_script":
+		isSemantic = true
 		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "script_path", "path", "file")
 		if target == "" {
 			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "skill", "skill_name")
@@ -1410,20 +1413,26 @@ func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (ta
 			loadedSkill = existingSkill
 		}
 	case "list_skills":
+		isSemantic = true
 		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "query", "filter")
 	case "read_project_context", "load_project_context":
+		isSemantic = true
 		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "entry_path", "path", "title", "query")
 	case "search_project_context":
+		isSemantic = true
 		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "query")
 	case "list_project_context":
+		isSemantic = true
 		target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "prefix", "path")
 	case "spawn_agent":
+		isSemantic = true
 		profile := currentAgentMap(inputs, "profile")
 		target = firstSanitizedCurrentAgentText(profile, currentAgentDisplayTargetMaxRunes, "name")
 		if target == "" {
 			target = firstSanitizedCurrentAgentText(inputs, currentAgentDisplayTargetMaxRunes, "display_name", "label")
 		}
 	case "launch_capability":
+		isSemantic = true
 		kind := strings.ToLower(firstSanitizedCurrentAgentText(inputs, 64, "kind"))
 		switch kind {
 		case "pipeline":
@@ -1441,7 +1450,7 @@ func extractCurrentAgentDisplayTarget(toolName string, entry map[string]any) (ta
 			}
 		}
 	}
-	return target, loadedSkill, agentType
+	return target, loadedSkill, agentType, isSemantic
 }
 
 // recordAgentToolCalls writes the durable per-tool-call record for the tools an

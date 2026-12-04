@@ -3,7 +3,7 @@
 Date: 2026-12-04
 Branch: `feat/w3a-calm-transcripts-ui`
 Base: `58cc6329e`
-Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `src/features/chat-messages/`, `src/shared/i18n/en.json`, unit/security tests, and E2E selector updates) plus this source-mapping ledger. No Go Main, Rust Worker, NATS, or database migrations touched.
+Scope: Full-stack UI + trace projection changes across `apps/elitea-web` (`src/entities/message/`, `src/features/chat-messages/`, `src/widgets/chat-box/`, `src/shared/i18n/en.json`, `src/shared/ui/sub-agent-lane/`, unit/security tests, and E2E selector updates), `services/elitea-main` (`internal/infra/db/repos/agent_trace.go` bounded `display_target`/`loaded_skill`/`agent_type`/`fanout_v1` projection + `internal/api/v2/messagetraces/handler.go` zero-TOAST-on-new-rows legacy SQL fallback + unit/PostgreSQL integration tests), plus this source-mapping ledger. No Rust Worker changes, NATS changes, or database migrations touched.
 
 ---
 
@@ -29,6 +29,10 @@ Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `
    - `ThoughtBurstRow` (`ThoughtBurstRow.tsx:62,70`) invokes `useTraceStepDetail` only when expanded on a persisted `thinking_step` row lacking inline text.
 5. **Isolated Null-Origin Inline HTML Mockup Preview** (`htmlPreview.helpers.ts`, `IsolatedHtmlPreview.tsx`, `HtmlPreviewModal.tsx`, `NormalAttachment.tsx`):
    - Wired for `.html`/`.htm`/`text/html` attachments and tool-output artifact chips inside a null-origin `<iframe sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc=...>`, prefixed with strict `<meta http-equiv="Content-Security-Policy" ...>` and bounded to `MAX_HTML_PREVIEW_BYTES = 2 MiB` with download-only fallback.
+6. **Durable Trace Target & Reload Parity Across `elitea-main` + `elitea-web`** (`services/elitea-main/internal/infra/db/repos/agent_trace.go:38,1125-1142,1267-1445`, `services/elitea-main/internal/api/v2/messagetraces/handler.go:255-326,545-598`, `apps/elitea-web/src/entities/message/lib/{wire.ts,traceSteps.ts,toolActions.ts}`, `apps/elitea-web/src/features/chat-messages/lib/{stepCategory.ts,approvalBuckets.ts,thinkingBlocks.helpers.ts}`, `apps/elitea-web/src/features/chat-messages/ui/ToolModal.tsx`, `apps/elitea-web/src/features/chat-messages/ui/chat-box/{TranscriptWorkbenchShell.tsx,TranscriptViewerPane.tsx,TranscriptViewerRows.tsx,ApplicationAnswer.tsx}`):
+   - **`agent_trace.go`**: Added `fanout_v1` to `currentAgentToolMetadataKeys`, bounded `normalizeCurrentAgentFanoutV1`, control-char stripping `sanitizeCurrentAgentDisplayText` (`<= 256` runes), and `extractCurrentAgentDisplayTarget` projecting `display_target`, `loaded_skill`, and `agent_type` ONLY for the 11 semantic/delegation tools (`load_skill`, `read_skill_file`, `load_skill_resource`, `run_skill_script`, `list_skills`, `read_project_context`, `load_project_context`, `search_project_context`, `list_project_context`, `spawn_agent`, `launch_capability`), always stamping `display_target` (including `""`) for those 11 tools so `listSteps` skips `tool_inputs` on all new rows while never leaking non-semantic tool inputs (`run_code`, `http_request`).
+   - **`messagetraces/handler.go`**: Preserves the zero-TOAST invariant on all newly projected rows by guarding both SQL `fallback_target` and `fallback_agent_type` expressions with `COALESCE(jsonb_typeof(trace.attrs->'tool_meta'), '') <> 'object' OR NOT ((trace.attrs->'tool_meta') ? 'display_target')` before touching `trace.tool_inputs` (only legacy pre-fix rows evaluate the `LOWER(BTRIM(trace.tool_name))` + `jsonb_typeof` + `^0*[1-9][0-9]*$` fallback).
+   - **Web reload hydration & balanced split-view**: Restores `display_target`, `loaded_skill`, `agent_type`, `fanout_v1` in `toolActions.ts` and `stepCategory.ts` (including `Called saved:` for `launch_capability`), stops fabricating `error: 'error'` in `traceSteps.ts` while still re-fetching full `Input`/`Output` on clicked error trace steps in `ToolModal.tsx`, uses prototype-safe (`Object.create(null)` + `Object.hasOwn`) `deriveSubAgentTypeByName` isolated from inner-tool `toolkit_type`, and balances `TranscriptWorkbenchShell`/`TranscriptViewerPane` grid fractions so main chat and split viewer stay readable alongside `ExecutionTreeRail` at `1280x800`.
 
 ### Live Steering Integration & Suppressed-Plumbing Behaviour
 - **Live `Steer` Execution** (`ChatMessageList.tsx`, `TranscriptViewerPane.tsx:274`, `TranscriptSteerFooter.tsx:33-168`, `en.json`): `ChatMessageList` wires `onSteerRun` into `TranscriptWorkbenchShell` when `steering && projectId && isStreaming`, sending live mid-flight guidance through `queueSteering` with sanitized run names, syncing accepted items into `useChatSteeringStore`, and surfacing rejected/ended/rate-limited sends via inline `role="alert"` (`data-testid="chat-transcript-steer-error"`) in `TranscriptSteerFooter` while keeping the draft intact. Completed/non-steerable turns (`!isSteerable`, `TranscriptSteerFooter.tsx:60-104`) keep the footer anchored in a cleanly disabled read-only state with caption instead of vanishing.
@@ -45,7 +49,11 @@ Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `
 - `apps/elitea-web/src/entities/message/lib/toolActions.ts`
 - `apps/elitea-web/src/entities/message/lib/traceSteps.test.ts`
 - `apps/elitea-web/src/entities/message/lib/toolActions.test.ts`
+- `apps/elitea-web/src/features/chat-messages/lib/approvalBuckets.ts`
 - `apps/elitea-web/src/features/chat-messages/lib/persistedMemberThinking.test.ts`
+- `apps/elitea-web/src/features/chat-messages/lib/stepCategory.ts`
+- `apps/elitea-web/src/features/chat-messages/lib/thinkingBlocks.helpers.ts`
+- `apps/elitea-web/src/features/chat-messages/model/transcriptViewerContext.tsx`
 - `apps/elitea-web/src/features/chat-messages/model/useConversationTraceSteps.ts`
 - `apps/elitea-web/src/features/chat-messages/model/traceStepDetail.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/ActionView.test.tsx`
@@ -55,6 +63,7 @@ Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `
 - `apps/elitea-web/src/features/chat-messages/ui/ToolModalPane.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/attachments/NormalAttachment.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/sub-agent-section/SubAgentAccordion.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswer.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswer.styles.ts`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswerThinking.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/ChatMessageList.tsx`
@@ -71,8 +80,13 @@ Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `
 - `apps/elitea-web/e2e/streaming/chat.toolkit.spec.ts`
 - `apps/elitea-web/src/shared/i18n/en.json`
 - `apps/elitea-web/src/shared/ui/sub-agent-lane/SubAgentLaneCard.tsx`
+- `services/elitea-main/internal/api/v2/messagetraces/handler.go`
+- `services/elitea-main/internal/api/v2/messagetraces/messagetraces_postgres_integration_test.go`
+- `services/elitea-main/internal/infra/db/repos/agent_trace.go`
+- `services/elitea-main/internal/infra/db/repos/agent_trace_test.go`
 
 ### Added Files
+- `services/elitea-main/internal/api/v2/messagetraces/handler_test.go`
 - `apps/elitea-web/src/features/chat-messages/lib/stepCategory.ts`
 - `apps/elitea-web/src/features/chat-messages/lib/thinkingBlocks.helpers.ts`
 - `apps/elitea-web/src/features/chat-messages/lib/toolArtifactRefs.ts`
@@ -101,8 +115,8 @@ Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `
 
 | Property | Mechanism (`path:line`) | Proving Test | Measured Result |
 | --- | --- | --- | --- |
-| **Performance** | `ToolModal` remains lazy-mounted (`ActionView.tsx:24,297`) so zero `CodeMirror`/modal trees serialize closed tool payloads; `ThoughtBurstRow.tsx:62,70` only invokes `useTraceStepDetail` when `expanded && inlineText === ''`; `ToolModal.tsx:180` memoizes `previewSource` over primitive `[projectId, previewBucket, previewFilePath]` so parent updates do not cancel/refetch `HtmlPreviewModal` (`HtmlPreviewModal.tsx:92`); `useTranscriptViewer` splits memo deps (`transcriptViewerContext.tsx:87`) within `hook-deps <= 8` budget; `check-budgets.mjs` enforces §3.5 limits. | `ActionView.test.tsx:82`; `IsolatedHtmlPreview.test.tsx`; `CalmTranscripts.test.tsx`; `node scripts/check-budgets.mjs`. | `7963` files pass all §3.5 budgets; 50 closed tool rows cause `0` `toJSON` serializations, `0` eager trace fetches, and `0` redundant artifact refetches on re-render. |
-| **Durability** | Coordinator `thinking_step` reload retention & `trace_step_id` deduplication (`traceSteps.ts:104,131,159`; `useConversationTraceSteps.ts:29`); real terminal/error/processing/action_required status retention (`toolActions.ts:158,295`); `Worked for` / `Thought for` reload hydration via `GET /elitea_core/message_trace/{id}` (`traceStepDetail.tsx:64`); multi-turn legacy run-ID disambiguation (`transcriptRuns.ts`). | `traceSteps.test.ts`; `toolActions.test.ts`; `persistedMemberThinking.test.ts`; `CalmTranscripts.test.tsx`. | Reloaded coordinator reasoning and failed/cancelled/running steps retain identity, real status, and lazy detail hydration without duplicating streamed rows or colliding across turns. |
+| **Performance** | `handler.go:259-299` guards legacy SQL fallback with `COALESCE(jsonb_typeof(trace.attrs->'tool_meta'), '') <> 'object' OR NOT ((trace.attrs->'tool_meta') ? 'display_target')` and `agent_trace.go:1125` always stamps `display_target` (including `""`) for semantic tools so newly projected rows never detoast heavy TOASTed `tool_inputs`; `ToolModal` remains lazy-mounted (`ActionView.tsx:24,297`) so zero `CodeMirror`/modal trees serialize closed tool payloads; `ThoughtBurstRow.tsx:62,70` only invokes `useTraceStepDetail` when `expanded && inlineText === ''`; `ToolModal.tsx:180` memoizes `previewSource` over primitive `[projectId, previewBucket, previewFilePath]` so parent updates do not cancel/refetch `HtmlPreviewModal` (`HtmlPreviewModal.tsx:92`); `useTranscriptViewer` splits memo deps (`transcriptViewerContext.tsx:87`) within `hook-deps <= 8` budget; `check-budgets.mjs` enforces §3.5 limits. | `TestTraceListingLegacyDisplayTargetFallbackAndNoDetoast`; `ActionView.test.tsx:82`; `IsolatedHtmlPreview.test.tsx`; `CalmTranscripts.test.tsx`; `node scripts/check-budgets.mjs`. | Real PostgreSQL `listSteps` keeps `display_target: ""` without detoasting `tool_inputs` on sentinel rows; `7963` files pass all §3.5 budgets; 50 closed tool rows cause `0` `toJSON` serializations, `0` eager trace fetches, and `0` redundant artifact refetches. |
+| **Durability** | Go trace projector (`agent_trace.go:1378-1445`) persists sanitized `<=256`-rune `display_target`, `loaded_skill`, `agent_type`, and allowlisted `fanout_v1` in bounded `attrs` (`<= 8 KiB`); `handler.go` fills legacy pre-PR rows on read; coordinator `thinking_step` reload retention & `trace_step_id` deduplication (`traceSteps.ts:104,131,159`; `useConversationTraceSteps.ts:29`); real terminal/error/processing/action_required status retention (`toolActions.ts:158,295`); `Worked for` / `Thought for` reload hydration via `GET /elitea_core/message_trace/{id}` (`traceStepDetail.tsx:64`); multi-turn legacy run-ID disambiguation (`transcriptRuns.ts`). | `TestCurrentAgentTraceDisplayTargetAndFanoutPersistence`; `TestMergeFallbackDisplayTarget`; `traceSteps.test.ts`; `toolActions.test.ts`; `persistedMemberThinking.test.ts`; `CalmTranscripts.test.tsx`. | Reloaded skill/file/script/context targets, `Called saved:` rows, coordinator reasoning, and failed/cancelled/running steps retain identity, real status, and lazy detail hydration across reloads without duplication. |
 | **Resilience** | HTML preview hard-capped at `MAX_HTML_PREVIEW_BYTES = 2 * 1024 * 1024` (`htmlPreview.helpers.ts:5,82,120`; `HtmlPreviewModal.tsx:44`) with download-only fallback; artifact chip extraction bounded to 16 refs (`toolArtifactRefs.ts:93`); heterogeneous `> 16` contiguous `sub` fan-outs group cleanly without trailing splits (`ApplicationAnswerThinking.tsx`); live `Steer` control gated by `steering && projectId && isStreaming && activeRun.steerable` (`ChatMessageList.tsx`, `TranscriptSteerFooter.tsx:53-104`) with inline `role="alert"` error surfacing (`TranscriptSteerFooter.tsx:150-158`) and disabled anchored footer when finished. | `IsolatedHtmlPreview.test.tsx`; `ApplicationAnswerThinking.grouping.test.tsx`; `CalmTranscripts.test.tsx` (`steer rejection errors`). | Oversized HTML (`> 2 MiB`) renders `html-preview-fallback` download card without mounting `iframe`; >16 same-name sub-agents collapse to 4 status accordions; refused steering preserves draft and renders `role="alert"`. |
 | **Security (§3a)** | **`W3A-UI-01`, `W3A-UI-02` & `W3A-UI-03` hardening**: Null-origin `<iframe sandbox="allow-scripts" referrerPolicy="no-referrer">` strictly omitting `allow-same-origin`/`allow-forms`/`allow-popups`/`allow-top-navigation`/`allow-modals` (`htmlPreview.helpers.ts:12`; `IsolatedHtmlPreview.tsx:82`); `srcDoc` uses non-backtracking linear-time `<head>` prefix check (`SAFE_HEAD_PREFIX_RE` with single `\s` delimiter, rejecting pseudo-tags/quoted attrs/comments cleanly) and injects strict meta CSP including `base-uri 'none'` (`htmlPreview.helpers.ts:19,25,86`) while rejecting NUL bytes and unsupported binary MIME types (`isSupportedHtmlBlob`, `HtmlPreviewModal.tsx`, `IsolatedHtmlPreview.tsx`); shared `isSafeArtifactFilepath` (`toolArtifactRefs.ts:28`, `NormalAttachment.tsx:96,123,166`) rejects control chars, backslashes, raw `.` / `..`, and encoded `%2f`/`%2e`/`%5c` traversal across preview, download, and canvas routing; untrusted model/subagent/trace text stays plain-text escaped via React text interpolation. | `IsolatedHtmlPreview.test.tsx`; `ToolModal.test.tsx:272`; `CalmTranscripts.test.tsx`; `npm run theme-gate -- --base`. | `sandbox === 'allow-scripts'`, `base-uri 'none'` + CSP injected ahead of adversarial preambles, `60k`-space `<head` completes in `<100ms`, `%2e%2e`/`..`/`\`/`\0` artifact refs dropped, `<script>`/`<img onerror style=...>` payloads escaped as text nodes. |
 
@@ -114,26 +128,31 @@ All touched paths are pure client UI (`Web/browser`) reading durable `Main` / `P
 
 | Component × Phase | Class | Code (`path:line`) | Proving Evidence |
 | --- | --- | --- | --- |
+| `Main` / `PostgreSQL` × trace projection & listSteps read | **R — Resume** | `services/elitea-main/internal/infra/db/repos/agent_trace.go:1125-1142,1378-1445`, `services/elitea-main/internal/api/v2/messagetraces/handler.go:255-326,567-598` | `agent_trace_test.go` (`TestCurrentAgentTraceDisplayTargetAndFanoutPersistence`), `handler_test.go`, `messagetraces_postgres_integration_test.go` (`TestTraceListingLegacyDisplayTargetFallbackAndNoDetoast`). |
 | `Web/browser` × model call (reasoning burst reload) | **R — Resume** | `useConversationTraceSteps.ts:29`, `traceSteps.ts:159`, `ThoughtBurstRow.tsx:62,70` | `traceSteps.test.ts`, `persistedMemberThinking.test.ts`, `CalmTranscripts.test.tsx` (reload hydrates coordinator `thinking_step` via `GET /elitea_core/message_trace/{id}`). |
-| `Web/browser` × tool call / HITL pause / fan-out reload | **R — Resume** | `toolActions.ts:295`, `transcriptRuns.ts:149,257`, `ApplicationAnswerThinking.tsx` | `toolActions.test.ts`, `ApplicationAnswerThinking.grouping.test.tsx`, `CalmTranscripts.test.tsx`. |
+| `Web/browser` × tool call / HITL pause / fan-out reload | **R — Resume** | `toolActions.ts:295`, `transcriptRuns.ts:149,257`, `ApplicationAnswerThinking.tsx`, `approvalBuckets.ts:196` | `toolActions.test.ts`, `ApplicationAnswerThinking.grouping.test.tsx`, `CalmTranscripts.test.tsx`. |
 | `Web/browser` × output delivery / HTML artifact preview | **I — Idempotent / F — Typed failure** | `IsolatedHtmlPreview.tsx:53`, `HtmlPreviewModal.tsx:44` | `IsolatedHtmlPreview.test.tsx` (2 MiB limit falls back deterministically to download card). |
 
 ---
 
 ## 5. Verification Results (Observed)
 
-All checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/homebrew/opt/node@24/bin:$PATH"`):
+All Go checks run inside `services/elitea-main/` (`ELITEA_TEST_DATABASE_URL` pointing at ephemeral `postgres:17`):
+- `go test -race -v -count=1 ./internal/infra/db/repos -run 'TestCurrentAgentTrace|DisplayTarget|Fanout'`: **PASS** (`4.371s`, 0 skipped).
+- `go test -race -v -count=1 ./internal/api/v2/messagetraces/...`: **PASS** (`2.792s`, all 10 unit + PostgreSQL integration tests passed, 0 skipped).
+- `go vet ./internal/infra/db/repos/... ./internal/api/v2/messagetraces/...`: **PASS** (exit `0`).
+
+All Web checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/homebrew/opt/node@24/bin:$PATH"`):
 
 - `npm run typecheck`: **0 errors** (exit `0`).
 - `npm run lint -- --deny-warnings`: **0 warnings, 0 errors** across `7058` files (`212` rules, exit `0`).
 - `node scripts/check-budgets.mjs`: **OK** (`7963` files within §3.5 budgets).
 - `node scripts/check-testid-namespace.mjs`: **OK** (`3514` statically resolved test IDs in one namespace across `7957` files).
-- `node scripts/i18n-backfill.mjs --check`: **OK** (`8493` keys in `en.json`, `0` drift / `0` missing literals across `5689` source files).
+- `node scripts/i18n-backfill.mjs --check`: **OK** (`8494` keys in `en.json`, `0` drift / `0` missing literals across `5689` source files).
 - `node scripts/check-stale-disclosure.mjs`: **OK** (`10` claims, `10` probes).
 - `node scripts/check-layer-cycle.mjs`: **OK** (`6382` modules, `28294` dependencies, `0` errors/warnings).
 - `node scripts/check-dead-code.mjs`: **OK** (Knip `0` unused exports/files across `8082` project / `1777` entry files).
-- `node scripts/style-ratchet-base.mjs --out /tmp/w3a-ratchet-base --base $(git merge-base origin/main HEAD) && npm run theme-gate -- --base /tmp/w3a-ratchet-base`: **OK** (`10-style-ratchet: PASS` with `spacing-off-scale: 200 <= 200` and `legacy-palette: 1740 <= 1744`; `7-brand-pack: PASS`, `5/5` tests passed).
-- Targeted Vitest suites (`CalmTranscripts.test.tsx`, `ActionView.test.tsx`, `ChatMessageList.test.tsx`, `ApplicationAnswer.test.tsx`, `IsolatedHtmlPreview.test.tsx`, `ToolModal.test.tsx`): **6 test files passed (6)**, **91 passed (91)** (`0` failed, `0` skipped); prior full domain sweep (`src/features/chat-messages src/entities/message src/widgets/chat-box src/shared/ui/sub-agent-lane src/features/workspace src/pages/pipelines/ui/PipelineTestChatCodeDebug.test.tsx` on `b9bc8750d`): **215 test files passed (215)**, **2124 passed | 2 expected fail (2126)**.
+- `npx vitest run src/entities/message/ src/features/chat-messages/ src/shared/ui/sub-agent-lane/`: **111 test files passed (111)**, **1152 passed | 2 expected fail (1154)** (`0` failed, `0` skipped).
 - `npm audit --omit=dev`: reported **4 pre-existing high advisories** (`dompurify <=3.4.18` × 2, `ws 8.0.0 - 8.22.2` / `engine.io-client` / `socket.io-client` × 2); `0` new dependencies added (`package.json` and `package-lock.json` unmodified).
 - Secret scan (`git diff | grep -iE ...`): **`SECRET_SCAN_CLEAN`**.
 

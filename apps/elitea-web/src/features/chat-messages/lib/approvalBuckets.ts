@@ -195,10 +195,13 @@ function resolveParticipantOwnerName(action: SubAgentGroupable): string {
 
 /** Derive participant kind (`pipeline` | `application`) keyed by sub-agent display name. */
 export function deriveSubAgentTypeByName(actions: readonly SubAgentGroupable[]): SubAgentTypeByName {
-  const map: Record<string, string> = {};
+  const map = Object.create(null) as Record<string, string | undefined>;
   for (const action of actions) {
     const toolMeta = (action as { toolMeta?: Record<string, unknown> }).toolMeta ?? {};
-    const kind = toolMeta['agent_type'] ?? toolMeta['toolkit_type'];
+    const isInner = Boolean(action.parent_agent_name || toolMeta['parent_agent_name']);
+    // Only outer delegation/wrapper actions may infer from toolkit_type; inner child tool
+    // actions carry the toolkit_type of the tool they invoked (e.g. an app toolkit), never the worker's type.
+    const kind = isInner ? toolMeta['agent_type'] : (toolMeta['agent_type'] ?? toolMeta['toolkit_type']);
     if (kind !== 'pipeline' && kind !== 'application') continue;
     const owner = resolveParticipantOwnerName(action);
     if (owner) map[owner] = kind;

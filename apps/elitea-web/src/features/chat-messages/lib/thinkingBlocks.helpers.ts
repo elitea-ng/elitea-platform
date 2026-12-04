@@ -42,12 +42,13 @@ export function classifyWrapper(action: SubAgentGroupable, name: string): 'pause
 }
 
 function blockAgentType(block: SubBlock, byName: SubAgentTypeByName | undefined): string {
-  const participant = byName?.[block.name];
+  const participant = byName && Object.hasOwn(byName, block.name) ? byName[block.name] : undefined;
   if (participant) return participant === 'pipeline' ? 'pipeline' : 'application';
   let best = '';
   for (const action of block.actions) {
     const draft = asToolDraft(action);
-    const type = draft.toolMeta?.['toolkit_type'] ?? draft.toolMeta?.['agent_type'];
+    const isInner = Boolean(draft.parent_agent_name || draft.toolMeta?.['parent_agent_name']);
+    const type = isInner ? draft.toolMeta?.['agent_type'] : (draft.toolMeta?.['toolkit_type'] ?? draft.toolMeta?.['agent_type']);
     if (type === 'pipeline') return 'pipeline';
     if (type === 'application' || (typeof draft.toolMeta?.['agent_type'] === 'string' && draft.toolMeta['agent_type'])) {
       best = 'application';
@@ -112,7 +113,8 @@ export function resolveDelegationMode(block: SubBlock, agentType: string | undef
   if (agentType === 'application') return 'saved_agent';
   for (const action of block.actions) {
     const draft = asToolDraft(action);
-    const kind = draft.toolMeta?.['toolkit_type'] ?? draft.toolMeta?.['agent_type'];
+    const isInner = Boolean(draft.parent_agent_name || draft.toolMeta?.['parent_agent_name']);
+    const kind = isInner ? draft.toolMeta?.['agent_type'] : (draft.toolMeta?.['toolkit_type'] ?? draft.toolMeta?.['agent_type']);
     if (kind === 'pipeline') return 'saved_pipeline';
     if (kind === 'application') return 'saved_agent';
   }

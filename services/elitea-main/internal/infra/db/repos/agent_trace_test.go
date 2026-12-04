@@ -824,6 +824,21 @@ func TestCurrentAgentTraceDisplayTargetAndFanoutPersistence(t *testing.T) {
 		}
 	})
 
+	t.Run("semantic tool with empty target stamps display_target key to skip legacy fallback", func(t *testing.T) {
+		attrs := currentAgentToolCallAttrs(map[string]any{
+			"tool_name":   "list_skills",
+			"tool_inputs": map[string]any{},
+		})
+		tm := currentAgentMap(attrs, "tool_meta")
+		raw, exists := tm["display_target"]
+		if !exists {
+			t.Fatalf("expected display_target sentinel key for semantic tool list_skills, got %#v", tm)
+		}
+		if raw != "" {
+			t.Fatalf("display_target = %#v, want empty string", raw)
+		}
+	})
+
 	t.Run("fanout_v1 metadata preserves bounded display fields and drops unknown fields", func(t *testing.T) {
 		attrs := currentAgentToolCallAttrs(map[string]any{
 			"tool_name": "worker",

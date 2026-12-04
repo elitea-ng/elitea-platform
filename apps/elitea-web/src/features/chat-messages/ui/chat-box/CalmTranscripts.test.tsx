@@ -805,4 +805,48 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     await waitFor(() => expect(requestedGroupIds).toEqual(['24']));
     expect(await screen.findByText(/output_artifact_upload_failed/)).toBeVisible();
   });
+
+  it('guards subagent type lookup against Object.prototype keys and inner-tool toolkit_type leakage', async () => {
+    const { deriveSubAgentTypeByName } = await import('../../lib/approvalBuckets');
+    const at = '2026-12-04T10:00:00Z';
+    const workerActions = asActions([
+      {
+        id: 'w-inner',
+        type: 'tool',
+        name: 'call_app_toolkit',
+        status: 'complete',
+        created_at: at,
+        timestamp: at,
+        parent_agent_name: 'constructor',
+        parent_agent_call_id: 'call-c1',
+        parent_agent_path: [{ name: 'constructor', call_id: 'call-c1' }],
+        toolMeta: { toolkit_type: 'application' },
+      },
+    ]);
+
+    const derived = deriveSubAgentTypeByName(workerActions);
+    expect(derived['constructor']).toBeUndefined();
+
+    const message: ChatMessage = {
+      id: 'msg-proto-safe',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: 'Done.',
+      createdAt: at,
+      toolActions: workerActions as unknown as ChatMessage['toolActions'],
+    };
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = userEvent.setup();
+    renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[message]} projectId="1" />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Worked for/ }));
+    expect(screen.getByText('constructor')).toBeVisible();
+    expect(screen.getByText('Temporary')).toBeVisible();
+    expect(screen.queryByText('Saved Agent')).toBeNull();
+  });
 });
