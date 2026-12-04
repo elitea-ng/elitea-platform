@@ -166,7 +166,7 @@ func startSecuritySignalKeys(ctx context.Context, s *securitySignals, db securit
 // servers stopped serving and before the pool closes. A nil s gives a nil
 // buffer and a no-op stop.
 func startSecuritySignalBuffer(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) (*securitysignal.Buffer, func()) {
-	if s == nil || s.ingester == nil || db == nil {
+	if s == nil || s.ingester == nil || nilTxBeginner(db) {
 		return nil, func() {}
 	}
 	buffer, err := securitysignal.NewBuffer(securitysignal.BufferConfig{Ingester: s.ingester, DB: db, Logger: logger})
@@ -183,6 +183,15 @@ func startSecuritySignalBuffer(ctx context.Context, s *securitySignals, db secur
 			logger.Warn("security signal buffer shutdown", "err", err)
 		}
 	}
+}
+
+// nilTxBeginner reports a missing database, including a nil pool passed as
+// the interface (a typed nil the interface comparison does not catch).
+func nilTxBeginner(db securitysignal.TxBeginner) bool {
+	if pool, ok := db.(*pgxpool.Pool); ok {
+		return pool == nil
+	}
+	return db == nil
 }
 
 // reviewOverdueSignals is the review-overdue hook that ingests the signal of

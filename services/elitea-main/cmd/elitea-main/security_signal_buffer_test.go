@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -31,6 +32,12 @@ func TestStartSecuritySignalBufferDrainsAndStops(t *testing.T) {
 		stop()
 	}
 	s := &securitySignals{ingester: securitysignal.NewIngester(securitysignal.IngesterConfig{})}
+	var nilPool *pgxpool.Pool
+	if b, stop := startSecuritySignalBuffer(context.Background(), s, nilPool, slog.Default()); b != nil {
+		t.Fatal("a buffer over a nil pool")
+	} else {
+		stop()
+	}
 	db := failingBeginner{begun: make(chan struct{}, 1)}
 	buffer, stop := startSecuritySignalBuffer(context.Background(), s, db, slog.Default())
 	if buffer == nil {

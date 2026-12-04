@@ -19,7 +19,10 @@ package securitysignal
 // unauthenticated refusals can fill its own budget and never the one that
 // carries an authenticated access.cross_tenant. The drain takes the
 // authenticated queue first, so such a flood never delays a detection
-// either.
+// either, and the two budgets never share a batch, so a batch of
+// pre-authentication signals whose transaction fails never takes an
+// authenticated signal with it. A Budget value other than the two is
+// treated as pre-authentication.
 //
 // Owner decisions (2026-12-04, reversible):
 //   - budgets: authenticated 4096 entries, pre-authentication 1024, lower
@@ -36,8 +39,12 @@ package securitysignal
 //     entry ingest refuses is counted by ingest (result rejected) and is not
 //     counted again here;
 //   - on shutdown the buffer stops accepting (reason closed) and drains what
-//     it accepted within a deadline (5 s in Main); what is left at the
-//     deadline is counted with reason shutdown_deadline.
+//     it accepted within a deadline (5 s in Main). At the deadline the
+//     entries still queued are counted with reason shutdown_deadline and
+//     the batch being written is cancelled, so its transaction ends and
+//     returns its connection before the pool closes; that batch is counted
+//     (shutdown_deadline) only if its write then fails, so a batch that
+//     commits is never reported lost.
 //
 // The loss bound: the buffer lives in the memory of one replica. A replica
 // killed without a shutdown (an out-of-memory kill) loses what it held, at
@@ -66,6 +73,15 @@ import (
 
 // Budget names the queue a request-path signal goes to: the caller decides.
 type Budget uint8
+
+// resolved is the queue of b: any value other than BudgetAuthenticated is
+// pre-authentication, the budget a caller of unknown standing belongs to.
+func (b Budget) resolved() Budget {
+	if b == BudgetAuthenticated {
+		return BudgetAuthenticated
+	}
+	return BudgetPreAuth
+}
 
 // The two budgets.
 const (
@@ -181,16 +197,19 @@ type Buffer struct {
 	// check, which Shutdown waits out before its last drain.
 	closing  atomic.Bool
 	offering atomic.Int64
+	// abort ends the transaction of the batch being written when Shutdown
+	// reaches its deadline.
+	abort       context.Context
+	abortWrites context.CancelFunc
 	// stop ends Run's loop; done is closed when Run returned.
 	stop     chan struct{}
 	stopOnce sync.Once
 	done     chan struct{}
 	started  atomic.Bool
 
-	// mu guards inFlight and abandoned: the batch being written, and whether
-	// Shutdown gave up on it (and counted it) at its deadline.
+	// mu guards abandoned: whether Shutdown reached its deadline and counted
+	// the queued entries.
 	mu        sync.Mutex
-	inFlight  int
 	abandoned bool
 }
 
@@ -229,16 +248,17 @@ func NewBuffer(cfg BufferConfig) (*Buffer, error) {
 		ticker: cfg.Ticker, dropped: newDroppedCounter(cfg.Meter), logger: cfg.Logger,
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 	}
+	b.abort, b.abortWrites = context.WithCancel(context.Background())
 	b.queues[BudgetPreAuth] = make(chan Input, budget(cfg.PreAuthBudget, DefaultPreAuthBudget))
 	b.queues[BudgetAuthenticated] = make(chan Input, budget(cfg.AuthenticatedBudget, DefaultAuthenticatedBudget))
 	return b, nil
 }
 
 // Capacity is the entries a budget holds.
-func (b *Buffer) Capacity(budget Budget) int { return cap(b.queues[budget&1]) }
+func (b *Buffer) Capacity(budget Budget) int { return cap(b.queues[budget.resolved()]) }
 
 // Len is the entries a budget holds now.
-func (b *Buffer) Len(budget Budget) int { return len(b.queues[budget&1]) }
+func (b *Buffer) Len(budget Budget) int { return len(b.queues[budget.resolved()]) }
 
 // Offer puts one signal on the budget's queue and reports whether it was
 // accepted. It never blocks and never fails the caller: a full budget, or a
@@ -251,7 +271,8 @@ func (b *Buffer) Offer(budget Budget, in Input) bool {
 		b.dropped.add(1, DropClosed)
 		return false
 	}
-	q := b.queues[budget&1]
+	budget = budget.resolved()
+	q := b.queues[budget]
 	select {
 	case q <- in:
 	default:
@@ -300,7 +321,9 @@ func (b *Buffer) Run(ctx context.Context) {
 // Shutdown stops accepting offers, lets Run drain what was accepted and
 // waits for it until ctx ends. Entries still held at that point (including
 // a batch whose transaction has not returned) are counted with the reason
-// shutdown_deadline and ctx's error is returned. When Run never started,
+// shutdown_deadline, the batch being written is cancelled (and counted by
+// the writer if it then fails), and ctx's error is returned. A later call
+// counts nothing again. When Run never started,
 // Shutdown runs the final drain itself (and a later Run returns at once).
 func (b *Buffer) Shutdown(ctx context.Context) error {
 	b.beginClose()
@@ -318,11 +341,14 @@ func (b *Buffer) Shutdown(ctx context.Context) error {
 	case <-ctx.Done():
 	}
 	b.mu.Lock()
-	left := b.inFlight
 	b.abandoned = true
 	b.mu.Unlock()
+	// The batch being written ends now: its transaction is cancelled and
+	// returns its connection, and the writer counts it if it failed.
+	b.abortWrites()
 	// Run may still be draining: take what is left so no entry is counted
 	// twice (a taken entry is either written by Run or counted here).
+	left := 0
 	for _, q := range b.queues {
 	empty:
 		for {
@@ -335,11 +361,17 @@ func (b *Buffer) Shutdown(ctx context.Context) error {
 		}
 	}
 	b.dropped.add(int64(left), DropShutdownDeadline)
-	b.logger.Warn("security signal buffer shut down before its drain finished", "lost", left)
+	b.logger.Warn("security signal buffer shut down before its drain finished", "queued_lost", left)
 	return fmt.Errorf("security signal buffer: shutdown: %w", ctx.Err())
 }
 
 func (b *Buffer) beginClose() { b.closing.Store(true) }
+
+func (b *Buffer) isAbandoned() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.abandoned
+}
 
 // waitOffers waits for the offers that passed the closing check before it
 // was set, so the last drain sees every accepted entry. An offer never
@@ -362,8 +394,8 @@ func (b *Buffer) drain(ctx context.Context) {
 	}
 }
 
-// take fills batch from the authenticated queue first, then from the
-// pre-authentication queue.
+// take fills batch from the authenticated queue, or, when that is empty,
+// from the pre-authentication queue: the two never share a batch.
 func (b *Buffer) take(batch []Input) []Input {
 	for _, budget := range []Budget{BudgetAuthenticated, BudgetPreAuth} {
 		q := b.queues[budget]
@@ -376,33 +408,37 @@ func (b *Buffer) take(batch []Input) []Input {
 			}
 			break
 		}
+		if len(batch) > 0 {
+			return batch
+		}
 	}
 	return batch
 }
 
 // flush writes one batch in one transaction. A failed transaction drops the
-// batch and counts every entry (ingest_error); single refusals are counted
-// by ingest.
+// batch and counts every entry (ingest_error, or shutdown_deadline when
+// Shutdown cancelled it); single refusals are counted by ingest, which
+// fails a batch only on a database error (IngestBatch).
 func (b *Buffer) flush(ctx context.Context, batch []Input) {
-	b.mu.Lock()
-	if b.abandoned {
-		// Shutdown counted what was in flight and in the queues; these
-		// entries were taken after that and are counted here.
-		b.mu.Unlock()
+	if b.isAbandoned() {
+		// Taken after Shutdown counted the queues: counted here.
 		b.dropped.add(int64(len(batch)), DropShutdownDeadline)
 		return
 	}
-	b.inFlight = len(batch)
-	b.mu.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(b.abort, cancel)
+	defer stop()
 	err := pgx.BeginFunc(ctx, b.db, func(tx pgx.Tx) error {
 		_, err := b.ingester.IngestBatch(ctx, tx, batch)
 		return err
 	})
-	b.mu.Lock()
-	b.inFlight = 0
-	abandoned := b.abandoned
-	b.mu.Unlock()
-	if err != nil && !abandoned {
+	switch {
+	case err != nil && b.isAbandoned():
+		b.dropped.add(int64(len(batch)), DropShutdownDeadline)
+		clear(batch)
+		return
+	case err != nil:
 		b.dropped.add(int64(len(batch)), DropIngestError)
 		// The count and the error only: never an entry's content.
 		b.logger.Warn("security signal batch dropped", "signals", len(batch), "error", err)

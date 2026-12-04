@@ -189,7 +189,7 @@ The ingest step never upgrades the value a producer sets. A `stale_lease` or `re
 
 A refusal that Elitea decides while it answers a request (a refused credential, a refused call) never waits for the signal ledger. The request's signal goes into a bounded queue in the memory of the Elitea replica, and the request is answered at once. A background worker writes the queue to the ledger in batches, one database transaction per batch, through the same ingest step as every other signal. Signals that Elitea raises outside a request (an admin change, a decision made inside a database transaction) are written in that transaction and do not use the queue. This release adds the queue; the request refusals that raise signals through it come with later releases.
 
-**Two budgets.** The queue has one budget for signals raised before the caller was authenticated and a separate budget for signals of an authenticated caller. The code that raises a signal says which budget it belongs to. A flood of unauthenticated refusals can fill only its own budget: a detection about a signed-in caller, such as `access.cross_tenant`, still has room, and the worker writes authenticated signals first.
+**Two budgets.** The queue has one budget for signals raised before the caller was authenticated and a separate budget for signals of an authenticated caller. The code that raises a signal says which budget it belongs to. A flood of unauthenticated refusals can fill only its own budget: a detection about a signed-in caller, such as `access.cross_tenant`, still has room. The worker writes authenticated signals first, and never puts signals of the two budgets in the same batch, so a failed batch of unauthenticated signals cannot take an authenticated one with it.
 
 | Setting | Value in this release |
 | --- | --- |
@@ -211,11 +211,11 @@ These values are fixed in this release; a later release adds chart values for th
 | `buffer_full_authed` | The authenticated budget was full. |
 | `ingest_error` | The transaction of the signal's batch failed. |
 | `closed` | The signal was raised while the replica was shutting down. |
-| `shutdown_deadline` | The replica's final write did not finish within its deadline. |
+| `shutdown_deadline` | The replica's final write did not finish within its deadline: the signals still queued, and the batch being written when its transaction was cancelled at the deadline and did not commit. |
 
 The label carries the reason only: no signal content, user or client address. Each replica counts its own signals; the counter is summed across replicas when it is exported with the other signal metrics (a later release adds the export and its alert).
 
-**Shutdown and crashes.** On a graceful shutdown the replica stops taking new signals after it stops serving requests, and writes everything it accepted, for up to 5 seconds. A replica that is killed without a shutdown (an out-of-memory kill) loses what its queue held: at most the two budgets and the one batch being written. That loss cannot be counted, because the process that would count it is gone; the pod restart is the visible trace.
+**Shutdown and crashes.** On a graceful shutdown the replica stops taking new signals after it stops serving requests, and writes everything it accepted, for up to 5 seconds. At the deadline the batch being written is cancelled, so its database connection is released before the replica closes its pool. A replica that is killed without a shutdown (an out-of-memory kill) loses what its queue held: at most the two budgets and the one batch being written. That loss cannot be counted, because the process that would count it is gone; the pod restart is the visible trace.
 
 ### Security signal keys
 

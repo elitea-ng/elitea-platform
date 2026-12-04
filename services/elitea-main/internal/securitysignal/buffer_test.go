@@ -37,7 +37,12 @@ type fakeBatchIngester struct {
 	stored []Input
 	calls  int
 	block  chan struct{}
-	fail   error
+	// ignoreCtx keeps a blocked call blocked when its context ends (a
+	// write that commits after the deadline).
+	ignoreCtx bool
+	fail      error
+	// batches are the stored batches' types, one slice per call.
+	batches [][]string
 	// entered is signalled (without blocking) at each call.
 	entered chan struct{}
 }
@@ -50,7 +55,15 @@ func (f *fakeBatchIngester) IngestBatch(ctx context.Context, _ pgx.Tx, inputs []
 		}
 	}
 	if f.block != nil {
-		<-f.block
+		if f.ignoreCtx {
+			<-f.block
+		} else {
+			select {
+			case <-f.block:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -59,6 +72,11 @@ func (f *fakeBatchIngester) IngestBatch(ctx context.Context, _ pgx.Tx, inputs []
 		return nil, f.fail
 	}
 	f.stored = append(f.stored, inputs...)
+	types := make([]string, len(inputs))
+	for n, in := range inputs {
+		types[n] = in.Type
+	}
+	f.batches = append(f.batches, types)
 	return make([]BatchResult, len(inputs)), nil
 }
 
@@ -378,10 +396,89 @@ func TestBufferShutdownDeadlineCountsTheRemainder(t *testing.T) {
 	if err := b.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("shutdown: %v", err)
 	}
-	close(ing.block) // the stuck transaction returns after the deadline
-	<-b.done
+	// The deadline cancelled the stuck transaction: it ends on its own, so
+	// its connection is returned before the pool closes.
+	select {
+	case <-b.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stuck write was not cancelled at the deadline")
+	}
+	close(ing.block)
 	if got := droppedCounts(t, reader); got[DropShutdownDeadline] != 10 {
 		t.Fatalf("dropped %v, want the 10 held entries as shutdown_deadline", got)
+	}
+	// A second call counts nothing again.
+	_ = b.Shutdown(ctx)
+	if got := droppedCounts(t, reader); got[DropShutdownDeadline] != 10 {
+		t.Fatalf("dropped %v after a second shutdown", got)
+	}
+}
+
+// A batch whose write commits after the deadline is not reported lost.
+func TestBufferShutdownDeadlineDoesNotCountACommittedBatch(t *testing.T) {
+	ing := &fakeBatchIngester{block: make(chan struct{}), ignoreCtx: true, entered: make(chan struct{}, 1)}
+	b, reader := newTestBuffer(t, ing, BufferConfig{Batch: 4})
+	for range 10 {
+		b.Offer(BudgetAuthenticated, bufferedInput("access.cross_tenant"))
+	}
+	go b.Run(context.Background())
+	<-ing.entered
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := b.Shutdown(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("shutdown: %v", err)
+	}
+	close(ing.block) // the write commits after the deadline
+	<-b.done
+	if n := len(ing.snapshot()); n != 4 {
+		t.Fatalf("stored %d, want the batch of 4", n)
+	}
+	if got := droppedCounts(t, reader); got[DropShutdownDeadline] != 6 {
+		t.Fatalf("dropped %v, want only the 6 queued entries", got)
+	}
+}
+
+// The two budgets never share a batch: a failing pre-authentication batch
+// cannot take an authenticated signal with it.
+func TestBufferBudgetsNeverShareABatch(t *testing.T) {
+	ing := &fakeBatchIngester{}
+	b, _ := newTestBuffer(t, ing, BufferConfig{Batch: 8})
+	for range 5 {
+		b.Offer(BudgetPreAuth, bufferedInput("access.authn_failed"))
+		b.Offer(BudgetAuthenticated, bufferedInput("access.cross_tenant"))
+	}
+	if err := b.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ing.mu.Lock()
+	defer ing.mu.Unlock()
+	if len(ing.batches) != 2 {
+		t.Fatalf("batches %v, want one per budget", ing.batches)
+	}
+	for _, batch := range ing.batches {
+		for _, typ := range batch {
+			if typ != batch[0] {
+				t.Fatalf("a batch mixes the budgets: %v", batch)
+			}
+		}
+	}
+	if ing.batches[0][0] != "access.cross_tenant" {
+		t.Fatalf("the authenticated batch is not first: %v", ing.batches)
+	}
+}
+
+// A Budget value other than the two goes to the pre-authentication queue
+// and is counted with its reason.
+func TestBufferUnknownBudgetIsPreAuth(t *testing.T) {
+	b, reader := newTestBuffer(t, &fakeBatchIngester{}, BufferConfig{PreAuthBudget: MinBufferBudget})
+	for range MinBufferBudget + 1 {
+		b.Offer(Budget(3), bufferedInput("access.authn_failed"))
+	}
+	if b.Len(BudgetPreAuth) != MinBufferBudget || b.Len(BudgetAuthenticated) != 0 || b.Capacity(Budget(3)) != MinBufferBudget {
+		t.Fatalf("pre-auth %d, authenticated %d", b.Len(BudgetPreAuth), b.Len(BudgetAuthenticated))
+	}
+	if got := droppedCounts(t, reader); got[DropBufferFullPreAuth] != 1 || len(got) != 1 {
+		t.Fatalf("dropped %v", got)
 	}
 }
 
