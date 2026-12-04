@@ -83,7 +83,9 @@ const (
 // v3 (ADR-0058 E1.19, #2567) signs (project, user, tenant, execution,
 // assembler). This edge signs v3 exactly when the request has an assembler
 // (assembler.go), so every other request keeps its v1/v2 bytes. An old
-// gateway refuses v3: the gateway is upgraded first.
+// gateway refuses v3, so no request has an assembler until the operator turns
+// ELITEA_GATEWAY_SIGN_ASSEMBLER on (cmd/elitea-main, off in this release)
+// once every gateway replica is new.
 const (
 	signatureVersionV1 = "v1"
 	signatureVersionV2 = "v2"

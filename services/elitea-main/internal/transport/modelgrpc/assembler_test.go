@@ -165,3 +165,34 @@ func TestAnEngineIDOutsideTheBoundIsNotSigned(t *testing.T) {
 		t.Fatalf("verified assembler = %q, %v", assembler, ok)
 	}
 }
+
+// With ELITEA_GATEWAY_SIGN_ASSEMBLER off (no peers), worker and engine calls
+// are signed exactly as before the assembler existed: the v1/v2 digest
+// SignIdentityHeaders gives, and no assembler header (golden).
+func TestSwitchOffSignsWorkerAndEngineCallsAsBefore(t *testing.T) {
+	for _, tc := range []struct{ peer, execution string }{
+		{workerName, workerExec},
+		{engineName, callbackID},
+	} {
+		pki := grpcauthtest.NewPKI(t)
+		gateway := newFakeGateway()
+		address := startWithPeers(t, pki, authedPipeline(t, gateway, engineGrant), llmproxy.AssemblerPeers{})
+		models := client(t, address, pki.ClientTLS(t, tc.peer))
+		if _, err := models.Embeddings(bearer(context.Background(), goodToken), &llmv1.EmbeddingsRequest{
+			Call: &llmv1.ModelCall{ProjectId: "7", ExecutionId: tc.execution},
+			Body: []byte(embedBody),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		seen, _ := gateway.last()
+		want := http.Header{}
+		llmproxy.SignIdentityHeaders(want, []byte(secret), seen.Header.Get(llmproxy.HeaderProjectID),
+			seen.Header.Get(llmproxy.HeaderUserID), seen.Header.Get(llmproxy.HeaderTenantID), tc.execution)
+		if got := seen.Header.Get(llmproxy.HeaderSignature); got == "" || got != want.Get(llmproxy.HeaderSignature) {
+			t.Fatalf("%s: signature %q, want the v2 digest %q", tc.peer, got, want.Get(llmproxy.HeaderSignature))
+		}
+		if seen.Header.Get(llmproxy.HeaderExecutionID) != tc.execution || seen.Header.Get(llmproxy.HeaderAssembler) != "" {
+			t.Fatalf("%s: headers %v", tc.peer, seen.Header)
+		}
+	}
+}

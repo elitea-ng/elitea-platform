@@ -47,9 +47,10 @@ const EnvelopeGrammarVersion = 1
 // not the worker's.
 const MaxEnvelopesPerPart = 256
 
-// maxEnvelopeHeaderBytes bounds an opening marker, tag included. The
-// writer's longest header is an attachment block with a long file name; a
-// longer candidate is plain text.
+// maxEnvelopeHeaderBytes bounds an opening marker, from its '<' to its '>'
+// inclusive: a marker of 4,096 bytes is an envelope, one of 4,097 is plain
+// text (boundary vectors in the shared file). The writer's longest header is
+// an attachment block with a long file name.
 const maxEnvelopeHeaderBytes = 4096
 
 const (
@@ -209,7 +210,8 @@ func parseAttributes(part string, start, position int) (EnvelopeHeader, int, boo
 	var header EnvelopeHeader
 	var seen uint8
 	for {
-		if position >= len(part) || position-start > maxEnvelopeHeaderBytes {
+		// position+1-start is the marker length if part[position] is its '>'.
+		if position >= len(part) || position+1-start > maxEnvelopeHeaderBytes {
 			return EnvelopeHeader{}, 0, false
 		}
 		switch part[position] {

@@ -244,6 +244,20 @@ refuses "an engine identity that is not a workload identity" "main.runtime.model
   --set-string main.runtime.modelService.engineIdentity=callback
 refuses "a worker identity override that is not a workload identity" "main.runtime.modelService.workerIdentity \"agent-worker\" is not a workload identity" \
   --set-string main.runtime.modelService.workerIdentity=agent-worker
+refuses "an explicit engine identity the model service does not admit" "main.runtime.modelService.engineIdentity \"dns:callback.example\" is not admitted to the model service" \
+  --set-string main.runtime.modelService.engineIdentity=dns:callback.example
+refuses "an explicit worker identity the model service does not admit" "main.runtime.modelService.workerIdentity \"spiffe://x.test/ns/a/sa/fleet\" is not admitted to the model service" \
+  --set-string main.runtime.modelService.workerIdentity=spiffe://x.test/ns/a/sa/fleet
+
+# The signing switch (ELITEA_GATEWAY_SIGN_ASSEMBLER): off by default in this
+# release, on when set, and only a boolean.
+expect "assembler signing is off by default" "$(cm ELITEA_GATEWAY_SIGN_ASSEMBLER)" "false"
+helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+  --set main.runtime.modelService.signAssembler=true >"$WORK/sign.yaml"
+expect "assembler signing on passes through to the env var" \
+  "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_GATEWAY_SIGN_ASSEMBLER' "$WORK/sign.yaml")" "true"
+refuses "a signAssembler that is not a boolean" "main.runtime.modelService.signAssembler must be true or false" \
+  --set-string main.runtime.modelService.signAssembler=yes
 
 refuses "the worker without its SPIFFE ID" "needs worker.runtimeSession.expectedIdentity" \
   --set worker.enabled=true --set main.runtime.indexIngestDispatch.enabled=false --set-string main.runtime.indexIngestDispatch.commandStream= \

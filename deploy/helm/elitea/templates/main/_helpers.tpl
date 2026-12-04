@@ -1267,12 +1267,20 @@ the worker's identity is required, not optional, whenever the worker runs.
 {{- fail (printf "main.runtime.modelService.extraClients entry %q is not a workload identity: write dns:<lower-case DNS SAN> or a spiffe:// URI (internal/transport/grpcauth). cmd/elitea-main refuses anything else at boot." $id) -}}
 {{- end -}}
 {{- end -}}
+{{- $admitted := splitList "," (include "elitea-main.modelServiceClients" .) -}}
 {{- range $key := list "workerIdentity" "engineIdentity" -}}
 {{- with (get $modelService $key | default "" | toString) -}}
 {{- if not (or (regexMatch "^dns:[a-z0-9]([a-z0-9.-]*[a-z0-9])?$" .) (hasPrefix "spiffe://" .)) -}}
 {{- fail (printf "main.runtime.modelService.%s %q is not a workload identity: write dns:<lower-case DNS SAN> or a spiffe:// URI (internal/transport/grpcauth). cmd/elitea-main refuses anything else at boot." $key .) -}}
 {{- end -}}
+{{- if not (has . $admitted) -}}
+{{- fail (printf "main.runtime.modelService.%s %q is not admitted to the model service (ELITEA_MODEL_SERVICE_CLIENTS renders %q): no admitted caller can present it, so it would map nobody and its calls would carry no assembler. Add it to main.runtime.modelService.extraClients." $key . (join "," $admitted)) -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $sign := $modelService.signAssembler | default false -}}
+{{- if not (kindIs "bool" $sign) -}}
+{{- fail (printf "main.runtime.modelService.signAssembler must be true or false, got %v." $sign) -}}
 {{- end -}}
 {{- if .Values.main.runtime.enabled -}}
 {{- if .Values.worker.enabled -}}
@@ -1751,6 +1759,7 @@ ELITEA_MODEL_SERVICE_CLIENTS: {{ include "elitea-main.modelServiceClients" . | q
      in the identity tuple signed for the LLM gateway. Empty maps nobody. */}}
 ELITEA_MODEL_SERVICE_WORKER_IDENTITY: {{ include "elitea-main.modelServiceWorkerIdentity" . | quote }}
 ELITEA_MODEL_SERVICE_ENGINE_IDENTITY: {{ include "elitea-main.modelServiceEngineIdentity" . | quote }}
+ELITEA_GATEWAY_SIGN_ASSEMBLER: {{ ((((.Values.main.runtime | default dict).modelService | default dict).signAssembler | default false) | toString) | quote }}
 {{/* #1359 U5: who may call elitea.runtime.v1.ArtifactObjectService and
      elitea.runtime.v1.InternalToolService on that listener. An empty list
      leaves the service unregistered (elitea-main.validatePlatformServices). */}}

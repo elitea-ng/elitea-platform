@@ -324,6 +324,7 @@ export default function table(ctx) {
           ELITEA_RUNTIME_PLATFORM_TLS_KEY_FILE: path.join(platform, "platform-server.key"),
           ELITEA_RUNTIME_PLATFORM_TLS_CLIENT_CA_FILE: path.join(platform, "ca.crt"),
           ELITEA_MODEL_SERVICE_CLIENTS: "dns:elitea-subapp-callback",
+          // No assembler settings (ADR-0058 E1.19): no LLM gateway in this stack.
           ELITEA_ARTIFACT_SERVICE_CLIENTS: "dns:elitea-subapp-callback",
           ELITEA_INVENTORY_ENABLED: "true",
           ELITEA_INVENTORY_PLATFORM_GRPC_TARGET: "elitea-inventory:9443",

@@ -60,7 +60,7 @@ The gateway parses each text part of a request on its own and finds the envelope
 - Only the worker's exact form is an envelope: the lowercase tag, single spaces between attributes, no space before `>`. `< untrusted>`, `<UNTRUSTED source="x">`, `<untrusted source='x'>` and the escaped form `&lt;untrusted` are plain text. Text that a person types to look like an envelope is plain text.
 - Inside an envelope, the first exact closing marker ends it. An envelope written into the content is part of the content.
 - An envelope without a closing marker runs to the end of the part and is marked as unterminated.
-- An opening marker longer than 4,096 bytes is plain text.
+- An opening marker longer than 4,096 bytes, counted from its `<` to its `>`, is plain text.
 - One text part yields at most 256 envelopes. The rest of a longer part is plain text. The cost of parsing grows linearly with the size of the part.
 
 The parser only finds envelopes. Which request may use them to type content as untrusted, and what the gateway does with them, is decided elsewhere: only a request that a trusted assembler built counts.

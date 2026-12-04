@@ -209,7 +209,7 @@ Elitea signs who built each model request into the identity it sends the gateway
 | Request | Assembler | Trusted by the gateway |
 | --- | --- | --- |
 | The agent worker, over the model service | `worker` | Always |
-| A DeepWiki or Inventory engine, over the model service | `engine:<sub-application>`, for example `engine:deepwiki` | When the sub-application is in `GATEWAY_FIRST_PARTY_ENGINES` (default `deepwiki,inventory`) |
+| A DeepWiki or Inventory engine, over the model service | `engine:<sub-application>`, for example `engine:deepwiki` | When the sub-application is in `GATEWAY_FIRST_PARTY_ENGINES` (default `deepwiki,inventory`; an empty value trusts no engine) |
 | Any other engine admitted to the model service | `engine:<sub-application>` | No: the request is served as before, and its envelopes are not honoured |
 | The public `/llm` route (browser, SDK, personal access token, desktop) | none | Not applicable |
 | Any other client admitted to the model service | none | Not applicable |
@@ -222,7 +222,7 @@ Elitea signs who built each model request into the identity it sends the gateway
 - The gateway reads the assembler only from an identity signed under scheme `v3`, which covers it. It ignores an assembler header beside a `v1` or `v2` signature, refuses a `v3` signature without an assembler, and refuses a changed assembler (the signature no longer matches).
 - A value longer than 64 bytes or outside `a-z`, `0-9`, `:`, `_` and `-` is not signed: the request is signed as before, with no assembler.
 
-**Upgrade order.** A gateway older than this release refuses the `v3` scheme, so upgrade the gateway before Elitea. The upgrade note *Signed assembler in the gateway identity* has the details.
+**Signing is off by default in this release.** A gateway older than this release refuses the `v3` scheme, and one upgrade can start the new Elitea before every gateway replica is new. So Elitea signs the assembler only when `ELITEA_GATEWAY_SIGN_ASSEMBLER` is `true` (chart value `main.runtime.modelService.signAssembler`). Upgrade everything first, then turn it on. Until then every call is signed as before and has no assembler. Nothing acts on the assembler yet; a later release honours envelopes only from a trusted assembler and turns signing on by default. The upgrade note *Signed assembler in the gateway identity* has the steps.
 
 ## Read status, usage, logs, and alerts
 

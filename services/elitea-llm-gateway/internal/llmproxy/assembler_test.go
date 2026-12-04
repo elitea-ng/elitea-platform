@@ -9,7 +9,7 @@ import (
 // The first-party list decides which engines are trusted; another engine is
 // a plain, untrusted assembler, and a value outside the bound is none.
 func TestFirstPartyListControlsEngineTrust(t *testing.T) {
-	defaults := engineSet(DefaultFirstPartyEngines)
+	defaults := engineSet([]string{"deepwiki", "inventory"})
 	cases := []struct {
 		value   string
 		engines map[string]bool
@@ -46,7 +46,8 @@ func TestBuildContextCarriesTheVerifiedAssembler(t *testing.T) {
 		want      Assembler
 	}{
 		{"worker", "worker", "", nil, Assembler{Name: "worker", Trusted: true}},
-		{"first-party engine", "engine:deepwiki", "", nil, Assembler{Name: "engine:deepwiki", Trusted: true}},
+		{"first-party engine", "engine:deepwiki", "", []HandlerOption{WithFirstPartyEngines([]string{"deepwiki", "inventory"})}, Assembler{Name: "engine:deepwiki", Trusted: true}},
+		{"no option trusts no engine", "engine:deepwiki", "", nil, Assembler{Name: "engine:deepwiki"}},
 		{"engine not on the configured list", "engine:deepwiki", "", []HandlerOption{WithFirstPartyEngines([]string{"inventory"})}, Assembler{Name: "engine:deepwiki"}},
 		{"v2 with a rider header", "", "worker", nil, Assembler{}},
 	}

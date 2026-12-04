@@ -26,6 +26,7 @@ package llmproxy
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -115,6 +116,17 @@ func resolveAssembler(ctx context.Context, verifier ExecutionVerifier, id identi
 		defer cancel()
 		engine, err := resolver.CallbackEngine(ctx, id.projectID, id.userID, user)
 		if err != nil || !validEngineID(engine) {
+			// Served without an assembler (untrusted). Say why: otherwise an
+			// engine whose envelopes are not honoured leaves no trace. No
+			// token, id or engine value is logged.
+			reason := "no engine grant for the verified callback token"
+			if err != nil {
+				reason = "callback engine lookup failed"
+			} else if engine != "" {
+				reason = "engine id outside the assembler bound"
+			}
+			slog.Default().WarnContext(ctx, "llmproxy: engine model call signed without an assembler",
+				slog.String("reason", reason))
 			return ""
 		}
 		return AssemblerEnginePrefix + engine

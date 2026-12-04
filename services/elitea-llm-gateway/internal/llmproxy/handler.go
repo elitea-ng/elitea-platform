@@ -46,8 +46,7 @@ type Handler struct {
 	// handler whose requests carry no signature (see handler_test_seam_test.go).
 	identityCheck func(http.Header) bool
 	// firstPartyEngines are the engine ids whose assembler is trusted
-	// (assembler.go, WithFirstPartyEngines); nil trusts
-	// DefaultFirstPartyEngines.
+	// (assembler.go, WithFirstPartyEngines); nil trusts no engine.
 	firstPartyEngines map[string]bool
 	// admissionKey signs a metered admission (metered.go). It is derived from
 	// identitySecret, so every replica verifies an admission any replica

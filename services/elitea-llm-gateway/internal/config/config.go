@@ -22,7 +22,8 @@ const (
 	// DefaultGRPCClients admits elitea-main's client certificate, whose one
 	// DNS SAN is "elitea-main".
 	DefaultGRPCClients = "dns:elitea-main"
-	// DefaultFirstPartyEngines are the engines this release ships.
+	// DefaultFirstPartyEngines are the engines this release ships: the one
+	// source of the default trusted engine list (ADR-0058 E1.19).
 	DefaultFirstPartyEngines = "deepwiki,inventory"
 
 	// DefaultShutdownTimeout is the ceiling on srv.Shutdown()'s context.
@@ -181,9 +182,9 @@ type Config struct {
 	GRPCClients string
 	// FirstPartyEngines lists the engine ids whose signed assembler
 	// ("engine:<id>", ADR-0058 E1.19) is trusted (GATEWAY_FIRST_PARTY_ENGINES,
-	// comma-separated; default DefaultFirstPartyEngines, the shipped engines).
-	// Another engine is a plain, untrusted assembler.
-	FirstPartyEngines string
+	// comma-separated). Unset gives DefaultFirstPartyEngines; set and empty
+	// trusts no engine. Another engine is a plain, untrusted assembler.
+	FirstPartyEngines []string
 	// DatabaseURL is the Postgres DSN (Fernet vault + governance rows live here).
 	DatabaseURL string
 	// ShutdownTimeout bounds graceful shutdown; ≥150s (§9.5).
@@ -437,9 +438,47 @@ func FromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	engines, err := FirstPartyEnginesFromEnv(os.LookupEnv)
+	if err != nil {
+		return Config{}, err
+	}
 	cfg := fromEnvDefaults()
 	cfg.ExpectedReplicas = replicas
+	cfg.FirstPartyEngines = engines
 	return cfg, nil
+}
+
+// firstPartyEnginesEnv names the trusted engine list (a named constant, so
+// scripts/env-drift-check.sh sees the read).
+const firstPartyEnginesEnv = "GATEWAY_FIRST_PARTY_ENGINES"
+
+// engineIDPattern is the form of one first-party engine id: the engine part
+// of an assembler elitea-main signs ("engine:<id>", at most 48 bytes).
+var engineIDPattern = regexp.MustCompile(`^[a-z0-9_-]{1,48}$`)
+
+// FirstPartyEnginesFromEnv reads GATEWAY_FIRST_PARTY_ENGINES strictly. UNSET
+// gives DefaultFirstPartyEngines. A SET value is a comma-separated list
+// (spaces around an entry are allowed); an empty value trusts no engine. An
+// entry outside engineIDPattern is refused: a typo would otherwise match
+// nothing in silence.
+func FirstPartyEnginesFromEnv(lookup func(string) (string, bool)) ([]string, error) {
+	raw, ok := lookup(firstPartyEnginesEnv)
+	if !ok {
+		raw = DefaultFirstPartyEngines
+	}
+	engines := []string{}
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if !engineIDPattern.MatchString(entry) {
+			return nil, fmt.Errorf("%s has an invalid engine id %q: use lower-case letters, digits, '_' and '-' "+
+				"(at most 48), comma-separated", firstPartyEnginesEnv, entry)
+		}
+		engines = append(engines, entry)
+	}
+	return engines, nil
 }
 
 // expectedReplicasPattern is the accepted form of LLM_BUDGET_EXPECTED_REPLICAS:
@@ -489,7 +528,6 @@ func fromEnvDefaults() Config {
 		HTTPAddr:            envOr("GATEWAY_HTTP_ADDR", ":8083"),
 		GRPCAddr:            envOr("GATEWAY_GRPC_ADDR", DefaultGRPCAddr),
 		GRPCClients:         envOr("GATEWAY_GRPC_CLIENTS", DefaultGRPCClients),
-		FirstPartyEngines:   envOr("GATEWAY_FIRST_PARTY_ENGINES", DefaultFirstPartyEngines),
 		DatabaseURL:         envOr("DATABASE_URL", "postgres://localhost:5432/elitea?sslmode=disable"),
 		ShutdownTimeout:     durationOr("GATEWAY_SHUTDOWN_TIMEOUT", DefaultShutdownTimeout),
 		InitialPoolSize:     intOr("GATEWAY_INITIAL_POOL_SIZE", DefaultInitialPoolSize),

@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 )
@@ -92,6 +93,30 @@ func TestPlatformListenerAssemblerPeers(t *testing.T) {
 	if clients.ModelWorker != "spiffe://elitea/ns/x/sa/agent-worker" || clients.ModelEngine != "dns:elitea-subapp-callback" {
 		t.Fatalf("clients = %+v", clients)
 	}
+	// The switch is off by default: no peer carries an assembler, so worker
+	// and engine calls are signed v1/v2 as before.
+	if peers, err := assemblerPeers(clients); err != nil || peers != (llmproxy.AssemblerPeers{}) {
+		t.Fatalf("default peers = %+v, %v", peers, err)
+	}
+	for _, off := range []string{"", "false"} {
+		clients.SignAssembler = off
+		if peers, err := assemblerPeers(clients); err != nil || peers != (llmproxy.AssemblerPeers{}) {
+			t.Fatalf("%q peers = %+v, %v", off, peers, err)
+		}
+	}
+	env[GatewaySignAssemblerEnv] = " true "
+	clients = platformClientsFromEnv(func(name string) string { return env[name] })
+	peers, err := assemblerPeers(clients)
+	if err != nil || peers.Worker != clients.ModelWorker || peers.Engine != clients.ModelEngine {
+		t.Fatalf("on peers = %+v, %v", peers, err)
+	}
+	for _, bad := range []string{"yes", "1", "TRUE", "on"} {
+		clients.SignAssembler = bad
+		if _, err := platformServices(http.NotFoundHandler(), clients, nil); err == nil || !strings.Contains(err.Error(), GatewaySignAssemblerEnv) {
+			t.Errorf("%q: err=%v", bad, err)
+		}
+	}
+	clients.SignAssembler = "true"
 	if _, err := platformServices(http.NotFoundHandler(), clients, nil); err != nil {
 		t.Fatal(err)
 	}

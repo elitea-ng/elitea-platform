@@ -72,6 +72,16 @@ func TestParseEnvelopesRejectsAnOverlongHeader(t *testing.T) {
 	if parsed := ParseEnvelopes(fits); parsed.Envelopes() != 1 {
 		t.Fatalf("a header within the bound was refused: %+v", parsed.Segments)
 	}
+	// The bound counts the marker from '<' to '>' inclusive.
+	const markerOverhead = len("<untrusted source=\"\">")
+	exact := "<untrusted source=\"" + strings.Repeat("a", maxEnvelopeHeaderBytes-markerOverhead) + "\">\nx\n</untrusted>"
+	if parsed := ParseEnvelopes(exact); parsed.Envelopes() != 1 {
+		t.Fatalf("a marker of exactly %d bytes was refused", maxEnvelopeHeaderBytes)
+	}
+	over := "<untrusted source=\"" + strings.Repeat("a", maxEnvelopeHeaderBytes-markerOverhead+1) + "\">\nx\n</untrusted>"
+	if parsed := ParseEnvelopes(over); parsed.Envelopes() != 0 {
+		t.Fatalf("a marker of %d bytes became an envelope", maxEnvelopeHeaderBytes+1)
+	}
 }
 
 // The segments cover the part in order, without gaps or overlaps.

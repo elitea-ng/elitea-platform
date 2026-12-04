@@ -276,8 +276,8 @@ pub fn attachment_tag(content: &str) -> String {
 ///
 /// `tag` is [`attachment_tag`] of the document text; `attributes` are the
 /// block's own attributes, already in the header form (the caller keeps
-/// `"`, `<`, `>` and line breaks out of the values); the optional `fields`
-/// follow them. The body is not neutralized: the digest keeps it from
+/// `"`, `<`, `>` and line breaks out of the values), or empty; the optional
+/// `fields` follow them. The body is not neutralized: the digest keeps it from
 /// closing the block.
 #[must_use]
 pub fn attachment_block(
@@ -292,8 +292,12 @@ pub fn attachment_block(
     block.push_str(ATTACHMENT_NOTE);
     block.push_str("\n<");
     block.push_str(tag);
-    block.push(' ');
-    block.push_str(attributes);
+    // One space before each attribute and none when there are none: the
+    // parser accepts single spaces only, so `<tag  ...>` would be plain text.
+    if !attributes.is_empty() {
+        block.push(' ');
+        block.push_str(attributes);
+    }
     fields.write_into(&mut block);
     block.push_str(">\n");
     block.push_str(body);

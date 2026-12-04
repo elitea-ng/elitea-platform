@@ -587,7 +587,8 @@ func main() {
 		"grace", cfg.StreamGrace, "drain_max_inflight", cfg.StreamDrainLimit)
 	logRealtimeMode(logger, cfg)
 	// ADR-0058 E1.19: the engines whose signed assembler is trusted.
-	handlerOpts = append(handlerOpts, llmproxy.WithFirstPartyEngines(strings.Split(cfg.FirstPartyEngines, ",")))
+	logger.Info("first-party engines configured", "engines", cfg.FirstPartyEngines)
+	handlerOpts = append(handlerOpts, llmproxy.WithFirstPartyEngines(cfg.FirstPartyEngines))
 	handler := llmproxy.NewHandler(
 		llmproxy.NewBifrostRouter(srv.Core()),
 		logger,

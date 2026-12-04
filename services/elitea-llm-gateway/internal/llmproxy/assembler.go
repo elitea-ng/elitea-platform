@@ -33,9 +33,6 @@ const (
 	maxAssemblerLen       = 64
 )
 
-// DefaultFirstPartyEngines are the engines this release ships.
-var DefaultFirstPartyEngines = []string{"deepwiki", "inventory"}
-
 // contextKeyAssembler carries the verified Assembler set by buildContext.
 const contextKeyAssembler schemas.BifrostContextKey = "elitea-assembler"
 
@@ -87,8 +84,8 @@ func AssemblerFromContext(ctx context.Context) Assembler {
 }
 
 // WithFirstPartyEngines sets the engine ids whose assembler is trusted
-// (GATEWAY_FIRST_PARTY_ENGINES). Without the option the handler trusts
-// DefaultFirstPartyEngines.
+// (GATEWAY_FIRST_PARTY_ENGINES, read and defaulted by config). Without the
+// option the handler trusts no engine, only the worker.
 func WithFirstPartyEngines(ids []string) HandlerOption {
 	return func(h *Handler) { h.firstPartyEngines = engineSet(ids) }
 }
@@ -113,9 +110,5 @@ func (h *Handler) verifiedAssembler(hdr http.Header) Assembler {
 	if !ok || value == "" {
 		return Assembler{}
 	}
-	engines := h.firstPartyEngines
-	if engines == nil {
-		engines = engineSet(DefaultFirstPartyEngines)
-	}
-	return classifyAssembler(value, engines)
+	return classifyAssembler(value, h.firstPartyEngines)
 }

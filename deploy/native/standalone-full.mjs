@@ -602,6 +602,8 @@ export default function table(ctx) {
           // ADR-0058 E1.19: the assembler peers of the model service.
           ELITEA_MODEL_SERVICE_WORKER_IDENTITY: spiffe,
           ELITEA_MODEL_SERVICE_ENGINE_IDENTITY: 'dns:elitea-subapp-callback',
+          // On: the native stack runs the gateway and elitea-main of one tree.
+          ELITEA_GATEWAY_SIGN_ASSEMBLER: 'true',
           ELITEA_ARTIFACT_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
           ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
           ELITEA_VECTOR_INTROSPECTION_CLIENTS: "dns:elitea-vector",
