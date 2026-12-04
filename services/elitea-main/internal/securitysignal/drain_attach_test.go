@@ -8,10 +8,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
@@ -78,6 +80,41 @@ func TestSupervisorReattachesAfterTheConsumerDisappearsAndReappears(t *testing.T
 	}
 	if len(sleeps) < 2 || sleeps[0] != time.Second {
 		t.Fatalf("backoff sleeps %v, want the first at 1s", sleeps)
+	}
+}
+
+// A drain that binds but never fetches (consumer info answers, the pull
+// does not) does not spin: the supervisor backs off between attachments.
+func TestSupervisorBacksOffWhenTheDrainMakesNoProgress(t *testing.T) {
+	rig := newDrainRig(t)
+	var (
+		mu     sync.Mutex
+		binds  int
+		sleeps []time.Duration
+	)
+	sup := &DrainSupervisor{
+		Logger: drainQuietLogger(),
+		Bind: func(context.Context) (*Drain, error) {
+			mu.Lock()
+			binds++
+			mu.Unlock()
+			return NewDrain(DrainConfig{Fetch: &queueFetcher{err: nats.ErrNoResponders}, DB: fakeDB{ev: rig.ev},
+				Ingester: rig.ing, Verifier: rig.verify, Logger: drainQuietLogger()})
+		},
+		Sleep: func(ctx context.Context, d time.Duration) bool {
+			mu.Lock()
+			sleeps = append(sleeps, d)
+			n := len(sleeps)
+			mu.Unlock()
+			return ctx.Err() == nil && n < 5
+		},
+	}
+	sup.Run(context.Background())
+	mu.Lock()
+	defer mu.Unlock()
+	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
+	if !slices.Equal(sleeps, want) || binds != 5 {
+		t.Fatalf("binds %d, sleeps %v; want 5 binds and the backoff %v", binds, sleeps, want)
 	}
 }
 

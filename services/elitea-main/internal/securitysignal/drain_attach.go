@@ -23,7 +23,8 @@ const (
 	// drainBatchSize is the most messages one fetch pulls; one batch is one
 	// ingest transaction, which must finish well inside the ack wait.
 	drainBatchSize = 100
-	// drainFetchWait bounds a fetch that finds fewer messages.
+	// drainFetchWait bounds the wait of a fetch that finds the consumer
+	// empty; it returns as soon as one message arrives.
 	drainFetchWait = 5 * time.Second
 )
 
@@ -60,8 +61,21 @@ type SignalConsumerBinder interface {
 // jsDrainFetcher adapts a jetstream.Consumer to DrainFetcher.
 type jsDrainFetcher struct{ cons jetstream.Consumer }
 
+// Fetch takes what is waiting, up to drainBatchSize, without waiting; when
+// nothing is, it waits for one message, up to drainFetchWait or until ctx
+// ends, so a lone signal is not held for the rest of a batch and a stop
+// does not wait out the fetch.
 func (f jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
-	mb, err := f.cons.Fetch(drainBatchSize, jetstream.FetchMaxWait(drainFetchWait))
+	out, err := collect(f.cons.FetchNoWait(drainBatchSize))
+	if len(out) > 0 || err != nil {
+		return out, err
+	}
+	wctx, cancel := context.WithTimeout(ctx, drainFetchWait)
+	defer cancel()
+	return collect(f.cons.Fetch(1, jetstream.FetchContext(wctx)))
+}
+
+func collect(mb jetstream.MessageBatch, err error) ([]DrainMessage, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -139,6 +153,7 @@ func (s *DrainSupervisor) defaults() {
 // again. It returns when ctx ends.
 func (s *DrainSupervisor) Run(ctx context.Context) {
 	s.defaults()
+	delay := s.MinBackoff
 	for {
 		d, ok := s.attach(ctx)
 		if !ok {
@@ -148,8 +163,18 @@ func (s *DrainSupervisor) Run(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		// A drain that bound but never fetched (the consumer info answers,
+		// the pull does not) must not turn into a tight rebind loop: the
+		// backoff grows until a drain makes progress.
+		if d.progressed() {
+			delay = s.MinBackoff
+		}
 		s.Logger.Warn("security signal drain: the consumer was lost; binding again",
-			"stream", natsconn.SecuritySignalStream, "consumer", natsconn.SecuritySignalConsumer)
+			"stream", natsconn.SecuritySignalStream, "consumer", natsconn.SecuritySignalConsumer, "after", delay.String())
+		if !s.Sleep(ctx, delay) {
+			return
+		}
+		delay = min(delay*2, s.MaxBackoff)
 	}
 }
 

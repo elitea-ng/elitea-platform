@@ -140,11 +140,15 @@ func DecodeGatewaySignal(subject, eventID string, body []byte) (Input, error) {
 	if d := w.Detector; d != nil {
 		in.Detector = &SignalDetector{Component: d.Component, Name: d.Name, Type: d.Type}
 	}
-	if w.Stage != "" {
-		in.Labels = append(in.Labels, "stage:"+w.Stage)
-	}
-	if w.Route != "" {
-		in.Labels = append(in.Labels, "route:"+routeLabel(w.Route))
+	// The context labels come first, while there is room next to the
+	// detector's labels; a route that does not fit the label grammar (too
+	// long once prefixed) is left out rather than refusing the signal.
+	room := maxLabels - len(w.Labels)
+	for _, l := range []string{contextLabel("stage:", w.Stage), contextLabel("route:", routeLabel(w.Route))} {
+		if l != "" && room > 0 {
+			in.Labels = append(in.Labels, l)
+			room--
+		}
 	}
 	in.Labels = append(in.Labels, w.Labels...)
 	if l := w.Locator; l != nil {
@@ -154,6 +158,19 @@ func DecodeGatewaySignal(subject, eventID string, body []byte) (Input, error) {
 		in.Locator = &SignalLocator{PartIndex: l.PartIndex, ByteStart: l.Start, ByteEnd: l.End}
 	}
 	return in, nil
+}
+
+// contextLabel is prefix+value when value is set and the result is a
+// label (Name), else "".
+func contextLabel(prefix, value string) string {
+	if value == "" {
+		return ""
+	}
+	l, ok := Name(prefix + value)
+	if !ok {
+		return ""
+	}
+	return l
 }
 
 // routeLabel writes a route template's parameters ({id}) as :id, which the

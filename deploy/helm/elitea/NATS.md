@@ -491,15 +491,21 @@ the stream through its service imports: it opens a JetStream context with
 posture), binds `security-signal-ingest` (it must be a pull consumer
 filtered to exactly `gateway.security.signal.v1.*` with explicit acks), and
 never creates or changes a consumer. A supervisor binds again with backoff
-(1 s to 30 s) when the consumer is missing or lost. Each fetch of up to 100
-messages is verified, decoded, checked against the signed event time
+(1 s to 30 s) when the consumer is missing or lost; the backoff resets only
+after a drain fetched successfully, so a bind that works with a pull that
+does not never loops tightly. Each fetch takes up to 100 waiting
+messages, or waits up to 5 s for the next one; each message is verified,
+decoded, checked against the signed event time
 (older than `ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE` plus 5 minutes, or more
 than 5 minutes ahead: terminated as `expired` / `future`; unset or not a
 duration means 7 days), and ingested in one transaction; `InProgress`
 resets each message's 30 s AckWait just before the transaction (bounded at
 20 s), and a message is acked only after the commit. Terminated with a
 counted reason: a refused signature, an undecodable body, the age window,
-a permanent ingest refusal (`rejected:<reason>`). Nak'd with 5 s doubling
+a permanent ingest refusal (`rejected:<reason>`), and a row the database
+refuses for its data (SQLSTATE class 22 or 23: the batch is then ingested
+one signal at a time, and only that one is terminated as
+`storage_refused`). Nak'd with 5 s doubling
 to 60 s (MaxDeliver -1, so only `max_age` bounds it): a database or ingest
 failure. Paused (no fetch, re-checked every 30 s, one log line per change):
 no gateway public key, no deployment HMAC key, or severity overrides never

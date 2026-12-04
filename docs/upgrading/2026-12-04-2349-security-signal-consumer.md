@@ -11,8 +11,9 @@
   starts.
 - A message that can never be stored (bad signature, unreadable body,
   event time older than the stream's `max_age` plus 5 minutes or more than
-  5 minutes ahead, refused by the signal registry) is removed from the
-  stream and counted. A database failure delivers it again after 5 s,
+  5 minutes ahead, refused by the signal registry, a row the database
+  refuses for its data) is removed from the stream and counted; the rest
+  of its batch is still stored. A database failure delivers it again after 5 s,
   doubling to 60 s.
 - With no gateway public key, no deployment HMAC key, or severity
   overrides that could not be read, the drain pauses and checks again every

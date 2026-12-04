@@ -160,3 +160,45 @@ func TestParseGatewaySignalMaxAge(t *testing.T) {
 		t.Fatal("the default max_age is the ADR's 7 days")
 	}
 }
+
+// A route the gateway accepts always gives a signal Main stores: a mixed-
+// case route is a label, a route too long once prefixed is left out, and
+// the context labels give way to a full set of detector labels.
+func TestContextLabelsNeverRefuseTheSignal(t *testing.T) {
+	const id = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
+	const subject = "gateway.security.signal.v1.content_provider_refusal"
+	body := func(extra string) []byte {
+		return []byte(`{"v":1,"event_id":"` + id + `","type":"content.provider_refusal","disposition":"blocked",` + extra +
+			`"time":"2026-12-04T10:11:12Z","origin":"server"}`)
+	}
+	long := "/" + strings.Repeat("a", 127)
+	sixteen := `"labels":["l0","l1","l2","l3","l4","l5","l6","l7","l8","l9","l10","l11","l12","l13","l14","l15"],`
+	for _, c := range []struct {
+		name, extra string
+		want        []string
+	}{
+		{"mixed case", `"stage":"input","route":"/llm/v1/Chat.Completions/{id}",`, []string{"stage:input", "route:/llm/v1/Chat.Completions/:id"}},
+		{"route too long", `"stage":"output","route":"` + long + `",`, []string{"stage:output"}},
+		{"no room", `"stage":"input","route":"/llm/v1/x",` + sixteen, nil},
+	} {
+		in, err := DecodeGatewaySignal(subject, id, body(c.extra))
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		got := in.Labels
+		if c.want == nil {
+			if len(got) != maxLabels || got[0] != "l0" {
+				t.Errorf("%s: labels %v, want the 16 detector labels only", c.name, got)
+			}
+			continue
+		}
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: labels %v, want %v", c.name, got, c.want)
+		}
+		for _, l := range got {
+			if _, ok := Name(l); !ok {
+				t.Errorf("%s: %q is not a label", c.name, l)
+			}
+		}
+	}
+}

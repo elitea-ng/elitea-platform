@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -276,11 +277,20 @@ func TestSigningOffPublishesNothing(t *testing.T) {
 	tr := &fakeTransport{}
 	keys := newTestKeys()
 	keys.off = true
-	p := newTestPublisher(t, Config{Signer: New(keys), Transport: func() Transport { return tr }})
+	res := &countingResolver{}
+	signer := New(keys)
+	p := newTestPublisher(t, Config{Signer: signer, Transport: func() Transport { return tr }, Resolver: res})
 	p.Publish(testSignal(t, 1, "content.prompt_injection"))
 	waitFor(t, func() bool { return countOf(p.Failed(), "content.prompt_injection", ReasonSigningOff) == 1 })
 	if n := len(tr.published()); n != 0 {
 		t.Fatalf("published %d messages with signing off, want 0", n)
+	}
+	// Checked before the agent lookup, and still counted by the signer.
+	if n := res.calls.Load(); n != 0 {
+		t.Fatalf("the agent was looked up %d times with signing off, want 0", n)
+	}
+	if n := signer.Counts()["key_missing"]; n != 1 {
+		t.Fatalf("signer key_missing count %d, want 1 (counts %v)", n, signer.Counts())
 	}
 	// A nil signer is off too.
 	p2 := newTestPublisher(t, Config{Signer: New(nil), Transport: func() Transport { return tr }})
@@ -288,6 +298,40 @@ func TestSigningOffPublishesNothing(t *testing.T) {
 	waitFor(t, func() bool { return countOf(p2.Failed(), "content.prompt_injection", ReasonSigningOff) == 1 })
 	if n := len(tr.published()); n != 0 {
 		t.Fatalf("published %d messages with no key, want 0", n)
+	}
+}
+
+type countingResolver struct{ calls atomic.Int64 }
+
+func (r *countingResolver) Resolve(context.Context, string) policy.AgentRef {
+	r.calls.Add(1)
+	return policy.AgentRef{}
+}
+
+// Every signal handed to Publish while Stop runs is either published or
+// counted: none is queued after the workers drained the queue.
+func TestStopRacingPublishLosesNothingUncounted(t *testing.T) {
+	for round := range 50 {
+		tr := &fakeTransport{}
+		p := NewPublisher(Config{Signer: New(newTestKeys()), Transport: func() Transport { return tr }, Logger: discard()})
+		const n = 64
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				p.Publish(testSignal(t, round*n+i, "content.prompt_injection"))
+			}()
+		}
+		p.Stop(context.Background())
+		wg.Wait()
+		var dropped int64
+		for _, c := range p.Dropped() {
+			dropped += c.N
+		}
+		if got := int64(len(tr.published())) + dropped; got != n {
+			t.Fatalf("round %d: published %d + dropped %d = %d, want %d", round, len(tr.published()), dropped, got, n)
+		}
 	}
 }
 

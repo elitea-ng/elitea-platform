@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
@@ -131,8 +132,11 @@ type fakeIngester struct {
 	keyGone  bool
 	failNext int
 	reject   map[string]string // event id -> reason
-	stored   map[string]int
-	block    chan struct{}
+	// badRow is an event id whose row the database refuses (a check
+	// constraint): a transaction holding it fails as a whole.
+	badRow string
+	stored map[string]int
+	block  chan struct{}
 }
 
 func newFakeIngester(ev *events) *fakeIngester {
@@ -158,6 +162,11 @@ func (f *fakeIngester) IngestBatch(ctx context.Context, _ pgx.Tx, inputs []Input
 	if f.failNext > 0 {
 		f.failNext--
 		return nil, errors.New("database unavailable")
+	}
+	for _, in := range inputs {
+		if f.badRow != "" && in.EventID == f.badRow {
+			return nil, fmt.Errorf("insert signal: %w", &pgconn.PgError{Code: "23514", Message: "violates check constraint"})
+		}
 	}
 	out := make([]BatchResult, len(inputs))
 	for n, in := range inputs {
@@ -203,6 +212,9 @@ type queueFetcher struct {
 	batches [][]DrainMessage
 	fetches int
 	err     error
+	// partial is handed out with errPartial on the next fetch.
+	partial    []DrainMessage
+	errPartial error
 }
 
 func (q *queueFetcher) push(msgs ...DrainMessage) {
@@ -214,6 +226,12 @@ func (q *queueFetcher) push(msgs ...DrainMessage) {
 func (q *queueFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	q.mu.Lock()
 	q.fetches++
+	if q.partial != nil {
+		b, err := q.partial, q.errPartial
+		q.partial = nil
+		q.mu.Unlock()
+		return b, err
+	}
 	if q.err != nil {
 		err := q.err
 		q.mu.Unlock()
@@ -618,3 +636,56 @@ func TestDrainIdleTickFlushesTheRefusalLog(t *testing.T) {
 }
 
 func drainQuietLogger() *slog.Logger { return slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)) }
+
+// A row the database refuses for its data fails the batch's transaction;
+// the drain then ingests each signal on its own, terminates the refused one
+// and stores the others, instead of redelivering the whole batch forever.
+func TestDrainIsolatesARowTheDatabaseRefuses(t *testing.T) {
+	r := newDrainRig(t)
+	good1, bad, good2 := signedMsg(r.ev, 1, nil), signedMsg(r.ev, 2, nil), signedMsg(r.ev, 3, nil)
+	r.ing.badRow = bad.id
+	r.drain.process(context.Background(), []DrainMessage{good1, bad, good2})
+	for _, m := range []*fakeMsg{good1, good2} {
+		if s, _ := m.state(); s != "ack" {
+			t.Errorf("%s: %s, want ack", m.id, s)
+		}
+	}
+	if s, _ := bad.state(); s != "term" {
+		t.Fatalf("the refused row: %s, want term", s)
+	}
+	r.ing.storedOnce(t, good1.id, good2.id)
+	if c := r.drain.Counts(); c["terminated/"+DrainReasonStorageRefused] != 1 || c["ingested/"] != 2 || c["nak/"+DrainReasonTransient] != 0 {
+		t.Fatalf("counts %v", c)
+	}
+	// A failure that is not the data's (a lost connection) is still nak'd.
+	r2 := newDrainRig(t)
+	r2.ing.failNext = 1
+	a, b := signedMsg(r2.ev, 4, nil), signedMsg(r2.ev, 5, nil)
+	r2.drain.process(context.Background(), []DrainMessage{a, b})
+	for _, m := range []*fakeMsg{a, b} {
+		if s, _ := m.state(); s != "nak" {
+			t.Errorf("%s after a transient failure: %s, want nak", m.id, s)
+		}
+	}
+}
+
+// Messages delivered with a fetch error are settled before the error is
+// acted on, not left to the ack wait.
+func TestDrainSettlesMessagesDeliveredWithAFetchError(t *testing.T) {
+	r := newDrainRig(t)
+	m := signedMsg(r.ev, 1, nil)
+	r.fetch.partial, r.fetch.errPartial = []DrainMessage{m}, jetstream.ErrConsumerDeleted
+	done := make(chan struct{})
+	go func() { defer close(done); r.drain.Run(context.Background()) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run kept going with its consumer gone")
+	}
+	if s, _ := m.state(); s != "ack" {
+		t.Fatalf("the message delivered with the error: %q, want ack", s)
+	}
+	if r.drain.progressed() {
+		t.Fatal("a drain whose only fetch failed reports progress")
+	}
+}

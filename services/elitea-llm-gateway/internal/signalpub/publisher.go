@@ -127,7 +127,11 @@ type Publisher struct {
 	logger   *slog.Logger
 	timeout  time.Duration
 
-	stopping atomic.Bool
+	// gate orders Publish's check-and-send against Stop: once Stop holds
+	// it, no Publish can still put a signal on the queue after the workers
+	// drained it, so every signal is published or counted.
+	gate     sync.RWMutex
+	stopping bool
 	// abort is set when Stop's context ends: the workers drop what is left.
 	abort    atomic.Bool
 	stopOnce sync.Once
@@ -177,7 +181,9 @@ func (p *Publisher) Publish(s Signal) {
 	if p == nil {
 		return
 	}
-	if p.stopping.Load() {
+	p.gate.RLock()
+	defer p.gate.RUnlock()
+	if p.stopping {
 		p.drop(s.Type, ReasonStopped)
 		return
 	}
@@ -195,7 +201,9 @@ func (p *Publisher) Stop(ctx context.Context) {
 	if p == nil {
 		return
 	}
-	p.stopping.Store(true)
+	p.gate.Lock()
+	p.stopping = true
+	p.gate.Unlock()
 	p.stopOnce.Do(func() { close(p.done) })
 	finished := make(chan struct{})
 	go func() {
@@ -244,6 +252,13 @@ func (p *Publisher) publish(s Signal) {
 		p.drop(s.Type, ReasonInvalid)
 		return
 	}
+	if !p.signer.On() {
+		// Signing is off: elitea-main would refuse the message, so it is
+		// not published, and the agent lookup is not spent on it.
+		p.signer.count(idxKeyMissing)
+		p.fail(s.Type, ReasonSigningOff)
+		return
+	}
 	if s.ApplicationID == 0 && s.ExecutionID != "" && p.resolver != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), resolveTimeout)
 		// An unresolved agent leaves the field empty: elitea-main still
@@ -261,9 +276,14 @@ func (p *Publisher) publish(s Signal) {
 	msg := &nats.Msg{Subject: s.Type.Subject(), Data: body, Header: nats.Header{}}
 	msg.Header.Set(HeaderEventID, string(s.EventID))
 	if err := p.signer.Sign(msg); err != nil {
-		// Signing is off: elitea-main would refuse the message, so it is
-		// not published.
-		p.fail(s.Type, ReasonSigningOff)
+		if errors.Is(err, ErrSigningOff) {
+			// The key went away after the check above.
+			p.fail(s.Type, ReasonSigningOff)
+		} else {
+			// ErrBadMessage: Validate guards the subject and the event id,
+			// so this is a signal that does not fit its format.
+			p.drop(s.Type, ReasonInvalid)
+		}
 		return
 	}
 	t := p.trans()

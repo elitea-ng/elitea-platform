@@ -41,11 +41,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"go.opentelemetry.io/otel"
@@ -125,6 +128,10 @@ const (
 	DrainReasonTransient = "transient"
 	// DrainReasonGatewayKeyMissing: Main holds no gateway public key.
 	DrainReasonGatewayKeyMissing = "gateway_key_missing"
+	// DrainReasonStorageRefused: the database refused the signal's row for
+	// its data (SQLSTATE class 22 or 23) when it was ingested on its own;
+	// no redelivery can store it, so it is terminated.
+	DrainReasonStorageRefused = "storage_refused"
 )
 
 // metricDrain counts the drain's messages, written
@@ -177,6 +184,9 @@ type Drain struct {
 	mu     sync.Mutex
 	paused string            // the current pause reason, "" when draining
 	counts map[string]uint64 // "result/reason"
+	// fetched is set by the first fetch that did not fail: the supervisor
+	// resets its backoff only after a drain made progress.
+	fetched atomic.Bool
 }
 
 // NewDrain builds a drain.
@@ -244,6 +254,14 @@ func (d *Drain) Run(ctx context.Context) {
 		}
 		d.setPaused("")
 		msgs, err := d.fetch.Fetch(ctx)
+		if len(msgs) > 0 {
+			// Messages delivered before a fetch error are settled, not left
+			// to the ack wait.
+			d.process(ctx, msgs)
+		}
+		if err == nil {
+			d.fetched.Store(true)
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return
@@ -262,11 +280,12 @@ func (d *Drain) Run(ctx context.Context) {
 			// The idle tick: a refusal burst that ended inside the log
 			// interval is written now.
 			d.verifier.FlushRefusalLog()
-			continue
 		}
-		d.process(ctx, msgs)
 	}
 }
+
+// progressed reports whether a fetch of this drain succeeded.
+func (d *Drain) progressed() bool { return d.fetched.Load() }
 
 // mainSideFault is the reason every message would fail on Main's side, or
 // "".
@@ -337,12 +356,69 @@ func (d *Drain) process(ctx context.Context, msgs []DrainMessage) {
 	}
 	results, err := d.ingestBatch(ictx, inputs)
 	if err != nil {
-		d.logger.Warn("security signal drain: ingest failed; the batch is redelivered", "signals", len(items), "err", err)
-		for _, it := range items {
-			d.nak(it.msg, DrainReasonTransient)
+		if len(items) > 1 && storageRefused(err) {
+			// The database refused a row for its data: ingest each signal
+			// on its own, so the one it refuses cannot hold back the rest.
+			for _, it := range items {
+				d.settle(ictx, []drainItem{it})
+			}
+			return
 		}
+		d.failBatch(items, err)
 		return
 	}
+	d.settleResults(items, results)
+}
+
+// settle ingests items in one transaction and settles them (the
+// one-at-a-time path after the database refused a batch).
+func (d *Drain) settle(ctx context.Context, items []drainItem) {
+	inputs := make([]Input, len(items))
+	for n, it := range items {
+		inputs[n] = it.in
+	}
+	results, err := d.ingestBatch(ctx, inputs)
+	if err != nil {
+		d.failBatch(items, err)
+		return
+	}
+	d.settleResults(items, results)
+}
+
+// failBatch settles items whose transaction failed: a single signal the
+// database refused for its data is terminated, anything else is nak'd.
+func (d *Drain) failBatch(items []drainItem, err error) {
+	if len(items) == 1 && storageRefused(err) {
+		d.logger.Warn("security signal drain: the database refused the signal's row; terminated",
+			"event_id", items[0].in.EventID, "sqlstate", sqlState(err))
+		d.term(items[0].msg, DrainReasonStorageRefused)
+		return
+	}
+	d.logger.Warn("security signal drain: ingest failed; redelivered", "signals", len(items), "err", err)
+	for _, it := range items {
+		d.nak(it.msg, DrainReasonTransient)
+	}
+}
+
+// storageRefused reports a database refusal of the data itself (SQLSTATE
+// class 22, data exception, or 23, integrity constraint violation), which
+// no redelivery can change; a lost connection or a serialization failure
+// is not one.
+func storageRefused(err error) bool {
+	c := sqlState(err)
+	return strings.HasPrefix(c, "22") || strings.HasPrefix(c, "23")
+}
+
+func sqlState(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code
+	}
+	return ""
+}
+
+// settleResults acks, naks or terminates each item by its ingest result.
+func (d *Drain) settleResults(items []drainItem, results []BatchResult) {
 	for n, r := range results {
 		m := items[n].msg
 		if r.Err == nil {
