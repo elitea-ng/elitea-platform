@@ -185,6 +185,38 @@ The ingest step never upgrades the value a producer sets. A `stale_lease` or `re
 
 **Counting.** The metric `elitea_security_signal_ingest_total` counts every signal offered to ingest by `result`: `ingested`, `subject_withheld`, `duplicate`, `coalesced` (folded into a window, see below; a folded signal whose person is pending erasure counts as `subject_withheld`), `rejected` (with a bounded `reason`: `type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `key_missing`, `severity_overrides`; a signal refused for a missing key counts `key_missing` even when another check would also refuse it) or `failed` (a database error). A count is taken when the ingest step returns, so a signal whose surrounding transaction later rolls back is still counted.
 
+### Signals raised while a request is answered: a bounded buffer with two budgets
+
+A refusal that Elitea decides while it answers a request (a refused credential, a refused call) never waits for the signal ledger. The request's signal goes into a bounded queue in the memory of the Elitea replica, and the request is answered at once. A background worker writes the queue to the ledger in batches, one database transaction per batch, through the same ingest step as every other signal. Signals that Elitea raises outside a request (an admin change, a decision made inside a database transaction) are written in that transaction and do not use the queue. This release adds the queue; the request refusals that raise signals through it come with later releases.
+
+**Two budgets.** The queue has one budget for signals raised before the caller was authenticated and a separate budget for signals of an authenticated caller. The code that raises a signal says which budget it belongs to. A flood of unauthenticated refusals can fill only its own budget: a detection about a signed-in caller, such as `access.cross_tenant`, still has room, and the worker writes authenticated signals first.
+
+| Setting | Value in this release |
+| --- | --- |
+| Authenticated budget | 4 096 signals per replica |
+| Pre-authentication budget | 1 024 signals per replica |
+| Batch | Up to 256 signals per transaction |
+| Write interval | Every 250 ms, or at once when a signal arrives |
+| Final write on shutdown | Up to 5 seconds |
+
+These values are fixed in this release; a later release adds chart values for them.
+
+**A full budget drops and counts, and never blocks.** When a budget is full, the new signal is dropped and counted; a signal already in the queue is never pushed out. Adding a signal to the queue takes the same short, constant time whether the budget is full or not. A batch whose transaction fails (the database is unreachable, for example) is dropped and counted, not retried, so a database outage cannot keep the queue full. A single signal that the ingest step refuses is counted there (`elitea_security_signal_ingest_total`, `result` `rejected`) and not again here.
+
+**Counting.** The metric `elitea_security_signals_dropped_total` counts every signal lost before the ledger, by `reason`:
+
+| Reason | Meaning |
+| --- | --- |
+| `buffer_full_preauth` | The pre-authentication budget was full. |
+| `buffer_full_authed` | The authenticated budget was full. |
+| `ingest_error` | The transaction of the signal's batch failed. |
+| `closed` | The signal was raised while the replica was shutting down. |
+| `shutdown_deadline` | The replica's final write did not finish within its deadline. |
+
+The label carries the reason only: no signal content, user or client address. Each replica counts its own signals; the counter is summed across replicas when it is exported with the other signal metrics (a later release adds the export and its alert).
+
+**Shutdown and crashes.** On a graceful shutdown the replica stops taking new signals after it stops serving requests, and writes everything it accepted, for up to 5 seconds. A replica that is killed without a shutdown (an out-of-memory kill) loses what its queue held: at most the two budgets and the one batch being written. That loss cannot be counted, because the process that would count it is gone; the pod restart is the visible trace.
+
 ### Security signal keys
 
 Five keys protect the signal ledger and what leaves it. None of them is stored in the database, and the chart renders no key material: each key is a file in a mounted Kubernetes Secret, and Elitea reads the file named by an environment variable. The key bootstrap tool in the elitea-main image creates each missing key Secret once and never changes an existing one (see [Security signal keys](/deployment/operations#security-signal-keys) in Day-2 operations); a later release adds the chart's hook Job that runs it on install and upgrade, and the chart values that mount the Secrets or point at your own.
