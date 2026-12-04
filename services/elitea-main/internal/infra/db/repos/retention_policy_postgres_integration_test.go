@@ -1,7 +1,8 @@
 package repos
 
 // The retention class security_signal (ADR-0058 decision 7, issue 2331)
-// against a real PostgreSQL built from the ledgered migrations (shared 0300).
+// against a real PostgreSQL built from the ledgered migrations (shared 0300,
+// and 0304 of the epoch sweeper, issue 2631).
 // Requires ELITEA_TEST_DATABASE_URL; skips otherwise.
 
 import (
@@ -20,32 +21,37 @@ func TestRetentionClassSecuritySignal(t *testing.T) {
 	store := NewRetentionPolicyRepo(pool)
 	ctx := context.Background()
 
-	// The seeded platform row: a 30-day floor, keep forever (nothing
-	// enforces a maximum before the epoch sweeper, #2631), no override.
+	// The seeded platform row: a 30-day floor, 400 days (shared 0304 moved
+	// the untouched 0300 seed once the epoch sweeper enforced it, #2631), no
+	// override, never edited.
 	seeded, err := store.PlatformPolicy(ctx, retention.ClassSecuritySignal)
 	if err != nil {
 		t.Fatalf("seeded row: %v", err)
 	}
-	if seeded.MinAgeDays != 30 || seeded.MaxAgeDays != nil || seeded.AllowProjectOverride || seeded.UpdatedBy != nil {
-		t.Fatalf("seeded row = %+v, want min 30, keep forever, no override, never edited", seeded)
+	if seeded.MinAgeDays != 30 || seeded.MaxAgeDays == nil || *seeded.MaxAgeDays != 400 || seeded.AllowProjectOverride || seeded.UpdatedBy != nil {
+		t.Fatalf("seeded row = %+v, want min 30, 400 days, no override, never edited", seeded)
 	}
 
-	// A platform row saves.
-	saved, err := store.SetPlatformPolicy(ctx, retention.Policy{Class: retention.ClassSecuritySignal, MinAgeDays: 30}, 1, nil)
-	if err != nil {
-		t.Fatalf("save: %v", err)
-	}
-	if saved.UpdatedBy == nil || *saved.UpdatedBy != 1 || saved.MaxAgeDays != nil {
-		t.Fatalf("saved = %+v", saved)
-	}
-	// A maximum nothing enforces yet is refused, and the row stays.
+	// A maximum below the 30-day floor is refused, and the row stays.
 	if _, err := store.SetPlatformPolicy(ctx, retention.Policy{
-		Class: retention.ClassSecuritySignal, MinAgeDays: 30, MaxAgeDays: ptrInt(400),
-	}, 1, nil); err == nil || !strings.Contains(err.Error(), retention.ErrNotEnforced.Error()) {
-		t.Fatalf("a 400-day maximum = %v, want ErrNotEnforced", err)
+		Class: retention.ClassSecuritySignal, MinAgeDays: 30, MaxAgeDays: ptrInt(29),
+	}, 1, nil); err == nil || !strings.Contains(err.Error(), "between 30 and 36500") {
+		t.Fatalf("a 29-day maximum = %v, want the floor refusal", err)
 	}
-	if again, err := store.PlatformPolicy(ctx, retention.ClassSecuritySignal); err != nil || again.MaxAgeDays != nil {
-		t.Fatalf("after a refused save = %+v, %v; want keep forever", again, err)
+	if again, err := store.PlatformPolicy(ctx, retention.ClassSecuritySignal); err != nil || again.MaxAgeDays == nil || *again.MaxAgeDays != 400 {
+		t.Fatalf("after a refused save = %+v, %v; want 400 days", again, err)
+	}
+
+	// A maximum saves, and so does keep forever.
+	saved, err := store.SetPlatformPolicy(ctx, retention.Policy{
+		Class: retention.ClassSecuritySignal, MinAgeDays: 30, MaxAgeDays: ptrInt(90),
+	}, 1, nil)
+	if err != nil || saved.UpdatedBy == nil || *saved.UpdatedBy != 1 || saved.MaxAgeDays == nil || *saved.MaxAgeDays != 90 {
+		t.Fatalf("save 90 days = %+v, %v", saved, err)
+	}
+	saved, err = store.SetPlatformPolicy(ctx, retention.Policy{Class: retention.ClassSecuritySignal, MinAgeDays: 30}, 1, nil)
+	if err != nil || saved.MaxAgeDays != nil {
+		t.Fatalf("save keep forever = %+v, %v", saved, err)
 	}
 
 	// The CHECK admits the eight classes and nothing else.

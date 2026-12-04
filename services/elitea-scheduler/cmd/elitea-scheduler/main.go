@@ -27,6 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/pricesync"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/retentionpolicy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securityauditretention"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/securitysignalretention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/syncretention"
 )
 
@@ -185,6 +186,24 @@ func main() {
 		go runRoutine(ctx, routineStore, logger, "scheduler.security_audit_outbox_retention",
 			"Deletes exported security audit outbox rows older than the retention window.",
 			secAuditSweeper.Interval(), time.Minute, secAuditSweeper.Pass)
+	}
+
+	// Security signal ledger retention (ADR-0058 decision 7, E0.7a2, issue
+	// 2631): deletes whole closed epochs of elitea_runtime.security_signals
+	// whose newest row is older than the security_signal maximum. The
+	// platform row applies whether or not an administrator saved it (seeded
+	// 400 days); keep forever deletes nothing. The ledger's DELETE trigger
+	// admits only such rows. Gated on maintenance like the audit sweeps.
+	if signalSweeper, signalErr := securitysignalretention.New(
+		pool, maintenanceSwitch.Active,
+		retentionpolicy.NewPlatformReader(pool, retentionpolicy.ClassSecuritySignal),
+		securitysignalretention.Config{}, logger,
+	); signalErr != nil {
+		slog.Error("security signal retention did not start; the signal ledger keeps every epoch", "err", signalErr)
+	} else {
+		go runRoutine(ctx, routineStore, logger, "scheduler.security_signal_retention",
+			"Deletes closed security signal epochs whose newest signal is older than the retention maximum.",
+			signalSweeper.Interval(), time.Minute, signalSweeper.Pass)
 	}
 
 	// Incremental-sync tombstone retention (ADR-0025 WP6, elitea-main tenant

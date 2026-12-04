@@ -289,6 +289,11 @@ type IngesterConfig struct {
 	// Now is the ingest clock that picks a signal's coalescing window;
 	// nil means time.Now. Tests set it.
 	Now func() time.Time
+	// EpochNow replaces the database clock in epoch rotation (epoch.go),
+	// compared with the first row's recorded_at of the partition's open
+	// epoch; nil, the production default, uses the database clock. Separate
+	// from Now so a test that moves the window clock does not rotate epochs.
+	EpochNow func() time.Time
 	// Authors resolves source records to authors, by provenance kind; nil
 	// means BuiltinAuthorResolvers().
 	Authors map[string]AuthorResolver
@@ -337,7 +342,7 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 	}
 	return &Ingester{
 		registry: cfg.Registry, keys: cfg.Keys, overrides: cfg.Overrides,
-		appender: NewAppender(cfg.Meter), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
+		appender: NewAppenderWithClock(cfg.Meter, cfg.EpochNow), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
 		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
 		drops: newFieldDropMetrics(cfg.Meter), dropped: newDroppedCounter(cfg.Meter),
 	}
