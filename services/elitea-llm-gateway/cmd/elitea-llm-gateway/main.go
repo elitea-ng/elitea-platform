@@ -55,6 +55,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/hopmarker"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/infra/nats"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
+	gatewaymetrics "github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
@@ -1181,6 +1182,10 @@ type gatewayMetric struct {
 	// samples, when set, writes one labelled line per sample in place of
 	// the single unlabelled value of v.
 	samples func() []metricSample
+	// family, when set, is a labelled family of internal/metrics (a
+	// counter or a histogram, ADR-0058 E1.10a) that writes its own HELP,
+	// TYPE and series; v is unused.
+	family *gatewaymetrics.Family
 }
 
 // metricSample is one labelled line of a gatewayMetric.
@@ -1397,6 +1402,12 @@ func gatewayMetrics(extra ...gatewayMetric) []gatewayMetric {
 	// ADR-0058 E1.4a (#2345): the security signal publisher's plain
 	// counters.
 	metrics = append(metrics, signalPublisherMetrics()...)
+	// ADR-0058 E1.10a (#2351): the labelled families (requests, latency,
+	// refusals by reason, guardrail outcomes, publish failures by type).
+	// Every label value is from a closed set; no identity is ever a label.
+	for _, f := range gatewaymetrics.Families() {
+		metrics = append(metrics, gatewayMetric{name: f.Name, kind: f.Kind, help: f.Help, family: f})
+	}
 	return metrics
 }
 
@@ -1497,6 +1508,10 @@ func makeMetricsHandler(metrics []gatewayMetric) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var b strings.Builder
 		for _, m := range metrics {
+			if m.family != nil {
+				m.family.Write(&b)
+				continue
+			}
 			if m.v == nil {
 				b.WriteString("# UNPUBLISHED " + m.name + "\n")
 				continue

@@ -198,7 +198,7 @@ func normaliseVoiceProviderType(providerType string) string {
 // that is the correct implementation today rather than a stub.
 func (h *Handler) ListProviderVoices(w http.ResponseWriter, r *http.Request) {
 	if !h.verifyIdentity(r.Header) {
-		writeError(w, http.StatusForbidden, "permission_error", "invalid identity signature", "")
+		writeIdentityRefusal(w)
 		return
 	}
 

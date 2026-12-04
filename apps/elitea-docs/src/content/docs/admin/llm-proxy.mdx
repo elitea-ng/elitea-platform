@@ -169,7 +169,7 @@ When `GATEWAY_NATS_URL` is set, the gateway can publish a security signal for a 
 **What is counted** on the gateway's `/metrics`:
 
 - `gateway_security_signal_dropped_total`: signals dropped before publishing. The buffer was full (the newest signal is dropped and the queued ones are kept), the signal did not match its format, or the gateway was shutting down.
-- `gateway_security_signal_publish_failed_total`: signals not published. The stream refused the message (it is full, or the gateway may not publish there), the publish failed (no NATS connection, a timeout), or the gateway has no signing key. Without a signing key nothing is published, because Elitea refuses unsigned messages.
+- `gateway_security_signal_publish_failed_total{type}`: signals not published, by signal type (see [Gateway metrics](#gateway-metrics)). The stream refused the message (it is full, or the gateway may not publish there), the publish failed (no NATS connection, a timeout), or the gateway has no signing key. Without a signing key nothing is published, because Elitea refuses unsigned messages.
 
 A signal that has a guardrail verdict or request-log row is not lost when it is dropped or not published: the reconcile routine rebuilds it from that row (for a rate, throttle or budget refusal, in a later release; see [Rate, throttle and budget refusals](#rate-throttle-and-budget-refusals)). Three kinds have no row: `content.provider_refusal`, sign-in refusals at the edge (`access.authn_failed`), and egress refusals at the gateway (`egress.host_refused`). For them the loss is reported as [`platform.signal_dropped`](#signals-the-gateway-could-not-publish). At shutdown the gateway publishes what is still in the buffer, for up to 3 seconds, before it closes NATS.
 
@@ -201,6 +201,25 @@ For the three kinds of signal with no row to rebuild them from, the gateway also
 Every 30 seconds one Elitea replica (the others wait on an advisory lock) reads the table. For `content.provider_refusal`, `access.authn_failed` and `egress.host_refused` it raises one [`platform.signal_dropped`](/reference/security-signal-types) for each row whose count grew, with the number of signals lost since its last look as the signal's count and the dropped type as its label, and records what it saw in the same transaction. The signal never names the gateway replica. A second Elitea replica or a restart cannot raise the same increase twice. A row whose count went down (a replica id reused) starts a new episode. Rows a replica has not written for a day are deleted once Elitea has seen their whole count; a replica that comes back after that writes its row again starting from the count Elitea already saw, so no loss is raised twice. Lost signals of the other types raise nothing: they have a row and the reconcile routine rebuilds them later.
 
 During a long outage of the stream, each read that sees a count grow raises its own `platform.signal_dropped` per type and gateway replica, about two a minute, each with its own count. Such a raise is a summary, which the ledger never folds into a coalescing window. The [operations runbook](/deployment/operations#security-signals-do-not-arrive) explains what to check.
+
+## Gateway metrics
+
+Besides its plain counters, the gateway's `/metrics` (the listener and route it always had, scraped by the chart's PodMonitor) serves labelled counters for requests, latency, refusals and guardrail outcomes. **No identity is ever a label.** No gateway series has a `user`, `project`, `agent`, `application`, `tenant` or `execution` label, and none ever will: an identity label would turn a metrics scrape into a list of who called what, and would make the series count grow with your users. Every label value comes from a closed list in the gateway code. A value outside its list is counted as `other`, never as the raw text, so no route path, error message or identifier reaches a series. A test fails if a family gains a label outside its list.
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `gateway_requests_total` | counter | `route_class` (`inference`, `metered`, `other`), `status_class` (`2xx`, `3xx`, `4xx`, `5xx`, `other`) |
+| `gateway_request_duration_seconds` | histogram | `route_class` |
+| `gateway_refusals_total` | counter | `reason` (below) |
+| `gateway_guardrail_outcomes_total` | counter | `stage` (`input`, `output`), `outcome` (`pass`, `flagged`, `warned`, `masked`, `blocked`, `error_open`, `error_closed`) |
+| `gateway_security_signal_publish_failed_total` | counter | `type`: the signal type, from the types the gateway publishes |
+
+- **Route class, not route.** A route's class comes from the gateway's one pinned route list (the same list that classes routes for the analytics pages). A request that matched no route is `other`. A realtime upgrade (status 101) is status class `other`.
+- **Latency.** The time from admission to the end of the response, streams included. The buckets are fixed: 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120 and 300 seconds.
+- **Refusals.** Every request answered with a 4xx or 5xx status is counted once, by the reason mapped from the gateway's refusal code: `guardrail_blocked`, `guardrail_unavailable` (a detector failed on a fail-closed entry), `rate_limited` (an authored rate limit or a throttle), `budget_exceeded` (a project or member ceiling, or a provider quota refusal), `model_not_allowed`, `loop_breaker` (the loop breaker or a detected routing loop), `identity_refused` (an identity signature the gateway refused), and `other` for everything else, provider errors included. The reason is taken where the request-log row is sealed, so the counter and the log cannot disagree.
+- **Fail-open.** `outcome="error_open"` counts a detector that failed on an entry with fail mode open: the request was served without that detector's inspection. Alert on its rate.
+- **Zero series.** Every series of the closed lists, `other` included, is served at `0` from the first scrape (the histogram for each route class), so `increase()` sees the first event. A handler that fails before it answers is counted as a `5xx`.
+- Counts live in each replica's memory and start at zero when it starts; sum them over the replicas. A gateway without a database (no request log) still counts requests, latency and refusals; it has no guardrail verdicts to count.
 
 ## Read status, usage, logs, and alerts
 

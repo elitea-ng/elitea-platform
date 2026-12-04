@@ -134,6 +134,7 @@ func DecodeGatewaySignal(subject, eventID string, body []byte) (Input, error) {
 		Disposition: Disposition(w.Disposition),
 		Origin:      OriginServer,
 		Actor:       InputActor{Type: "unknown"},
+		producer:    "gateway",
 	}
 	if w.UserID > 0 {
 		in.Actor = InputActor{Type: "user", UserID: w.UserID, Role: "subject"}

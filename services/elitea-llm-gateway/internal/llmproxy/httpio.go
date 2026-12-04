@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
@@ -103,7 +104,28 @@ func writeError(w http.ResponseWriter, status int, errType, message, code string
 		}
 		sink.SetErrorCode(classification)
 	}
+	setRefusalCode(w, code)
 	writeJSON(w, status, openAIError{Error: openAIErrorFields{Message: message, Type: errType, Code: code}})
+}
+
+// setRefusalCode names the specific refusal code for the refusal reason of
+// the labelled metrics (ADR-0058 E1.10a), when the request log's writer is
+// in the chain. An empty code names nothing.
+func setRefusalCode(w http.ResponseWriter, code string) {
+	if code == "" {
+		return
+	}
+	if sink, ok := w.(requestlog.RefusalCodeSetter); ok {
+		sink.SetRefusalCode(code)
+	}
+}
+
+// writeIdentityRefusal answers a request whose identity signature did not
+// verify: 403 permission_error, the body unchanged, and the refusal counted
+// as identity_refused.
+func writeIdentityRefusal(w http.ResponseWriter) {
+	setRefusalCode(w, metrics.RefusalCodeIdentitySignature)
+	writeError(w, http.StatusForbidden, "permission_error", "invalid identity signature", "")
 }
 
 // statusAndType maps a *schemas.BifrostError to the gateway's HTTP status and
@@ -206,6 +228,7 @@ func (h *Handler) writeOpenAIErrorContext(ctx context.Context, w http.ResponseWr
 	if sink, ok := w.(requestlog.ErrorCodeSetter); ok {
 		sink.SetErrorCode(orDefault(code, errType))
 	}
+	setRefusalCode(w, code)
 	r := refusalFromBifrostError(ctx, bErr, status, errType, code)
 	gatewaycodes.RecordRefusal(ctx, r)
 	writeJSON(w, status, body)

@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // auditExportAtBoot builds the SIEM audit export (ADR-0042 decision 3, #1494)
@@ -33,7 +34,10 @@ import (
 // metrics (ADR-0059 R2.10a: active elevations, activations). With no
 // exporter configured, the listener still starts when the address is set,
 // and serves those alone, so the breaker, kill switch and break-glass alerts
-// work on every install.
+// work on every install. It also serves the security signal metrics
+// (ADR-0058 E0.11a: elitea_security_signals_total, the dropped counter, the
+// ingest lag and the reconciled counter), so the listener starts whenever
+// its address is set.
 func auditExportAtBoot(
 	ctx context.Context,
 	lookup func(string) (string, bool),
@@ -41,6 +45,7 @@ func auditExportAtBoot(
 	pool *pgxpool.Pool,
 	safetyMetrics *breaker.Metrics,
 	breakGlassMetrics *adminaccess.BreakGlassMetrics,
+	signalMetrics *securitysignal.SignalMetrics,
 	logger *slog.Logger,
 ) (service *auditexport.Service, closeFn func(context.Context) error, err error) {
 	cfg, err := auditexport.ConfigFromEnv(lookup)
@@ -53,6 +58,13 @@ func auditExportAtBoot(
 	}
 	if breakGlassMetrics != nil {
 		extra = append(extra, breakGlassMetrics)
+	}
+	if signalMetrics != nil {
+		extra = append(extra, signalMetrics)
+	} else {
+		// installSecuritySignals runs in main() before the server starts,
+		// so this is a wiring fault: say so rather than serve no series.
+		logger.Error("security signal metrics are not served: the signal ingester was not installed before the metrics listener")
 	}
 	if !cfg.Enabled() {
 		if cfg.MetricsAddr != "" && len(extra) > 0 {
@@ -100,22 +112,27 @@ func (m mainMetrics) WriteTextContext(ctx context.Context, w io.Writer) error {
 	return nil
 }
 
-// serveSafetyMetrics serves GET /metrics with the runtime safety and
-// break-glass metrics alone, on an install with no audit exporter. closeFn
-// stops it.
-func serveSafetyMetrics(ctx context.Context, addr string, metrics mainMetrics, logger *slog.Logger) func(context.Context) error {
+// metricsMux answers GET /metrics with metrics.
+func metricsMux(metrics mainMetrics) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_ = metrics.WriteTextContext(r.Context(), w)
 	}))
-	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	return mux
+}
+
+// serveSafetyMetrics serves GET /metrics with the runtime safety and
+// break-glass metrics alone, on an install with no audit exporter. closeFn
+// stops it.
+func serveSafetyMetrics(ctx context.Context, addr string, metrics mainMetrics, logger *slog.Logger) func(context.Context) error {
+	server := &http.Server{Addr: addr, Handler: metricsMux(metrics), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("metrics listener stopped", "addr", addr, "err", err)
 		}
 	}()
-	logger.Info("metrics listener started (runtime safety, break-glass)", "addr", addr)
+	logger.Info("metrics listener started (runtime safety, break-glass, security signals)", "addr", addr)
 	return server.Shutdown
 }
 
