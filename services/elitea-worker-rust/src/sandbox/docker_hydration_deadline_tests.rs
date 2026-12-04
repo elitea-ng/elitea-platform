@@ -360,6 +360,7 @@ impl DeliveryFixture {
             expires_at_unix_millis: now + 30_000,
             generation: 1,
             dependency_bundle_sha256: vec![],
+            skill_script_sha256: Vec::new(),
         };
         let sign = |claims: &SandboxJobGrantClaimsV1| {
             let bytes = claims.encode_to_vec();

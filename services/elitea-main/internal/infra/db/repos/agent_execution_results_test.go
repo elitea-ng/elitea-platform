@@ -19,8 +19,9 @@ type currentAgentTerminalWriterStub struct {
 	existingSkills string
 	hitl           sqlcgen.FinalizeCurrentAgentHITLPauseParams
 	full           sqlcgen.FinalizeCurrentAgentFullMessageParams
-	attachments    []sqlcgen.UpdateCurrentAgentAttachmentContentParams
-	attachmentRows int64
+	attachments      []sqlcgen.UpdateCurrentAgentAttachmentContentParams
+	outputAttachments []sqlcgen.InsertCurrentAgentAttachmentItemParams
+	attachmentRows   int64
 	attachmentErr  error
 	deletedText    sqlcgen.DeleteCurrentAgentProvisionalTextParams
 }
@@ -60,6 +61,14 @@ func (s *currentAgentTerminalWriterStub) UpdateCurrentAgentAttachmentContent(
 		return 0, s.attachmentErr
 	}
 	return s.attachmentRows, nil
+}
+
+func (s *currentAgentTerminalWriterStub) InsertCurrentAgentAttachmentItem(
+	_ context.Context,
+	arg sqlcgen.InsertCurrentAgentAttachmentItemParams,
+) error {
+	s.outputAttachments = append(s.outputAttachments, arg)
+	return nil
 }
 
 func (s *currentAgentTerminalWriterStub) FinalizeCurrentAgentFullMessage(

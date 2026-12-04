@@ -127,6 +127,13 @@ func (e pgxExecutor) UpdateCurrentAgentAttachmentContent(
 	return sqlcgen.New(e.queryer).UpdateCurrentAgentAttachmentContent(ctx, arg)
 }
 
+func (e pgxExecutor) InsertCurrentAgentAttachmentItem(
+	ctx context.Context,
+	arg sqlcgen.InsertCurrentAgentAttachmentItemParams,
+) error {
+	return sqlcgen.New(e.queryer).InsertCurrentAgentAttachmentItem(ctx, arg)
+}
+
 func (e pgxExecutor) FinalizeCurrentAgentFullMessage(
 	ctx context.Context,
 	arg sqlcgen.FinalizeCurrentAgentFullMessageParams,

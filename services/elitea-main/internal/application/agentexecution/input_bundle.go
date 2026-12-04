@@ -182,10 +182,55 @@ func validateAuthoritativeInput(input *runtimev1.AgentExecutionInputV1) error {
 		input.ExecutionGeneration == nil || input.GetExecutionGeneration() == "" ||
 		(input.StepsLimit != nil && input.GetStepsLimit() <= 0) ||
 		(input.GetHitlResume() && input.HitlAction == nil && !nonEmptyJSONArray(input.GetHitlDecisions())) ||
-		!validDelegatedCredentialReferences(input.GetMcpTokenReferences()) {
+		!validDelegatedCredentialReferences(input.GetMcpTokenReferences()) ||
+		!validSkillExecutionItems(input.GetSkillItems()) {
 		return ErrInvalidAuthoritativeAgentInput
 	}
 	return nil
+}
+
+func validSkillExecutionItems(items []*runtimev1.SkillExecutionItemV1) bool {
+	if len(items) > 64 {
+		return false
+	}
+	for _, item := range items {
+		if item == nil || len(item.ProtoReflect().GetUnknown()) != 0 ||
+			strings.TrimSpace(item.GetName()) == "" ||
+			len(item.GetName()) > 256 ||
+			len(item.GetArgumentHint()) > 256 ||
+			len(item.GetFilesManifest()) > 256 {
+			return false
+		}
+		if trust := item.GetTrustState(); trust != "" && trust != "trusted" && trust != "untrusted" {
+			return false
+		}
+		if manifest := item.GetManifestSha256(); manifest != "" && !validHexSHA256(manifest) {
+			return false
+		}
+		for _, entry := range item.GetFilesManifest() {
+			if entry == nil || len(entry.ProtoReflect().GetUnknown()) != 0 ||
+				entry.GetPath() == "" || len(entry.GetPath()) > 256 ||
+				strings.Contains(entry.GetPath(), "..") ||
+				strings.HasPrefix(entry.GetPath(), "/") ||
+				!validHexSHA256(entry.GetSha256()) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func validHexSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
 }
 
 // validDelegatedCredentialReferences bounds a wake's mcp_token_references

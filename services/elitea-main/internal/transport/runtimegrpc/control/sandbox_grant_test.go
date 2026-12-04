@@ -127,3 +127,98 @@ func TestSandboxGrantBindsVerifiedScopePeerAudienceAndRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestSandboxGrantSkillScriptSpecBindingAndAirGapValidation(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, 32))
+	now := time.Unix(1000, 0)
+	issuer, err := NewSandboxGrantIssuer("key-1", key, []string{"sandbox-prod"}, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	validSpec := func() *runtimev1.SkillScriptSpecV1 {
+		return &runtimev1.SkillScriptSpecV1{
+			SkillVersionId: 42,
+			ManifestSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			ScriptPath:     "scripts/run_report.py",
+			Args:           []string{"--format", "csv"},
+			EnvEmpty:       true,
+			NetworkNone:    true,
+			TimeoutSeconds: 45,
+			InputArtifacts: []*runtimev1.SkillScriptInputArtifactV1{
+				{ArtifactId: "att-1", Path: "input.csv", Sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", SizeBytes: 512},
+			},
+		}
+	}
+
+	type testCase struct {
+		name   string
+		mutate func(*runtimev1.AuthorizeSandboxJobRequestV1)
+		want   codes.Code
+	}
+	cases := []testCase{
+		{name: "valid", mutate: func(*runtimev1.AuthorizeSandboxJobRequestV1) {}, want: codes.OK},
+		{name: "not_airgapped_network", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.NetworkNone = false }, want: codes.InvalidArgument},
+		{name: "not_empty_env", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.EnvEmpty = false }, want: codes.InvalidArgument},
+		{name: "bad_script_dir", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.ScriptPath = "references/hack.py" }, want: codes.InvalidArgument},
+		{name: "script_traversal", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.ScriptPath = "scripts/../hack.py" }, want: codes.InvalidArgument},
+		{name: "timeout_over_max", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.TimeoutSeconds = 121 }, want: codes.InvalidArgument},
+		{name: "too_many_args", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.Args = make([]string, 33) }, want: codes.InvalidArgument},
+		{name: "cancel_only_rejected", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.CancelOnly = true }, want: codes.InvalidArgument},
+		{name: "bundle_mixed_rejected", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.DependencyBundleSha256 = bytes.Repeat([]byte{9}, 32) }, want: codes.InvalidArgument},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := []string{}
+			lease := validLease()
+			command := &runtimev1.WorkerCommandV1{
+				CommandId:         lease.Fence.CommandID,
+				ExecutionId:       lease.Fence.ExecutionID,
+				Generation:        lease.Fence.Generation,
+				TenantId:          "tenant",
+				ResourceProjectId: "2",
+				CommandType:       runtimev1.WorkerCommandTypeV1_WORKER_COMMAND_TYPE_V1_AGENT_EXECUTE_APPLICATION,
+			}
+			identity := identityForFence(lease.Fence)
+			identity.TenantId = "tenant"
+			identity.ResourceProjectId = "2"
+			req := &runtimev1.AuthorizeSandboxJobRequestV1{
+				Identity:      identity,
+				Fence:         fenceProto(lease.Fence),
+				ActivationId:  "node/skill-1",
+				RequestDigest: bytes.Repeat([]byte{4}, 32),
+				Audience:      "sandbox-prod",
+				SkillScript:   validSpec(),
+			}
+			tc.mutate(req)
+			cfg := testControlServerConfig()
+			cfg.SandboxGrants = issuer
+			cfg.SandboxBundles = true
+			srv, err := NewServer(cfg, workloadAuthorizerStub{calls: &calls}, sandboxVerifierStub{command: command}, claimControllerStub{calls: &calls, lease: lease}, inputResolverStub{calls: &calls, manifest: validManifest()}, &settlementControllerStub{calls: &calls})
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := srv.AuthorizeSandboxJob(context.Background(), req)
+			if tc.want != codes.OK {
+				if status.Code(err) != tc.want {
+					t.Fatalf("%s: got %v, want %v", tc.name, status.Code(err), tc.want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			claims := &runtimev1.SandboxJobGrantClaimsV1{}
+			if err := proto.Unmarshal(resp.GetGrant().GetClaimsBytes(), claims); err != nil {
+				t.Fatal(err)
+			}
+			expectedDigest, err := validateAndDigestSkillScriptSpec(req.SkillScript, req.CancelOnly, len(req.DependencyBundleSha256) > 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if claims.Revision != 1 || !bytes.Equal(claims.SkillScriptSha256, expectedDigest) {
+				t.Fatalf("grant claims mismatch: rev=%d len=%d", claims.Revision, len(claims.SkillScriptSha256))
+			}
+		})
+	}
+}

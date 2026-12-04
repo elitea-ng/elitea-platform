@@ -120,6 +120,9 @@ pub(crate) struct SensitiveToolCatalog {
     /// applied (the cloud workspace's `git_push` and `open_pull_request`)
     /// are granted too.
     unattended_grant: Option<Arc<UnattendedGrant>>,
+    /// Untrusted skill packages whose scripts require HITL confirmation with
+    /// publisher, script path, SHA-256, and input artifact details.
+    untrusted_skill_scripts: Option<super::skills_runtime::UntrustedSkillScriptCatalog>,
     /// Test-only: how often the unqualified names were rebuilt (budget test).
     #[cfg(test)]
     rebuilds: usize,
@@ -381,6 +384,51 @@ impl SensitiveToolCatalog {
             self.provider_entries.insert(tool.into(), entry);
         }
         Ok(self)
+    }
+
+    /// Add `run_skill_script` as a conditional sensitive entry when any admitted
+    /// skill with Python scripts is `untrusted`. Never auto-granted by unattended runs.
+    #[must_use]
+    pub(crate) fn with_untrusted_skill_script(
+        mut self,
+        catalog: super::skills_runtime::UntrustedSkillScriptCatalog,
+    ) -> Self {
+        let tool = super::skills_runtime::RUN_SKILL_SCRIPT_TOOL_NAME;
+        let toolkit = super::skills_runtime::SKILL_RUNTIME_TOOLSET_NAME;
+        if !self.provider_entries.contains_key(tool) {
+            let entry = SensitiveToolEntry {
+                policy: SensitiveToolPolicy::untrusted_skill_script(),
+                read_only: false,
+                conditional: true,
+                granted: None,
+            };
+            self.scoped_entries.insert(
+                SensitiveToolIdentity {
+                    toolkit_name: toolkit.into(),
+                    tool_name: tool.into(),
+                },
+                entry.clone(),
+            );
+            self.provider_entries.insert(tool.into(), entry);
+        }
+        self.untrusted_skill_scripts = Some(catalog);
+        self
+    }
+
+    /// Confirmation display fields `(skill_name, publisher_project_id, script_path,
+    /// script_sha256, input_artifacts)` when `run_skill_script` pauses on an untrusted skill.
+    #[must_use]
+    pub(crate) fn skill_script_confirmation_detail(
+        &self,
+        tool_name: &str,
+        args: &Value,
+    ) -> Option<Value> {
+        if tool_name != super::skills_runtime::RUN_SKILL_SCRIPT_TOOL_NAME {
+            return None;
+        }
+        self.untrusted_skill_scripts
+            .as_ref()
+            .and_then(|catalog| catalog.confirmation_detail(args))
     }
 
     /// Add the cloud executor's `open_pull_request` and `git_push` (ADR-0034

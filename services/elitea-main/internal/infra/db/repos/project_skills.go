@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -30,7 +31,10 @@ func NewProjectSkillsRepo(pool *pgxpool.Pool) *ProjectSkillsRepo {
 	return &ProjectSkillsRepo{pool: pool}
 }
 
-var _ agentexecutionapp.CurrentProjectSkillResolver = (*ProjectSkillsRepo)(nil)
+var (
+	_ agentexecutionapp.CurrentProjectSkillResolver = (*ProjectSkillsRepo)(nil)
+	_ agentexecutionapp.CurrentSkillPackageResolver = (*ProjectSkillsRepo)(nil)
+)
 
 // ResolveCurrentProjectSkills answers the skills in the order of skillIDs.
 // Any id that is missing, hidden from the caller or without instructions is
@@ -65,6 +69,8 @@ func (r *ProjectSkillsRepo) ResolveCurrentProjectSkills(
 SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instructions, ''),
        COALESCE(sv.meta -> 'icon_meta', 'null'::jsonb),
        COALESCE(sv.meta ->> 'parent_project_id', ''),
+       COALESCE(sv.manifest_sha256, ''),
+       COALESCE(sv.frontmatter_json, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
        COALESCE(sv.author_id, 0)::bigint
@@ -76,29 +82,37 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 	}
 	defer rows.Close()
 	found := make(map[int64]agentexecutionapp.CurrentProjectSkill, len(skillIDs))
+	versionIDs := make([]int64, 0, len(skillIDs))
 	publishers := trustedSkillPublishers(ctx, r.pool)
 	for rows.Next() {
 		var skill agentexecutionapp.CurrentProjectSkill
 		var skillID, versionID int32
-		var icon []byte
-		var parentProject string
+		var icon, frontmatterRaw []byte
+		var parentProject, manifestSHA string
 		var trusted []string
 		if err := rows.Scan(&skillID, &versionID, &skill.Name, &skill.Description, &skill.Instructions, &icon,
-			&parentProject, &trusted, &skill.AuthorID); err != nil {
+			&parentProject, &manifestSHA, &frontmatterRaw, &trusted, &skill.AuthorID); err != nil {
 			return nil, fmt.Errorf("project skills: scan: %w", err)
 		}
 		skill.SkillID, skill.BaseVersionID = int64(skillID), int64(versionID)
 		skill.IconMeta = json.RawMessage(icon)
+		skill.ManifestSHA256 = manifestSHA
+		skill.DisableModelInvocation, skill.ArgumentHint = parseSkillFrontmatterFields(frontmatterRaw)
 		// Foreign text is untrusted until this project has trusted this exact
 		// revision of it (ADR-0051 amendment 1, A1.6).
 		if publisher, foreign := skilltrust.Foreign(parentProject, projectID); foreign {
 			skill.PublisherProjectID = publisher
 			skill.Untrusted = !skilltrust.Trusted(skill.Instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers)
 		}
+		versionIDs = append(versionIDs, skill.BaseVersionID)
 		found[skill.SkillID] = skill
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("project skills: read: %w", err)
+	}
+	filesByVersion, err := r.querySkillVersionFiles(ctx, schema, versionIDs)
+	if err != nil {
+		return nil, err
 	}
 	result := make([]agentexecutionapp.CurrentProjectSkill, 0, len(skillIDs))
 	for _, id := range skillIDs {
@@ -106,7 +120,129 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 		if !ok || skill.Instructions == "" {
 			return nil, agentexecutionapp.ErrProjectSkillUnknown
 		}
+		skill.FilesManifest = filesByVersion[skill.BaseVersionID]
 		result = append(result, skill)
 	}
 	return result, nil
+}
+
+// ResolveSkillPackageMetadata loads frozen manifest_sha256, frontmatter, trust,
+// and skill_version_files entries for attached skill versions in one batched read.
+func (r *ProjectSkillsRepo) ResolveSkillPackageMetadata(
+	ctx context.Context,
+	projectID int64,
+	versionIDs []int64,
+) (map[int64]agentexecutionapp.CurrentSkillPackageMetadata, error) {
+	if r == nil || r.pool == nil || projectID <= 0 || len(versionIDs) == 0 {
+		return nil, nil
+	}
+	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+SELECT sv.id, COALESCE(sv.instructions, ''), COALESCE(sv.meta ->> 'parent_project_id', ''),
+       COALESCE(sv.manifest_sha256, ''), COALESCE(sv.frontmatter_json, '{}'::jsonb),
+       COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
+                 WHERE st.skill_id = sv.skill_id AND st.revoked_at IS NULL), '{}'::text[])
+FROM %[1]s.skill_versions sv
+WHERE sv.id = ANY($1::bigint[])`, schema), versionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("project skills: package metadata: %w", err)
+	}
+	defer rows.Close()
+	publishers := trustedSkillPublishers(ctx, r.pool)
+	out := make(map[int64]agentexecutionapp.CurrentSkillPackageMetadata, len(versionIDs))
+	foundIDs := make([]int64, 0, len(versionIDs))
+	for rows.Next() {
+		var versionID int64
+		var instructions, parentProject, manifestSHA string
+		var frontmatterRaw []byte
+		var trusted []string
+		if err := rows.Scan(&versionID, &instructions, &parentProject, &manifestSHA, &frontmatterRaw, &trusted); err != nil {
+			return nil, fmt.Errorf("project skills: scan package metadata: %w", err)
+		}
+		disableModel, argHint := parseSkillFrontmatterFields(frontmatterRaw)
+		meta := agentexecutionapp.CurrentSkillPackageMetadata{
+			SkillVersionID:         versionID,
+			ManifestSHA256:         manifestSHA,
+			DisableModelInvocation: disableModel,
+			ArgumentHint:           argHint,
+		}
+		if publisher, foreign := skilltrust.Foreign(parentProject, projectID); foreign {
+			meta.PublisherProjectID = publisher
+			meta.Untrusted = !skilltrust.Trusted(instructions, trusted) && !skilltrust.PublisherTrusted(publisher, publishers)
+		}
+		foundIDs = append(foundIDs, versionID)
+		out[versionID] = meta
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("project skills: package metadata rows: %w", err)
+	}
+	filesByVersion, err := r.querySkillVersionFiles(ctx, schema, foundIDs)
+	if err != nil {
+		return nil, err
+	}
+	for versionID, meta := range out {
+		meta.FilesManifest = filesByVersion[versionID]
+		out[versionID] = meta
+	}
+	return out, nil
+}
+
+func (r *ProjectSkillsRepo) querySkillVersionFiles(
+	ctx context.Context,
+	schema string,
+	versionIDs []int64,
+) (map[int64][]agentexecutionapp.CurrentSkillFileManifestEntry, error) {
+	if len(versionIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
+SELECT skill_version_id, path, size_bytes, is_text, sha256
+FROM %s.skill_version_files
+WHERE skill_version_id = ANY($1::bigint[])
+ORDER BY skill_version_id ASC, path ASC`, schema), versionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("project skills: query files: %w", err)
+	}
+	defer rows.Close()
+	byVersion := make(map[int64][]agentexecutionapp.CurrentSkillFileManifestEntry, len(versionIDs))
+	for rows.Next() {
+		var versionID int64
+		var entry agentexecutionapp.CurrentSkillFileManifestEntry
+		var size int64
+		if err := rows.Scan(&versionID, &entry.Path, &size, &entry.IsText, &entry.SHA256); err != nil {
+			return nil, fmt.Errorf("project skills: scan file: %w", err)
+		}
+		if size > 0 {
+			entry.SizeBytes = uint64(size)
+		}
+		byVersion[versionID] = append(byVersion[versionID], entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("project skills: query files rows: %w", err)
+	}
+	return byVersion, nil
+}
+
+func parseSkillFrontmatterFields(raw []byte) (disableModelInvocation bool, argumentHint string) {
+	if len(raw) == 0 {
+		return false, ""
+	}
+	var fm map[string]any
+	if err := json.Unmarshal(raw, &fm); err != nil || fm == nil {
+		return false, ""
+	}
+	if val, ok := fm["disable-model-invocation"].(bool); ok && val {
+		disableModelInvocation = true
+	} else if val, ok := fm["disable_model_invocation"].(bool); ok && val {
+		disableModelInvocation = true
+	}
+	if hint, ok := fm["argument-hint"].(string); ok {
+		argumentHint = strings.TrimSpace(hint)
+	} else if hint, ok := fm["argument_hint"].(string); ok {
+		argumentHint = strings.TrimSpace(hint)
+	}
+	return disableModelInvocation, argumentHint
 }

@@ -102,6 +102,10 @@ type currentAgentTerminal struct {
 	// frame itself, already sanitised by
 	// outputapp.AcceptedAgentExecutionAttachmentContents.
 	AttachmentContents []outputapp.AgentExecutionAttachmentContent
+	// OutputAttachments holds validated assistant output attachments produced
+	// during execution, already sanitised by
+	// outputapp.AcceptedAgentExecutionOutputAttachments.
+	OutputAttachments []outputapp.AgentExecutionOutputAttachment
 	// FanoutParked is a paused terminal whose execution parked with open
 	// per-interrupt cards (fanout-interrupt-decisions §8). It is exclusive
 	// with the other three outcomes.
@@ -150,6 +154,10 @@ type currentAgentTerminalWriter interface {
 		context.Context,
 		sqlcgen.UpdateCurrentAgentAttachmentContentParams,
 	) (int64, error)
+	InsertCurrentAgentAttachmentItem(
+		context.Context,
+		sqlcgen.InsertCurrentAgentAttachmentItemParams,
+	) error
 }
 
 func (r *AgentExecutionResultsRepository) ProjectAgentExecution(ctx context.Context, projection outputapp.AgentExecutionProjection) (outputapp.ProjectionOutcome, error) {
@@ -325,6 +333,7 @@ func loadCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, projectID int
 	terminal := currentAgentTerminal{
 		Cursor:             *row.LastNodeCursor,
 		AttachmentContents: frame.Result.AttachmentContents,
+		OutputAttachments:  frame.Result.OutputAttachments,
 	}
 	switch frame.Result.TerminalState {
 	case outputapp.AgentExecutionTerminalCompleted:
@@ -736,6 +745,11 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		); err != nil {
 			return fmt.Errorf("insert current agent text content: %w", err)
 		}
+		if err := persistCurrentAgentOutputAttachments(
+			ctx, writer, int64(messageGroupID), terminal.OutputAttachments,
+		); err != nil {
+			return err
+		}
 		rows, err := writer.FinalizeCurrentAgentFullMessage(
 			ctx,
 			sqlcgen.FinalizeCurrentAgentFullMessageParams{
@@ -897,6 +911,35 @@ func persistCurrentAgentAttachmentContents(
 			},
 		); err != nil {
 			return fmt.Errorf("persist current agent attachment content: %w", err)
+		}
+	}
+	return nil
+}
+
+func persistCurrentAgentOutputAttachments(
+	ctx context.Context,
+	writer currentAgentTerminalWriter,
+	responseMessageGroupID int64,
+	attachments []outputapp.AgentExecutionOutputAttachment,
+) error {
+	for idx, entry := range attachments {
+		itemID, err := currentPGUUID(entry.ItemID)
+		if err != nil {
+			continue
+		}
+		if err := writer.InsertCurrentAgentAttachmentItem(
+			ctx,
+			sqlcgen.InsertCurrentAgentAttachmentItemParams{
+				ItemID:         itemID,
+				OrderIndex:     int32(idx + 1),
+				MessageGroupID: int32(responseMessageGroupID),
+				Name:           entry.Name,
+				Bucket:         entry.Bucket,
+				AttachmentType: entry.AttachmentType,
+				Content:        entry.Content,
+			},
+		); err != nil {
+			return fmt.Errorf("persist current agent output attachment: %w", err)
 		}
 	}
 	return nil

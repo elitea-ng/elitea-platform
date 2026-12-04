@@ -328,6 +328,11 @@ impl DockerSupervisor {
         if !native_platform_permits(request, self.native_platform.as_ref()) {
             return Err(SupervisorError::Invalid);
         }
+        if let Some(spec) = request.skill_script() {
+            spec.validate().map_err(|_| SupervisorError::Invalid)?;
+            let _ = super::skill_script::SkillScriptDockerPlan::for_spec(spec)
+                .map_err(|_| SupervisorError::Invalid)?;
+        }
         match (request.dependency_bundle_root(), delivery) {
             (Some(root), Some(content))
                 if content.authorization.scope() == authorization.scope()
@@ -947,6 +952,13 @@ fn classify_receipt(bytes: &[u8]) -> Result<(Phase, Option<&'static str>), Super
         .get("status")
         .and_then(serde_json::Value::as_str)
         .ok_or(SupervisorError::Receipt)?;
+    if status == "completed" && value.get("output_manifest_sha256").is_some() {
+        let receipt: super::skill_script::SkillScriptExecutionReceipt =
+            serde_json::from_value(value.clone()).map_err(|_| SupervisorError::Receipt)?;
+        receipt
+            .validate_terminal()
+            .map_err(|_| SupervisorError::Receipt)?;
+    }
     Ok(match status {
         "completed" => (Phase::Completed, None),
         "failed" => (Phase::Failed, Some("sandbox.code_failed")),
@@ -1124,6 +1136,47 @@ mod tests {
             classify_receipt(&vec![b' '; 524_289]).unwrap(),
             (Phase::Failed, Some("sandbox.receipt_limit"))
         );
+    }
+
+    #[test]
+    fn skill_script_receipt_validation_checks_output_manifest_digest() {
+        let artifacts = vec![crate::sandbox::skill_script::InspectedOutputFile {
+            path: "out.csv".into(),
+            mime_type: "text/csv".into(),
+            size_bytes: 7,
+            sha256: "b".repeat(64),
+            kind: "document".into(),
+        }];
+        let manifest_sha256 =
+            crate::sandbox::skill_script::compute_output_manifest_sha256(&artifacts).unwrap();
+        let receipt = crate::sandbox::skill_script::SkillScriptExecutionReceipt {
+            status: "completed".into(),
+            exit_code: 0,
+            duration_ms: 42,
+            output_manifest_sha256: manifest_sha256,
+            stdout_summary: "ok".into(),
+            stderr_summary: String::new(),
+            artifacts,
+        };
+        let bytes = serde_json::to_vec(&receipt).unwrap();
+        assert_eq!(classify_receipt(&bytes).unwrap(), (Phase::Completed, None));
+
+        let bad = serde_json::json!({
+            "status": "completed",
+            "exit_code": 0,
+            "duration_ms": 42,
+            "output_manifest_sha256": "b".repeat(64),
+            "stdout_summary": "",
+            "stderr_summary": "",
+            "artifacts": [{
+                "path": "out.csv",
+                "mime_type": "text/csv",
+                "size_bytes": 7,
+                "sha256": "c".repeat(64),
+                "kind": "document"
+            }]
+        });
+        assert!(classify_receipt(&serde_json::to_vec(&bad).unwrap()).is_err());
     }
 }
 

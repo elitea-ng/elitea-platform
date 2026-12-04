@@ -392,8 +392,9 @@ type VersionCreateInput struct {
 }
 
 type Handler struct {
-	repo  Repository
-	files PackageFileRepository
+	repo          Repository
+	files         PackageFileRepository
+	verifiedFiles VerifiedSkillFileReader
 }
 
 // HandlerOption configures optional dependencies on Handler.
@@ -403,6 +404,9 @@ type HandlerOption func(*Handler)
 func WithPackageFiles(files PackageFileRepository) HandlerOption {
 	return func(h *Handler) {
 		h.files = files
+		if rdr, ok := files.(VerifiedSkillFileReader); ok {
+			h.verifiedFiles = rdr
+		}
 	}
 }
 
@@ -410,6 +414,9 @@ func NewHandler(repo Repository, opts ...HandlerOption) *Handler {
 	h := &Handler{repo: repo}
 	if pf, ok := repo.(PackageFileRepository); ok {
 		h.files = pf
+	}
+	if vf, ok := repo.(VerifiedSkillFileReader); ok {
+		h.verifiedFiles = vf
 	}
 	for _, opt := range opts {
 		if opt != nil {

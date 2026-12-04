@@ -205,12 +205,53 @@ impl SandboxClient {
         authorization.audience.clone_from(&self.audience);
         authorization.cancel_only = false;
         authorization.dependency_bundle_sha256.clear();
+        authorization.skill_script = job
+            .skill_script()
+            .map(super::skill_script::SkillScriptSpec::to_proto);
         let response = control.authorize_sandbox_job(authorization).await?;
         if response.rejection.is_some() {
             return Err(SandboxCallError::Rejected);
         }
         let grant = response.grant.ok_or(SandboxCallError::Rejected)?;
         self.submit_content_granted(grant, job, content).await
+    }
+
+    /// Request Main's Ed25519 grant for an air-gapped `run_skill_script` job and
+    /// submit/reconcile it with the Sandbox Supervisor.
+    ///
+    /// # Errors
+    /// Returns authorization, transport, or invalid-receipt errors.
+    pub async fn submit_skill_script<R: ControlRpc>(
+        &self,
+        control: &ControlGrpcClient<R>,
+        authorization: AuthorizeSandboxJobRequestV1,
+        job: &PreparedJob,
+        bundle: Option<&DependencyBundle>,
+    ) -> Result<SandboxOutcome, SandboxCallError> {
+        if job.skill_script().is_none() {
+            return Err(SandboxCallError::Invalid);
+        }
+        let content = if let Some(bundle) = bundle {
+            let root = job
+                .dependency_bundle_root()
+                .ok_or(SandboxCallError::Invalid)?;
+            if root != bundle.root() || !job.matches_bundle(bundle) {
+                return Err(SandboxCallError::Invalid);
+            }
+            let digest = job.fingerprint().map_err(|_| SandboxCallError::Invalid)?;
+            Some((
+                self.authorize_content(control, authorization.clone(), &digest, root)
+                    .await?,
+                bundle,
+            ))
+        } else {
+            if job.dependency_bundle_root().is_some() {
+                return Err(SandboxCallError::Invalid);
+            }
+            None
+        };
+        self.submit_authorized(control, authorization, job, content)
+            .await
     }
     pub(crate) async fn submit_whole_code<R: ControlRpc>(
         &self,
@@ -366,6 +407,9 @@ impl SandboxClient {
             dependency_content_grant: content_grant,
             dependency_bundle_json: bundle_json,
             code_execution_intent_json: intent.unwrap_or_default().to_vec(),
+            skill_script: job
+                .skill_script()
+                .map(super::skill_script::SkillScriptSpec::to_proto),
         });
         request.set_timeout(self.deadline);
         let response =

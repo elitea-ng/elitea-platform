@@ -168,7 +168,7 @@ func withSecuritySignalReports(services []runtimegrpc.PlatformService, raw strin
 // required; the artifact and internal-tool services register only when their
 // list names someone (an entry that is not an identity is refused either way).
 func platformServices(publicHandler http.Handler, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
-	return platformServicesWithAdmit(publicHandler, nil, clients, logger)
+	return platformServicesWithInternalHandlers(publicHandler, nil, nil, nil, clients, logger)
 }
 
 func platformServicesWithAdmit(publicHandler, admitHandler http.Handler, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
@@ -176,6 +176,10 @@ func platformServicesWithAdmit(publicHandler, admitHandler http.Handler, clients
 }
 
 func platformServicesWithOBO(publicHandler, admitHandler http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
+	return platformServicesWithInternalHandlers(publicHandler, admitHandler, nil, oboValidator, clients, logger)
+}
+
+func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
 	models, err := grpcauth.NewAllowlist(strings.Split(clients.Model, ","))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ModelServiceClientsEnv, err)
@@ -224,6 +228,9 @@ func platformServicesWithOBO(publicHandler, admitHandler http.Handler, oboValida
 		}
 		if admitHandler != nil {
 			server.WithAdmitLaunchHandler(admitHandler)
+		}
+		if skillFileHandler != nil {
+			server.WithSkillFileHandler(skillFileHandler)
 		}
 		if oboValidator != nil {
 			server.WithInternalOBO(oboValidator)

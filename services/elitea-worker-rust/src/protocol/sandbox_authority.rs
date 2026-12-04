@@ -247,6 +247,7 @@ impl ClaimBoundSandboxAuthority {
             audience: String::new(),
             cancel_only: false,
             dependency_bundle_sha256: Vec::new(),
+            skill_script: None,
         }
     }
 }
@@ -592,6 +593,20 @@ impl<R: ControlRpc> AgentControlClient<R> {
         self.require_sandbox_authority(authority)?;
         sandbox
             .submit_with_dependencies(&self.control, authority.request(activation), job, bundle)
+            .await
+    }
+
+    pub(crate) async fn submit_skill_script_job(
+        &self,
+        sandbox: &crate::sandbox::client::SandboxClient,
+        authority: &ClaimBoundSandboxAuthority,
+        activation: &[u8; 32],
+        job: &crate::sandbox::request::PreparedJob,
+    ) -> Result<crate::sandbox::client::SandboxOutcome, crate::sandbox::client::SandboxCallError>
+    {
+        self.require_sandbox_authority(authority)?;
+        sandbox
+            .submit_skill_script(&self.control, authority.request(activation), job, None)
             .await
     }
 

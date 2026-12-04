@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -26,7 +27,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
-var _ skills.PackageFileRepository = (*SkillsRepo)(nil)
+var (
+	_ skills.PackageFileRepository  = (*SkillsRepo)(nil)
+	_ skills.VerifiedSkillFileReader = (*SkillsRepo)(nil)
+)
 
 func marshalNullableJSONB(m map[string]any) (any, error) {
 	if m == nil {
@@ -462,6 +466,147 @@ func (r *SkillsRepo) GetVersionFile(ctx context.Context, projectID, skillID, ver
 		return skills.SkillFileEntry{}, nil, err
 	}
 	return entry, data, nil
+}
+
+// GetVersionFileVerified reads a bounded slice of a skill package file ONLY if
+// skill_versions.manifest_sha256 matches expectedManifestSHA256 (never reads
+// mutable head). Text reads enforce UTF-8 boundaries and reject binary files.
+func (r *SkillsRepo) GetVersionFileVerified(
+	ctx context.Context,
+	projectID, skillID, versionID, path string,
+	expectedManifestSHA256 string,
+	offsetBytes uint64,
+	maxBytes uint32,
+	allowBinary bool,
+) (skills.VerifiedSkillFileSlice, error) {
+	if !isLowerHexSHA256(expectedManifestSHA256) {
+		return skills.VerifiedSkillFileSlice{}, apierr.BadRequest("manifest_sha256 must be a 64-character lowercase hex SHA-256")
+	}
+	s, err := tenantSchema(projectID)
+	if err != nil {
+		return skills.VerifiedSkillFileSlice{}, err
+	}
+	normalized, err := skills.NormalizeSkillFilePath(path)
+	if err != nil {
+		return skills.VerifiedSkillFileSlice{}, err
+	}
+	actualManifest, err := r.ensureReadableSkillVersionManifest(ctx, s, skillID, versionID)
+	if err != nil {
+		return skills.VerifiedSkillFileSlice{}, err
+	}
+	if actualManifest == "" || actualManifest != expectedManifestSHA256 {
+		return skills.VerifiedSkillFileSlice{}, &apierr.APIError{
+			Status:  http.StatusConflict,
+			Code:    "manifest_drift",
+			Message: "skill package manifest does not match frozen manifest_sha256",
+		}
+	}
+	entry, err := findVersionFileRow(ctx, r.pool, s, versionID, normalized)
+	if err != nil {
+		return skills.VerifiedSkillFileSlice{}, err
+	}
+	if !allowBinary && !entry.IsText {
+		return skills.VerifiedSkillFileSlice{}, &apierr.APIError{
+			Status:  http.StatusUnprocessableEntity,
+			Code:    "non_text_file",
+			Message: fmt.Sprintf("file %q is binary and cannot be read as UTF-8 text", entry.Path),
+		}
+	}
+	data, err := r.readStoredContent(ctx, projectID, entry)
+	if err != nil {
+		return skills.VerifiedSkillFileSlice{}, err
+	}
+	if !allowBinary && !utf8.Valid(data) {
+		return skills.VerifiedSkillFileSlice{}, &apierr.APIError{
+			Status:  http.StatusUnprocessableEntity,
+			Code:    "non_text_file",
+			Message: fmt.Sprintf("file %q is not valid UTF-8 text", entry.Path),
+		}
+	}
+	return buildVerifiedSkillFileSlice(entry, actualManifest, data, offsetBytes, maxBytes, allowBinary)
+}
+
+func (r *SkillsRepo) ensureReadableSkillVersionManifest(ctx context.Context, s, skillID, versionID string) (string, error) {
+	access, err := foldervisibility.Resolve(ctx, r.pool, s)
+	if err != nil {
+		return "", fmt.Errorf("skills: resolve visibility: %w", err)
+	}
+	predicate := ""
+	args := []any{skillID, versionID}
+	if access.FolderRestrictions {
+		predicate = " AND " + foldervisibility.ExclusionSQL(s, "sk.id", "$3", "$4")
+		args = append(args, []string{"skill"}, access.ActorID)
+	}
+	var manifest string
+	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COALESCE(sv.manifest_sha256, '')
+		FROM %s.skills sk
+		JOIN %s.skill_versions sv ON sv.skill_id = sk.id
+		WHERE sk.id = $1 AND sv.id = $2`+predicate, s, s), args...).Scan(&manifest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", apierr.NotFound(fmt.Sprintf("skill version %s not found for skill %s", versionID, skillID))
+	}
+	if err != nil {
+		return "", fmt.Errorf("skills: check readable version manifest: %w", err)
+	}
+	return manifest, nil
+}
+
+func buildVerifiedSkillFileSlice(
+	entry skills.SkillFileEntry,
+	manifestSHA string,
+	data []byte,
+	offsetBytes uint64,
+	maxBytes uint32,
+	allowBinary bool,
+) (skills.VerifiedSkillFileSlice, error) {
+	limit := uint64(skills.MaxSkillFileSliceTextBytes)
+	if allowBinary {
+		limit = skills.MaxSkillFileSliceBinaryBytes
+	}
+	reqMax := uint64(maxBytes)
+	if reqMax == 0 || reqMax > limit {
+		reqMax = limit
+	}
+	total := uint64(len(data))
+	if offsetBytes > total {
+		return skills.VerifiedSkillFileSlice{}, apierr.BadRequest("offset_bytes exceeds file size")
+	}
+	start := int(offsetBytes)
+	if !allowBinary && start < len(data) && !utf8.RuneStart(data[start]) {
+		return skills.VerifiedSkillFileSlice{}, apierr.BadRequest("offset_bytes must align on a UTF-8 character boundary")
+	}
+	end := len(data)
+	if uint64(end-start) > reqMax {
+		end = start + int(reqMax)
+		if !allowBinary {
+			for end > start && !utf8.Valid(data[start:end]) {
+				end--
+			}
+		}
+	}
+	sliceBytes := data[start:end]
+	return skills.VerifiedSkillFileSlice{
+		Entry:          entry,
+		ManifestSHA256: manifestSHA,
+		Content:        append([]byte(nil), sliceBytes...),
+		OffsetBytes:    offsetBytes,
+		EOF:            end >= len(data),
+		Truncated:      end < len(data),
+	}, nil
+}
+
+func isLowerHexSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *SkillsRepo) lockDraftVersionInTx(ctx context.Context, tx pgx.Tx, s, skillID, versionID string) error {

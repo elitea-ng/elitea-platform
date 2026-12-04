@@ -549,6 +549,28 @@ impl OrdinaryRuntimeBindings {
         self
     }
 
+    /// Wrap the turn's confirmation gate with the conditional untrusted skill-script gate.
+    #[must_use]
+    pub(crate) fn with_skill_script_gate(
+        mut self,
+        compose: impl FnOnce(
+            Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+        ) -> Arc<dyn adk_rust::agent::ToolCallConfirmation>,
+    ) -> Self {
+        self.tool_call_confirmation = Some(compose(self.tool_call_confirmation.take()));
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_untrusted_skill_script(
+        mut self,
+        catalog: super::skills_runtime::UntrustedSkillScriptCatalog,
+    ) -> Self {
+        self.sensitive_tools =
+            std::mem::take(&mut self.sensitive_tools).with_untrusted_skill_script(catalog);
+        self
+    }
+
     /// Ask a person before each `open_pull_request` of the cloud executor
     /// (ADR-0034 decision 10, amendment 2026-10-26): the tool joins the
     /// sensitive catalog as a name-wide entry, so its interrupt is projected,

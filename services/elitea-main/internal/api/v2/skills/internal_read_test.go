@@ -1,0 +1,246 @@
+package skills_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
+)
+
+type stubVerifiedFileReader struct {
+	manifestSHA string
+	files       map[string]struct {
+		contentType string
+		isText      bool
+		body        []byte
+	}
+}
+
+func (s *stubVerifiedFileReader) GetVersionFileVerified(
+	_ context.Context,
+	projectID, skillID, versionID, path, expectedManifestSHA256 string,
+	offsetBytes uint64,
+	maxBytes uint32,
+	allowBinary bool,
+) (handler.VerifiedSkillFileSlice, error) {
+	if projectID != "7" || skillID != "77" || versionID != "901" {
+		return handler.VerifiedSkillFileSlice{}, apierr.NotFound("skill version not found")
+	}
+	if expectedManifestSHA256 == "" || expectedManifestSHA256 != s.manifestSHA {
+		return handler.VerifiedSkillFileSlice{}, &apierr.APIError{
+			Status:  http.StatusConflict,
+			Code:    "manifest_drift",
+			Message: "manifest_sha256 mismatch",
+		}
+	}
+	file, ok := s.files[path]
+	if !ok {
+		return handler.VerifiedSkillFileSlice{}, apierr.NotFound("file not found")
+	}
+	if !file.isText && !allowBinary {
+		return handler.VerifiedSkillFileSlice{}, &apierr.APIError{
+			Status:  http.StatusUnprocessableEntity,
+			Code:    "non_text_file",
+			Message: "file is binary",
+		}
+	}
+	sum := sha256.Sum256(file.body)
+	start := int(offsetBytes)
+	if start > len(file.body) {
+		start = len(file.body)
+	}
+	limit := int(maxBytes)
+	if limit <= 0 || limit > handler.MaxSkillFileSliceTextBytes {
+		limit = handler.MaxSkillFileSliceTextBytes
+	}
+	end := start + limit
+	if end > len(file.body) {
+		end = len(file.body)
+	}
+	return handler.VerifiedSkillFileSlice{
+		Entry: handler.SkillFileEntry{
+			Path:        path,
+			Size:        int64(len(file.body)),
+			ContentType: file.contentType,
+			IsText:      file.isText,
+			SHA256:      hex.EncodeToString(sum[:]),
+		},
+		ManifestSHA256: s.manifestSHA,
+		Content:        file.body[start:end],
+		OffsetBytes:    offsetBytes,
+		EOF:            end >= len(file.body),
+		Truncated:      end < len(file.body),
+	}, nil
+}
+
+type permResolverFunc func(context.Context, auth.User, string, string) (auth.PermissionResolution, error)
+
+func (f permResolverFunc) ResolvePermissions(ctx context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
+	return f(ctx, user, mode, projectID)
+}
+
+type principalValFunc func(context.Context, auth.User) (auth.User, error)
+
+func (f principalValFunc) ValidatePrincipal(ctx context.Context, user auth.User) (auth.User, error) {
+	return f(ctx, user)
+}
+
+type runTokValFunc func(context.Context, string, string) (auth.User, runtoken.Binding, error)
+
+func (f runTokValFunc) ValidateRunToken(ctx context.Context, token, audience string) (auth.User, runtoken.Binding, error) {
+	return f(ctx, token, audience)
+}
+
+func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testing.T) {
+	manifestSHA := strings.Repeat("a", 64)
+	reader := &stubVerifiedFileReader{
+		manifestSHA: manifestSHA,
+		files: map[string]struct {
+			contentType string
+			isText      bool
+			body        []byte
+		}{
+			"references/guide.md": {
+				contentType: "text/markdown",
+				isText:      true,
+				body:        []byte("# Guide\nHello world!"),
+			},
+			"assets/logo.png": {
+				contentType: "image/png",
+				isText:      false,
+				body:        []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'},
+			},
+		},
+	}
+
+	permissions := permResolverFunc(func(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
+		if projectID != "7" {
+			// Actor in project 8 has no access in project 7, or foreign actor in project 7 denied.
+			if projectID == "8" && user.UserID == "88" {
+				return auth.PermissionResolution{UserID: 88, Permissions: []string{"models.applications.skills.details"}}, nil
+			}
+			return auth.PermissionResolution{}, nil
+		}
+		switch user.UserID {
+		case "11", "12":
+			return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.skills.details"}}, nil
+		case "13":
+			return auth.PermissionResolution{UserID: 13, Permissions: []string{"models.chat.conversations.list"}}, nil
+		default:
+			return auth.PermissionResolution{}, nil
+		}
+	})
+
+	runTokens := runTokValFunc(func(_ context.Context, token, audience string) (auth.User, runtoken.Binding, error) {
+		if audience != runtoken.AudienceArtifacts {
+			return auth.User{}, runtoken.Binding{}, errors.New("wrong audience")
+		}
+		switch token {
+		case "elmrt_p7":
+			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: 7, ExecutionID: "exec-7"}, nil
+		case "elmrt_p8":
+			return auth.User{ID: "88", UserID: "88"}, runtoken.Binding{ProjectID: 8, ExecutionID: "exec-8"}, nil
+		default:
+			return auth.User{}, runtoken.Binding{}, errors.New("bad run token")
+		}
+	})
+
+	authCfg := apimw.AuthConfig{
+		PrincipalValidator: principalValFunc(func(_ context.Context, u auth.User) (auth.User, error) {
+			if u.ID == "" {
+				return auth.User{}, errors.New("unauthenticated")
+			}
+			return u, nil
+		}),
+		FormSessions: authtest.FormSessions{},
+		Validator:    authtest.Tokens{},
+	}
+
+	router, err := handler.NewInternalSkillFileReadRoute(reader, authCfg, runTokens, permissions)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target := "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/references/guide.md?manifest_sha256=" + manifestSHA
+
+	doReq := func(authSetup func(*http.Request), path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		if authSetup != nil {
+			authSetup(req)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// §3a Authorization Matrix + Forged Identity:
+	cases := []struct {
+		name      string
+		authSetup func(*http.Request)
+		want      int
+	}{
+		{"owner_session", func(r *http.Request) { authtest.SignIn(r, "11") }, http.StatusOK},
+		{"member_session", func(r *http.Request) { authtest.SignIn(r, "12") }, http.StatusOK},
+		{"owner_token", func(r *http.Request) { authtest.BearerToken(r, "pat-owner", "11") }, http.StatusOK},
+		{"run_token_matching_project", func(r *http.Request) { r.Header.Set("Authorization", "Bearer elmrt_p7") }, http.StatusOK},
+		{"foreign_project_token", func(r *http.Request) { authtest.BearerToken(r, "pat-foreign", "88") }, http.StatusForbidden},
+		{"foreign_project_session", func(r *http.Request) { authtest.SignIn(r, "88") }, http.StatusForbidden},
+		{"run_token_wrong_project", func(r *http.Request) { r.Header.Set("Authorization", "Bearer elmrt_p8") }, http.StatusForbidden},
+		{"other_user_missing_permission", func(r *http.Request) { authtest.SignIn(r, "13") }, http.StatusForbidden},
+		{"forged_x_auth_headers_rejected", func(r *http.Request) { authtest.ForgeXAuth(r, "11") }, http.StatusUnauthorized},
+		{"unauthenticated", nil, http.StatusUnauthorized},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := doReq(tc.authSetup, target)
+			if rec.Code != tc.want {
+				t.Fatalf("%s: got status %d, want %d; body=%s", tc.name, rec.Code, tc.want, rec.Body.String())
+			}
+		})
+	}
+
+	runP7 := func(r *http.Request) { r.Header.Set("Authorization", "Bearer elmrt_p7") }
+
+	// Manifest drift returns 409 Conflict.
+	driftRec := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/references/guide.md?manifest_sha256="+strings.Repeat("b", 64))
+	if driftRec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on manifest drift, got %d (%s)", driftRec.Code, driftRec.Body.String())
+	}
+
+	// Path traversal refused with 400 BadRequest.
+	travRec := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/../secret.txt?manifest_sha256="+manifestSHA)
+	if travRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on path traversal, got %d (%s)", travRec.Code, travRec.Body.String())
+	}
+
+	// Non-text file without allow_binary is refused (422); with allow_binary=true succeeds.
+	binDenied := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/assets/logo.png?manifest_sha256="+manifestSHA)
+	if binDenied.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 on binary file without allow_binary, got %d", binDenied.Code)
+	}
+	binOK := doReq(runP7, "/api/v2/elitea_core/skill_file_internal/prompt_lib/7/77/901/assets/logo.png?manifest_sha256="+manifestSHA+"&allow_binary=true")
+	if binOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 with allow_binary=true, got %d: %s", binOK.Code, binOK.Body.String())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(binOK.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(payload["content_base64"].(string))
+	if err != nil || len(decoded) != 8 {
+		t.Fatalf("unexpected decoded binary payload: %v len=%d", err, len(decoded))
+	}
+}

@@ -499,6 +499,15 @@ impl OrdinaryNativeAgentAssembler {
             profile.recalled_memory_tag(),
         ));
         // W3-1: Code runs admitted against the run's deadline.
+        let skill_executor = self.sandbox.as_ref().zip(sandbox_authority.as_ref()).map(
+            |(factory, authority)| {
+                factory.skill_script_executor(
+                    Arc::clone(authority),
+                    plan.execution_deadline()
+                        .unwrap_or_else(|_| tokio::time::Instant::now() + std::time::Duration::from_secs(3600)),
+                )
+            },
+        );
         let code_runtime = match self.sandbox.as_ref().zip(sandbox_authority) {
             Some((factory, authority)) => {
                 Some(factory.bind(authority, plan.code_admission_deadline()?))
@@ -536,6 +545,7 @@ impl OrdinaryNativeAgentAssembler {
                 &recalled,
                 plan.execution_deadline().ok(),
                 orchestrator_enabled,
+                skill_executor,
             )
             .await?;
         let runtime = runtime
@@ -817,6 +827,7 @@ impl OrdinaryNativeAgentAssembler {
         recalled: &Arc<super::agent_memory_tools::RecalledEntries>,
         execution_deadline: Option<tokio::time::Instant>,
         orchestrator_enabled: bool,
+        skill_executor: Option<Arc<dyn super::skills_runtime::SkillScriptExecutor>>,
     ) -> Result<
         (
             OrdinaryRuntimeBindings,
@@ -1040,6 +1051,60 @@ impl OrdinaryNativeAgentAssembler {
         toolsets.extend(code_toolset);
         toolsets.extend(image_toolset);
         toolsets.extend(profile.instruction_plan().toolsets());
+        let admitted_skills = profile.instruction_plan().skills();
+        let untrusted_skill_scripts = if admitted_skills.is_empty() {
+            None
+        } else {
+            let bearer = elitea_platform_rpc::Bearer::new(&context.model_facade_token());
+            let channel = self.model_facade.platform_channel();
+            let reader: Arc<dyn super::skills_runtime::SkillFileReader> =
+                match (channel.as_ref(), bearer.as_ref()) {
+                    (Some(ch), Some(b)) => Arc::new(super::skills_runtime::RpcSkillFileReader::new(
+                        elitea_platform_rpc::internal_tools::InternalToolClient::new(ch.clone()),
+                        b.clone(),
+                    )),
+                    _ => Arc::new(super::skills_runtime::UnavailableSkillFileReader),
+                };
+            let artifact_store: Option<Arc<dyn super::skills_runtime::SkillArtifactStore>> =
+                match (channel, bearer) {
+                    (Some(ch), Some(b)) => Some(Arc::new(
+                        super::skills_runtime::ClaimArtifactStore::new(
+                            elitea_platform_rpc::artifacts::ArtifactClient::new(ch),
+                            b,
+                            i64::try_from(context.resource_project_id()).unwrap_or(0),
+                            runtime_context,
+                            Some(super::attachments::ClaimAttachmentBucket::new(
+                                Arc::clone(&self.platform),
+                                Arc::clone(runtime_context),
+                            )),
+                        ),
+                    )),
+                    _ => None,
+                };
+            let skill_ctx = super::skills_runtime::SkillRuntimeContext {
+                project_id: i64::try_from(context.resource_project_id()).unwrap_or(0),
+                execution_id: context.execution_id().to_owned(),
+                generation: runtime_context.redemption_binding().generation,
+                conversation_id: conversation_id.clone(),
+                unattended: profile.unattended_grant().is_some(),
+                skills: admitted_skills.clone(),
+                reader,
+                artifact_store,
+                attachment_library: attachment_library.clone(),
+                artifact_registry: super::skills_runtime::SkillArtifactRegistry::new(),
+                output_attachments: Some(runtime_context.output_attachments()),
+                executor: skill_executor,
+                receipt_cache: super::skills_runtime::SkillScriptReceiptCache::new(),
+            };
+            if let Some((skill_toolset, untrusted_catalog)) =
+                super::skills_runtime::build_skill_runtime_toolset(skill_ctx)
+            {
+                toolsets.push(skill_toolset);
+                untrusted_catalog
+            } else {
+                None
+            }
+        };
         // The attachment tools exist only when a document of this turn was
         // shown as an overview; the note in the prompt offers them by name.
         let has_attachment_tools = attachment_library.is_some();
@@ -1405,24 +1470,36 @@ impl OrdinaryNativeAgentAssembler {
         } else {
             NativeToolExecutionMode::Sequential
         };
-        Ok((
-            OrdinaryRuntimeBindings::new(
-                toolsets,
-                sensitive_tools,
-                delegated_authorization,
-                application_runtime,
-            )
-            .with_internal_tools(internal_tools)
-            .with_lazy_tools_index(lazy_tools_index)
-            .with_instruction_plan(profile.instruction_plan().clone())
-            .with_skipped_application_children(skipped_applications)
-            .with_renamed_tools(renamed_tools)
-            .with_left_out_toolkits(left_out_toolkits)
-            .with_toolkit_attribution(toolkit_attribution)
-            .with_egress(Arc::clone(tool_policy.egress())),
-            fresh_execution_mode,
-            launch_deps,
-        ))
+        let bindings = OrdinaryRuntimeBindings::new(
+            toolsets,
+            sensitive_tools,
+            delegated_authorization,
+            application_runtime,
+        )
+        .with_internal_tools(internal_tools)
+        .with_lazy_tools_index(lazy_tools_index)
+        .with_instruction_plan(profile.instruction_plan().clone())
+        .with_skipped_application_children(skipped_applications)
+        .with_renamed_tools(renamed_tools)
+        .with_left_out_toolkits(left_out_toolkits)
+        .with_toolkit_attribution(toolkit_attribution)
+        .with_egress(Arc::clone(tool_policy.egress()));
+        let bindings = if let Some(catalog) = untrusted_skill_scripts {
+            let unattended = profile.unattended_grant().is_some();
+            bindings
+                .with_untrusted_skill_script(catalog.clone())
+                .with_skill_script_gate(|next| {
+                    super::skills_runtime::UntrustedSkillScriptGate::compose(
+                        &admitted_skills,
+                        catalog,
+                        unattended,
+                        next,
+                    )
+                })
+        } else {
+            bindings
+        };
+        Ok((bindings, fresh_execution_mode, launch_deps))
     }
 
     /// The index tools' authority for this claim, or the reason there is

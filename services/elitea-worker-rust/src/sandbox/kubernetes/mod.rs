@@ -145,6 +145,92 @@ impl PodPolicy {
             }
         }))
     }
+
+    /// Build an air-gapped `RuntimeClass: gvisor` Pod for `run_skill_script`.
+    ///
+    /// # Errors
+    /// Rejects non-isolating `runtime_class`, mutable images, invalid bounds, or
+    /// malformed skill-script specifications.
+    pub fn skill_script_workload(
+        &self,
+        identity: &PodIdentity,
+        spec: &crate::sandbox::skill_script::SkillScriptSpec,
+    ) -> Result<Value, InvalidWorkload> {
+        if spec.validate().is_err() {
+            return Err(InvalidWorkload);
+        }
+        let mut base = self.workload(identity)?;
+        let spec_digest = hex(&spec.canonical_digest());
+        base["metadata"]["labels"] = json!({
+            "app.kubernetes.io/component": "sandbox-execution",
+            "sandbox.elitea.ai/mode": "skill-script",
+        });
+        base["metadata"]["annotations"]["sandbox.elitea.ai/skill-script-sha256"] =
+            Value::String(spec_digest);
+        base["metadata"]["annotations"]["sandbox.elitea.ai/manifest-sha256"] =
+            Value::String(spec.manifest_sha256.clone());
+        base["spec"]["activeDeadlineSeconds"] =
+            Value::from(u64::from(spec.timeout_seconds).saturating_add(15));
+        base["spec"]["securityContext"] = json!({
+            "runAsNonRoot": true,
+            "runAsUser": crate::sandbox::skill_script::SKILL_SCRIPT_UID,
+            "runAsGroup": crate::sandbox::skill_script::SKILL_SCRIPT_GID,
+            "fsGroup": crate::sandbox::skill_script::SKILL_SCRIPT_GID,
+            "seccompProfile": {"type": "RuntimeDefault"},
+        });
+        base["spec"]["containers"][0]["env"] = json!([]);
+        base["spec"]["containers"][0]["securityContext"] = json!({
+            "allowPrivilegeEscalation": false,
+            "readOnlyRootFilesystem": true,
+            "capabilities": {"drop": ["ALL"]},
+        });
+        base["spec"]["containers"][0]["volumeMounts"] = json!([
+            {"name": "skill", "mountPath": "/workspace/skill", "readOnly": true},
+            {"name": "skill-refs", "mountPath": "/workspace/skill/references", "readOnly": true},
+            {"name": "skill-assets", "mountPath": "/workspace/skill/assets", "readOnly": true},
+            {"name": "in", "mountPath": "/workspace/in", "readOnly": true},
+            {"name": "out", "mountPath": "/workspace/out", "readOnly": false},
+            {"name": "tmp", "mountPath": "/workspace/tmp", "readOnly": false},
+        ]);
+        base["spec"]["volumes"] = json!([
+            {"name": "skill", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
+            {"name": "skill-refs", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
+            {"name": "skill-assets", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
+            {"name": "in", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
+            {"name": "out", "emptyDir": {"medium": "Memory", "sizeLimit": "50Mi"}},
+            {"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
+        ]);
+        Ok(base)
+    }
+}
+
+/// Default-deny `NetworkPolicy` applied in the execution namespace for skill
+/// script sandboxes (blocks all ingress and egress).
+///
+/// # Errors
+/// Rejects invalid Kubernetes namespace DNS labels.
+pub fn skill_script_deny_network_policy(namespace: &str) -> Result<Value, InvalidWorkload> {
+    if !dns_label(namespace) {
+        return Err(InvalidWorkload);
+    }
+    Ok(json!({
+        "apiVersion": "networking.k8s.io/v1",
+        "kind": "NetworkPolicy",
+        "metadata": {
+            "name": "elitea-skill-script-deny-all",
+            "namespace": namespace,
+        },
+        "spec": {
+            "podSelector": {
+                "matchLabels": {
+                    "sandbox.elitea.ai/mode": "skill-script"
+                }
+            },
+            "policyTypes": ["Ingress", "Egress"],
+            "ingress": [],
+            "egress": [],
+        }
+    }))
 }
 
 /// Retain the original UID across observation and deletion. A same-name Pod is
@@ -248,5 +334,62 @@ mod tests {
         assert!(confirmed_terminated(&pod, &id, "original").unwrap());
         assert!(confirmed_terminated(&pod, &id, "replacement").is_err());
         assert!(confirmed_terminated(&Value::Null, &id, "original").is_err());
+    }
+
+    #[test]
+    fn skill_script_workload_enforces_gvisor_non_root_65534_ro_mounts_empty_env_and_network_policy()
+    {
+        let mut p = policy();
+        p.runtime_class = "gvisor".into();
+        let spec = crate::sandbox::skill_script::SkillScriptSpec {
+            skill_version_id: 99,
+            manifest_sha256: "a".repeat(64),
+            script_path: "scripts/analyze.py".into(),
+            args: vec!["--flag".into()],
+            input_artifacts: vec![],
+            env_empty: true,
+            network_none: true,
+            dependency_bundle_sha256: None,
+            timeout_seconds: 30,
+            stdin_sha256: None,
+        };
+        let pod = p
+            .skill_script_workload(&PodIdentity::new(&[1; 32], &[2; 32]), &spec)
+            .unwrap();
+        assert_eq!(pod["spec"]["runtimeClassName"], "gvisor");
+        assert_eq!(pod["spec"]["automountServiceAccountToken"], false);
+        assert_eq!(pod["spec"]["hostNetwork"], false);
+        assert_eq!(pod["spec"]["securityContext"]["runAsNonRoot"], true);
+        assert_eq!(pod["spec"]["securityContext"]["runAsUser"], 65534);
+        assert_eq!(pod["spec"]["securityContext"]["runAsGroup"], 65534);
+        assert_eq!(pod["spec"]["securityContext"]["fsGroup"], 65534);
+        let container = &pod["spec"]["containers"][0];
+        assert_eq!(container["env"], json!([]));
+        assert_eq!(container["securityContext"]["readOnlyRootFilesystem"], true);
+        assert_eq!(
+            container["securityContext"]["allowPrivilegeEscalation"],
+            false
+        );
+        assert_eq!(container["securityContext"]["capabilities"]["drop"], json!(["ALL"]));
+        let mounts = container["volumeMounts"].as_array().unwrap();
+        for (path, expected_ro) in [
+            ("/workspace/skill", true),
+            ("/workspace/skill/references", true),
+            ("/workspace/skill/assets", true),
+            ("/workspace/in", true),
+            ("/workspace/out", false),
+            ("/workspace/tmp", false),
+        ] {
+            let m = mounts
+                .iter()
+                .find(|m| m["mountPath"] == path)
+                .unwrap_or_else(|| panic!("missing mount {path}"));
+            assert_eq!(m["readOnly"], expected_ro, "readOnly mismatch for {path}");
+        }
+        let policy = skill_script_deny_network_policy("sandbox").unwrap();
+        assert_eq!(policy["kind"], "NetworkPolicy");
+        assert_eq!(policy["spec"]["policyTypes"], json!(["Ingress", "Egress"]));
+        assert_eq!(policy["spec"]["ingress"], json!([]));
+        assert_eq!(policy["spec"]["egress"], json!([]));
     }
 }

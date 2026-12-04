@@ -286,6 +286,267 @@ impl CodeRuntimeFactory {
             execution_deadline,
         })
     }
+
+    /// Build a supervisor-backed executor for air-gapped `run_skill_script` runs.
+    pub(in crate::agents) fn skill_script_executor(
+        &self,
+        authority: Arc<ClaimBoundSandboxAuthority>,
+        execution_deadline: tokio::time::Instant,
+    ) -> Arc<dyn crate::agents::skills_runtime::SkillScriptExecutor> {
+        Arc::new(RemoteSkillScriptExecutor {
+            control: Arc::clone(&self.control),
+            authority,
+            profiles: Arc::clone(&self.profiles),
+            journal: Arc::clone(&self.journal),
+            execution_deadline,
+        })
+    }
+}
+
+struct RemoteSkillScriptExecutor {
+    control: Arc<AgentControlClient<TonicControlRpc>>,
+    authority: Arc<ClaimBoundSandboxAuthority>,
+    profiles: Arc<[CodeRuntimeProfile]>,
+    journal: Arc<crate::sandbox::dispatch::DispatchJournal>,
+    execution_deadline: tokio::time::Instant,
+}
+
+#[async_trait]
+impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExecutor {
+    async fn execute(
+        &self,
+        invocation: crate::agents::skills_runtime::SkillScriptInvocation,
+    ) -> Result<
+        crate::agents::skills_runtime::SkillScriptExecutorOutcome,
+        crate::agents::skills_runtime::SkillScriptExecError,
+    > {
+        use crate::agents::skills_runtime::SkillScriptExecError;
+        let mut matching = self
+            .profiles
+            .iter()
+            .filter(|profile| profile.language == CodeLanguage::Python && profile.platform_client.is_none());
+        let Some(profile) = matching.next() else {
+            return Err(SkillScriptExecError::Unavailable(
+                "No Python sandbox runtime is configured.".to_owned(),
+            ));
+        };
+        if matching.next().is_some() {
+            return Err(SkillScriptExecError::Unavailable(
+                "Multiple Python sandbox runtimes are configured.".to_owned(),
+            ));
+        }
+
+        let _slot = profile
+            .slots
+            .acquire_until(self.execution_deadline)
+            .await
+            .map_err(|_| SkillScriptExecError::Rejected("Insufficient remaining run deadline for skill script slot.".to_owned()))?;
+        let now = tokio::time::Instant::now();
+        let required = Duration::from_secs(u64::from(invocation.spec.timeout_seconds))
+            .saturating_add(Duration::from_secs(10));
+        if now.checked_add(required).is_none_or(|end| end > self.execution_deadline) {
+            return Err(SkillScriptExecError::Rejected(
+                "Insufficient remaining run deadline for skill script execution.".to_owned(),
+            ));
+        }
+
+        let job = build_skill_script_job(&invocation, profile)?;
+        let scope = self
+            .authority
+            .dispatch_scope()
+            .map_err(|err| SkillScriptExecError::Rejected(err.to_string()))?;
+        let digest = job
+            .fingerprint()
+            .map_err(|_| SkillScriptExecError::Rejected("invalid_job_digest".to_owned()))?;
+        self.journal
+            .register(
+                &scope,
+                &invocation.activation_key,
+                &digest,
+                profile.client.audience(),
+            )
+            .await
+            .map_err(|err| SkillScriptExecError::Unavailable(err.to_string()))?;
+
+        poll_skill_script_execution(
+            &self.control,
+            &self.authority,
+            &self.journal,
+            profile,
+            &scope,
+            &invocation.activation_key,
+            digest,
+            &job,
+        )
+        .await
+    }
+}
+
+fn build_skill_script_job(
+    invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
+    profile: &CodeRuntimeProfile,
+) -> Result<PreparedJob, crate::agents::skills_runtime::SkillScriptExecError> {
+    use crate::agents::skills_runtime::SkillScriptExecError;
+    let launcher = format!(
+        "import json, subprocess, sys\nSPEC_PATH = '/workspace/skill/{}'\n",
+        invocation.spec.script_path
+    );
+    let mut input = BTreeMap::new();
+    input.insert(
+        "skill_script_spec".to_owned(),
+        serde_json::to_value(&invocation.spec)
+            .map_err(|_| SkillScriptExecError::Rejected("invalid_spec".to_owned()))?,
+    );
+    input.insert(
+        "stdin_utf8".to_owned(),
+        serde_json::Value::String(String::from_utf8_lossy(&invocation.stdin).into_owned()),
+    );
+    let package_entries: Vec<serde_json::Value> = invocation
+        .skill_files
+        .iter()
+        .map(|file| {
+            serde_json::json!({
+                "path": file.path,
+                "sha256": file.sha256,
+                "size_bytes": file.bytes.len(),
+            })
+        })
+        .collect();
+    let input_entries: Vec<serde_json::Value> = invocation
+        .input_files
+        .iter()
+        .map(|file| {
+            serde_json::json!({
+                "artifact_id": file.meta.artifact_id,
+                "path": file.meta.path,
+                "sha256": file.meta.sha256,
+                "size_bytes": file.bytes.len(),
+            })
+        })
+        .collect();
+    input.insert(
+        "skill_package_files".to_owned(),
+        serde_json::Value::Array(package_entries),
+    );
+    input.insert(
+        "input_artifacts_manifest".to_owned(),
+        serde_json::Value::Array(input_entries),
+    );
+    PreparedJob::new(
+        Language::Python,
+        launcher,
+        input,
+        profile.image_digest.clone(),
+        profile.policy_revision.clone(),
+        invocation.spec.timeout_seconds,
+    )
+    .and_then(|base| base.with_skill_script(invocation.spec.clone()))
+    .map_err(|_| SkillScriptExecError::Rejected("invalid_prepared_skill_job".to_owned()))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn poll_skill_script_execution(
+    control: &AgentControlClient<TonicControlRpc>,
+    authority: &ClaimBoundSandboxAuthority,
+    journal: &crate::sandbox::dispatch::DispatchJournal,
+    profile: &CodeRuntimeProfile,
+    scope: &crate::sandbox::dispatch::DispatchScope,
+    activation_key: &[u8; 32],
+    digest: [u8; 32],
+    job: &PreparedJob,
+) -> Result<
+    crate::agents::skills_runtime::SkillScriptExecutorOutcome,
+    crate::agents::skills_runtime::SkillScriptExecError,
+> {
+    use crate::agents::skills_runtime::{
+        RawOutputFile, SkillScriptExecError, SkillScriptExecutorOutcome,
+    };
+    let deadline = observation_deadline(job.skill_script().map_or(30, |s| s.timeout_seconds));
+    loop {
+        let attempt = control.submit_skill_script_job(&profile.client, authority, activation_key, job);
+        let outcome = tokio::time::timeout_at(deadline, attempt)
+            .await
+            .map_err(|_| SkillScriptExecError::Uncertain("deadline_exceeded".to_owned()))?;
+        if matches!(
+            &outcome,
+            Ok(SandboxOutcome::Completed(_)
+                | SandboxOutcome::Failed { .. }
+                | SandboxOutcome::Cancelled)
+        ) {
+            journal
+                .resolve(scope, activation_key, &digest, profile.client.audience())
+                .await
+                .map_err(|err| SkillScriptExecError::Unavailable(err.to_string()))?;
+        }
+        match outcome {
+            Ok(SandboxOutcome::Completed(receipt_bytes)) => {
+                let parsed: serde_json::Value = serde_json::from_slice(&receipt_bytes)
+                    .map_err(|_| SkillScriptExecError::Uncertain("invalid_receipt_json".to_owned()))?;
+                let stdout = parsed["stdout"].as_str().unwrap_or_default().to_owned();
+                let stderr = parsed["stderr"].as_str().unwrap_or_default().to_owned();
+                let exit_code = i32::try_from(parsed["exit_code"].as_i64().unwrap_or(0)).unwrap_or(0);
+                let duration_ms = parsed["duration_ms"].as_u64().unwrap_or(0);
+                let mut raw_output_files = Vec::new();
+                if let Some(files) = parsed.get("output_files").and_then(serde_json::Value::as_array) {
+                    for item in files {
+                        let Some(rel_path) = item.get("path").and_then(serde_json::Value::as_str) else {
+                            continue;
+                        };
+                        let Some(b64) = item.get("content_base64").and_then(serde_json::Value::as_str) else {
+                            continue;
+                        };
+                        if let Ok(bytes) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64) {
+                            raw_output_files.push(RawOutputFile {
+                                rel_path: rel_path.to_owned(),
+                                bytes,
+                            });
+                        }
+                    }
+                }
+                return Ok(SkillScriptExecutorOutcome {
+                    status: "completed".to_owned(),
+                    exit_code,
+                    duration_ms,
+                    stdout,
+                    stderr,
+                    raw_output_files,
+                    reconciled_from_receipt: parsed
+                        .get("reconciled")
+                        .and_then(serde_json::Value::as_bool)
+                        .unwrap_or(false),
+                });
+            }
+            Ok(SandboxOutcome::Failed { code, detail }) => {
+                return Err(SkillScriptExecError::Failed { code, detail });
+            }
+            Ok(SandboxOutcome::Cancelled) => return Err(SkillScriptExecError::Cancelled),
+            Ok(SandboxOutcome::Uncertain { code }) => {
+                return Err(SkillScriptExecError::Uncertain(code));
+            }
+            Ok(SandboxOutcome::Pending)
+            | Err(
+                SandboxCallError::Authorization(
+                    crate::transport::control_grpc::ControlGrpcError::Unavailable(_),
+                )
+                | SandboxCallError::Submission {
+                    code:
+                        tonic::Code::Unavailable
+                        | tonic::Code::DeadlineExceeded
+                        | tonic::Code::Aborted
+                        | tonic::Code::ResourceExhausted,
+                    ..
+                },
+            ) => {}
+            Err(err) => return Err(SkillScriptExecError::Rejected(err.to_string())),
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(SkillScriptExecError::Uncertain("observation_timeout".to_owned()));
+        }
+        tokio::time::sleep_until(
+            (tokio::time::Instant::now() + code_timing::CODE_RECONCILE_INTERVAL).min(deadline),
+        )
+        .await;
+    }
 }
 
 impl RemoteCodeRuntime {
@@ -591,8 +852,8 @@ impl RemoteCodeRuntime {
             self.prepare_execution_job(&invocation, profile),
         )
         .await?;
-        let selected = self
-            .select_compiled_snapshot_typed(&invocation, profile, &job, bundle.as_ref(), None)
+        let selected = Box::pin(self
+            .select_compiled_snapshot_typed(&invocation, profile, &job, bundle.as_ref(), None))
             .await
             .map_err(|failure| {
                 // The compiler failed the program (#2228): its diagnostic is

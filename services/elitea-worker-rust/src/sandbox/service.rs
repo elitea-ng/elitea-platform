@@ -81,6 +81,33 @@ fn authorize_indexed_hydration<R: Ed25519PublicKeyResolver>(
     Ok((authorization, Some(intent)))
 }
 
+fn authorize_submit_grant<R: Ed25519PublicKeyResolver>(
+    verifier: &GrantVerifier<R>,
+    grant: &crate::protocol::elitea::runtime::v1::SignedSandboxJobGrantV1,
+    peer: &str,
+    prepared: &PreparedJob,
+    skill_script: Option<&crate::protocol::elitea::runtime::v1::SkillScriptSpecV1>,
+    now: i64,
+) -> Result<AuthorizedJob, Status> {
+    match (skill_script, prepared.skill_script()) {
+        (Some(spec), Some(_)) => verifier
+            .verify_skill_script(grant, peer, prepared, spec, now)
+            .map_err(|_| {
+                Status::permission_denied(
+                    "The sandbox skill-script grant is expired or does not authorize this request.",
+                )
+            }),
+        (None, None) => verifier.verify(grant, peer, prepared, now).map_err(|_| {
+            Status::permission_denied(
+                "The sandbox job grant is expired or does not authorize this request.",
+            )
+        }),
+        _ => Err(Status::invalid_argument(
+            "Skill-script specification presence does not match PreparedJob.",
+        )),
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SupervisorServeError {
     #[error("sandbox TLS crypto provider initialization failed")]
@@ -540,14 +567,14 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
             Status::invalid_argument("The sandbox job has invalid code, state, runtime, or limits.")
         })?;
         let now = chrono::Utc::now().timestamp_millis();
-        let authorization = self
-            .verifier
-            .verify(&grant, &peer, &prepared, now)
-            .map_err(|_| {
-                Status::permission_denied(
-                    "The sandbox job grant is expired or does not authorize this request.",
-                )
-            })?;
+        let authorization = authorize_submit_grant(
+            &self.verifier,
+            &grant,
+            &peer,
+            &prepared,
+            input.skill_script.as_ref(),
+            now,
+        )?;
         if !input.code_execution_intent_json.is_empty() {
             let (execution, generation, dispatch) = authorization.original_execution();
             let intent = self
@@ -880,6 +907,7 @@ mod tests {
                     expires_at_unix_millis: 31000,
                     generation: 3,
                     dependency_bundle_sha256: vec![],
+                    skill_script_sha256: Vec::new(),
                 };
                 let intent = serde_json::json!({
                     "schema":"elitea.sandbox.original-code-intent.v1", "purpose":"whole_code_execute",

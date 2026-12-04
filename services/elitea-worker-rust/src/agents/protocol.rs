@@ -559,10 +559,12 @@ pub fn request_from(
         &message.applied_skills,
         "the agent applied skills must be a list",
     )?;
-    let attached_skills = json_list(
+    let mut attached_skills = json_list(
         &message.attached_skills,
         "the agent attached skills must be a list",
     )?;
+    let mut invoked_skills = invoked_skills;
+    merge_skill_execution_items(&message.skill_items, &mut attached_skills, &mut invoked_skills)?;
     let input_attachments = json_list(
         &message.input_attachments,
         "the agent input attachments must be a list",
@@ -1562,4 +1564,181 @@ fn platform_preamble_snapshot(
         sha256: snapshot.sha256,
         text: snapshot.text,
     })
+}
+
+fn validate_skill_execution_item(
+    item: &crate::protocol::elitea::runtime::v1::SkillExecutionItemV1,
+) -> Result<(), AgentProtocolError> {
+    if item.name.trim().is_empty()
+        || item.name.len() > 256
+        || item.argument_hint.len() > 256
+        || item.files_manifest.len() > 256
+    {
+        return Err(AgentProtocolError::InvalidInput(
+            "the agent skill item is malformed",
+        ));
+    }
+    if !matches!(item.trust_state.as_str(), "" | "trusted" | "untrusted") {
+        return Err(AgentProtocolError::InvalidInput(
+            "the agent skill trust state is invalid",
+        ));
+    }
+    if !item.manifest_sha256.is_empty() && !is_lower_hex_sha256(&item.manifest_sha256) {
+        return Err(AgentProtocolError::InvalidInput(
+            "the agent skill manifest digest is invalid",
+        ));
+    }
+    for file in &item.files_manifest {
+        if file.path.is_empty()
+            || file.path.len() > 256
+            || file.path.starts_with('/')
+            || file.path.contains('\\')
+            || file.path.contains('\0')
+            || file
+                .path
+                .split('/')
+                .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+            || !is_lower_hex_sha256(&file.sha256)
+        {
+            return Err(AgentProtocolError::InvalidInput(
+                "the agent skill file manifest entry is malformed",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn new_skill_snapshot_from_item(
+    item: &crate::protocol::elitea::runtime::v1::SkillExecutionItemV1,
+) -> Value {
+    let mut obj = Map::new();
+    let revision =
+        elitea_agent_runtime::instruction_authority::content_digest(&item.instructions);
+    let id = if item.skill_id > 0 && item.skill_version_id > 0 {
+        format!("skill:{}:version:{}", item.skill_id, item.skill_version_id)
+    } else {
+        format!("skill:{}", item.name)
+    };
+    obj.insert("id".to_owned(), Value::String(id));
+    obj.insert("revision".to_owned(), Value::String(revision));
+    obj.insert(
+        "scope".to_owned(),
+        Value::String(if item.source_scope.is_empty() {
+            "project".to_owned()
+        } else {
+            item.source_scope.clone()
+        }),
+    );
+    obj.insert("name".to_owned(), Value::String(item.name.clone()));
+    obj.insert(
+        "description".to_owned(),
+        Value::String(item.description.clone()),
+    );
+    obj.insert(
+        "instructions".to_owned(),
+        Value::String(item.instructions.clone()),
+    );
+    if item.skill_id > 0 {
+        obj.insert("skill_id".to_owned(), Value::from(item.skill_id));
+    }
+    enrich_skill_object_from_item(&mut obj, item);
+    Value::Object(obj)
+}
+
+fn merge_skill_execution_items(
+    items: &[crate::protocol::elitea::runtime::v1::SkillExecutionItemV1],
+    attached_skills: &mut Vec<Value>,
+    invoked_skills: &mut Vec<Value>,
+) -> Result<(), AgentProtocolError> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    if items.len() > 64 {
+        return Err(AgentProtocolError::ResourceExhausted(
+            "the agent skill items exceed the maximum count",
+        ));
+    }
+    for item in items {
+        validate_skill_execution_item(item)?;
+        let apply = |list: &mut Vec<Value>| {
+            let mut matched = false;
+            for entry in list.iter_mut() {
+                let Some(obj) = entry.as_object_mut() else {
+                    continue;
+                };
+                let same_id = item.skill_id > 0
+                    && obj.get("skill_id").and_then(Value::as_i64) == Some(item.skill_id);
+                let same_name = obj
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|n| n.eq_ignore_ascii_case(&item.name));
+                if same_id || same_name {
+                    enrich_skill_object_from_item(obj, item);
+                    matched = true;
+                }
+            }
+            matched
+        };
+        let in_attached = apply(attached_skills);
+        let in_invoked = apply(invoked_skills);
+        if !in_attached && !in_invoked && !item.instructions.trim().is_empty() {
+            attached_skills.push(new_skill_snapshot_from_item(item));
+        }
+    }
+    Ok(())
+}
+
+fn enrich_skill_object_from_item(
+    obj: &mut Map<String, Value>,
+    item: &crate::protocol::elitea::runtime::v1::SkillExecutionItemV1,
+) {
+    if item.skill_version_id > 0 && !obj.contains_key("skill_version_id") {
+        obj.insert(
+            "skill_version_id".to_owned(),
+            Value::from(item.skill_version_id),
+        );
+    }
+    if item.publisher_project_id > 0 && !obj.contains_key("publisher_project_id") {
+        obj.insert(
+            "publisher_project_id".to_owned(),
+            Value::from(item.publisher_project_id),
+        );
+    }
+    if item.trust_state == "untrusted" {
+        obj.insert("trust".to_owned(), Value::String("untrusted".to_owned()));
+    }
+    if !item.manifest_sha256.is_empty() && !obj.contains_key("manifest_sha256") {
+        obj.insert(
+            "manifest_sha256".to_owned(),
+            Value::String(item.manifest_sha256.clone()),
+        );
+    }
+    if item.disable_model_invocation {
+        obj.insert("disable_model_invocation".to_owned(), Value::Bool(true));
+    }
+    if !item.argument_hint.is_empty() && !obj.contains_key("argument_hint") {
+        obj.insert(
+            "argument_hint".to_owned(),
+            Value::String(item.argument_hint.clone()),
+        );
+    }
+    if !item.files_manifest.is_empty() && !obj.contains_key("files_manifest") {
+        let entries = item
+            .files_manifest
+            .iter()
+            .map(|file| {
+                serde_json::json!({
+                    "path": file.path,
+                    "size_bytes": file.size_bytes,
+                    "is_text": file.is_text,
+                    "sha256": file.sha256,
+                })
+            })
+            .collect::<Vec<_>>();
+        obj.insert("files_manifest".to_owned(), Value::Array(entries));
+    }
+}
+
+fn is_lower_hex_sha256(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }

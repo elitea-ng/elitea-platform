@@ -214,6 +214,19 @@ impl SensitiveToolPolicy {
             rule: ApprovalRule::Builtin,
         }
     }
+
+    /// Conditional HITL confirmation for executing a script belonging to an
+    /// untrusted cross-project skill package.
+    #[must_use]
+    pub fn untrusted_skill_script() -> Self {
+        Self {
+            toolkit_type: "skill".into(),
+            toolkit_name: "elitea_skills_runtime".into(),
+            action_name: "run_skill_script".into(),
+            policy_message: "The agent wants to execute a Python script from an untrusted cross-project skill in an air-gapped sandbox. Review the skill publisher, script path, SHA-256 digest, and input artifacts before approving.".into(),
+            rule: ApprovalRule::Builtin,
+        }
+    }
 }
 
 impl ToolAdmissionPolicy {

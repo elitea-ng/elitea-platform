@@ -3,8 +3,10 @@ package control
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +19,17 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const sandboxGrantDomain = "elitea.sandbox.job-grant.ed25519.v1\x00"
+const (
+	sandboxGrantDomain           = "elitea.sandbox.job-grant.ed25519.v1\x00"
+	skillScriptSpecDigestDomain  = "elitea.sandbox.skill-script-spec.v1\x00"
+	maxSkillScriptArgs           = 32
+	maxSkillScriptArgBytes       = 1024
+	maxSkillScriptInputArtifacts = 16
+	maxSkillScriptInputTotal     = uint64(64 * 1024 * 1024)
+	maxSkillScriptTimeoutSeconds = uint32(120)
+)
+
+var skillScriptPathPattern = regexp.MustCompile(`^scripts/[A-Za-z0-9_./-]+\.py$`)
 
 // SandboxGrantIssuer snapshots the signing key and exact supervisor audiences.
 // It is optional: an unconfigured server cannot issue sandbox grants.
@@ -60,6 +72,10 @@ func (s *Server) AuthorizeSandboxJob(ctx context.Context, request *runtimev1.Aut
 	}
 	if len(bundle) != 0 && !s.config.SandboxBundles {
 		return nil, status.Error(codes.Unimplemented, "Sandbox dependency storage is not enabled.")
+	}
+	skillScriptDigest, err := validateAndDigestSkillScriptSpec(request.GetSkillScript(), request.GetCancelOnly(), len(bundle) != 0)
+	if err != nil {
+		return nil, err
 	}
 	if _, ok := issuer.audiences[request.GetAudience()]; !ok {
 		return nil, status.Error(codes.PermissionDenied, "The sandbox supervisor is not authorized.")
@@ -107,6 +123,7 @@ func (s *Server) AuthorizeSandboxJob(ctx context.Context, request *runtimev1.Aut
 		SubmitterWorkloadIdentity: peer, Audience: request.GetAudience(), IssuedAtUnixMillis: now.UnixMilli(),
 		ExpiresAtUnixMillis: now.Add(30 * time.Second).UnixMilli(), Generation: fence.Generation,
 		DependencyBundleSha256: append([]byte(nil), bundle...),
+		SkillScriptSha256:      skillScriptDigest,
 	}
 	exact, err := proto.MarshalOptions{Deterministic: true}.Marshal(claims)
 	if err != nil || len(exact) > 4096 {
@@ -122,4 +139,79 @@ func (s *Server) AuthorizeSandboxJob(ctx context.Context, request *runtimev1.Aut
 	return &runtimev1.AuthorizeSandboxJobResponseV1{Grant: &runtimev1.SignedSandboxJobGrantV1{
 		KeyId: issuer.keyID, ClaimsBytes: exact, Signature: ed25519.Sign(issuer.key, input),
 	}}, nil
+}
+
+func validateAndDigestSkillScriptSpec(spec *runtimev1.SkillScriptSpecV1, cancelOnly, bundleContentOnly bool) ([]byte, error) {
+	if spec == nil {
+		return nil, nil
+	}
+	if cancelOnly || bundleContentOnly || hasUnknownFields(spec.ProtoReflect()) {
+		return nil, status.Error(codes.InvalidArgument, "The skill script specification is incompatible with this grant type.")
+	}
+	if spec.GetSkillVersionId() <= 0 || !isLowerHexSHA256(spec.GetManifestSha256()) ||
+		!spec.GetEnvEmpty() || !spec.GetNetworkNone() {
+		return nil, status.Error(codes.InvalidArgument, "The skill script specification failed air-gap or manifest invariants.")
+	}
+	scriptPath := spec.GetScriptPath()
+	if len(scriptPath) == 0 || len(scriptPath) > 256 || !skillScriptPathPattern.MatchString(scriptPath) ||
+		strings.Contains(scriptPath, "..") || strings.Contains(scriptPath, "//") {
+		return nil, status.Error(codes.InvalidArgument, "The skill script path is invalid.")
+	}
+	if spec.GetTimeoutSeconds() > maxSkillScriptTimeoutSeconds {
+		return nil, status.Error(codes.InvalidArgument, "The skill script timeout exceeds 120 seconds.")
+	}
+	if dep := spec.GetDependencyBundleSha256(); dep != "" && !isLowerHexSHA256(dep) {
+		return nil, status.Error(codes.InvalidArgument, "The skill script dependency_bundle_sha256 is invalid.")
+	}
+	if stdinSHA := spec.GetStdinSha256(); stdinSHA != "" && !isLowerHexSHA256(stdinSHA) {
+		return nil, status.Error(codes.InvalidArgument, "The skill script stdin_sha256 is invalid.")
+	}
+	if len(spec.GetArgs()) > maxSkillScriptArgs {
+		return nil, status.Error(codes.InvalidArgument, "The skill script args exceed the argument count limit.")
+	}
+	for _, arg := range spec.GetArgs() {
+		if len(arg) > maxSkillScriptArgBytes || strings.ContainsRune(arg, '\x00') {
+			return nil, status.Error(codes.InvalidArgument, "A skill script argument exceeds bounds or contains NUL.")
+		}
+	}
+	if len(spec.GetInputArtifacts()) > maxSkillScriptInputArtifacts {
+		return nil, status.Error(codes.InvalidArgument, "The skill script input_artifacts exceed the count limit.")
+	}
+	var totalBytes uint64
+	for _, item := range spec.GetInputArtifacts() {
+		if item == nil || hasUnknownFields(item.ProtoReflect()) ||
+			!sandboxIdentity(item.GetArtifactId()) ||
+			len(item.GetPath()) == 0 || len(item.GetPath()) > 256 ||
+			strings.HasPrefix(item.GetPath(), "/") || strings.Contains(item.GetPath(), "..") ||
+			strings.ContainsAny(item.GetPath(), "\\\x00\r\n") ||
+			!isLowerHexSHA256(item.GetSha256()) {
+			return nil, status.Error(codes.InvalidArgument, "A skill script input artifact is malformed.")
+		}
+		if item.GetSizeBytes() > maxSkillScriptInputTotal-totalBytes {
+			return nil, status.Error(codes.InvalidArgument, "The skill script input_artifacts exceed the 64 MiB total limit.")
+		}
+		totalBytes += item.GetSizeBytes()
+	}
+	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(spec)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, "The skill script specification could not be serialized.")
+	}
+	h := sha256.New()
+	_, _ = h.Write([]byte(skillScriptSpecDigestDomain))
+	_, _ = h.Write(encoded)
+	sum := h.Sum(nil)
+	return sum, nil
+}
+
+func isLowerHexSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
 }

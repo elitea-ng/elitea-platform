@@ -282,6 +282,9 @@ type CurrentApplicationStartRequest struct {
 	// this one turn. Unexported so no caller can hand the service skill
 	// content of its own.
 	projectSkills []map[string]any
+	// attachedSkillPackages holds immutable skill_versions/skill_version_files
+	// metadata for application-attached skills resolved during admission.
+	attachedSkillPackages map[int64]CurrentSkillPackageMetadata
 }
 
 func (request CurrentApplicationStartRequest) Validate() error {
@@ -502,6 +505,10 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	// Project skills the composer picked: read here, by id, under the caller's
 	// visibility. A pick the caller cannot read refuses the turn.
 	request.projectSkills, err = service.resolveProjectSkills(ctx, request)
+	if err != nil {
+		return CurrentApplicationStartOutcome{}, err
+	}
+	request.attachedSkillPackages, err = service.resolveAttachedSkillPackages(ctx, request.ProjectID, target.VersionDetails)
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
@@ -798,6 +805,7 @@ func currentApplicationInputWithView(
 		ConversationId: &conversationID, ContextSettings: []byte(`{}`),
 		InvokedSkills: skills.invoked, AppliedSkills: skills.applied,
 		AttachedSkills:    skills.attached,
+		SkillItems:        enrichSkillItemsWithPackages(skills.items, request.attachedSkillPackages),
 		InputAttachments:  currentTurnInputAttachments(attachments, currentTurnAttachmentMarks(request.QuestionID, request.FloorTurn)),
 		ParallelReconcile: []byte(`null`), ParallelTerminalErrors: []byte(`[]`),
 		NextInputSuggestion: noNextInputSuggestion(),
