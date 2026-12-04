@@ -305,7 +305,7 @@ func (handler *steeringHandler) record(request *http.Request, target agentexecut
 		Timestamp:  handler.now().UTC(),
 		UserID:     audit.ID(target.ActorUserID),
 		ProjectID:  audit.ID(target.ProjectID),
-		EventType:  "chat",
+		EventType:  audit.EventTypeChat,
 		Action:     action,
 		HTTPMethod: request.Method,
 		HTTPRoute:  chi.RouteContext(request.Context()).RoutePattern(),

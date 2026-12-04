@@ -1409,7 +1409,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and added again with eight classes, and its platform row seeded (min 30
 	// days, keep forever, no override) (issue 2331, ADR-0058 E0.7a1). No
 	// permission.
-	require.EqualValues(t, 300, Head(shared))
+	//
+	// 301: shared/0301_audit_events_trace_identity.sql, a BEFORE INSERT
+	// trigger on centry.audit_events that fills trace_id and span_id of a row
+	// inserted with none, so every writer's row is a trace on the Audit
+	// Trail (issue 2473, ADR-0058 E10.1). No data, no permission.
+	require.EqualValues(t, 301, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

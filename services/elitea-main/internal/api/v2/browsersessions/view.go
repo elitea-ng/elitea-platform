@@ -562,7 +562,7 @@ func (h *Handler) auditControl(ctx context.Context, principal auth.User, session
 	duration := 0.0
 	h.audit.Record(context.WithoutCancel(ctx), audit.Event{
 		Timestamp: h.now().UTC(), UserID: user, UserEmail: principal.Email, ProjectID: audit.ID(session.ProjectID),
-		EventType: "agent", Action: what + "; session " + session.SessionID + "; execution " + session.ExecutionID,
+		EventType: audit.EventTypeAgent, Action: what + "; session " + session.SessionID + "; execution " + session.ExecutionID,
 		HTTPMethod: http.MethodGet, HTTPRoute: ViewPath, StatusCode: &status, DurationMS: &duration,
 		EntityType: "browser_session", EntityName: session.SessionID,
 	})

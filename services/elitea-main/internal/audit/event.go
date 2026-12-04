@@ -43,15 +43,13 @@
 //
 // # The vocabulary is not invented
 //
-// The readers are the contract. `event_type` must come from the set the SPA
-// colours and tabs by (apps/elitea-web/src/pages/admin/auditPalette.json and
-// api/adminAuditApi.ts): api, socketio, rpc, agent, tool, llm on the "user"
-// tab; schedule, admin_task on the "system" tab. This service emits `api` — the
-// same type legacy's Flask middleware span produced
-// (legacy/plugins/tracing/utils/audit_processor.py `_extract_api`), with the
-// same meaning: one completed HTTP request. `action` mirrors that extractor's
-// span name, `"METHOD /route"`. A writer that invented its own type strings
-// would leave both tabs empty, which is where we started.
+// `event_type` comes from one list, EventTypes (event_types.go), which also
+// files each type on the Audit Trail's "user" or "system" tab (ADR-0058
+// E10.2). The middleware emits `api` — the same type legacy's Flask
+// middleware span produced (legacy/plugins/tracing/utils/audit_processor.py
+// `_extract_api`), with the same meaning: one completed HTTP request.
+// `action` mirrors that extractor's span name, `"METHOD /route"`. A writer
+// that invents a type fails event_types_test.go.
 //
 // `is_error` means "the recorded operation failed" — `status_code >= 400` for
 // an HTTP span, exactly `_extract_api`'s rule. `duration_ms` is wall clock in
@@ -83,7 +81,7 @@ type Event struct {
 	UserEmail string
 	ProjectID *int64
 
-	// EventType is one of the values the SPA knows. See the package doc.
+	// EventType is one of EventTypes (the EventType* constants).
 	EventType string
 	// Action is the human label the trail's Action column shows.
 	Action string
@@ -101,6 +99,10 @@ type Event struct {
 	EntityID   *int64
 	EntityName string
 
+	// TraceID and SpanID are the row's trace identity. Left empty, Record
+	// fills them: a child of the caller's OpenTelemetry span (its trace, a
+	// span of its own, ParentSpanID the caller's span), else made up. Every
+	// row is a trace on the Audit Trail (ADR-0058 E10.1).
 	TraceID      string
 	SpanID       string
 	ParentSpanID string
