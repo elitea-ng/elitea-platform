@@ -76,17 +76,19 @@ SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_subject:' 
 // ledger row whose actor or target is the surrogate (an address is personal
 // data, ADR-0058 decision 7). It updates the side column only, which the
 // append-only trigger admits; the chained keyed digest stays, so the chain
-// still verifies. A chain.epoch_link row (EpochLinkType) names no person
-// and holds no client key; it is left out explicitly. It reads the chained
-// form, as the ledger has no surrogate
-// column: the scan is bounded to the rows that still hold a clear key.
+// still verifies. It finds the rows through the hold key columns of shared
+// 0308 (actor_surrogate, target_surrogate: the person surrogates of the
+// chained form, checked by the verifier, filled by a trigger for every
+// insert and backfilled for older rows), which are indexed, so the cost is
+// the person's rows and not a scan of the ledger. A chain.epoch_link row
+// (EpochLinkType) names no person and holds no client key; it is left out
+// explicitly.
 const clearSubjectClientKeysSQL = `
 UPDATE elitea_runtime.security_signals
    SET client_key = NULL
  WHERE client_key IS NOT NULL
    AND signal_type <> 'chain.epoch_link'
-   AND (convert_from(canonical, 'UTF8')::jsonb #>> '{actor,id}' = $1
-        OR convert_from(canonical, 'UTF8')::jsonb #>> '{target,id}' = $1)`
+   AND (actor_surrogate = $1::text::uuid OR target_surrogate = $1::text::uuid)`
 
 const deleteSubjectSQL = `
 DELETE FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`
@@ -167,8 +169,9 @@ func SurrogateFor(ctx context.Context, tx pgx.Tx, userID int64) (string, error) 
 
 // UserFor resolves a surrogate to its user id, for the identified export
 // and the console. ErrSubjectNotFound for a value that is not an issued
-// surrogate, for an erased subject and for an erasure-pending one (the
-// console's hold-scoped resolution is E0.7d1's, under its own check).
+// surrogate, for an erased subject and for an erasure-pending one. It is
+// Resolve with PurposeExport; the console's hold-scoped resolution is
+// Resolve with ConsoleForHold (resolve.go).
 func UserFor(ctx context.Context, db queryRower, surrogate string) (int64, error) {
 	if !surrogateForm(surrogate) {
 		return 0, ErrSubjectNotFound

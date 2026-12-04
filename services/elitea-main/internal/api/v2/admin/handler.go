@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
@@ -19,12 +20,17 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftapps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 type Handler struct {
 	// memoryUsers journals the removal of a deleted user's personal memories;
 	// nil when the deployment keeps none in the vector store.
 	memoryUsers MemoryUserJournal
+	// signalEraser erases a deleted user's security signals in the account
+	// delete's transaction (ADR-0058 E0.7d1); nil erases nothing (unit
+	// fixtures). The composition root always wires it.
+	signalEraser SignalEraser
 	// seedTable is set once elitea_auth.admin_role_seeds has been seen
 	// (roles_crud.go, seededRoles).
 	seedTable   atomic.Bool
@@ -156,6 +162,23 @@ func WithMemoryUserJournal(journal MemoryUserJournal) Option {
 	return func(h *Handler) {
 		if usable := cleanupjournal.UsableMemoryUserJournal(journal); usable != nil {
 			h.memoryUsers = usable
+		}
+	}
+}
+
+// SignalEraser erases deleted users' security signals inside the
+// transaction that deletes the accounts (securitysignal.Eraser, ADR-0058
+// E0.7d1). An error rolls the whole delete back.
+type SignalEraser interface {
+	EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (securitysignal.Erasure, error)
+}
+
+// WithSignalEraser wires the eraser the account delete calls. Unwired,
+// nothing is erased (unit fixtures only).
+func WithSignalEraser(eraser SignalEraser) Option {
+	return func(h *Handler) {
+		if eraser != nil {
+			h.signalEraser = eraser
 		}
 	}
 }

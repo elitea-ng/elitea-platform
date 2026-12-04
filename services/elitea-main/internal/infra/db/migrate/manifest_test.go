@@ -1458,7 +1458,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.security_signal_epoch_pinned and the delete function
 	// that refuses a pinned epoch (issue 2333, ADR-0058 E0.7c). No table, no
 	// permission.
-	require.EqualValues(t, 308, Head(shared))
+	//
+	// 309: shared/0309_security_signal_project_deletion.sql, the test
+	// elitea_runtime.security_signal_project_deleted (a centry.project_deletions
+	// row and no centry.project row), the delete function that admits every
+	// unpinned row of a deleted project's partition, the head delete function
+	// that admits that partition's head once no row is left, and an index on
+	// security_signal_counters (project_id) (issue 2562, ADR-0058 E0.16a). No
+	// table, no permission.
+	require.EqualValues(t, 309, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

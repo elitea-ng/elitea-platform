@@ -1,0 +1,307 @@
+package securitysignal
+
+// Erasure of a deleted person's signals (ADR-0058 decision 7 "Erasure" and
+// "Legal hold on a surrogate subject", story E0.7d1, issue 2334).
+//
+// The ledger never holds a user id: the person is the mapping row of
+// elitea_runtime.security_signal_subjects (subjects.go). The account delete
+// of the admin bulk action calls Eraser.EraseUsers inside its own
+// transaction, so a failure here rolls the account delete back and a person
+// is never half-erased. For each deleted user, in that transaction:
+//
+//  1. The user's advisory lock (the one SurrogateFor and Delete take), then
+//     the user's ACTIVE `user` legal holds, locked FOR SHARE: a release that
+//     runs meanwhile waits for this transaction, so the hold this erasure
+//     saw is the hold that keeps the row.
+//  2. The reviews (elitea_runtime.security_signal_reviews, E5.5a, when the
+//     table exists, ReviewColumns): the reviewer id becomes the reviewer's
+//     surrogate (ReplaceReviewerWithSurrogate), and the triage notes on
+//     every signal that names the person's surrogate as actor, target or
+//     author are cleared. Both happen hold or not: the user id goes with the
+//     account, and a note must hold no personal data.
+//  3. The client telemetry window (decision 12, epic E9) clears the user's
+//     entries through TelemetryWindowCleaner; nothing implements it yet.
+//  4. With an active `user` hold the mapping row is KEPT and marked
+//     erasure_pending: it serves the hold and nothing else (Resolve), and
+//     the clear client keys on the person's access.* rows stay with the
+//     held rows as evidence until the release. The elitea-scheduler pass
+//     (securitysignalretention) deletes the row, nulls those keys and
+//     clears any triage note written on the person's signals meanwhile, in
+//     the same transaction, once no active `user` hold names the person.
+//     Without one (a `project` or `agent` hold does not count: those rows
+//     stay held and become unresolvable) the row is deleted now by Delete,
+//     which nulls the clear client keys first.
+//
+// The ledger rows and the chain are never touched (the client key is a side
+// column outside the chained form), so the chain still verifies. A `user`
+// hold placed after the mapping row is gone resolves to nothing: the person
+// is already erased (the documented limit). Nothing here logs a surrogate
+// together with a user id.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// ErrErasureFailed wraps every failure of EraseUsers; the caller rolls its
+// account delete back.
+var ErrErasureFailed = errors.New("security signal erasure failed")
+
+// TelemetryWindowCleaner clears deleted users' entries of the recent client
+// telemetry window (ADR-0058 decision 12) in the account-delete
+// transaction. Epic E9 implements it; until then the eraser has none.
+type TelemetryWindowCleaner interface {
+	ClearUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) error
+}
+
+// ReviewColumns names the signal reviews table and the columns erasure
+// writes. The table is created by E5.5a (issue 2407); until it exists the
+// review steps are skipped, not failed. The contract E5.5a must keep:
+// signal_id (bigint, the ledger row id: the review of one signal), note
+// (nullable text, the free-text triage note), reviewer_user_id (nullable
+// bigint) and reviewer_surrogate (nullable uuid).
+type ReviewColumns struct {
+	Schema, Table                                 string
+	SignalIDColumn, NoteColumn                    string
+	ReviewerUserIDColumn, ReviewerSurrogateColumn string
+}
+
+// DefaultReviewColumns is elitea_runtime.security_signal_reviews.
+var DefaultReviewColumns = ReviewColumns{
+	Schema: "elitea_runtime", Table: "security_signal_reviews",
+	SignalIDColumn: "signal_id", NoteColumn: "note",
+	ReviewerUserIDColumn: "reviewer_user_id", ReviewerSurrogateColumn: "reviewer_surrogate",
+}
+
+func (c ReviewColumns) valid() bool {
+	return c.Schema != "" && c.Table != "" && c.SignalIDColumn != "" && c.NoteColumn != "" &&
+		c.ReviewerUserIDColumn != "" && c.ReviewerSurrogateColumn != ""
+}
+
+func (c ReviewColumns) qualified() string { return pgx.Identifier{c.Schema, c.Table}.Sanitize() }
+
+func (c ReviewColumns) reviewerTable() ReviewerColumns {
+	return ReviewerColumns{Schema: c.Schema, Table: c.Table,
+		UserIDColumn: c.ReviewerUserIDColumn, SurrogateColumn: c.ReviewerSurrogateColumn}
+}
+
+// clearNotesSQL clears the notes on the reviews of every signal that names
+// the surrogate as actor, target or author, through the hold key columns of
+// shared 0308 (indexed). An epoch link names nobody (its hold keys are NULL)
+// and is left out explicitly.
+func (c ReviewColumns) clearNotesSQL() string {
+	note := pgx.Identifier{c.NoteColumn}.Sanitize()
+	return fmt.Sprintf(`
+UPDATE %s AS r SET %s = NULL
+ WHERE r.%s IS NOT NULL
+   AND r.%s IN (SELECT s.id FROM elitea_runtime.security_signals AS s
+                 WHERE s.signal_type <> 'chain.epoch_link'
+                   AND (s.actor_surrogate = $1::text::uuid
+                        OR s.target_surrogate = $1::text::uuid
+                        OR s.author_surrogate = $1::text::uuid))`,
+		c.qualified(), note, note, pgx.Identifier{c.SignalIDColumn}.Sanitize())
+}
+
+func (c ReviewColumns) reviewerRowsSQL() string {
+	return fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE %s = $1)`,
+		c.qualified(), pgx.Identifier{c.ReviewerUserIDColumn}.Sanitize())
+}
+
+// ErasureConfig configures an Eraser. The zero value erases with the
+// default reviews table and no telemetry window.
+type ErasureConfig struct {
+	// Reviews overrides DefaultReviewColumns (tests).
+	Reviews *ReviewColumns
+	// Telemetry clears the client telemetry window; nil until E9.
+	Telemetry TelemetryWindowCleaner
+}
+
+// Eraser erases deleted users' signals inside the account-delete
+// transaction.
+type Eraser struct {
+	reviews   ReviewColumns
+	telemetry TelemetryWindowCleaner
+}
+
+// NewEraser builds the eraser.
+func NewEraser(cfg ErasureConfig) *Eraser {
+	reviews := DefaultReviewColumns
+	if cfg.Reviews != nil {
+		reviews = *cfg.Reviews
+	}
+	return &Eraser{reviews: reviews, telemetry: cfg.Telemetry}
+}
+
+// Erasure is what EraseUsers did, by count only (it names no person).
+type Erasure struct {
+	// Erased: mapping rows deleted. Pending: rows kept erasure-pending for
+	// a `user` hold.
+	Erased, Pending int
+	// NotesCleared and ReviewersReplaced count review rows.
+	NotesCleared, ReviewersReplaced int64
+}
+
+// The active user holds of one person, locked against a concurrent release
+// until the account delete commits. A hold of another scope has no user id
+// (legal_holds_scope_key), so it never matches; scope is read anyway, and
+// erasureDeferred decides on it.
+const lockUserHoldsSQL = `
+SELECT scope FROM elitea_runtime.legal_holds
+ WHERE user_id = $1 AND released_at IS NULL
+ ORDER BY id
+   FOR SHARE`
+
+const holdsTablePresentSQL = `SELECT to_regclass('elitea_runtime.legal_holds') IS NOT NULL`
+
+const markErasurePendingSQL = `
+UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true
+ WHERE user_id = $1 AND NOT erasure_pending`
+
+const selectSubjectExistsSQL = `
+SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_id = $1)`
+
+const tablePresentSQL = `SELECT to_regclass($1::text) IS NOT NULL`
+
+// erasureDeferred reports whether active holds of these scopes keep the
+// mapping row: only a `user` hold does. A `project` or `agent` hold keeps
+// its rows (they become unresolvable) and never delays erasure.
+func erasureDeferred(scopes []string) bool {
+	for _, s := range scopes {
+		if s == "user" {
+			return true
+		}
+	}
+	return false
+}
+
+// EraseUsers erases each user's signals in tx, the transaction that
+// deletes the accounts. Any error is wrapped in ErrErasureFailed and the
+// caller must roll back. Users with no mapping row are not an error.
+func (e *Eraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (Erasure, error) {
+	var out Erasure
+	if e == nil {
+		return out, fmt.Errorf("%w: no eraser", ErrErasureFailed)
+	}
+	if tx == nil {
+		return out, fmt.Errorf("%w: %w", ErrErasureFailed, ErrNoTransaction)
+	}
+	for _, id := range userIDs {
+		if id <= 0 {
+			return out, fmt.Errorf("%w: %w", ErrErasureFailed, ErrInvalidUserID)
+		}
+	}
+	reviews, err := e.reviewsPresent(ctx, tx)
+	if err != nil {
+		return out, err
+	}
+	var holdsTable bool
+	if err := tx.QueryRow(ctx, holdsTablePresentSQL).Scan(&holdsTable); err != nil {
+		return out, fmt.Errorf("%w: holds table: %w", ErrErasureFailed, err)
+	}
+	for _, id := range userIDs {
+		if err := e.eraseOne(ctx, tx, id, reviews, holdsTable, &out); err != nil {
+			return out, err
+		}
+	}
+	if e.telemetry != nil {
+		if err := e.telemetry.ClearUsers(ctx, tx, userIDs); err != nil {
+			return out, fmt.Errorf("%w: client telemetry window: %w", ErrErasureFailed, err)
+		}
+	}
+	return out, nil
+}
+
+func (e *Eraser) reviewsPresent(ctx context.Context, tx pgx.Tx) (bool, error) {
+	if !e.reviews.valid() {
+		return false, fmt.Errorf("%w: the reviews table needs a schema, a table and four columns", ErrErasureFailed)
+	}
+	var present bool
+	if err := tx.QueryRow(ctx, tablePresentSQL, e.reviews.qualified()).Scan(&present); err != nil {
+		return false, fmt.Errorf("%w: reviews table: %w", ErrErasureFailed, err)
+	}
+	return present, nil
+}
+
+func (e *Eraser) eraseOne(ctx context.Context, tx pgx.Tx, userID int64, reviews, holdsTable bool, out *Erasure) error {
+	if _, err := tx.Exec(ctx, lockSubjectUserSQL, userID); err != nil {
+		return fmt.Errorf("%w: lock: %w", ErrErasureFailed, err)
+	}
+	deferred := false
+	if holdsTable {
+		scopes, err := lockedHoldScopes(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		deferred = erasureDeferred(scopes)
+	}
+	if reviews {
+		if err := e.eraseReviews(ctx, tx, userID, out); err != nil {
+			return err
+		}
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, selectSubjectExistsSQL, userID).Scan(&exists); err != nil {
+		return fmt.Errorf("%w: read the mapping: %w", ErrErasureFailed, err)
+	}
+	if deferred {
+		if exists {
+			if _, err := tx.Exec(ctx, markErasurePendingSQL, userID); err != nil {
+				return fmt.Errorf("%w: mark erasure pending: %w", ErrErasureFailed, err)
+			}
+			out.Pending++
+		}
+		return nil
+	}
+	if err := Delete(ctx, tx, userID); err != nil {
+		return fmt.Errorf("%w: %w", ErrErasureFailed, err)
+	}
+	if exists {
+		out.Erased++
+	}
+	return nil
+}
+
+func lockedHoldScopes(ctx context.Context, tx pgx.Tx, userID int64) ([]string, error) {
+	rows, err := tx.Query(ctx, lockUserHoldsSQL, userID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: lock the user's holds: %w", ErrErasureFailed, err)
+	}
+	scopes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("%w: lock the user's holds: %w", ErrErasureFailed, err)
+	}
+	return scopes, nil
+}
+
+// eraseReviews replaces the user as reviewer by the user's surrogate and
+// clears the notes on the signals that name the user. A user who reviewed
+// nothing and has no mapping row gets none.
+func (e *Eraser) eraseReviews(ctx context.Context, tx pgx.Tx, userID int64, out *Erasure) error {
+	var reviewed bool
+	if err := tx.QueryRow(ctx, e.reviews.reviewerRowsSQL(), userID).Scan(&reviewed); err != nil {
+		return fmt.Errorf("%w: read the user's reviews: %w", ErrErasureFailed, err)
+	}
+	if reviewed {
+		n, err := ReplaceReviewerWithSurrogate(ctx, tx, userID, e.reviews.reviewerTable())
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrErasureFailed, err)
+		}
+		out.ReviewersReplaced += n
+	}
+	var surrogate string
+	switch err := tx.QueryRow(ctx, selectSubjectSurrogateSQL, userID).Scan(&surrogate); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%w: read the mapping: %w", ErrErasureFailed, err)
+	}
+	tag, err := tx.Exec(ctx, e.reviews.clearNotesSQL(), surrogate)
+	if err != nil {
+		return fmt.Errorf("%w: clear triage notes: %w", ErrErasureFailed, err)
+	}
+	out.NotesCleared += tag.RowsAffected()
+	return nil
+}

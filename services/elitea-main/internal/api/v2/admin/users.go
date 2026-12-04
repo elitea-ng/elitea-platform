@@ -449,6 +449,20 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		adminaccess.Write(w, r, refusal)
 		return
 	}
+	// The deleted people's security signals are erased in this transaction
+	// (ADR-0058 E0.7d1): a failure rolls the account delete back, so a
+	// person is never half-erased.
+	if h.signalEraser != nil {
+		erasedIDs := make([]int64, len(ids))
+		for i, id := range ids {
+			erasedIDs[i] = int64(id)
+		}
+		if _, err := h.signalEraser.EraseUsers(ctx, tx, erasedIDs); err != nil {
+			slog.ErrorContext(ctx, "could not erase the deleted users' security signals", "err", err)
+			apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+			return
+		}
+	}
 	if h.memoryUsers != nil {
 		memoryIDs := make([]int64, len(ids))
 		for i, id := range ids {

@@ -73,8 +73,10 @@
 // # Not here
 //
 // The wait for an enabled export sink (E4.9, issue 2396) plugs into
-// Config.Hold. Project deletion (E0.16a, issue 2562) and the client-key
-// truncation (E7.4, issue 2432) are other stories.
+// Config.Hold. The client-key truncation (E7.4, issue 2432) is another
+// story. The same routine also deletes deleted projects' partitions
+// (project_deletion.go, E0.16a) and completes deferred erasures
+// (erasure_pending.go, E0.7d1); see Pass.
 package securitysignalretention
 
 import (
@@ -232,7 +234,9 @@ type Gate func(ctx context.Context) bool
 type Epoch struct {
 	Partition string
 	Epoch     int64
-	// Newest is the recorded_at of the epoch's newest row.
+	// Newest is the recorded_at of the epoch's newest row; zero when the
+	// project-deletion pass asks Config.Hold (any epoch of a deleted project
+	// goes, whatever its age).
 	Newest time.Time
 }
 
@@ -313,23 +317,59 @@ func New(store Store, gate Gate, policy retentionpolicy.Reader, cfg Config, logg
 // Interval is the pass interval.
 func (s *Sweeper) Interval() time.Duration { return s.cfg.Interval }
 
-// Pass runs one pass for the routine registry loop.
+// Pass runs one pass for the routine registry loop: the retention of
+// expired epochs (Sweep), then the deletion of deleted projects' partitions
+// (SweepProjects, project_deletion.go) and the completion of deferred
+// erasures (SweepErasurePending, erasure_pending.go). Each runs whatever
+// the others did: a keep-forever policy, or a retention failure, never
+// stops the other two.
 func (s *Sweeper) Pass(ctx context.Context) (string, error) {
 	passCtx, cancel := context.WithTimeout(ctx, max(s.cfg.Interval/2, time.Minute))
 	defer cancel()
-	stats, err := s.Sweep(passCtx)
-	if err != nil {
-		s.logger.Error("securitysignalretention: sweep pass failed",
-			"err", err, "max_age_days", stats.MaxAgeDays, "deleted_before_failure", stats.Deleted)
-		return routines.OutcomeError, err
-	}
-	if stats.Suppressed {
+	if s.gate(passCtx) {
 		s.logger.Info("securitysignalretention: maintenance mode is active; not sweeping")
 		return routines.OutcomeMaintenance, nil
 	}
+	retentionErr := s.passRetention(passCtx)
+	projects, projectErr := s.SweepProjects(passCtx)
+	if projectErr != nil {
+		s.logger.Error("securitysignalretention: project deletion pass failed",
+			"err", projectErr, "failed_partitions", projects.Failed, "rows_deleted", projects.Rows,
+			"partitions", projects.Partitions)
+	} else if !projects.Suppressed && !projects.Absent {
+		s.logger.Info("securitysignalretention: project deletion pass complete",
+			"partitions", projects.Partitions, "rows", projects.Rows, "windows", projects.Windows,
+			"counters", projects.Counters, "heads", projects.Heads, "batches", projects.Batches,
+			"pinned", projects.Pinned, "held", projects.Held, "busy", projects.Busy)
+	}
+	erasure, erasureErr := s.SweepErasurePending(passCtx)
+	if erasureErr != nil {
+		s.logger.Error("securitysignalretention: erasure completion pass failed",
+			"err", erasureErr, "failed", erasure.Failed, "erased", erasure.Erased)
+	} else if !erasure.Suppressed && !erasure.Absent && erasure.Erased > 0 {
+		s.logger.Info("securitysignalretention: erasure completion pass complete",
+			"erased", erasure.Erased, "client_keys", erasure.ClientKeys, "notes", erasure.Notes)
+	}
+	if err := errors.Join(retentionErr, projectErr, erasureErr); err != nil {
+		return routines.OutcomeError, err
+	}
+	return routines.OutcomeOK, nil
+}
+
+// passRetention runs Sweep and logs it.
+func (s *Sweeper) passRetention(ctx context.Context) error {
+	stats, err := s.Sweep(ctx)
+	if err != nil {
+		s.logger.Error("securitysignalretention: sweep pass failed",
+			"err", err, "max_age_days", stats.MaxAgeDays, "deleted_before_failure", stats.Deleted)
+		return err
+	}
+	if stats.Suppressed {
+		return nil
+	}
 	if stats.KeptForever {
-		s.logger.Info("securitysignalretention: security signals are kept forever (policy, or no ledger yet); not sweeping")
-		return routines.OutcomeOK, nil
+		s.logger.Info("securitysignalretention: security signals are kept forever (policy, or no ledger yet); not deleting expired epochs")
+		return nil
 	}
 	s.logger.Info("securitysignalretention: sweep pass complete",
 		"max_age_days", stats.MaxAgeDays,
@@ -342,7 +382,7 @@ func (s *Sweeper) Pass(ctx context.Context) (string, error) {
 		"held", stats.Held,
 		"pinned", stats.Pinned,
 		"drained", stats.Drained)
-	return routines.OutcomeOK, nil
+	return nil
 }
 
 // Sweep runs one pass and reports what it did. Exported so a test drives a
