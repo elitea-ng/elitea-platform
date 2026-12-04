@@ -58,6 +58,8 @@ func TestMainWiring(t *testing.T) {
 		{"requireVaultMasterKey(", "the vault master key gate is never invoked — the gateway would start with no SECRETS_MASTER_KEY and read every project vault key in the clear, the posture elitea-main already refuses"},
 		{"signalkeys.Load(", "the security signal keys are never read — the content digest key and the gateway signing key stay missing for the life of the process, and gateway_signal_key_state has nothing to report (ADR-0058 E0.14d, #2640)"},
 		{"signalKeys.Run(", "the security signal key files are never read again — a key mounted after start-up, or a rotation, is never picked up until a restart (ADR-0058 E0.14d, #2640)"},
+		{"signalpub.New(", "the security signal signer is never built — the gateway cannot sign a signal message, and elitea-main refuses every unsigned one (ADR-0058 E1.3, #2344)"},
+		{"signalSignMetric(", "gateway_security_signal_sign_total is never served — a gateway that signs nothing because its key is missing is invisible to operators (ADR-0058 E1.3, #2344)"},
 		{"signalKeysMetric(", "gateway_signal_key_state is never served — a missing key turns its feature off with nothing an operator can alarm on (ADR-0058 E0.14d, #2640)"},
 		{"startupIdentityCheck(", "the identity-secret startup guard is never invoked — the gateway would boot with no identity secret or a weak one, and either refuse every caller or accept forged X-Elitea-Project-Id headers that select any tenant's credentials (issue #11, #2958, #2959)"},
 		{"shutdownSequence(", "the shutdown sequence is never invoked — stream grace, HTTP drain, billing drain and NATS close would not run in the one order that loses no spend (issue #9)"},

@@ -308,6 +308,11 @@ type Signer interface {
 	// Sign signs message with the newest key. ErrKeyMissing: the key is
 	// missing or invalid, and signing of published signals is off.
 	Sign(message []byte) (Signature, error)
+	// SignFramed signs the bytes frame returns for the id of the newest
+	// key, with that key, in one read of the keys: a message whose signed
+	// bytes name the key id (E1.3, #2344) cannot be signed over one key id
+	// by another key during a rotation. ErrKeyMissing as Sign.
+	SignFramed(frame func(keyID string) []byte) (Signature, error)
 	// PublicKeys are the public keys of every key held, newest first.
 	PublicKeys() ([]PublicKey, error)
 }
@@ -321,6 +326,15 @@ func (f *fileSigner) Sign(message []byte) (Signature, error) {
 	}
 	k := keys[newest(keys, func(k PrivateKey) time.Time { return k.Created })]
 	return Signature{KeyID: k.ID, Bytes: ed25519.Sign(k.Key, message)}, nil
+}
+
+func (f *fileSigner) SignFramed(frame func(keyID string) []byte) (Signature, error) {
+	keys, err := f.src.get()
+	if err != nil {
+		return Signature{}, err
+	}
+	k := keys[newest(keys, func(k PrivateKey) time.Time { return k.Created })]
+	return Signature{KeyID: k.ID, Bytes: ed25519.Sign(k.Key, frame(k.ID))}, nil
 }
 
 func (f *fileSigner) PublicKeys() ([]PublicKey, error) {

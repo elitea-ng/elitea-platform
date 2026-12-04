@@ -279,6 +279,9 @@ func TestMissingKeysAreReportedAndTheFeatureIsOff(t *testing.T) {
 	if _, err := set.Signer().Sign([]byte("x")); !errors.Is(err, ErrKeyMissing) {
 		t.Errorf("sign: %v, want ErrKeyMissing", err)
 	}
+	if _, err := set.Signer().SignFramed(func(string) []byte { return []byte("x") }); !errors.Is(err, ErrKeyMissing) {
+		t.Errorf("SignFramed with no key: %v, want ErrKeyMissing", err)
+	}
 	if StateMissing.GaugeValue() != 0 || StatePresent.GaugeValue() != 1 || StateInvalid.GaugeValue() != -1 {
 		t.Error("the gauge encoding is present 1, missing 0, invalid -1")
 	}
@@ -441,6 +444,17 @@ func TestTheNewestOfTwoKeysSigns(t *testing.T) {
 		sig, err := set.Signer().Sign([]byte("m"))
 		if err != nil || sig.KeyID != tc.SigningKeyID {
 			t.Fatalf("signed with %q (%v), want the newest %q", sig.KeyID, err, tc.SigningKeyID)
+		}
+		// SignFramed (E1.3, #2344) signs, with the newest key, the bytes
+		// framed over that same key's id.
+		var framedFor string
+		framed, err := set.Signer().SignFramed(func(id string) []byte { framedFor = id; return []byte(id + "\nm") })
+		if err != nil || framed.KeyID != tc.SigningKeyID || framedFor != tc.SigningKeyID {
+			t.Fatalf("SignFramed signed with %q over %q (%v), want the newest %q", framed.KeyID, framedFor, err, tc.SigningKeyID)
+		}
+		pubs, _ := set.Signer().PublicKeys()
+		if err := Verify(pubs, []byte(tc.SigningKeyID+"\nm"), framed); err != nil {
+			t.Fatalf("the framed signature does not verify: %v", err)
 		}
 		if got := set.States()[1].KeyIDs; !slices.Equal(got, tc.KeyIDs) {
 			t.Errorf("key ids %v, want %v", got, tc.KeyIDs)

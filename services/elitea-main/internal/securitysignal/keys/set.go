@@ -165,6 +165,23 @@ func (s *Set) GatewayPublicKeys() ([]PublicKey, error) {
 	return s.gateway.get()
 }
 
+// GatewayVerifyKeys implements securitysignal.GatewayKeySource: the
+// gateway's signing public keys for the signal message verifier (E1.3,
+// #2344). The key id of a message selects one of them.
+func (s *Set) GatewayVerifyKeys() ([]securitysignal.GatewayPublicKey, error) {
+	keys, err := s.gateway.get()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]securitysignal.GatewayPublicKey, len(keys))
+	for n, k := range keys {
+		out[n] = securitysignal.GatewayPublicKey{ID: k.ID, Key: k.Key}
+	}
+	return out, nil
+}
+
+var _ securitysignal.GatewayKeySource = (*Set)(nil)
+
 // Signer is the checkpoint, epoch link and reference signer.
 func (s *Set) Signer() Signer { return &fileSigner{src: s.signing} }
 
