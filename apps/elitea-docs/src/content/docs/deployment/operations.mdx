@@ -1,6 +1,6 @@
 ---
 title: "Day-2 operations"
-description: "Upgrades, changing SECRETS_MASTER_KEY, scaling, backups, the CI/CD publish pipeline, security posture, and administrative roles from the command line."
+description: "Upgrades, changing SECRETS_MASTER_KEY, scaling, backups, the CI/CD publish pipeline, security posture, security signal keys, and administrative roles from the command line."
 ---
 
 Running the platform after install: upgrading it safely, changing its master key, scaling its four independently-scaled components, and where to look when something breaks.
@@ -141,6 +141,9 @@ Also brought by you — the chart only creates the bucket (optionally, via `obje
 <Accordion title="NATS JetStream">
 NATS runs inside the `elitea` release (the bundled upstream NATS chart, its JetStream volume `elitea-nats-js-elitea-nats-0`), but its state is rebuildable; back up the JetStream KV buckets and stream through NATS's own tooling if their loss matters to you. Losing the JetStream store resets budget-enforcement counters to zero, but does not lose spend history: the Usage page's accumulators are written independently by elitea-scheduler's write-back consumer from the gateway's billing deltas, not read out of the counter itself.
 </Accordion>
+<Accordion title="Signal key Secrets">
+Back up the key Secrets (see [Security signal keys](#security-signal-keys)) with your other Secrets: they are in neither the database nor the chart, and the bootstrap tool never recreates a key that exists. Losing the deployment HMAC key or a pseudonym key loses the joins between signals, not the signals: stored signals keep their digests and their chain verifies, but new signals cannot be grouped with old ones. Losing a signing key means new signatures carry a new key id.
+</Accordion>
 <Accordion title="Restoring from a backup that predates a worker's session row">
 `runtime-session-init` (or the Helm workload-session Job) is what authorizes the agent worker's certificate identity in `elitea_runtime.workload_sessions`; a database restored from a backup that predates it has no such row. Re-run `standalone-stack.sh seed-runtime` (compose) or re-trigger the workload-session hook Job (Helm) to recover, rather than assuming a restore alone brings chat back.
 </Accordion>
@@ -248,8 +251,70 @@ The output is one line per change, with the history record id and the id of the 
 
 `elitea-main break-glass end ID` (or `end --all`) ends break-glass elevations from inside the main workload, with the same access rule as `admin-role`, for when the console is what was taken or cannot be reached. See the [break-glass runbook](/deployment/break-glass-runbook).
 
+## Security signal keys
+
+Elitea and the LLM gateway hold five [security signal keys](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-keys): the deployment HMAC key, the checkpoint, epoch link and reference signing key, the gateway signing key pair, the gateway content digest key and one pseudonym key per operator sink. Each is a file in a mounted Kubernetes Secret, never a chart value and never a database row. A missing key never stops either service: the feature that needs it is off and a metric says so.
+
+### The key bootstrap tool
+
+The elitea-main image ships `/elitea-key-bootstrap`, which creates the key Secrets once. A key rendered by a Helm template would change on every Argo CD sync and with it every pseudonym and every `dedup_key`, so the chart renders no key material and this tool makes each key exactly once. The chart's pre-install and pre-upgrade hook Job that runs it comes with a later release (ADR-0058 E0.14c); until then nothing runs it and every key reports missing.
+
+What it does:
+
+- For each key group it reads the group's Secret. When the Secret does not exist, it generates every key of the group and creates the Secret in **one** request, so a group is created whole or not at all.
+- When another run created the Secret first (the API answers `409 Conflict`), that counts as done: the other run's keys are kept, and this run's are dropped without being written anywhere.
+- The Elitea Secret's copy of the gateway's public keys is taken from the gateway Secret as it is after the gateway group is done, so the two always match, whichever run created which.
+
+What it never does:
+
+- It never updates, completes or replaces a Secret that exists, and never sends a `PUT` or a `PATCH`. A Secret that exists with a key missing or unreadable is left alone and named in the output (`<key>: missing` or `<key>: unreadable`); the service then reports that key missing. The same goes for an Elitea Secret whose gateway public keys do not hold the gateway's signing key: signals the gateway signs will not verify until you correct it. To replace a group's keys, delete its Secret yourself and run the tool again: it creates the whole group anew. After replacing the gateway Secret, the Elitea Secret's gateway public keys no longer match and the tool says so; put the new public key there by hand (or replace both Secrets together).
+- It never prints key material: not in a log line, not in an error, not in `-dry-run`. Errors from the Kubernetes API are reported by status and reason only, because a refusal's message can echo the Secret that was sent.
+- It does not rotate keys and does not hold KMS keys.
+
+The groups, the data keys of their Secrets (each the file name to mount and point the variable at), and the formats:
+
+| Group | Secret data key | Format | Read through |
+|---|---|---|---|
+| Elitea (`ELITEA_KEY_BOOTSTRAP_MAIN_SECRET`) | `hmac-key.json` | symmetric | `ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE` |
+| | `signing-key.json` | Ed25519 private | `ELITEA_SECURITY_SIGNALS_SIGNING_KEY_FILE` |
+| | `gateway-public-keys.json` (only when the gateway group is set) | Ed25519 public | `ELITEA_SECURITY_SIGNALS_GATEWAY_PUBLIC_KEYS_FILE` |
+| LLM gateway (`ELITEA_KEY_BOOTSTRAP_GATEWAY_SECRET`) | `content-digest-key.json` | symmetric | `ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE` |
+| | `signing-key.json` | Ed25519 private | `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE` |
+| Each operator sink (`ELITEA_KEY_BOOTSTRAP_SINK_NAMES`) | `<sink name>.json`, in the Secret `<ELITEA_KEY_BOOTSTRAP_SINK_SECRET_PREFIX><sink name>` | symmetric | `ELITEA_SECURITY_SIGNALS_SINK_KEYS_DIR` |
+
+A symmetric key is 32 bytes from the operating system's random source, written in base64; a key pair is Ed25519. Each file holds one key with a key id of the form `<year>-<month>-<8 hex digits>` and its creation time. Each setting is an environment variable or the flag of the same name (`-main-secret`, `-gateway-secret`, `-sink-names`, `-sink-secret-prefix`, `-namespace`, `-dry-run`; a flag wins). A sink name is a DNS label. The namespace defaults to the pod's own.
+
+The created Secrets carry `app.kubernetes.io/managed-by: elitea-key-bootstrap` and `app.kubernetes.io/component: security-signal-keys`, and deliberately no `app.kubernetes.io/instance` label: Argo CD would otherwise count them as part of the application and prune them, since no manifest renders them. Neither Helm nor Argo CD owns them, so a sync, a rollback or `helm uninstall` leaves the keys in place.
+
+The tool talks to the Kubernetes API with its pod's service account and needs `get` and `create` on `secrets` in its namespace, nothing else. To run it by hand outside the chart, from such a pod:
+
+```bash
+/elitea-key-bootstrap -main-secret elitea-signal-keys -gateway-secret elitea-gateway-signal-keys -dry-run
+/elitea-key-bootstrap -main-secret elitea-signal-keys -gateway-secret elitea-gateway-signal-keys
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Done: every group was created or already there (including a Secret reported with a key missing). |
+| `1` | A Kubernetes API call failed (for example `403 Forbidden`). Groups created before the failure stay; a rerun completes the rest. |
+| `2` | Invalid configuration: no group, a name that is not a Kubernetes name, two groups naming one Secret. Nothing was called. |
+
+### The LLM gateway's keys
+
+The gateway reads its two keys from the files named by `ELITEA_SECURITY_SIGNALS_CONTENT_DIGEST_KEY_FILE` (the content digest key, the same on every replica) and `ELITEA_SECURITY_SIGNALS_GATEWAY_SIGNING_KEY_FILE` (the Ed25519 key that signs the signals it publishes; during a rotation the file lists two keys and the newest signs, while Elitea holds both public keys). The formats are Elitea's.
+
+Without them the gateway behaves the reverse of its vault master key, which it refuses to start without:
+
+- It starts and serves model calls with either key absent or invalid, or both.
+- The feature that needs the key is off: digest folding and the scan cache without the content digest key, signing of published signals without the signing key. Later releases add these features; today no gateway feature uses the keys yet.
+- Each change of a key's state writes one log line naming the key (`gateway_content_digest` or `gateway_signing`), its state and its key ids, never a path or a key byte.
+- The gauge `gateway_signal_key_state{key}` on the gateway's `/metrics` reports each key as `1` (present), `0` (missing) or `-1` (invalid: the file exists but does not parse, such as a short secret or a bad PEM block).
+- The files are read again every 30 seconds, so a key mounted later is picked up without a restart. A read that fails after a good one keeps the last good key and logs it.
+
+The gateway has no route to tell Elitea that one of its keys is missing; the gauge and the log line are the signal. Alert on `gateway_signal_key_state < 1` once the key bootstrap release mounts the keys.
+
 ## Troubleshooting
 
 Operator-facing infrastructure checks (`/healthz`, `/readyz`, the application-level Health tab, common agent/pipeline/toolkit errors) live on one page: see [Troubleshooting](/support/troubleshooting). This page covers the deployment mechanics around those checks; that one covers what each check actually reports.
 
-{/* source: deploy/README.md:920-976 (SECRETS_MASTER_KEY three states, rewrap script), deploy/README.md:163-231 (hook ordering, migration abort behaviour); deploy/helm/elitea/values.yaml:80-136 (connection budget/reservedConnections), 1567-1573, 1702-1712, 2452-2532 (main/web/gateway HPAs), 2896-3070 (worker.implementation, KEDA autoscaling); .github/workflows/publish.yml:1-20, 155-177, 361-431, 718-934 (release pipeline, scan-then-sign, chart packaging); .github/workflows/helm-install-smoke.yml:1-70 (what the smoke job proves); deploy/README.md:632-679 (runtime material init container), deploy/README.md:106-111 (runtime-session-init recovery) */}
+{/* source: services/elitea-main/cmd/elitea-key-bootstrap (key bootstrap tool), services/elitea-llm-gateway/internal/signalkeys (gateway keys, gateway_signal_key_state); deploy/README.md:920-976 (SECRETS_MASTER_KEY three states, rewrap script), deploy/README.md:163-231 (hook ordering, migration abort behaviour); deploy/helm/elitea/values.yaml:80-136 (connection budget/reservedConnections), 1567-1573, 1702-1712, 2452-2532 (main/web/gateway HPAs), 2896-3070 (worker.implementation, KEDA autoscaling); .github/workflows/publish.yml:1-20, 155-177, 361-431, 718-934 (release pipeline, scan-then-sign, chart packaging); .github/workflows/helm-install-smoke.yml:1-70 (what the smoke job proves); deploy/README.md:632-679 (runtime material init container), deploy/README.md:106-111 (runtime-session-init recovery) */}
