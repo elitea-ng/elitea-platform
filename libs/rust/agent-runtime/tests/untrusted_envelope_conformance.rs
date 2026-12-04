@@ -65,7 +65,7 @@ fn the_writer_gives_every_written_vector_byte_for_byte() {
     let vectors = vectors();
     assert_eq!(vectors["grammar_version"], GRAMMAR_VERSION);
     let cases = vectors["written"].as_array().unwrap();
-    assert!(!cases.is_empty());
+    assert_ne!(cases.len(), 0, "the conformance vectors must not be empty");
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let wire = case["wire"].as_str().unwrap();
