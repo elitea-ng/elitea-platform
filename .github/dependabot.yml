@@ -134,6 +134,7 @@ updates:
       - /libs/go/routines
       - /libs/go/rpclib
       - /libs/go/secretstrength
+      - /libs/go/securitysignalclient
       - /libs/proto/gen/go
       - /conformance/nativeclient
       - /conformance/governed

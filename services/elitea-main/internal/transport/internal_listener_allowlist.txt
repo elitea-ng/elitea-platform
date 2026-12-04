@@ -41,6 +41,10 @@ grpc | platform | /elitea.runtime.v1.InternalToolService/InvokeToolkit | write |
 grpc | platform | /elitea.runtime.v1.InternalToolService/SearchCapabilities | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/DescribeCapability | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/AdmitDelegatedLaunch | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
+# The sub-application host's and the scheduler's security signal reports
+# (ADR-0058 E2.4a): Main's ingest writes the signal ledger only, from a closed
+# table of reportable types; no administration data.
+grpc | platform | /elitea.security.v1.SecuritySignalService/Report | write | workload | ELITEA_SECURITY_SIGNAL_CLIENTS
 grpc | platform | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 grpc | platform | /grpc.health.v1.Health/Check | read | workload | any peer with a runtime-CA certificate
 grpc | platform | /grpc.health.v1.Health/List | read | workload | any peer with a runtime-CA certificate
@@ -159,6 +163,7 @@ site | internal/transport/runtimegrpc/private_servers.go:newPrivateServerSet | R
 site | internal/transport/modelgrpc/server.go:Server.PlatformService | RegisterModelServiceServer | 1
 site | internal/transport/artifactgrpc/server.go:Server.PlatformService | RegisterArtifactObjectServiceServer | 1
 site | internal/transport/internaltoolgrpc/server.go:Server.PlatformService | RegisterInternalToolServiceServer | 1
+site | internal/transport/runtimegrpc/securitysignal/server.go:Server.PlatformService | RegisterSecuritySignalServiceServer | 1
 site | internal/transport/runtimegrpc/vectorintrospection/server.go:Server.PlatformService | RegisterTokenIntrospectionServiceServer | 1
 site | internal/infra/storage/content_server.go:ContentServer.Register | RegisterRuntimeContentServiceServer | 1
 
