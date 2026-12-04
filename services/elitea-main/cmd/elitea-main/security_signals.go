@@ -65,6 +65,9 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *s
 	})
 	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{
 		Keys: keySet, Logger: logger, Counters: evaluator, Now: now, Overrides: overrides,
+		// The signing key signs the epoch link of each rotation (E0.7b);
+		// while it is missing links are written unsigned and counted.
+		Signer: keySet,
 	})
 	uninstallAudit := securitysignal.InstallAuditSignals(ingester)
 	uninstallHook := adminaccess.InstallReviewOverdueHook(reviewOverdueSignals(ingester))

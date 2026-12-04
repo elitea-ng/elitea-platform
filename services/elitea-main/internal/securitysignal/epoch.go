@@ -11,12 +11,12 @@ package securitysignal
 // calendar month old (a project partition), the next append moves the head
 // to an empty next epoch and writes its row there as partition_seq 1.
 //
-// Rotation happens only on write, because Main is the only writer of the
-// ledger. A partition with no new signal therefore keeps its open epoch past
-// the retention maximum until its next write; idle rotation comes with the
-// signed epoch link (E0.7b, issue 2332), which also writes the link row as
-// the first row of the new epoch. Until E0.7b the first row of every epoch
-// has a zero prev_hash.
+// Main is the only writer of the ledger. An append rotates a due epoch, and
+// the idle rotator (epoch_idle.go, E0.7b, issue 2332) rotates a due epoch
+// that holds a signal but gets no new write, so retention can delete an
+// idle partition's signals too. Each rotation writes the signed epoch link
+// (epoch_link.go) as partition_seq 1 of the new epoch, in the transaction
+// that moves the head. Epochs written before E0.7b start with a signal row.
 
 import "time"
 
