@@ -59,6 +59,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/server"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalkeys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 )
 
@@ -185,6 +186,12 @@ func main() {
 	// again every 30 seconds, so a key mounted later is picked up.
 	signalKeys := signalkeys.Load(signalkeys.Config{Lookup: os.LookupEnv, Logger: logger})
 	go signalKeys.Run(ctx)
+	// ADR-0058 E1.3 (#2344): the signer of the security signal messages
+	// the gateway publishes; elitea-main refuses a message it cannot
+	// verify. With no signing key it is off and signs nothing. The
+	// publisher (E1.4a, #2345) takes this signer;
+	// gateway_security_signal_sign_total counts its results.
+	signalSigner := signalpub.New(signalKeys.Signer())
 
 	// Keyless PLATFORM credentials (GATEWAY_WORKLOAD_IDENTITY_ENABLED). ONE
 	// token source serves both halves — the Account for /llm traffic and the
@@ -457,7 +464,8 @@ func main() {
 	natsConfigured := cfg.NATSURL != ""
 	mux.Handle("/metrics", makeMetricsHandler(gatewayMetrics(append(
 		rateLimitsMetric(policyLimiter, natsConfigured, rateRules(policyStore)),
-		signalKeysMetric(signalKeys))...)))
+		signalKeysMetric(signalKeys),
+		signalSignMetric(signalSigner))...)))
 	// /readyz reads the LIVE enforcement plane (plane, plane.unwired), not the
 	// store this goroutine saw at boot: the monitor's NATS recovery can install
 	// enforcement while the process runs, and a pod that recovers must return
@@ -1188,6 +1196,37 @@ func signalKeysMetric(keys *signalkeys.Set) gatewayMetric {
 		name: metricSignalKeyState,
 		kind: "gauge",
 		help: "State of each security signal key of the gateway: 1 present, 0 missing, -1 invalid. A key that is not present turns its feature off; model calls are served.",
+		v: expvar.Func(func() any {
+			out := map[string]int{}
+			for _, sample := range samples() {
+				out[sample.labels] = sample.value
+			}
+			return out
+		}),
+		samples: samples,
+	}
+}
+
+// metricSignalSign is the name of the security signal sign counter.
+const metricSignalSign = "gateway_security_signal_sign_total"
+
+// signalSignMetric is gateway_security_signal_sign_total{result}: the
+// security signal messages the signer was asked to sign, by result
+// (signed, key_missing, bad_message; ADR-0058 E1.3, #2344). The label is a
+// closed set; no key byte, signature or message content is ever a label.
+func signalSignMetric(signer *signalpub.Signer) gatewayMetric {
+	samples := func() []metricSample {
+		counts := signer.Counts()
+		out := make([]metricSample, 0, len(signalpub.Results))
+		for _, r := range signalpub.Results {
+			out = append(out, metricSample{labels: `result="` + r + `"`, value: int(counts[r])})
+		}
+		return out
+	}
+	return gatewayMetric{
+		name: metricSignalSign,
+		kind: "counter",
+		help: "Security signal messages the gateway was asked to sign, by result: signed, key_missing (no signing key: nothing is signed, elitea-main refuses unsigned messages), bad_message.",
 		v: expvar.Func(func() any {
 			out := map[string]int{}
 			for _, sample := range samples() {

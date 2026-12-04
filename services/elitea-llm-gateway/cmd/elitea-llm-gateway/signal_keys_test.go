@@ -285,6 +285,10 @@ func TestTheGatewayServesWithEachSignalKeyAbsent(t *testing.T) {
 					t.Errorf("the scrape does not report %s%d:\n%s", line, want, body)
 				}
 			}
+			// The sign counter is served whether or not a key is held (E1.3, #2344).
+			if !strings.Contains(body, metricSignalSign+`{result="signed"} 0`+"\n") || !strings.Contains(body, metricSignalSign+`{result="key_missing"} 0`+"\n") {
+				t.Errorf("the scrape does not serve %s:\n%s", metricSignalSign, body)
+			}
 			log := out.String()
 			for _, kind := range tc.missingLogged {
 				if !strings.Contains(log, `"key":"`+string(kind)+`","state":"missing"`) {
