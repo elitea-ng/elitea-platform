@@ -7,6 +7,7 @@ package securitysignal
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -379,6 +381,7 @@ SELECT concat(partition_seq, '|', epoch, '|', actor_surrogate, '|', target_surro
 	// first runs in. A rerun of 0294 restates its own append-only trigger
 	// and must leave the hold columns' trigger alone.
 	asSuperuser(t, pool, `DROP TRIGGER security_signals_hold_keys_immutable ON elitea_runtime.security_signals`)
+	asSuperuser(t, pool, `DROP TRIGGER security_signals_hold_keys_fill ON elitea_runtime.security_signals`)
 	for range 2 {
 		apply("shared/0308_security_signal_legal_hold.sql")
 		if after := read(); strings.Join(after, "\n") != strings.Join(before, "\n") {
@@ -404,13 +407,24 @@ SELECT concat(partition_seq, '|', epoch, '|', actor_surrogate, '|', target_surro
 }
 
 // Around an epoch a hold pins, retention deletes the expired epochs on both
-// sides; the partition still verifies while the later epoch is half swept
-// (its newest rows first) and once it is gone.
+// sides; the partition verifies while the epoch after it is half swept
+// (also once the hold is released), once only its link is left, and with
+// a whole epoch gone above that kept link. The kept link still checks the
+// held epoch's end.
 func TestSweepAroundAHeldEpochVerifies(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	held := func(e *Entry) { e.Target = &Target{Type: "application", ID: "43"} }
-	fillEpochs(t, pool, 71, [][]func(*Entry){{nil, nil}, {held, nil}, {nil, nil, nil}, {nil}})
-	placeHold(t, pool, "agent", 71, 43, 0)
+	fillEpochs(t, pool, 71, [][]func(*Entry){{nil, nil}, {held, nil}, {nil, nil, nil}, {nil, nil}, {nil}})
+	hold := placeHold(t, pool, "agent", 71, 43, 0)
+	byEpoch := func(r PartitionReport, epoch int64) Report {
+		for _, e := range r.Epochs {
+			if e.Epoch == epoch {
+				return e
+			}
+		}
+		t.Fatalf("no report for epoch %d: %+v", epoch, r)
+		return Report{}
+	}
 	if n := sweepDelete(t, pool, "71", 1, 1000); n != 2 {
 		t.Fatalf("epoch 1 swept %d rows, want 2", n)
 	}
@@ -418,17 +432,26 @@ func TestSweepAroundAHeldEpochVerifies(t *testing.T) {
 		t.Fatalf("epoch 3's first batch swept %d rows, want 1", n)
 	}
 	report := verifyPartition(t, pool, "71", linkKey)
-	last := report.Epochs[len(report.Epochs)-1]
-	if !report.Verified() || last.Epoch != 4 || last.PrevPruned != PrunedPartial {
+	if !report.Verified() || byEpoch(report, 4).PrevPruned != PrunedPartial {
 		t.Fatalf("half swept after a held epoch: %+v", report)
 	}
-	// The rest of epoch 3 but its link, which records the held epoch's end.
+	// Released: the cut still has its explanation (a hold covered the epoch
+	// below), so it is no break until the next pass finishes the work.
+	releaseHold(t, pool, hold)
+	if report := verifyPartition(t, pool, "71", linkKey); !report.Verified() {
+		t.Fatalf("half swept after a released hold: %+v", report)
+	}
+	placeHold(t, pool, "agent", 71, 43, 0)
+	// The rest of epoch 3 but its link, which records the held epoch's end;
+	// then all of epoch 4, whose link vouches only for epoch 3's link.
 	if n := sweepDelete(t, pool, "71", 3, 1000); n != 2 {
 		t.Fatalf("epoch 3's rest swept %d rows, want 2", n)
 	}
+	if n := sweepDelete(t, pool, "71", 4, 1000); n != 3 {
+		t.Fatalf("epoch 4 swept %d rows, want 3", n)
+	}
 	report = verifyPartition(t, pool, "71", linkKey)
-	last = report.Epochs[len(report.Epochs)-1]
-	if !report.Verified() || last.PrevPruned != PrunedPartial || report.Epochs[0].Epoch != 2 {
+	if !report.Verified() || report.Epochs[0].Epoch != 2 || byEpoch(report, 5).PrevPruned != PrunedWhole {
 		t.Fatalf("swept around a held epoch: %+v", report)
 	}
 	// The held epoch is still checked to its end against the kept link.
@@ -447,6 +470,113 @@ func TestSweepAroundAHeldEpochVerifies(t *testing.T) {
 	}
 	if got := epochCount(t, pool, "71", 2); got != 3 {
 		t.Fatalf("the held epoch kept %d rows, want 3", got)
+	}
+}
+
+// A whole epoch removed between two epochs that hold signals is a break,
+// with or without a hold on the epoch below: retention never leaves that.
+func TestGapAboveAnEpochWithSignalsIsABreak(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	held := func(e *Entry) { e.Target = &Target{Type: "application", ID: "43"} }
+	fillEpochs(t, pool, 72, [][]func(*Entry){{held}, {nil}, {nil}})
+	placeHold(t, pool, "agent", 72, 43, 0)
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '72' AND epoch = 2`)
+	report := verifyPartition(t, pool, "72", linkKey)
+	if report.Break == nil || !strings.Contains(report.Break.Reason, "missing while an earlier epoch with signals is stored") {
+		t.Fatalf("a deleted epoch above a held one: %+v", report)
+	}
+}
+
+// A row appended by an elitea-main older than shared 0308 (a rolling
+// upgrade) writes no hold columns: the insert trigger derives them from its
+// chained form, so a hold still finds the row and the verifier agrees.
+func TestRowWithoutHoldKeysGetsThemAtInsert(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	issueSubjects(t, pool)
+	e := testEntry(73, 0)
+	e.Target = &Target{Type: "user", ID: heldSurrogate}
+	e = e.normalized()
+	canonical, err := e.canonical("73", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := securityaudit.ChainHash(securityaudit.ZeroHash, canonical)
+	ctx := context.Background()
+	// The old insert statement: no hold columns.
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.security_signal_heads (partition, epoch, last_seq, last_hash) VALUES ('73', 1, 0, decode(repeat('00', 32), 'hex'));
+`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+WITH appended AS (
+    INSERT INTO elitea_runtime.security_signals
+        (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
+         occurred_at, conversation_id, execution_id, canonical, prev_hash, hash, client_key)
+    VALUES ('73', 1, 1, $1::text::uuid, 73, $2, $3, $4, $5, $6::text::uuid, $7, $8, $9, $10, NULL)
+    RETURNING 1)
+UPDATE elitea_runtime.security_signal_heads SET last_seq = 1, last_hash = $10 WHERE partition = '73'`,
+		e.EventID, e.Signal.Type, e.Signal.Category, string(e.Signal.Severity), e.Time,
+		e.Correlation.ConversationID, e.Correlation.CorrelationID, canonical, securityaudit.ZeroHash[:], hash[:]); err != nil {
+		t.Fatalf("old-style insert: %v", err)
+	}
+	var target *string
+	var agent *int64
+	if err := pool.QueryRow(ctx, `SELECT target_surrogate::text, agent_id FROM elitea_runtime.security_signals WHERE partition = '73'`).Scan(&target, &agent); err != nil {
+		t.Fatal(err)
+	}
+	if deref(target) != heldSurrogate || agent != nil {
+		t.Fatalf("derived hold columns: target %v agent %v", deref(target), agent)
+	}
+	placeHold(t, pool, "user", 0, 0, heldUserID)
+	if !pinned(t, pool, "73", 1) {
+		t.Fatal("a hold does not find a row written without hold columns")
+	}
+	if report := verifyEpoch(t, pool, "73", 1); report.Break != nil {
+		t.Fatalf("the derived columns disagree with the form: %v", report.Break)
+	}
+}
+
+// The SQL rule of shared 0308 and Go's holdKeysOf agree on forms at the
+// edges: upper-case or short surrogates, other actor types, ids too long
+// for the rule, zero ids, an author that is not a surrogate.
+func TestHoldKeysRuleMatchesGo(t *testing.T) {
+	pool := newLedgerPool(t, 2)
+	upper := strings.ToUpper(heldSurrogate)
+	cases := []Canonical{
+		{Actor: Actor{Type: "user", ID: heldSurrogate}, Target: &Target{Type: "application", ID: "42"}},
+		{Actor: Actor{Type: "principal", ID: upper}},
+		{Actor: Actor{Type: "service", ID: heldSurrogate}, Target: &Target{Type: "principal", ID: heldSurrogate}},
+		{Actor: Actor{Type: "agent", ID: "0"}, Target: &Target{Type: "application", ID: "1234567890123456789"}},
+		{Actor: Actor{Type: "agent", ID: "123456789012345678"}, Target: &Target{Type: "application", ID: "042"}},
+		{Actor: Actor{Type: "user", ID: heldSurrogate[:30]}, Signal: Signal{Provenance: &SignalProvenance{Author: "not-a-surrogate"}}},
+		{Actor: Actor{Type: "system", ID: "scheduler"}, Signal: Signal{Provenance: &SignalProvenance{Author: otherSurrogate}}},
+		{Actor: Actor{Type: "agent", ID: "-5"}, Target: &Target{Type: "user", ID: upper}},
+	}
+	for i, c := range cases {
+		c.Form = CanonicalForm
+		raw, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got HoldKeys
+		var actor, target, author *string
+		var agent, actorAgent *int64
+		if err := pool.QueryRow(context.Background(), `
+SELECT actor_surrogate::text, target_surrogate::text, author_surrogate::text, agent_id, actor_agent_id
+  FROM elitea_runtime.security_signal_hold_keys($1)`, raw).Scan(&actor, &target, &author, &agent, &actorAgent); err != nil {
+			t.Fatal(err)
+		}
+		got = HoldKeys{ActorSurrogate: deref(actor), TargetSurrogate: deref(target), AuthorSurrogate: deref(author)}
+		if agent != nil {
+			got.AgentID = *agent
+		}
+		if actorAgent != nil {
+			got.ActorAgentID = *actorAgent
+		}
+		if want := holdKeysOf(c.Actor, c.Target, c.Signal.Provenance); got != want {
+			t.Errorf("case %d: SQL %+v, Go %+v", i, got, want)
+		}
 	}
 }
 

@@ -16,18 +16,25 @@
   first pass after the last hold on it is released. Its log line gains a
   `pinned` count. The epoch right after a pinned one keeps its signed link
   (the record of the pinned epoch's end) until the pinned epoch is deleted.
-- Verification accepts an epoch deleted between two stored epochs (around a
-  held one) and starts the later epoch at its signed link.
+- Verification accepts what retention leaves around a held epoch: an epoch
+  deleted above the kept link (the later epoch verifies from its signed
+  link), and an epoch cut short above a held or kept-link epoch with rows
+  older than the 30-day floor. A whole epoch missing between two epochs
+  that hold signals is still a break.
 - Shared migration 0308 adds five nullable columns to
   `elitea_runtime.security_signals` (`actor_surrogate`, `target_surrogate`,
   `author_surrogate`, `agent_id`, `actor_agent_id`) that repeat values of
-  each row's chained form, fills them for stored rows from that form, adds
-  one partial index per column, extends the append-only trigger to them, and
+  each row's chained form, fills them for stored rows from that form
+  (`elitea_runtime.security_signal_hold_keys`), adds one partial index per
+  column and two triggers of their own: `security_signals_hold_keys_fill`
+  derives the columns for a row inserted without them, and
+  `security_signals_hold_keys_immutable` refuses any later change. It
   replaces `elitea_runtime.security_signal_row_deletable` with a version
   that refuses an epoch `elitea_runtime.security_signal_epoch_pinned`
-  reports pinned. The migration reads every stored signal once and builds
-  the indexes in its transaction; the ledger is young, so this is short.
-  Idempotent.
+  reports pinned (`security_signal_epoch_held` is the same test, optionally
+  counting released holds). The migration reads every stored signal once
+  and builds the indexes in its transaction; the ledger is young, so this
+  is short. Idempotent: a rerun finds no row to fill.
 - How holds are placed and released, who may do it (`legal_hold.manage`)
   and their audit events (`legal_hold.create`, `legal_hold.release`) do not
   change. No chart value and no environment variable.
@@ -38,6 +45,9 @@ the first sweep after it.
 
 **Order.** Run the shared migrations before the new scheduler: a scheduler
 that finds no `security_signal_epoch_pinned` function deletes no signal.
+elitea-main replicas can roll in any order: a signal appended by a replica
+still on the previous release gets its hold columns from the insert
+trigger, so a hold finds it.
 
 **What to do.** If you saved the `security_signal` row as keep forever only
 to preserve signals for a matter (the advice of the #2631 note), place a

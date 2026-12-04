@@ -25,13 +25,12 @@ package securitysignal
 // when the previous epoch is stored, that its last row and length agree with
 // the link; for a closed epoch it also checks itself against the link of the
 // next epoch. Retention deletes a partition's oldest unpinned epoch first,
-// newest rows first, and keeps every epoch a legal hold pins (E0.7c), so a
-// previous epoch that is gone (also between two stored epochs, around a
-// held one), or an epoch cut short at its newest end with rows older than
-// PruneFloor, is a prune and is named (Report.PrevPruned, Report.Pruned),
-// never a break; a forged link or a missing link is a break. The epoch
-// after a held one keeps its link while the held epoch is stored, so the
-// held epoch's end is still checked against it.
+// newest rows first, keeps every epoch a legal hold pins (E0.7c) and the
+// link of the epoch after it. The states that leaves (CompareLink) are
+// prunes and are named (Report.PrevPruned, Report.Pruned), never a break;
+// an epoch missing between two epochs that hold signals, a cut no sweep or
+// hold explains, a forged link or a missing link is a break. The kept link
+// still checks the held epoch's end.
 // VerifyPartition walks every stored epoch of a partition.
 //
 // Epochs written before E0.7b start with an ordinary signal row (the zero

@@ -197,14 +197,18 @@ const deletableSQL = `
 	       coalesce(elitea_runtime.security_signal_epoch_pinned($1, $2), false)`
 
 // deleteBatchSQL deletes at most $3 of the newest rows of one epoch, never
-// a kept link. The function call has no row reference, so it is evaluated
-// once per statement as a gate; the trigger asks it again per row.
+// a kept link. The gate CTE is materialized, so the statement asks
+// security_signal_row_deletable once; the DELETE trigger still asks it per
+// row (with no active hold that is one probe of legal_holds, otherwise a
+// few index probes per active hold), and stays the authority.
 const deleteBatchSQL = `
-	WITH doomed AS (
+	WITH gate AS MATERIALIZED (
+	    SELECT coalesce(elitea_runtime.security_signal_row_deletable($1, $2), false) AS ok
+	), doomed AS (
 	    SELECT id
-	      FROM elitea_runtime.security_signals
-	     WHERE partition = $1 AND epoch = $2
-	       AND elitea_runtime.security_signal_row_deletable($1, $2)
+	      FROM elitea_runtime.security_signals, gate
+	     WHERE gate.ok
+	       AND partition = $1 AND epoch = $2
 	       AND ` + notKeptLinkSQL + `
 	     ORDER BY partition_seq DESC
 	     LIMIT $3

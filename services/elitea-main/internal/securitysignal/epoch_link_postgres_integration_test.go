@@ -321,11 +321,15 @@ func TestEpochLinkTamperingIsFound(t *testing.T) {
 			},
 			epoch: 2, seq: 1, reason: "row missing",
 		},
-		// A whole middle epoch deleted is what retention leaves around an
-		// epoch a legal hold pins (E0.7c): the later epoch verifies from its
-		// signed link (hold_postgres_integration_test.go). Cutting the
-		// middle epoch short at its newest end, with rows younger than the
-		// prune floor, is still a break.
+		// Retention leaves a gap only above a kept link (around a held
+		// epoch, hold_postgres_integration_test.go); a middle epoch gone
+		// while the epoch below it holds signals is a break.
+		"middle epoch deleted": {
+			tamper: func(t *testing.T, pool *pgxpool.Pool) {
+				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2`)
+			},
+			epoch: 2, seq: 0, reason: "missing while an earlier epoch with signals is stored",
+		},
 		"middle epoch cut short": {
 			tamper: func(t *testing.T, pool *pgxpool.Pool) {
 				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2 AND partition_seq = (SELECT max(partition_seq) FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2)`)
