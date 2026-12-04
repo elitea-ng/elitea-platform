@@ -129,6 +129,7 @@ var TypeSources = map[TypeAttribute]string{
 	{"access.credential_denied", "src_endpoint"}:  "signal.src_endpoint.svc_name (svc_name)",
 	{"access.delegation_refused", "api"}:          "signal.api (operation)",
 	{"access.delegation_refused", "src_endpoint"}: "signal.src_endpoint.svc_name (svc_name), internal calls only",
+	{"access.authz_denied", "api"}:                "signal.api (operation: the route template of the refused request)",
 }
 
 // Partial are the type attributes that TypeSources fills for some
@@ -160,7 +161,6 @@ type TypeAttribute struct {
 // can only shrink: table_test.go fails on an entry whose attribute has a
 // source, and on a missing attribute with no entry.
 var Pending = map[TypeAttribute]int{
-	{"access.authz_denied", "api"}:               2365,
 	{"access.authz_denied", "src_endpoint"}:      2365,
 	{"resource.rate_limited", "api"}:             2346,
 	{"resource.rate_limited", "src_endpoint"}:    2346,
