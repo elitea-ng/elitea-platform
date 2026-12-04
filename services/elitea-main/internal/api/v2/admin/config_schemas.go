@@ -315,6 +315,7 @@ func configSections() []map[string]any {
 		agentLifecycleSection(),
 		credentialReviewSection(),
 		breakGlassSection(),
+		securitySignalsSection(),
 		webSearchSection(),
 		resourcesSection(),
 		dedicatedBannerSection(),

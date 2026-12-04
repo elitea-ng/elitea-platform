@@ -250,6 +250,20 @@ type SeverityOverrides interface {
 	SeverityOverride(ctx context.Context, tx pgx.Tx, projectID int64, signalType string, disposition Disposition, value string) (severity Severity, ok bool, err error)
 }
 
+// CachedSeverityOverrides is an optional SeverityOverrides that answers
+// from memory: hit false means the caller reads through SeverityOverride.
+type CachedSeverityOverrides interface {
+	CachedSeverityOverride(projectID int64, signalType string, disposition Disposition, value string) (severity Severity, ok, hit bool)
+}
+
+// ErrSeverityOverridesUnavailable reports that no override set was ever
+// read (signalconfig.SeverityOverrideCache before its first good read).
+var ErrSeverityOverridesUnavailable = errors.New("security signal severity overrides are not available")
+
+// ReasonSeverityOverrides is the refusal reason of a signal ingested while
+// the severity overrides were never read, on the ingest counter.
+const ReasonSeverityOverrides = "severity_overrides"
+
 // IngesterConfig builds an Ingester.
 type IngesterConfig struct {
 	// Registry defaults to Builtin().
@@ -511,19 +525,40 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if tx == nil {
 		return prepared{}, ErrNoTransaction
 	}
+	// The key before the severity: a signal refused for a missing key reads
+	// no override, so key_missing wins over the severity reason when both
+	// apply. The key counts as back only for a signal that passes every
+	// check (keyBack below).
+	_, keyErr := currentDigestKey(i.keys)
+	if keyErr != nil && in.fallback == "" {
+		return prepared{}, reject(ReasonKeyMissing, keyErr)
+	}
 	effective := def
 	if i.overrides != nil {
 		var (
-			o  Severity
-			ok bool
+			o   Severity
+			ok  bool
+			hit bool
+			err error
 		)
-		// Under a savepoint: a failing override read leaves the caller's
-		// transaction usable.
-		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-			var err error
-			o, ok, err = i.overrides.SeverityOverride(ctx, sp, projectID, t.Name, in.Disposition, in.AttributeValue)
-			return err
-		})
+		// From memory when the source holds a fresh answer: no statement.
+		if cached, isCached := i.overrides.(CachedSeverityOverrides); isCached {
+			o, ok, hit = cached.CachedSeverityOverride(projectID, t.Name, in.Disposition, in.AttributeValue)
+		}
+		if !hit {
+			// Under a savepoint: a failing override read leaves the
+			// caller's transaction usable.
+			err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
+				var err error
+				o, ok, err = i.overrides.SeverityOverride(ctx, sp, projectID, t.Name, in.Disposition, in.AttributeValue)
+				return err
+			})
+		}
+		if errors.Is(err, ErrSeverityOverridesUnavailable) {
+			// No override set was ever read: refused and counted, never
+			// silently given the registry severity.
+			return prepared{}, reject(ReasonSeverityOverrides, err)
+		}
 		if err != nil {
 			return prepared{}, fmt.Errorf("%w: severity override: %w", ErrAppendFailed, err)
 		}
@@ -536,11 +571,7 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if in.Severity != "" && in.Severity != def && in.Severity != effective {
 		return prepared{}, reject("severity", fmt.Errorf("%w: %q", ErrUnknownSeverity, in.Severity))
 	}
-	if _, err := currentDigestKey(i.keys); err != nil {
-		if in.fallback == "" {
-			return prepared{}, reject(ReasonKeyMissing, err)
-		}
-	} else {
+	if keyErr == nil {
 		i.lost.keyBack()
 	}
 	// The one form the database stores, so no statement can refuse a value

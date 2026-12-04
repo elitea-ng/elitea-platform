@@ -50,6 +50,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 /* ── harness ───────────────────────────────────────────────────────────── */
@@ -856,6 +857,9 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// ADR-0045 decision 6 (#1437): push_config, the subscribe route and
 		// every web push dispatcher pass (platformconfig.LoadNotificationSettings).
 		"notifications": true,
+		// ADR-0058 decision 8 (#2337): every security signal ingest applies
+		// the severity overrides (signalconfig.SeverityOverrideCache).
+		"security_signals": true,
 	}
 	for id := range want {
 		if !available[id] {
@@ -1220,5 +1224,135 @@ INSERT INTO elitea_lifecycle.permission_trimming_observed VALUES
 	// A project's sighting is the project's own list's business.
 	if strings.Join(left, ",") != "0 platform:kept.example,4 project:dropped.example" {
 		t.Fatalf("sightings after the save = %v", left)
+	}
+}
+
+/* ── security_signals (ADR-0058 decision 8, issue 2337) ────────────────── */
+
+func securitySignalsEnvironment(t *testing.T, withOutbox bool) (*pgxpool.Pool, chi.Router, *invalidationSpy) {
+	t.Helper()
+	pool := newConfigPool(t)
+	if withOutbox {
+		applySecurityAuditOutbox(t, context.Background(), pool)
+	}
+	spy := &invalidationSpy{}
+	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	return pool, configRouter(admin.NewHandler(pool,
+		admin.WithPermissionResolver(grantingResolver("platform.config.view", "platform.config.manage")),
+		admin.WithSecuritySignalOverridesCache(spy)), &principal), spy
+}
+
+func securitySignalsConfigEvents(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `
+SELECT (event->'data'->>'resource_id') || ' ' || (event->'data'->>'principal_ref') || ' ' ||
+       array_to_string(ARRAY(SELECT jsonb_array_elements_text(event->'data'->'reasons')), ',')
+FROM elitea_runtime.security_audit_outbox
+WHERE event_type = 'ai.elitea.security.v1.config.changed'
+  AND event->'data'->>'action' = 'config.security_signals.changed'
+ORDER BY seq`)
+	if err != nil {
+		t.Fatalf("read the outbox: %v", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// Saving the section stores the values and appends exactly one
+// config.changed event in the same transaction, naming the changed keys
+// and no value; the override list round-trips through the generic page's
+// save path; the save drops this replica's override cache.
+func TestSecuritySignalsSaveStoresValuesWithOneConfigChangedEvent(t *testing.T) {
+	pool, router, spy := securitySignalsEnvironment(t, true)
+	overrides := []any{"access.authz_denied=high", "access.escalation_refused:rejected:role_self_escalation=critical"}
+	recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+		map[string]any{"values": map[string]any{
+			signalconfig.KeySecuritySignalsSeverityOverrides:   overrides,
+			signalconfig.KeySecuritySignalsContentLevelCeiling: "reference",
+		}})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d (body %s)", recorder.Code, recorder.Body.String())
+	}
+	body := decodeConfigBody(t, recorder)
+	if got, _ := json.Marshal(body.Values[signalconfig.KeySecuritySignalsSeverityOverrides]); string(got) !=
+		`["access.authz_denied=high","access.escalation_refused:rejected:role_self_escalation=critical"]` {
+		t.Errorf("re-read overrides = %s", got)
+	}
+	if body.Values[signalconfig.KeySecuritySignalsDefaultIdentityMode] != "identified" {
+		t.Errorf("an unsaved key does not read as its default: %v", body.Values[signalconfig.KeySecuritySignalsDefaultIdentityMode])
+	}
+	if raw, ok := storedValueSQL(t, pool, signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsContentLevelCeiling); !ok || raw != `"reference"` {
+		t.Errorf("stored ceiling = %s, %v", raw, ok)
+	}
+	if spy.calls != 1 {
+		t.Errorf("override cache invalidations = %d, want 1", spy.calls)
+	}
+	events := securitySignalsConfigEvents(t, pool)
+	// The changed keys, then each override set (registry names and
+	// severities, never free text), by the author's user id.
+	want := "platform_config:security_signals 7 key:content_level_ceiling,key:severity_overrides," +
+		"override:critical:access.escalation_refused:rejected:role_self_escalation,override:high:access.authz_denied"
+	if len(events) != 1 || events[0] != want {
+		t.Fatalf("events = %q, want exactly [%q]", events, want)
+	}
+	// No other value is in the event.
+	var event string
+	if err := pool.QueryRow(context.Background(), `
+SELECT event::text FROM elitea_runtime.security_audit_outbox
+WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(event, "reference") {
+		t.Errorf("the event carries a value: %s", event)
+	}
+
+	// A second save that changes one key names that key only.
+	recorder = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+		map[string]any{"values": map[string]any{
+			signalconfig.KeySecuritySignalsSeverityOverrides:   overrides,
+			signalconfig.KeySecuritySignalsContentLevelCeiling: "excerpt",
+		}})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("second PUT status = %d", recorder.Code)
+	}
+	if events := securitySignalsConfigEvents(t, pool); len(events) != 2 ||
+		events[1] != "platform_config:security_signals 7 key:content_level_ceiling" {
+		t.Fatalf("events after the second save = %q", events)
+	}
+
+	// Lowering one override and removing the other names both.
+	recorder = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+		map[string]any{"values": map[string]any{
+			signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=info"},
+		}})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("third PUT status = %d", recorder.Code)
+	}
+	if events := securitySignalsConfigEvents(t, pool); len(events) != 3 || events[2] !=
+		"platform_config:security_signals 7 key:severity_overrides,override:info:access.authz_denied,"+
+			"override_removed:access.escalation_refused:rejected:role_self_escalation" {
+		t.Fatalf("events after the third save = %q", events)
+	}
+}
+
+// A failed append rolls the save back: without the outbox table the append
+// fails, the PUT answers 500, and no value is stored.
+func TestSecuritySignalsSaveRollsBackWhenTheAuditAppendFails(t *testing.T) {
+	pool, router, spy := securitySignalsEnvironment(t, false)
+	recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+		map[string]any{"values": map[string]any{
+			signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=high"},
+		}})
+	if recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("PUT status = %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if raw, ok := storedValueSQL(t, pool, signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsSeverityOverrides); ok {
+		t.Fatalf("a save whose audit append failed stored %s", raw)
+	}
+	if spy.calls != 0 {
+		t.Errorf("a failed save dropped the override cache")
 	}
 }

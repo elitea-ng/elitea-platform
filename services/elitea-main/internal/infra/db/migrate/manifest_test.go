@@ -1420,11 +1420,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// request_event_id on the verdicts, catalogue changes only: no index, no
 	// default, no CHECK (issue 2342, ADR-0058 E1.1). No permission.
 	//
-	// 304: shared/0304_security_signal_epoch_retention.sql (0303 is held by
-	// a parallel change), security_signal_row_deletable admits a row of a
-	// closed epoch whose newest row is older than the security_signal
-	// maximum, and the untouched seeded platform row moves to 400 days
-	// (issue 2631, ADR-0058 E0.7a2). No table, no permission.
+	// 303: shared/0303_security_signal_project_settings.sql, the project
+	// severity override store elitea_runtime.security_signal_project_settings
+	// (one row per project, signal type and row key; a project can only
+	// raise) (issue 2337, ADR-0058 E0.10a). No permission.
+	//
+	// 304: shared/0304_security_signal_epoch_retention.sql,
+	// security_signal_row_deletable admits a row of a closed epoch whose
+	// newest row is older than the security_signal maximum, and the untouched
+	// seeded platform row moves to 400 days (issue 2631, ADR-0058 E0.7a2). No
+	// table, no permission.
 	require.EqualValues(t, 304, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

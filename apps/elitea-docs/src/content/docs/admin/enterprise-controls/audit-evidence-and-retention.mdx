@@ -197,7 +197,7 @@ The ingest step never upgrades the value a producer sets. A `stale_lease` or `re
 
 **A person pending erasure.** When a signal names a person whose account was deleted while a legal hold keeps their mapping row, the signal is still recorded, but without the person. The actor becomes `unknown` with the fixed id `erased-subject`, the content author is left empty, and the grouping key is built as for a signal with no person. The detection stays in its project's signals, and the held person cannot be found through it. The held mapping keeps serving only the hold.
 
-**Counting.** The metric `elitea_security_signal_ingest_total` counts every signal offered to ingest by `result`: `ingested`, `subject_withheld`, `duplicate`, `coalesced` (folded into a window, see below; a folded signal whose person is pending erasure counts as `subject_withheld`), `rejected` (with a bounded `reason`: `type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `key_missing`) or `failed` (a database error). A count is taken when the ingest step returns, so a signal whose surrounding transaction later rolls back is still counted.
+**Counting.** The metric `elitea_security_signal_ingest_total` counts every signal offered to ingest by `result`: `ingested`, `subject_withheld`, `duplicate`, `coalesced` (folded into a window, see below; a folded signal whose person is pending erasure counts as `subject_withheld`), `rejected` (with a bounded `reason`: `type`, `disposition`, `attribute`, `severity`, `detector`, `entry`, `key_missing`, `severity_overrides`; a signal refused for a missing key counts `key_missing` even when another check would also refuse it) or `failed` (a database error). A count is taken when the ingest step returns, so a signal whose surrounding transaction later rolls back is still counted.
 
 ### Security signal keys
 
@@ -374,6 +374,37 @@ It belongs to the project of its members. When the members span projects, it bel
 | `derived.admin_membership_spread` | `access.admin_membership_granted`: central membership writes into projects the actor is not a member of | The actor; and the actor with the account that received the membership | One actor writes memberships into more than 5 distinct projects within 24 hours, or gives one account memberships in more than 5 distinct projects (threshold 6, window 24 hours, minimum confidence `medium`) | `high` |
 
 **`derived.admin_membership_spread`** (ADR-0059 decision 3). Nothing stops a project administrator from adding a second account they control, or a newly invited address, to a project and reading its content through it. The platform owner chose to detect this, not prevent it. One membership is not suspicious, but many by one actor are. The rule counts distinct projects, so a second membership in the same project, or a repeated signal, does not count again. A membership written into a project the actor is a member of raises no membership signal, so it never counts. Grants by two actors are never added together. The rule has two counts, both per actor: the projects the actor wrote memberships into, and the projects the actor gave one account. The per-account count can never be higher than the per-actor count. It exists so that the derived signal names the account (by its surrogate, in `target`, with the label `group:subject+target`) when one account received the memberships. An actor raises at most one derived signal per window, whichever count reaches the threshold first. The membership signal has no detector and Elitea records it itself, so it counts as high confidence. A membership whose recipient is pending erasure under a legal hold names no account, so it counts per actor only. If the account of a per-account fire becomes pending erasure before the derived signal is written, the derived signal is stored without `target` and keeps the label `group:subject+target`: the label says how the rule grouped, not which fields are present.
+
+### Configure security signals: severity overrides
+
+Platform administration has a **Security Signals** section on the Configuration page (`security_signals`, in the Security area). Each save is one security audit event `ai.elitea.security.v1.config.changed` with the action `config.security_signals.changed`, the resource `platform_config:security_signals`, the author's user id, and one reason `key:<name>` for each key whose value changed (`no_change` when none did). For a change of `severity_overrides` it also names each entry set or changed (`override:<severity>:<type>` or `override:<severity>:<type>:<row>`) and each entry removed (`override_removed:<type>[:<row>]`), up to 24, then `override_changes_more:<n>`. These are registry names and severities. No other value is in the event. Saves of the section run one after another, so each event names what that save changed. If the event cannot be written, nothing of the save is stored.
+
+**Who can change it.** Until the security signal permissions arrive in a later release, the section is read with `platform.config.view` and saved with `platform.config.manage`. A holder of `platform.config.manage` can therefore **lower** the severity of any type that is not a floor type. A floor type (every `platform.*` type except `platform.sink_test`, and the three break-glass types) can never go below its registry severity, and every change is in the security audit. A save is refused during a break-glass elevation.
+
+| Key | Default | Values | In force |
+| --- | --- | --- | --- |
+| `severity_overrides` | none | Up to 256 entries (see below) | Yes. A saved change applies to new signals within 15 seconds on every replica, and at once on the replica that saved it. |
+| `enabled_categories` | every category | Categories of [Security signal types](/reference/security-signal-types); `platform` cannot be removed | No. Stored and validated; a later release applies it (E0.15a). |
+| `coalescing_window_seconds` | `60` | 10 to 3600 | No. Stored and validated; a later release applies it (E0.15a). |
+| `content_level_ceiling` | `metadata` | `metadata`, `reference`, `excerpt` | No. A later release applies it (E7.1a). |
+| `default_identity_mode` | `identified` | `identified`, `pseudonymous` | No. A later release applies it (E0.9b). |
+| `address_truncation` | `truncated` (/24 for IPv4, /48 for IPv6) | `truncated`, `full` | No. A later release applies it (E7.4). |
+
+Switching a category off or widening the window would let the platform record less. Those two keys take effect only together with the signal that reports such a change.
+
+**Severity overrides.** The registry gives each type a severity table: one row per disposition and, for a few types, per value of one named attribute (for example the refusal code of `access.escalation_refused`). One entry changes one row or all rows of a type:
+
+| Entry | Changes |
+| --- | --- |
+| `access.authz_denied=high` | Every row of the type |
+| `access.escalation_refused:rejected=high` | The `rejected` row that applies to every refusal code without a row of its own |
+| `access.escalation_refused:rejected:role_self_escalation=critical` | Exactly that row |
+
+The severities are `info`, `low`, `medium`, `high` and `critical`. A one-row entry wins over a whole-type entry of the same type. An entry that names an unknown type or row is refused, and the message lists the type's rows. An unreadable entry is refused with its position and what is wrong, and the entry itself is not repeated in the message. A stored signal carries both values: `signal.severity` is the value after the overrides, and `signal.default_severity` stays the registry value, so one SIEM rule works on every deployment.
+
+**A project can only raise a severity.** A project override is stored per project, type and row in `elitea_runtime.security_signal_project_settings`. A project value below the platform's current value of the same row is refused when it is written. When a signal is recorded, the higher of the platform value and the project value applies, so raising the platform value above a project's value takes effect in that project too. Platform signals (the platform partition) have no project overrides. Each project change is a `config.changed` event with the action `config.security_signals.project_override.set` or `.deleted`, the type, the row and the severity. A project holds at most 256 overrides. The project page that edits them comes with a later release.
+
+**How the overrides are read.** Each replica reads the overrides at start-up and keeps them in memory, so recording a signal reads nothing from the database for its severity. When the copy is older than 15 seconds, the replica reads it again in the background and uses the copy it holds in the meantime. After a save, the saving replica waits for a fresh read before it records the next signal. If a later read fails, the replica keeps the last good overrides and counts the failure in `elitea_security_signal_severity_overrides_load_failures_total` (label `held="true"`). If the very first read fails, signals are refused with the reason `severity_overrides` rather than recorded with the registry severity, until a read succeeds (label `held="false"`).
 
 ## Retention and legal hold
 
