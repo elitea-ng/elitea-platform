@@ -134,16 +134,24 @@ func (s *Set) Refresh() {
 	s.signing.refresh(false)
 }
 
-// Run calls Refresh every ReloadInterval until ctx ends.
+// Run reads every key file again each ReloadInterval until ctx ends.
 func (s *Set) Run(ctx context.Context) {
 	ticker := time.NewTicker(ReloadInterval)
 	defer ticker.Stop()
+	s.run(ctx, ticker.C)
+}
+
+// run reads every key file on each tick, without the due check of Refresh:
+// a tick delivered a little early would otherwise be skipped, and a key
+// mounted or rotated would wait two intervals instead of one.
+func (s *Set) run(ctx context.Context, ticks <-chan time.Time) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			s.Refresh()
+		case <-ticks:
+			s.digest.refresh(true)
+			s.signing.refresh(true)
 		}
 	}
 }

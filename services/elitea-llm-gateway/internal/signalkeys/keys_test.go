@@ -2,6 +2,7 @@ package signalkeys
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
@@ -356,6 +357,32 @@ func TestAReloadWithAnUnreadableFileKeepsTheLastGoodKey(t *testing.T) {
 	set.Refresh()
 	if e := set.States()[0]; e.State != StatePresent || e.Reason != "" {
 		t.Errorf("after the file returns: %+v", e)
+	}
+}
+
+// TestEveryTickReadsTheFiles: a tick that arrives before a full interval has
+// passed on the reload clock still reads the files (no skipped tick).
+func TestEveryTickReadsTheFiles(t *testing.T) {
+	dir := t.TempDir()
+	k := newTestKeys(t)
+	path := filepath.Join(dir, "digest.json")
+	c := &clock{now: time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)}
+	set := load(t, map[string]string{ContentDigestKeyFileEnv: path}, c, nil)
+	if set.States()[0].State != StateMissing {
+		t.Fatal("the digest key should start missing")
+	}
+	write(t, path, k.digest)
+	c.Add(ReloadInterval - time.Second) // the tick is early on the reload clock
+	ctx, cancel := context.WithCancel(t.Context())
+	ticks := make(chan time.Time)
+	done := make(chan struct{})
+	go func() { set.run(ctx, ticks); close(done) }()
+	ticks <- time.Now()
+	ticks <- time.Now() // the second send returns once the first tick was handled
+	cancel()
+	<-done
+	if e := set.States()[0]; e.State != StatePresent {
+		t.Errorf("an early tick did not read the file: %+v", e)
 	}
 }
 

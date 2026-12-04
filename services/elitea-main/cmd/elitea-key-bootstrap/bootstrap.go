@@ -86,7 +86,7 @@ func (b *bootstrapper) run(ctx context.Context) ([]result, error) {
 	var gatewayData map[string][]byte
 	if b.cfg.gatewaySecret != "" {
 		spec := []keySpec{{gatewayContentDigestKey, keys.FormatSymmetric}, {gatewaySigningKey, keys.FormatEd25519Private}}
-		r, data, err := b.ensure(ctx, groupGateway, b.cfg.gatewaySecret, spec, b.generateGateway, nil)
+		r, data, err := b.ensure(ctx, groupGateway, b.cfg.gatewaySecret, spec, b.generateGateway, nil, nil)
 		if err != nil {
 			return results, err
 		}
@@ -107,9 +107,20 @@ func (b *bootstrapper) run(ctx context.Context) ([]result, error) {
 				return []string{mainGatewayPublicKeys + ": does not hold the public key of the gateway signing key, so signals the gateway signs will not verify"}
 			}
 		}
+		// A dry run reports what a real run would leave out: the gateway public
+		// keys when the existing gateway Secret holds no readable signing key.
+		plan := func() []string {
+			if b.cfg.gatewaySecret == "" || gatewayData == nil {
+				return nil
+			}
+			if _, err := publicFromPrivate(gatewayData[gatewaySigningKey]); err != nil {
+				return []string{mainGatewayPublicKeys + ": would be left out, because the gateway Secret holds no readable signing key"}
+			}
+			return nil
+		}
 		r, _, err := b.ensure(ctx, groupMain, b.cfg.mainSecret, spec, func() (map[string][]byte, error) {
 			return b.generateMain(gatewayData)
-		}, verify)
+		}, verify, plan)
 		if err != nil {
 			return results, err
 		}
@@ -123,7 +134,7 @@ func (b *bootstrapper) run(ctx context.Context) ([]result, error) {
 				return nil, err
 			}
 			return map[string][]byte{sinkKey(sink): file}, nil
-		}, nil)
+		}, nil, nil)
 		if err != nil {
 			return results, err
 		}
@@ -135,8 +146,9 @@ func (b *bootstrapper) run(ctx context.Context) ([]result, error) {
 // ensure makes sure one group's Secret exists. It returns the Secret's data as
 // it is now (nil in a dry run that would create it). It never updates a
 // Secret. verify, when set, adds problems that span keys (the main Secret's
-// gateway public keys against the gateway Secret).
-func (b *bootstrapper) ensure(ctx context.Context, group, name string, spec []keySpec, generate func() (map[string][]byte, error), verify func(map[string][]byte) []string) (result, map[string][]byte, error) {
+// gateway public keys against the gateway Secret). plan, when set, gives a
+// dry run's problems with the Secret it would create.
+func (b *bootstrapper) ensure(ctx context.Context, group, name string, spec []keySpec, generate func() (map[string][]byte, error), verify func(map[string][]byte) []string, plan func() []string) (result, map[string][]byte, error) {
 	inspect := func(data map[string][]byte) []string {
 		problems := check(data, spec)
 		if verify != nil {
@@ -158,6 +170,9 @@ func (b *bootstrapper) ensure(ctx context.Context, group, name string, spec []ke
 	}
 	if b.cfg.dryRun {
 		r.outcome = outcomeWouldCreate
+		if plan != nil {
+			r.problems = plan()
+		}
 		b.report(r, names)
 		return r, nil, nil
 	}
@@ -222,6 +237,9 @@ func present(spec []keySpec, data map[string][]byte) []keySpec {
 func (b *bootstrapper) report(r result, keyNames []string) {
 	attrs := []any{"group", r.group, "secret", r.secret, "namespace", b.cfg.namespace, "outcome", r.outcome, "keys", keyNames}
 	switch {
+	case len(r.problems) > 0 && r.outcome == outcomeWouldCreate:
+		b.logger.Warn("dry run: the Secret would be created with keys left out; this tool never completes a Secret later",
+			append(attrs, "problems", r.problems)...)
 	case len(r.problems) > 0:
 		b.logger.Warn("the Secret has keys missing or unreadable; this tool never completes or changes a Secret, and the services report those keys missing",
 			append(attrs, "problems", r.problems)...)

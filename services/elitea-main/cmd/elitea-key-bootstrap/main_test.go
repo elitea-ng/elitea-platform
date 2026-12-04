@@ -626,6 +626,34 @@ func TestDryRunCreatesNothing(t *testing.T) {
 	}
 }
 
+func TestDryRunNamesAGatewayPublicKeyARealRunWouldLeaveOut(t *testing.T) {
+	api := newFakeAPI()
+	digest, _ := newGenerator(nil, nil).symmetric()
+	api.secrets["elitea-gateway-signal-keys"] = &secret{Metadata: secretMeta{Name: "elitea-gateway-signal-keys"}, Data: map[string][]byte{
+		gatewayContentDigestKey: digest, gatewaySigningKey: []byte("damaged"),
+	}}
+	c := newCluster(t, api)
+	env := map[string]string{mainSecretEnv: "elitea-signal-keys", gatewaySecretEnv: "elitea-gateway-signal-keys"}
+	code, out := c.run(t, env, "-dry-run")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if !strings.Contains(out, mainGatewayPublicKeys+": would be left out") {
+		t.Errorf("the dry run does not say the gateway public keys would be left out:\n%s", out)
+	}
+	// The real run does leave them out, and reports it.
+	code, out = c.run(t, env)
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if _, ok := api.snapshot()["elitea-signal-keys"][mainGatewayPublicKeys]; ok {
+		t.Error("the real run wrote gateway public keys it could not derive")
+	}
+	if !strings.Contains(out, mainGatewayPublicKeys+": missing") {
+		t.Errorf("the real run does not report the missing key:\n%s", out)
+	}
+}
+
 func TestAPIFailureExitsOne(t *testing.T) {
 	api := newFakeAPI()
 	api.failGet = http.StatusForbidden
@@ -656,6 +684,7 @@ func TestConfiguration(t *testing.T) {
 		{"two groups, one Secret", map[string]string{mainSecretEnv: "a", gatewaySecretEnv: "a"}, nil, false},
 		{"a sink Secret that is the main Secret", map[string]string{mainSecretEnv: "p-a", sinkNamesEnv: "a", sinkSecretPrefixEnv: "p-"}, nil, false},
 		{"bad dry run value", map[string]string{mainSecretEnv: "a", dryRunEnv: "maybe"}, nil, false},
+		{"the dry run flag wins over a bad environment value", map[string]string{mainSecretEnv: "a", dryRunEnv: "maybe"}, []string{"-dry-run=false"}, true},
 		{"stray argument", map[string]string{mainSecretEnv: "a"}, []string{"extra"}, false},
 	}
 	for _, tc := range cases {

@@ -124,19 +124,22 @@ func parseConfig(args []string, lookup func(string) (string, bool), namespace fu
 	gatewaySecret := fs.String("gateway-secret", env(gatewaySecretEnv), "the gateway group's Secret")
 	sinkNames := fs.String("sink-names", env(sinkNamesEnv), "operator sinks, separated by commas")
 	sinkPrefix := fs.String("sink-secret-prefix", env(sinkSecretPrefixEnv), "a sink's Secret is <prefix><sink name>")
-	dryRunDefault := false
-	if raw := env(dryRunEnv); raw != "" {
+	dryRun := fs.Bool("dry-run", false, "report what would be created; create nothing")
+	if err := fs.Parse(args); err != nil {
+		return config{}, err
+	}
+	// The environment is read only when the flag is not given: a flag wins,
+	// even over an environment value that does not parse.
+	dryRunFlag := false
+	fs.Visit(func(f *flag.Flag) { dryRunFlag = dryRunFlag || f.Name == "dry-run" })
+	if raw := env(dryRunEnv); !dryRunFlag && raw != "" {
 		switch strings.ToLower(raw) {
 		case "true", "1", "yes":
-			dryRunDefault = true
+			*dryRun = true
 		case "false", "0", "no":
 		default:
 			return config{}, fmt.Errorf("%s must be true or false", dryRunEnv)
 		}
-	}
-	dryRun := fs.Bool("dry-run", dryRunDefault, "report what would be created; create nothing")
-	if err := fs.Parse(args); err != nil {
-		return config{}, err
 	}
 	if fs.NArg() > 0 {
 		return config{}, fmt.Errorf("unexpected argument %q", fs.Arg(0))
