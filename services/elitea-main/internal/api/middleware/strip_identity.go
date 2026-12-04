@@ -30,6 +30,9 @@ var ClientIdentityHeaders = []string{
 	"X-Elitea-Project-Id",
 	"X-Elitea-User-Id",
 	"X-Elitea-Tenant-Id",
+	// The assembler of the signed tuple (ADR-0058 E1.19): set only from a
+	// verified peer identity, never from a header (llmproxy/assembler.go).
+	"X-Elitea-Assembler",
 }
 
 // StripClientIdentityHeaders deletes every ClientIdentityHeaders name from the

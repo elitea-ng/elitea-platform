@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/artifactgrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
@@ -58,6 +59,28 @@ import (
 // open: a model plane nobody may call is a configuration error.
 const ModelServiceClientsEnv = "ELITEA_MODEL_SERVICE_CLIENTS"
 
+// ModelServiceWorkerIdentityEnv names the worker's workload identity among
+// the ModelService clients (the chart renders worker.runtimeSession.
+// expectedIdentity). A call from it carries the assembler "worker" in the
+// signed identity tuple (ADR-0058 E1.19, llmproxy/assembler.go). Empty: no
+// call is marked as the worker's.
+const ModelServiceWorkerIdentityEnv = "ELITEA_MODEL_SERVICE_WORKER_IDENTITY"
+
+// ModelServiceEngineIdentityEnv names the sub-application callback identity
+// among the ModelService clients (the chart renders dns:elitea-subapp-callback
+// when DeepWiki or Inventory makes model calls). A call from it whose callback
+// execution id verified carries "engine:<grant provider>". Empty: no call is
+// marked as an engine's.
+const ModelServiceEngineIdentityEnv = "ELITEA_MODEL_SERVICE_ENGINE_IDENTITY"
+
+// GatewaySignAssemblerEnv turns on signing the assembler (scheme v3) for the
+// gateway: "true" or "false", empty is false. OFF by default in this release:
+// a gateway older than this release refuses v3 with 403, and the chart cannot
+// roll the gateway before elitea-main, so the operator turns it on once every
+// gateway replica runs this release. Off, worker and engine calls are signed
+// v1/v2 byte for byte as before. E1.6a (#2347) flips the default.
+const GatewaySignAssemblerEnv = "ELITEA_GATEWAY_SIGN_ASSEMBLER"
+
 // ArtifactServiceClientsEnv lists the identities admitted to
 // elitea.runtime.v1.ArtifactObjectService: the worker's and the
 // sub-application callback identity (the DeepWiki/Inventory hosts and
@@ -78,7 +101,12 @@ const SecuritySignalClientsEnv = "ELITEA_SECURITY_SIGNAL_CLIENTS"
 
 // platformClients is the raw allowlist of each platform service.
 type platformClients struct {
-	Model          string
+	Model string
+	// ModelWorker and ModelEngine are the assembler peers of ModelService.
+	ModelWorker string
+	ModelEngine string
+	// SignAssembler is the raw GatewaySignAssemblerEnv value.
+	SignAssembler  string
 	Artifact       string
 	InternalTool   string
 	SecuritySignal string
@@ -88,9 +116,25 @@ type platformClients struct {
 func platformClientsFromEnv(getenv func(string) string) platformClients {
 	return platformClients{
 		Model:          getenv(ModelServiceClientsEnv),
+		ModelWorker:    strings.TrimSpace(getenv(ModelServiceWorkerIdentityEnv)),
+		ModelEngine:    strings.TrimSpace(getenv(ModelServiceEngineIdentityEnv)),
+		SignAssembler:  strings.TrimSpace(getenv(GatewaySignAssemblerEnv)),
 		Artifact:       getenv(ArtifactServiceClientsEnv),
 		InternalTool:   getenv(InternalToolServiceClientsEnv),
 		SecuritySignal: getenv(SecuritySignalClientsEnv),
+	}
+}
+
+// assemblerPeers are the ModelService peers whose calls carry an assembler:
+// none while GatewaySignAssemblerEnv is off, so every call is signed v1/v2.
+func assemblerPeers(clients platformClients) (llmproxy.AssemblerPeers, error) {
+	switch clients.SignAssembler {
+	case "", "false":
+		return llmproxy.AssemblerPeers{}, nil
+	case "true":
+		return llmproxy.AssemblerPeers{Worker: clients.ModelWorker, Engine: clients.ModelEngine}, nil
+	default:
+		return llmproxy.AssemblerPeers{}, fmt.Errorf("%s must be \"true\" or \"false\", got %q", GatewaySignAssemblerEnv, clients.SignAssembler)
 	}
 }
 
@@ -129,7 +173,23 @@ func platformServicesWithAdmit(publicHandler, admitHandler http.Handler, clients
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", ModelServiceClientsEnv, err)
 	}
-	modelServer, err := modelgrpc.NewServer(publicHandler, logger)
+	for env, identity := range map[string]string{ModelServiceWorkerIdentityEnv: clients.ModelWorker, ModelServiceEngineIdentityEnv: clients.ModelEngine} {
+		if identity == "" {
+			continue
+		}
+		if _, err := grpcauth.NewAllowlist([]string{identity}); err != nil {
+			return nil, fmt.Errorf("%s: %w", env, err)
+		}
+	}
+	peers, err := assemblerPeers(clients)
+	if err != nil {
+		return nil, err
+	}
+	if logger != nil {
+		logger.Info("model service assembler signing", "enabled", clients.SignAssembler == "true",
+			"setting", GatewaySignAssemblerEnv)
+	}
+	modelServer, err := modelgrpc.NewServer(publicHandler, logger, modelgrpc.WithAssemblerPeers(peers))
 	if err != nil {
 		return nil, err
 	}

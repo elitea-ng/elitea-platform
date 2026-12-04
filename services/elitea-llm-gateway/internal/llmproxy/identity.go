@@ -26,6 +26,10 @@ const (
 	//
 	// It is part of the SIGNED tuple under v2. See signatureVersionV2.
 	headerExecutionID = "X-Elitea-Execution-Id"
+	// headerAssembler names who built the request (ADR-0058 E1.19): "worker"
+	// or "engine:<id>". It is read ONLY after a v3 verification; under v1/v2
+	// the assembler is empty whatever this header says.
+	headerAssembler = "X-Elitea-Assembler"
 	// headerSignature carries "sha256=<hex>" over the canonical identity tuple.
 	headerSignature = "X-Elitea-Identity-Signature"
 )
@@ -54,9 +58,16 @@ const (
 // the header would let anything that could replay a captured v1 tuple attach an
 // arbitrary execution id to it — and the whole point of putting the id in the
 // signed tuple is that it cannot be attached by the caller.
+//
+// v3 (ADR-0058 E1.19, #2567) signs (project, user, tenant, execution,
+// assembler). elitea-main signs it exactly when a verified peer assembled the
+// request (the worker, an engine); everything else stays v1/v2. A v3
+// signature is accepted only with a NON-EMPTY assembler header; a request
+// verified under v1 or v2 has no assembler.
 const (
 	signatureVersionV1 = "v1"
 	signatureVersionV2 = "v2"
+	signatureVersionV3 = "v3"
 )
 
 // identity is the resolved edge identity carried on an inbound gateway request.
@@ -69,6 +80,8 @@ type identity struct {
 	// executionID is the runtime execution this request belongs to, empty for
 	// every request that is not made from one.
 	executionID string
+	// assembler is set only on an identity verified under v3.
+	assembler string
 }
 
 // identityFromHeaders reads the forwarded identity headers off an inbound
@@ -92,8 +105,11 @@ func identityFromHeaders(h http.Header) identity {
 // that has not been redeployed is still producing signatures over it.
 func (id identity) canonical(version string) string {
 	base := version + "\n" + id.projectID + "\n" + id.userID + "\n" + id.tenantID
-	if version == signatureVersionV2 {
+	switch version {
+	case signatureVersionV2:
 		return base + "\n" + id.executionID
+	case signatureVersionV3:
+		return base + "\n" + id.executionID + "\n" + id.assembler
 	}
 	return base
 }
@@ -107,6 +123,9 @@ func (id identity) sign(secret []byte) string {
 // signatureVersion is the scheme this identity signs under: v2 exactly when
 // there is an execution id to cover, v1 otherwise.
 func (id identity) signatureVersion() string {
+	if id.assembler != "" {
+		return signatureVersionV3
+	}
 	if id.executionID != "" {
 		return signatureVersionV2
 	}
@@ -132,24 +151,46 @@ func (id identity) signVersion(secret []byte, version string) string {
 // version block above states: v2 always, v1 only when the request carries no
 // execution-id header.
 func verifySignature(h http.Header, secret []byte) bool {
+	_, ok := verifyIdentity(h, secret)
+	return ok
+}
+
+// verifyIdentity is verifySignature that also returns the verified
+// assembler: the X-Elitea-Assembler value when the tuple verified under v3,
+// "" when it verified under v1 or v2.
+func verifyIdentity(h http.Header, secret []byte) (string, bool) {
 	if len(secret) == 0 {
-		return false
+		return "", false
 	}
 	got := h.Get(headerSignature)
 	if got == "" {
-		return false
+		return "", false
 	}
 	id := identityFromHeaders(h)
+	if assembler := h.Get(headerAssembler); assembler != "" {
+		v3 := id
+		v3.assembler = assembler
+		if hmac.Equal([]byte(got), []byte(v3.signVersion(secret, signatureVersionV3))) {
+			return assembler, true
+		}
+	}
 	if hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV2))) {
-		return true
+		return "", true
 	}
 	if id.executionID != "" {
 		// A v1 signature does not cover the execution id. Falling back here
 		// would make the id caller-attachable, which is exactly what signing it
 		// is for.
-		return false
+		return "", false
 	}
-	return hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV1)))
+	return "", hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV1)))
+}
+
+// VerifiedAssembler is the assembler of a request whose identity headers h
+// verify under secret: non-empty only under a v3 signature. ok is false when
+// the tuple does not verify at all.
+func VerifiedAssembler(h http.Header, secret []byte) (assembler string, ok bool) {
+	return verifyIdentity(h, secret)
 }
 
 // SignIdentityHeaders sets the identity headers and HMAC signature on h so
@@ -161,6 +202,15 @@ func verifySignature(h http.Header, secret []byte) bool {
 // Exported for test-support packages that must forge a signed request without
 // going through the real edge (e.g. internal/preflight).
 func SignIdentityHeaders(h http.Header, secret []byte, projectID, userID, tenantID, executionID string) {
+	SignIdentityHeadersWithAssembler(h, secret, projectID, userID, tenantID, executionID, "")
+}
+
+// SignIdentityHeadersWithAssembler is SignIdentityHeaders with an assembler
+// (scheme v3 when it is set). Test support, like SignIdentityHeaders.
+func SignIdentityHeadersWithAssembler(h http.Header, secret []byte, projectID, userID, tenantID, executionID, assembler string) {
+	if assembler != "" {
+		h.Set(headerAssembler, assembler)
+	}
 	if projectID != "" {
 		h.Set(headerProjectID, projectID)
 	}
@@ -179,6 +229,7 @@ func SignIdentityHeaders(h http.Header, secret []byte, projectID, userID, tenant
 			userID:      userID,
 			tenantID:    tenantID,
 			executionID: executionID,
+			assembler:   assembler,
 		}
 		h.Set(headerSignature, id.sign(secret))
 	}

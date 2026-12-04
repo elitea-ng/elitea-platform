@@ -2695,6 +2695,9 @@ main:
       - X-Elitea-Project-Id
       - X-Elitea-User-Id
       - X-Elitea-Tenant-Id
+      # The assembler of the signed tuple (ADR-0058 E1.19): elitea-main sets it
+      # from a verified peer identity only.
+      - X-Elitea-Assembler
       # The runtime execution a /llm call was made from (shared migration 0100).
       # Legitimate from the runtime worker, which does not pass this edge; never
       # from a browser.
@@ -4506,8 +4509,35 @@ main:
     #     as "dns:<name>" or "spiffe://..." identities.
     # elitea-main refuses to start while the list is empty, so the render
     # refuses that too.
+    #
+    # The assembler of a model call (ADR-0058 E1.19): elitea-main signs who
+    # built the request into the identity tuple it sends the LLM gateway,
+    # from the VERIFIED peer identity of the call, never from a header. Two
+    # identities decide it (ELITEA_MODEL_SERVICE_WORKER_IDENTITY and
+    # ELITEA_MODEL_SERVICE_ENGINE_IDENTITY):
+    #   * workerIdentity: a call from it is assembled by "worker". Empty
+    #     renders worker.runtimeSession.expectedIdentity when worker.enabled;
+    #   * engineIdentity: a call from it whose callback execution verified is
+    #     assembled by "engine:<grant provider>" (deepwiki, inventory). Empty
+    #     renders dns:elitea-subapp-callback when a DeepWiki or Inventory
+    #     engine makes model calls. Set it when the callback certificate was
+    #     minted with another SAN (and admitted through extraClients).
+    # An identity that renders empty maps no caller: its calls carry no
+    # assembler. An explicit identity must also be admitted (extraClients or
+    # the derived list), or the render fails.
+    #
+    # signAssembler (ELITEA_GATEWAY_SIGN_ASSEMBLER) turns the signing on. It
+    # is OFF in this release: a gateway older than this release refuses the
+    # signature scheme that carries the assembler with 403, and the chart
+    # cannot roll the gateway before elitea-main. Upgrade everything first,
+    # then set it to true once every LLM gateway replica runs this release
+    # (upgrade note 2026-12-04-2567). Off, calls are signed exactly as before.
+    # Nothing acts on the assembler before #2347.
     modelService:
       extraClients: []
+      workerIdentity: ""
+      engineIdentity: ""
+      signAssembler: false
 
     # elitea.runtime.v1.ArtifactObjectService on the platform listener (#1359
     # U5): the artifact reads and writes of the worker (Office toolkits,
@@ -5465,6 +5495,11 @@ llmGateway:
     # certificate SAN ("dns:<name>" or one spiffe:// URI). The edge-client
     # Certificate (templates/llmGateway/certificates.yaml) carries dns:elitea-main.
     GATEWAY_GRPC_CLIENTS: "dns:elitea-main"
+    # The engines whose signed assembler ("engine:<id>", ADR-0058 E1.19) the
+    # gateway trusts, comma-separated: the engines this release ships. The
+    # agent worker is always trusted; another engine is served as a plain,
+    # untrusted assembler (its untrusted-content envelopes are not honoured).
+    GATEWAY_FIRST_PARTY_ENGINES: "deepwiki,inventory"
     GATEWAY_PROVIDER_CONCURRENCY: "50"
     GATEWAY_LOG_LEVEL: "info"
     # NATS budget-path circuit breaker (§8.5). Trip after N consecutive failures;

@@ -45,6 +45,19 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 
 **Outbound webhooks are always signed.** Every webhook has a signing secret, and every delivery carries `X-Webhook-Signature`. See [Webhooks and triggers](/how-tos/credentials-toolkits/webhooks-and-triggers).
 
+## Signed assembler of model calls
+
+Elitea signs who built each model request (the agent worker, or a DeepWiki or Inventory engine) into the identity it sends the LLM gateway. The gateway trusts the untrusted-content envelopes only from a trusted assembler. See [Trusted assemblers](/admin/llm-proxy#trusted-assemblers).
+
+| Setting | Component | Chart value | Default |
+| --- | --- | --- | --- |
+| `ELITEA_MODEL_SERVICE_WORKER_IDENTITY` | elitea-main | `main.runtime.modelService.workerIdentity` | Empty, which renders `worker.runtimeSession.expectedIdentity` when `worker.enabled`. A model-service call from this client identity is assembled by `worker`. |
+| `ELITEA_MODEL_SERVICE_ENGINE_IDENTITY` | elitea-main | `main.runtime.modelService.engineIdentity` | Empty, which renders `dns:elitea-subapp-callback` when a DeepWiki or Inventory engine makes model calls. A model-service call from this client identity, whose callback execution id verified, is assembled by `engine:<sub-application>`. Set it when the callback certificate has another SAN (and is admitted through `main.runtime.modelService.extraClients`). |
+| `ELITEA_GATEWAY_SIGN_ASSEMBLER` | elitea-main | `main.runtime.modelService.signAssembler` | `false`. `true` signs the assembler. Turn it on only when every LLM gateway replica runs this release: an older gateway refuses the signature with 403, and agent runs fail. Off, every call is signed as before. elitea-main refuses to start with a value other than `true`, `false` or empty. |
+| `GATEWAY_FIRST_PARTY_ENGINES` | the LLM gateway | `llmGateway.env.GATEWAY_FIRST_PARTY_ENGINES` | `deepwiki,inventory` when unset. The engines whose assembler the gateway trusts, comma-separated. An empty value trusts no engine. An entry that is not lower-case letters, digits, `_` and `-` (at most 48) stops the gateway at startup. The gateway logs the list when it starts. |
+
+Each identity is `dns:<name>` or a `spiffe://` URI. elitea-main refuses to start with another value. An identity set explicitly must also be admitted to the model service (in `main.runtime.modelService.extraClients` or the derived list), or the chart refuses to render. An identity that is empty maps no client: its calls have no assembler. The Docker Compose and native standalone-full stacks turn signing on, because they always start the gateway and elitea-main from the same build.
+
 ## Identity: OIDC, SAML, SCIM
 
 Configure identity providers under **People and access › Identity providers** in the admin console — see [Authentication](/admin/authentication) for the click-through. What matters at the deployment level:

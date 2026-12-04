@@ -94,6 +94,7 @@ func TestSignedIdentity(t *testing.T) {
 	for name, identity := range map[string]grpcauth.SignedIdentity{
 		"v1": {ProjectID: "7", UserID: "42", TenantID: "acme"},
 		"v2": {ProjectID: "7", UserID: "42", TenantID: "acme", ExecutionID: "0123abcd"},
+		"v3": {ProjectID: "7", UserID: "42", TenantID: "acme", ExecutionID: "0123abcd", Assembler: "worker"},
 	} {
 		got, err := grpcauth.VerifiedSignedIdentity(incoming(grpcauth.WithSignedIdentity(context.Background(), secret, identity)), secret)
 		if err != nil || got != identity {
@@ -133,6 +134,28 @@ func TestSignedIdentity(t *testing.T) {
 	if _, err := grpcauth.VerifiedSignedIdentity(metadata.NewIncomingContext(context.Background(), md), nil); err == nil {
 		t.Error("verified without a secret")
 	}
+}
+
+// The assembler is read from metadata only under a v3 signature: a value
+// riding beside a v2 tuple is dropped, a changed one fails.
+func TestSignedIdentityAssembler(t *testing.T) {
+	secret := []byte("identity-secret")
+	v2 := incomingMD(grpcauth.WithSignedIdentity(context.Background(), secret, grpcauth.SignedIdentity{ProjectID: "7", ExecutionID: "e1"}))
+	v2.Set("x-elitea-assembler", "worker")
+	got, err := grpcauth.VerifiedSignedIdentity(metadata.NewIncomingContext(context.Background(), v2), secret)
+	if err != nil || got.Assembler != "" {
+		t.Fatalf("v2 with an assembler = %+v, %v", got, err)
+	}
+	v3 := incomingMD(grpcauth.WithSignedIdentity(context.Background(), secret, grpcauth.SignedIdentity{ProjectID: "7", ExecutionID: "e1", Assembler: "engine:deepwiki"}))
+	v3.Set("x-elitea-assembler", "worker")
+	if _, err := grpcauth.VerifiedSignedIdentity(metadata.NewIncomingContext(context.Background(), v3), secret); err == nil {
+		t.Fatal("a changed assembler verified")
+	}
+}
+
+func incomingMD(ctx context.Context) metadata.MD {
+	md, _ := metadata.FromOutgoingContext(ctx)
+	return md.Copy()
 }
 
 func TestContentClaimRoundTrip(t *testing.T) {

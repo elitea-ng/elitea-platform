@@ -375,7 +375,7 @@ func (c *GatewayClient) callContext(ctx context.Context, id Identity) context.Co
 		md.Set(MetadataSupportRef, ref)
 	}
 	h := http.Header{}
-	SignIdentityHeaders(h, c.secret, id.ProjectID, id.UserID, id.TenantID, id.ExecutionID)
+	SignIdentityHeadersWithAssembler(h, c.secret, id.ProjectID, id.UserID, id.TenantID, id.ExecutionID, id.Assembler)
 	for name, values := range h {
 		md.Set(strings.ToLower(name), values...)
 	}

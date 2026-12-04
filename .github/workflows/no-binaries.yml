@@ -65,6 +65,21 @@ jobs:
       - name: Upgrade notes are one file per change
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-upgrading-notes.mjs
+      # The untrusted-content envelope vectors are the grammar the worker's
+      # writer and the gateway's parser share: they change only with a higher
+      # grammar_version and a matching lock (ADR-0058 decision 3, issue 2563).
+      # On a pull request the base's lock is fetched to check the bump.
+      - name: Envelope vectors change only with a grammar version bump
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "${BASE_SHA}" ]; then
+            git fetch --no-tags --depth=1 origin "${BASE_SHA}"
+            node scripts/ci/check-envelope-vectors.mjs --base "${BASE_SHA}"
+          else
+            node scripts/ci/check-envelope-vectors.mjs
+          fi
       # The retention data classes are listed in four places (the newest
       # retention_policy CHECK, retention.go Classes, the admin page's label
       # switch and the API's enforcedBy map); they must agree (ADR-0058
@@ -180,7 +195,9 @@ jobs:
           # classes together; it runs above.
           # check-guardrail-outcomes.mjs holds the guardrail outcome lists
           # together with libs/go/guardrailoutcome; it runs above.
-          for t in check-retention-classes check-guardrail-outcomes check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          # check-envelope-vectors.mjs holds the envelope vectors to their
+          # lock and grammar version; it runs above.
+          for t in check-retention-classes check-guardrail-outcomes check-envelope-vectors check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

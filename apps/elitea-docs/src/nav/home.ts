@@ -81,6 +81,7 @@ export const homeTab: NavTab = {
         { kind: 'page', slug: 'reference/agent-file-format', title: 'Agent and team file format' },
         { kind: 'page', slug: 'reference/audit-event-schema', title: 'Audit event schema' },
         { kind: 'page', slug: 'reference/security-signal-types', title: 'Security signal types' },
+        { kind: 'page', slug: 'reference/untrusted-envelope-grammar', title: 'Untrusted envelope grammar' },
       ],
     },
   ],

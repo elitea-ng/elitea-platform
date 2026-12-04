@@ -12,9 +12,11 @@ package repos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -174,3 +176,50 @@ SELECT EXISTS (
 	}
 	return ok, nil
 }
+
+// CallbackEngine implements llmproxy.CallbackEngineResolver: the engine a
+// callback token was minted for, the provider of its recorded grant for
+// projectID. The llmproxy edge asks only after VerifyCallbackExecution
+// accepted the same token, and this query applies the SAME liveness rule
+// (expired less than attributionSlackSQL ago, project binding, user), so an
+// execution that verifies never loses its engine at the slack boundary.
+// "" (no engine) when no grant matches.
+func (v *ExecutionAttributionVerifier) CallbackEngine(ctx context.Context, projectID, userID, tokenID string) (string, error) {
+	if v == nil || v.pool == nil {
+		return "", nil
+	}
+	project, err := strconv.ParseInt(projectID, 10, 32)
+	if err != nil || project < 1 {
+		return "", nil
+	}
+	user, err := strconv.ParseInt(userID, 10, 32)
+	if err != nil || user < 1 {
+		return "", nil
+	}
+	token, err := strconv.ParseInt(tokenID, 10, 32)
+	if err != nil || token < 1 {
+		return "", nil
+	}
+	var provider string
+	err = v.pool.QueryRow(ctx, callbackEngineSQL, token, user, project).Scan(&provider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read callback engine: %w", err)
+	}
+	return provider, nil
+}
+
+// callbackEngineSQL shares VerifyCallbackExecution's token, binding and
+// expiry conditions and adds the grant of that project.
+const callbackEngineSQL = `
+SELECT g.provider
+FROM public.auth_core__token AS t
+JOIN elitea_identity.token_project_binding AS b ON b.token_id = t.id
+JOIN elitea_identity.callback_token_grant AS g ON g.token_id = t.id AND g.project_id = b.project_id
+WHERE t.id = $1
+  AND t.user_id = $2
+  AND b.project_id = $3
+  AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC') - ` + attributionSlackSQL + `)
+LIMIT 1`

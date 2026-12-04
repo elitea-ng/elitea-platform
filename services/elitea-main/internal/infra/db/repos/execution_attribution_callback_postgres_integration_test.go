@@ -78,4 +78,35 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		require.NoError(t, err, tc.name)
 		require.Equal(t, tc.want, got, tc.name)
 	}
+
+	// CallbackEngine (ADR-0058 E1.19) applies the same liveness rule as the
+	// verification above: a token that expired moments ago still names its
+	// engine, so an execution that verifies keeps its assembler.
+	grant := func(tokenID string, provider string, grantProject int64) {
+		_, err := pool.Exec(ctx, `
+INSERT INTO elitea_identity.callback_token_grant
+    (token_id, provider, tool, project_id, owner_toolkit_id, source_toolkit_ids)
+VALUES ($1::integer, $2, 'wiki', $3, 0, '{}'::integer[])`, tokenID, provider, grantProject)
+		require.NoError(t, err)
+	}
+	grant(live, "deepwiki", project)
+	grant(justExpired, "inventory", project)
+	grant(expired, "deepwiki", project)
+	grant(other, "deepwiki", otherProject)
+	engines := []struct {
+		name, project, user, tokenID, want string
+	}{
+		{"a live token", p, u, live, "deepwiki"},
+		{"a token that expired moments ago", p, u, justExpired, "inventory"},
+		{"a token that expired long ago", p, u, expired, ""},
+		{"a token without a grant", p, u, unbound, ""},
+		{"a grant for another project", p, u, other, ""},
+		{"another person", p, strconv.FormatInt(stranger, 10), live, ""},
+		{"an unparseable token id", p, u, "x", ""},
+	}
+	for _, tc := range engines {
+		got, err := verifier.CallbackEngine(ctx, tc.project, tc.user, tc.tokenID)
+		require.NoError(t, err, tc.name)
+		require.Equal(t, tc.want, got, tc.name)
+	}
 }

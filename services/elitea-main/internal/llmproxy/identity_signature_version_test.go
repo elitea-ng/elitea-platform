@@ -185,3 +185,20 @@ func TestInjectIdentity_AnInvalidExecutionIDLeavesNoHeader(t *testing.T) {
 		t.Fatalf("an invalid execution id was forwarded as %q", got)
 	}
 }
+
+// The v3 literal (ADR-0058 E1.19, #2567): byte for byte the gateway's.
+// sha256_hmac("v3\n42\n7\ntenant-a\nexec-9\nworker") under frozenSecret.
+const frozenV3Digest = "sha256=50eec4465d1ce494938d7b1038191d717b4ce4a37adf88b3449c1480312bd253"
+
+func TestFrozenV3DigestMatchesItsCanonicalString(t *testing.T) {
+	if got := frozenHMAC(t, "v3\n42\n7\ntenant-a\nexec-9\nworker"); got != frozenV3Digest {
+		t.Fatalf("frozen v3 digest is stale: computed %s, literal %s", got, frozenV3Digest)
+	}
+	id := identity{projectID: "42", userID: "7", tenantID: "tenant-a", executionID: "exec-9", assembler: "worker"}
+	if got := id.canonical(signatureVersionV3); got != "v3\n42\n7\ntenant-a\nexec-9\nworker" {
+		t.Fatalf("v3 canonical = %q", got)
+	}
+	if got := id.sign([]byte(frozenSecret)); got != frozenV3Digest {
+		t.Fatalf("v3 signature = %s, want %s", got, frozenV3Digest)
+	}
+}

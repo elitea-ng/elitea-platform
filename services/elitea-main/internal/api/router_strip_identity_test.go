@@ -40,3 +40,29 @@ func TestRouterStripsClientIdentityHeaders(t *testing.T) {
 		t.Errorf("X-Elitea-Execution-Id = %q, want it kept for /llm attribution", got)
 	}
 }
+
+// TestRouterStripsAClientAssembler: the assembler of the signed identity
+// tuple (ADR-0058 E1.19) is never a caller's to send. A /llm request with a
+// session or a personal access token that carries X-Elitea-Assembler reaches
+// no route with it; llmproxy also strips it before signing
+// (TestInjectIdentityStripsAnInboundAssembler) and reads the assembler from a
+// verified peer identity only.
+func TestRouterStripsAClientAssembler(t *testing.T) {
+	var seen http.Header
+	reached := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+		w.WriteHeader(http.StatusAccepted)
+	})
+	router := NewRouter(RouterConfig{CurrentAgentStart: reached})
+	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/messages/prompt_lib/2/conversation", nil)
+	request.Header.Set("X-Elitea-Assembler", "worker")
+	request.Header.Set("Authorization", "Bearer personal-access-token")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusAccepted || seen == nil {
+		t.Fatalf("status = %d: the probe route was not reached", response.Code)
+	}
+	if got := seen.Get("X-Elitea-Assembler"); got != "" {
+		t.Fatalf("X-Elitea-Assembler reached the route as %q", got)
+	}
+}

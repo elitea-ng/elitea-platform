@@ -416,6 +416,8 @@ services:
       ELITEA_RUNTIME_PLATFORM_TLS_KEY_FILE: /run/elitea-platform/platform-server.key
       ELITEA_RUNTIME_PLATFORM_TLS_CLIENT_CA_FILE: /run/elitea-platform/ca.crt
       ELITEA_MODEL_SERVICE_CLIENTS: "dns:elitea-subapp-callback"
+      # No assembler settings (ADR-0058 E1.19): this stack runs no LLM
+      # gateway, so no model call is signed for one.
       ELITEA_ARTIFACT_SERVICE_CLIENTS: "dns:elitea-subapp-callback"
       # ── The Inventory facade, on the same OIDC-only stack ────────────────
       # Same credential set, same reasoning: the API group's LocalValidator

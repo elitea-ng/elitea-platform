@@ -43,6 +43,7 @@ import (
 
 	llmv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/llm/v1"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 )
@@ -91,18 +92,35 @@ type Server struct {
 	llmv1.UnimplementedModelServiceServer
 	handler http.Handler
 	logger  *slog.Logger
+	// peers names the verified identities that assemble model requests
+	// (ADR-0058 E1.19): the worker's and the sub-application callback
+	// identity. Empty maps no peer: every request has no assembler.
+	peers llmproxy.AssemblerPeers
+}
+
+// Option configures a Server.
+type Option func(*Server)
+
+// WithAssemblerPeers names the verified peer identities whose calls carry an
+// assembler in the signed identity tuple (llmproxy/assembler.go).
+func WithAssemblerPeers(peers llmproxy.AssemblerPeers) Option {
+	return func(s *Server) { s.peers = peers }
 }
 
 // NewServer builds the service over handler, the public HTTP handler whose
 // /llm route is the pipeline every call runs through.
-func NewServer(handler http.Handler, logger *slog.Logger) (*Server, error) {
+func NewServer(handler http.Handler, logger *slog.Logger, opts ...Option) (*Server, error) {
 	if handler == nil {
 		return nil, errors.New("modelgrpc: the /llm handler is required")
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Server{handler: handler, logger: logger}, nil
+	server := &Server{handler: handler, logger: logger}
+	for _, opt := range opts {
+		opt(server)
+	}
+	return server, nil
 }
 
 // PlatformService declares the service for the platform listener, admitting
@@ -272,7 +290,7 @@ func (b *editBody) close() error {
 }
 
 // newRequest builds the /llm request one RPC makes.
-func newRequest(ctx context.Context, path string, call *llmv1.ModelCall, contentType, accept string, body io.Reader, extra http.Header) (*http.Request, error) {
+func newRequest(ctx context.Context, peers llmproxy.AssemblerPeers, path string, call *llmv1.ModelCall, contentType, accept string, body io.Reader, extra http.Header) (*http.Request, error) {
 	projectID := call.GetProjectId()
 	executionID := call.GetExecutionId()
 	if len(projectID) > maxSelectorBytes || !HeaderSafe(projectID) {
@@ -323,6 +341,12 @@ func newRequest(ctx context.Context, path string, call *llmv1.ModelCall, content
 	// the context so OtelMiddleware preserves the Worker's W3C trace context
 	// while untrusted public HTTP ingress continues starting fresh root spans.
 	request = request.WithContext(apimw.WithTrustedTraceContext(request.Context()))
+	// The assembler class of the verified peer (ADR-0058 E1.19), marked after
+	// every header is set and before the handler runs, under a context key
+	// only llmproxy reads: no header or body field of the call can set it.
+	// A context without a verified peer identity is marked as no assembler.
+	peerIdentity, _ := grpcauth.PeerIdentity(ctx)
+	request = request.WithContext(peers.Mark(request.Context(), peerIdentity))
 	return request, nil
 }
 
@@ -350,7 +374,7 @@ func (s *Server) serveStream(
 	sendHead func(*llmv1.ResponseHead) error,
 	sendData func([]byte) error,
 ) error {
-	request, err := newRequest(ctx, path, call, "application/json", "text/event-stream", bytes.NewReader(body), extra)
+	request, err := newRequest(ctx, s.peers, path, call, "application/json", "text/event-stream", bytes.NewReader(body), extra)
 	if err != nil {
 		return err
 	}
@@ -380,7 +404,7 @@ func (s *Server) serveStream(
 
 // serveUnary runs one RPC whose answer is one message.
 func (s *Server) serveUnary(ctx context.Context, path string, call *llmv1.ModelCall, contentType string, body io.Reader) (*llmv1.ResponseHead, []byte, error) {
-	request, err := newRequest(ctx, path, call, contentType, "application/json", body, nil)
+	request, err := newRequest(ctx, s.peers, path, call, contentType, "application/json", body, nil)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -79,9 +79,17 @@ const (
 // requests need a new gateway. The deploy order is "gateway first" rather than
 // a hard cutover, and no request is signed under a scheme its peer cannot at
 // least recognise.
+//
+// v3 (ADR-0058 E1.19, #2567) signs (project, user, tenant, execution,
+// assembler). This edge signs v3 exactly when the request has an assembler
+// (assembler.go), so every other request keeps its v1/v2 bytes. An old
+// gateway refuses v3, so no request has an assembler until the operator turns
+// ELITEA_GATEWAY_SIGN_ASSEMBLER on (cmd/elitea-main, off in this release)
+// once every gateway replica is new.
 const (
 	signatureVersionV1 = "v1"
 	signatureVersionV2 = "v2"
+	signatureVersionV3 = "v3"
 )
 
 // maxExecutionIDLen bounds the inbound execution id.
@@ -103,6 +111,9 @@ type identity struct {
 	// executionID is the runtime execution this request belongs to, empty for
 	// every request that is not made from one.
 	executionID string
+	// assembler is who built the request (assembler.go), empty unless this
+	// process derived it from a verified peer identity.
+	assembler string
 }
 
 // identityFromContext derives the forwarded identity from the request context
@@ -129,15 +140,21 @@ func identityFromContext(ctx context.Context) identity {
 // (e.g. project "1"+user "2" colliding with project "12").
 func (id identity) canonical(version string) string {
 	base := version + "\n" + id.projectID + "\n" + id.userID + "\n" + id.tenantID
-	if version == signatureVersionV2 {
+	switch version {
+	case signatureVersionV2:
 		return base + "\n" + id.executionID
+	case signatureVersionV3:
+		return base + "\n" + id.executionID + "\n" + id.assembler
 	}
 	return base
 }
 
-// signatureVersion is the scheme this identity signs under: v2 exactly when
-// there is an execution id to cover, v1 otherwise.
+// signatureVersion is the scheme this identity signs under: v3 when there is
+// an assembler to cover, v2 when there is an execution id, v1 otherwise.
 func (id identity) signatureVersion() string {
+	if id.assembler != "" {
+		return signatureVersionV3
+	}
 	if id.executionID != "" {
 		return signatureVersionV2
 	}
@@ -291,6 +308,7 @@ func stripIdentityHeaders(h http.Header) {
 	h.Del(HeaderUserID)
 	h.Del(HeaderTenantID)
 	h.Del(HeaderExecutionID)
+	h.Del(HeaderAssembler)
 	h.Del(HeaderSignature)
 	// Never forward a client-supplied support reference header; Main
 	// propagates only its own server-generated reference in gRPC metadata.
@@ -331,6 +349,9 @@ func resolveIdentity(ctx context.Context, inbound http.Header, verifier Executio
 	executionID := executionIDFromHeader(inbound)
 	id := identityFromContext(ctx)
 	id.executionID = verifiedExecutionID(ctx, verifier, id, executionID)
+	// The assembler comes from the request context only (the verified peer
+	// class modelgrpc marked), never from an inbound header.
+	id.assembler = resolveAssembler(ctx, verifier, id)
 	return id
 }
 
@@ -343,7 +364,7 @@ func injectIdentity(ctx context.Context, out http.Header, secret []byte, verifie
 	// the execution id included, so the identity is resolved first. Taking it
 	// afterwards would silently produce an empty dimension on every request.
 	id := resolveIdentity(ctx, out, verifier)
-	SignIdentityHeaders(out, secret, id.projectID, id.userID, id.tenantID, id.executionID)
+	SignIdentityHeadersWithAssembler(out, secret, id.projectID, id.userID, id.tenantID, id.executionID, id.assembler)
 }
 
 // SignIdentityHeaders sets the signed X-Elitea-* identity headers on out from
@@ -357,8 +378,18 @@ func injectIdentity(ctx context.Context, out http.Header, secret []byte, verifie
 // SignIdentityHeaders (elitea-llm-gateway/internal/llmproxy/identity.go) so
 // the two sides cannot silently diverge on the signing scheme.
 func SignIdentityHeaders(out http.Header, secret []byte, projectID, userID, tenantID, executionID string) {
+	SignIdentityHeadersWithAssembler(out, secret, projectID, userID, tenantID, executionID, "")
+}
+
+// SignIdentityHeadersWithAssembler is SignIdentityHeaders with the assembler
+// (scheme v3 when it is set). An assembler outside the bound (validAssembler)
+// is dropped and the tuple is signed as v1/v2.
+func SignIdentityHeadersWithAssembler(out http.Header, secret []byte, projectID, userID, tenantID, executionID, assembler string) {
 	stripIdentityHeaders(out)
-	id := identity{projectID: projectID, userID: userID, tenantID: tenantID, executionID: executionID}
+	if !validAssembler(assembler) {
+		assembler = ""
+	}
+	id := identity{projectID: projectID, userID: userID, tenantID: tenantID, executionID: executionID, assembler: assembler}
 	if id.projectID != "" {
 		out.Set(HeaderProjectID, id.projectID)
 	}
@@ -370,6 +401,9 @@ func SignIdentityHeaders(out http.Header, secret []byte, projectID, userID, tena
 	}
 	if id.executionID != "" {
 		out.Set(HeaderExecutionID, id.executionID)
+	}
+	if id.assembler != "" {
+		out.Set(HeaderAssembler, id.assembler)
 	}
 	if len(secret) > 0 && id.projectID != "" {
 		out.Set(HeaderSignature, id.sign(secret))
@@ -384,13 +418,41 @@ func VerifyIdentityHeaders(h http.Header, secret []byte) bool {
 	return verifyIdentitySignature(h, secret)
 }
 
+// VerifiedIdentityAssembler is VerifyIdentityHeaders that also returns the
+// assembler: the X-Elitea-Assembler value only when the tuple verified under
+// v3, "" under v1/v2 whatever header rides along.
+func VerifiedIdentityAssembler(h http.Header, secret []byte) (string, bool) {
+	return verifyIdentityTuple(h, secret)
+}
+
 // verifyIdentitySignature reports whether the identity headers on h carry a
 // valid signature under secret. It is used by tests here and is safe for the
 // gateway side to mirror. Returns false if the signature header is absent.
 func verifyIdentitySignature(h http.Header, secret []byte) bool {
+	_, ok := verifyIdentityTuple(h, secret)
+	return ok
+}
+
+// verifyIdentityTuple mirrors the gateway's acceptance rule: v3 when an
+// assembler header is present and the v3 string matches (the assembler is
+// returned), else v2, else v1 when no execution id is present (no assembler).
+// A v3 signature with an empty assembler matches nothing.
+func verifyIdentityTuple(h http.Header, secret []byte) (string, bool) {
 	got := h.Get(HeaderSignature)
 	if got == "" {
-		return false
+		return "", false
+	}
+	if assembler := h.Get(HeaderAssembler); assembler != "" {
+		v3 := identity{
+			projectID:   h.Get(HeaderProjectID),
+			userID:      h.Get(HeaderUserID),
+			tenantID:    h.Get(HeaderTenantID),
+			executionID: h.Get(HeaderExecutionID),
+			assembler:   assembler,
+		}
+		if hmac.Equal([]byte(got), []byte(v3.signVersion(secret, signatureVersionV3))) {
+			return assembler, true
+		}
 	}
 	id := identity{
 		projectID:   h.Get(HeaderProjectID),
@@ -403,10 +465,10 @@ func verifyIdentitySignature(h http.Header, secret []byte) bool {
 	// accepting one beside the header would make the id caller-attachable —
 	// the single thing signing it prevents.
 	if hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV2))) {
-		return true
+		return "", true
 	}
 	if id.executionID != "" {
-		return false
+		return "", false
 	}
-	return hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV1)))
+	return "", hmac.Equal([]byte(got), []byte(id.signVersion(secret, signatureVersionV1)))
 }

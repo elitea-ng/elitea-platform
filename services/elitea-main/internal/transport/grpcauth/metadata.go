@@ -36,6 +36,7 @@ var (
 	metadataUserID      = strings.ToLower(llmproxy.HeaderUserID)
 	metadataTenantID    = strings.ToLower(llmproxy.HeaderTenantID)
 	metadataExecutionID = strings.ToLower(llmproxy.HeaderExecutionID)
+	metadataAssembler   = strings.ToLower(llmproxy.HeaderAssembler)
 	metadataSignature   = strings.ToLower(llmproxy.HeaderSignature)
 )
 
@@ -180,11 +181,15 @@ type SignedIdentity struct {
 	UserID      string
 	TenantID    string
 	ExecutionID string
+	// Assembler is set only from a tuple verified under scheme v3
+	// (llmproxy/assembler.go).
+	Assembler string
 }
 
 // VerifiedSignedIdentity reads the tuple from the incoming metadata and
-// verifies its signature under secret with llmproxy's scheme (v2 when an
-// execution id is present, v1 otherwise; the HMAC format is llmproxy's and is
+// verifies its signature under secret with llmproxy's scheme (v3 when an
+// assembler is present, v2 when an execution id is present, v1 otherwise;
+// the HMAC format is llmproxy's and is
 // not restated here). Each name may appear at most once, the signature
 // exactly once.
 func VerifiedSignedIdentity(ctx context.Context, secret []byte) (SignedIdentity, error) {
@@ -201,6 +206,7 @@ func VerifiedSignedIdentity(ctx context.Context, secret []byte) (SignedIdentity,
 		{metadataUserID, llmproxy.HeaderUserID},
 		{metadataTenantID, llmproxy.HeaderTenantID},
 		{metadataExecutionID, llmproxy.HeaderExecutionID},
+		{metadataAssembler, llmproxy.HeaderAssembler},
 		{metadataSignature, llmproxy.HeaderSignature},
 	} {
 		values := incoming.Get(name.key)
@@ -211,7 +217,12 @@ func VerifiedSignedIdentity(ctx context.Context, secret []byte) (SignedIdentity,
 			headers.Set(name.header, values[0])
 		}
 	}
-	if headers.Get(llmproxy.HeaderSignature) == "" || !llmproxy.VerifyIdentityHeaders(headers, secret) {
+	if headers.Get(llmproxy.HeaderSignature) == "" {
+		return SignedIdentity{}, ErrIdentityNotSigned
+	}
+	// The assembler is read only from a tuple that verified under v3.
+	assembler, ok := llmproxy.VerifiedIdentityAssembler(headers, secret)
+	if !ok {
 		return SignedIdentity{}, ErrIdentityNotSigned
 	}
 	return SignedIdentity{
@@ -219,6 +230,7 @@ func VerifiedSignedIdentity(ctx context.Context, secret []byte) (SignedIdentity,
 		UserID:      headers.Get(llmproxy.HeaderUserID),
 		TenantID:    headers.Get(llmproxy.HeaderTenantID),
 		ExecutionID: headers.Get(llmproxy.HeaderExecutionID),
+		Assembler:   assembler,
 	}, nil
 }
 
@@ -227,7 +239,7 @@ func VerifiedSignedIdentity(ctx context.Context, secret []byte) (SignedIdentity,
 // metadata. Like the HTTP hop, nothing is signed without a project id.
 func WithSignedIdentity(ctx context.Context, secret []byte, identity SignedIdentity) context.Context {
 	headers := http.Header{}
-	llmproxy.SignIdentityHeaders(headers, secret, identity.ProjectID, identity.UserID, identity.TenantID, identity.ExecutionID)
+	llmproxy.SignIdentityHeadersWithAssembler(headers, secret, identity.ProjectID, identity.UserID, identity.TenantID, identity.ExecutionID, identity.Assembler)
 	pairs := make([]string, 0, 2*len(headers))
 	for name, values := range headers {
 		for _, value := range values {

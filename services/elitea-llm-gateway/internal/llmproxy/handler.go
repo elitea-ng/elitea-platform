@@ -45,6 +45,9 @@ type Handler struct {
 	// exercise routing, billing and guardrails rather than signing, can build a
 	// handler whose requests carry no signature (see handler_test_seam_test.go).
 	identityCheck func(http.Header) bool
+	// firstPartyEngines are the engine ids whose assembler is trusted
+	// (assembler.go, WithFirstPartyEngines); nil trusts no engine.
+	firstPartyEngines map[string]bool
 	// admissionKey signs a metered admission (metered.go). It is derived from
 	// identitySecret, so every replica verifies an admission any replica
 	// issued; with no secret it is nil and the metered routes refuse.
@@ -646,6 +649,11 @@ func (h *Handler) buildContext(w http.ResponseWriter, r *http.Request, detach bo
 		if id.executionID != "" {
 			ctx.SetValue(contextKeyExecutionID, id.executionID)
 		}
+	}
+	// The verified assembler (ADR-0058 E1.19): set only from a v3 tuple, for
+	// the detectors that decide whether envelopes may be honoured (E1.6a).
+	if assembler := h.verifiedAssembler(r.Header); assembler.Name != "" {
+		ctx.SetValue(contextKeyAssembler, assembler)
 	}
 	return ctx, sc, true
 }

@@ -22,6 +22,9 @@ const (
 	// DefaultGRPCClients admits elitea-main's client certificate, whose one
 	// DNS SAN is "elitea-main".
 	DefaultGRPCClients = "dns:elitea-main"
+	// DefaultFirstPartyEngines are the engines this release ships: the one
+	// source of the default trusted engine list (ADR-0058 E1.19).
+	DefaultFirstPartyEngines = "deepwiki,inventory"
 
 	// DefaultShutdownTimeout is the ceiling on srv.Shutdown()'s context.
 	// It MUST be ≥150s and rise together with the Deployment's
@@ -177,6 +180,11 @@ type Config struct {
 	// (GATEWAY_GRPC_CLIENTS, comma-separated "dns:<name>" or spiffe:// IDs of
 	// the client certificate).
 	GRPCClients string
+	// FirstPartyEngines lists the engine ids whose signed assembler
+	// ("engine:<id>", ADR-0058 E1.19) is trusted (GATEWAY_FIRST_PARTY_ENGINES,
+	// comma-separated). Unset gives DefaultFirstPartyEngines; set and empty
+	// trusts no engine. Another engine is a plain, untrusted assembler.
+	FirstPartyEngines []string
 	// DatabaseURL is the Postgres DSN (Fernet vault + governance rows live here).
 	DatabaseURL string
 	// ShutdownTimeout bounds graceful shutdown; ≥150s (§9.5).
@@ -430,9 +438,47 @@ func FromEnv() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	engines, err := FirstPartyEnginesFromEnv(os.LookupEnv)
+	if err != nil {
+		return Config{}, err
+	}
 	cfg := fromEnvDefaults()
 	cfg.ExpectedReplicas = replicas
+	cfg.FirstPartyEngines = engines
 	return cfg, nil
+}
+
+// firstPartyEnginesEnv names the trusted engine list (a named constant, so
+// scripts/env-drift-check.sh sees the read).
+const firstPartyEnginesEnv = "GATEWAY_FIRST_PARTY_ENGINES"
+
+// engineIDPattern is the form of one first-party engine id: the engine part
+// of an assembler elitea-main signs ("engine:<id>", at most 48 bytes).
+var engineIDPattern = regexp.MustCompile(`^[a-z0-9_-]{1,48}$`)
+
+// FirstPartyEnginesFromEnv reads GATEWAY_FIRST_PARTY_ENGINES strictly. UNSET
+// gives DefaultFirstPartyEngines. A SET value is a comma-separated list
+// (spaces around an entry are allowed); an empty value trusts no engine. An
+// entry outside engineIDPattern is refused: a typo would otherwise match
+// nothing in silence.
+func FirstPartyEnginesFromEnv(lookup func(string) (string, bool)) ([]string, error) {
+	raw, ok := lookup(firstPartyEnginesEnv)
+	if !ok {
+		raw = DefaultFirstPartyEngines
+	}
+	engines := []string{}
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if !engineIDPattern.MatchString(entry) {
+			return nil, fmt.Errorf("%s has an invalid engine id %q: use lower-case letters, digits, '_' and '-' "+
+				"(at most 48), comma-separated", firstPartyEnginesEnv, entry)
+		}
+		engines = append(engines, entry)
+	}
+	return engines, nil
 }
 
 // expectedReplicasPattern is the accepted form of LLM_BUDGET_EXPECTED_REPLICAS:

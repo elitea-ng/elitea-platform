@@ -202,6 +202,28 @@ Every 30 seconds one Elitea replica (the others wait on an advisory lock) reads 
 
 During a long outage of the stream, each read that sees a count grow raises its own `platform.signal_dropped` per type and gateway replica, about two a minute, each with its own count. Such a raise is a summary, which the ledger never folds into a coalescing window. The [operations runbook](/deployment/operations#security-signals-do-not-arrive) explains what to check.
 
+## Trusted assemblers
+
+Elitea signs who built each model request into the identity it sends the gateway: the **assembler**. Only an assembler that the gateway trusts can have the untrusted-content envelopes in its request honoured (see [Untrusted envelope grammar](/reference/untrusted-envelope-grammar)). Without this, a caller could wrap its own text in an envelope and pose as the victim of an injection.
+
+| Request | Assembler | Trusted by the gateway |
+| --- | --- | --- |
+| The agent worker, over the model service | `worker` | Always |
+| A DeepWiki or Inventory engine, over the model service | `engine:<sub-application>`, for example `engine:deepwiki` | When the sub-application is in `GATEWAY_FIRST_PARTY_ENGINES` (default `deepwiki,inventory`; an empty value trusts no engine) |
+| Any other engine admitted to the model service | `engine:<sub-application>` | No: the request is served as before, and its envelopes are not honoured |
+| The public `/llm` route (browser, SDK, personal access token, desktop) | none | Not applicable |
+| Any other client admitted to the model service | none | Not applicable |
+
+**How the assembler is decided.** Elitea decides it, never the caller:
+
+- Elitea reads it from the identity of the client certificate that its platform listener verified: the worker's identity (`ELITEA_MODEL_SERVICE_WORKER_IDENTITY`) or the sub-application callback identity (`ELITEA_MODEL_SERVICE_ENGINE_IDENTITY`). See [Signed assembler of model calls](/deployment/configuration#signed-assembler-of-model-calls).
+- For an engine, the sub-application comes from the grant of the callback token that authenticated the call. Elitea reads it only after the call's callback execution id verified against that same token.
+- An `X-Elitea-Assembler` header that a caller sends is removed at the edge and again before signing. It never reaches the signature.
+- The gateway reads the assembler only from an identity signed under scheme `v3`, which covers it. It ignores an assembler header beside a `v1` or `v2` signature, refuses a `v3` signature without an assembler, and refuses a changed assembler (the signature no longer matches).
+- A value longer than 64 bytes or outside `a-z`, `0-9`, `:`, `_` and `-` is not signed: the request is signed as before, with no assembler.
+
+**Signing is off by default in this release.** A gateway older than this release refuses the `v3` scheme, and one upgrade can start the new Elitea before every gateway replica is new. So Elitea signs the assembler only when `ELITEA_GATEWAY_SIGN_ASSEMBLER` is `true` (chart value `main.runtime.modelService.signAssembler`). Upgrade everything first, then turn it on. Until then every call is signed as before and has no assembler. Nothing acts on the assembler yet; a later release honours envelopes only from a trusted assembler and turns signing on by default. The upgrade note *Signed assembler in the gateway identity* has the steps.
+
 ## Gateway metrics
 
 Besides its plain counters, the gateway's `/metrics` (the listener and route it always had, scraped by the chart's PodMonitor) serves labelled counters for requests, latency, refusals and guardrail outcomes. **No identity is ever a label.** No gateway series has a `user`, `project`, `agent`, `application`, `tenant` or `execution` label, and none ever will: an identity label would turn a metrics scrape into a list of who called what, and would make the series count grow with your users. Every label value comes from a closed list in the gateway code. A value outside its list is counted as `other`, never as the raw text, so no route path, error message or identifier reaches a series. A test fails if a family gains a label outside its list.

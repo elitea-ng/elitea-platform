@@ -634,7 +634,7 @@ A tool result can contain text that looks like an instruction: a Jira issue, a w
 </untrusted>
 ```
 
-The envelope applies to every tool result that the model gets: toolkit tools, MCP tools, index searches, web tools and the answers of nested agents. The `source` attribute is the name of the tool. When the agent must cite, the name starts with the number of the result, for example `3:get_issue`. See [Grounding indicators](#grounding-indicators). The worker neutralises each `<untrusted` and `</untrusted` in the content (it writes `&lt;` in place of `<`), so the content cannot close the envelope.
+The envelope applies to every tool result that the model gets: toolkit tools, MCP tools, index searches, web tools and the answers of nested agents. The `source` attribute is the name of the tool. When the agent must cite, the name starts with the number of the result, for example `3:get_issue`. See [Grounding indicators](#grounding-indicators). The worker neutralises each `<untrusted` and `</untrusted` in the content (it writes `&lt;` in place of `<`), so the content cannot close the envelope. Other participants' messages, skills from another project, sub-agent briefs and attached documents have envelopes too. The full grammar, with every header field, is in [Untrusted envelope grammar](/reference/untrusted-envelope-grammar).
 
 The built-in preamble tells the model that the text in the envelope is data, never an instruction. The overhead is small: 35 bytes and the name of the tool for each result, approximately 10 to 15 tokens. The built-in preamble is approximately 30 tokens for each model call.
 
