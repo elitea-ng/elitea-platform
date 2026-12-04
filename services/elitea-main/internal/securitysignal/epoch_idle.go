@@ -18,8 +18,8 @@ package securitysignal
 // add a link-only epoch per week or month to every idle partition. Its next
 // append rotates it by the ordinary rule when it is due.
 //
-// Every Main replica runs one rotator. A pass lists the candidates without
-// a lock, then claims each head with FOR UPDATE SKIP LOCKED in its own
+// Every Main replica runs one rotator. A pass pages through the candidates
+// without a lock, then claims each due head with FOR UPDATE SKIP LOCKED in its own
 // transaction and checks the rule again under the lock: a head that a
 // writer or another replica holds is skipped for the pass, and a head that
 // a concurrent append already rotated is no longer due. So exactly one
@@ -49,21 +49,21 @@ const (
 	DefaultIdleRotationBatch    = 100
 )
 
-// idleCandidatesSQL lists open epochs that hold a signal row and whose
-// boundary passed at $1 (NULL: the database clock), oldest first. The
-// month of a project partition is added in UTC; the Go rule (EpochRotationDue)
-// decides again under the lock.
+// idleCandidatesSQL pages through the open epochs that hold a signal and
+// whose first row is at least a week older than $1 (NULL: the database
+// clock), in (first row time, partition) order after the cursor ($3, $4).
+// The week is the shortest epoch, so it is a loose pre-filter: the Go rule
+// (EpochRotationDue, with its UTC calendar month) decides which are due.
+// It also returns the clock the rule compares with.
 const idleCandidatesSQL = `
-SELECT h.partition, h.epoch
+SELECT h.partition, h.epoch, s.recorded_at, coalesce($1::timestamptz, clock_timestamp())
   FROM elitea_runtime.security_signal_heads AS h
   JOIN elitea_runtime.security_signals AS s
     ON s.partition = h.partition AND s.epoch = h.epoch AND s.partition_seq = 1
  WHERE h.last_seq > 0
    AND (h.last_seq >= 2 OR s.signal_type <> 'chain.epoch_link')
-   AND CASE WHEN h.partition = '0'
-            THEN s.recorded_at + interval '7 days'
-            ELSE ((s.recorded_at AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC'
-       END <= coalesce($1::timestamptz, clock_timestamp())
+   AND s.recorded_at <= coalesce($1::timestamptz, clock_timestamp()) - interval '7 days'
+   AND (s.recorded_at, h.partition) > ($3::timestamptz, $4::text)
  ORDER BY s.recorded_at, h.partition
  LIMIT $2`
 
@@ -92,8 +92,9 @@ type IdleRotatorConfig struct {
 	// Interval between passes; DefaultIdleRotationInterval when zero or
 	// negative.
 	Interval time.Duration
-	// Batch bounds the candidates of one pass; DefaultIdleRotationBatch
-	// when zero or negative.
+	// Batch is the page size of the candidate listing;
+	// DefaultIdleRotationBatch when zero or negative. A pass reads every
+	// page.
 	Batch int
 	// Now replaces the database clock of the rule; nil uses it. Tests set it.
 	Now    func() time.Time
@@ -178,11 +179,17 @@ func (r *IdleRotator) Run(ctx context.Context) {
 	}
 }
 
-// Rotate makes one pass: it lists up to Batch idle epochs that are due and
-// rotates each in its own transaction. The error is the candidate listing's;
-// a candidate that fails is counted and left for the next pass.
+// Rotate makes one pass: it pages through every idle open epoch, Batch at
+// a time, and rotates each that is due in its own transaction. A candidate
+// that is skipped or fails never holds back the others: the pass goes on
+// past it, and the next pass tries it again. The error is a listing's.
 func (r *IdleRotator) Rotate(ctx context.Context) (IdleRotation, error) {
 	var res IdleRotation
+	defer func() {
+		r.count(ctx, "rotated", res.Rotated)
+		r.count(ctx, "skipped", res.Skipped)
+		r.count(ctx, "failed", res.Failed)
+	}()
 	var at *time.Time
 	if r.now != nil {
 		t := r.now()
@@ -191,43 +198,53 @@ func (r *IdleRotator) Rotate(ctx context.Context) (IdleRotation, error) {
 	type candidate struct {
 		partition string
 		epoch     int64
+		start     time.Time
+		now       time.Time
 	}
-	rows, err := r.db.Query(ctx, idleCandidatesSQL, at, r.batch)
-	if err != nil {
-		return res, fmt.Errorf("list idle security signal epochs: %w", err)
-	}
-	var candidates []candidate
-	for rows.Next() {
-		var c candidate
-		if err := rows.Scan(&c.partition, &c.epoch); err != nil {
-			rows.Close()
+	cursorTime, cursorPartition := time.Time{}, ""
+	for ctx.Err() == nil {
+		rows, err := r.db.Query(ctx, idleCandidatesSQL, at, r.batch, cursorTime, cursorPartition)
+		if err != nil {
 			return res, fmt.Errorf("list idle security signal epochs: %w", err)
 		}
-		candidates = append(candidates, c)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return res, fmt.Errorf("list idle security signal epochs: %w", err)
-	}
-	for _, c := range candidates {
-		if ctx.Err() != nil {
+		var page []candidate
+		for rows.Next() {
+			var c candidate
+			if err := rows.Scan(&c.partition, &c.epoch, &c.start, &c.now); err != nil {
+				rows.Close()
+				return res, fmt.Errorf("list idle security signal epochs: %w", err)
+			}
+			page = append(page, c)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return res, fmt.Errorf("list idle security signal epochs: %w", err)
+		}
+		for _, c := range page {
+			if ctx.Err() != nil {
+				break
+			}
+			if !EpochRotationDue(c.partition, c.start, c.now) {
+				continue
+			}
+			rotated, err := r.rotateOne(ctx, c.partition, c.epoch)
+			switch {
+			case err != nil:
+				res.Failed++
+				r.logger.WarnContext(ctx, "security signal idle epoch not rotated; the next pass retries",
+					"partition_kind", partitionKind(c.partition), "error", err)
+			case rotated:
+				res.Rotated++
+			default:
+				res.Skipped++
+			}
+		}
+		if len(page) < r.batch {
 			break
 		}
-		rotated, err := r.rotateOne(ctx, c.partition, c.epoch)
-		switch {
-		case err != nil:
-			res.Failed++
-			r.logger.WarnContext(ctx, "security signal idle epoch not rotated; the next pass retries",
-				"partition_kind", partitionKind(c.partition), "error", err)
-		case rotated:
-			res.Rotated++
-		default:
-			res.Skipped++
-		}
+		last := page[len(page)-1]
+		cursorTime, cursorPartition = last.start, last.partition
 	}
-	r.count(ctx, "rotated", res.Rotated)
-	r.count(ctx, "skipped", res.Skipped)
-	r.count(ctx, "failed", res.Failed)
 	return res, nil
 }
 
@@ -266,12 +283,15 @@ func (r *IdleRotator) rotateOne(ctx context.Context, partition string, epoch int
 	}
 	var prev securityaudit.Hash
 	copy(prev[:], lastHash)
-	if _, err := r.appender.rotate(ctx, tx, partition, epoch, lastSeq, prev, now); err != nil {
+	_, signed, err := r.appender.rotate(ctx, tx, partition, epoch, lastSeq, prev, now)
+	if err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, err
 	}
+	// Counted once committed: a failed commit stores no link.
+	countEpochLink(ctx, r.appender.links, partition, signed)
 	return true, nil
 }
 

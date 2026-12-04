@@ -201,10 +201,16 @@ func asSuperuser(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
-// rotateEpoch moves a partition to its next epoch, as an append past the
-// epoch boundary does (epoch.go).
+// rotateEpoch moves a partition to its next epoch with no link, as a
+// rotation before E0.7b did, and records the partition's link cutover above
+// it as shared 0306 would have for a partition upgraded then (with the
+// triggers off: the cutover table is frozen).
 func rotateEpoch(t *testing.T, pool *pgxpool.Pool, partition string) {
 	t.Helper()
+	asSuperuser(t, pool, `
+INSERT INTO elitea_runtime.security_signal_link_cutover (partition, first_linked_epoch)
+SELECT partition, epoch + 2 FROM elitea_runtime.security_signal_heads WHERE partition = $1
+ON CONFLICT (partition) DO UPDATE SET first_linked_epoch = EXCLUDED.first_linked_epoch`, partition)
 	if _, err := pool.Exec(context.Background(), `
 UPDATE elitea_runtime.security_signal_heads
    SET epoch = epoch + 1, last_seq = 0, last_hash = decode(repeat('00', 32), 'hex')

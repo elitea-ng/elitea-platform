@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // linkKey is the signing key of these tests.
@@ -480,5 +482,77 @@ func TestConcurrentAppendsRotateOnce(t *testing.T) {
 	}
 	if report := verifyPartition(t, pool, "46", linkKey); !report.Verified() || len(report.Epochs) != 2 || report.Epochs[1].Checked != 9 {
 		t.Fatalf("after concurrent rotation: %+v", report)
+	}
+}
+
+// After retention deleted every linked epoch, an epoch with no link is
+// still a break: the cutover of shared 0306 says where links begin. The
+// cutover table is frozen.
+func TestUnlinkedEpochAfterPrunedLinksIsABreak(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	threeEpochs(t, pool, linkKey, 47)
+	// A credential holder moves the head on with no link and writes a
+	// signal, then removes the linked epochs, as if retention had.
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_heads
+   SET epoch = epoch + 1, last_seq = 0, last_hash = decode(repeat('00', 32), 'hex') WHERE partition = '47'`); err != nil {
+		t.Fatal(err)
+	}
+	appendMany(t, pool, 47, 1, 1)
+	asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '47' AND epoch < 4`)
+	report := verifyPartition(t, pool, "47", linkKey)
+	if b := report.Break; b == nil || b.Epoch != 4 || b.PartitionSeq != 1 || !strings.Contains(b.Reason, "links begin at epoch 2") {
+		t.Fatalf("unlinked epoch after pruned links: %+v", report)
+	}
+	for name, sql := range map[string]string{
+		"insert":   `INSERT INTO elitea_runtime.security_signal_link_cutover (partition, first_linked_epoch) VALUES ('47', 9)`,
+		"update":   `UPDATE elitea_runtime.security_signal_link_cutover SET first_linked_epoch = 9`,
+		"delete":   `DELETE FROM elitea_runtime.security_signal_link_cutover`,
+		"truncate": `TRUNCATE elitea_runtime.security_signal_link_cutover`,
+	} {
+		if name == "update" || name == "delete" {
+			// Give the table a row to act on.
+			asSuperuser(t, pool, `INSERT INTO elitea_runtime.security_signal_link_cutover (partition, first_linked_epoch) VALUES ('48', 3) ON CONFLICT DO NOTHING`)
+		}
+		if _, err := pool.Exec(ctx, sql); err == nil || !strings.Contains(err.Error(), "written once") {
+			t.Fatalf("%s of the cutover: %v", name, err)
+		}
+	}
+}
+
+// Shared 0306 records, for each partition already past epoch 1, the next
+// epoch as its first linked one; a partition in epoch 1 gets no row.
+func TestLinkCutoverMigrationSeedsExistingPartitions(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	body, err := fs.ReadFile(platformmigrations.Files, "shared/0306_security_signal_link_cutover.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DROP TABLE elitea_runtime.security_signal_link_cutover;
+INSERT INTO elitea_runtime.security_signal_heads (partition, epoch) VALUES ('5', 3), ('6', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // idempotent
+		if _, err := pool.Exec(ctx, string(body)); err != nil {
+			t.Fatalf("apply 0306: %v", err)
+		}
+	}
+	got := map[string]int64{}
+	rows, err := pool.Query(ctx, `SELECT partition, first_linked_epoch FROM elitea_runtime.security_signal_link_cutover`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var p string
+		var e int64
+		if err := rows.Scan(&p, &e); err != nil {
+			t.Fatal(err)
+		}
+		got[p] = e
+	}
+	rows.Close()
+	if len(got) != 1 || got["5"] != 4 {
+		t.Fatalf("cutover rows %v, want partition 5 at epoch 4 only", got)
 	}
 }

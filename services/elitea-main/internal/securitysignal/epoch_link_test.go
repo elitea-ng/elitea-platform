@@ -6,9 +6,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -240,12 +246,82 @@ func TestCompareLink(t *testing.T) {
 	}
 }
 
-// The link's event id is derived from its position.
-func TestEpochLinkEventID(t *testing.T) {
-	if EpochLinkEventID("1", 2) == EpochLinkEventID("1", 3) || EpochLinkEventID("1", 2) == EpochLinkEventID("12", 2) {
-		t.Fatal("event ids collide")
+// A link's event id is random, so no producer can take a future link's
+// event id in advance and make the rotation fail on the unique event id.
+func TestEpochLinkEventIDIsRandom(t *testing.T) {
+	at := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	link, _ := buildEpochLink(nil, "1", 1, 2, testPrevHash(), 3)
+	_, a, err := linkCanonical("1", 2, at, link)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := EpochLinkEventID("1", 2); got != "ce327288-73ed-5d43-8bc3-416e38de082c" {
-		t.Fatalf("event id is not stable: %s", got)
+	_, b, _ := linkCanonical("1", 2, at, link)
+	if a == b {
+		t.Fatal("two links of one position got the same event id")
+	}
+	if u, err := uuid.Parse(a); err != nil || u.Version() != 4 {
+		t.Fatalf("event id %q is not a random uuid", a)
+	}
+}
+
+// Every reader of the ledger table must leave epoch link rows out or know
+// them (they are chain records, not signals). This lists the production
+// files that name the table; a new reader fails here until it is checked
+// and added.
+func TestLedgerReadersKnowEpochLinks(t *testing.T) {
+	allowed := map[string]string{
+		"securitysignal/ledger.go":                "writes rows; reads the head epoch's first row",
+		"securitysignal/verify.go":                "the verifier",
+		"securitysignal/epoch_link_verify.go":     "the verifier across epochs",
+		"securitysignal/epoch_idle.go":            "idle rotation",
+		"securitysignal/ingest_store.go":          "event lookups filter signal_type <> chain.epoch_link",
+		"securitysignal/sweeper.go":               "joins a window's first signal by event id; a link is never a window's signal",
+		"securitysignal/coalesce.go":              "joins a notice reference's signal id; a link is never referenced",
+		"securitysignal/buffer.go":                "comment only",
+		"securitysignal/signaltest/signaltest.go": "test fixture",
+	}
+	root := filepath.Join("..", "..")
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if !regexp.MustCompile(`elitea_runtime\.security_signals\b`).Match(raw) {
+			return nil
+		}
+		rel, _ := filepath.Rel(filepath.Join(root, "internal"), path)
+		if _, ok := allowed[filepath.ToSlash(rel)]; !ok {
+			t.Errorf("%s names elitea_runtime.security_signals: make it leave out signal_type 'chain.epoch_link' rows, then list it here", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// panickingSigner stands for a faulty signer.
+type panickingSigner struct{}
+
+func (panickingSigner) SignEpochLink(func(string) []byte) (LinkSignature, error) { panic("signer fault") }
+
+type nilPointerSigner struct{ k *testLinkKey }
+
+func (n *nilPointerSigner) SignEpochLink(m func(string) []byte) (LinkSignature, error) {
+	return n.k.SignEpochLink(m)
+}
+
+// A typed-nil or panicking signer leaves the link unsigned; the rotation
+// never stops.
+func TestFaultySignerLeavesTheLinkUnsigned(t *testing.T) {
+	var typedNil *nilPointerSigner
+	for name, signer := range map[string]LinkSigner{"typed nil": typedNil, "panics": panickingSigner{}} {
+		link, signed := buildEpochLink(signer, "0", 1, 2, testPrevHash(), 5)
+		if signed || link.Status != LinkStatusUnsigned {
+			t.Fatalf("%s: %+v", name, link)
+		}
 	}
 }

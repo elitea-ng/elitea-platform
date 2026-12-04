@@ -21,12 +21,16 @@
   `status` = `signed` or `unsigned`) and
   `elitea_security_signal_idle_rotation_total` (`result` = `rotated`,
   `skipped`, `failed`).
-- No migration, no chart value, no environment variable.
+- Shared migration 0306 creates `elitea_runtime.security_signal_link_cutover`
+  and records, for each partition already past epoch 1, the first epoch that
+  must start with a link (its open epoch plus one). The table is frozen
+  after the migration. The migration is quick and idempotent. No chart value
+  and no environment variable.
 
 **Who is affected.** Every deployment with the security signal ledger.
 Epochs opened before this release start with a signal and have no link. They
-verify as `legacy` as long as no linked epoch comes before them. Epochs
-opened from now on must start with a link.
+verify as `legacy` below the epoch that 0306 recorded for their partition.
+Epochs opened from now on must start with a link.
 
 **When the signing key is missing.** Epochs still rotate and retention still
 works. The link is written `unsigned`, counted with `status="unsigned"`, the
@@ -38,7 +42,8 @@ key posture names the signing key, and verification reports the epoch as
 - Mount the signing key (see Security signal keys in Day-2 operations) so
   links are signed. An alert on
   `elitea_security_signal_epoch_links_total{status="unsigned"}` going up
-  shows links written without it.
+  shows links written without it (alert on an increase: a rolled-back
+  rotation can be counted twice).
 - When you rotate the signing key, keep the old key in the key file until
   no epoch it signed is stored. Verification reports a link whose key id is
   no longer listed as a break.

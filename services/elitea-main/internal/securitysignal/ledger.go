@@ -546,10 +546,14 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		now = a.now()
 	}
 	if lastSeq > 0 && epochStart != nil && EpochRotationDue(partition, *epochStart, now) {
-		link, err := a.rotate(ctx, tx, partition, epoch, lastSeq, prev, now)
+		link, signed, err := a.rotate(ctx, tx, partition, epoch, lastSeq, prev, now)
 		if err != nil {
 			return Row{}, err
 		}
+		// Counted at write: the caller owns the transaction, so a rollback
+		// that undoes the rotation (and the next append's retry) counts
+		// again. The idle rotator counts after its own commit.
+		countEpochLink(ctx, a.links, partition, signed)
 		epoch, lastSeq, prev = link.Epoch, link.PartitionSeq, link.Hash
 	}
 
@@ -621,22 +625,23 @@ func (a *Appender) AppendAll(ctx context.Context, tx pgx.Tx, entries []Entry) ([
 // rotate closes epoch of partition (head prev at lastSeq) under the head
 // lock the caller holds: it moves the head to an empty next epoch and
 // appends the link row there as partition_seq 1, in the caller's
-// transaction. The returned row is the link row. A missing signing key
+// transaction. The returned row is the link row, and signed reports whether
+// it carries a signature; the caller counts it. A missing signing key
 // writes the link unsigned; it never fails the rotation.
-func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoch, lastSeq int64, prev securityaudit.Hash, at time.Time) (Row, error) {
+func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoch, lastSeq int64, prev securityaudit.Hash, at time.Time) (Row, bool, error) {
 	tag, err := tx.Exec(ctx, rotateHeadSQL, partition, epoch)
 	if err != nil {
-		return Row{}, fmt.Errorf("%w: rotate the partition epoch: %w", ErrAppendFailed, err)
+		return Row{}, false, fmt.Errorf("%w: rotate the partition epoch: %w", ErrAppendFailed, err)
 	}
 	if tag.RowsAffected() != 1 {
-		return Row{}, fmt.Errorf("%w: partition head moved during the epoch rotation", ErrAppendFailed)
+		return Row{}, false, fmt.Errorf("%w: partition head moved during the epoch rotation", ErrAppendFailed)
 	}
 	next := epoch + 1
 	link, signed := buildEpochLink(a.signer, partition, epoch, next, prev, lastSeq)
 	at = at.UTC().Truncate(time.Microsecond)
 	canonical, eventID, err := linkCanonical(partition, next, at, link)
 	if err != nil {
-		return Row{}, err
+		return Row{}, false, err
 	}
 	hash := securityaudit.ChainHash(securityaudit.ZeroHash, canonical)
 	projectID, _ := strconv.ParseInt(partition, 10, 64)
@@ -651,11 +656,10 @@ func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoc
 		securityaudit.ZeroHash[:], hash[:], nil,
 	).Scan(&row.ID, &row.RecordedAt, &moved)
 	if err != nil {
-		return Row{}, fmt.Errorf("%w: insert the epoch link: %w", ErrAppendFailed, err)
+		return Row{}, false, fmt.Errorf("%w: insert the epoch link: %w", ErrAppendFailed, err)
 	}
 	if moved != 1 {
-		return Row{}, fmt.Errorf("%w: partition head moved during the epoch link", ErrAppendFailed)
+		return Row{}, false, fmt.Errorf("%w: partition head moved during the epoch link", ErrAppendFailed)
 	}
-	countEpochLink(ctx, a.links, partition, signed)
-	return row, nil
+	return row, signed, nil
 }

@@ -190,17 +190,29 @@ func (s *Set) Signer() Signer { return &fileSigner{src: s.signing} }
 // key signs the bytes message builds for its key id (the key id is part of
 // the signed bytes). ErrKeyMissing: the link is written unsigned.
 func (s *Set) SignEpochLink(message func(keyID string) []byte) (securitysignal.LinkSignature, error) {
+	if s == nil || s.signing == nil {
+		return securitysignal.LinkSignature{}, ErrKeyMissing
+	}
 	keys, err := s.signing.get()
 	if err != nil {
 		return securitysignal.LinkSignature{}, err
 	}
+	if len(keys) == 0 {
+		return securitysignal.LinkSignature{}, ErrKeyMissing
+	}
 	k := keys[newest(keys, func(k PrivateKey) time.Time { return k.Created })]
+	if len(k.Key) != ed25519.PrivateKeySize {
+		return securitysignal.LinkSignature{}, ErrKeyMissing
+	}
 	return securitysignal.LinkSignature{KeyID: k.ID, Bytes: ed25519.Sign(k.Key, message(k.ID))}, nil
 }
 
 // EpochLinkPublicKeys implements securitysignal.LinkKeySource: the public
 // keys of every signing key held (both during a rotation).
 func (s *Set) EpochLinkPublicKeys() ([]securitysignal.LinkPublicKey, error) {
+	if s == nil || s.signing == nil {
+		return nil, ErrKeyMissing
+	}
 	keys, err := s.Signer().PublicKeys()
 	if err != nil {
 		return nil, err

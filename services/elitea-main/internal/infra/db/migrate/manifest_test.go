@@ -1430,7 +1430,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// newest row is older than the security_signal maximum, and the untouched
 	// seeded platform row moves to 400 days (issue 2631, ADR-0058 E0.7a2). No
 	// table, no permission.
-	require.EqualValues(t, 304, Head(shared))
+	//
+	// 306: shared/0306_security_signal_link_cutover.sql, the frozen table
+	// elitea_runtime.security_signal_link_cutover: per partition, the first
+	// epoch that must start with a signed epoch link (issue 2332, ADR-0058
+	// E0.7b). No permission. 305 is held by a parallel pull request.
+	require.EqualValues(t, 306, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

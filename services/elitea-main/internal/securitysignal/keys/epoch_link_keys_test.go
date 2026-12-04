@@ -48,3 +48,15 @@ func TestEpochLinkSigningWithoutAKey(t *testing.T) {
 		t.Fatalf("posture of the signing key: %+v", e)
 	}
 }
+
+// A nil Set (a typed nil in the LinkSigner interface) reports the key
+// missing rather than panicking inside the rotation's transaction.
+func TestNilSetEpochLinkSigning(t *testing.T) {
+	var set *Set
+	if _, err := set.SignEpochLink(func(string) []byte { return nil }); !errors.Is(err, ErrKeyMissing) {
+		t.Fatalf("nil set: %v", err)
+	}
+	if _, err := set.EpochLinkPublicKeys(); !errors.Is(err, ErrKeyMissing) {
+		t.Fatalf("nil set public keys: %v", err)
+	}
+}

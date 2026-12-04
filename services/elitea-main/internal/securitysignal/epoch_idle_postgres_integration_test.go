@@ -245,3 +245,49 @@ func TestIdleRotatedEpochIsSweptOnceExpired(t *testing.T) {
 		t.Fatalf("link-only epoch rotated: %+v", res)
 	}
 }
+
+// A project epoch that starts on 31 January closes on 3 March (the Go rule:
+// UTC calendar month, AddDate normalisation), not on 28 February; the
+// loose listing never makes the rotator rotate it early.
+func TestIdleRotationMonthEnd(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	linkedAppend(t, pool, linkKey, 91, 0, time.Now())
+	asSuperuser(t, pool, `UPDATE elitea_runtime.security_signals SET recorded_at = '2027-01-31T12:00:00Z' WHERE partition = '91'`)
+	start := time.Date(2027, 1, 31, 12, 0, 0, 0, time.UTC)
+	if want := time.Date(2027, 3, 3, 12, 0, 0, 0, time.UTC); !EpochBoundary("91", start).Equal(want) {
+		t.Fatalf("boundary %v, want %v", EpochBoundary("91", start), want)
+	}
+	for _, at := range []time.Time{time.Date(2027, 2, 28, 12, 0, 0, 0, time.UTC), time.Date(2027, 3, 3, 11, 59, 59, 0, time.UTC)} {
+		if res := rotateIdle(t, newIdleRotator(t, pool, linkKey, at)); res.Rotated != 0 || res.Skipped != 0 {
+			t.Fatalf("at %v: %+v", at, res)
+		}
+	}
+	if res := rotateIdle(t, newIdleRotator(t, pool, linkKey, time.Date(2027, 3, 3, 12, 0, 0, 0, time.UTC))); res.Rotated != 1 {
+		t.Fatalf("at the boundary: %+v", res)
+	}
+}
+
+// A pass reads every page: with a page of one, a head a writer holds is
+// skipped and every other due partition is still rotated in the same pass.
+func TestIdleRotationPagesPastASkippedHead(t *testing.T) {
+	pool := newLedgerPool(t, 6)
+	ctx := context.Background()
+	var latest time.Time
+	for _, p := range []int64{101, 102, 103, 104} {
+		latest = linkedAppend(t, pool, linkKey, p, 0, time.Now()).RecordedAt
+	}
+	// The oldest candidate's head is held by an open transaction.
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM elitea_runtime.security_signal_heads WHERE partition = '101' FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	at := EpochBoundary("101", latest).Add(time.Hour)
+	res := rotateIdle(t, newIdleRotator(t, pool, linkKey, at, func(c *IdleRotatorConfig) { c.Batch = 1 }))
+	if res.Rotated != 3 || res.Skipped != 1 {
+		t.Fatalf("pass with a held head: %+v", res)
+	}
+}

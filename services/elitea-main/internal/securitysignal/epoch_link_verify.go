@@ -64,6 +64,22 @@ func prevEpochState(ctx context.Context, db DB, partition string, prev int64) (P
 	return state, nil
 }
 
+// linkCutoverSQL reads the first epoch of a partition that must start with
+// a link (shared 0306); no row means epoch 2.
+const linkCutoverSQL = `
+SELECT first_linked_epoch FROM elitea_runtime.security_signal_link_cutover WHERE partition = $1`
+
+// firstLinkedEpoch is the first epoch of partition that must start with a
+// link.
+func firstLinkedEpoch(ctx context.Context, db DB, partition string) (int64, error) {
+	first := int64(2)
+	err := db.QueryRow(ctx, linkCutoverSQL, partition).Scan(&first)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("read the security signal link cutover: %w", err)
+	}
+	return first, nil
+}
+
 // firstRow reads the type and chained form of an epoch's first row.
 func firstRow(ctx context.Context, db DB, partition string, epoch int64) (string, []byte, bool, error) {
 	var (
@@ -95,8 +111,16 @@ func checkStart(ctx context.Context, db DB, report *Report, row *storedRow, keys
 		return nil, nil
 	}
 	if !isLink {
-		// An epoch from before epoch links: accepted only while the epoch
+		// An epoch from before epoch links: accepted only below the
+		// partition's first linked epoch (shared 0306), while the epoch
 		// before it is not linked and no epoch is missing below it.
+		first, err := firstLinkedEpoch(ctx, db, report.Partition)
+		if err != nil {
+			return nil, err
+		}
+		if report.Epoch >= first {
+			return brk(fmt.Sprintf("the epoch does not start with an epoch link (links begin at epoch %d)", first)), nil
+		}
 		prevType, _, found, err := firstRow(ctx, db, report.Partition, report.Epoch-1)
 		if err != nil {
 			return nil, err

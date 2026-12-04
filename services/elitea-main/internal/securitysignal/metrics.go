@@ -115,9 +115,11 @@ func (m fieldDropMetrics) count(ctx context.Context, d FieldDrop) {
 // The Prometheus exporter writes it as
 // elitea_security_signal_epoch_links_total. Labels are bounded: partition
 // is "project" or "platform", status "signed" or "unsigned" (the signing
-// key was missing or invalid: the posture names it). A count is taken when
-// the link row is written; a transaction that later rolls back does not
-// undo it.
+// key was missing or invalid: the posture names it). The idle rotator
+// counts after its commit. An append's rotation is counted when the link
+// row is written: the caller owns that transaction, so one that rolls back
+// still counts and the next append's retry counts again. Alert on an
+// increase, not on the exact count.
 const metricEpochLinks = "elitea.security_signal.epoch_links"
 
 func newEpochLinkCounter(meter metric.Meter) metric.Int64Counter {

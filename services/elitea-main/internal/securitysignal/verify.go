@@ -33,8 +33,8 @@ package securitysignal
 //
 // Epochs written before E0.7b start with an ordinary signal row (the zero
 // prev_hash and no link). They verify with Start StartLegacy, but only
-// while no linked epoch comes before them: an epoch after a linked epoch
-// must itself start with a link. Rewriting a linked epoch into that older
+// below the partition's first linked epoch, which shared 0306 recorded at
+// the upgrade (no row: epoch 2), and never after a linked epoch. Rewriting a linked epoch into that older
 // form is still caught, because the link of the next epoch records its head
 // hash and length, back to the open epoch, which the append-only trigger
 // keeps.
@@ -86,7 +86,7 @@ const (
 	// key of the signing key, so the signature was not checked.
 	LinkUnverified EpochStart = "unverified"
 	// StartLegacy: an epoch written before epoch links existed; accepted
-	// only while no linked epoch comes before it.
+	// only below the partition's first linked epoch (shared 0306).
 	StartLegacy EpochStart = "legacy"
 )
 

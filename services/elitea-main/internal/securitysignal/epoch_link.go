@@ -40,11 +40,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -69,15 +71,6 @@ const (
 	LinkStatusSigned   = "signed"
 	LinkStatusUnsigned = "unsigned"
 )
-
-// epochLinkNamespace derives a link's event id from its position, so the
-// unique event id is one more guard against two links for one epoch.
-var epochLinkNamespace = uuid.MustParse("6f1d7c1e-8a3b-5e43-9d0b-2b3c3f8e0a11")
-
-// EpochLinkEventID is the event id of the link row of (partition, epoch).
-func EpochLinkEventID(partition string, epoch int64) string {
-	return uuid.NewSHA1(epochLinkNamespace, []byte(partition+"/"+strconv.FormatInt(epoch, 10))).String()
-}
 
 // EpochLink is the link object of a link row's chained form.
 type EpochLink struct {
@@ -157,10 +150,10 @@ func buildEpochLink(signer LinkSigner, partition string, prevEpoch, epoch int64,
 		PrevEpoch: prevEpoch, PrevHeadHash: hex.EncodeToString(prevHash[:]), PrevLength: prevLength,
 		Status: LinkStatusUnsigned,
 	}
-	if signer == nil {
+	if signer == nil || reflect.ValueOf(signer).Kind() == reflect.Pointer && reflect.ValueOf(signer).IsNil() {
 		return link, false
 	}
-	sig, err := signer.SignEpochLink(func(keyID string) []byte {
+	sig, err := signLink(signer, func(keyID string) []byte {
 		return LinkSignedBytes(partition, prevEpoch, epoch, prevHash, prevLength, keyID)
 	})
 	if err != nil || !signatureKeyIDPattern.MatchString(sig.KeyID) || len(sig.Bytes) != ed25519.SignatureSize {
@@ -171,13 +164,28 @@ func buildEpochLink(signer LinkSigner, partition string, prevEpoch, epoch int64,
 	return link, true
 }
 
+// signLink calls signer, turning a panic into an error: a signer fault
+// must leave the link unsigned, never stop the rotation.
+func signLink(signer LinkSigner, message func(string) []byte) (sig LinkSignature, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = errors.New("epoch link signer failed")
+		}
+	}()
+	return signer.SignEpochLink(message)
+}
+
 // linkCanonical is the chained form of the link row of (partition, epoch).
 func linkCanonical(partition string, epoch int64, at time.Time, link EpochLink) ([]byte, string, error) {
 	projectID, err := strconv.ParseInt(partition, 10, 64)
 	if err != nil {
 		return nil, "", fmt.Errorf("%w: partition", ErrInvalidEntry)
 	}
-	eventID := EpochLinkEventID(partition, epoch)
+	// A random event id: a value derived from the position could be taken
+	// in advance by a producer's event id, and the unique event id would
+	// then refuse the rotation. One link per epoch is kept by the head lock
+	// and the (partition, epoch, partition_seq) key.
+	eventID := uuid.NewString()
 	raw, err := json.Marshal(LinkCanonical{
 		Form: EpochLinkForm, Partition: partition, Epoch: epoch, PartitionSeq: 1,
 		EventID: eventID, Time: at.UTC().Truncate(time.Microsecond).Format(timeLayout),
@@ -225,9 +233,6 @@ func CheckLink(canonical []byte, partition string, epoch int64, keys LinkKeySour
 	switch {
 	case c.Partition != partition || c.Epoch != epoch || c.PartitionSeq != 1 || epoch < 2:
 		v.Reason = "the epoch link's position does not match its row"
-		return v
-	case c.EventID != EpochLinkEventID(partition, epoch):
-		v.Reason = "the epoch link's event id does not match its position"
 		return v
 	case c.Link.PrevEpoch != epoch-1 || c.Link.PrevLength < 1 || err != nil || len(raw) != len(securityaudit.Hash{}):
 		v.Reason = reasonLinkMalformed
@@ -297,12 +302,12 @@ type PrevEpochState struct {
 }
 
 // PruneFloor is the floor of the security_signal maximum (ADR-0058: 30
-// days; internal/domain/retention). A closed epoch cut short at its newest
+// days), read from internal/domain/retention so the two never differ. A closed epoch cut short at its newest
 // end is accepted as a sweep in progress only when its newest stored row is
 // older than this: a shorter epoch with younger rows was not cut by
 // retention. The floor, not the current policy, is the test, so lengthening
 // the maximum while a sweep is half way through an epoch is not a break.
-const PruneFloor = 30 * 24 * time.Hour
+var PruneFloor = time.Duration(retention.FloorDays(retention.ClassSecuritySignal)) * 24 * time.Hour
 
 // Pruned states of the epoch a link closes.
 const (
