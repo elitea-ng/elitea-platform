@@ -182,7 +182,7 @@ type BufferConfig struct {
 	// ingester's (Ingester.Metrics), else none.
 	Metrics *SignalMetrics
 	Meter   metric.Meter
-	Logger *slog.Logger
+	Logger  *slog.Logger
 }
 
 // Buffer is the bounded request-path queue with two budgets.

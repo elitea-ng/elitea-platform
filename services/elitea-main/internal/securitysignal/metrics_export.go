@@ -179,7 +179,7 @@ func NewSignalMetrics(registry *Registry) *SignalMetrics {
 func (m *SignalMetrics) seriesOf(p prepared) signalSeries {
 	s := signalSeries{
 		category: MetricOther, typ: MetricOther, severity: MetricOther,
-		confidence: string(metricConfidence(p.confidence, p.origin)),
+		confidence:  string(metricConfidence(p.confidence, p.origin)),
 		disposition: MetricOther, component: metricComponent(p.in),
 	}
 	if t, ok := m.registry.Lookup(p.in.Type); ok {

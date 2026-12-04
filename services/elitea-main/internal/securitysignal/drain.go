@@ -160,7 +160,7 @@ type DrainConfig struct {
 	// means the ingester's (Ingester.Metrics), else none.
 	Metrics *SignalMetrics
 	Meter   metric.Meter
-	Logger        *slog.Logger
+	Logger  *slog.Logger
 	// Now and Sleep are the clock; tests replace them. Sleep waits d or
 	// until ctx ends (false).
 	Now   func() time.Time
