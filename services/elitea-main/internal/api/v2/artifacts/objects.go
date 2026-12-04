@@ -564,7 +564,7 @@ func (h *Handler) UploadObject(w http.ResponseWriter, r *http.Request) {
 	}
 	projectIDStr := chi.URLParam(r, "projectID")
 	bucket := chi.URLParam(r, "bucket")
-	bucketRow, ok := h.requireBucketForUpload(w, r, projectID, bucket)
+	bucketRow, needsCreateBucket, ok := h.requireBucketForMultipartUpload(w, r, projectID, bucket)
 	if !ok {
 		return
 	}
@@ -635,6 +635,13 @@ func (h *Handler) UploadObject(w http.ResponseWriter, r *http.Request) {
 	// The system-bucket rule, on the key the part names (system_buckets.go).
 	if !h.allowUploadKey(w, r, projectID, bucketRow, filename) {
 		return
+	}
+
+	if needsCreateBucket {
+		bucketRow, ok = h.ensureSystemAttachmentBucket(w, r, projectID, bucket, policy)
+		if !ok {
+			return
+		}
 	}
 
 	if !overwrite {

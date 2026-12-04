@@ -5,9 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"math"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -214,6 +217,115 @@ func (h *Handler) systemBucketPrefix(r *http.Request, projectID int64, row repos
 // allowUploadKey once the part is read.
 func (h *Handler) requireBucketForUpload(w http.ResponseWriter, r *http.Request, projectID int64, bucket string) (repos.BucketRow, bool) {
 	return h.requireBucketChecked(w, r, projectID, bucket, accessWrite, scopeCallerKeys)
+}
+
+const defaultAttachmentRetention int32 = 365
+
+func defaultAttachmentRetentionDays() int32 {
+	if raw := os.Getenv("ARTIFACT_ATTACHMENT_RETENTION_DAYS"); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil && v > 0 && v <= math.MaxInt32 {
+			return int32(v)
+		}
+	}
+	return defaultAttachmentRetention
+}
+
+// requireBucketForMultipartUpload extends requireBucketForUpload for a valid,
+// caller-bound runtime claim uploading to a missing project attachment bucket:
+// it verifies the claim fail-closed first and returns needsCreate=true so the
+// handler can create the "system" bucket lazily after the multipart key passes
+// allowUploadKey.
+func (h *Handler) requireBucketForMultipartUpload(w http.ResponseWriter, r *http.Request, projectID int64, bucket string) (repos.BucketRow, bool, bool) {
+	hidden, allowed, err := h.gateBucket(r.Context(), projectID, bucket, accessWrite)
+	if err != nil {
+		h.writeInternal(w, r, "authorize bucket", err)
+		return repos.BucketRow{}, false, false
+	}
+	if hidden {
+		writeError(w, http.StatusNotFound, "NotFound", "bucket not found")
+		return repos.BucketRow{}, false, false
+	}
+	if !allowed {
+		writeError(w, http.StatusForbidden, "Forbidden", denyMessage(accessWrite))
+		return repos.BucketRow{}, false, false
+	}
+	row, err := h.repo.GetBucket(r.Context(), projectID, bucket)
+	if err == nil {
+		return row, false, true
+	}
+	if !errors.Is(err, storage.ErrNotFound) {
+		h.writeInternal(w, r, "get bucket", err)
+		return repos.BucketRow{}, false, false
+	}
+
+	claim, named, claimErr := requestRuntimeClaim(r)
+	if !named {
+		writeError(w, http.StatusNotFound, "NotFound", "bucket not found")
+		return repos.BucketRow{}, false, false
+	}
+	attachmentBucket, err := h.attachmentBucketName(r.Context(), projectID)
+	if err != nil {
+		h.writeInternal(w, r, "get attachment bucket name", err)
+		return repos.BucketRow{}, false, false
+	}
+	if bucket != attachmentBucket {
+		writeError(w, http.StatusNotFound, "NotFound", "bucket not found")
+		return repos.BucketRow{}, false, false
+	}
+	if claimErr != nil || h.claims == nil {
+		writeError(w, http.StatusForbidden, "Forbidden", systemBucketRefusal)
+		return repos.BucketRow{}, false, false
+	}
+	scope, err := h.claims.ResolveRuntimeClaim(r.Context(), claim)
+	if errors.Is(err, ErrRuntimeClaimRefused) {
+		writeError(w, http.StatusForbidden, "Forbidden", systemBucketRefusal)
+		return repos.BucketRow{}, false, false
+	}
+	if err != nil {
+		h.writeInternal(w, r, "resolve runtime claim", err)
+		return repos.BucketRow{}, false, false
+	}
+	caller, callerOK := callerUserID(r.Context())
+	if !callerOK || caller != scope.ActorID || scope.ProjectID != projectID || !canonicalUUID(scope.ConversationID) {
+		writeError(w, http.StatusForbidden, "Forbidden", systemBucketRefusal)
+		return repos.BucketRow{}, false, false
+	}
+	return repos.BucketRow{ProjectID: projectID, Name: bucket, BucketType: "system"}, true, true
+}
+
+func (h *Handler) ensureSystemAttachmentBucket(w http.ResponseWriter, r *http.Request, projectID int64, bucket string, policy repos.ProjectStoragePolicy) (repos.BucketRow, bool) {
+	retentionDays := defaultAttachmentRetentionDays()
+	if policy.RetentionDefaultDays != nil && *policy.RetentionDefaultDays > 0 {
+		retentionDays = *policy.RetentionDefaultDays
+	}
+	expiresAt := time.Now().AddDate(0, 0, int(retentionDays))
+	row, err := h.repo.CreateBucket(r.Context(), repos.NewBucketInput{
+		ProjectID:     projectID,
+		Name:          bucket,
+		DisplayName:   bucket,
+		BucketType:    "system",
+		RetentionDays: &retentionDays,
+		ExpiresAt:     &expiresAt,
+	})
+	if err == nil {
+		return row, true
+	}
+	if errors.Is(err, storage.ErrAlreadyExists) {
+		existing, getErr := h.repo.GetBucket(r.Context(), projectID, bucket)
+		if getErr != nil {
+			h.writeInternal(w, r, "get attachment bucket", getErr)
+			return repos.BucketRow{}, false
+		}
+		if existing.BucketType != "system" {
+			h.logger.Warn("attachment bucket name is held by a non-system bucket",
+				"project_id", existing.ProjectID, "bucket", existing.Name, "bucket_type", existing.BucketType)
+			writeError(w, http.StatusConflict, "Conflict", "attachment bucket name is held by a non-system bucket")
+			return repos.BucketRow{}, false
+		}
+		return existing, true
+	}
+	h.writeInternal(w, r, "create attachment bucket", err)
+	return repos.BucketRow{}, false
 }
 
 // allowUploadKey answers the upload's system-bucket check for its key,
