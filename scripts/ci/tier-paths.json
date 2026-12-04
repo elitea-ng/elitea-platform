@@ -147,6 +147,7 @@
         "libs/proto/gen/go/**",
         "services/elitea-main/migrations/shared/**",
         "libs/rust/local-tools/src/handoff/secret_rules.json",
+        "libs/rust/agent-runtime/tests/fixtures/untrusted_envelope_vectors.json",
         "libs/jsonschema/guardrail/**"
       ]
     },
