@@ -257,6 +257,10 @@ type Input struct {
 	// of a dropped episode, whose raise gets an unkeyed dedup marker while
 	// the deployment key is missing.
 	fallback string
+	// producer is the workload that sent the signal when it is not Main:
+	// set by DecodeGatewaySignal only ("gateway"). The component label of
+	// the signal counter (metrics_export.go); never stored.
+	producer string
 }
 
 // SeverityOverrides gives the deployment's and the project's severity
@@ -311,6 +315,10 @@ type IngesterConfig struct {
 	// Accounts resolves an account identifier; nil means
 	// BuiltinAccountResolver().
 	Accounts AccountResolver
+	// Metrics are the signal metrics Main serves (E0.11a); nil builds a
+	// set for Registry. The buffer and the gateway drain built over this
+	// ingester count into the same set (Metrics()).
+	Metrics *SignalMetrics
 }
 
 // Ingester is the one door into the ledger.
@@ -335,6 +343,8 @@ type Ingester struct {
 	// routes is the router's route table (SetRoutes): the only route
 	// templates signal.api may hold. Nil until set: every route is dropped.
 	routes atomic.Pointer[RouteTable]
+	// signals is the exported signal metrics (metrics_export.go).
+	signals *SignalMetrics
 }
 
 // SetRoutes gives ingest the route table of the router Main serves, built
@@ -365,12 +375,25 @@ func NewIngester(cfg IngesterConfig) *Ingester {
 	if cfg.Accounts == nil {
 		cfg.Accounts = BuiltinAccountResolver()
 	}
+	if cfg.Metrics == nil {
+		cfg.Metrics = NewSignalMetrics(cfg.Registry)
+	}
 	return &Ingester{
+		signals:  cfg.Metrics,
 		registry: cfg.Registry, keys: cfg.Keys, overrides: cfg.Overrides,
 		appender: NewAppenderWith(AppenderConfig{Meter: cfg.Meter, Now: cfg.EpochNow, Signer: cfg.Signer}), metrics: newIngestMetrics(cfg.Meter), logger: cfg.Logger,
 		counters: cfg.Counters, now: cfg.Now, authors: cfg.Authors, accounts: cfg.Accounts,
 		drops: newFieldDropMetrics(cfg.Meter), dropped: newDroppedCounter(cfg.Meter),
 	}
+}
+
+// Metrics are the signal metrics this ingester counts into; the composition
+// root serves them on the metrics listener.
+func (i *Ingester) Metrics() *SignalMetrics {
+	if i == nil {
+		return nil
+	}
+	return i.signals
 }
 
 // DigestKeyReady reports whether the deployment key is held: without it
@@ -437,7 +460,7 @@ func (i *Ingester) IngestWithOutcome(ctx context.Context, tx pgx.Tx, in Input) (
 		i.countErr(ctx, err)
 		return Row{}, Outcome{}, err
 	}
-	i.countOutcome(ctx, in.EventID, out)
+	i.countOutcome(ctx, p, out)
 	return row, out, nil
 }
 
@@ -499,7 +522,7 @@ func (i *Ingester) IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) (
 		if r.Err != nil {
 			i.countErr(ctx, r.Err)
 		} else {
-			i.countOutcome(ctx, inputs[n].EventID, r.Outcome)
+			i.countOutcome(ctx, prepared[n], r.Outcome)
 		}
 	}
 	return results, nil
@@ -758,6 +781,7 @@ func (i *Ingester) countErr(ctx context.Context, err error) {
 	var re *RejectError
 	if errors.As(err, &re) {
 		i.metrics.count(ctx, resultRejected, re.Reason)
+		i.signals.countRejected(re.Reason)
 		if re.Reason == ReasonKeyMissing {
 			i.lost.record(i.now())
 		}
@@ -766,13 +790,20 @@ func (i *Ingester) countErr(ctx context.Context, err error) {
 	i.metrics.count(ctx, resultFailed, "")
 }
 
-func (i *Ingester) countOutcome(ctx context.Context, eventID string, out Outcome) {
+func (i *Ingester) countOutcome(ctx context.Context, p prepared, out Outcome) {
+	eventID := p.in.EventID
 	for _, d := range out.Dropped {
 		i.drops.count(ctx, d)
+		i.signals.countFieldDrop(d)
 		// The field and the reason only: a value that failed is never
 		// echoed.
 		i.logger.DebugContext(ctx, "security signal field dropped at ingest",
 			"event_id", eventID, "field", d.Field, "reason", d.Reason)
+	}
+	if !out.Duplicate {
+		// Every raw signal accepted: a new row, a folded one, a withheld
+		// one (metrics_export.go).
+		i.signals.countSignal(p)
 	}
 	switch {
 	case out.Duplicate:

@@ -176,7 +176,12 @@ type BufferConfig struct {
 	// Ticker is the clock seam: it returns a ticker channel and its stop
 	// function. nil means time.NewTicker. Tests set it.
 	Ticker func(time.Duration) (<-chan time.Time, func())
-	Meter  metric.Meter
+	// Now is the clock of the lag gauge; nil means time.Now. Tests set it.
+	Now func() time.Time
+	// Metrics receive the drops and the buffer's lag report; nil means the
+	// ingester's (Ingester.Metrics), else none.
+	Metrics *SignalMetrics
+	Meter   metric.Meter
 	Logger *slog.Logger
 }
 
@@ -184,12 +189,21 @@ type BufferConfig struct {
 type Buffer struct {
 	ingester BatchIngester
 	db       TxBeginner
-	queues   [2]chan Input
+	queues   [2]chan bufferEntry
 	batch    int
 	interval time.Duration
 	ticker   func(time.Duration) (<-chan time.Time, func())
 	dropped  droppedCounter
+	signals  *SignalMetrics
+	now      func() time.Time
 	logger   *slog.Logger
+
+	// pending is, per budget, the enqueue time (unix nanoseconds) of the
+	// oldest entry not yet taken, or a slightly older bound; 0 when the
+	// queue is empty. inflight is the oldest entry of the batch being
+	// written. They make the lag gauge (lag).
+	pending  [2]atomic.Int64
+	inflight atomic.Int64
 
 	// wake has room for one pending wake-up: an offer never waits on it.
 	wake chan struct{}
@@ -247,16 +261,54 @@ func NewBuffer(cfg BufferConfig) (*Buffer, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Metrics == nil {
+		if src, ok := cfg.Ingester.(interface{ Metrics() *SignalMetrics }); ok {
+			cfg.Metrics = src.Metrics()
+		}
+	}
 	b := &Buffer{
+		signals: cfg.Metrics, now: cfg.Now,
 		ingester: cfg.Ingester, db: cfg.DB, batch: cfg.Batch, interval: cfg.Interval,
 		ticker: cfg.Ticker, dropped: newDroppedCounter(cfg.Meter), logger: cfg.Logger,
 		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
 		candidates: newCandidateRepeats(),
 	}
 	b.abort, b.abortWrites = context.WithCancel(context.Background())
-	b.queues[BudgetPreAuth] = make(chan Input, budget(cfg.PreAuthBudget, DefaultPreAuthBudget))
-	b.queues[BudgetAuthenticated] = make(chan Input, budget(cfg.AuthenticatedBudget, DefaultAuthenticatedBudget))
+	b.queues[BudgetPreAuth] = make(chan bufferEntry, budget(cfg.PreAuthBudget, DefaultPreAuthBudget))
+	b.queues[BudgetAuthenticated] = make(chan bufferEntry, budget(cfg.AuthenticatedBudget, DefaultAuthenticatedBudget))
+	b.signals.SetLagSource(LagSourceBuffer, b.lag)
 	return b, nil
+}
+
+// bufferEntry is a queued signal and when it was accepted (unix
+// nanoseconds).
+type bufferEntry struct {
+	in Input
+	at int64
+}
+
+// countDropped counts n entries lost for reason, on both counters.
+func (b *Buffer) countDropped(n int64, reason string) {
+	b.dropped.add(n, reason)
+	b.signals.AddDropped(reason, n)
+}
+
+// lag is the buffer's report for the lag gauge: the age of the oldest entry
+// accepted and not yet ingested (queued or in the batch being written).
+func (b *Buffer) lag(now time.Time) time.Duration {
+	var oldest int64
+	for _, at := range []int64{b.pending[0].Load(), b.pending[1].Load(), b.inflight.Load()} {
+		if at != 0 && (oldest == 0 || at < oldest) {
+			oldest = at
+		}
+	}
+	if oldest == 0 {
+		return 0
+	}
+	return now.Sub(time.Unix(0, oldest))
 }
 
 // Capacity is the entries a budget holds.
@@ -273,7 +325,7 @@ func (b *Buffer) Offer(budget Budget, in Input) bool {
 	b.offering.Add(1)
 	defer b.offering.Add(-1)
 	if b.closing.Load() {
-		b.dropped.add(1, DropClosed)
+		b.countDropped(1, DropClosed)
 		return false
 	}
 	if !b.candidates.admit(in) {
@@ -283,13 +335,17 @@ func (b *Buffer) Offer(budget Budget, in Input) bool {
 	}
 	budget = budget.resolved()
 	q := b.queues[budget]
+	at := b.now().UnixNano()
+	// Marked before the send: a mark after it could outlive an entry the
+	// drain already took and leave the gauge growing over an empty queue.
+	b.pending[budget].CompareAndSwap(0, at)
 	select {
-	case q <- in:
+	case q <- bufferEntry{in: in, at: at}:
 	default:
 		if budget == BudgetAuthenticated {
-			b.dropped.add(1, DropBufferFullAuthed)
+			b.countDropped(1, DropBufferFullAuthed)
 		} else {
-			b.dropped.add(1, DropBufferFullPreAuth)
+			b.countDropped(1, DropBufferFullPreAuth)
 		}
 		return false
 	}
@@ -370,7 +426,9 @@ func (b *Buffer) Shutdown(ctx context.Context) error {
 			}
 		}
 	}
-	b.dropped.add(int64(left), DropShutdownDeadline)
+	b.pending[0].Store(0)
+	b.pending[1].Store(0)
+	b.countDropped(int64(left), DropShutdownDeadline)
 	b.logger.Warn("security signal buffer shut down before its drain finished", "queued_lost", left)
 	return fmt.Errorf("security signal buffer: shutdown: %w", ctx.Err())
 }
@@ -396,33 +454,56 @@ func (b *Buffer) waitOffers() {
 func (b *Buffer) drain(ctx context.Context) {
 	batch := make([]Input, 0, b.batch)
 	for {
-		batch = b.take(batch[:0])
+		var oldest int64
+		batch, oldest = b.take(batch[:0])
 		if len(batch) == 0 {
 			return
 		}
+		b.inflight.Store(oldest)
 		b.flush(ctx, batch)
+		b.inflight.Store(0)
 	}
 }
 
 // take fills batch from the authenticated queue, or, when that is empty,
 // from the pre-authentication queue: the two never share a batch.
-func (b *Buffer) take(batch []Input) []Input {
+//
+// It also moves the lag marks: oldest is the earliest acceptance time of
+// the batch; a queue found empty is unmarked (and marked again with the
+// current time if an offer raced in), and a queue left non-empty is marked
+// with the last entry taken, an upper bound of its head's age.
+func (b *Buffer) take(batch []Input) ([]Input, int64) {
+	var oldest, last int64
 	for _, budget := range []Budget{BudgetAuthenticated, BudgetPreAuth} {
 		q := b.queues[budget]
+		emptied := false
 		for len(batch) < b.batch {
 			select {
-			case in := <-q:
-				batch = append(batch, in)
+			case e := <-q:
+				batch = append(batch, e.in)
+				if oldest == 0 || e.at < oldest {
+					oldest = e.at
+				}
+				last = e.at
 				continue
 			default:
+				emptied = true
 			}
 			break
 		}
+		if emptied {
+			b.pending[budget].Store(0)
+			if len(q) > 0 {
+				b.pending[budget].CompareAndSwap(0, b.now().UnixNano())
+			}
+		} else if last != 0 {
+			b.pending[budget].Store(last)
+		}
 		if len(batch) > 0 {
-			return batch
+			return batch, oldest
 		}
 	}
-	return batch
+	return batch, oldest
 }
 
 // flush writes one batch in one transaction. A failed transaction drops the
@@ -432,7 +513,7 @@ func (b *Buffer) take(batch []Input) []Input {
 func (b *Buffer) flush(ctx context.Context, batch []Input) {
 	if b.isAbandoned() {
 		// Taken after Shutdown counted the queues: counted here.
-		b.dropped.add(int64(len(batch)), DropShutdownDeadline)
+		b.countDropped(int64(len(batch)), DropShutdownDeadline)
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -445,9 +526,9 @@ func (b *Buffer) flush(ctx context.Context, batch []Input) {
 	defer clear(batch)
 	batch, unchecked := resolveCrossTenant(ctx, b.db, batch)
 	if unchecked > 0 && b.isAbandoned() {
-		b.dropped.add(int64(unchecked), DropShutdownDeadline)
+		b.countDropped(int64(unchecked), DropShutdownDeadline)
 	} else if unchecked > 0 {
-		b.dropped.add(int64(unchecked), DropIngestError)
+		b.countDropped(int64(unchecked), DropIngestError)
 		b.logger.Warn("security signal cross-tenant checks failed; candidates dropped", "signals", unchecked)
 	}
 	if len(batch) == 0 {
@@ -459,11 +540,11 @@ func (b *Buffer) flush(ctx context.Context, batch []Input) {
 	})
 	switch {
 	case err != nil && b.isAbandoned():
-		b.dropped.add(int64(len(batch)), DropShutdownDeadline)
+		b.countDropped(int64(len(batch)), DropShutdownDeadline)
 		clear(batch)
 		return
 	case err != nil:
-		b.dropped.add(int64(len(batch)), DropIngestError)
+		b.countDropped(int64(len(batch)), DropIngestError)
 		// The count and the error only: never an entry's content.
 		b.logger.Warn("security signal batch dropped", "signals", len(batch), "error", err)
 	}

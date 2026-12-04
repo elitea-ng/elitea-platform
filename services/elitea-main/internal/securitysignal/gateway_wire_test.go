@@ -64,6 +64,8 @@ func TestDecodeGatewaySignalMatchesTheSharedCases(t *testing.T) {
 				Actor:  InputActor{Type: c.Input.Actor.Type, UserID: c.Input.Actor.UserID, Role: c.Input.Actor.Role},
 				Target: c.Input.Target, ExecutionID: c.Input.ExecutionID, Time: c.Input.Time,
 				Origin: c.Input.Origin, Locator: c.Input.Locator,
+				// The component label of the signal counter (E0.11a).
+				producer: "gateway",
 			}
 			if !reflect.DeepEqual(in, want) {
 				t.Fatalf("decoded\n%+v\nwant\n%+v", in, want)

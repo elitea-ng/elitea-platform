@@ -156,7 +156,10 @@ type DrainConfig struct {
 	MaxAge time.Duration
 	// PauseInterval defaults to DefaultDrainPauseInterval.
 	PauseInterval time.Duration
-	Meter         metric.Meter
+	// Metrics receive the drain's lag report (source gateway_stream); nil
+	// means the ingester's (Ingester.Metrics), else none.
+	Metrics *SignalMetrics
+	Meter   metric.Meter
 	Logger        *slog.Logger
 	// Now and Sleep are the clock; tests replace them. Sleep waits d or
 	// until ctx ends (false).
@@ -176,6 +179,9 @@ type Drain struct {
 	now      func() time.Time
 	sleep    func(ctx context.Context, d time.Duration) bool
 	counter  metric.Int64Counter
+	// batchSince is the stream time (unix nanoseconds) of the oldest
+	// message of the batch being processed; 0 between batches (lag).
+	batchSince atomic.Int64
 
 	// overrides is when a pause for the severity overrides ends; only
 	// Run's goroutine touches it.
@@ -214,6 +220,13 @@ func NewDrain(cfg DrainConfig) (*Drain, error) {
 	if d.sleep == nil {
 		d.sleep = sleepCtx
 	}
+	if cfg.Metrics == nil {
+		if src, ok := cfg.Ingester.(interface{ Metrics() *SignalMetrics }); ok {
+			cfg.Metrics = src.Metrics()
+		}
+	}
+	// A drain bound again replaces the previous drain's report.
+	cfg.Metrics.SetLagSource(LagSourceGatewayStream, d.lag)
 	meter := cfg.Meter
 	if meter == nil {
 		meter = otel.Meter("elitea-main")
@@ -332,6 +345,8 @@ type drainItem struct {
 
 // process verifies, decodes and ingests one batch and settles each message.
 func (d *Drain) process(ctx context.Context, msgs []DrainMessage) {
+	d.batchSince.Store(oldestStreamTime(msgs, d.now()))
+	defer d.batchSince.Store(0)
 	d.count(drainReceived, "", len(msgs))
 	items := make([]drainItem, 0, len(msgs))
 	for _, m := range msgs {
@@ -368,6 +383,28 @@ func (d *Drain) process(ctx context.Context, msgs []DrainMessage) {
 		return
 	}
 	d.settleResults(items, results)
+}
+
+// oldestStreamTime is the earliest stream timestamp of msgs (unix
+// nanoseconds); now for a message whose metadata cannot be read.
+func oldestStreamTime(msgs []DrainMessage, now time.Time) int64 {
+	oldest := now.UnixNano()
+	for _, m := range msgs {
+		if meta, err := m.Metadata(); err == nil && meta != nil && !meta.Timestamp.IsZero() {
+			oldest = min(oldest, meta.Timestamp.UnixNano())
+		}
+	}
+	return oldest
+}
+
+// lag is the drain's report for the lag gauge: how long the oldest message
+// of the batch being ingested has been in the stream; 0 between batches.
+func (d *Drain) lag(now time.Time) time.Duration {
+	since := d.batchSince.Load()
+	if since == 0 {
+		return 0
+	}
+	return now.Sub(time.Unix(0, since))
 }
 
 // settle ingests items in one transaction and settles them (the

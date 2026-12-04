@@ -528,7 +528,7 @@ func TestRefusedValuesAreNeverEchoed(t *testing.T) {
 		if len(notes.drops) < 9 {
 			t.Fatalf("%s: only %d drops: %+v", h.Name, len(notes.drops), notes.drops)
 		}
-		ing.countOutcome(ctx, in.EventID, Outcome{Dropped: notes.drops})
+		ing.countOutcome(ctx, p, Outcome{Dropped: notes.drops})
 	}
 	// Refusals and failures: a producer fault and a resolver failure.
 	var errs []error
@@ -549,7 +549,7 @@ func TestRefusedValuesAreNeverEchoed(t *testing.T) {
 	if err != nil || len(notes.drops) != 1 || notes.drops[0] != (FieldDrop{Field: FieldAccount, Reason: DropLookupFailed}) {
 		t.Fatalf("a failing account resolver: %v %+v", err, notes.drops)
 	}
-	failing.countOutcome(ctx, in.EventID, Outcome{Dropped: notes.drops})
+	failing.countOutcome(ctx, p, Outcome{Dropped: notes.drops})
 
 	var labels []string
 	var rm metricdata.ResourceMetrics
