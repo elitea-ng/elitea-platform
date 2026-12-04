@@ -1319,6 +1319,10 @@ services:
       # worker (its internal MCP toolkits) and the Inventory engine
       # (InvokeToolkit, its `investigate` source-tool calls).
       ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: "${RUNTIME_WORKER_SPIFFE_ID:-spiffe://elitea.standalone/ns/default/sa/agent-worker},dns:elitea-subapp-callback"
+      # Who may call elitea.security.v1.SecuritySignalService (ADR-0058
+      # E2.4a): the sub-application host reports its security signals (a
+      # closed set of reportable types). Empty leaves the service unregistered.
+      ELITEA_SECURITY_SIGNAL_CLIENTS: "dns:elitea-subapp-callback"
 
       # ── elitea-vector token introspection (ADR-0031 V0) ─────────────────
       # The client identities admitted to TokenIntrospectionService on the

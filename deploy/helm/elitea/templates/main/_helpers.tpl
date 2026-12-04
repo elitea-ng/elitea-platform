@@ -1358,6 +1358,26 @@ service is not registered.
 {{- end }}
 
 {{/*
+elitea-main.securitySignalClients — ELITEA_SECURITY_SIGNAL_CLIENTS, the
+workload identities admitted to elitea.security.v1.SecuritySignalService
+(ADR-0058 E2.4a, #2360): the sub-application callback identity when DeepWiki
+or Inventory runs (the sub-application host's refusal reports), plus
+main.runtime.securitySignalService.extraClients (the scheduler's identity
+once it has one, E3.12). Empty is legal: the service is not registered and
+nobody may report.
+*/}}
+{{- define "elitea-main.securitySignalClients" -}}
+{{- $clients := list -}}
+{{- if or .Values.deepwiki.enabled .Values.inventory.enabled -}}
+{{- $clients = append $clients (include "elitea-main.subappCallbackIdentity" .) -}}
+{{- end -}}
+{{- range (((.Values.main.runtime | default dict).securitySignalService | default dict).extraClients | default list) -}}
+{{- $clients = append $clients (toString .) -}}
+{{- end -}}
+{{- join "," ($clients | uniq) -}}
+{{- end }}
+
+{{/*
 elitea-main.validatePlatformServices — the ArtifactObjectService and
 InternalToolService allowlists (#1359 U5), checked like ModelService's:
 main.env may not set them (the chart renders them), every extraClients entry
@@ -1367,12 +1387,18 @@ the runtime is a list nothing reads.
 {{- define "elitea-main.validatePlatformServices" -}}
 {{- $env := .Values.main.env | default dict -}}
 {{- $runtime := .Values.main.runtime | default dict -}}
-{{- range $pair := list (list "ELITEA_ARTIFACT_SERVICE_CLIENTS" "artifactService" "ArtifactObjectService") (list "ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS" "internalToolService" "InternalToolService") -}}
+{{- range $pair := list (list "ELITEA_ARTIFACT_SERVICE_CLIENTS" "artifactService" "ArtifactObjectService") (list "ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS" "internalToolService" "InternalToolService") (list "ELITEA_SECURITY_SIGNAL_CLIENTS" "securitySignalService" "SecuritySignalService") -}}
 {{- $name := index $pair 0 -}}
 {{- $key := index $pair 1 -}}
 {{- $service := index $pair 2 -}}
 {{- if hasKey $env $name -}}
-{{- fail (printf "main.env.%s must not be set: the chart renders it from the worker's identity (worker.runtimeSession.expectedIdentity)%s and main.runtime.%s.extraClients. A name in both maps makes a duplicate ConfigMap key. Move extra identities to main.runtime.%s.extraClients." $name (ternary ", the sub-application callback identity (when DeepWiki or Inventory runs)" ", the sub-application callback identity (when Inventory runs)" (eq $key "artifactService")) $key $key) -}}
+{{- $sources := "the worker's identity (worker.runtimeSession.expectedIdentity), the sub-application callback identity (when DeepWiki or Inventory runs)" -}}
+{{- if eq $key "internalToolService" -}}
+{{- $sources = "the worker's identity (worker.runtimeSession.expectedIdentity), the sub-application callback identity (when Inventory runs)" -}}
+{{- else if eq $key "securitySignalService" -}}
+{{- $sources = "the sub-application callback identity (when DeepWiki or Inventory runs)" -}}
+{{- end -}}
+{{- fail (printf "main.env.%s must not be set: the chart renders it from %s and main.runtime.%s.extraClients. A name in both maps makes a duplicate ConfigMap key. Move extra identities to main.runtime.%s.extraClients." $name $sources $key $key) -}}
 {{- end -}}
 {{- $extra := (get $runtime $key | default dict).extraClients | default list -}}
 {{- if not (kindIs "slice" $extra) -}}
@@ -1765,6 +1791,10 @@ ELITEA_GATEWAY_SIGN_ASSEMBLER: {{ ((((.Values.main.runtime | default dict).model
      leaves the service unregistered (elitea-main.validatePlatformServices). */}}
 ELITEA_ARTIFACT_SERVICE_CLIENTS: {{ include "elitea-main.artifactServiceClients" . | quote }}
 ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: {{ include "elitea-main.internalToolServiceClients" . | quote }}
+{{/* ADR-0058 E2.4a (#2360): who may call
+     elitea.security.v1.SecuritySignalService (security signal reports) on
+     that listener. An empty list leaves the service unregistered. */}}
+ELITEA_SECURITY_SIGNAL_CLIENTS: {{ include "elitea-main.securitySignalClients" . | quote }}
 {{- if .Values.vector.enabled }}
 {{/* ADR-0031: the client identities admitted to TokenIntrospectionService on
      the control listener above — elitea-vector's client certificate, whose

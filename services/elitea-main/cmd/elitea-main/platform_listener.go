@@ -17,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/internaltoolgrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/modelgrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
+	signalreport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
 )
 
 // The platform listener (#1359 D1) is elitea-main's internal gRPC port
@@ -41,7 +42,11 @@ import (
 //     source-tool calls through the toolkit test_tool route
 //     (internal/transport/internaltoolgrpc).
 //
-// and, behind ELITEA_VECTOR_INTROSPECTION_CLIENTS, elitea-vector's
+// and, behind ELITEA_SECURITY_SIGNAL_CLIENTS, elitea.security.v1.
+// SecuritySignalService (ADR-0058 E2.4a): the sub-application host's and
+// the scheduler's security signal reports, stored by Main's ingest
+// (internal/transport/runtimegrpc/securitysignal); and, behind
+// ELITEA_VECTOR_INTROSPECTION_CLIENTS, elitea-vector's
 // elitea.vector.v1.TokenIntrospectionService (ADR-0031) — not a public route
 // but the same server the runtime control listener serves, or, with the
 // runtime off, one that verifies provider callback tokens only
@@ -88,6 +93,12 @@ const ArtifactServiceClientsEnv = "ELITEA_ARTIFACT_SERVICE_CLIENTS"
 // calls. Empty serves no internal-tool service.
 const InternalToolServiceClientsEnv = "ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS"
 
+// SecuritySignalClientsEnv lists the identities admitted to
+// elitea.security.v1.SecuritySignalService (ADR-0058 E2.4a, #2360): the
+// sub-application callback identity the host presents and, later, the
+// scheduler's (E3.12). Empty serves no report service: nobody may report.
+const SecuritySignalClientsEnv = "ELITEA_SECURITY_SIGNAL_CLIENTS"
+
 // platformClients is the raw allowlist of each platform service.
 type platformClients struct {
 	Model string
@@ -95,20 +106,22 @@ type platformClients struct {
 	ModelWorker string
 	ModelEngine string
 	// SignAssembler is the raw GatewaySignAssemblerEnv value.
-	SignAssembler string
-	Artifact      string
-	InternalTool  string
+	SignAssembler  string
+	Artifact       string
+	InternalTool   string
+	SecuritySignal string
 }
 
-// platformClientsFromEnv reads the three allowlists.
+// platformClientsFromEnv reads the allowlists.
 func platformClientsFromEnv(getenv func(string) string) platformClients {
 	return platformClients{
-		Model:         getenv(ModelServiceClientsEnv),
-		ModelWorker:   strings.TrimSpace(getenv(ModelServiceWorkerIdentityEnv)),
-		ModelEngine:   strings.TrimSpace(getenv(ModelServiceEngineIdentityEnv)),
-		SignAssembler: strings.TrimSpace(getenv(GatewaySignAssemblerEnv)),
-		Artifact:      getenv(ArtifactServiceClientsEnv),
-		InternalTool:  getenv(InternalToolServiceClientsEnv),
+		Model:          getenv(ModelServiceClientsEnv),
+		ModelWorker:    strings.TrimSpace(getenv(ModelServiceWorkerIdentityEnv)),
+		ModelEngine:    strings.TrimSpace(getenv(ModelServiceEngineIdentityEnv)),
+		SignAssembler:  strings.TrimSpace(getenv(GatewaySignAssemblerEnv)),
+		Artifact:       getenv(ArtifactServiceClientsEnv),
+		InternalTool:   getenv(InternalToolServiceClientsEnv),
+		SecuritySignal: getenv(SecuritySignalClientsEnv),
 	}
 }
 
@@ -123,6 +136,26 @@ func assemblerPeers(clients platformClients) (llmproxy.AssemblerPeers, error) {
 	default:
 		return llmproxy.AssemblerPeers{}, fmt.Errorf("%s must be \"true\" or \"false\", got %q", GatewaySignAssemblerEnv, clients.SignAssembler)
 	}
+}
+
+// withSecuritySignalReports appends the security signal report service when
+// ELITEA_SECURITY_SIGNAL_CLIENTS names someone; otherwise services are
+// returned unchanged. sink stores the reports (reportsink.Sink); a list that
+// names someone with no sink (no database, no ingester) is a configuration
+// error rather than a service that refuses every report.
+func withSecuritySignalReports(services []runtimegrpc.PlatformService, raw string, sink signalreport.Ingester) ([]runtimegrpc.PlatformService, error) {
+	clients, ok, err := optionalAllowlist(SecuritySignalClientsEnv, raw)
+	if err != nil || !ok {
+		return services, err
+	}
+	if sink == nil {
+		return nil, fmt.Errorf("%s names clients but the security signal ingester is not available", SecuritySignalClientsEnv)
+	}
+	server, err := signalreport.NewServer(signalreport.Config{Ingester: sink, Clients: clients})
+	if err != nil {
+		return nil, err
+	}
+	return append(services, server.PlatformService()), nil
 }
 
 // platformServices are the gRPC services the platform listener serves beside

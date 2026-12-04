@@ -14,6 +14,7 @@ use (
 	./libs/go/routines
 	./libs/go/rpclib
 	./libs/go/secretstrength
+	./libs/go/securitysignalclient
 	./libs/proto/gen/go
 	./services/elitea-egress-proxy
 	./services/elitea-main

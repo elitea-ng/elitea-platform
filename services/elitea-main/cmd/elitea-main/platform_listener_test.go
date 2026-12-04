@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
+	signalreport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
 )
 
 // The platform listener used to serve the public HTTP handler with the
@@ -194,5 +195,56 @@ func TestPlatformServeResultIsADrainAfterStop(t *testing.T) {
 	failure := errors.New("accept: too many open files")
 	if err := platformServeResult(failure); !errors.Is(err, failure) {
 		t.Errorf("platformServeResult kept %v as %v", failure, err)
+	}
+}
+
+type reportSink struct{}
+
+func (reportSink) Report(context.Context, []signalreport.Signal) (int, error) { return 0, nil }
+
+// The security signal report service (ADR-0058 E2.4a) registers only when
+// ELITEA_SECURITY_SIGNAL_CLIENTS names someone, needs a sink then, and
+// refuses an entry that is not an identity, naming the variable.
+func TestSecuritySignalReportServiceRegistration(t *testing.T) {
+	base := []runtimegrpc.PlatformService{{Name: "base"}}
+	services, err := withSecuritySignalReports(base, "", nil)
+	if err != nil || len(services) != 1 {
+		t.Fatalf("an empty list: %v %v", services, err)
+	}
+	if _, err := withSecuritySignalReports(base, "dns:elitea-subapp-callback", nil); err == nil ||
+		!strings.Contains(err.Error(), SecuritySignalClientsEnv) {
+		t.Fatalf("a list with no sink: %v", err)
+	}
+	if _, err := withSecuritySignalReports(base, "elitea-subapp-callback", reportSink{}); err == nil ||
+		!strings.Contains(err.Error(), SecuritySignalClientsEnv) {
+		t.Fatalf("an entry that is not an identity: %v", err)
+	}
+	services, err = withSecuritySignalReports(base, "dns:elitea-subapp-callback", reportSink{})
+	if err != nil || len(services) != 2 {
+		t.Fatalf("a named reporter: %v %v", services, err)
+	}
+	added := services[1]
+	if added.Name != "elitea.security.v1.SecuritySignalService" || !added.Clients.Allows("dns:elitea-subapp-callback") ||
+		added.Clients.Allows("dns:elitea-worker") {
+		t.Fatalf("registered %+v", added)
+	}
+	if got := platformClientsFromEnv(func(name string) string {
+		if name == SecuritySignalClientsEnv {
+			return "dns:x"
+		}
+		return ""
+	}).SecuritySignal; got != "dns:x" {
+		t.Fatalf("read %q from %s", got, SecuritySignalClientsEnv)
+	}
+}
+
+// Without an ingester or a database there is no sink: the registration
+// above then refuses a named list instead of serving a dead service.
+func TestSecuritySignalReportSinkNeedsIngesterAndDatabase(t *testing.T) {
+	if securitySignalReportSink(nil, nil) != nil {
+		t.Fatal("a sink without signals")
+	}
+	if securitySignalReportSink(&securitySignals{}, nil) != nil {
+		t.Fatal("a sink without an ingester")
 	}
 }
