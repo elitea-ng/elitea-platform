@@ -66,12 +66,12 @@ func (a RecorderAudit) StoreEvent(ctx context.Context, event AuditEvent) {
 	}
 	duration := float64(now().Sub(event.Started).Microseconds()) / 1000
 	recorded := audit.Event{
-		Timestamp: now().UTC(), EventType: "agent", Action: action,
+		Timestamp: now().UTC(), EventType: audit.EventTypeAgent, Action: action,
 		StatusCode: &status, DurationMS: &duration, IsError: status >= 400,
 		EntityType: AuditEntityType, EntityName: event.Thread.ConversationUUID,
 	}
 	if event.Name == "store.gc" {
-		recorded.EventType = "schedule"
+		recorded.EventType = audit.EventTypeSchedule
 	}
 	if event.UserID > 0 {
 		recorded.UserID = audit.ID(event.UserID)

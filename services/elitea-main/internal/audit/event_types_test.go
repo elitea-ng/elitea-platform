@@ -1,0 +1,226 @@
+package audit
+
+import (
+	"encoding/json"
+	"go/ast"
+	"go/token"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// TestEveryEventTypeIsInTheVocabulary — ADR-0058 E10.2, issue 2474.
+//
+// `event_type` is free text, so a writer that invents a type breaks nothing in
+// CI and its rows land on no tab the page asks for. This test reads the source
+// of the whole service: every value given to the EventType field of an
+// audit.Event or audit.Annotation literal, and every constant or literal
+// assigned to an EventType field in a file that records audit events, must be
+// one of audit.EventTypes. A value it cannot resolve to a constant fails too,
+// so the check cannot be dodged by indirection it does not follow.
+func TestEveryEventTypeIsInTheVocabulary(t *testing.T) {
+	seen := map[string]bool{}
+	var problems []string
+	for _, source := range serviceSources(t) {
+		if !source.importsAudit && !source.inAuditPackage() {
+			continue
+		}
+		constants := packageStringConstants(t, source.dir)
+		check := func(position token.Pos, value ast.Expr, where string) {
+			name, ok := resolveEventType(source, constants, value)
+			if !ok {
+				problems = append(problems, source.path+" "+where+": EventType is not a constant this test can resolve")
+				return
+			}
+			if !KnownEventType(name) {
+				problems = append(problems, source.path+" "+where+": EventType "+strconv.Quote(name)+
+					" is not in audit.EventTypes")
+				return
+			}
+			seen[name] = true
+		}
+		ast.Inspect(source.file, func(node ast.Node) bool {
+			switch typed := node.(type) {
+			case *ast.CompositeLit:
+				if !source.isAuditType(typed.Type, "Event") && !source.isAuditType(typed.Type, "Annotation") {
+					return true
+				}
+				for _, element := range typed.Elts {
+					pair, ok := element.(*ast.KeyValueExpr)
+					if key, isIdent := pair.Key.(*ast.Ident); ok && isIdent && key.Name == "EventType" {
+						check(pair.Pos(), pair.Value, "literal")
+					}
+				}
+			case *ast.AssignStmt:
+				for index, left := range typed.Lhs {
+					selector, ok := left.(*ast.SelectorExpr)
+					if !ok || selector.Sel.Name != "EventType" || index >= len(typed.Rhs) {
+						continue
+					}
+					// A copy from another field (the middleware applying an
+					// annotation) carries a value checked where it was set.
+					if _, constantLike := constantExpression(typed.Rhs[index]); !constantLike {
+						continue
+					}
+					check(typed.Pos(), typed.Rhs[index], "assignment")
+				}
+			}
+			return true
+		})
+	}
+	sort.Strings(problems)
+	if len(problems) > 0 {
+		t.Fatalf("audit event types outside the vocabulary (add the type to audit.EventTypes with its tab, "+
+			"and to apps/elitea-web/src/pages/admin/auditEventTypes.json):\n%s", strings.Join(problems, "\n"))
+	}
+	// Not vacuous: the types the Go writers are known to emit must be found.
+	for _, name := range []string{EventTypeAPI, EventTypeAgent, EventTypeTool, EventTypeChat,
+		EventTypeRetention, EventTypeLegalHold, EventTypeSchedule} {
+		if !seen[name] {
+			t.Errorf("the walk found no writer of %q; the matcher went blind", name)
+		}
+	}
+}
+
+// constantExpression reports whether expression is a string literal, an
+// identifier or an audit.X selector: the forms a constant event type takes.
+func constantExpression(expression ast.Expr) (ast.Expr, bool) {
+	switch typed := expression.(type) {
+	case *ast.BasicLit:
+		return typed, typed.Kind == token.STRING
+	case *ast.Ident:
+		return typed, typed.Name != "nil"
+	case *ast.SelectorExpr:
+		// Only this package's constants; any other selector is a field
+		// (a copy, the middleware applying an annotation).
+		ident, ok := typed.X.(*ast.Ident)
+		return typed, ok && ident.Name == "audit"
+	}
+	return nil, false
+}
+
+// resolveEventType resolves a string literal, a constant of this package
+// (audit.EventTypeX) or a string constant of the file's own package.
+func resolveEventType(source sourceFile, constants map[string]string, value ast.Expr) (string, bool) {
+	switch typed := value.(type) {
+	case *ast.BasicLit:
+		if typed.Kind != token.STRING {
+			return "", false
+		}
+		unquoted, err := strconv.Unquote(typed.Value)
+		return unquoted, err == nil
+	case *ast.SelectorExpr:
+		if ident, ok := typed.X.(*ast.Ident); ok && ident.Name == "audit" && source.importsAudit {
+			return auditConstant(typed.Sel.Name)
+		}
+	case *ast.Ident:
+		if source.inAuditPackage() {
+			return auditConstant(typed.Name)
+		}
+		name, ok := constants[typed.Name]
+		return name, ok
+	}
+	return "", false
+}
+
+// auditConstant maps this package's EventType* constants to their values.
+func auditConstant(name string) (string, bool) {
+	value, ok := map[string]string{
+		"EventTypeAPI": EventTypeAPI, "EventTypeAgent": EventTypeAgent, "EventTypeTool": EventTypeTool,
+		"EventTypeChat": EventTypeChat, "EventTypeSession": EventTypeSession,
+		"EventTypeRetention": EventTypeRetention, "EventTypeLegalHold": EventTypeLegalHold,
+		"EventTypeSchedule": EventTypeSchedule, "EventTypeAdminTask": EventTypeAdminTask,
+	}[name]
+	return value, ok
+}
+
+// packageStringConstants reads the string constants of the package in dir:
+// a literal, or an audit.EventType* constant.
+func packageStringConstants(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	constants := map[string]string{}
+	for _, source := range serviceSourcesIn(t, dir) {
+		for _, declaration := range source.file.Decls {
+			general, ok := declaration.(*ast.GenDecl)
+			if !ok || general.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range general.Specs {
+				value, ok := spec.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for index, name := range value.Names {
+					if index >= len(value.Values) {
+						continue
+					}
+					if resolved, ok := resolveEventType(source, nil, value.Values[index]); ok {
+						constants[name.Name] = resolved
+					}
+				}
+			}
+		}
+	}
+	return constants
+}
+
+var sourcesByDir map[string][]sourceFile
+
+func serviceSourcesIn(t *testing.T, dir string) []sourceFile {
+	t.Helper()
+	if sourcesByDir == nil {
+		sourcesByDir = map[string][]sourceFile{}
+		for _, source := range serviceSources(t) {
+			sourcesByDir[source.dir] = append(sourcesByDir[source.dir], source)
+		}
+	}
+	return sourcesByDir[dir]
+}
+
+// TestWebVocabularyMatchesTheServer — the Audit Trail page lists the types
+// and their tabs from apps/elitea-web/src/pages/admin/auditEventTypes.json.
+// The web test checks that its tabs cover that file and that every type has a
+// colour; this test keeps the file equal to audit.EventTypes.
+func TestWebVocabularyMatchesTheServer(t *testing.T) {
+	path := filepath.Join(serviceRoot, "..", "..", "apps", "elitea-web", "src", "pages", "admin", "auditEventTypes.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the web vocabulary: %v", err)
+	}
+	var web struct {
+		EventTypes []EventTypeInfo `json:"eventTypes"`
+	}
+	if err := json.Unmarshal(raw, &web); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	if !reflect.DeepEqual(web.EventTypes, EventTypes) {
+		want, _ := json.MarshalIndent(EventTypes, "    ", "  ")
+		t.Fatalf("apps/elitea-web/src/pages/admin/auditEventTypes.json disagrees with audit.EventTypes; "+
+			"set its eventTypes to:\n    %s", want)
+	}
+}
+
+// Every vocabulary entry names a tab, and the system tab is not empty: the
+// user tab is defined as "not a system type".
+func TestEveryEventTypeHasATab(t *testing.T) {
+	names := map[string]bool{}
+	for _, entry := range EventTypes {
+		if entry.Tab != TabUser && entry.Tab != TabSystem {
+			t.Errorf("%s: tab %q", entry.Name, entry.Tab)
+		}
+		if names[entry.Name] {
+			t.Errorf("%s is listed twice", entry.Name)
+		}
+		names[entry.Name] = true
+		if len(entry.Name) > maxEventType {
+			t.Errorf("%s is longer than the event_type column", entry.Name)
+		}
+	}
+	if !reflect.DeepEqual(SystemEventTypes(), []string{EventTypeSchedule, EventTypeAdminTask}) {
+		t.Fatalf("system types = %v", SystemEventTypes())
+	}
+}
