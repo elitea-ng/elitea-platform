@@ -21,14 +21,15 @@ func TestDeriveAuthzDeniedSignal(t *testing.T) {
 		Kind: accesssignal.KindAuthzDenied, ProjectID: 0, UserID: 42,
 		Route: "/api/v2/admin/auth_users/{mode}", Mode: "administration",
 		Permissions: []string{"admin.auth.users.view"}, Code: "permission_not_held",
-		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736",
+		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736", ClientKey: "203.0.113.7",
 	})
 	if !ok {
 		t.Fatal("not derived")
 	}
 	if in.Type != TypeAuthzDenied || in.Disposition != DispositionRejected || in.ProjectID != 0 ||
 		in.Actor != (InputActor{Type: "user", UserID: 42, Role: "subject"}) || in.EventID == "" ||
-		in.API != "/api/v2/admin/auth_users/{mode}" || in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" {
+		in.API != "/api/v2/admin/auth_users/{mode}" || in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" ||
+		in.ClientKey != "203.0.113.7" {
 		t.Fatalf("input = %+v", in)
 	}
 	want := []string{"mode:administration", "reason:permission_not_held", "permission:admin.auth.users.view"}
@@ -135,7 +136,7 @@ func TestAuthzRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 		return auth.PermissionResolution{UserID: 42}, nil
 	})
 	router := chi.NewRouter()
-	router.Use(accesssignal.Middleware(sink))
+	router.Use(accesssignal.Middleware(sink, nil))
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "42", UserID: "42"})))

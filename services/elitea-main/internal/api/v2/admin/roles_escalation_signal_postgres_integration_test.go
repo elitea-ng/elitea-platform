@@ -52,7 +52,7 @@ ON CONFLICT DO NOTHING`, reidentifyPermission); err != nil {
 	}
 	sink := &escalationSink{}
 	router := chi.NewRouter()
-	router.Use(accesssignal.Middleware(sink))
+	router.Use(accesssignal.Middleware(sink, nil))
 	router.Mount("/", env.as(escalationAdmin))
 
 	before := grantsSQL(t, env.pool, "administration", "editor")

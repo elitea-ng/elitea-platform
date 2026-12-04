@@ -147,7 +147,7 @@ func TestRequiredAttributesHaveASourceOrAPendingStory(t *testing.T) {
 
 // The exemptions #2366 removed stay removed: the API Activity attributes of
 // its two types are filled by their producers, and the outside-caller
-// src_endpoint of access.delegation_refused is #2365's.
+// src_endpoint of access.delegation_refused is #2432's (E7.4 renders the address).
 func TestDerivedRefusalTypesAreFilledNotPending(t *testing.T) {
 	for _, typ := range []string{"access.credential_denied", "access.delegation_refused"} {
 		for _, attr := range []string{"api", "src_endpoint"} {
@@ -157,8 +157,8 @@ func TestDerivedRefusalTypesAreFilledNotPending(t *testing.T) {
 			}
 		}
 	}
-	if Partial[TypeAttribute{"access.delegation_refused", "src_endpoint"}] != 2365 {
-		t.Error("the outside-caller src_endpoint of access.delegation_refused is not left to #2365")
+	if Partial[TypeAttribute{"access.delegation_refused", "src_endpoint"}] != 2432 {
+		t.Error("the outside-caller src_endpoint of access.delegation_refused is not left to #2432")
 	}
 }
 

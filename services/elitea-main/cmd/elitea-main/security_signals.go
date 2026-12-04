@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/netip"
+	"reflect"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
+	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -273,4 +277,32 @@ func setSecuritySignalRoutes(s *securitySignals, router chi.Routes, logger *slog
 		return
 	}
 	s.ingester.SetRoutes(table)
+}
+
+// clientAddressResolver is the limiters' caller-address resolver
+// (scim.ClientAddressResolver): an address only when the trusted proxy list
+// is set and the request's hops can be interpreted.
+type clientAddressResolver interface {
+	Resolve(*http.Request) (string, bool)
+}
+
+// accessRefusalClientKey is the client key of an access refusal signal: the
+// resolved client address for IPv4 and its /64 for IPv6
+// (browserauth.AttemptClientKey), the limiters' key. It answers false when
+// the resolver cannot interpret the request, so no address is recorded.
+func accessRefusalClientKey(resolver clientAddressResolver) accesssignal.ClientKeyFunc {
+	if resolver == nil || reflect.ValueOf(resolver).IsNil() {
+		return nil
+	}
+	return func(r *http.Request) (string, bool) {
+		raw, ok := resolver.Resolve(r)
+		if !ok {
+			return "", false
+		}
+		address, err := netip.ParseAddr(raw)
+		if err != nil {
+			return "", false
+		}
+		return browserapp.AttemptClientKey(address), true
+	}
 }

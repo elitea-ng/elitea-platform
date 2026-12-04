@@ -36,7 +36,7 @@ var stringFields = map[string]struct{ class, reason string }{
 	"Entry.EventID":         {classID, "the signal's uuid"},
 	"Entry.ClientKeyDigest": {classDigest, "keyed digest of the client key"},
 	"Entry.ClientKey": {classOther, "the limiter's clear client address, a side column outside the chain, " +
-		"only on a signal with no subject; truncated by the address sweeper"},
+		"only on an access.* signal; nulled on erasure, truncated by the address sweeper"},
 
 	"Canonical.Form":            {classEnum, "the constant CanonicalForm"},
 	"Canonical.Partition":       {classID, "the project id or 0"},

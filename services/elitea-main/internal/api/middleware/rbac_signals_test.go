@@ -61,7 +61,7 @@ func denying(err error) permissionResolverFunc {
 func serveSignals(t *testing.T, sink accesssignal.Sink, pattern, path string, gate func(http.Handler) http.Handler) *httptest.ResponseRecorder {
 	t.Helper()
 	router := chi.NewRouter()
-	router.Use(accesssignal.Middleware(sink))
+	router.Use(accesssignal.Middleware(sink, nil))
 	router.With(gate).Get(pattern, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{
@@ -258,7 +258,7 @@ func equalHeaders(a, b http.Header) bool {
 func TestSignalAuthzDeniedForAnInHandlerRefusal(t *testing.T) {
 	sink := &recordingSink{}
 	router := chi.NewRouter()
-	router.Use(accesssignal.Middleware(sink))
+	router.Use(accesssignal.Middleware(sink, nil))
 	router.Get("/api/v2/admin/things/{projectID}", func(w http.ResponseWriter, r *http.Request) {
 		middleware.SignalAuthzDenied(r, auth.PermissionModeAdministration, "admin.things.manage")
 		w.WriteHeader(http.StatusForbidden)
@@ -282,7 +282,7 @@ func TestGateOnAMountedSubRouterNamesTheFullTemplate(t *testing.T) {
 	admin.Use(middleware.RequireCentralPermissions(holding(), auth.PermissionModeAdministration, "admin.auth.users.view"))
 	admin.Get("/auth_users/{mode}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	router := chi.NewRouter()
-	router.Use(accesssignal.Middleware(sink))
+	router.Use(accesssignal.Middleware(sink, nil))
 	router.Route("/api/v2", func(r chi.Router) { r.Mount("/admin", admin) })
 	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/auth_users/administration", nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42", UserID: "42"}))

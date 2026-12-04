@@ -72,6 +72,19 @@ SELECT user_id FROM elitea_runtime.security_signal_subjects
 const lockSubjectUserSQL = `
 SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_subject:' || $1::bigint::text, 0))`
 
+// clearSubjectClientKeysSQL nulls the clear client key side column of every
+// ledger row whose actor or target is the surrogate (an address is personal
+// data, ADR-0058 decision 7). It updates the side column only, which the
+// append-only trigger admits; the chained keyed digest stays, so the chain
+// still verifies. It reads the chained form, as the ledger has no surrogate
+// column: the scan is bounded to the rows that still hold a clear key.
+const clearSubjectClientKeysSQL = `
+UPDATE elitea_runtime.security_signals
+   SET client_key = NULL
+ WHERE client_key IS NOT NULL
+   AND (convert_from(canonical, 'UTF8')::jsonb #>> '{actor,id}' = $1
+        OR convert_from(canonical, 'UTF8')::jsonb #>> '{target,id}' = $1)`
+
 const deleteSubjectSQL = `
 DELETE FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`
 
@@ -168,8 +181,14 @@ func UserFor(ctx context.Context, db queryRower, surrogate string) (int64, error
 	return userID, nil
 }
 
+// selectSubjectSurrogateSQL reads the surrogate of a user, erasure-pending
+// or not.
+const selectSubjectSurrogateSQL = `
+SELECT surrogate::text FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`
+
 // Delete removes the user's mapping row: the erasure of the user's
-// signals. Signals written earlier keep their surrogate and still verify;
+// signals. Before it, it nulls the clear client key of every ledger row
+// that names the user's surrogate as actor or target. Signals written earlier keep their surrogate and still verify;
 // it resolves to nobody. Deleting a user with no row is not an error.
 // It takes the user's advisory lock first, so a first use of the user that
 // is in flight in another transaction commits before the delete reads, and
@@ -185,6 +204,19 @@ func Delete(ctx context.Context, tx pgx.Tx, userID int64) error {
 	}
 	if _, err := tx.Exec(ctx, lockSubjectUserSQL, userID); err != nil {
 		return fmt.Errorf("%w: lock: %w", ErrSubjectFailed, err)
+	}
+	// The person's clear client keys go first, in the same transaction, while
+	// the mapping still names the surrogate (owner decision of 2026-12-04:
+	// the deletion path of E0.7d1, #2334, must keep this step).
+	var surrogate string
+	switch err := tx.QueryRow(ctx, selectSubjectSurrogateSQL, userID).Scan(&surrogate); {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return fmt.Errorf("%w: read: %w", ErrSubjectFailed, err)
+	default:
+		if _, err := tx.Exec(ctx, clearSubjectClientKeysSQL, surrogate); err != nil {
+			return fmt.Errorf("%w: clear client keys: %w", ErrSubjectFailed, err)
+		}
 	}
 	if _, err := tx.Exec(ctx, deleteSubjectSQL, userID); err != nil {
 		return fmt.Errorf("%w: delete: %w", ErrSubjectFailed, err)

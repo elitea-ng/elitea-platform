@@ -113,5 +113,9 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 	// The matched route template; ingest keeps it only when the router's
 	// table holds it (Ingester.SetRoutes).
 	in.API = r.Route
+	// The client key: kept in clear in the side column (an access.* type)
+	// until erasure, retention, or the E7.4 truncation; chained as a keyed
+	// digest.
+	in.ClientKey = r.ClientKey
 	return in, true
 }

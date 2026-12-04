@@ -218,9 +218,11 @@ type Input struct {
 	// that person (their surrogate); otherwise it is dropped and counted
 	// (FieldAccount), and the signal names no account.
 	AccountIdentifier string
-	// ClientKey is the limiter's client key; it is chained as a keyed
-	// digest, and kept in clear in the side column only for a signal with
-	// no person subject.
+	// ClientKey is the client key: the trusted-proxy-resolved client
+	// address for IPv4 and its /64 for IPv6 (browserauth.AttemptClientKey).
+	// It is chained as a keyed digest, and kept in clear in the side column
+	// for an access.* signal only, with or without a person; erasure nulls
+	// it on the person's rows (Delete). It is never logged.
 	ClientKey string
 	// Summary marks a summary signal of a closed window (the sweeper,
 	// E0.5b): it is never coalesced and the rule counters do not see it.

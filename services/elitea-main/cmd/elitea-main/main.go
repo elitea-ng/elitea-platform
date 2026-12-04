@@ -3254,6 +3254,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The access refusal signals of the request path (ADR-0058 E2.6a
 		// access.authz_denied, E2.9 access.escalation_refused).
 		AccessRefusals: accessRefusalSignals(signalBuffer),
+		// The client key those signals record: the limiters' trusted-proxy
+		// resolver; no trusted proxy list, no address.
+		AccessRefusalClientKey: accessRefusalClientKey(scimClientAddresses),
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
 		// The break-glass posture checks (ADR-0059 R2.14b): the start-time

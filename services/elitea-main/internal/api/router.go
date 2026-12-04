@@ -208,7 +208,12 @@ type RouterConfig struct {
 	// permission gate's access.authz_denied and the role policy's
 	// access.escalation_refused, ADR-0058 E2.6a and E2.9): it is put on
 	// every request's context (internal/accesssignal). Nil sends none.
-	AccessRefusals     accesssignal.Sink
+	AccessRefusals accesssignal.Sink
+	// AccessRefusalClientKey resolves the client key an access refusal
+	// signal records, through the deployment's trusted proxy list (the
+	// limiters' resolver). Nil records no address.
+	AccessRefusalClientKey accesssignal.ClientKeyFunc
+
 	Auth               AuthDeps
 	AuthValidator      apimw.TokenValidator
 	PrincipalValidator apimw.PrincipalValidator
@@ -1934,7 +1939,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	r.Use(apimw.OtelMiddleware)
 	r.Use(apimw.Recover)
 	// The sink of the access refusal signals, before any gate runs.
-	r.Use(accesssignal.Middleware(cfg.AccessRefusals))
+	r.Use(accesssignal.Middleware(cfg.AccessRefusals, cfg.AccessRefusalClientKey))
 
 	r.Mount("/", health.RoutesWithDeps(cfg.HealthDeps))
 
