@@ -29,8 +29,9 @@ Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `
 5. **Isolated Null-Origin Inline HTML Mockup Preview** (`htmlPreview.helpers.ts`, `IsolatedHtmlPreview.tsx`, `HtmlPreviewModal.tsx`, `NormalAttachment.tsx`):
    - Wired for `.html`/`.htm`/`text/html` attachments and tool-output artifact chips inside a null-origin `<iframe sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc=...>`, prefixed with strict `<meta http-equiv="Content-Security-Policy" ...>` and bounded to `MAX_HTML_PREVIEW_BYTES = 2 MiB` with download-only fallback.
 
-### Deliberately Not Ported / Phase-2 Deferred
-- **Interactive `Steer` Backend Execution (Phase 2)**: `TranscriptViewerPane.tsx` intentionally gates the `Steer` input behind `viewer.onSteerRun && activeRun.steerable` so Phase-1 users never see a dead/broken steer box when backend worker steering is absent.
+### Live Steering Integration & Suppressed-Plumbing Behaviour
+- **Live `Steer` Execution** (`ChatMessageList.tsx`, `TranscriptViewerPane.tsx:52-80,317`, `en.json`): `ChatMessageList` wires `onSteerRun` into `TranscriptWorkbenchShell` when `steering && projectId && isStreaming`, sending live mid-flight guidance through `queueSteering` with sanitized run names, syncing accepted items into `useChatSteeringStore`, and surfacing rejected/ended/rate-limited sends via inline `role="alert"` (`data-testid="chat-transcript-steer-error"`) in `TranscriptViewerPane` while keeping the draft intact. Non-streaming turns (`!isStreaming` / `!targetRun.steerable`) omit the dead input.
+- **Orchestrator Plumbing Suppression** (`stepCategory.ts:61`, `TranscriptViewerRows.tsx:108`, `transcriptRuns.ts:202`): Hides successful/settled orchestrator discovery/launch plumbing (`search_capabilities`, `describe_capability`, `spawn_agent`, `wait_agent`, `launch_capability`) from timeline and transcript step counts while preserving failed (`isError`/`status === 'error'`) and HITL-paused (`status === 'action_required'`) rows for operator visibility.
 - **`Inspect JSON` Developer Chrome & Unsanitized HTML Rendering**: Never ported `dangerouslySetInnerHTML`, unsandboxed iframes (`allow-same-origin`), raw `JSON` noise on reasoning bursts, or legacy non-token CSS/colors. All styling uses `theme.vars.palette.role.*`, `theme.vars.shape.*`, and spacing scale `[0, 0.5, 1, 1.5, 2, 3, 4]`.
 
 ---
@@ -46,9 +47,11 @@ Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `
 - `apps/elitea-web/src/features/chat-messages/lib/persistedMemberThinking.test.ts`
 - `apps/elitea-web/src/features/chat-messages/model/useConversationTraceSteps.ts`
 - `apps/elitea-web/src/features/chat-messages/model/traceStepDetail.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/ActionView.test.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/ActionView.tsx`
-- `apps/elitea-web/src/features/chat-messages/ui/ToolModal.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/ToolModal.test.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/ToolModal.tsx`
+- `apps/elitea-web/src/features/chat-messages/ui/ToolModalPane.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/attachments/NormalAttachment.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/sub-agent-section/SubAgentAccordion.tsx`
 - `apps/elitea-web/src/features/chat-messages/ui/chat-box/ApplicationAnswer.styles.ts`
@@ -63,6 +66,7 @@ Scope: Pure `apps/elitea-web` Phase-1 UI/UX overhaul (`src/entities/message/`, `
 - `apps/elitea-web/e2e/streaming/chat.tail-artifacts-read-file.spec.ts`
 - `apps/elitea-web/e2e/streaming/chat.toolkit.spec.ts`
 - `apps/elitea-web/src/shared/i18n/en.json`
+- `apps/elitea-web/src/shared/ui/sub-agent-lane/SubAgentLaneCard.tsx`
 
 ### Added Files
 - `apps/elitea-web/src/features/chat-messages/lib/stepCategory.ts`
@@ -118,13 +122,13 @@ All checks run inside `apps/elitea-web/` with Node `v24.19.0` (`PATH="/opt/homeb
 - `npm run typecheck`: **0 errors** (exit `0`).
 - `npm run lint -- --deny-warnings`: **0 warnings, 0 errors** across `7057` files (`212` rules, exit `0`).
 - `node scripts/check-budgets.mjs`: **OK** (`7962` files within §3.5 budgets).
-- `node scripts/check-testid-namespace.mjs`: **OK** (`3506` statically resolved test IDs in one namespace across `7956` files).
-- `node scripts/i18n-backfill.mjs --check`: **OK** (`8452` keys in `en.json`, `0` drift / `0` missing literals).
+- `node scripts/check-testid-namespace.mjs`: **OK** (`3509` statically resolved test IDs in one namespace across `7956` files).
+- `node scripts/i18n-backfill.mjs --check`: **OK** (`8472` keys in `en.json`, `0` drift / `0` missing literals).
 - `node scripts/check-stale-disclosure.mjs`: **OK** (`10` claims, `10` probes).
 - `node scripts/check-layer-cycle.mjs`: **OK** (`6381` modules, `28280` dependencies, `0` errors/warnings).
 - `node scripts/check-dead-code.mjs`: **OK** (Knip `0` unused exports/files across `8081` project files).
-- `node scripts/style-ratchet-base.mjs --out /tmp/w3a-ratchet-base --base 58cc6329e && npm run theme-gate -- --base /tmp/w3a-ratchet-base`: **OK** (`style-ratchet` + `7-brand-pack`: `5/5` tests passed).
-- `npx vitest run src/features/chat-messages src/entities/message src/widgets/chat-box src/pages/pipelines/ui/PipelineTestChatCodeDebug.test.tsx`: **169 test files passed (169)**, **1705 passed | 2 expected fail (1707)** (`0` unexpected failures, `0` skipped tests).
+- `node scripts/style-ratchet-base.mjs --out /tmp/w3a-ratchet-base --base $(git merge-base origin/main HEAD) && npm run theme-gate -- --base /tmp/w3a-ratchet-base`: **OK** (`style-ratchet` + `7-brand-pack`: `5/5` tests passed).
+- `npx vitest run src/features/chat-messages src/entities/message src/widgets/chat-box src/shared/ui/sub-agent-lane src/features/workspace src/pages/pipelines/ui/PipelineTestChatCodeDebug.test.tsx`: **215 test files passed (215)**, **2124 passed | 2 expected fail (2126)** (`0` unexpected failures, `0` skipped tests).
 - `npm audit --omit=dev`: reported **4 pre-existing high advisories** (`dompurify <=3.4.18` × 2, `ws 8.0.0 - 8.22.2` / `engine.io-client` / `socket.io-client` × 2); `0` new dependencies added (`package.json` and `package-lock.json` unmodified).
 - Secret scan (`git diff | grep -iE ...`): **`SECRET_SCAN_CLEAN`**.
 

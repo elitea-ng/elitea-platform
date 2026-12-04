@@ -5,7 +5,7 @@ import { convertJsonToString } from '@/shared/lib/json';
 
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { getActionOwnerPath, getSubAgentInstanceKey, getSubAgentName } from './executionHierarchy';
-import { formatActionsDuration, isReasoningAction } from './stepCategory';
+import { formatActionsDuration, isOrchestratorPlumbingAction, isReasoningAction } from './stepCategory';
 import { partitionActionsIntoBlocks, type SubAgentGroupable } from './subAgentGrouping';
 
 export type ExecutionRunStatus = 'running' | 'needs_you' | 'failed' | 'stopped' | 'completed';
@@ -90,12 +90,7 @@ function laneStepFromItem(lane: CloudSubAgentLane, item: CloudSubAgentLane['item
   };
 }
 
-function collectCloudLanes(
-  lanes: readonly CloudSubAgentLane[] | undefined,
-  messageId: string,
-  parentId: string | null,
-  out: ExecutionRunNode[],
-): void {
+function collectCloudLanes(lanes: readonly CloudSubAgentLane[] | undefined, messageId: string, parentId: string | null, out: ExecutionRunNode[], msgStreaming: boolean): void {
   if (!lanes?.length) return;
   for (const lane of lanes) {
     const runId = `subagent:${lane.agentId}`;
@@ -138,11 +133,11 @@ function collectCloudLanes(
       brief: lane.label ?? lane.displayName ?? 'Temporary sub-agent task.',
       messageId,
       guardrailsCount: 0,
-      steerable: lane.status === 'running',
+      steerable: msgStreaming && lane.status === 'running',
       steps,
     });
     if (childCount > 0) {
-      collectCloudLanes(lane.children, messageId, runId, out);
+      collectCloudLanes(lane.children, messageId, runId, out, msgStreaming);
     }
   }
 }
@@ -151,9 +146,7 @@ function pendingInterruptKeysForMessage(message: ChatMessage): Map<string, numbe
   const counts = new Map<string, number>();
   const rawList = Array.isArray(message.hitlInterrupts) && message.hitlInterrupts.length > 0
     ? message.hitlInterrupts
-    : message.hitlInterrupt
-      ? [message.hitlInterrupt]
-      : [];
+    : message.hitlInterrupt ? [message.hitlInterrupt] : [];
   for (const raw of rawList) {
     if (!raw || typeof raw !== 'object') continue;
     const item = raw as Record<string, unknown>;
@@ -162,14 +155,10 @@ function pendingInterruptKeysForMessage(message: ChatMessage): Map<string, numbe
     if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   if (message.staticPause) {
-    const proofs = message.staticPause.kind === 'tools'
-      ? message.staticPause.inventory.pauses.map((p) => p.proof)
-      : [message.staticPause.proof];
+    const proofs = message.staticPause.kind === 'tools' ? message.staticPause.inventory.pauses.map((p) => p.proof) : [message.staticPause.proof];
     for (const proof of proofs) {
-      const descendantPath = proof.descendant_path;
-      const key = Array.isArray(descendantPath) && descendantPath.length > 0
-        ? getSubAgentInstanceKey({ parent_agent_path: descendantPath })
-        : '__root__';
+      const dp = proof.descendant_path;
+      const key = Array.isArray(dp) && dp.length > 0 ? getSubAgentInstanceKey({ parent_agent_path: dp }) : '__root__';
       if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
@@ -220,6 +209,9 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
         traceStepId: draft.traceStepId,
         traceMessageGroupId: draft.traceMessageGroupId,
       });
+      continue;
+    }
+    if (!isReasoningAction(draft) && isOrchestratorPlumbingAction(draft)) {
       continue;
     }
     const outputText = typeof draft.content === 'string' && draft.content
@@ -290,13 +282,7 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
     const hasCancelled = drafts.some((d) => d.status === 'cancelled');
     const status: ExecutionRunStatus = guardrailsCount > 0 || block.pausedForResume
       ? 'needs_you'
-      : hasRunning
-        ? 'running'
-        : hasError
-          ? 'failed'
-          : hasCancelled
-            ? 'stopped'
-            : 'completed';
+      : hasRunning ? 'running' : hasError ? 'failed' : hasCancelled ? 'stopped' : 'completed';
 
     const { kindLabel, isTemporary } = classifyRunKind(drafts);
     const model = drafts
@@ -318,6 +304,8 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
     const firstInputs = drafts.find((d) => d.toolInputs !== undefined && d.toolInputs !== '')?.toolInputs;
     const brief = firstInputs !== undefined ? convertJsonToString(firstInputs) : `${block.name} (Tier ${tier})`;
 
+    const steps = buildRunSteps(drafts);
+
     return {
       id: nodeId,
       parentId,
@@ -331,12 +319,12 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], us
       model,
       duration: formatActionsDuration(drafts, msgStreaming && hasRunning),
       startedAtMs: extractStartedAtMs(drafts),
-      stepsCount: drafts.length,
+      stepsCount: steps.length,
       brief,
       messageId: message.id,
       guardrailsCount,
       steerable: status === 'running',
-      steps: buildRunSteps(drafts),
+      steps,
     };
   });
 
@@ -374,7 +362,7 @@ export function buildTranscriptRuns(chatHistory: readonly ChatMessage[]): readon
   for (const message of chatHistory) {
     if (message.role === 'user') continue;
     collectToolActionRuns(message, runs, usedRunIds);
-    collectCloudLanes(message.subAgents, message.id, null, runs);
+    collectCloudLanes(message.subAgents, message.id, null, runs, Boolean(message.isStreaming || message.isLoading));
   }
   return runs;
 }

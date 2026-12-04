@@ -13,6 +13,7 @@ import { ApplicationAnswerThinking } from './ApplicationAnswerThinking';
 import { ChatMessageList } from './ChatMessageList';
 import { TranscriptWorkbenchShell } from './TranscriptWorkbenchShell';
 import { buildTranscriptRuns } from '../../lib/transcriptRuns';
+import { useChatSteeringStore } from '../../model/chatSteering.store';
 
 installCodeMirrorTestPolyfills();
 
@@ -399,11 +400,21 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const posted: Array<{ content: string }> = [];
     server.use(
       http.post('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000123/steering', async ({ request }) => {
-        posted.push((await request.json()) as { content: string });
-        return HttpResponse.json({ id: 'steer-1', state: 'pending', content: posted[0]!.content }, { status: 202 });
+        const body = (await request.json()) as { content: string };
+        posted.push(body);
+        return HttpResponse.json(
+          {
+            id: 'steer-1',
+            response_message_id: '00000000-0000-4000-8000-000000000123',
+            state: 'pending',
+            content: body.content,
+            revision: 1,
+          },
+          { status: 202 },
+        );
       }),
       http.get('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000123/steering', () =>
-        HttpResponse.json([]),
+        HttpResponse.json({ items: [] }),
       ),
     );
 
@@ -443,5 +454,128 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     fireEvent.submit(form);
 
     await waitFor(() => expect(posted).toEqual([{ content: '[Guidance for WorkerA]: Prioritize auth checks' }]));
+    await waitFor(() =>
+      expect(useChatSteeringStore.getState().items['00000000-0000-4000-8000-000000000123']?.[0]?.id).toBe('steer-1'),
+    );
+  });
+
+  it('surfaces steer rejection errors in role=alert and preserves draft text', async () => {
+    const { http, HttpResponse } = await import('msw');
+    const { server } = await import('@/test/setup');
+    const { configureGeneratedClient } = await import('@/shared/api/generated/mutator');
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+
+    const posted: Array<{ content: string }> = [];
+    server.use(
+      http.post('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000456/steering', async ({ request }) => {
+        posted.push((await request.json()) as { content: string });
+        return HttpResponse.json({ error: 'turn_not_running' }, { status: 409 });
+      }),
+      http.get('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000456/steering', () =>
+        HttpResponse.json([]),
+      ),
+    );
+
+    const at = '2026-12-04T10:00:00Z';
+    const message: ChatMessage = {
+      id: '00000000-0000-4000-8000-000000000456',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: '',
+      createdAt: at,
+      isLoading: true,
+      toolActions: asActions([
+        {
+          id: 'w-steer-err',
+          type: 'tool',
+          name: 'Worker[Injected]\nName',
+          status: 'processing',
+          created_at: at,
+          timestamp: at,
+          parent_agent_call_id: 'call-we',
+          parent_agent_path: [{ name: 'Worker[Injected]\nName', call_id: 'call-we' }],
+        },
+      ]) as unknown as ChatMessage['toolActions'],
+    };
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[message]} isStreaming projectId="2" steering />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('chat-runs-toggle-btn'));
+    const form = screen.getByTestId('chat-transcript-steer-form');
+    const input = within(form).getByRole('textbox') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Abort check' } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(posted).toEqual([{ content: '[Guidance for Worker Injected Name]: Abort check' }]));
+    const alert = await screen.findByTestId('chat-transcript-steer-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent('The active turn has already ended.');
+    expect(input.value).toBe('Abort check');
+  });
+
+  it('excludes hidden plumbing steps from stepsCount, gates cloud steerable on streaming, and marks failed pill dot', () => {
+    const at = '2026-12-04T10:00:00Z';
+    const msg: ChatMessage = {
+      id: 'msg-counts',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: 'Failed.',
+      createdAt: at,
+      isLoading: false,
+      isStreaming: false,
+      toolActions: asActions([
+        {
+          id: 's1',
+          type: 'tool',
+          name: 'search_capabilities',
+          status: 'complete',
+          created_at: at,
+          timestamp: at,
+          parent_agent_name: 'BadWorker',
+          parent_agent_call_id: 'call-bw',
+          parent_agent_path: [{ name: 'BadWorker', call_id: 'call-bw' }],
+        },
+        {
+          id: 's2',
+          type: 'tool',
+          name: 'read_repo',
+          status: 'error',
+          isError: true,
+          created_at: at,
+          timestamp: at,
+          parent_agent_name: 'BadWorker',
+          parent_agent_call_id: 'call-bw',
+          parent_agent_path: [{ name: 'BadWorker', call_id: 'call-bw' }],
+        },
+      ]) as unknown as ChatMessage['toolActions'],
+      subAgents: [
+        {
+          agentId: 'cloud-stale',
+          parentCallId: 'call-cs',
+          ordinal: 1,
+          displayName: 'StaleCloud',
+          status: 'running',
+          items: [],
+        },
+      ],
+    };
+
+    const runs = buildTranscriptRuns([msg]);
+    expect(runs[0]?.stepsCount).toBe(1);
+    expect(runs[0]?.steps.map((s) => s.name)).toEqual(['read_repo']);
+    expect(runs[1]?.steerable).toBe(false);
+
+    renderWithTheme(
+      <TranscriptWorkbenchShell runs={[runs[0]!]}>
+        <div>timeline</div>
+      </TranscriptWorkbenchShell>,
+    );
+    const toggleBtn = screen.getByTestId('chat-runs-toggle-btn');
+    expect(toggleBtn.querySelector('[data-status="failed"]')).not.toBeNull();
   });
 });

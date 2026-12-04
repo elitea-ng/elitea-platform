@@ -52,6 +52,7 @@ export function TranscriptViewerPane(): ReactNode {
   const [inspectedStep, setInspectedStep] = useState<ExecutionRunStep | undefined>(undefined);
   const [steerDraft, setSteerDraft] = useState('');
   const [steerBusy, setSteerBusy] = useState(false);
+  const [steerError, setSteerError] = useState<string | null>(null);
 
   const activeRun = viewer?.activeRun;
   const activeRunId = activeRun?.id;
@@ -60,6 +61,7 @@ export function TranscriptViewerPane(): ReactNode {
     setBriefOpen(false);
     setInspectedStep(undefined);
     setSteerDraft('');
+    setSteerError(null);
   }, [activeRunId]);
 
   const handleSteerSubmit = useCallback(async (event: SyntheticEvent) => {
@@ -67,9 +69,16 @@ export function TranscriptViewerPane(): ReactNode {
     const trimmed = steerDraft.trim();
     if (!trimmed || !viewer?.onSteerRun || !activeRun) return;
     setSteerBusy(true);
+    setSteerError(null);
     try {
       await viewer.onSteerRun(activeRun.id, trimmed);
       setSteerDraft('');
+    } catch (err) {
+      setSteerError(
+        err instanceof Error && err.message
+          ? err.message
+          : t('features.chatMessages.steerFailed', 'Failed to send steering message.'),
+      );
     } finally {
       setSteerBusy(false);
     }
@@ -276,7 +285,10 @@ export function TranscriptViewerPane(): ReactNode {
               component="input"
               type="text"
               value={steerDraft}
-              onChange={(event) => setSteerDraft(event.target.value)}
+              onChange={(event) => {
+                setSteerDraft(event.target.value);
+                if (steerError) setSteerError(null);
+              }}
               placeholder={
                 activeRun.tier > 0
                   ? t('features.chatMessages.steerInputPlaceholder', 'Message this subagent in place...')
@@ -305,6 +317,16 @@ export function TranscriptViewerPane(): ReactNode {
               {t('features.chatMessages.steerSend', 'Steer')}
             </BaseBtn>
           </Box>
+          {steerError && (
+            <Typography
+              role="alert"
+              variant="labelSmall"
+              data-testid="chat-transcript-steer-error"
+              sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.danger })}
+            >
+              {steerError}
+            </Typography>
+          )}
           <Typography
             variant="labelSmall"
             sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.textMuted })}

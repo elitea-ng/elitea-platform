@@ -144,4 +144,22 @@ describe('ApplicationAnswerThinking', () => {
     expect(screen.queryByText('spawn_agent')).toBeNull();
     expect(screen.queryByText('search_capabilities')).toBeNull();
   });
+
+  it('keeps failed and HITL-paused orchestrator plumbing actions visible for operator diagnosis', () => {
+    renderWithTheme(
+      <ApplicationAnswerThinking
+        actions={actions([
+          { id: 'c1', type: 'tool', name: 'spawn_agent', status: 'error', isError: true, created_at: at, timestamp: at, content: 'Quota exceeded' },
+          { id: 'c2', type: 'tool', name: 'search_capabilities', status: 'action_required', created_at: at, timestamp: at, content: 'Needs confirmation' },
+        ])}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Worked for/ }));
+    const rows = screen.getAllByTestId('chat-tool-action');
+    expect(rows.map((r) => r.getAttribute('data-tool-action-name'))).toEqual([
+      'spawn_agent',
+      'search_capabilities',
+    ]);
+    expect(within(rows[0]!).getByText('Quota exceeded')).toBeVisible();
+  });
 });

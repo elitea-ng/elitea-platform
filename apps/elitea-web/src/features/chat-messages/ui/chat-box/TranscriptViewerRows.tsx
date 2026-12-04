@@ -105,7 +105,7 @@ export function TranscriptStepRow({
     );
   }
 
-  if (isOrchestratorPlumbingAction({ name: step.name, type: 'tool' })) {
+  if (isOrchestratorPlumbingAction({ name: step.name, type: 'tool', status: step.status, isError: step.isError })) {
     return null;
   }
 

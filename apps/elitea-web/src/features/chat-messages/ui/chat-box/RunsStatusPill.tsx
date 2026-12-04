@@ -31,12 +31,23 @@ export function RunsStatusPill(): ReactNode {
     }
   };
 
+  const aggregateStatus =
+    counts.needsYou > 0
+      ? 'needs_you'
+      : counts.running > 0
+        ? 'running'
+        : counts.failed > 0
+          ? 'failed'
+          : 'completed';
+
   const dotColor = (theme: Theme) =>
     counts.needsYou > 0
       ? theme.vars.palette.role.warning
       : counts.running > 0
         ? theme.vars.palette.role.signal
-        : theme.vars.palette.role.success;
+        : counts.failed > 0
+          ? theme.vars.palette.role.danger
+          : theme.vars.palette.role.success;
 
   return (
     <Box
@@ -81,6 +92,7 @@ export function RunsStatusPill(): ReactNode {
         <Box
           component="span"
           aria-hidden="true"
+          data-status={aggregateStatus}
           sx={(theme: Theme) => ({
             width: 8,
             height: 8,

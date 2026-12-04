@@ -59,9 +59,17 @@ export function isReasoningAction(action: { readonly type?: string | null | unde
  * that surfaces higher-level delegation chips instead of raw coordinator tool rows.
  */
 export function isOrchestratorPlumbingAction(
-  action: { readonly type?: string | null | undefined; readonly name?: string | null | undefined; readonly original_name?: string | null | undefined },
+  action: {
+    readonly type?: string | null | undefined;
+    readonly name?: string | null | undefined;
+    readonly original_name?: string | null | undefined;
+    readonly status?: string | null | undefined;
+    readonly isError?: boolean | undefined;
+  },
 ): boolean {
   if (isReasoningAction(action)) return false;
+  // Never hide failed or HITL-paused delegation/lookup calls from the operator.
+  if (action.isError || action.status === 'error' || action.status === 'action_required') return false;
   const name = asText(action.name).toLowerCase();
   const originalName = asText(action.original_name).toLowerCase();
   return ORCHESTRATOR_PLUMBING_TOOL_NAMES.has(name) || ORCHESTRATOR_PLUMBING_TOOL_NAMES.has(originalName);
@@ -70,16 +78,17 @@ export function isOrchestratorPlumbingAction(
 /** Concise target label extracted from tool metadata or arguments. */
 export function extractSemanticTarget(action: Pick<ToolActionDraft, 'name' | 'toolInputs' | 'toolMeta'>): string {
   const name = asText(action.name);
+  const lowerName = name.toLowerCase();
   const inputs = asRecord(action.toolInputs);
   if (inputs) {
     const contextPath = asText(inputs['entry_path']) || asText(inputs['path']);
-    if (CONTEXT_TOOL_NAMES.has(name) && contextPath) return contextPath;
+    if (CONTEXT_TOOL_NAMES.has(lowerName) && contextPath) return contextPath;
     const skillName =
       asText(inputs['skill']) ||
       asText(inputs['skill_name']) ||
       asText(inputs['file']) ||
       asText(inputs['script_path']);
-    if (SKILL_TOOL_NAMES.has(name) && skillName) return skillName;
+    if (SKILL_TOOL_NAMES.has(lowerName) && skillName) return skillName;
   }
   const toolkitName = asText(action.toolMeta?.['display_name']) || asText(action.toolMeta?.['toolkit_name']);
   if (toolkitName && name && toolkitName.toLowerCase() !== name.toLowerCase()) {
