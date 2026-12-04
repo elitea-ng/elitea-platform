@@ -38,8 +38,10 @@ nats:
         pvc:
           # The upstream chart derives max_file_store from this size, and
           # JetStream RESERVES each stream's MaxBytes against it at creation:
-          # the bootstrap's GATEWAY_BUDGET_DELTAS alone reserves 1 GiB
-          # (natsBootstrap.deltas.maxBytes), so a 1Gi store refuses it
+          # the bootstrap's GATEWAY_BUDGET_DELTAS reserves 1 GiB
+          # (natsBootstrap.deltas.maxBytes) and GATEWAY_SECURITY_SIGNALS
+          # another 1 GiB (natsBootstrap.securitySignals.maxBytes), so a 1Gi
+          # store refuses them
           # ("insufficient storage resources available", 10047) once any other
           # bounded stream exists. kind's local-path provisioner does not
           # enforce the size, so the headroom costs no disk.
