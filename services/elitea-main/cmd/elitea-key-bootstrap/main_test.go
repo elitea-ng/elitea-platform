@@ -525,8 +525,10 @@ func TestNoKeyBytesInAnyOutput(t *testing.T) {
 
 	// Create, then rerun (exists).
 	c := newCluster(t, newFakeAPI())
-	if capture(c, defaultEnv) != 0 || capture(c, defaultEnv) != 0 {
-		t.Fatal("create and rerun must exit 0")
+	for _, run := range []string{"create", "rerun"} {
+		if capture(c, defaultEnv) != 0 {
+			t.Fatalf("%s must exit 0", run)
+		}
 	}
 	created = append(created, c.api.snapshot())
 
