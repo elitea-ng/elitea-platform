@@ -41,6 +41,8 @@ func TestSecretFindingConfidence(t *testing.T) {
 		{"github token with a wrong checksum", "token " + wrongChecksum, "github-token", guardrailoutcome.ConfidenceLow},
 		{"aws key id with a random body", "id AKIAQ7F2LKZXTQ3VBRNW", "aws-access-key-id", guardrailoutcome.ConfidenceHigh},
 		{"aws key id placeholder", "id AKIAXXXXXXXXXXXXXXXX", "aws-access-key-id", guardrailoutcome.ConfidenceLow},
+		{"aws key id carrying an example marker", "id AKIAEXAMPLEQ7F2LKZXT", "aws-access-key-id", guardrailoutcome.ConfidenceLow},
+		{"gitlab token carrying an example marker", gitlabPrefix + "Q7f2Lk9xSampleVb8Nw1Rz", "gitlab-token", guardrailoutcome.ConfidenceLow},
 		{"gitlab token with a random body", gitlabPrefix + "Q7f2Lk9xTq3Vb8Nw1Rz5", "gitlab-token", guardrailoutcome.ConfidenceHigh},
 		{"gitlab token placeholder", gitlabPrefix + "aaaaaaaaaaaaaaaaaaaa", "gitlab-token", guardrailoutcome.ConfidenceLow},
 		{"slack token with a random body", slackPrefix + "2718281828-3141592653-Q7f2Lk9xTq3Vb8Nw", "slack-token", guardrailoutcome.ConfidenceHigh},
@@ -111,4 +113,16 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// TestPublishedExampleKeysAreNotValidated: the AWS documentation key clears
+// the entropy floor; its marker keeps it low even if the rule's allow list
+// (which already drops it as a finding) changes.
+func TestPublishedExampleKeysAreNotValidated(t *testing.T) {
+	if shannonEntropy("IOSFODNN7EXAMPLE") < 3.0 {
+		t.Fatal("the example key no longer clears the floor; this test proves nothing")
+	}
+	if got := secretConfidence("aws-access-key-id", "AKIAIOSFODNN7EXAMPLE"); got != guardrailoutcome.ConfidenceLow {
+		t.Fatalf("documentation key confidence = %s", got)
+	}
 }

@@ -237,7 +237,7 @@ When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-
 | Detector class | Confidence | When |
 | --- | --- | --- |
 | `secret-validated` | `high` | A credential that passed its format check: the checksum of a GitHub token, a private key block, or a cloud, GitLab or Slack token whose random part has the expected length and enough entropy |
-| `secret-pattern` | `low` | A credential that only matched its pattern |
+| `secret-pattern` | `low` | A credential that only matched its pattern, failed its check, or holds a placeholder word such as `EXAMPLE` |
 | `personal-data-validated` | `high` | A payment card number that passed the Luhn check or an IBAN that passed its check digits |
 | `personal-data-pattern` | `low` | Any other personal data pattern (an email address, a phone number) |
 | `custom-pattern` | `low` | A regular expression entry |
@@ -246,7 +246,7 @@ When the gateway publishes [security signals](/admin/llm-proxy#gateway-security-
 
 The table is one list in the code, shared by the gateway and by Elitea's signal registry, so a class the gateway uses is always one the registry accepts. The ADR names a detector by its governance entry. The detector classes are a deliberate change: an entry name is typed by an administrator and cannot be declared in advance, and the name could carry what it matches. The entry stays on the verdict row.
 
-**Locator.** For a request, the signal points at the part of the content where the first finding is: the part index (the message or the input) and its byte range in that part. A detector that reports no position points at the whole part. A streamed answer is checked one window at a time, so its signal has no locator.
+**Locator.** For a request, the signal points at the part of the content where the first finding is: the part index (the message or the input) and its byte range in that part. A detector that reports no position points at the whole part; when the part was longer than that detector's size limit and was split into pieces, it points at the piece the detector read. The byte range is always counted from the start of the part, also for a split part. A streamed answer is checked one window at a time, so its signal has no locator.
 
 **Labels.** The labels are `confidence:<level>` followed by the verdict's labels (a detector's own label set, never content), at most 14 in all. A detector cannot set the confidence label itself.
 

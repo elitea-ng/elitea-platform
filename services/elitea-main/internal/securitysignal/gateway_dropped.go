@@ -38,7 +38,10 @@ package securitysignal
 //   - rows of the other types (they have a table backstop and are only
 //     delayed, E1.9a) are observed and raise nothing;
 //   - rows not written for a day (a replica that is gone; a live one writes
-//     at least hourly) are deleted, after their last observation.
+//     at least hourly) are deleted, only once fully observed. A live replica
+//     that could not write for a day creates its row again starting from
+//     the count of its last successful write, which Main had observed in
+//     full, so nothing is raised twice.
 //
 // A raise is a summary signal, which ingest never coalesces: during a
 // sustained outage each poll that sees a count grow raises one signal per
@@ -139,7 +142,8 @@ func (i *Ingester) PollGatewayPublishFailures(ctx context.Context, db TxBeginner
 				return err
 			}
 		}
-		tag, err := tx.Exec(ctx, `DELETE FROM gateway.security_signal_publish_failures WHERE updated_at < $1`, now.Add(-GatewayDropStaleAfter))
+		tag, err := tx.Exec(ctx, `DELETE FROM gateway.security_signal_publish_failures
+			WHERE updated_at < $1 AND observed_count = failed_count`, now.Add(-GatewayDropStaleAfter))
 		if err != nil {
 			return err
 		}

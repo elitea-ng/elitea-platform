@@ -69,3 +69,20 @@ func TestVerdictProducerEncodesTheSharedWireCase(t *testing.T) {
 	}
 	t.Fatalf("no case %q; the producer encodes\n%s", producerWireCase, got)
 }
+
+// TestVerdictSignalTimeIsWhenTheVerdictWasDecided: the signal of an input
+// verdict on a long stream carries the verdict's decision time, not the end
+// of the request.
+func TestVerdictSignalTimeIsWhenTheVerdictWasDecided(t *testing.T) {
+	decided := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	v := guardrail.Verdict{
+		Stage: guardrail.StageInput, Row: "r", Detector: "keys", DetectorType: guardrail.TypeSecrets,
+		Action: guardrail.ActionBlock, Outcome: guardrail.OutcomeBlocked, Confidence: "low",
+		EventID: uuid.New(), DecidedAt: decided,
+	}
+	src := verdictSignalSource{route: "/llm/v1/chat/completions", at: decided.Add(10 * time.Minute)}
+	s, ok := verdictSignal(v, src)
+	if !ok || !s.Time.Equal(decided) {
+		t.Fatalf("signal time = %v (ok %v), want %v", s.Time, ok, decided)
+	}
+}

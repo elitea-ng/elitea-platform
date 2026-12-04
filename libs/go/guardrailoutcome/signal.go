@@ -256,13 +256,20 @@ func MapVerdict(detectorType string, labels []string, outcome string) (SignalMap
 
 // onlyPersonalData reports whether a verdict has at least one finding label
 // and every finding label is a personal-data label.
+// IsPersonalDataLabel reports whether a classifier label names personal
+// data ("pii" or "pii:<entity>"): the labels that make a classifier verdict
+// content.pii rather than content.policy_violation.
+func IsPersonalDataLabel(l string) bool {
+	return l == labelPII || strings.HasPrefix(l, labelPIIPrefix)
+}
+
 func onlyPersonalData(labels []string) bool {
 	found := false
 	for _, l := range labels {
 		if isSystemLabel(l) {
 			continue
 		}
-		if l != labelPII && !strings.HasPrefix(l, labelPIIPrefix) {
+		if !IsPersonalDataLabel(l) {
 			return false
 		}
 		found = true

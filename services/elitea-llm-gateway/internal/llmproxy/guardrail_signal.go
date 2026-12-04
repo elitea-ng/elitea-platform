@@ -22,7 +22,8 @@ package llmproxy
 //     entry or the detector names that an administrator typed (the verdict
 //     row with the same event id holds those);
 //   - the verdict's bounded labels, the stage, the route template, the
-//     signed project, user and execution ids, the decision time;
+//     signed project, user and execution ids, the time the verdict reached
+//     its outcome (Verdict.DecidedAt);
 //   - the locator of the first finding (part index and byte range,
 //     integers), none for a streamed output verdict.
 //
@@ -105,7 +106,11 @@ func verdictSignal(v guardrail.Verdict, src verdictSignalSource) (signalpub.Sign
 	if err != nil {
 		return signalpub.Signal{}, false
 	}
-	s := signalpub.NewSignal(id, typ, disposition, src.at)
+	at := v.DecidedAt
+	if at.IsZero() {
+		at = src.at
+	}
+	s := signalpub.NewSignal(id, typ, disposition, at)
 	if c, ok := guardrailoutcome.DetectorConfidence(m.Detector); ok {
 		s.Confidence = signalpub.Confidence(c)
 	}

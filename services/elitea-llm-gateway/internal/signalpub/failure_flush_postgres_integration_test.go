@@ -91,4 +91,20 @@ func TestRefusedPublishMovesTheFailureRowAfterTheFlush(t *testing.T) {
 	if failed, observed := read(); failed != 2 || observed != 1 {
 		t.Fatalf("failed_count %d observed_count %d, want 2 and 1", failed, observed)
 	}
+
+	// elitea-main observed the row in full and deleted it as stale (this
+	// replica could not write for a day). The next write creates it again
+	// from the count of the last successful write, so elitea-main raises
+	// only the signals lost since then.
+	if _, err := pool.Exec(t.Context(), `DELETE FROM gateway.security_signal_publish_failures WHERE replica_id = $1`, replica); err != nil {
+		t.Fatal(err)
+	}
+	p.Publish(testSignal(t, 3, "content.provider_refusal"))
+	waitFor(t, func() bool { return p.Lost()["content.provider_refusal"] == 3 })
+	if err := f.Flush(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if failed, observed := read(); failed != 3 || observed != 2 {
+		t.Fatalf("re-created row: failed_count %d observed_count %d, want 3 and 2", failed, observed)
+	}
 }

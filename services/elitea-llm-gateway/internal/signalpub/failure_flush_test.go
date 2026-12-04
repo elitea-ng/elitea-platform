@@ -20,7 +20,7 @@ type recordingFailureStore struct {
 	block  chan struct{}
 }
 
-func (s *recordingFailureStore) UpsertPublishFailures(ctx context.Context, _ string, counts map[string]int64, _ time.Time) error {
+func (s *recordingFailureStore) UpsertPublishFailures(ctx context.Context, _ string, counts, _ map[string]int64, _ time.Time) error {
 	if s.block != nil {
 		select {
 		case <-s.block:

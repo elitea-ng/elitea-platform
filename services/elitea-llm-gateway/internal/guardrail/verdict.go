@@ -1,6 +1,7 @@
 package guardrail
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -109,6 +110,10 @@ type Verdict struct {
 	Locator *Locator `json:"-"`
 	// Windowed marks a verdict of a streamed answer, evaluated per window.
 	Windowed bool `json:"-"`
+	// DecidedAt is when the verdict reached its outcome: the first check,
+	// or the later check that raised the outcome (a streamed window). The
+	// security signal of the verdict carries it as its time.
+	DecidedAt time.Time `json:"-"`
 }
 
 func outcomeRank(o string) int {
@@ -157,6 +162,9 @@ func (c *Collector) add(v Verdict, latency time.Duration) {
 		v.LatencyMS = latency.Milliseconds()
 		v.Runs = 1
 		v.EventID = uuid.New()
+		if v.DecidedAt.IsZero() {
+			v.DecidedAt = time.Now()
+		}
 		v.Labels = verdictLabels(v.Labels, v.Confidence)
 		if v.Windowed {
 			v.Locator = nil
@@ -173,6 +181,10 @@ func (c *Collector) add(v Verdict, latency time.Duration) {
 	}
 	if outcomeRank(v.Outcome) > outcomeRank(cur.Outcome) {
 		cur.Outcome = v.Outcome
+		cur.DecidedAt = v.DecidedAt
+		if cur.DecidedAt.IsZero() {
+			cur.DecidedAt = time.Now()
+		}
 	}
 	cur.Confidence = guardrailoutcome.MaxConfidence(cur.Confidence, v.Confidence)
 	cur.Windowed = cur.Windowed || v.Windowed
@@ -228,6 +240,8 @@ func dedupe(in []string) []string {
 // confidence label is added. The slot and confidence labels are kept inside
 // the bound (guardrail.MaxLabels) before any finding label: they decide the
 // verdict's signal (libs/go/guardrailoutcome.MapVerdict).
+func notPersonalData(l string) bool { return !guardrailoutcome.IsPersonalDataLabel(l) }
+
 func verdictLabels(in []string, confidence string) []string {
 	var reserved, rest []string
 	for _, l := range dedupe(in) {
@@ -243,7 +257,17 @@ func verdictLabels(in []string, confidence string) []string {
 		reserved = append(reserved, guardrailoutcome.ConfidenceLabel(confidence))
 	}
 	if room := maxVerdictLabels - len(reserved); len(rest) > room {
-		rest = rest[:room]
+		kept, dropped := rest[:room:room], rest[room:]
+		// The labels decide the signal type (guardrailoutcome.MapVerdict): a
+		// cut must not turn a verdict with a harm label into personal data
+		// only, so one dropped non-personal-data label replaces the last kept
+		// one when every kept label names personal data.
+		if room > 0 && !slices.ContainsFunc(kept, notPersonalData) {
+			if i := slices.IndexFunc(dropped, notPersonalData); i >= 0 {
+				kept[room-1] = dropped[i]
+			}
+		}
+		rest = kept
 	}
 	return dedupe(append(rest, reserved...))
 }

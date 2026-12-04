@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
@@ -112,6 +113,39 @@ func TestVerdictLabelsKeepConfidenceAndSlotInsideTheBound(t *testing.T) {
 	}
 }
 
+// TestTheLabelCutKeepsTheSignalType: the labels that decide the signal
+// type survive the bound: prompt_injection always, and a harm label when
+// every kept label would otherwise name personal data.
+func TestTheLabelCutKeepsTheSignalType(t *testing.T) {
+	cut := func(labels []string) []string {
+		col := NewCollector()
+		col.add(Verdict{Stage: StageInput, Row: "r", Detector: "d", DetectorType: TypeHTTP, Outcome: OutcomeBlocked,
+			Labels: labels, Confidence: guardrailoutcome.ConfidenceMedium}, 0)
+		return col.Verdicts()[0].Labels
+	}
+	var pii []string
+	for i := range 2 * MaxLabels {
+		pii = append(pii, fmt.Sprintf("pii:e%03d", i))
+	}
+	injection := cut(append(slices.Clone(pii), "zz-other", guardrailoutcome.LabelPromptInjection))
+	if !contains(injection, guardrailoutcome.LabelPromptInjection) || len(injection) > MaxLabels {
+		t.Fatalf("prompt_injection cut: %v", injection)
+	}
+	if _, ok := guardrailoutcome.MapVerdict(TypeHTTP, injection, OutcomeBlocked); ok {
+		t.Fatalf("a cut prompt-injection verdict maps to a signal: %v", injection)
+	}
+	harm := cut(append(slices.Clone(pii), "violence"))
+	if len(harm) > MaxLabels || !contains(harm, "violence") {
+		t.Fatalf("harm label cut: %v", harm)
+	}
+	if m, _ := guardrailoutcome.MapVerdict(TypeHTTP, harm, OutcomeBlocked); m.Type != guardrailoutcome.SignalPolicyViolation {
+		t.Fatalf("a cut harm verdict maps to %s", m.Type)
+	}
+	if m, _ := guardrailoutcome.MapVerdict(TypeHTTP, cut(pii), OutcomeBlocked); m.Type != guardrailoutcome.SignalPII {
+		t.Fatalf("a personal-data-only verdict maps to %s", m.Type)
+	}
+}
+
 // TestAnAdapterLabelCannotStateTheConfidence: a finding label shaped like
 // the confidence label is dropped; the verdict states its own.
 func TestAnAdapterLabelCannotStateTheConfidence(t *testing.T) {
@@ -174,4 +208,54 @@ func TestStreamedOutputVerdictHasNoLocator(t *testing.T) {
 	if v[0].Locator != nil || !v[0].Windowed {
 		t.Fatalf("streamed verdict locator = %+v windowed %v", v[0].Locator, v[0].Windowed)
 	}
+}
+
+// TestDecidedAtIsWhenTheOutcomeWasReached: a merged verdict keeps the time
+// of the check that gave its outcome.
+func TestDecidedAtIsWhenTheOutcomeWasReached(t *testing.T) {
+	t0 := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	col := NewCollector()
+	base := Verdict{Stage: StageOutput, Row: "r", Detector: "d", DetectorType: TypeSecrets, Windowed: true}
+	add := func(outcome string, at time.Time) {
+		v := base
+		v.Outcome, v.DecidedAt = outcome, at
+		col.add(v, 0)
+	}
+	add(OutcomeFlagged, t0)
+	add(OutcomeBlocked, t0.Add(time.Minute))
+	add(OutcomeFlagged, t0.Add(2*time.Minute))
+	if got := col.Verdicts()[0].DecidedAt; !got.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("DecidedAt = %v, want the blocking window's time", got)
+	}
+	col2 := NewCollector()
+	col2.add(Verdict{Stage: StageInput, Row: "r", Detector: "d", Outcome: OutcomePass}, 0)
+	if col2.Verdicts()[0].DecidedAt.IsZero() {
+		t.Fatal("a verdict without a decision time gets none")
+	}
+}
+
+// TestASplitPartLocatesInThePart: a part longer than a detector's limit is
+// read in pieces; a finding in a later piece, and a whole-content finding of
+// that piece, are located by offsets in the part, not in the piece.
+func TestASplitPartLocatesInThePart(t *testing.T) {
+	part := strings.Repeat("a ", 40) + "needle" + strings.Repeat(" b", 40)
+	views, _ := unitViews([]string{part}, nil, []int{0}, 50)
+	if len(views) < 2 {
+		t.Fatalf("%d views, want the part split", len(views))
+	}
+	needle := strings.Index(part, "needle")
+	for _, v := range views {
+		if i := strings.Index(v.text, "needle"); i >= 0 {
+			l := firstLocator(v.spans(Finding{Start: i, End: i + len("needle")}))
+			if l == nil || l.Part != 0 || l.Start != needle || l.End != needle+len("needle") {
+				t.Fatalf("locator %+v, want part 0 at %d", l, needle)
+			}
+			whole := firstLocator(v.spans(Finding{Whole: true}))
+			if whole == nil || part[whole.Start:whole.End] != v.text {
+				t.Fatalf("whole-piece locator %+v does not cover the piece in the part", whole)
+			}
+			return
+		}
+	}
+	t.Fatal("no piece holds the needle")
 }

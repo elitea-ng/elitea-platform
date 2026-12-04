@@ -67,9 +67,13 @@ func (p *Publisher) Lost() map[string]int64 {
 	return out
 }
 
-// FailureStore writes one replica's cumulative counts by type.
+// FailureStore writes one replica's cumulative counts by type. written is
+// what the last successful write held: a row the store has to create again
+// (elitea-main deleted it as stale, after observing it in full) starts its
+// observation there, so the counts elitea-main already raised are not raised
+// a second time.
 type FailureStore interface {
-	UpsertPublishFailures(ctx context.Context, replicaID string, counts map[string]int64, at time.Time) error
+	UpsertPublishFailures(ctx context.Context, replicaID string, counts, written map[string]int64, at time.Time) error
 }
 
 // FailureFlusherConfig builds a FailureFlusher.
@@ -151,7 +155,7 @@ func (f *FailureFlusher) Flush(ctx context.Context) error {
 	}
 	wctx, cancel := context.WithTimeout(ctx, failureFlushTimeout)
 	defer cancel()
-	if err := f.cfg.Store.UpsertPublishFailures(wctx, f.cfg.ReplicaID, counts, f.cfg.Now().UTC()); err != nil {
+	if err := f.cfg.Store.UpsertPublishFailures(wctx, f.cfg.ReplicaID, counts, f.written, f.cfg.Now().UTC()); err != nil {
 		now := f.cfg.Now()
 		if f.lastLog.IsZero() || now.Sub(f.lastLog) >= time.Minute {
 			f.lastLog = now
@@ -185,26 +189,31 @@ func NewReplicaID() string {
 type PoolFailureStore struct{ Pool *pgxpool.Pool }
 
 // upsertFailureSQL writes one row per type, refreshing updated_at of an
-// unchanged one. It never touches observed_count or episode, which belong to
-// elitea-main.
+// unchanged one. An existing row's observed_count and episode belong to
+// elitea-main and are never touched. A new row starts its observation at
+// the count of this replica's last successful write: 0 for a first write;
+// for a row elitea-main deleted as stale, the count it had observed in full
+// before deleting it (it deletes only fully observed rows).
 const upsertFailureSQL = `INSERT INTO gateway.security_signal_publish_failures
-	(replica_id, signal_type, failed_count, updated_at)
-SELECT $1, t.signal_type, t.failed_count, $4
-  FROM unnest($2::text[], $3::bigint[]) AS t(signal_type, failed_count)
+	(replica_id, signal_type, failed_count, observed_count, updated_at)
+SELECT $1, t.signal_type, t.failed_count, LEAST(t.observed_count, t.failed_count), $5
+  FROM unnest($2::text[], $3::bigint[], $4::bigint[]) AS t(signal_type, failed_count, observed_count)
 ON CONFLICT (replica_id, signal_type) DO UPDATE
    SET failed_count = EXCLUDED.failed_count, updated_at = EXCLUDED.updated_at`
 
 // UpsertPublishFailures implements FailureStore.
-func (s PoolFailureStore) UpsertPublishFailures(ctx context.Context, replicaID string, counts map[string]int64, at time.Time) error {
+func (s PoolFailureStore) UpsertPublishFailures(ctx context.Context, replicaID string, counts, written map[string]int64, at time.Time) error {
 	if s.Pool == nil || len(counts) == 0 {
 		return nil
 	}
 	types := make([]string, 0, len(counts))
 	ns := make([]int64, 0, len(counts))
+	seen := make([]int64, 0, len(counts))
 	for t, n := range counts {
 		types = append(types, t)
 		ns = append(ns, n)
+		seen = append(seen, written[t])
 	}
-	_, err := s.Pool.Exec(ctx, upsertFailureSQL, replicaID, types, ns, at)
+	_, err := s.Pool.Exec(ctx, upsertFailureSQL, replicaID, types, ns, seen, at)
 	return err
 }

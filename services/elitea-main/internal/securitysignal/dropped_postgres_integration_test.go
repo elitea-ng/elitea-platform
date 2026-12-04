@@ -136,6 +136,20 @@ func TestGatewayPublishFailuresRaiseOneSignalDroppedPerObservation(t *testing.T)
 		}
 	})
 
+	t.Run("a row the gateway creates again after a stale deletion raises only the new losses", func(t *testing.T) {
+		// What the gateway writes for a row Main deleted after observing 100.
+		if _, err := pool.Exec(context.Background(), `INSERT INTO gateway.security_signal_publish_failures
+			(replica_id, signal_type, failed_count, observed_count, updated_at) VALUES ('gw-replica-back', 'egress.host_refused', 120, 100, $1)`, now); err != nil {
+			t.Fatal(err)
+		}
+		before := len(droppedRows(t, pool))
+		pollOnce(t, mainA, pool, now)
+		got := droppedRows(t, pool)
+		if len(got) != before+1 || got[len(got)-1].Signal.Count != 20 {
+			t.Fatalf("rows %d -> %d, last count %d; want one more with count 20", before, len(got), got[len(got)-1].Signal.Count)
+		}
+	})
+
 	t.Run("a stale row is raised, then deleted", func(t *testing.T) {
 		seedGatewayFailures(t, pool, "gw-replica-gone", "egress.host_refused", 2, now.Add(-25*time.Hour))
 		res := pollOnce(t, mainA, pool, now)

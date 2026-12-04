@@ -25,7 +25,9 @@ package guardrail
 // scanned for the request's dialect at that stage (the input parts of
 // chatRequestTexts and its siblings in internal/llmproxy, the answer parts
 // on the output stage). A whole-content finding has the range of the whole
-// part (of the unit, for a part a vendor limit split). A streamed output
+// part, or, for a part that a detector's size limit split into pieces, the
+// range of the piece it read; the offsets are always offsets in the part
+// (view.spans adds the piece's start). A streamed output
 // verdict is evaluated per window, whose offsets are not offsets in a part,
 // so it carries no locator. Integers only; never the text.
 
@@ -91,6 +93,6 @@ func firstLocator(spans []partSpan) *Locator {
 // isReservedLabel reports whether a verdict label must survive the label
 // bound: the slot label and the confidence label decide the signal.
 func isReservedLabel(l string) bool {
-	return l == SlotLabel(SlotPromptInjection) ||
+	return l == SlotLabel(SlotPromptInjection) || l == guardrailoutcome.LabelPromptInjection ||
 		(len(l) > len(guardrailoutcome.LabelConfidencePrefix) && l[:len(guardrailoutcome.LabelConfidencePrefix)] == guardrailoutcome.LabelConfidencePrefix)
 }

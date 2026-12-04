@@ -16,7 +16,9 @@
 -- observation for content.provider_refusal, access.authn_failed and
 -- egress.host_refused only, and writes that observation into the row
 -- (observed_count, episode): the gateway's upsert never touches those two
--- columns. A row not updated for a day is deleted by elitea-main.
+-- columns of an existing row. A row not updated for a day is deleted by
+-- elitea-main once fully observed; a replica that writes again creates it
+-- with observed_count at the count of its last successful write.
 --
 -- A table and not the gateway status route: GovernanceStatus answers from one
 -- random pod of a Service, the counter is per replica; a table keyed by

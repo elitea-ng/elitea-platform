@@ -22,7 +22,8 @@ package guardrail
 //	jwt                         none: the shape of any signed token       low
 //
 // A vendor-prefix match that fails its check (a placeholder such as
-// AKIAXXXXXXXXXXXXXXXX, a token with a wrong checksum) is low. Entropy is the
+// AKIAXXXXXXXXXXXXXXXX, a published example key such as the AWS
+// documentation key, a token with a wrong checksum) is low. Entropy is the
 // Shannon entropy, in bits per character, of the secret after its vendor
 // prefix; the floors keep a repeated or a sequential placeholder out while a
 // random key of that alphabet clears them with room.
@@ -67,11 +68,26 @@ func prefixEntropy(first string, floor float64, prefixes ...string) secretValida
 	return func(secret string) bool {
 		for _, p := range prefixes {
 			if rest, ok := strings.CutPrefix(secret, p); ok {
-				return shannonEntropy(rest) >= floor
+				return shannonEntropy(rest) >= floor && !isPlaceholderSecret(rest)
 			}
 		}
 		return false
 	}
+}
+
+// placeholderMarkers are words that published example keys carry (the AWS
+// documentation key AKIAIOSFODNN7EXAMPLE clears the entropy floor). A
+// secret that holds one, in any case, is a placeholder and stays low.
+var placeholderMarkers = []string{"EXAMPLE", "SAMPLE", "DUMMY", "PLACEHOLDER"}
+
+func isPlaceholderSecret(s string) bool {
+	upper := strings.ToUpper(s)
+	for _, m := range placeholderMarkers {
+		if strings.Contains(upper, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // shannonEntropy is the Shannon entropy of s in bits per byte.
