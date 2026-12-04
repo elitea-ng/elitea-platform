@@ -130,6 +130,8 @@ var TypeSources = map[TypeAttribute]string{
 	{"access.delegation_refused", "api"}:          "signal.api (operation)",
 	{"access.delegation_refused", "src_endpoint"}: "signal.src_endpoint.svc_name (svc_name), internal calls only",
 	{"access.authz_denied", "api"}:                "signal.api (operation: the route template of the refused request)",
+	{"resource.rate_limited", "api"}:              "signal.api (operation: the gateway route template of the refused call)",
+	{"resource.budget_exceeded", "api"}:           "signal.api (operation: the gateway route template of the refused call)",
 }
 
 // Partial are the type attributes that TypeSources fills for some
@@ -156,6 +158,13 @@ type TypeAttribute struct {
 	Attribute string
 }
 
+// The gateway's resource.* refusals (#2346) fill api and have no
+// src_endpoint: elitea-main is the only caller of the gateway, so the
+// gateway cannot name where a refused call came from. The caller identity
+// of a worker or engine call is the assembler field of the signed identity
+// tuple (E1.19, #2567); the exported form of an outside caller's address is
+// E7.4 (#2432). Until then they are Detection Findings.
+//
 // Pending are the required attributes the envelope cannot carry yet, each
 // with the producer story that adds the envelope field together with its
 // ledger side and its grammar (coordinator decision for #2627). Until it
@@ -164,10 +173,8 @@ type TypeAttribute struct {
 // source, and on a missing attribute with no entry.
 var Pending = map[TypeAttribute]int{
 	{"access.authz_denied", "src_endpoint"}:      2432,
-	{"resource.rate_limited", "api"}:             2346,
-	{"resource.rate_limited", "src_endpoint"}:    2346,
-	{"resource.budget_exceeded", "api"}:          2346,
-	{"resource.budget_exceeded", "src_endpoint"}: 2346,
+	{"resource.rate_limited", "src_endpoint"}:    2567,
+	{"resource.budget_exceeded", "src_endpoint"}: 2567,
 	{"resource.cap_reached", "api"}:              2377,
 	{"resource.cap_reached", "src_endpoint"}:     2377,
 	{"egress.host_refused", "dst_endpoint"}:      2372,
