@@ -394,9 +394,22 @@ const createHeadSQL = `
 INSERT INTO elitea_runtime.security_signal_heads (partition) VALUES ($1)
 ON CONFLICT (partition) DO NOTHING`
 
+// lockHeadSQL also reads when the open epoch started: the recorded_at of its
+// first row (NULL for an empty epoch), for the rotation rule of epoch.go.
 const lockHeadSQL = `
-SELECT epoch, last_seq, last_hash FROM elitea_runtime.security_signal_heads
- WHERE partition = $1 FOR UPDATE`
+SELECT h.epoch, h.last_seq, h.last_hash,
+       (SELECT s.recorded_at FROM elitea_runtime.security_signals AS s
+         WHERE s.partition = h.partition AND s.epoch = h.epoch AND s.partition_seq = 1)
+  FROM elitea_runtime.security_signal_heads AS h
+ WHERE h.partition = $1 FOR UPDATE OF h`
+
+// rotateHeadSQL moves the head to an empty next epoch, the one move besides
+// a one-row advance that the head guard of shared 0294 admits.
+const rotateHeadSQL = `
+UPDATE elitea_runtime.security_signal_heads
+   SET epoch = epoch + 1, last_seq = 0, last_hash = decode(repeat('00', 32), 'hex'),
+       updated_at = clock_timestamp()
+ WHERE partition = $1 AND epoch = $2`
 
 // insertSignalSQL appends the row and moves the head in one statement.
 const insertSignalSQL = `
@@ -437,16 +450,28 @@ func (a *Appender) lockPartitionHead(ctx context.Context, tx pgx.Tx, partition s
 // Appender writes ledger rows. Ingest (E0.4) is its only production caller.
 type Appender struct {
 	headLockWait metric.Float64Histogram
+	// now is the epoch rotation clock (epoch.go).
+	now func() time.Time
 }
 
 // NewAppender builds the appender; meter may be nil for the global meter.
 func NewAppender(meter metric.Meter) *Appender {
-	return &Appender{headLockWait: newHeadLockWait(meter)}
+	return NewAppenderWithClock(meter, nil)
+}
+
+// NewAppenderWithClock is NewAppender with the epoch rotation clock; nil
+// means time.Now.
+func NewAppenderWithClock(meter metric.Meter, now func() time.Time) *Appender {
+	if now == nil {
+		now = time.Now
+	}
+	return &Appender{headLockWait: newHeadLockWait(meter), now: now}
 }
 
 // Append chains e after its partition's head, in the current epoch, inside
 // the caller's transaction: one head-row lock, prev_hash, hash, the row and
-// the head move. An error means nothing is written, and the caller's
+// the head move. When the open epoch is due to close (EpochRotationDue), the
+// head first moves to an empty next epoch and the row is its partition_seq 1. An error means nothing is written, and the caller's
 // transaction must be rolled back.
 //
 // A person actor's id and the provenance author must be surrogates the
@@ -473,11 +498,12 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 	var (
 		epoch, lastSeq int64
 		lastHash       []byte
+		epochStart     *time.Time
 	)
 	started := time.Now()
 	_, err := tx.Exec(ctx, createHeadSQL, partition)
 	if err == nil {
-		err = tx.QueryRow(ctx, lockHeadSQL, partition).Scan(&epoch, &lastSeq, &lastHash)
+		err = tx.QueryRow(ctx, lockHeadSQL, partition).Scan(&epoch, &lastSeq, &lastHash, &epochStart)
 	}
 	recordHeadLockWait(ctx, a.headLockWait, partition, err, time.Since(started))
 	if err != nil {
@@ -488,6 +514,16 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 	}
 	var prev securityaudit.Hash
 	copy(prev[:], lastHash)
+	if lastSeq > 0 && epochStart != nil && EpochRotationDue(partition, *epochStart, a.now()) {
+		tag, err := tx.Exec(ctx, rotateHeadSQL, partition, epoch)
+		if err != nil {
+			return Row{}, fmt.Errorf("%w: rotate the partition epoch: %w", ErrAppendFailed, err)
+		}
+		if tag.RowsAffected() != 1 {
+			return Row{}, fmt.Errorf("%w: partition head moved during the epoch rotation", ErrAppendFailed)
+		}
+		epoch, lastSeq, prev = epoch+1, 0, securityaudit.ZeroHash
+	}
 
 	seq := lastSeq + 1
 	canonical, err := e.canonical(partition, epoch, seq)
