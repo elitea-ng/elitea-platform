@@ -528,23 +528,6 @@ fn skill_script_volume_names(identity: &CodeJobIdentity) -> [String; 3] {
     ]
 }
 
-fn empty_owned_dir_tar(uid: u64, gid: u64, mode: u32) -> Result<Vec<u8>, SandboxError> {
-    let mut builder = tar::Builder::new(Vec::new());
-    let mut header = tar::Header::new_gnu();
-    header.set_entry_type(tar::EntryType::Directory);
-    header.set_size(0);
-    header.set_mode(mode);
-    header.set_uid(uid);
-    header.set_gid(gid);
-    header.set_cksum();
-    builder
-        .append_data(&mut header, ".", std::io::empty())
-        .map_err(|e| SandboxError::ExecutionFailed(format!("skill dir tar failed: {e}")))?;
-    builder
-        .into_inner()
-        .map_err(|e| SandboxError::ExecutionFailed(format!("skill dir tar finish failed: {e}")))
-}
-
 fn skill_script_tmpfs_config(tmpfs_bytes: u64) -> HashMap<String, String> {
     let tmpfs_mb = (tmpfs_bytes / (1024 * 1024)).clamp(1, 128);
     HashMap::from([
@@ -557,6 +540,43 @@ fn skill_script_tmpfs_config(tmpfs_bytes: u64) -> HashMap<String, String> {
             format!("rw,noexec,nosuid,nodev,size={tmpfs_mb}m,uid=65534,gid=65534,mode=0700"),
         ),
     ])
+}
+
+fn skill_script_hydrator_host_config(
+    mut hydrator_host: bollard::models::HostConfig,
+    skill_vol: &str,
+    in_vol: &str,
+    out_vol: &str,
+) -> bollard::models::HostConfig {
+    hydrator_host.network_mode = Some("none".into());
+    hydrator_host.readonly_rootfs = Some(true);
+    hydrator_host.cap_drop = Some(vec!["ALL".into()]);
+    hydrator_host.cap_add = Some(vec!["CHOWN".into()]);
+    hydrator_host.security_opt = Some(vec!["no-new-privileges:true".into()]);
+    hydrator_host.mounts = Some(vec![
+        bollard::models::Mount {
+            target: Some("/workspace/skill".into()),
+            source: Some(skill_vol.to_owned()),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(false),
+            ..Default::default()
+        },
+        bollard::models::Mount {
+            target: Some("/workspace/in".into()),
+            source: Some(in_vol.to_owned()),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(false),
+            ..Default::default()
+        },
+        bollard::models::Mount {
+            target: Some("/workspace/out".into()),
+            source: Some(out_vol.to_owned()),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(false),
+            ..Default::default()
+        },
+    ]);
+    hydrator_host
 }
 
 impl DockerClient {
@@ -657,7 +677,6 @@ impl DockerClient {
             }
         }
 
-        let out_init_tar = empty_owned_dir_tar(65534, 65534, 0o755)?;
         let hydrator_name = format!("elitea-skill-hydrate-{}", identity.job_key);
         let _ = self
             .client
@@ -670,32 +689,12 @@ impl DockerClient {
             )
             .await;
 
-        let mut hydrator_host = self.build_host_config();
-        hydrator_host.network_mode = Some("none".into());
-        hydrator_host.readonly_rootfs = Some(true);
-        hydrator_host.mounts = Some(vec![
-            bollard::models::Mount {
-                target: Some("/workspace/skill".into()),
-                source: Some(skill_vol.clone()),
-                typ: Some(bollard::models::MountTypeEnum::VOLUME),
-                read_only: Some(false),
-                ..Default::default()
-            },
-            bollard::models::Mount {
-                target: Some("/workspace/in".into()),
-                source: Some(in_vol.clone()),
-                typ: Some(bollard::models::MountTypeEnum::VOLUME),
-                read_only: Some(false),
-                ..Default::default()
-            },
-            bollard::models::Mount {
-                target: Some("/workspace/out".into()),
-                source: Some(out_vol.clone()),
-                typ: Some(bollard::models::MountTypeEnum::VOLUME),
-                read_only: Some(false),
-                ..Default::default()
-            },
-        ]);
+        let hydrator_host = skill_script_hydrator_host_config(
+            self.build_host_config(),
+            &skill_vol,
+            &in_vol,
+            &out_vol,
+        );
         let hydrator = self
             .client
             .create_container(
@@ -705,7 +704,7 @@ impl DockerClient {
                 }),
                 Config {
                     image: Some(image.clone()),
-                    user: Some("65534:65534".into()),
+                    user: Some("0:0".into()),
                     env: Some(Vec::new()),
                     entrypoint: Some(Vec::new()),
                     cmd: Some(vec!["sleep".into(), "60".into()]),
@@ -725,6 +724,29 @@ impl DockerClient {
                 .map_err(|e| {
                     SandboxError::ExecutionFailed(format!("Skill hydrator start failed: {e}"))
                 })?;
+            // Set 0700 while /workspace/out is still root-owned so CAP_FOWNER is unnecessary,
+            // then hand ownership to uid/gid 65534 before hydrating any untrusted tar bytes.
+            let (_, _, chmod_exit) = self
+                .exec_in_container(&hydrator_id, vec!["chmod", "0700", "/workspace/out"], None, None)
+                .await?;
+            if chmod_exit != 0 {
+                return Err(SandboxError::ExecutionFailed(
+                    "Skill out dir mode init failed".into(),
+                ));
+            }
+            let (_, _, chown_exit) = self
+                .exec_in_container(
+                    &hydrator_id,
+                    vec!["chown", "65534:65534", "/workspace/out"],
+                    None,
+                    None,
+                )
+                .await?;
+            if chown_exit != 0 {
+                return Err(SandboxError::ExecutionFailed(
+                    "Skill out dir ownership init failed".into(),
+                ));
+            }
             self.client
                 .upload_to_container(
                     &hydrator_id,
@@ -750,19 +772,6 @@ impl DockerClient {
                 .await
                 .map_err(|e| {
                     SandboxError::ExecutionFailed(format!("Skill input upload failed: {e}"))
-                })?;
-            self.client
-                .upload_to_container(
-                    &hydrator_id,
-                    Some(bollard::container::UploadToContainerOptions {
-                        path: "/workspace/out",
-                        ..Default::default()
-                    }),
-                    out_init_tar.into(),
-                )
-                .await
-                .map_err(|e| {
-                    SandboxError::ExecutionFailed(format!("Skill out dir init failed: {e}"))
                 })?;
             Ok::<(), SandboxError>(())
         }
@@ -987,6 +996,35 @@ mod tests {
         assert_eq!(
             exact.get("/workspace/tmp").map(String::as_str),
             Some("rw,noexec,nosuid,nodev,size=64m,uid=65534,gid=65534,mode=0700")
+        );
+    }
+
+    #[test]
+    fn skill_script_hydrator_host_config_is_airgapped_ro_and_only_adds_chown() {
+        let base = host_config(None, None, DEFAULT_NETWORK_MODE, Some(DEFAULT_PIDS_LIMIT));
+        let cfg = skill_script_hydrator_host_config(base, "skill-v", "in-v", "out-v");
+        assert_eq!(cfg.network_mode.as_deref(), Some("none"));
+        assert_eq!(cfg.readonly_rootfs, Some(true));
+        assert_eq!(cfg.cap_drop.as_deref(), Some(&["ALL".to_owned()][..]));
+        assert_eq!(cfg.cap_add.as_deref(), Some(&["CHOWN".to_owned()][..]));
+        assert_eq!(
+            cfg.security_opt.as_deref(),
+            Some(&["no-new-privileges:true".to_owned()][..])
+        );
+        let targets: Vec<Option<&str>> = cfg
+            .mounts
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| m.target.as_deref())
+            .collect();
+        assert_eq!(
+            targets,
+            vec![
+                Some("/workspace/skill"),
+                Some("/workspace/in"),
+                Some("/workspace/out")
+            ]
         );
     }
 }
