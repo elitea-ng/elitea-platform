@@ -17,6 +17,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
@@ -35,6 +36,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 /* ── harness ───────────────────────────────────────────────────────────── */
@@ -222,6 +224,66 @@ func TestAuthUsersDeleteRemovesTheUser(t *testing.T) {
 	// with the id if it were ever reused.
 	if names := adminRoleNamesSQL(t, pool, id); len(names) != 0 {
 		t.Fatalf("administration role assignments survived the delete: %v", names)
+	}
+}
+
+// recordingEraser stands for securitysignal.Eraser: it reads, through the
+// transaction it is given, whether the accounts are already deleted there
+// (the eraser runs inside the account delete's transaction), and fails
+// when told to.
+type recordingEraser struct {
+	calls       int
+	ids         []int64
+	deletedInTx bool
+	fail        error
+}
+
+func (e *recordingEraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (securitysignal.Erasure, error) {
+	e.calls++
+	e.ids = append(e.ids, userIDs...)
+	var left int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM public.auth_core__user WHERE id = ANY($1)`, userIDs).Scan(&left); err != nil {
+		return securitysignal.Erasure{}, err
+	}
+	e.deletedInTx = left == 0
+	return securitysignal.Erasure{}, e.fail
+}
+
+// The bulk delete erases the deleted people's security signals in its own
+// transaction (ADR-0058 E0.7d1): the eraser sees the accounts already gone
+// through that transaction, and an eraser failure rolls the delete back.
+func TestAuthUsersDeleteErasesSignalsInItsTransaction(t *testing.T) {
+	pool := newAdminUsersPool(t)
+	prepareAdminUsersFixture(t, pool)
+	const victim = "a14-editor@autotest.local"
+	id := userID(t, pool, victim)
+	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}}
+
+	failing := &recordingEraser{fail: errors.New("erasure failed")}
+	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(failing)), &auth.User{ID: "1", UserID: "1"})
+	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
+		t.Fatalf("delete with a failing eraser: status %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if failing.calls != 1 || !failing.deletedInTx {
+		t.Fatalf("the eraser was not called inside the delete's transaction: %+v", failing)
+	}
+	if _, found := userByEmail(t, readUsers(t, router, ""), victim); !found {
+		t.Fatal("the account was deleted although its erasure failed")
+	}
+	if names := adminRoleNamesSQL(t, pool, id); len(names) == 0 {
+		t.Fatal("the rolled-back delete still revoked the account's roles")
+	}
+
+	eraser := &recordingEraser{}
+	router = adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(eraser)), &auth.User{ID: "1", UserID: "1"})
+	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
+		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
+	}
+	if eraser.calls != 1 || !eraser.deletedInTx || len(eraser.ids) != 1 || eraser.ids[0] != int64(id) {
+		t.Fatalf("eraser %+v, want one call for the deleted account inside the transaction", eraser)
+	}
+	if _, found := userByEmail(t, readUsers(t, router, ""), victim); found {
+		t.Fatal("the account was not deleted")
 	}
 }
 

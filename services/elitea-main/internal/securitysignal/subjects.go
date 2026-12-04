@@ -167,8 +167,9 @@ func SurrogateFor(ctx context.Context, tx pgx.Tx, userID int64) (string, error) 
 
 // UserFor resolves a surrogate to its user id, for the identified export
 // and the console. ErrSubjectNotFound for a value that is not an issued
-// surrogate, for an erased subject and for an erasure-pending one (the
-// console's hold-scoped resolution is E0.7d1's, under its own check).
+// surrogate, for an erased subject and for an erasure-pending one. It is
+// Resolve with PurposeExport; the console's hold-scoped resolution is
+// Resolve with ConsoleForHold (resolve.go).
 func UserFor(ctx context.Context, db queryRower, surrogate string) (int64, error) {
 	if !surrogateForm(surrogate) {
 		return 0, ErrSubjectNotFound

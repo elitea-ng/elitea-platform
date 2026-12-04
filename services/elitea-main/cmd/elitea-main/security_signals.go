@@ -334,3 +334,11 @@ func securitySignalReportSink(s *securitySignals, db securitysignal.TxBeginner) 
 	}
 	return sink
 }
+
+// securitySignalEraser is the erasure the admin account delete runs in its
+// transaction (ADR-0058 E0.7d1). It needs no key, so it is wired whether or
+// not the signal keys are present: a deleted person is always erased. The
+// client telemetry window (decision 12) has no cleaner until epic E9.
+func securitySignalEraser() admin.SignalEraser {
+	return securitysignal.NewEraser(securitysignal.ErasureConfig{})
+}

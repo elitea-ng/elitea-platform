@@ -60,10 +60,10 @@ import (
 	v2credentialprobe "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialprobe"
 	v2credentialreferences "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialreferences"
 	v2credentialreview "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/credentialreview"
+	v2dbactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/dbactions"
 	v2deepwiki "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
 	v2delegationgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/delegationgrants"
 	desktopopsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/desktopops"
-	v2dbactions "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/dbactions"
 	v2discovery "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/discovery"
 	v2drafts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 	v2core "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -295,6 +295,10 @@ type RouterConfig struct {
 	// security_signals save drops it. Nil leaves the cache TTL as the only
 	// refresh.
 	SecuritySignalOverridesCache admin.SectionInvalidator
+	// SecuritySignalEraser erases a deleted user's security signals in the
+	// account delete's transaction (ADR-0058 E0.7d1). Nil erases nothing;
+	// the composition root always sets it.
+	SecuritySignalEraser admin.SignalEraser
 	// AgentToolsCache is the per-replica cache of the agents section
 	// (ADR-0050 decision 3); an admin save drops it. Nil leaves the cache
 	// TTL as the only refresh.
@@ -2887,6 +2891,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				cfg.Pool,
 				append([]admin.Option{
 					admin.WithMemoryUserJournal(memoryUserJournal),
+					admin.WithSignalEraser(cfg.SecuritySignalEraser),
 					admin.WithPermissionResolver(permissionResolver),
 					admin.WithMaintenanceState(cfg.MaintenanceState),
 					admin.WithToolkitRegistry(cfg.ToolkitRegistry),
