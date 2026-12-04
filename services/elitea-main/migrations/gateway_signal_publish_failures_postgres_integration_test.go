@@ -1,6 +1,6 @@
 package migrations_test
 
-// shared/0306 gives the gateway the table where each replica writes its
+// shared/0307 gives the gateway the table where each replica writes its
 // count of security signals never published, by type (ADR-0058 E1.10c,
 // issue 2651). It creates that table and nothing else: no index on any
 // other table (an index build on gateway.llm_request_logs or
@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const gatewayPublishFailuresMigration = "shared/0306_gateway_signal_publish_failures.sql"
+const gatewayPublishFailuresMigration = "shared/0307_gateway_signal_publish_failures.sql"
 
 // Static, so it runs without a database.
 func TestGatewayPublishFailuresMigrationCreatesOnlyTheNewTable(t *testing.T) {
@@ -24,14 +24,14 @@ func TestGatewayPublishFailuresMigrationCreatesOnlyTheNewTable(t *testing.T) {
 	}
 	sql := stripSQLComments(string(body))
 	if regexp.MustCompile(`(?i)\bCREATE\s+(UNIQUE\s+)?INDEX\b`).MatchString(sql) {
-		t.Fatal("0306 builds an index; the table needs its primary key only")
+		t.Fatal("0307 builds an index; the table needs its primary key only")
 	}
 	if regexp.MustCompile(`(?i)\b(ALTER|DROP|UPDATE|DELETE|INSERT)\b`).MatchString(sql) {
-		t.Fatal("0306 changes an existing object or data; it may only create the new table")
+		t.Fatal("0307 changes an existing object or data; it may only create the new table")
 	}
 	creates := regexp.MustCompile(`(?i)\bCREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+([a-z_.]+)`).FindAllStringSubmatch(sql, -1)
 	if len(creates) != 1 || creates[0][1] != "gateway.security_signal_publish_failures" {
-		t.Fatalf("0306 creates %v; want gateway.security_signal_publish_failures only", creates)
+		t.Fatalf("0307 creates %v; want gateway.security_signal_publish_failures only", creates)
 	}
 }
 

@@ -110,3 +110,41 @@ func (m fieldDropMetrics) count(ctx context.Context, d FieldDrop) {
 	m.counter.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(
 		attribute.String("field", d.Field), attribute.String("reason", d.Reason)))
 }
+
+// metricEpochLinks counts the epoch links written at a rotation (E0.7b).
+// The Prometheus exporter writes it as
+// elitea_security_signal_epoch_links_total. Labels are bounded: partition
+// is "project" or "platform", status "signed" or "unsigned" (the signing
+// key was missing or invalid: the posture names it). The idle rotator
+// counts after its commit. An append's rotation is counted when the link
+// row is written: the caller owns that transaction, so one that rolls back
+// still counts and the next append's retry counts again. Alert on an
+// increase, not on the exact count.
+const metricEpochLinks = "elitea.security_signal.epoch_links"
+
+func newEpochLinkCounter(meter metric.Meter) metric.Int64Counter {
+	if meter == nil {
+		meter = otel.Meter("elitea-main")
+	}
+	counter, err := meter.Int64Counter(metricEpochLinks,
+		metric.WithDescription("Security signal epoch links written at a rotation, by partition kind (project, platform) and status (signed, unsigned)."))
+	if err != nil {
+		return nil
+	}
+	return counter
+}
+
+func countEpochLink(ctx context.Context, counter metric.Int64Counter, partition string, signed bool) {
+	if counter == nil {
+		return
+	}
+	kind, status := "project", LinkStatusUnsigned
+	if partition == PlatformPartition {
+		kind = "platform"
+	}
+	if signed {
+		status = LinkStatusSigned
+	}
+	counter.Add(context.WithoutCancel(ctx), 1, metric.WithAttributes(
+		attribute.String("partition", kind), attribute.String("status", status)))
+}

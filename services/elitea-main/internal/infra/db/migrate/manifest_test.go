@@ -1439,13 +1439,18 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// by (stream, sink_id, partition_key) with every position carried over
 	// (issue 2482, ADR-0058 E11.2a). No permission.
 	//
-	// 306: shared/0306_gateway_signal_publish_failures.sql, the table
+	// 306: shared/0306_security_signal_link_cutover.sql, the frozen table
+	// elitea_runtime.security_signal_link_cutover: per partition, the first
+	// epoch that must start with a signed epoch link (issue 2332, ADR-0058
+	// E0.7b). No permission.
+	//
+	// 307: shared/0307_gateway_signal_publish_failures.sql, the table
 	// gateway.security_signal_publish_failures where each gateway replica
 	// writes its cumulative count of security signals never published, by
 	// type, and elitea-main its last observation for platform.signal_dropped
 	// (issue 2651, ADR-0058 E1.10c). Primary key only, no index elsewhere, no
 	// permission.
-	require.EqualValues(t, 306, Head(shared))
+	require.EqualValues(t, 307, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

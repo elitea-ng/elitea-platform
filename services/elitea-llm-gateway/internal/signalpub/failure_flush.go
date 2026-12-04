@@ -8,7 +8,7 @@ package signalpub
 // refusals): when one of them is not published, the counter is the only
 // record. elitea-main has no per-replica view of the gateway's /metrics, so
 // each replica writes its cumulative counts by type to
-// gateway.security_signal_publish_failures (shared migration 0306), and
+// gateway.security_signal_publish_failures (shared migration 0307), and
 // elitea-main raises platform.signal_dropped from that table.
 //
 // What is counted: every signal of the type that was never published, for

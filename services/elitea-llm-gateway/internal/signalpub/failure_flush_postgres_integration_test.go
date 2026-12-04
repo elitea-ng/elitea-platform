@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const failureMigration = "0306_gateway_signal_publish_failures.sql"
+const failureMigration = "0307_gateway_signal_publish_failures.sql"
 
 func openFailurePool(t *testing.T) *pgxpool.Pool {
 	t.Helper()

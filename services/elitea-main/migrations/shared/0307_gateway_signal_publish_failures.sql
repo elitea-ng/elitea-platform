@@ -1,4 +1,4 @@
--- 0306_gateway_signal_publish_failures.sql — the gateway's per-replica count
+-- 0307_gateway_signal_publish_failures.sql — the gateway's per-replica count
 -- of security signals it could not publish, so that elitea-main can raise
 -- platform.signal_dropped for the gateway signal types that have no table
 -- backstop (ADR-0058 section 4, story E1.10c, issue 2651).

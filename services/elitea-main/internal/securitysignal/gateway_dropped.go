@@ -9,7 +9,7 @@ package securitysignal
 // (egress.host_refused). When the gateway cannot publish one of them, the
 // loss must not be silent. Each gateway replica writes its cumulative count
 // of signals never published, per type, to
-// gateway.security_signal_publish_failures (shared migration 0306; the
+// gateway.security_signal_publish_failures (shared migration 0307; the
 // gateway's signalpub.FailureFlusher, every 15 seconds). This routine reads
 // that table and raises the signal.
 //

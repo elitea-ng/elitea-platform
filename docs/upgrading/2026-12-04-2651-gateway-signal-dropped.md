@@ -2,7 +2,7 @@
 
 **What changes.**
 
-- New shared migration `0306_gateway_signal_publish_failures.sql`: the
+- New shared migration `0307_gateway_signal_publish_failures.sql`: the
   table `gateway.security_signal_publish_failures`, one row per gateway
   replica and signal type. It creates nothing else.
 - Each gateway replica writes its cumulative count of security signals it
