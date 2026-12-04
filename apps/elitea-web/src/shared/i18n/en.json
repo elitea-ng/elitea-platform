@@ -1164,9 +1164,13 @@
   "pages.admin.audit.type.adminTask": "Admin Task",
   "pages.admin.audit.type.agent": "Agent",
   "pages.admin.audit.type.api": "API",
+  "pages.admin.audit.type.chat": "Chat",
+  "pages.admin.audit.type.legalHold": "Legal hold",
   "pages.admin.audit.type.llm": "LLM",
+  "pages.admin.audit.type.retention": "Retention",
   "pages.admin.audit.type.rpc": "RPC",
   "pages.admin.audit.type.schedule": "Schedule",
+  "pages.admin.audit.type.session": "Sign-in session",
   "pages.admin.audit.type.socketio": "Socket.IO",
   "pages.admin.audit.type.tool": "Tool",
   "pages.admin.audit.view.spans": "Spans",
@@ -8394,9 +8398,5 @@
   "widgets.llmModelSelector.orchestrator.active": "Orchestrator",
   "widgets.llmModelSelector.orchestrator.activeTooltip": "Orchestrator mode is active: routes tasks across project agents, pipelines, skills, and toolkits. Click to switch to raw LLM chat.",
   "widgets.llmModelSelector.orchestrator.raw": "Direct LLM",
-  "widgets.llmModelSelector.orchestrator.rawTooltip": "Orchestrator mode is off (raw plain-LLM chat). Click to enable Orchestrator mode.",
-  "pages.admin.audit.type.chat": "Chat",
-  "pages.admin.audit.type.legalHold": "Legal hold",
-  "pages.admin.audit.type.retention": "Retention",
-  "pages.admin.audit.type.session": "Sign-in session"
+  "widgets.llmModelSelector.orchestrator.rawTooltip": "Orchestrator mode is off (raw plain-LLM chat). Click to enable Orchestrator mode."
 }

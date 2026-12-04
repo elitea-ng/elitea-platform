@@ -159,8 +159,10 @@ func TestNormalizeGivesAnUntracedEventATraceIdentity(t *testing.T) {
 	}
 }
 
-// With a valid OpenTelemetry span in the context, the row carries that span's
-// ids, so an audit row and its distributed trace line up.
+// With a valid OpenTelemetry span in the context, the row joins that span's
+// trace as a child: the span's trace id, a span id of its own and the span as
+// its parent. The audit middleware's row of the same request carries the
+// span's own ids (TraceIdentity), so it stays the trace's one root.
 func TestNormalizeTakesTheTraceIdentityFromTheOTelSpan(t *testing.T) {
 	traceID, _ := trace.TraceIDFromHex("4bf92f3577b34da6a3ce929d0e0e4736")
 	spanID, _ := trace.SpanIDFromHex("00f067aa0ba902b7")
@@ -169,14 +171,23 @@ func TestNormalizeTakesTheTraceIdentityFromTheOTelSpan(t *testing.T) {
 	}))
 
 	event := normalize(ctx, Event{Action: "x"})
-	if event.TraceID != traceID.String() || event.SpanID != spanID.String() {
-		t.Fatalf("ids = %q/%q, want the span's %s/%s", event.TraceID, event.SpanID, traceID, spanID)
+	if event.TraceID != traceID.String() {
+		t.Fatalf("trace_id = %q, want the span's %s", event.TraceID, traceID)
+	}
+	if !spanIDPattern.MatchString(event.SpanID) || event.SpanID == spanID.String() {
+		t.Fatalf("span_id = %q, want a span id of its own", event.SpanID)
+	}
+	if event.ParentSpanID != spanID.String() {
+		t.Fatalf("parent_span_id = %q, want the request span %s", event.ParentSpanID, spanID)
+	}
+	if rootTrace, rootSpan := TraceIdentity(ctx); rootTrace != traceID.String() || rootSpan != spanID.String() {
+		t.Fatalf("TraceIdentity = %q/%q, want the span's own ids for the request's row", rootTrace, rootSpan)
 	}
 
 	// A writer that set its own trace id keeps it.
 	kept := normalize(ctx, Event{TraceID: "abc", SpanID: "def"})
-	if kept.TraceID != "abc" || kept.SpanID != "def" {
-		t.Fatalf("a set identity was replaced: %q/%q", kept.TraceID, kept.SpanID)
+	if kept.TraceID != "abc" || kept.SpanID != "def" || kept.ParentSpanID != "" {
+		t.Fatalf("a set identity was replaced: %+v", kept)
 	}
 }
 
@@ -191,7 +202,7 @@ func TestRecordTakesTheTraceIdentityFromTheCallersContext(t *testing.T) {
 	recorder := &PostgresRecorder{queue: make(chan item, 1)}
 	recorder.Record(context.WithoutCancel(ctx), Event{Action: "x"})
 	queued := <-recorder.queue
-	if queued.event.TraceID != traceID.String() || queued.event.SpanID != spanID.String() {
-		t.Fatalf("queued ids = %q/%q, want the caller's span", queued.event.TraceID, queued.event.SpanID)
+	if queued.event.TraceID != traceID.String() || queued.event.ParentSpanID != spanID.String() {
+		t.Fatalf("queued ids = %q/%q, want a child of the caller's span", queued.event.TraceID, queued.event.ParentSpanID)
 	}
 }

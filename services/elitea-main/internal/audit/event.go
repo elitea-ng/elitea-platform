@@ -100,8 +100,9 @@ type Event struct {
 	EntityName string
 
 	// TraceID and SpanID are the row's trace identity. Left empty, Record
-	// fills them (TraceIdentity: the caller's OpenTelemetry span, else made
-	// up), so every row is a trace on the Audit Trail (ADR-0058 E10.1).
+	// fills them: a child of the caller's OpenTelemetry span (its trace, a
+	// span of its own, ParentSpanID the caller's span), else made up. Every
+	// row is a trace on the Audit Trail (ADR-0058 E10.1).
 	TraceID      string
 	SpanID       string
 	ParentSpanID string

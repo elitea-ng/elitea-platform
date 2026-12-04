@@ -51,7 +51,12 @@ func TestEveryEventTypeIsInTheVocabulary(t *testing.T) {
 				}
 				for _, element := range typed.Elts {
 					pair, ok := element.(*ast.KeyValueExpr)
-					if key, isIdent := pair.Key.(*ast.Ident); ok && isIdent && key.Name == "EventType" {
+					if !ok {
+						// Unkeyed fields: the type is not named, so refuse.
+						problems = append(problems, source.path+": an unkeyed audit literal; name its fields")
+						break
+					}
+					if key, isIdent := pair.Key.(*ast.Ident); isIdent && key.Name == "EventType" {
 						check(pair.Pos(), pair.Value, "literal")
 					}
 				}

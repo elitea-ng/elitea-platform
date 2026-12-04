@@ -292,12 +292,24 @@ func (h *Handler) listAuditTraces(
 	// the earliest span. The legacy runtime ran that fallback as one extra query
 	// PER trace missing a root, and resolved ties between several parentless spans
 	// by dict overwrite — whichever row the driver happened to yield last.
+	//
+	// The page is cut BEFORE the lookup (every sort column and the duration
+	// filter are aggregates of `a`), so the lookup runs once per row of the
+	// page, not once per trace in the window. Both arms of its WHERE are index
+	// lookups: trace_id, and the primary key for an untraced row's trace.
+	order := orderBy(listing.sortBy, listing.sortOrder, sortableTraceColumns, "start_time", "a.trace_id")
 	listSQL := fmt.Sprintf(`
-WITH a AS (%s)
+WITH a AS (%s),
+page AS (
+    SELECT a.* FROM a
+    WHERE %s
+    ORDER BY %s
+    LIMIT %s OFFSET %s
+)
 SELECT a.trace_id, a.start_time, a.duration_ms, a.span_count, a.error_count, a.has_error,
        a.user_email, a.project_id, a.event_types,
        root.action, root.event_type, root.http_method, root.status_code
-FROM a
+FROM page AS a
 LEFT JOIN LATERAL (
     SELECT s.action, s.event_type, s.http_method, s.status_code
     FROM %s AS s
@@ -305,12 +317,8 @@ LEFT JOIN LATERAL (
     ORDER BY (s.parent_span_id IS NULL) DESC, s.timestamp ASC, s.id ASC
     LIMIT 1
 ) AS root ON TRUE
-WHERE %s
-ORDER BY %s
-LIMIT %s OFFSET %s`,
-		aggregate, auditTable, outerWhere,
-		orderBy(listing.sortBy, listing.sortOrder, sortableTraceColumns, "start_time", "a.trace_id"),
-		args.add(listing.limit), args.add(listing.offset))
+ORDER BY %s`,
+		aggregate, outerWhere, order, args.add(listing.limit), args.add(listing.offset), auditTable, order)
 
 	pgRows, err := h.pool.Query(ctx, listSQL, args.values...)
 	if err != nil {

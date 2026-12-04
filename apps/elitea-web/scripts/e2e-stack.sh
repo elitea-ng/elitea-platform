@@ -2001,23 +2001,26 @@ CROSS JOIN LATERAL (SELECT 1 AS project_id) AS proj;
 -- statement. Its action carries no '/e2e' (the token journey 29 scopes its
 -- counts by) and the same base instant as the fixture, so it is inside the
 -- default Today window and outside the four-row counts.
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'audit_events_trace_identity') THEN
-        ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_trace_identity;
-    END IF;
-END
-$$;
-DELETE FROM centry.audit_events WHERE action = 'device sign-in revoked e2e-untraced';
-INSERT INTO centry.audit_events (timestamp, event_type, action, status_code, duration_ms, is_error)
-SELECT greatest(
+-- One DO block is one statement and one transaction: if the insert fails,
+-- the DISABLE rolls back with it and the trigger is never left off. psql does
+-- not interpolate `:'e2e_tz'` inside a dollar-quoted body, so the instant is
+-- handed in through a session setting.
+SELECT set_config('e2e.untraced_at', (greatest(
            now() - interval '20 minutes',
            date_trunc('day', now() AT TIME ZONE :'e2e_tz') AT TIME ZONE :'e2e_tz'
-       ) + interval '5 minutes',
-       'api', 'device sign-in revoked e2e-untraced', 200::smallint, 3.0, false;
+       ) + interval '5 minutes')::text, false);
 DO $$
+DECLARE
+    has_trigger boolean := EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'audit_events_trace_identity');
 BEGIN
-    IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'audit_events_trace_identity') THEN
+    IF has_trigger THEN
+        ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_trace_identity;
+    END IF;
+    DELETE FROM centry.audit_events WHERE action = 'device sign-in revoked e2e-untraced';
+    INSERT INTO centry.audit_events (timestamp, event_type, action, status_code, duration_ms, is_error)
+    VALUES (current_setting('e2e.untraced_at')::timestamptz,
+            'api', 'device sign-in revoked e2e-untraced', 200::smallint, 3.0, false);
+    IF has_trigger THEN
         ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_trace_identity;
     END IF;
 END
