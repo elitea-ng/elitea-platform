@@ -237,8 +237,7 @@ func (s *Server) InvokeToolkit(request *runtimev1.InternalToolInvokeRequestV1, s
 	if request.GetProjectId() <= 0 {
 		return status.Error(codes.InvalidArgument, "project_id must be positive")
 	}
-	oboToken, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "run")
-	if err != nil {
+	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "run"); err != nil {
 		return err
 	}
 	toolkit := request.GetToolkitId()
@@ -269,7 +268,9 @@ func (s *Server) InvokeToolkit(request *runtimev1.InternalToolInvokeRequestV1, s
 		return status.Error(codes.InvalidArgument, "the toolkit call is too large")
 	}
 	path := "/api/v2/elitea_core/test_tool/prompt_lib/" + strconv.FormatInt(request.GetProjectId(), 10) + "/" + toolkit
-	httpRequest, err := s.requestWithOBO(ctx, path, body, "application/json", oboToken)
+	// InvokeToolkit forwards to /api/v2/elitea_core/test_tool/..., which requires
+	// the verified actor/claim bearer rather than Authorization: Bearer eio1.
+	httpRequest, err := s.request(ctx, path, body, "application/json")
 	if err != nil {
 		return err
 	}
@@ -344,6 +345,9 @@ func (s *Server) SearchCapabilities(
 	if request.GetProjectId() <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "project_id must be positive")
 	}
+	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "read"); err != nil {
+		return nil, err
+	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/search"
 	var dto struct {
 		Items []struct {
@@ -392,6 +396,9 @@ func (s *Server) DescribeCapability(
 	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
 		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
 	}
+	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "read"); err != nil {
+		return nil, err
+	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/describe"
 	var dto struct {
 		ID        int64           `json:"id"`
@@ -428,6 +435,9 @@ func (s *Server) AdmitDelegatedLaunch(
 ) (*runtimev1.AdmitDelegatedLaunchResponseV1, error) {
 	if request.GetProjectId() <= 0 || request.GetId() <= 0 || request.GetKind() == "" {
 		return nil, status.Error(codes.InvalidArgument, "project_id, kind, and id are required")
+	}
+	if _, err := s.authorizeOBOMetadata(ctx, request.GetProjectId(), "run"); err != nil {
+		return nil, err
 	}
 	path := "/api/v2/elitea_core/orchestrator/capabilities/" + strconv.FormatInt(request.GetProjectId(), 10) + "/admit_launch"
 	var dto struct {
@@ -489,26 +499,34 @@ func (s *Server) requestWithOBO(ctx context.Context, path string, body []byte, a
 	return request, nil
 }
 
-func extractOBOToken(ctx context.Context) string {
+func extractOBOToken(ctx context.Context) (string, error) {
+	var headerOBO string
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
-		for _, value := range md.Get("x-elitea-internal-obo") {
-			trimmed := strings.TrimSpace(value)
-			if strings.HasPrefix(trimmed, "eio1.") {
-				return trimmed
-			}
-			if trimmed != "" {
-				return trimmed
+		vals := md.Get("x-elitea-internal-obo")
+		if len(vals) > 1 {
+			return "", status.Error(codes.PermissionDenied, "conflicting internal OBO token headers")
+		}
+		if len(vals) == 1 {
+			headerOBO = strings.TrimSpace(vals[0])
+			if headerOBO == "" {
+				return "", status.Error(codes.PermissionDenied, "empty internal OBO token header")
 			}
 		}
 	}
 	if bearer, err := grpcauth.BearerToken(ctx); err == nil && strings.HasPrefix(bearer, "eio1.") {
-		return bearer
+		if headerOBO != "" && headerOBO != bearer {
+			return "", status.Error(codes.PermissionDenied, "conflicting internal OBO token header and bearer")
+		}
+		return bearer, nil
 	}
-	return ""
+	return headerOBO, nil
 }
 
 func (s *Server) authorizeOBOMetadata(ctx context.Context, projectID int64, requiredOp string) (string, error) {
-	token := extractOBOToken(ctx)
+	token, err := extractOBOToken(ctx)
+	if err != nil {
+		return "", err
+	}
 	if token == "" {
 		return "", nil
 	}

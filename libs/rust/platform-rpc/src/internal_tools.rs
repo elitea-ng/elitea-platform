@@ -110,7 +110,7 @@ pub fn refusal(status: &tonic::Status) -> Option<Refusal> {
     })
 }
 
-fn rpc_error(error: pb::InternalToolRpcErrorV1) -> RpcError {
+fn rpc_error(error: &pb::InternalToolRpcErrorV1) -> RpcError {
     RpcError {
         code: error.code,
         message: scrub_internal_obo_tokens(&error.message),
@@ -152,7 +152,7 @@ impl CallStream {
             return Ok(Some(match message.frame {
                 Some(Frame::Progress(progress)) => CallFrame::Progress(progress.stage),
                 Some(Frame::ResultJson(result)) => CallFrame::Done(Outcome::Result(result)),
-                Some(Frame::Error(error)) => CallFrame::Done(Outcome::Error(rpc_error(error))),
+                Some(Frame::Error(error)) => CallFrame::Done(Outcome::Error(rpc_error(&error))),
                 None => continue,
             }));
         }
@@ -230,7 +230,7 @@ impl InternalToolClient {
             .into_inner();
         match answer.outcome {
             Some(O::ResultJson(result)) => Ok(Outcome::Result(result)),
-            Some(O::Error(error)) => Ok(Outcome::Error(rpc_error(error))),
+            Some(O::Error(error)) => Ok(Outcome::Error(rpc_error(&error))),
             None => Err(ToolCallError::Protocol("the tool listing has no outcome")),
         }
     }

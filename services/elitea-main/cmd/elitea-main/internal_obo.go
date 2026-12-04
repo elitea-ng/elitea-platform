@@ -33,6 +33,10 @@ const (
 //     * only on a pure local developer machine (none of those set, or explicit
 //       local-dev opt-out), generate an ephemeral CSPRNG key and return a loud warning.
 func internalOBOKeyFromEnv(getenv func(string) string) (key []byte, warning string, err error) {
+	return resolveInternalOBOKey(getenv, "")
+}
+
+func resolveInternalOBOKey(getenv func(string) string, extraNonDevProfile string) (key []byte, warning string, err error) {
 	optOut := false
 	switch strings.TrimSpace(getenv(internalOBOAllowEphemeralEnv)) {
 	case "", "false":
@@ -42,12 +46,24 @@ func internalOBOKeyFromEnv(getenv func(string) string) (key []byte, warning stri
 		return nil, "", fmt.Errorf("%s must be true or false", internalOBOAllowEphemeralEnv)
 	}
 
-	nonDevProfile := ""
-	for _, envName := range []string{"OIDC_ISSUER_URL", "ELITEA_AUTH_CONFIG_FILE"} {
-		if strings.TrimSpace(getenv(envName)) != "" {
-			nonDevProfile = envName
-			break
+	nonDevProfile := extraNonDevProfile
+	if nonDevProfile == "" {
+		for _, envName := range []string{
+			"OIDC_ISSUER_URL",
+			"ELITEA_AUTH_CONFIG_FILE",
+			"SAML_ENTITY_ID",
+			"SAML_IDP_METADATA_URL",
+			"ELITEA_SAML_ENTITY_ID",
+			"ELITEA_SAML_METADATA_URL",
+		} {
+			if strings.TrimSpace(getenv(envName)) != "" {
+				nonDevProfile = envName
+				break
+			}
 		}
+	}
+	if nonDevProfile == "" && envTrue(getenv("ELITEA_SAML_ENABLED")) {
+		nonDevProfile = "ELITEA_SAML_ENABLED=true"
 	}
 	if nonDevProfile == "" && strings.EqualFold(strings.TrimSpace(getenv("ELITEA_DEPLOYMENT_MODE")), "production") {
 		nonDevProfile = "ELITEA_DEPLOYMENT_MODE=production"
@@ -119,8 +135,12 @@ type internalOBOComposition struct {
 	Verifier *v2mcp.InternalOBOVerifier
 }
 
-func internalOBOAtBoot(getenv func(string) string, pool *pgxpool.Pool) (internalOBOComposition, string, error) {
-	key, warning, err := internalOBOKeyFromEnv(getenv)
+func internalOBOAtBoot(getenv func(string) string, pool *pgxpool.Pool, extraNonDevProfile ...string) (internalOBOComposition, string, error) {
+	profile := ""
+	if len(extraNonDevProfile) > 0 {
+		profile = extraNonDevProfile[0]
+	}
+	key, warning, err := resolveInternalOBOKey(getenv, profile)
 	if err != nil {
 		return internalOBOComposition{}, "", err
 	}

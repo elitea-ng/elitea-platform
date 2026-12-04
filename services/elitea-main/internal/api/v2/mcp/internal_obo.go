@@ -131,10 +131,15 @@ func (c InternalOBOClaims) validShape() bool {
 	if len(c.TargetProjects) > MaxInternalOBOTargetProjects {
 		return false
 	}
+	seenTargets := make(map[int64]struct{}, len(c.TargetProjects))
 	for _, p := range c.TargetProjects {
-		if p <= 0 {
+		if p <= 0 || p == c.ProjectID {
 			return false
 		}
+		if _, duplicate := seenTargets[p]; duplicate {
+			return false
+		}
+		seenTargets[p] = struct{}{}
 	}
 	if len(c.AllowedOperations) == 0 || len(c.AllowedOperations) > len(allowedOBOOperations) {
 		return false
@@ -243,6 +248,19 @@ func (s *InternalOBOSigner) Mint(req InternalOBOMintRequest) (string, error) {
 		return "", errors.New("internal_obo: minted token exceeds byte limit")
 	}
 	return token, nil
+}
+
+// MintForClaim satisfies storage.InternalOBOIssuer so GetEliteaClientToken can
+// mint claim-bound eio1. internal OBO tokens for worker turns.
+func (s *InternalOBOSigner) MintForClaim(_ context.Context, actorUserID, projectID int64, executionID string, generation uint64, leaseExp time.Time) (string, error) {
+	return s.Mint(InternalOBOMintRequest{
+		Ctx:               executionID,
+		ActorUserID:       actorUserID,
+		ProjectID:         projectID,
+		AllowedOperations: []string{OBOOpRead, OBOOpBuild, OBOOpCredentials, OBOOpRun},
+		Epoch:             int64(generation),
+		ExecutionLeaseExp: leaseExp,
+	})
 }
 
 // Verify checks format, size bound, signature, shape, and time window of an eio1. token.
@@ -547,7 +565,7 @@ func (v *InternalOBOVerifier) ValidateOBO(ctx context.Context, token string, tar
 	user := auth.User{
 		ID:             userID,
 		UserID:         userID,
-		AuthType:       "token",
+		AuthType:       "internal_obo",
 		CredentialKind: auth.CredentialKindRun,
 	}
 	return user, ContextWithInternalOBOClaims(ctx, claims), nil
@@ -626,14 +644,24 @@ var endpointOperations = map[string]EndpointOperationPolicy{
 
 	// Internal toolkits & configurations
 	"get_elitea_core_toolkit_available_tools": {Class: OBOOpRead},
+	"get_elitea_core_toolkits":                {Class: OBOOpRead},
+	"get_elitea_core_tools":                   {Class: OBOOpRead},
 	"post_elitea_core_tools":                  {Class: OBOOpBuild},
 	"put_elitea_core_tool":                    {Class: OBOOpBuild},
+	"patch_elitea_core_tool":                  {Class: OBOOpBuild},
 	"get_configurations_available":            {Class: OBOOpRead},
+	"get_configurations_configurations":       {Class: OBOOpRead},
+	"get_configurations_configuration":        {Class: OBOOpRead},
+	"get_configurations_types":                {Class: OBOOpRead},
+	"get_configurations_models":               {Class: OBOOpRead},
+	"post_configurations_models":              {Class: OBOOpBuild},
 	"post_configurations_configurations":      {Class: OBOOpBuild},
 	"put_configurations_configuration":        {Class: OBOOpBuild},
 
 	// Notifications
 	"get_notifications_notifications": {Class: OBOOpRead},
+	"get_notifications_notification":  {Class: OBOOpRead},
+	"put_notifications_notification":  {Class: OBOOpBuild},
 
 	// Secrets: listing metadata allowed under credentials/read; secret material writes HARD-BLOCKED (#7228)
 	"get_secrets_secrets":  {Class: OBOOpCredentials},

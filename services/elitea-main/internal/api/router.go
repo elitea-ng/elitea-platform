@@ -6180,6 +6180,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.Get("/tools_list/default/{projectID}", mcpHandler.ToolsList)
 					r.Post("/tools_call/default/{projectID}", mcpHandler.ToolsCall)
 					r.Get("/internal_mcp_pat_status/prompt_lib/{projectID}/{toolkitType}", mcpHandler.InternalMCPPATStatus)
+					r.Post("/builder/changesets/{projectID}/{changesetID}/confirm", mcpHandler.ConfirmChangeset)
 				})
 
 				// Import wizard

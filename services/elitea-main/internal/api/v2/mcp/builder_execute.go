@@ -20,7 +20,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 const (
@@ -76,8 +78,6 @@ var builderAdvancedOperations = []builderOperationEntry{
 	{ID: "patch_elitea_core_skill", Summary: "Link or unlink skill version", Permission: "models.applications.skills.update"},
 	{ID: "post_configurations_configurations", Summary: "Create a non-secret configuration", Permission: "configurations.configurations.create"},
 	{ID: "put_configurations_configuration", Summary: "Update a non-secret configuration", Permission: "configurations.configurations.edit"},
-	{ID: "post_prompt_lib_generate_skill_draft", Summary: "Generate a skill draft", Permission: "models.applications.skills.create"},
-	{ID: "post_prompt_lib_generate_project_context_draft", Summary: "Generate a project context draft", Permission: "models.project_context.edit"},
 	{ID: "delete_prompt_lib_project-context", Summary: "Delete project context", Permission: "models.project_context.edit", Destructive: true},
 }
 
@@ -123,38 +123,153 @@ func WithBuilderAuditRecorder(rec audit.Recorder) Option {
 	}
 }
 
-func (h *Handler) callInternalBuilderTool(r *http.Request, projectID int64, target Tool, arguments map[string]any) map[string]any {
-	return h.callInternalTool(r, projectID, target, arguments, "builder", func(actorID int64) (internalApplicationExecution, error) {
-		return h.executeBuilderOperation(r, projectID, actorID, target.internalBuilderOperation, arguments)
+var (
+	builderSchemasOnce sync.Once
+	builderSchemas     map[internalBuilderOperation]*jsonschema.Schema
+	builderSchemasErr  error
+)
+
+func compiledBuilderSchema(op internalBuilderOperation) (*jsonschema.Schema, error) {
+	builderSchemasOnce.Do(func() {
+		builderSchemas = make(map[internalBuilderOperation]*jsonschema.Schema)
+		for _, tool := range internalBuilderTools() {
+			schemaBytes, err := json.Marshal(tool.InputSchema)
+			if err != nil {
+				builderSchemasErr = err
+				return
+			}
+			var doc any
+			if err := json.Unmarshal(schemaBytes, &doc); err != nil {
+				builderSchemasErr = err
+				return
+			}
+			compiler := jsonschema.NewCompiler()
+			urn := "urn:elitea:builder:" + string(tool.internalBuilderOperation)
+			if err := compiler.AddResource(urn, doc); err != nil {
+				builderSchemasErr = err
+				return
+			}
+			compiled, err := compiler.Compile(urn)
+			if err != nil {
+				builderSchemasErr = err
+				return
+			}
+			builderSchemas[tool.internalBuilderOperation] = compiled
+		}
 	})
+	if builderSchemasErr != nil {
+		return nil, builderSchemasErr
+	}
+	schema, ok := builderSchemas[op]
+	if !ok {
+		return nil, errors.New("unknown internal builder operation")
+	}
+	return schema, nil
+}
+
+func validateBuilderArguments(op internalBuilderOperation, projectID int64, arguments map[string]any) error {
+	schema, err := compiledBuilderSchema(op)
+	if err != nil {
+		return err
+	}
+	encoded, err := json.Marshal(arguments)
+	if err != nil {
+		return err
+	}
+	normalized := map[string]any{}
+	if err := json.Unmarshal(encoded, &normalized); err != nil {
+		return err
+	}
+	normalized["project_id"] = float64(projectID)
+	return schema.Validate(normalized)
+}
+
+func (h *Handler) callInternalBuilderTool(r *http.Request, projectID int64, target Tool, arguments map[string]any) map[string]any {
+	if arguments == nil {
+		arguments = make(map[string]any)
+	}
+	if supplied, present := arguments["project_id"]; present {
+		text := scalarArgument(supplied)
+		parsed, err := strconv.ParseInt(text, 10, 64)
+		if err != nil || parsed <= 0 {
+			return errorResult("project_id must be a positive integer; nothing was executed")
+		}
+		if parsed != projectID {
+			return errorResult("project_id must match the project in this MCP endpoint; nothing was executed")
+		}
+	}
+	arguments["project_id"] = json.Number(strconv.FormatInt(projectID, 10))
+
+	if err := validateBuilderArguments(target.internalBuilderOperation, projectID, arguments); err != nil {
+		return errorResult("builder arguments do not match the published schema; nothing was executed")
+	}
+
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		return errorResult("using internal MCP tool '" + target.Name + "' requires an authenticated caller; nothing was executed")
+	}
+	if h.permissions == nil {
+		return errorResult("this deployment cannot authorize using internal MCP tool '" + target.Name + "', so nothing was executed")
+	}
+	resolution, err := h.permissions.ResolvePermissions(
+		r.Context(), user, runPermissionMode, strconv.FormatInt(projectID, 10),
+	)
+	if err != nil {
+		return errorResult("your permissions for this project could not be resolved, so nothing was executed")
+	}
+	if resolution.UserID <= 0 {
+		return errorResult("your user identity could not be resolved, so nothing was executed")
+	}
+
+	execution, err := h.executeBuilderOperation(r, projectID, resolution.UserID, resolution.Permissions, target.internalBuilderOperation, arguments)
+	if err != nil {
+		return errorResult("the internal builder operation failed; nothing else was disclosed")
+	}
+	text := strings.TrimSpace(string(execution.body))
+	if execution.status == http.StatusNoContent && text == "" {
+		text = "{}"
+	}
+	if execution.status >= http.StatusInternalServerError || !json.Valid([]byte(text)) {
+		return errorResult("the internal builder operation failed; nothing else was disclosed")
+	}
+	if execution.status < http.StatusOK || execution.status >= http.StatusMultipleChoices {
+		return errorResult(text)
+	}
+	return map[string]any{
+		"content": []map[string]any{{"type": "text", "text": text}},
+	}
 }
 
 func (h *Handler) executeBuilderOperation(
 	r *http.Request,
 	projectID int64,
 	actorID int64,
+	actorPermissions []string,
 	op internalBuilderOperation,
 	args map[string]any,
 ) (internalApplicationExecution, error) {
 	ctx := r.Context()
 	switch op {
 	case internalBuilderFind:
-		return h.executeBuilderFind(r, projectID, actorID, args)
+		return h.executeBuilderFind(r, projectID, actorID, actorPermissions, args)
 	case internalBuilderRead:
-		return h.executeBuilderRead(ctx, projectID, actorID, args)
+		return h.executeBuilderRead(ctx, projectID, actorID, actorPermissions, args)
 	case internalBuilderPropose:
-		return h.executeBuilderPropose(ctx, projectID, actorID, args)
+		return h.executeBuilderPropose(ctx, projectID, actorID, actorPermissions, args)
 	case internalBuilderApply:
 		return h.executeBuilderApply(r, projectID, actorID, args)
 	case internalBuilderRef:
+		if len(actorPermissions) == 0 {
+			return jsonExecution(http.StatusForbidden, map[string]any{"error": "insufficient project permissions for builder_ref"})
+		}
 		return h.executeBuilderRef(args)
 	default:
 		return internalNotificationBadRequest("unknown builder operation")
 	}
 }
 
-func (h *Handler) hasPermissionForActor(ctx context.Context, projectID, actorID int64, required string) (bool, error) {
-	if required == "" {
+func (h *Handler) hasPermissionsForActor(ctx context.Context, projectID, actorID int64, required ...string) (bool, error) {
+	if len(required) == 0 {
 		return true, nil
 	}
 	if h.permissions == nil {
@@ -168,7 +283,61 @@ func (h *Handler) hasPermissionForActor(ctx context.Context, projectID, actorID 
 	if err != nil {
 		return false, err
 	}
-	return slices.Contains(res.Permissions, required), nil
+	return hasAllPermissions(res.Permissions, required...), nil
+}
+
+func hasAllPermissions(held []string, required ...string) bool {
+	for _, req := range required {
+		if req == "" {
+			continue
+		}
+		if !slices.Contains(held, req) {
+			return false
+		}
+	}
+	return true
+}
+
+func supportsBuilderMutation(entityType, op string) bool {
+	switch entityType {
+	case "agent", "pipeline", "skill", "project_context":
+		return op == "create" || op == "update" || op == "delete"
+	case "operation":
+		return op == "call"
+	default:
+		return false
+	}
+}
+
+func builderEntityPermissions(entityType, op string, after map[string]any, operationID string) []string {
+	if entityType == "operation" {
+		if p := lookupAdvancedOperationPermission(operationID); p != "" {
+			return []string{p}
+		}
+		return nil
+	}
+	primary := builderEntityPermission(entityType, op)
+	if primary == "" {
+		return nil
+	}
+	perms := []string{primary}
+	if (entityType == "agent" || entityType == "pipeline") && op == "update" && after != nil {
+		if _, hasName := after["name"]; hasName {
+			perms = append(perms, "models.applications.application.update")
+		} else if _, hasDesc := after["description"]; hasDesc {
+			perms = append(perms, "models.applications.application.update")
+		}
+	}
+	return perms
+}
+
+func builderApplicationUpdateNeedsAppWrite(before, after map[string]any) bool {
+	for k := range agentAppLevelFields {
+		if aVal, ok := after[k]; ok && fmt.Sprint(aVal) != fmt.Sprint(before[k]) {
+			return true
+		}
+	}
+	return false
 }
 
 func builderEntityPermission(entityType, op string) string {
@@ -236,7 +405,7 @@ func builderEntityPermission(entityType, op string) string {
 	return ""
 }
 
-func (h *Handler) executeBuilderFind(r *http.Request, projectID, actorID int64, args map[string]any) (internalApplicationExecution, error) {
+func (h *Handler) executeBuilderFind(r *http.Request, projectID, actorID int64, actorPermissions []string, args map[string]any) (internalApplicationExecution, error) {
 	ctx := r.Context()
 	entityType, _ := args["entity_type"].(string)
 	if !slices.Contains(builderEntityTypes, entityType) {
@@ -252,7 +421,7 @@ func (h *Handler) executeBuilderFind(r *http.Request, projectID, actorID int64, 
 	queryText, _ := args["query"].(string)
 	queryText = strings.TrimSpace(queryText)
 
-	if allowed, err := h.hasPermissionForActor(ctx, projectID, actorID, builderEntityPermission(entityType, "find")); err != nil || !allowed {
+	if !hasAllPermissions(actorPermissions, builderEntityPermission(entityType, "find")) {
 		return jsonExecution(http.StatusForbidden, map[string]any{"error": "insufficient permissions for entity_type"})
 	}
 
@@ -511,12 +680,12 @@ func findBuilderOperations(query string, limit int) []map[string]any {
 	return out
 }
 
-func (h *Handler) executeBuilderRead(ctx context.Context, projectID, actorID int64, args map[string]any) (internalApplicationExecution, error) {
+func (h *Handler) executeBuilderRead(ctx context.Context, projectID, actorID int64, actorPermissions []string, args map[string]any) (internalApplicationExecution, error) {
 	entityType, _ := args["entity_type"].(string)
 	if !slices.Contains(builderEntityTypes, entityType) {
 		return internalNotificationBadRequest("invalid entity_type")
 	}
-	if allowed, err := h.hasPermissionForActor(ctx, projectID, actorID, builderEntityPermission(entityType, "read")); err != nil || !allowed {
+	if !hasAllPermissions(actorPermissions, builderEntityPermission(entityType, "read")) {
 		return jsonExecution(http.StatusForbidden, map[string]any{"error": "insufficient permissions to read entity"})
 	}
 	entityID, _ := integerArg(args["entity_id"])
@@ -768,7 +937,7 @@ func (h *Handler) readBuilderState(
 	return builderStateSnapshot{ErrorBody: map[string]any{"error": "unsupported entity_type"}}, http.StatusBadRequest, nil
 }
 
-func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID int64, args map[string]any) (internalApplicationExecution, error) {
+func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID int64, actorPermissions []string, args map[string]any) (internalApplicationExecution, error) {
 	if h.builderChangesets == nil {
 		return internalApplicationExecution{}, errors.New("builder changeset store unavailable")
 	}
@@ -807,15 +976,20 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID 
 		})
 	}
 
-	// Guard 2: RBAC check for target (entity_type, op).
-	perm := builderEntityPermission(entityType, op)
-	if entityType == "operation" {
-		perm = lookupAdvancedOperationPermission(entityName)
+	// Guard 1b: reject unsupported (entity_type, op) pairs before staging a changeset.
+	if !supportsBuilderMutation(entityType, op) {
+		return jsonExecution(http.StatusBadRequest, map[string]any{
+			"status":  "invalid",
+			"message": fmt.Sprintf("%s is not directly supported for %s; use entity_type='operation'", op, entityType),
+		})
 	}
-	if perm == "" {
+
+	// Guard 2: RBAC check for target (entity_type, op) and changed app-level fields.
+	perms := builderEntityPermissions(entityType, op, changes, entityName)
+	if len(perms) == 0 {
 		return internalNotificationBadRequest("unsupported (entity_type, op) combination")
 	}
-	if allowed, err := h.hasPermissionForActor(ctx, projectID, actorID, perm); err != nil || !allowed {
+	if !hasAllPermissions(actorPermissions, perms...) {
 		return jsonExecution(http.StatusForbidden, map[string]any{"error": "insufficient permissions to propose change"})
 	}
 
@@ -1097,26 +1271,40 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID, actorID int64,
 		}
 	}
 
-	// Re-check RBAC immediately inside apply path before atomic claim.
-	perm := builderEntityPermission(preview.EntityType, preview.Op)
+	// Re-check live RBAC immediately inside apply path (including application.update when
+	// name/description change) before acquiring the apply lease.
+	var beforeMap map[string]any
+	if len(preview.BeforeJSON) > 0 {
+		_ = json.Unmarshal(preview.BeforeJSON, &beforeMap)
+	}
+	requiredPerms := []string{builderEntityPermission(preview.EntityType, preview.Op)}
 	if preview.EntityType == "operation" {
 		opName, _ := afterMap["operation_id"].(string)
-		perm = lookupAdvancedOperationPermission(opName)
+		requiredPerms = []string{lookupAdvancedOperationPermission(opName)}
+	} else if (preview.EntityType == "agent" || preview.EntityType == "pipeline") && preview.Op == "update" &&
+		builderApplicationUpdateNeedsAppWrite(beforeMap, afterMap) {
+		requiredPerms = append(requiredPerms, "models.applications.application.update")
 	}
-	if allowed, err := h.hasPermissionForActor(ctx, projectID, actorID, perm); err != nil || !allowed {
+	if len(requiredPerms) == 0 || requiredPerms[0] == "" {
+		return internalNotificationBadRequest("unsupported changeset operation")
+	}
+	if allowed, err := h.hasPermissionsForActor(ctx, projectID, actorID, requiredPerms...); err != nil || !allowed {
 		return jsonExecution(http.StatusForbidden, map[string]any{"error": "insufficient permissions inside builder_apply"})
 	}
 
-	// Check optimistic revision lock on update/delete before claiming.
-	if (preview.Op == "update" || preview.Op == "delete") && len(preview.BeforeJSON) > 0 && preview.EntityType != "project_context" && preview.EntityID != nil {
+	// Check optimistic revision lock on update/delete (including project_context) before acquiring lease.
+	if (preview.Op == "update" || preview.Op == "delete") && len(preview.BeforeJSON) > 0 &&
+		(preview.EntityType == "project_context" || preview.EntityID != nil) {
+		var targetEntityID int64
+		if preview.EntityID != nil {
+			targetEntityID = *preview.EntityID
+		}
 		var verID int64
 		if preview.VersionID != nil {
 			verID = *preview.VersionID
 		}
-		var expectedBefore map[string]any
-		_ = json.Unmarshal(preview.BeforeJSON, &expectedBefore)
-		expectedRev, _ := canonicalRevisionSHA256(RedactSecretFields(expectedBefore))
-		snap, status, err := h.readBuilderState(ctx, projectID, actorID, preview.EntityType, *preview.EntityID, verID, "")
+		expectedRev, _ := canonicalRevisionSHA256(RedactSecretFields(beforeMap))
+		snap, status, err := h.readBuilderState(ctx, projectID, actorID, preview.EntityType, targetEntityID, verID, "")
 		if err != nil {
 			return internalApplicationExecution{}, err
 		}
@@ -1132,7 +1320,8 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID, actorID int64,
 		}
 	}
 
-	// Atomic claim: guarantees at-most-once execution across concurrent builder_apply calls.
+	// Phase 1: acquire atomic applying lease (prevents concurrent double-apply while remaining
+	// recoverable if downstream fails before any mutation commits).
 	claimed, err := h.builderChangesets.ClaimApply(ctx, projectID, actorID, changesetID, now)
 	if err != nil {
 		switch {
@@ -1144,6 +1333,8 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID, actorID int64,
 			})
 		case errors.Is(err, ErrChangesetAlreadyApplied):
 			return jsonExecution(http.StatusConflict, map[string]any{"error": "changeset already applied"})
+		case errors.Is(err, ErrChangesetApplying):
+			return jsonExecution(http.StatusConflict, map[string]any{"error": "changeset apply is already in progress"})
 		case errors.Is(err, ErrChangesetNotFound):
 			return jsonExecution(http.StatusNotFound, map[string]any{"error": "changeset not found or expired"})
 		default:
@@ -1151,16 +1342,28 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID, actorID int64,
 		}
 	}
 
-	var beforeMap map[string]any
+	var claimedBefore map[string]any
 	if len(claimed.BeforeJSON) > 0 {
-		_ = json.Unmarshal(claimed.BeforeJSON, &beforeMap)
+		_ = json.Unmarshal(claimed.BeforeJSON, &claimedBefore)
 	}
-	res, appliedName, err := h.dispatchClaimedChangeset(ctx, projectID, actorID, claimed, beforeMap, afterMap)
-	if err != nil {
+	res, appliedName, mutated, err := h.dispatchClaimedChangeset(ctx, projectID, actorID, claimed, claimedBefore, afterMap)
+	if err != nil || res.status >= http.StatusBadRequest {
+		if mutated {
+			// A prior sub-step already committed: finalize applied so replay cannot double-mutate.
+			_ = h.builderChangesets.CompleteApply(ctx, projectID, actorID, claimed.ID, claimed.ApplyingLeaseID, time.Now().UTC())
+		} else {
+			// Pre-mutation error: release lease cleanly so retryable errors do not brick the changeset.
+			_ = h.builderChangesets.ReleaseClaim(ctx, projectID, actorID, claimed.ID, claimed.ApplyingLeaseID)
+		}
+		return res, err
+	}
+
+	// Phase 2: finalize durable applied state + applied_at under matching lease.
+	if err := h.builderChangesets.CompleteApply(ctx, projectID, actorID, claimed.ID, claimed.ApplyingLeaseID, time.Now().UTC()); err != nil {
 		return internalApplicationExecution{}, err
 	}
 
-	if h.builderAudit != nil && res.status < http.StatusBadRequest {
+	if h.builderAudit != nil {
 		var auditName string
 		if appliedName != "" {
 			auditName = appliedName
@@ -1186,22 +1389,27 @@ func (h *Handler) dispatchClaimedChangeset(
 	projectID, actorID int64,
 	cs *BuilderChangeset,
 	before, after map[string]any,
-) (internalApplicationExecution, string, error) {
+) (internalApplicationExecution, string, bool, error) {
 	switch cs.EntityType {
 	case "agent", "pipeline":
 		return h.applyApplicationChangeset(ctx, projectID, actorID, cs, before, after)
 	case "skill":
-		return h.applySkillChangeset(ctx, projectID, actorID, cs, after)
+		res, name, err := h.applySkillChangeset(ctx, projectID, actorID, cs, after)
+		mutated := err == nil && res.status >= http.StatusOK && res.status < http.StatusBadRequest
+		return res, name, mutated, err
 	case "project_context":
-		return h.applyProjectContextChangeset(ctx, projectID, actorID, cs, after)
+		res, name, err := h.applyProjectContextChangeset(ctx, projectID, actorID, cs, after)
+		mutated := err == nil && res.status >= http.StatusOK && res.status < http.StatusBadRequest
+		return res, name, mutated, err
 	case "operation":
 		opID, _ := after["operation_id"].(string)
 		opArgs, _ := after["arguments"].(map[string]any)
 		res, err := h.applyAdvancedOperation(ctx, projectID, actorID, opID, opArgs)
-		return res, opID, err
+		mutated := err == nil && res.status >= http.StatusOK && res.status < http.StatusBadRequest
+		return res, opID, mutated, err
 	default:
 		res, err := internalNotificationBadRequest("unsupported changeset entity_type")
-		return res, "", err
+		return res, "", false, err
 	}
 }
 
@@ -1210,9 +1418,9 @@ func (h *Handler) applyApplicationChangeset(
 	projectID, actorID int64,
 	cs *BuilderChangeset,
 	before, after map[string]any,
-) (internalApplicationExecution, string, error) {
+) (internalApplicationExecution, string, bool, error) {
 	if h.internalApplications == nil {
-		return internalApplicationExecution{}, "", errors.New("internal application executor unavailable")
+		return internalApplicationExecution{}, "", false, errors.New("internal application executor unavailable")
 	}
 	actor := strconv.FormatInt(actorID, 10)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
@@ -1239,37 +1447,20 @@ func (h *Handler) applyApplicationChangeset(
 		}
 		res, err := h.internalApplications.Execute(ctx, projectID, actorID, internalCreateApplication, createArgs)
 		name, _ := after["name"].(string)
-		return res, name, err
+		mutated := err == nil && res.status >= http.StatusOK && res.status < http.StatusBadRequest
+		return res, name, mutated, err
 
 	case "update":
 		if cs.EntityID == nil {
 			res, err := internalNotificationBadRequest("missing entity_id")
-			return res, "", err
+			return res, "", false, err
 		}
 		appID := *cs.EntityID
 		var lastRes internalApplicationExecution
-		appChanged := false
-		appUpdate := map[string]any{}
-		for k := range agentAppLevelFields {
-			if aVal, ok := after[k]; ok && fmt.Sprint(aVal) != fmt.Sprint(before[k]) {
-				appUpdate[k] = aVal
-				appChanged = true
-			}
-		}
-		if appChanged {
-			pgExec, ok := h.internalApplications.(*postgresInternalApplicationExecutor)
-			if ok && pgExec.applications != nil {
-				appRes, err := invokeInternalHandler(ctx, http.MethodPut, nil, appUpdate, map[string]string{
-					"projectID":     projStr,
-					"applicationID": strconv.FormatInt(appID, 10),
-				}, pgExec.applications.Update)
-				if err != nil || appRes.status >= http.StatusBadRequest {
-					return appRes, "", err
-				}
-				lastRes = appRes
-			}
-		}
+		mutated := false
 
+		// Execute version instruction patch & version fields BEFORE app-level rename/description
+		// so optimistic expected_instructions_sha256 conflicts fail cleanly without partial writes.
 		if cs.VersionID != nil {
 			verID := *cs.VersionID
 			instrAfter, hasInstrAfter := after["instructions"].(string)
@@ -1287,8 +1478,9 @@ func (h *Handler) applyApplicationChangeset(
 					"replace_all":                  true,
 				})
 				if err != nil || patchRes.status >= http.StatusBadRequest {
-					return patchRes, "", err
+					return patchRes, "", mutated, err
 				}
+				mutated = true
 				lastRes = patchRes
 			}
 
@@ -1308,35 +1500,63 @@ func (h *Handler) applyApplicationChangeset(
 			if verFieldsChanged {
 				verRes, err := h.internalApplications.Execute(ctx, projectID, actorID, internalUpdateVersion, verUpdate)
 				if err != nil || verRes.status >= http.StatusBadRequest {
-					return verRes, "", err
+					return verRes, "", mutated, err
 				}
+				mutated = true
 				lastRes = verRes
 			}
 		}
+
+		appChanged := false
+		appUpdate := map[string]any{}
+		for k := range agentAppLevelFields {
+			if aVal, ok := after[k]; ok && fmt.Sprint(aVal) != fmt.Sprint(before[k]) {
+				appUpdate[k] = aVal
+				appChanged = true
+			}
+		}
+		if appChanged {
+			pgExec, ok := h.internalApplications.(*postgresInternalApplicationExecutor)
+			if !ok || pgExec.applications == nil {
+				res, err := internalNotificationBadRequest("application update handler unavailable")
+				return res, "", mutated, err
+			}
+			appRes, err := invokeInternalHandler(ctx, http.MethodPut, nil, appUpdate, map[string]string{
+				"projectID":     projStr,
+				"applicationID": strconv.FormatInt(appID, 10),
+			}, pgExec.applications.Update)
+			if err != nil || appRes.status >= http.StatusBadRequest {
+				return appRes, "", mutated, err
+			}
+			mutated = true
+			lastRes = appRes
+		}
+
 		if lastRes.status == 0 {
 			res, err := jsonExecution(http.StatusOK, map[string]any{"status": "applied", "changeset_id": cs.ID})
-			return res, "", err
+			return res, "", mutated, err
 		}
 		name, _ := after["name"].(string)
-		return lastRes, name, nil
+		return lastRes, name, mutated, nil
 
 	case "delete":
 		if cs.EntityID == nil {
 			res, err := internalNotificationBadRequest("missing entity_id")
-			return res, "", err
+			return res, "", false, err
 		}
 		pgExec, ok := h.internalApplications.(*postgresInternalApplicationExecutor)
 		if !ok || pgExec.applications == nil {
-			return internalApplicationExecution{}, "", errors.New("application delete handler unavailable")
+			return internalApplicationExecution{}, "", false, errors.New("application delete handler unavailable")
 		}
 		res, err := invokeInternalHandler(ctx, http.MethodDelete, nil, nil, map[string]string{
 			"projectID":     projStr,
 			"applicationID": strconv.FormatInt(*cs.EntityID, 10),
 		}, pgExec.applications.Delete)
-		return res, "", err
+		mutated := err == nil && res.status >= http.StatusOK && res.status < http.StatusBadRequest
+		return res, "", mutated, err
 	}
 	res, err := internalNotificationBadRequest("unsupported application op")
-	return res, "", err
+	return res, "", false, err
 }
 
 func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID int64, cs *BuilderChangeset, after map[string]any) (internalApplicationExecution, string, error) {
@@ -1364,13 +1584,22 @@ func (h *Handler) applySkillChangeset(ctx context.Context, projectID, actorID in
 			return res, "", err
 		}
 		args := map[string]any{"skill_id": *cs.EntityID}
-		if cs.VersionID != nil {
-			args["version_id"] = *cs.VersionID
-		}
-		for k, v := range after {
-			if k == "name" || k == "description" || k == "instructions" || k == "tags" || k == "meta" {
+		for k := range skillAppLevelFields {
+			if v, ok := after[k]; ok {
 				args[k] = v
 			}
+		}
+		ver := map[string]any{}
+		if cs.VersionID != nil {
+			ver["id"] = *cs.VersionID
+		}
+		for k := range skillVersionLevelFields {
+			if v, ok := after[k]; ok {
+				ver[k] = v
+			}
+		}
+		if len(ver) > 0 {
+			args["version"] = ver
 		}
 		res, err := h.internalSkills.Execute(ctx, projectID, actorID, internalUpdateSkill, args)
 		name, _ := after["name"].(string)
@@ -1592,6 +1821,94 @@ func decodeErrorMap(raw []byte) map[string]any {
 		return body
 	}
 	return map[string]any{"error": string(raw)}
+}
+
+// ConfirmChangeset records explicit user confirmation for a destructive builder
+// changeset. It is exposed strictly on authenticated user routes (never eio1. or
+// CredentialKindRun) and re-checks target RBAC and ownership before confirming.
+func (h *Handler) ConfirmChangeset(w http.ResponseWriter, r *http.Request) {
+	if h == nil || h.builderChangesets == nil || h.permissions == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "builder changeset service unavailable"})
+		return
+	}
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
+		return
+	}
+	if _, isOBO := InternalOBOClaimsFromContext(r.Context()); isOBO || user.CredentialKind == auth.CredentialKindRun {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "internal run tokens cannot confirm destructive changesets",
+		})
+		return
+	}
+	projectID, ok := runProjectID(r)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid projectID"})
+		return
+	}
+	changesetID := strings.TrimSpace(chi.URLParam(r, "changesetID"))
+	if len(changesetID) != 32 || !isHex(changesetID) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "changesetID must be a 32-character hex string"})
+		return
+	}
+	resolution, err := h.permissions.ResolvePermissions(
+		r.Context(), user, runPermissionMode, strconv.FormatInt(projectID, 10),
+	)
+	if err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "permission resolution failed"})
+		return
+	}
+	if resolution.UserID <= 0 {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unresolvable user"})
+		return
+	}
+
+	now := time.Now().UTC()
+	cs, err := h.builderChangesets.Get(r.Context(), projectID, changesetID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to load changeset"})
+		return
+	}
+	if cs == nil || cs.UserID != resolution.UserID || !cs.ExpiresAt.After(now) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "changeset not found or expired"})
+		return
+	}
+	if cs.Applied {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "changeset already applied"})
+		return
+	}
+	var afterMap, beforeMap map[string]any
+	if len(cs.AfterJSON) > 0 {
+		_ = json.Unmarshal(cs.AfterJSON, &afterMap)
+	}
+	if len(cs.BeforeJSON) > 0 {
+		_ = json.Unmarshal(cs.BeforeJSON, &beforeMap)
+	}
+	opName, _ := afterMap["operation_id"].(string)
+	required := builderEntityPermissions(cs.EntityType, cs.Op, afterMap, opName)
+	if (cs.EntityType == "agent" || cs.EntityType == "pipeline") && cs.Op == "update" &&
+		builderApplicationUpdateNeedsAppWrite(beforeMap, afterMap) {
+		required = append(required, "models.applications.application.update")
+	}
+	if len(required) == 0 || !hasAllPermissions(resolution.Permissions, required...) {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "insufficient permissions to confirm changeset"})
+		return
+	}
+	confirmed, err := h.builderChangesets.Confirm(r.Context(), projectID, resolution.UserID, changesetID, now)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to confirm changeset"})
+		return
+	}
+	if !confirmed {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "changeset could not be confirmed"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":       "confirmed",
+		"changeset_id": changesetID,
+		"confirmed_by": resolution.UserID,
+	})
 }
 
 var _ = pgxpool.Pool{}

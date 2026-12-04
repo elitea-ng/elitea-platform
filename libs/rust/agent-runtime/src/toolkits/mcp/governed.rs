@@ -286,6 +286,7 @@ impl GovernedServer {
             requested_scopes: base.requested_scopes.clone(),
             static_headers: reqwest_mcp::header::HeaderMap::new(),
             access_token: Some(token),
+            internal_run_token: None,
             oauth_client: None,
             toolkit_id: base.toolkit_id,
             tool_list_ttl: None,

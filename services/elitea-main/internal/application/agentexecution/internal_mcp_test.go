@@ -20,6 +20,7 @@ func TestCurrentInternalMCPSelectionBecomesExecutableReferences(t *testing.T) {
 		{"conversation flag", `{}`, `["internal_mcp"]`, 9},
 		{"skill builder", `{}`, `["skill_builder"]`, 1},
 		{"context builder", `{"meta":{"internal_tools":["project_context_builder"]}}`, `[]`, 1},
+		{"elitea builder", `{}`, `["elitea_builder"]`, 1},
 		{"deduplicated flags", `{"meta":{"internal_tools":["internal_mcp","skill_builder"]}}`, `["internal_mcp","project_context_builder"]`, 9},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

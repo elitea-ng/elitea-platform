@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -58,6 +59,7 @@ var rawCredentialValuePrefixes = []string{
 	"basic ",
 	"eio1.",
 	"er1.",
+	"elmrt_",
 	"sk-",
 	"ghp_",
 	"gho_",
@@ -70,6 +72,13 @@ var rawCredentialValuePrefixes = []string{
 	"aiza",
 	"-----begin ",
 }
+
+var (
+	pemPrivateKeyRe  = regexp.MustCompile(`(?is)-----BEGIN [A-Z0-9 _-]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 _-]*PRIVATE KEY-----|\z)`)
+	urlUserInfoRe    = regexp.MustCompile(`(?i)\b(https?|wss?|ftp|postgres(?:ql)?|mysql|redis|amqps?)://([^\s/"'@:]+):([^\s/@"']+)@`)
+	authSchemeRe     = regexp.MustCompile(`(?i)\b(bearer|basic)\s+([^\s"'` + "`" + `,;)}\]]+)`)
+	rawTokenInlineRe = regexp.MustCompile(`(?i)\b(?:eio1\.|er1\.|elmrt_|sk-|ghp_|gho_|ghu_|ghs_|glpat-|xoxb-|xoxp-|akia|aiza)[A-Za-z0-9._+/=-]{3,}`)
+)
 
 // isSecretReferenceValue returns true for vault placeholders like "{{secret.FOO}}".
 func isSecretReferenceValue(value string) bool {
@@ -155,8 +164,12 @@ func RedactSecretFields(value any) any {
 }
 
 func redactSecretValue(value any, key string, depth int) any {
-	if value == nil || depth > maxSecretScanDepth {
-		return value
+	if value == nil {
+		return nil
+	}
+	// Fail closed beyond maxSecretScanDepth so deeply nested payloads never leak unredacted strings.
+	if depth > maxSecretScanDepth {
+		return redactedSecretMask
 	}
 	switch typed := value.(type) {
 	case map[string]any:
@@ -185,7 +198,7 @@ func redactSecretValue(value any, key string, depth int) any {
 		if looksLikeRawCredentialValue(typed) {
 			return redactedSecretMask
 		}
-		return typed
+		return RedactCredentialString(typed)
 	default:
 		return value
 	}
@@ -198,26 +211,26 @@ func isSecretKeyContext(key string, value any) bool {
 	return false
 }
 
-// RedactCredentialString masks raw token prefixes inside arbitrary error or text strings.
+// RedactCredentialString masks PEM private keys, HTTP/URL userinfo credentials,
+// Bearer/Basic auth headers, and raw token prefixes anywhere inside arbitrary strings.
 func RedactCredentialString(text string) string {
-	if text == "" {
-		return ""
-	}
-	// Redact any inline eio1./er1. run tokens completely before returning to callers/LLM.
-	parts := strings.Fields(text)
-	changed := false
-	for i, part := range parts {
-		clean := strings.Trim(part, "\"'`,;()[]{}")
-		lower := strings.ToLower(clean)
-		if strings.HasPrefix(lower, "eio1.") || strings.HasPrefix(lower, "er1.") || strings.HasPrefix(lower, "sk-") || strings.HasPrefix(lower, "ghp_") {
-			parts[i] = strings.Replace(part, clean, redactedSecretMask, 1)
-			changed = true
-		}
-	}
-	if !changed {
+	if text == "" || isSecretReferenceValue(text) {
 		return text
 	}
-	return strings.Join(parts, " ")
+	out := pemPrivateKeyRe.ReplaceAllString(text, redactedSecretMask)
+	out = urlUserInfoRe.ReplaceAllString(out, "${1}://"+redactedSecretMask+"@")
+	out = authSchemeRe.ReplaceAllStringFunc(out, func(match string) string {
+		parts := authSchemeRe.FindStringSubmatch(match)
+		if len(parts) != 3 {
+			return redactedSecretMask
+		}
+		if isSecretReferenceValue(parts[2]) {
+			return match
+		}
+		return parts[1] + " " + redactedSecretMask
+	})
+	out = rawTokenInlineRe.ReplaceAllString(out, redactedSecretMask)
+	return out
 }
 
 // ContainsCredentialMaterial walks value and returns the dotted field path of the
@@ -227,8 +240,15 @@ func ContainsCredentialMaterial(value any) (string, bool) {
 }
 
 func findCredentialMaterial(value any, path string, depth int) (string, bool) {
-	if value == nil || depth > maxSecretScanDepth {
+	if value == nil {
 		return "", false
+	}
+	// Fail closed if nesting exceeds maxSecretScanDepth so smuggled secrets cannot hide past the bound.
+	if depth > maxSecretScanDepth {
+		if path == "" {
+			return "max_depth_exceeded", true
+		}
+		return path, true
 	}
 	switch typed := value.(type) {
 	case map[string]any:
@@ -267,7 +287,7 @@ func findCredentialMaterial(value any, path string, depth int) (string, bool) {
 		if leafKey != "" && isSecretFieldName(leafKey) {
 			return path, true
 		}
-		if looksLikeRawCredentialValue(trimmed) {
+		if looksLikeRawCredentialValue(trimmed) || RedactCredentialString(trimmed) != trimmed {
 			if path == "" {
 				return "value", true
 			}

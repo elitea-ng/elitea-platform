@@ -16,6 +16,7 @@ var internalBuilders = []InternalBuilder{
 	{"notifications", "notifications", "Elitea Notifications"},
 	{"skills", "elitea_core/skills", "Elitea Skills"},
 	{"project_context", "elitea_core/project_context", "Elitea Project Context"},
+	{"builder", "elitea_core/builder", "Elitea Builder"},
 }
 
 const InternalBuilderTypePrefix = "mcp_elitea_internal_"
