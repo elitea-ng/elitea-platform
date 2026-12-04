@@ -347,7 +347,12 @@ func TestSignalMetricsTablesCoverTheCode(t *testing.T) {
 			t.Errorf("ingest rejects with reason %q, which has no row in rejectionReasons", r)
 		}
 	}
+	components := map[string]bool{}
 	for _, d := range Builtin().Detectors() {
+		components[d.Component] = true
+	}
+	for c := range components {
+		d := Detector{Component: c}
 		w, ok := detectorComponents[d.Component]
 		if !ok {
 			t.Errorf("detector component %q has no row in detectorComponents", d.Component)

@@ -77,6 +77,10 @@ var MetricComponents = []string{"main", "gateway", "worker", "egress", "schedule
 var detectorComponents = map[string]string{
 	"main":              "main",
 	"gateway-guardrail": "gateway",
+	// The gateway's admission refusals and provider filter results
+	// (#2346, #2354).
+	"gateway-admission":       "gateway",
+	"gateway-provider-filter": "gateway",
 }
 
 // The lag sources (the source label of the lag gauge).

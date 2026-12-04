@@ -17,7 +17,9 @@ package securitysignal
 // template become the labels "stage:<stage>" and "route:<template>", first,
 // before the detector's labels (ingest keeps at most 16 and counts what it
 // drops). The confidence on the wire is not used: the registry declares
-// the confidence of each detector (ADR-0058 decision 1).
+// the confidence of each detector (ADR-0058 decision 1). A resource.*
+// signal whose route is one of the gateway's routes also names it as
+// signal.api.
 
 import (
 	"bytes"
@@ -27,6 +29,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
 // GatewaySignalWireVersion is the version of the wire type Main decodes.
@@ -152,6 +156,13 @@ func DecodeGatewaySignal(subject, eventID string, body []byte) (Input, error) {
 		}
 	}
 	in.Labels = append(in.Labels, w.Labels...)
+	// A refusal of a call names the gateway route it refused as signal.api
+	// (OCSF api of API Activity; ADR-0058 E1.5, issue 2346), only when the
+	// route is one of the gateway router's own (guardrailoutcome.GatewayRoutes).
+	if strings.HasPrefix(w.Type, "resource.") && guardrailoutcome.IsGatewayRoute(w.Route) {
+		in.API = w.Route
+		in.gatewayAPI = true
+	}
 	if l := w.Locator; l != nil {
 		if l.PartIndex == nil || l.Start == nil || l.End == nil || *l.PartIndex < 0 || *l.Start < 0 || *l.End < *l.Start {
 			return bad("locator")
