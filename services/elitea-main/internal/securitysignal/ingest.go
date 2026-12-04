@@ -257,7 +257,7 @@ type CachedSeverityOverrides interface {
 }
 
 // ErrSeverityOverridesUnavailable reports that no override set was ever
-// read (platformconfig.SeverityOverrideCache before its first good read).
+// read (signalconfig.SeverityOverrideCache before its first good read).
 var ErrSeverityOverridesUnavailable = errors.New("security signal severity overrides are not available")
 
 // ReasonSeverityOverrides is the refusal reason of a signal ingested while

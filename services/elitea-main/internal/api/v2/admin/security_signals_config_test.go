@@ -16,8 +16,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 const securitySignalsValuesPath = "/admin/plugin_config_values/administration/security_signals"
@@ -51,7 +51,7 @@ func TestSecuritySignalsSectionDeclaresEveryKeyWithItsDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	index := slices.IndexFunc(schema.Sections, func(s schemaSection) bool {
-		return s.ID == platformconfig.SectionSecuritySignals
+		return s.ID == signalconfig.SectionSecuritySignals
 	})
 	if index < 0 {
 		t.Fatal("the security_signals section is not in the schema list")
@@ -65,17 +65,17 @@ func TestSecuritySignalsSectionDeclaresEveryKeyWithItsDefault(t *testing.T) {
 		t.Errorf("access = %+v, want security with platform.config.view/manage until E5.1", section.Access)
 	}
 	categories := []any{}
-	for _, c := range platformconfig.SignalCategories(securitysignal.Builtin()) {
+	for _, c := range signalconfig.SignalCategories(securitysignal.Builtin()) {
 		categories = append(categories, c)
 	}
 	// The documented defaults (audit-evidence-and-retention.mdx).
 	want := map[string]any{
-		platformconfig.KeySecuritySignalsEnabledCategories:   categories,
-		platformconfig.KeySecuritySignalsSeverityOverrides:   []any{},
-		platformconfig.KeySecuritySignalsCoalescingWindow:    float64(60),
-		platformconfig.KeySecuritySignalsContentLevelCeiling: "metadata",
-		platformconfig.KeySecuritySignalsDefaultIdentityMode: "identified",
-		platformconfig.KeySecuritySignalsAddressTruncation:   "truncated",
+		signalconfig.KeySecuritySignalsEnabledCategories:   categories,
+		signalconfig.KeySecuritySignalsSeverityOverrides:   []any{},
+		signalconfig.KeySecuritySignalsCoalescingWindow:    float64(60),
+		signalconfig.KeySecuritySignalsContentLevelCeiling: "metadata",
+		signalconfig.KeySecuritySignalsDefaultIdentityMode: "identified",
+		signalconfig.KeySecuritySignalsAddressTruncation:   "truncated",
 	}
 	var keys []string
 	for _, field := range section.Fields {
@@ -86,14 +86,14 @@ func TestSecuritySignalsSectionDeclaresEveryKeyWithItsDefault(t *testing.T) {
 		if string(encodedGot) != string(encodedWant) {
 			t.Errorf("%s default = %s, want %s", key, encodedGot, encodedWant)
 		}
-		if story, pending := platformconfig.SecuritySignalPendingKeys()[key]; pending {
+		if story, pending := signalconfig.SecuritySignalPendingKeys()[key]; pending {
 			if description, _ := field["description"].(string); !strings.Contains(description, story) {
 				t.Errorf("%s does not name the story that applies it (%s): %q", key, story, description)
 			}
 		}
 	}
-	if !slices.Equal(keys, platformconfig.SecuritySignalKeys()) {
-		t.Errorf("keys = %v, want %v", keys, platformconfig.SecuritySignalKeys())
+	if !slices.Equal(keys, signalconfig.SecuritySignalKeys()) {
+		t.Errorf("keys = %v, want %v", keys, signalconfig.SecuritySignalKeys())
 	}
 }
 
@@ -103,14 +103,14 @@ func TestSecuritySignalsSectionRefusesInvalidValuesNamingTheKey(t *testing.T) {
 		values map[string]any
 		key    string
 	}{
-		"severity urgent": {map[string]any{platformconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=urgent"}},
-			platformconfig.KeySecuritySignalsSeverityOverrides},
-		"window 0":    {map[string]any{platformconfig.KeySecuritySignalsCoalescingWindow: 0}, platformconfig.KeySecuritySignalsCoalescingWindow},
-		"ceiling all": {map[string]any{platformconfig.KeySecuritySignalsContentLevelCeiling: "all"}, platformconfig.KeySecuritySignalsContentLevelCeiling},
-		"unknown row": {map[string]any{platformconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied:blocked=high"}},
-			platformconfig.KeySecuritySignalsSeverityOverrides},
-		"floor lowered": {map[string]any{platformconfig.KeySecuritySignalsSeverityOverrides: []any{"platform.control_disabled=low"}},
-			platformconfig.KeySecuritySignalsSeverityOverrides},
+		"severity urgent": {map[string]any{signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=urgent"}},
+			signalconfig.KeySecuritySignalsSeverityOverrides},
+		"window 0":    {map[string]any{signalconfig.KeySecuritySignalsCoalescingWindow: 0}, signalconfig.KeySecuritySignalsCoalescingWindow},
+		"ceiling all": {map[string]any{signalconfig.KeySecuritySignalsContentLevelCeiling: "all"}, signalconfig.KeySecuritySignalsContentLevelCeiling},
+		"unknown row": {map[string]any{signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied:blocked=high"}},
+			signalconfig.KeySecuritySignalsSeverityOverrides},
+		"floor lowered": {map[string]any{signalconfig.KeySecuritySignalsSeverityOverrides: []any{"platform.control_disabled=low"}},
+			signalconfig.KeySecuritySignalsSeverityOverrides},
 	} {
 		recorder := configDo(t, router, http.MethodPut, securitySignalsValuesPath, map[string]any{"values": tc.values})
 		if recorder.Code != http.StatusBadRequest {

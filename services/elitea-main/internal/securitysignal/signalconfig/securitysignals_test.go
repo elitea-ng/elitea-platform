@@ -1,4 +1,4 @@
-package platformconfig
+package signalconfig
 
 import (
 	"errors"
@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -195,7 +196,7 @@ func TestParseSeverityOverrideErrors(t *testing.T) {
 // The typed reader returns the documented defaults before any save, and
 // reads what the save path accepts.
 func TestSecuritySignalSettingsDefaultsAndReader(t *testing.T) {
-	got := SecuritySignalSettingsFromValues(Values{})
+	got := SecuritySignalSettingsFromValues(platformconfig.Values{})
 	if got.CoalescingWindow != 60*time.Second || got.ContentLevelCeiling != "metadata" ||
 		got.DefaultIdentityMode != "identified" || got.AddressTruncation != "truncated" || len(got.SeverityOverrides) != 0 {
 		t.Errorf("defaults = %+v", got)
@@ -203,7 +204,7 @@ func TestSecuritySignalSettingsDefaultsAndReader(t *testing.T) {
 	if want := SignalCategories(securitysignal.Builtin()); fmt.Sprint(got.EnabledCategories) != fmt.Sprint(want) {
 		t.Errorf("enabled categories = %v, want every category %v", got.EnabledCategories, want)
 	}
-	read := SecuritySignalSettingsFromValues(Values{
+	read := SecuritySignalSettingsFromValues(platformconfig.Values{
 		KeySecuritySignalsEnabledCategories:   []any{"access", "nope"},
 		KeySecuritySignalsSeverityOverrides:   []any{authzDenied + "=high", "malformed"},
 		KeySecuritySignalsCoalescingWindow:    float64(120),

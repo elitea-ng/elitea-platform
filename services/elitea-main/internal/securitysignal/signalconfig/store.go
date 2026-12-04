@@ -1,4 +1,4 @@
-package repos
+package signalconfig
 
 // The security signal configuration (ADR-0058 decision 8, story E0.10a,
 // issue 2337): the config.changed event of a security_signals section save,
@@ -78,7 +78,7 @@ func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior p
 	if len(changed) == 0 {
 		changed = []string{"no_change"}
 	}
-	if _, ok := saved[platformconfig.KeySecuritySignalsSeverityOverrides]; ok {
+	if _, ok := saved[KeySecuritySignalsSeverityOverrides]; ok {
 		changed = append(changed, overrideChangeReasons(prior, platformconfig.Values(saved))...)
 	}
 	appender, err := securitySignalsAppender()
@@ -92,7 +92,7 @@ func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior p
 		Reasons:      changed,
 		PrincipalRef: author,
 		ResourceType: securitySignalsConfigResource,
-		ResourceID:   securitySignalsConfigResource + ":" + platformconfig.SectionSecuritySignals,
+		ResourceID:   securitySignalsConfigResource + ":" + SectionSecuritySignals,
 	}); err != nil {
 		return fmt.Errorf("security signals config: append the audit event: %w", err)
 	}
@@ -107,7 +107,7 @@ const maxOverrideReasons = 24
 func overrideChangeReasons(prior, saved platformconfig.Values) []string {
 	index := func(v platformconfig.Values) map[string]securitysignal.Severity {
 		out := map[string]securitysignal.Severity{}
-		for _, o := range platformconfig.SecuritySignalSettingsFromValues(v).SeverityOverrides {
+		for _, o := range SecuritySignalSettingsFromValues(v).SeverityOverrides {
 			target := o.Type
 			if o.RowKey != "" {
 				target += ":" + o.RowKey
@@ -165,8 +165,8 @@ func decodedJSONEqual(a, b any) bool {
 var ErrSecuritySignalProjectOverride = errors.New("security signal project override refused")
 
 // ListSecuritySignalProjectOverridesVia reads every project override row
-// (platformconfig.ProjectOverrideLoader).
-func ListSecuritySignalProjectOverridesVia(ctx context.Context, query platformconfig.QueryFunc) ([]platformconfig.ProjectSeverityOverride, error) {
+// (ProjectOverrideLoader).
+func ListSecuritySignalProjectOverridesVia(ctx context.Context, query platformconfig.QueryFunc) ([]ProjectSeverityOverride, error) {
 	return listProjectOverrides(ctx, query, `
 SELECT project_id, signal_type, row_key, severity, updated_by, updated_at
 FROM elitea_runtime.security_signal_project_settings
@@ -174,7 +174,7 @@ ORDER BY project_id, signal_type, row_key`)
 }
 
 // ListSecuritySignalProjectOverridesTx reads one project's rows.
-func ListSecuritySignalProjectOverridesTx(ctx context.Context, tx pgx.Tx, projectID int64) ([]platformconfig.ProjectSeverityOverride, error) {
+func ListSecuritySignalProjectOverridesTx(ctx context.Context, tx pgx.Tx, projectID int64) ([]ProjectSeverityOverride, error) {
 	return listProjectOverrides(ctx, txQuery(tx), `
 SELECT project_id, signal_type, row_key, severity, updated_by, updated_at
 FROM elitea_runtime.security_signal_project_settings
@@ -188,16 +188,16 @@ func txQuery(tx pgx.Tx) platformconfig.QueryFunc {
 	}
 }
 
-func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, sql string, args ...any) ([]platformconfig.ProjectSeverityOverride, error) {
+func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, sql string, args ...any) ([]ProjectSeverityOverride, error) {
 	rows, err := query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []platformconfig.ProjectSeverityOverride
+	var out []ProjectSeverityOverride
 	for rows.Next() {
 		var (
-			o        platformconfig.ProjectSeverityOverride
+			o        ProjectSeverityOverride
 			severity string
 			by       int64
 			at       time.Time
@@ -215,8 +215,8 @@ func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, s
 // SetSecuritySignalProjectOverrideTx writes one project override and its
 // config.changed event. It refuses an unknown type or row, a severity below
 // the platform's effective value of any row it changes (read in tx), and a
-// new row past platformconfig.MaxSeverityOverrides for the project.
-func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *securitysignal.Registry, projectID int64, o platformconfig.SeverityOverride, authorID int64) error {
+// new row past MaxSeverityOverrides for the project.
+func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *securitysignal.Registry, projectID int64, o SeverityOverride, authorID int64) error {
 	if projectID <= 0 || authorID <= 0 {
 		return fmt.Errorf("%w: a project and an author are required", ErrSecuritySignalProjectOverride)
 	}
@@ -228,21 +228,21 @@ func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *sec
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, int32(0x0303_2337), int32(projectID%(1<<31))); err != nil {
 		return fmt.Errorf("security signal project override: lock: %w", err)
 	}
-	values, err := platformconfig.LoadVia(ctx, txQuery(tx), platformconfig.SectionSecuritySignals)
+	values, err := platformconfig.LoadVia(ctx, txQuery(tx), SectionSecuritySignals)
 	if err != nil {
 		return fmt.Errorf("security signal project override: read the platform section: %w", err)
 	}
-	platform := platformconfig.SecuritySignalSettingsFromValues(values).SeverityOverrides
+	platform := SecuritySignalSettingsFromValues(values).SeverityOverrides
 	existing, err := ListSecuritySignalProjectOverridesTx(ctx, tx, projectID)
 	if err != nil {
 		return fmt.Errorf("security signal project override: read the project rows: %w", err)
 	}
-	set := platformconfig.NewSeverityOverrideSet(reg, platform, existing)
+	set := NewSeverityOverrideSet(reg, platform, existing)
 	if err := set.CheckProjectOverride(o); err != nil {
 		return fmt.Errorf("%w: %w", ErrSecuritySignalProjectOverride, err)
 	}
-	if !set.HasProjectOverride(projectID, o) && len(existing) >= platformconfig.MaxSeverityOverrides {
-		return fmt.Errorf("%w: a project holds at most %d overrides", ErrSecuritySignalProjectOverride, platformconfig.MaxSeverityOverrides)
+	if !set.HasProjectOverride(projectID, o) && len(existing) >= MaxSeverityOverrides {
+		return fmt.Errorf("%w: a project holds at most %d overrides", ErrSecuritySignalProjectOverride, MaxSeverityOverrides)
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by, updated_at)
@@ -270,11 +270,11 @@ WHERE project_id = $1 AND signal_type = $2 AND row_key = $3`, projectID, signalT
 	if tag.RowsAffected() == 0 {
 		return false, nil
 	}
-	o := platformconfig.SeverityOverride{Type: signalType, RowKey: rowKey}
+	o := SeverityOverride{Type: signalType, RowKey: rowKey}
 	return true, appendProjectOverrideEvent(ctx, tx, ActionSecuritySignalsProjectDeleted, projectID, o, authorID)
 }
 
-func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID int64, o platformconfig.SeverityOverride, authorID int64) error {
+func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID int64, o SeverityOverride, authorID int64) error {
 	reasons := []string{}
 	if auditReasonPart.MatchString(o.Type) {
 		reasons = append(reasons, "type:"+o.Type)

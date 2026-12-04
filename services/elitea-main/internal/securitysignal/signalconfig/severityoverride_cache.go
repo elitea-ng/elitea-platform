@@ -1,4 +1,4 @@
-package platformconfig
+package signalconfig
 
 import (
 	"context"
@@ -13,12 +13,13 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // ProjectOverrideLoader reads every row of the project override store
-// (repos.ListSecuritySignalProjectOverridesVia).
-type ProjectOverrideLoader func(ctx context.Context, query QueryFunc) ([]ProjectSeverityOverride, error)
+// (ListSecuritySignalProjectOverridesVia).
+type ProjectOverrideLoader func(ctx context.Context, query platformconfig.QueryFunc) ([]ProjectSeverityOverride, error)
 
 // SeverityOverrideCache is the per-replica copy of the platform's and every
 // project's severity overrides that ingest applies (securitysignal
@@ -95,7 +96,7 @@ func NewSeverityOverrideCache(cfg SeverityOverrideCacheConfig) *SeverityOverride
 		cfg.Registry = securitysignal.Builtin()
 	}
 	if cfg.TTL <= 0 {
-		cfg.TTL = DefaultSectionTTL
+		cfg.TTL = platformconfig.DefaultSectionTTL
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -119,20 +120,20 @@ func NewSeverityOverrideCache(cfg SeverityOverrideCacheConfig) *SeverityOverride
 // runner runs fn on one query executor, each call under its own savepoint
 // when it is a transaction's, so a failed read leaves that transaction
 // usable.
-type runner func(ctx context.Context, fn func(QueryFunc) error) error
+type runner func(ctx context.Context, fn func(platformconfig.QueryFunc) error) error
 
 func poolRunner(pool *pgxpool.Pool) runner {
-	return func(ctx context.Context, fn func(QueryFunc) error) error {
-		return fn(func(ctx context.Context, sql string, args ...any) (Rows, error) {
+	return func(ctx context.Context, fn func(platformconfig.QueryFunc) error) error {
+		return fn(func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
 			return pool.Query(ctx, sql, args...)
 		})
 	}
 }
 
 func txRunner(tx pgx.Tx) runner {
-	return func(ctx context.Context, fn func(QueryFunc) error) error {
+	return func(ctx context.Context, fn func(platformconfig.QueryFunc) error) error {
 		return pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
-			return fn(func(ctx context.Context, sql string, args ...any) (Rows, error) {
+			return fn(func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
 				return sp.Query(ctx, sql, args...)
 			})
 		})
@@ -303,23 +304,23 @@ func (c *SeverityOverrideCache) countFailure(ctx context.Context, kept bool) {
 // load reads the platform section and the project store. A table that does
 // not exist yet (a database without the migration) reads as empty.
 func (c *SeverityOverrideCache) load(ctx context.Context, run runner) (*SeverityOverrideSet, error) {
-	var values Values
-	err := run(ctx, func(query QueryFunc) error {
+	var values platformconfig.Values
+	err := run(ctx, func(query platformconfig.QueryFunc) error {
 		var err error
-		values, err = LoadVia(ctx, query, SectionSecuritySignals)
+		values, err = platformconfig.LoadVia(ctx, query, SectionSecuritySignals)
 		return err
 	})
-	if err != nil && !UndefinedTable(err) {
+	if err != nil && !platformconfig.UndefinedTable(err) {
 		return nil, fmt.Errorf("severity overrides: read the platform section: %w", err)
 	}
 	var projects []ProjectSeverityOverride
 	if c.projects != nil {
-		err = run(ctx, func(query QueryFunc) error {
+		err = run(ctx, func(query platformconfig.QueryFunc) error {
 			var err error
 			projects, err = c.projects(ctx, query)
 			return err
 		})
-		if err != nil && !UndefinedTable(err) {
+		if err != nil && !platformconfig.UndefinedTable(err) {
 			return nil, fmt.Errorf("severity overrides: read the project store: %w", err)
 		}
 	}

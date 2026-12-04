@@ -1,4 +1,4 @@
-package platformconfig
+package signalconfig
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -40,8 +41,8 @@ type fakeStore struct {
 	reads     atomic.Int32
 }
 
-func (s *fakeStore) run(ctx context.Context, fn func(QueryFunc) error) error {
-	return fn(func(ctx context.Context, sql string, args ...any) (Rows, error) {
+func (s *fakeStore) run(ctx context.Context, fn func(platformconfig.QueryFunc) error) error {
+	return fn(func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
 		s.reads.Add(1)
 		if s.fail.Load() {
 			return nil, errors.New("database unavailable")
@@ -161,9 +162,9 @@ func TestPendingSecuritySignalKeysAreReadByNothing(t *testing.T) {
 	if len(pending) != len(guards) {
 		t.Fatalf("pending keys %v; update this test with the key a story applied", pending)
 	}
-	readsSettings := regexp.MustCompile(`platformconfig\.(SecuritySignalSettings\w*|DefaultSecuritySignalSettings)\b`)
-	root := filepath.Join("..", "..")
-	allowed := []string{filepath.Join("internal", "platformconfig"), filepath.Join("internal", "api", "v2", "admin")}
+	readsSettings := regexp.MustCompile(`signalconfig\.(SecuritySignalSettings\w*|DefaultSecuritySignalSettings)\b`)
+	root := filepath.Join("..", "..", "..")
+	allowed := []string{filepath.Join("internal", "securitysignal", "signalconfig"), filepath.Join("internal", "api", "v2", "admin")}
 	for _, dir := range []string{"internal", "cmd"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -184,7 +185,7 @@ func TestPendingSecuritySignalKeysAreReadByNothing(t *testing.T) {
 				if _, ok := pending[key]; !ok {
 					t.Fatalf("%s is not pending; drop it from this test", key)
 				}
-				names := regexp.MustCompile(`platformconfig\.` + g.constant + `\b|"` + key + `"`)
+				names := regexp.MustCompile(`signalconfig\.` + g.constant + `\b|"` + key + `"`)
 				field := regexp.MustCompile(`\.` + g.field + `\b`)
 				if names.Match(body) || (settings && field.Match(body)) {
 					t.Errorf("%s reads %s, which SecuritySignalPendingKeys says nothing applies yet", rel, key)

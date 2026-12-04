@@ -13,11 +13,10 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 // installSecuritySignals installs the producers that derive security
@@ -54,8 +53,8 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *s
 	// The severity overrides (ADR-0058 decision 8): a per-replica cache read
 	// on the transaction of the first signal that finds it stale, primed
 	// before the server serves (primeSecuritySignalOverrides).
-	overrides := platformconfig.NewSeverityOverrideCache(platformconfig.SeverityOverrideCacheConfig{
-		Projects: repos.ListSecuritySignalProjectOverridesVia, Logger: logger,
+	overrides := signalconfig.NewSeverityOverrideCache(signalconfig.SeverityOverrideCacheConfig{
+		Projects: signalconfig.ListSecuritySignalProjectOverridesVia, Logger: logger,
 	})
 	ingester := securitysignal.NewIngester(securitysignal.IngesterConfig{
 		Keys: keySet, Logger: logger, Counters: evaluator, Now: now, Overrides: overrides,
@@ -76,7 +75,7 @@ func installSecuritySignals(lookup func(string) (string, bool), oneShot bool) *s
 type securitySignals struct {
 	keys      *keys.Set
 	ingester  *securitysignal.Ingester
-	overrides *platformconfig.SeverityOverrideCache
+	overrides *signalconfig.SeverityOverrideCache
 	uninstall func()
 }
 

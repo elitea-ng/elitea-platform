@@ -16,9 +16,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 func authzDenied(projectID int64) securitysignal.Input {
@@ -71,7 +71,7 @@ func savePlatformOverrides(t *testing.T, pool *pgxpool.Pool, entries ...string) 
 INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
 VALUES ($1, $2, $3::jsonb, (now() AT TIME ZONE 'UTC'), 'operator@example.com')
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`,
-		platformconfig.SectionSecuritySignals, platformconfig.KeySecuritySignalsSeverityOverrides, string(encoded)); err != nil {
+		signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsSeverityOverrides, string(encoded)); err != nil {
 		t.Fatalf("save the platform overrides: %v", err)
 	}
 }
@@ -79,8 +79,8 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`,
 func TestSeverityOverridesApplyAtIngest(t *testing.T) {
 	pool := securitysignal.LedgerPoolForTest(t)
 	ctx := context.Background()
-	cache := platformconfig.NewSeverityOverrideCache(platformconfig.SeverityOverrideCacheConfig{
-		Projects: repos.ListSecuritySignalProjectOverridesVia,
+	cache := signalconfig.NewSeverityOverrideCache(signalconfig.SeverityOverrideCacheConfig{
+		Projects: signalconfig.ListSecuritySignalProjectOverridesVia,
 	})
 	ing := securitysignal.NewIngester(securitysignal.IngesterConfig{
 		Keys: securitysignal.KeysForTest(), Overrides: cache, Now: steppingClock(),
@@ -112,8 +112,8 @@ func TestSeverityOverridesApplyAtIngest(t *testing.T) {
 	// A project override above the platform value: that project's rows get
 	// it, another project's keep the platform value.
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		return repos.SetSecuritySignalProjectOverrideTx(ctx, tx, nil, 41,
-			platformconfig.SeverityOverride{Type: "access.authz_denied", Severity: securitysignal.SeverityCritical}, 7)
+		return signalconfig.SetSecuritySignalProjectOverrideTx(ctx, tx, nil, 41,
+			signalconfig.SeverityOverride{Type: "access.authz_denied", Severity: securitysignal.SeverityCritical}, 7)
 	}); err != nil {
 		t.Fatalf("project override: %v", err)
 	}
@@ -141,12 +141,12 @@ func TestIngestRefusesWhileOverridesWereNeverRead(t *testing.T) {
 	pool := securitysignal.LedgerPoolForTest(t)
 	ctx := context.Background()
 	failing := true
-	cache := platformconfig.NewSeverityOverrideCache(platformconfig.SeverityOverrideCacheConfig{
-		Projects: func(ctx context.Context, q platformconfig.QueryFunc) ([]platformconfig.ProjectSeverityOverride, error) {
+	cache := signalconfig.NewSeverityOverrideCache(signalconfig.SeverityOverrideCacheConfig{
+		Projects: func(ctx context.Context, q platformconfig.QueryFunc) ([]signalconfig.ProjectSeverityOverride, error) {
 			if failing {
 				return nil, errors.New("project store unavailable")
 			}
-			return repos.ListSecuritySignalProjectOverridesVia(ctx, q)
+			return signalconfig.ListSecuritySignalProjectOverridesVia(ctx, q)
 		},
 	})
 	ing := securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: securitysignal.KeysForTest(), Overrides: cache})

@@ -1,4 +1,4 @@
-package platformconfig
+package signalconfig
 
 // Severity overrides (ADR-0058 decision 2, "Severity per event", and
 // decision 8; story E0.10a, issue 2337).

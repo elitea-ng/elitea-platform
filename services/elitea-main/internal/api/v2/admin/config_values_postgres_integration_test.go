@@ -50,6 +50,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 /* ── harness ───────────────────────────────────────────────────────────── */
@@ -857,7 +858,7 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// every web push dispatcher pass (platformconfig.LoadNotificationSettings).
 		"notifications": true,
 		// ADR-0058 decision 8 (#2337): every security signal ingest applies
-		// the severity overrides (platformconfig.SeverityOverrideCache).
+		// the severity overrides (signalconfig.SeverityOverrideCache).
 		"security_signals": true,
 	}
 	for id := range want {
@@ -1269,21 +1270,21 @@ func TestSecuritySignalsSaveStoresValuesWithOneConfigChangedEvent(t *testing.T) 
 	overrides := []any{"access.authz_denied=high", "access.escalation_refused:rejected:role_self_escalation=critical"}
 	recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
 		map[string]any{"values": map[string]any{
-			platformconfig.KeySecuritySignalsSeverityOverrides:   overrides,
-			platformconfig.KeySecuritySignalsContentLevelCeiling: "reference",
+			signalconfig.KeySecuritySignalsSeverityOverrides:   overrides,
+			signalconfig.KeySecuritySignalsContentLevelCeiling: "reference",
 		}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	body := decodeConfigBody(t, recorder)
-	if got, _ := json.Marshal(body.Values[platformconfig.KeySecuritySignalsSeverityOverrides]); string(got) !=
+	if got, _ := json.Marshal(body.Values[signalconfig.KeySecuritySignalsSeverityOverrides]); string(got) !=
 		`["access.authz_denied=high","access.escalation_refused:rejected:role_self_escalation=critical"]` {
 		t.Errorf("re-read overrides = %s", got)
 	}
-	if body.Values[platformconfig.KeySecuritySignalsDefaultIdentityMode] != "identified" {
-		t.Errorf("an unsaved key does not read as its default: %v", body.Values[platformconfig.KeySecuritySignalsDefaultIdentityMode])
+	if body.Values[signalconfig.KeySecuritySignalsDefaultIdentityMode] != "identified" {
+		t.Errorf("an unsaved key does not read as its default: %v", body.Values[signalconfig.KeySecuritySignalsDefaultIdentityMode])
 	}
-	if raw, ok := storedValueSQL(t, pool, platformconfig.SectionSecuritySignals, platformconfig.KeySecuritySignalsContentLevelCeiling); !ok || raw != `"reference"` {
+	if raw, ok := storedValueSQL(t, pool, signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsContentLevelCeiling); !ok || raw != `"reference"` {
 		t.Errorf("stored ceiling = %s, %v", raw, ok)
 	}
 	if spy.calls != 1 {
@@ -1311,8 +1312,8 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 	// A second save that changes one key names that key only.
 	recorder = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
 		map[string]any{"values": map[string]any{
-			platformconfig.KeySecuritySignalsSeverityOverrides:   overrides,
-			platformconfig.KeySecuritySignalsContentLevelCeiling: "excerpt",
+			signalconfig.KeySecuritySignalsSeverityOverrides:   overrides,
+			signalconfig.KeySecuritySignalsContentLevelCeiling: "excerpt",
 		}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("second PUT status = %d", recorder.Code)
@@ -1325,7 +1326,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 	// Lowering one override and removing the other names both.
 	recorder = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
 		map[string]any{"values": map[string]any{
-			platformconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=info"},
+			signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=info"},
 		}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("third PUT status = %d", recorder.Code)
@@ -1343,12 +1344,12 @@ func TestSecuritySignalsSaveRollsBackWhenTheAuditAppendFails(t *testing.T) {
 	pool, router, spy := securitySignalsEnvironment(t, false)
 	recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
 		map[string]any{"values": map[string]any{
-			platformconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=high"},
+			signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=high"},
 		}})
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("PUT status = %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
 	}
-	if raw, ok := storedValueSQL(t, pool, platformconfig.SectionSecuritySignals, platformconfig.KeySecuritySignalsSeverityOverrides); ok {
+	if raw, ok := storedValueSQL(t, pool, signalconfig.SectionSecuritySignals, signalconfig.KeySecuritySignalsSeverityOverrides); ok {
 		t.Fatalf("a save whose audit append failed stored %s", raw)
 	}
 	if spy.calls != 0 {

@@ -9,10 +9,10 @@ package admin
 // platform.config.manage can lower a non-floor type's severity. A floor
 // type's severity never goes below its registry default, and every save is
 // one config.changed security audit event in the save's transaction
-// (repos.RecordSecuritySignalsConfigChangeTx).
+// (signalconfig.RecordSecuritySignalsConfigChangeTx).
 //
 // Only the severity overrides take effect in this release: ingest applies
-// them through a per-replica cache (platformconfig.SeverityOverrideCache)
+// them through a per-replica cache (signalconfig.SeverityOverrideCache)
 // that a save on this replica drops at once and that other replicas read
 // again within 15 seconds. Each other field names the story that applies it.
 
@@ -26,9 +26,9 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
 )
 
 // WithSecuritySignalOverridesCache supplies the cache a security_signals
@@ -42,7 +42,7 @@ func WithSecuritySignalOverridesCache(cache SectionInvalidator) Option {
 }
 
 func (h *Handler) invalidateSecuritySignalOverrides(section string) {
-	if h.securitySignalOverrides != nil && section == platformconfig.SectionSecuritySignals {
+	if h.securitySignalOverrides != nil && section == signalconfig.SectionSecuritySignals {
 		h.securitySignalOverrides.Invalidate()
 	}
 }
@@ -50,7 +50,7 @@ func (h *Handler) invalidateSecuritySignalOverrides(section string) {
 // pendingFieldNote says, on a stored key nothing applies yet, which story
 // applies it.
 func pendingFieldNote(key string) string {
-	story, ok := platformconfig.SecuritySignalPendingKeys()[key]
+	story, ok := signalconfig.SecuritySignalPendingKeys()[key]
 	if !ok {
 		return ""
 	}
@@ -58,9 +58,9 @@ func pendingFieldNote(key string) string {
 }
 
 func securitySignalsSection() map[string]any {
-	const section = platformconfig.SectionSecuritySignals
-	defaults := platformconfig.DefaultSecuritySignalSettings()
-	categories := platformconfig.SignalCategories(securitysignal.Builtin())
+	const section = signalconfig.SectionSecuritySignals
+	defaults := signalconfig.DefaultSecuritySignalSettings()
+	categories := signalconfig.SignalCategories(securitysignal.Builtin())
 	enabled := make([]any, 0, len(defaults.EnabledCategories))
 	for _, c := range defaults.EnabledCategories {
 		enabled = append(enabled, c)
@@ -78,18 +78,18 @@ func securitySignalsSection() map[string]any {
 		"icon":  "shield",
 		"fields": []map[string]any{
 			{
-				"key":   platformconfig.KeySecuritySignalsEnabledCategories,
+				"key":   signalconfig.KeySecuritySignalsEnabledCategories,
 				"type":  "array",
 				"items": map[string]any{"type": "string", "enum": categories},
 				"title": "Enabled Categories",
 				"description": "The signal categories that are recorded. platform cannot be removed: it holds the " +
-					"floor types." + pendingFieldNote(platformconfig.KeySecuritySignalsEnabledCategories),
+					"floor types." + pendingFieldNote(signalconfig.KeySecuritySignalsEnabledCategories),
 				"section":  section,
 				"default":  enabled,
 				"maxItems": len(categories),
 			},
 			{
-				"key":   platformconfig.KeySecuritySignalsSeverityOverrides,
+				"key":   signalconfig.KeySecuritySignalsSeverityOverrides,
 				"type":  "array",
 				"items": map[string]any{"type": "string", "maxLength": 256},
 				"title": "Severity Overrides",
@@ -97,33 +97,33 @@ func securitySignalsSection() map[string]any {
 					"type:disposition=severity or type:disposition:value=severity changes one row. Severities: " +
 					"info, low, medium, high, critical. A one-row override wins over a whole-type override. A " +
 					"floor type cannot go below its default. A project can only raise a severity. At most " +
-					fmt.Sprint(platformconfig.MaxSeverityOverrides) + " entries.",
+					fmt.Sprint(signalconfig.MaxSeverityOverrides) + " entries.",
 				"section":  section,
 				"default":  []any{},
-				"maxItems": platformconfig.MaxSeverityOverrides,
+				"maxItems": signalconfig.MaxSeverityOverrides,
 			},
 			{
-				"key":   platformconfig.KeySecuritySignalsCoalescingWindow,
+				"key":   signalconfig.KeySecuritySignalsCoalescingWindow,
 				"type":  "integer",
 				"title": "Coalescing Window (seconds)",
 				"description": fmt.Sprintf("Repeats of one signal inside this window become one ledger row, for "+
 					"types without a window of their own. From %d to %d.%s",
-					platformconfig.MinSecuritySignalWindowSeconds, platformconfig.MaxSecuritySignalWindowSeconds,
-					pendingFieldNote(platformconfig.KeySecuritySignalsCoalescingWindow)),
+					signalconfig.MinSecuritySignalWindowSeconds, signalconfig.MaxSecuritySignalWindowSeconds,
+					pendingFieldNote(signalconfig.KeySecuritySignalsCoalescingWindow)),
 				"section": section,
-				"default": platformconfig.DefaultSecuritySignalWindowSeconds,
-				"minimum": platformconfig.MinSecuritySignalWindowSeconds,
-				"maximum": platformconfig.MaxSecuritySignalWindowSeconds,
+				"default": signalconfig.DefaultSecuritySignalWindowSeconds,
+				"minimum": signalconfig.MinSecuritySignalWindowSeconds,
+				"maximum": signalconfig.MaxSecuritySignalWindowSeconds,
 			},
-			enumField(platformconfig.KeySecuritySignalsContentLevelCeiling, "Content Level Ceiling",
+			enumField(signalconfig.KeySecuritySignalsContentLevelCeiling, "Content Level Ceiling",
 				"The most content a signal export may carry: metadata, a reference, or an excerpt.",
-				platformconfig.ContentLevels(), defaults.ContentLevelCeiling),
-			enumField(platformconfig.KeySecuritySignalsDefaultIdentityMode, "Default Identity Mode",
+				signalconfig.ContentLevels(), defaults.ContentLevelCeiling),
+			enumField(signalconfig.KeySecuritySignalsDefaultIdentityMode, "Default Identity Mode",
 				"Whether a new platform sink names people (identified) or uses pseudonyms (pseudonymous).",
-				platformconfig.IdentityModes(), defaults.DefaultIdentityMode),
-			enumField(platformconfig.KeySecuritySignalsAddressTruncation, "Address Truncation",
+				signalconfig.IdentityModes(), defaults.DefaultIdentityMode),
+			enumField(signalconfig.KeySecuritySignalsAddressTruncation, "Address Truncation",
 				"Exports keep /24 of an IPv4 and /48 of an IPv6 address (truncated) or the full address.",
-				platformconfig.AddressTruncations(), defaults.AddressTruncation),
+				signalconfig.AddressTruncations(), defaults.AddressTruncation),
 		},
 	}
 }
@@ -135,7 +135,7 @@ func enumField(key, title, description string, allowed []string, def string) map
 		"enum":        allowed,
 		"title":       title,
 		"description": description + pendingFieldNote(key),
-		"section":     platformconfig.SectionSecuritySignals,
+		"section":     signalconfig.SectionSecuritySignals,
 		"default":     def,
 	}
 }
@@ -144,16 +144,16 @@ func enumField(key, title, description string, allowed []string, def string) map
 // the registry with platform kept, override entries that address registered
 // rows with the floor rule, the window bounds and the enumerations.
 func validateSecuritySignalsValues(section string, values map[string]any) string {
-	if section != platformconfig.SectionSecuritySignals {
+	if section != signalconfig.SectionSecuritySignals {
 		return ""
 	}
-	return platformconfig.ValidateSecuritySignalsValues(securitysignal.Builtin(), values)
+	return signalconfig.ValidateSecuritySignalsValues(securitysignal.Builtin(), values)
 }
 
 // readSecuritySignalsPriorTx reads the section as stored before a save, for
 // the audit event's changed keys.
 func readSecuritySignalsPriorTx(ctx context.Context, tx pgx.Tx, section string) (platformconfig.Values, error) {
-	if section != platformconfig.SectionSecuritySignals {
+	if section != signalconfig.SectionSecuritySignals {
 		return nil, nil
 	}
 	// Saves of the section run one at a time, so each event's changed keys
@@ -168,10 +168,10 @@ func readSecuritySignalsPriorTx(ctx context.Context, tx pgx.Tx, section string) 
 
 // recordSecuritySignalsTx appends the save's config.changed event.
 func recordSecuritySignalsTx(ctx context.Context, tx pgx.Tx, section string, prior platformconfig.Values, values map[string]any, author string) error {
-	if section != platformconfig.SectionSecuritySignals {
+	if section != signalconfig.SectionSecuritySignals {
 		return nil
 	}
-	return repos.RecordSecuritySignalsConfigChangeTx(ctx, tx, prior, values, auditPrincipalRef(ctx, author))
+	return signalconfig.RecordSecuritySignalsConfigChangeTx(ctx, tx, prior, values, auditPrincipalRef(ctx, author))
 }
 
 // auditPrincipalRef is the author's user id, the form the project override

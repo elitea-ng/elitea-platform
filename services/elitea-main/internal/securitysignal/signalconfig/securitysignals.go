@@ -1,4 +1,4 @@
-package platformconfig
+package signalconfig
 
 // The `security_signals` section (ADR-0058 decision 8, story E0.10a, issue
 // 2337): the enabled categories, the severity overrides, the coalescing
@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -139,7 +140,7 @@ func DefaultSecuritySignalSettings() SecuritySignalSettings {
 // SecuritySignalSettingsFromValues reads the stored section. A value the
 // save path would refuse (only a hand-written row can hold one) reads as
 // the default; a malformed override entry is skipped.
-func SecuritySignalSettingsFromValues(v Values) SecuritySignalSettings {
+func SecuritySignalSettingsFromValues(v platformconfig.Values) SecuritySignalSettings {
 	s := DefaultSecuritySignalSettings()
 	if _, ok := v[KeySecuritySignalsEnabledCategories].([]any); ok {
 		known := s.EnabledCategories
@@ -169,7 +170,7 @@ func SecuritySignalSettingsFromValues(v Values) SecuritySignalSettings {
 	return s
 }
 
-func enumOr(v Values, key string, allowed []string, fallback string) string {
+func enumOr(v platformconfig.Values, key string, allowed []string, fallback string) string {
 	if got := v.String(key, ""); slices.Contains(allowed, got) {
 		return got
 	}
