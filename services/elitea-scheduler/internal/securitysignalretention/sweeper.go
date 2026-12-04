@@ -1,0 +1,462 @@
+// Package securitysignalretention deletes whole expired epochs of the
+// security signal ledger (elitea_runtime.security_signals, elitea-main
+// shared 0294; ADR-0058 decision 4 "Ledger" and decision 7 "Retention",
+// story E0.7a2, issue 2631).
+//
+// # What it deletes
+//
+// Each chain partition of the ledger (the platform partition '0' and one
+// per project) is cut into epochs: elitea-main opens a new epoch on the
+// first append after the open one is a week old (platform) or a month old
+// (project). This sweeper deletes an epoch only when it is
+//
+//   - CLOSED: below the partition head's epoch. The open epoch is never
+//     deleted, whatever its age: a partition with no new signal keeps its
+//     open epoch past the maximum until its next write. Idle rotation comes
+//     with the signed epoch link (E0.7b, issue 2332);
+//   - EXPIRED: its newest row (the highest partition_seq; recorded_at is set
+//     by the database under the head lock) was recorded before now minus the
+//     security_signal maximum of the platform retention row;
+//   - the OLDEST stored epoch of its partition, so a partition is pruned
+//     from its start and a later epoch never outlives a deletion gap.
+//
+// Epochs are never partly kept: the rows of a chosen epoch go in bounded
+// batches until none is left. A batch deletes the NEWEST rows of the epoch
+// first, so an interrupted pass leaves a prefix that still verifies from
+// partition_seq 1 (and only gets older), and the next pass finishes it.
+//
+// # Who decides
+//
+// The ledger's DELETE trigger asks elitea_runtime.security_signal_row_deletable
+// for every row (shared 0304 adds the expired-epoch case). That function is
+// the authority: the delete statement repeats it as a filter, so a policy
+// that was lengthened between two batches stops the deletion with no error,
+// and the rest of the epoch stays. This sweeper only picks candidates and
+// bounds the work. No database role or GRANT is involved: by default Main,
+// the scheduler and the gateway share one DSN, and the trigger is the
+// second lock behind this application rule. The scheduler writes nothing to
+// the ledger.
+//
+// # The policy
+//
+// The security_signal platform row is read whether or not an administrator
+// saved it (retentionpolicy.NewPlatformReader): the seeded 400 days is the
+// policy. Keep forever (a NULL maximum), a missing row or a missing table
+// deletes nothing.
+//
+// # Replicas
+//
+// Every batch is its own transaction that first takes a transaction-level
+// advisory lock for its partition (pg_try_advisory_xact_lock). A second
+// replica that finds the lock taken skips that partition for the pass, so
+// two sweepers never delete the same epoch at once and the newest-first
+// order holds. No transaction spans two batches.
+//
+// # Not here
+//
+// Legal holds pin epochs in E0.7c (issue 2333): until then no epoch is held.
+// The wait for an enabled export sink (E4.9, issue 2396) plugs into
+// Config.Hold. Project deletion (E0.16a, issue 2562) and the client-key
+// truncation (E7.4, issue 2432) are other stories.
+package securitysignalretention
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/routines"
+	"github.com/elitea-ng/elitea-platform/services/elitea-scheduler/internal/retentionpolicy"
+)
+
+// MinimumMaxAgeDays is the ADR-0058 floor of the security_signal maximum.
+// elitea-main refuses a shorter saved maximum; a shorter value read here
+// fails the pass rather than deleting younger signals.
+const MinimumMaxAgeDays = 30
+
+// Pass bounds applied when a field is zero.
+const (
+	DefaultInterval          = time.Hour
+	DefaultBatchSize         = 1000
+	DefaultMaxBatchesPerPass = 50
+	// candidatesPerScan bounds one candidate query (one epoch per partition).
+	candidatesPerScan = 100
+)
+
+// ledgerPresentSQL tells a database with the ledger (shared 0294) from one
+// without; the statements below name its tables.
+const ledgerPresentSQL = `SELECT to_regclass('elitea_runtime.security_signals') IS NOT NULL
+	AND to_regclass('elitea_runtime.security_signal_heads') IS NOT NULL`
+
+// candidatesSQL lists, per partition, its oldest stored epoch when that
+// epoch is closed and its newest row was recorded before $1, oldest first.
+// Both lateral reads walk the (partition, epoch, partition_seq) key.
+const candidatesSQL = `
+	SELECT h.partition, m.epoch, n.recorded_at
+	  FROM elitea_runtime.security_signal_heads AS h
+	 CROSS JOIN LATERAL (
+	       SELECT s.epoch FROM elitea_runtime.security_signals AS s
+	        WHERE s.partition = h.partition
+	        ORDER BY s.epoch, s.partition_seq
+	        LIMIT 1) AS m
+	 CROSS JOIN LATERAL (
+	       SELECT s.recorded_at FROM elitea_runtime.security_signals AS s
+	        WHERE s.partition = h.partition AND s.epoch = m.epoch
+	        ORDER BY s.partition_seq DESC
+	        LIMIT 1) AS n
+	 WHERE m.epoch < h.epoch AND n.recorded_at < $1
+	 ORDER BY n.recorded_at, h.partition
+	 LIMIT $2`
+
+// partitionLockSQL serialises the sweepers of one partition. The key space
+// is this package's own (hashtextextended of a prefixed name).
+const partitionLockSQL = `SELECT pg_try_advisory_xact_lock(hashtextextended('elitea.security_signal_retention/' || $1::text, 0))`
+
+// deletableSQL asks the trigger's own function before a batch.
+// An epoch with no row left reads as not deletable (it has no newest row);
+// the EXISTS tells that apart from a refusal.
+const deletableSQL = `
+	SELECT coalesce(elitea_runtime.security_signal_row_deletable($1, $2), false),
+	       EXISTS (SELECT 1 FROM elitea_runtime.security_signals WHERE partition = $1 AND epoch = $2)`
+
+// deleteBatchSQL deletes at most $3 of the newest rows of one epoch. The
+// function call has no row reference, so it is evaluated once per statement
+// as a gate; the trigger asks it again per row.
+const deleteBatchSQL = `
+	WITH doomed AS (
+	    SELECT id
+	      FROM elitea_runtime.security_signals
+	     WHERE partition = $1 AND epoch = $2
+	       AND elitea_runtime.security_signal_row_deletable($1, $2)
+	     ORDER BY partition_seq DESC
+	     LIMIT $3
+	)
+	DELETE FROM elitea_runtime.security_signals AS victim
+	 USING doomed
+	 WHERE victim.id = doomed.id`
+
+// Store is the slice of *pgxpool.Pool the sweeper uses.
+type Store interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// Gate reports whether a maintenance window is active
+// (maintenance.(*Switch).Active).
+type Gate func(ctx context.Context) bool
+
+// Epoch is one expired, closed epoch of a partition.
+type Epoch struct {
+	Partition string
+	Epoch     int64
+	// Newest is the recorded_at of the epoch's newest row.
+	Newest time.Time
+}
+
+// Hold reports whether an epoch must be kept for now although it expired:
+// the seam for the export wait of E4.9 (issue 2396), the same place as the
+// audit sweeper's ExportHold. Nil holds nothing.
+type Hold func(ctx context.Context, epoch Epoch) (bool, error)
+
+// Config bounds one pass.
+type Config struct {
+	Interval          time.Duration
+	BatchSize         int
+	MaxBatchesPerPass int
+	Hold              Hold
+}
+
+// Stats is what one pass did.
+type Stats struct {
+	// Suppressed: a maintenance window stopped the pass before any work.
+	Suppressed bool
+	// KeptForever: the policy keeps signals forever (or there is no policy
+	// row, or no ledger yet), so nothing was read or deleted.
+	KeptForever bool
+	MaxAgeDays  int
+	Cutoff      time.Time
+	// Deleted counts ledger rows removed; Batches the delete transactions.
+	Deleted int64
+	Batches int
+	// Epochs counts epochs whose last rows this pass removed.
+	Epochs int
+	// Busy counts epochs skipped because another sweeper held the
+	// partition; Refused those the delete function no longer admitted (the
+	// policy changed); Held those the Hold kept.
+	Busy, Refused, Held int
+	// Drained: no expired, closed epoch was left to delete.
+	Drained bool
+}
+
+// Sweeper deletes expired epochs on a timer.
+type Sweeper struct {
+	store  Store
+	gate   Gate
+	policy retentionpolicy.Reader
+	cfg    Config
+	logger *slog.Logger
+	now    func() time.Time
+}
+
+// New builds the sweeper. The store, the maintenance gate and the policy
+// reader are required.
+func New(store Store, gate Gate, policy retentionpolicy.Reader, cfg Config, logger *slog.Logger) (*Sweeper, error) {
+	switch {
+	case store == nil:
+		return nil, errors.New("security signal retention needs a store")
+	case gate == nil:
+		return nil, errors.New("security signal retention needs a maintenance gate")
+	case policy == nil:
+		return nil, errors.New("security signal retention needs a policy reader")
+	}
+	if cfg.Interval <= 0 {
+		cfg.Interval = DefaultInterval
+	}
+	if cfg.BatchSize <= 0 {
+		cfg.BatchSize = DefaultBatchSize
+	}
+	if cfg.MaxBatchesPerPass <= 0 {
+		cfg.MaxBatchesPerPass = DefaultMaxBatchesPerPass
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Sweeper{store: store, gate: gate, policy: policy, cfg: cfg, logger: logger, now: time.Now}, nil
+}
+
+// Interval is the pass interval.
+func (s *Sweeper) Interval() time.Duration { return s.cfg.Interval }
+
+// Pass runs one pass for the routine registry loop.
+func (s *Sweeper) Pass(ctx context.Context) (string, error) {
+	passCtx, cancel := context.WithTimeout(ctx, max(s.cfg.Interval/2, time.Minute))
+	defer cancel()
+	stats, err := s.Sweep(passCtx)
+	if err != nil {
+		s.logger.Error("securitysignalretention: sweep pass failed",
+			"err", err, "max_age_days", stats.MaxAgeDays, "deleted_before_failure", stats.Deleted)
+		return routines.OutcomeError, err
+	}
+	if stats.Suppressed {
+		s.logger.Info("securitysignalretention: maintenance mode is active; not sweeping")
+		return routines.OutcomeMaintenance, nil
+	}
+	if stats.KeptForever {
+		s.logger.Info("securitysignalretention: security signals are kept forever (policy, or no ledger yet); not sweeping")
+		return routines.OutcomeOK, nil
+	}
+	s.logger.Info("securitysignalretention: sweep pass complete",
+		"max_age_days", stats.MaxAgeDays,
+		"cutoff", stats.Cutoff.Format(time.RFC3339),
+		"deleted", stats.Deleted,
+		"epochs", stats.Epochs,
+		"batches", stats.Batches,
+		"busy", stats.Busy,
+		"refused", stats.Refused,
+		"held", stats.Held,
+		"drained", stats.Drained)
+	return routines.OutcomeOK, nil
+}
+
+// Sweep runs one pass and reports what it did. Exported so a test drives a
+// pass with its own clock instead of a ticker.
+func (s *Sweeper) Sweep(ctx context.Context) (Stats, error) {
+	stats := Stats{}
+	if s.gate(ctx) {
+		stats.Suppressed = true
+		return stats, nil
+	}
+	decision, err := s.policy(ctx)
+	if err != nil {
+		// A destructive pass with an unknown policy deletes nothing.
+		return stats, err
+	}
+	if !decision.Set || decision.MaxAgeDays == nil {
+		stats.KeptForever = true
+		return stats, nil
+	}
+	days := *decision.MaxAgeDays
+	if days < MinimumMaxAgeDays {
+		return stats, fmt.Errorf("security_signal maximum of %d days is below the %d-day floor; nothing deleted", days, MinimumMaxAgeDays)
+	}
+	stats.MaxAgeDays = days
+	stats.Cutoff = s.now().UTC().Add(-time.Duration(days) * 24 * time.Hour)
+
+	var present bool
+	if err := s.store.QueryRow(ctx, ledgerPresentSQL).Scan(&present); err != nil {
+		return stats, fmt.Errorf("check the security signal ledger: %w", err)
+	}
+	if !present {
+		stats.KeptForever = true
+		return stats, nil
+	}
+
+	// skip holds the epochs this pass will not retry: busy, refused or held.
+	skip := map[Epoch]bool{}
+	for stats.Batches < s.cfg.MaxBatchesPerPass {
+		candidates, err := s.candidates(ctx, stats.Cutoff)
+		if err != nil {
+			return stats, err
+		}
+		progressed := false
+		for _, epoch := range candidates {
+			if skip[epoch] {
+				continue
+			}
+			if s.cfg.Hold != nil {
+				held, err := s.cfg.Hold(ctx, epoch)
+				if err != nil {
+					return stats, fmt.Errorf("read the hold of partition %s epoch %d: %w", epoch.Partition, epoch.Epoch, err)
+				}
+				if held {
+					stats.Held++
+					skip[epoch] = true
+					continue
+				}
+			}
+			outcome, err := s.deleteEpoch(ctx, epoch, &stats)
+			if err != nil {
+				return stats, err
+			}
+			switch outcome {
+			case epochGone:
+				stats.Epochs++
+				progressed = true
+			case epochEmpty:
+				// Another sweeper finished it after the candidate scan.
+				progressed = true
+			case epochBusy:
+				stats.Busy++
+				skip[epoch] = true
+			case epochRefused:
+				stats.Refused++
+				skip[epoch] = true
+			case epochBudget:
+				return stats, nil
+			}
+		}
+		if !progressed {
+			// Nothing left that this pass may delete. Drained only when no
+			// candidate was skipped either.
+			stats.Drained = stats.Busy == 0 && stats.Refused == 0 && stats.Held == 0
+			return stats, nil
+		}
+	}
+	return stats, nil
+}
+
+func (s *Sweeper) candidates(ctx context.Context, cutoff time.Time) ([]Epoch, error) {
+	rows, err := s.store.Query(ctx, candidatesSQL, cutoff, candidatesPerScan)
+	if err != nil {
+		return nil, fmt.Errorf("list expired security signal epochs: %w", err)
+	}
+	defer rows.Close()
+	var out []Epoch
+	for rows.Next() {
+		var e Epoch
+		if err := rows.Scan(&e.Partition, &e.Epoch, &e.Newest); err != nil {
+			return nil, fmt.Errorf("list expired security signal epochs: %w", err)
+		}
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list expired security signal epochs: %w", err)
+	}
+	return out, nil
+}
+
+type epochOutcome int
+
+const (
+	// epochGone: this call deleted the epoch's last rows.
+	epochGone epochOutcome = iota
+	// epochEmpty: the epoch had no row left when the batch looked.
+	epochEmpty
+	epochBusy
+	epochRefused
+	epochBudget
+)
+
+// deleteEpoch removes the rows of one epoch in batches until none is left,
+// another sweeper holds the partition, the function refuses or the pass's
+// batch budget is spent.
+func (s *Sweeper) deleteEpoch(ctx context.Context, epoch Epoch, stats *Stats) (epochOutcome, error) {
+	deletedHere := false
+	for {
+		if stats.Batches >= s.cfg.MaxBatchesPerPass {
+			return epochBudget, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return epochBudget, err
+		}
+		removed, outcome, err := s.deleteBatch(ctx, epoch)
+		if err != nil {
+			return epochBudget, err
+		}
+		switch outcome {
+		case epochEmpty:
+			// Nothing left: no batch is counted. The epoch is this call's
+			// when an earlier batch here removed rows (an exact multiple
+			// of BatchSize).
+			if deletedHere {
+				return epochGone, nil
+			}
+			return epochEmpty, nil
+		case epochBusy:
+			return epochBusy, nil
+		case epochRefused:
+			// Not admitted (any more): the policy changed, possibly between
+			// two batches of this epoch. The rest stays, a verifiable prefix.
+			return epochRefused, nil
+		}
+		stats.Batches++
+		stats.Deleted += removed
+		deletedHere = deletedHere || removed > 0
+		if removed < int64(s.cfg.BatchSize) {
+			if !deletedHere {
+				return epochEmpty, nil
+			}
+			return epochGone, nil
+		}
+	}
+}
+
+// deleteBatch is one transaction: the partition lock, the function's answer
+// and at most BatchSize of the epoch's newest rows.
+func (s *Sweeper) deleteBatch(ctx context.Context, epoch Epoch) (removed int64, outcome epochOutcome, err error) {
+	tx, err := s.store.Begin(ctx)
+	if err != nil {
+		return 0, epochBudget, fmt.Errorf("begin a security signal retention batch: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var locked bool
+	if err := tx.QueryRow(ctx, partitionLockSQL, epoch.Partition).Scan(&locked); err != nil {
+		return 0, epochBudget, fmt.Errorf("lock security signal partition %s: %w", epoch.Partition, err)
+	}
+	if !locked {
+		return 0, epochBusy, nil
+	}
+	var deletable, stored bool
+	if err := tx.QueryRow(ctx, deletableSQL, epoch.Partition, epoch.Epoch).Scan(&deletable, &stored); err != nil {
+		return 0, epochBudget, fmt.Errorf("ask whether partition %s epoch %d is deletable: %w", epoch.Partition, epoch.Epoch, err)
+	}
+	switch {
+	case !stored:
+		return 0, epochEmpty, nil
+	case !deletable:
+		return 0, epochRefused, nil
+	}
+	tag, err := tx.Exec(ctx, deleteBatchSQL, epoch.Partition, epoch.Epoch, s.cfg.BatchSize)
+	if err != nil {
+		return 0, epochBudget, fmt.Errorf("delete from partition %s epoch %d: %w", epoch.Partition, epoch.Epoch, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, epochBudget, fmt.Errorf("commit partition %s epoch %d: %w", epoch.Partition, epoch.Epoch, err)
+	}
+	return tag.RowsAffected(), epochGone, nil
+}

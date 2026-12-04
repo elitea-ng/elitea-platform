@@ -51,7 +51,7 @@ function classNote(policy: RetentionPolicy): string | undefined {
     case 'security_signal':
       return t(
         'pages.admin.retention.note.securitySignal',
-        'Security signals are kept until the signal ledger sweeper ships. A maximum is not available yet.',
+        'Deleted in whole closed epochs (a week for the platform, a month per project) once the newest signal of an epoch is older than the maximum. The seeded 400 days applies without a save.',
       );
     default:
       return undefined;

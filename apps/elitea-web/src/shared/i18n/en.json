@@ -5117,7 +5117,7 @@
   "pages.admin.retention.holds.subject.user": "User {{user}}",
   "pages.admin.retention.holds.userId": "User id",
   "pages.admin.retention.note.attachment": "Attachments are deleted with their conversation. A separate maximum is not available yet.",
-  "pages.admin.retention.note.securitySignal": "Security signals are kept until the signal ledger sweeper ships. A maximum is not available yet.",
+  "pages.admin.retention.note.securitySignal": "Deleted in whole closed epochs (a week for the platform, a month per project) once the newest signal of an epoch is older than the maximum. The seeded 400 days applies without a save.",
   "pages.admin.retention.note.deploymentEnv": "Not saved yet: the deployment setting applies until you save this row.",
   "pages.admin.retention.note.gateway": "The LLM gateway reads this value on its hourly prune. It cannot keep the log forever.",
   "pages.admin.retention.override.class": "Data class",

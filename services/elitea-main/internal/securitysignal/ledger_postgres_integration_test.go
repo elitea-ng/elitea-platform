@@ -201,7 +201,8 @@ func asSuperuser(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
-// rotateEpoch moves a partition to its next epoch, as E0.7a2 will.
+// rotateEpoch moves a partition to its next epoch, as an append past the
+// epoch boundary does (epoch.go).
 func rotateEpoch(t *testing.T, pool *pgxpool.Pool, partition string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
@@ -258,8 +259,9 @@ func TestDeleteIsRefused(t *testing.T) {
 	appendMany(t, pool, 5, 3, 3)
 	rotateEpoch(t, pool, "5")
 	appendMany(t, pool, 5, 3, 3)
-	// A test fixture marks epoch 1 as held; the guard of this story refuses
-	// every delete, held or current.
+	// A test fixture marks epoch 1 as held. Epoch 1 is closed but younger
+	// than the security_signal maximum (0304), so it is refused like the
+	// current epoch; holds themselves come with E0.7c.
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE test_held_epochs (partition text, epoch bigint);
 INSERT INTO test_held_epochs VALUES ('5', 1)`); err != nil {
@@ -281,7 +283,7 @@ INSERT INTO test_held_epochs VALUES ('5', 1)`); err != nil {
 	}
 	var deletable bool
 	if err := pool.QueryRow(ctx, `SELECT elitea_runtime.security_signal_row_deletable('5', 1)`).Scan(&deletable); err != nil || deletable {
-		t.Fatalf("the delete guard answered %v (%v); this story's guard refuses everything", deletable, err)
+		t.Fatalf("the delete guard answered %v (%v); an unexpired closed epoch is not deletable", deletable, err)
 	}
 	var rows int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signals`).Scan(&rows); err != nil || rows != 6 {
