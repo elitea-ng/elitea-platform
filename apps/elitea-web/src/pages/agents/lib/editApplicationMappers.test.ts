@@ -517,6 +517,14 @@ describe('toVersionDraft', () => {
     expect(toVersionDraft(version, []).meta.internal_tools).toEqual(['internal_mcp']);
   });
 
+  it('folds legacy builder aliases into the unified internal_mcp toggle without duplicates', () => {
+    const version = {
+      name: 'base',
+      meta: { internal_tools: ['skills_builder', 'project_context_builder', 'planner', 'elitea_builder'] },
+    } as unknown as ApplicationVersionDetail;
+    expect(toVersionDraft(version, []).meta.internal_tools).toEqual(['internal_mcp', 'planner']);
+  });
+
   it('defaults instructions/variables/tags/tools to empty when absent', () => {
     const version = { name: 'base' } as ApplicationVersionDetail;
     const draft = toVersionDraft(version, []);
