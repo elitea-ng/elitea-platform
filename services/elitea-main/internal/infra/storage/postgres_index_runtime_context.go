@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // AuthorizeRuntimeContext reuses the private content repository's verified
@@ -258,7 +259,10 @@ func (r *PostgresContentRepository) authorizeRuntimeContextForWorkload(
 	workloadID string,
 	capabilityFilter string,
 ) (RuntimeContextAuthorization, error) {
-	var authorization RuntimeContextAuthorization
+	var (
+		authorization RuntimeContextAuthorization
+		capabilityID  string
+	)
 	err := r.store.QueryRow(ctx, `
 SELECT j.resource_project_id,
        j.actor_id,
@@ -283,7 +287,8 @@ SELECT j.resource_project_id,
        -- serves both capabilities. A route that authorizes on the conversation
        -- must therefore require it rather than assume it is populated -- see
        -- RuntimeContextAuthorization.ConversationID.
-       COALESCE(a.client_stream_id, '') AS conversation_id
+       COALESCE(a.client_stream_id, '') AS conversation_id,
+       j.capability_id
 FROM elitea_runtime.execution_claims AS c
 JOIN elitea_runtime.execution_jobs AS j
   ON j.execution_id = c.execution_id AND j.generation = c.generation
@@ -333,6 +338,7 @@ WHERE c.claim_id = $1
 		&authorization.ActorID,
 		&authorization.Initiator,
 		&authorization.ConversationID,
+		&capabilityID,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized
@@ -346,7 +352,57 @@ WHERE c.claim_id = $1
 	if authorization.ActorID == "" || authorization.Initiator == "" {
 		return RuntimeContextAuthorization{}, errors.New("authorize runtime context: invalid execution identity")
 	}
+	if capabilityID == "agent.execute.adhoc.v1" {
+		orch, err := r.isOrchestratorExecution(ctx, claim.ExecutionID)
+		if err != nil {
+			return RuntimeContextAuthorization{}, err
+		}
+		authorization.Orchestrator = orch
+	}
 	return authorization, nil
+}
+
+func (r *PostgresContentRepository) isOrchestratorExecution(ctx context.Context, executionID string) (bool, error) {
+	var hasBudgets bool
+	if err := r.store.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.execution_root_budgets') IS NOT NULL`).Scan(&hasBudgets); err != nil {
+		if isUndefinedTableErr(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("check execution_root_budgets schema: %w", err)
+	}
+	if !hasBudgets {
+		return false, nil
+	}
+	var hasChainLinks bool
+	if err := r.store.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.run_chain_links') IS NOT NULL`).Scan(&hasChainLinks); err != nil {
+		if isUndefinedTableErr(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("check run_chain_links schema: %w", err)
+	}
+	query := `SELECT EXISTS(SELECT 1 FROM elitea_runtime.execution_root_budgets WHERE root_execution_id = $1)`
+	if hasChainLinks {
+		query = `SELECT EXISTS(
+			SELECT 1 FROM elitea_runtime.execution_root_budgets AS b
+			WHERE b.root_execution_id = COALESCE(
+				(SELECT l.root_execution_id FROM elitea_runtime.run_chain_links AS l WHERE l.execution_id = $1 LIMIT 1),
+				$1
+			)
+		)`
+	}
+	var matched bool
+	if err := r.store.QueryRow(ctx, query, executionID).Scan(&matched); err != nil {
+		if isUndefinedTableErr(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("check orchestrator execution budget: %w", err)
+	}
+	return matched, nil
+}
+
+func isUndefinedTableErr(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "42P01"
 }
 
 var (

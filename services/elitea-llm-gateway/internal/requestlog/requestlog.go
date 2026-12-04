@@ -38,10 +38,13 @@ package requestlog
 
 import (
 	"context"
+	"expvar"
 	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 )
@@ -51,6 +54,13 @@ import (
 // Every field is a fact about the TRANSPORT or a value the gateway itself
 // assigned. None of them is caller content.
 type Record struct {
+	// EventID is the row's event id (ADR-0058 section 4, E1.1; the
+	// event_id column), minted at admission by Middleware. A gateway-minted
+	// random uuid, never caller content. uuid.Nil writes NULL: a row recorded
+	// outside the middleware, and every row written under the latched
+	// pre-event-id column list, has none, and the reconcile routine (E1.9a,
+	// #2350) skips NULL ids.
+	EventID    uuid.UUID
 	OccurredAt time.Time
 	// ProjectID and UserID are the resolved edge identity, empty when the
 	// request never got far enough to have one. They are strings here and
@@ -279,8 +289,17 @@ func (r *Recorder) Record(record Record) {
 		// the database is. Dropping is the least-bad option — see the package
 		// doc — and the count is what keeps it from being silent.
 		r.dropped.Add(1)
+		requestLogDropped.Add(1)
 	}
 }
+
+// MetricRequestLogDropped counts the request-log records a full buffer
+// dropped, across every Recorder of the process (the sum of Dropped()). GET
+// /metrics serves it (ADR-0058 E1.1): a dropped row is also a lost table
+// backstop for a refused request's resource.* signal.
+const MetricRequestLogDropped = "gateway_request_log_dropped_total"
+
+var requestLogDropped = expvar.NewInt(MetricRequestLogDropped)
 
 // Dropped reports how many records were discarded because the buffer was full.
 //
@@ -363,9 +382,20 @@ func (r *Recorder) run() {
 				break
 			}
 			r.flush(batch)
+			// Verdicts a failed write held for the next batch have no next
+			// batch now: count them rather than lose them in silence.
+			if holder, ok := r.sink.(pendingVerdictHolder); ok {
+				holder.DropPendingVerdicts()
+			}
 			return
 		}
 	}
+}
+
+// pendingVerdictHolder is a sink that holds guardrail verdicts across batches
+// (the Postgres Store, verdicts.go).
+type pendingVerdictHolder interface {
+	DropPendingVerdicts() int64
 }
 
 // flush writes the batch and returns an empty one to reuse.

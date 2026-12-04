@@ -444,6 +444,7 @@ export default function table(ctx) {
           ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", "1"),
           GATEWAY_SELF_LLM_ORIGINS: dd("GATEWAY_SELF_LLM_ORIGINS", "http://elitea-main:8080/llm/v1,http://localhost:8080/llm/v1"),
           GATEWAY_LOG_LEVEL: d("GATEWAY_LOG_LEVEL", "info"),
+          OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
         },
         dependsOn: [
           { name: "postgres", condition: "healthy" },
@@ -538,6 +539,9 @@ export default function table(ctx) {
           ADMIN_UI_STATIC_DIR: path.join(bin, "admin_ui", "static", "dist"),
           APPLICATION_SECRET_KEY: d("APPLICATION_SECRET_KEY", ""),
           OIDC_ISSUER_URL: `http://oidc.localhost:${oidcPort}`,
+          // ADR-0059 R4.1: the product default unless the environment sets it
+          // (only the E2E workflows do; scripts/ci/check-e2e-reauth-window.mjs).
+          ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: d("ELITEA_SESSION_REAUTHENTICATION_MAX_AGE", "15m"),
           // The mock is on loopback here; the CIDRs keep compose parity.
           ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",
           ELITEA_IDENTITY_PROVIDER_ALLOW_LOOPBACK: "true",
@@ -925,6 +929,7 @@ export default function table(ctx) {
         [p("CALLBACK_CA_FILE")]: rt("subapp-host", "runtime-ca.crt"),
         [p("CALLBACK_CERT_FILE")]: rt("subapp-host", "subapp-callback-client.crt"),
         [p("CALLBACK_KEY_FILE")]: rt("subapp-host", "subapp-callback-client.key"),
+        OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
       },
       setup: `mkdir -p "$${p("SCRATCH_PATH")}"`,
       dependsOn: [

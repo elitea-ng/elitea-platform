@@ -48,6 +48,7 @@ import type { RequestHandlerOptions } from "msw";
 import { CredentialKind, PermissionTrimmingItemKind } from "../model";
 import type {
   AccessPosture,
+  AccessReviewExport,
   AccessRoleComparison,
   AccessRoleDefinitions,
   AdminAuthUsersActionResult,
@@ -57,6 +58,7 @@ import type {
   AdministrationAccessTokens,
   AdministrationRoleHistory,
   AdministrationRoleHolders,
+  AdministratorRoleSuggestion,
   AgentIdentityBinding,
   AgentIdentityBindingListResponse,
   AgentRegistryList,
@@ -97,6 +99,8 @@ import type {
   ExternalAgentIdentityDriftResponse,
   ExternalAgentIdentityListResponse,
   GlobalUserInviteResult,
+  LegacyPermissionReplaced,
+  LegacyPermissionRoles,
   LegalHold,
   LegalHoldListResponse,
   ListBrandingPackageVersions200,
@@ -497,6 +501,11 @@ export const getGetAdminConsoleDocumentResponseMock =
             level: "read",
           },
           {
+            id: "break-glass",
+            label_key: "pages.admin.console.item.break-glass",
+            level: "write",
+          },
+          {
             id: "data-retention",
             label_key: "pages.admin.console.item.data-retention",
             level: "write",
@@ -550,6 +559,39 @@ export const getGetAdminConsoleDocumentResponseMock =
         ],
       },
     ],
+    actions: [
+      "access_read",
+      "access_review_export",
+      "audit_trail_view",
+      "break_glass_approve",
+      "break_glass_manage",
+      "break_glass_request",
+      "break_glass_review",
+      "descriptor_activate",
+      "entitlements_export",
+      "guardrails_manage",
+      "legal_hold_manage",
+      "mcp_catalogue_manage",
+      "microsoft_apps_manage",
+      "native_clients_manage",
+      "operations_manage",
+      "project_create",
+      "project_delete",
+      "projects_edit",
+      "retention_manage",
+      "role_create",
+      "role_delete",
+      "role_permissions_edit",
+      "role_permissions_view",
+      "role_rename",
+      "schedules_edit",
+      "secrets_create",
+      "secrets_delete",
+      "secrets_edit",
+      "secrets_reveal",
+      "toolkit_type_manage",
+      "users_manage",
+    ],
     roles: [
       {
         name: "super_admin",
@@ -558,7 +600,6 @@ export const getGetAdminConsoleDocumentResponseMock =
       },
     ],
     elevation: null,
-    admin_console_areas: true,
   });
 
 export const getGetAdminConsoleItemResponseMock = (): AdminConsoleItem => ({
@@ -606,8 +647,20 @@ export const getListAdministrationRoleHoldersResponseMock =
         email: "ada@example.com",
         suspended: false,
         roles: [
-          { name: "admin", built_in: true, marker: "declared" },
-          { name: "llm_manager", built_in: true, marker: "declared" },
+          {
+            name: "admin",
+            built_in: true,
+            marker: "declared",
+            managed_by: [],
+            also_direct: false,
+          },
+          {
+            name: "llm_manager",
+            built_in: true,
+            marker: "declared",
+            managed_by: [{ id: 7, display_name: "LLM Managers" }],
+            also_direct: false,
+          },
         ],
       },
       {
@@ -616,18 +669,92 @@ export const getListAdministrationRoleHoldersResponseMock =
         email: "sam@example.com",
         suspended: false,
         roles: [
-          { name: "compliance_reader", built_in: false, marker: null },
-          { name: "security_auditor", built_in: true, marker: "declared" },
+          {
+            name: "compliance_reader",
+            built_in: false,
+            marker: null,
+            managed_by: [],
+            also_direct: false,
+          },
+          {
+            name: "security_auditor",
+            built_in: true,
+            marker: "declared",
+            managed_by: [],
+            also_direct: false,
+          },
         ],
       },
     ],
   });
 
+export const getGetAdministratorRoleSuggestionResponseMock =
+  (): AdministratorRoleSuggestion => ({
+    user_id: 11,
+    period_days: 90,
+    since: "2026-09-02T10:00:00Z",
+    row_cap: 5000,
+    truncated: false,
+    oldest_action: "2026-10-14T08:30:00Z",
+    reads_recorded: false,
+    actions: 42,
+    state: "covered",
+    roles: [{ name: "llm_manager", display_name: "LLM manager" }],
+    permissions: ["llm.catalogue.manage", "llm.policy.manage"],
+    outside: [],
+    unknown: [],
+  });
+
 export const getListAdministrationRoleHistoryResponseMock =
   (): AdministrationRoleHistory => ({
-    total: 2,
+    total: 3,
+    next_cursor: null,
     rows: [
       {
+        kind: "central_override",
+        id: 9051,
+        occurred_at: "2026-11-24T14:05:00Z",
+        actor_user_id: 11,
+        actor_name: "Ada Admin",
+        actor_email: "ada@example.com",
+        source: "console",
+        credential_kind: "session",
+        action:
+          "PUT /api/v2/configurations/configuration/{projectID}/{configID}",
+        http_method: "PUT",
+        http_route:
+          "/api/v2/configurations/configuration/{projectID}/{configID}",
+        status_code: 200,
+        project_id: 42,
+        elevation_id: null,
+        reason_code: "recovery",
+      },
+      {
+        kind: "elevation",
+        id: "6f1c2a3e-8b4d-4f5a-9c6b-7d8e9f0a1b2c",
+        occurred_at: "2026-11-23T22:00:00Z",
+        user_id: 17,
+        user_name: "Eli Operator",
+        user_email: "eli@example.com",
+        actor_user_id: 17,
+        actor_name: "Eli Operator",
+        actor_email: "eli@example.com",
+        approver_user_id: 1,
+        approver_name: "Root",
+        approver_email: "root@example.com",
+        level: "admin",
+        path: "approved",
+        state: "review_pending",
+        reason_code: "incident",
+        reason: null,
+        requested_at: "2026-11-23T22:00:00Z",
+        started_at: "2026-11-23T22:04:00Z",
+        ended_at: "2026-11-23T22:40:00Z",
+        end_reason: "holder",
+        review_state: "review_pending",
+      },
+      {
+        kind: "role_grant",
         id: 42,
         user_id: 11,
         user_name: "Ada Admin",
@@ -641,22 +768,6 @@ export const getListAdministrationRoleHistoryResponseMock =
         occurred_at: "2026-11-23T09:30:00Z",
         reason: null,
         source: "console",
-        source_ref: null,
-      },
-      {
-        id: 41,
-        user_id: 11,
-        user_name: "Ada Admin",
-        user_email: "ada@example.com",
-        role_name: "super_admin",
-        role_mode: "administration",
-        action: "granted",
-        actor_user_id: null,
-        actor_name: null,
-        actor_email: null,
-        occurred_at: "2026-11-20T08:00:00Z",
-        reason: null,
-        source: "bootstrap",
         source_ref: null,
       },
     ],
@@ -676,6 +787,7 @@ export const getListAdministrationAccessTokensResponseMock =
         owner_name: "Ada Admin",
         owner_email: "ada@example.com",
         owner_suspended: false,
+        last_used_at: "2026-11-30T10:00:00Z",
       },
       {
         id: 42,
@@ -687,6 +799,7 @@ export const getListAdministrationAccessTokensResponseMock =
         owner_name: "Sam Auditor",
         owner_email: "sam@example.com",
         owner_suspended: false,
+        last_used_at: null,
       },
     ],
   });
@@ -694,12 +807,106 @@ export const getListAdministrationAccessTokensResponseMock =
 export const getGetAccessPostureResponseMock = (): AccessPosture => ({
   checks: [
     {
+      id: "no_emergency_path",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.no_emergency_path",
+      text: "Single sign-on is the only way in, and 1 usable sealed credential of the level super_admin exists for the day the identity provider is down.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [],
+        credentials: [
+          {
+            id: "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+            label: "envelope A, safe 2",
+            level: "super_admin",
+            unbound: false,
+            issued_at: "2026-01-05T09:00:00Z",
+            expires_at: "2026-12-20T09:00:00Z",
+          },
+        ],
+        elevations: [],
+      },
+    },
+    {
+      id: "break_glass_approval_off",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.break_glass_approval_off",
+      text: "Break-glass approval is on: every elevation request needs a second person.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "sealed_without_trusted_proxies",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.sealed_without_trusted_proxies",
+      text: "The trusted proxy list is set, so the sealed sign-in page limits attempts per client.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [],
+        credentials: [
+          {
+            id: "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+            label: "envelope A, safe 2",
+            level: "super_admin",
+            unbound: false,
+            issued_at: "2026-01-05T09:00:00Z",
+            expires_at: "2026-12-20T09:00:00Z",
+          },
+        ],
+        elevations: [],
+      },
+    },
+    {
+      id: "sealed_credential_expired",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.sealed_credential_expired",
+      text: "No sealed credential is past its lifetime.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "no_notice_channel",
+      severity: "fail",
+      state: "pass",
+      text_key: "admin.access.posture.no_notice_channel",
+      text: "Break-glass notices go out by e-mail.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
       id: "builtin_name_collision",
       severity: "fail",
       state: "pass",
       text_key: "admin.access.posture.builtin_name_collision",
       text: "Every role with a built-in name is recorded as built-in.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "builtin_set_drift",
@@ -707,15 +914,109 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "attention",
       text_key: "admin.access.posture.builtin_set_drift",
       text: "These built-in roles hold a set that differs from the one Elitea defines: admin. A built-in set is locked in the console; put it back from the main workload with `elitea-main admin-role reset admin`.",
-      facts: { count: 1, roles: ["admin"], people: [] },
+      facts: {
+        count: 1,
+        roles: ["admin"],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "break_glass_too_few_approvers",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.break_glass_too_few_approvers",
+      text: "2 people hold access.breakglass.approve.",
+      facts: {
+        count: 2,
+        roles: [],
+        people: [
+          { id: 11, name: "Ada Admin", email: "ada@example.com" },
+          { id: 12, name: "Ben Admin", email: "ben@example.com" },
+        ],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "break_glass_no_independent_reviewer",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.break_glass_no_independent_reviewer",
+      text: "1 person outside the administrators holds access.breakglass.review.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "unreviewed_elevations",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.unreviewed_elevations",
+      text: "No elevation of the last 90 days went unreviewed without an acknowledgement.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "sealed_credential_expiring",
+      severity: "warn",
+      state: "attention",
+      text_key: "admin.access.posture.sealed_credential_expiring",
+      text: "1 sealed credential expires within 30 days: envelope A, safe 2 [6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b] (super_admin, issued 324 days ago, expires 2026-12-20). Issue a replacement, then revoke the old one.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [],
+        credentials: [
+          {
+            id: "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+            label: "envelope A, safe 2",
+            level: "super_admin",
+            unbound: false,
+            issued_at: "2026-01-05T09:00:00Z",
+            expires_at: "2026-12-20T09:00:00Z",
+          },
+        ],
+        elevations: [],
+      },
+    },
+    {
+      id: "unbound_sealed_credential",
+      severity: "warn",
+      state: "pass",
+      text_key: "admin.access.posture.unbound_sealed_credential",
+      text: "No unbound sealed credential can be used.",
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "inherit_tokens",
       severity: "warn",
       state: "attention",
       text_key: "admin.access.posture.inherit_tokens",
-      text: "2 personal access tokens have inherit administration access: they act with their owner's whole administration set. Give each the scopes it needs, or none.",
-      facts: { count: 2, roles: [], people: [] },
+      text: "2 personal access tokens have inherit administration access: each acts with its owner's whole administration set. Give each the scopes it needs, or none.",
+      facts: {
+        count: 2,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "custom_role_legacy_permission",
@@ -723,7 +1024,13 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "pass",
       text_key: "admin.access.posture.custom_role_legacy_permission",
       text: "No custom role holds a legacy permission.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "legacy_system_role_held",
@@ -731,7 +1038,13 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "pass",
       text_key: "admin.access.posture.legacy_system_role_held",
       text: "Nobody holds the legacy role system.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
     {
       id: "initial_global_admins_configured",
@@ -739,7 +1052,36 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "pass",
       text_key: "admin.access.posture.initial_global_admins_configured",
       text: "identity.initial_global_admins is not configured.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
+    },
+    {
+      id: "sealed_without_network_range",
+      severity: "info",
+      state: "attention",
+      text_key: "admin.access.posture.sealed_without_network_range",
+      text: "The sealed sign-in page admits any network address. This is the default, because an identity provider outage often takes the VPN with it. A deployment with a bastion or a fixed egress can limit the page to a network range.",
+      facts: {
+        count: 1,
+        roles: [],
+        people: [],
+        credentials: [
+          {
+            id: "6f1c2a4e-8b3d-4e5f-9a7b-1c2d3e4f5a6b",
+            label: "envelope A, safe 2",
+            level: "super_admin",
+            unbound: false,
+            issued_at: "2026-01-05T09:00:00Z",
+            expires_at: "2026-12-20T09:00:00Z",
+          },
+        ],
+        elevations: [],
+      },
     },
     {
       id: "super_admin_holders",
@@ -751,6 +1093,8 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
         count: 1,
         roles: [],
         people: [{ id: 11, name: "Ada Admin", email: "ada@example.com" }],
+        credentials: [],
+        elevations: [],
       },
     },
     {
@@ -759,12 +1103,18 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       state: "pass",
       text_key: "admin.access.posture.legacy_system_role_exists",
       text: "The legacy role system does not exist.",
-      facts: { count: 0, roles: [], people: [] },
+      facts: {
+        count: 0,
+        roles: [],
+        people: [],
+        credentials: [],
+        elevations: [],
+      },
     },
   ],
   failures: 1,
-  warnings: 1,
-  notices: 1,
+  warnings: 2,
+  notices: 2,
   checked_at: "2026-11-25T12:00:00Z",
 });
 
@@ -998,6 +1348,8 @@ export const getGetOwnElevationRequestResponseMock =
       time_left_seconds: 1200,
     },
     approving_roles: ["admin", "super_admin"],
+    default_duration_minutes: 60,
+    max_duration_minutes: 240,
   });
 
 export const getListPendingElevationRequestsResponseMock =
@@ -1028,6 +1380,7 @@ export const getListPendingElevationRequestsResponseMock =
         time_left_seconds: 1500,
       },
     ],
+    approval_level: "admin",
   });
 
 export const getApproveElevationRequestResponseMock = (): Elevation => ({
@@ -1076,6 +1429,52 @@ export const getDenyElevationRequestResponseMock = (): Elevation => ({
   time_left_seconds: 0,
 });
 
+export const getStartElevationResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "active",
+  path: "approved",
+  level: "admin",
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  denial_reason_code: null,
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: null,
+  decided_at: "2026-11-25T10:05:00Z",
+  started_at: "2026-11-25T10:08:00Z",
+  expires_at: "2026-11-25T11:08:00Z",
+  ended_at: null,
+  end_reason: null,
+  review_state: null,
+  time_left_seconds: 3600,
+});
+
+export const getEndElevationResponseMock = (): Elevation => ({
+  id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+  state: "review_pending",
+  path: "approved",
+  level: "admin",
+  reason_code: "incident",
+  reason: "The model provider is down and the routing must be changed now.",
+  ticket: "INC-4711",
+  duration_minutes: 60,
+  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  denial_reason_code: null,
+  requested_at: "2026-11-25T10:00:00Z",
+  request_expires_at: null,
+  decided_at: "2026-11-25T10:05:00Z",
+  started_at: "2026-11-25T10:08:00Z",
+  expires_at: "2026-11-25T11:08:00Z",
+  ended_at: "2026-11-25T10:30:00Z",
+  end_reason: "holder",
+  review_state: "review_pending",
+  time_left_seconds: 0,
+});
+
 export const getGetElevationReviewResponseMock = (): ElevationReview => ({
   elevation: {
     id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
@@ -1104,7 +1503,7 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
   review: null,
   reviewer_changes: [],
   changes: {
-    total: 1,
+    total: 2,
     rows: [
       {
         id: 90211,
@@ -1118,6 +1517,19 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
         entity_id: 7,
         entity_name: "primary",
         flagged: true,
+      },
+      {
+        id: 90207,
+        at: "2026-11-25T10:08:00Z",
+        user_id: 12,
+        action: "platform.setting.update",
+        method: "PUT",
+        route: "/api/v2/admin/plugin_config_values/administration/{plugin}",
+        status: 200,
+        entity_type: null,
+        entity_id: null,
+        entity_name: null,
+        flagged: false,
       },
     ],
   },
@@ -1228,6 +1640,61 @@ export const getMarkElevationRevertHandledResponseMock =
   (): ElevationRevertHandled => ({
     id: "5f0c2a7e-2f7b-4a8e-9a1d-6d3e2b9c1f00",
     changed: true,
+  });
+
+export const getListLegacyPermissionRolesResponseMock =
+  (): LegacyPermissionRoles => ({
+    roles: [
+      {
+        name: "plugin_operator",
+        legacy: ["runtime.plugins"],
+        proposed: [
+          "agents.governance.manage",
+          "agents.governance.view",
+          "entitlements.export.manage",
+          "identity.sso.settings.manage",
+          "identity.sso.view",
+          "llm.guardrails.manage",
+          "llm.policy.manage",
+          "llm.policy.view",
+          "mcp.catalogue.manage",
+          "platform.config.manage",
+          "platform.config.view",
+          "platform.email.manage",
+          "platform.maintenance.manage",
+          "platform.operations.manage",
+          "platform.operations.view",
+        ],
+        add: [
+          "agents.governance.manage",
+          "agents.governance.view",
+          "entitlements.export.manage",
+          "identity.sso.settings.manage",
+          "identity.sso.view",
+          "llm.guardrails.manage",
+          "llm.policy.manage",
+          "llm.policy.view",
+          "mcp.catalogue.manage",
+          "platform.config.manage",
+          "platform.email.manage",
+          "platform.maintenance.manage",
+          "platform.operations.manage",
+          "platform.operations.view",
+        ],
+      },
+    ],
+  });
+
+export const getReplaceLegacyPermissionsResponseMock =
+  (): LegacyPermissionReplaced => ({
+    role: "plugin_operator",
+    removed: ["runtime.plugins"],
+    added: ["platform.config.manage", "platform.operations.view"],
+    proposed: [
+      "platform.config.manage",
+      "platform.config.view",
+      "platform.operations.view",
+    ],
   });
 
 export const getListUserModeRolesResponseMock = (
@@ -1897,6 +2364,89 @@ export const getExportEntitlementsResponseMock = (
         granted_via: faker.string.alpha({ length: { min: 10, max: 20 } }),
       })),
       ...overrideResponse,
+    },
+    faker.word.sample(),
+  ]);
+
+export const getExportAccessReviewResponseMock = ():
+  AccessReviewExport | string =>
+  faker.helpers.arrayElement([
+    {
+      generated_at: "2026-02-01T08:00:00Z",
+      period: { from: "2026-01-01T00:00:00Z", to: "2026-02-01T00:00:00Z" },
+      sets: ["role_holders", "role_history", "tokens", "elevations"],
+      counts: { role_holders: 1, role_history: 1, tokens: 1, elevations: 1 },
+      role_holders: [
+        {
+          user_id: 14,
+          user_name: "Sam Auditor",
+          user_email: "sam@example.com",
+          user_active: true,
+          role_name: "security_auditor",
+          since: "2026-01-10T09:00:00Z",
+          granted_by_user_id: 11,
+          granted_by_email: "ada@example.com",
+          source: "console",
+        },
+      ],
+      role_history: [
+        {
+          id: 501,
+          occurred_at: "2026-01-10T09:00:00Z",
+          user_id: 14,
+          user_name: "Sam Auditor",
+          user_email: "sam@example.com",
+          role_name: "security_auditor",
+          role_mode: "administration",
+          action: "granted",
+          actor_user_id: 11,
+          actor_email: "ada@example.com",
+          source: "console",
+          source_ref: null,
+        },
+      ],
+      tokens: [
+        {
+          id: 42,
+          name: "usage-report",
+          owner_id: 14,
+          owner_name: "Sam Auditor",
+          owner_email: "sam@example.com",
+          owner_suspended: false,
+          admin_access: "scoped",
+          admin_scopes: ["access.roles.view"],
+          expires: null,
+          inherit_ends_on: "",
+        },
+      ],
+      elevations: [
+        {
+          id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
+          user_id: 11,
+          user_email: "ada@example.com",
+          requester_user_id: 11,
+          approver_user_id: 12,
+          approver_email: "lee@example.com",
+          path: "approved",
+          level: "admin",
+          reason_code: "incident",
+          ticket: "INC-4711",
+          requested_at: "2026-01-15T10:00:00Z",
+          decision: "approved",
+          denial_reason_code: null,
+          decided_at: "2026-01-15T10:05:00Z",
+          started_at: "2026-01-15T10:06:00Z",
+          expires_at: "2026-01-15T12:06:00Z",
+          ended_at: "2026-01-15T11:00:00Z",
+          end_reason: "holder",
+          review_state: "reviewed",
+          review_outcome: "justified",
+          reviewed_by_user_id: 14,
+          reviewed_by_email: "sam@example.com",
+          reviewed_at: "2026-01-16T09:00:00Z",
+          acknowledged: false,
+        },
+      ],
     },
     faker.word.sample(),
   ]);
@@ -5404,6 +5954,32 @@ export const getListAdministrationRoleHoldersMockHandler = (
   );
 };
 
+export const getGetAdministratorRoleSuggestionMockHandler = (
+  overrideResponse?:
+    | AdministratorRoleSuggestion
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AdministratorRoleSuggestion> | AdministratorRoleSuggestion),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/roles/:userId/suggestion",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetAdministratorRoleSuggestionResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListAdministrationRoleHistoryMockHandler = (
   overrideResponse?:
     | AdministrationRoleHistory
@@ -5716,6 +6292,58 @@ export const getDenyElevationRequestMockHandler = (
   );
 };
 
+export const getStartElevationMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/start",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartElevationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getEndElevationMockHandler = (
+  overrideResponse?:
+    | Elevation
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<Elevation> | Elevation),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/elevations/:elevationID/end",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getEndElevationResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetElevationReviewMockHandler = (
   overrideResponse?:
     | ElevationReview
@@ -5839,6 +6467,58 @@ export const getMarkElevationRevertHandledMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getMarkElevationRevertHandledResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListLegacyPermissionRolesMockHandler = (
+  overrideResponse?:
+    | LegacyPermissionRoles
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<LegacyPermissionRoles> | LegacyPermissionRoles),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/access/legacy_permissions",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListLegacyPermissionRolesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getReplaceLegacyPermissionsMockHandler = (
+  overrideResponse?:
+    | LegacyPermissionReplaced
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<LegacyPermissionReplaced> | LegacyPermissionReplaced),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/access/legacy_permissions/:role/replace",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReplaceLegacyPermissionsResponseMock(),
         { status: 200 },
       );
     },
@@ -6314,6 +6994,37 @@ export const getExportEntitlementsMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getExportEntitlementsResponseMock();
+      return typeof resolvedBody === "string"
+        ? HttpResponse.text(resolvedBody, {
+            status: 200,
+            headers: { "Content-Type": "text/csv" },
+          })
+        : HttpResponse.json(resolvedBody, { status: 200 });
+    },
+    options,
+  );
+};
+
+export const getExportAccessReviewMockHandler = (
+  overrideResponse?:
+    | AccessReviewExport
+    | string
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AccessReviewExport | string> | AccessReviewExport | string),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/entitlements/access_review",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getExportAccessReviewResponseMock();
       return typeof resolvedBody === "string"
         ? HttpResponse.text(resolvedBody, {
             status: 200,
@@ -8646,6 +9357,7 @@ export const getAdminMock = () => [
   getGetAdminConsoleDocumentMockHandler(),
   getGetAdminConsoleItemMockHandler(),
   getListAdministrationRoleHoldersMockHandler(),
+  getGetAdministratorRoleSuggestionMockHandler(),
   getListAdministrationRoleHistoryMockHandler(),
   getListAdministrationAccessTokensMockHandler(),
   getGetAccessPostureMockHandler(),
@@ -8658,11 +9370,15 @@ export const getAdminMock = () => [
   getListPendingElevationRequestsMockHandler(),
   getApproveElevationRequestMockHandler(),
   getDenyElevationRequestMockHandler(),
+  getStartElevationMockHandler(),
+  getEndElevationMockHandler(),
   getGetElevationReviewMockHandler(),
   getReviewElevationMockHandler(),
   getAcknowledgeElevationMockHandler(),
   getListElevationRevertsMockHandler(),
   getMarkElevationRevertHandledMockHandler(),
+  getListLegacyPermissionRolesMockHandler(),
+  getReplaceLegacyPermissionsMockHandler(),
   getListUserModeRolesMockHandler(),
   getAssignUserModeRoleMockHandler(),
   getRemoveUserModeRoleMockHandler(),
@@ -8681,6 +9397,7 @@ export const getAdminMock = () => [
   getEnableMicrosoftAppMockHandler(),
   getTestMicrosoftAppMockHandler(),
   getExportEntitlementsMockHandler(),
+  getExportAccessReviewMockHandler(),
   getListCredentialInventoryMockHandler(),
   getRevokeInventoryCredentialMockHandler(),
   getListAdminPermissionTrimmingMockHandler(),

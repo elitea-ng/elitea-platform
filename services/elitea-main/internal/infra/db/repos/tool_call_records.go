@@ -161,3 +161,104 @@ ON CONFLICT (project_id, source, source_ref) DO UPDATE SET
 	}
 	return nil
 }
+
+// RecordToolCalls writes a batch of tool call records in one SQL round trip
+// using UNNEST, deduplicating by (project_id, source, source_ref) so
+// ON CONFLICT DO UPDATE never visits the same conflict target twice in one
+// statement.
+func RecordToolCalls(ctx context.Context, exec sqlExecutor, records []ToolCallRecord) error {
+	if len(records) == 0 {
+		return nil
+	}
+	if exec == nil {
+		return ErrInvalidToolCallRecord
+	}
+	deduped := make([]ToolCallRecord, 0, len(records))
+	seen := make(map[string]int, len(records))
+	for _, record := range records {
+		if err := record.validate(); err != nil {
+			return err
+		}
+		key := fmt.Sprintf("%d\x00%s\x00%s", record.ProjectID, record.Source, record.SourceRef)
+		if idx, exists := seen[key]; exists {
+			deduped[idx] = record
+			continue
+		}
+		seen[key] = len(deduped)
+		deduped = append(deduped, record)
+	}
+	if len(deduped) == 1 {
+		return RecordToolCall(ctx, exec, deduped[0])
+	}
+
+	n := len(deduped)
+	projectIDs := make([]int64, n)
+	sources := make([]string, n)
+	sourceRefs := make([]string, n)
+	toolkitIDs := make([]*int64, n)
+	toolkitNames := make([]string, n)
+	toolkitTypes := make([]string, n)
+	toolNames := make([]string, n)
+	startedAts := make([]time.Time, n)
+	finishedAts := make([]*time.Time, n)
+	isErrors := make([]bool, n)
+	actorUserIDs := make([]*int64, n)
+	executionIDs := make([]string, n)
+
+	for i, record := range deduped {
+		projectIDs[i] = record.ProjectID
+		sources[i] = record.Source
+		sourceRefs[i] = record.SourceRef
+		if record.ToolkitID > 0 {
+			id := record.ToolkitID
+			toolkitIDs[i] = &id
+		}
+		toolkitNames[i] = record.ToolkitName
+		toolkitTypes[i] = record.ToolkitType
+		toolNames[i] = record.ToolName
+		startedAts[i] = record.StartedAt.UTC()
+		if !record.FinishedAt.IsZero() {
+			fin := record.FinishedAt.UTC()
+			finishedAts[i] = &fin
+		}
+		isErrors[i] = record.IsError
+		if record.ActorUserID > 0 {
+			actor := record.ActorUserID
+			actorUserIDs[i] = &actor
+		}
+		executionIDs[i] = record.ExecutionID
+	}
+
+	if _, err := exec.Exec(ctx, `
+INSERT INTO elitea_runtime.tool_call_records (
+    project_id, source, source_ref, toolkit_id, toolkit_name, toolkit_type,
+    tool_name, started_at, finished_at, is_error, actor_user_id, execution_id
+)
+SELECT u.project_id, u.source, u.source_ref, u.toolkit_id,
+       NULLIF(u.toolkit_name, ''), NULLIF(u.toolkit_type, ''),
+       u.tool_name, u.started_at, u.finished_at, u.is_error, u.actor_user_id,
+       NULLIF(u.execution_id, '')
+FROM unnest(
+    $1::bigint[], $2::text[], $3::text[], $4::bigint[], $5::text[], $6::text[],
+    $7::text[], $8::timestamptz[], $9::timestamptz[], $10::boolean[], $11::bigint[], $12::text[]
+) AS u(
+    project_id, source, source_ref, toolkit_id, toolkit_name, toolkit_type,
+    tool_name, started_at, finished_at, is_error, actor_user_id, execution_id
+)
+ON CONFLICT (project_id, source, source_ref) DO UPDATE SET
+    toolkit_id    = COALESCE(EXCLUDED.toolkit_id, elitea_runtime.tool_call_records.toolkit_id),
+    toolkit_name  = COALESCE(EXCLUDED.toolkit_name, elitea_runtime.tool_call_records.toolkit_name),
+    toolkit_type  = COALESCE(EXCLUDED.toolkit_type, elitea_runtime.tool_call_records.toolkit_type),
+    tool_name     = EXCLUDED.tool_name,
+    started_at    = LEAST(EXCLUDED.started_at, elitea_runtime.tool_call_records.started_at),
+    finished_at   = COALESCE(EXCLUDED.finished_at, elitea_runtime.tool_call_records.finished_at),
+    is_error      = EXCLUDED.is_error,
+    actor_user_id = COALESCE(EXCLUDED.actor_user_id, elitea_runtime.tool_call_records.actor_user_id),
+    execution_id  = COALESCE(EXCLUDED.execution_id, elitea_runtime.tool_call_records.execution_id)`,
+		projectIDs, sources, sourceRefs, toolkitIDs, toolkitNames, toolkitTypes,
+		toolNames, startedAts, finishedAts, isErrors, actorUserIDs, executionIDs,
+	); err != nil {
+		return fmt.Errorf("record tool calls batch: %w", err)
+	}
+	return nil
+}

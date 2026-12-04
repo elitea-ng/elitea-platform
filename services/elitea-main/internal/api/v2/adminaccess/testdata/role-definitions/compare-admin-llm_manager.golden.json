@@ -162,6 +162,20 @@
       "level_b": ""
     },
     {
+      "id": "access-history",
+      "area": "security",
+      "label_key": "pages.admin.console.item.access-history",
+      "level_a": "write",
+      "level_b": ""
+    },
+    {
+      "id": "break-glass",
+      "area": "security",
+      "label_key": "pages.admin.console.item.break-glass",
+      "level_a": "write",
+      "level_b": ""
+    },
+    {
       "id": "data-retention",
       "area": "security",
       "label_key": "pages.admin.console.item.data-retention",

@@ -404,6 +404,8 @@ impl<'a> AuthorizedNativeAssembly<'a> {
             toolsets,
             start,
             mcp_tokens: &self.request.payload.mcp_tokens,
+            orchestrator: self.command.orchestrator_config(),
+            root_budget: self.command.root_budget(),
         })
     }
 
@@ -717,6 +719,8 @@ pub(crate) struct AdmittedOrdinaryNativeAssembly<'a> {
     toolsets: AdmittedToolSnapshot<'a>,
     start: AdmittedNativeStart,
     mcp_tokens: &'a serde_json::Map<String, serde_json::Value>,
+    orchestrator: Option<Arc<super::orchestrator::OrchestratorConfig>>,
+    root_budget: Option<Arc<super::orchestrator::RootBudgetTracker>>,
 }
 
 impl<'a> AdmittedOrdinaryNativeAssembly<'a> {
@@ -760,6 +764,8 @@ impl<'a> AdmittedOrdinaryNativeAssembly<'a> {
             toolsets,
             start,
             mcp_tokens,
+            orchestrator,
+            root_budget,
             ..
         } = self;
         let context = client.redeem_elitea_context(&runtime_context).await?;
@@ -777,6 +783,8 @@ impl<'a> AdmittedOrdinaryNativeAssembly<'a> {
             runtime_context,
             session,
             state_writer_lease,
+            orchestrator,
+            root_budget,
         })
     }
 }
@@ -799,6 +807,8 @@ pub(crate) struct RedeemedOrdinaryNativeAssembly<'a> {
     pub(super) runtime_context: ClaimBoundRuntimeContextAuthority,
     pub(super) session: ClaimBoundSessionAuthority,
     pub(super) state_writer_lease: Arc<dyn StateWriterLease>,
+    pub(super) orchestrator: Option<Arc<super::orchestrator::OrchestratorConfig>>,
+    pub(super) root_budget: Option<Arc<super::orchestrator::RootBudgetTracker>>,
 }
 
 /// Pure admission shared by normal assembly and checkpoint inspection.

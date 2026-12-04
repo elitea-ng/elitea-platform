@@ -29,6 +29,18 @@ export const adminTab: NavTab = {
     },
     {
       kind: 'group',
+      title: 'Administrative roles',
+      pages: [
+        { kind: 'page', slug: 'admin/roles/global-administrator', title: 'Global administrator' },
+        { kind: 'page', slug: 'admin/roles/platform-administrator', title: 'Platform administrator' },
+        { kind: 'page', slug: 'admin/roles/llm-manager', title: 'LLM manager' },
+        { kind: 'page', slug: 'admin/roles/project-administrator', title: 'Project administrator (all projects)' },
+        { kind: 'page', slug: 'admin/roles/security-auditor', title: 'Security auditor' },
+        { kind: 'page', slug: 'admin/roles/emergency-access', title: 'Emergency access' },
+      ],
+    },
+    {
+      kind: 'group',
       title: 'Enterprise controls',
       pages: [
         { kind: 'page', slug: 'admin/enterprise-controls/overview', title: 'Control catalogue' },

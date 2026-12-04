@@ -547,7 +547,7 @@ fn static_checkpoint_thread(
         let _ = std::fmt::Write::write_fmt(&mut suffix, format_args!("{byte:02x}"));
     }
     let thread = format!("{conversation}/static-v1:{suffix}");
-    if thread.len() > 512 || !valid_family_identity(&thread) {
+    if thread.len() > 1024 || !valid_family_identity(&thread) {
         return Err(invalid_boundary());
     }
     Ok(thread)
@@ -2644,7 +2644,13 @@ mod family_tests {
             static_checkpoint_thread("conversation", &second).unwrap(),
             static_checkpoint_thread("conversation", &changed).unwrap()
         );
-        assert!(static_checkpoint_thread(&"x".repeat(512), &first).is_err());
+        assert_eq!(
+            static_checkpoint_thread(&"x".repeat(949), &first)
+                .unwrap()
+                .len(),
+            1024
+        );
+        assert!(static_checkpoint_thread(&"x".repeat(950), &first).is_err());
     }
 
     #[test]

@@ -22,7 +22,7 @@ const (
 	// MaxAvailableActions caps the actions one card offers.
 	MaxAvailableActions = 4
 	// MaxHierarchyTiers caps parent_agent_path.
-	MaxHierarchyTiers = 3
+	MaxHierarchyTiers = 6
 	// MaxFanoutOrdinal is the largest member ordinal (Map). Parallel stops at 16.
 	MaxFanoutOrdinal = 64
 	// MaxFetchDecisions caps the decisions one private fetch returns.
@@ -41,7 +41,7 @@ const (
 	// MaxFrontierBytes caps the private frontier JSON.
 	MaxFrontierBytes = 2048
 	// MaxChildThreadBytes caps the frontier's frozen child thread.
-	MaxChildThreadBytes = 512
+	MaxChildThreadBytes = 1024
 	// MaxFanoutNodeBytes caps the frontier's fan-out node id.
 	MaxFanoutNodeBytes = 128
 	// MaxSourceEventIDBytes caps the accepted frame's event id.

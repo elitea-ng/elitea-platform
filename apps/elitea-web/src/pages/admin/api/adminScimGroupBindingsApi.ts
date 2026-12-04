@@ -11,6 +11,7 @@
  *
  *   GET    /admin/scim_group_bindings/administration
  *   GET    /admin/scim_group_bindings/administration/project_roles/{projectID}
+ *   GET    /admin/scim_group_bindings/administration/administration_roles
  *   POST   /admin/scim_group_bindings/administration
  *   PUT    /admin/scim_group_bindings/administration/{id}
  *   DELETE /admin/scim_group_bindings/administration/{id}
@@ -82,6 +83,13 @@ export interface AdminScimGroupBinding {
   readonly display_name: string;
   /** The identity provider's own identifier. Absent until a push has arrived. */
   readonly external_id?: string;
+  /**
+   * `administration`: the binding gives a central administration role and
+   * names no project (`project_id` is 0). Absent from a server before #2550,
+   * which means `project`. Every save names the mode: the server refuses a
+   * change of an administration binding that does not.
+   */
+  readonly mode?: "project" | "administration";
   readonly project_id: number;
   readonly project_name?: string;
   readonly role_name: string;
@@ -89,13 +97,38 @@ export interface AdminScimGroupBinding {
   readonly updated_at?: string;
 }
 
+/** The two kinds of binding target (ADR-0059 R4.4a). */
+export type AdminScimGroupBindingMode = "project" | "administration";
+
 /** What the dialog collects. */
 export interface AdminScimGroupBindingDraft {
   /** Absent for a new binding. */
   readonly id?: string;
   readonly displayName: string;
+  readonly mode: AdminScimGroupBindingMode;
+  /** The project of a project binding; 0 for an administration binding. */
   readonly projectId: number;
   readonly roleName: string;
+}
+
+/**
+ * One administration role, as the binding editor offers it: whether a group
+ * may give it and, when not, why (`code`: `top_role`, `custom_role`,
+ * `not_declared`; `reason`: the server's sentence).
+ */
+export interface AdminScimAdministrationRole {
+  readonly name: string;
+  readonly display_name: string;
+  readonly bindable: boolean;
+  readonly code: string;
+  readonly reason: string;
+}
+
+/** The administration targets, and whether the caller may write one. */
+export interface AdminScimAdministrationRoles {
+  /** A standing holder of identity.sso.trust.manage, not under an elevation. */
+  readonly callerMayBind: boolean;
+  readonly roles: readonly AdminScimAdministrationRole[];
 }
 
 /**
@@ -108,6 +141,7 @@ const adminScimGroupBindingKeys = {
     ["admin", "scimGroupBindings", "list", offset] as const,
   projectRoles: (projectId: number) =>
     ["admin", "scimGroupBindings", "projectRoles", projectId] as const,
+  administrationRoles: ["admin", "scimGroupBindings", "administrationRoles"] as const,
 };
 
 /** The page this screen reads. The server bounds a larger request to 500. */
@@ -186,6 +220,35 @@ export function useAdminScimGroupProjectRoles(
 }
 
 /**
+ * `GET /admin/scim_group_bindings/administration/administration_roles` — the
+ * administration roles a binding may give (ADR-0059 R4.4b, issue 2622).
+ *
+ * The server answers the rules: which roles no group may give and why, and
+ * whether the caller may write such a binding at all. The dialog offers the
+ * administration target only when the caller may; the write applies both
+ * rules again.
+ */
+export function useAdminScimAdministrationRoles(
+  enabled: boolean,
+): UseQueryResult<AdminScimAdministrationRoles, Error> {
+  return useQuery({
+    queryKey: adminScimGroupBindingKeys.administrationRoles,
+    enabled,
+    queryFn: async (): Promise<AdminScimAdministrationRoles> => {
+      const body = unwrapBody(
+        await eliteaFetch<unknown>(`${BINDINGS_URL}/administration_roles`),
+      ) as
+        | { caller_may_bind?: boolean; roles?: AdminScimAdministrationRole[] }
+        | undefined;
+      return {
+        callerMayBind: body?.caller_may_bind === true,
+        roles: body?.roles ?? [],
+      };
+    },
+  });
+}
+
+/**
  * `POST` for a new binding, `PUT /{id}` for an existing one.
  *
  * A save that changes the project or the role MOVES the access the group
@@ -200,9 +263,13 @@ export function useSaveAdminScimGroupBinding(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ draft, reason }) => {
+      // The mode is always sent: a change of an administration binding that
+      // does not name it is refused. An administration binding names no
+      // project.
       const body = {
         display_name: draft.displayName,
-        project_id: draft.projectId,
+        mode: draft.mode,
+        ...(draft.mode === "project" ? { project_id: draft.projectId } : {}),
         role_name: draft.roleName,
         ...reasonFields(
           draft.id === undefined

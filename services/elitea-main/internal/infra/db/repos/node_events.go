@@ -21,6 +21,7 @@ const (
 	defaultMaxProgressBytes       = int64(8 * 1024 * 1024)
 	defaultMaxProgressAge         = 5 * time.Minute
 	defaultReplayJanitorBatchSize = 100
+	defaultReplayPruneInterval    = int64(64)
 )
 
 type replayRetentionPolicy struct {
@@ -187,137 +188,53 @@ func (r *NodeEventsRepository) ProjectNodeEvent(ctx context.Context, frame outpu
 		var cursor int64
 		var authorityClaimID, desiredState, capabilityID string
 		var deadlineExpired, terminalPresent bool
-		err := tx.QueryRow(ctx, `
-WITH authority AS MATERIALIZED (
-    SELECT c.claim_id, j.desired_state, j.capability_id,
-           o.deadline <= clock_timestamp() AS deadline_expired
-    FROM elitea_runtime.execution_claims AS c
-    JOIN elitea_runtime.execution_jobs AS j
-      ON j.execution_id = c.execution_id AND j.generation = c.generation
-    JOIN elitea_runtime.command_outbox AS o
-      ON o.execution_id = j.execution_id AND o.generation = j.generation
-    WHERE c.execution_id = $2
-      AND c.generation = $3
-	  AND j.capability_id IN (
-	      'index.ingest.v1',
-	      'agent.execute.application.v1',
-	      'agent.execute.adhoc.v1'
-	  )
-      AND j.tenant_id = $8
-      AND j.resource_project_id = $9
-      AND j.projection_project_id = $4
-      AND j.command_id = $10
-      AND c.workload_identity = $11
-      AND c.workload_session_id = $12
-      AND c.producer_id = $13
-      AND c.claim_attempt = $14
-      AND c.lease_epoch = $15
-      AND c.fence_token = $16
-      AND c.initial_output_watermark = $18
-      AND c.released_at IS NULL
-      AND c.lease_expires_at > clock_timestamp()
-      AND o.retired_at IS NULL
-      AND o.authority_granted_at IS NOT NULL
-), terminal_output AS MATERIALIZED (
-    SELECT TRUE AS present
-    FROM elitea_runtime.output_inbox
-    WHERE execution_id = $2 AND generation = $3
-    LIMIT 1
-), ranked_progress AS MATERIALIZED (
-    SELECT r.cursor,
-           r.created_at,
-           octet_length(r.event_bytes) AS event_size,
-           row_number() OVER (ORDER BY r.cursor DESC) AS newest_rank,
-           sum(octet_length(r.event_bytes)) OVER (
-               ORDER BY r.cursor DESC
-               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-           ) AS newest_bytes
-    FROM elitea_runtime.execution_replay_events AS r
-    WHERE r.projection_project_id = $4
-      AND r.execution_id = $2
-      AND r.generation = $3
-      AND r.event_type = $5
-), deleted_progress AS (
-    DELETE FROM elitea_runtime.execution_replay_events AS r
-    USING ranked_progress, authority
-    WHERE r.cursor = ranked_progress.cursor
-      AND authority.desired_state = 'RUNNING'
-      AND NOT authority.deadline_expired
-      AND NOT EXISTS (SELECT 1 FROM terminal_output)
-      AND (
-          ranked_progress.created_at
-              < clock_timestamp() - ($19::bigint * interval '1 millisecond')
-          OR ranked_progress.newest_rank > ($20::bigint - 1)
-          OR ranked_progress.newest_bytes > ($21::bigint - octet_length($6::bytea))
-      )
-    RETURNING r.cursor, octet_length(r.event_bytes) AS event_size
-), deleted_summary AS MATERIALIZED (
-    SELECT count(*) AS event_count,
-           COALESCE(sum(event_size), 0) AS byte_count,
-           COALESCE(max(cursor), 0) AS max_cursor
-    FROM deleted_progress
-), inserted AS (
-    INSERT INTO elitea_runtime.execution_replay_events (
-        event_id, execution_id, generation, projection_project_id,
-        event_type, event_bytes, event_digest
-    )
-    SELECT $1, $2, $3, $4, $5, $6, $7
-    FROM authority
-    WHERE authority.desired_state = 'RUNNING'
-      AND NOT authority.deadline_expired
-      AND NOT EXISTS (SELECT 1 FROM terminal_output)
-    ON CONFLICT DO NOTHING
-    RETURNING cursor
-), updated_state AS (
-    UPDATE elitea_runtime.execution_replay_state AS s
-    SET last_node_sequence = $17,
-        last_node_event_id = $1,
-        last_node_event_bytes = $6,
-        last_node_event_digest = $7,
-        last_node_cursor = inserted.cursor,
-        pruned_through_cursor = greatest(
-            s.pruned_through_cursor,
-            deleted_summary.max_cursor
-        ),
-        retained_progress_events =
-            s.retained_progress_events - deleted_summary.event_count + 1,
-        retained_progress_bytes =
-            s.retained_progress_bytes - deleted_summary.byte_count
-            + octet_length($6::bytea),
-        updated_at = clock_timestamp()
-    FROM inserted, deleted_summary
-    WHERE s.execution_id = $2
-      AND s.generation = $3
-    RETURNING inserted.cursor
-)
-SELECT COALESCE((SELECT cursor FROM updated_state LIMIT 1), 0),
-       COALESCE((SELECT claim_id FROM authority LIMIT 1), ''),
-       COALESCE((SELECT desired_state FROM authority LIMIT 1), ''),
-       COALESCE((SELECT capability_id FROM authority LIMIT 1), ''),
-       COALESCE((SELECT deadline_expired FROM authority LIMIT 1), FALSE),
-       EXISTS (SELECT 1 FROM terminal_output)`,
-			frame.EventID,
-			frame.Fence.ExecutionID,
-			int64(frame.Fence.Generation),
-			projectionProjectID,
-			replayEventNodeEvent,
-			[]byte(frame.BrowserData),
-			eventDigest[:],
-			frame.TenantID,
-			resourceProjectID,
-			frame.Fence.CommandID,
-			frame.Fence.WorkloadIdentity,
-			frame.Fence.WorkloadSessionID,
-			frame.Fence.ProducerID,
-			int64(frame.Fence.ClaimAttempt),
-			int64(frame.Fence.LeaseEpoch),
-			frame.Fence.Token[:],
-			int64(frame.Sequence),
-			int64(frame.ClaimHandoffWatermark),
-			r.retention.maxProgressAge.Milliseconds(),
-			r.retention.maxProgressEvents,
-			r.retention.maxProgressBytes,
-		).Scan(&cursor, &authorityClaimID, &desiredState, &capabilityID, &deadlineExpired, &terminalPresent)
+		var err error
+		if r.shouldPruneProgress(state, int64(frame.Sequence), int64(len(frame.BrowserData))) {
+			err = tx.QueryRow(ctx, projectNodeEventWithPruneSQL,
+				frame.EventID,
+				frame.Fence.ExecutionID,
+				int64(frame.Fence.Generation),
+				projectionProjectID,
+				replayEventNodeEvent,
+				[]byte(frame.BrowserData),
+				eventDigest[:],
+				frame.TenantID,
+				resourceProjectID,
+				frame.Fence.CommandID,
+				frame.Fence.WorkloadIdentity,
+				frame.Fence.WorkloadSessionID,
+				frame.Fence.ProducerID,
+				int64(frame.Fence.ClaimAttempt),
+				int64(frame.Fence.LeaseEpoch),
+				frame.Fence.Token[:],
+				int64(frame.Sequence),
+				int64(frame.ClaimHandoffWatermark),
+				r.retention.maxProgressAge.Milliseconds(),
+				r.retention.maxProgressEvents,
+				r.retention.maxProgressBytes,
+			).Scan(&cursor, &authorityClaimID, &desiredState, &capabilityID, &deadlineExpired, &terminalPresent)
+		} else {
+			err = tx.QueryRow(ctx, projectNodeEventFastSQL,
+				frame.EventID,
+				frame.Fence.ExecutionID,
+				int64(frame.Fence.Generation),
+				projectionProjectID,
+				replayEventNodeEvent,
+				[]byte(frame.BrowserData),
+				eventDigest[:],
+				frame.TenantID,
+				resourceProjectID,
+				frame.Fence.CommandID,
+				frame.Fence.WorkloadIdentity,
+				frame.Fence.WorkloadSessionID,
+				frame.Fence.ProducerID,
+				int64(frame.Fence.ClaimAttempt),
+				int64(frame.Fence.LeaseEpoch),
+				frame.Fence.Token[:],
+				int64(frame.Sequence),
+				int64(frame.ClaimHandoffWatermark),
+			).Scan(&cursor, &authorityClaimID, &desiredState, &capabilityID, &deadlineExpired, &terminalPresent)
+		}
 		if err != nil {
 			return fmt.Errorf("append durable node event: %w", err)
 		}
@@ -618,5 +535,165 @@ func sameDurableNodeEvent(existing durableNodeEvent, frame outputapp.NodeEventFr
 		existing.EventDigest == digest &&
 		bytes.Equal(existing.EventBytes, frame.BrowserData)
 }
+
+func (r *NodeEventsRepository) shouldPruneProgress(
+	state replayExecutionState,
+	sequence int64,
+	eventBytes int64,
+) bool {
+	if state.RetainedProgressEvents >= r.retention.maxProgressEvents {
+		return true
+	}
+	if state.RetainedProgressBytes+eventBytes > r.retention.maxProgressBytes {
+		return true
+	}
+	return state.RetainedProgressEvents > 0 && sequence%defaultReplayPruneInterval == 0
+}
+
+const projectNodeEventAuthorityPrefixSQL = `
+WITH authority AS MATERIALIZED (
+    SELECT c.claim_id, j.desired_state, j.capability_id,
+           o.deadline <= clock_timestamp() AS deadline_expired
+    FROM elitea_runtime.execution_claims AS c
+    JOIN elitea_runtime.execution_jobs AS j
+      ON j.execution_id = c.execution_id AND j.generation = c.generation
+    JOIN elitea_runtime.command_outbox AS o
+      ON o.execution_id = j.execution_id AND o.generation = j.generation
+    WHERE c.execution_id = $2
+      AND c.generation = $3
+      AND j.capability_id IN (
+          'index.ingest.v1',
+          'agent.execute.application.v1',
+          'agent.execute.adhoc.v1'
+      )
+      AND j.tenant_id = $8
+      AND j.resource_project_id = $9
+      AND j.projection_project_id = $4
+      AND j.command_id = $10
+      AND c.workload_identity = $11
+      AND c.workload_session_id = $12
+      AND c.producer_id = $13
+      AND c.claim_attempt = $14
+      AND c.lease_epoch = $15
+      AND c.fence_token = $16
+      AND c.initial_output_watermark = $18
+      AND c.released_at IS NULL
+      AND c.lease_expires_at > clock_timestamp()
+      AND o.retired_at IS NULL
+      AND o.authority_granted_at IS NOT NULL
+), terminal_output AS MATERIALIZED (
+    SELECT TRUE AS present
+    FROM elitea_runtime.output_inbox
+    WHERE execution_id = $2 AND generation = $3
+    LIMIT 1
+)`
+
+const projectNodeEventFastSQL = projectNodeEventAuthorityPrefixSQL + `, inserted AS (
+    INSERT INTO elitea_runtime.execution_replay_events (
+        event_id, execution_id, generation, projection_project_id,
+        event_type, event_bytes, event_digest
+    )
+    SELECT $1, $2, $3, $4, $5, $6, $7
+    FROM authority
+    WHERE authority.desired_state = 'RUNNING'
+      AND NOT authority.deadline_expired
+      AND NOT EXISTS (SELECT 1 FROM terminal_output)
+    ON CONFLICT DO NOTHING
+    RETURNING cursor
+), updated_state AS (
+    UPDATE elitea_runtime.execution_replay_state AS s
+    SET last_node_sequence = $17,
+        last_node_event_id = $1,
+        last_node_event_bytes = $6,
+        last_node_event_digest = $7,
+        last_node_cursor = inserted.cursor,
+        retained_progress_events = s.retained_progress_events + 1,
+        retained_progress_bytes = s.retained_progress_bytes + octet_length($6::bytea),
+        updated_at = clock_timestamp()
+    FROM inserted
+    WHERE s.execution_id = $2
+      AND s.generation = $3
+    RETURNING inserted.cursor
+)
+SELECT COALESCE((SELECT cursor FROM updated_state LIMIT 1), 0),
+       COALESCE((SELECT claim_id FROM authority LIMIT 1), ''),
+       COALESCE((SELECT desired_state FROM authority LIMIT 1), ''),
+       COALESCE((SELECT capability_id FROM authority LIMIT 1), ''),
+       COALESCE((SELECT deadline_expired FROM authority LIMIT 1), FALSE),
+       EXISTS (SELECT 1 FROM terminal_output)`
+
+const projectNodeEventWithPruneSQL = projectNodeEventAuthorityPrefixSQL + `, ranked_progress AS MATERIALIZED (
+    SELECT r.cursor,
+           r.created_at,
+           octet_length(r.event_bytes) AS event_size,
+           row_number() OVER (ORDER BY r.cursor DESC) AS newest_rank,
+           sum(octet_length(r.event_bytes)) OVER (
+               ORDER BY r.cursor DESC
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+           ) AS newest_bytes
+    FROM elitea_runtime.execution_replay_events AS r
+    WHERE r.projection_project_id = $4
+      AND r.execution_id = $2
+      AND r.generation = $3
+      AND r.event_type = $5
+), deleted_progress AS (
+    DELETE FROM elitea_runtime.execution_replay_events AS r
+    USING ranked_progress, authority
+    WHERE r.cursor = ranked_progress.cursor
+      AND authority.desired_state = 'RUNNING'
+      AND NOT authority.deadline_expired
+      AND NOT EXISTS (SELECT 1 FROM terminal_output)
+      AND (
+          ranked_progress.created_at
+              < clock_timestamp() - ($19::bigint * interval '1 millisecond')
+          OR ranked_progress.newest_rank > ($20::bigint - 1)
+          OR ranked_progress.newest_bytes > ($21::bigint - octet_length($6::bytea))
+      )
+    RETURNING r.cursor, octet_length(r.event_bytes) AS event_size
+), deleted_summary AS MATERIALIZED (
+    SELECT count(*) AS event_count,
+           COALESCE(sum(event_size), 0) AS byte_count,
+           COALESCE(max(cursor), 0) AS max_cursor
+    FROM deleted_progress
+), inserted AS (
+    INSERT INTO elitea_runtime.execution_replay_events (
+        event_id, execution_id, generation, projection_project_id,
+        event_type, event_bytes, event_digest
+    )
+    SELECT $1, $2, $3, $4, $5, $6, $7
+    FROM authority
+    WHERE authority.desired_state = 'RUNNING'
+      AND NOT authority.deadline_expired
+      AND NOT EXISTS (SELECT 1 FROM terminal_output)
+    ON CONFLICT DO NOTHING
+    RETURNING cursor
+), updated_state AS (
+    UPDATE elitea_runtime.execution_replay_state AS s
+    SET last_node_sequence = $17,
+        last_node_event_id = $1,
+        last_node_event_bytes = $6,
+        last_node_event_digest = $7,
+        last_node_cursor = inserted.cursor,
+        pruned_through_cursor = greatest(
+            s.pruned_through_cursor,
+            deleted_summary.max_cursor
+        ),
+        retained_progress_events =
+            s.retained_progress_events - deleted_summary.event_count + 1,
+        retained_progress_bytes =
+            s.retained_progress_bytes - deleted_summary.byte_count
+            + octet_length($6::bytea),
+        updated_at = clock_timestamp()
+    FROM inserted, deleted_summary
+    WHERE s.execution_id = $2
+      AND s.generation = $3
+    RETURNING inserted.cursor
+)
+SELECT COALESCE((SELECT cursor FROM updated_state LIMIT 1), 0),
+       COALESCE((SELECT claim_id FROM authority LIMIT 1), ''),
+       COALESCE((SELECT desired_state FROM authority LIMIT 1), ''),
+       COALESCE((SELECT capability_id FROM authority LIMIT 1), ''),
+       COALESCE((SELECT deadline_expired FROM authority LIMIT 1), FALSE),
+       EXISTS (SELECT 1 FROM terminal_output)`
 
 var _ outputapp.NodeEventProjector = (*NodeEventsRepository)(nil)

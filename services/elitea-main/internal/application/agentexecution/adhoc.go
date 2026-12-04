@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -129,6 +131,12 @@ type CurrentAdhocStartRequest struct {
 	// CurrentApplicationStartRequest.
 	HandoffCompletion *HandoffCompletion
 	ThreadRun         *ThreadRun
+	// OrchestratorEnabled activates unpinned Orchestrator mode on the
+	// conversation's dummy responder.
+	OrchestratorEnabled bool
+	// OrchestratorExplicitlyDisabled selects raw plain-LLM adhoc execution
+	// even if floor.policy is "orchestrator".
+	OrchestratorExplicitlyDisabled bool
 }
 
 // mentionRequest is the part of an ad-hoc start the mention notifier reads,
@@ -143,6 +151,7 @@ func (request CurrentAdhocStartRequest) mentionRequest() CurrentApplicationStart
 
 func (request CurrentAdhocStartRequest) Validate() error {
 	if request.ProjectID <= 0 || request.ActorUserID <= 0 || request.TargetParticipantID < 0 ||
+		(request.OrchestratorEnabled && request.OrchestratorExplicitlyDisabled) ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentText(request.UserInput, maxCurrentAgentUserInputBytes) ||
@@ -159,23 +168,60 @@ func (service *CurrentApplicationStartService) StartCurrentAdhoc(
 	ctx context.Context,
 	request CurrentAdhocStartRequest,
 ) (CurrentApplicationStartOutcome, error) {
+	outcome, err := service.startCurrentAdhoc(ctx, request)
+	if err != nil {
+		logExecutionFault(ctx, faults.ExecutionLaunchFailed, err,
+			slog.String("operation", "Admitting adhoc model execution turn"),
+			slog.Int64("project_id", request.ProjectID),
+			slog.String("conversation_uuid", request.ConversationUUID),
+			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("question_id", request.QuestionID),
+		)
+	}
+	return outcome, err
+}
+
+func (service *CurrentApplicationStartService) startCurrentAdhoc(
+	ctx context.Context,
+	request CurrentAdhocStartRequest,
+) (CurrentApplicationStartOutcome, error) {
 	if err := request.Validate(); err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
 	if service.adhocResolver == nil {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
-	target, err := service.adhocResolver.ResolveCurrentAdhoc(ctx, request)
-	if errors.Is(err, ErrAgentTargetRequired) {
-		// Several agents and no target: under a lead the lead answers
-		// (issue 3049). Read only here, so a plain model chat pays no floor
-		// read and cannot fail on one.
+	if request.TargetParticipantID == 0 && request.OrchestratorEnabled {
 		lead, leadErr := service.adhocLead(ctx, request)
 		if leadErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
 		}
 		if lead > 0 {
 			return service.StartCurrentApplication(ctx, request.leadStart(lead))
+		}
+	}
+	target, err := service.adhocResolver.ResolveCurrentAdhoc(ctx, request)
+	if errors.Is(err, ErrAgentTargetRequired) {
+		// Several agents and no target: under a lead the lead answers
+		// (issue 3049); under floor.policy == "orchestrator" the unpinned
+		// orchestrator answers. Read only here, so a plain model chat pays
+		// no floor read and cannot fail on one.
+		lead, leadErr := service.adhocLead(ctx, request)
+		if leadErr != nil {
+			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
+		}
+		if lead > 0 {
+			return service.StartCurrentApplication(ctx, request.leadStart(lead))
+		}
+		if !request.OrchestratorExplicitlyDisabled {
+			orch, orchErr := service.isOrchestratorFloor(ctx, request)
+			if orchErr != nil {
+				return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", orchErr)
+			}
+			if orch {
+				request.OrchestratorEnabled = true
+				target, err = service.adhocResolver.ResolveCurrentAdhoc(ctx, request)
+			}
 		}
 	}
 	if err != nil {
@@ -254,6 +300,13 @@ func (service *CurrentApplicationStartService) StartCurrentAdhoc(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("build current ad-hoc execution input: %w", err)
 	}
+	if request.OrchestratorEnabled {
+		orchConfig, orchErr := service.buildOrchestratorConfig(ctx, request)
+		if orchErr != nil {
+			return CurrentApplicationStartOutcome{}, fmt.Errorf("build orchestrator config: %w", orchErr)
+		}
+		input.OrchestratorConfig = orchConfig
+	}
 	input.InvokedSkills, input.AppliedSkills = skills.invoked, skills.applied
 	input.ContextSettings = contextSettings
 	// #1831: this turn writes its question under QuestionID.
@@ -320,6 +373,16 @@ func (service *CurrentApplicationStartService) StartCurrentAdhoc(
 		service.notifyMentionedUsers(ctx, request.mentionRequest())
 	}
 	service.beginRunBrief(ctx, chain, outcome.ExecutionID, request.UserInput)
+	logExecutionAction(withExecutionSupportRef(ctx, outcome.ExecutionID),
+		"Admitting adhoc model execution turn",
+		slog.Int64("project_id", request.ProjectID),
+		slog.String("conversation_uuid", request.ConversationUUID),
+		slog.String("execution_id", outcome.ExecutionID),
+		slog.String("command_id", outcome.CommandID),
+		slog.String("response_message_id", responseMessageID),
+		slog.String("trigger_origin", string(request.TriggerOrigin)),
+		slog.Bool("created", outcome.Created),
+	)
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: responseMessageID, Created: outcome.Created,

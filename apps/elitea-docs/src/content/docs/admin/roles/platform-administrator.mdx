@@ -1,0 +1,39 @@
+---
+title: "Platform administrator"
+description: "Day-to-day administration of the whole platform (admin): everything but making a global administrator and changing identity trust, and how the role is assigned."
+---
+
+The **Platform administrator** is the built-in administration role `admin`. It runs the platform day to day. A deployment that gives the LLM, project and audit jobs to the [narrow roles](/admin/users-and-roles#built-in-administration-roles) needs few people with this role.
+
+## What it can do
+
+It holds every administration permission except `admin.auth.users.super_admin`, `identity.sso.trust.manage` and `configuration.service_descriptors`. In the console it sees all six areas and every item. Among other things it can:
+
+- manage users, give and take administration roles (under the rules below), edit custom roles and the permission matrix;
+- run the LLM gateway, budgets, agent governance, data retention and every Configuration section;
+- manage the members and the guarded settings (cloud executor, worker egress, AI disclosure, browser, computer use) of any project, without a membership: see [Administer a project you are not a member of](/admin/projects#administer-a-project-you-are-not-a-member-of);
+- edit the settings half of identity setup: a provider's display name, button, login domains and the non-identity attribute mapping, revoking a SCIM client, and the SCIM group bindings to project roles;
+- request break-glass, approve another person's request at the `admin` level, end anyone's elevation, review an elevation it was not involved in, edit the **Break-glass** settings (except switching approval off) and read the sealed credential list.
+
+## What it cannot do
+
+- **Make a global administrator** (`role_super_admin_required`), or take the role from one.
+- **Change identity trust.** Creating, deleting, turning on or turning off an identity provider, changing its issuer, metadata, certificates, secret or identity attributes, re-binding accounts, creating, rotating or deleting a SCIM client and binding a group to an administration role belong to the [Global administrator](/admin/roles/global-administrator). On the **Identity providers** and **SCIM** pages these controls are shown disabled.
+- **Change its own roles** (`role_self_assignment`), or edit the set of a role it holds. Another administrator makes the change.
+- **Edit a built-in set**, add a seeded-only permission to a role, or remove the [last administrator](/admin/users-and-roles#the-last-administrator).
+- **Switch break-glass approval off**, shorten its delay, switch off **Refuse Form administration**, or acknowledge an elevation that ended with no reviewer. Those need a standing global administrator.
+- **Read project content without a membership.** The role name `admin` does not pass the project access check, and its central permissions cannot add the holder to a project (`role_self_escalation`).
+
+## How to assign it
+
+The role picker on **People and access › Users**, or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators), gives it. The caller needs `admin.auth.users` and must hold every permission of the role, so in practice a global administrator or another platform administrator gives it. It is a critical action: the console asks for a recent sign-in and a reason. The API is `POST /api/v2/admin/auth_users/administration` with `action: set_admin_role`, or `POST /api/v2/admin/modes/administration`. An operator can give it with `elitea-main admin-role grant <e-mail> admin`.
+
+A SCIM group binding never gives `admin` (`403 role_not_bindable`).
+
+<Note>
+A [break-glass](/admin/break-glass) elevation at the `admin` level gives this role's permissions to one browser session for a short time. For a person who needs the role only in an incident, the [Emergency access](/admin/roles/emergency-access) role and break-glass are the alternative to a standing assignment.
+</Note>
+
+## Moving people to narrower roles
+
+For each holder of `admin` or `super_admin`, the **Administrators** tab of Access shows which narrow roles would cover the person's recent administrative actions. Use it to replace a standing `admin` with the narrow roles the person uses: see [Which narrow role would cover the actions](/admin/users-and-roles#which-narrow-role-would-cover-the-actions).

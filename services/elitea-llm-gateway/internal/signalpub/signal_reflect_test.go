@@ -1,0 +1,115 @@
+package signalpub
+
+// The no-content rule by construction (ADR-0058 section 4, AGENTS.md
+// durable-message rule; #2345): every field of the wire type is an integer,
+// a bool, a time, or a type of this package that a constructor checks
+// against a closed set or a grammar. A plain string, bytes, a map or an
+// interface fails, as does a new field until it is listed here with the
+// reason it cannot carry content.
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// checkedTypes are the string types of this package and why content cannot
+// reach them: each has a constructor with a closed set or a grammar, and
+// Signal.Validate checks it again before a publish.
+var checkedTypes = map[reflect.Type]string{
+	reflect.TypeFor[EventID]():       "lower-case uuid (ParseEventID)",
+	reflect.TypeFor[Type]():          "<category>.<name> of lower-case letters, digits and _ (ParseType)",
+	reflect.TypeFor[Disposition]():   "closed set: guardrailoutcome.Dispositions (ParseDisposition)",
+	reflect.TypeFor[Confidence]():    "closed set: low, medium, high",
+	reflect.TypeFor[Token]():         "lower-case identifier from code, 64 bytes at most (ParseToken)",
+	reflect.TypeFor[Label]():         "lower-case label from a detector's label set, 64 bytes at most (ParseLabel)",
+	reflect.TypeFor[ExecutionID]():   "opaque run id of letters, digits and ._:-, 128 bytes at most (ParseExecutionID)",
+	reflect.TypeFor[Stage]():         "closed set: input, output, admission",
+	reflect.TypeFor[RouteTemplate](): "matched route pattern of letters, digits and /_.{}-, never the raw target (ParseRouteTemplate)",
+	reflect.TypeFor[Origin]():        "closed set: server",
+}
+
+// boundedSlices are the slice types of this package and their bound.
+var boundedSlices = map[reflect.Type]string{
+	reflect.TypeFor[Labels](): "at most MaxLabels labels (Validate)",
+}
+
+func checkField(errorf func(string, ...any), path string, ft reflect.Type, seen map[reflect.Type]bool) {
+	if ft.Kind() == reflect.Pointer {
+		ft = ft.Elem()
+	}
+	if ft == reflect.TypeFor[time.Time]() {
+		return
+	}
+	if _, ok := checkedTypes[ft]; ok {
+		return
+	}
+	if _, ok := boundedSlices[ft]; ok {
+		checkField(errorf, path+"[]", ft.Elem(), seen)
+		return
+	}
+	switch ft.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Bool:
+		if ft.PkgPath() != "" && !strings.HasSuffix(ft.PkgPath(), "/signalpub") {
+			errorf("%s: %v is a numeric type of another package", path, ft)
+		}
+		return
+	case reflect.Struct:
+		if !strings.HasSuffix(ft.PkgPath(), "/signalpub") {
+			errorf("%s: struct %v is not of this package", path, ft)
+			return
+		}
+		if seen[ft] {
+			return
+		}
+		seen[ft] = true
+		for i := range ft.NumField() {
+			f := ft.Field(i)
+			checkField(errorf, path+"."+f.Name, f.Type, seen)
+		}
+		return
+	}
+	errorf("%s: %v (%s) can carry content; use an integer, a bool, a time or a checked type of this package, and list it here with its reason", path, ft, ft.Kind())
+}
+
+func TestSignalHasNoFieldContentCanReach(t *testing.T) {
+	checkField(t.Errorf, "Signal", reflect.TypeFor[Signal](), map[reflect.Type]bool{})
+}
+
+func TestLocatorHoldsIntegersOnly(t *testing.T) {
+	lt := reflect.TypeFor[Locator]()
+	if lt.NumField() == 0 {
+		t.Fatal("Locator has no fields")
+	}
+	for i := range lt.NumField() {
+		f := lt.Field(i)
+		switch f.Type.Kind() {
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		default:
+			t.Errorf("Locator.%s is %v; a locator holds integers only", f.Name, f.Type)
+		}
+	}
+}
+
+// TestTheGuardRefusesContentShapes proves the check is not vacuous: each
+// shape that could carry content fails it.
+func TestTheGuardRefusesContentShapes(t *testing.T) {
+	type withString struct{ Prompt string }
+	type withBytes struct{ Body []byte }
+	type withMap struct{ Extra map[string]int }
+	type withAny struct{ Value any }
+	type withStrings struct{ Matches []string }
+	for _, typ := range []reflect.Type{
+		reflect.TypeFor[withString](), reflect.TypeFor[withBytes](), reflect.TypeFor[withMap](),
+		reflect.TypeFor[withAny](), reflect.TypeFor[withStrings](),
+	} {
+		failed := false
+		checkField(func(string, ...any) { failed = true }, typ.Name(), typ, map[reflect.Type]bool{})
+		if !failed {
+			t.Errorf("%v passed the guard", typ)
+		}
+	}
+}

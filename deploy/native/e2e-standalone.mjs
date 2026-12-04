@@ -285,6 +285,8 @@ export default function table(ctx) {
           APPLICATION_SECRET_KEY: env.APPLICATION_SECRET_KEY ?? "",
           SKIP_MIGRATIONS: "1",
           OIDC_ISSUER_URL: `http://oidc.localhost:${oidcPort}`,
+          // The E2E stack only (ADR-0059 R4.1): see the compose file's note.
+          ELITEA_SESSION_REAUTHENTICATION_MAX_AGE: "24h",
           // The mock is on loopback here; the CIDRs keep compose parity.
           ELITEA_IDENTITY_PROVIDER_EGRESS_ALLOWLIST: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16",
           ELITEA_IDENTITY_PROVIDER_ALLOW_LOOPBACK: "true",

@@ -84,6 +84,9 @@ describe('resolveStartContract', () => {
   it('sends a plain model turn under the ad-hoc contract', () => {
     expect(resolveStartContract(model)).toBe(conversationApi.contracts.adhoc);
     expect(resolveStartContract(undefined)).toBe(conversationApi.contracts.adhoc);
+    expect(resolveStartContract(dummy, true)).toBe(conversationApi.contracts.orchestrator);
+    expect(resolveStartContract(dummy, false)).toBe(conversationApi.contracts.adhoc);
+    expect(resolveStartContract(agent, true)).toBe(conversationApi.contracts.application);
   });
 });
 
@@ -111,6 +114,11 @@ describe('resolveTargetParticipant', () => {
 
   it('lets an explicit selection win over the sticky agent', () => {
     expect(resolveTargetParticipant(agent, [agent, pipeline], String(pipeline.id))).toBe(agent);
+  });
+
+  it('routes explicit null ("Switch to model") to dummy rather than falling back to single agent or sticky', () => {
+    expect(resolveTargetParticipant(null, [agent, dummy], String(agent.id))).toBe(dummy);
+    expect(resolveTargetParticipant(null, [agent])).toBeNull();
   });
 });
 
@@ -202,6 +210,18 @@ describe('buildStartBody', () => {
     const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: undefined });
     expect(body?.['participant_id']).toBe(0);
     expect(body?.['llm_settings']).toEqual({ temperature: 0.7, model_name: 'gpt-4o', stream: true });
+    expect(Object.hasOwn(body ?? {}, 'orchestrator')).toBe(false);
+  });
+
+  it('attaches orchestrator flag on unpinned turns when enabled or explicitly toggled off', () => {
+    const enabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 0, orchestratorEnabled: true });
+    expect(enabled?.['orchestrator']).toEqual({ enabled: true });
+
+    const disabled = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: 0, orchestratorEnabled: false });
+    expect(disabled?.['orchestrator']).toEqual({ enabled: false });
+
+    const pinned = buildStartBody({ ...commonBody, isApplicationTurn: true, participantId: 42, orchestratorEnabled: true });
+    expect(Object.hasOwn(pinned ?? {}, 'orchestrator')).toBe(false);
   });
 
   it('keeps the agent loop bound out of the provider settings', () => {

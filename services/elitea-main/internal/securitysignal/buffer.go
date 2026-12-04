@@ -1,0 +1,471 @@
+package securitysignal
+
+// The request-path buffer (ADR-0058 decision 4, "The request path of Main",
+// story E0.6a, issue #2330).
+//
+// A refused request must never become a synchronous database write, and a
+// request must never wait for a signal. A producer on Main's request path
+// hands its signal to Buffer.Offer, which never blocks, never allocates
+// beyond a fixed amount and never touches the database: the signal is put on
+// a bounded in-process queue, or dropped and counted when the queue is full.
+// One background goroutine (Buffer.Run, started by the composition root)
+// drains the queue through Ingester.IngestBatch, one transaction per batch.
+// Off the request path a producer calls Ingest directly in its own
+// transaction; only the request path uses the buffer.
+//
+// Two budgets. The queue is two queues: one for signals before
+// authentication and one for signals of an authenticated caller. The caller
+// says which (an explicit parameter, never guessed), so a flood of
+// unauthenticated refusals can fill its own budget and never the one that
+// carries an authenticated access.cross_tenant. The drain takes the
+// authenticated queue first, so such a flood never delays a detection
+// either, and the two budgets never share a batch, so a batch of
+// pre-authentication signals whose transaction fails never takes an
+// authenticated signal with it. A Budget value other than the two is
+// treated as pre-authentication.
+//
+// Owner decisions (2026-12-04, reversible):
+//   - budgets: authenticated 4096 entries, pre-authentication 1024, lower
+//     bound 64 each (a smaller option is raised to it). Constructor options
+//     only; the chart keys are E0.10b's (#2635), no environment variable is
+//     read here;
+//   - a full budget drops the NEW entry (reason buffer_full_authed or
+//     buffer_full_preauth); an accepted entry is never evicted;
+//   - the drain wakes on an offer or every 250 ms and takes up to 256
+//     entries per transaction;
+//   - a batch whose transaction fails is dropped and counted per entry
+//     (ingest_error), never retried: a retry would let a database that is
+//     down keep the buffer full and drop the newer signals instead. A single
+//     entry ingest refuses is counted by ingest (result rejected) and is not
+//     counted again here;
+//   - on shutdown the buffer stops accepting (reason closed) and drains what
+//     it accepted within a deadline (5 s in Main). At the deadline the
+//     entries still queued are counted with reason shutdown_deadline and
+//     the batch being written is cancelled, so its transaction ends and
+//     returns its connection before the pool closes; that batch is counted
+//     (shutdown_deadline) only if its write then fails, so a batch that
+//     commits is never reported lost.
+//
+// The loss bound: the buffer lives in the memory of one replica. A replica
+// killed without a shutdown (an out-of-memory kill) loses what it held, at
+// most the two budgets (5 120 entries with the defaults) plus one batch in
+// flight. That loss is not counted, because the process that would count it
+// is gone; the pod restart is the visible trace. Each replica has its own
+// buffer and its own counter, which Prometheus sums.
+//
+// No entry's content, user id or client address is ever logged or used as a
+// metric label: logs and labels carry counts and bounded reasons only.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+)
+
+// Budget names the queue a request-path signal goes to: the caller decides.
+type Budget uint8
+
+// resolved is the queue of b: any value other than BudgetAuthenticated is
+// pre-authentication, the budget a caller of unknown standing belongs to.
+func (b Budget) resolved() Budget {
+	if b == BudgetAuthenticated {
+		return BudgetAuthenticated
+	}
+	return BudgetPreAuth
+}
+
+// The two budgets.
+const (
+	// BudgetPreAuth is for a signal raised before the caller was
+	// authenticated (a refused credential, a failed sign-in).
+	BudgetPreAuth Budget = iota
+	// BudgetAuthenticated is for a signal of an authenticated caller.
+	BudgetAuthenticated
+)
+
+// Buffer defaults and bounds (owner decisions of 2026-12-04).
+const (
+	DefaultAuthenticatedBudget = 4096
+	DefaultPreAuthBudget       = 1024
+	MinBufferBudget            = 64
+	DefaultBufferBatch         = 256
+	DefaultBufferInterval      = 250 * time.Millisecond
+	MinBufferInterval          = 10 * time.Millisecond
+	// DefaultBufferShutdown is the deadline Main gives the final drain.
+	DefaultBufferShutdown = 5 * time.Second
+)
+
+// Reasons of the dropped counter (elitea_security_signals_dropped_total).
+const (
+	DropBufferFullPreAuth = "buffer_full_preauth"
+	DropBufferFullAuthed  = "buffer_full_authed"
+	DropIngestError       = "ingest_error"
+	DropClosed            = "closed"
+	DropShutdownDeadline  = "shutdown_deadline"
+)
+
+// metricDropped counts the signals lost before the ledger: a full buffer
+// budget, a failed drain or derive transaction, an offer after shutdown and
+// what a shutdown deadline left. The Prometheus exporter writes it as
+// elitea_security_signals_dropped_total; the label reason is one of the
+// Drop* constants. The export and its alert are E0.11a (#2338) and E0.11b
+// (#2637).
+const metricDropped = "elitea.security_signals.dropped"
+
+// droppedCounter is the dropped counter with its label sets prepared, so
+// counting allocates nothing.
+type droppedCounter struct {
+	counter metric.Int64Counter
+	options map[string][]metric.AddOption
+}
+
+func newDroppedCounter(meter metric.Meter) droppedCounter {
+	if meter == nil {
+		meter = otel.Meter("elitea-main")
+	}
+	counter, err := meter.Int64Counter(metricDropped,
+		metric.WithDescription("Security signals lost before the ledger, by reason (buffer_full_preauth, buffer_full_authed, ingest_error, closed, shutdown_deadline)."))
+	if err != nil {
+		// Counting is evidence, never a reason to refuse a signal.
+		return droppedCounter{}
+	}
+	options := map[string][]metric.AddOption{}
+	for _, reason := range []string{DropBufferFullPreAuth, DropBufferFullAuthed, DropIngestError, DropClosed, DropShutdownDeadline} {
+		options[reason] = []metric.AddOption{metric.WithAttributeSet(attribute.NewSet(attribute.String("reason", reason)))}
+	}
+	return droppedCounter{counter: counter, options: options}
+}
+
+func (c droppedCounter) add(n int64, reason string) {
+	if c.counter == nil || n <= 0 {
+		return
+	}
+	// A background context: a count is never cancelled with its request.
+	c.counter.Add(context.Background(), n, c.options[reason]...)
+}
+
+// BatchIngester stores a batch of signals in a transaction:
+// Ingester.IngestBatch.
+type BatchIngester interface {
+	IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) ([]BatchResult, error)
+}
+
+// BufferConfig builds a Buffer.
+type BufferConfig struct {
+	Ingester BatchIngester
+	DB       TxBeginner
+	// AuthenticatedBudget and PreAuthBudget are the entries each queue
+	// holds; 0 means the default, a value below MinBufferBudget is raised to
+	// it.
+	AuthenticatedBudget int
+	PreAuthBudget       int
+	// Batch is the most entries one transaction takes; 0 means the default.
+	Batch int
+	// Interval is how often the drain looks without an offer waking it; 0
+	// means the default, a smaller value than MinBufferInterval is raised.
+	Interval time.Duration
+	// Ticker is the clock seam: it returns a ticker channel and its stop
+	// function. nil means time.NewTicker. Tests set it.
+	Ticker func(time.Duration) (<-chan time.Time, func())
+	Meter  metric.Meter
+	Logger *slog.Logger
+}
+
+// Buffer is the bounded request-path queue with two budgets.
+type Buffer struct {
+	ingester BatchIngester
+	db       TxBeginner
+	queues   [2]chan Input
+	batch    int
+	interval time.Duration
+	ticker   func(time.Duration) (<-chan time.Time, func())
+	dropped  droppedCounter
+	logger   *slog.Logger
+
+	// wake has room for one pending wake-up: an offer never waits on it.
+	wake chan struct{}
+	// closing refuses new offers; offering counts the offers past that
+	// check, which Shutdown waits out before its last drain.
+	closing  atomic.Bool
+	offering atomic.Int64
+	// abort ends the transaction of the batch being written when Shutdown
+	// reaches its deadline.
+	abort       context.Context
+	abortWrites context.CancelFunc
+	// stop ends Run's loop; done is closed when Run returned.
+	stop     chan struct{}
+	stopOnce sync.Once
+	done     chan struct{}
+	started  atomic.Bool
+
+	// mu guards abandoned: whether Shutdown reached its deadline and counted
+	// the queued entries.
+	mu        sync.Mutex
+	abandoned bool
+
+	// candidates suppresses repeated cross-tenant candidates
+	// (cross_tenant_signals.go).
+	candidates *candidateRepeats
+}
+
+// ErrBufferConfig reports a Buffer built without an ingester or a database.
+var ErrBufferConfig = errors.New("security signal buffer needs an ingester and a database")
+
+// NewBuffer builds the buffer; Run drains it.
+func NewBuffer(cfg BufferConfig) (*Buffer, error) {
+	if cfg.Ingester == nil || cfg.DB == nil {
+		return nil, ErrBufferConfig
+	}
+	budget := func(v, def int) int {
+		if v == 0 {
+			return def
+		}
+		return max(v, MinBufferBudget)
+	}
+	if cfg.Batch <= 0 {
+		cfg.Batch = DefaultBufferBatch
+	}
+	if cfg.Interval == 0 {
+		cfg.Interval = DefaultBufferInterval
+	}
+	cfg.Interval = max(cfg.Interval, MinBufferInterval)
+	if cfg.Ticker == nil {
+		cfg.Ticker = func(d time.Duration) (<-chan time.Time, func()) {
+			t := time.NewTicker(d)
+			return t.C, t.Stop
+		}
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	b := &Buffer{
+		ingester: cfg.Ingester, db: cfg.DB, batch: cfg.Batch, interval: cfg.Interval,
+		ticker: cfg.Ticker, dropped: newDroppedCounter(cfg.Meter), logger: cfg.Logger,
+		wake: make(chan struct{}, 1), stop: make(chan struct{}), done: make(chan struct{}),
+		candidates: newCandidateRepeats(),
+	}
+	b.abort, b.abortWrites = context.WithCancel(context.Background())
+	b.queues[BudgetPreAuth] = make(chan Input, budget(cfg.PreAuthBudget, DefaultPreAuthBudget))
+	b.queues[BudgetAuthenticated] = make(chan Input, budget(cfg.AuthenticatedBudget, DefaultAuthenticatedBudget))
+	return b, nil
+}
+
+// Capacity is the entries a budget holds.
+func (b *Buffer) Capacity(budget Budget) int { return cap(b.queues[budget.resolved()]) }
+
+// Len is the entries a budget holds now.
+func (b *Buffer) Len(budget Budget) int { return len(b.queues[budget.resolved()]) }
+
+// Offer puts one signal on the budget's queue and reports whether it was
+// accepted. It never blocks and never fails the caller: a full budget, or a
+// buffer that is shutting down, drops the signal and counts it. The entry is
+// checked by ingest when it is drained, not here.
+func (b *Buffer) Offer(budget Budget, in Input) bool {
+	b.offering.Add(1)
+	defer b.offering.Add(-1)
+	if b.closing.Load() {
+		b.dropped.add(1, DropClosed)
+		return false
+	}
+	if !b.candidates.admit(in) {
+		// A repeat of a cross-tenant candidate within the window: its rows
+		// would be folded, and its check was made already. Not a loss.
+		return true
+	}
+	budget = budget.resolved()
+	q := b.queues[budget]
+	select {
+	case q <- in:
+	default:
+		if budget == BudgetAuthenticated {
+			b.dropped.add(1, DropBufferFullAuthed)
+		} else {
+			b.dropped.add(1, DropBufferFullPreAuth)
+		}
+		return false
+	}
+	select {
+	case b.wake <- struct{}{}:
+	default:
+	}
+	return true
+}
+
+// Run drains the buffer until Shutdown is called, then drains what was
+// accepted and returns. ctx is the context of the drain transactions; when
+// it ends, Run stops as if Shutdown were called. It is called once.
+func (b *Buffer) Run(ctx context.Context) {
+	if !b.started.CompareAndSwap(false, true) {
+		return
+	}
+	defer close(b.done)
+	tick, stopTicker := b.ticker(b.interval)
+	defer stopTicker()
+	for {
+		select {
+		case <-ctx.Done():
+			b.beginClose()
+			b.waitOffers()
+			b.drain(context.WithoutCancel(ctx))
+			return
+		case <-b.stop:
+			b.waitOffers()
+			b.drain(ctx)
+			return
+		case <-b.wake:
+		case <-tick:
+		}
+		b.drain(ctx)
+	}
+}
+
+// Shutdown stops accepting offers, lets Run drain what was accepted and
+// waits for it until ctx ends. Entries still held at that point (including
+// a batch whose transaction has not returned) are counted with the reason
+// shutdown_deadline, the batch being written is cancelled (and counted by
+// the writer if it then fails), and ctx's error is returned. A later call
+// counts nothing again. When Run never started,
+// Shutdown runs the final drain itself (and a later Run returns at once).
+func (b *Buffer) Shutdown(ctx context.Context) error {
+	b.beginClose()
+	b.stopOnce.Do(func() { close(b.stop) })
+	if b.started.CompareAndSwap(false, true) {
+		go func() {
+			defer close(b.done)
+			b.waitOffers()
+			b.drain(context.WithoutCancel(ctx))
+		}()
+	}
+	select {
+	case <-b.done:
+		return nil
+	case <-ctx.Done():
+	}
+	b.mu.Lock()
+	b.abandoned = true
+	b.mu.Unlock()
+	// The batch being written ends now: its transaction is cancelled and
+	// returns its connection, and the writer counts it if it failed.
+	b.abortWrites()
+	// Run may still be draining: take what is left so no entry is counted
+	// twice (a taken entry is either written by Run or counted here).
+	left := 0
+	for _, q := range b.queues {
+	empty:
+		for {
+			select {
+			case <-q:
+				left++
+			default:
+				break empty
+			}
+		}
+	}
+	b.dropped.add(int64(left), DropShutdownDeadline)
+	b.logger.Warn("security signal buffer shut down before its drain finished", "queued_lost", left)
+	return fmt.Errorf("security signal buffer: shutdown: %w", ctx.Err())
+}
+
+func (b *Buffer) beginClose() { b.closing.Store(true) }
+
+func (b *Buffer) isAbandoned() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.abandoned
+}
+
+// waitOffers waits for the offers that passed the closing check before it
+// was set, so the last drain sees every accepted entry. An offer never
+// blocks, so the wait is a few scheduler turns at most.
+func (b *Buffer) waitOffers() {
+	for b.offering.Load() > 0 {
+		time.Sleep(50 * time.Microsecond)
+	}
+}
+
+// drain writes batches until both queues are empty.
+func (b *Buffer) drain(ctx context.Context) {
+	batch := make([]Input, 0, b.batch)
+	for {
+		batch = b.take(batch[:0])
+		if len(batch) == 0 {
+			return
+		}
+		b.flush(ctx, batch)
+	}
+}
+
+// take fills batch from the authenticated queue, or, when that is empty,
+// from the pre-authentication queue: the two never share a batch.
+func (b *Buffer) take(batch []Input) []Input {
+	for _, budget := range []Budget{BudgetAuthenticated, BudgetPreAuth} {
+		q := b.queues[budget]
+		for len(batch) < b.batch {
+			select {
+			case in := <-q:
+				batch = append(batch, in)
+				continue
+			default:
+			}
+			break
+		}
+		if len(batch) > 0 {
+			return batch
+		}
+	}
+	return batch
+}
+
+// flush writes one batch in one transaction. A failed transaction drops the
+// batch and counts every entry (ingest_error, or shutdown_deadline when
+// Shutdown cancelled it); single refusals are counted by ingest, which
+// fails a batch only on a database error (IngestBatch).
+func (b *Buffer) flush(ctx context.Context, batch []Input) {
+	if b.isAbandoned() {
+		// Taken after Shutdown counted the queues: counted here.
+		b.dropped.add(int64(len(batch)), DropShutdownDeadline)
+		return
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(b.abort, cancel)
+	defer stop()
+	// Cross-tenant candidates are checked here, off the request path
+	// (cross_tenant_signals.go): a refused candidate is not a loss; one whose
+	// check could not run is counted with the ingest errors.
+	defer clear(batch)
+	batch, unchecked := resolveCrossTenant(ctx, b.db, batch)
+	if unchecked > 0 && b.isAbandoned() {
+		b.dropped.add(int64(unchecked), DropShutdownDeadline)
+	} else if unchecked > 0 {
+		b.dropped.add(int64(unchecked), DropIngestError)
+		b.logger.Warn("security signal cross-tenant checks failed; candidates dropped", "signals", unchecked)
+	}
+	if len(batch) == 0 {
+		return
+	}
+	err := pgx.BeginFunc(ctx, b.db, func(tx pgx.Tx) error {
+		_, err := b.ingester.IngestBatch(ctx, tx, batch)
+		return err
+	})
+	switch {
+	case err != nil && b.isAbandoned():
+		b.dropped.add(int64(len(batch)), DropShutdownDeadline)
+		clear(batch)
+		return
+	case err != nil:
+		b.dropped.add(int64(len(batch)), DropIngestError)
+		// The count and the error only: never an entry's content.
+		b.logger.Warn("security signal batch dropped", "signals", len(batch), "error", err)
+	}
+	clear(batch)
+}

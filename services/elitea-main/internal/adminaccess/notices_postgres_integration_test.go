@@ -522,10 +522,16 @@ INSERT INTO public.auth_core__token (uuid, user_id, name, admin_access) VALUES (
 		}
 		tokens = append(tokens, adminaccess.NoticeToken{ID: id, Name: name})
 	}
-	at := time.Date(2027, 1, 10, 9, 0, 0, 0, time.UTC)
+	// The sender states the live sunset date (#2579 set it): the notice is
+	// delivered 20 days before it, so the 30 days end after it.
+	sunset, err := time.Parse(time.DateOnly, adminaccess.InheritEndsOn())
+	if err != nil {
+		t.Fatalf("the sunset date %q: %v", adminaccess.InheritEndsOn(), err)
+	}
+	at := sunset.AddDate(0, 0, -20).Add(9 * time.Hour)
 	candidate := adminaccess.InheritTokenOwner{UserID: owner, Email: email, Tokens: tokens}
 	for i, want := range []bool{true, false} {
-		queued, err := adminaccess.QueueInheritTokenNotice(t.Context(), pool, candidate, "2027-01-31", at)
+		queued, err := adminaccess.QueueInheritTokenNotice(t.Context(), pool, candidate, adminaccess.InheritEndsOn(), at)
 		if err != nil || queued != want {
 			t.Fatalf("queue %d = %v, %v; want %v", i, queued, err, want)
 		}
@@ -566,8 +572,12 @@ SELECT inherit_notice_delivered_at FROM elitea_identity.token_lifecycle WHERE to
 		}
 	}
 	notice := mailer.sent[0]
-	// Delivered 2027-01-10: 30 days later is after the sunset date.
-	if notice.Kind != adminaccess.NoticeInheritToken || notice.EndsOn != "2027-02-09" || len(notice.Tokens) != 2 ||
+	// Delivered 20 days before the sunset date: 30 days later is after it.
+	wantEnds := clock.Add(adminaccess.InheritNoticePeriod).Format(time.DateOnly)
+	if wantEnds <= adminaccess.InheritEndsOn() {
+		t.Fatalf("the delivery %v ends %s, not after the sunset date", clock, wantEnds)
+	}
+	if notice.Kind != adminaccess.NoticeInheritToken || notice.EndsOn != wantEnds || len(notice.Tokens) != 2 ||
 		notice.RecipientEmail != email {
 		t.Fatalf("notice = %+v", notice)
 	}

@@ -36,7 +36,7 @@ use crate::agents::events::DESCENDANT_CHECKPOINT_THREAD_KEY;
 /// maximum of one replayed call batch.
 pub(crate) const MAX_TOOL_PIPELINE_THREADS_PER_MEMBER: usize = 8;
 /// A nested thread name, checked before any activation.
-pub(crate) const MAX_TOOL_PIPELINE_THREAD_BYTES: usize = 480;
+pub(crate) const MAX_TOOL_PIPELINE_THREAD_BYTES: usize = 1024;
 /// The private receipt stamped on every event a durable nested pipeline sends.
 pub(crate) const DURABLE_TOOL_THREAD_METADATA_KEY: &str = "elitea.pipeline.durable-tool-thread.v1";
 const THREAD_DOMAIN: &[u8] = b"elitea.pipeline.tool-thread.v1\0";

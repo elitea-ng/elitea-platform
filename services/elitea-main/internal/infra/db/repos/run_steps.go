@@ -872,12 +872,15 @@ UPDATE elitea_runtime.run_steps SET inputs_object_key = NULL, outputs_object_key
 // array parameter $sinks), or none is: retention never outruns the SIEM
 // export (the rule elitea-scheduler's audit sweeper keeps for admin_audit).
 // The cursor of a sink removed, or of a stream no longer exported, does not
-// hold a run forever.
+// hold a run forever. Sinks are read through their records (0305): a deleted
+// sink record takes its cursors with it.
 func exportPassedSQL(sinks string) string {
 	return `NOT EXISTS (
 	SELECT 1 FROM elitea_runtime.audit_export_cursors c
+	  JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
 	  JOIN elitea_runtime.run_steps st ON st.run_id = h.run_id
-	 WHERE c.stream = 'run_steps' AND c.sink = ANY(` + sinks + `::text[])
+	 WHERE c.stream = 'run_steps' AND k.origin = 'operator'
+	   AND k.name = ANY(` + sinks + `::text[])
 	   AND (st.export_txid, st.id) > (c.last_txid, c.last_id))`
 }
 

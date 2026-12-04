@@ -31,7 +31,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { useTheme, type SxProps, type Theme } from '@mui/material/styles';
 
-import { Handle, Position, useEdges, useNodeId, useReactFlow, type HandleType } from '@xyflow/react';
+import { Handle, Position, useNodeId, useReactFlow, useStore, type Edge, type HandleType, type ReactFlowState } from '@xyflow/react';
 
 import { ORIENTATION, type Orientation } from '../../lib/flow-editor/constants/flowEditor.constants';
 import { useNodeCardContext } from '../../lib/flow-editor/hooks/useNodeCardContext';
@@ -150,6 +150,18 @@ function customHandleStyles({
   };
 }
 
+function isEdgeConnectedToHandle(
+  edge: Edge,
+  type: HandleType,
+  nodeId: string | null,
+  id: string | undefined,
+): boolean {
+  if (type === 'source') {
+    return edge.source === nodeId && (edge.sourceHandle === id || !id || !edge.sourceHandle);
+  }
+  return edge.target === nodeId && (edge.targetHandle === id || !id || !edge.targetHandle);
+}
+
 export const CustomHandle = memo(function CustomHandle(props: CustomHandleProps): ReactNode {
   const {
     type,
@@ -164,57 +176,39 @@ export const CustomHandle = memo(function CustomHandle(props: CustomHandleProps)
 
   const theme = useTheme();
   const nodeId = useNodeId();
-  const edges = useEdges();
+  const isConnectedEdgeSelected = useStore(
+    useCallback(
+      (state: ReactFlowState) =>
+        state.edges.some(edge => Boolean(edge.selected) && isEdgeConnectedToHandle(edge, type, nodeId, id)),
+      [type, nodeId, id],
+    ),
+  );
   const finalLabel = useMemo(() => label || (type === 'source' ? 'Output' : 'Input'), [label, type]);
 
   const nodeCardContext = useNodeCardContext();
   const isExpanded = nodeCardContext?.isExpanded;
 
-  const connectedEdges = useMemo(() => {
-    return edges.filter(edge => {
-      if (type === 'source') {
-        return edge.source === nodeId && (edge.sourceHandle === id || !id || !edge.sourceHandle);
-      }
-      return edge.target === nodeId && (edge.targetHandle === id || !id || !edge.targetHandle);
-    });
-  }, [edges, type, nodeId, id]);
-  const selectedEdges = useMemo(() => connectedEdges.filter(edge => edge.selected), [connectedEdges]);
-
-  const { setEdges } = useReactFlow();
+  const { getEdges, setEdges } = useReactFlow();
 
   const handleClick = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       event.stopPropagation();
+      const connectedEdges = getEdges().filter(edge => isEdgeConnectedToHandle(edge, type, nodeId, id));
+      const selectedCount = connectedEdges.filter(edge => edge.selected).length;
 
-      if (connectedEdges.length !== selectedEdges.length) {
+      if (connectedEdges.length !== selectedCount) {
+        const connectedIds = new Set(connectedEdges.map(edge => edge.id));
         setEdges(currentEdges =>
           currentEdges.map(edge =>
-            connectedEdges.find(e => e.id === edge.id) ? { ...edge, selected: true } : { ...edge, selected: false },
+            connectedIds.has(edge.id) ? { ...edge, selected: true } : { ...edge, selected: false },
           ),
         );
       } else {
         setEdges(currentEdges => currentEdges.map(edge => ({ ...edge, selected: false })));
       }
     },
-    [connectedEdges, selectedEdges, setEdges],
+    [getEdges, id, nodeId, setEdges, type],
   );
-
-  const isConnectedEdgeSelected = useMemo(() => {
-    return edges.some(edge => {
-      if (!edge.selected) return false;
-
-      if (type === 'source') {
-        return (
-          edge.source === nodeId &&
-          (edge.sourceHandle === id || (!id && !edge.sourceHandle) || edge.sourceHandle === undefined)
-        );
-      }
-      return (
-        edge.target === nodeId &&
-        (edge.targetHandle === id || (!id && !edge.targetHandle) || edge.targetHandle === undefined)
-      );
-    });
-  }, [edges, type, nodeId, id]);
 
   const position = useMemo(
     () =>

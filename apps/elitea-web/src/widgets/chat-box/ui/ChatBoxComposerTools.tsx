@@ -24,7 +24,7 @@ import RecordVoiceOverOutlinedIcon from '@mui/icons-material/RecordVoiceOverOutl
 import TuneIcon from '@mui/icons-material/Tune';
 
 import { VoiceControlButton } from '@/features/chat-input';
-import { ComposerModelPicker, LLMSettingsDialog } from '@/widgets/llm-model-selector';
+import { ComposerModelPicker, LLMSettingsDialog, OrchestratorModeBadge } from '@/widgets/llm-model-selector';
 import type { LLMModel, LLMSettingsValues } from '@/widgets/llm-model-selector';
 import { t } from '@/shared/i18n';
 import { useVoiceFeatureFlags } from '@/shared/lib/hooks/useVoiceFeatureFlags';
@@ -42,6 +42,7 @@ export interface ChatBoxComposerToolsProps {
   };
   readonly clearChat: { readonly disabled: boolean; readonly onClear: () => void };
   readonly voice: ComponentProps<typeof VoiceControlButton>;
+  readonly orchestrator?: { readonly enabled: boolean; readonly onToggle: () => void; readonly disabled?: boolean } | undefined;
 }
 
 type Dialog = 'model' | 'voice' | null;
@@ -75,12 +76,15 @@ function VoiceRows({ voice, close, openVoice }: { readonly voice: ChatBoxCompose
   );
 }
 
-export function ChatBoxComposerTools({ model, clearChat, voice }: ChatBoxComposerToolsProps): React.JSX.Element {
+export function ChatBoxComposerTools({ model, clearChat, voice, orchestrator }: ChatBoxComposerToolsProps): React.JSX.Element {
   const [dialog, setDialog] = useState<Dialog>(null);
   const { onSetLLMSettings } = model;
   return (
     <>
       {model.shown && <ComposerModelPicker models={model.models} selectedModel={model.selectedModel} onSelectModel={model.onSelectModel} />}
+      {model.shown && orchestrator !== undefined && (
+        <OrchestratorModeBadge enabled={orchestrator.enabled} onToggle={orchestrator.onToggle} disabled={orchestrator.disabled} />
+      )}
       <ComposerMoreMenu>
         {(close) => [
           model.shown && (

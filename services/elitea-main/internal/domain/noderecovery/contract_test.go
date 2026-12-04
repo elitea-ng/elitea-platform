@@ -84,7 +84,7 @@ func TestNodeRecoveryStrictReceiptCanonicalVector(t *testing.T) {
 		"extra selector":    func(m map[string]any) { m["child_thread_id"] = "foreign" },
 		"line separator":    func(m map[string]any) { m["graph_thread"] = "a\u2028b" },
 		"thread control":    func(m map[string]any) { m["graph_thread"] = "a\nb" },
-		"thread bytes":      func(m map[string]any) { m["graph_thread"] = strings.Repeat("é", 257) },
+		"thread bytes":      func(m map[string]any) { m["graph_thread"] = strings.Repeat("é", 513) },
 		"nested null": func(m map[string]any) {
 			m["replay_safety"] = map[string]any{"kind": "no_external_effect", "effect_id": nil}
 		},
@@ -133,5 +133,9 @@ func TestNodeRecoveryStrictRequestAndEffectActions(t *testing.T) {
 		if r.Validate() == nil {
 			t.Fatal("ambiguous effect repeated")
 		}
+	}
+	atCeiling := Receipt{Schema: Schema, ActivationID: strings.Repeat("1", 64), JournalRevision: 3, NodeID: "fetch", GraphThread: strings.Repeat("é", 512), Attempt: 1, FailureClass: "dependency_unavailable", StopReason: "operator_approval_required", ReplaySafety: ReplaySafety{Kind: "no_external_effect"}, AllowedActions: []string{"retry"}}
+	if err := atCeiling.Validate(); err != nil {
+		t.Fatalf("1024-byte graph_thread rejected: %v", err)
 	}
 }

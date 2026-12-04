@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
@@ -99,19 +100,23 @@ func TestTableIsACopy(t *testing.T) {
 	}
 }
 
-func TestSunsetConstantsAreUnset(t *testing.T) {
+func TestSunsetConstantsAreSet(t *testing.T) {
 	t.Parallel()
-	// Story R3.15 sets both in one commit and replaces this test with one
-	// for the dates it sets; until then both stay empty, and
-	// scripts/ci/check-sunset.mjs (R0.14b) reads them as unset.
-	constants := map[string]string{
-		"ReplacementShippedOn": adminaccess.ReplacementShippedOn,
-		"SunsetAfter":          adminaccess.SunsetAfter,
+	// Story R3.15 (#2579): both are real ISO dates, at least 90 days apart,
+	// and the `inherit` end date is the sunset date.
+	shipped, err := time.Parse(time.DateOnly, adminaccess.ReplacementShippedOn)
+	if err != nil {
+		t.Fatalf("ReplacementShippedOn = %q: %v", adminaccess.ReplacementShippedOn, err)
 	}
-	for name, value := range constants {
-		if value != "" {
-			t.Errorf("%s = %q, want empty until R3.15", name, value)
-		}
+	sunset, err := time.Parse(time.DateOnly, adminaccess.SunsetAfter)
+	if err != nil {
+		t.Fatalf("SunsetAfter = %q: %v", adminaccess.SunsetAfter, err)
+	}
+	if days := int(sunset.Sub(shipped).Hours() / 24); days < 90 {
+		t.Errorf("SunsetAfter %s is %d days after ReplacementShippedOn %s, want at least 90", adminaccess.SunsetAfter, days, adminaccess.ReplacementShippedOn)
+	}
+	if got := adminaccess.InheritEndsOn(); got != adminaccess.SunsetAfter {
+		t.Errorf("InheritEndsOn() = %q, want SunsetAfter %q", got, adminaccess.SunsetAfter)
 	}
 }
 

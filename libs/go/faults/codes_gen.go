@@ -24,6 +24,46 @@ const (
 	AgentProgressOutputRejected Code = "agent_progress.output_rejected"
 	// Main's output service did not answer a progress update, so the update is kept and sent again.
 	AgentProgressOutputUnavailable Code = "agent_progress.output_unavailable"
+	// Authentication is required to access this resource.
+	ApiAuthenticationRequired Code = "api.authentication_required"
+	// You do not have permission to perform this action.
+	ApiForbidden Code = "api.forbidden"
+	// The request timed out while waiting for the backend operation.
+	ApiGatewayTimeout Code = "api.gateway_timeout"
+	// The request is invalid or malformed.
+	ApiInvalidRequest Code = "api.invalid_request"
+	// The requested resource was not found.
+	ApiNotFound Code = "api.not_found"
+	// The assertion request has a missing or invalid login request cookie.
+	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
+	// The assertion request is missing SAMLResponse.
+	AuthSamlMissingResponse Code = "auth.saml_missing_response"
+	// The browser session could not be created.
+	AuthSessionCreateFailed Code = "auth.session_create_failed"
+	// Single sign-on is not available right now.
+	AuthSsoUnavailable Code = "auth.sso_unavailable"
+	// Too many sign-in attempts were made from this client.
+	AuthTooManyAttempts Code = "auth.too_many_attempts"
+	// User provisioning failed during single sign-on.
+	AuthUserProvisioningFailed Code = "auth.user_provisioning_failed"
+	// Browser session authorization is temporarily unavailable.
+	BrowsersessionAuthorizationUnavailable Code = "browsersession.authorization_unavailable"
+	// This browser session has already ended.
+	BrowsersessionEnded Code = "browsersession.ended"
+	// The browser session store is temporarily unavailable.
+	BrowsersessionLookupUnavailable Code = "browsersession.lookup_unavailable"
+	// The browser session was not found.
+	BrowsersessionNotFound Code = "browsersession.not_found"
+	// The request origin is not allowed to view this browser session.
+	BrowsersessionOriginNotAllowed Code = "browsersession.origin_not_allowed"
+	// The browser supervisor is busy and cannot open another view right now.
+	BrowsersessionSupervisorBusy Code = "browsersession.supervisor_busy"
+	// Too many browser session views are currently open for this user.
+	BrowsersessionTooManyViews Code = "browsersession.too_many_views"
+	// The browser session supervisor could not be reached or refused the view.
+	BrowsersessionUnavailable Code = "browsersession.unavailable"
+	// A browser session view requires a WebSocket upgrade request.
+	BrowsersessionWebsocketRequired Code = "browsersession.websocket_required"
 	// A Code visit or intent registration kept conflicting with concurrent registrations of the same run after its bounded retries, so Main answered it as retryable.
 	CodeRegistrationContended Code = "code.registration_contended"
 	// Main could not complete a Code visit or intent registration because a dependency failed, so it answered it as retryable.
@@ -34,6 +74,34 @@ const (
 	DependencyDatabaseUnavailable Code = "dependency.database_unavailable"
 	// Main lost NATS; admitted runs wait in the outbox and claimed runs continue.
 	DependencyNatsUnavailable Code = "dependency.nats_unavailable"
+	// The project event source is temporarily unavailable.
+	EventsSourceUnavailable Code = "events.source_unavailable"
+	// The response writer does not support server-sent event streaming.
+	EventsStreamUnsupported Code = "events.stream_unsupported"
+	// Main could not stop the agent execution.
+	ExecutionCancelFailed Code = "execution.cancel_failed"
+	// Message is not active or cannot be stopped by this user.
+	ExecutionCancelNotAllowed Code = "execution.cancel_not_allowed"
+	// The service is busy processing other requests, so the execution could not be admitted.
+	ExecutionCapacityBusy Code = "execution.capacity_busy"
+	// The agent execution request conflicts with an existing turn.
+	ExecutionIdempotencyConflict Code = "execution.idempotency_conflict"
+	// Main could not launch the agent execution.
+	ExecutionLaunchFailed Code = "execution.launch_failed"
+	// Node recovery is unavailable for this request.
+	ExecutionNodeRecoveryUnavailable Code = "execution.node_recovery_unavailable"
+	// Main could not record or settle a pause on the agent execution.
+	ExecutionPauseFailed Code = "execution.pause_failed"
+	// Main could not resume or continue the paused agent execution.
+	ExecutionResumeFailed Code = "execution.resume_failed"
+	// Task meta and task result are not served on this transport; read the response message items.
+	ExecutionTaskExpansionUnsupported Code = "execution.task_expansion_unsupported"
+	// Task not found.
+	ExecutionTaskNotFound Code = "execution.task_not_found"
+	// Main could not read the agent task status.
+	ExecutionTaskStatusUnavailable Code = "execution.task_status_unavailable"
+	// Pipeline graph execution stopped with a node or runtime error.
+	GraphExecutionFailed Code = "graph.execution_failed"
 	// A Map item or Parallel branch runs a saved Agent whose saved pipeline tool holds a Code or Agent node, or is reached through another Agent, so the pipeline was refused before it started.
 	GraphFanoutAgentToolPipelineUnsupported Code = "graph.fanout.agent_tool_pipeline_unsupported"
 	// A Map item or Parallel branch failed; this line names its own code, its fixed sentence and a safe cause chain, so the fan-out failure can be traced to one item.
@@ -42,12 +110,52 @@ const (
 	GraphFanoutCodeBelowRoot Code = "graph.fanout.code_below_root"
 	// A fan-out node with Code items was refused before it started because its items cannot finish before the run's deadline.
 	GraphFanoutDeadlineInsufficient Code = "graph.fanout.deadline_insufficient"
+	// Pipeline execution stopped because it reached the graph recursion limit.
+	GraphRecursionLimit Code = "graph.recursion_limit"
+	// An HTTP action dispatch or durability step failed with an uncertain or unavailable outcome.
+	HttpactionDispatchFailed Code = "httpaction.dispatch_failed"
+	// An HTTP action request was refused by Main's outbound egress policy.
+	HttpactionEgressDenied Code = "httpaction.egress_denied"
+	// Main refused an HTTP action because the guardrail policy, credential, or retry rule denied it.
+	HttpactionPolicyDenied Code = "httpaction.policy_denied"
+	// An HTTP action invocation failed request validation or response projection.
+	HttpactionRequestInvalid Code = "httpaction.request_invalid"
+	// An HTTP action response exceeded the configured byte limit or could not be stored as an artifact.
+	HttpactionResponseLimitExceeded Code = "httpaction.response_limit_exceeded"
 	// A component crashed on an unexpected condition; the request or task it was handling failed.
 	InternalPanic Code = "internal.panic"
 	// An unexpected error stopped this request.
 	InternalUnexpected Code = "internal.unexpected"
+	// Inventory is not enabled in this deployment.
+	InventoryNotEnabled Code = "inventory.not_enabled"
+	// Main stopped an audio model request at the edge because it exceeded size, concurrency, or deadline bounds.
+	LlmproxyAudioLimitExceeded Code = "llmproxy.audio_limit_exceeded"
+	// Main could not reach the LLM gateway for this model request.
+	LlmproxyGatewayUnavailable Code = "llmproxy.gateway_unavailable"
+	// Main failed to upgrade the realtime WebSocket connection after the LLM gateway accepted it.
+	LlmproxyRealtimeAcceptFailed Code = "llmproxy.realtime_accept_failed"
+	// The LLM gateway response stream ended unexpectedly before completion.
+	LlmproxyStreamBroken Code = "llmproxy.stream_broken"
+	// Authentication lookup is temporarily unavailable for this MCP request.
+	McpAuthenticationUnavailable Code = "mcp.authentication_unavailable"
+	// The MCP resume cursor is expired, invalid, or not available to this caller.
+	McpResumeCursorUnavailable Code = "mcp.resume_cursor_unavailable"
+	// The MCP tool catalog could not be read while resuming the stream.
+	McpResumeLookupUnavailable Code = "mcp.resume_lookup_unavailable"
+	// Resuming an MCP tool stream requires an event-stream Accept header.
+	McpSseRequired Code = "mcp.sse_required"
+	// Toolkit run observation is not available on this server.
+	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
+	// Main refused a Worker output stream because its workload session could not be authorized.
+	OutputAuthorizationFailed Code = "output.authorization_failed"
+	// Main rejected an execution output frame from a Worker.
+	OutputFrameRejected Code = "output.frame_rejected"
+	// A Worker reported a terminal runtime failure for an execution, and Main recorded it.
+	OutputRuntimeFailureRecorded Code = "output.runtime_failure_recorded"
 	// The Aggregate node could not aggregate this input.
 	PipelineAggregateFailed Code = "pipeline.aggregate.failed"
+	// The saved Agent or pipeline node failed during child execution.
+	PipelineApplicationNodeFailed Code = "pipeline.application_node.failed"
 	// A Code attempt was refused before it started because the run's remaining time is shorter than the Code timeout plus the observation margin.
 	PipelineCodeDeadlineInsufficient Code = "pipeline.code.deadline_insufficient"
 	// The Code node could not complete this execution.
@@ -62,14 +170,26 @@ const (
 	PipelineCodeSupervisorBusy Code = "pipeline.code.supervisor_busy"
 	// The Code node exceeded its execution timeout.
 	PipelineCodeTimeout Code = "pipeline.code.timeout"
+	// The DB node could not run because database egress or authorization was refused.
+	PipelineDbEgressRefused Code = "pipeline.db.egress_refused"
 	// The DB node could not complete this database operation.
 	PipelineDbFailed Code = "pipeline.db.failed"
+	// The DB node stopped because the target database is missing the idempotency marker table.
+	PipelineDbMarkerTableMissing Code = "pipeline.db.marker_table_missing"
+	// The DB node stopped because its query result exceeded the size limit.
+	PipelineDbResultTooLarge Code = "pipeline.db.result_too_large"
 	// The DB node exceeded its execution timeout.
 	PipelineDbTimeout Code = "pipeline.db.timeout"
+	// The DB node could not reach its database dependency.
+	PipelineDbUnavailable Code = "pipeline.db.unavailable"
+	// The HTTP Request node was refused by egress or authorization policy.
+	PipelineHttpEgressDenied Code = "pipeline.http.egress_denied"
 	// The HTTP Request node could not complete this call.
 	PipelineHttpFailed Code = "pipeline.http.failed"
 	// The HTTP Request node exceeded its execution timeout.
 	PipelineHttpTimeout Code = "pipeline.http.timeout"
+	// The HTTP Request node could not reach Main or the target service.
+	PipelineHttpUnavailable Code = "pipeline.http.unavailable"
 	// The LLM node could not complete this model call.
 	PipelineLlmFailed Code = "pipeline.llm.failed"
 	// The model gateway rate limit stopped the LLM node.
@@ -86,8 +206,12 @@ const (
 	PipelineNodeFailedContinued Code = "pipeline.node.failed_continued"
 	// This run already recorded the most node failures one run may hold, so the next failure stopped the run instead of continuing.
 	PipelineNodeErrorsExhausted Code = "pipeline.node_errors.exhausted"
+	// A recoverable pipeline node attempt failed and recorded its recovery decision.
+	PipelineNodeRecoveryAttemptFailed Code = "pipeline.node_recovery.attempt_failed"
 	// A Code item of a Map or Parallel was interrupted after it may have started and no owner proof showed its effect, so it ended typed and was not run again.
 	PipelineNodeRecoveryChildEffectUnknown Code = "pipeline.node_recovery.child_effect_unknown"
+	// A recoverable pipeline node reached a terminal stop and ended execution.
+	PipelineNodeRecoveryStopped Code = "pipeline.node_recovery.stopped"
 	// A node's settings block in this pipeline is invalid, so the Worker refused to compile the pipeline.
 	PipelineNodeSettingsInvalid Code = "pipeline.node_settings.invalid"
 	// A checkpoint reclaim found that the saved Agent a root Agent node runs is no longer the definition its stopped step started with, so the run ended typed and the changed Agent did not run.
@@ -250,8 +374,24 @@ const (
 	RuntimeToolkitRunAuthorizationFailed Code = "runtime.toolkit_run_authorization_failed"
 	// Configuration type is not supported.
 	RuntimeUnsupportedCapability Code = "runtime.unsupported_capability"
+	// The sandbox supervisor could not dispatch or observe the code runtime.
+	SandboxJobDispatchFailed Code = "sandbox.job.dispatch_failed"
+	// The sandbox code job failed or exceeded a runtime limit.
+	SandboxJobFailed Code = "sandbox.job.failed"
+	// A Kubernetes sandbox job operation failed or timed out.
+	SandboxKubernetesJobFailed Code = "sandbox.kubernetes.job_failed"
+	// Sandbox material preparation failed before execution.
+	SandboxMaterialPrepareFailed Code = "sandbox.material.prepare_failed"
+	// Sandbox dependency preparation failed and could not produce a verified bundle.
+	SandboxPreparationFailed Code = "sandbox.preparation.failed"
+	// Sandbox dependency preparation produced an invalid receipt or bundle metadata.
+	SandboxPreparationInvalidReceipt Code = "sandbox.preparation.invalid_receipt"
+	// The sandbox supervisor exited with an error.
+	SandboxSupervisorExitFailed Code = "sandbox.supervisor.exit_failed"
 	// The OAuth discovery endpoint could not be read, so the connection check could not find the identity provider.
 	ToolkitOauthDiscoveryFailed Code = "toolkit.oauth_discovery_failed"
+	// The server failed to complete the toolkit request.
+	ToolkitOperationFailed Code = "toolkit.operation_failed"
 	// The toolkit's settings could not be resolved, so the request could not run.
 	ToolkitSettingsUnresolved Code = "toolkit.settings_unresolved"
 	// A runtime server cannot read workload sessions, so Workers are answered retry until the database is back.

@@ -29,14 +29,32 @@ function toolLine(item: Extract<CloudSubAgentLane['items'][number], { type: 'too
   return `${state} ${item.tool}${args}${result}`;
 }
 
-const mutedSx = (theme: Theme) => ({ margin: 0, whiteSpace: 'pre-wrap' as const, overflowWrap: 'anywhere' as const, color: theme.vars.palette.text.secondary });
+const mutedSx = (theme: Theme) => ({
+  margin: 0,
+  whiteSpace: 'pre-wrap' as const,
+  overflowWrap: 'anywhere' as const,
+  color: theme.vars.palette.role.textMuted,
+});
+
+const toolLineSx = (theme: Theme) => ({
+  margin: 0,
+  whiteSpace: 'pre-wrap' as const,
+  overflowWrap: 'anywhere' as const,
+  fontFamily: theme.typography.fontFamilyMono,
+  color: theme.vars.palette.role.textMuted,
+});
 
 function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
   // Every cloud child is a temporary participant (decision 7e).
   return (
     <SubAgentLaneCard lane={{ ...lane, temporary: true }} variant="answer" avatar={<AgentAvatar ephemeral avatarKey={lane.avatar} size="1rem" />}>
       {lane.items.map((item, index) => (
-        <Typography key={item.type === 'tool' ? `c${item.callId}` : `t${String(index)}`} variant="bodySmall" component="p" sx={mutedSx}>
+        <Typography
+          key={item.type === 'tool' ? `c${item.callId}` : `t${String(index)}`}
+          variant="bodySmall"
+          component="p"
+          sx={item.type === 'tool' ? toolLineSx : mutedSx}
+        >
           {item.type === 'tool' ? toolLine(item) : item.text}
         </Typography>
       ))}
@@ -58,7 +76,21 @@ export function CloudSubAgents({ lanes, notices }: { readonly lanes: readonly Cl
     <>
       <DelegationNotices notices={notices} />
       {lanes === undefined || lanes.length === 0 ? null : (
-        <Box data-testid="cloud-subagents" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 0.5 }}>
+        <Box
+          data-testid="cloud-subagents"
+          sx={(theme: Theme) => ({
+            width: '100%',
+            boxSizing: 'border-box',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1,
+            p: 1,
+            mb: 1,
+            borderRadius: theme.vars.shape.radiusMd,
+            border: `1px solid ${theme.vars.palette.role.border}`,
+            backgroundColor: theme.vars.palette.role.elevated,
+          })}
+        >
           {lanes.map((lane) => (
             <Lane key={lane.agentId} lane={lane} />
           ))}

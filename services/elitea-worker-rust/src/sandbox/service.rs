@@ -368,13 +368,18 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
                 )
             })?;
         let supervisor = Arc::clone(&self.supervisor);
+        tracing::info!(
+            event = "sandbox_rpc_prepare_dependencies",
+            language = ?prepared.language(),
+            "Handling sandbox dependency preparation RPC"
+        );
         let outcome = self
             .job_owners
             .run(async move {
                 supervisor
                     .prepare_authorized(&authorization, &prepared)
                     .await
-                    .map_err(|error| service_error(&error))
+                    .map_err(|error| map_prepare_rpc_error(&error))
             })
             .await?;
         Ok(Response::new(preparation_response(outcome)?))
@@ -503,6 +508,10 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
                     "The sandbox stop grant is expired or does not authorize this request.",
                 )
             })?;
+        tracing::info!(
+            event = "sandbox_rpc_cancel_job",
+            "Handling sandbox job cancellation RPC"
+        );
         let outcome = self
             .supervisor
             .cancel_authorized(&authorization)
@@ -598,23 +607,23 @@ impl<R: Ed25519PublicKeyResolver + 'static> SandboxSupervisorService for Supervi
             None
         };
         let supervisor = Arc::clone(&self.supervisor);
+        log_submit_job_rpc(delivery.is_some());
         let outcome = self
             .job_owners
             .run(async move {
-                let delivery = delivery
-                    .as_ref()
-                    .map(
-                        |(client, grant, authorization, bundle)| DependencyDelivery {
+                let delivery =
+                    delivery
+                        .as_ref()
+                        .map(|(client, grant, auth, bundle)| DependencyDelivery {
                             client,
                             grant,
-                            authorization,
+                            authorization: auth,
                             bundle,
-                        },
-                    );
+                        });
                 supervisor
                     .submit_authorized_with_dependencies(&authorization, &prepared, delivery)
                     .await
-                    .map_err(|error| service_error(&error))
+                    .map_err(|error| map_submit_rpc_error(&error))
             })
             .await?;
         Ok(Response::new(response(outcome)?))
@@ -690,6 +699,14 @@ fn response(outcome: Reconciliation) -> Result<SubmitSandboxJobResponseV1, Statu
     })
 }
 
+fn log_submit_job_rpc(has_dependencies: bool) {
+    tracing::info!(
+        event = "sandbox_rpc_submit_job",
+        has_dependencies,
+        "Handling sandbox job submission RPC"
+    );
+}
+
 /// Neutral, static reason for the operator log. No owner text or payload.
 fn supervisor_error_reason(error: &SupervisorError) -> &'static str {
     match error {
@@ -706,6 +723,26 @@ fn supervisor_error_reason(error: &SupervisorError) -> &'static str {
         SupervisorError::Content(_) => "content_unavailable",
         SupervisorError::Runtime(_) => "runtime_unobservable",
     }
+}
+
+fn map_prepare_rpc_error(error: &SupervisorError) -> Status {
+    elitea_faults::fault!(
+        tracing::Level::ERROR,
+        code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+        event = "sandbox_prepare_rpc_failed",
+        reason = supervisor_error_reason(error)
+    );
+    service_error(error)
+}
+
+fn map_submit_rpc_error(error: &SupervisorError) -> Status {
+    elitea_faults::fault!(
+        tracing::Level::ERROR,
+        code = elitea_faults::codes::SANDBOX_JOB_DISPATCH_FAILED,
+        event = "sandbox_submit_rpc_failed",
+        reason = supervisor_error_reason(error)
+    );
+    service_error(error)
 }
 
 fn service_error(error: &SupervisorError) -> Status {

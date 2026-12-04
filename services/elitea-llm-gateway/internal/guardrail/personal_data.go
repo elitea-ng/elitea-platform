@@ -114,7 +114,7 @@ func (d *personalDataDetector) detect(_ context.Context, _ Env, _ string, conten
 				if !ok || overlaps(own, start, end) {
 					continue
 				}
-				own = append(own, Finding{Start: start, End: end, Label: r.id, Score: 1})
+				own = append(own, Finding{Start: start, End: end, Label: r.id, Score: 1, Confidence: personalDataConfidence(r.id)})
 			}
 		}
 		out = append(out, own...)

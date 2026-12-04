@@ -205,7 +205,7 @@ func (source *RuntimeSavedChildCatalogSource) CaptureSavedChildCatalog(ctx conte
 	for _, member := range request.Members {
 		expected[member.MemberPath] = member.FrozenDefinitionSHA256
 	}
-	capture := catalogCapture{source: source, claim: claim, expected: expected, input: input, cache: map[[2]uint64][]byte{}, resolving: map[[2]uint64]bool{}, definitions: map[string][]byte{}, members: map[string]scope.Member{}, blocked: map[string]bool{}}
+	capture := catalogCapture{source: source, claim: claim, expected: expected, input: input, cache: map[[2]uint64][]byte{}, counted: map[[2]uint64]bool{}, resolving: map[[2]uint64]bool{}, definitions: map[string][]byte{}, members: map[string]scope.Member{}, blocked: map[string]bool{}}
 	if owned {
 		capture.rootOwnedNode = request.Family.OwnedNodeID
 		capture.cache[rootID] = bytes.Clone(parent.PreRedemptionVersion)
@@ -242,20 +242,29 @@ type catalogCapture struct {
 	expected      map[string]string
 	input         HTTPActionInput
 	cache         map[[2]uint64][]byte
+	counted       map[[2]uint64]bool
 	resolving     map[[2]uint64]bool
 	definitions   map[string][]byte
 	members       map[string]scope.Member
 	hops          int
+	edges         int
 	rootOwnedNode string
 	blocked       map[string]bool
 	total         int
 }
 
 func (capture *catalogCapture) saved(ctx context.Context, id [2]uint64, path string, depth int) error {
-	if depth > 3 || capture.hops == 25 || len(capture.members) == scope.MaxFamilyMembers || capture.resolving[id] {
+	if depth > scope.MaxMemberPathTiers || capture.edges >= scope.MaxEdgeTraversals || len(capture.members) == scope.MaxFamilyMembers || capture.resolving[id] {
 		return scope.ErrDenied
 	}
-	capture.hops++
+	if !capture.counted[id] {
+		if capture.hops >= scope.MaxAncestors {
+			return scope.ErrDenied
+		}
+		capture.hops++
+		capture.counted[id] = true
+	}
+	capture.edges++
 	capture.resolving[id] = true
 	defer delete(capture.resolving, id)
 	raw := capture.cache[id]

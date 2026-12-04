@@ -1,9 +1,9 @@
 ---
 title: "Users and roles"
-description: "Manage every account on the deployment and edit the permission matrix that defines each role."
+description: "Manage every account, see and change who holds which administration role on the Access page, and edit the permission matrix that defines each role."
 ---
 
-Users and Access are two related admin pages of **People and access**: Users acts on individual accounts, and Access shows every administration role, what it opens and who may assign it. The permission matrix that defines each role is reached from Access.
+Users and Access are two related admin pages of **People and access**: Users acts on individual accounts, and Access shows who holds which administration role, what each role can do, the tokens that carry administration access and the permission matrix that defines each role.
 
 For an access review, **Export entitlements** on the Users page downloads who holds which role on the platform, each project and each agent, with the governance capabilities each role carries. Identity governance tools can read the same data over SCIM. See [Entitlement export](/admin/enterprise-controls/least-privilege-and-trust#entitlement-export-for-access-reviews) for the format.
 
@@ -36,7 +36,9 @@ Invitations do not have a dedicated accept-invite page. A new member accepts an 
 
 A person can hold several administration roles at once, for example `llm_manager` and `security_auditor`. They hold the union of the permissions of every role; there is no role switcher. Any role of the administration mode can be assigned, built-in or custom, except one that is never assigned (the legacy `system` role).
 
-On the Users page, the **Administration roles** column holds a picker for each person. Open it, tick every role the person should hold, and close it: closing saves the whole set in one request. Built-in roles are shown by their display name (for example *LLM manager*) with a line on what the role is for; a custom role is shown by its name. The picker offers every role that holds at least one permission, except the legacy `system` role; the empty `editor` and `viewer` roles of a new deployment are not offered, but a role a person already holds is always shown so it can be taken away. When the server refuses a change, for example because you would change your own roles or give a permission you do not hold, the page says why and keeps the roles as they were. The CSV export lists the roles by the same names, separated by `;`.
+On the Users page, the **Administration roles** column holds a picker for each person. The **Administrators** tab of [Access](#the-access-page) uses the same picker for every holder of an administration role. Open it, tick every role the person should hold, and close it: closing saves the whole set in one request. Built-in roles are shown by their display name (for example *LLM manager*) with a line on what the role is for; a custom role is shown by its name. The picker offers every role that holds at least one permission, except the legacy `system` role; the empty `editor` and `viewer` roles of a new deployment are not offered, but a role a person already holds is always shown so it can be taken away. When the server refuses a change, for example because you would change your own roles or give a permission you do not hold, the page says why and keeps the roles as they were. The CSV export lists the roles by the same names, separated by `;`.
+
+Giving or taking an administration role is a **critical** action: it asks for a sign-in within the last 15 minutes (the deployment's `ELITEA_SESSION_REAUTHENTICATION_MAX_AGE`). If your sign-in is older, the console sends you through your sign-in again and back to the Users page, which offers **Finish the action** with the roles and the reason you gave. The same applies to every critical action of the console, for example editing the permission matrix or deleting a role. See [Critical actions ask for a recent sign-in](/admin/authentication#critical-actions-ask-for-a-recent-sign-in).
 
 You can also set the roles through the API.
 
@@ -50,9 +52,15 @@ You can also set the roles through the API.
 
 - `role_name`, the single form existing automation uses: it replaces every role with that one role (`null` for none).
 
+With `role_names`, you can also send `direct_role_names`: roles of the set that a [SCIM group binding](/admin/authentication#bind-scim-groups-to-an-administration-role) already gives the person, to grant them directly too. Each such role gets a role change record with the source `console` (or `api` for an access token), so the person keeps it after leaving the group. The set does not change, so the security audit event `admin.access.changed` of the kind `role_assignment` has the same `before` and `after`, and `fields` names each role as `direct_grant:<role>`. A name that is not in `role_names` is a `400`. The same rules apply as to any role you give, and no elevation can send it. Without `direct_role_names`, a role the group gives stays managed by the group.
+
 A request with both is a `400`, and so is a role the deployment does not define (the answer names it). The server applies the difference: a role in both the old and the new set is not touched, and each role given or taken writes one [record](#role-changes-are-recorded). Every [rule](#no-escalation) applies to each role given or taken, and if one role fails, nothing is written and the refusal names that role. The answer carries `role_names`, the person's roles after the change.
 
+From a browser session, these requests answer `401` with the code `reauthentication_required` when the sign-in is older than the limit. A personal access token is refused on them with `403` (see [Tokens and critical actions](/admin/authentication#tokens-and-critical-actions)).
+
 **`POST /api/v2/admin/modes/administration`** with `{"user_id", "mode": "administration", "role"}` adds one role and keeps the others; `DELETE` with `?id=<user_id>:administration:<role>` removes one.
+
+A role that a [SCIM group binding](/admin/authentication#bind-scim-groups-to-an-administration-role) gives the person is managed by the identity provider. Both routes refuse to take it with `409` and the code `role_managed_by_group`, a global administrator included. The answer names each binding that gives the role in `bindings` (`id`, `display_name`). Remove the person from the group at the identity provider, or delete the binding. Each refusal is in the Audit Trail with the action `role.managed_change_refused`.
 
 **`GET /api/v2/admin/auth_users/administration`** lists every role of each person in `admin_roles`, sorted by name: no role ranks above another, so a person who holds only `llm_manager` is listed with `llm_manager`. The single `admin_role` field, which held the highest of `super_admin`, `admin`, `editor` and `viewer`, is no longer returned: read `admin_roles`.
 
@@ -65,20 +73,79 @@ Almost every administration check tests a permission. A few test the role **name
 
 Giving or taking the role `super_admin` needs the permission `admin.auth.users.super_admin`, not a role of that name, and no role other than `super_admin` holds that permission (the legacy `system` role also holds it on an upgraded deployment, and is never assigned). A source test lists every check by the names `super_admin` and `admin` with its decision, so a new one cannot appear unreviewed.
 
-## Role definitions
+## The Access page
 
-**People and access › Access** lists every role of the central administration mode, built-in and custom. Any role that opens the Access item can read it, the security auditor included (`access.roles.view`, view only). For each role it shows:
+**People and access › Access** is one page with tabs. The selected tab is in the address (`/admin/app/access?tab=<tab>`), so a tab can be bookmarked. Each tab shows only what your roles let you read; a tab whose read the server refuses says so.
 
-- **Kind**: **Built-in** for a role whose set Elitea defines; **Built-in, kept as found** for a built-in role whose set an upgrade found changed and kept (`elitea-main admin-role reset <role>` puts it back); **Never assigned** for the legacy `system` role, which no one can be given; **Custom** for a role your deployment created. A locked set cannot be edited in the matrix.
+| Tab | Shows | Who sees it |
+| --- | --- | --- |
+| **Administrators** | Every person who holds an administration role, with all of their roles, and the picker that changes them. | `access.roles.view`, `admin.auth.users` or `modes.users` |
+| **Roles** | Every administration role as the console pages it opens, each at **view** or **change**, with its kind and whether its set is locked. | the same |
+| **Compare** | Two roles side by side: the pages each opens, at which level, and the permissions both, only the first or only the second hold. | the same |
+| **Tokens** | The personal access tokens that carry administration access, `scoped` or `inherit`. | the same |
+| **Break-glass account** | The reserved break-glass account and the sealed credentials. | `access.breakglass.manage` only |
+| **Posture** | The [access posture](#access-posture) list. | the same as Administrators |
+| **Matrix** | The raw permission matrix (see [Edit roles and permissions](#edit-roles-and-permissions)). | `configuration.roles.permissions.view` |
+
+The security auditor reads every tab but Break-glass account and Matrix, view only. Clicking a tab adds a step to the browser history, so **Back** returns to the previous tab. The old **Roles** address (`/admin/app/roles`) opens the Matrix tab; a person without the matrix permission lands on the first tab they can read. If your roles open none of the tabs, the page says so and shows nothing else.
+
+### Administrators
+
+Each row is one person with every administration role they hold. Open the picker, tick or untick roles, and close it; changing administration roles is a critical action, so a dialog asks for a reason and the person's address before anything is sent. The change needs `admin.auth.users`: without it the picker is disabled.
+
+The picker lists every role the server describes, built-in and custom, except an empty built-in role (`editor` and `viewer` while they hold nothing). A role you may not give or take from that person is shown disabled with the server's reason: only a global administrator assigns `super_admin`; the legacy `system` role is never assigned; you do not hold every permission of the role (the [no-escalation](#no-escalation) rules); or, on your own row, you cannot change your own administration roles (only a global administrator can). The page decides none of this: it shows the answer of `GET /api/v2/admin/access/role-definitions`, and the write still checks for itself.
+
+#### A role that a group gives
+
+A role that a [SCIM group binding](/admin/authentication#bind-scim-groups-to-an-administration-role) gives the person has a line under the picker: the role, then the group and the binding id. The picker shows the role disabled, with the reason, so you cannot remove it here. Remove the person from the group at the identity provider, or delete the binding. A change of other roles keeps the role and keeps it managed by the group.
+
+**Grant directly** asks for a direct grant of the role as well. It is a critical action: the dialog asks for a reason and the person's address, and the change is recorded like any role change. After it, the line says **Also granted directly**, and the person keeps the role when they leave the group. The answer of `GET /api/v2/admin/access/roles` carries this in `managed_by` (each binding, `id` and `display_name`) and `also_direct` for each role.
+
+#### Which narrow role would cover the actions
+
+For each holder of `admin` or `super_admin`, the row shows which [built-in narrow roles](#built-in-administration-roles) together cover the person's recent administrative actions. Use it to move a person from a broad role to narrow ones. The page offers no control to assign the suggestion: make the change with the picker.
+
+The answer comes from `GET /api/v2/admin/access/roles/{user_id}/suggestion`. It reads the person's audit trail rows of the last 90 days that were done with administration access. It does not read refused requests. Each action is matched to the permission that its route needs. The answer gives:
+
+- `state`: `covered` with the smallest set of narrow roles in `roles`, `not_covered` with the actions that no narrow role allows in `outside`, `no_actions`, or `unresolved`.
+- `actions`, `period_days` and `since`: what the answer is based on.
+- `truncated`: the answer reads at most the latest 5000 actions (`row_cap`). When it is `true`, the page says that it is based on the latest actions only, since `oldest_action`.
+- `unknown`: actions that could not be matched to a permission. They are listed, never dropped.
+
+Only changes are in the audit trail, not reads, so a person who only reads pages shows `no_actions` (`reads_recorded` is `false`). The answer has no request bodies and no targets: only the method, the route, the action name and a count.
+
+The route needs `access.roles.view` (or `admin.auth.users` or `modes.users`) **and** `models.admin.audit_trail.view`, the permission of the audit trail, because the answer reads another administrator's audit history. A caller without the audit trail permission sees no line.
+
+### Roles and Compare
+
+For each role the **Roles** tab shows:
+
+- **Kind**: **Built-in** for a role whose set Elitea defines; **Built-in, kept as found** for a built-in role whose set an upgrade found changed and kept (`elitea-main admin-role reset <role>` puts it back); **Never assigned** for the legacy `system` role, which no one can be given; **Custom** for a role your deployment created. A built-in role is marked **Locked**: its set cannot be edited.
 - **Permissions**: how many permissions the role holds.
 - **What it opens**: the console items the role opens, each at **view** or **change**, from the same table as the sidebar. A role that opens none says so.
-- **Assignment**: whether you can give the role to another person, and if not, why: only a global administrator assigns `super_admin`; `system` is never assigned; or you do not hold every permission of the role (the [no-escalation](#no-escalation) rules). Your own roles are marked **You hold this role**. Only a global administrator may change their own roles; anyone else is refused with `role_self_assignment`.
+- **Assignment**: whether you can give the role to another person, and if not, why. Your own roles are marked **You hold this role**.
 
-The page reads `GET /api/v2/admin/access/role-definitions`. `GET /api/v2/admin/access/role-definitions/compare?a=<role>&b=<role>` compares two roles: the console items each opens, at which level, and the permissions that both, only the first or only the second hold. Both need a permission that opens the Access item. Assigning a role is done on the Users page; a later release brings assignment and the comparison to the Access page.
+**Compare** takes two roles and reads `GET /api/v2/admin/access/role-definitions/compare?a=<role>&b=<role>`.
+
+### Tokens
+
+The **Tokens** tab lists every personal access token whose administration access is `scoped` or `inherit`, from `GET /api/v2/admin/access/tokens`: the token's name and id, its owner, its access, its scopes (for `scoped`), when it expires and when it was last used. Last use comes from the credential inventory and is accurate to about an hour; a token never seen authenticating says **Not seen**. For an `inherit` token the tab shows the date it ends once the sunset date is set, and no date while it is not. No token value, hint or digest is ever shown.
+
+### Break-glass account
+
+The reserved break-glass account `break-glass@centry.user` is shown only here; the Users page never lists it. The tab reads the sealed credential list (`GET /api/v2/admin/access/sealed_credentials`), which needs `access.breakglass.manage`, so only a holder of that permission sees the tab. For anyone else the page says that the account and the credentials are shown to holders of `access.breakglass.manage`; it does not mean there is none.
+
+The account is the one an unbound sealed credential signs in as, and the first unbound credential an operator issues creates it. Until then the tab says the account does not exist yet. Below it, the tab lists every sealed credential: its label, the level of the elevation it starts, the account it signs in as, its state, whether it is split into two halves, and when it was issued, expires and was used or revoked. It shows metadata only, never any part of a credential. [Break-glass](/admin/break-glass) covers the credentials themselves.
+
+Every read of the sealed credential list is a security audit event (`admin.elevation.credential_list`). The page reads it once each time you open the tab, so every opening is one audit event. It does not read it again while the tab stays open (not when the window regains focus), keeps no copy for a later opening, and never refreshes it in the background.
+
+### Matrix
+
+The **Matrix** tab is the permission matrix described below. Its old address, `/admin/app/roles`, opens this tab.
 
 ## Edit roles and permissions
 
-On **Access**, select **Permission matrix** (shown when you can read the matrix: `configuration.roles.permissions.view` or `.edit`). Its address is `/admin/app/roles`. It shows a permission matrix across three scopes, each a tab:
+On **Access**, select the **Matrix** tab (shown when you hold `configuration.roles.permissions.view`). It shows a permission matrix across three scopes, each a tab:
 
 - **Central** — the administration-mode roles used across the deployment (the ones this admin console itself is gated on).
 - **Public Project** — roles available inside the shared public project.
@@ -86,7 +153,7 @@ On **Access**, select **Permission matrix** (shown when you can read the matrix:
 
 <Steps>
   <Step title="Toggle a permission">
-    Click a cell to grant or revoke that permission for that role, within the selected scope.
+    Click a cell to grant or revoke that permission for that role, within the selected scope. The column of a built-in role is marked **Locked** and its cells are disabled, because the server refuses any change to a built-in set.
   </Step>
   <Step title="Create, rename, or delete a role">
     Use the controls above the matrix. A new standard role only reaches projects that already exist once you use **Apply to Projects** next to it — creating the role does not retroactively push it everywhere by itself.
@@ -113,8 +180,8 @@ A route accepts a narrow permission beside the broad one it narrows, so a holder
 | `platform.config.view` | Read Configuration sections that have no narrower permission, and Features. | `runtime.plugins` |
 | `platform.config.manage` | Edit them. | `runtime.plugins` |
 | `identity.sso.view` | Read identity providers, SCIM clients and SCIM group bindings. | `runtime.plugins`, `admin.auth.users`, `configuration.roles.user_project_permissions.view` |
-| `identity.sso.settings.manage` | Edit what does not change trust: the display name, the button text and order, the attribute mapping other than its identity fields, and whether an existing provider is enabled; revoke and delete a SCIM client; edit SCIM group bindings to project roles (you still give only what you hold). | `runtime.plugins`, `admin.auth.users`, `configuration.roles.user_project_permissions.edit` |
-| `identity.sso.trust.manage` | Change whom the platform trusts: create or delete an identity provider; change its issuer, metadata URL, client credentials, signing certificate, adoption flags and the identity fields of its attribute mapping; create or rotate a SCIM client. Equivalent to `super_admin`, and granted to `super_admin` alone. | none (today these actions need `admin.auth.users.super_admin`) |
+| `identity.sso.settings.manage` | Edit what does not change trust: the display name, the button text and order, the scopes, the login domains and the attribute mapping other than its identity fields; revoke a SCIM client; edit SCIM group bindings to project roles (you still give only what you hold). Not bindings to administration roles: they need `identity.sso.trust.manage`. | `runtime.plugins`, `admin.auth.users`, `configuration.roles.user_project_permissions.edit` |
+| `identity.sso.trust.manage` | Change whom the platform trusts: create, delete, turn on or turn off an identity provider; change its issuer, metadata URL, client credentials, signing certificate, adoption flags and the identity fields of its attribute mapping; re-bind accounts; create, rotate or delete a SCIM client; create, change or delete a SCIM group binding to an administration role. Equivalent to `super_admin`, and granted to `super_admin` alone. | none (today these actions need `admin.auth.users.super_admin`) |
 | `platform.email.manage` | Read and edit e-mail settings; send a test. There is no separate view permission. **Accepted.** | `runtime.plugins` |
 | `platform.maintenance.manage` | Read and set maintenance mode; use the application during a window. | `runtime.plugins` |
 | `platform.operations.view` | Read system information, tracing status, background jobs and tasks. **Accepted.** | `runtime.plugins` |
@@ -151,16 +218,25 @@ Both legacy names end on a sunset date, at least 90 days after the last replacem
 - A save that adds either to a role that does not hold it is refused with `400` and the code `permission_deprecated`, for every caller, a super admin included. This applies to the Roles matrix and to the personal and team project matrix (`/admin/user_project_permissions`). Removing one is allowed, and cannot be undone from the matrix. Grant the narrow permission instead.
 - No new route or section is gated on either name: a test holds the number of places that name them, and it may only go down.
 
+#### Replace them early in a custom role
+
+The **Roles** tab of Access lists each custom role that holds a legacy name, with the narrow set that replaces it. The same list is under the posture check `custom_role_legacy_permission` while it needs attention. **Replace now** removes the legacy names from the role and adds the narrow set, as one edit of the role matrix. A page that a narrow permission gates stays open to the role's holders. A place that still names only the legacy name closes, so check the role after the replacement. It is a critical action: the dangerous-action dialog asks for the role name and a reason, and the change is an `admin.access.changed` event like any other matrix edit.
+
+- **`GET /api/v2/admin/access/legacy_permissions`** lists the roles: `name`, the `legacy` names it holds, the `proposed` set and the names it would `add` (the proposed names it does not hold yet). Built-in roles are not listed: an upgrade sets their sets. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`.
+- **`POST /api/v2/admin/access/legacy_permissions/{role}/replace`** makes the replacement. It needs `configuration.roles.permissions.edit` and the `Elitea-Reason-Code` header, and the rules of every matrix edit apply: you must hold each name it removes and each name it adds (`403`, `role_permission_not_held`, with the names you lack), and you cannot change a role you hold unless you are a global administrator. A built-in role is refused. A role that holds no legacy name, or whose set changed since it was read, gets `409`. Nothing moves on a refusal.
+
+The proposed set is each narrow name that the registry marks as a part of the legacy name. It can be wider than what the role used: remove what the role does not need after the replacement.
+
 ## Built-in administration roles
 
-Six built-in roles of the central administration mode hold a set of permissions that Elitea defines. The upgrade that adds the four new ones creates them with their sets; it assigns them to nobody. The Users page shows each built-in role by its display name; the Roles matrix still labels each column with the role name.
+Six built-in roles of the central administration mode hold a set of permissions that Elitea defines. The upgrade that adds the four new ones creates them with their sets; it assigns them to nobody. The Users page shows each built-in role by its display name; the Roles matrix still labels each column with the role name. Each role has its own page with what it can and cannot do and how to assign it: [Global administrator](/admin/roles/global-administrator), [Platform administrator](/admin/roles/platform-administrator), [LLM manager](/admin/roles/llm-manager), [Project administrator (all projects)](/admin/roles/project-administrator), [Security auditor](/admin/roles/security-auditor) and [Emergency access](/admin/roles/emergency-access).
 
 | Role | Display name | Permissions | Cannot |
 |---|---|---|---|
 | `super_admin` | Global administrator | Every administration permission except `configuration.service_descriptors`, which no upgrade grants. Alone among the assignable roles it holds `admin.auth.users.super_admin` and `identity.sso.trust.manage`. | Hold `security.signals.reidentify`; that permission goes to no built-in role. |
 | `admin` | Platform administrator | Every administration permission except `admin.auth.users.super_admin`, `identity.sso.trust.manage` and `configuration.service_descriptors`. | Make a global administrator, or change whom an identity provider vouches for. |
 | `llm_manager` | LLM manager | `llm.catalogue.view`, `llm.catalogue.manage`, `llm.policy.view`, `llm.policy.manage`, `llm.usage.view`, `llm.alerts.manage`, `models.admin.project_budgets.view`, `models.admin.project_budgets.edit`, `projects.projects.projects.view` | Manage users, roles, identity providers, SCIM, tokens, project members, branding, e-mail, maintenance, retention, the kill switch, the agent registry, delegation reviews, worker egress or guardrails. |
-| `project_administrator` | Project administrator (all projects) | `projects.projects.projects.view`, `projects.projects.projects.edit`, `projects.projects.project.create`, `projects.projects.project.delete`, `projects.members.manage`, `projects.settings.view`, `projects.settings.manage`, `configuration.users.users.view`, `configuration.roles.roles.view`, `configuration.roles.user_project_permissions.view`, `invites.bulkusers`, `invites.bulkprojects`, `admin.moderation`, `admin.moderation.edit`, `models.admin.project_budgets.view` | Change platform configuration or LLM settings, identity providers or SCIM bindings, edit the project role matrix, assign administrative roles, suspend or delete users, or configure the credentials, models and toolkits of a project. It cannot read project content without a membership, and cannot give itself one. It can still add a second account, or another project administrator, to a project: that is detected by the `access.admin_membership_granted` signal, not prevented. |
+| `project_administrator` | Project administrator (all projects) | `projects.projects.projects.view`, `projects.projects.projects.edit`, `projects.projects.project.create`, `projects.projects.project.delete`, `projects.members.manage`, `projects.settings.view`, `projects.settings.manage`, `configuration.users.users.view`, `configuration.roles.roles.view`, `configuration.roles.user_project_permissions.view`, `invites.bulkusers`, `invites.bulkprojects`, `admin.moderation`, `admin.moderation.edit`, `models.admin.project_budgets.view` | Change platform configuration or LLM settings, identity providers or SCIM bindings, edit the project role matrix, assign administrative roles, suspend or delete users, or configure the credentials, models and toolkits of a project. It cannot read project content without a membership, and cannot give itself one. It can still add a second account, or another project administrator, to a project: that is detected, not prevented: see [A second account is detected, not prevented](/admin/roles/project-administrator#a-second-account-is-detected-not-prevented). |
 | `security_auditor` | Security auditor | `models.admin.audit_trail.view`, `access.roles.view`, `access.breakglass.review`, and the security signal permissions when security signals ship | Use any route that writes or approves, other than attesting a break-glass review. Never `security.signals.reidentify`. |
 | `emergency_access` | Emergency access | `access.breakglass.request` | Anything else: the role only lets its holder ask for a break-glass elevation. |
 
@@ -221,7 +297,7 @@ The role name `break_glass` is reserved: creating a role with that name, or rena
 In projects:
 
 - **Project members give only what they hold.** A project member who manages members (`/admin/users/default/{project}`) can give or take a project role only if they hold all of its permissions in that project.
-- **SCIM group bindings give only what you hold.** A binding gives its role to the members your identity provider pushes later, and you can be one of them. To create, move or delete a binding, you must hold every permission of its role in its project.
+- **SCIM group bindings give only what you hold.** A binding gives its role to the members your identity provider pushes later, and you can be one of them. To create, move or delete a binding, you must hold every permission of its role in its project. A binding to an administration role (for example `llm_manager`) is written only by a global administrator without an elevation, and never gives `super_admin`, `admin` or a custom role: see [Bind SCIM groups to an administration role](/admin/authentication#bind-scim-groups-to-an-administration-role).
 - **No self-escalation in projects.** The admin Projects page, bulk invites, a change to a project role, to the Standard Roles template or to **Apply to Projects** cannot give you a permission in a project that you did not already hold there. Managing the members and roles of other accounts in any project stays the power of a central administrator. A super admin is exempt.
 - **Seeded only** (rule 4) holds for project roles and the Standard Roles template too.
 
@@ -240,7 +316,7 @@ The server refuses a change that breaks a rule with `403` and a `code`:
 | `role_self_escalation` | the change would widen your own permissions in a project |
 | `role_caller_unresolved` | your own permissions could not be read, so the change was refused |
 
-The body also names the `role` and the `permissions`. The Roles page shows that reason in place of a generic error. Each refusal is in the Audit Trail with the action `role.escalation_refused`.
+The body also names the `role` and the `permissions`. The Matrix and Administrators tabs of Access show that reason in place of a generic error. Each refusal is in the Audit Trail with the action `role.escalation_refused`.
 
 <Note>
 Nobody can change the permissions of a built-in role through the console or the API, a super admin included (see [Built-in administration roles](#built-in-administration-roles)). The accounts in `identity.initial_global_admins` (`ELITEA_INITIAL_GLOBAL_ADMINS`) get `super_admin` on their first sign-in, but only while no active account holds `super_admin` (see [The first global administrator](/admin/authentication#the-first-global-administrator)).
@@ -254,6 +330,7 @@ Nobody can demote, suspend, delete or deactivate the last administrator, a super
 
 - the Users page and `POST /api/v2/admin/auth_users/administration` (`set_admin_role` and `delete`),
 - `DELETE /api/v2/admin/modes/administration`,
+- a SCIM group change that takes an administration role from its members,
 - `PUT /api/v2/admin/user_suspend/administration/{id}`,
 - SCIM deactivation and `DELETE` (see [Deprovision the last administrator](/admin/authentication#deprovision-the-last-administrator)).
 
@@ -275,28 +352,48 @@ The source says how the change was made:
 | `api` | A caller with an access token, on the same routes. |
 | `bootstrap` | The first sign-in of an account in `identity.initial_global_admins`. There is no actor. |
 | `operator` | The operator command [`elitea-main admin-role`](/deployment/operations#administrative-roles-from-the-command-line), run inside the workload. There is no actor; the record keeps the command's `--reason`. |
-| `migration`, `review`, `scim` | Reserved for an upgrade step, a confirmed provisional grant and a SCIM binding to an administration role. A `migration` record has no actor. |
+| `scim` | A SCIM group binding to an administration role gave or took the role. The record keeps the binding id as its reference. The actor is the administrator who wrote or moved the binding, or none for a change the identity provider pushed. |
+| `migration`, `review` | Reserved for an upgrade step and a confirmed provisional grant. A `migration` record has no actor. |
 
 ### Security audit events
 
-Each change of who holds what is also a chained security audit event, `admin.access.changed`, that your SIEM receives through the [audit export](/reference/audit-event-schema#adminaccesschanged): a role assigned or removed, a role's permission set edited, a role created or deleted, a membership written by a bulk invite, a global provider's route changed, and a change of identity trust. The event names the actor, the subject and the sets before and after by name. It carries a reason code when one was given, never the reason text. It is written in the same transaction as the change, so a change whose event cannot be written fails and nothing moves.
+Each change of who holds what is also a chained security audit event, `admin.access.changed`, that your SIEM receives through the [audit export](/reference/audit-event-schema#adminaccesschanged): a role assigned or removed (by the operator command `elitea-main admin-role` too), a role's permission set edited or reset, a role created or deleted, a membership written by a bulk invite, a global provider's route changed, and a change of identity trust. The event names the actor, the subject and the sets before and after by name, and which of the roles it touched were locked built-in roles when it was made (`locked_roles`). It carries a reason code when one was given, never the reason text. It is written in the same transaction as the change, so a change whose event cannot be written fails and nothing moves.
+
+### Security signals for access changes
+
+Three kinds of these changes also raise a security signal, derived from the `admin.access.changed` event in the same transaction: `access.admin_role_changed` (a role assigned, removed, edited, created, deleted or renamed), `access.admin_membership_granted` (a central write that gives someone a role in a project the writer is not a member of) and `platform.llm_route_changed` (a global provider's endpoint, credential or keyless identity). A role change is `high` when it touches `super_admin` or `admin`, a locked role, comes from the first sign-in bootstrap or the operator command, or adds `security.signals.reidentify`; a membership is `high` when the new member holds an administration role or the write is a bulk invite. Any of them made under a break-glass elevation is `critical`. A project administrator can still add a second account to a project. This is the role's residual risk, and it is detected, not prevented. The membership signal names the account that received the membership (by its surrogate). The detection rule `derived.admin_membership_spread` raises one `high` signal when one person writes memberships into more than 5 projects within 24 hours, or gives one account memberships in more than 5 ([Detection rules](/admin/enterprise-controls/audit-evidence-and-retention#rules)). The rules, the labels and the actor of each signal are in [Security signal types](/reference/security-signal-types#administration-types).
+
+A signal never blocks the change: a signal that cannot be recorded is counted and dropped, and the change commits. Signals need the deployment key ([Security signal keys](/admin/enterprise-controls/audit-evidence-and-retention#security-signal-keys)). While it is missing they are counted as refused (reason `key_missing`), none is stored, and the loss is raised as one `platform.signal_dropped`.
 
 ### Read the holders and the history
 
-Two read routes answer "who holds which administration role" and "who changed it, when and how". The Access page that shows them comes in a later release.
+Two read routes answer "who holds which administration role" and "who changed it, when and how". The **Administrators** tab of Access shows the first; [Security › Access history](/admin/audit-trail#access-history) shows the second.
 
 - **`GET /api/v2/admin/access/roles`** lists every account that holds at least one administration role, once, with all its roles. Each role says whether it is built-in (`built_in`, with the built-in record's `marker`) or custom. Accounts without an administration role are not listed.
-- **`GET /api/v2/admin/access/history`** lists the records below, newest first. Filter with `user_id` and `role`, page with `limit` (up to 200, default 50) and `offset`. Each row names the account, the role and mode, `granted` or `revoked`, the actor, the time and the source.
+- **`GET /api/v2/admin/access/history`** lists the records below, newest first, as entries of the kind `role_grant`. The same list holds elevations and central overrides: see [Access history](/admin/audit-trail#access-history). Filter with `user_id`, `role`, `kind`, `from` and `to`. Page with `limit` (up to 200, default 50) and `cursor`, the `next_cursor` of the page before. `offset` still works, up to 10000. A role entry names the account, the role and mode, `granted` or `revoked`, the actor, the time and the source.
 
 Both need `access.roles.view`, or one of the two broader permissions it narrows, `admin.auth.users` and `modes.users`. The built-in `security_auditor` role holds `access.roles.view`, so an auditor reads the holders and the history, but not the user directory: `GET /api/v2/admin/auth_users/administration`, which lists every account with its e-mail address, stays on `admin.auth.users`, and an auditor gets `403` there. The names of administrators appear only in these two reads, because a list of administrators is a target list for phishing.
 
 Replacing an account's role writes two records: the old role `revoked` and the new one `granted`. Removing one of two roles writes one record and leaves the other role as it was. Assigning a role that the account already holds writes nothing and changes nothing. A refused change writes nothing either. Records start at the upgrade that added them: assignments made before it have none. Deleting an account revokes each of its central roles first, with one `revoked` record each that names who deleted it. A change made outside Elitea, such as SQL run by hand against the database, leaves no record.
 
+### Export an access review
+
+The **Administrators** tab of Access exports an access review for a period: every set as one JSON file, or one set as a CSV file. The route is **`GET /api/v2/admin/entitlements/access_review`**, with `format` (`json` or `csv`), `sets` (a comma list; a CSV takes exactly one), and `from` and `to` (RFC 3339 or `YYYY-MM-DD`). A date in `to` is the last day of the period, included; an RFC 3339 time in `to` is the first instant after the period.
+
+| Set | Rows |
+| --- | --- |
+| `role_holders` | Each administration role held now: the account, the role, since when and who granted it. |
+| `role_history` | Each grant and revocation of the period, from the records above. |
+| `tokens` | Each personal access token that has administration access now, an expired one included: its owner, name, access level, scopes and expiry, and whether the owner is suspended. `inherit` tokens also give the date that access ends. Never the token value. |
+| `elevations` | Each break-glass elevation that was open during the period: the account, who asked, the path and level, the reason code and ticket, the decision and the approver, start, expiry and end, how it ended, and its review state and outcome. Never the reason text, the denial text or review notes. |
+
+Reading it needs `access.roles.view` (or `admin.auth.users` or `modes.users`), or `entitlements.export`, so the built-in `security_auditor` role can export it. The sets are read in one consistent snapshot. Every export writes an audit trail record with the format, the sets, the period and the row count of each set, before the first row is sent. If that record cannot be written, the export answers `503` and sends nothing. The record says that an export started and what a whole file holds. It does not say that the file arrived whole: if the download breaks, the file is short of the counts in the record. In a CSV, a text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'`, so that a spreadsheet does not run it as a formula. Elitea does not keep the file: store it as your review process requires.
+
 ## Access posture
 
-**`GET /api/v2/admin/access/posture`** lists checks of the administration roles and tokens. Each check says what is wrong, or what is only worth knowing. The Access page and the Home posture card that show the list come in a later release. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`. A personal access token with scoped administration access can read it if it holds `access.roles.view`. The list is computed again on every read.
+**`GET /api/v2/admin/access/posture`** lists checks of the administration roles, the tokens and [break-glass](/admin/break-glass#posture-checks). Each check says what is wrong, or what is only worth knowing. The **Posture** tab of Access shows the list; the Home posture card comes in a later release. Reading it needs `access.roles.view`, or `admin.auth.users` or `modes.users`. A personal access token with scoped administration access can read it if it holds `access.roles.view`. The list is computed again on every read.
 
-Each check has a stable `id`, a `severity` and a `state` of `pass` or `attention`. It also has a translation key `admin.access.posture.<id>`, an English `text`, and `facts`: a count, role names and, for the checks about who holds a role, the people. The response counts the checks that do not pass as `failures` (`fail`), `warnings` (`warn`) and `notices` (`info`). Only a `fail` check that does not pass is a failure. On a well-kept deployment no `fail` or `warn` check needs attention. An `info` check is a fact: `super_admin_holders` needs attention whenever anyone holds `super_admin`, which a working deployment does.
+Each check has a stable `id`, a `severity` and a `state` of `pass` or `attention`. It also has a translation key `admin.access.posture.<id>`, an English `text`, and `facts`: a count, role names, the people (for the checks about who holds a role or a permission), the sealed credentials and the elevation ids (for the break-glass checks). The response counts the checks that do not pass as `failures` (`fail`), `warnings` (`warn`) and `notices` (`info`). Only a `fail` check that does not pass is a failure. On a well-kept deployment no `fail` or `warn` check needs attention. An `info` check is a fact: `super_admin_holders` needs attention whenever anyone holds `super_admin`, which a working deployment does.
 
 | Id | Severity | Needs attention when |
 | --- | --- | --- |
@@ -304,8 +401,10 @@ Each check has a stable `id`, a `severity` and a `state` of `pass` or `attention
 | `builtin_set_drift` | `fail` | A built-in role holds a set that differs from the one Elitea defines. Only the names in the permission table count, so an administrator role's legacy names do not trip it. The text gives the command that puts the set back, `elitea-main admin-role reset <role>`. `editor` and `viewer`, kept as found, and `system` have no defined set and never trip it. |
 | `inherit_tokens` | `warn` | Unexpired personal access tokens have `inherit` administration access. Give each the scopes it needs, or none. |
 | `custom_role_legacy_permission` | `warn` | A custom role holds `runtime.plugins` or `configuration.governance`, which end on the sunset date. The check is about the permissions the role holds, not its name. |
+| `form_admin_beside_single_sign_on` | `warn` | Form sign-in is enabled, single sign-on serves sign-ins, the break-glass setting `refuse_form_admin` is off, and a sealed credential of the level `super_admin` of an active account can be used. The Form sessions of administrators then keep their administration permissions beside the sealed path. Single sign-on owns the sign-in routes, so these are Form sessions issued before the restart that started it. Switch the setting on: see [Form sign-in beside single sign-on](/admin/break-glass#form-sign-in-beside-single-sign-on). |
 | `legacy_system_role_held` | `warn` | Someone holds the legacy role `system`, which is never assigned. |
 | `initial_global_admins_configured` | `warn` | `identity.initial_global_admins` is still configured while a global administrator exists. Every entry is then ignored at sign-in. Remove the list. |
+| The break-glass checks | `fail`, `warn`, `info` | See [Posture checks](/admin/break-glass#posture-checks): an emergency path, the approval switch, the trusted proxy list, the lifetime of sealed credentials, the notice channel, approvers, an independent reviewer, unacknowledged unreviewed elevations, unbound credentials and the sealed network range. |
 | `super_admin_holders` | `info` | Someone holds `super_admin` as a standing role. The count and the people are shown because the name reaches every project. This check is never a failure. |
 | `legacy_system_role_exists` | `info` | The legacy role `system` exists: the database was migrated from the legacy platform. This check is never a failure. |
 

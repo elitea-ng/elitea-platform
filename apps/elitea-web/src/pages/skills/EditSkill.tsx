@@ -1,19 +1,16 @@
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
-import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useNavigate, useParams } from '@tanstack/react-router';
 
 import {
-  exportSkill,
+  exportSkillPackage,
   isSkillValid,
   skillVersionKey,
   SkillCompareModal,
   NewSkillVersionModal,
-  SkillForm,
   SkillPublishControls,
   SkillTrustPanel,
   useBindSkillIconMutation,
@@ -22,19 +19,22 @@ import {
   type SkillIconControl,
   type SkillIconMeta,
   type SkillRecord,
+  type SkillVersion,
   type SkillWriteInput,
 } from '@/features/skills';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
+import { triggerBlobDownload } from '@/shared/lib/download';
 import { usePermissionSet } from '@/widgets/sidebar';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { pageSx } from '@/widgets/page-header';
+import Box from '@mui/material/Box';
 
+import { EditSkillEditorTabs } from './EditSkillEditorTabs';
 import { useEditSkillVersionControls } from './lib/useEditSkillVersionControls';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
-import { SkillAiEditButton } from './SkillAiEditButton';
 import { SkillEditorHeader } from './SkillEditorHeader';
 import { SkillTryButton } from './SkillTryButton';
 
@@ -44,28 +44,30 @@ interface EditSkillParams {
   readonly version?: string;
 }
 
+function toSkillExtraFields(
+  version: SkillVersion | undefined,
+): Pick<SkillWriteInput, 'frontmatter_json' | 'run_settings'> {
+  if (!version) return {};
+  return {
+    ...(version.frontmatter_json === undefined ? {} : { frontmatter_json: version.frontmatter_json }),
+    ...(version.run_settings === undefined ? {} : { run_settings: version.run_settings }),
+  };
+}
+
 export function toSkillForm(skill: SkillRecord | undefined): SkillWriteInput {
   if (!skill) return { name: '', description: '', instructions: '', tags: [] };
   const version = skill.version_details ?? skill.versions?.[0];
   return {
     name: skill.name,
     description: skill.description ?? '',
-    instructions: version?.instructions ?? '',
-    tags: version?.tags ?? [],
+    instructions: version ? version.instructions : '',
+    tags: version ? version.tags : [],
+    ...toSkillExtraFields(version),
   };
 }
 
-// Re-exported for this file's own test (`./EditSkill.test.tsx`); the
-// function itself lives in `features/skills/lib/skillVersionKey.ts` (see the
-// import above) so `SkillCompareModal` (a feature, not a page) can use it too.
 export { skillVersionKey };
 
-/**
- * The icon a skill currently wears, read from the shape the API writes:
- * `version_details.meta.icon_meta`. It is the same path the old app's own
- * optimistic update patches, so a change here and a change there disagree
- * loudly rather than silently.
- */
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
@@ -75,12 +77,9 @@ export function toSkillIconMeta(skill: SkillRecord | undefined): SkillIconMeta |
   const iconMeta = version?.meta?.['icon_meta'] as { name?: unknown; url?: unknown } | undefined;
   const name = nonEmptyString(iconMeta?.name);
   const url = nonEmptyString(iconMeta?.url);
-  // A reset writes `{}` (or an empty name/url pair); either way there is no
-  // icon, and returning a half-filled meta would draw a broken image.
   return name !== undefined && url !== undefined ? { name, url } : null;
 }
 
-/** The version id an icon binds to: the one on screen, else the skill's default. */
 export function skillIconVersionId(
   skill: SkillRecord | undefined,
   routeVersion: string | undefined,
@@ -90,20 +89,6 @@ export function skillIconVersionId(
   return id === undefined ? undefined : String(id);
 }
 
-function downloadMarkdown(content: string, filename: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-/**
- * buildSkillIconControl returns the icon binding, or `undefined` when there is
- * nothing to bind to — no project, or a skill whose version id is not known
- * yet. `undefined` is what disables the control and explains why.
- */
 function buildSkillIconControl(args: {
   readonly projectId: string | undefined;
   readonly versionId: string | undefined;
@@ -116,14 +101,10 @@ function buildSkillIconControl(args: {
     projectId,
     versionId,
     iconMeta: args.iconMeta,
-    onIconChange: (iconMeta) => { args.bind(versionId, iconMeta); },
+    onIconChange: (iconMeta) => {
+      args.bind(versionId, iconMeta);
+    },
   };
-}
-
-/** A published version is frozen server-side, so there is nothing for the AI to edit. */
-function aiEditDisabled(saving: boolean, skill: SkillRecord, versionId: string | undefined): boolean {
-  const shown = versionId === undefined ? skill.version_details : skill.versions?.find((version) => String(version.id) === versionId);
-  return saving || shown?.status === 'published';
 }
 
 function isConflict(error: unknown): boolean {
@@ -143,6 +124,7 @@ export function EditSkill(): ReactNode {
   const [versionOpen, setVersionOpen] = useState(false);
   const [versionError, setVersionError] = useState<string>();
   const [error, setError] = useState<string>();
+  const [editorTab, setEditorTab] = useState<'instructions' | 'files'>('instructions');
   const permissions = usePermissionSet(projectId);
   const bindIcon = useBindSkillIconMutation(projectId ?? '');
   const versionControls = useEditSkillVersionControls({
@@ -156,10 +138,6 @@ export function EditSkill(): ReactNode {
 
   useEffect(() => setValue(initialValue), [initialValue]);
 
-  // The icon is NOT part of the form's dirty state: it is persisted by its own
-  // route the moment it is chosen, exactly as the baseline does. Folding it
-  // into `value` would make picking an icon look like an unsaved edit and then
-  // save it a second time through a route that does not carry it.
   const iconControl = buildSkillIconControl({
     projectId,
     versionId: skillIconVersionId(detail.data, params.version),
@@ -187,8 +165,6 @@ export function EditSkill(): ReactNode {
       .catch(() => setError(t('skills.edit.saveError', 'Failed to save the skill.')));
   };
 
-  // #2102: a saved version becomes the one on screen, so the header, the form
-  // and the next save all address the new version instead of the one it was cut from.
   const createVersion = (name: string): void => {
     if (!params.skillId) return;
     setVersionError(undefined);
@@ -211,8 +187,8 @@ export function EditSkill(): ReactNode {
   const doExport = async (): Promise<void> => {
     if (!projectId || !params.skillId) return;
     try {
-      const content = await exportSkill(projectId, params.skillId, params.version);
-      downloadMarkdown(content, `${detail.data?.name || 'skill'}.md`);
+      const exported = await exportSkillPackage(projectId, params.skillId, params.version, detail.data?.name || 'skill');
+      triggerBlobDownload(exported.blob, exported.filename);
     } catch {
       setError(t('skills.edit.exportError', 'Failed to export the skill.'));
     }
@@ -271,25 +247,20 @@ export function EditSkill(): ReactNode {
         revisionHint={detail.dataUpdatedAt.toString()}
       />
       {error && <Typography role="alert">{error}</Typography>}
-      <Box sx={contentSx}>
-        <Box sx={formPaneSx}>
-          <SkillForm
-            value={value}
-            onChange={setValue}
-            disabled={mutations.update.isPending}
-            showErrors={showErrors}
-            icon={iconControl}
-            aiEditSlot={
-              <SkillAiEditButton
-                projectId={projectId}
-                value={value}
-                onChange={setValue}
-                disabled={aiEditDisabled(mutations.update.isPending, detail.data, params.version)}
-              />
-            }
-          />
-        </Box>
-      </Box>
+      <EditSkillEditorTabs
+        editorTab={editorTab}
+        onTabChange={setEditorTab}
+        projectId={projectId ?? ''}
+        skillId={params.skillId ?? ''}
+        skill={detail.data}
+        versionId={skillIconVersionId(detail.data, params.version)}
+        value={value}
+        onChange={setValue}
+        saving={mutations.update.isPending}
+        showErrors={showErrors}
+        iconControl={iconControl}
+        canUpdateFiles={permissions.has('models.applications.skills.update')}
+      />
       <DeleteEntityModal
         open={deleteOpen}
         name={detail.data.name}
@@ -344,6 +315,3 @@ export function EditSkill(): ReactNode {
     </Box>
   );
 }
-
-const contentSx: SxProps<Theme> = { flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: '1fr' };
-const formPaneSx: SxProps<Theme> = (theme: Theme) => ({ overflowY: 'auto', padding: theme.spacing(3) });

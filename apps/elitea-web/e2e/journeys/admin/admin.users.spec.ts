@@ -42,8 +42,8 @@ interface AdminUIConfig {
   readonly vite_server_url?: string;
   readonly vite_base_uri?: string;
   readonly user_email?: string;
-  readonly permissions?: readonly string[];
-  readonly roles?: readonly string[];
+  readonly access?: string;
+  readonly [key: string]: unknown;
 }
 
 /** Seeded by `scripts/e2e-stack.sh seed`. */
@@ -102,8 +102,11 @@ interface ListedUser {
  * a grid that did not paint.
  */
 async function serverUsers(page: Page): Promise<ListedUser[]> {
+  // 100 is the route's largest page (`paginationParams`): a larger limit is
+  // ignored and answers the default 20 rows, which held every seeded person
+  // only while the seed had fewer than 21 (issue 2547 added two).
   const listing = await page.request.get(
-    `${BASE_URL}/api/v2/admin/auth_users/administration?limit=200&offset=0`,
+    `${BASE_URL}/api/v2/admin/auth_users/administration?limit=100&offset=0`,
   );
   expect(listing.status(), await listing.text()).toBe(200);
   return ((await listing.json()) as { rows: ListedUser[] }).rows;
@@ -161,6 +164,13 @@ adminTest('J27: the admin SPA is served with injected config and lists database 
   );
   expect(config, 'window.admin_ui_config must be injected by adminui/handler.go').toBeDefined();
   expect(config?.vite_base_uri, 'vite_base_uri must name the admin base path').toContain('/admin');
+  expect(config?.access, 'the handler marks the admin persona granted').toBe('granted');
+  // R4.9 (issue 2623): the page carries no permission list; the console reads
+  // only the capability document.
+  expect(Object.keys(config ?? {}), 'no permission list is injected').not.toEqual(
+    expect.arrayContaining(['permissions']),
+  );
+  expect(Object.keys(config ?? {})).not.toEqual(expect.arrayContaining(['roles']));
 
   // The listing must come from the DATABASE. Both personas are seeded rows in
   // auth_core__user, and neither string appears anywhere in the bundle — the

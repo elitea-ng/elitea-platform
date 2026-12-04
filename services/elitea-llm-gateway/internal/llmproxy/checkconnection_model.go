@@ -20,8 +20,10 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"google.golang.org/grpc/codes"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/account"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 )
 
 // checkconnection_model.go is the MODEL half of POST /llm/v1/check_connection
@@ -256,16 +258,44 @@ func (h *Handler) checkModelConnection(w http.ResponseWriter, r *http.Request, r
 // policy or no target, and refuse when any one target is not allowed. When a
 // target is refused, refused is its host (egressRefusedHost) for the response
 // Detail. It is empty in the fail-closed case.
+func probeProviderLabel(credentialType string) string {
+	if p, ok := account.ProviderForCredential(credentialType, ""); ok && p != "" {
+		return string(p)
+	}
+	return gatewaycodes.NormalizeProvider(credentialType)
+}
+
 func (h *Handler) egressAllowsAll(ctx context.Context, credentialType string, targets []string) (refused string, ok bool) {
+	provider := probeProviderLabel(credentialType)
 	if h.egressPolicy == nil || len(targets) == 0 {
-		h.logger.WarnContext(ctx, "check_connection: no egress policy or no gated target", "type", credentialType)
+		h.logger.WarnContext(ctx, "check_connection: no egress policy or no gated target",
+			"provider", provider, "type", credentialType,
+			"reason", gatewaycodes.ReasonEgressPolicyUnconfigured, "error_code", gatewaycodes.CodeEgressPolicyUnconfigured)
+		gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
+			HTTPStatus: http.StatusOK,
+			ErrorType:  "invalid_request_error",
+			ErrorCode:  gatewaycodes.CodeEgressPolicyUnconfigured,
+			Reason:     gatewaycodes.ReasonEgressPolicyUnconfigured,
+			Provider:   provider,
+			GRPCCode:   codes.FailedPrecondition,
+		})
 		return "", false
 	}
 	for _, target := range targets {
 		if !h.egressPolicy.EgressAllows(target) {
 			refused = egressRefusedHost(target)
 			h.logger.WarnContext(ctx, "check_connection: probe host is not on the egress allowlist",
-				"type", credentialType, "reason", account.EgressNotAllowedReason, "host", refused)
+				"provider", provider, "type", credentialType,
+				"reason", account.EgressNotAllowedReason, "error_code", gatewaycodes.CodeEgressNotAllowed,
+				"host", refused)
+			gatewaycodes.RecordRefusal(ctx, gatewaycodes.Refusal{
+				HTTPStatus: http.StatusOK,
+				ErrorType:  "invalid_request_error",
+				ErrorCode:  gatewaycodes.CodeEgressNotAllowed,
+				Reason:     account.EgressNotAllowedReason,
+				Provider:   provider,
+				GRPCCode:   codes.PermissionDenied,
+			})
 			return refused, false
 		}
 	}

@@ -636,6 +636,21 @@ func (c *Client) PublishDelta(ctx context.Context, eventID string, payload []byt
 	return nil
 }
 
+// PublishSignal publishes one signed security signal message on
+// GATEWAY_SECURITY_SIGNALS (ADR-0058 section 4, #2345) and waits for the
+// stream's acknowledgement, bounded by ctx (the publisher's 2 s timeout:
+// not the budget path's 150 ms OpTimeout, since nothing waits on it). The message
+// carries its Nats-Msg-Id (the event id) and its signature headers already
+// (signalpub). It is NOT behind the budget breaker: a refused signal
+// publish (a full stream) says nothing about the budget counters, and must
+// not put budget enforcement into degraded mode. The stream is not bound
+// at Connect either: a missing stream fails this publish (counted by the
+// signal publisher), never the gateway's start.
+func (c *Client) PublishSignal(ctx context.Context, msg *nats.Msg) error {
+	_, err := c.pub.PublishMsg(ctx, msg)
+	return err
+}
+
 // EventSubjectRoot is the reserved platform-event subject prefix. It mirrors
 // elitea-main natsbus.SubjectRoot: channel "project:<id>:events" maps to
 // "gateway.events.project.<id>.events".

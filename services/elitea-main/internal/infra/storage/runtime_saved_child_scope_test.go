@@ -469,3 +469,102 @@ nodes:
 		t.Fatalf("unexpected direct parallel DB allowed nodes: %+v", captured.Members)
 	}
 }
+
+func TestCaptureSavedChildCatalogSupportsSixTiersAndDiamondDeduplication(t *testing.T) {
+	definitions := map[string]json.RawMessage{}
+	leafRaw, leafFull := childVersionFixture(t, 27, 1, savedChildHTTPYAML, nil)
+	definitions[leafFull] = leafRaw
+	memberPaths := []string{"", "n1", "n1/n2", "n1/n2/n3", "n1/n2/n3/n4", "n1/n2/n3/n4/n5", "n1/n2/n3/n4/n5/n6"}
+	digests := map[uint64]string{27: leafFull}
+	for tier := uint64(6); tier >= 1; tier-- {
+		app := 20 + tier
+		childApp := app + 1
+		nodeID := "n" + string(rune('0'+tier))
+		alias := "tool_" + nodeID
+		yaml := "state: {}\nentry_point: " + nodeID + "\nnodes:\n  - id: " + nodeID + "\n    type: agent\n    tool: " + alias + "\n    transition: END\n"
+		raw, full := childVersionFixture(t, app, 1, yaml, []any{childToolFixture(alias, childApp, 1)})
+		definitions[full] = raw
+		digests[app] = full
+	}
+
+	parent := childParentFixture(t, "nodes: []", []any{childToolFixture("entry", 21, 1)})
+	fixture := &savedChildScopeCaptureFixture{definitions: definitions}
+	source, err := NewRuntimeSavedChildCatalogSource(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := childRegistrationFixture(parent, 21, 1, digests[21])
+	req.Family.AdmittedThreads = nil
+	req.Members = nil
+	for idx, mp := range memberPaths {
+		app := uint64(21 + idx)
+		thread := req.Family.ChildThreadID
+		if mp != "" {
+			thread += "/" + mp
+		}
+		req.Family.AdmittedThreads = append(req.Family.AdmittedThreads, thread)
+		req.Members = append(req.Members, scope.RequestedMember{MemberPath: mp, ThreadID: thread, FrozenDefinitionSHA256: digests[app]})
+	}
+	captured, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, req)
+	if err != nil {
+		t.Fatalf("six-tier nested saved child catalog rejected: %v", err)
+	}
+	if len(captured.Members) != 7 || fixture.reads != 7 {
+		t.Fatalf("unexpected 6-tier capture result: members=%d reads=%d", len(captured.Members), fixture.reads)
+	}
+
+	// Depth 7 must be refused cleanly.
+	extraRaw, extraFull := childVersionFixture(t, 28, 1, savedChildHTTPYAML, nil)
+	definitions[extraFull] = extraRaw
+	deepLeafYAML := "state: {}\nentry_point: n7\nnodes:\n  - id: n7\n    type: agent\n    tool: tool_n7\n    transition: END\n"
+	deepLeafRaw, deepLeafFull := childVersionFixture(t, 27, 1, deepLeafYAML, []any{childToolFixture("tool_n7", 28, 1)})
+	definitions[deepLeafFull] = deepLeafRaw
+	req.Members[6].FrozenDefinitionSHA256 = deepLeafFull
+	sevenPath := "n1/n2/n3/n4/n5/n6/n7"
+	req.Family.AdmittedThreads = append(req.Family.AdmittedThreads, req.Family.ChildThreadID+"/"+sevenPath)
+	req.Members = append(req.Members, scope.RequestedMember{MemberPath: sevenPath, ThreadID: req.Family.ChildThreadID + "/" + sevenPath, FrozenDefinitionSHA256: extraFull})
+	if _, err := source.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, req); err == nil {
+		t.Fatal("seven-tier nested saved child catalog admitted")
+	}
+
+	// Diamond DAG shares a repeated subgraph without duplicating version reads or unique-hop charges.
+	sharedRaw, sharedFull := childVersionFixture(t, 94, 1, savedChildHTTPYAML, nil)
+	branchLeftYAML := "state: {}\nentry_point: shared\nnodes:\n  - id: shared\n    type: agent\n    tool: shared_tool\n    transition: END\n"
+	branchLeftRaw, branchLeftFull := childVersionFixture(t, 92, 1, branchLeftYAML, []any{childToolFixture("shared_tool", 94, 1)})
+	branchRightRaw, branchRightFull := childVersionFixture(t, 93, 1, branchLeftYAML, []any{childToolFixture("shared_tool", 94, 1)})
+	diamondRootYAML := "state: {}\nentry_point: left\nnodes:\n  - id: left\n    type: agent\n    tool: left_tool\n    transition: right\n  - id: right\n    type: agent\n    tool: right_tool\n    transition: END\n"
+	diamondRootRaw, diamondRootFull := childVersionFixture(t, 91, 1, diamondRootYAML, []any{childToolFixture("left_tool", 92, 1), childToolFixture("right_tool", 93, 1)})
+	diamondFixture := &savedChildScopeCaptureFixture{definitions: map[string]json.RawMessage{
+		diamondRootFull: diamondRootRaw,
+		branchLeftFull:  branchLeftRaw,
+		branchRightFull: branchRightRaw,
+		sharedFull:      sharedRaw,
+	}}
+	diamondSource, err := NewRuntimeSavedChildCatalogSource(diamondFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diamondReq := childRegistrationFixture(parent, 91, 1, diamondRootFull)
+	diamondReq.Family.AdmittedThreads = []string{
+		"actual/child",
+		"actual/child/left",
+		"actual/child/left/shared",
+		"actual/child/right",
+		"actual/child/right/shared",
+	}
+	diamondReq.Members = []scope.RequestedMember{
+		{MemberPath: "", ThreadID: "actual/child", FrozenDefinitionSHA256: diamondRootFull},
+		{MemberPath: "left", ThreadID: "actual/child/left", FrozenDefinitionSHA256: branchLeftFull},
+		{MemberPath: "left/shared", ThreadID: "actual/child/left/shared", FrozenDefinitionSHA256: sharedFull},
+		{MemberPath: "right", ThreadID: "actual/child/right", FrozenDefinitionSHA256: branchRightFull},
+		{MemberPath: "right/shared", ThreadID: "actual/child/right/shared", FrozenDefinitionSHA256: sharedFull},
+	}
+	parent.PreRedemptionVersion, parent.FrozenDefinitionSHA256 = childVersionFixture(t, 11, 12, "nodes: []", []any{childToolFixture("entry", 91, 1)})
+	diamondCaptured, err := diamondSource.CaptureSavedChildCatalog(context.Background(), ContentClaim{}, HTTPActionInput{ProjectID: 7, ActorID: 9}, parent, diamondReq)
+	if err != nil {
+		t.Fatalf("diamond saved child catalog rejected: %v", err)
+	}
+	if len(diamondCaptured.Members) != 5 || diamondFixture.reads != 4 {
+		t.Fatalf("diamond DAG did not deduplicate reads: members=%d reads=%d", len(diamondCaptured.Members), diamondFixture.reads)
+	}
+}

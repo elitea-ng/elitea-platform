@@ -474,7 +474,7 @@ func merge(executionID string, rows []Row) Turn {
 // The audit event's vocabulary: the SPA's "user" tab knows `tool`
 // (internal/audit package doc), and the entity is the execution.
 const (
-	EventType  = "tool"
+	EventType  = audit.EventTypeTool
 	EntityType = "execution"
 	// LogEvent is the structured log line that carries the whole merged
 	// summary; the audit row's action holds a bounded rendering of it.

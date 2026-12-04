@@ -1,0 +1,237 @@
+package securitysignal
+
+// The gateway's security signal wire type, version 1 (ADR-0058 section 4;
+// the gateway encodes it in services/elitea-llm-gateway/internal/signalpub,
+// #2345; this file decodes it for the drain, #2349). The case file
+// testdata/gateway-signal-wire.json pins the bytes in both modules.
+//
+// DecodeGatewaySignal runs only on a message whose signature verified
+// (signature.go): the body is the gateway's. It still refuses what does not
+// fit, since a refused message is terminated and counted, never ingested:
+// an unknown version, a subject that is not the type's, an event id that is
+// not the message's, an origin other than server.
+//
+// Mapping to the ingest value: the user id is the subject actor (ingest
+// replaces it by the surrogate), no user is an unknown actor; the
+// application id is the application target; the stage and the route
+// template become the labels "stage:<stage>" and "route:<template>", first,
+// before the detector's labels (ingest keeps at most 16 and counts what it
+// drops). The confidence on the wire is not used: the registry declares
+// the confidence of each detector (ADR-0058 decision 1). A resource.*
+// signal whose route is one of the gateway's routes also names it as
+// signal.api.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+)
+
+// GatewaySignalWireVersion is the version of the wire type Main decodes.
+const GatewaySignalWireVersion = 1
+
+// GatewaySignalSubjectPrefix is the subject root of the gateway's signal
+// stream; the last token is the type with its dot as an underscore.
+const GatewaySignalSubjectPrefix = "gateway.security.signal.v1."
+
+// GatewaySignalSubject is the subject a signal of signalType is published
+// on (the gateway's signalpub.Type.Subject).
+func GatewaySignalSubject(signalType string) string {
+	return GatewaySignalSubjectPrefix + strings.Replace(signalType, ".", "_", 1)
+}
+
+// gatewayWireStages are the stages of the wire type.
+var gatewayWireStages = []string{"input", "output", "admission"}
+
+// DecodeError is a message the drain refuses after its signature verified;
+// Field names what failed, never its value.
+type DecodeError struct{ Field string }
+
+func (e *DecodeError) Error() string { return "gateway security signal not decodable: " + e.Field }
+
+// ErrNotDecodable matches every DecodeError with errors.Is.
+var ErrNotDecodable = errors.New("gateway security signal not decodable")
+
+// Is makes errors.Is(err, ErrNotDecodable) true for every DecodeError.
+func (e *DecodeError) Is(target error) bool { return target == ErrNotDecodable }
+
+type gatewayWireDetector struct {
+	Component string `json:"component"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+}
+
+type gatewayWireLocator struct {
+	PartIndex *int `json:"part_index"`
+	Start     *int `json:"start"`
+	End       *int `json:"end"`
+}
+
+type gatewayWire struct {
+	V             int                  `json:"v"`
+	EventID       string               `json:"event_id"`
+	Type          string               `json:"type"`
+	Disposition   string               `json:"disposition"`
+	Confidence    string               `json:"confidence"`
+	Detector      *gatewayWireDetector `json:"detector"`
+	Labels        []string             `json:"labels"`
+	ProjectID     int64                `json:"project_id"`
+	UserID        int64                `json:"user_id"`
+	ExecutionID   string               `json:"execution_id"`
+	ApplicationID int64                `json:"application_id"`
+	Stage         string               `json:"stage"`
+	Route         string               `json:"route"`
+	Time          time.Time            `json:"time"`
+	Origin        string               `json:"origin"`
+	Locator       *gatewayWireLocator  `json:"locator"`
+}
+
+// DecodeGatewaySignal decodes a verified message body into the ingest
+// value. subject and eventID are the message's (eventID is its
+// Nats-Msg-Id). A field the decoder does not know is ignored: a newer
+// gateway may add optional fields (a change that is not compatible is a new
+// version).
+func DecodeGatewaySignal(subject, eventID string, body []byte) (Input, error) {
+	bad := func(field string) (Input, error) { return Input{}, &DecodeError{Field: field} }
+	var w gatewayWire
+	dec := json.NewDecoder(bytes.NewReader(body))
+	if err := dec.Decode(&w); err != nil {
+		return bad("json")
+	}
+	if dec.More() {
+		return bad("json")
+	}
+	switch {
+	case w.V != GatewaySignalWireVersion:
+		return bad("v")
+	case w.EventID == "" || w.EventID != eventID:
+		return bad("event_id")
+	case w.Type == "" || subject != GatewaySignalSubject(w.Type):
+		return bad("subject")
+	case w.Origin != OriginServer:
+		return bad("origin")
+	case w.Time.IsZero():
+		return bad("time")
+	case w.ProjectID < 0 || w.UserID < 0 || w.ApplicationID < 0:
+		return bad("id")
+	case len(w.Labels) > maxLabels:
+		return bad("labels")
+	case w.Stage != "" && !slices.Contains(gatewayWireStages, w.Stage):
+		return bad("stage")
+	}
+	in := Input{
+		EventID:     w.EventID,
+		Time:        w.Time,
+		ProjectID:   w.ProjectID,
+		ExecutionID: w.ExecutionID,
+		Type:        w.Type,
+		Disposition: Disposition(w.Disposition),
+		Origin:      OriginServer,
+		Actor:       InputActor{Type: "unknown"},
+	}
+	if w.UserID > 0 {
+		in.Actor = InputActor{Type: "user", UserID: w.UserID, Role: "subject"}
+	}
+	if w.ApplicationID > 0 {
+		in.Target = &Target{Type: "application", ID: formatID(w.ApplicationID)}
+	}
+	if d := w.Detector; d != nil {
+		in.Detector = &SignalDetector{Component: d.Component, Name: d.Name, Type: d.Type}
+	}
+	// The context labels come first, while there is room next to the
+	// detector's labels; a route that does not fit the label grammar (too
+	// long once prefixed) is left out rather than refusing the signal.
+	room := maxLabels - len(w.Labels)
+	for _, l := range []string{contextLabel("stage:", w.Stage), contextLabel("route:", routeLabel(w.Route))} {
+		if l != "" && room > 0 {
+			in.Labels = append(in.Labels, l)
+			room--
+		}
+	}
+	in.Labels = append(in.Labels, w.Labels...)
+	// A refusal of a call names the gateway route it refused as signal.api
+	// (OCSF api of API Activity; ADR-0058 E1.5, issue 2346), only when the
+	// route is one of the gateway router's own (guardrailoutcome.GatewayRoutes).
+	if strings.HasPrefix(w.Type, "resource.") && guardrailoutcome.IsGatewayRoute(w.Route) {
+		in.API = w.Route
+		in.gatewayAPI = true
+	}
+	if l := w.Locator; l != nil {
+		if l.PartIndex == nil || l.Start == nil || l.End == nil || *l.PartIndex < 0 || *l.Start < 0 || *l.End < *l.Start {
+			return bad("locator")
+		}
+		in.Locator = &SignalLocator{PartIndex: l.PartIndex, ByteStart: l.Start, ByteEnd: l.End}
+	}
+	return in, nil
+}
+
+// contextLabel is prefix+value when value is set and the result is a
+// label (Name), else "".
+func contextLabel(prefix, value string) string {
+	if value == "" {
+		return ""
+	}
+	l, ok := Name(prefix + value)
+	if !ok {
+		return ""
+	}
+	return l
+}
+
+// routeLabel writes a route template's parameters ({id}) as :id, which the
+// label grammar (Name) accepts.
+func routeLabel(route string) string {
+	return strings.NewReplacer("{", ":", "}", "").Replace(route)
+}
+
+// gatewaySignalSkew is the clock difference between the gateway and Main
+// that the age check allows.
+const gatewaySignalSkew = 5 * time.Minute
+
+// Reasons of a decoded signal refused for its signed event time.
+const (
+	// AgeExpired: the event time is older than the stream's max_age plus
+	// the skew; no message can wait that long in the stream, so it is a
+	// replay of an old signed message.
+	AgeExpired = "expired"
+	// AgeFuture: the event time is more than the skew ahead of Main's clock.
+	AgeFuture = "future"
+)
+
+// checkGatewaySignalAge refuses an event time outside [now - maxAge -
+// skew, now + skew]; "" when it is inside.
+func checkGatewaySignalAge(at, now time.Time, maxAge time.Duration) string {
+	switch {
+	case at.Before(now.Add(-maxAge - gatewaySignalSkew)):
+		return AgeExpired
+	case at.After(now.Add(gatewaySignalSkew)):
+		return AgeFuture
+	}
+	return ""
+}
+
+// DefaultGatewaySignalMaxAge is the stream's max_age when Main is not told
+// (ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE unset or not a duration): the
+// ADR's 7 days, the longest the chart allows.
+const DefaultGatewaySignalMaxAge = 7 * 24 * time.Hour
+
+// ParseGatewaySignalMaxAge reads the stream's max_age as the chart renders
+// it (hours, "168h"). An empty value is the default; a value that is not a
+// positive duration is the default and an error that says so.
+func ParseGatewaySignalMaxAge(raw string) (time.Duration, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return DefaultGatewaySignalMaxAge, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return DefaultGatewaySignalMaxAge, fmt.Errorf("the security signal stream max_age %q is not a positive duration; using %s", raw, DefaultGatewaySignalMaxAge)
+	}
+	return d, nil
+}

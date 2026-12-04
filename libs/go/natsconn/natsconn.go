@@ -143,6 +143,30 @@ func SubappIdentity(app string) string {
 // lands on that reply subject in SCHEDULER, where nothing stores it.
 const SchedulerGatewayJSAPIPrefix = "JS.GATEWAY.API"
 
+// MainGatewayJSAPIPrefix is the JetStream API prefix under which the MAIN
+// account imports GATEWAY's security-signal-ingest consumer API
+// ($JS.API.CONSUMER.{INFO,MSG.NEXT}.GATEWAY_SECURITY_SIGNALS.
+// security-signal-ingest; ADR-0058 section 4, #2343). MAIN has its own
+// JetStream, so its own $JS.API reaches its own streams; elitea-main opens a
+// second JetStream context with jetstream.NewWithAPIPrefix(nc,
+// MainGatewayJSAPIPrefix) to drain the gateway's signals. The NATS chart's
+// import "to" subjects must carry the same prefix (templates/nats/guards.yaml
+// pins them). The same string as SchedulerGatewayJSAPIPrefix, in another
+// account's subject space. Main is not a GATEWAY user for the reason the
+// scheduler is not: a pull's answer lands on the requester's reply subject
+// unchecked, and across a service import that subject is in MAIN.
+const MainGatewayJSAPIPrefix = "JS.GATEWAY.API"
+
+// SecuritySignalStream, SecuritySignalSubjects and SecuritySignalConsumer
+// name the gateway's security-signal stream, its subject filter and
+// elitea-main's durable pull consumer on it (ADR-0058 section 4). The
+// bootstrap creates both; the gateway publishes, elitea-main binds.
+const (
+	SecuritySignalStream   = "GATEWAY_SECURITY_SIGNALS"
+	SecuritySignalSubjects = "gateway.security.signal.v1.*"
+	SecuritySignalConsumer = "security-signal-ingest"
+)
+
 // WorkerRuntimeJSAPIPrefix is the JetStream API prefix under which the
 // WORKER account imports RUNTIME's command-bus consumer API: exactly
 // $JS.API.CONSUMER.{INFO,MSG.NEXT}.<stream>.<durable> for the three worker

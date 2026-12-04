@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use adk_graph::{GraphError, Node, NodeContext, NodeOutput, State};
+use adk_graph::{Checkpoint, GraphError, Node, NodeContext, NodeOutput, State};
 use async_trait::async_trait;
 use ring::digest;
 use serde::{Deserialize, Serialize};
@@ -221,7 +221,7 @@ impl PrinterNodeDefinition {
 }
 
 /// Public metadata accompanying one native static Printer interruption.
-#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct PrinterPauseMetadata {
     pub schema: String,
@@ -285,6 +285,56 @@ impl PrinterPauseCatalog {
             .get(&metadata.node_name)
             .is_some_and(|expected| expected == metadata)
     }
+
+    /// Binds one native `Interrupt after '<node>'` message from a child
+    /// subgraph to this catalog's `PrinterPauseMetadata` and validates the
+    /// checkpoint's bounded public output and reset pending node.
+    #[must_use]
+    pub fn bind_native_message<'a>(
+        &self,
+        message: &str,
+        checkpoint: &'a Checkpoint,
+    ) -> Option<(&PrinterPauseMetadata, &'a str)> {
+        self.entries.iter().find_map(|(node, metadata)| {
+            (message == format!("Interrupt after '{node}'"))
+                .then(|| {
+                    validate_printer_checkpoint(checkpoint, metadata)
+                        .ok()
+                        .map(|output| (metadata, output))
+                })
+                .flatten()
+        })
+    }
+}
+
+/// Validates a bounded public Printer checkpoint output string.
+#[must_use]
+pub fn valid_printer_output(value: &str) -> bool {
+    value != PRINTER_COMPLETED_STATE
+        && !value.is_empty()
+        && value.len() <= MAX_PRINTER_OUTPUT_BYTES
+        && !value.chars().any(|character| {
+            character == '\0'
+                || (character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
+        })
+}
+
+/// Validates a paused Printer checkpoint against its frozen `PrinterPauseMetadata`
+/// and returns its bounded public output text.
+pub fn validate_printer_checkpoint<'a>(
+    checkpoint: &'a Checkpoint,
+    metadata: &PrinterPauseMetadata,
+) -> Result<&'a str, &'static str> {
+    let output = checkpoint
+        .state
+        .get(PRINTER_OUTPUT_STATE_KEY)
+        .and_then(Value::as_str)
+        .filter(|value| valid_printer_output(value))
+        .ok_or("Printer checkpoint output is invalid")?;
+    if checkpoint.pending_nodes.as_slice() != [metadata.reset_node_name.as_str()] {
+        return Err("Printer checkpoint identity is invalid");
+    }
+    Ok(output)
 }
 
 pub struct PrinterNode {

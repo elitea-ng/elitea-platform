@@ -152,7 +152,7 @@ describe('the old Configuration anchors', () => {
     expect(await screen.findByTestId('admin-llm-providers-page')).toBeInTheDocument();
   }, testTimeout(30_000));
 
-  it('keeps the editor in Configuration while the six areas are off', async () => {
+  it('mounts no editor in Configuration for a document that still carries the removed switch off', async () => {
     serveDocument({ ...golden('super_admin'), admin_console_areas: false });
     server.use(
       http.get('*/admin/plugin_config_schemas/administration', () =>
@@ -170,8 +170,8 @@ describe('the old Configuration anchors', () => {
       ),
     );
     await mountAdmin('/configuration#llm_proxy');
-    expect(await screen.findByTestId('llm-proxy-tabs')).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/admin/app/configuration');
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/providers'));
+    expect(screen.queryByTestId('llm-proxy-tabs')).not.toBeInTheDocument();
   }, testTimeout(30_000));
 
   it('turns the Configuration row into a link to the pages under the six areas', async () => {

@@ -1,6 +1,6 @@
 ---
 title: "Authentication"
-description: "Configure OIDC or SAML sign-in, connect an identity provider to SCIM with a dedicated client credential, and bind SCIM-provisioned groups to a project role."
+description: "Configure OIDC or SAML sign-in, connect an identity provider to SCIM with a dedicated client credential, and bind SCIM-provisioned groups to a project role or to an administration role."
 ---
 
 Authentication lives on two pages of **People and access** in the admin console: **Identity providers**, for how people sign in (OIDC or SAML), and **SCIM**, for how an identity provider's directory and groups map onto accounts and project membership. Both used to be the **Authentication** section of **Configuration**; that section now links to the Identity providers page.
@@ -61,7 +61,7 @@ Only a super admin may make these changes. Another administrator gets `403` with
 | Re-bind accounts to a provider | `identity_binding_super_admin_required` | `identity_binding.rebind_refused` |
 | Create, rotate or delete a SCIM client | `scim_client_super_admin_required` | `scim_client.change_refused` |
 
-The console shows this before you try. On the **Identity providers** and **SCIM** pages, a caller who does not hold a trust permission (below) sees the trust fields and actions disabled, with a notice that only a global administrator can change them. That includes the platform administrator and a role that holds only `identity.sso.settings.manage`. The fields that stay open are the display name, the scopes and the login domains, and for SAML the name attribute and the logout URL; revoking a SCIM client and the group bindings stay open too. The server still checks every save.
+The console shows this before you try. On the **Identity providers** and **SCIM** pages, a caller who does not hold a trust permission (below) sees the trust fields and actions disabled, with a notice that only a global administrator can change them. That includes the platform administrator and a role that holds only `identity.sso.settings.manage`. The fields that stay open are the display name, the scopes and the login domains, and for SAML the name attribute and the logout URL; revoking a SCIM client and the group bindings to project roles stay open too. A group binding to an administration role is a trust action (see [Bind SCIM groups to an administration role](#bind-scim-groups-to-an-administration-role)). The server still checks every save.
 
 A provider refusal also lists the changed trust fields in `fields`. Other edits stay open to any administrator with the Authentication permission: the display name, the scopes, the login domains, the name attribute, and changes that only narrow trust (removing a certificate or a tenant, lowering the clock skew, turning on e-mail verification). A save made against a provider that changed after the form was opened gets `409`; reload the provider and save again. A change that a super admin makes is recorded as `identity_provider.trust_changed`, `scim_client.created`, `scim_client.rotated` or `scim_client.deleted`.
 
@@ -75,11 +75,12 @@ Identity setup is split by action into a trust half and a settings half. Each ha
 | **Trust**: every change in the table above, deleting an identity provider, and re-binding accounts | `identity.sso.trust.manage` or `admin.auth.users.super_admin`. Both belong to the `super_admin` role only. No other permission opens a trust action |
 | **Settings**: the display name, the scopes, the login domains, the name attribute, and the changes that only narrow trust | `identity.sso.settings.manage` or `runtime.plugins` |
 | **Settings**: revoke a SCIM client | `identity.sso.settings.manage` or `admin.auth.users` |
-| **Settings**: create, change or delete a SCIM group binding | `identity.sso.settings.manage` or `configuration.roles.user_project_permissions.edit` |
+| **Settings**: create, change or delete a SCIM group binding to a project role | `identity.sso.settings.manage` or `configuration.roles.user_project_permissions.edit` |
+| **Trust**: create, change or delete a SCIM group binding to an administration role | `identity.sso.trust.manage` or `admin.auth.users.super_admin`, held by a standing role. No elevation opens it |
 
 A save of an identity provider is classified by comparing the stored provider with the body. If the body changes any trust field, the whole save is a trust action. A save to a key that does not exist yet creates a provider, so it is a trust action. A field added to the provider in a later release counts as a trust field until it is listed as a setting.
 
-A group binding also needs the role it grants. You must hold every permission of that role in that project, or the save gets `403` with the code `role_permission_not_held`. Holding `identity.sso.settings.manage` does not change this. In practice, a binding to a project role is written by a super admin or by a member of the project who holds that role.
+A group binding also needs the role it grants. You must hold every permission of that role in that project, or the save gets `403` with the code `role_permission_not_held`. Holding `identity.sso.settings.manage` does not change this. In practice, a binding to a project role is written by a super admin or by a member of the project who holds that role. A binding to an administration role has its own rules: see [Bind SCIM groups to an administration role](#bind-scim-groups-to-an-administration-role).
 
 The permissions `identity.sso.view` and `identity.sso.settings.manage` can be given to a narrower role on the **Roles** page. `identity.sso.trust.manage` cannot: the platform refuses it on every role except `super_admin`.
 
@@ -262,12 +263,27 @@ Some actions need proof that the person signed in a short time ago, not only tha
 
 ### What asks for it
 
-In this release, one action requires a recent sign-in: giving a personal access token administration scopes (see [Administration scopes on a token](#administration-scopes-on-a-token)). The check is ready for these upcoming features:
+These actions require a recent sign-in:
 
-- Starting a break-glass elevation.
-- Critical administrative actions.
+- Giving a personal access token administration scopes (see [Administration scopes on a token](#administration-scopes-on-a-token)).
+- Starting a break-glass elevation (see [Break-glass](/admin/break-glass)). Its window is the `break_glass` section's own setting.
+- Every **critical** administration action (see [Critical actions ask for a recent sign-in](#critical-actions-ask-for-a-recent-sign-in)).
 
 When an action needs a recent sign-in and the session is too old, the server answers 401 with the code `reauthentication_required`. The header `X-Elitea-Reauthentication-Max-Age` gives the limit in seconds, and the header `X-Elitea-Reauthentication-Method` names the sign-in that renews the session: `oidc`, `saml` or `form`. The web app reads both and opens the matching sign-in below. An OIDC, SAML or Form browser session can satisfy the check, as described below. A personal access token, a desktop or mobile session, and a run token never do.
+
+### Critical actions ask for a recent sign-in
+
+Every action that the administration action table marks `critical` asks the browser session for a sign-in within the limit below. Examples are giving or taking an administration role, changing the permission matrix, changing identity trust, shortening a retention policy, releasing a legal hold and deleting a project from the admin console. The upgrade note `docs/upgrading/2026-11-24-2506-tokens-refused-on-critical-actions.md` lists every critical action. The check is made once, in front of every administration route, from the action table. It is not repeated in each page or handler.
+
+- **In the console**, the person confirms the action and gives its reason as usual. If the sign-in is too old, the console sends them through the sign-in of their method (`max_age` for OIDC, `ForceAuthn` for SAML, the password prompt for Form) and back to the same page. The page then offers **Finish the action**, which sends the same request again, with the same values and reason. **Discard** drops it, and nothing is changed. The kept request is held for ten minutes in that browser tab only. Some actions are never kept: saving an LLM provider or an identity provider (the request carries a key or a client secret), and creating a SCIM client or rotating its token (the answer shows the token once). For those, the console keeps only the action's name, and after the sign-in it asks the person to do the action again on the page.
+- **Some save routes can be critical or not, depending on what the request changes.** If the request alone does not say which, the save always asks for a recent sign-in. Some saves of a harmless setting therefore ask too:
+  - `PUT /api/v2/admin/retention/policies/{dataClass}`, and the project override `PUT` and `DELETE`: a recent sign-in is asked because the request might shorten a policy.
+  - `POST`, `PUT` and `DELETE /api/v2/admin/gateway/governance[/{id}]`: asked because the row might be a guardrail.
+  - `PUT /api/v2/admin/gateway/providers/{configID}`: asked because the request might change routing.
+  - `PUT /api/v2/admin/identity_providers/administration/{key}`: asked because the request might change trust or disable the provider.
+- **Personal access tokens** are not asked. They are already refused on critical actions (see [Tokens and critical actions](#tokens-and-critical-actions)), apart from the written identity-trust exception, which is unchanged.
+- **A sealed break-glass session** cannot sign in again with an identity provider. It is not asked on the identity trust repair actions, which are what a sealed elevation is for. That includes the identity provider save above. On every other critical action that an elevation may do, it gets the 401 with no `X-Elitea-Reauthentication-Method` header, and the console shows the refusal.
+- **SAML:** the `ForceAuthn` sign-in writes a new browser session instead of renewing the one that asked (follow-up issue #3178). The action still succeeds when the console replays it from the new session, as long as the person's standing roles allow it. A break-glass elevation is bound to the old session, so an action that needed the elevation is refused in the new one. On SAML, sign in again first, then start the elevation and make the change within the window.
 
 ### The limit
 
@@ -377,13 +393,25 @@ The administration permissions of a request come from the credential that sent i
 
 | Credential | Administration permissions |
 |---|---|
-| Browser session (OIDC, SAML or Form sign-in) | All of the owner's. |
+| Browser session (OIDC or SAML sign-in) | All of the owner's. |
+| Browser session (Form sign-in) | All of the owner's. None while single sign-on serves sign-ins and the break-glass setting `refuse_form_admin` is on (see [Form or mixed authentication](#form-or-mixed-authentication)). |
 | Personal access token | By its value above: none, its scopes that the owner still holds, or all of the owner's. |
 | Desktop or mobile device session | Only the two checks the apps make in place: working during a maintenance window, and Marketplace moderation. No administration API answers it. |
 | Agent run token | None. |
 | Project system token | None. |
 
 A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
+
+## Form or mixed authentication
+
+Form sign-in (`ELITEA_FORM_LOGIN_ENABLED=true`) signs people in with the user names and passwords of the Form users file. Without an identity provider it is the sign-in plane, and nothing below applies.
+
+A deployment is mixed when Form sign-in is enabled and an identity provider is configured: OIDC from the environment (`OIDC_ISSUER_URL`), or an enabled provider in **Configuration**, **Authentication**. Main selects the sign-in plane when it starts. With a provider configured at start, single sign-on owns the sign-in routes and the Form sign-in page is not served: only Form sessions issued before that restart still authenticate. With Form only at start and a provider enabled later, Form keeps serving sign-ins until a restart. In a mixed deployment the Form password of an administrator gives administration with no reason, no expiry and no review:
+
+- Each Form sign-in of a person who holds an administration role, while a provider is configured, writes the security audit event `admin.elevation` with the action `local_admin_signin`. The event names the person and the session. The sign-in fails if the event cannot be written.
+- The break-glass setting **Refuse Form administration** (`break_glass.refuse_form_admin`, off by default) removes the administration permissions of every Form session while single sign-on serves sign-ins. The person keeps project access, and a `super_admin` keeps access to every project by the role name. Administration routes answer `403` to the Form session, the Form session cannot approve a desktop or mobile sign-in, and the same person signed in through the identity provider keeps the role. While Form is the sign-in plane, the setting has no effect.
+
+Switch the setting on once a sealed break-glass credential of the level `super_admin` exists, so that the sealed sign-in is the way to repair the identity provider when it is down. Switching it off needs a standing `admin.auth.users.super_admin`. See [Form sign-in beside single sign-on](/admin/break-glass#form-sign-in-beside-single-sign-on).
 
 ## Connect an identity provider with SCIM
 
@@ -458,13 +486,55 @@ What the admin console does provide is the group-to-role mapping, beneath the id
 A SCIM group with no binding is refused by name; it never creates a project on its own, and it never guesses a role.
 </Note>
 
+## Bind SCIM groups to an administration role
+
+A binding can also give a central administration role, for example `llm_manager`, to every member of a group. Then the identity provider decides who holds that role: whoever the group owner puts into the group gets it at the next push. For this reason a binding to an administration role is a **trust** action.
+
+| Rule | Answer when it is broken |
+| --- | --- |
+| Only a caller who holds `identity.sso.trust.manage` (or `admin.auth.users.super_admin`) by a standing role, in practice a global administrator, creates, changes or deletes such a binding. `admin`, and a role that holds only `identity.sso.settings.manage`, cannot. | `403` `scim_admin_binding_trust_required` |
+| No elevation, at any level, on any path, does it. A global administrator does it without an elevation. | `403` `elevation_restricted` |
+| A group never gives `super_admin` or `admin`. | `403` `role_not_bindable` |
+| A group gives only a built-in role that the platform declared, for example `llm_manager` or `project_administrator`. A custom role is refused, also a custom role that took a built-in name before the upgrade (posture finding `builtin_name_collision`). | `403` `role_not_bindable` |
+
+Each refusal is in the Audit Trail with the action `role.escalation_refused` (`admin.elevation_restricted` for the elevation refusal).
+
+To make a binding, send `mode: "administration"` and no project:
+
+```http
+POST /api/v2/admin/scim_group_bindings/administration
+{"display_name": "LLM Managers", "mode": "administration", "role_name": "llm_manager"}
+```
+
+A binding without `mode` is a project binding, as before. A change (`PUT`) of an administration binding must send `mode`: without it the answer is `400`, because the change would move the binding to a project and take the role from every member. On the SCIM side, the group's `urn:elitea:params:scim:schemas:extension:projectgrant:2.0:Group` extension shows `mode` and `role`, and no `projectId` for an administration binding.
+
+### Bind a group in the console
+
+On the **SCIM** page, **Add binding** opens the binding dialog. A caller who holds `identity.sso.trust.manage` by a standing role, without an elevation, sees the field **The group gives** with two choices: **A role on one project** and **An administration role**. Choose **An administration role**, then the role. The list comes from `GET /api/v2/admin/scim_group_bindings/administration/administration_roles`, which also says whether the caller may write such a binding. The list shows every built-in role and every custom role. A role that a group cannot give is shown disabled with the reason: `super_admin` and `admin`, a custom role, and a custom role that uses a built-in name without the built-in record.
+
+**Save** opens the critical-action dialog. It asks for the group name and a reason, and says that every member of the group holds the role across the deployment. Then the binding is sent with `mode: "administration"` and no project.
+
+**Edit** opens an administration binding with its role. The save sends `mode`, so the binding stays an administration binding. A caller without the trust permission does not see **The group gives**. For them, an administration binding opens read-only with a note, and **Save** stays disabled. The server applies the same rules again on every save.
+
+### How membership changes the role
+
+- **A member joins the group:** the member gets the role. The change is recorded with the source `scim` and the binding id, and it is an `admin.access.changed` security audit event.
+- **A member leaves the group, or the binding is deleted or moved to another role:** the member loses the role, with the same records. The member keeps the role when something else also gives it: a second administration binding that still has the member, or a grant made in the console, through the API or by the operator command. The decision uses the [role change records](/admin/users-and-roles#role-changes-are-recorded): the role stays unless the last grant that gave it came from SCIM. To keep a role that the group already gave, grant it directly: **Grant directly** on the Administrators tab of [Access](/admin/users-and-roles#administrators), `set_admin_role` with the role in `direct_role_names`, `POST /api/v2/admin/modes/administration` or `elitea-main admin-role grant`. The grant is recorded as a second source. A `set_admin_role` that keeps the role without `direct_role_names` does not record a grant, so the role stays managed by the group.
+- **The last administrator:** a group change that would take the role that keeps the [last administrator](/admin/users-and-roles#the-last-administrator) is refused whole with `409` `last_administrator`, and nothing changes. Give a successor the role, then let the identity provider retry.
+- **A pending reviewer:** a group change that would take `access.breakglass.review` (for example `security_auditor`) from a reviewer of an elevation awaiting review is refused with `409`, and nothing changes. Retry after the review ends. A global administrator who moves or deletes the binding is allowed, and the change is listed in the review.
+- **The role is managed by the group.** On the Users page and under `/admin/modes`, a removal of a role that a binding gives the person gets `409` `role_managed_by_group`. The answer names each binding in `bindings` (`id`, `display_name`). Remove the person from the group at the identity provider, or delete the binding. The operator command `elitea-main admin-role revoke` is not refused. The Administrators tab of Access names the group and the binding of each such role and disables its removal in the picker.
+
+<Note>
+An administration role that a group gives does not protect the account from SCIM: the identity provider already decides who holds it, so SCIM can still rename, suspend or deprovision the person. An administration role from any other source still protects the account (see [What SCIM may and may not change](#what-scim-may-and-may-not-change)), and so does the [last administrator](/admin/users-and-roles#the-last-administrator) rule.
+</Note>
+
 ## What SCIM may and may not change
 
 SCIM manages ordinary accounts: it creates them, renames them, changes their display name and name parts, and deactivates them. A SCIM `DELETE` deactivates (suspends) the account instead of deleting it, so the person's work stays attached if they return.
 
 Some accounts are off limits to SCIM. Any write to them is refused with `403` (`scimType: mutability`), the reason is included in the response, and the refused attempt is recorded in the **Audit Trail**:
 
-- **Accounts with an administration role** (any role on the admin console's Users page). SCIM cannot rename, suspend or deprovision them, including people who became administrators after SCIM created their account. This stops a SCIM credential from taking over or locking out the people who administer the platform.
+- **Accounts with an administration role** (any role on the admin console's Users page), except a role that a [SCIM group binding](#bind-scim-groups-to-an-administration-role) gives. SCIM cannot rename, suspend or deprovision them, including people who became administrators after SCIM created their account. This stops a SCIM credential from taking over or locking out the people who administer the platform.
 - **Platform accounts** — addresses in the `@centry.user` domain, such as `system@centry.user` and the per-project `system_user_<n>@centry.user`. SCIM also cannot give any account an address in that domain, and a SCIM group cannot grant a project role to a platform account.
 
 <Steps>

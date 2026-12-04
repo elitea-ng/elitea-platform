@@ -1,0 +1,116 @@
+{
+  "inspected_routes": [
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/chat/completions"
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/completions"
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/responses"
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/messages"
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/embeddings"
+    }
+  ],
+  "uninspected_routes": [
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/images/generations",
+      "reason": "Image generation is not inspected: a non-goal of ADR-0058."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/images/edits",
+      "reason": "Image edits are not inspected: a non-goal of ADR-0058."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/images/variations",
+      "reason": "Image variations are not inspected: a non-goal of ADR-0058."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/audio/speech",
+      "reason": "Audio is not inspected: a non-goal of ADR-0058; a later ADR may add transcripts as an input."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/audio/transcriptions",
+      "reason": "Audio is not inspected: a non-goal of ADR-0058; a later ADR may add transcripts as an input."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/audio/translations",
+      "reason": "Audio is not inspected: a non-goal of ADR-0058; a later ADR may add transcripts as an input."
+    },
+    {
+      "method": "GET",
+      "pattern": "/llm/v1/realtime",
+      "reason": "Realtime sessions are not inspected: a non-goal of ADR-0058; a later ADR may add transcripts as an input."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/messages/count_tokens",
+      "reason": "Counts tokens only: the provider returns a number, never model text."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/messages/*",
+      "reason": "Not a model call: any other messages sub-path is answered 404."
+    },
+    {
+      "method": "GET",
+      "pattern": "/llm/v1/models",
+      "reason": "Not a model call: lists the models a project may use."
+    },
+    {
+      "method": "GET",
+      "pattern": "/llm/v1/models/*",
+      "reason": "Not a model call: describes one model."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/check_connection",
+      "reason": "Not a model call on behalf of a person: tests an administrator's provider credential."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/list_provider_models",
+      "reason": "Not a model call: lists a provider's models for an administrator."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/list_provider_voices",
+      "reason": "Not a model call: lists a provider's voices for an administrator."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/metered/admit",
+      "reason": "Not a model call: admits a metered tool operation against the budget."
+    },
+    {
+      "method": "POST",
+      "pattern": "/llm/v1/metered/settle",
+      "reason": "Not a model call: bills a metered tool operation."
+    }
+  ],
+  "uninspected_parts": [
+    {
+      "part": "Image blocks",
+      "reason": "Image and file blocks of a request are not inspected: a non-goal of ADR-0058."
+    },
+    {
+      "part": "File blocks",
+      "reason": "Image and file blocks of a request are not inspected: a non-goal of ADR-0058."
+    }
+  ]
+}

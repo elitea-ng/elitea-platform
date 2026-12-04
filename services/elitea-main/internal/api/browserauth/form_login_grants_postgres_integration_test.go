@@ -137,7 +137,7 @@ func TestRepeatedFormLoginsWriteNothingNew(t *testing.T) {
 func completeFormLogin(
 	t *testing.T,
 	handler *Handler,
-	sessions *componentSessionStore,
+	sessions sessionReader,
 	login string,
 	password string,
 ) int64 {
@@ -197,6 +197,12 @@ func completeFormLogin(
 	return *state.UserID
 }
 
+// sessionReader reads a stored session back: the in-memory store of these
+// tests, or the PostgreSQL one.
+type sessionReader interface {
+	Read(ctx context.Context, id string) (sessionstate.State, error)
+}
+
 /* ── production composition, with the real provisioner ─────────────────── */
 
 func newFormLoginHandler(
@@ -204,6 +210,19 @@ func newFormLoginHandler(
 	pool *pgxpool.Pool,
 	initialGlobalAdmins []string,
 ) (*Handler, *componentSessionStore) {
+	t.Helper()
+	sessions := &componentSessionStore{records: make(map[string]sessionstate.State)}
+	return newFormLoginHandlerWith(t, pool, initialGlobalAdmins, sessions), sessions
+}
+
+// newFormLoginHandlerWith is newFormLoginHandler over the session store
+// sessions.
+func newFormLoginHandlerWith(
+	t *testing.T,
+	pool *pgxpool.Pool,
+	initialGlobalAdmins []string,
+	sessions browserapp.SessionStore,
+) *Handler {
 	t.Helper()
 
 	repository, err := identityrepo.NewPostgresRepository(pool)
@@ -216,7 +235,6 @@ func newFormLoginHandler(
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions := &componentSessionStore{records: make(map[string]sessionstate.State)}
 	flow, err := browserapp.NewService(
 		sessions,
 		&componentTransactionStore{records: make(map[string]browserflow.Transaction)},
@@ -251,7 +269,7 @@ func newFormLoginHandler(
 	if err != nil {
 		t.Fatal(err)
 	}
-	return handler, sessions
+	return handler
 }
 
 /* ── reading the rows back ─────────────────────────────────────────────── */

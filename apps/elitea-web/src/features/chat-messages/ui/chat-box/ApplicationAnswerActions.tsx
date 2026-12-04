@@ -32,6 +32,7 @@ import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VolumeUpOutlinedIcon from '@mui/icons-material/VolumeUpOutlined';
 import Menu from '@mui/material/Menu';
+import type { Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { MenuDivider, MenuRow, MenuRowIcon, MenuRowText } from '@/shared/ui/native-menu';
@@ -143,7 +144,22 @@ function MoreMenu({ state, handlers, memory, anchor, onAnchor, onInspect }: More
       <ReplyActionButton label={label} data-testid="answer-more-actions" aria-haspopup="menu" aria-expanded={anchor !== null} onClick={(event) => onAnchor(event.currentTarget)}>
         <MoreHorizIcon />
       </ReplyActionButton>
-      <Menu anchorEl={anchor} open={anchor !== null} onClose={close} slotProps={{ list: { dense: true, 'aria-label': label }, paper: { sx: { minWidth: '12rem' } } }}>
+      <Menu
+        anchorEl={anchor}
+        open={anchor !== null}
+        onClose={close}
+        slotProps={{
+          list: { dense: true, 'aria-label': label },
+          paper: {
+            sx: (theme: Theme) => ({
+              minWidth: '12rem',
+              borderRadius: theme.vars.shape.radiusMd,
+              border: `1px solid ${theme.vars.palette.role.border}`,
+              backgroundColor: theme.vars.palette.role.elevated,
+            }),
+          },
+        }}
+      >
         {memory && <RememberMemoryMenuRow memory={memory} disabled={state.isProcessing} onDone={close} />}
         {onOpenAsDocument && state.hasContent && (
           <ActionRow icon={<ArticleOutlinedIcon />} label={openAsDocument} testId="answer-open-as-document" disabled={state.isProcessing} action={onOpenAsDocument} close={close} />

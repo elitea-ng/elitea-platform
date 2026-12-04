@@ -199,7 +199,11 @@ impl DirectToolkitRuntime {
         .map_err(|error| map_execution_error(&error))?;
         execute_read_only_toolsets(toolsets, invocation, request.policy())
             .await
-            .map_err(|error| map_execution_error(&error))
+            .map_err(|error| {
+                let mapped = map_execution_error(&error);
+                log_direct_toolkit_failure("execute", request, execution_id, call_id, &mapped);
+                mapped
+            })
     }
     /// Run one tool of one configured toolkit (`toolkit.call_tool.v1`).
     /// `artifacts` is the claim's Office-host authority, lent for the
@@ -229,7 +233,11 @@ impl DirectToolkitRuntime {
         .map_err(|error| map_execution_error(&error))?;
         execute_test_toolsets(toolsets, invocation, request.policy())
             .await
-            .map_err(|error| map_execution_error(&error))
+            .map_err(|error| {
+                let mapped = map_execution_error(&error);
+                log_direct_toolkit_failure("execute_test", request, execution_id, call_id, &mapped);
+                mapped
+            })
     }
 
     /// List one configured toolkit's tools. The index tools are not listed
@@ -433,6 +441,38 @@ impl DirectToolkitRuntime {
         }
         Ok(toolsets)
     }
+}
+
+fn log_direct_toolkit_failure(
+    operation: &'static str,
+    request: &DirectToolkitRequest,
+    execution_id: &str,
+    call_id: &str,
+    error: &DirectToolkitRuntimeError,
+) {
+    if matches!(
+        error.code(),
+        DirectToolkitRuntimeErrorCode::AuthorizationRequired
+    ) {
+        return;
+    }
+    let fault_code = match error.code() {
+        DirectToolkitRuntimeErrorCode::DeadlineExceeded => {
+            elitea_faults::codes::PIPELINE_TOOLKIT_TIMEOUT
+        }
+        _ => elitea_faults::codes::PIPELINE_TOOLKIT_FAILED,
+    };
+    elitea_faults::fault!(
+        tracing::Level::ERROR,
+        code = fault_code,
+        event = "direct_toolkit_runtime_failed",
+        operation = operation,
+        toolkit_type = request.toolkit_type(),
+        execution_id = execution_id,
+        call_id = call_id,
+        runtime_error = ?error.code(),
+        retryable = error.retryable()
+    );
 }
 
 fn map_execution_error(

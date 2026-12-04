@@ -20,6 +20,7 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/adminui"
@@ -202,7 +203,17 @@ type RouterConfig struct {
 	// see internal/api/webedge): /app and /docs are relayed to elitea-web.
 	// Compose sets it, and so does the chart whenever it renders elitea-web.
 	// Nil when nothing serves the SPA next to this process.
-	WebUpstream        *url.URL
+	WebUpstream *url.URL
+	// AccessRefusals receives the access refusals of the request path (the
+	// permission gate's access.authz_denied and the role policy's
+	// access.escalation_refused, ADR-0058 E2.6a and E2.9): it is put on
+	// every request's context (internal/accesssignal). Nil sends none.
+	AccessRefusals accesssignal.Sink
+	// AccessRefusalClientKey resolves the client key an access refusal
+	// signal records, through the deployment's trusted proxy list (the
+	// limiters' resolver). Nil records no address.
+	AccessRefusalClientKey accesssignal.ClientKeyFunc
+
 	Auth               AuthDeps
 	AuthValidator      apimw.TokenValidator
 	PrincipalValidator apimw.PrincipalValidator
@@ -279,6 +290,11 @@ type RouterConfig struct {
 	// sections and the approval policy's rule tiers. An admin save drops it.
 	// Nil leaves the cache TTL as the only refresh.
 	ContentControlsCache admin.SectionInvalidator
+	// SecuritySignalOverridesCache is the per-replica cache of the security
+	// signal severity overrides (ADR-0058 decision 8) that ingest applies; a
+	// security_signals save drops it. Nil leaves the cache TTL as the only
+	// refresh.
+	SecuritySignalOverridesCache admin.SectionInvalidator
 	// AgentToolsCache is the per-replica cache of the agents section
 	// (ADR-0050 decision 3); an admin save drops it. Nil leaves the cache
 	// TTL as the only refresh.
@@ -716,8 +732,9 @@ type RouterConfig struct {
 
 	// Inventory is the facade in front of the Inventory provider service —
 	// the second provider, mounted through the same shared packages.
-	Inventory         *v2inventory.Route
-	CurrentAgentStart http.Handler
+	Inventory                       *v2inventory.Route
+	CurrentAgentStart               http.Handler
+	CurrentOrchestratorCapabilities http.Handler
 	// SupportAssistantStart is the agent-execution use case the support
 	// assistant's predict route delegates to — the SAME use case
 	// CurrentAgentStart's route drives, not a second one. Left nil, the predict
@@ -877,6 +894,11 @@ type RouterConfig struct {
 	// a single-sign-on-only deployment). The access posture warns while it
 	// is configured and a global administrator exists (ADR-0059 R2.14a).
 	PostureInitialGlobalAdmins []string
+	// PostureBreakGlass is the start-time configuration the break-glass
+	// posture checks read (ADR-0059 R2.14b): the sign-in planes, the trusted
+	// proxy list, the sealed network range and the notice webhook. The
+	// router adds the readers of the break_glass section and the Mailer.
+	PostureBreakGlass adminaccess.BreakGlassPostureSources
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -891,10 +913,21 @@ type RouterConfig struct {
 	// BreakGlassSettings reads the break_glass section for the elevation
 	// request routes. Nil reads it from Pool.
 	BreakGlassSettings v2adminconsole.BreakGlassSettingsReader
+	// ElevationStart are the controls of the routes that start an elevation
+	// (ADR-0059 R2.2c, R2.7b; elevation_start_controls.go). A route that
+	// starts one is mounted only when none is missing.
+	ElevationStart ElevationStartControls
+	// SealedSignIn composes the sealed break-glass sign-in page (ADR-0059
+	// R2.7b, sealed_signin.go); nil mounts no page. It is mounted only when
+	// ElevationStart is complete.
+	SealedSignIn *SealedSignInComposition
 	// ConsoleElevations reads the caller's active elevation for the
-	// capability document. Nil answers none until the elevation ledger
-	// ships (story R3.10a).
+	// capability document. Nil reads the elevation ledger in Pool (story
+	// R3.10a, issue 2541); with no Pool either, it answers none.
 	ConsoleElevations v2adminconsole.ElevationReader
+	// ElevationStarts runs the start and the end of an elevation (R2.2c).
+	// Nil writes to the ledger in Pool with ElevationStart's writers.
+	ElevationStarts v2adminconsole.ElevationStartStore
 	// AgentIdentityAdmin serves the agent identity binding and mandate admin
 	// API (ADR-0039, issue 1112). The composition root sets it only with
 	// the credential governance flag on; nil mounts none of
@@ -1900,9 +1933,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	r.Use(apimw.SecurityHeaders)
 	// Keep the raw socket peer available to any trust-aware proxy resolver.
 	// Generic RealIP processing before authentication would make X-Real-IP and
-	// X-Forwarded-For caller-controlled trust inputs.
+	// X-Forwarded-For caller-controlled trust inputs. Public HTTP callers
+	// always start a fresh root trace via OtelMiddleware; authenticated internal
+	// mTLS hops (such as modelgrpc) attach WithTrustedTraceContext explicitly.
 	r.Use(apimw.OtelMiddleware)
 	r.Use(apimw.Recover)
+	// The sink of the access refusal signals, before any gate runs.
+	r.Use(accesssignal.Middleware(cfg.AccessRefusals, cfg.AccessRefusalClientKey))
 
 	r.Mount("/", health.RoutesWithDeps(cfg.HealthDeps))
 
@@ -2032,6 +2069,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			Decorate:      nativeTokenDecorator,
 			// The same rule the API group's ClientVersion gate applies.
 			MinimumClientVersion: nativePolicy.MinimumFor,
+			FormApprovalRefused:  nativeFormApprovalRefused(cfg.Pool),
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(apimw.NoStore)
@@ -2309,7 +2347,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The reason of a dangerous action (ADR-0059 R3.8a,
 	// middleware/reason.go): below the elevation rule, in the same place and
 	// for the same reasons, and marked from the same finished router.
+	// The sealed break-glass sign-in page (ADR-0059 R2.7b): behind the same
+	// controls as every route that starts an elevation.
+	mountSealedSignIn(r, cfg, elevationRule)
 	reasonRule := apimw.NewReasonCheck()
+	// Recent authentication for a critical action (ADR-0059 R4.1,
+	// critical_action_reauth.go): below the elevation rule and above the
+	// reason check, in the same place and for the same reasons, and marked
+	// from the same finished router.
+	reauthRule := &criticalActionReauth{}
 	apiGates := []func(http.Handler) http.Handler{
 		apimw.Maintenance(apimw.MaintenanceConfig{
 			Pool:                cfg.Pool,
@@ -2558,11 +2604,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	var (
 		scimEntitlements   scimapi.EntitlementSource
 		adminEntitlements  v2entitlements.Store
+		adminAccessReview  v2entitlements.AccessReviewStore
 		entitlementClients scimapi.EntitlementClientAllowlist
 	)
 	if cfg.Pool != nil {
 		store := dbrepos.NewEntitlements(cfg.Pool)
-		scimEntitlements, adminEntitlements = store, store
+		scimEntitlements, adminEntitlements, adminAccessReview = store, store, store
 		// The SCIM tree is opt-in per client: the `entitlement_export`
 		// section lists who may read it, read on every request.
 		pool := cfg.Pool
@@ -2625,6 +2672,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		r.Use(apimw.Audit(auditRecorder))
 		r.Use(tokenRule.middleware)
 		r.Use(elevationRule.middleware)
+		r.Use(reauthRule.middleware)
 		r.Use(reasonRule.Middleware)
 		// A write that can change what a callee agent holds asks for the drift
 		// check of its delegation grants (ADR-0044 amendment 1, A1.2 rule 3).
@@ -2855,6 +2903,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithDelegationReview(delegationReview),
 					admin.WithApprovalPolicyCache(cfg.ApprovalPolicyCache),
 					admin.WithContentControlsCache(cfg.ContentControlsCache),
+					admin.WithSecuritySignalOverridesCache(cfg.SecuritySignalOverridesCache),
 					admin.WithAgentToolsCache(cfg.AgentToolsCache),
 					admin.WithBrandingAssets(brandingAssets),
 					admin.WithMailer(adminMailer),
@@ -3025,10 +3074,46 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				requireAccessRolesView := central(adminaccess.AccessRolesView,
 					adminaccess.AdminAuthUsers, adminaccess.ModesUsers)
 				r.With(requireAccessRolesView).Get("/access/roles", adminHandler.AccessRoles)
-				r.With(requireAccessRolesView).Get("/access/history", adminHandler.AccessHistory)
+				// Which narrow role would cover a person's recent actions
+				// (ADR-0059 R3.16, issue 2620). It reads that person's audit
+				// rows, so it needs the audit trail permission too: both gates
+				// apply. It assigns nothing.
+				var suggestions v2adminconsole.SuggestionReader
+				if cfg.Pool != nil {
+					suggestions = v2adminconsole.NewPostgresSuggestions(cfg.Pool)
+				}
+				v2adminconsole.NewSuggestionHandler(suggestions).Register(r,
+					requireAccessRolesView, central(adminaccess.ModelsAdminAuditTrailView))
+				// The access history (R0.10b, R3.17): role changes, elevations
+				// and central overrides in one list, from the registered
+				// sources. The elevation reason text only for a standing
+				// holder of access.breakglass.review.
+				historySettings := cfg.BreakGlassSettings
+				var historyHolds v2adminconsole.StandingPermissionReader
+				if cfg.Pool != nil {
+					pool := cfg.Pool
+					if historySettings == nil {
+						historySettings = func(ctx context.Context) (platformconfig.BreakGlassSettings, error) {
+							return platformconfig.LoadBreakGlassSettings(ctx, pool)
+						}
+					}
+					historyHolds = func(ctx context.Context, userID int64, permission string) (bool, error) {
+						return adminaccess.HoldsStandingPermission(ctx, pool, userID, permission)
+					}
+				}
+				v2adminconsole.NewHistoryHandler(
+					v2adminconsole.NewPostgresHistorySources(cfg.Pool, historySettings), historyHolds).
+					Register(r, requireAccessRolesView)
 				// The tokens with administration access, with their owners
 				// (ADR-0059 R1.3a): no secret, no digest.
 				r.With(requireAccessRolesView).Get("/access/tokens", adminHandler.AccessTokens)
+				// The custom roles that still hold a legacy name, with the
+				// narrow set that replaces it (ADR-0059 R4.5), and the early
+				// replacement: a matrix edit, behind the matrix gate, under
+				// the rules of the matrix (#2555, R0.8a).
+				r.With(requireAccessRolesView).Get(admin.LegacyPermissionsPath, adminHandler.AccessLegacyPermissions)
+				r.With(central(adminaccess.ConfigurationRolesPermissionsEdit)).
+					Post(admin.LegacyPermissionReplacePath, adminHandler.AccessLegacyPermissionReplace)
 				// The sealed credential list (ADR-0059 R2.17): metadata only,
 				// never a selector, a verifier or a digest, for a holder of
 				// access.breakglass.manage. The action table refuses it to an
@@ -3043,7 +3128,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Register(r, central(adminaccess.AccessBreakglassManage))
 				// The elevation requests (ADR-0059 R2.2b): request, approve,
 				// deny, the caller's own request, the approval queue and the
-				// history. None starts an elevation (R2.2c). Only a browser
+				// history, and the start and the end (R2.2c). Only a browser
 				// session of the kind session or form reaches the gates: a
 				// token, a native session, a run token and a sealed session
 				// answer 403 before any permission is read. The action table
@@ -3067,12 +3152,30 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						elevationRoles = v2adminconsole.NewPostgresRoles(pool)
 					}
 				}
-				v2adminconsole.NewElevationsHandler(elevationRequests, breakGlassSettings, elevationRoles).
-					Register(r, v2adminconsole.ElevationGates{
-						Request: central(adminaccess.AccessBreakglassRequest),
-						Approve: central(adminaccess.AccessBreakglassApprove),
-						History: requireAccessRolesView,
-					})
+				elevationsHandler := v2adminconsole.NewElevationsHandler(elevationRequests, breakGlassSettings, elevationRoles)
+				// The start and the end (ADR-0059 R2.2c): mounted only when
+				// every control of an elevation is composed
+				// (elevation_start_controls.go). Otherwise no route starts
+				// one, and the boot log says what is missing.
+				if missing := elevationStartMissing(cfg.ElevationStart, elevationRule); len(missing) == 0 {
+					elevationStarts := cfg.ElevationStarts
+					if elevationStarts == nil && cfg.Pool != nil {
+						elevationStarts = v2adminconsole.NewPostgresElevationStarts(cfg.Pool,
+							cfg.ElevationStart.Events, cfg.ElevationStart.Notices)
+					}
+					if elevationStarts != nil {
+						elevationsHandler.WithStarts(elevationStarts, cfg.ElevationStart.ProvisionalGrants)
+					}
+				} else {
+					slog.Warn("break-glass: the elevation start route is not mounted; a control is missing",
+						"missing", missing)
+				}
+				elevationsHandler.Register(r, v2adminconsole.ElevationGates{
+					Request: central(adminaccess.AccessBreakglassRequest),
+					Approve: central(adminaccess.AccessBreakglassApprove),
+					History: requireAccessRolesView,
+					End:     central(adminaccess.AccessBreakglassRequest, adminaccess.AccessBreakglassApprove),
+				})
 				// The review after use (ADR-0059 R2.9a): the review and its
 				// attestation behind access.breakglass.review, the revert list
 				// behind access.breakglass.manage. Only a browser session
@@ -3099,12 +3202,22 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// access.roles.view reads it.
 				postureSources := adminaccess.PostureSources{
 					InitialGlobalAdmins: append([]string(nil), cfg.PostureInitialGlobalAdmins...),
+					BreakGlass:          cfg.PostureBreakGlass,
+				}
+				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
+					postureSources.BreakGlass.MailerConfigured = mailer.Configured
 				}
 				if cfg.Pool != nil {
 					pool := cfg.Pool
 					postureSources.DB = pool
 					postureSources.GlobalAdministratorExists = func(ctx context.Context) (bool, error) {
 						return identityrepo.GlobalAdministratorExists(ctx, pool)
+					}
+					if postureSources.BreakGlass.Approval == nil {
+						postureSources.BreakGlass.Approval = func(ctx context.Context, now time.Time) (adminaccess.BreakGlassApproval, error) {
+							policy, err := platformconfig.LoadBreakGlassPolicy(ctx, pool, now)
+							return policy.PostureApproval(), err
+						}
 					}
 				}
 				v2adminconsole.NewPostureHandler(postureSources).Register(r, requireAccessRolesView)
@@ -3212,6 +3325,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(requireSCIMBindingsView).
 					Get("/scim_group_bindings/administration/project_roles/{projectID}",
 						adminHandler.SCIMGroupBindingProjectRoles)
+				// The administration roles a binding may give, and whether the
+				// caller may write such a binding (ADR-0059 R4.4b, issue
+				// 2622), for the editor's target control. Role names only.
+				r.With(requireSCIMBindingsView).
+					Get(admin.SCIMGroupBindingAdministrationRolesPath, adminHandler.SCIMGroupBindingAdministrationRoles)
 				r.With(requireSCIMBindingsEdit).
 					Post("/scim_group_bindings/administration", adminHandler.SCIMGroupBindingCreate)
 				r.With(requireSCIMBindingsEdit).
@@ -3702,14 +3820,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if consoleRoles == nil && cfg.Pool != nil {
 					consoleRoles = v2adminconsole.NewPostgresRoles(cfg.Pool)
 				}
-				// The six-area navigation switch (R3.2) rides in the
-				// document, read from centry.platform_config.
-				var consoleAreas v2adminconsole.AreasFlag
-				if cfg.Pool != nil {
-					consoleAreas = v2adminconsole.NewPlatformFlags(cfg.Pool)
+				// The elevation of the caller's session, from the ledger
+				// (R3.10a): the banner counts down from it.
+				consoleElevations := cfg.ConsoleElevations
+				if consoleElevations == nil && cfg.Pool != nil {
+					consoleElevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
 				}
-				v2adminconsole.NewHandler(permissionResolver, consoleRoles, cfg.ConsoleElevations).
-					WithAreasFlag(consoleAreas).
+				v2adminconsole.NewHandler(permissionResolver, consoleRoles, consoleElevations).
 					Register(r, apimw.MarkAdministrationRoute)
 
 				// The entitlement export (ADR-0044 decision 5, #1501): who
@@ -3718,6 +3835,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// JSON pages, behind entitlements.export (shared 0209).
 				r.With(central(entitlementsdomain.ExportPermission)).
 					Get(v2entitlements.AdminPath, v2entitlements.NewHandler(adminEntitlements).Export)
+				// The access review export (ADR-0059 R4.3): the role holders,
+				// the grant history, the tokens with administration access
+				// and the elevations of a period, in a file. The security
+				// auditor runs it through access.roles.view, the gate of the
+				// Access reads it puts in a file; entitlements.export opens it
+				// too. Every run is audited.
+				r.With(central(adminaccess.AccessRolesView, adminaccess.AdminAuthUsers, adminaccess.ModesUsers,
+					entitlementsdomain.ExportPermission)).
+					Get(v2entitlements.AccessReviewPath, v2entitlements.NewAccessReviewHandler(adminAccessReview).Export)
 
 				// The credential inventory and the cross-project permission
 				// trimming report (ADR-0044 decision 5): reads behind
@@ -3998,7 +4124,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					cfg.BudgetAlertStore = gateway.NewBudgetAlertStore(cfg.Pool)
 				}
 				budgetAlertHandler := gateway.NewBudgetAlertHandler(cfg.BudgetAlertStore)
-				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool)
+				// Every change of a guardrail row writes its config.changed
+				// event, and a detection-weakening one raises
+				// platform.control_disabled from it (issue 2636).
+				governanceHandler := gateway.NewGovernanceHandler(cfg.Pool, gateway.WithGovernanceAudit(mustGovernanceAudit()))
 				// The LLM Proxy surface: the gateway's enforcement status and
 				// the model price catalogue, joined to the usage that makes the
 				// catalogue actionable. The status, usage and logs are usage
@@ -4484,6 +4613,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(requireSkillExport).Get("/skill_export/{mode}/{projectID}/{skillID}", skillHandler.Export)
 					r.With(requireSkillExport).
 						Get("/skill_export/{mode}/{projectID}/{skillID}/{versionID}", skillHandler.Export)
+					r.With(requireSkillDetails).
+						Get("/skill_files/{mode}/{projectID}/{skillID}/{versionID}", skillHandler.ListFiles)
+					r.With(requireSkillDetails).
+						Get("/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*", skillHandler.GetFile)
+					r.With(requireSkillUpdate).
+						Put("/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*", skillHandler.PutFile)
+					r.With(requireSkillUpdate).
+						Patch("/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*", skillHandler.RenameFile)
+					r.With(requireSkillUpdate).
+						Delete("/skill_file/{mode}/{projectID}/{skillID}/{versionID}/*", skillHandler.DeleteFile)
 				}
 
 				// Toolkits
@@ -6647,15 +6786,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// where a project's ai_credentials are created, overwritten and deleted;
 	// without Audit here they left no centry.audit_events row. A fresh slice,
 	// so the append can never write into apiGates' backing array.
-	reviewedGates := make([]func(http.Handler) http.Handler, 0, len(apiGates)+4)
+	reviewedGates := make([]func(http.Handler) http.Handler, 0, len(apiGates)+5)
 	reviewedGates = append(reviewedGates, apiGates...)
 	reviewedGates = append(reviewedGates, apimw.Audit(auditRecorder), tokenRule.middleware, elevationRule.middleware,
-		reasonRule.Middleware)
+		reauthRule.middleware, reasonRule.Middleware)
 	mountReviewedProductionRoutes(r, cfg, reviewedGates)
 
 	administrationRoutes.mark(r)
 	tokenRule.mark(r)
 	elevationRule.mark(r)
+	reauthRule.mark(r)
 	reasonRule.Mark(r)
 	return r
 }

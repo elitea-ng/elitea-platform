@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -531,32 +532,35 @@ func newPubValRulesPool(t *testing.T) *pgxpool.Pool {
 }
 
 // FU-244, PLAN §8.8: publish validation runs the shared composition check. A
-// cycle through a saved pipeline (the old walk skipped pipelines) and a fourth
-// agent level are refused; three levels publish.
+// cycle through a saved pipeline (the old walk skipped pipelines) and a seventh
+// agent level are refused; six levels publish.
 func TestPublishValidationRefusesACycleThroughAPipelineAndAFourthLevel(t *testing.T) {
 	pool := newPubValRulesPool(t)
 	router := pubValRouter(eliteacore.NewHandler(pool))
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	top := seedPubValAgent(t, pool, "levels top", "a fixture agent long enough to pass the floor")
-	middle := seedPubValAgent(t, pool, "levels middle", "a fixture agent long enough to pass the floor")
-	leaf := seedPubValAgent(t, pool, "levels leaf", "a fixture agent long enough to pass the floor")
-	attachPubValSubAgent(t, pool, top.appID, top.versionID, middle.appID, middle.versionID, "levels middle")
-	attachPubValSubAgent(t, pool, middle.appID, middle.versionID, leaf.appID, leaf.versionID, "levels leaf")
-	recorder, result := doPubValValidate(t, router, top.versionID, "rel-levels")
+	chain := make([]pubValFixture, applicationcomposition.MaxAgentTiers)
+	for i := range chain {
+		chain[i] = seedPubValAgent(t, pool, fmt.Sprintf("levels tier %d", i+1), "a fixture agent long enough to pass the floor")
+	}
+	for i := 0; i+1 < len(chain); i++ {
+		attachPubValSubAgent(t, pool, chain[i].appID, chain[i].versionID, chain[i+1].appID, chain[i+1].versionID, fmt.Sprintf("levels tier %d", i+2))
+	}
+	recorder, result := doPubValValidate(t, router, chain[0].versionID, "rel-levels")
 	for _, finding := range result.CriticalIssues {
 		if finding.Field == "sub_agents" {
-			t.Fatalf("three agent levels must pass the composition rule: %d %+v", recorder.Code, finding)
+			t.Fatalf("six agent levels must pass the composition rule: %d %+v", recorder.Code, finding)
 		}
 	}
 
 	extra := seedPubValAgent(t, pool, "levels extra", "a fixture agent long enough to pass the floor")
+	leaf := chain[len(chain)-1]
 	attachPubValSubAgent(t, pool, leaf.appID, leaf.versionID, extra.appID, extra.versionID, "levels extra")
-	recorder, result = doPubValValidate(t, router, top.versionID, "rel-levels")
+	recorder, result = doPubValValidate(t, router, chain[0].versionID, "rel-levels")
 	if recorder.Code != http.StatusUnprocessableEntity || len(result.CriticalIssues) != 1 ||
-		!containsFold(result.CriticalIssues[0].Issue, "more than 3 levels") {
-		t.Fatalf("a fourth level: %d %+v", recorder.Code, result.CriticalIssues)
+		!containsFold(result.CriticalIssues[0].Issue, fmt.Sprintf("more than %d levels", applicationcomposition.MaxAgentTiers)) {
+		t.Fatalf("a seventh level: %d %+v", recorder.Code, result.CriticalIssues)
 	}
 
 	// A cycle through a saved pipeline: agent → pipeline → the agent.

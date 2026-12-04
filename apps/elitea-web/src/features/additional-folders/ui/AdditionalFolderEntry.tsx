@@ -19,11 +19,11 @@ export function AdditionalFolderEntry({ folder, disabled = false, onRemove }: Ad
   return (
     <Box component="li" data-testid="additional-folder" data-active={folder.active ? 'true' : 'false'} sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, minWidth: 0 }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="labelSmall" component="p" dir="ltr" color={folder.active ? 'text.primary' : 'text.secondary'} sx={{ m: 0, overflowWrap: 'anywhere', textAlign: 'start' }}>
+        <Typography variant="labelSmall" component="p" dir="ltr" sx={{ m: 0, color: 'role.textMuted', overflowWrap: 'anywhere', textAlign: 'start' }}>
           {folder.path}
         </Typography>
         {inactive !== null && (
-          <Typography variant="labelSmall" component="p" color="warning.main" sx={{ m: 0 }}>
+          <Typography variant="labelSmall" component="p" sx={{ m: 0, color: 'role.warning' }}>
             {inactive}
           </Typography>
         )}

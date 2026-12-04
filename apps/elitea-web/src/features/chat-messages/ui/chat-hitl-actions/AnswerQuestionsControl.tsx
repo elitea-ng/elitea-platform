@@ -38,10 +38,11 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
+import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { HitlQuestion } from '../../lib/hitlInterrupts';
 import {
@@ -124,12 +125,34 @@ export function AnswerQuestionsControl({
     : canAdvance && Object.keys(answers).length > 0;
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, mt: 1, width: '100%' }}>
+    <Box
+      sx={(theme: Theme) => ({
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 1.5,
+        mt: 1,
+        width: '100%',
+        boxSizing: 'border-box',
+        p: 2,
+        borderRadius: theme.vars.shape.radiusMd,
+        backgroundColor: theme.vars.palette.role.elevated,
+        border: `1px solid ${theme.vars.palette.role.border}`,
+        boxShadow: theme.vars.palette.boxShadow.aiAnswer,
+      })}
+    >
       {stepped && (
         <Typography
           data-testid="hitl-answer-progress"
-          variant="bodySmall"
-          sx={{ color: 'text.secondary' }}
+          variant="labelSmall"
+          sx={(theme: Theme) => ({
+            alignSelf: 'flex-start',
+            px: 1,
+            py: 0.5,
+            borderRadius: theme.vars.shape.radiusPill,
+            backgroundColor: theme.vars.palette.role.surface,
+            border: `1px solid ${theme.vars.palette.role.border}`,
+            color: theme.vars.palette.role.textMuted,
+          })}
         >
           {t('chatMessages.hitlAnswer.progress', 'Question {{current}} of {{total}}', {
             current: current + 1,
@@ -149,42 +172,39 @@ export function AnswerQuestionsControl({
           onText={(value) => setTyped((previous) => ({ ...previous, [questionId(question, current)]: value }))}
         />
       )}
-      <Box sx={{ display: 'flex', gap: 1 }}>
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'flex-end', pt: 0.5 }}>
         {stepped && current > 0 && (
-          <Button
+          <BaseBtn
             data-testid="hitl-answer-back"
             size="small"
-            variant="outlined"
-            color="primary"
+            variant="secondary"
             onClick={() => setStep(current - 1)}
             disabled={disabled}
           >
             {t('chatMessages.hitlAnswer.back', 'Back')}
-          </Button>
+          </BaseBtn>
         )}
         {!onLastStep && (
-          <Button
+          <BaseBtn
             data-testid="hitl-answer-next"
             size="small"
             variant="contained"
-            color="primary"
             onClick={() => setStep(current + 1)}
             disabled={disabled || !canAdvance}
           >
             {t('chatMessages.hitlAnswer.next', 'Next')}
-          </Button>
+          </BaseBtn>
         )}
         {onLastStep && (
-        <Button
+        <BaseBtn
           data-testid="hitl-answer-submit"
           size="small"
           variant="contained"
-          color="primary"
           onClick={() => onSubmit(JSON.stringify(submitted))}
           disabled={disabled || !canSubmit}
         >
           {t('chatMessages.hitlAnswer.submit', 'Send answer')}
-        </Button>
+        </BaseBtn>
         )}
       </Box>
     </Box>

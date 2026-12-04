@@ -69,18 +69,27 @@ function bindingDialog(
     };
   }
   const { draft } = pending;
+  const administration = draft.mode === "administration";
   return {
     action:
       draft.id === undefined
         ? "POST /api/v2/admin/scim_group_bindings/administration"
         : "PUT /api/v2/admin/scim_group_bindings/administration/{id}",
     title: t("pages.admin.scimGroups.saveConfirm.title", "Save group binding"),
-    change: t(
-      "pages.admin.scimGroups.saveConfirm.body",
-      "Every member the directory pushes in “{{name}}” holds the role {{role}} on project {{project}}. A changed project or role moves the access the group granted.",
-      { name: draft.displayName, role: draft.roleName, project: draft.projectId },
-    ),
-    reach,
+    change: administration
+      ? t(
+          "pages.admin.scimGroups.saveConfirm.adminBody",
+          "Every member the directory pushes in “{{name}}” holds the administration role {{role}} across the deployment, and the group owner at the identity provider decides who that is. A changed role moves the access the group granted.",
+          { name: draft.displayName, role: draft.roleName },
+        )
+      : t(
+          "pages.admin.scimGroups.saveConfirm.body",
+          "Every member the directory pushes in “{{name}}” holds the role {{role}} on project {{project}}. A changed project or role moves the access the group granted.",
+          { name: draft.displayName, role: draft.roleName, project: draft.projectId },
+        ),
+    // An administration role reaches every project, and the group decides
+    // how many people hold it.
+    reach: administration ? ({ count: undefined, unit: "people" } as const) : reach,
     target: draft.displayName,
     confirmLabel: t("pages.admin.scimGroups.saveConfirm.confirm", "Save"),
   };

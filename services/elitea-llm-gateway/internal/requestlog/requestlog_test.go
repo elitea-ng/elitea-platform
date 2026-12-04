@@ -12,11 +12,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 )
 
 // captureSink records what it was asked to write.
@@ -392,5 +396,96 @@ func TestNoRecorderMeansNoWrapper(t *testing.T) {
 
 	if handed != http.ResponseWriter(original) {
 		t.Error("a nil recorder still wrapped the ResponseWriter")
+	}
+}
+
+/* ── the event id (ADR-0058 E1.1, #2342) ───────────────────────────────── */
+
+// The id is minted at admission: the handler reads it while it decides, and
+// the record and every verdict row carry the same value.
+func TestTheEventIDIsMintedAtAdmissionAndLinksTheVerdicts(t *testing.T) {
+	var seen uuid.UUID
+	record := serveThrough(t, func(w http.ResponseWriter, r *http.Request) {
+		enrichment := FromContext(r.Context())
+		seen = enrichment.EventID()
+		enrichment.SetGuardrailVerdicts([]guardrail.Verdict{
+			{Stage: "input", Row: "a", Detector: "x", Outcome: "flagged", EventID: uuid.New()},
+			{Stage: "input", Row: "b", Detector: "y", Outcome: "pass", EventID: uuid.New()},
+		})
+		w.WriteHeader(http.StatusOK)
+	}, httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil))
+
+	if seen == uuid.Nil || record.EventID != seen {
+		t.Fatalf("handler saw %v, record has %v; want the same non-nil id", seen, record.EventID)
+	}
+	if len(record.Guardrails) != 2 {
+		t.Fatalf("verdicts = %d", len(record.Guardrails))
+	}
+	ids := map[uuid.UUID]bool{record.EventID: true}
+	for _, v := range record.Guardrails {
+		if v.RequestEventID != record.EventID {
+			t.Errorf("verdict request_event_id = %v, want %v", v.RequestEventID, record.EventID)
+		}
+		if v.EventID == uuid.Nil || ids[v.EventID] {
+			t.Errorf("verdict event_id %v is nil or not unique", v.EventID)
+		}
+		ids[v.EventID] = true
+	}
+}
+
+// A request-log batch written against a database without event_id (42703)
+// is written again without it, and the rows are kept: the id is a column
+// group of its own with its own latch.
+func TestWriteBatch_FallsBackWhenTheEventIDColumnIsAbsent(t *testing.T) {
+	db := &missingColumnExecer{column: "event_id"}
+	store := NewStore(db)
+	clock := time.Unix(1_700_000_000, 0)
+	store.now = func() time.Time { return clock }
+	records := []Record{{EventID: uuid.New(), ReasoningToks: 3}, {EventID: uuid.New()}}
+
+	if err := store.WriteBatch(context.Background(), records); err != nil {
+		t.Fatalf("a missing event_id must not lose the batch: %v", err)
+	}
+	if len(db.statements) != 2 {
+		t.Fatalf("statements = %d, want the refused one and one retry", len(db.statements))
+	}
+	retry := db.statements[1]
+	if strings.Contains(retry, "event_id") || !strings.Contains(retry, "reasoning_tokens") {
+		t.Fatalf("the retry must drop only event_id: %s", retry)
+	}
+	if len(db.args[1]) != 2*columnsPerRow {
+		t.Fatalf("retry bound %d args, want %d", len(db.args[1]), 2*columnsPerRow)
+	}
+	// Latched: the next batch does not name the column again.
+	if err := store.WriteBatch(context.Background(), records); err != nil {
+		t.Fatal(err)
+	}
+	if len(db.statements) != 3 || strings.Contains(db.statements[2], "event_id") {
+		t.Fatalf("the latch did not hold: %v", db.statements[2:])
+	}
+	// The latch expires and the id is written again.
+	clock = clock.Add(legacyColumnsRetry + time.Second)
+	db.column = "no-such-column"
+	if err := store.WriteBatch(context.Background(), records); err != nil {
+		t.Fatal(err)
+	}
+	if last := db.statements[len(db.statements)-1]; !strings.Contains(last, "event_id") {
+		t.Fatalf("the id did not come back after the latch: %s", last)
+	}
+}
+
+// The id is bound in its canonical text form, and a record with no id binds NULL.
+func TestWriteBatch_BindsTheEventID(t *testing.T) {
+	db := &capturingExecer{}
+	id := uuid.New()
+	if err := NewStore(db).WriteBatch(context.Background(), []Record{{EventID: id}, {}}); err != nil {
+		t.Fatal(err)
+	}
+	perRow := columnsPerRow + 1
+	if len(db.args) != 2*perRow {
+		t.Fatalf("bound %d args, want %d", len(db.args), 2*perRow)
+	}
+	if db.args[perRow-1] != id.String() || db.args[2*perRow-1] != nil {
+		t.Fatalf("event ids bound as %v and %v", db.args[perRow-1], db.args[2*perRow-1])
 	}
 }

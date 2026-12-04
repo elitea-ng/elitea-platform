@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -59,6 +60,9 @@ func RequireResolvedPermissionOrPersonalProject(
 
 			resolution, err := resolver.ResolvePermissions(r.Context(), user, mode, projectID)
 			if err != nil {
+				if errors.Is(err, auth.ErrPermissionDenied) {
+					emitAuthzDenied(r, mode, projectID, callerUserID(user), required, AuthzReasonPrincipalDenied)
+				}
 				writeResolverError(w, r, err)
 				return
 			}
@@ -76,6 +80,7 @@ func RequireResolvedPermissionOrPersonalProject(
 				admitted = personal
 			}
 			if !admitted {
+				emitAuthzDenied(r, mode, projectID, resolution.UserID, required, AuthzReasonNotHeld)
 				apierr.WriteStatus(w, http.StatusForbidden, "insufficient permissions")
 				return
 			}

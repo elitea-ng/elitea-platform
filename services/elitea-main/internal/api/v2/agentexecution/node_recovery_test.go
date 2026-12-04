@@ -77,8 +77,8 @@ func TestCurrentNodeRecoveryRouteStrictPublicAdmission(t *testing.T) {
 
 func TestCurrentNodeRecoveryRoutePerThreadReadAndAuthorizationMatrix(t *testing.T) {
 	childThread := "p1:Z8y5h_dA4WoUJhoL5KeWzytJ6KsEHvKFo9OBSMzxW6Q"
-	threadAtLimit := "p1:" + strings.Repeat("a", 512-3)
-	threadOverLimit := "p1:" + strings.Repeat("a", 513-3)
+	threadAtLimit := "p1:" + strings.Repeat("a", 1024-3)
+	threadOverLimit := "p1:" + strings.Repeat("a", 1025-3)
 	actionReq := domain.Request{RequestID: strings.Repeat("2", 64), ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 1, ActivationID: strings.Repeat("1", 64), ExpectedRevision: 3, Action: "retry"}
 	actionBody, _ := json.Marshal(actionReq)
 
@@ -118,8 +118,8 @@ func TestCurrentNodeRecoveryRoutePerThreadReadAndAuthorizationMatrix(t *testing.
 		{name: "unauthenticated read rejected 401", method: http.MethodGet, project: "7", query: "graph_thread=" + childThread, auth: authNone, permission: true, status: 401, calls: 0},
 		{name: "unauthenticated submit rejected 401", method: http.MethodPost, project: "7", body: string(actionBody), auth: authNone, permission: true, status: 401, calls: 0},
 		// Query bounds & smuggling guards
-		{name: "graph_thread at 512 byte limit accepted", method: http.MethodGet, project: "7", query: "graph_thread=" + threadAtLimit, actor: "11", auth: authSession, permission: true, status: 200, calls: 1, wantThread: threadAtLimit, wantActorID: 11},
-		{name: "graph_thread at 513 bytes rejected", method: http.MethodGet, project: "7", query: "graph_thread=" + threadOverLimit, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
+		{name: "graph_thread at 1024 byte limit accepted", method: http.MethodGet, project: "7", query: "graph_thread=" + threadAtLimit, actor: "11", auth: authSession, permission: true, status: 200, calls: 1, wantThread: threadAtLimit, wantActorID: 11},
+		{name: "graph_thread at 1025 bytes rejected", method: http.MethodGet, project: "7", query: "graph_thread=" + threadOverLimit, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
 		{name: "oversized raw query over 2048 bytes rejected before parse", method: http.MethodGet, project: "7", query: "graph_thread=" + strings.Repeat("a", 2050), actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
 		{name: "unknown query param rejected", method: http.MethodGet, project: "7", query: "child_thread_id=" + childThread, actor: "11", auth: authSession, permission: true, status: 400, calls: 0},
 		{name: "empty graph_thread rejected", method: http.MethodGet, project: "7", query: "graph_thread=", actor: "11", auth: authSession, permission: true, status: 400, calls: 0},

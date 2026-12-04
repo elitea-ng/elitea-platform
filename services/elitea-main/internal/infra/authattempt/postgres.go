@@ -95,6 +95,10 @@ type Config struct {
 	OIDCCallback Policy
 	SAMLBegin    Policy
 	SAMLACS      Policy
+	// SealedCredential is the per-client limit of the sealed break-glass
+	// sign-in page (ADR-0059 R2.7b). Per client only, with no global row:
+	// failures from one client cannot lock the page for another.
+	SealedCredential Policy
 	// MaxConcurrentAdmissions is the per-replica bound on admissions that
 	// reach the database. Zero selects DefaultMaxConcurrentAdmissions.
 	MaxConcurrentAdmissions int
@@ -137,6 +141,7 @@ func NewPostgresAdmitter(pool *pgxpool.Pool, config Config) (*PostgresAdmitter, 
 		!validPolicy(config.FormCredentialClient) || !validPolicy(config.FormCredentialLogin) ||
 		!validPolicy(config.OIDCBegin) || !validPolicy(config.OIDCCallback) ||
 		!validPolicy(config.SAMLBegin) || !validPolicy(config.SAMLACS) ||
+		!validPolicy(config.SealedCredential) ||
 		config.Global.Window < config.FormCredentialClient.Window ||
 		config.Global.Window < config.FormCredentialLogin.Window ||
 		config.MaxConcurrentAdmissions < 0 {
@@ -153,11 +158,12 @@ func NewPostgresAdmitter(pool *pgxpool.Pool, config Config) (*PostgresAdmitter, 
 		formClient: config.FormCredentialClient,
 		formLogin:  config.FormCredentialLogin,
 		clientOnly: map[browserapp.BrowserAttemptStage]Policy{
-			browserapp.BrowserAttemptFormBegin:    config.FormBegin,
-			browserapp.BrowserAttemptOIDCBegin:    config.OIDCBegin,
-			browserapp.BrowserAttemptOIDCCallback: config.OIDCCallback,
-			browserapp.BrowserAttemptSAMLBegin:    config.SAMLBegin,
-			browserapp.BrowserAttemptSAMLACS:      config.SAMLACS,
+			browserapp.BrowserAttemptFormBegin:        config.FormBegin,
+			browserapp.BrowserAttemptOIDCBegin:        config.OIDCBegin,
+			browserapp.BrowserAttemptOIDCCallback:     config.OIDCCallback,
+			browserapp.BrowserAttemptSAMLBegin:        config.SAMLBegin,
+			browserapp.BrowserAttemptSAMLACS:          config.SAMLACS,
+			browserapp.BrowserAttemptSealedCredential: config.SealedCredential,
 		},
 		slots:  make(chan struct{}, slots),
 		denied: newDeniedCache(maxDeniedEntries),

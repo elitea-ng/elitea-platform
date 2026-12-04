@@ -112,7 +112,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'inherit')`
 		AuthValidator:      testTokenValidator{user: tokenUser},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
-		Auth: AuthDeps{FormSessions: roleUseFormSessions{user: auth.User{
+		Auth: AuthDeps{SessionStore: consoleTestSessions, FormSessions: roleUseFormSessions{user: auth.User{
 			ID: "1", UserID: "1", Email: "admin@test.local", AuthType: "session",
 		}}},
 	})
@@ -207,6 +207,7 @@ func TestARefusedAdministrationRequestRecordsAnEmptyRoleSet(t *testing.T) {
 	router := asConsoleSession(NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		AuthValidator:      testTokenValidator{user: unprivilegedAuditTestUser()},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
@@ -285,6 +286,7 @@ ON CONFLICT DO NOTHING`, adminaccess.ModelsAdminAuditTrailView); err != nil {
 	router := NewRouter(RouterConfig{
 		Pool:               pool,
 		SessionSecret:      consoleTestSessionSecret,
+		Auth:               AuthDeps{SessionStore: consoleTestSessions},
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
 	})

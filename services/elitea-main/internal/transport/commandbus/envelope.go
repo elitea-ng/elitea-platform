@@ -272,6 +272,9 @@ func validateBoundedStrings(command *runtimev1.WorkerCommandV1, maximum int) err
 			agent.GetClientMessageId(), agent.GetSioEvent(),
 		)
 	}
+	if budget := command.GetRootBudget(); budget != nil {
+		values = append(values, budget.GetRootExecutionId())
+	}
 	for _, value := range values {
 		if len(value) > maximum || strings.ContainsRune(value, '\x00') {
 			return ErrControlMessageLimitExceeded

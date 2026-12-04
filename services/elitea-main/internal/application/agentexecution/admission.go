@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"google.golang.org/protobuf/proto"
 
@@ -83,6 +85,9 @@ type SubmitRequest struct {
 	// Only with CurrentTurn; not part of the request digest (it is derived
 	// from the request).
 	Floor *FloorAdmission
+	// RootBudget initializes elitea_runtime.execution_root_budgets for this
+	// execution when set (or automatically for Orchestrator runs).
+	RootBudget *RootBudget
 }
 
 // AssertedScope is the toolkit scope of a verified delegation assertion.
@@ -173,6 +178,9 @@ type Admission struct {
 	// Floor: the transaction writes the turn-taking rows after the turn
 	// (SubmitRequest.Floor).
 	Floor *FloorAdmission
+	// RootBudget: the transaction writes elitea_runtime.execution_root_budgets
+	// when non-nil.
+	RootBudget *RootBudget
 }
 
 // ApplicationID is the agent of the admission: the application of a current
@@ -369,6 +377,14 @@ func (s *AdmissionService) Submit(
 	if err := CheckAssertedScope(request.AssertedScope, toolkitTypes); err != nil {
 		return executionapp.AdmissionOutcome{}, err
 	}
+	rootBudget := request.RootBudget.Clone()
+	if rootBudget == nil && request.Input != nil && request.Input.GetOrchestratorConfig().GetEnabled() {
+		if projectID, convErr := strconv.ParseInt(request.Identity.ResourceProjectID, 10, 64); convErr == nil && projectID > 0 {
+			rootBudget = DefaultRootBudget(executionID, projectID, createdAt)
+		}
+	} else if rootBudget != nil && rootBudget.RootExecutionID == "" {
+		rootBudget.RootExecutionID = executionID
+	}
 	outcome, err := s.store.AdmitAgentExecution(ctx, Admission{
 		MemoryToolkitIDs:          memoryToolkits,
 		ToolkitTypes:              toolkitTypes,
@@ -388,8 +404,14 @@ func (s *AdmissionService) Submit(
 		CloudThread:               request.CloudThread && request.HandoffCompletion == nil,
 		RunPolicy:                 request.RunPolicy.Clone(),
 		Floor:                     request.Floor.Clone(),
+		RootBudget:                rootBudget,
 	})
 	if err != nil {
+		logExecutionFault(withExecutionSupportRef(ctx, executionID), faults.ExecutionLaunchFailed, err,
+			slog.String("execution_id", executionID),
+			slog.String("capability_id", request.CapabilityID),
+			slog.String("project_id", request.Identity.ResourceProjectID),
+		)
 		return executionapp.AdmissionOutcome{}, fmt.Errorf("admit agent execution: %w", err)
 	}
 	if outcome.ExecutionID == "" || outcome.CommandID == "" ||

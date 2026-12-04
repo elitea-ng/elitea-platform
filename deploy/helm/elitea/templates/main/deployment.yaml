@@ -239,6 +239,14 @@ spec:
             - name: ELITEA_BREAK_GLASS_NOTICE_WEBHOOK_EGRESS_ALLOWLIST
               value: {{ $noticeWebhook.egressAllowlist | quote }}
             {{- end }}
+            {{- with ((.Values.main.breakGlass | default dict).sealedSourceCidrs) }}
+            # The source range of the sealed break-glass sign-in page (ADR-0059
+            # R2.7c). Here, not in the ConfigMap, so only this container reads
+            # it; templates/guards/break-glass.yaml refuses it without
+            # global.trustedProxyCidrs.
+            - name: ELITEA_BREAK_GLASS_SEALED_SOURCE_CIDRS
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- include "elitea-main.microsoftOAuthApps" . | nindent 12 }}
             {{- if .Values.main.fileConfig.authConfig.enabled }}
             # ELITEA_AUTH_CONFIG_FILE has no entry in the ConfigMap above (it

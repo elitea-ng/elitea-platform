@@ -34,7 +34,7 @@ pub(crate) const PIPELINE_NODE_METADATA_KEY: &str = "elitea.pipeline.node_name";
 pub(crate) const PIPELINE_NODE_EVENT_SCOPE_STATE_KEY: &str =
     "__elitea_pipeline_node_event_scope_v1";
 pub(crate) const PIPELINE_NODE_EVENT_SCOPE_WRAPPER_KEY: &str = "elitea_event_scope";
-const MAX_EVENT_SCOPE_IDENTITY_BYTES: usize = 480;
+const MAX_EVENT_SCOPE_IDENTITY_BYTES: usize = 1024;
 
 #[path = "node_events_parallel.rs"]
 mod parallel_scope;
@@ -119,7 +119,7 @@ impl PipelineNodeEventScope {
         let mut seen = std::collections::BTreeSet::new();
         loop {
             depth += 1;
-            if depth > 3
+            if depth > crate::agents::pipeline::composition::MAX_PIPELINE_COMPOSITION_DEPTH
                 || !valid_event_identity(&cursor.parent_call_id)
                 || !valid_event_identity(&cursor.agent_name)
                 || !valid_event_identity(&cursor.checkpoint_thread_id)

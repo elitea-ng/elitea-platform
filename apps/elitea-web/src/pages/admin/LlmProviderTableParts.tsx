@@ -60,7 +60,7 @@ export interface ProviderRowActions {
  * The four things that can be wrong at once, each its own statement.
  *
  * Extracted so the panel stays its own state machine rather than a stack of
- * conditionals — the same complexity-gate split `AdminLlmProxyEditor` made for
+ * conditionals — the same complexity-gate split made for
  * `ModelCatalogueAlerts`, for the same reason.
  */
 export function ProviderAlerts({

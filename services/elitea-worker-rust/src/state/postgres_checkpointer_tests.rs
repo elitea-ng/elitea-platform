@@ -22,8 +22,13 @@ use crate::agents::graph::{
 };
 
 const TEST_DATABASE_URL: &str = "ELITEA_TEST_DATABASE_URL";
-const CHECKPOINT_MIGRATION: &str =
-    include_str!("../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql");
+const CHECKPOINT_MIGRATION: &str = concat!(
+    include_str!("../../../elitea-main/migrations/agentstate/0001_agent_graph_checkpoints.sql"),
+    "\n",
+    include_str!(
+        "../../../elitea-main/migrations/agentstate/0017_widen_checkpoint_thread_ids_1024.sql"
+    ),
+);
 
 struct IsolatedPostgres {
     pool: PgPool,

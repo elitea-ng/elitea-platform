@@ -64,7 +64,9 @@ describe('ChatHitlActions — baseline parity', () => {
 
     fireEvent.click(screen.getByTestId('chat-hitl-approve-button'));
     fireEvent.click(screen.getByTestId('chat-hitl-edit-button'));
-    fireEvent.change(screen.getByPlaceholderText(/Enter your edited message/), { target: { value: ' new ' } });
+    const editBox = screen.getByPlaceholderText(/Enter your edited message/);
+    expect(editBox.closest('.MuiInputBase-root')?.querySelector('.MuiOutlinedInput-notchedOutline')).toBeNull();
+    fireEvent.change(editBox, { target: { value: ' new ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit Edit' }));
 
     const payloads = onHitlResume.mock.calls.map((call) => call[0] as HitlResumePayload);

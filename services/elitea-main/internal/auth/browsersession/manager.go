@@ -159,6 +159,13 @@ type NewSession struct {
 	// proven row satisfies the recent-authentication check. It is ignored
 	// when AuthenticationTimeUnknown is set.
 	AuthenticationProven bool
+	// StatedAuthenticatedAt is the authentication time AS THE PROVIDER
+	// STATED IT, before any clock-skew reading moved it (AuthenticatedAt can
+	// be shifted forward by the skew; see checkAuthenticationInstant in
+	// internal/api/v2/auth). A step-up compares this value with the
+	// session's stored time, so a repeated old statement admitted by the
+	// skew alone proves no new authentication. Zero means AuthenticatedAt.
+	StatedAuthenticatedAt time.Time
 }
 
 // Create writes one session row and returns the COOKIE VALUE for it.

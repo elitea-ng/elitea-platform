@@ -9,8 +9,10 @@ package adminaccess
 // text key, English text and facts, and the counts by severity of the
 // checks that do not pass. Only `fail` counts as a failure. For a holder of
 // access.roles.view (or the names it narrows), as the other Access reads:
-// the facts name people (the holders of `system` and of `super_admin`),
-// which decision 6 allows to that permission only. A scoped token that
+// the facts name people (the holders of `system` and of `super_admin`, and
+// of the break-glass permissions), which decision 6 allows to that
+// permission only, and sealed credentials by id, label, level and dates,
+// never by selector. A scoped token that
 // holds it reads the list (the action table says `token: allowed`); the
 // posture card of ADR-0058 E5.3 reads the same route.
 //
@@ -84,9 +86,22 @@ type postureCheckBody struct {
 }
 
 type postureFactsBody struct {
-	Count  int                 `json:"count"`
-	Roles  []string            `json:"roles"`
-	People []posturePersonBody `json:"people"`
+	Count       int                     `json:"count"`
+	Roles       []string                `json:"roles"`
+	People      []posturePersonBody     `json:"people"`
+	Credentials []postureCredentialBody `json:"credentials"`
+	Elevations  []string                `json:"elevations"`
+}
+
+// postureCredentialBody is a sealed credential a finding names: its id,
+// label, level, whether it is unbound and its dates. Never its selector.
+type postureCredentialBody struct {
+	ID        string    `json:"id"`
+	Label     string    `json:"label"`
+	Level     string    `json:"level"`
+	Unbound   bool      `json:"unbound"`
+	IssuedAt  time.Time `json:"issued_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 type posturePersonBody struct {
@@ -128,13 +143,23 @@ func (h *PostureHandler) Posture(w http.ResponseWriter, r *http.Request) {
 		for _, person := range result.Facts.People {
 			people = append(people, posturePersonBody{ID: person.ID, Name: person.Name, Email: person.Email})
 		}
+		credentials := make([]postureCredentialBody, 0, len(result.Facts.Credentials))
+		for _, c := range result.Facts.Credentials {
+			credentials = append(credentials, postureCredentialBody{
+				ID: c.ID.String(), Label: c.Label, Level: c.Level, Unbound: c.Unbound,
+				IssuedAt: c.IssuedAt.UTC(), ExpiresAt: c.ExpiresAt.UTC(),
+			})
+		}
 		body.Checks = append(body.Checks, postureCheckBody{
 			ID:       result.Check.ID,
 			Severity: string(result.Check.Severity),
 			State:    result.State(),
 			TextKey:  result.Check.TextKey(),
 			Text:     result.Text,
-			Facts:    postureFactsBody{Count: result.Facts.Count, Roles: result.Facts.Roles, People: people},
+			Facts: postureFactsBody{
+				Count: result.Facts.Count, Roles: result.Facts.Roles, People: people,
+				Credentials: credentials, Elevations: result.Facts.Elevations,
+			},
 		})
 		if result.Pass {
 			continue

@@ -346,6 +346,13 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 		return
 	}
 
+	// The security signal categories, overrides, window and enumerations
+	// (ADR-0058 decision 8).
+	if reason := validateSecuritySignalsValues(section.id, body.Values); reason != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+		return
+	}
+
 	// The break-glass caps, ceilings and approval switch (ADR-0059 R2.2a).
 	var beforeWrite storeHook
 	if section.id == platformconfig.SectionBreakGlass {
@@ -364,7 +371,8 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 	}
 
 	if err := h.storeSectionValues(r, section.id, body.Values, author, beforeWrite); err != nil {
-		if errors.Is(err, errBreakGlassApprovalOffForbidden) || errors.Is(err, errBreakGlassDelayShortenForbidden) {
+		if errors.Is(err, errBreakGlassApprovalOffForbidden) || errors.Is(err, errBreakGlassDelayShortenForbidden) ||
+			errors.Is(err, errBreakGlassFormAdminOffForbidden) {
 			writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error()})
 			return
 		}
@@ -380,6 +388,7 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 	h.invalidateDelegation(section.id)
 	h.invalidateApprovalPolicy(section.id)
 	h.invalidateContentControls(section.id)
+	h.invalidateSecuritySignalOverrides(section.id)
 	h.invalidateAgentTools(section.id)
 	if section.id == platformconfig.SectionBranding {
 		h.invalidateBranding()
@@ -609,6 +618,13 @@ func (h *Handler) storeSectionValues(
 		values = extended
 	}
 
+	// The security_signals section as stored before the save: its audit
+	// event names the keys the save changed.
+	prior, err := readSecuritySignalsPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+
 	// Sorted so the statement order is deterministic — two admins saving the
 	// same section concurrently take row locks in the same order and cannot
 	// deadlock against each other.
@@ -642,6 +658,11 @@ func (h *Handler) storeSectionValues(
 	// A save that changes the platform preamble is a new revision with its
 	// security audit event (ADR-0043 decision 3, shared 0216).
 	if err := recordPlatformPreambleTx(ctx, tx, section, values, author); err != nil {
+		return err
+	}
+	// Every security_signals save is one config.changed event (ADR-0058
+	// decision 8); a failed append rolls the save back.
+	if err := recordSecuritySignalsTx(ctx, tx, section, prior, values, author); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

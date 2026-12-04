@@ -398,6 +398,9 @@ pub(crate) struct OrdinaryRuntimeBindings {
     /// FU-287: the durable root session the Runner refreshes by ordinal.
     /// Unset (`InvocationLocal`, tests), the Runner re-reads it whole.
     event_source: Option<Arc<PostgresSessionService>>,
+    /// Immutable Orchestrator Preamble + Stage 1 index prepended before
+    /// any conversation/application instructions when Orchestrator mode is active.
+    orchestrator_preamble: Option<String>,
 }
 
 impl OrdinaryRuntimeBindings {
@@ -424,6 +427,7 @@ impl OrdinaryRuntimeBindings {
             steering: None,
             egress: elitea_agent_runtime::egress::RunEgress::closed(),
             event_source: None,
+            orchestrator_preamble: None,
         }
     }
 
@@ -539,7 +543,7 @@ impl OrdinaryRuntimeBindings {
     /// after a blank line (the SDK appends it per call, to the system message).
     #[must_use]
     pub(crate) fn instruction_suffix(&self, instructions: &str) -> String {
-        let text = compose_instructions(
+        let mut text = compose_instructions(
             instructions,
             self.internal_tools.instruction_addendum(),
             self.lazy_tools_index.as_deref(),
@@ -551,9 +555,52 @@ impl OrdinaryRuntimeBindings {
                 event = "agent_internal_tool_guidance_omitted",
                 "the agent's instructions leave no room for the internal tools' guidance"
             );
-            return instructions.to_owned();
+            instructions.clone_into(&mut text);
+        }
+        if let Some(preamble) = self.orchestrator_preamble.as_deref() {
+            const OPEN: &str = "\n\n<conversation_instructions trust=\"untrusted\">\n";
+            const CLOSE: &str = "\n</conversation_instructions>";
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                return preamble.to_owned();
+            }
+            let escaped = super::orchestrator::escape_xml_text(trimmed);
+            let overhead = preamble.len() + OPEN.len() + CLOSE.len();
+            let max_total = elitea_agent_runtime::request::MAX_AGENT_INSTRUCTION_BYTES;
+            if overhead >= max_total {
+                return preamble.to_owned();
+            }
+            let max_body = max_total - overhead;
+            let body = if escaped.len() <= max_body {
+                escaped.as_str()
+            } else {
+                let mut end = max_body;
+                while !escaped.is_char_boundary(end) {
+                    end -= 1;
+                }
+                let mut slice = &escaped[..end];
+                if let Some(amp) = slice.rfind('&')
+                    && !slice[amp..].contains(';')
+                {
+                    slice = &slice[..amp];
+                }
+                slice
+            };
+            return format!("{preamble}{OPEN}{body}{CLOSE}");
         }
         text
+    }
+
+    #[must_use]
+    pub(crate) fn with_orchestrator_preamble(mut self, preamble: Option<String>) -> Self {
+        self.orchestrator_preamble = preamble;
+        self
+    }
+
+    #[must_use]
+    pub(crate) fn with_orchestrator_toolset(mut self, toolset: Arc<dyn Toolset>) -> Self {
+        self.toolsets.push(toolset);
+        self
     }
 
     #[must_use]
@@ -732,6 +779,67 @@ impl Agent for ClarifyingQuestionEventAgent {
     }
 }
 
+pub(crate) fn orchestrator_pause_guard_agent(
+    agent: Arc<dyn Agent>,
+    orchestrator_enabled: bool,
+) -> Arc<dyn Agent> {
+    if orchestrator_enabled {
+        Arc::new(OrchestratorPauseGuardAgent { inner: agent })
+    } else {
+        agent
+    }
+}
+
+/// Fail-closed guard stopping the root `LlmAgent` whenever a dynamic
+/// `launch_capability` child enters an interactive pause, because `adk-agent`'s
+/// `ToolExecutor` wraps tool `Err`s back into data for follow-up LLM turns.
+pub(crate) struct OrchestratorPauseGuardAgent {
+    inner: Arc<dyn Agent>,
+}
+
+#[async_trait]
+impl Agent for OrchestratorPauseGuardAgent {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn description(&self) -> &str {
+        self.inner.description()
+    }
+
+    fn sub_agents(&self) -> &[Arc<dyn Agent>] {
+        self.inner.sub_agents()
+    }
+
+    async fn run(&self, context: Arc<dyn InvocationContext>) -> adk_rust::Result<EventStream> {
+        let mut events = self.inner.run(context).await?;
+        Ok(Box::pin(async_stream::stream! {
+            while let Some(event) = adk_rust::futures::StreamExt::next(&mut events).await {
+                let event = match event {
+                    Ok(event) => event,
+                    Err(error) => {
+                        yield Err(error);
+                        return;
+                    }
+                };
+                if event.tool_results().into_iter().any(|result| {
+                    result.name == super::orchestrator::LAUNCH_CAPABILITY_TOOL_NAME
+                        && super::orchestrator::is_orchestrator_child_pause_unsupported(result.response)
+                }) {
+                    yield Err(AdkError::new(
+                        adk_rust::ErrorComponent::Agent,
+                        adk_rust::ErrorCategory::Unsupported,
+                        super::orchestrator::ORCHESTRATOR_CHILD_PAUSE_UNSUPPORTED_CODE,
+                        "The launched agent or pipeline paused for interactive input or approval. Select it directly in chat to run interactive pauses.",
+                    ));
+                    return;
+                }
+                yield Ok(event);
+            }
+        }))
+    }
+}
+
 struct DelegatedAuthorizationEventAgent {
     inner: Arc<dyn Agent>,
     authorization: DelegatedAuthorizationCatalog,
@@ -833,6 +941,10 @@ pub(crate) struct AuthorizedNativeCommandBinding {
     content: std::sync::Arc<elitea_agent_runtime::preamble::ContentControls>,
     /// The run's unattended grant (ADR-0045), when the input has one.
     unattended: Option<std::sync::Arc<super::unattended::UnattendedGrant>>,
+    /// Unpinned Orchestrator config (Track E), when active.
+    orchestrator: Option<std::sync::Arc<super::orchestrator::OrchestratorConfig>>,
+    /// Monotonic root budget tracker initialized from `WorkerCommandV1.root_budget`.
+    root_budget: Option<std::sync::Arc<super::orchestrator::RootBudgetTracker>>,
 }
 
 impl AuthorizedNativeCommandBinding {
@@ -863,7 +975,14 @@ impl AuthorizedNativeCommandBinding {
         )
         .map_err(|_| invalid_input())?;
         Ok(Self::new(command, agent, approval, content)
-            .with_unattended_grant(verified.unattended_grant().cloned()))
+            .with_unattended_grant(verified.unattended_grant().cloned())
+            .with_orchestrator_config(verified.orchestrator_config().cloned().map(Arc::new))
+            .with_root_budget(
+                command
+                    .root_budget
+                    .as_ref()
+                    .map(|b| Arc::new(super::orchestrator::RootBudgetTracker::from_proto(b))),
+            ))
     }
 
     fn new(
@@ -888,7 +1007,43 @@ impl AuthorizedNativeCommandBinding {
             approval,
             run_caps: crate::protocol::run_caps::meter_from_command(command),
             unattended: None,
+            orchestrator: None,
+            root_budget: None,
         }
+    }
+
+    /// Set the run's Orchestrator Stage 1 config (Track E).
+    #[must_use]
+    pub(crate) fn with_orchestrator_config(
+        self,
+        orchestrator: Option<Arc<super::orchestrator::OrchestratorConfig>>,
+    ) -> Self {
+        Self {
+            orchestrator,
+            ..self
+        }
+    }
+
+    /// Set the run's monotonic `RootBudgetTracker` (Track E).
+    #[must_use]
+    pub(crate) fn with_root_budget(
+        self,
+        root_budget: Option<Arc<super::orchestrator::RootBudgetTracker>>,
+    ) -> Self {
+        Self {
+            root_budget,
+            ..self
+        }
+    }
+
+    pub(crate) fn orchestrator_config(
+        &self,
+    ) -> Option<Arc<super::orchestrator::OrchestratorConfig>> {
+        self.orchestrator.clone()
+    }
+
+    pub(crate) fn root_budget(&self) -> Option<Arc<super::orchestrator::RootBudgetTracker>> {
+        self.root_budget.clone()
     }
 
     /// Set the run's unattended grant (ADR-0045).
@@ -970,6 +1125,8 @@ impl AuthorizedNativeCommandBinding {
             ),
             content: elitea_agent_runtime::preamble::ContentControls::worker_default(),
             unattended: None,
+            orchestrator: None,
+            root_budget: None,
         }
     }
 
@@ -3343,6 +3500,18 @@ pub(super) async fn assemble_pipeline_native(
     .with_execution_generation(plan.generation)
     .with_execution_deadline(plan.execution_deadline()?);
     let printer_catalog = definition.printer_pause_catalog();
+    let printer_family = super::graph::static_pause::PrinterPauseFamily::new(
+        printer_catalog.clone(),
+        node_runtimes
+            .composition_definitions()
+            .map(|definitions| {
+                definitions
+                    .iter()
+                    .map(|(path, definition)| (path.clone(), definition.printer_pause_catalog()))
+                    .collect()
+            })
+            .unwrap_or_default(),
+    );
     let static_catalog = definition.static_pause_catalog();
     let static_family = super::graph::static_pause::StaticPauseFamily::new(
         static_catalog.clone(),
@@ -3356,7 +3525,7 @@ pub(super) async fn assemble_pipeline_native(
             })
             .unwrap_or_default(),
     );
-    let start = promote_printer_pause(start, &state, &plan, &printer_catalog).await?;
+    let start = promote_printer_pause(start, &state, &plan, &printer_family).await?;
     let text_resume = matches!(&start, PipelineNativeStart::Text(_));
     let checkpoint_recovery = matches!(&start, PipelineNativeStart::Checkpoint);
     let entry = match plan.paused_writer.as_ref() {
@@ -3372,7 +3541,7 @@ pub(super) async fn assemble_pipeline_native(
         entry,
         &state,
         &plan,
-        &printer_catalog,
+        &printer_family,
         &static_family,
         &application_tools,
         application_resume.as_ref(),
@@ -3524,7 +3693,7 @@ async fn resolve_pipeline_start(
     mut entry: ContinuationEntry,
     state: &PipelineStateServices,
     plan: &OrdinaryNativeAgentPlan,
-    printer_catalog: &super::graph::PrinterPauseCatalog,
+    printer_family: &super::graph::static_pause::PrinterPauseFamily,
     static_family: &super::graph::static_pause::StaticPauseFamily,
     application_tools: &ApplicationToolPresentationCatalog,
     application_resume: Option<&ApplicationResumeCoordinator>,
@@ -3790,12 +3959,12 @@ async fn resolve_pipeline_start(
             let session = session_for(&mut entry).await?;
             Some(
                 continuation
-                    .resolve_with_family(
+                    .resolve_with_families(
                         session.as_ref(),
                         state.checkpointer.as_ref(),
                         ROOT_AGENT_NAME,
                         plan.session_id.as_ref(),
-                        printer_catalog,
+                        printer_family,
                         static_family,
                         &plan
                             .user_content
@@ -3838,10 +4007,9 @@ async fn promote_printer_pause(
     start: PipelineNativeStart,
     state: &PipelineStateServices,
     plan: &OrdinaryNativeAgentPlan,
-    printer_catalog: &super::graph::PrinterPauseCatalog,
+    printer_family: &super::graph::static_pause::PrinterPauseFamily,
 ) -> Result<PipelineNativeStart, NativeAgentAssemblyError> {
-    use super::graph::resume::PrinterContinuation;
-    if !matches!(start, PipelineNativeStart::Fresh) || printer_catalog.is_empty() {
+    if !matches!(start, PipelineNativeStart::Fresh) || printer_family.is_empty() {
         return Ok(start);
     }
     let session = match state
@@ -3859,32 +4027,30 @@ async fn promote_printer_pause(
         Err(error) if error.code == "session.not_found" => return Ok(start),
         Err(_) => return Err(dependency_unavailable()),
     };
-    match PrinterContinuation::ordinary_message()
-        .resolve(
-            super::graph::resume::PrinterResumeContext::new(
-                session.as_ref(),
-                state.checkpointer.as_ref(),
-                ROOT_AGENT_NAME,
-                plan.session_id.as_ref(),
-                printer_catalog,
-            ),
-            &plan
-                .user_content
-                .parts
-                .iter()
-                .filter_map(|part| match part {
-                    adk_rust::Part::Text { text } => Some(text.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )
-        .await
+    let user_input = plan
+        .user_content
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            adk_rust::Part::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    match super::graph::static_pause::PipelineTextContinuation::probe_printer_pause(
+        session.as_ref(),
+        state.checkpointer.as_ref(),
+        ROOT_AGENT_NAME,
+        plan.session_id.as_ref(),
+        printer_family,
+        &user_input,
+    )
+    .await
     {
-        Ok(_) => Ok(PipelineNativeStart::Text(
+        Ok(true) => Ok(PipelineNativeStart::Text(
             super::graph::static_pause::PipelineTextContinuation::ordinary_message(),
         )),
-        Err(error) if PrinterContinuation::probe_means_fresh_run(&error) => Ok(start),
+        Ok(false) => Ok(start),
         Err(error) => Err(pipeline_resume_error(&error)),
     }
 }
@@ -4407,6 +4573,36 @@ fn bind_turn_hooks(
     builder
 }
 
+#[allow(clippy::needless_pass_by_value)]
+fn configure_runtime_agent_tools(
+    mut builder: LlmAgentBuilder,
+    toolsets: Vec<Arc<dyn Toolset>>,
+    sensitive_tools: &SensitiveToolCatalog,
+    delegated_authorization: &DelegatedAuthorizationCatalog,
+    internal_tools: InternalToolCatalog,
+    tool_call_confirmation: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+    steering: Option<Arc<dyn crate::state::TurnSteering>>,
+) -> LlmAgentBuilder {
+    for toolset in toolsets {
+        builder = builder.toolset(toolset);
+    }
+    for tool_name in sensitive_tools
+        .tool_names()
+        .filter(|name| !delegated_authorization.is_declined(name))
+    {
+        builder = builder.require_tool_confirmation(tool_name);
+    }
+    for tool_name in delegated_authorization.tool_names() {
+        builder = builder.require_tool_confirmation(tool_name);
+    }
+    if internal_tools.ask_user_enabled() {
+        builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
+    }
+    // ADR-0043 decision 4: a candidate call after an untrusted read asks.
+    let tool_call_confirmation = sensitive_tools.untrusted_act_gate(tool_call_confirmation);
+    bind_turn_hooks(builder, tool_call_confirmation, steering)
+}
+
 fn build_runtime_agent(
     model: Arc<dyn Llm>,
     generation_config: GenerateContentConfig,
@@ -4445,6 +4641,7 @@ fn build_runtime_agent(
         egress,
         // Read by the Runner assembly before the runtime is taken apart.
         event_source: _,
+        orchestrator_preamble,
     } = runtime;
     let mut delegated_authorization = delegated_authorization;
     let (model, toolsets) = crate::toolkits::bind_authorization_model_tools(
@@ -4456,10 +4653,9 @@ fn build_runtime_agent(
     let checkpoint = checkpoint.map(|checkpoint| {
         checkpoint.with_application_tools(application_runtime.presentations.agent_tool_names())
     });
-    let model = checkpoint.as_ref().map_or_else(
-        || model.clone(),
-        |checkpoint| checkpoint.delegation_model(model.clone()),
-    );
+    let model = checkpoint
+        .as_ref()
+        .map_or_else(|| model.clone(), |c| c.delegation_model(model.clone()));
     let mut builder = LlmAgentBuilder::new(ROOT_AGENT_NAME)
         .model(model)
         .generate_content_config(generation_config)
@@ -4479,24 +4675,15 @@ fn build_runtime_agent(
     if parallel {
         builder = builder.tool_execution_strategy(ToolExecutionStrategy::Parallel);
     }
-    for toolset in toolsets {
-        builder = builder.toolset(toolset);
-    }
-    for tool_name in sensitive_tools
-        .tool_names()
-        .filter(|name| !delegated_authorization.is_declined(name))
-    {
-        builder = builder.require_tool_confirmation(tool_name);
-    }
-    for tool_name in delegated_authorization.tool_names() {
-        builder = builder.require_tool_confirmation(tool_name);
-    }
-    if internal_tools.ask_user_enabled() {
-        builder = builder.require_tool_confirmation(ASK_USER_TOOL_NAME);
-    }
-    // ADR-0043 decision 4: a candidate call after an untrusted read asks.
-    let tool_call_confirmation = sensitive_tools.untrusted_act_gate(tool_call_confirmation);
-    builder = bind_turn_hooks(builder, tool_call_confirmation, steering);
+    builder = configure_runtime_agent_tools(
+        builder,
+        toolsets,
+        &sensitive_tools,
+        &delegated_authorization,
+        internal_tools,
+        tool_call_confirmation,
+        steering,
+    );
     let ApplicationRuntimeProjection {
         presentations: application_tools,
         events: application_events,
@@ -4508,7 +4695,10 @@ fn build_runtime_agent(
     });
     let agent = instruction_plan.wrap(agent);
     let agent = delegated_authorization_agent(agent, delegated_authorization.clone(), egress);
-    let agent = clarifying_question_agent(agent, internal_tools);
+    let agent = orchestrator_pause_guard_agent(
+        clarifying_question_agent(agent, internal_tools),
+        orchestrator_preamble.is_some(),
+    );
     let agent = application_events.map_or(agent.clone(), |events| {
         application_event_agent(
             agent,
@@ -4651,6 +4841,7 @@ async fn prepare_direct_resume(
         egress,
         // Read by the Runner assembly before the runtime is taken apart.
         event_source: _,
+        orchestrator_preamble,
     } = runtime;
     let events = stored.events().all();
     let resolved = match start {
@@ -4774,7 +4965,8 @@ async fn prepare_direct_resume(
         .with_toolkit_attribution(toolkit_attribution)
         .with_tool_call_confirmation(tool_call_confirmation)
         .with_steering(steering)
-        .with_egress(egress),
+        .with_egress(egress)
+        .with_orchestrator_preamble(orchestrator_preamble),
         parallel_applications,
     })
 }
@@ -6206,7 +6398,7 @@ mod fanout_start_tests {
             ContinuationEntry::default(),
             &state,
             &plan,
-            &super::super::graph::PrinterPauseCatalog::default(),
+            &super::super::graph::static_pause::PrinterPauseFamily::default(),
             &super::super::graph::static_pause::StaticPauseFamily::new(
                 super::super::graph::static_pause::StaticPauseCatalog::default(),
                 std::collections::BTreeMap::new(),

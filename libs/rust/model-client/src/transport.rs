@@ -646,12 +646,18 @@ impl Call<'_> {
                 "llm_settings.api_key holds characters an HTTP header cannot carry",
             ));
         }
+        let execution_id = text(self.execution_id, "llm_settings.execution_id")?;
+        let support_ref = execution_id
+            .as_deref()
+            .filter(|value| elitea_model_rpc::is_valid_support_ref(value))
+            .map(str::to_owned);
         Ok((
             route,
             ModelRequest {
                 bearer: self.key.expose().to_owned(),
                 project_id: text(self.organization, "llm_settings.organization")?,
-                execution_id: text(self.execution_id, "llm_settings.execution_id")?,
+                support_ref,
+                execution_id,
                 content_type: Some("application/json".to_owned()),
                 body: Bytes::from(body),
                 ..ModelRequest::default()

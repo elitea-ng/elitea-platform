@@ -7,7 +7,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 
-import { ADMIN_ITEM } from './adminItemIds';
+import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl, useAdminWritable } from './adminWriteAccess';
 import {
   scheduleFailureReason,
@@ -17,7 +17,6 @@ import {
 } from './api/adminSchedulesApi';
 
 /** The permission the (hardcoded) admin-panel config advertises for editing. */
-const PERMISSION_SCHEDULES_EDIT = 'configuration.scheduling.schedules.edit';
 
 export type ScheduleSortField = 'id' | 'last_run_at' | 'next_run_at';
 type SortDirection = 'asc' | 'desc';
@@ -76,7 +75,7 @@ export function useAdminSchedulesPage(): AdminSchedulesPageState {
 
   // View only (R3.4b, issue 2613), or a role without the schedules edit
   // permission: the switch is disabled and the schedule reads as text.
-  const canEdit = !useAdminActionControl(PERMISSION_SCHEDULES_EDIT).disabled;
+  const canEdit = !useAdminActionControl(ADMIN_ACTION.schedulesEdit).disabled;
   const serverRows = routinesQuery.data;
 
   const rows = useMemo((): readonly AdminRoutineRow[] | undefined => {

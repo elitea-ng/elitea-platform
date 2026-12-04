@@ -418,6 +418,21 @@ func TestAPutReplacesTheMembershipAndKeepsTheBinding(t *testing.T) {
 	require.Equal(t, "42", members[0].(map[string]any)["value"])
 }
 
+// A PUT renames and replaces the members in ONE store call, so a refused
+// membership leaves the name as it was too.
+func TestAPutRenamesAndReplacesInOneTransaction(t *testing.T) {
+	directory := newRecordingDirectory()
+	recorder := serve(t, directory, http.MethodPut, "/Groups/7",
+		`{"displayName":"Platform Crew","members":[{"value":"alice@corp.com"}]}`)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.Len(t, directory.groups.applied, 1)
+	require.Equal(t, []scimdirectory.GroupOperation{
+		{Kind: scimdirectory.GroupRename, DisplayName: "Platform Crew"},
+		{Kind: scimdirectory.GroupReplaceMembers, Members: []int{42}},
+	}, directory.groups.applied[0])
+}
+
 func TestADeleteWithdrawsTheGroupAndSaysSoWithNoContent(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodDelete, "/Groups/7", "")

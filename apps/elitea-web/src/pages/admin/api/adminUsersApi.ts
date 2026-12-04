@@ -184,15 +184,24 @@ export function useDeleteAdminUsers(): UseMutationResult<
 export function useSetAdminRoles(): UseMutationResult<
   void,
   Error,
-  { readonly userId: number; readonly roleNames: readonly string[]; readonly reason: AdminReason }
+  {
+    readonly userId: number;
+    readonly roleNames: readonly string[];
+    /** Roles of the set a group gives that the caller also grants directly (issue 2622). */
+    readonly directRoleNames?: readonly string[];
+    readonly reason: AdminReason;
+  }
 > {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ userId, roleNames, reason }) =>
+    mutationFn: ({ userId, roleNames, directRoleNames, reason }) =>
       postAdminUsersAction({
         action: 'set_admin_role',
         user_id: userId,
         role_names: [...roleNames],
+        ...(directRoleNames === undefined || directRoleNames.length === 0
+          ? {}
+          : { direct_role_names: [...directRoleNames] }),
         ...reasonFields('POST /api/v2/admin/auth_users/{mode} set_admin_role', reason),
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminUsersKeys.all }),

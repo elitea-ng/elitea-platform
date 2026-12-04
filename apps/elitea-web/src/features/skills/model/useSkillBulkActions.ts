@@ -3,8 +3,9 @@ import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { t } from '@/shared/i18n';
+import { triggerBlobDownload } from '@/shared/lib/download';
 
-import { deleteSkill, exportSkill, fetchSkill, updateSkill } from '../api/skillsApi';
+import { deleteSkill, exportSkillPackage, fetchSkill, updateSkill } from '../api/skillsApi';
 
 import { skillQueryKeys } from './useSkills';
 
@@ -37,15 +38,6 @@ async function eachId(ids: readonly string[], run: (id: string) => Promise<void>
     }
   }
   return { failed };
-}
-
-function downloadMarkdown(content: string, filename: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 /** Adds `tag` to a skill's base version, keeping its name, description, instructions and the tags it has. */
@@ -95,7 +87,8 @@ export function useSkillBulkActions(projectId: string | undefined): SkillBulkAct
       run(
         () =>
           eachId(ids, async (id) => {
-            downloadMarkdown(await exportSkill(projectId ?? '', id), `skill-${id}.md`);
+            const exported = await exportSkillPackage(projectId ?? '', id, undefined, `skill-${id}`);
+            triggerBlobDownload(exported.blob, exported.filename);
           }),
         (count) => t('features.skills.bulk.exportFailed', '{{count}} skills could not be exported.', { count }),
         false,

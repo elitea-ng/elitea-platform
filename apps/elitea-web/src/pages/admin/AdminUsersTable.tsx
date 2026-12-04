@@ -38,7 +38,7 @@ import { DataGrid } from '@mui/x-data-grid';
 import { t } from '@/shared/i18n';
 
 import { AdminUserRolesSelect } from './AdminUserRolesSelect';
-import { ADMIN_ACTION_PERMISSION } from './adminItemIds';
+import { ADMIN_ACTION } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
 import type { AdministrationRole } from './api/adminRoleOptionsApi';
 import type { AdminUserRow } from './api/adminUsersApi';
@@ -107,7 +107,7 @@ export const AdminUsersTable = memo(function AdminUsersTable({
 }: AdminUsersTableProps) {
   const theme = useTheme();
   // View-only mode (R3.4b, issue 2613): the writes are disabled, not hidden.
-  const viewOnly = useAdminActionControl(ADMIN_ACTION_PERMISSION.usersManage).disabled;
+  const viewOnly = useAdminActionControl(ADMIN_ACTION.usersManage).disabled;
 
   const sortModel: GridSortModel = useMemo(
     () => (sortField ? [{ field: sortField, sort: sortDirection }] : []),

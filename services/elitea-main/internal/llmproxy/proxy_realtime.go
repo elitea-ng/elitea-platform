@@ -14,6 +14,7 @@ package llmproxy
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -21,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 )
 
 const (
@@ -64,7 +66,8 @@ func (p *Proxy) serveRealtime(w http.ResponseWriter, r *http.Request, req *Reque
 	if err != nil {
 		// Accept wrote the refusal. The gateway checked the same request, so
 		// this is not expected; end the gateway session.
-		p.logger.Warn("llmproxy: the realtime accept failed after the gateway accepted", "err", err)
+		faults.Log(r.Context(), p.logger, slog.LevelWarn,
+			faults.New(faults.LlmproxyRealtimeAcceptFailed, err, slog.String("path", r.URL.Path)))
 		_ = session.Close(int(websocket.StatusInternalError), "edge accept failed")
 		return
 	}

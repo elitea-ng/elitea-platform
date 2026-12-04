@@ -134,6 +134,16 @@
           "level": "read"
         },
         {
+          "id": "access-history",
+          "label_key": "pages.admin.console.item.access-history",
+          "level": "write"
+        },
+        {
+          "id": "break-glass",
+          "label_key": "pages.admin.console.item.break-glass",
+          "level": "write"
+        },
+        {
           "id": "data-retention",
           "label_key": "pages.admin.console.item.data-retention",
           "level": "write"
@@ -187,6 +197,39 @@
       ]
     }
   ],
+  "actions": [
+    "access_read",
+    "access_review_export",
+    "audit_trail_view",
+    "break_glass_approve",
+    "break_glass_manage",
+    "break_glass_request",
+    "break_glass_review",
+    "descriptor_activate",
+    "entitlements_export",
+    "guardrails_manage",
+    "legal_hold_manage",
+    "mcp_catalogue_manage",
+    "microsoft_apps_manage",
+    "native_clients_manage",
+    "operations_manage",
+    "project_create",
+    "project_delete",
+    "projects_edit",
+    "retention_manage",
+    "role_create",
+    "role_delete",
+    "role_permissions_edit",
+    "role_permissions_view",
+    "role_rename",
+    "schedules_edit",
+    "secrets_create",
+    "secrets_delete",
+    "secrets_edit",
+    "secrets_reveal",
+    "toolkit_type_manage",
+    "users_manage"
+  ],
   "roles": [
     {
       "name": "admin",
@@ -194,6 +237,5 @@
       "built_in": true
     }
   ],
-  "elevation": null,
-  "admin_console_areas": true
+  "elevation": null
 }

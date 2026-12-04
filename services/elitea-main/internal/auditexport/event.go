@@ -163,6 +163,18 @@ type Signal struct {
 	DedupKey        string            `json:"dedup_key,omitempty"`
 	Origin          string            `json:"origin,omitempty"`
 	Evidence        *SignalEvidence   `json:"evidence,omitempty"`
+	// API is the route template or the operation a refused call named
+	// (OCSF api). Optional and additive (#2366).
+	API string `json:"api,omitempty"`
+	// SrcEndpoint is where a refused call came from (OCSF src_endpoint).
+	// Optional and additive (#2366).
+	SrcEndpoint *SignalEndpoint `json:"src_endpoint,omitempty"`
+}
+
+// SignalEndpoint is the source of a refused call: the calling workload of an
+// internal call. Later members are additive (no new envelope version).
+type SignalEndpoint struct {
+	SvcName string `json:"svc_name,omitempty"`
 }
 
 // SignalDetector is the detector of a signal.
@@ -272,6 +284,9 @@ type AccessChangeDetails struct {
 	ElevationID string                   `json:"elevation_id,omitempty"`
 	ReasonCode  string                   `json:"reason_code,omitempty"`
 	Membership  *AccessMembershipDetails `json:"membership,omitempty"`
+	// LockedRoles are the locked roles the change touched (ADR-0059 R1.6
+	// prerequisite); absent on an event written before the field existed.
+	LockedRoles []string `json:"locked_roles,omitempty"`
 }
 
 // AccessMembershipDetails are the facts of a central membership write.

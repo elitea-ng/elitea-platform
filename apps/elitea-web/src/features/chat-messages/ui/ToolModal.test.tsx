@@ -117,6 +117,28 @@ describe('ToolModal', () => {
 
     if (originalClipboard) Object.defineProperty(globalThis.navigator, 'clipboard', originalClipboard);
   });
+
+  it('does not stringify toolInputs or toolOutputs while open={false}, formatting only once opened', () => {
+    const inputToJson = vi.fn(() => ({ q: 'lazy' }));
+    const outputToJson = vi.fn(() => ({ result: 42 }));
+    const toolAction = {
+      name: 'lazy_tool',
+      toolInputs: { toJSON: inputToJson },
+      toolOutputs: { toJSON: outputToJson },
+    };
+
+    const { rerender } = renderWithTheme(
+      <ToolModal open={false} onClose={vi.fn()} toolAction={toolAction} />,
+    );
+
+    expect(inputToJson).not.toHaveBeenCalled();
+    expect(outputToJson).not.toHaveBeenCalled();
+
+    rerender(<ToolModal open onClose={vi.fn()} toolAction={toolAction} />);
+
+    expect(inputToJson).toHaveBeenCalledTimes(1);
+    expect(outputToJson).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('resolveToolModalLanguage', () => {
