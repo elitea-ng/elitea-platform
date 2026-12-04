@@ -168,6 +168,11 @@ type Summary struct {
 
 // Input is one signal as a producer reports it.
 type Input struct {
+	// crossTenant is the check the buffer's drain makes before an
+	// access.cross_tenant candidate is ingested (cross_tenant_signals.go);
+	// nil for every other signal. Never stored.
+	crossTenant *crossTenantCheck
+
 	// EventID is the producer's event id (a uuid); redelivery of the same id
 	// is harmless.
 	EventID string

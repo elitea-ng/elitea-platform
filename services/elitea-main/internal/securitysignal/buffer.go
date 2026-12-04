@@ -429,6 +429,19 @@ func (b *Buffer) flush(ctx context.Context, batch []Input) {
 	defer cancel()
 	stop := context.AfterFunc(b.abort, cancel)
 	defer stop()
+	// Cross-tenant candidates are checked here, off the request path
+	// (cross_tenant_signals.go): a refused candidate is not a loss; one whose
+	// check could not run is counted with the ingest errors.
+	batch, unchecked := resolveCrossTenant(ctx, b.db, batch)
+	if unchecked > 0 && b.isAbandoned() {
+		b.dropped.add(int64(unchecked), DropShutdownDeadline)
+	} else if unchecked > 0 {
+		b.dropped.add(int64(unchecked), DropIngestError)
+		b.logger.Warn("security signal cross-tenant checks failed; candidates dropped", "signals", unchecked)
+	}
+	if len(batch) == 0 {
+		return
+	}
 	err := pgx.BeginFunc(ctx, b.db, func(tx pgx.Tx) error {
 		_, err := b.ingester.IngestBatch(ctx, tx, batch)
 		return err

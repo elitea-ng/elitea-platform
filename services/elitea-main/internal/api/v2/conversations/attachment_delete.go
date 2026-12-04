@@ -85,6 +85,7 @@ func (h *Handler) DeleteAttachment(w http.ResponseWriter, r *http.Request) {
 	// this route stored, so it is not this route's to delete.
 	if _, err := h.attachments.AttachmentObject(ctx, projectID, bucketName, key); errors.Is(err, storage.ErrNotFound) {
 		apierr.Write(w, apierr.NotFound("attachment not found"))
+		signalForeignAttachment(r, projectID, conversationID, key)
 		return
 	} else if err != nil {
 		apierr.Write(w, apierr.Internal("read attachment metadata: "+err.Error()))

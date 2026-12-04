@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
@@ -277,9 +278,18 @@ func resolveEdgeProject(
 ) (int, bool) {
 	if boundID, bound := boundProjectID(user); bound {
 		if user.BoundProjectRefused() {
+			emitProjectInactive(r, user, boundID)
 			return refuseInactiveBoundProject(w)
 		}
-		return admitSelectorAgainstBinding(w, r, boundID)
+		projectID, ok := admitSelectorAgainstBinding(w, r, boundID)
+		if !ok {
+			// The token reaches its bound project only: the project it
+			// selected is outside its reach (E2.6b), kept when it exists.
+			if requested, present := projectSelectorFromHeaders(r.Header); present {
+				emitCrossTenant(r, callerUserID(user), requested, accesssignal.CheckProjectExists, CrossTenantReasonBinding)
+			}
+		}
+		return projectID, ok
 	}
 
 	projectID, err := resolveProjectID(ctx, cfg, user)
@@ -418,6 +428,11 @@ func admitProjectSelector(
 		return resolvedID
 	}
 	if !isEntitledToProject(ctx, membership, user, requestedID) {
+		// Served from the caller's own project as before; the project it
+		// asked for gets the signal when it exists and the caller is not a
+		// member (the consumer checks both: a failed check here is not
+		// evidence).
+		emitCrossTenant(r, callerUserID(user), requestedID, accesssignal.CheckProjectNonMember, CrossTenantReasonSelector)
 		return resolvedID
 	}
 	return requestedID

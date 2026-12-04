@@ -93,6 +93,7 @@ func (h *Handler) DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 	info, err := h.attachments.AttachmentObject(r.Context(), projectID, bucketName, key)
 	if errors.Is(err, storage.ErrNotFound) {
 		apierr.Write(w, apierr.NotFound("attachment not found"))
+		signalForeignAttachment(r, projectID, conversationID, key)
 		return
 	}
 	if err != nil {
