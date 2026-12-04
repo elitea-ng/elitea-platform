@@ -25,9 +25,16 @@ SELECT partition_seq, hash, recorded_at < clock_timestamp() - make_interval(secs
  ORDER BY partition_seq DESC
  LIMIT 1`
 
-// olderEpochSQL reports a stored row in an epoch below $2.
-const olderEpochSQL = `
-SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signals WHERE partition = $1 AND epoch < $2)`
+// belowSQL reads the newest stored row of the nearest stored epoch below
+// $2: its epoch, position and type, and whether a legal hold covers or
+// covered that epoch (shared 0308).
+const belowSQL = `
+SELECT b.epoch, b.partition_seq, b.signal_type,
+       elitea_runtime.security_signal_epoch_held($1, b.epoch, true)
+  FROM (SELECT epoch, partition_seq, signal_type FROM elitea_runtime.security_signals
+         WHERE partition = $1 AND epoch < $2
+         ORDER BY epoch DESC, partition_seq DESC
+         LIMIT 1) AS b`
 
 // firstRowSQL reads the first row of an epoch.
 const firstRowSQL = `
@@ -56,11 +63,21 @@ func prevEpochState(ctx context.Context, db DB, partition string, prev int64) (P
 	default:
 		state.Stored = true
 	}
-	var older bool
-	if err := db.QueryRow(ctx, olderEpochSQL, partition, prev).Scan(&older); err != nil {
+	var (
+		belowEpoch, belowSeq int64
+		belowType            string
+		belowHeld            bool
+	)
+	err = db.QueryRow(ctx, belowSQL, partition, prev).Scan(&belowEpoch, &belowSeq, &belowType, &belowHeld)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		state.Oldest = true
+	case err != nil:
 		return state, fmt.Errorf("read security signals: %w", err)
+	default:
+		state.KeptLinkBelow = belowSeq == 1 && belowType == EpochLinkType
+		state.HeldBelow = belowHeld
 	}
-	state.Oldest = !older
 	return state, nil
 }
 
@@ -216,6 +233,8 @@ func (r *storedRow) agreesLink() error {
 		return errors.New("occurred_at does not match the chained form")
 	case r.conversationID != nil || r.executionID != nil:
 		return errors.New("an epoch link has no correlation")
+	case r.hold != HoldKeys{}:
+		return errors.New("an epoch link names no person and no agent")
 	}
 	return nil
 }
