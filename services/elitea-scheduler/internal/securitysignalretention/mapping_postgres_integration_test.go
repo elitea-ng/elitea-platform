@@ -151,3 +151,38 @@ CREATE TRIGGER refuse_subject_delete BEFORE DELETE ON elitea_runtime.security_si
 		t.Fatal("the retry did not complete the erasure")
 	}
 }
+
+// One person whose erasure keeps failing never holds back the others, and
+// the pass clears the triage notes written on a held person's signals.
+func TestAFailingErasureDoesNotBlockTheOthersAndNotesAreCleared(t *testing.T) {
+	_, pool := newLedgerDB(t)
+	ctx := context.Background()
+	exec(t, pool, `CREATE TABLE elitea_runtime.security_signal_reviews (
+    id bigserial PRIMARY KEY, signal_id bigint NOT NULL, note text)`)
+	issueSubject(t, pool) // heldUserID 9001
+	exec(t, pool, `INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate, erasure_pending) VALUES ($1, $2, true)`,
+		liveUserID, liveSurrogate)
+	exec(t, pool, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = $1`, heldUserID)
+	addressedRow(t, pool, 1, heldSurrogate, "198.51.100.7")
+	second := addressedRow(t, pool, 2, liveSurrogate, "198.51.100.8")
+	exec(t, pool, `INSERT INTO elitea_runtime.security_signal_reviews (signal_id, note) VALUES ($1, 'written under the hold')`, second)
+	exec(t, pool, `
+CREATE FUNCTION refuse_first_subject() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'refused for the test'; END $$;
+CREATE TRIGGER refuse_first_subject BEFORE DELETE ON elitea_runtime.security_signal_subjects
+    FOR EACH ROW WHEN (OLD.user_id = 9001) EXECUTE FUNCTION refuse_first_subject()`)
+
+	stats, err := newSweeper(t, pool, nil, Config{}).SweepErasurePending(ctx)
+	if err == nil || stats.Failed != 1 || stats.Erased != 1 || stats.Notes != 1 {
+		t.Fatalf("a failing erasure: %+v %v", stats, err)
+	}
+	if present, _ := pendingMapping(t, pool, liveUserID); present {
+		t.Fatal("the person after the failing one was not erased")
+	}
+	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_reviews WHERE note IS NOT NULL`); n != 0 {
+		t.Fatal("a note written under the hold was kept")
+	}
+	if present, pending := pendingMapping(t, pool, heldUserID); !present || !pending {
+		t.Fatal("the failing person's mapping changed")
+	}
+}

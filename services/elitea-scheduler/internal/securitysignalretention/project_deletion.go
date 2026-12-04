@@ -38,7 +38,9 @@ package securitysignalretention
 // the same rows without the journal row, or while the project row exists,
 // is refused by the trigger. The pass does not depend on the retention
 // policy (keep forever does not stop it) and runs under the maintenance
-// gate. Each batch is its own transaction under the partition's advisory
+// gate. Config.Hold (the export wait of E4.9, nil until then) holds a
+// deleted project's epochs as it holds expired ones. One partition whose
+// deletion fails never holds back the others. Each batch is its own transaction under the partition's advisory
 // lock, shared with the retention pass, so two sweepers never work one
 // partition at once.
 
@@ -46,6 +48,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -76,8 +79,9 @@ const sideTablesSQL = `SELECT to_regclass('` + windowsTable + `') IS NOT NULL,
 	to_regclass('` + reviewsTable + `') IS NOT NULL`
 
 // deletedPartitionsSQL lists deleted projects that still have a head, a
-// ledger row, a window or a counter; the windows and counters probes are
-// left out when their table does not exist.
+// ledger row, a window or a counter, above the project id $1 (a keyset
+// page, so partitions a hold keeps never crowd the others out); the windows
+// and counters probes are left out when their table does not exist.
 func deletedPartitionsSQL(windows, counters bool) string {
 	probes := `EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads AS h WHERE h.partition = d.project_id::text)
         OR EXISTS (SELECT 1 FROM elitea_runtime.security_signals AS s WHERE s.partition = d.project_id::text)`
@@ -92,11 +96,11 @@ func deletedPartitionsSQL(windows, counters bool) string {
 	return `
 SELECT d.project_id::text
   FROM centry.project_deletions AS d
- WHERE d.project_id > 0
+ WHERE d.project_id > $1
    AND NOT EXISTS (SELECT 1 FROM centry.project AS p WHERE p.id = d.project_id)
    AND (` + probes + `)
  ORDER BY d.project_id
- LIMIT $1`
+ LIMIT $2`
 }
 
 // nextEpochSQL is the partition's lowest stored epoch above $2 (one probe
@@ -180,9 +184,11 @@ type ProjectStats struct {
 	Rows, Windows, Counters int64
 	Heads                   int
 	Batches                 int
-	// Pinned counts epochs a legal hold kept; Busy partitions another
-	// sweeper held.
-	Pinned, Busy int
+	// Pinned counts epochs a legal hold kept; Held epochs Config.Hold kept
+	// (the export wait of E4.9); Busy partitions another sweeper held;
+	// Failed partitions whose deletion failed this pass (the others still
+	// went; the errors are returned at the end).
+	Pinned, Held, Busy, Failed int
 }
 
 // SweepProjects runs one project-deletion pass.
@@ -204,23 +210,44 @@ func (s *Sweeper) SweepProjects(ctx context.Context) (ProjectStats, error) {
 	if err := s.store.QueryRow(ctx, sideTablesSQL).Scan(&windows, &counters, &reviews); err != nil {
 		return stats, fmt.Errorf("check the signal side tables: %w", err)
 	}
-	partitions, err := s.deletedPartitions(ctx, windows, counters)
-	if err != nil {
-		return stats, err
-	}
-	for _, partition := range partitions {
-		if stats.Batches >= s.cfg.MaxBatchesPerPass {
+	// One partition whose deletion fails never holds back the others: the
+	// error is kept and the pass goes on.
+	var failures []error
+	after := int64(0)
+	for stats.Batches < s.cfg.MaxBatchesPerPass {
+		partitions, err := s.deletedPartitions(ctx, windows, counters, after)
+		if err != nil {
+			return stats, errors.Join(append(failures, err)...)
+		}
+		for _, partition := range partitions {
+			after = mustPartitionID(partition)
+			if stats.Batches >= s.cfg.MaxBatchesPerPass {
+				break
+			}
+			if err := ctx.Err(); err != nil {
+				return stats, errors.Join(append(failures, err)...)
+			}
+			if err := s.deletePartition(ctx, partition, windows, counters, reviews, &stats); err != nil {
+				stats.Failed++
+				failures = append(failures, err)
+			}
+		}
+		if len(partitions) < candidatesPerScan {
 			break
 		}
-		if err := s.deletePartition(ctx, partition, windows, counters, reviews, &stats); err != nil {
-			return stats, err
-		}
 	}
-	return stats, nil
+	return stats, errors.Join(failures...)
 }
 
-func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool) ([]string, error) {
-	rows, err := s.store.Query(ctx, deletedPartitionsSQL(windows, counters), candidatesPerScan)
+// mustPartitionID is a listed partition's project id (the query reads it
+// from a bigint, so it always parses).
+func mustPartitionID(partition string) int64 {
+	n, _ := strconv.ParseInt(partition, 10, 64)
+	return n
+}
+
+func (s *Sweeper) deletedPartitions(ctx context.Context, windows, counters bool, after int64) ([]string, error) {
+	rows, err := s.store.Query(ctx, deletedPartitionsSQL(windows, counters), after, candidatesPerScan)
 	if err != nil {
 		return nil, fmt.Errorf("list deleted projects' signal partitions: %w", err)
 	}
@@ -253,6 +280,18 @@ func (s *Sweeper) deletePartition(ctx context.Context, partition string, windows
 			return fmt.Errorf("read the epochs of partition %s: %w", partition, err)
 		}
 		after = epoch
+		if s.cfg.Hold != nil {
+			// The export wait (E4.9) holds a deleted project's epochs as it
+			// holds expired ones; the partition's rest then stays too.
+			held, err := s.cfg.Hold(ctx, Epoch{Partition: partition, Epoch: epoch})
+			if err != nil {
+				return fmt.Errorf("read the hold of partition %s epoch %d: %w", partition, epoch, err)
+			}
+			if held {
+				stats.Held++
+				continue
+			}
+		}
 		outcome, err := s.deleteProjectEpoch(ctx, partition, epoch, reviews, stats)
 		if err != nil {
 			return err

@@ -376,3 +376,81 @@ func TestKeepForeverDoesNotStopTheProjectAndErasurePasses(t *testing.T) {
 		t.Fatalf("keep forever stopped the erasure completion: %d mapping rows", n)
 	}
 }
+
+// One partition whose deletion keeps failing never holds back the others:
+// the pass deletes them and returns the error.
+func TestAFailingPartitionDoesNotBlockTheOthers(t *testing.T) {
+	pool := newProjectDB(t)
+	ctx := context.Background()
+	fillPartition(t, pool, "5", 2, false, nil)
+	fillPartition(t, pool, "6", 2, false, nil)
+	recordDeletion(t, pool, 5)
+	recordDeletion(t, pool, 6)
+	exec(t, pool, `
+CREATE FUNCTION refuse_partition_five() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'refused for the test'; END $$;
+CREATE TRIGGER refuse_partition_five BEFORE DELETE ON elitea_runtime.security_signals
+    FOR EACH ROW WHEN (OLD.partition = '5') EXECUTE FUNCTION refuse_partition_five()`)
+
+	stats, err := newSweeper(t, pool, nil, Config{}).SweepProjects(ctx)
+	if err == nil || stats.Failed != 1 || stats.Partitions != 1 {
+		t.Fatalf("a failing partition: %+v %v", stats, err)
+	}
+	if got := stateOf(t, pool, "6", false); got != (partitionState{}) {
+		t.Fatalf("the partition after the failing one kept %+v", got)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signals WHERE partition = '5'`); n != 6 {
+		t.Fatalf("the failing partition: %d rows", n)
+	}
+}
+
+// Deleted partitions a project hold keeps are read a page at a time, so
+// more of them than one page never crowd out a deleted partition after
+// them.
+func TestHeldPartitionsDoNotCrowdOutTheOthers(t *testing.T) {
+	pool := newProjectDB(t)
+	ctx := context.Background()
+	held := candidatesPerScan + 5
+	exec(t, pool, `
+INSERT INTO elitea_runtime.security_signals
+    (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
+     occurred_at, canonical, prev_hash, hash, recorded_at)
+SELECT g::text, 1, 1, gen_random_uuid(), g, 'access.authz_denied', 'access', 'low', now(),
+       convert_to('{"n":' || g || '}', 'UTF8'), decode(repeat('00', 32), 'hex'),
+       sha256(decode(repeat('00', 32), 'hex') || convert_to('{"n":' || g || '}', 'UTF8')), now()
+  FROM generate_series(1, $1) AS g`, held)
+	exec(t, pool, `
+INSERT INTO elitea_runtime.security_signal_heads (partition, epoch, last_seq, last_hash)
+SELECT partition, 1, 1, hash FROM elitea_runtime.security_signals WHERE partition_seq = 1`)
+	exec(t, pool, `INSERT INTO centry.project_deletions (project_id, cleanup) SELECT g, '{}' FROM generate_series(1, $1) AS g`, held)
+	exec(t, pool, `
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, reason, created_by)
+SELECT 'project', g, 'matter', 1 FROM generate_series(1, $1) AS g`, held)
+	fillPartition(t, pool, "900", 2, false, nil)
+	recordDeletion(t, pool, 900)
+
+	stats, err := newSweeper(t, pool, nil, Config{}).SweepProjects(ctx)
+	if err != nil || stats.Partitions != 1 || stats.Pinned != held {
+		t.Fatalf("SweepProjects: %+v %v", stats, err)
+	}
+	if got := stateOf(t, pool, "900", false); got != (partitionState{}) {
+		t.Fatalf("the partition after the held ones kept %+v", got)
+	}
+}
+
+// Config.Hold (the export wait, E4.9) holds a deleted project's epochs as
+// it holds expired ones, and with them the partition's rest.
+func TestTheExportHoldKeepsADeletedProjectsEpochs(t *testing.T) {
+	pool := newProjectDB(t)
+	ctx := context.Background()
+	fillPartition(t, pool, "7", 2, false, nil)
+	recordDeletion(t, pool, 7)
+	hold := func(_ context.Context, e Epoch) (bool, error) { return e.Partition == "7" && e.Epoch == 2, nil }
+	stats, err := newSweeper(t, pool, nil, Config{Hold: hold}).SweepProjects(ctx)
+	if err != nil || stats.Held != 1 || stats.Rows != 3 || stats.Partitions != 0 {
+		t.Fatalf("SweepProjects with the export hold: %+v %v", stats, err)
+	}
+	if got := stateOf(t, pool, "7", false); got.rows != 3 || got.heads != 1 || got.windows != 1 || got.counters != 1 {
+		t.Fatalf("the held epoch's partition: %+v", got)
+	}
+}

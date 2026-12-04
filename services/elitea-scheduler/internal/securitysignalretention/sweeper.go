@@ -234,7 +234,9 @@ type Gate func(ctx context.Context) bool
 type Epoch struct {
 	Partition string
 	Epoch     int64
-	// Newest is the recorded_at of the epoch's newest row.
+	// Newest is the recorded_at of the epoch's newest row; zero when the
+	// project-deletion pass asks Config.Hold (any epoch of a deleted project
+	// goes, whatever its age).
 	Newest time.Time
 }
 
@@ -332,20 +334,21 @@ func (s *Sweeper) Pass(ctx context.Context) (string, error) {
 	projects, projectErr := s.SweepProjects(passCtx)
 	if projectErr != nil {
 		s.logger.Error("securitysignalretention: project deletion pass failed",
-			"err", projectErr, "rows_deleted_before_failure", projects.Rows)
+			"err", projectErr, "failed_partitions", projects.Failed, "rows_deleted", projects.Rows,
+			"partitions", projects.Partitions)
 	} else if !projects.Suppressed && !projects.Absent {
 		s.logger.Info("securitysignalretention: project deletion pass complete",
 			"partitions", projects.Partitions, "rows", projects.Rows, "windows", projects.Windows,
 			"counters", projects.Counters, "heads", projects.Heads, "batches", projects.Batches,
-			"pinned", projects.Pinned, "busy", projects.Busy)
+			"pinned", projects.Pinned, "held", projects.Held, "busy", projects.Busy)
 	}
 	erasure, erasureErr := s.SweepErasurePending(passCtx)
 	if erasureErr != nil {
 		s.logger.Error("securitysignalretention: erasure completion pass failed",
-			"err", erasureErr, "erased_before_failure", erasure.Erased)
+			"err", erasureErr, "failed", erasure.Failed, "erased", erasure.Erased)
 	} else if !erasure.Suppressed && !erasure.Absent && erasure.Erased > 0 {
 		s.logger.Info("securitysignalretention: erasure completion pass complete",
-			"erased", erasure.Erased, "client_keys", erasure.ClientKeys)
+			"erased", erasure.Erased, "client_keys", erasure.ClientKeys, "notes", erasure.Notes)
 	}
 	if err := errors.Join(retentionErr, projectErr, erasureErr); err != nil {
 		return routines.OutcomeError, err

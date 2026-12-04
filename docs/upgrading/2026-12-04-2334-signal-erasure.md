@@ -23,7 +23,9 @@
 - `scheduler.security_signal_retention` gains a step: on each pass it deletes
   the erasure-pending mapping rows that no active `user` hold names any more,
   and clears those people's clear client addresses, in one transaction per
-  person. It runs whatever the `security_signal` retention says (keep forever
+  person (and, once the reviews table exists, clears any triage note written
+  on their signals meanwhile). One person whose erasure fails does not hold
+  back the others. It runs whatever the `security_signal` retention says (keep forever
   included) and pauses in a maintenance window like the rest of the routine.
 - A `project` or `agent` hold does not delay erasure. SCIM deactivation
   (`DELETE /Users/{id}`, `active: false`) and removal from a project are not

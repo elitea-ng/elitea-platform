@@ -25,8 +25,9 @@ package securitysignal
 //     erasure_pending: it serves the hold and nothing else (Resolve), and
 //     the clear client keys on the person's access.* rows stay with the
 //     held rows as evidence until the release. The elitea-scheduler pass
-//     (securitysignalretention) deletes the row, and nulls those keys in the
-//     same transaction, once no active `user` hold names the person.
+//     (securitysignalretention) deletes the row, nulls those keys and
+//     clears any triage note written on the person's signals meanwhile, in
+//     the same transaction, once no active `user` hold names the person.
 //     Without one (a `project` or `agent` hold does not count: those rows
 //     stay held and become unresolvable) the row is deleted now by Delete,
 //     which nulls the clear client keys first.
