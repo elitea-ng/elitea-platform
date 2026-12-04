@@ -29,11 +29,13 @@ Upgrade the gateway first, then elitea-main.
   on a request that is not trusted and is an alias of `untrusted` on a
   trusted one. A prompt-injection slot detector may now declare `all`,
   `untrusted` or `tool_results` (it needed `tool_results` before).
-- On a request that is not trusted, a verdict with a finding carries the new
-  label `claimed_part:<kind>` (`tool_result`, `envelope` or `user_turn`): the
-  kind the client claimed for the parts that hold a finding. It never changes
-  the verdict's type or outcome. Reports that compare verdict labels exactly
-  see the new label.
+- On a request that is not trusted, a verdict with a finding in a tool-role
+  message or in envelope-shaped text carries the new label
+  `claimed_part:<kind>` (`tool_result` or `envelope`): the kind the client
+  claimed for the parts that hold a finding. It never changes the verdict's
+  type or outcome. A finding in ordinary message text gets no new label, so
+  most existing verdicts keep their labels; reports that compare labels
+  exactly see the new label only on those findings.
 
 **What stays the same.** Existing guardrail entries keep their scope and
 their behaviour on a request that is not trusted. Nothing is switched on in

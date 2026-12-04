@@ -703,6 +703,22 @@ type attachmentAuthorMarks struct {
 	AuthorIsActor bool
 }
 
+// validAuthorRecord is the worker's `valid_record` rule (agent-runtime
+// untrusted.rs): 1 to 128 bytes of ASCII letters, digits, `_`, `-`, `.` and
+// `:`. The worker refuses a run whose record breaks it.
+func validAuthorRecord(record string) bool {
+	if record == "" || len(record) > 128 {
+		return false
+	}
+	for i := 0; i < len(record); i++ {
+		c := record[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == ':') {
+			return false
+		}
+	}
+	return true
+}
+
 // currentTurnAttachmentMarks are the marks of a turn's attachments: they hang
 // on the question group, which the asking user writes, except that an
 // addressed agent's turn answers the person's existing question and an agent
@@ -720,20 +736,29 @@ func currentTurnAttachmentMarks(questionID string, floor *FloorTurn) attachmentA
 // mark adds the marks to a chunk's extraction marker; any other chunk (an
 // embedded image, a chunk with no marker) is returned unchanged, so only a
 // part the worker envelopes carries them.
+//
+// Only the two keys are set: every other value of the chunk and the marker
+// keeps its bytes (a number is never round-tripped through float64). A
+// record the worker would refuse (validAuthorRecord) adds nothing, so a bad
+// mark costs the mark, never the turn.
 func (marks attachmentAuthorMarks) mark(chunk json.RawMessage) json.RawMessage {
-	if marks.Record == "" {
+	if !validAuthorRecord(marks.Record) {
 		return chunk
 	}
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(chunk, &object); err != nil {
 		return chunk
 	}
-	var marker map[string]any
+	var marker map[string]json.RawMessage
 	if err := json.Unmarshal(object[attachmentExtractionMarkerKey], &marker); err != nil || marker == nil {
 		return chunk
 	}
-	marker["record"] = marks.Record
-	marker["author_is_actor"] = marks.AuthorIsActor
+	record, err := json.Marshal(marks.Record)
+	if err != nil {
+		return chunk
+	}
+	marker["record"] = record
+	marker["author_is_actor"] = json.RawMessage(strconv.FormatBool(marks.AuthorIsActor))
 	encoded, err := json.Marshal(marker)
 	if err != nil {
 		return chunk

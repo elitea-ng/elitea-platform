@@ -413,8 +413,8 @@ LEFT JOIN LATERAL (
                -- A participant with no name gets an empty one: the worker's
                -- envelope, shared with the desktop seed, names it `unknown`.
                -- ADR-0058 E1.18a (#2566): `record` (the message group) and
-               -- `author_is_actor` (its sender is the ASKING user, from the
-               -- participant rows) ride every named author, so the worker can
+               -- `author_is_actor` (its sender is the ASKING user: the same
+               -- participant test as the own-message branch) ride every named author, so the worker can
                -- copy them into the envelope header; never from the client.
                CASE
                    WHEN author.entity_name = 'user' THEN 'user'
@@ -434,7 +434,7 @@ LEFT JOIN LATERAL (
                                ''
                            ),
                            'record', message_group.uuid::text,
-                           'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
+                           'author_is_actor', COALESCE(author.id = author_participant.id, false)
                        ),
                        'elitea_addressed', 'people'
                    )
@@ -450,7 +450,7 @@ LEFT JOIN LATERAL (
                            ''
                        ),
                        'record', message_group.uuid::text,
-                       'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
+                       'author_is_actor', COALESCE(author.id = author_participant.id, false)
                    ))
                    ELSE jsonb_build_object('elitea_author', jsonb_build_object(
                        'kind', 'agent',
@@ -603,7 +603,7 @@ LEFT JOIN LATERAL (
                            attachment_chunk.value, '{elitea_attachment}',
                            (attachment_chunk.value -> 'elitea_attachment') || jsonb_build_object(
                                'record', message_group.uuid::text,
-                               'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
+                               'author_is_actor', COALESCE(author.id = author_participant.id, false)
                            )
                        )
                        ELSE attachment_chunk.value
@@ -1532,8 +1532,8 @@ LEFT JOIN LATERAL (
                -- A participant with no name gets an empty one: the worker's
                -- envelope, shared with the desktop seed, names it `unknown`.
                -- ADR-0058 E1.18a (#2566): `record` (the message group) and
-               -- `author_is_actor` (its sender is the ASKING user, from the
-               -- participant rows) ride every named author, so the worker can
+               -- `author_is_actor` (its sender is the ASKING user: the same
+               -- participant test as the own-message branch) ride every named author, so the worker can
                -- copy them into the envelope header; never from the client.
                CASE
                    WHEN author.entity_name = 'user' THEN 'user'
@@ -1553,7 +1553,7 @@ LEFT JOIN LATERAL (
                                ''
                            ),
                            'record', message_group.uuid::text,
-                           'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
+                           'author_is_actor', COALESCE(author.id = author_participant.id, false)
                        ),
                        'elitea_addressed', 'people'
                    )
@@ -1569,7 +1569,7 @@ LEFT JOIN LATERAL (
                            ''
                        ),
                        'record', message_group.uuid::text,
-                       'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
+                       'author_is_actor', COALESCE(author.id = author_participant.id, false)
                    ))
                    ELSE jsonb_build_object('elitea_author', jsonb_build_object(
                        'kind', 'agent',
@@ -1722,7 +1722,7 @@ LEFT JOIN LATERAL (
                            attachment_chunk.value, '{elitea_attachment}',
                            (attachment_chunk.value -> 'elitea_attachment') || jsonb_build_object(
                                'record', message_group.uuid::text,
-                               'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
+                               'author_is_actor', COALESCE(author.id = author_participant.id, false)
                            )
                        )
                        ELSE attachment_chunk.value

@@ -24,8 +24,9 @@ package guardrail
 // PartUserTurn part, its envelope-shaped text included, and Part.Claimed
 // records the kind the client claimed for it: tool_result for a tool-role
 // part, envelope for a text that holds an envelope, user_turn otherwise.
-// The claim becomes the verdict label `claimed_part:<kind>` of the parts
-// that hold a finding (pipeline.go). It never changes the type or the
+// A claim of tool_result or envelope becomes the verdict label
+// `claimed_part:<kind>` of the parts that hold a finding (pipeline.go); a
+// user_turn claim is no label. It never changes the type or the
 // disposition of the verdict.
 //
 // Offsets: a finding's byte range is relative to the part that was scanned.

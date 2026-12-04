@@ -652,7 +652,7 @@ The LLM gateway reads the envelopes too, but a caller could write an envelope or
 
 **Decision on the slot scope.** A prompt-injection slot detector may declare `all`, `untrusted` or `tool_results`. ADR-0058 gives the slot the scope `untrusted` (tool results and every envelope), and also needs a finding in the caller's own turn, which only `all` reads. So `untrusted` is a new value, the slot may also use `all`, and the type of a finding follows the kind of the part that holds it (typed in a later release; today every finding of the slot is `prompt_injection`).
 
-**What a client claimed.** On a request that is not trusted, a verdict with a finding carries the label `claimed_part:<kind>` for each kind that the client claimed for the parts that hold a finding: `tool_result` (a tool-role message), `envelope` (a message that holds an envelope) or `user_turn`. The label is a record only: it never changes the type or the outcome of the verdict, and a trusted request has none.
+**What a client claimed.** On a request that is not trusted, a verdict with a finding carries the label `claimed_part:<kind>` for each kind of untrusted content that the client claimed for the parts that hold a finding: `tool_result` (a tool-role message) or `envelope` (a message that holds an envelope). A finding in ordinary message text gets no such label. The label is a record only: it never changes the type or the outcome of the verdict, and a trusted request has none.
 
 **Offsets.** A finding's position is relative to the part that was scanned. For an envelope that is the inner text, which the worker writes unchanged from the stored content. The parts keep the order of the request, and inside a message the order of its envelopes.
 

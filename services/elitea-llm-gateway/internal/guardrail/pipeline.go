@@ -125,9 +125,12 @@ func detectorParts(d *Detector, n int, kinds []Part) []int {
 
 // claimedLabels is the claimed_part labels of the parts that hold a
 // finding, in a fixed order; none on a trusted request (no claim is set).
+// Only a claim of untrusted content (a tool result, an envelope) is a label:
+// a plain user_turn claim says nothing a verdict did not already say, and
+// leaving it out keeps the labels of every existing verdict as they were.
 func claimedLabels(kinds []Part, found []partSpan) []string {
-	var seen [3]bool
-	order := [3]PartKind{PartToolResult, PartEnvelope, PartUserTurn}
+	var seen [2]bool
+	order := [2]PartKind{PartToolResult, PartEnvelope}
 	for _, s := range found {
 		claimed := partAt(kinds, s.part).Claimed
 		for i, kind := range order {

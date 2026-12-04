@@ -7,6 +7,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
@@ -103,5 +104,25 @@ func TestInputAttachmentMarksRideOnlyTheMarkerAndNeverTheStoredContent(t *testin
 	plain := json.RawMessage(`{"type":"text","text":"x"}`)
 	if got := (attachmentAuthorMarks{Record: question, AuthorIsActor: true}).mark(plain); string(got) != string(plain) {
 		t.Fatalf("plain chunk = %s", got)
+	}
+}
+
+// Review of #3253: the marker keeps the bytes of every other value (a large
+// integer is not round-tripped through float64), and a record the worker
+// would refuse adds no marks rather than failing the turn.
+func TestInputAttachmentMarksKeepOtherBytesAndDropABadRecord(t *testing.T) {
+	chunk := json.RawMessage(`{"type":"text","text":"h","elitea_attachment":{"item_id":12345678901234567890,"name":"a/b.pdf"}}`)
+	got := (attachmentAuthorMarks{Record: "g-1", AuthorIsActor: true}).mark(chunk)
+	if !strings.Contains(string(got), `"item_id":12345678901234567890`) ||
+		!strings.Contains(string(got), `"record":"g-1"`) || !strings.Contains(string(got), `"author_is_actor":true`) {
+		t.Fatalf("marked = %s", got)
+	}
+	for _, bad := range []string{"", "a b", "x\"y", strings.Repeat("a", 129)} {
+		if out := (attachmentAuthorMarks{Record: bad, AuthorIsActor: true}).mark(chunk); string(out) != string(chunk) {
+			t.Fatalf("record %q: %s", bad, out)
+		}
+	}
+	if !validAuthorRecord(strings.Repeat("a", 128)) || !validAuthorRecord("11111111-1111-4111-8111-111111111111") {
+		t.Fatal("a valid record refused")
 	}
 }
