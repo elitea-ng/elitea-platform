@@ -22,8 +22,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/reportsink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
+	signalreport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
 )
 
 // installSecuritySignals installs the producers that derive security
@@ -308,4 +310,18 @@ func accessRefusalClientKey(resolver clientAddressResolver) accesssignal.ClientK
 		}
 		return browserapp.AttemptClientKey(address), true
 	}
+}
+
+// securitySignalReportSink is the store of the report service (ADR-0058
+// E2.4a): the one ingester, in its own transaction per report. Nil (no
+// service) without an ingester or a database.
+func securitySignalReportSink(s *securitySignals, db securitysignal.TxBeginner) signalreport.Ingester {
+	if s == nil || s.ingester == nil || nilTxBeginner(db) {
+		return nil
+	}
+	sink, err := reportsink.New(s.ingester, db)
+	if err != nil {
+		return nil
+	}
+	return sink
 }

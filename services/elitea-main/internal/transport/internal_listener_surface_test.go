@@ -52,6 +52,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/control"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/egressaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/output"
+	signalreport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/workspace"
 
@@ -94,16 +95,21 @@ func composedListeners(t *testing.T) (map[string]map[string]grpc.ServiceInfo, []
 	if err != nil {
 		t.Fatal(err)
 	}
+	reports, err := signalreport.NewServer(signalreport.Config{Ingester: noIngester{}, Clients: clients})
+	if err != nil {
+		t.Fatal(err)
+	}
 	introspection := new(vectorintrospection.Server)
 	vector := introspection.PlatformService()
 	vector.Clients = clients
 	// The platform listener as cmd/elitea-main composes it
-	// (platformServices + withVectorIntrospection), every service on.
+	// (platformServices + withSecuritySignalReports +
+	// withVectorIntrospection), every service on.
 	platform, err := runtimegrpc.NewPlatformServer(runtimegrpc.PlatformServerConfig{
 		Address: "127.0.0.1:0",
 		TLS:     tlsConfig,
 		Policy:  runtimegrpc.DefaultPlatformGRPCPolicy(),
-	}, models.PlatformService(clients), artifacts.PlatformService(clients), tools.PlatformService(clients), vector)
+	}, models.PlatformService(clients), artifacts.PlatformService(clients), tools.PlatformService(clients), reports.PlatformService(), vector)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +160,7 @@ func composedListeners(t *testing.T) (map[string]map[string]grpc.ServiceInfo, []
 	if _, ok := served["platform"][vectorv1.TokenIntrospectionService_ServiceDesc.ServiceName]; !ok {
 		t.Fatal("the platform listener did not serve the vector token introspection")
 	}
-	return served, []any{models, artifacts, tools, introspection, controlServer, outputServer, workspaceServer, egressServer, contentServer}
+	return served, []any{models, artifacts, tools, reports, introspection, controlServer, outputServer, workspaceServer, egressServer, contentServer}
 }
 
 func TestInternalListenersServeOnlyReviewedMethods(t *testing.T) {
@@ -331,6 +337,12 @@ func TestTheArchitectureCheckFailsOnAMissingRow(t *testing.T) {
 		t.Fatalf("an administration write missing from the architecture page passed: %v", problems)
 	}
 }
+
+// noIngester is the report service's store in the composed listener:
+// registration runs no handler.
+type noIngester struct{}
+
+func (noIngester) Report(context.Context, []signalreport.Signal) (int, error) { return 0, nil }
 
 type fixtureAdminServer struct{}
 

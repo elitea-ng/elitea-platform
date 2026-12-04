@@ -3555,7 +3555,15 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// The internal platform gRPC listener (#1359 D1), when the runtime
 	// configuration opens one.
 	platformSrv, err := newPlatformServer(runtimeConfig, func() ([]runtimegrpc.PlatformService, error) {
-		services, err := platformServicesWithAdmit(r, internalOrchestratorAdmit, platformClientsFromEnv(os.Getenv), logger)
+		platformClientLists := platformClientsFromEnv(os.Getenv)
+		services, err := platformServicesWithAdmit(r, internalOrchestratorAdmit, platformClientLists, logger)
+		if err != nil {
+			return nil, err
+		}
+		// The security signal report service (ADR-0058 E2.4a), behind
+		// ELITEA_SECURITY_SIGNAL_CLIENTS.
+		services, err = withSecuritySignalReports(services, platformClientLists.SecuritySignal,
+			securitySignalReportSink(installedSecuritySignals.Load(), pool))
 		if err != nil {
 			return nil, err
 		}
