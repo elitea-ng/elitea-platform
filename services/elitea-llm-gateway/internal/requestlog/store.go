@@ -14,10 +14,12 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -49,10 +51,27 @@ type Store struct {
 	// is written WITHOUT reasoning_tokens (shared migration 0225). Zero
 	// means "write it". See execWithReasoning.
 	reasoningUntil atomic.Int64
+	// eventIDUntil is the unix-nano time before which a batch is written
+	// WITHOUT the event_id column (ADR-0058 E1.1). Zero means "write it".
+	// See WriteBatch.
+	eventIDUntil atomic.Int64
+	// verdictEventIDUntil is the same latch for the verdict insert's
+	// event_id and request_event_id columns. See writeVerdicts.
+	verdictEventIDUntil atomic.Int64
 	// verdictsUntil is the unix-nano time before which the guardrail
 	// verdicts are not written, because the database has no
 	// gateway.guardrail_verdicts table yet (shared 0214). See writeVerdicts.
 	verdictsUntil atomic.Int64
+	// sleep waits between the attempts of a verdict write. Tests replace it.
+	sleep func(ctx context.Context, d time.Duration)
+	// verdictMu guards pendingVerdicts.
+	verdictMu sync.Mutex
+	// pendingVerdicts are the verdict rows a failed write kept for the next
+	// batch, oldest first, at most maxPendingVerdicts. See verdicts.go.
+	pendingVerdicts []verdictRow
+	// dropEpisode is the verdicts dropped since the queue last drained; 0
+	// when no drop episode is open. Guarded by verdictMu.
+	dropEpisode int64
 }
 
 // NewStore returns a sink over the pool. A nil pool returns nil, which New()
@@ -61,7 +80,7 @@ func NewStore(db execer) *Store {
 	if db == nil {
 		return nil
 	}
-	return &Store{db: db, now: time.Now}
+	return &Store{db: db, now: time.Now, sleep: sleepContext}
 }
 
 // insertColumns is the column list, declared once so the placeholder count and
@@ -140,6 +159,30 @@ func (shape columnShape) columns() (string, int) {
 // interval.
 const legacyColumnsRetry = 5 * time.Minute
 
+// eventIDColumn is the shared migration column of ADR-0058 E1.1, a column
+// group of its own with its own latch: a pod that rolls out before the
+// migration loses only the id, never the row.
+const eventIDColumn = `event_id`
+
+// eventIDArg is a row's event id bind value: the canonical lower-case text
+// form, or NULL for uuid.Nil.
+func eventIDArg(id uuid.UUID) any {
+	if id == uuid.Nil {
+		return nil
+	}
+	return id.String()
+}
+
+// hasEventID reports whether a batch holds a row with an event id.
+func hasEventID(records []Record) bool {
+	for _, record := range records {
+		if record.EventID != uuid.Nil {
+			return true
+		}
+	}
+	return false
+}
+
 // WriteBatch inserts every record in one statement.
 //
 // A gateway pod can roll out before elitea-migrate applies 0139. Postgres then
@@ -164,8 +207,11 @@ func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 	// batch is tried again without it, so each skew costs only its own columns.
 	useMetered := hasMetered(records) && !s.legacyColumns() && !s.latched(&s.meteredUntil)
 	useImage := hasImage(records) && !s.legacyColumns() && !s.latched(&s.imageUntil)
-	for useMetered || useImage {
-		err := s.writeExtendedBatch(ctx, records, useMetered, useImage)
+	// The event id (ADR-0058 E1.1) is a group of its own: a refusal of
+	// event_id latches eventIDUntil, and the batch is written again without it.
+	useEventID := hasEventID(records) && !s.legacyColumns() && !s.latched(&s.eventIDUntil)
+	for useMetered || useImage || useEventID {
+		err := s.writeExtendedBatch(ctx, records, extension{metered: useMetered, image: useImage, eventID: useEventID})
 		if err == nil {
 			s.writeVerdictsAfterLog(ctx, records)
 			return nil
@@ -174,13 +220,21 @@ func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 			return err
 		}
 		until := s.now().Add(legacyColumnsRetry).UnixNano()
-		if useImage && (isMissingImageColumn(err) || !useMetered) {
+		switch {
+		case useEventID && isMissingColumn(err, eventIDColumn):
+			s.eventIDUntil.Store(until)
+			useEventID = false
+		case useImage && (isMissingImageColumn(err) || !useMetered):
 			s.imageUntil.Store(until)
 			useImage = false
-			continue
+		case useMetered:
+			s.meteredUntil.Store(until)
+			useMetered = false
+		default:
+			// Only the event id was named and the refusal is of another
+			// column (0139): the paths below latch the group that owns it.
+			useEventID = false
 		}
-		s.meteredUntil.Store(until)
-		useMetered = false
 	}
 	if !s.legacyColumns() {
 		err := s.writeBatch(ctx, records, false)
@@ -271,27 +325,38 @@ func nullableText(value string) any {
 	return value
 }
 
+// extension names the column groups a statement appends to the shape's list:
+// the 0174 metered columns, the 0243 image columns and the event id of
+// ADR-0058 E1.1.
+type extension struct {
+	metered, image, eventID bool
+}
+
 // writeExtendedBatch writes every record with the full column list plus the
-// 0174 columns (withMetered) and the 0243 columns (withImage). A model row gets
-// operation "llm" and NULL units, unit and cost; the column default would say
-// the same, but one statement binds one shape.
-func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, withMetered, withImage bool) error {
+// groups ext names. A model row gets operation "llm" and NULL units, unit and
+// cost; the column default would say the same, but one statement binds one
+// shape.
+func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, ext extension) error {
 	return s.execWithReasoning(ctx, func(shape columnShape) (string, []any) {
 		columns, perRow := shape.columns()
-		if withMetered {
+		if ext.metered {
 			perRow += meteredColumnsPerRow - columnsPerRow
 			columns = strings.TrimSuffix(columns, ")") + ", " + meteredColumns + ")"
 		}
-		if withImage {
+		if ext.image {
 			perRow += imageColumnsPerRow
 			columns = strings.TrimSuffix(columns, ")") + ", " + imageColumns + ")"
+		}
+		if ext.eventID {
+			perRow++
+			columns = strings.TrimSuffix(columns, ")") + ", " + eventIDColumn + ")"
 		}
 		placeholders := make([]string, 0, len(records))
 		args := make([]any, 0, len(records)*perRow)
 		for index, record := range records {
 			placeholders = append(placeholders, rowPlaceholders(index*perRow, perRow))
 			args = append(args, recordArgs(record, shape)...)
-			if withMetered {
+			if ext.metered {
 				if record.Metered == nil {
 					args = append(args, operationLLM, nil, nil, nil)
 				} else {
@@ -299,8 +364,11 @@ func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, withMe
 						truncate(record.Metered.Unit, 16), nanoNumeric(record.Metered.CostNanoUSD))
 				}
 			}
-			if withImage {
+			if ext.image {
 				args = append(args, imageArgs(record)...)
+			}
+			if ext.eventID {
+				args = append(args, eventIDArg(record.EventID))
 			}
 		}
 		return fmt.Sprintf(`INSERT INTO gateway.llm_request_logs %s VALUES %s`,

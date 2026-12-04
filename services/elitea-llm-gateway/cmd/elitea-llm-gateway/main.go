@@ -1191,9 +1191,12 @@ func gatewayMetrics(extra ...gatewayMetric) []gatewayMetric {
 			v:    expvar.Get(name),
 		})
 	}
-	// ADR-0043: the guardrail verdicts that a failed INSERT dropped. The
-	// request log rows of the same batch are written, so the request log
-	// counters do not show this loss.
+	// ADR-0043: the guardrail verdicts that were dropped unwritten. A failed
+	// INSERT is retried and held (ADR-0058 E1.1); only an overflow of the held
+	// queue, or the queue left at a clean shutdown, drops. The request log
+	// rows of the same batch are written, so the request log counters do not
+	// show this loss. ADR-0058 E1.1: the request-log records a full buffer
+	// dropped.
 	metrics = append(metrics, gatewayMetric{
 		name: llmproxy.MetricGuardrailAgentUnresolved,
 		kind: "counter",
@@ -1202,8 +1205,13 @@ func gatewayMetrics(extra ...gatewayMetric) []gatewayMetric {
 	}, gatewayMetric{
 		name: requestlog.MetricGuardrailVerdictWriteFailures,
 		kind: "counter",
-		help: "Count of guardrail verdicts dropped because their INSERT failed. The request log rows of the batch are written.",
+		help: "Count of guardrail verdicts dropped unwritten: a failed INSERT is retried and held for the next batch, and only an overflow of the held queue (or the queue left at shutdown) drops, oldest first. The request log rows of the batch are written.",
 		v:    expvar.Get(requestlog.MetricGuardrailVerdictWriteFailures),
+	}, gatewayMetric{
+		name: requestlog.MetricRequestLogDropped,
+		kind: "counter",
+		help: "Count of request-log records dropped because the bounded request-log buffer was full. A dropped row is also a lost table backstop for a refused request's security signal.",
+		v:    expvar.Get(requestlog.MetricRequestLogDropped),
 	})
 	// Issue #323: the audio money-path controls. An audio provider may sell by
 	// the second or by the character, not by the token. The gateway prices all

@@ -4,6 +4,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Outcomes of one detector run.
@@ -83,6 +85,16 @@ type Verdict struct {
 	// Runs counts the detector runs merged into this verdict: one for a
 	// request body, one per evaluated window for a streamed answer.
 	Runs int `json:"runs"`
+	// EventID is the verdict's event id (ADR-0058 section 4, E1.1): minted
+	// when the collector first sees the (stage, row, detector) key, kept by
+	// every later merge, so one verdict row is one future signal. It is the
+	// Nats-Msg-Id of that signal and the event_id column of
+	// gateway.guardrail_verdicts. Never serialised to a caller.
+	EventID uuid.UUID `json:"-"`
+	// RequestEventID is the event id of the request-log row of the same
+	// request (request_event_id), stamped by requestlog when the handler
+	// records the verdicts. uuid.Nil when the request is not logged.
+	RequestEventID uuid.UUID `json:"-"`
 }
 
 func outcomeRank(o string) int {
@@ -130,6 +142,7 @@ func (c *Collector) add(v Verdict, latency time.Duration) {
 	if !ok {
 		v.LatencyMS = latency.Milliseconds()
 		v.Runs = 1
+		v.EventID = uuid.New()
 		v.Labels = boundLabels(dedupe(v.Labels))
 		c.byKey[key] = &v
 		c.order = append(c.order, key)

@@ -1403,7 +1403,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 299: shared/0299_execution_root_budgets.sql, creates
 	// elitea_runtime.execution_root_budgets to hold monotonic per-root token,
 	// cost, child-spawn, depth, and hard-deadline bounds.
-	require.EqualValues(t, 299, Head(shared))
+	//
+	// 300: shared/0300_security_signal_event_ids.sql, the nullable uuid
+	// event_id on gateway.guardrail_verdicts and gateway.llm_request_logs and
+	// request_event_id on the verdicts, catalogue changes only: no index, no
+	// default, no CHECK (issue 2342, ADR-0058 E1.1). No permission.
+	require.EqualValues(t, 300, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
