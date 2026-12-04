@@ -26,6 +26,9 @@ const (
 
 	// builderChangesetMaxActivePerUser bounds in-memory / pending staging per actor.
 	builderChangesetMaxActivePerUser = 128
+
+	// builderApplyLeaseTTL bounds how long an uncompleted apply lease blocks retry/takeover.
+	builderApplyLeaseTTL = 60 * time.Second
 )
 
 var (
@@ -33,37 +36,44 @@ var (
 	ErrChangesetNotFound = errors.New("builder changeset not found")
 	// ErrChangesetNeedsConfirmation reports an unconfirmed destructive changeset.
 	ErrChangesetNeedsConfirmation = errors.New("builder changeset requires user confirmation")
-	// ErrChangesetAlreadyApplied reports a changeset already applied by an earlier/concurrent caller.
+	// ErrChangesetAlreadyApplied reports a changeset already applied by an earlier caller.
 	ErrChangesetAlreadyApplied = errors.New("builder changeset already applied")
+	// ErrChangesetApplying reports a changeset currently leased by a concurrent apply.
+	ErrChangesetApplying = errors.New("builder changeset is currently applying")
 )
 
 // BuilderChangeset mirrors `<tenant>.builder_changesets` (migration 0257).
 type BuilderChangeset struct {
-	ID          string          `json:"id"`
-	ProjectID   int64           `json:"project_id"`
-	UserID      int64           `json:"user_id"`
-	Fingerprint string          `json:"fingerprint"`
-	EntityType  string          `json:"entity_type"`
-	Op          string          `json:"op"`
-	EntityID    *int64          `json:"entity_id,omitempty"`
-	VersionID   *int64          `json:"version_id,omitempty"`
-	BeforeJSON  json.RawMessage `json:"before_json,omitempty"`
-	AfterJSON   json.RawMessage `json:"after_json,omitempty"`
-	RawSHA      string          `json:"raw_sha,omitempty"`
-	Destructive bool            `json:"destructive"`
-	ConfirmedBy *int64          `json:"confirmed_by,omitempty"`
-	Applied     bool            `json:"applied"`
-	CreatedAt   time.Time       `json:"created_at"`
-	ExpiresAt   time.Time       `json:"expires_at"`
+	ID              string          `json:"id"`
+	ProjectID       int64           `json:"project_id"`
+	UserID          int64           `json:"user_id"`
+	Fingerprint     string          `json:"fingerprint"`
+	EntityType      string          `json:"entity_type"`
+	Op              string          `json:"op"`
+	EntityID        *int64          `json:"entity_id,omitempty"`
+	VersionID       *int64          `json:"version_id,omitempty"`
+	BeforeJSON      json.RawMessage `json:"before_json,omitempty"`
+	AfterJSON       json.RawMessage `json:"after_json,omitempty"`
+	RawSHA          string          `json:"raw_sha,omitempty"`
+	Destructive     bool            `json:"destructive"`
+	ConfirmedBy     *int64          `json:"confirmed_by,omitempty"`
+	ApplyingAt      *time.Time      `json:"applying_at,omitempty"`
+	ApplyingLeaseID string          `json:"applying_lease_id,omitempty"`
+	Applied         bool            `json:"applied"`
+	AppliedAt       *time.Time      `json:"applied_at,omitempty"`
+	CreatedAt       time.Time       `json:"created_at"`
+	ExpiresAt       time.Time       `json:"expires_at"`
 }
 
-// BuilderChangesetStore persists and atomically claims proposed builder changesets.
+// BuilderChangesetStore persists and atomically leases/completes proposed builder changesets.
 type BuilderChangesetStore interface {
 	FindPendingByFingerprint(ctx context.Context, projectID, userID int64, fingerprint string, now time.Time) (*BuilderChangeset, error)
 	Put(ctx context.Context, cs BuilderChangeset) (BuilderChangeset, error)
 	Get(ctx context.Context, projectID int64, id string) (*BuilderChangeset, error)
 	Confirm(ctx context.Context, projectID, userID int64, id string, now time.Time) (bool, error)
 	ClaimApply(ctx context.Context, projectID, userID int64, id string, now time.Time) (*BuilderChangeset, error)
+	CompleteApply(ctx context.Context, projectID, userID int64, id, leaseID string, now time.Time) error
+	ReleaseClaim(ctx context.Context, projectID, userID int64, id, leaseID string) error
 	SweepExpired(ctx context.Context, projectID int64, now time.Time, limit int) (int64, error)
 }
 
@@ -208,6 +218,10 @@ func (m *MemoryBuilderChangesetStore) Confirm(_ context.Context, projectID, user
 }
 
 func (m *MemoryBuilderChangesetStore) ClaimApply(_ context.Context, projectID, userID int64, id string, now time.Time) (*BuilderChangeset, error) {
+	leaseID, err := newChangesetID()
+	if err != nil {
+		return nil, err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[id]
@@ -220,10 +234,53 @@ func (m *MemoryBuilderChangesetStore) ClaimApply(_ context.Context, projectID, u
 	if row.Destructive && (row.ConfirmedBy == nil || *row.ConfirmedBy != userID) {
 		return nil, ErrChangesetNeedsConfirmation
 	}
-	row.Applied = true
+	staleBefore := now.Add(-builderApplyLeaseTTL)
+	if row.ApplyingAt != nil && row.ApplyingAt.After(staleBefore) {
+		return nil, ErrChangesetApplying
+	}
+	t := now.UTC()
+	row.ApplyingAt = &t
+	row.ApplyingLeaseID = leaseID
 	m.rows[id] = row
 	cp := copyChangeset(row)
 	return &cp, nil
+}
+
+func (m *MemoryBuilderChangesetStore) CompleteApply(_ context.Context, projectID, userID int64, id, leaseID string, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row, ok := m.rows[id]
+	if !ok || row.ProjectID != projectID || row.UserID != userID {
+		return ErrChangesetNotFound
+	}
+	if row.Applied {
+		return nil
+	}
+	if row.ApplyingLeaseID != leaseID {
+		return ErrChangesetApplying
+	}
+	t := now.UTC()
+	row.Applied = true
+	row.AppliedAt = &t
+	row.ApplyingAt = nil
+	row.ApplyingLeaseID = ""
+	m.rows[id] = row
+	return nil
+}
+
+func (m *MemoryBuilderChangesetStore) ReleaseClaim(_ context.Context, projectID, userID int64, id, leaseID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row, ok := m.rows[id]
+	if !ok || row.ProjectID != projectID || row.UserID != userID || row.Applied {
+		return nil
+	}
+	if row.ApplyingLeaseID == leaseID {
+		row.ApplyingAt = nil
+		row.ApplyingLeaseID = ""
+		m.rows[id] = row
+	}
+	return nil
 }
 
 func (m *MemoryBuilderChangesetStore) SweepExpired(_ context.Context, projectID int64, now time.Time, limit int) (int64, error) {
@@ -259,6 +316,14 @@ func copyChangeset(src BuilderChangeset) BuilderChangeset {
 		v := *src.ConfirmedBy
 		cp.ConfirmedBy = &v
 	}
+	if src.ApplyingAt != nil {
+		v := *src.ApplyingAt
+		cp.ApplyingAt = &v
+	}
+	if src.AppliedAt != nil {
+		v := *src.AppliedAt
+		cp.AppliedAt = &v
+	}
 	cp.BeforeJSON = append(json.RawMessage(nil), src.BeforeJSON...)
 	cp.AfterJSON = append(json.RawMessage(nil), src.AfterJSON...)
 	return cp
@@ -285,7 +350,8 @@ func (s *PostgresBuilderChangesetStore) FindPendingByFingerprint(ctx context.Con
 	query := fmt.Sprintf(`
 SELECT id, project_id, user_id, fingerprint, entity_type, op,
        entity_id, version_id, before_json, after_json, COALESCE(raw_sha, ''),
-       destructive, confirmed_by, applied, created_at, expires_at
+       destructive, confirmed_by, applying_at, COALESCE(applying_lease_id, ''),
+       applied, applied_at, created_at, expires_at
 FROM %s.builder_changesets
 WHERE project_id = $1
   AND user_id = $2
@@ -333,7 +399,8 @@ func (s *PostgresBuilderChangesetStore) Put(ctx context.Context, cs BuilderChang
 	selectExisting := fmt.Sprintf(`
 SELECT id, project_id, user_id, fingerprint, entity_type, op,
        entity_id, version_id, before_json, after_json, COALESCE(raw_sha, ''),
-       destructive, confirmed_by, applied, created_at, expires_at
+       destructive, confirmed_by, applying_at, COALESCE(applying_lease_id, ''),
+       applied, applied_at, created_at, expires_at
 FROM %s.builder_changesets
 WHERE project_id = $1 AND user_id = $2 AND fingerprint = $3 AND NOT applied AND expires_at > $4
 ORDER BY created_at DESC
@@ -358,7 +425,8 @@ INSERT INTO %s.builder_changesets (
 )
 RETURNING id, project_id, user_id, fingerprint, entity_type, op,
           entity_id, version_id, before_json, after_json, COALESCE(raw_sha, ''),
-          destructive, confirmed_by, applied, created_at, expires_at`, schema)
+          destructive, confirmed_by, applying_at, COALESCE(applying_lease_id, ''),
+          applied, applied_at, created_at, expires_at`, schema)
 	inserted, err := scanChangesetRow(tx.QueryRow(ctx, insertStmt,
 		cs.ID, cs.ProjectID, cs.UserID, cs.Fingerprint, cs.EntityType, cs.Op,
 		cs.EntityID, cs.VersionID, beforeArg, afterArg, rawSHA,
@@ -381,7 +449,8 @@ func (s *PostgresBuilderChangesetStore) Get(ctx context.Context, projectID int64
 	stmt := fmt.Sprintf(`
 SELECT id, project_id, user_id, fingerprint, entity_type, op,
        entity_id, version_id, before_json, after_json, COALESCE(raw_sha, ''),
-       destructive, confirmed_by, applied, created_at, expires_at
+       destructive, confirmed_by, applying_at, COALESCE(applying_lease_id, ''),
+       applied, applied_at, created_at, expires_at
 FROM %s.builder_changesets
 WHERE id = $1 AND project_id = $2`, schema)
 	cs, err := scanChangesetRow(s.pool.QueryRow(ctx, stmt, id, projectID))
@@ -410,33 +479,42 @@ WHERE id = $1 AND project_id = $2 AND user_id = $3 AND NOT applied AND expires_a
 	return tag.RowsAffected() == 1, nil
 }
 
-// ClaimApply atomically marks a pending, unexpired, confirmed changeset as applied so
-// concurrent duplicate builder_apply calls execute at most once.
+// ClaimApply atomically acquires an applying lease on a pending, unexpired, confirmed changeset
+// so concurrent duplicate builder_apply calls cannot race, while pre-mutation failures can release
+// the lease and stale crashed leases (> builderApplyLeaseTTL) can be reclaimed.
 func (s *PostgresBuilderChangesetStore) ClaimApply(ctx context.Context, projectID, userID int64, id string, now time.Time) (*BuilderChangeset, error) {
 	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
 	if !ok {
 		return nil, errors.New("invalid project id")
 	}
+	leaseID, err := newChangesetID()
+	if err != nil {
+		return nil, err
+	}
+	nowUTC := now.UTC()
+	staleBefore := nowUTC.Add(-builderApplyLeaseTTL)
 	stmt := fmt.Sprintf(`
 UPDATE %s.builder_changesets
-SET applied = TRUE
+SET applying_at = $5,
+    applying_lease_id = $6
 WHERE id = $1
   AND project_id = $2
   AND user_id = $3
   AND NOT applied
   AND expires_at > $4
   AND (NOT destructive OR confirmed_by = $3)
+  AND (applying_at IS NULL OR applying_at <= $7)
 RETURNING id, project_id, user_id, fingerprint, entity_type, op,
           entity_id, version_id, before_json, after_json, COALESCE(raw_sha, ''),
-          destructive, confirmed_by, applied, created_at, expires_at`, schema)
-	claimed, err := scanChangesetRow(s.pool.QueryRow(ctx, stmt, id, projectID, userID, now.UTC()))
+          destructive, confirmed_by, applying_at, COALESCE(applying_lease_id, ''),
+          applied, applied_at, created_at, expires_at`, schema)
+	claimed, err := scanChangesetRow(s.pool.QueryRow(ctx, stmt, id, projectID, userID, nowUTC, nowUTC, leaseID, staleBefore))
 	if err == nil {
 		return &claimed, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	// Distinguish missing/expired vs unconfirmed vs already-applied cleanly.
 	current, getErr := s.Get(ctx, projectID, id)
 	if getErr != nil {
 		return nil, getErr
@@ -450,7 +528,57 @@ RETURNING id, project_id, user_id, fingerprint, entity_type, op,
 	if current.Destructive && (current.ConfirmedBy == nil || *current.ConfirmedBy != userID) {
 		return nil, ErrChangesetNeedsConfirmation
 	}
-	return nil, ErrChangesetAlreadyApplied
+	return nil, ErrChangesetApplying
+}
+
+// CompleteApply marks the changeset applied and records applied_at under the matching lease.
+func (s *PostgresBuilderChangesetStore) CompleteApply(ctx context.Context, projectID, userID int64, id, leaseID string, now time.Time) error {
+	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+	if !ok {
+		return errors.New("invalid project id")
+	}
+	stmt := fmt.Sprintf(`
+UPDATE %s.builder_changesets
+SET applied = TRUE,
+    applied_at = $5,
+    applying_at = NULL,
+    applying_lease_id = NULL
+WHERE id = $1
+  AND project_id = $2
+  AND user_id = $3
+  AND applying_lease_id = $4
+  AND NOT applied`, schema)
+	tag, err := s.pool.Exec(ctx, stmt, id, projectID, userID, leaseID, now.UTC())
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		current, getErr := s.Get(ctx, projectID, id)
+		if getErr == nil && current != nil && current.Applied {
+			return nil
+		}
+		return ErrChangesetApplying
+	}
+	return nil
+}
+
+// ReleaseClaim clears a pre-mutation applying lease so retryable failures remain pending.
+func (s *PostgresBuilderChangesetStore) ReleaseClaim(ctx context.Context, projectID, userID int64, id, leaseID string) error {
+	schema, ok := projectSchema(strconv.FormatInt(projectID, 10))
+	if !ok {
+		return errors.New("invalid project id")
+	}
+	stmt := fmt.Sprintf(`
+UPDATE %s.builder_changesets
+SET applying_at = NULL,
+    applying_lease_id = NULL
+WHERE id = $1
+  AND project_id = $2
+  AND user_id = $3
+  AND applying_lease_id = $4
+  AND NOT applied`, schema)
+	_, err := s.pool.Exec(ctx, stmt, id, projectID, userID, leaseID)
+	return err
 }
 
 // SweepExpired deletes at most `limit` expired changesets to keep table growth bounded.
@@ -486,7 +614,8 @@ func scanChangesetRow(row pgx.Row) (BuilderChangeset, error) {
 	err := row.Scan(
 		&cs.ID, &cs.ProjectID, &cs.UserID, &cs.Fingerprint, &cs.EntityType, &cs.Op,
 		&cs.EntityID, &cs.VersionID, &beforeRaw, &afterRaw, &cs.RawSHA,
-		&cs.Destructive, &cs.ConfirmedBy, &cs.Applied, &cs.CreatedAt, &cs.ExpiresAt,
+		&cs.Destructive, &cs.ConfirmedBy, &cs.ApplyingAt, &cs.ApplyingLeaseID,
+		&cs.Applied, &cs.AppliedAt, &cs.CreatedAt, &cs.ExpiresAt,
 	)
 	if err != nil {
 		return BuilderChangeset{}, err

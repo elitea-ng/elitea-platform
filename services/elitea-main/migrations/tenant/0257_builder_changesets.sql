@@ -20,7 +20,10 @@ CREATE TABLE IF NOT EXISTS builder_changesets (
     raw_sha CHAR(64),
     destructive BOOLEAN NOT NULL DEFAULT FALSE,
     confirmed_by BIGINT,
+    applying_at TIMESTAMPTZ,
+    applying_lease_id CHAR(32),
     applied BOOLEAN NOT NULL DEFAULT FALSE,
+    applied_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT chk_builder_changesets_id CHECK (id ~ '^[0-9a-f]{32}$'),
@@ -28,13 +31,15 @@ CREATE TABLE IF NOT EXISTS builder_changesets (
     CONSTRAINT chk_builder_changesets_user_id CHECK (user_id > 0),
     CONSTRAINT chk_builder_changesets_fingerprint CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
     CONSTRAINT chk_builder_changesets_raw_sha CHECK (raw_sha IS NULL OR raw_sha ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT chk_builder_changesets_lease CHECK (applying_lease_id IS NULL OR applying_lease_id ~ '^[0-9a-f]{32}$'),
     CONSTRAINT chk_builder_changesets_entity_type CHECK (entity_type <> ''),
     CONSTRAINT chk_builder_changesets_op CHECK (op <> ''),
     CONSTRAINT chk_builder_changesets_expiry CHECK (expires_at > created_at)
 );
 
 CREATE INDEX IF NOT EXISTS ix_builder_changesets_pending
-    ON builder_changesets (project_id, user_id, fingerprint, expires_at);
+    ON builder_changesets (project_id, user_id, fingerprint, expires_at)
+    WHERE NOT applied;
 
 CREATE INDEX IF NOT EXISTS ix_builder_changesets_expires_at
     ON builder_changesets (expires_at);

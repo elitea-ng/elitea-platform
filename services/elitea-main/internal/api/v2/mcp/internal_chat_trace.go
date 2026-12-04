@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -221,7 +222,10 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 	if mgID, ok := integerArg(args["message_group_id"]); ok && mgID > 0 {
 		query.MessageGroupID = &mgID
 	}
-	if kind, ok := args["kind"].(string); ok {
+	if kind, ok := args["kind"].(string); ok && kind != "" {
+		if kind != "tool_call" && kind != "thinking_step" {
+			return internalNotificationBadRequest("invalid trace step kind")
+		}
 		query.Kind = kind
 	}
 	if limit, ok := integerArg(args["limit"]); ok {
@@ -312,12 +316,23 @@ func sanitizeTraceStep(step map[string]any) map[string]any {
 		if str, ok := redacted[textKey].(string); ok {
 			str = RedactCredentialString(str)
 			if len(str) > maxChatTraceFieldBytes {
-				str = str[:maxChatTraceFieldBytes] + "...[truncated]"
+				str = truncateUTF8Bytes(str, maxChatTraceFieldBytes) + "...[truncated]"
 			}
 			redacted[textKey] = str
 		}
 	}
 	return redacted
+}
+
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 func compactTraceStep(step map[string]any) map[string]any {

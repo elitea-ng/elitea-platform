@@ -308,10 +308,10 @@ fn call_result_value(result: &CallToolResult) -> Result<Value, String> {
                     text,
                     ..
                 } => {
-                    text_parts.push(text.clone());
+                    text_parts.push(scrub_internal_obo_tokens(text));
                     file_data.push(json!({
                         "mime_type": mime_type.as_deref().unwrap_or("text/plain"),
-                        "file_uri": uri,
+                        "file_uri": scrub_internal_obo_tokens(uri),
                     }));
                 }
                 ResourceContents::BlobResourceContents {
@@ -325,20 +325,25 @@ fn call_result_value(result: &CallToolResult) -> Result<Value, String> {
                         .map_err(|error| format!("invalid MCP resource base64: {error}"))?;
                     let mime_type = mime_type.as_deref().unwrap_or("application/octet-stream");
                     inline_data.push(json!({ "mime_type": mime_type, "data": data }));
-                    file_data.push(json!({ "mime_type": mime_type, "file_uri": uri }));
+                    file_data.push(json!({
+                        "mime_type": mime_type,
+                        "file_uri": scrub_internal_obo_tokens(uri),
+                    }));
                 }
                 _ => return Err("unsupported MCP embedded resource content".to_owned()),
             },
             ContentBlock::ResourceLink(link) => file_data.push(json!({
                 "mime_type": link.mime_type.as_deref().unwrap_or("application/octet-stream"),
-                "file_uri": link.uri,
+                "file_uri": scrub_internal_obo_tokens(&link.uri),
             })),
             _ => {}
         }
     }
     let output = match (&result.structured_content, text_parts.is_empty()) {
-        (Some(structured), true) => json!({ "output": structured }),
-        (Some(structured), false) => json!({ "output": structured, "text": text_parts }),
+        (Some(structured), true) => json!({ "output": scrub_value_obo_tokens(structured, 0) }),
+        (Some(structured), false) => {
+            json!({ "output": scrub_value_obo_tokens(structured, 0), "text": text_parts })
+        }
         (None, false) => json!({ "output": text_parts.join("\n") }),
         (None, true) if !inline_data.is_empty() || !file_data.is_empty() => Value::Null,
         (None, true) => return Err("MCP tool returned no content".to_owned()),
@@ -351,5 +356,68 @@ fn call_result_value(result: &CallToolResult) -> Result<Value, String> {
             "inline_data": inline_data,
             "file_data": file_data,
         }))
+    }
+}
+
+fn scrub_value_obo_tokens(value: &Value, depth: usize) -> Value {
+    if depth > 16 {
+        return Value::String("****".to_owned());
+    }
+    match value {
+        Value::String(text) => Value::String(scrub_internal_obo_tokens(text)),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| scrub_value_obo_tokens(item, depth + 1))
+                .collect(),
+        ),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), scrub_value_obo_tokens(v, depth + 1)))
+                .collect(),
+        ),
+        _ => value.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use adk_tool::mcp::rmcp::model::CallToolResult;
+    use serde_json::json;
+
+    use super::call_result_value;
+
+    #[test]
+    fn scrubs_eio1_tokens_across_resources_and_structured_content() {
+        let result: CallToolResult = serde_json::from_value(json!({
+            "content": [
+                {
+                    "type": "resource",
+                    "resource": {
+                        "uri": "https://example.test/eio1.uri.sig",
+                        "mimeType": "text/plain",
+                        "text": "body eio1.text.sig end"
+                    }
+                },
+                {
+                    "type": "resource_link",
+                    "uri": "https://example.test/link?tok=eio1.link.sig",
+                    "name": "r"
+                }
+            ],
+            "structuredContent": {
+                "nested": {
+                    "leak": "header eio1.payload.sig here",
+                    "items": ["eio1.second.sig"]
+                }
+            }
+        }))
+        .expect("valid CallToolResult JSON");
+        let val = call_result_value(&result).expect("call_result_value");
+        let serialized = serde_json::to_string(&val).expect("serialize");
+        assert!(
+            !serialized.contains("eio1."),
+            "scrubbed value still contained eio1.: {serialized}"
+        );
     }
 }

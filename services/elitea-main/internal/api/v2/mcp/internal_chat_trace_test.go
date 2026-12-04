@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -84,14 +85,16 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 				"api_key":    "sk-live-secret-123",
 				"max_tokens": 512,
 				"ref":        "{{secret.MY_KEY}}",
+				"cmd":        `curl -H "Authorization: Bearer inline-jwt-1" "https://svc:pw99@host.example?k=gho_inline007"`,
 			},
 			"tool_inputs": map[string]any{
+				"raw": "elmrt_run987 and -----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAK\n-----END RSA PRIVATE KEY-----",
 				"headers": map[string]any{
 					"Authorization": "Bearer secret-jwt-xyz",
 				},
 				"password": "hunter2",
 			},
-			"tool_output": "token leaked eio1.abc.def and sk-98765",
+			"tool_output": "token leaked \"eio1.abc.def\" and sk-98765 plus xoxb-slack99",
 		}
 	}
 
@@ -132,7 +135,7 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 		t.Fatalf("unexpected row count %d", decoded.Count)
 	}
 	bodyText := string(res.body)
-	for _, secret := range []string{"sk-live-secret-123", "secret-jwt-xyz", "hunter2", "eio1.abc.def", "sk-98765"} {
+	for _, secret := range []string{"sk-live-secret-123", "secret-jwt-xyz", "hunter2", "eio1.abc.def", "sk-98765", "inline-jwt-1", "pw99", "gho_inline007", "elmrt_run987", "MIIEowIBAAK", "xoxb-slack99"} {
 		if strings.Contains(bodyText, secret) {
 			t.Fatalf("unredacted secret %q in trace output: %s", secret, bodyText)
 		}
@@ -172,6 +175,35 @@ func TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds(t *testing.T) {
 	}
 	if !decoded.Truncated || decoded.Count >= 50 {
 		t.Fatalf("expected truncated < 50 rows, got truncated=%v count=%d", decoded.Truncated, decoded.Count)
+	}
+
+	// UTF-8 multi-byte boundary + invalid kind + deep nesting fail-closed tests.
+	badKindRes, err := executor.Execute(ctx, 7, 41, internalChatTraceSteps, map[string]any{
+		"conversation_id": 12,
+		"kind":            "unknown_kind",
+	})
+	if err != nil || badKindRes.status != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid trace kind, got status=%d err=%v", badKindRes.status, err)
+	}
+
+	utf8Long := strings.Repeat("🚀", (maxChatTraceFieldBytes/4)+20)
+	step := sanitizeTraceStep(map[string]any{"tool_output": utf8Long})
+	truncated, ok := step["tool_output"].(string)
+	if !ok || !utf8.ValidString(truncated) {
+		t.Fatalf("truncated tool_output must remain valid UTF-8, valid=%v", utf8.ValidString(truncated))
+	}
+
+	deep := any(map[string]any{"raw": "sk-deep-secret-999"})
+	for range maxSecretScanDepth + 3 {
+		deep = map[string]any{"nested": deep}
+	}
+	if _, flagged := ContainsCredentialMaterial(deep); !flagged {
+		t.Fatal("ContainsCredentialMaterial must fail closed past maxSecretScanDepth")
+	}
+	redactedDeep := RedactSecretFields(deep)
+	deepBytes, _ := json.Marshal(redactedDeep)
+	if strings.Contains(string(deepBytes), "sk-deep-secret-999") {
+		t.Fatalf("RedactSecretFields leaked value past maxSecretScanDepth: %s", deepBytes)
 	}
 }
 

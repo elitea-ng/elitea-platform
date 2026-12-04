@@ -1157,7 +1157,11 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
-	internalOBO, _, err := internalOBOAtBoot(os.Getenv, pool)
+	oboProfile := ""
+	if storedOIDCProvider || storedSAMLProvider {
+		oboProfile = "stored_identity_provider"
+	}
+	internalOBO, _, err := internalOBOAtBoot(os.Getenv, pool, oboProfile)
 	if err != nil {
 		return err
 	}
@@ -2492,6 +2496,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			ProjectTokenValidator:            runtimeProjectTokens,
 			ProjectSystemTokenSource:         runtimeSystemTokens,
 			RunTokens:                        runTokens.Issuer,
+			InternalOBO:                      internalOBO.Signer,
 			// elitea-vector's token introspection (ADR-0031) reads callback
 			// grants over the main pool, where the minting facades write them.
 			CallbackTokenFacts: dbrepos.NewCallbackTokenGrants(pool),

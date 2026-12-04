@@ -6,55 +6,44 @@ Branch: `feat/w3a-elitea-builder-obo` (base `58cc6329e`)
 ## 1. Business Behaviour & Deliberate Exclusions
 
 - **From Centry reference (`pylon_main/plugins/elitea_core/utils/internal_obo.py` & `utils/builder/{catalog,changeset,limits,prompts,service,store}.py`):**
-  - **Unified `elitea_core/builder` category:** exposes 5 strict-schema (`additionalProperties: false`) tools — `builder_find`, `builder_read`, `builder_propose`, `builder_apply`, and `builder_ref` — covering `agent`, `pipeline`, `skill`, `project_context`, `toolkit`, `model`, `configuration`, and `operation`.
-  - **Propose / Apply staging:** validates limits, `pipelinelimits`, and composition cycles at propose time, checks optimistic concurrency (`base_revision` SHA-256), deduplicates identical pending proposals by SHA-256 fingerprint (`30m` TTL), creates automatic backup versions before mutating `agent`/`pipeline` versions, and emits `audit.Event` (`audit.EventTypeAPI`) on apply.
-  - **Credential safety (`#7228`):** refuses raw secrets / secret-named fields / credential prefixes in `builder_propose` & `builder_apply` and hard-blocks `material_in` / `material_out` secret write/raw-read endpoints (`post_secrets_secrets`, `put_secrets_secret`, `/secrets/` mutators) with `CREDENTIALS_VIA_FORM`, while preserving `{{secret.*}}` vault references.
-  - **Internal OBO Run Token (`eio1.`):** binds signed tokens to `(ctx, actor_user_id, project_id, target_projects <= 16, allowed_operations ∈ {read, build, credentials, run}, epoch, exp <= execution lease)`, enforces live context & epoch verification (`VERDICT_TTL_S <= 5s`), strict `ENDPOINT_OPERATIONS` allowlist, and mTLS `InternalToolService` + `/app/{projectID}/mcp/*` route isolation (`403` on all non-MCP routes).
-  - **Chat trace inspection (`#612`):** `get_chat_trace_steps` under `elitea_core/chat` enforces `models.chat.conversation.details` + `projectID` + conversation visibility (uniform `404` on missing/foreign/private), bounded `<= 50` steps and `<= 32 KiB`, and deep secret-key redaction.
-- **Deliberately NOT ported from Centry:**
-  - Ephemeral process-local dev signing key fallback in non-dev/production deployments (`cmd/elitea-main/internal_obo.go:35` fails closed when missing in OIDC/auth-config/production/SaaS/runtime-enabled modes).
-  - Unfenced check-then-act changeset updates (`builder_changesets.go` uses atomic `UPDATE ... WHERE NOT applied AND expires_at > $4 AND (NOT destructive OR confirmed_by = $3) RETURNING ...`).
-  - Raw process env/header trust without verified credential + live DB claim/epoch check.
+  - **Unified `elitea_core/builder` category (`mcp_elitea_internal_builder`):** exposes 5 strict-schema (`additionalProperties: false`, validated at runtime with `jsonschema/v6`) tools — `builder_find`, `builder_read`, `builder_propose`, `builder_apply`, and `builder_ref` — covering `agent`, `pipeline`, `skill`, `project_context`, `toolkit`, `model`, `configuration`, and `operation`.
+  - **Propose / Confirm / Two-Phase Leased Apply:** validates limits, `pipelinelimits`, composition cycles, and supported `(entity_type, op)` upfront at propose time; checks optimistic concurrency (`base_revision` SHA-256 across all mutable entities including `project_context`); deduplicates identical pending proposals by SHA-256 fingerprint (`30m` TTL, indexed by partial pending index `WHERE NOT applied`); exposes interactive user-only `POST /api/v2/elitea_core/builder/changesets/{projectID}/{changesetID}/confirm` (`eio1.` and `CredentialKindRun` refused `403`); uses leased two-phase `ClaimApply -> CompleteApply / ReleaseClaim` (`60s` lease) so transient pre-mutation errors never permanently brick pending changesets, creates automatic backup versions before mutating `agent`/`pipeline` versions, and emits `audit.Event` (`audit.EventTypeAPI`) on apply.
+  - **Credential safety (`#7228`):** refuses raw secrets / secret-named fields / credential prefixes (including fail-closed depth capping and multi-pattern RE2 matching) in `builder_propose` & `builder_apply` and hard-blocks `material_in` / `material_out` secret write/raw-read endpoints (`post_secrets_secrets`, `put_secrets_secret`, `/secrets/` mutators) with `CREDENTIALS_VIA_FORM`, while preserving `{{secret.*}}` vault references.
+  - **Internal OBO Run Token (`eio1.`):** minted in `GetEliteaClientToken` (`EliteaClientTokenService`, gated by `accept_fields` `"internal-run-token"` and capped at `ResolveClaimLeaseExpiry`), propagated into `ClaimScopedEliteaContext` and `InternalOboMcpConnector` exclusively for internally served MCP connections; `InternalOBOVerifier` binds signed tokens to `(ctx, actor_user_id, project_id, target_projects <= 16, allowed_operations ∈ {read, build, credentials, run}, epoch, exp <= execution lease)`, validates `AuthType: "internal_obo"` + `CredentialKindRun` through `authsvc.PrincipalValidator` and `legacyrbac.PostgresResolver`, enforces live context & epoch (`VERDICT_TTL_S <= 5s`), strict `ENDPOINT_OPERATIONS` allowlist, HTTP `/app/{projectID}/mcp/*` isolation (`403` on all non-MCP routes), and gRPC `InternalToolService` checks across `ListTools`, `CallTool`, `InvokeToolkit`, `SearchCapabilities`, `DescribeCapability`, and `AdmitDelegatedLaunch` (preserving verified actor/claim bearer on downstream HTTP routes).
+  - **Chat trace inspection (`#612`):** `get_chat_trace_steps` under `elitea_core/chat` enforces `models.chat.conversation.details` + `projectID` + conversation visibility (uniform `404` on missing/foreign/private), strict `kind` allowlist (`tool_call` | `thinking_step`), bounded `<= 50` steps and `<= 32 KiB`, UTF-8 rune-safe field truncation (`<= 4 KiB`), and fail-closed deep secret redaction.
+- **Deliberately NOT ported from Centry & Hardening Additions (`W3A-OBO-01`..`W3A-OBO-03`):**
+  - `W3A-OBO-01` (Principal & gRPC hardening): `ValidateOBO` issues `AuthType: "internal_obo"` (`CredentialKindRun`) verified directly through `authsvc.PrincipalValidator` / `legacyrbac.PostgresResolver`; `InternalToolService` rejects conflicting/duplicate `x-elitea-internal-obo` headers or bearer mismatches, enforces OBO across orchestrator/capability RPCs, preserves actor bearers on `InvokeToolkit`, and startup fails closed in OIDC/SAML/auth-config/production/SaaS/runtime-enabled modes when signing keys are absent.
+  - `W3A-OBO-02` (Fail-closed redaction & scrubbing): `redact.go` fails closed past `maxSecretScanDepth` and scrubs inline PEM keys, URL userinfo, auth headers, and token prefixes across all string leaves; Rust `mcp_internal.rs` scrubs `TextResourceContents.text`, `uri`, and `structured_content` recursively.
+  - `W3A-OBO-03` (Apply lifecycle, TOCTOU & E2E minting): Two-phase `ClaimApply -> CompleteApply / ReleaseClaim` prevents permanent loss on pre-mutation failure while fencing concurrent applies; entity-specific RBAC & `application.update` and `project_context` optimistic revision checks run inside `builder_apply` alongside user-only `ConfirmChangeset` REST route; `EliteaClientTokenService` -> `runtime_context.rs` -> `ordinary.rs` (`InternalOboMcpConnector`) and `internal_mcp.go` (`elitea_builder`) wire real `eio1.` issuance and execution.
 
 ## 2. Changed Paths
 
-- Migrations & Schema:
+- Migrations, Schema & OpenAPI:
   - `services/elitea-main/migrations/tenant/0257_builder_changesets.sql` (new)
   - `services/elitea-main/internal/infra/db/migrations/001_initial.sql` (tenant schema convergence)
   - `services/elitea-main/internal/infra/db/migrate/manifest_test.go` (tenant head `257`)
-- Go Main — Internal OBO, Auth, gRPC & Startup:
-  - `services/elitea-main/internal/api/v2/mcp/internal_obo.go` (new)
-  - `services/elitea-main/internal/api/v2/mcp/internal_obo_test.go` (new)
-  - `services/elitea-main/internal/api/middleware/internal_obo.go` (new)
-  - `services/elitea-main/internal/api/middleware/auth.go`
-  - `services/elitea-main/internal/api/router.go`
-  - `services/elitea-main/internal/transport/internaltoolgrpc/server.go`
-  - `services/elitea-main/internal/transport/internaltoolgrpc/obo_test.go` (new)
-  - `services/elitea-main/cmd/elitea-main/internal_obo.go` (new)
-  - `services/elitea-main/cmd/elitea-main/internal_obo_test.go` (new)
-  - `services/elitea-main/cmd/elitea-main/main.go`
-  - `services/elitea-main/cmd/elitea-main/platform_listener.go`
-  - `services/elitea-main/cmd/elitea-main/signing_secret_guard.go`
-  - `services/elitea-main/cmd/elitea-main/surface_router_fields_test.go`
+  - `services/elitea-main/api/openapi/v2.yaml` + `services/elitea-main/internal/api/generated/api.gen.go` (`oapi-codegen@v2.7.2`)
+- Go Main — Internal OBO, Auth, Storage, gRPC & Startup:
+  - `services/elitea-main/internal/api/v2/mcp/internal_obo.go` (new) & `internal_obo_test.go` (new)
+  - `services/elitea-main/internal/api/middleware/internal_obo.go` (new) & `auth.go`
+  - `services/elitea-main/internal/infra/authsvc/internal_obo_principal_test.go` (new)
+  - `services/elitea-main/internal/infra/legacyrbac/internal_obo_resolver_test.go` (new)
+  - `services/elitea-main/internal/infra/storage/{index_runtime_context.go,postgres_index_runtime_context.go,runtime_workspace_context.go,content_server.go,internal_obo_runtime_context_test.go}`
+  - `services/elitea-main/internal/runtimecomposition/composition.go`
+  - `services/elitea-main/internal/mcpregistry/internal_builders.go`
+  - `services/elitea-main/internal/application/agentexecution/{internal_mcp.go,internal_mcp_test.go}`
+  - `services/elitea-main/internal/api/{router.go,production_router_test.go}`
+  - `services/elitea-main/internal/transport/internaltoolgrpc/{server.go,obo_test.go}`
+  - `services/elitea-main/cmd/elitea-main/{internal_obo.go,internal_obo_test.go,main.go,platform_listener.go,signing_secret_guard.go,surface_router_fields_test.go}`
 - Go Main — Unified Builder, Redactor & Chat Trace Inspection:
-  - `services/elitea-main/internal/api/v2/mcp/redact.go` (new)
-  - `services/elitea-main/internal/api/v2/mcp/builder_changesets.go` (new)
-  - `services/elitea-main/internal/api/v2/mcp/builder_catalog.go` (new)
-  - `services/elitea-main/internal/api/v2/mcp/builder_execute.go` (new)
-  - `services/elitea-main/internal/api/v2/mcp/builder_test.go` (new)
-  - `services/elitea-main/internal/api/v2/mcp/builder_postgres_integration_test.go` (new)
-  - `services/elitea-main/internal/api/v2/mcp/internal_chat_catalog.go`
-  - `services/elitea-main/internal/api/v2/mcp/internal_chat_trace.go` (new)
-  - `services/elitea-main/internal/api/v2/mcp/internal_chat_execute.go`
-  - `services/elitea-main/internal/api/v2/mcp/internal_chat_test.go`
-  - `services/elitea-main/internal/api/v2/mcp/internal_chat_trace_test.go` (new)
+  - `services/elitea-main/internal/api/v2/mcp/{redact.go,builder_changesets.go,builder_catalog.go,builder_execute.go,builder_test.go,builder_postgres_integration_test.go}`
+  - `services/elitea-main/internal/api/v2/mcp/{internal_chat_catalog.go,internal_chat_trace.go,internal_chat_execute.go,internal_chat_test.go,internal_chat_trace_test.go}`
   - `services/elitea-main/internal/api/v2/mcp/{scope.go,catalog.go,handler.go,server.go}`
 - Rust Platform RPC, Agent Runtime & Worker:
-  - `libs/rust/platform-rpc/src/lib.rs`
-  - `libs/rust/platform-rpc/src/internal_tools.rs`
-  - `libs/rust/agent-runtime/src/toolkits/mcp.rs`
-  - `libs/rust/agent-runtime/src/toolkits/mcp_internal.rs`
-  - `services/elitea-worker-rust/src/agents/internal_tools.rs`
+  - `libs/rust/platform-rpc/src/{lib.rs,internal_tools.rs}`
+  - `libs/rust/agent-runtime/src/toolkits/{mcp.rs,mcp/governed.rs,mcp_internal.rs,mod.rs,snapshot.rs}`
+  - `services/elitea-worker-rust/src/agents/{internal_tools.rs,ordinary.rs}`
+  - `services/elitea-worker-rust/src/transport/{runtime_context.rs,runtime_context_tests.rs,runtime_context_workspace_tests.rs}`
 
 ## 3. Enforced Properties & §3a Proving Tests
 
@@ -62,60 +51,61 @@ Branch: `feat/w3a-elitea-builder-obo` (base `58cc6329e`)
 | Mechanism | Location | Proving Test | Observed Result |
 | --- | --- | --- | --- |
 | Bounded `CachedContextChecker` (`VERDICT_TTL_S <= 5s`, max `4096` entries) | `services/elitea-main/internal/api/v2/mcp/internal_obo.go:349-410` | `TestInternalOBOEpochRevocationAndVerdictTTL` | 1 backend check per cache window (`calls == 1`); clamps `30s` request to `<= 5s` |
-| Bounded `builder_find` (`limit <= 10`) & one-time session playbook | `services/elitea-main/internal/api/v2/mcp/builder_execute.go:196-254` | `TestBuilderUpdateOptimisticLockPlaybookAndOBO` | Playbook returned once per `Mcp-Session-Id`, omitted on repeat |
-| Bounded `get_chat_trace_steps` (`<= 50` steps, `<= 32 KiB`, `<= 4 KiB`/field) & light list default | `services/elitea-main/internal/api/v2/mcp/internal_chat_trace.go:261-318` | `TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds` | 60-step & 50×1.5 KiB payloads capped `<= 32768` bytes with `truncated=true` |
-| Bounded TTL sweep (`LIMIT <= 256` per sweep) + index on `(expires_at)` | `services/elitea-main/internal/api/v2/mcp/builder_changesets.go:457-478` | `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep` | PG integration test (skipped without `ELITEA_TEST_DATABASE_URL`) |
+| Bounded `builder_find` (`limit <= 10`) & one-time session playbook | `services/elitea-main/internal/api/v2/mcp/builder_execute.go:340-415` | `TestBuilderUpdateOptimisticLockPlaybookAndOBO` | Playbook returned once per `Mcp-Session-Id`, omitted on repeat |
+| Bounded `get_chat_trace_steps` (`<= 50` steps, `<= 32 KiB`, `<= 4 KiB` rune-safe field) | `services/elitea-main/internal/api/v2/mcp/internal_chat_trace.go:261-345` | `TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds` | 60-step & 50×1.5 KiB payloads capped `<= 32768` bytes with `truncated=true`, valid UTF-8 truncation |
+| Bounded TTL sweep (`LIMIT <= 256` per sweep) + partial index `WHERE NOT applied` | `services/elitea-main/migrations/tenant/0257_builder_changesets.sql`, `builder_changesets.go:530-560` | `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep` | PG integration test (skipped without `ELITEA_TEST_DATABASE_URL`) |
 
 ### Durability
 | Mechanism | Location | Proving Test | Observed Result |
 | --- | --- | --- | --- |
-| Tenant table `builder_changesets` + partial pending fingerprint index | `services/elitea-main/migrations/tenant/0257_builder_changesets.sql` | `go test -race ./internal/infra/db/migrate ./internal/infra/db/migrations` | Full migration & `001_initial.sql` convergence passed |
-| Atomic single-winner `ClaimApply` (`UPDATE ... WHERE NOT applied AND expires_at > $4 AND (NOT destructive OR confirmed_by = $3)`) | `services/elitea-main/internal/api/v2/mcp/builder_changesets.go:210-227, 415-454` | `TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix` | 16 concurrent goroutines: `successes=1`, `failures=15`, `createCount=1`, 1 `audit.Event` |
-| Optimistic revision lock (`base_revision` SHA-256) & automatic backup version on agent/pipeline update | `services/elitea-main/internal/api/v2/mcp/builder_execute.go:865-871, 1089-1114` | `TestBuilderUpdateOptimisticLockPlaybookAndOBO` | Stale `base_revision` rejected (`status=conflict`); matched apply returns `backup_version_id` |
+| Tenant table `builder_changesets` (`applying_at`, `applying_lease_id`, `applied_at`, partial pending index) | `services/elitea-main/migrations/tenant/0257_builder_changesets.sql` | `go test -race -count=1 ./internal/infra/db/migrate ./internal/infra/db/migrations` | Full migration & `001_initial.sql` convergence passed |
+| Two-phase leased `ClaimApply` -> `CompleteApply` / `ReleaseClaim` (`60s` lease) | `services/elitea-main/internal/api/v2/mcp/builder_changesets.go:485-535`, `builder_execute.go:1185-1260` | `TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix`, `TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock` | 16 goroutines: `successes=1`, `failures=15`, `createCount=1`; transient pre-mutation `503` releases lease and succeeds cleanly on retry |
+| Optimistic revision lock (`base_revision` SHA-256 across all mutable entities incl. `project_context`) & backup versions | `services/elitea-main/internal/api/v2/mcp/builder_execute.go:1145-1184` | `TestBuilderUpdateOptimisticLockPlaybookAndOBO`, `TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock` | Stale revisions (agent and external `project_context` edit) return `409 conflict`; matched apply returns `backup_version_id` |
 
 ### Resilience
 | Mechanism | Location | Proving Test | Observed Result |
 | --- | --- | --- | --- |
-| Strict schemas (`additionalProperties: false`), `pipelinelimits.Check`, & `applicationcomposition` cycle refusal | `services/elitea-main/internal/api/v2/mcp/builder_catalog.go`, `builder_execute.go:986-1035` | `TestUnifiedBuilderSchemasAndCatalog`, `TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs` | 5/5 tools strict; recursive `LoopPipe` cycle refused before persistence |
-| Bounded token (`<= 4096` B), `target_projects <= 16`, lease-capped `exp`, no caching of revoked/errored verdicts | `services/elitea-main/internal/api/v2/mcp/internal_obo.go:198-286, 379-396` | `TestInternalOBOTokenMintVerifyAndConstraints`, `TestInternalOBOEpochRevocationAndVerdictTTL` | >16 targets & expired lease refused; `Alive=false` triggers uncached re-checks |
-| Backward-compatible Rust `"elitea_builder"` + `skills_builder` + `project_context_builder` | `services/elitea-worker-rust/src/agents/internal_tools.rs:33, 195-200` | `the_two_builder_modules_toggle_independently` | 24/24 `agents::internal_tools` tests green; zero catalogue drift in Main |
+| Strict `jsonschema/v6` argument validation, upfront `(entity_type, op)` check, `pipelinelimits.Check`, & cycle refusal | `services/elitea-main/internal/api/v2/mcp/builder_execute.go:187-245, 920-950, 1045-1095` | `TestUnifiedBuilderSchemasAndCatalog`, `TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs`, `TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock` | Unknown fields, unsupported `(toolkit, update)`, and `LoopPipe` cycles refused upfront before changeset staging |
+| Bounded token (`<= 4096` B), `target_projects <= 16` unique, lease-capped `exp`, no caching of revoked verdicts | `services/elitea-main/internal/api/v2/mcp/internal_obo.go:121-155, 200-290` | `TestInternalOBOTokenMintVerifyAndConstraints`, `TestInternalOBOEpochRevocationAndVerdictTTL` | >16 / duplicate targets & expired lease refused; `Alive=false` triggers uncached re-checks |
+| Rolling-compatible `accept_fields` `"internal-run-token"` + per-execution `InternalOboMcpConnector` + `"elitea_builder"` | `storage/content_server.go:590-605`, `runtime_context.rs:162`, `mcp.rs:640-690`, `internal_mcp.go:52-60` | `TestResolveAcceptingMintsInternalOBORunTokenOnlyWhenAccepted`, `attaches_internal_run_token_only_to_internally_served_mcp_connections`, `TestCurrentInternalMCPSelectionBecomesExecutableReferences` | Unaccepted omits key; accepted mints claim-bound `eio1.`; `eio1.` attaches solely to internal MCP connections |
 
 ### Security (§3a Coverage)
 | Requirement | Enforced Mechanism | Proving Test |
 | --- | --- | --- |
-| **Authorization matrix** (owner, member/viewer, foreign project, other user, unauth, revoked epoch) | `builder_execute.go:154-175, 1056-1088`; `internal_chat_trace.go:203-220`; `internal_obo.go:513-539` | `TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix`, `TestGetChatTraceStepsAuthorizationMatrixAndUniform404`, `TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat` |
-| **Uniform 404 visibility** on missing/foreign/private conversations | `internal_chat_trace.go:205-220` | `TestGetChatTraceStepsAuthorizationMatrixAndUniform404` |
-| **Route & gRPC isolation** (`eio1.` rejected `403` outside `/app/{projectID}/mcp/*`; verified at `InternalToolService` alongside mTLS) | `internal/api/middleware/internal_obo.go:38-80`; `internal/transport/internaltoolgrpc/server.go:510-531` | `TestInternalOBORouteIsolationInAuthMiddleware`, `TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat` |
-| **`CREDENTIALS_VIA_FORM` (`#7228`)** raw secret refusal & `material_in`/`material_out` hard block | `redact.go:225-268`; `internal_obo.go:697-745`; `builder_execute.go:793-812, 1077-1088` | `TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs`, `TestInternalOBOEndpointAllowlistAndMaterialRefusal` |
-| **Deep secret-key redaction & token scrubbing** (`****`, zero `eio1.` leaks in Rust logs/errors/LLM context) | `redact.go:153-222`; `libs/rust/platform-rpc/src/lib.rs:110-166`; `libs/rust/agent-runtime/src/toolkits/mcp_internal.rs`; `internal_tools.rs:654-669` | `TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds`, `internal_run_token_is_redacted_and_scrubbed`, `obo_token_attaches_only_in_sensitive_grpc_metadata` |
-| **Fail-closed startup** when OBO signing key missing/weak or ephemeral opt-out used in non-dev/production | `cmd/elitea-main/internal_obo.go:35-115`; `cmd/elitea-main/signing_secret_guard.go:41` | `TestInternalOBOKeyFromEnvFailClosedInNonDevProfile`, `TestInternalOBOKeyFromEnvAcceptsStrongExplicitKeyAndFile` |
+| **Authorization matrix** (entity-specific RBAC + `application.update`, `ConfirmChangeset` session-only REST route, principal validator & legacy RBAC) | `builder_execute.go:187-335, 1829-1905`; `internal_obo.go:559-575`; `internal_chat_trace.go:203-220` | `TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix`, `TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock`, `TestPrincipalValidatorInternalOBOUsesActiveUserLookupAndPreservesCredentialKindRun`, `TestPostgresResolverInternalOBOResolvesProjectAndEmptyAdmin` |
+| **Uniform 404 visibility** on missing/foreign/private conversations & foreign changesets | `internal_chat_trace.go:205-220`; `builder_execute.go:1866-1872` | `TestGetChatTraceStepsAuthorizationMatrixAndUniform404`, `TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock` |
+| **Route & gRPC isolation** (`eio1.` rejected `403` outside `/app/{projectID}/mcp/*`, duplicate/mismatch metadata refused, OBO enforced across all `InternalToolService` RPCs with actor bearer preserved on `InvokeToolkit`) | `internal/api/middleware/internal_obo.go:38-80`; `internal/transport/internaltoolgrpc/server.go:235-275, 340-460, 495-535` | `TestInternalOBORouteIsolationInAuthMiddleware`, `TestInternalToolServiceEnforcesOBOTokenAndKeepsBearerCompat` |
+| **`CREDENTIALS_VIA_FORM` (`#7228`)** raw secret refusal & `material_in`/`material_out` hard block | `redact.go:235-295`; `internal_obo.go:715-765`; `builder_execute.go:880-915` | `TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs`, `TestInternalOBOEndpointAllowlistAndMaterialRefusal` |
+| **Fail-closed redaction & scrubbing** (`maxSecretScanDepth` fail-closed, PEM/userinfo/Bearer/prefix RE2 masks across all string leaves, Rust `TextResourceContents`/`uri`/`structured_content`) | `redact.go:166-260`; `libs/rust/platform-rpc/src/lib.rs:110-166`; `libs/rust/agent-runtime/src/toolkits/mcp_internal.rs:305-395` | `TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds`, `internal_run_token_is_redacted_and_scrubbed`, `scrubs_eio1_tokens_across_resources_and_structured_content` |
+| **Fail-closed startup** when OBO signing key missing/weak or ephemeral opt-out used in OIDC/SAML/production/SaaS/runtime-enabled profiles | `cmd/elitea-main/internal_obo.go:35-120`; `cmd/elitea-main/main.go:1107-1114` | `TestInternalOBOKeyFromEnvFailClosedInNonDevProfile`, `TestInternalOBOAtBootSignerWiresIntoEliteaClientTokenService` |
 
 ## 4. Recovery Guarantees (§2 Matrix — Zero `L`)
 
 | Component × Phase | Class | Enforcing Code (`path:line`) | Proving Test |
 | --- | --- | --- | --- |
-| Main × `builder_propose` (crash/retry) | **I — Idempotent retry** | `services/elitea-main/internal/api/v2/mcp/builder_changesets.go:322-375`, `builder_execute.go:942-975` | `TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs` |
-| Main × `builder_apply` (concurrent/duplicate retry after crash) | **I — Idempotent retry** | `services/elitea-main/internal/api/v2/mcp/builder_changesets.go:210-227, 415-454` | `TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix`, `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep` |
-| Main / PG × `builder_apply` (stale revision, missing confirmation, revoked OBO epoch, missing startup key) | **F — Typed failure** | `services/elitea-main/internal/api/v2/mcp/builder_execute.go:1066-1114`, `internal_obo.go:513-539`, `cmd/elitea-main/internal_obo.go:99-106` | `TestBuilderUpdateOptimisticLockPlaybookAndOBO`, `TestInternalOBOEpochRevocationAndVerdictTTL`, `TestInternalOBOKeyFromEnvFailClosedInNonDevProfile` |
-| Worker / gRPC × `InternalToolService` OBO call (crash / scrub) | **I — Idempotent retry / F — Typed failure** | `libs/rust/platform-rpc/src/internal_tools.rs:208-297`, `libs/rust/agent-runtime/src/toolkits/mcp_internal.rs:128-285` | `obo_token_attaches_only_in_sensitive_grpc_metadata`, `internal_run_token_is_redacted_and_scrubbed` |
+| Main × `builder_propose` (crash/retry) | **I — Idempotent retry** | `services/elitea-main/internal/api/v2/mcp/builder_changesets.go:340-415`, `builder_execute.go:1010-1055` | `TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs` |
+| Main × `builder_apply` (pre-mutation failure / concurrent / crash takeover) | **I — Idempotent retry** | `services/elitea-main/internal/api/v2/mcp/builder_changesets.go:485-555`, `builder_execute.go:1185-1260` | `TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix`, `TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock` |
+| Main / PG × `builder_apply` (stale revision, missing confirmation, revoked OBO epoch, missing startup key) | **F — Typed failure** | `services/elitea-main/internal/api/v2/mcp/builder_execute.go:1130-1184`, `internal_obo.go:520-555`, `cmd/elitea-main/internal_obo.go:99-115` | `TestBuilderUpdateOptimisticLockPlaybookAndOBO`, `TestInternalOBOEpochRevocationAndVerdictTTL`, `TestInternalOBOKeyFromEnvFailClosedInNonDevProfile` |
+| Worker / gRPC × `InternalToolService` OBO call (crash / scrub) | **I — Idempotent retry / F — Typed failure** | `libs/rust/platform-rpc/src/internal_tools.rs:208-297`, `libs/rust/agent-runtime/src/toolkits/mcp_internal.rs:128-395` | `obo_token_attaches_only_in_sensitive_grpc_metadata`, `internal_run_token_is_redacted_and_scrubbed`, `scrubs_eio1_tokens_across_resources_and_structured_content` |
 
 ## 5. Verification Results, Skips & Honest Fixture Statement
 
-- **Test execution (post-final-edit):**
-  - `go test -race ./internal/api/v2/mcp/... ./internal/infra/db/migrate ./internal/transport/internaltoolgrpc/... ./cmd/elitea-main/... ./internal/api/middleware/...`: **PASS** across all packages (`mcp`: all unit tests including `TestUnifiedBuilderSchemasAndCatalog`, `TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs`, `TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix`, `TestBuilderUpdateOptimisticLockPlaybookAndOBO`, `TestGetChatTraceStepsRedactsSecretsAndEnforcesBounds`, `TestGetChatTraceStepsAuthorizationMatrixAndUniform404`, `TestInternalOBOTokenMintVerifyAndConstraints`, `TestInternalOBOEpochRevocationAndVerdictTTL`, `TestInternalOBOEndpointAllowlistAndMaterialRefusal`, `TestInternalOBORouteIsolationInAuthMiddleware`, all `TestInternalChat*`).
-  - `go test -race ./internal/infra/db/migrate ./internal/infra/db/migrations ./internal/application/agentexecution ./internal/infra/db/repos ./internal/audit/... ./internal/api/v2/toolkits/...`: **PASS** (including `TestCatalogueInternalToolListMatchesTheSQLGate`, `TestEveryEventTypeIsInTheVocabulary`).
-  - **PostgreSQL-gated integration tests SKIPPED** (`ELITEA_TEST_DATABASE_URL` unset in this worktree environment): `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep` (verified explicitly: `SKIP: set ELITEA_TEST_DATABASE_URL`).
-  - `~/go/bin/govulncheck ./...` (`services/elitea-main`): **PASS** (`0 vulnerabilities found` in imported/called symbols; 1 unused std/module note pre-existing).
-  - `cargo test --offline --locked --lib -- agents::internal_tools` (`services/elitea-worker-rust`): **24 passed; 0 failed** (`3436 filtered out`).
-  - `cargo clippy --offline --locked --lib --tests -- -D warnings` (`services/elitea-worker-rust`): **PASS** (exit 0).
-  - `cargo test --offline --lib` (`libs/rust/platform-rpc`): **6 passed; 0 failed**.
+- **Test & Audit Execution (post-final-edit):**
+  - `go test -race -count=1 ./internal/api/v2/mcp/... ./internal/infra/db/migrate ./internal/infra/db/migrations ./internal/infra/authsvc/... ./internal/infra/legacyrbac/... ./internal/infra/storage/... ./internal/transport/internaltoolgrpc/... ./cmd/elitea-main/... ./internal/api/middleware/... ./internal/application/agentexecution ./internal/mcpregistry/... ./internal/runtimecomposition/... ./internal/api/oapiserver`: **PASS** across all 18 packages (0 failures).
+  - `go test -race -count=1 ./internal/api`: **PASS** (`110.212s`, including `TestProductionRouterMatchesMainComposedRouteSurface`).
+  - `~/go/bin/govulncheck ./...` (`services/elitea-main`): **PASS** (`0` vulnerabilities in imported/called symbols; 1 uncalled module advisory pre-existing).
+  - `cargo clippy --offline --locked --lib --tests -- -D warnings` (`libs/rust` and `services/elitea-worker-rust`): **PASS** (exit 0).
+  - `cargo test --offline --locked -p elitea-platform-rpc -p elitea-agent-runtime --lib`: **PASS** (`elitea-agent-runtime`: **1,963 passed, 0 failed, 1 ignored** in `19.69s`; `elitea-platform-rpc`: **6 passed, 0 failed** in `0.00s`).
+  - `cargo test --offline --locked --lib -- agents::internal_tools transport::runtime_context` (`services/elitea-worker-rust`): **PASS** (**62 passed, 0 failed**, `3,399` filtered out in `0.13s`).
   - `cargo deny --offline --all-features check advisories` (`services/elitea-worker-rust`): **PASS** (`advisories ok`).
-  - Secret scan across `git diff` + untracked files: `FULL_SECRET_SCAN_CLEAN`.
+- **Skipped / Environment Boundaries:**
+  - PostgreSQL-gated integration tests skipped cleanly (`ELITEA_TEST_DATABASE_URL` unset): `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep`.
+  - Unrelated package `internal/api/v2/eliteacore`: pre-existing failure in `TestBlueprintsImportRoundTrip` (`the blueprints hold 0 agents; at least one is required` — missing blueprints directory).
 - **Fixtures & Real-Browser Status:**
-  - All unit and race tests in this PR run against deterministic in-memory stores/HTTP probes (`MemoryBuilderChangesetStore`, `rolePermissionResolver`, `fakeContextChecker`, `stubBuilderAppExecutor`). No Docker/Kind stack or browser rehearsal was booted in this PR scope.
+  - All unit and race tests in this PR run against deterministic in-memory stores/HTTP probes/stubs (`MemoryBuilderChangesetStore`, `rolePermissionResolver`, `fakeContextChecker`, `stubBuilderAppExecutor`). No Docker/Kind stack or browser rehearsal was booted in this PR scope.
 
 ## 6. Follow-Ups
 
-1. Run `go test -race ./internal/api/v2/mcp/... -run Postgres` with `ELITEA_TEST_DATABASE_URL` against a migrated PostgreSQL 18 instance to verify `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep` and `PostgresContextChecker` end-to-end.
+1. Run `go test -race ./internal/api/v2/mcp/... -run Postgres` with `ELITEA_TEST_DATABASE_URL` against PostgreSQL 18 to exercise `TestPostgresBuilderChangesetsAtomicClaimAndTTLSweep` and `PostgresContextChecker` live.
 2. PR 3-D will register pipeline node reference docs via `mcp.RegisterBuilderRefDoc(...)` and wire the Web UI `elitea_builder` toggle + synchronized drift-test lists (`internalTools.ts`, `agent_chat.sql`, `start.go`, `capabilities_handler.go`).
 3. Boot a disposable real-model stack to record live browser + `eio1.` OBO end-to-end evidence.

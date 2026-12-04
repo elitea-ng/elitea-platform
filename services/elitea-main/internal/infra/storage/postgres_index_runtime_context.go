@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -118,6 +119,33 @@ WHERE j.execution_id = $1 AND j.generation = $2`,
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized
 	}
 	return authorization, nil
+}
+
+// ResolveClaimLeaseExpiry reads the active lease expiry for a verified claim
+// so minted eio1. internal OBO tokens are capped at the execution lease.
+func (r *PostgresContentRepository) ResolveClaimLeaseExpiry(ctx context.Context, claim ContentClaim) (time.Time, error) {
+	if r == nil || r.store == nil {
+		return time.Time{}, ErrContentUnavailable
+	}
+	var leaseExp time.Time
+	err := r.store.QueryRow(ctx, `
+SELECT lease_expires_at
+FROM elitea_runtime.execution_claims
+WHERE claim_id = $1
+  AND execution_id = $2
+  AND generation = $3
+  AND fence_token = $4
+  AND released_at IS NULL
+  AND lease_expires_at > clock_timestamp()`,
+		claim.ClaimID, claim.ExecutionID, claim.Generation, claim.FenceToken,
+	).Scan(&leaseExp)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return time.Time{}, ErrContentUnauthorized
+		}
+		return time.Time{}, err
+	}
+	return leaseExp, nil
 }
 
 // PublicRuntimeClaimScope is what a live agent claim, named on a public API
