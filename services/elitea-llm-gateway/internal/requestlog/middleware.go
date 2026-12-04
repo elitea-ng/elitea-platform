@@ -36,11 +36,13 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
 
 // Identity headers, mirrored from internal/llmproxy. They are read rather than
@@ -338,6 +340,33 @@ type statusRecorder struct {
 	status    int
 	written   bool
 	errorCode string
+	// refusalCode is the gateway's specific refusal code (a
+	// gatewaycodes.Code* value), which error_code may not hold: the log
+	// keeps the error TYPE when there is one. It feeds the refusal reason
+	// of the labelled metrics only.
+	refusalCode string
+}
+
+// RefusalCodeSetter is implemented by the request log's response writer:
+// a handler that refuses names its specific refusal code here, for the
+// refusal reason of gateway_refusals_total (ADR-0058 E1.10a).
+type RefusalCodeSetter interface{ SetRefusalCode(code string) }
+
+// SetRefusalCode records the refusal code. First write wins, as for
+// SetErrorCode.
+func (w *statusRecorder) SetRefusalCode(code string) {
+	if w.refusalCode == "" {
+		w.refusalCode = code
+	}
+}
+
+// refusalCode is what the refusal reason is mapped from: the specific
+// refusal code when a handler named one, else the logged error code.
+func refusalCodeFor(enrichment *snapshot, recording *statusRecorder) string {
+	if recording.refusalCode != "" {
+		return recording.refusalCode
+	}
+	return errorCodeFor(enrichment, recording)
 }
 
 // SetErrorCode records the gateway's error TYPE. First write wins: the first
@@ -416,13 +445,46 @@ func (w *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return hijacker.Hijack()
 }
 
-// Middleware records one row per request.
-//
-// A nil recorder returns the handler unwrapped, so a deployment with no log
-// pays nothing — not even the wrapper's allocation.
+// Middleware records one row per request. It is MiddlewareWithClasses
+// with every route in class other.
 func Middleware(recorder *Recorder) func(http.Handler) http.Handler {
+	return MiddlewareWithClasses(recorder, nil)
+}
+
+// RouteClassifier answers the route class (internal/metrics.RouteClasses)
+// of a method and chi pattern.
+type RouteClassifier func(method, pattern string) string
+
+// MiddlewareWithClasses records one row per request and counts it on the
+// labelled metrics (ADR-0058 E1.10a: requests, latency, refusals by reason,
+// guardrail outcomes) at the one place that sees the final status and
+// error code, so the metrics cannot drift from the log. classify gives the
+// route class; nil means other.
+//
+// A nil recorder writes no row and keeps no enrichment, so a deployment
+// with no log pays only the counting wrapper; its refusal reasons come from
+// the error code the response writer recorded.
+func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(http.Handler) http.Handler {
+	routeClass := func(r *http.Request) string {
+		if classify == nil {
+			return metrics.Other
+		}
+		return classify(r.Method, routePattern(r))
+	}
 	if recorder == nil {
-		return func(next http.Handler) http.Handler { return next }
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				started := time.Now()
+				recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+				defer func() {
+					metrics.ObserveRequest(metrics.RequestFacts{
+						RouteClass: routeClass(r), Status: recording.status,
+						ErrorCode: refusalCodeFor(&snapshot{}, recording), Duration: time.Since(started),
+					})
+				}()
+				next.ServeHTTP(recording, r)
+			})
+		}
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -440,6 +502,7 @@ func Middleware(recorder *Recorder) func(http.Handler) http.Handler {
 			// silently-empty response.
 			defer func() {
 				final := enrichment.seal()
+				elapsed := recorder.now().Sub(started)
 				recorder.Record(Record{
 					EventID:     enrichment.eventID,
 					OccurredAt:  started,
@@ -448,7 +511,7 @@ func Middleware(recorder *Recorder) func(http.Handler) http.Handler {
 					Route:       routePattern(request),
 					Method:      r.Method,
 					Status:      recording.status,
-					Duration:    recorder.now().Sub(started),
+					Duration:    elapsed,
 					Provider:    final.provider,
 					Model:       final.model,
 					Streaming:   final.streaming,
@@ -467,6 +530,14 @@ func Middleware(recorder *Recorder) func(http.Handler) http.Handler {
 					Image:           final.image,
 					Guardrails:      final.guardrails,
 				})
+				facts := metrics.RequestFacts{
+					RouteClass: routeClass(request), Status: recording.status,
+					ErrorCode: refusalCodeFor(&final, recording), Duration: elapsed,
+				}
+				for _, v := range final.guardrails {
+					facts.Verdicts = append(facts.Verdicts, metrics.Verdict{Stage: v.Stage, Outcome: v.Outcome})
+				}
+				metrics.ObserveRequest(facts)
 			}()
 
 			next.ServeHTTP(recording, request)

@@ -247,6 +247,7 @@ func (h *Handler) writeBudgetVerdictRefusal(w http.ResponseWriter, ctx context.C
 	if v.retryAfter > 0 {
 		w.Header().Set("Retry-After", strconv.FormatInt(int64(v.retryAfter/time.Second)+1, 10))
 	}
+	setRefusalCode(w, errCode)
 	writeBudgetRefusal(w, v)
 }
 

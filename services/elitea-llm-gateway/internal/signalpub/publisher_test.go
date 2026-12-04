@@ -19,6 +19,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalkeys"
 )
@@ -255,7 +256,11 @@ func (failingLookup) LookupAgent(context.Context, string) (policy.AgentRef, bool
 func TestRefusedAndFailedPublishesMoveTheFailureCounterByType(t *testing.T) {
 	refused := &fakeTransport{err: &jetstream.APIError{Code: 503, ErrorCode: 10077, Description: "maximum bytes exceeded"}}
 	p := newTestPublisher(t, Config{Transport: func() Transport { return refused }})
-	before := publishFailedTotal.Value()
+	types := []string{"content.provider_refusal", "egress.host_refused", "access.authn_failed"}
+	before := map[string]uint64{}
+	for _, ty := range types {
+		before[ty] = metrics.SignalPublishFailed.Value(ty)
+	}
 	p.Publish(testSignal(t, 1, "content.provider_refusal"))
 	waitFor(t, func() bool { return countOf(p.Failed(), "content.provider_refusal", ReasonRefused) == 1 })
 
@@ -268,8 +273,10 @@ func TestRefusedAndFailedPublishesMoveTheFailureCounterByType(t *testing.T) {
 	p3.Publish(testSignal(t, 3, "access.authn_failed"))
 	waitFor(t, func() bool { return countOf(p3.Failed(), "access.authn_failed", ReasonNoNATS) == 1 })
 
-	if got := publishFailedTotal.Value() - before; got != 3 {
-		t.Errorf("%s moved by %d, want 3", MetricPublishFailed, got)
+	for _, ty := range types {
+		if got := metrics.SignalPublishFailed.Value(ty) - before[ty]; got != 1 {
+			t.Errorf("%s{type=%q} moved by %d, want 1", MetricPublishFailed, ty, got)
+		}
 	}
 }
 

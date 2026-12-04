@@ -594,7 +594,7 @@ func (h *Handler) requestContext(w http.ResponseWriter, r *http.Request, streami
 // watcher deterministically.
 func (h *Handler) buildContext(w http.ResponseWriter, r *http.Request, detach bool) (*schemas.BifrostContext, *streamCancel, bool) {
 	if !h.verifyIdentity(r.Header) {
-		writeError(w, http.StatusForbidden, "permission_error", "invalid identity signature", "")
+		writeIdentityRefusal(w)
 		return nil, nil, false
 	}
 
@@ -1110,7 +1110,7 @@ func (h *Handler) Model(w http.ResponseWriter, r *http.Request) {
 // set), never an error.
 func (h *Handler) modelsProjectID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if !h.verifyIdentity(r.Header) {
-		writeError(w, http.StatusForbidden, "permission_error", "invalid identity signature", "")
+		writeIdentityRefusal(w)
 		return "", false
 	}
 	return identityFromHeaders(r.Header).projectID, true

@@ -10,12 +10,12 @@ package signalpub
 // execution (policy.AgentResolver, cached, off the request path), encode,
 // sign (Signer, E1.3 #2344) and publish once with Nats-Msg-Id = event id.
 //
-// What is counted, per signal type in memory and as two plain process-wide
-// counters on /metrics (the labelled export by type is E1.10a, #2351):
+// What is counted, per signal type in memory and on /metrics:
 //   - gateway_security_signal_dropped_total: the buffer was full (the NEW
 //     signal is dropped; the queued ones are kept), or the signal failed its
 //     grammar (an empty event id included), or the publisher was stopped;
-//   - gateway_security_signal_publish_failed_total: the publish was refused
+//   - gateway_security_signal_publish_failed_total{type} (labelled by the
+//     closed set internal/metrics.SignalTypes, E1.10a #2351): the publish was refused
 //     (a full stream, no permission), failed (no connection, a timeout), or
 //     nothing was published because signing is off (elitea-main refuses an
 //     unsigned message).
@@ -41,6 +41,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 )
 
@@ -69,16 +70,14 @@ const (
 	otherType = "other"
 )
 
-// Metric names of the plain counters on /metrics.
+// Metric names on /metrics: the plain dropped counter and the labelled
+// publish-failure family (internal/metrics.SignalPublishFailed).
 const (
 	MetricDropped       = "gateway_security_signal_dropped_total"
 	MetricPublishFailed = "gateway_security_signal_publish_failed_total"
 )
 
-var (
-	droppedTotal       = expvar.NewInt(MetricDropped)
-	publishFailedTotal = expvar.NewInt(MetricPublishFailed)
-)
+var droppedTotal = expvar.NewInt(MetricDropped)
 
 // Reasons of a dropped or failed signal, the keys of Counts.
 const (
@@ -334,7 +333,7 @@ func (p *Publisher) drop(t Type, reason string) {
 }
 
 func (p *Publisher) fail(t Type, reason string) {
-	publishFailedTotal.Add(1)
+	metrics.SignalPublishFailed.Inc(string(t))
 	p.count(p.failed, t, reason)
 }
 

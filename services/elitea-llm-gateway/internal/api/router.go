@@ -32,11 +32,13 @@ func NewRouter(h *llmproxy.Handler) http.Handler {
 // MethodNotAllowed, anything refused before dispatch — are covered too. Those
 // are frequently the ones an operator is looking for.
 //
-// A nil recorder is a pass-through, so a gateway with no database (the
-// supported bootstrap posture) pays nothing.
+// A nil recorder writes no row, so a gateway with no database (the
+// supported bootstrap posture) pays only the request counters.
 func NewRouterWithLog(h *llmproxy.Handler, recorder *requestlog.Recorder) http.Handler {
 	r := chi.NewRouter()
-	r.Use(requestlog.Middleware(recorder))
+	// The labelled request metrics (ADR-0058 E1.10a) are counted by the same
+	// middleware, with the route class of the pinned route list.
+	r.Use(requestlog.MiddlewareWithClasses(recorder, RouteClass))
 	// ISSUE #164: hop-marker detection, mounted on the ROOT for the same
 	// reason the request log is — every route below is covered without being
 	// named, a route added later is covered without anyone remembering, and
