@@ -19,6 +19,7 @@ package middleware
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/otel/trace"
@@ -100,13 +101,28 @@ func partitionOf(projectID string) int64 {
 	return id
 }
 
-// signalRoute is the matched route template, or "" when the router matched
-// none (an unmatched request is never a template; ingest would drop it).
+// signalRoute is the route template of the request, or "" when the router
+// matches none (an unmatched request is never a template; ingest would
+// drop it). A gate attached with Use on a mounted sub-router runs before
+// chi has matched the endpoint, so the pattern so far ends in "/*": the
+// template is then found from the root router, without changing the
+// request's routing context.
 func signalRoute(r *http.Request) string {
-	if route := matchedRoutePattern(r); route != unmatchedRoutePattern {
-		return route
+	rc := chi.RouteContext(r.Context())
+	if rc == nil {
+		return ""
 	}
-	return ""
+	pattern := rc.RoutePattern()
+	if (pattern == "" || strings.HasSuffix(pattern, "*")) && rc.Routes != nil {
+		path := r.URL.RawPath
+		if path == "" {
+			path = r.URL.Path
+		}
+		if found := rc.Routes.Find(chi.NewRouteContext(), r.Method, path); found != "" {
+			pattern = found
+		}
+	}
+	return pattern
 }
 
 // boundedPermissions copies at most maxSignalPermissions names, in order,

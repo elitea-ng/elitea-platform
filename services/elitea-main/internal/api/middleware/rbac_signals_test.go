@@ -273,3 +273,25 @@ func TestSignalAuthzDeniedForAnInHandlerRefusal(t *testing.T) {
 		t.Fatalf("refusal = %+v", r)
 	}
 }
+
+// A gate attached with Use on a mounted sub-router runs before chi matched
+// the endpoint; the signal still names the endpoint's full template.
+func TestGateOnAMountedSubRouterNamesTheFullTemplate(t *testing.T) {
+	sink := &recordingSink{}
+	admin := chi.NewRouter()
+	admin.Use(middleware.RequireCentralPermissions(holding(), auth.PermissionModeAdministration, "admin.auth.users.view"))
+	admin.Get("/auth_users/{mode}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	router := chi.NewRouter()
+	router.Use(accesssignal.Middleware(sink))
+	router.Route("/api/v2", func(r chi.Router) { r.Mount("/admin", admin) })
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/auth_users/administration", nil)
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42", UserID: "42"}))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if r := onlyRefusal(t, sink); r.Route != "/api/v2/admin/auth_users/{mode}" {
+		t.Fatalf("route = %q, want the full template", r.Route)
+	}
+}

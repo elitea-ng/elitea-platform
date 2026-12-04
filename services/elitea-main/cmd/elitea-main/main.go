@@ -636,10 +636,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		logger.Warn("live-update plane disabled: " + eventsNATSURLEnv + " is unset, so " +
 			"/api/v2/events/prompt_lib/{projectID} is not registered and canvas presence is per-replica")
 	}
-	// The drain of the gateway's security signal stream (ADR-0058 E1.8,
-	// #2349). Deferred after the pool's and the NATS connection's close, so
-	// it is stopped and joined first.
-	defer startSecuritySignalDrain(ctx, installedSecuritySignals.Load(), pool, eventsNATS, os.LookupEnv, logger)()
 	domainEvents := newDomainEventsPublisher(webhookDispatcher)
 
 	// public.pipeline_runs' repository (migrations/shared/0124) — the write
@@ -3508,6 +3504,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	})
 	// The route templates signal.api may hold (ADR-0058 decision 7).
 	setSecuritySignalRoutes(installedSecuritySignals.Load(), r, logger)
+	// The drain of the gateway's security signal stream (ADR-0058 E1.8,
+	// #2349). Started after the route table is set, so a backlog it drains
+	// at start-up is checked against the router's routes. Deferred after the
+	// pool's and the NATS connection's close, so it is stopped and joined
+	// first.
+	defer startSecuritySignalDrain(ctx, installedSecuritySignals.Load(), pool, eventsNATS, os.LookupEnv, logger)()
 	if deletionReconcilerErr != nil {
 		return fmt.Errorf("start project deletion reconciler: %w", deletionReconcilerErr)
 	}
