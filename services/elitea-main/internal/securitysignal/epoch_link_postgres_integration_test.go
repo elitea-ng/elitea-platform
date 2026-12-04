@@ -148,7 +148,9 @@ func backdate(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, d
 
 // sweepDelete runs the delete statement of the elitea-scheduler epoch
 // sweeper (internal/securitysignalretention, deleteBatchSQL) with the
-// triggers ON: the delete function of shared 0304 decides.
+// triggers ON: the delete function of shared 0304 and 0308 decides. Like
+// the sweeper it keeps an epoch's link while the epoch before it still
+// holds a signal (a legal hold keeps it).
 func sweepDelete(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64, batch int) int64 {
 	t.Helper()
 	tag, err := pool.Exec(context.Background(), `
@@ -157,6 +159,10 @@ func sweepDelete(t *testing.T, pool *pgxpool.Pool, partition string, epoch int64
 	      FROM elitea_runtime.security_signals
 	     WHERE partition = $1 AND epoch = $2
 	       AND elitea_runtime.security_signal_row_deletable($1, $2)
+	       AND NOT (partition_seq = 1 AND signal_type = 'chain.epoch_link'
+	            AND EXISTS (SELECT 1 FROM elitea_runtime.security_signals AS p
+	                         WHERE p.partition = $1 AND p.epoch = $2 - 1
+	                           AND NOT (p.partition_seq = 1 AND p.signal_type = 'chain.epoch_link')))
 	     ORDER BY partition_seq DESC
 	     LIMIT $3
 	)
@@ -315,11 +321,16 @@ func TestEpochLinkTamperingIsFound(t *testing.T) {
 			},
 			epoch: 2, seq: 1, reason: "row missing",
 		},
-		"middle epoch deleted": {
+		// A whole middle epoch deleted is what retention leaves around an
+		// epoch a legal hold pins (E0.7c): the later epoch verifies from its
+		// signed link (hold_postgres_integration_test.go). Cutting the
+		// middle epoch short at its newest end, with rows younger than the
+		// prune floor, is still a break.
+		"middle epoch cut short": {
 			tamper: func(t *testing.T, pool *pgxpool.Pool) {
-				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2`)
+				asSuperuser(t, pool, `DELETE FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2 AND partition_seq = (SELECT max(partition_seq) FROM elitea_runtime.security_signals WHERE partition = '42' AND epoch = 2)`)
 			},
-			epoch: 2, seq: 0, reason: "missing while an earlier epoch is stored",
+			epoch: 2, reason: "the link records length",
 		},
 	}
 	for name, c := range cases {

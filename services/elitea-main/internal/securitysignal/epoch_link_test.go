@@ -214,7 +214,8 @@ func TestUnsignedLinkIsNeverVerified(t *testing.T) {
 }
 
 // A link with a wrong previous head hash or length fails when the previous
-// epoch is still stored; a pruned previous epoch is named, not failed.
+// epoch is still stored; a pruned previous epoch is named, not failed, also
+// when a legal hold kept an older epoch (E0.7c: retention leaves a gap).
 func TestCompareLink(t *testing.T) {
 	prev := testPrevHash()
 	link := EpochLink{PrevEpoch: 3, PrevHeadHash: hex.EncodeToString(prev[:]), PrevLength: 10}
@@ -225,15 +226,16 @@ func TestCompareLink(t *testing.T) {
 		pruned string
 		fail   bool
 	}{
-		"intact":                         {state: PrevEpochState{Stored: true, LastSeq: 10, LastHash: prev[:]}},
-		"intact and oldest":              {state: PrevEpochState{Stored: true, LastSeq: 10, LastHash: prev[:], Oldest: true}},
-		"wrong head hash":                {state: PrevEpochState{Stored: true, LastSeq: 10, LastHash: other[:], Oldest: true}, fail: true},
-		"longer than the link":           {state: PrevEpochState{Stored: true, LastSeq: 11, LastHash: prev[:], Oldest: true}, fail: true},
-		"shorter, an older epoch stored": {state: PrevEpochState{Stored: true, LastSeq: 6, LastHash: other[:]}, fail: true},
-		"shorter, oldest: a sweep":       {state: PrevEpochState{Stored: true, LastSeq: 6, LastHash: other[:], Oldest: true, PastFloor: true}, pruned: PrunedPartial},
-		"shorter, oldest, young rows":    {state: PrevEpochState{Stored: true, LastSeq: 6, LastHash: other[:], Oldest: true}, fail: true},
-		"gone, oldest: pruned":           {state: PrevEpochState{Oldest: true}, pruned: PrunedWhole},
-		"gone between stored epochs":     {state: PrevEpochState{}, fail: true},
+		"intact":                       {state: PrevEpochState{Stored: true, LastSeq: 10, LastHash: prev[:]}},
+		"intact and oldest":            {state: PrevEpochState{Stored: true, LastSeq: 10, LastHash: prev[:], Oldest: true}},
+		"wrong head hash":              {state: PrevEpochState{Stored: true, LastSeq: 10, LastHash: other[:], Oldest: true}, fail: true},
+		"longer than the link":         {state: PrevEpochState{Stored: true, LastSeq: 11, LastHash: prev[:], Oldest: true}, fail: true},
+		"shorter, young, older stored": {state: PrevEpochState{Stored: true, LastSeq: 6, LastHash: other[:]}, fail: true},
+		"shorter, older held: a sweep": {state: PrevEpochState{Stored: true, LastSeq: 6, LastHash: other[:], PastFloor: true}, pruned: PrunedPartial},
+		"shorter, oldest: a sweep":     {state: PrevEpochState{Stored: true, LastSeq: 6, LastHash: other[:], Oldest: true, PastFloor: true}, pruned: PrunedPartial},
+		"shorter, oldest, young rows":  {state: PrevEpochState{Stored: true, LastSeq: 6, LastHash: other[:], Oldest: true}, fail: true},
+		"gone, oldest: pruned":         {state: PrevEpochState{Oldest: true}, pruned: PrunedWhole},
+		"gone after a held epoch":      {state: PrevEpochState{}, pruned: PrunedWhole},
 	}
 	for name, c := range cases {
 		pruned, err := CompareLink(link, prev, c.state)

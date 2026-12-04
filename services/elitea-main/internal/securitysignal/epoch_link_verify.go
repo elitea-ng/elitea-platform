@@ -216,6 +216,8 @@ func (r *storedRow) agreesLink() error {
 		return errors.New("occurred_at does not match the chained form")
 	case r.conversationID != nil || r.executionID != nil:
 		return errors.New("an epoch link has no correlation")
+	case r.hold != HoldKeys{}:
+		return errors.New("an epoch link names no person and no agent")
 	}
 	return nil
 }

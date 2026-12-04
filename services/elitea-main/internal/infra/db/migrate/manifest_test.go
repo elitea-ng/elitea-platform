@@ -1450,7 +1450,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// type, and elitea-main its last observation for platform.signal_dropped
 	// (issue 2651, ADR-0058 E1.10c). Primary key only, no index elsewhere, no
 	// permission.
-	require.EqualValues(t, 307, Head(shared))
+	//
+	// 308: shared/0308_security_signal_legal_hold.sql, the legal hold keys of
+	// the security signal ledger (five nullable columns repeating the chained
+	// form's person surrogates and agent ids, backfilled, with a partial index
+	// each, covered by the append-only trigger), the pin test
+	// elitea_runtime.security_signal_epoch_pinned and the delete function
+	// that refuses a pinned epoch (issue 2333, ADR-0058 E0.7c). No table, no
+	// permission.
+	require.EqualValues(t, 308, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

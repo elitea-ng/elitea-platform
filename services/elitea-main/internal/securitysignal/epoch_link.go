@@ -3,8 +3,9 @@ package securitysignal
 // The signed epoch link (ADR-0058 decision 4 "Ledger", story E0.7b, issue
 // 2332).
 //
-// Retention deletes whole closed epochs, oldest first, so verification must
-// be able to start at a later epoch without the earlier ones. The first row
+// Retention deletes whole closed epochs, oldest first, and a legal hold can
+// keep an older epoch while later ones go (E0.7c), so verification must be
+// able to start at a later epoch without the earlier ones. The first row
 // of every epoch after the first is a LINK ROW: a ledger row of the reserved
 // type chain.epoch_link whose chained form (EpochLinkForm) carries the
 // previous epoch's number, its head hash and its length (last_seq), signed
@@ -293,7 +294,9 @@ type PrevEpochState struct {
 	LastSeq  int64
 	LastHash []byte
 	// Oldest: no stored epoch of the partition is older than it (or, when
-	// it is not stored, older than the epoch of the link).
+	// it is not stored, older than the epoch of the link). CompareLink no
+	// longer needs it (a legal hold keeps older epochs, E0.7c); the start of
+	// an unlinked (legacy) epoch still does.
 	Oldest bool
 	// PastFloor: its newest stored row is older than PruneFloor, so
 	// retention may have deleted rows after it. Retention never deletes a
@@ -320,24 +323,25 @@ const (
 var ErrLinkMismatch = errors.New("the previous epoch does not match the epoch link")
 
 // CompareLink checks the previous epoch against a link that closes it.
-// Retention deletes the oldest epoch first and, inside an epoch, its newest
-// rows first, so two states that are not tampering are accepted and named:
-// the previous epoch gone with no older epoch stored (PrunedWhole), and the
-// previous epoch being the oldest stored epoch with a prefix shorter than
-// the link's length and a newest row older than PruneFloor (PrunedPartial,
-// a sweep in progress). A previous epoch missing while an older one is
-// stored, a longer epoch, a shorter one that is not the oldest or whose
-// newest row is younger than the floor, or a head hash that differs at full
-// length is ErrLinkMismatch.
+// Retention deletes whole expired epochs, a partition's oldest unpinned one
+// first, and, inside an epoch, its newest rows first. A legal hold pins the
+// epochs that hold a row it covers (E0.7c), so an expired epoch after a
+// pinned one is deleted while the pinned one stays: retention leaves gaps.
+// Two states that are not tampering are therefore accepted and named: the
+// previous epoch gone, whether or not an older epoch is stored (PrunedWhole;
+// the later epoch verifies from this signed link, ADR-0058 decision 4), and
+// the previous epoch cut short at its newest end with a newest stored row
+// older than PruneFloor (PrunedPartial, a sweep in progress, or interrupted
+// by a hold placed between two of its batches). A longer epoch, a shorter
+// one whose newest row is younger than the floor, or a head hash that
+// differs at full length is ErrLinkMismatch.
 func CompareLink(link EpochLink, prevHash securityaudit.Hash, prev PrevEpochState) (string, error) {
 	switch {
-	case !prev.Stored && prev.Oldest:
-		return PrunedWhole, nil
 	case !prev.Stored:
-		return "", fmt.Errorf("%w: epoch %d is missing while an earlier epoch is stored", ErrLinkMismatch, link.PrevEpoch)
+		return PrunedWhole, nil
 	case prev.LastSeq > link.PrevLength:
 		return "", fmt.Errorf("%w: epoch %d holds rows beyond the length %d the link records", ErrLinkMismatch, link.PrevEpoch, link.PrevLength)
-	case prev.LastSeq < link.PrevLength && prev.Oldest && prev.PastFloor:
+	case prev.LastSeq < link.PrevLength && prev.PastFloor:
 		return PrunedPartial, nil
 	case prev.LastSeq < link.PrevLength:
 		return "", fmt.Errorf("%w: epoch %d ends at partition_seq %d, the link records length %d", ErrLinkMismatch, link.PrevEpoch, prev.LastSeq, link.PrevLength)

@@ -448,13 +448,16 @@ UPDATE elitea_runtime.security_signal_heads
        updated_at = clock_timestamp()
  WHERE partition = $1 AND epoch = $2`
 
-// insertSignalSQL appends the row and moves the head in one statement.
+// insertSignalSQL appends the row and moves the head in one statement. The
+// last five columns are the legal hold keys (hold.go, shared 0308).
 const insertSignalSQL = `
 WITH appended AS (
     INSERT INTO elitea_runtime.security_signals
         (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity,
-         occurred_at, conversation_id, execution_id, canonical, prev_hash, hash, client_key)
-    VALUES ($1, $2, $3, $4::text::uuid, $5, $6, $7, $8, $9, $10::text::uuid, $11, $12, $13, $14, $15)
+         occurred_at, conversation_id, execution_id, canonical, prev_hash, hash, client_key,
+         actor_surrogate, target_surrogate, author_surrogate, agent_id, actor_agent_id)
+    VALUES ($1, $2, $3, $4::text::uuid, $5, $6, $7, $8, $9, $10::text::uuid, $11, $12, $13, $14, $15,
+            $16::text::uuid, $17::text::uuid, $18::text::uuid, $19, $20)
     RETURNING id, recorded_at
 ), moved AS (
     UPDATE elitea_runtime.security_signal_heads
@@ -612,11 +615,12 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, e Entry) (Row, error) 
 		clientKey = &e.ClientKey
 	}
 	var moved int64
-	err = tx.QueryRow(ctx, insertSignalSQL,
+	args := append([]any{
 		partition, epoch, seq, row.EventID, e.ProjectID, e.Signal.Type, e.Signal.Category,
 		string(e.Signal.Severity), e.Time, conversationID, executionID, canonical,
 		prev[:], hash[:], clientKey,
-	).Scan(&row.ID, &row.RecordedAt, &moved)
+	}, holdKeysOf(e.Actor, e.Target, e.Signal.Provenance).args()...)
+	err = tx.QueryRow(ctx, insertSignalSQL, args...).Scan(&row.ID, &row.RecordedAt, &moved)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "security_signals_event_id_key" {
@@ -681,11 +685,13 @@ func (a *Appender) rotate(ctx context.Context, tx pgx.Tx, partition string, epoc
 		Canonical: canonical, PrevHash: securityaudit.ZeroHash, Hash: hash,
 	}
 	var moved int64
-	err = tx.QueryRow(ctx, insertSignalSQL,
+	// A link names nobody: its hold keys are NULL.
+	args := append([]any{
 		partition, next, int64(1), eventID, projectID, EpochLinkType, epochLinkCategory,
 		string(SeverityInfo), at, nil, nil, canonical,
 		securityaudit.ZeroHash[:], hash[:], nil,
-	).Scan(&row.ID, &row.RecordedAt, &moved)
+	}, HoldKeys{}.args()...)
+	err = tx.QueryRow(ctx, insertSignalSQL, args...).Scan(&row.ID, &row.RecordedAt, &moved)
 	if err != nil {
 		return Row{}, false, fmt.Errorf("%w: insert the epoch link: %w", ErrAppendFailed, err)
 	}

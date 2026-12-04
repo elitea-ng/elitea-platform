@@ -24,11 +24,14 @@ package securitysignal
 // epoch's head hash and length. VerifyEpoch checks the link's signature and,
 // when the previous epoch is stored, that its last row and length agree with
 // the link; for a closed epoch it also checks itself against the link of the
-// next epoch. Retention deletes the oldest epoch first, newest rows first,
-// so a previous epoch that is gone with no older epoch stored, or the oldest
-// epoch cut short at its newest end, is a prune and is named
-// (Report.PrevPruned, Report.Pruned), never a break; an epoch missing
-// between two stored epochs, a forged link or a missing link is a break.
+// next epoch. Retention deletes a partition's oldest unpinned epoch first,
+// newest rows first, and keeps every epoch a legal hold pins (E0.7c), so a
+// previous epoch that is gone (also between two stored epochs, around a
+// held one), or an epoch cut short at its newest end with rows older than
+// PruneFloor, is a prune and is named (Report.PrevPruned, Report.Pruned),
+// never a break; a forged link or a missing link is a break. The epoch
+// after a held one keeps its link while the held epoch is stored, so the
+// held epoch's end is still checked against it.
 // VerifyPartition walks every stored epoch of a partition.
 //
 // Epochs written before E0.7b start with an ordinary signal row (the zero
@@ -143,7 +146,9 @@ var partitionPattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,18})$`)
 
 const verifyPageSQL = `
 SELECT id, partition, epoch, partition_seq, event_id::text, project_id, signal_type, category,
-       severity, occurred_at, conversation_id::text, execution_id, canonical, prev_hash, hash
+       severity, occurred_at, conversation_id::text, execution_id, canonical, prev_hash, hash,
+       coalesce(actor_surrogate::text, ''), coalesce(target_surrogate::text, ''),
+       coalesce(author_surrogate::text, ''), coalesce(agent_id, 0), coalesce(actor_agent_id, 0)
   FROM elitea_runtime.security_signals
  WHERE partition = $1 AND epoch = $2 AND partition_seq >= $3
  ORDER BY partition_seq
@@ -166,6 +171,8 @@ type storedRow struct {
 	canonical      []byte
 	prevHash       []byte
 	hash           []byte
+	// hold is the row's legal hold columns (hold.go, shared 0308).
+	hold HoldKeys
 }
 
 // VerifyEpoch verifies one (partition, epoch) from its first row: the chain,
@@ -237,7 +244,9 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64, keys
 			var row storedRow
 			if err := rows.Scan(&row.id, &row.partition, &row.epoch, &row.partitionSeq, &row.eventID,
 				&row.projectID, &row.signalType, &row.category, &row.severity, &row.occurredAt,
-				&row.conversationID, &row.executionID, &row.canonical, &row.prevHash, &row.hash); err != nil {
+				&row.conversationID, &row.executionID, &row.canonical, &row.prevHash, &row.hash,
+				&row.hold.ActorSurrogate, &row.hold.TargetSurrogate, &row.hold.AuthorSurrogate,
+				&row.hold.AgentID, &row.hold.ActorAgentID); err != nil {
 				rows.Close()
 				return report, fmt.Errorf("scan security signals: %w", err)
 			}
@@ -357,6 +366,10 @@ func (r *storedRow) agrees() error {
 		return errors.New("conversation_id does not match the chained form")
 	case execution != deref(r.executionID):
 		return errors.New("execution_id does not match the chained form")
+	case r.hold != holdKeysOf(c.Actor, c.Target, c.Signal.Provenance):
+		// A row whose hold columns differ from its form could escape a
+		// legal hold (shared 0308).
+		return errors.New("the legal hold columns do not match the chained form")
 	}
 	return nil
 }
