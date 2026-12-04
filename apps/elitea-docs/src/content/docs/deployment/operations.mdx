@@ -125,7 +125,7 @@ Also brought by you — the chart only creates the bucket (optionally, via `obje
 <Accordion title="NATS JetStream">
 NATS runs inside the `elitea` release (the bundled upstream NATS chart, its JetStream volume `elitea-nats-js-elitea-nats-0`), but its state is rebuildable; back up the JetStream KV buckets and stream through NATS's own tooling if their loss matters to you. Losing the JetStream store resets budget-enforcement counters to zero, but does not lose spend history: the Usage page's accumulators are written independently by elitea-scheduler's write-back consumer from the gateway's billing deltas, not read out of the counter itself.
 </Accordion>
-<Accordion title="Security signal keys">
+<Accordion title="Signal key Secrets">
 Back up the key Secrets (see [Security signal keys](#security-signal-keys)) with your other Secrets: they are in neither the database nor the chart, and the bootstrap tool never recreates a key that exists. Losing the deployment HMAC key or a pseudonym key loses the joins between signals, not the signals: stored signals keep their digests and their chain verifies, but new signals cannot be grouped with old ones. Losing a signing key means new signatures carry a new key id.
 </Accordion>
 <Accordion title="Restoring from a backup that predates a worker's session row">
