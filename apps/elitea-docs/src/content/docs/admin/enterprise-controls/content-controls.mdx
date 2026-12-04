@@ -175,6 +175,20 @@ Embedding requests have no text output, so output entries do not apply to them. 
 
 Each detector run is a **verdict**. A verdict records the entry, the detector, its type, the action, the outcome, the fail mode, the labels, the number of findings, the highest score, the latency and the number of checks it merges. **A verdict never contains the inspected text or the matched text.** The outcome is one of `pass`, `flagged`, `warned`, `masked`, `blocked`, `error_open` (the detector failed and the request continued) and `error_closed` (the detector failed and the request was refused). An agent entry that the gateway could not evaluate has a verdict with the detector `agent_scope`, the label `agent_unresolved` and the outcome `error_open` or `error_closed`.
 
+**The outcome vocabulary.** The platform has one list of actions (`block`, `mask`, `flag`, `warn`) and outcomes, and every reader uses the same named groups of outcomes:
+
+| Outcome | Chat notice | Guardrail hit (agent scorecard, evaluation figures) | Evaluation figure | Security signal disposition |
+| --- | --- | --- | --- | --- |
+| `pass` | no | no | none | none (a pass is never a signal) |
+| `flagged` | no | yes | warned | `flagged` |
+| `warned` | yes | yes | warned | `warned` |
+| `masked` | yes | yes | masked | `masked` |
+| `blocked` | yes | yes | blocked | `blocked` |
+| `error_open` | no | no | none | `error_open` |
+| `error_closed` | yes | yes | blocked | `error_closed` |
+
+The database constraint on the verdict table, the API contract and the [security signal](/reference/security-signal-types) dispositions hold the same values, and a CI check fails when they disagree.
+
 A streamed answer is checked one time for each window. The gateway merges these checks into one verdict for each detector, with `runs` set to the number of checks.
 
 Example verdict:

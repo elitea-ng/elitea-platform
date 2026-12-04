@@ -4,17 +4,21 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
-// Outcomes of one detector run.
+// Outcomes of one detector run: the shared vocabulary
+// (libs/go/guardrailoutcome, issue 2487), which the SQL CHECK of
+// gateway.guardrail_verdicts and every reader in elitea-main also use.
 const (
-	OutcomePass        = "pass"
-	OutcomeFlagged     = "flagged"
-	OutcomeWarned      = "warned"
-	OutcomeMasked      = "masked"
-	OutcomeBlocked     = "blocked"
-	OutcomeErrorOpen   = "error_open"
-	OutcomeErrorClosed = "error_closed"
+	OutcomePass        = guardrailoutcome.Pass
+	OutcomeFlagged     = guardrailoutcome.Flagged
+	OutcomeWarned      = guardrailoutcome.Warned
+	OutcomeMasked      = guardrailoutcome.Masked
+	OutcomeBlocked     = guardrailoutcome.Blocked
+	OutcomeErrorOpen   = guardrailoutcome.ErrorOpen
+	OutcomeErrorClosed = guardrailoutcome.ErrorClosed
 )
 
 // LabelDetectorError is the label of a verdict whose detector failed.

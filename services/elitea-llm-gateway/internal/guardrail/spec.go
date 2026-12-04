@@ -35,6 +35,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 )
 
 // Stages.
@@ -43,21 +45,21 @@ const (
 	StageOutput = "output"
 )
 
-// Actions.
+// Actions: the shared vocabulary (libs/go/guardrailoutcome, issue 2487).
 const (
-	ActionBlock = "block"
-	ActionMask  = "mask"
-	ActionFlag  = "flag"
+	ActionBlock = guardrailoutcome.ActionBlock
+	ActionMask  = guardrailoutcome.ActionMask
+	ActionFlag  = guardrailoutcome.ActionFlag
 	// ActionWarn leaves the content as it is, like flag, and tells the person
 	// who sent the message. The chat shows a notice that names the entry; the
 	// verdict outcome is OutcomeWarned.
-	ActionWarn = "warn"
+	ActionWarn = guardrailoutcome.ActionWarn
 )
 
 // Fail modes.
 const (
-	FailOpen   = "open"
-	FailClosed = "closed"
+	FailOpen   = guardrailoutcome.FailOpen
+	FailClosed = guardrailoutcome.FailClosed
 )
 
 // Detector types.
@@ -232,13 +234,16 @@ func ParseRow(name string, data map[string]any) (*Row, error) {
 // DefaultFailMode is the fail mode of a row that names none: closed when a
 // detector blocks or masks, open when every detector only flags. A mask row
 // fails closed because a failed mask would release the raw text.
+//
+// The rule is guardrailoutcome.DefaultFailMode, which elitea-main applies
+// too when it decides whether a change of a row opened its fail mode
+// (platform.control_disabled, issue 2636).
 func DefaultFailMode(detectors []*Detector) string {
+	actions := make([]string, 0, len(detectors))
 	for _, d := range detectors {
-		if d.Action != ActionFlag && d.Action != ActionWarn {
-			return FailClosed
-		}
+		actions = append(actions, d.Action)
 	}
-	return FailOpen
+	return guardrailoutcome.DefaultFailMode(actions...)
 }
 
 func parseDetector(obj map[string]any) (*Detector, error) {

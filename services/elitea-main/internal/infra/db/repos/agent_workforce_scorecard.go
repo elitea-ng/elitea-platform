@@ -18,12 +18,17 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // scorecardPlatformSQL computes every scorecard column that lives in the
 // shared schemas for the agents of the registry, as of $1 (the day's end).
+// $2 is the set of guardrail outcomes that count as hits
+// (guardrailoutcome.HitOutcomes: every outcome where a detector acted on the
+// request or stopped it; a pass and a failure under fail mode open are not
+// hits, issue 2487).
 const scorecardPlatformSQL = `
 WITH agents AS (
     SELECT tenant_project_id AS project_id, application_id, certification_state
@@ -72,7 +77,7 @@ hits AS (
     SELECT r.project_id, r.application_id, count(*) AS n
     FROM gateway.guardrail_verdicts AS v
     JOIN runs AS r ON r.execution_id = v.execution_id
-    WHERE v.outcome IN ('flagged', 'masked', 'blocked') AND v.occurred_at <= $1::timestamptz
+    WHERE v.outcome = ANY($2::text[]) AND v.occurred_at <= $1::timestamptz
     GROUP BY 1, 2
 ),
 spend AS (
@@ -112,7 +117,7 @@ func (s ScorecardSummary) String() string {
 func (s *AgentWorkforce) ScorecardPass(ctx context.Context) (ScorecardSummary, error) {
 	now := s.now().UTC()
 	day := now.Truncate(24 * time.Hour)
-	rows, err := s.pool.Query(ctx, scorecardPlatformSQL, now)
+	rows, err := s.pool.Query(ctx, scorecardPlatformSQL, now, guardrailoutcome.HitOutcomes())
 	if err != nil {
 		return ScorecardSummary{}, fmt.Errorf("agent workforce: compute the scorecards: %w", err)
 	}
