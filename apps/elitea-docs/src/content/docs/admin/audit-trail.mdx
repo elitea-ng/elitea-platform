@@ -9,10 +9,10 @@ Audit Trail is a read-only view over what happened on the deployment — there i
 
 <Steps>
   <Step title="Choose User or System events">
-    User events are actions a person took; System events are platform-generated (for example a scheduled job firing). Each has its own tab.
+    System events are the ones the platform starts by itself: `schedule` (a scheduled pipeline run, a kill switch self-test, a scheduled handoff) and `admin_task` (the cloud executor storage attestation). User events are every other type. So a type the page does not list, such as a row an older release stored, is still shown on the User tab. Each has its own tab.
   </Step>
   <Step title="Filter">
-    Narrow by date range (with quick presets like 30 minutes, today, yesterday, 7 days, or 30 days, plus an explicit From/To), event type, project, user, or errors-only.
+    Narrow by date range (with quick presets like 30 minutes, today, yesterday, 7 days, or 30 days, plus an explicit From/To), event type, project, user, or errors-only. The type filter lists the [event types](/reference/audit-event-schema#audit-trail-event-types) of the tab, and only types the platform writes.
   </Step>
   <Step title="Use the heatmap">
     A calendar-style heatmap shows activity density over time, so a spike is visible before you drill into individual events.
@@ -24,6 +24,10 @@ Audit Trail is a read-only view over what happened on the deployment — there i
 ## Traces and spans
 
 A second view mode, alongside events, shows execution traces and their individual spans — each row names the action and, when there is one, the tool or model that ran it. Spans can be filtered by duration band (under 10 ms, up to over 10 seconds), which is the fastest way to find what is running slowly across the deployment rather than one conversation at a time.
+
+Every event is a trace, including events that no request started. Examples are a device sign-in revoked after a token was reused, an agent or desktop action, a steering message, a metered tool call, an egress decision, a kill switch self-test and a browser session starting or ending. An event recorded during a traced request carries that request's trace id. Every other event is a trace of one span. Traces is the default view, and its trace count and heatmap count every event.
+
+A row stored before this release with no trace id is shown as a trace of its own, named `row-` and the row id. Filtering by that name shows the row. These rows are not rewritten: the trace id is part of what the tamper-evident chain covers.
 
 ## Investigate one person
 
@@ -120,7 +124,7 @@ During the warning period, until the sunset date of the old permission names, an
 Audit Trail is the place to look; it is not where evidence should be kept. The hash chain on security audit events makes tampering detectable, but immutability and long retention belong to your SIEM or WORM store. Elitea sends two streams there, in one versioned envelope, [`elitea.audit.v1`](/reference/audit-event-schema):
 
 - **Security audit events** from the security audit outbox (credential decisions, grant, binding, mandate and delegation changes). These exist when enterprise credential governance is on. Approval events (`ai.elitea.security.v1.agent.approval`) are written for every run, with or without governance: one event for each pause, decision, timeout and unattended outcome of a sensitive tool or review node. Each stop by the [agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) writes one `ai.elitea.security.v1.agent.breaker` event (action `agent.breaker.tripped`) with the rule, the observed value and the limit. Each change of the [platform preamble](/admin/enterprise-controls/content-controls#platform-preamble) writes one `ai.elitea.security.v1.config.changed` event (action `config.platform_preamble.revised`) with the revision and the SHA-256 of the text. Each [OIDC relink](/admin/authentication#relink-an-account-after-the-identity-provider-re-created-a-user) writes one `ai.elitea.security.v1.identity.link.changed` event (action `identity.oidc_link.replaced`, `.cleared` or `.added`) with the user and the operator. It holds no subject and no hash of one. Each change of an [agent's memory](/how-tos/agents-pipelines/agent-memory) writes one `ai.elitea.security.v1.agent.memory.changed` event (action `agent.memory.remembered`, `.approved`, `.rejected`, `.edited`, `.archived`, `.deleted`, `.cleared` or `.opted_out`) with the agent, the entry and who made the change; it holds no note text. Each [agent proposal](/how-tos/agents-pipelines/agent-proposals) and each Copy to project writes one `ai.elitea.security.v1.agent.proposal.changed` event (action `agent.proposal.proposed`, `.created`, `.dismissed`, `.seeded` or `agent.copied_to_project`) with the proposal and who made the change; it holds no draft or memory text. Each [workforce](/how-tos/agents-pipelines/agent-workforce) step writes one `ai.elitea.security.v1.agent.workforce.changed` event (action `agent.workforce.proposed`, `.approved`, `.rejected`, `.asked_owner`, `.owner_commented`, `.appealed`, `.appeal_granted`, `.appeal_upheld`, `.reinstated`, `.guard_refused`, and for the automatic policy `.policy_changed`, `.auto_hired`, `.auto_hire_undone`, `.auto_hire_kept`, `.policy_applied`, `.policy_objected`, `.policy_held` or `.orphan_flagged`) with the agent, the proposal and who acted (`policy:<rule>` when the policy acted). Each event carries its position in the tamper-evident chain.
-- **The audit trail on this page** (`centry.audit_events`): one event per completed request, scheduled job or admin task.
+- **The audit trail on this page** (`centry.audit_events`): one event per completed request, scheduled job, admin task, browser session change, legal hold or retention change, agent action or steering message.
 
 Two transports are built in, and you can use either or both:
 
