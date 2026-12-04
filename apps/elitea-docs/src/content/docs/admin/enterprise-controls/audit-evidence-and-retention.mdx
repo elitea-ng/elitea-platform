@@ -253,6 +253,43 @@ The remote agent signal carries the request's trace id (`correlation.trace_id`) 
 
 **A failed signal never fails the refusal.** Each signal is recorded under its own savepoint. If it cannot be recorded (for example, no deployment key is in place yet), it is counted (`elitea_security_signals_dropped_total`, `reason` `ingest_error`; or `elitea_security_signal_ingest_total`, `result` `rejected`, for a signal the ingest step refuses) and dropped, and the audit event, the run event and the answer still commit. If the audit event of a remote agent refusal cannot be written, the signal is still raised, without the `audit_event` label.
 
+### Access refusals raise signals
+
+Two refusals made while a request is answered raise one signal each: a permission the caller does not hold, and a role or permission change the role policy refuses. The signal never changes the refusal. The status, the body and the headers stay the same, and the request does not wait for the signal: it is offered to the request-path queue ([above](#signals-raised-while-a-request-is-answered-a-bounded-buffer-with-two-budgets)) in the budget for signed-in callers, and a full queue drops and counts it. The Audit Trail rows are unchanged and written independently.
+
+#### Authorization denials (`access.authz_denied`)
+
+The permission gate raises [`access.authz_denied`](/reference/security-signal-types) (`low`) each time it refuses a signed-in caller, whatever the HTTP status:
+
+- the caller holds none of the permissions the route requires (label `reason:permission_not_held`);
+- the permission resolver refuses the caller (`reason:principal_denied`);
+- a desktop or mobile session reaches an administration-mode gate, which no native session passes (`reason:native_session`).
+
+| Gate | Partition |
+| --- | --- |
+| The central administration gate (a route with no project, mode `administration` or `developer`) | The platform partition |
+| A project route (the project in its path) | That project's partition |
+| The gate of the project list, which asks across the caller's memberships and names no project | The platform partition |
+
+The signal names the route by its template in `signal.api` (`/api/v2/admin/auth_users/{mode}`, never the path with its ids). Elitea keeps the template only if it is one of the routes Elitea serves; anything else is dropped and counted. The signal also carries the mode (label `mode`) and the permissions the gate requires (label `permission`, at most 14, by their registry names). It never names the caller's own permission set or role names. The actor is the caller: a surrogate in the ledger, and a pseudonym in a project's view.
+
+A route that has no permission resolver, or a request with no valid project id, is a configuration fault, not a refusal of the caller. It raises no signal. Neither does an HTTP 500 for a resolver failure. A handler that refuses a permission inside its own code (the administration-mode checks of ADR-0059) raises the same signal with `reason:in_handler`.
+
+One client repeating a refused call is folded by the coalescing window of 60 seconds ([below](#coalescing-the-first-row-the-window-row-and-the-summary)). The detection rules still count every refusal.
+
+#### Role escalation refusals (`access.escalation_refused`)
+
+Each refusal of the [no-escalation rule](/admin/users-and-roles#no-escalation) raises [`access.escalation_refused`](/reference/security-signal-types). It is written where the refusal is answered and the Audit Trail row is annotated with `role.escalation_refused`, so no code of the rule is answered without a signal. The severity follows the refusal code:
+
+| Refusal code | Severity |
+| --- | --- |
+| `role_self_escalation`, `role_permission_reserved`, `role_self_assignment` | `high` |
+| `role_permission_not_held`, `role_own_set_locked`, `role_super_admin_required`, `role_caller_unresolved`, `role_set_locked` | `medium` |
+
+A [severity override](#configure-security-signals-severity-overrides) can change a row.
+
+A refusal in the administration plane (the Roles matrix, the Users page, `/admin/modes`, the administration project-member routes) is in the platform partition. A project member changing the roles of a project is in that project's partition. The signal carries the refusal code (label `code`), the role being changed (label `role`, dropped and counted when the role name is not a plain name) and the permissions involved (label `permission`, at most 14). A string that is not a permission name is recorded as `unknown_permission`. The other refusals of the same writer stay audit rows only: the last administrator, a role managed by a SCIM group, and the reserved break-glass account.
+
 ### Security signal keys
 
 Five keys protect the signal ledger and what leaves it. None of them is stored in the database, and the chart renders no key material: each key is a file in a mounted Kubernetes Secret, and Elitea reads the file named by an environment variable. The key bootstrap tool in the elitea-main image creates each missing key Secret once and never changes an existing one (see [Security signal keys](/deployment/operations#security-signal-keys) in Day-2 operations); a later release adds the chart's hook Job that runs it on install and upgrade, and the chart values that mount the Secrets or point at your own.
