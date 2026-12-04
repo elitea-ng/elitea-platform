@@ -94,16 +94,16 @@ func TestPlatformListenerAssemblerPeers(t *testing.T) {
 	if clients.ModelWorker != "spiffe://elitea/ns/x/sa/agent-worker" || clients.ModelEngine != "dns:elitea-subapp-callback" {
 		t.Fatalf("clients = %+v", clients)
 	}
-	// The switch is off by default: no peer carries an assembler, so worker
-	// and engine calls are signed v1/v2 as before.
-	if peers, err := assemblerPeers(clients); err != nil || peers != (llmproxy.AssemblerPeers{}) {
+	// The switch is on by default (#2347): the worker and engine peers carry
+	// their assembler.
+	if peers, err := assemblerPeers(clients); err != nil || peers.Worker != clients.ModelWorker || peers.Engine != clients.ModelEngine {
 		t.Fatalf("default peers = %+v, %v", peers, err)
 	}
-	for _, off := range []string{"", "false"} {
-		clients.SignAssembler = off
-		if peers, err := assemblerPeers(clients); err != nil || peers != (llmproxy.AssemblerPeers{}) {
-			t.Fatalf("%q peers = %+v, %v", off, peers, err)
-		}
+	// "false" turns it off: no peer carries an assembler, so worker and
+	// engine calls are signed v1/v2 as before.
+	env[GatewaySignAssemblerEnv] = " false "
+	if peers, err := assemblerPeers(platformClientsFromEnv(func(name string) string { return env[name] })); err != nil || peers != (llmproxy.AssemblerPeers{}) {
+		t.Fatalf("off peers = %+v, %v", peers, err)
 	}
 	env[GatewaySignAssemblerEnv] = " true "
 	clients = platformClientsFromEnv(func(name string) string { return env[name] })

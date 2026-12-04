@@ -212,7 +212,7 @@ func TestVerdictSignalCarriesEventIDTypeConfidenceAndLocator(t *testing.T) {
 		}
 		return out
 	}(), ",")
-	if labels != "confidence:low,github-token" {
+	if labels != "claimed_part:user_turn,confidence:low,github-token" {
 		t.Fatalf("labels = %s", labels)
 	}
 	// Part 1 (the system message is part 0), the token after "use ".

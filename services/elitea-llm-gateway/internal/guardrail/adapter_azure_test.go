@@ -182,7 +182,7 @@ func TestAzureLongConversationIsNotAnError(t *testing.T) {
 	for i := range parts {
 		parts[i] = fmt.Sprintf("message %02d ", i) + strings.Repeat("a", 6000-11)
 	}
-	if _, blocked := p.CheckInput(context.Background(), parts, nil); blocked != nil {
+	if _, blocked := p.CheckInput(context.Background(), clientParts(parts, nil)); blocked != nil {
 		t.Fatalf("a long conversation failed the row: %+v", blocked)
 	}
 	if len(m.shield) != maxDetectorCalls {
@@ -218,7 +218,7 @@ func TestAzureShieldsToolResultsAsDocuments(t *testing.T) {
 	}
 	p, _ := cloudPipeline(t, StageInput, cloudEnv(srv), obj)
 	parts := []string{"user question", "tool output one", "tool output two", "user follow-up"}
-	if _, blocked := p.CheckInput(context.Background(), parts, []bool{false, true, true, false}); blocked != nil {
+	if _, blocked := p.CheckInput(context.Background(), clientParts(parts, []bool{false, true, true, false})); blocked != nil {
 		t.Fatalf("blocked: %+v", blocked)
 	}
 	var prompts, docs []string
@@ -240,7 +240,7 @@ func TestAzureShieldsToolResultsAsDocuments(t *testing.T) {
 	}
 	m.shield = nil
 	p, _ = cloudPipeline(t, StageInput, cloudEnv(srv), slot)
-	if _, blocked := p.CheckInput(context.Background(), parts, []bool{false, true, true, false}); blocked != nil {
+	if _, blocked := p.CheckInput(context.Background(), clientParts(parts, []bool{false, true, true, false})); blocked != nil {
 		t.Fatalf("blocked: %+v", blocked)
 	}
 	if len(m.shield) != 1 || m.shield[0].UserPrompt != "" || len(m.shield[0].Documents) != 1 {
@@ -281,7 +281,7 @@ func TestAzureUnitCallsRunInParallel(t *testing.T) {
 	}
 	p, col := cloudPipeline(t, StageInput, cloudEnv(srv), obj)
 	parts := []string{strings.Repeat("a", azureMaxCodePoints), strings.Repeat("b", azureMaxCodePoints)}
-	if _, blocked := p.CheckInput(context.Background(), parts, nil); blocked != nil {
+	if _, blocked := p.CheckInput(context.Background(), clientParts(parts, nil)); blocked != nil {
 		t.Fatalf("parallel calls did not finish in the row deadline: %+v", blocked)
 	}
 	if v := col.Verdicts(); len(v) != 1 || v[0].Outcome != OutcomePass {

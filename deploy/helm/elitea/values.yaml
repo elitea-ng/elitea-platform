@@ -4526,18 +4526,20 @@ main:
     # assembler. An explicit identity must also be admitted (extraClients or
     # the derived list), or the render fails.
     #
-    # signAssembler (ELITEA_GATEWAY_SIGN_ASSEMBLER) turns the signing on. It
-    # is OFF in this release: a gateway older than this release refuses the
-    # signature scheme that carries the assembler with 403, and the chart
-    # cannot roll the gateway before elitea-main. Upgrade everything first,
-    # then set it to true once every LLM gateway replica runs this release
-    # (upgrade note 2026-12-04-2567). Off, calls are signed exactly as before.
-    # Nothing acts on the assembler before #2347.
+    # signAssembler (ELITEA_GATEWAY_SIGN_ASSEMBLER) signs the assembler. It
+    # is ON by default (#2347): the LLM gateway honours untrusted envelopes
+    # and tool results only on a request a trusted assembler built, and an
+    # unsigned call is caller text. A gateway older than the release that
+    # added the assembler (#3249) refuses the signature scheme that carries
+    # it with 403: upgrade every LLM gateway replica to that release or later
+    # BEFORE this one (upgrade notes 2026-12-04-2567 and
+    # 2026-12-04-2347). false signs calls exactly as before, and the gateway
+    # then treats every request as caller text.
     modelService:
       extraClients: []
       workerIdentity: ""
       engineIdentity: ""
-      signAssembler: false
+      signAssembler: true
 
     # elitea.runtime.v1.ArtifactObjectService on the platform listener (#1359
     # U5): the artifact reads and writes of the worker (Office toolkits,

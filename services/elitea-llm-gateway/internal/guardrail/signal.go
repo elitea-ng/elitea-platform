@@ -31,7 +31,11 @@ package guardrail
 // verdict is evaluated per window, whose offsets are not offsets in a part,
 // so it carries no locator. Integers only; never the text.
 
-import "github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+import (
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+)
 
 // Locator is the content-free position of a verdict's first finding.
 type Locator struct {
@@ -91,8 +95,10 @@ func firstLocator(spans []partSpan) *Locator {
 }
 
 // isReservedLabel reports whether a verdict label must survive the label
-// bound: the slot label and the confidence label decide the signal.
+// bound: the slot label and the confidence label decide the signal, and the
+// claimed_part labels (at most three) say what a client claimed.
 func isReservedLabel(l string) bool {
 	return l == SlotLabel(SlotPromptInjection) || l == guardrailoutcome.LabelPromptInjection ||
+		strings.HasPrefix(l, guardrailoutcome.LabelClaimedPartPrefix) ||
 		(len(l) > len(guardrailoutcome.LabelConfidencePrefix) && l[:len(guardrailoutcome.LabelConfidencePrefix)] == guardrailoutcome.LabelConfidencePrefix)
 }

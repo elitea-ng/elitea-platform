@@ -92,15 +92,16 @@ func (p *Pipeline) run(ctx context.Context, content string, filter detectorFilte
 }
 
 // runRows evaluates the selected detectors of every row on parts, in row
-// order and in detector order. tool marks the parts that are tool results.
+// order and in detector order. kinds holds the kind of each part (parts.go);
+// nil (an output or a single content) is all user_turn parts with no claim.
 // Each row runs under ONE deadline, its timeout. A block, or a failure of a
 // closed row, stops the run: a later row sends no content anywhere. It
 // returns the refusing verdict, or the mask spans of each part.
-func (p *Pipeline) runRows(ctx context.Context, parts []string, tool []bool, filter detectorFilter, windowed bool) (*Verdict, [][]span) {
+func (p *Pipeline) runRows(ctx context.Context, parts []string, kinds []Part, filter detectorFilter, windowed bool) (*Verdict, [][]span) {
 	spans := make([][]span, len(parts))
 	for _, row := range p.Rows {
 		rowCtx, cancel := context.WithTimeout(ctx, row.Timeout)
-		blocked := p.runRow(rowCtx, row, parts, tool, filter, spans, windowed)
+		blocked := p.runRow(rowCtx, row, parts, kinds, filter, spans, windowed)
 		cancel()
 		if blocked != nil {
 			return blocked, nil
@@ -110,31 +111,54 @@ func (p *Pipeline) runRows(ctx context.Context, parts []string, tool []bool, fil
 }
 
 // detectorParts returns the indexes of the parts that d reads: every part
-// for content all, the tool results for content tool_results.
-func detectorParts(d *Detector, n int, tool []bool) []int {
+// for content all, the parts in the untrusted scope for content untrusted
+// and tool_results (Part.InUntrustedScope).
+func detectorParts(d *Detector, n int, kinds []Part) []int {
 	idx := make([]int, 0, n)
 	for i := 0; i < n; i++ {
-		if d.Content != ContentToolResults || isToolPart(tool, i) {
+		if !narrowScope(d) || partAt(kinds, i).InUntrustedScope() {
 			idx = append(idx, i)
 		}
 	}
 	return idx
 }
 
-func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, tool []bool, filter detectorFilter, spans [][]span, windowed bool) *Verdict {
+// claimedLabels is the claimed_part labels of the parts that hold a
+// finding, in a fixed order; none on a trusted request (no claim is set).
+func claimedLabels(kinds []Part, found []partSpan) []string {
+	var seen [3]bool
+	order := [3]PartKind{PartToolResult, PartEnvelope, PartUserTurn}
+	for _, s := range found {
+		claimed := partAt(kinds, s.part).Claimed
+		for i, kind := range order {
+			if claimed == kind {
+				seen[i] = true
+			}
+		}
+	}
+	var out []string
+	for i, kind := range order {
+		if seen[i] {
+			out = append(out, ClaimedPartLabel(kind))
+		}
+	}
+	return out
+}
+
+func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, kinds []Part, filter detectorFilter, spans [][]span, windowed bool) *Verdict {
 	for _, d := range row.Detectors {
 		if !filter(d) {
 			continue
 		}
-		idx := detectorParts(d, len(parts), tool)
+		idx := detectorParts(d, len(parts), kinds)
 		if len(idx) == 0 {
-			// No part is in the scope of the detector (a tool_results
-			// detector on a request without a tool result): no run, no
-			// verdict.
+			// No part is in the scope of the detector (an untrusted or
+			// tool_results detector on a request without such a part): no
+			// run, no verdict.
 			continue
 		}
 		started := time.Now()
-		views, partial := detectorViews(d, parts, tool, idx)
+		views, partial := detectorViews(d, parts, kinds, idx)
 		perView, err := p.detectViews(ctx, d, views)
 		latency := time.Since(started)
 		v := Verdict{
@@ -167,6 +191,7 @@ func (p *Pipeline) runRow(ctx context.Context, row *Row, parts []string, tool []
 		if partial {
 			v.Labels = append(v.Labels, LabelPartialCoverage)
 		}
+		v.Labels = append(v.Labels, claimedLabels(kinds, found)...)
 		if !windowed {
 			v.Locator = firstLocator(found)
 		}
@@ -276,12 +301,12 @@ func (p *Pipeline) CheckAll(ctx context.Context, parts []string) ([]string, *Ver
 	return p.checkParts(ctx, parts, nil)
 }
 
-// checkParts runs every detector on parts; tool marks the tool results.
-func (p *Pipeline) checkParts(ctx context.Context, parts []string, tool []bool) ([]string, *Verdict) {
+// checkParts runs every detector on parts; kinds holds their kinds.
+func (p *Pipeline) checkParts(ctx context.Context, parts []string, kinds []Part) ([]string, *Verdict) {
 	if !p.Active() || len(parts) == 0 {
 		return parts, nil
 	}
-	blocked, spans := p.runRows(ctx, parts, tool, allDetectors, false)
+	blocked, spans := p.runRows(ctx, parts, kinds, allDetectors, false)
 	if blocked != nil {
 		return nil, blocked
 	}

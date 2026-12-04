@@ -20,6 +20,9 @@ const (
 	guardrailMaxPresidioEntities = 64
 	guardrailSlotPromptInjection = "prompt_injection"
 	guardrailContentToolResults  = "tool_results"
+	// guardrailContentUntrusted reads the tool results and every untrusted
+	// envelope of a request a trusted assembler built (ADR-0058 E1.6a #2347).
+	guardrailContentUntrusted = "untrusted"
 )
 
 var (
@@ -109,13 +112,13 @@ func validateGuardrailScope(stage, typ, action string, obj map[string]any) error
 	content := "all"
 	if v, present := obj["content"]; present && v != nil {
 		s, _ := v.(string)
-		if s != "all" && s != guardrailContentToolResults {
-			return fmt.Errorf(`content must be "all" or %q`, guardrailContentToolResults)
+		if s != "all" && s != guardrailContentToolResults && s != guardrailContentUntrusted {
+			return fmt.Errorf(`content must be "all", %q or %q`, guardrailContentUntrusted, guardrailContentToolResults)
 		}
 		content = s
 	}
-	if content == guardrailContentToolResults && stage != "input" {
-		return fmt.Errorf("content %q applies to input rows only: an answer has no tool results", guardrailContentToolResults)
+	if content != "all" && stage != "input" {
+		return fmt.Errorf("content %q applies to input rows only: an answer has no tool results or untrusted content", content)
 	}
 	v, present := obj["slot"]
 	if !present || v == nil || v == "" {
@@ -124,8 +127,8 @@ func validateGuardrailScope(stage, typ, action string, obj map[string]any) error
 	if s, _ := v.(string); s != guardrailSlotPromptInjection {
 		return fmt.Errorf("slot must be %q", guardrailSlotPromptInjection)
 	}
-	if content != guardrailContentToolResults {
-		return fmt.Errorf("slot %q needs content %q: the slot reads tool results only", guardrailSlotPromptInjection, guardrailContentToolResults)
+	if stage != "input" {
+		return fmt.Errorf("slot %q applies to input rows only", guardrailSlotPromptInjection)
 	}
 	if action == "mask" {
 		return fmt.Errorf("slot %q allows the actions block and flag; mask cannot remove an injection", guardrailSlotPromptInjection)

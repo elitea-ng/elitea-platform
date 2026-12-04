@@ -1,21 +1,23 @@
 ---
 title: "Prompt-injection slot"
-description: "Attach a prompt-injection classifier to the tool results of a request, with the prompt_injection slot of an input guardrail entry."
+description: "Attach a prompt-injection classifier to the tool results and untrusted envelopes of a request, with the prompt_injection slot of an input guardrail entry."
 ---
 
 A tool result can contain text that looks like an instruction. This is indirect prompt injection. The worker puts each tool result in an envelope, and the preamble tells the model that the envelope holds data. See [Untrusted content](/admin/enterprise-controls/content-controls#untrusted-content). The envelope makes injection harder, but it does not prevent it.
 
-The **prompt-injection slot** adds a classifier. A detector in the slot reads only the tool results of a request, before the gateway sends the request to the provider. It can block the request or flag it.
+The **prompt-injection slot** adds a classifier. A detector in the slot reads the untrusted parts of a request (or, with `content: all`, every part), before the gateway sends the request to the provider. It can block the request or flag it.
 
 ## Prerequisites
 
 - A classifier that finds prompt injection or jailbreak text. See [Which classifiers can fill the slot](#which-classifiers-can-fill-the-slot).
 - The classifier endpoint on an **Egress allowlist** entry. See [Egress allowlist](/admin/budgets-and-governance#egress-allowlist).
-- Agents that use tools. Without a tool result, the slot detector does not run.
+- Agents that use tools or read untrusted content. Without a part in its scope, a slot detector with `content: untrusted` or `tool_results` does not run.
 
 ## What the gateway reads
 
-The slot detector reads the tool results of each request format:
+What is untrusted depends on who built the request. On a request that a **trusted assembler** built (the agent worker, or a DeepWiki or Inventory engine), `content: untrusted` reads the tool results and every untrusted envelope inside a message: attachments, other participants' messages, skills from another project, sub-agent briefs. On **any other request** (the public `/llm` route, the desktop local loop, a sub-application host), nothing is honoured as untrusted: `content: untrusted` reads the tool-role messages only, as `content: tool_results` always has, and a verdict with a finding records what the client claimed as the label `claimed_part:<kind>`. See [Untrusted content at the gateway](/admin/enterprise-controls/content-controls#untrusted-content-at-the-gateway).
+
+The tool results of each request format:
 
 | Request format | Tool results |
 | --- | --- |
@@ -31,7 +33,7 @@ Add these settings to a detector of an **input** entry:
 
 | Setting | Value | Meaning |
 | --- | --- | --- |
-| `content` | `tool_results` | The detector reads the tool results only. Required for the slot. |
+| `content` | `untrusted`, `tool_results` or `all` | `untrusted` reads the tool results and, on a trusted request, every envelope. `tool_results` is the same on a trusted request and reads the tool results only on any other one. `all` also reads the caller's own turn. |
 | `slot` | `prompt_injection` | The detector fills the prompt-injection slot. |
 | `action` | `block` or `flag` | A `mask` action is refused: a mask cannot remove an injection. |
 
@@ -39,8 +41,8 @@ The other detectors of the entry read all the text of the request, as before. Th
 
 The admin API refuses (HTTP 400):
 
-- `slot` without `content: tool_results`;
-- `content: tool_results` on an output entry;
+- `slot` on an output entry;
+- `content: untrusted` or `content: tool_results` on an output entry;
 - `action: mask` in the slot;
 - a `secrets` or `presidio` detector in the slot.
 
@@ -130,7 +132,7 @@ The refusal is HTTP 400 with the code `guardrail_blocked`. The message names the
 
 ## Latency
 
-The gateway runs the entries in their order, and the detectors of an entry in their order. A slot detector reads the tool results only. The other detectors read all the text. All the detectors of an entry share the `timeout_ms` of the entry. A cloud or self-hosted classifier puts the tool results into units up to its size limit. It reads at most the 16 newest units, and records the label `partial_coverage` when it skips older ones. See [How a detector reads the content](/admin/enterprise-controls/content-controls#how-a-detector-reads-the-content).
+The gateway runs the entries in their order, and the detectors of an entry in their order. A slot detector with `content: untrusted` or `tool_results` reads the untrusted parts only. The other detectors read all the text. All the detectors of an entry share the `timeout_ms` of the entry. A cloud or self-hosted classifier puts the tool results into units up to its size limit. It reads at most the 16 newest units, and records the label `partial_coverage` when it skips older ones. See [How a detector reads the content](/admin/enterprise-controls/content-controls#how-a-detector-reads-the-content).
 
 A request carries the full history, so each model call of an agent sends all the earlier tool results again. A long run sends more text to the classifier on each step. Measure the latency of the classifier at the size of your longest runs.
 
@@ -143,5 +145,5 @@ A request carries the full history, so each model call of an agent sends all the
 ## Limitations
 
 - A classifier finds known patterns of injection. A new attack can pass it.
-- The slot reads the tool results that the request carries. It does not read the files that a user attaches, the system prompt, or the arguments of earlier tool calls.
+- With `content: tool_results` or `untrusted`, the slot reads the tool results that the request carries and, on a trusted request, the envelopes (attached files, other participants' messages, skills from another project). It does not read the caller's own turn (use `content: all` for that) or the arguments of earlier tool calls.
 - A block stops the full request. The gateway cannot remove one tool result and continue.
