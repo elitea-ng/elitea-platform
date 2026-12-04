@@ -22,6 +22,8 @@ import { HttpResponse, http } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
+import { AUDIT_EVENT_TYPES, eventTypesOfTab } from './api/adminAuditApi';
+import auditPalette from './auditPalette.json';
 import { AdminAuditTrail } from './AuditTrail';
 import { renderAdminRoute } from './__tests__/testRouter';
 
@@ -336,20 +338,40 @@ describe('Admin › Audit Trail', () => {
     );
   });
 
-  it('asks for the system event types on the System tab, and the user ones on the User tab', async () => {
+  it('asks the server for the tab, never a hand-kept type list', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminAuditTrail />);
     await screen.findByText('POST /chat');
 
-    expect(lastRequestTo('audit_traces')?.url.searchParams.get('event_type')).toBe(
-      'api,socketio,rpc,agent,tool,llm',
-    );
+    // The server resolves the tab: the user tab is every type that is not a
+    // system type, so a legacy or new type is never filtered out here.
+    const first = lastRequestTo('audit_traces')?.url.searchParams;
+    expect(first?.get('tab')).toBe('user');
+    expect(first?.get('event_type')).toBeNull();
 
     await user.click(screen.getByRole('tab', { name: 'System' }));
 
-    await waitFor(() =>
-      expect(lastRequestTo('audit_traces')?.url.searchParams.get('event_type')).toBe('schedule,admin_task'),
-    );
+    await waitFor(() => expect(lastRequestTo('audit_traces')?.url.searchParams.get('tab')).toBe('system'));
+    expect(lastRequestTo('audit_traces')?.url.searchParams.get('event_type')).toBeNull();
+  });
+
+  it('covers the server vocabulary with the two tabs, and has a colour for every type', () => {
+    // auditEventTypes.json is the server's audit.EventTypes (a Go test keeps
+    // them equal); legal_hold, retention, chat and session must be on a tab.
+    const vocabulary = AUDIT_EVENT_TYPES.map((entry) => entry.event_type);
+    const covered = [...eventTypesOfTab('user'), ...eventTypesOfTab('system')];
+    expect([...covered].sort()).toEqual([...vocabulary].sort());
+    for (const eventType of ['legal_hold', 'retention', 'chat', 'session', 'admin_task']) {
+      expect(vocabulary).toContain(eventType);
+    }
+    const colors: Record<string, string> = auditPalette.eventTypeColors;
+    for (const eventType of vocabulary) {
+      expect(colors[eventType], `no palette colour for ${eventType}`).toMatch(/^#[0-9A-F]{6}$/i);
+    }
+    // No dead type is offered.
+    for (const dead of ['socketio', 'rpc', 'llm']) {
+      expect(covered).not.toContain(dead);
+    }
   });
 
   it('sorts on the server, and resets the sort column when the view changes', async () => {

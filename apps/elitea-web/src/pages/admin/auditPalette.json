@@ -6,6 +6,10 @@
     "agent": "#3FB950",
     "tool": "#F0883E",
     "llm": "#BC8CFF",
+    "chat": "#F778BA",
+    "session": "#56D4DD",
+    "retention": "#A5D6FF",
+    "legal_hold": "#FF7B72",
     "schedule": "#79C0FF",
     "admin_task": "#D4A574"
   },

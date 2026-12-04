@@ -1992,6 +1992,37 @@ CROSS JOIN LATERAL (
 ) AS actor
 CROSS JOIN LATERAL (SELECT 1 AS project_id) AS proj;
 
+-- ── one audit row stored with NO trace id (ADR-0058 E10.1, issue 2473) ────
+--
+-- Shared 0300's BEFORE INSERT trigger gives every new row a trace id, so a
+-- row without one can only be a row written before it. Journey 29d asserts
+-- that such a row is still a trace in the default Traces view (keyed
+-- 'row-<id>'), so it is inserted here with that trigger off, for this one
+-- statement. Its action carries no '/e2e' (the token journey 29 scopes its
+-- counts by) and the same base instant as the fixture, so it is inside the
+-- default Today window and outside the four-row counts.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'audit_events_trace_identity') THEN
+        ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_trace_identity;
+    END IF;
+END
+$$;
+DELETE FROM centry.audit_events WHERE action = 'device sign-in revoked e2e-untraced';
+INSERT INTO centry.audit_events (timestamp, event_type, action, status_code, duration_ms, is_error)
+SELECT greatest(
+           now() - interval '20 minutes',
+           date_trunc('day', now() AT TIME ZONE :'e2e_tz') AT TIME ZONE :'e2e_tz'
+       ) + interval '5 minutes',
+       'api', 'device sign-in revoked e2e-untraced', 200::smallint, 3.0, false;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'audit_events_trace_identity') THEN
+        ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_trace_identity;
+    END IF;
+END
+$$;
+
 -- ── the project id sequence must start ABOVE every id seeded by hand ──────
 --
 -- Everything above inserts `centry.project` rows with an EXPLICIT id (1, 99,
