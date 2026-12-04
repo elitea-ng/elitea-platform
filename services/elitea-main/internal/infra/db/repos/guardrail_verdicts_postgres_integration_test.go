@@ -99,3 +99,38 @@ VALUES (3, 8, 'exec-gn-2', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block
 		t.Fatalf("blocked group = %+v", grouped[1])
 	}
 }
+
+// TestGuardrailVerdictReadsCountADuplicateEventIDOnce pins the #2342 decision:
+// the gateway may write a verdict twice with the same event_id after an
+// INSERT whose outcome was unknown, and the readers show it once. Rows with
+// no event_id (written before migration 0300) stay distinct by their row id.
+func TestGuardrailVerdictReadsCountADuplicateEventIDOnce(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	store, err := ComposeRunSteps(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	const seed = `INSERT INTO gateway.guardrail_verdicts
+(project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
+VALUES (3, 8, 'exec-dup-1', '/llm', 'input', 'keys', 'secrets', 'secrets', 'block', 'blocked', 'closed', '{jwt}', $1::uuid)`
+	for _, id := range []any{"6f1c2a4e-0000-4000-8000-000000000001", "6f1c2a4e-0000-4000-8000-000000000001", nil, nil} {
+		if _, err := pool.Exec(ctx, seed, id); err != nil {
+			t.Fatalf("seed verdicts (event_id needs migration 0300): %v", err)
+		}
+	}
+	listed, err := store.GuardrailVerdicts(ctx, 3, "exec-dup-1", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 3 {
+		t.Fatalf("listed %d verdicts, want 3 (the duplicate once, both id-less rows)", len(listed))
+	}
+	notices, err := store.GuardrailNoticeVerdicts(ctx, 3, 8, "exec-dup-1", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notices) != 1 || notices[0].Requests != 3 {
+		t.Fatalf("notices = %+v, want one group of 3 requests", notices)
+	}
+}

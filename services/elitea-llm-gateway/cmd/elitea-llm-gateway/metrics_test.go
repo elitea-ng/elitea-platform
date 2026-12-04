@@ -493,7 +493,9 @@ func TestMetricsRoute_ServesTheRequestLogDroppedCounter(t *testing.T) {
 	if recorder.Dropped() < 100 {
 		t.Fatalf("recorder dropped %d, want at least 100", recorder.Dropped())
 	}
-	if got := read() - before; got != recorder.Dropped() {
-		t.Fatalf("/metrics moved by %d, want the %d the recorder dropped", got, recorder.Dropped())
+	// The counter is process-wide: another test's recorder may drop too, so
+	// the route must show at least this recorder's drops.
+	if got := read() - before; got < recorder.Dropped() {
+		t.Fatalf("/metrics moved by %d, want at least the %d the recorder dropped", got, recorder.Dropped())
 	}
 }

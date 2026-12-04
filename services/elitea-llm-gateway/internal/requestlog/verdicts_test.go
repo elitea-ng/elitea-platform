@@ -209,6 +209,7 @@ func quickStore(db execer) *Store {
 // INSERT it accepted. Request-log INSERTs always succeed.
 type scriptedExecer struct {
 	script   []error
+	always   error // when set, every verdict INSERT fails with it
 	calls    int
 	accepted [][]any
 	columns  []string
@@ -220,6 +221,9 @@ func (s *scriptedExecer) Exec(_ context.Context, sql string, args ...any) (pgcon
 	}
 	call := s.calls
 	s.calls++
+	if s.always != nil {
+		return pgconn.CommandTag{}, s.always
+	}
 	if call < len(s.script) && s.script[call] != nil {
 		return pgconn.CommandTag{}, s.script[call]
 	}
@@ -342,7 +346,7 @@ func TestVerdictsMissingTableAreHeldWithoutAnInBatchRetry(t *testing.T) {
 }
 
 func TestVerdictQueueOverflowDropsTheOldestAndCountsThem(t *testing.T) {
-	db := &scriptedExecer{script: []error{&pgconn.PgError{Code: "42P01"}}}
+	db := &scriptedExecer{always: &pgconn.PgError{Code: "53300"}}
 	store := quickStore(db)
 	before := VerdictWriteFailures()
 	// Fill the queue exactly, then overflow it by 5 with newer verdicts.

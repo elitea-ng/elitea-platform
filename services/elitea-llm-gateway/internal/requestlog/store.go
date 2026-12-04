@@ -72,6 +72,10 @@ type Store struct {
 	// dropEpisode is the verdicts dropped since the queue last drained; 0
 	// when no drop episode is open. Guarded by verdictMu.
 	dropEpisode int64
+	// verdictOutage is set while held verdicts wait for a write that
+	// succeeds: it skips the in-batch retries and logs the episode once.
+	// Guarded by verdictMu.
+	verdictOutage bool
 }
 
 // NewStore returns a sink over the pool. A nil pool returns nil, which New()
@@ -207,44 +211,66 @@ func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 	if s == nil || len(records) == 0 {
 		return nil
 	}
+	if err := s.writeLogRows(ctx, records); err != nil {
+		// The Recorder discards the refused request-log rows; their verdicts
+		// are held for the next batch (verdicts.go).
+		s.holdVerdictsOfFailedBatch(records, err)
+		return err
+	}
+	s.writeVerdictsAfterLog(ctx, records)
+	return nil
+}
+
+// writeLogRows writes the request-log rows of a batch with the widest column
+// list the database accepts (see WriteBatch).
+func (s *Store) writeLogRows(ctx context.Context, records []Record) error {
 	// A batch with a metered tool row (0174) or an image row (0243) names those
-	// columns. A refusal latches the group that owns the missing column and the
-	// batch is tried again without it, so each skew costs only its own columns.
+	// columns, and every batch with an id names event_id. A refusal latches
+	// the group that owns the missing column and the batch is tried again
+	// without it, so each skew costs only its own columns.
 	useMetered := hasMetered(records) && !s.legacyColumns() && !s.latched(&s.meteredUntil)
 	useImage := hasImage(records) && !s.legacyColumns() && !s.latched(&s.imageUntil)
-	// The event id (ADR-0058 E1.1) is a group of its own: a refusal of
-	// event_id latches eventIDUntil, and the batch is written again without it.
 	useEventID := hasEventID(records) && !s.legacyColumns() && !s.latched(&s.eventIDUntil)
 	for useMetered || useImage || useEventID {
 		err := s.writeExtendedBatch(ctx, records, extension{metered: useMetered, image: useImage, eventID: useEventID})
 		if err == nil {
-			s.writeVerdictsAfterLog(ctx, records)
 			return nil
 		}
 		if !isUndefinedColumn(err) {
 			return err
 		}
+		// Latch only the group whose column the refusal names. When the
+		// refusal names no extension column and one extension is on, that
+		// one is the only candidate and is latched. With several on, none is
+		// latched: the paths below are reached with every extension off, and
+		// a refused base column (0139) latches the legacy list there.
 		until := s.now().Add(legacyColumnsRetry).UnixNano()
 		switch {
 		case useEventID && isMissingColumn(err, eventIDColumn):
 			s.eventIDUntil.Store(until)
 			useEventID = false
-		case useImage && (isMissingImageColumn(err) || !useMetered):
+		case useImage && isMissingImageColumn(err):
 			s.imageUntil.Store(until)
 			useImage = false
-		case useMetered:
+		case useMetered && isMissingMeteredColumn(err):
+			s.meteredUntil.Store(until)
+			useMetered = false
+		case useEventID && !useImage && !useMetered:
+			s.eventIDUntil.Store(until)
+			useEventID = false
+		case useImage && !useMetered && !useEventID:
+			s.imageUntil.Store(until)
+			useImage = false
+		case useMetered && !useImage && !useEventID:
 			s.meteredUntil.Store(until)
 			useMetered = false
 		default:
-			// Only the event id was named and the refusal is of another
-			// column (0139): the paths below latch the group that owns it.
-			useEventID = false
+			useMetered, useImage, useEventID = false, false, false
 		}
 	}
 	if !s.legacyColumns() {
 		err := s.writeBatch(ctx, records, false)
 		if err == nil {
-			s.writeVerdictsAfterLog(ctx, records)
 			return nil
 		}
 		if !isUndefinedColumn(err) {
@@ -252,11 +278,17 @@ func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 		}
 		s.legacyUntil.Store(s.now().Add(legacyColumnsRetry).UnixNano())
 	}
-	if err := s.writeBatch(ctx, records, true); err != nil {
-		return err
+	return s.writeBatch(ctx, records, true)
+}
+
+// isMissingMeteredColumn reports a 42703 that names one of the 0174 columns.
+func isMissingMeteredColumn(err error) bool {
+	for _, column := range []string{"operation", "units", "unit", "cost_usd"} {
+		if isMissingColumn(err, column) {
+			return true
+		}
 	}
-	s.writeVerdictsAfterLog(ctx, records)
-	return nil
+	return false
 }
 
 // legacyColumns reports whether the pre-0139 column list is latched.

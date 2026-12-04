@@ -69,7 +69,7 @@ rejections AS (
     GROUP BY 1, 2
 ),
 hits AS (
-    SELECT r.project_id, r.application_id, count(*) AS n
+    SELECT r.project_id, r.application_id, count(DISTINCT ` + verdictFactKey + `) AS n
     FROM gateway.guardrail_verdicts AS v
     JOIN runs AS r ON r.execution_id = v.execution_id
     WHERE v.outcome IN ('flagged', 'masked', 'blocked') AND v.occurred_at <= $1::timestamptz
