@@ -268,27 +268,7 @@ impl DockerClient {
                     .await
                     .remove(&identity.container_name());
                 if is_skill_script {
-                    for vol in skill_script_volume_names(identity) {
-                        match self
-                            .client
-                            .remove_volume(
-                                &vol,
-                                Some(bollard::volume::RemoveVolumeOptions { force: false }),
-                            )
-                            .await
-                        {
-                            Ok(())
-                            | Err(bollard::errors::Error::DockerResponseServerError {
-                                status_code: 404,
-                                ..
-                            }) => {}
-                            Err(_) => {
-                                return Err(SandboxError::ExecutionFailed(
-                                    "Skill script volume cleanup failed; retry cleanup".into(),
-                                ));
-                            }
-                        }
-                    }
+                    self.remove_skill_script_volumes(identity).await?;
                 }
                 Ok(())
             }
@@ -565,7 +545,49 @@ fn empty_owned_dir_tar(uid: u64, gid: u64, mode: u32) -> Result<Vec<u8>, Sandbox
         .map_err(|e| SandboxError::ExecutionFailed(format!("skill dir tar finish failed: {e}")))
 }
 
+fn skill_script_tmpfs_config(tmpfs_bytes: u64) -> HashMap<String, String> {
+    let tmpfs_mb = (tmpfs_bytes / (1024 * 1024)).clamp(1, 128);
+    HashMap::from([
+        (
+            "/workspace".into(),
+            "rw,nosuid,nodev,size=32m,uid=65534,gid=65534,mode=0700".into(),
+        ),
+        (
+            "/workspace/tmp".into(),
+            format!("rw,noexec,nosuid,nodev,size={tmpfs_mb}m,uid=65534,gid=65534,mode=0700"),
+        ),
+    ])
+}
+
 impl DockerClient {
+    async fn remove_skill_script_volumes(
+        &self,
+        identity: &CodeJobIdentity,
+    ) -> Result<(), SandboxError> {
+        for vol in skill_script_volume_names(identity) {
+            match self
+                .client
+                .remove_volume(
+                    &vol,
+                    Some(bollard::volume::RemoveVolumeOptions { force: false }),
+                )
+                .await
+            {
+                Ok(())
+                | Err(bollard::errors::Error::DockerResponseServerError {
+                    status_code: 404,
+                    ..
+                }) => {}
+                Err(_) => {
+                    return Err(SandboxError::ExecutionFailed(
+                        "Skill script volume cleanup failed; retry cleanup".into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Provision an air-gapped skill-script execution container with split
     /// read-only `/workspace/skill` + `/workspace/in` volumes, bounded writable
     /// `/workspace/out`, noexec `/workspace/tmp` tmpfs, `network=none`, empty
@@ -618,7 +640,8 @@ impl DockerClient {
         ] {
             let mut labels = volume_labels.clone();
             labels.insert("io.elitea.skill.volume".into(), role.into());
-            self.client
+            if let Err(e) = self
+                .client
                 .create_volume(bollard::volume::CreateVolumeOptions {
                     name: vol.clone(),
                     driver: "local".into(),
@@ -626,9 +649,12 @@ impl DockerClient {
                     ..Default::default()
                 })
                 .await
-                .map_err(|e| {
-                    SandboxError::ExecutionFailed(format!("Skill volume creation failed: {e}"))
-                })?;
+            {
+                let _ = self.remove_skill_script_volumes(identity).await;
+                return Err(SandboxError::ExecutionFailed(format!(
+                    "Skill volume creation failed: {e}"
+                )));
+            }
         }
 
         let out_init_tar = empty_owned_dir_tar(65534, 65534, 0o755)?;
@@ -751,21 +777,17 @@ impl DockerClient {
                 }),
             )
             .await;
-        hydrate_res?;
+        if let Err(err) = hydrate_res {
+            let _ = self.remove_skill_script_volumes(identity).await;
+            return Err(err);
+        }
 
-        let tmpfs_mb = (tmpfs_bytes / (1024 * 1024)).clamp(1, 128);
         let mut host_config = self.build_host_config();
         host_config.network_mode = Some("none".into());
         host_config.readonly_rootfs = Some(true);
         host_config.cap_drop = Some(vec!["ALL".into()]);
         host_config.security_opt = Some(vec!["no-new-privileges:true".into()]);
-        host_config.tmpfs = Some(HashMap::from([
-            ("/workspace".into(), "rw,nosuid,nodev,size=32m".into()),
-            (
-                "/workspace/tmp".into(),
-                format!("rw,noexec,nosuid,nodev,size={tmpfs_mb}m"),
-            ),
-        ]));
+        host_config.tmpfs = Some(skill_script_tmpfs_config(tmpfs_bytes));
         host_config.mounts = Some(vec![
             bollard::models::Mount {
                 target: Some("/workspace/skill".into()),
@@ -806,7 +828,7 @@ impl DockerClient {
             ),
             ("io.elitea.skill.mode".into(), "skill-script".into()),
         ]);
-        let container = self
+        let container = match self
             .client
             .create_container(
                 Some(CreateContainerOptions {
@@ -830,9 +852,15 @@ impl DockerClient {
                 },
             )
             .await
-            .map_err(|e| {
-                SandboxError::ExecutionFailed(format!("Skill container creation failed: {e}"))
-            })?;
+        {
+            Ok(container) => container,
+            Err(e) => {
+                let _ = self.remove_skill_script_volumes(identity).await;
+                return Err(SandboxError::ExecutionFailed(format!(
+                    "Skill container creation failed: {e}"
+                )));
+            }
+        };
         let container_id = container.id;
         let provision = async {
             self.client
@@ -930,5 +958,35 @@ impl DockerClient {
         tokio::time::timeout(Duration::from_secs(30), read)
             .await
             .map_err(|_| SandboxError::ExecutionFailed("Skill output export timed out".into()))?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skill_script_tmpfs_config_sets_uid_gid_mode_and_clamps_bounds() {
+        let low = skill_script_tmpfs_config(0);
+        assert_eq!(
+            low.get("/workspace").map(String::as_str),
+            Some("rw,nosuid,nodev,size=32m,uid=65534,gid=65534,mode=0700")
+        );
+        assert_eq!(
+            low.get("/workspace/tmp").map(String::as_str),
+            Some("rw,noexec,nosuid,nodev,size=1m,uid=65534,gid=65534,mode=0700")
+        );
+
+        let high = skill_script_tmpfs_config(512 * 1024 * 1024);
+        assert_eq!(
+            high.get("/workspace/tmp").map(String::as_str),
+            Some("rw,noexec,nosuid,nodev,size=128m,uid=65534,gid=65534,mode=0700")
+        );
+
+        let exact = skill_script_tmpfs_config(64 * 1024 * 1024);
+        assert_eq!(
+            exact.get("/workspace/tmp").map(String::as_str),
+            Some("rw,noexec,nosuid,nodev,size=64m,uid=65534,gid=65534,mode=0700")
+        );
     }
 }

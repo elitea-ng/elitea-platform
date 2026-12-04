@@ -342,7 +342,11 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
             .await
             .map_err(|_| SkillScriptExecError::Rejected("Insufficient remaining run deadline for skill script slot.".to_owned()))?;
         let now = tokio::time::Instant::now();
-        let required = Duration::from_secs(u64::from(invocation.spec.timeout_seconds))
+        let effective_timeout = effective_skill_script_timeout_seconds(
+            invocation.spec.timeout_seconds,
+            profile.timeout_seconds,
+        );
+        let required = Duration::from_secs(u64::from(effective_timeout))
             .saturating_add(Duration::from_secs(10));
         if now.checked_add(required).is_none_or(|end| end > self.execution_deadline) {
             return Err(SkillScriptExecError::Rejected(
@@ -383,20 +387,35 @@ impl crate::agents::skills_runtime::SkillScriptExecutor for RemoteSkillScriptExe
     }
 }
 
-fn build_skill_script_job(
+pub(super) fn effective_skill_script_timeout_seconds(
+    requested: u32,
+    profile_limit: u32,
+) -> u32 {
+    requested.min(profile_limit).clamp(
+        crate::sandbox::skill_script::SKILL_SCRIPT_MIN_TIMEOUT_SECONDS,
+        crate::sandbox::skill_script::SKILL_SCRIPT_MAX_TIMEOUT_SECONDS,
+    )
+}
+
+pub(super) fn build_skill_script_job(
     invocation: &crate::agents::skills_runtime::SkillScriptInvocation,
     profile: &CodeRuntimeProfile,
 ) -> Result<(PreparedJob, bool), crate::agents::skills_runtime::SkillScriptExecError> {
     use base64::Engine as _;
     use crate::agents::skills_runtime::SkillScriptExecError;
+    let mut effective_spec = invocation.spec.clone();
+    effective_spec.timeout_seconds = effective_skill_script_timeout_seconds(
+        invocation.spec.timeout_seconds,
+        profile.timeout_seconds,
+    );
     let launcher = format!(
         "# elitea-skill-script:{}\n",
-        invocation.spec.script_path
+        effective_spec.script_path
     );
     let mut input = BTreeMap::new();
     input.insert(
         "skill_script_spec".to_owned(),
-        serde_json::to_value(&invocation.spec)
+        serde_json::to_value(&effective_spec)
             .map_err(|_| SkillScriptExecError::Rejected("invalid_spec".to_owned()))?,
     );
     input.insert(
@@ -477,9 +496,9 @@ fn build_skill_script_job(
         input,
         profile.image_digest.clone(),
         profile.policy_revision.clone(),
-        invocation.spec.timeout_seconds,
+        effective_spec.timeout_seconds,
     )
-    .and_then(|base| base.with_skill_script(invocation.spec.clone()))
+    .and_then(|base| base.with_skill_script(effective_spec))
     .map_err(|_| SkillScriptExecError::Rejected("invalid_prepared_skill_job".to_owned()))?;
     Ok((prepared, chunked_hydration))
 }

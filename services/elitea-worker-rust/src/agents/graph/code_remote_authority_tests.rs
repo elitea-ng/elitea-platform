@@ -486,3 +486,59 @@ async fn prepare_job_clamps_node_timeout_ms_to_profile_ceiling() {
     let omitted = invocation("7", CodeProvenance::SavedLiteral);
     assert_eq!(timeout_of(&omitted), 30);
 }
+
+#[tokio::test]
+async fn build_skill_script_job_clamps_timeout_to_profile_ceiling() {
+    let mut configured = profile(CodeLanguage::Python);
+    configured.timeout_seconds = 60;
+    let build_with_timeout = |requested_timeout: u32| -> PreparedJob {
+        let spec = crate::sandbox::skill_script::SkillScriptSpec {
+            skill_version_id: 1,
+            manifest_sha256: "a".repeat(64),
+            script_path: "scripts/generate_artifacts.py".into(),
+            args: Vec::new(),
+            input_artifacts: Vec::new(),
+            env_empty: true,
+            network_none: true,
+            dependency_bundle_sha256: None,
+            timeout_seconds: requested_timeout,
+            stdin_sha256: None,
+        };
+        let invocation = crate::agents::skills_runtime::SkillScriptInvocation {
+            activation_key: [7; 32],
+            spec,
+            skill_files: Vec::new(),
+            input_files: Vec::new(),
+            stdin: Vec::new(),
+        };
+        build_skill_script_job(&invocation, &configured)
+            .expect("valid skill script job")
+            .0
+    };
+
+    let clamped = build_with_timeout(120);
+    let clamped_value: serde_json::Value =
+        serde_json::from_slice(&clamped.to_transport().unwrap()).unwrap();
+    assert_eq!(clamped_value["timeout_seconds"].as_u64(), Some(60));
+    assert_eq!(
+        clamped.skill_script().map(|s| s.timeout_seconds),
+        Some(60)
+    );
+    assert_eq!(
+        clamped_value["input"]["skill_script_spec"]["timeout_seconds"].as_u64(),
+        Some(60)
+    );
+
+    let within = build_with_timeout(30);
+    let within_value: serde_json::Value =
+        serde_json::from_slice(&within.to_transport().unwrap()).unwrap();
+    assert_eq!(within_value["timeout_seconds"].as_u64(), Some(30));
+    assert_eq!(
+        within.skill_script().map(|s| s.timeout_seconds),
+        Some(30)
+    );
+    assert_eq!(
+        within_value["input"]["skill_script_spec"]["timeout_seconds"].as_u64(),
+        Some(30)
+    );
+}
