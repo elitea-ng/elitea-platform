@@ -310,3 +310,72 @@ func TestNewReconcilerNeedsMetrics(t *testing.T) {
 		t.Fatal("a reconciler with nowhere to count was built")
 	}
 }
+
+// Deletion (ADR-0058 decision 7): a deleted project's rows are not rebuilt
+// (the scheduler deleted its partition; a rebuilt signal would start it
+// again), and a deleted user's rows are rebuilt without the person, so no
+// subject mapping is created again for an erased user id. A user who still
+// exists is the signal's actor.
+func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	old := now.Add(-10 * time.Minute)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Project 140 was deleted: a journal row and no project row.
+	exec(`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES (140, '{}')`)
+	insertRefusal(t, pool, old, reconcileID(40), 140, 429, "rate_limit_error")
+
+	var alive int64
+	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('alive@example.test', 'alive') RETURNING id`).Scan(&alive); err != nil {
+		t.Fatal(err)
+	}
+	const erased = 987654 // no account: deleted
+	insertRow := func(id string, project int, user int64) {
+		t.Helper()
+		exec(`INSERT INTO gateway.llm_request_logs (occurred_at, project_id, user_id, route, method, status, error_code, event_id)
+			VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`, old, project, user, id)
+	}
+	insertRow(reconcileID(41), 141, alive)
+	insertRow(reconcileID(42), 142, erased)
+
+	ing := NewIngester(IngesterConfig{Keys: testKeys()})
+	round, err := newTestReconciler(t, pool, ing, &reconcileClock{now: now}).RunOnce(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if round.Backfilled != 2 {
+		t.Fatalf("round %+v, want the two rows of live projects backfilled", round)
+	}
+	if n := countSignals(t, pool, `partition = '140'`); n != 0 {
+		t.Fatalf("%d signals in the deleted project's partition", n)
+	}
+	var heads int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_heads WHERE partition = '140'`).Scan(&heads); err != nil {
+		t.Fatal(err)
+	}
+	if heads != 0 {
+		t.Fatal("reconcile started the deleted project's chain again")
+	}
+	mapped := func(user int64) bool {
+		var ok bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_id = $1)`, user).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if mapped(erased) {
+		t.Fatal("reconcile created a subject mapping for an erased user id")
+	}
+	if !mapped(alive) {
+		t.Fatal("the live user is not the reconciled signal's actor")
+	}
+	if n := countSignals(t, pool, `event_id = $1::uuid AND convert_from(canonical, 'UTF8')::jsonb #>> '{actor,type}' = 'user'`, reconcileID(42)); n != 0 {
+		t.Fatalf("the erased user's row: %d signals with a person actor, want none", n)
+	}
+}

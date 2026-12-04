@@ -19,6 +19,9 @@
   window of its type and project spans, is left alone, so a signal is
   never counted twice. In a flood of one type and project a lost signal
   may therefore not be rebuilt.
+- A row of a deleted project is not rebuilt; a row whose user account no
+  longer exists is rebuilt without the person, so an erased person is
+  never mapped again.
 - Once a minute, one elitea-main replica (an advisory lock) reads the rows
   older than 2 minutes and inside the reconcile window (the stream's
   `max_age`, `ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE`), from 15 minutes

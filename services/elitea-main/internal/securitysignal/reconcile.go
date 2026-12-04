@@ -117,9 +117,19 @@ const (
 // and the grace, anti-joined to the ledger's unique event_id (both columns
 // are uuid: no cast). Epoch link rows are chain records with random ids;
 // they are left out like every ledger reader does.
+//
+// Deletion (ADR-0058 decision 7). A row of a deleted project (shared 0309's
+// security_signal_project_deleted, the rule the scheduler's project pass
+// deletes the partition by) is not rebuilt: the gateway keeps its rows to
+// their own retention, and a rebuilt signal would start the deleted
+// project's partition again. A row whose user no longer exists
+// (public.auth_core__user, the account the erasure path deletes) is rebuilt
+// without the person: ingest would otherwise create a new subject mapping
+// for an erased user id.
 const (
 	reconcileVerdictQuery = `
-SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0), COALESCE(v.user_id, 0),
+SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0),
+       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = v.user_id) THEN v.user_id ELSE 0 END,
        COALESCE(v.execution_id, ''), v.route, v.stage, v.detector_type, v.outcome, v.labels
   FROM gateway.guardrail_verdicts v
  WHERE v.occurred_at >= $1 AND v.occurred_at < $2
@@ -128,10 +138,12 @@ SELECT v.id, v.occurred_at, v.event_id::text, COALESCE(v.project_id, 0), COALESC
    AND v.outcome <> $6
    AND NOT EXISTS (SELECT 1 FROM elitea_runtime.security_signals s
                     WHERE s.event_id = v.event_id AND s.signal_type <> 'chain.epoch_link')
+   AND (v.project_id IS NULL OR NOT elitea_runtime.security_signal_project_deleted(v.project_id::text))
  ORDER BY v.occurred_at, v.id
  LIMIT $5`
 	reconcileRefusalQuery = `
-SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, 0), COALESCE(r.user_id, 0),
+SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, 0),
+       CASE WHEN EXISTS (SELECT 1 FROM public.auth_core__user u WHERE u.id = r.user_id) THEN r.user_id ELSE 0 END,
        COALESCE(r.execution_id, ''), r.route, r.error_code
   FROM gateway.llm_request_logs r
  WHERE r.status >= 400
@@ -141,6 +153,7 @@ SELECT r.id, r.occurred_at, r.event_id::text, COALESCE(r.project_id, 0), COALESC
    AND r.error_code IN ('rate_limit_error', 'budget_exceeded')
    AND NOT EXISTS (SELECT 1 FROM elitea_runtime.security_signals s
                     WHERE s.event_id = r.event_id AND s.signal_type <> 'chain.epoch_link')
+   AND (r.project_id IS NULL OR NOT elitea_runtime.security_signal_project_deleted(r.project_id::text))
  ORDER BY r.occurred_at, r.id
  LIMIT $5`
 )
