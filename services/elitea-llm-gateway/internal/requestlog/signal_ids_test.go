@@ -14,7 +14,7 @@ import (
 // content.provider_refusal and resource.* signals, and stamping the
 // request's guardrail verdicts with that row never replaces their own ids
 // (each minted fresh by the collector: guardrail's
-// TestCollectorMintsOneFreshEventIDPerVerdict).
+// TestCollectorMintsOneEventIDPerVerdictAndKeepsItAcrossMerges).
 func TestVerdictEventIDsNeverEqualTheRowEventID(t *testing.T) {
 	e := &Enrichment{eventID: uuid.New()}
 	if !e.ClaimProviderRefusal() || e.ClaimProviderRefusal() {
