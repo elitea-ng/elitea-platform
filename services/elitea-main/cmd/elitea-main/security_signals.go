@@ -157,6 +157,43 @@ func startSecuritySignalKeys(ctx context.Context, s *securitySignals, db securit
 	}
 }
 
+// startSecuritySignalBuffer builds the request-path buffer of the signals
+// (ADR-0058 E0.6a, #2330) over db and drains it in the background. It
+// returns the buffer, for the request-path producers, and the function that
+// stops it: the buffer refuses new offers, drains what it accepted within
+// DefaultBufferShutdown and counts what is left (shutdown_deadline). The
+// caller defers stop after the pool's Close, so it runs after the HTTP
+// servers stopped serving and before the pool closes. A nil s gives a nil
+// buffer and a no-op stop.
+func startSecuritySignalBuffer(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner, logger *slog.Logger) (*securitysignal.Buffer, func()) {
+	if s == nil || s.ingester == nil || nilTxBeginner(db) {
+		return nil, func() {}
+	}
+	buffer, err := securitysignal.NewBuffer(securitysignal.BufferConfig{Ingester: s.ingester, DB: db, Logger: logger})
+	if err != nil {
+		// Unreachable with an ingester and a database; never stops Main.
+		logger.Error("security signal buffer not started", "err", err)
+		return nil, func() {}
+	}
+	go buffer.Run(context.WithoutCancel(ctx))
+	return buffer, func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), securitysignal.DefaultBufferShutdown)
+		defer cancel()
+		if err := buffer.Shutdown(shutdownCtx); err != nil {
+			logger.Warn("security signal buffer shutdown", "err", err)
+		}
+	}
+}
+
+// nilTxBeginner reports a missing database, including a nil pool passed as
+// the interface (a typed nil the interface comparison does not catch).
+func nilTxBeginner(db securitysignal.TxBeginner) bool {
+	if pool, ok := db.(*pgxpool.Pool); ok {
+		return pool == nil
+	}
+	return db == nil
+}
+
 // reviewOverdueSignals is the review-overdue hook that ingests the signal of
 // one daily raise through ingester.
 func reviewOverdueSignals(ingester *securitysignal.Ingester) adminaccess.ReviewOverdueHook {
