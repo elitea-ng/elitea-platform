@@ -147,3 +147,30 @@ and refuse everything else, naming the value.
 {{- end -}}
 {{- $s | quote -}}
 {{- end -}}
+
+{{/*
+elitea.securitySignalStreamMaxAge is the effective max_age of the gateway's
+security-signal stream GATEWAY_SECURITY_SIGNALS, and so the reconcile window
+of ADR-0058 section 4 (#2343): min(7 days, natsBootstrap.securitySignals.
+retentionDays). The bootstrap Job has no database access, so the operator
+states the shortest of the guardrail verdict and request-log retention classes
+in that value; empty means "not shorter than 7 days". ONE source for three
+readers: the bootstrap (NATS_SIGNALS_MAX_AGE) and elitea-main
+(ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE, read by the reconcile routine and the
+retention-write check). Rendered in hours, a duration both nats CLI and Go
+parse. A value that is not a whole number of days of at least 1 fails the
+render.
+*/}}
+{{- define "elitea.securitySignalStreamMaxAge" -}}
+{{- $d := ((.Values.natsBootstrap.securitySignals | default dict).retentionDays) -}}
+{{- $days := 7 -}}
+{{- if not (or (kindIs "invalid" $d) (eq (toString $d) "")) -}}
+{{- $s := toString $d -}}
+{{- if kindIs "float64" $d }}{{ $s = printf "%.0f" $d }}{{ if ne (float64 $s) $d }}{{ $s = "x" }}{{ end }}{{ end -}}
+{{- if or (not (regexMatch "^[0-9]+$" $s)) (lt (int64 $s) 1) -}}
+{{- fail (printf "natsBootstrap.securitySignals.retentionDays must be a whole number of days, at least 1, or empty (7 days), and it is %v. It states the shortest of the gateway_request_log and guardrail verdict retention, which clamps the security-signal stream's max_age (ADR-0058 section 4)." $d) -}}
+{{- end -}}
+{{- $days = min 7 (int64 $s) -}}
+{{- end -}}
+{{- printf "%dh" (mul $days 24) -}}
+{{- end }}

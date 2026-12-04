@@ -14,10 +14,12 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -49,10 +51,31 @@ type Store struct {
 	// is written WITHOUT reasoning_tokens (shared migration 0225). Zero
 	// means "write it". See execWithReasoning.
 	reasoningUntil atomic.Int64
+	// eventIDUntil is the unix-nano time before which a batch is written
+	// WITHOUT the event_id column (ADR-0058 E1.1). Zero means "write it".
+	// See WriteBatch.
+	eventIDUntil atomic.Int64
+	// verdictEventIDUntil is the same latch for the verdict insert's
+	// event_id and request_event_id columns. See writeVerdicts.
+	verdictEventIDUntil atomic.Int64
 	// verdictsUntil is the unix-nano time before which the guardrail
 	// verdicts are not written, because the database has no
 	// gateway.guardrail_verdicts table yet (shared 0214). See writeVerdicts.
 	verdictsUntil atomic.Int64
+	// sleep waits between the attempts of a verdict write. Tests replace it.
+	sleep func(ctx context.Context, d time.Duration)
+	// verdictMu guards pendingVerdicts.
+	verdictMu sync.Mutex
+	// pendingVerdicts are the verdict rows a failed write kept for the next
+	// batch, oldest first, at most maxPendingVerdicts. See verdicts.go.
+	pendingVerdicts []verdictRow
+	// dropEpisode is the verdicts dropped since the queue last drained; 0
+	// when no drop episode is open. Guarded by verdictMu.
+	dropEpisode int64
+	// verdictOutage is set while held verdicts wait for a write that
+	// succeeds: it skips the in-batch retries and logs the episode once.
+	// Guarded by verdictMu.
+	verdictOutage bool
 }
 
 // NewStore returns a sink over the pool. A nil pool returns nil, which New()
@@ -61,7 +84,7 @@ func NewStore(db execer) *Store {
 	if db == nil {
 		return nil
 	}
-	return &Store{db: db, now: time.Now}
+	return &Store{db: db, now: time.Now, sleep: sleepContext}
 }
 
 // insertColumns is the column list, declared once so the placeholder count and
@@ -140,6 +163,30 @@ func (shape columnShape) columns() (string, int) {
 // interval.
 const legacyColumnsRetry = 5 * time.Minute
 
+// eventIDColumn is the shared migration column of ADR-0058 E1.1, a column
+// group of its own with its own latch: a pod that rolls out before the
+// migration loses only the id, never the row.
+const eventIDColumn = `event_id`
+
+// eventIDArg is a row's event id bind value: the canonical lower-case text
+// form, or NULL for uuid.Nil.
+func eventIDArg(id uuid.UUID) any {
+	if id == uuid.Nil {
+		return nil
+	}
+	return id.String()
+}
+
+// hasEventID reports whether a batch holds a row with an event id.
+func hasEventID(records []Record) bool {
+	for _, record := range records {
+		if record.EventID != uuid.Nil {
+			return true
+		}
+	}
+	return false
+}
+
 // WriteBatch inserts every record in one statement.
 //
 // A gateway pod can roll out before elitea-migrate applies 0139. Postgres then
@@ -155,37 +202,75 @@ const legacyColumnsRetry = 5 * time.Minute
 // the tool rows keep their provider, model and status and lose only the four
 // metered columns. A batch with no tool row never names those columns, so the
 // skew of 0174 costs model traffic nothing.
+//
+// The event id (ADR-0058 E1.1, shared 0302) is a group of its own with its own
+// latch (eventIDUntil): a pod that rolls out before 0302 writes its rows
+// without the id (a NULL event_id, which the reconcile routine skips) and
+// loses no row.
 func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 	if s == nil || len(records) == 0 {
 		return nil
 	}
+	if err := s.writeLogRows(ctx, records); err != nil {
+		// The Recorder discards the refused request-log rows; their verdicts
+		// are held for the next batch (verdicts.go).
+		s.holdVerdictsOfFailedBatch(records, err)
+		return err
+	}
+	s.writeVerdictsAfterLog(ctx, records)
+	return nil
+}
+
+// writeLogRows writes the request-log rows of a batch with the widest column
+// list the database accepts (see WriteBatch).
+func (s *Store) writeLogRows(ctx context.Context, records []Record) error {
 	// A batch with a metered tool row (0174) or an image row (0243) names those
-	// columns. A refusal latches the group that owns the missing column and the
-	// batch is tried again without it, so each skew costs only its own columns.
+	// columns, and every batch with an id names event_id. A refusal latches
+	// the group that owns the missing column and the batch is tried again
+	// without it, so each skew costs only its own columns.
 	useMetered := hasMetered(records) && !s.legacyColumns() && !s.latched(&s.meteredUntil)
 	useImage := hasImage(records) && !s.legacyColumns() && !s.latched(&s.imageUntil)
-	for useMetered || useImage {
-		err := s.writeExtendedBatch(ctx, records, useMetered, useImage)
+	useEventID := hasEventID(records) && !s.legacyColumns() && !s.latched(&s.eventIDUntil)
+	for useMetered || useImage || useEventID {
+		err := s.writeExtendedBatch(ctx, records, extension{metered: useMetered, image: useImage, eventID: useEventID})
 		if err == nil {
-			s.writeVerdictsAfterLog(ctx, records)
 			return nil
 		}
 		if !isUndefinedColumn(err) {
 			return err
 		}
+		// Latch only the group whose column the refusal names. When the
+		// refusal names no extension column and one extension is on, that
+		// one is the only candidate and is latched. With several on, none is
+		// latched: the paths below are reached with every extension off, and
+		// a refused base column (0139) latches the legacy list there.
 		until := s.now().Add(legacyColumnsRetry).UnixNano()
-		if useImage && (isMissingImageColumn(err) || !useMetered) {
+		switch {
+		case useEventID && isMissingColumn(err, eventIDColumn):
+			s.eventIDUntil.Store(until)
+			useEventID = false
+		case useImage && isMissingImageColumn(err):
 			s.imageUntil.Store(until)
 			useImage = false
-			continue
+		case useMetered && isMissingMeteredColumn(err):
+			s.meteredUntil.Store(until)
+			useMetered = false
+		case useEventID && !useImage && !useMetered:
+			s.eventIDUntil.Store(until)
+			useEventID = false
+		case useImage && !useMetered && !useEventID:
+			s.imageUntil.Store(until)
+			useImage = false
+		case useMetered && !useImage && !useEventID:
+			s.meteredUntil.Store(until)
+			useMetered = false
+		default:
+			useMetered, useImage, useEventID = false, false, false
 		}
-		s.meteredUntil.Store(until)
-		useMetered = false
 	}
 	if !s.legacyColumns() {
 		err := s.writeBatch(ctx, records, false)
 		if err == nil {
-			s.writeVerdictsAfterLog(ctx, records)
 			return nil
 		}
 		if !isUndefinedColumn(err) {
@@ -193,11 +278,17 @@ func (s *Store) WriteBatch(ctx context.Context, records []Record) error {
 		}
 		s.legacyUntil.Store(s.now().Add(legacyColumnsRetry).UnixNano())
 	}
-	if err := s.writeBatch(ctx, records, true); err != nil {
-		return err
+	return s.writeBatch(ctx, records, true)
+}
+
+// isMissingMeteredColumn reports a 42703 that names one of the 0174 columns.
+func isMissingMeteredColumn(err error) bool {
+	for _, column := range []string{"operation", "units", "unit", "cost_usd"} {
+		if isMissingColumn(err, column) {
+			return true
+		}
 	}
-	s.writeVerdictsAfterLog(ctx, records)
-	return nil
+	return false
 }
 
 // legacyColumns reports whether the pre-0139 column list is latched.
@@ -271,27 +362,38 @@ func nullableText(value string) any {
 	return value
 }
 
+// extension names the column groups a statement appends to the shape's list:
+// the 0174 metered columns, the 0243 image columns and the event id of
+// ADR-0058 E1.1.
+type extension struct {
+	metered, image, eventID bool
+}
+
 // writeExtendedBatch writes every record with the full column list plus the
-// 0174 columns (withMetered) and the 0243 columns (withImage). A model row gets
-// operation "llm" and NULL units, unit and cost; the column default would say
-// the same, but one statement binds one shape.
-func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, withMetered, withImage bool) error {
+// groups ext names. A model row gets operation "llm" and NULL units, unit and
+// cost; the column default would say the same, but one statement binds one
+// shape.
+func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, ext extension) error {
 	return s.execWithReasoning(ctx, func(shape columnShape) (string, []any) {
 		columns, perRow := shape.columns()
-		if withMetered {
+		if ext.metered {
 			perRow += meteredColumnsPerRow - columnsPerRow
 			columns = strings.TrimSuffix(columns, ")") + ", " + meteredColumns + ")"
 		}
-		if withImage {
+		if ext.image {
 			perRow += imageColumnsPerRow
 			columns = strings.TrimSuffix(columns, ")") + ", " + imageColumns + ")"
+		}
+		if ext.eventID {
+			perRow++
+			columns = strings.TrimSuffix(columns, ")") + ", " + eventIDColumn + ")"
 		}
 		placeholders := make([]string, 0, len(records))
 		args := make([]any, 0, len(records)*perRow)
 		for index, record := range records {
 			placeholders = append(placeholders, rowPlaceholders(index*perRow, perRow))
 			args = append(args, recordArgs(record, shape)...)
-			if withMetered {
+			if ext.metered {
 				if record.Metered == nil {
 					args = append(args, operationLLM, nil, nil, nil)
 				} else {
@@ -299,8 +401,11 @@ func (s *Store) writeExtendedBatch(ctx context.Context, records []Record, withMe
 						truncate(record.Metered.Unit, 16), nanoNumeric(record.Metered.CostNanoUSD))
 				}
 			}
-			if withImage {
+			if ext.image {
 				args = append(args, imageArgs(record)...)
+			}
+			if ext.eventID {
+				args = append(args, eventIDArg(record.EventID))
 			}
 		}
 		return fmt.Sprintf(`INSERT INTO gateway.llm_request_logs %s VALUES %s`,

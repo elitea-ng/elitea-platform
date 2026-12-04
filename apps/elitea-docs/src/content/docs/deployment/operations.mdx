@@ -99,6 +99,22 @@ The same metrics port serves two break-glass metrics, also when the audit export
 
 The gauge is read from the database at every scrape, with a two-second bound, so every replica reports the same value and an elevation that ran out reads as inactive at once, before the housekeeping pass records its end. Alert on `max()` of it, not `sum()`. A scrape whose read fails writes no sample of the gauge at all, never an old value or zero, and sets `elitea_admin_elevations_read_ok` to `0`: alert on `absent(elitea_admin_elevations_active)` or on the read-ok gauge, so an unreachable database never reads as "no elevation is active". The counter is kept in each replica's memory and starts at zero when the replica starts: use `sum(rate(...))` or `sum(increase(...))` over the replicas. It counts a start when the elevation is written, before the surrounding sign-in or approval commits, so a start that is then rolled back is still counted: the counter is an upper bound, and the gauge and the elevation history are the record. Neither metric has a label that names a person, a session or a credential.
 
+## Security-signal reconcile window
+
+The LLM gateway sends its security signals to elitea-main through the NATS stream `GATEWAY_SECURITY_SIGNALS`. A signal waits in the stream while elitea-main is down. elitea-main can also rebuild a signal from the guardrail verdict and request-log rows, for as long as a message can wait in the stream. That time is the stream's `max_age`, also called the reconcile window. It must not be longer than those rows are kept.
+
+The NATS bootstrap Job cannot read the database, so you give the chart the shortest of the two retention periods, in whole days:
+
+```yaml
+natsBootstrap:
+  securitySignals:
+    retentionDays: 3   # empty (default): not shorter than 7 days
+```
+
+The window is the shorter of 7 days and this value. The chart gives the same value to the stream and to elitea-main (`ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE`). The bootstrap Job prints the window on every install and upgrade (`GATEWAY_SECURITY_SIGNALS: effective max_age ... is 72h`). Keep the value equal to your `gateway_request_log` retention. elitea-main will refuse a retention change that would go below the window. The gateway always starts, whatever the window is.
+
+When the stream is full (1 GiB by default, `natsBootstrap.securitySignals.maxBytes`), it refuses new signals and keeps the old ones. It reserves that space in the NATS file store, next to the 1 GiB of `GATEWAY_BUDGET_DELTAS`. See `deploy/helm/elitea/NATS.md` for the stream, its consumer and its permissions.
+
 ## Maintenance windows
 
 Turn maintenance mode on in **Configuration › Maintenance** (see [Features and configuration](/admin/features-and-configuration)). While it is on, the API answers `503` with `"maintenance": true` and your title and message, and the app shows the splash screen. Sign-in, SCIM, the admin console's own routes and the platform settings read the app polls stay open, so the window can always be ended from inside it. The switch takes effect within ten seconds on every replica.

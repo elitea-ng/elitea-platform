@@ -1414,7 +1414,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// trigger on centry.audit_events that fills trace_id and span_id of a row
 	// inserted with none, so every writer's row is a trace on the Audit
 	// Trail (issue 2473, ADR-0058 E10.1). No data, no permission.
-	require.EqualValues(t, 301, Head(shared))
+	//
+	// 302: shared/0302_security_signal_event_ids.sql, the nullable uuid
+	// event_id on gateway.guardrail_verdicts and gateway.llm_request_logs and
+	// request_event_id on the verdicts, catalogue changes only: no index, no
+	// default, no CHECK (issue 2342, ADR-0058 E1.1). No permission.
+	require.EqualValues(t, 302, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

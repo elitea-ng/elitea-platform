@@ -31,16 +31,25 @@ type GuardrailVerdict struct {
 	Runs         int32
 }
 
+// verdictFactKey is one verdict fact: its event_id (ADR-0058 E1.1), or the
+// row id for a row written before the gateway stamped ids. The gateway may
+// write a verdict twice with the same event_id when an INSERT's outcome was
+// unknown (#2342), so every reader counts or lists distinct facts by it.
+const verdictFactKey = `COALESCE(v.event_id::text, v.id::text)`
+
 // GuardrailVerdicts reads up to limit of the guardrail verdicts the LLM
-// gateway recorded for a run, oldest first. The gateway writes them with its
-// request log, keyed by the execution id, which is the run id. They are not
-// part of the run's hash chain: the gateway has no channel to append to it.
+// gateway recorded for a run, oldest first, one per verdict fact. The gateway
+// writes them with its request log, keyed by the execution id, which is the
+// run id. They are not part of the run's hash chain: the gateway has no
+// channel to append to it.
 func (s *RunSteps) GuardrailVerdicts(ctx context.Context, projectID int64, runID string, limit int) ([]GuardrailVerdict, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT occurred_at, route, stage, row_name, detector, detector_type, action, outcome,
        fail_mode, labels, findings, max_score, latency_ms, runs
-  FROM gateway.guardrail_verdicts
- WHERE execution_id = $1 AND project_id = $2
+  FROM (SELECT DISTINCT ON (`+verdictFactKey+`) v.*
+          FROM gateway.guardrail_verdicts v
+         WHERE v.execution_id = $1 AND v.project_id = $2
+         ORDER BY `+verdictFactKey+`, v.id) AS v
  ORDER BY occurred_at, id
  LIMIT $3`, runID, projectID, limit)
 	if err != nil {
@@ -73,7 +82,8 @@ type GuardrailNoticeVerdict struct {
 	Outcome    string
 	// Labels are the distinct labels of the group, sorted.
 	Labels []string
-	// Requests is the number of verdict rows (LLM requests) in the group.
+	// Requests is the number of verdicts (LLM requests) in the group,
+	// counted once per event_id.
 	Requests int
 }
 
@@ -95,7 +105,7 @@ func (s *RunSteps) GuardrailNoticeVerdicts(ctx context.Context, projectID, userI
 	rows, err := s.pool.Query(ctx, `
 SELECT stage, row_name, detector, action, outcome,
        min(occurred_at) AS first_at,
-       count(DISTINCT id) AS requests,
+       count(DISTINCT `+verdictFactKey+`) AS requests,
        COALESCE(array_agg(DISTINCT label ORDER BY label) FILTER (WHERE label IS NOT NULL), '{}') AS labels
   FROM gateway.guardrail_verdicts v
   LEFT JOIN LATERAL unnest(v.labels) AS label ON true

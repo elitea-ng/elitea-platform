@@ -944,6 +944,9 @@ nats:
       #     budget.soft_alert;
       #   * GATEWAY exports, as services, the INFO / MSG.NEXT / ACK subjects
       #     of exactly the budget-writeback consumer to SCHEDULER;
+      #   * GATEWAY exports, as services, the INFO / MSG.NEXT / ACK subjects
+      #     of exactly the security-signal-ingest consumer to MAIN (ADR-0058
+      #     section 4, #2343), imported under the JS.GATEWAY.API prefix;
       #   * RUNTIME exports, as services, the INFO / MSG.NEXT / ACK subjects
       #     of exactly its three worker durables to WORKER.
       # Nothing else crosses.
@@ -966,7 +969,7 @@ nats:
       # grant that is missing fails that test; a grant nothing uses is noise
       # to be removed. templates/nats/guards.yaml refuses a render without the
       # five accounts, with a user outside them, with an export or import
-      # other than the three flows above, or with a grant that lets anyone
+      # other than the four flows above, or with a grant that lets anyone
       # delete or purge a stream.
       accounts:
         MAIN:
@@ -976,6 +979,24 @@ nats:
             - stream:
                 account: GATEWAY
                 subject: "gateway.events.project.*.events"
+            # The security-signal drain (ADR-0058 section 4, #2343): GATEWAY's
+            # security-signal-ingest consumer, through the three service
+            # exports. MAIN has its own JetStream, so its own $JS.API is its
+            # own; the pull and info API arrive under the JetStream API
+            # prefix JS.GATEWAY.API (natsconn.MainGatewayJSAPIPrefix), as the
+            # scheduler's do. The ack subjects keep their name: they are what
+            # each delivery's reply subject says.
+            - service:
+                account: GATEWAY
+                subject: "$JS.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+              to: "JS.GATEWAY.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+            - service:
+                account: GATEWAY
+                subject: "$JS.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+              to: "JS.GATEWAY.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+            - service:
+                account: GATEWAY
+                subject: "$JS.ACK.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>"
           users:
             # elitea-main: the project SSE relay, the canvas presence roster
             # it publishes, the presence KV bucket it reads and writes, and
@@ -1020,6 +1041,13 @@ nats:
                     - "$KV.ELITEA_PLATFORM_MCP_REPLAY.>"
                     - "$JS.API.STREAM.INFO.KV_ELITEA_PLATFORM_MCP_REPLAY"
                     - "$JS.API.DIRECT.GET.KV_ELITEA_PLATFORM_MCP_REPLAY.>"
+                    # The security-signal drain (ADR-0058 section 4, #2343):
+                    # bind and pull GATEWAY's security-signal-ingest consumer
+                    # through the imports, and ack what it delivered. No
+                    # consumer create, no publish on the signal subject.
+                    - "JS.GATEWAY.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+                    - "JS.GATEWAY.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+                    - "$JS.ACK.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>"
                   deny:
                     # The gateway's family, imported: elitea-main reads it and
                     # never speaks for the gateway on it.
@@ -1088,6 +1116,22 @@ nats:
             - service: "$JS.ACK.GATEWAY_BUDGET_DELTAS.budget-writeback.>"
               accounts:
                 - SCHEDULER
+            # The security-signal drain (ADR-0058 section 4, #2343), to MAIN
+            # only: exactly the three JetStream subjects a bound pull
+            # consumer uses, on exactly the one durable the GATEWAY bootstrap
+            # creates. Service exports for the same reason as the write-back
+            # drain: each answer goes to the requester's reply subject IN
+            # MAIN, never onto a GATEWAY subject of its choosing.
+            - service: "$JS.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+              accounts:
+                - MAIN
+            - service: "$JS.API.CONSUMER.MSG.NEXT.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
+              response_type: stream
+              accounts:
+                - MAIN
+            - service: "$JS.ACK.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>"
+              accounts:
+                - MAIN
           users:
             # elitea-llm-gateway: the budget and rate-limit counter streams
             # (Nats-Incr), the write-behind delta stream, the soft-alert
@@ -1101,10 +1145,15 @@ nats:
                     - "gateway.budget.delta"
                     - "gateway.events.project.*.events"
                     - "gateway.events.ops.>"
+                    # Security signals (ADR-0058 section 4, #2343): publish
+                    # and read the stream's info. No consumer: the deny on
+                    # $JS.API.CONSUMER.> below keeps it out of the drain.
+                    - "gateway.security.signal.v1.*"
                     - "$KV.GATEWAY_ALERT_COOLDOWN.>"
                     - "$JS.API.STREAM.INFO.GATEWAY_BUDGET"
                     - "$JS.API.STREAM.INFO.GATEWAY_RATELIMIT"
                     - "$JS.API.STREAM.INFO.GATEWAY_BUDGET_DELTAS"
+                    - "$JS.API.STREAM.INFO.GATEWAY_SECURITY_SIGNALS"
                     - "$JS.API.STREAM.INFO.KV_GATEWAY_ALERT_COOLDOWN"
                     # ReadBudget / ReadRateLimit (GetLastMsgForSubject). The
                     # bootstrap creates the counter streams with allow_direct,
@@ -1128,7 +1177,8 @@ nats:
                     - "_INBOX_elitea-llm-gateway.>"
 
             # elitea-nats-bootstrap-gateway: creates and reconciles GATEWAY's
-            # four assets and the scheduler's budget-writeback pull consumer.
+            # five assets, the scheduler's budget-writeback pull consumer and
+            # elitea-main's security-signal-ingest pull consumer.
             # Publishes no data.
             - user: "spiffe://elitea.internal/nats/elitea-nats-bootstrap-gateway"
               permissions:
@@ -1149,8 +1199,13 @@ nats:
                     - "$JS.API.STREAM.INFO.KV_GATEWAY_ALERT_COOLDOWN"
                     - "$JS.API.STREAM.CREATE.KV_GATEWAY_ALERT_COOLDOWN"
                     - "$JS.API.STREAM.UPDATE.KV_GATEWAY_ALERT_COOLDOWN"
+                    - "$JS.API.STREAM.INFO.GATEWAY_SECURITY_SIGNALS"
+                    - "$JS.API.STREAM.CREATE.GATEWAY_SECURITY_SIGNALS"
+                    - "$JS.API.STREAM.UPDATE.GATEWAY_SECURITY_SIGNALS"
                     - "$JS.API.CONSUMER.CREATE.GATEWAY_BUDGET_DELTAS.budget-writeback.>"
                     - "$JS.API.CONSUMER.INFO.GATEWAY_BUDGET_DELTAS.budget-writeback"
+                    - "$JS.API.CONSUMER.CREATE.GATEWAY_SECURITY_SIGNALS.security-signal-ingest.>"
+                    - "$JS.API.CONSUMER.INFO.GATEWAY_SECURITY_SIGNALS.security-signal-ingest"
                 subscribe:
                   allow:
                     - "_INBOX_elitea-nats-bootstrap-gateway.>"
@@ -1780,6 +1835,43 @@ natsBootstrap:
       # MaxAge) and none is lost. The scheduler chart's PrometheusRule pages at
       # 80% (EliteaBudgetWriteBackAckPendingNearlyFull), before the stall.
       maxAckPending: 40000
+
+  # GATEWAY_SECURITY_SIGNALS: the gateway's security-signal stream (ADR-0058
+  # section 4, #2343), subjects gateway.security.signal.v1.*, drained by
+  # elitea-main's durable pull consumer security-signal-ingest through
+  # service imports. File storage, discard policy NEW: a full stream refuses
+  # the publish (the gateway counts the refusal) and never discards an old
+  # message in silence.
+  securitySignals:
+    # The shortest of the gateway_request_log and guardrail verdict retention
+    # classes, in whole days. Empty means "not shorter than 7 days". The
+    # stream's max_age, which is also elitea-main's reconcile window
+    # (ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE), is min(7 days, this value):
+    # reconcile needs the verdict and request-log rows for as long as a
+    # message can wait in the stream. Keep it equal to the retention policy
+    # (Admin > retention): the bootstrap cannot read the database, and
+    # elitea-main refuses a retention write below the stream's max_age
+    # (#2649). The bootstrap Job prints the effective window on every run.
+    retentionDays: ""
+    # MaxBytes, RESERVED against the server's max_file_store like the deltas
+    # stream's (owner decision 2026-12-03: 1 GiB).
+    maxBytes: 1073741824   # 1 GiB
+    # Publish-side dedup on Nats-Msg-Id = the signal's event id. Ingest is
+    # idempotent on the event id anyway; the window catches a gateway retry.
+    duplicateWindow: "12m"
+    # elitea-main's durable pull consumer security-signal-ingest. The
+    # bootstrap creates it; elitea-main only binds, pulls and acks.
+    ingest:
+      # How long JetStream waits for an ack before redelivering.
+      ackWait: "30s"
+      # -1: no cap (owner decision 2026-12-03). Three gateway signal types
+      # have no table backstop, so a signal is not dropped after N failed
+      # ingests; the stream's max_age bounds a redelivery. elitea-main
+      # terminates an undecodable or unsigned message instead (#2349).
+      maxDeliver: -1
+      # MaxAckPending. Set explicitly: --defaults gives 1000 too, but a
+      # value stated here is the value an operator can see and change.
+      maxAckPending: 1000
 
   # ELITEA_CANVAS_PRESENCE KV TTL. At least elitea-main's 120s roster TTL, or a
   # heartbeat's entry is collected before its own deadline.
