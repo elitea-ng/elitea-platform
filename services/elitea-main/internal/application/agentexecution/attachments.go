@@ -703,6 +703,8 @@ type attachmentAuthorMarks struct {
 	AuthorIsActor bool
 }
 
+const authorRecordBytes = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.:"
+
 // validAuthorRecord is the worker's `valid_record` rule (agent-runtime
 // untrusted.rs): 1 to 128 bytes of ASCII letters, digits, `_`, `-`, `.` and
 // `:`. The worker refuses a run whose record breaks it.
@@ -711,8 +713,7 @@ func validAuthorRecord(record string) bool {
 		return false
 	}
 	for i := 0; i < len(record); i++ {
-		c := record[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == ':') {
+		if !strings.ContainsRune(authorRecordBytes, rune(record[i])) {
 			return false
 		}
 	}
