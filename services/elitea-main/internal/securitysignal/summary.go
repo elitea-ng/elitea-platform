@@ -153,6 +153,10 @@ func summaryEntry(ctx context.Context, tx pgx.Tx, p prepared) (Entry, entryNotes
 	}
 	sig := e.Signal
 	sig.Labels = slices.Clone(sig.Labels)
+	if ep := sig.SrcEndpoint; ep != nil {
+		c := *ep
+		sig.SrcEndpoint = &c
+	}
 	if pv := sig.Provenance; pv != nil {
 		c := *pv
 		sig.Provenance = &c

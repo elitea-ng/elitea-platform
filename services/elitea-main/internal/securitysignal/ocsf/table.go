@@ -119,6 +119,27 @@ var Sources = map[int]map[string]string{
 	},
 }
 
+// TypeSources are the per-type sources of a required attribute whose class
+// has no source for every type (Sources holds ""): the type's producer
+// fills it (#2366 added signal.api and signal.src_endpoint). A signal of the
+// type that lacks the field is still a Detection Finding by the rule for an
+// absent required attribute.
+var TypeSources = map[TypeAttribute]string{
+	{"access.credential_denied", "api"}:           "signal.api (operation)",
+	{"access.credential_denied", "src_endpoint"}:  "signal.src_endpoint.svc_name (svc_name)",
+	{"access.delegation_refused", "api"}:          "signal.api (operation)",
+	{"access.delegation_refused", "src_endpoint"}: "signal.src_endpoint.svc_name (svc_name), internal calls only",
+}
+
+// Partial are the type attributes that TypeSources fills for some
+// producers of the type only, each with the story that fills the rest: an
+// access.delegation_refused of a call from outside (a refused remote agent
+// assertion) has no src_endpoint until the exported form of a client
+// address is defined (#2365), so it stays a Detection Finding.
+var Partial = map[TypeAttribute]int{
+	{"access.delegation_refused", "src_endpoint"}: 2365,
+}
+
 // TypeAttribute is one required attribute of one type.
 type TypeAttribute struct {
 	Type      string
@@ -132,22 +153,18 @@ type TypeAttribute struct {
 // can only shrink: table_test.go fails on an entry whose attribute has a
 // source, and on a missing attribute with no entry.
 var Pending = map[TypeAttribute]int{
-	{"access.authz_denied", "api"}:                2365,
-	{"access.authz_denied", "src_endpoint"}:       2365,
-	{"access.credential_denied", "api"}:           2366,
-	{"access.credential_denied", "src_endpoint"}:  2366,
-	{"access.delegation_refused", "api"}:          2366,
-	{"access.delegation_refused", "src_endpoint"}: 2366,
-	{"resource.rate_limited", "api"}:              2346,
-	{"resource.rate_limited", "src_endpoint"}:     2346,
-	{"resource.budget_exceeded", "api"}:           2346,
-	{"resource.budget_exceeded", "src_endpoint"}:  2346,
-	{"resource.cap_reached", "api"}:               2377,
-	{"resource.cap_reached", "src_endpoint"}:      2377,
-	{"egress.host_refused", "dst_endpoint"}:       2372,
-	{"egress.host_refused", "src_endpoint"}:       2372,
-	{"egress.volume_limit", "dst_endpoint"}:       2376,
-	{"egress.volume_limit", "src_endpoint"}:       2376,
-	{"egress.token_invalid", "dst_endpoint"}:      2376,
-	{"egress.token_invalid", "src_endpoint"}:      2376,
+	{"access.authz_denied", "api"}:               2365,
+	{"access.authz_denied", "src_endpoint"}:      2365,
+	{"resource.rate_limited", "api"}:             2346,
+	{"resource.rate_limited", "src_endpoint"}:    2346,
+	{"resource.budget_exceeded", "api"}:          2346,
+	{"resource.budget_exceeded", "src_endpoint"}: 2346,
+	{"resource.cap_reached", "api"}:              2377,
+	{"resource.cap_reached", "src_endpoint"}:     2377,
+	{"egress.host_refused", "dst_endpoint"}:      2372,
+	{"egress.host_refused", "src_endpoint"}:      2372,
+	{"egress.volume_limit", "dst_endpoint"}:      2376,
+	{"egress.volume_limit", "src_endpoint"}:      2376,
+	{"egress.token_invalid", "dst_endpoint"}:     2376,
+	{"egress.token_invalid", "src_endpoint"}:     2376,
 }

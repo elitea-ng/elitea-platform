@@ -94,10 +94,12 @@ func TestTableClassesAreInTheVendoredSchema(t *testing.T) {
 
 // TestRequiredAttributesHaveASourceOrAPendingStory is the fill test: every
 // required attribute of every registered type's class is filled from an
-// envelope field, or is pending with the producer story that adds the
-// field. The pending list can only shrink: an entry whose attribute has a
-// source, whose type is not registered or whose class lacks the attribute
-// fails.
+// envelope field (for the class, or for the type: TypeSources), or is
+// pending with the producer story that adds the field. The pending list can
+// only shrink: an entry whose attribute has a source, whose type is not
+// registered or whose class lacks the attribute fails. A type source must
+// stand for a required attribute its class leaves unfilled, and a partial
+// entry names a type source that some producers of the type do not fill.
 func TestRequiredAttributesHaveASourceOrAPendingStory(t *testing.T) {
 	for uid, c := range Classes {
 		sources := Sources[uid]
@@ -114,10 +116,10 @@ func TestRequiredAttributesHaveASourceOrAPendingStory(t *testing.T) {
 	for _, typ := range securitysignal.Builtin().Types() {
 		class, _ := ClassFor(typ.Name)
 		for _, attr := range Classes[class].Required {
-			if Sources[class][attr] != "" {
+			key := TypeAttribute{typ.Name, attr}
+			if Sources[class][attr] != "" || TypeSources[key] != "" {
 				continue
 			}
-			key := TypeAttribute{typ.Name, attr}
 			needed[key] = true
 			if issue, ok := Pending[key]; !ok || issue <= 0 {
 				t.Errorf("%s: class %d requires %s, which the envelope cannot fill and Pending names no producer story for", typ.Name, class, attr)
@@ -128,6 +130,35 @@ func TestRequiredAttributesHaveASourceOrAPendingStory(t *testing.T) {
 		if !needed[key] {
 			t.Errorf("Pending %s/%s (#%d) is no longer needed: the attribute has a source or the type is gone; remove the entry", key.Type, key.Attribute, issue)
 		}
+	}
+	for key := range TypeSources {
+		class, ok := ClassFor(key.Type)
+		if !ok || !securitysignal.Builtin().Known(key.Type) || !slices.Contains(Classes[class].Required, key.Attribute) ||
+			Sources[class][key.Attribute] != "" {
+			t.Errorf("TypeSources %s/%s does not stand for a required attribute its class leaves unfilled", key.Type, key.Attribute)
+		}
+	}
+	for key, issue := range Partial {
+		if TypeSources[key] == "" || issue <= 0 {
+			t.Errorf("Partial %s/%s (#%d) has no type source or no story", key.Type, key.Attribute, issue)
+		}
+	}
+}
+
+// The exemptions #2366 removed stay removed: the API Activity attributes of
+// its two types are filled by their producers, and the outside-caller
+// src_endpoint of access.delegation_refused is #2365's.
+func TestDerivedRefusalTypesAreFilledNotPending(t *testing.T) {
+	for _, typ := range []string{"access.credential_denied", "access.delegation_refused"} {
+		for _, attr := range []string{"api", "src_endpoint"} {
+			key := TypeAttribute{typ, attr}
+			if _, pending := Pending[key]; pending || TypeSources[key] == "" {
+				t.Errorf("%s/%s: pending %v, type source %q", typ, attr, pending, TypeSources[key])
+			}
+		}
+	}
+	if Partial[TypeAttribute{"access.delegation_refused", "src_endpoint"}] != 2365 {
+		t.Error("the outside-caller src_endpoint of access.delegation_refused is not left to #2365")
 	}
 }
 
