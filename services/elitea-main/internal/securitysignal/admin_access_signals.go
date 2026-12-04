@@ -80,7 +80,18 @@ const (
 	LabelSource = "source:"
 	// LabelRating is the value of the severity attribute rating.
 	LabelRating = "rating:"
+	// LabelRole names one role the change touched, by name (ADR-0058
+	// decision 1, OCSF class table, #2627): the managed entity of
+	// access.admin_role_changed (OCSF entity) and the roles a membership
+	// added (OCSF privileges of access.admin_membership_granted).
+	LabelRole = "role:"
 )
+
+// maxRoleLabels bounds the role labels of one signal: with the at most five
+// other labels of a standing-access signal it stays inside the 16 labels
+// ingest keeps. Roles past the bound are not named; the source audit event
+// (label audit_event) names them all.
+const maxRoleLabels = 10
 
 // systemActors are the sources of a change made with no person: the
 // first-login bootstrap, the operator command and a SCIM directory push. Any
@@ -275,6 +286,9 @@ func adminAccessLabels(e securityaudit.SecurityEvent, rating string) []string {
 			labels = append(labels, LabelReviewedElevation+c.ElevationID)
 		}
 	}
+	for _, role := range touchedRoles(e) {
+		labels = append(labels, LabelRole+role)
+	}
 	out := labels[:0]
 	for _, label := range labels {
 		// Name is the label grammar of ingest (grammar.go): a label that
@@ -282,6 +296,53 @@ func adminAccessLabels(e securityaudit.SecurityEvent, rating string) []string {
 		if v, ok := Name(label); ok {
 			out = append(out, v)
 		}
+	}
+	return out
+}
+
+// touchedRoles are the roles a role or membership change touched, by name,
+// sorted, at most maxRoleLabels: the roles assigned, removed or directly
+// granted (role_assignment), the subject role (role_permissions,
+// role_created, role_deleted and role_renamed, by its new name; a project
+// permissions push by its role), and the roles a membership added
+// (project_membership). Empty for every other kind. A name that fails the
+// label grammar is left out before the bound is applied.
+func touchedRoles(e securityaudit.SecurityEvent) []string {
+	c := e.Access
+	var names []string
+	switch c.Kind {
+	case securityaudit.AccessRoleAssignment:
+		names = append(added(c.Before, c.After), added(c.After, c.Before)...)
+		for _, field := range c.Fields {
+			if name, ok := strings.CutPrefix(field, directGrantField); ok {
+				names = append(names, name)
+			}
+		}
+	case securityaudit.AccessRolePermissions, securityaudit.AccessRoleCreated,
+		securityaudit.AccessRoleDeleted, securityaudit.AccessRoleRenamed:
+		if e.ResourceType == "role" {
+			if _, name, ok := strings.Cut(e.ResourceID, ":"); ok {
+				names = []string{name}
+			}
+		}
+	case securityaudit.AccessProjectPermissionsPushed:
+		if _, name, ok := strings.Cut(e.ResourceID, ":"); ok {
+			names = []string{name}
+		}
+	case securityaudit.AccessProjectMembership:
+		names = added(c.Before, c.After)
+	}
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		// A name whose label would fail the label grammar is not named, and
+		// takes no place under the bound.
+		if _, ok := Name(LabelRole + name); ok && name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	if len(out) > maxRoleLabels {
+		out = out[:maxRoleLabels]
 	}
 	return out
 }

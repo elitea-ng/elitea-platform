@@ -1,0 +1,153 @@
+// Package ocsf maps a security signal envelope (elitea.audit.v1, source
+// security_signal) to its OCSF 1.1.0 form (ADR-0058 decision 1, "OCSF";
+// issue #2627). The OCSF sink format of E4.6 (#2393) reuses it.
+//
+// The class table is code (this file): every registered signal type has
+// exactly one class, and table_test.go fails on a type with none. The
+// version is securitysignal.OCSFVersion. A signal that cannot fill a
+// required attribute of its class with a true value is exported as a
+// Detection Finding (2004) with its own type in finding_info.types: the
+// mapper never writes a placeholder.
+package ocsf
+
+import (
+	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+)
+
+// The OCSF classes of the table.
+const (
+	ClassDetectionFinding     = 2004
+	ClassAuthentication       = 3002
+	ClassEntityManagement     = 3004
+	ClassUserAccessManagement = 3005
+	ClassNetworkActivity      = 4001
+	ClassAPIActivity          = 6003
+)
+
+// Class is one OCSF class of the table.
+type Class struct {
+	UID         int
+	Name        string
+	CategoryUID int
+	// Required are the class's own required attributes: the required
+	// attributes of the class in the vendored schema that every event has
+	// (activity_id, category_uid, class_uid, metadata, severity_id, time,
+	// type_uid) excluded. table_test.go keeps the two equal.
+	Required []string
+}
+
+// Classes are the classes in use, by uid.
+var Classes = map[int]Class{
+	ClassDetectionFinding:     {UID: ClassDetectionFinding, Name: "Detection Finding", CategoryUID: 2, Required: []string{"finding_info"}},
+	ClassAuthentication:       {UID: ClassAuthentication, Name: "Authentication", CategoryUID: 3, Required: []string{"user"}},
+	ClassEntityManagement:     {UID: ClassEntityManagement, Name: "Entity Management", CategoryUID: 3, Required: []string{"entity"}},
+	ClassUserAccessManagement: {UID: ClassUserAccessManagement, Name: "User Access Management", CategoryUID: 3, Required: []string{"privileges", "user"}},
+	ClassNetworkActivity:      {UID: ClassNetworkActivity, Name: "Network Activity", CategoryUID: 4, Required: []string{"dst_endpoint", "src_endpoint"}},
+	ClassAPIActivity:          {UID: ClassAPIActivity, Name: "API Activity", CategoryUID: 6, Required: []string{"actor", "api", "src_endpoint"}},
+}
+
+// typeClasses are the types the table names one by one; categoryClasses
+// cover a whole category. A type is looked up here first. access.* and
+// resource.* have no category entry: every type of theirs is named, so a new
+// one has no class until it is added here (table_test.go fails).
+var typeClasses = map[string]int{
+	// Detection Finding.
+	"resource.breaker_tripped":                 ClassDetectionFinding,
+	"resource.suspended":                       ClassDetectionFinding,
+	"access.cross_tenant":                      ClassDetectionFinding,
+	"access.escalation_refused":                ClassDetectionFinding,
+	"access.evidence_read":                     ClassDetectionFinding,
+	securitysignal.TypeBreakGlassActivated:     ClassDetectionFinding,
+	securitysignal.TypeBreakGlassRefused:       ClassDetectionFinding,
+	securitysignal.TypeBreakGlassReviewOverdue: ClassDetectionFinding,
+	// Authentication.
+	"access.authn_failed":               ClassAuthentication,
+	"access.authn_throttled":            ClassAuthentication,
+	securitysignal.TypeAdminLocalSignin: ClassAuthentication,
+	// User Access Management and Entity Management.
+	securitysignal.TypeAdminMembershipGranted: ClassUserAccessManagement,
+	securitysignal.TypeAdminRoleChanged:       ClassEntityManagement,
+	// API Activity, with a failure status.
+	"access.authz_denied":       ClassAPIActivity,
+	"access.credential_denied":  ClassAPIActivity,
+	"access.delegation_refused": ClassAPIActivity,
+	"resource.rate_limited":     ClassAPIActivity,
+	"resource.budget_exceeded":  ClassAPIActivity,
+	"resource.cap_reached":      ClassAPIActivity,
+}
+
+var categoryClasses = map[string]int{
+	"content":  ClassDetectionFinding,
+	"tool":     ClassDetectionFinding,
+	"sandbox":  ClassDetectionFinding,
+	"device":   ClassDetectionFinding,
+	"derived":  ClassDetectionFinding,
+	"platform": ClassDetectionFinding, // platform.llm_route_changed among them
+	"egress":   ClassNetworkActivity,
+}
+
+// ClassFor is the class of a signal type, and false for a type the table
+// does not cover.
+func ClassFor(signalType string) (int, bool) {
+	if class, ok := typeClasses[signalType]; ok {
+		return class, true
+	}
+	category, _, _ := strings.Cut(signalType, ".")
+	class, ok := categoryClasses[category]
+	return class, ok
+}
+
+// Sources say where each of the class's own required attributes comes
+// from in the envelope, by class and attribute, for the reference page and
+// the tests. "" is an attribute the envelope cannot carry yet: every type of
+// the class has it in Pending.
+var Sources = map[int]map[string]string{
+	ClassDetectionFinding: {"finding_info": "event_id (uid), the registry title of signal.type (title), signal.type (types)"},
+	ClassAuthentication:   {"user": "actor of type user or principal (uid)"},
+	ClassEntityManagement: {"entity": "the one signal.labels role:<name> (name, type role); a change that touched several roles has no single entity"},
+	ClassUserAccessManagement: {
+		"user":       "target of type user (uid)",
+		"privileges": "every signal.labels role:<name>",
+	},
+	ClassNetworkActivity: {"dst_endpoint": "", "src_endpoint": ""},
+	ClassAPIActivity: {
+		"actor":        "actor of type user or principal (user.uid)",
+		"api":          "",
+		"src_endpoint": "",
+	},
+}
+
+// TypeAttribute is one required attribute of one type.
+type TypeAttribute struct {
+	Type      string
+	Attribute string
+}
+
+// Pending are the required attributes the envelope cannot carry yet, each
+// with the producer story that adds the envelope field together with its
+// ledger side and its grammar (coordinator decision for #2627). Until it
+// lands, a signal of the type is exported as a Detection Finding. The list
+// can only shrink: table_test.go fails on an entry whose attribute has a
+// source, and on a missing attribute with no entry.
+var Pending = map[TypeAttribute]int{
+	{"access.authz_denied", "api"}:                2365,
+	{"access.authz_denied", "src_endpoint"}:       2365,
+	{"access.credential_denied", "api"}:           2366,
+	{"access.credential_denied", "src_endpoint"}:  2366,
+	{"access.delegation_refused", "api"}:          2366,
+	{"access.delegation_refused", "src_endpoint"}: 2366,
+	{"resource.rate_limited", "api"}:              2346,
+	{"resource.rate_limited", "src_endpoint"}:     2346,
+	{"resource.budget_exceeded", "api"}:           2346,
+	{"resource.budget_exceeded", "src_endpoint"}:  2346,
+	{"resource.cap_reached", "api"}:               2377,
+	{"resource.cap_reached", "src_endpoint"}:      2377,
+	{"egress.host_refused", "dst_endpoint"}:       2372,
+	{"egress.host_refused", "src_endpoint"}:       2372,
+	{"egress.volume_limit", "dst_endpoint"}:       2376,
+	{"egress.volume_limit", "src_endpoint"}:       2376,
+	{"egress.token_invalid", "dst_endpoint"}:      2376,
+	{"egress.token_invalid", "src_endpoint"}:      2376,
+}

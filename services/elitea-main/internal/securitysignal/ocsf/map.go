@@ -1,0 +1,386 @@
+package ocsf
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+)
+
+// CheckpointType is the event_type of the signed chain checkpoint (ADR-0058
+// decision 6). It has no signal object; its OCSF form is a Detection Finding
+// at info with finding_info.types ["chain.checkpoint"].
+const CheckpointType = "chain.checkpoint"
+
+// checkpointTitle is the finding title of a checkpoint.
+const checkpointTitle = "Signed checkpoint of an evidence chain"
+
+// Product names the producing software in metadata.product, and the
+// service of an Authentication event. They are fixed on purpose and not
+// taken from the deployment's brand (ADR-0024, ADR-0052): a receiver's OCSF
+// parser keys on the product, and a value that changed per brand would break
+// it. The deployment is told apart by the sink, not by these names.
+const (
+	ProductName   = "Elitea"
+	ProductVendor = "Elitea"
+)
+
+// Event is one OCSF 1.1.0 event. Only the attributes of its class are set;
+// what has no OCSF attribute travels in unmapped.
+type Event struct {
+	ActivityID   int            `json:"activity_id"`
+	ActivityName string         `json:"activity_name,omitempty"`
+	CategoryUID  int            `json:"category_uid"`
+	ClassUID     int            `json:"class_uid"`
+	ClassName    string         `json:"class_name"`
+	TypeUID      int            `json:"type_uid"`
+	Time         int64          `json:"time"`
+	StartTime    int64          `json:"start_time,omitempty"`
+	EndTime      int64          `json:"end_time,omitempty"`
+	Count        int64          `json:"count,omitempty"`
+	SeverityID   int            `json:"severity_id"`
+	Severity     string         `json:"severity"`
+	StatusID     int            `json:"status_id,omitempty"`
+	ConfidenceID int            `json:"confidence_id,omitempty"`
+	Message      string         `json:"message,omitempty"`
+	Metadata     Metadata       `json:"metadata"`
+	FindingInfo  *FindingInfo   `json:"finding_info,omitempty"`
+	User         *User          `json:"user,omitempty"`
+	Service      *Service       `json:"service,omitempty"`
+	Actor        *Actor         `json:"actor,omitempty"`
+	Entity       *Entity        `json:"entity,omitempty"`
+	Privileges   []string       `json:"privileges,omitempty"`
+	Unmapped     map[string]any `json:"unmapped,omitempty"`
+}
+
+// Metadata is the OCSF metadata object.
+type Metadata struct {
+	Version        string   `json:"version"`
+	Product        Product  `json:"product"`
+	UID            string   `json:"uid"`
+	CorrelationUID string   `json:"correlation_uid,omitempty"`
+	TenantUID      string   `json:"tenant_uid,omitempty"`
+	Sequence       int64    `json:"sequence,omitempty"`
+	Labels         []string `json:"labels,omitempty"`
+}
+
+// Product is the OCSF product object.
+type Product struct {
+	Name       string   `json:"name"`
+	VendorName string   `json:"vendor_name"`
+	Feature    *Feature `json:"feature,omitempty"`
+}
+
+// Feature is the OCSF feature object: the evidence source.
+type Feature struct {
+	Name string `json:"name"`
+}
+
+// FindingInfo is the OCSF finding_info object.
+type FindingInfo struct {
+	UID           string         `json:"uid"`
+	Title         string         `json:"title"`
+	Types         []string       `json:"types,omitempty"`
+	RelatedEvents []RelatedEvent `json:"related_events,omitempty"`
+}
+
+// RelatedEvent is one contributing event of a derived finding.
+type RelatedEvent struct {
+	UID string `json:"uid"`
+}
+
+// User is the OCSF user object. UID is the subject surrogate of the ledger,
+// never a user id or an email.
+type User struct {
+	UID    string `json:"uid"`
+	Type   string `json:"type,omitempty"`
+	TypeID int    `json:"type_id,omitempty"`
+}
+
+// Service is the OCSF service object: what a person authenticated to.
+type Service struct {
+	Name string `json:"name"`
+}
+
+// Actor is the OCSF actor object.
+type Actor struct {
+	User *User `json:"user"`
+}
+
+// Entity is the OCSF managed entity object.
+type Entity struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// ErrNotASignal refuses an envelope that is neither a security signal nor a
+// chain checkpoint.
+var ErrNotASignal = errors.New("ocsf: the event is not a security signal")
+
+// ErrNoEventID refuses an envelope with no event_id: the uid of every OCSF
+// event, which the mapper never invents.
+var ErrNoEventID = errors.New("ocsf: the event has no event id")
+
+var severityIDs = map[string]struct {
+	id      int
+	caption string
+}{
+	"info": {1, "Informational"}, "low": {2, "Low"}, "medium": {3, "Medium"},
+	"high": {4, "High"}, "critical": {5, "Critical"},
+}
+
+var confidenceIDs = map[string]int{"low": 1, "medium": 2, "high": 3}
+
+// The status of a Detection Finding (New) and of the other classes.
+const (
+	findingStatusNew = 1
+	statusSuccess    = 1
+	statusFailure    = 2
+)
+
+// Map is the OCSF form of one envelope, with the titles of reg (nil for
+// the platform registry). A security signal gets the class of its type, or
+// a Detection Finding when a required attribute of that class has no true
+// value; a chain checkpoint is a Detection Finding at info. A type reg does
+// not know, or the class table does not cover, is a Detection Finding
+// titled by its type. An error is an envelope that is no signal, or has no
+// event id, or a time, severity or window that does not parse.
+func Map(e auditexport.Event, reg *securitysignal.Registry) (Event, error) {
+	if reg == nil {
+		reg = securitysignal.Builtin()
+	}
+	if e.EventID == "" {
+		return Event{}, ErrNoEventID
+	}
+	at, err := millis(e.Time)
+	if err != nil {
+		return Event{}, fmt.Errorf("ocsf: event %s: time: %w", e.EventID, err)
+	}
+	if e.EventType == CheckpointType && e.Signal == nil {
+		out := base(e, at, "info")
+		finding(&out, e.EventID, checkpointTitle, CheckpointType)
+		return out, nil
+	}
+	if e.Source != auditexport.SourceSecuritySignal || e.Signal == nil {
+		return Event{}, fmt.Errorf("%w: source %q", ErrNotASignal, e.Source)
+	}
+	s := e.Signal
+	// A type this registry does not know (a newer producer during a rolling
+	// upgrade) or that the class table does not cover is still exported, as
+	// a Detection Finding titled by its type: the export never fails or
+	// drops a row for a type, and the type is a true title.
+	typ, known := reg.Lookup(s.Type)
+	if !known {
+		typ = securitysignal.Type{Name: s.Type, Title: s.Type}
+	}
+	if _, ok := severityIDs[s.Severity]; !ok {
+		return Event{}, fmt.Errorf("ocsf: event %s: severity %q", e.EventID, s.Severity)
+	}
+	first, err := optionalMillis(s.FirstSeen)
+	if err != nil {
+		return Event{}, fmt.Errorf("ocsf: event %s: first_seen: %w", e.EventID, err)
+	}
+	last, err := optionalMillis(s.LastSeen)
+	if err != nil {
+		return Event{}, fmt.Errorf("ocsf: event %s: last_seen: %w", e.EventID, err)
+	}
+	class, ok := ClassFor(s.Type)
+	if !ok || !known {
+		class = ClassDetectionFinding
+	}
+	start := func() Event {
+		out := base(e, at, s.Severity)
+		out.Message, out.Metadata.Labels = typ.Title, s.Labels
+		out.StartTime, out.EndTime = first, last
+		if s.Count > 0 {
+			out.Count = s.Count
+		}
+		return out
+	}
+	if class != ClassDetectionFinding {
+		if out := start(); fill(&out, class, e) {
+			return out, nil
+		}
+	}
+	// A Detection Finding by the table, or by the rule for an absent
+	// required attribute: the signal's own type in finding_info.types.
+	out := start()
+	finding(&out, e.EventID, typ.Title, s.Type)
+	if confidence, ok := confidenceIDs[s.Confidence]; ok {
+		out.ConfidenceID = confidence
+	}
+	if typ.Category() == securitysignal.DerivedCategory {
+		for _, id := range s.Folded {
+			out.FindingInfo.RelatedEvents = append(out.FindingInfo.RelatedEvents, RelatedEvent{UID: id})
+		}
+	}
+	return out, nil
+}
+
+// base is what every event has: the version, the product, the event id, the
+// time, the severity and the envelope fields with no OCSF attribute.
+func base(e auditexport.Event, at int64, severity string) Event {
+	sev := severityIDs[severity]
+	out := Event{
+		Time: at, SeverityID: sev.id, Severity: sev.caption,
+		Metadata: Metadata{
+			Version: securitysignal.OCSFVersion,
+			Product: Product{Name: ProductName, VendorName: ProductVendor, Feature: &Feature{Name: string(e.Source)}},
+			UID:     e.EventID,
+		},
+		Unmapped: unmapped(e),
+	}
+	if e.Correlation != nil {
+		out.Metadata.CorrelationUID = e.Correlation.TraceID
+	}
+	if p := e.Tenant.ProjectID; p != nil && *p > 0 {
+		out.Metadata.TenantUID = fmt.Sprint(*p)
+	}
+	if e.Chain != nil && e.Chain.Sequence > 0 {
+		out.Metadata.Sequence = e.Chain.Sequence
+	}
+	return out
+}
+
+// finding makes out a Detection Finding (activity Create, status New).
+func finding(out *Event, eventID, title, signalType string) {
+	setClass(out, ClassDetectionFinding, 1, "")
+	out.StatusID = findingStatusNew
+	out.FindingInfo = &FindingInfo{UID: eventID, Title: title, Types: []string{signalType}}
+}
+
+func setClass(out *Event, class, activity int, activityName string) {
+	c := Classes[class]
+	out.ClassUID, out.ClassName, out.CategoryUID = c.UID, c.Name, c.CategoryUID
+	out.ActivityID, out.ActivityName = activity, activityName
+	out.TypeUID = class*100 + activity
+}
+
+// fill sets the class and its required attributes from the envelope, and
+// reports false when one has no true value.
+func fill(out *Event, class int, e auditexport.Event) bool {
+	s := e.Signal
+	switch class {
+	case ClassAuthentication:
+		user := personActor(e.Actor)
+		if user == nil {
+			return false
+		}
+		setClass(out, class, 1, "") // Logon
+		out.User = user
+		// Authentication needs a service or a destination (an at_least_one
+		// constraint of the class): the platform the person signed in to.
+		out.Service = &Service{Name: ProductName}
+		// Every Authentication type but the Form sign-in of an administrator
+		// records an attempt that failed or was refused.
+		out.StatusID = statusFailure
+		if s.Type == securitysignal.TypeAdminLocalSignin {
+			out.StatusID = statusSuccess
+		}
+	case ClassUserAccessManagement:
+		roles := labelValues(s.Labels, securitysignal.LabelRole)
+		if e.Target == nil || e.Target.Type != "user" || e.Target.ID == "" || len(roles) == 0 {
+			return false
+		}
+		setClass(out, class, 1, "") // Assign Privileges
+		out.User = &User{UID: e.Target.ID}
+		out.Privileges = roles
+		out.StatusID = statusSuccess
+	case ClassEntityManagement:
+		// The entity is one role. A change that touched several (a role
+		// assignment that adds one role and removes another) has no single
+		// true entity: it is a Detection Finding.
+		roles := labelValues(s.Labels, securitysignal.LabelRole)
+		if len(roles) != 1 {
+			return false
+		}
+		activity := 3 // Update
+		switch firstLabel(s.Labels, securitysignal.LabelKind) {
+		case "role_created":
+			activity = 1
+		case "role_deleted":
+			activity = 4
+		}
+		setClass(out, class, activity, "")
+		out.Entity = &Entity{Name: roles[0], Type: "role"}
+		out.StatusID = statusSuccess
+	default:
+		// API Activity and Network Activity: the envelope carries no api,
+		// src_endpoint or dst_endpoint yet (Pending).
+		return false
+	}
+	return true
+}
+
+// personActor is the actor as an OCSF user when it names a person. In the
+// ledger both "user" and "principal" are person types, whose id is always a
+// subject surrogate the subjects table issued (securitysignal.Actor; Append
+// refuses any other id), so the uid is never a clear id and never a
+// service; an agent, the system and an unknown actor are not a person.
+func personActor(a auditexport.Actor) *User {
+	if (a.Type != "user" && a.Type != "principal") || a.ID == "" || a.ID == "unknown" {
+		return nil
+	}
+	return &User{UID: a.ID}
+}
+
+// labelValues are the values of the labels with prefix, in label order.
+func labelValues(labels []string, prefix string) []string {
+	var out []string
+	for _, label := range labels {
+		if v, ok := strings.CutPrefix(label, prefix); ok && v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func firstLabel(labels []string, prefix string) string {
+	if values := labelValues(labels, prefix); len(values) > 0 {
+		return values[0]
+	}
+	return ""
+}
+
+// unmapped holds the envelope fields with no OCSF attribute, as the
+// envelope has them, so nothing of the evidence is lost.
+func unmapped(e auditexport.Event) map[string]any {
+	out := map[string]any{"source": string(e.Source), "event_type": e.EventType, "actor": e.Actor, "tenant": e.Tenant}
+	if e.Signal != nil {
+		out["signal"] = e.Signal
+	}
+	if e.Target != nil {
+		out["target"] = e.Target
+	}
+	if e.Correlation != nil {
+		out["correlation"] = e.Correlation
+	}
+	if e.Chain != nil {
+		out["chain"] = e.Chain
+	}
+	if e.DeliverySeq != nil {
+		out["delivery_seq"] = *e.DeliverySeq
+	}
+	if e.Details != nil {
+		out["details"] = e.Details
+	}
+	return out
+}
+
+func millis(s string) (int64, error) {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return 0, err
+	}
+	return t.UnixMilli(), nil
+}
+
+func optionalMillis(s string) (int64, error) {
+	if s == "" {
+		return 0, nil
+	}
+	return millis(s)
+}
