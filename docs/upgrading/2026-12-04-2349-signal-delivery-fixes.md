@@ -1,4 +1,4 @@
-# Security signal delivery: fewer lost signals under contention and a slow database (ADR-0058)
+# Security signal delivery: fewer lost signals under contention and a slow database (#2349, #2345, ADR-0058)
 
 **What changes.**
 
