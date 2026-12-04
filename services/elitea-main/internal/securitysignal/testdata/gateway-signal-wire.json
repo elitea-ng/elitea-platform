@@ -1,0 +1,37 @@
+{
+  "comment": "The gateway's security signal wire type, version 1 (ADR-0058 section 4, #2345 publishes, #2349 decodes). The gateway encodes body exactly (services/elitea-llm-gateway/internal/signalpub, wire_test.go) and publishes it on subject; elitea-main decodes it into the ingest value in input (gateway_wire_test.go). Change both sides together.",
+  "cases": [
+    {
+      "name": "a blocked injection with every field",
+      "subject": "gateway.security.signal.v1.content_prompt_injection",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b\",\"type\":\"content.prompt_injection\",\"disposition\":\"blocked\",\"confidence\":\"medium\",\"detector\":{\"component\":\"gateway-guardrail\",\"name\":\"injection-classifier\",\"type\":\"classifier\"},\"labels\":[\"source:tool_result\",\"lang:en\"],\"project_id\":42,\"user_id\":7,\"execution_id\":\"exec-0193a1b2\",\"application_id\":1001,\"stage\":\"input\",\"route\":\"/llm/v1/chat/completions\",\"time\":\"2026-12-04T10:11:12.123456789Z\",\"origin\":\"server\",\"locator\":{\"part_index\":2,\"start\":10,\"end\":42}}",
+      "input": {
+        "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+        "type": "content.prompt_injection",
+        "disposition": "blocked",
+        "detector": {"component": "gateway-guardrail", "name": "injection-classifier", "type": "classifier"},
+        "labels": ["stage:input", "route:/llm/v1/chat/completions", "source:tool_result", "lang:en"],
+        "project_id": 42,
+        "actor": {"type": "user", "user_id": 7, "role": "subject"},
+        "target": {"type": "application", "id": "1001"},
+        "execution_id": "exec-0193a1b2",
+        "time": "2026-12-04T10:11:12.123456789Z",
+        "origin": "server",
+        "locator": {"part_index": 2, "byte_start": 10, "byte_end": 42}
+      }
+    },
+    {
+      "name": "a provider refusal with only the required fields",
+      "subject": "gateway.security.signal.v1.content_provider_refusal",
+      "body": "{\"v\":1,\"event_id\":\"0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c\",\"type\":\"content.provider_refusal\",\"disposition\":\"blocked\",\"time\":\"2026-12-04T10:11:12Z\",\"origin\":\"server\"}",
+      "input": {
+        "event_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c",
+        "type": "content.provider_refusal",
+        "disposition": "blocked",
+        "actor": {"type": "unknown"},
+        "time": "2026-12-04T10:11:12Z",
+        "origin": "server"
+      }
+    }
+  ]
+}

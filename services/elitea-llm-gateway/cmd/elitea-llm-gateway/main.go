@@ -306,6 +306,9 @@ func main() {
 	var (
 		budgetOpts []llmproxy.HandlerOption
 		govStore   *governance.GovernanceStore
+		// signalResolver fills the application id of a security signal
+		// (#2345): the agent resolver below, when there is a database.
+		signalResolver signalpub.AgentResolver
 	)
 	nc := srv.NATS()
 	if nc != nil && pool != nil {
@@ -428,6 +431,7 @@ func main() {
 			Resolver: agentResolver,
 		})
 		budgetOpts = append(budgetOpts, llmproxy.WithAgentResolver(agentResolver))
+		signalResolver = agentResolver
 		if policyStore.Current().HasAgentGuardrails() {
 			logger.Info("GUARDRAIL AGENT SCOPE ENABLED: agent-scoped guardrail rows resolve the run's agent from " +
 				"the database, with or without NATS. A failed lookup applies the row's fail mode. " +
@@ -571,6 +575,10 @@ func main() {
 		// so the edge audits a call once.
 		handlerOpts = append(handlerOpts, llmproxy.WithMeteredLedger(&llmproxy.PoolMeteredLedger{Pool: pool}))
 	}
+	// ADR-0058 E1.4a (#2345): the asynchronous security signal publisher.
+	// Nothing on the request path waits for it; nil without NATS.
+	signalPublisher := buildSignalPublisher(natsConfigured, srv.NATS, signalSigner, signalResolver, logger)
+	handlerOpts = append(handlerOpts, llmproxy.WithSignalPublisher(signalPublisher))
 	logger.Info("stream disconnect billing configured",
 		"grace", cfg.StreamGrace, "drain_max_inflight", cfg.StreamDrainLimit)
 	logRealtimeMode(logger, cfg)
@@ -661,7 +669,7 @@ func main() {
 	// store after this goroutine passed the wiring block, and the drain has to
 	// see the store the handler actually billed through (issue #315).
 	if err := shutdownSequence(context.Background(), handler,
-		newGatewayServers(srv, gatewayGRPC, cfg.ShutdownTimeout),
+		signalFlushingServers{httpShutdowner: newGatewayServers(srv, gatewayGRPC, cfg.ShutdownTimeout), signals: signalPublisher},
 		handler, handler, plane.current()); err != nil {
 		slog.Error("gateway shutdown error", "err", err)
 		failed = true
@@ -1382,6 +1390,9 @@ func gatewayMetrics(extra ...gatewayMetric) []gatewayMetric {
 			v:    expvar.Get(failmode.MetricBudgetRecoveryFailuresTotal),
 		},
 	)
+	// ADR-0058 E1.4a (#2345): the security signal publisher's plain
+	// counters.
+	metrics = append(metrics, signalPublisherMetrics()...)
 	return metrics
 }
 

@@ -34,6 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/grpcapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/llmproxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalkeys"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
 
 const signalKeysIdentitySecret = "signal-keys-test-identity-0123456789"
@@ -289,7 +290,17 @@ func TestTheGatewayServesWithEachSignalKeyAbsent(t *testing.T) {
 			if !strings.Contains(body, metricSignalSign+`{result="signed"} 0`+"\n") || !strings.Contains(body, metricSignalSign+`{result="key_missing"} 0`+"\n") {
 				t.Errorf("the scrape does not serve %s:\n%s", metricSignalSign, body)
 			}
+			// The publisher (E1.4a, #2345): with no NATS there is none, nothing
+			// is published, and both of its counters are served at zero.
+			for _, name := range []string{signalpub.MetricDropped, signalpub.MetricPublishFailed} {
+				if !strings.Contains(body, name+" 0\n") {
+					t.Errorf("the scrape does not serve %s at 0:\n%s", name, body)
+				}
+			}
 			log := out.String()
+			if !strings.Contains(log, "security signals are not published: GATEWAY_NATS_URL is unset") {
+				t.Errorf("the gateway without NATS does not say that it publishes no signal:\n%s", log)
+			}
 			for _, kind := range tc.missingLogged {
 				if !strings.Contains(log, `"key":"`+string(kind)+`","state":"missing"`) {
 					t.Errorf("no log line names the missing %s key:\n%s", kind, log)
