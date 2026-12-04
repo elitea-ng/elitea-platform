@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package elitea.security.v1;
+
+option go_package = "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/security/v1;securityv1";
+
+// The security signal report service (ADR-0058 section 4, "Ingest and
+// ledger"; story E2.4a). Main is the only writer of the security signal
+// ledger and the only holder of its keys. A process that holds no run
+// lease and does not publish on the gateway's stream (the sub-application
+// host, the scheduler) reports its signals here, on elitea-main's platform
+// listener, over gRPC with mutual TLS. Main admits only the workload
+// identities listed in ELITEA_SECURITY_SIGNAL_CLIENTS.
+//
+// The reporter passes facts: identifiers, enumerations, labels and counts,
+// never free text, never a secret, never content. Main's ingest decides the
+// severity, the attribution, the owning partition and the person's
+// surrogate; the request has no field for any of them, nor for a chain
+// value.
+//
+// A report is all or nothing: one signal that fails a check refuses the
+// whole request with INVALID_ARGUMENT and nothing is written (do not retry
+// it). UNAVAILABLE means Main could not store the batch now (the deployment
+// key is missing, the database failed): retry with a bounded backoff, then
+// drop and count. Reporting the same event id again is harmless: the ledger
+// holds one row per event id.
+service SecuritySignalService {
+  rpc Report(ReportRequestV1) returns (ReportResponseV1);
+}
+
+// One signal. Every bound below is checked on receipt.
+message ReportedSignalV1 {
+  // The reporter-minted event id: a UUID, the idempotency key.
+  string event_id = 1;
+  // A registered signal type that reporters may report (the server's
+  // closed table of reportable types), at most 128 bytes.
+  string type = 2;
+  // One of the type's dispositions (blocked, rejected, observed, ...).
+  string disposition = 3;
+  // When the event happened, Unix milliseconds: no older than one hour and
+  // no more than five minutes ahead of Main's clock.
+  int64 occurred_at_unix_ms = 4;
+  // The project whose control fired, when the reporter's control belongs to
+  // one; 0 for none (the platform partition). A reporter names only the
+  // project of its own call, never one taken from unverified caller input.
+  // Main refuses a project that does not exist.
+  int64 project_id = 5;
+  // The person the signal is about, as a numeric user id; 0 for none. Main
+  // replaces it with the person's surrogate and never stores the id.
+  int64 actor_user_id = 6;
+  // At most 16 labels, each at most 128 bytes of ASCII letters, digits,
+  // inner spaces and _ - . : / ( ) # + (for example "reason:peer_not_allowed").
+  repeated string labels = 7;
+  // The client key (an IPv4 address or an IPv6 /64, at most 64 bytes),
+  // accepted on access.* types only; empty otherwise.
+  string client_key = 8;
+  // How many occurrences this signal stands for, 1 to 1000000; 0 means 1.
+  // Above 1 the signal is a summary of the reporter's own window and
+  // first_seen_unix_ms is required.
+  int64 count = 9;
+  // The first occurrence of a summary (count above 1), Unix milliseconds,
+  // not after occurred_at_unix_ms and within the same one-hour bound.
+  int64 first_seen_unix_ms = 10;
+  reserved 11 to 20;
+}
+
+message ReportRequestV1 {
+  // 1 to 100 signals.
+  repeated ReportedSignalV1 signals = 1;
+  reserved 2 to 5;
+}
+
+message ReportResponseV1 {
+  // How many signals of the request the ledger now holds (stored, folded
+  // into an open window, or already stored under the same event id): every
+  // signal of an accepted request.
+  int32 accepted = 1;
+  reserved 2 to 5;
+}
