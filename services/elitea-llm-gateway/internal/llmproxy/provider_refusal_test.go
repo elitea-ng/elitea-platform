@@ -289,3 +289,70 @@ func TestProviderRefusalHoldsNoFreeTextField(t *testing.T) {
 		}
 	}
 }
+
+// TestStreamedPromptFilterErrorGivesAnInputSignal: Azure's prompt filter on
+// a streamed request, both where it can arrive: as the error that refuses to
+// open the stream, and as an error chunk inside the stream.
+func TestStreamedPromptFilterErrorGivesAnInputSignal(t *testing.T) {
+	azureFilter := func() *schemas.BifrostError {
+		e := bErr(400, "invalid_request_error", "content_filter", "The prompt was filtered: "+filteredText)
+		e.ExtraFields.RoutingInfo.Provider = "azure"
+		e.ExtraFields.RoutingInfo.Model = "gpt-4o"
+		return e
+	}
+	for _, at := range []string{"open", "chunk"} {
+		t.Run(at, func(t *testing.T) {
+			c := &signalCapture{}
+			router := &trackingRouter{}
+			if at == "open" {
+				router.streamErr = azureFilter()
+			} else {
+				router.streamChan = newChunkChan(&schemas.BifrostStreamChunk{BifrostError: azureFilter()})
+			}
+			h := providerRefusalHandler(t, router, c)
+			serveRecorded(t, h.Chat, chatReqWithProject(t, "42", true))
+			got := waitSignals(t, c, 1)
+			if len(got) != 1 || got[0].Stage != signalpub.StageInput || labelSet(got[0]) != "reason:content_filter,provider:azure,model:gpt-4o" {
+				t.Fatalf("signals = %+v", got)
+			}
+		})
+	}
+}
+
+// TestARecognitionWithoutASignalDoesNotUseUpTheClaim: the request's one
+// provider refusal signal is claimed only once a signal was built, so a
+// recognition that builds none leaves it to the next one.
+func TestARecognitionWithoutASignalDoesNotUseUpTheClaim(t *testing.T) {
+	c := &signalCapture{}
+	h := providerRefusalHandler(t, &trackingRouter{}, c)
+	serve := func(w http.ResponseWriter, r *http.Request) {
+		h.publishProviderRefusal(r.Context(), "openai", "gpt-4o", providerRefusal{dialect: "", reason: "content_filter", stage: signalpub.StageOutput})
+		h.noteAnswerRefusal(r.Context(), "openai", "gpt-4o", filteredChat("openai", "content_filter"))
+		w.WriteHeader(http.StatusOK)
+	}
+	serveRecorded(t, serve, chatReqWithProject(t, "42", false))
+	if got := waitSignals(t, c, 1); len(got) != 1 || got[0].Detector == nil || got[0].Detector.Name != guardrailoutcome.ProviderFilterOpenAI {
+		t.Fatalf("signals = %+v", got)
+	}
+}
+
+// TestModelLabelKeepsAnIDOutsideTheLabelGrammar: a model id with a version
+// suffix, a space or a plus keeps its model label in the label grammar
+// instead of losing it.
+func TestModelLabelKeepsAnIDOutsideTheLabelGrammar(t *testing.T) {
+	cases := map[string]string{
+		"claude-3-5-sonnet@20240620":       "model:claude-3-5-sonnet:20240620",
+		"vertex_ai/Gemini 2.5 Pro+preview": "model:vertex_ai:gemini-2.5-pro-preview",
+		"anthropic.claude-v2:1":            "model:anthropic.claude-v2:1",
+		strings.Repeat("m", 80):            "model:" + strings.Repeat("m", 58),
+	}
+	for in, want := range cases {
+		got := labelOf("model", in)
+		if got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+		if _, err := signalpub.ParseLabel(got); err != nil {
+			t.Errorf("%q: %q is not a label: %v", in, got, err)
+		}
+	}
+}

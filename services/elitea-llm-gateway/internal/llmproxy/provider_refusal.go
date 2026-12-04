@@ -220,16 +220,20 @@ func (h *Handler) publishProviderRefusal(ctx context.Context, provider, model st
 		return
 	}
 	enrichment := requestlog.FromContext(ctx)
-	if enrichment.EventID() == uuid.Nil || !enrichment.ClaimProviderRefusal() {
+	if enrichment.EventID() == uuid.Nil {
 		return
 	}
 	src := refusalSourceFromContext(ctx)
 	if pr.provider != "" {
 		provider = pr.provider
 	}
-	if s, ok := providerRefusalSignal(pr, provider, model, src); ok {
-		h.signals.Publish(s)
+	// Built before the claim: a recognition that gives no signal must not
+	// use up the request's one signal for a later recognition that does.
+	s, ok := providerRefusalSignal(pr, provider, model, src)
+	if !ok || !enrichment.ClaimProviderRefusal() {
+		return
 	}
+	h.signals.Publish(s)
 }
 
 // providerRefusalSignal builds the signal of one provider refusal.
@@ -263,9 +267,9 @@ func providerRefusalSignal(pr providerRefusal, provider, model string, src refus
 		return signalpub.Signal{}, false
 	}
 	s.Detector = &signalpub.Detector{Component: component, Name: name, Type: name}
-	labels := []string{"reason:" + pr.reason, "provider:" + strings.ToLower(gatewaycodes.NormalizeProvider(provider))}
+	labels := []string{labelOf("reason", pr.reason), labelOf("provider", gatewaycodes.NormalizeProvider(provider))}
 	if model != "" {
-		labels = append(labels, "model:"+strings.ToLower(strings.ReplaceAll(model, "/", ":")))
+		labels = append(labels, labelOf("model", model))
 	}
 	for _, l := range labels {
 		if p, err := signalpub.ParseLabel(l); err == nil {
@@ -282,4 +286,31 @@ func providerRefusalSignal(pr providerRefusal, provider, model string, src refus
 		s.Route = rt
 	}
 	return s, true
+}
+
+// labelOf renders "<key>:<value>" in the label grammar
+// (^[a-z0-9][a-z0-9_.:-]{0,63}$): the value is lower-cased, "/" and "@"
+// (a provider prefix, a version suffix such as Vertex's model@version)
+// become ":", any other character outside the grammar becomes "-", and
+// the label is cut to 64 bytes. A model id therefore keeps its label
+// instead of being dropped for one character.
+func labelOf(key, value string) string {
+	var b strings.Builder
+	b.WriteString(key)
+	b.WriteByte(':')
+	for _, r := range strings.ToLower(value) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_', r == '.', r == ':', r == '-':
+			b.WriteRune(r)
+		case r == '/' || r == '@':
+			b.WriteByte(':')
+		default:
+			b.WriteByte('-')
+		}
+	}
+	out := b.String()
+	if len(out) > 64 {
+		out = out[:64]
+	}
+	return out
 }

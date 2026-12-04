@@ -1,7 +1,11 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
+	"flag"
 	"net/http"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -104,5 +108,47 @@ func TestGatewayRoutesMatchTheRouter(t *testing.T) {
 		if !patterns[p] {
 			t.Errorf("guardrailoutcome.GatewayRoutes lists %s and the router does not mount it; remove it", p)
 		}
+	}
+}
+
+var updateCoverage = flag.Bool("update", false, "rewrite testdata/inspection_coverage.json")
+
+const coverageFile = "testdata/inspection_coverage.json"
+
+// TestCoverageFile holds testdata/inspection_coverage.json, which the docs
+// test reads, equal to the lists of inspection_coverage.go.
+func TestCoverageFile(t *testing.T) {
+	doc := struct {
+		Inspected         []CoverageRoute `json:"inspected_routes"`
+		UninspectedRoutes []CoverageRoute `json:"uninspected_routes"`
+		UninspectedParts  []CoveragePart  `json:"uninspected_parts"`
+	}{InspectedRoutes, UninspectedRoutes, UninspectedParts}
+	// A reason is a cell of a Markdown table on the docs page.
+	for _, r := range UninspectedRoutes {
+		if r.Reason == "" || strings.ContainsAny(r.Reason, "|\n") {
+			t.Errorf("%s %s: a reason must be one line with no \"|\": %q", r.Method, r.Pattern, r.Reason)
+		}
+	}
+	for _, p := range UninspectedParts {
+		if strings.ContainsAny(p.Part+p.Reason, "|\n") {
+			t.Errorf("part %q: no \"|\" or line break", p.Part)
+		}
+	}
+	want, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, '\n')
+	if *updateCoverage {
+		if err := os.WriteFile(coverageFile, want, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(coverageFile)
+	if err != nil {
+		t.Fatalf("%v: run go test ./internal/api/ -run TestCoverageFile -update", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("%s is stale: run go test ./internal/api/ -run TestCoverageFile -update", coverageFile)
 	}
 }

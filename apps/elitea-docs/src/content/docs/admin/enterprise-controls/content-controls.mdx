@@ -305,7 +305,7 @@ The gateway's model library turns most of these into one reason, `content_filter
 - **What it holds.** The provider, the model and the reason as labels (`provider:<name>`, `model:<name>`, `reason:<reason>`), the stage, the route pattern, the project, user and execution ids. Never the answer, the prompt or the provider's message.
 - **Confidence.** `medium`: the detector is component `gateway-provider-filter` with one name per provider family (`openai`, `anthropic`, `gemini`, `bedrock`, `other`). The provider ran its own classifier, and a classifier verdict is `medium` (ADR-0058 decision 1), so these signals count toward the detection rules and the default notifications that need `medium` confidence.
 - **One per request.** The signal carries the event id of the request's request-log row. A request whose prompt one provider refused and whose fallback provider stopped the answer, or whose several choices were filtered, gives one signal.
-- **No rebuild.** An answer that the provider filtered is an ordinary answer on the request log, so a lost provider refusal cannot be rebuilt later; the gateway counts it and Elitea raises [`platform.signal_dropped`](/admin/llm-proxy#signals-the-gateway-could-not-publish).
+- **No rebuild.** The request-log row of a filtered answer does not record the provider's filter result (the row is an ordinary answer, or an ordinary provider error), so a lost provider refusal can never be rebuilt from it, unlike a guardrail verdict or a limit refusal. Instead, the gateway counts each one it could not publish and Elitea raises [`platform.signal_dropped`](/admin/llm-proxy#signals-the-gateway-could-not-publish).
 
 ### Chat notices
 

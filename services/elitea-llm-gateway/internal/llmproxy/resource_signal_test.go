@@ -368,3 +368,46 @@ func TestRealtimeSessionPoolRefusalGivesOneSignal(t *testing.T) {
 		t.Fatalf("no 429 row carries the signal's event id %s: %+v", got[0].EventID, records)
 	}
 }
+
+// TestBudgetCloseIsPublishedOnce: regate's and gateTurn's 402 branches both
+// close the session through closeOnBudget; when both reach it (a turn start
+// racing a re-check tick), also after an outage tick left the session
+// refusing, the close is one delivered refusal and one signal.
+func TestBudgetCloseIsPublishedOnce(t *testing.T) {
+	for _, refusingBefore := range []bool{false, true} {
+		name := "fresh"
+		if refusingBefore {
+			name = "after an outage tick"
+		}
+		t.Run(name, func(t *testing.T) {
+			c := &signalCapture{}
+			h := newTestHandler(&trackingRouter{}, nil, nil,
+				WithBudgetGate(allowingGate(), &fakeCostEstimator{}),
+				WithSignalPublisher(signalPublisher(t, c, 16)))
+			v := budgetVerdict{status: http.StatusPaymentRequired, errType: budgetErrorType, code: "insufficient_quota", scope: budgetScopeFieldProject, message: "budget"}
+			client := newScriptedClientSocket()
+			serve := func(w http.ResponseWriter, r *http.Request) {
+				s := newTestSession(t, h, client, newFakeProviderSocket())
+				ctx, cancel := schemas.NewBifrostContextWithCancel(r.Context())
+				defer cancel()
+				s.ctx, s.cancel = ctx, cancel
+				if refusingBefore {
+					s.refuseTurns(budgetVerdict{status: http.StatusServiceUnavailable, errType: "api_error", code: "nats_unavailable"})
+				}
+				s.closeOnBudget(v)
+				s.closeOnBudget(v)
+				w.WriteHeader(http.StatusOK)
+			}
+			_, records := serveRecorded(t, serve, chatReqWithProject(t, "42", false))
+			waitSignals(t, c, 1)
+			time.Sleep(30 * time.Millisecond) // a second signal would be published by now
+			got := resourceSignals(t, c)
+			if len(got) != 1 || len(records) != 1 || string(got[0].EventID) != records[0].EventID.String() {
+				t.Fatalf("signals = %+v rows %d", got, len(records))
+			}
+			if client.code() != RealtimeClosePolicy {
+				t.Fatalf("close code %v", client.code())
+			}
+		})
+	}
+}

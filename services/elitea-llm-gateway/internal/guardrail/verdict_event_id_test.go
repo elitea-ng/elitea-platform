@@ -6,27 +6,28 @@ import (
 	"github.com/google/uuid"
 )
 
-// ADR-0058 E1.1 (#2342): the collector mints one event id per (stage, row,
-// detector) when it first sees the key, and a merged verdict keeps it, so one
-// verdict row is one future signal.
-func TestCollectorMintsOneEventIDPerVerdictAndKeepsItAcrossMerges(t *testing.T) {
+// TestCollectorMintsOneFreshEventIDPerVerdict: each verdict key gets its own
+// random event id, so a verdict's signal never shares the event id of the
+// request-log row (the id of the request's provider refusal and resource
+// signals) or of another verdict; a later merge keeps it.
+func TestCollectorMintsOneFreshEventIDPerVerdict(t *testing.T) {
 	c := NewCollector()
-	c.add(Verdict{Stage: "output", Row: "r", Detector: "secrets", Outcome: OutcomeFlagged}, 0)
-	first := c.Verdicts()[0].EventID
-	if first == uuid.Nil {
-		t.Fatal("no event id minted")
+	c.add(Verdict{Stage: "output", Row: "r", Detector: "d"}, 0)
+	c.add(Verdict{Stage: "input", Row: "r", Detector: "d"}, 0)
+	first := map[string]uuid.UUID{}
+	for _, v := range c.Verdicts() {
+		if v.EventID == uuid.Nil {
+			t.Fatalf("verdict %s has no event id", v.Stage)
+		}
+		first[v.Stage] = v.EventID
 	}
-	// A second window of the same stream merges into the same verdict.
-	c.add(Verdict{Stage: "output", Row: "r", Detector: "secrets", Outcome: OutcomeBlocked, EventID: uuid.New()}, 0)
-	c.add(Verdict{Stage: "output", Row: "r", Detector: "pii", Outcome: OutcomePass}, 0)
-	verdicts := c.Verdicts()
-	if len(verdicts) != 2 {
-		t.Fatalf("verdicts = %d, want 2", len(verdicts))
+	if len(first) != 2 || first["output"] == first["input"] {
+		t.Fatalf("event ids %v", first)
 	}
-	if verdicts[0].EventID != first || verdicts[0].Runs != 2 {
-		t.Fatalf("merged verdict id = %v (runs %d), want the first id %v", verdicts[0].EventID, verdicts[0].Runs, first)
-	}
-	if verdicts[1].EventID == uuid.Nil || verdicts[1].EventID == first {
-		t.Fatalf("second verdict id = %v, want its own", verdicts[1].EventID)
+	c.add(Verdict{Stage: "output", Row: "r", Detector: "d"}, 0)
+	for _, v := range c.Verdicts() {
+		if v.EventID != first[v.Stage] {
+			t.Fatalf("a merge changed the event id of %s", v.Stage)
+		}
 	}
 }

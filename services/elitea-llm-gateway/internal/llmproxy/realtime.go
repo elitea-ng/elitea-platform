@@ -782,6 +782,9 @@ type realtimeSession struct {
 	// how the next change turns a safe field into a plain bool and creates a
 	// real race.
 	refusing atomic.Bool
+	// budgetClosed is set by the first closeOnBudget, so a budget close is
+	// published once (closeOnBudget).
+	budgetClosed atomic.Bool
 
 	// refusals numbers the refusal episodes this session delivered, for the
 	// event id of each one's security signal (publishRefusal).
@@ -1468,12 +1471,7 @@ func (s *realtimeSession) regate() {
 			// one error event) from receiving a second one. The close frame
 			// below still carries this verdict's own message, so the reason is
 			// not lost by sending one event instead of two.
-			if !s.refuseTurns(v) {
-				// Already refusing (an earlier outage tick): the close
-				// frame below delivers this refusal, so it is published.
-				s.publishRefusal(v)
-			}
-			s.end(RealtimeClosePolicy, v.message)
+			s.closeOnBudget(v)
 			return
 		case v.status == http.StatusServiceUnavailable:
 			// AN OUTAGE, and the ONLY verdict decision H1's counter counts. H1
@@ -1536,10 +1534,7 @@ func (s *realtimeSession) gateTurn() bool {
 			"metric", MetricRealtimeSessionsClosedBudget)
 		// See regate's 402 branch: refuseTurns deduplicates the error event, and
 		// the close frame still carries this verdict's message.
-		if !s.refuseTurns(v) {
-			s.publishRefusal(v)
-		}
-		s.end(RealtimeClosePolicy, v.message)
+		s.closeOnBudget(v)
 		return false
 	}
 	s.refuseTurns(v)
@@ -1567,6 +1562,21 @@ func (s *realtimeSession) refuseTurns(v budgetVerdict) bool {
 	s.publishRefusal(v)
 	s.sendRefusalEvent(v)
 	return true
+}
+
+// closeOnBudget closes the session for an exhausted budget (regate's and
+// gateTurn's 402 branches). The close is ONE delivered refusal, however many
+// of the two paths reach it (a turn start racing a re-check tick), so only
+// the first caller refuses and publishes: refuseTurns publishes when it
+// enters the refusing state, and a session that was already refusing (an
+// earlier outage tick, which publishes nothing) publishes here.
+func (s *realtimeSession) closeOnBudget(v budgetVerdict) {
+	if s.budgetClosed.CompareAndSwap(false, true) {
+		if !s.refuseTurns(v) {
+			s.publishRefusal(v)
+		}
+	}
+	s.end(RealtimeClosePolicy, v.message)
 }
 
 // publishRefusal publishes the security signal of one refusal this session

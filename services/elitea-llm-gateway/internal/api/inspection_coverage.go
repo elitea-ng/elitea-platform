@@ -9,24 +9,25 @@ package api
 // the lists in the same change, with a reason when it is not inspected.
 // The documentation page admin/enterprise-controls/content-controls.mdx
 // ("What the gateway does not inspect") lists every uninspected route and
-// part with its reason word for word; the docs test
-// apps/elitea-docs/scripts/inspection-coverage.test.mjs reads this file and
-// fails when the page misses one. Keep each entry on one line, in the form
-// the docs test reads: {Method: "...", Pattern: "...", Reason: "..."}.
+// part with its reason word for word. inspection_coverage_test.go holds the
+// lists equal to testdata/inspection_coverage.json (regenerate with
+// go test ./internal/api/ -run TestCoverageFile -update), and the docs test
+// apps/elitea-docs/scripts/inspection-coverage.test.mjs reads that file and
+// fails when the page misses one.
 
 // CoverageRoute is one route of the router and, when it is not inspected,
 // why.
 type CoverageRoute struct {
-	Method  string
-	Pattern string
-	Reason  string
+	Method  string `json:"method"`
+	Pattern string `json:"pattern"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // CoveragePart is one kind of request part the pipeline does not inspect on
 // an inspected route.
 type CoveragePart struct {
-	Part   string
-	Reason string
+	Part   string `json:"part"`
+	Reason string `json:"reason"`
 }
 
 // InspectedRoutes are the routes whose text parts the guardrail pipeline
