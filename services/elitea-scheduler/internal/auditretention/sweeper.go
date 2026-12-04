@@ -519,7 +519,7 @@ func (s *Sweeper) runOnce(ctx context.Context) (string, error) {
 		s.logger.Warn("auditretention: the SIEM export position has not moved within the retention window; expired rows after it are kept",
 			"export_position_updated_at", hold.UpdatedAt.Format(time.RFC3339),
 			"export_txid", hold.TxID, "export_id", hold.ID,
-			"hint", "if audit export was switched off: DELETE FROM elitea_runtime.audit_export_sinks k WHERE k.origin = 'operator' AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = k.name); then DELETE FROM elitea_runtime.audit_export_cursors")
+			"hint", "if audit export was switched off, retire its sink records (admin guide: Audit evidence and retention, Export sinks and their positions); to release this stream alone: DELETE FROM elitea_runtime.audit_export_cursors WHERE stream = 'admin_audit'")
 	}
 
 	if !stats.Drained {

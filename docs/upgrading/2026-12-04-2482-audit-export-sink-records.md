@@ -24,6 +24,9 @@
   covers a sink removed before the upgrade and the label `decode` (security
   audit records that could not be decoded, type `internal`). Every row of
   `elitea_runtime.audit_export_dead_letters` therefore names a sink record.
+  The one exception is a row whose sink is not a valid sink name. Only a
+  hand edit can write one. Such rows keep no record, and the migration logs
+  a NOTICE with their count.
   Later stories decide when these disabled records go: dead-letter
   retention (#2483) and dead-letter re-drive (#2572).
 - **Changed behaviour when you remove a sink from the configuration.** The

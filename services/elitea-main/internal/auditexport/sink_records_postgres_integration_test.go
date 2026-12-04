@@ -373,6 +373,14 @@ func TestSinkRecordsPruneKeepsTheRecordsDeadLettersName(t *testing.T) {
 	if r := got[DecodeSinkName]; r.typ != "internal" {
 		t.Fatalf("decode record was retired: %+v", got)
 	}
+	// A late dead letter for the removed sink (a replica on the old
+	// configuration) inserts nothing and does not enable the record again.
+	if err := recorder.RecordDeadLetters(ctx, "webhook", testEvents(1, 9), "receiver answered 400", 5); err != nil {
+		t.Fatal(err)
+	}
+	if r := sinkRecords(t, pool)["webhook"]; r.enabled {
+		t.Fatalf("a dead letter enabled the removed sink's record again: %+v", r)
+	}
 	var positions int
 	if err := pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.audit_export_cursors c
@@ -393,4 +401,54 @@ SELECT count(*) FROM elitea_runtime.audit_export_cursors c
 	if refs := webhook.refs(); len(refs) != 0 {
 		t.Fatalf("a sink configured again received history: %v", refs)
 	}
+}
+
+// The prune's "does a dead letter name this sink" and its delete are not
+// split by a dead letter in flight: a recorder holding the sink-records lock
+// makes the prune wait, and the prune then sees the dead letter and keeps the
+// record, disabled, instead of deleting it.
+func TestSinkRecordsPruneWaitsForADeadLetterInFlight(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	otlp, webhook := &flakySink{name: "otlp"}, &flakySink{name: "webhook"}
+	both := newRelay(t, pool, otlp, func(c *AuditEventsConfig) { c.Sinks = []Sink{otlp, webhook} })
+	if _, err := both.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	both.Close()
+
+	// A recorder mid-transaction: lock held, dead letter written, not committed.
+	inflight, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = inflight.Rollback(ctx) }()
+	if _, err := inflight.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, sinkRecordsLockKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inflight.Exec(ctx, insertDeadLetterSQL, "admin_audit:1", "evt-1", "webhook", "receiver answered 400", 5, "{}"); err != nil {
+		t.Fatal(err)
+	}
+
+	solo := newRelay(t, pool, otlp, nil)
+	done := make(chan error, 1)
+	go func() {
+		_, err := solo.Drain(ctx)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the prune ran while a dead letter was in flight (err %v)", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := inflight.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := sinkRecords(t, pool)["webhook"]; !ok || r.enabled {
+		t.Fatalf("webhook record = %+v (present %v); want kept and disabled", r, ok)
+	}
+	assertDeadLettersNameSinks(t, pool)
 }

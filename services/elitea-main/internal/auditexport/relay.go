@@ -270,6 +270,8 @@ type position struct{ txid, id int64 }
 // sinkType is the type of an environment sink's record: each implicit sink
 // is named after its type, and "decode" labels the dead letters of
 // undecodable security outbox records (not a path out of the deployment).
+// Migration 0305 seeds records with the same mapping in SQL;
+// TestSinkTypeMatchesTheMigrationSeed keeps the two equal.
 func sinkType(name string) string {
 	switch name {
 	case "otlp":
@@ -287,7 +289,8 @@ func sinkType(name string) string {
 // never from the database as it is now: by the time the relay starts, the
 // bootstrap administrator has signed in. A configured sink whose record the
 // prune disabled (it had dead letters) is enabled again; an "internal" row is
-// never enabled.
+// never enabled. Only a relay pass, which has the sink configured, runs this
+// statement; the dead-letter path only inserts (ensureDeadLetterSinkSQL).
 const ensureSinksSQL = `
 INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seeded_fresh)
 SELECT s.name, s.type, 'operator', $3::boolean,
@@ -423,8 +426,8 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	if _, err := r.db.Exec(ctx, ensureCursorsSQL(r.spec.newestSQL), r.spec.stream, names, r.cfg.FromBeginning); err != nil {
 		return 0, fmt.Errorf("audit events export: ensure cursors: %w", err)
 	}
-	var deleted, disabled, released int64
-	if err := r.db.QueryRow(ctx, pruneSinksSQL, names, DecodeSinkName).Scan(&deleted, &disabled, &released); err != nil {
+	deleted, disabled, released, err := r.pruneSinks(ctx, names)
+	if err != nil {
 		return 0, fmt.Errorf("audit events export: prune sink records: %w", err)
 	}
 	if deleted+disabled+released > 0 {
@@ -447,6 +450,30 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 		}
 	}
 	return total, errors.Join(errs...)
+}
+
+// pruneSinks runs pruneSinksSQL in a transaction that holds the sink-records
+// lock exclusively, so no dead letter is written between its check and its
+// delete (see sinkRecordsLockKey). The statement starts after the lock is
+// granted, so its snapshot sees every dead letter committed before.
+func (r *AuditEventsRelay) pruneSinks(ctx context.Context, names []string) (deleted, disabled, released int64, err error) {
+	conn, err := r.db.Acquire(ctx)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, sinkRecordsLockKey); err != nil {
+		return 0, 0, 0, err
+	}
+	if err := tx.QueryRow(ctx, pruneSinksSQL, names, DecodeSinkName).Scan(&deleted, &disabled, &released); err != nil {
+		return 0, 0, 0, err
+	}
+	return deleted, disabled, released, tx.Commit(ctx)
 }
 
 // exportSinkBatch sends one batch to one sink from its own position. full
@@ -582,15 +609,46 @@ VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (source_ref, sink) DO UPDATE
    SET attempts = EXCLUDED.attempts, reason = EXCLUDED.reason, dead_lettered_at = clock_timestamp()`
 
-// RecordDeadLetters implements DeadLetterStore. It first makes sure the sink
-// has a record, so every dead letter names one: the security audit relay can
-// dead-letter before any table relay ran, and "decode" is a label with no
-// relay at all (its record is disabled and internal).
+// ensureDeadLetterSinkSQL gives a dead letter's sink a record when it has
+// none ($1 name, $2 type, $3 enabled). Insert-only: a record the prune
+// disabled stays disabled; only a relay pass that has the sink configured
+// enables it again (ensureSinksSQL).
+const ensureDeadLetterSinkSQL = `
+INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seeded_fresh)
+VALUES ($1, $2, 'operator', $3,
+        coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false))
+ON CONFLICT (name) DO NOTHING`
+
+// sinkRecordsLockKey serialises the prune of sink records against dead-letter
+// inserts: the recorder holds it shared for its ensure and insert, the prune
+// exclusively for its check and delete. Without it a dead letter written
+// between the prune's "does a dead letter name this sink" and its delete
+// would name a record that no longer exists.
+var sinkRecordsLockKey = lockKey("sink_records")
+
+// RecordDeadLetters implements DeadLetterStore. In one transaction it first
+// makes sure the sink has a record, so every dead letter names one: the
+// security audit relay can dead-letter before any table relay ran, and
+// "decode" is a label with no relay at all (its record is disabled and
+// internal).
 func (d DeadLetterRecorder) RecordDeadLetters(ctx context.Context, sink string, events []Event, reason string, attempts int) error {
 	if len(events) == 0 {
 		return nil
 	}
-	if _, err := d.DB.Exec(ctx, ensureSinksSQL, []string{sink}, []string{sinkType(sink)}, sink != DecodeSinkName); err != nil {
+	conn, err := d.DB.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("dead letters: acquire: %w", err)
+	}
+	defer conn.Release()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("dead letters: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, sinkRecordsLockKey); err != nil {
+		return fmt.Errorf("dead letters: lock sink records: %w", err)
+	}
+	if _, err := tx.Exec(ctx, ensureDeadLetterSinkSQL, sink, sinkType(sink), sink != DecodeSinkName); err != nil {
 		return fmt.Errorf("ensure sink record: %w", err)
 	}
 	for _, e := range events {
@@ -598,11 +656,11 @@ func (d DeadLetterRecorder) RecordDeadLetters(ctx context.Context, sink string, 
 		if err != nil {
 			return err
 		}
-		if _, err := d.DB.Exec(ctx, insertDeadLetterSQL, e.Ref(), e.EventID, sink, reason, attempts, string(raw)); err != nil {
+		if _, err := tx.Exec(ctx, insertDeadLetterSQL, e.Ref(), e.EventID, sink, reason, attempts, string(raw)); err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // Monitor reports each stream's backlog and lag.

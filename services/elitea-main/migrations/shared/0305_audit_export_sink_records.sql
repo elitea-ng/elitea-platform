@@ -184,3 +184,20 @@ SELECT DISTINCT d.sink,
  CROSS JOIN elitea_runtime.audit_export_install AS i
  WHERE d.sink ~ '^[a-z0-9_]{1,64}$'
 ON CONFLICT (name) DO NOTHING;
+
+-- A dead-letter name that is not a valid sink name cannot have a record (the
+-- name CHECK). Only a hand edit writes one: the relay refuses such names and
+-- "decode" is valid. Such rows are left as they are and counted here, so the
+-- upgrade log says so; the documentation names the exception.
+DO $$
+DECLARE
+    unnamed bigint;
+BEGIN
+    SELECT count(*) INTO unnamed
+      FROM elitea_runtime.audit_export_dead_letters AS d
+     WHERE NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_sinks AS s WHERE s.name = d.sink);
+    IF unnamed > 0 THEN
+        RAISE NOTICE '0305: % dead letter(s) name no valid sink and have no sink record', unnamed;
+    END IF;
+END
+$$;
