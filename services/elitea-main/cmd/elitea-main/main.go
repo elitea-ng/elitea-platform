@@ -3255,6 +3255,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	defer stopMonitor()
 	go readinessMonitor.Run(monitorCtx)
 	r := api.NewRouter(api.RouterConfig{
+		// The access refusal signals of the request path (ADR-0058 E2.6a
+		// access.authz_denied, E2.9 access.escalation_refused).
+		AccessRefusals: accessRefusalSignals(signalBuffer),
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
 		// The break-glass posture checks (ADR-0059 R2.14b): the start-time
@@ -3342,24 +3345,24 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			OIDCHandler:                oidcOIDCHandler,
 			SAMLHandler:                oidcSAMLHandler,
 		},
-		ProductionAuth:                productionAuth,
-		ProductionRuntime:             productionRuntime,
-		CurrentProjectInfo:            currentProjectInfo,
-		CurrentIndexTypes:             currentIndexTypes,
-		AttachmentExtensions:          attachmentExtensions,
-		AttachmentExtractionWarmer:    attachmentExtractionWarmer,
-		CurrentApplicationSkills:      currentApplicationSkills,
-		CurrentPromptContextReads:     currentPromptContextReads,
-		CurrentProjectList:            currentProjectList,
-		CurrentSocialAuthors:          currentSocialAuthors,
-		CurrentSocialAvatar:           currentSocialAvatar,
-		CurrentConfigurationAvailable: currentConfigurationAvailable,
-		CurrentConfigurationRead:      currentConfigurationRead,
-		CurrentConfigurationTypes:     currentConfigurationTypes,
-		InternalConfigurationTools:    internalConfigurationTools,
-		CurrentConfigurationMutation:  currentConfigurationMutation,
-		CurrentIndexStart:             currentIndexStart,
-		DeepWiki:                      deepwikiRoute,
+		ProductionAuth:                  productionAuth,
+		ProductionRuntime:               productionRuntime,
+		CurrentProjectInfo:              currentProjectInfo,
+		CurrentIndexTypes:               currentIndexTypes,
+		AttachmentExtensions:            attachmentExtensions,
+		AttachmentExtractionWarmer:      attachmentExtractionWarmer,
+		CurrentApplicationSkills:        currentApplicationSkills,
+		CurrentPromptContextReads:       currentPromptContextReads,
+		CurrentProjectList:              currentProjectList,
+		CurrentSocialAuthors:            currentSocialAuthors,
+		CurrentSocialAvatar:             currentSocialAvatar,
+		CurrentConfigurationAvailable:   currentConfigurationAvailable,
+		CurrentConfigurationRead:        currentConfigurationRead,
+		CurrentConfigurationTypes:       currentConfigurationTypes,
+		InternalConfigurationTools:      internalConfigurationTools,
+		CurrentConfigurationMutation:    currentConfigurationMutation,
+		CurrentIndexStart:               currentIndexStart,
+		DeepWiki:                        deepwikiRoute,
 		Inventory:                       inventoryRoute,
 		CurrentAgentStart:               currentAgentStart,
 		CurrentOrchestratorCapabilities: currentOrchestratorCapabilities,
@@ -3503,6 +3506,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DBActionRules:               dbActionRulesRepository(pool),
 		DBActionGuard:               dbActionGuard,
 	})
+	// The route templates signal.api may hold (ADR-0058 decision 7).
+	setSecuritySignalRoutes(installedSecuritySignals.Load(), r, logger)
 	if deletionReconcilerErr != nil {
 		return fmt.Errorf("start project deletion reconciler: %w", deletionReconcilerErr)
 	}

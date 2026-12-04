@@ -1,0 +1,117 @@
+package securitysignal
+
+// The request-path access refusals of Main (ADR-0058 decision 3): the
+// permission gate's access.authz_denied (E2.6a, #2365) and the role policy's
+// access.escalation_refused (E2.9, #2570).
+//
+// The code that refuses (internal/api/middleware, internal/adminaccess.Write)
+// describes the refusal as an accesssignal.Refusal and hands it to the sink
+// the request carries; AccessRefusalSignals is that sink. It turns the
+// refusal into one Input and offers it to the request-path buffer's
+// AUTHENTICATED budget (the caller was authenticated: both refusals run after
+// the principal was resolved), so a pre-authentication flood cannot crowd it
+// out. Offer never blocks: a full budget drops and counts.
+//
+// The event id is a fresh random uuid: a refused request has no source
+// record, and each refusal is one event. The coalescing window (60 seconds
+// per dedup key) bounds the rows of a client that repeats one refused call;
+// the rule counters see every one.
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+)
+
+// The access refusal types.
+const (
+	TypeAuthzDenied       = "access.authz_denied"
+	TypeEscalationRefused = "access.escalation_refused"
+)
+
+// The labels of an access refusal.
+const (
+	// LabelMode is the permission mode of the gate.
+	LabelMode = "mode:"
+	// LabelPermission is one permission the refusal names, by its registry
+	// name: a permission the gate requires, or one a refused role change
+	// involves. Never the caller's own set.
+	LabelPermission = "permission:"
+)
+
+// AccessRefusalSignals offers each access refusal to Buffer's authenticated
+// budget. A nil Buffer sends nothing.
+type AccessRefusalSignals struct {
+	Buffer *Buffer
+}
+
+var _ accesssignal.Sink = AccessRefusalSignals{}
+
+// AccessRefused offers one refusal's signal. It never blocks.
+func (s AccessRefusalSignals) AccessRefused(r accesssignal.Refusal) {
+	if s.Buffer == nil {
+		return
+	}
+	in, ok := DeriveAccessRefusalSignal(r)
+	if !ok {
+		return
+	}
+	s.Buffer.Offer(BudgetAuthenticated, in)
+}
+
+// DeriveAccessRefusalSignal answers the Input of one access refusal, and
+// false for a kind this package does not know.
+func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
+	var in Input
+	switch r.Kind {
+	case accesssignal.KindAuthzDenied:
+		in = Input{Type: TypeAuthzDenied}
+		if r.Mode != "" {
+			in.Labels = append(in.Labels, LabelMode+r.Mode)
+		}
+		if r.Code != "" {
+			// Why the gate refused (middleware.AuthzReason*).
+			in.Labels = append(in.Labels, LabelReason+r.Code)
+		}
+	case accesssignal.KindEscalationRefused:
+		if r.Code == "" {
+			return Input{}, false
+		}
+		// The registry keys the severity by the refusal code.
+		in = Input{Type: TypeEscalationRefused, AttributeValue: r.Code}
+		in.Labels = append(in.Labels, LabelCode+r.Code)
+		if r.Role != "" {
+			in.Labels = append(in.Labels, LabelRole+r.Role)
+		}
+	default:
+		return Input{}, false
+	}
+	for _, p := range r.Permissions {
+		if p != "" {
+			in.Labels = append(in.Labels, LabelPermission+p)
+		}
+	}
+	id, err := uuid.NewRandom()
+	if err != nil {
+		return Input{}, false
+	}
+	at := r.Time
+	if at.IsZero() {
+		at = time.Now()
+	}
+	in.EventID = id.String()
+	in.Time = at.UTC()
+	in.ProjectID = max(r.ProjectID, 0)
+	in.Actor = InputActor{Type: "unknown", Role: "subject"}
+	if r.UserID > 0 {
+		in.Actor = InputActor{Type: "user", UserID: r.UserID, Role: "subject"}
+	}
+	in.TraceID = traceIDOf(r.TraceID)
+	in.Disposition = DispositionRejected
+	// The matched route template; ingest keeps it only when the router's
+	// table holds it (Ingester.SetRoutes).
+	in.API = r.Route
+	return in, true
+}

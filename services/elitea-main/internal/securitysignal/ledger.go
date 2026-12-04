@@ -279,7 +279,7 @@ func (e Entry) validate() error {
 	if ev := s.Evidence; ev != nil && ev.Digest != "" && !keyedShaped(ev.Digest) {
 		return bad("signal.evidence.digest (a keyed digest)")
 	}
-	if s.API != "" {
+	if s.API != "" && !RouteShaped(s.API) {
 		if norm, ok := Name(s.API); !ok || norm != s.API {
 			return bad("signal.api")
 		}
