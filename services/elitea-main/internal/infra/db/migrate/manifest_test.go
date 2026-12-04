@@ -1430,7 +1430,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// newest row is older than the security_signal maximum, and the untouched
 	// seeded platform row moves to 400 days (issue 2631, ADR-0058 E0.7a2). No
 	// table, no permission.
-	require.EqualValues(t, 304, Head(shared))
+	//
+	// 306: shared/0306_gateway_signal_publish_failures.sql, the table
+	// gateway.security_signal_publish_failures where each gateway replica
+	// writes its cumulative count of security signals never published, by
+	// type, and elitea-main its last observation for platform.signal_dropped
+	// (issue 2651, ADR-0058 E1.10c). Primary key only, no index elsewhere, no
+	// permission. 0305 is left to a parallel change.
+	require.EqualValues(t, 306, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

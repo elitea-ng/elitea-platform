@@ -374,6 +374,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// a dropped episode raised while the deployment key is missing. Deferred
 	// after pool.Close, so it is stopped and joined before the pool closes.
 	defer startSecuritySignalKeys(ctx, installedSecuritySignals.Load(), pool, logger)()
+	// The gateway's signals that could not be published and have no table
+	// backstop (ADR-0058 E1.10c): platform.signal_dropped from the per-replica
+	// counts the gateway writes. Joined before the pool closes.
+	defer startGatewayDropPoller(ctx, installedSecuritySignals.Load(), pool, logger)()
 	// The severity overrides (ADR-0058 decision 8): read once before the
 	// server serves. A failure is logged; the first signal reads them again.
 	primeSecuritySignalOverrides(ctx, installedSecuritySignals.Load(), pool, logger)
