@@ -43,11 +43,17 @@ var refusalByCode = map[string]string{
 	gatewaycodes.CodeGuardrailUnavailable: "guardrail_unavailable",
 	gatewaycodes.CodeRateLimitExceeded:    "rate_limited",
 	gatewaycodes.CodeBudgetExceeded:       "budget_exceeded",
-	gatewaycodes.CodeModelNotPermitted:    "model_not_allowed",
-	gatewaycodes.CodeLoopBreaker:          "loop_breaker",
-	gatewaycodes.CodeCircularRouting:      "loop_breaker",
-	gatewaycodes.CodeUnauthenticated:      "identity_refused",
-	gatewaycodes.CodeForbidden:            "identity_refused",
+	// The budget gate's project and member ceilings (budget_gate.go);
+	// insufficient_quota is also what a provider's own quota refusal maps
+	// to, and it is a budget refusal either way.
+	"insufficient_quota":               "budget_exceeded",
+	"project_budget_exceeded":          "budget_exceeded",
+	"member_budget_exceeded":           "budget_exceeded",
+	gatewaycodes.CodeModelNotPermitted: "model_not_allowed",
+	gatewaycodes.CodeLoopBreaker:       "loop_breaker",
+	gatewaycodes.CodeCircularRouting:   "loop_breaker",
+	gatewaycodes.CodeUnauthenticated:   "identity_refused",
+	gatewaycodes.CodeForbidden:         "identity_refused",
 }
 
 // RequestDurationBuckets are the fixed upper bounds (seconds) of

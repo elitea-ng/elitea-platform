@@ -80,6 +80,7 @@ func TestUnknownRefusalIsOther(t *testing.T) {
 	for code, want := range map[string]string{
 		"guardrail_blocked": "guardrail_blocked", "guardrail_unavailable": "guardrail_unavailable",
 		"rate_limit_exceeded": "rate_limited", "budget_exceeded": "budget_exceeded",
+		"insufficient_quota": "budget_exceeded", "member_budget_exceeded": "budget_exceeded",
 		"model_not_permitted": "model_not_allowed", "loop_breaker_open": "loop_breaker",
 		"circular_routing_detected": "loop_breaker", "unauthenticated": "identity_refused", "forbidden": "identity_refused",
 		"some_provider_error_type": Other, "": Other, "rate_limit_error": Other,
