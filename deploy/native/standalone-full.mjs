@@ -601,6 +601,7 @@ export default function table(ctx) {
           ELITEA_MODEL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
           ELITEA_ARTIFACT_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
           ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS: `${spiffe},dns:elitea-subapp-callback`,
+          ELITEA_SECURITY_SIGNAL_CLIENTS: "dns:elitea-subapp-callback",
           ELITEA_VECTOR_INTROSPECTION_CLIENTS: "dns:elitea-vector",
           ELITEA_VECTOR_GRPC_TARGET: "elitea-vector:9470",
           ELITEA_VECTOR_GRPC_CLIENT_CERT_FILE: vec("main-client.crt"),

@@ -4534,6 +4534,17 @@ main:
     internalToolService:
       extraClients: []
 
+    # elitea.security.v1.SecuritySignalService on the platform listener
+    # (ADR-0058 E2.4a): the sub-application host and, later, the scheduler
+    # report security signals to Main, the only writer of the signal ledger.
+    # Main accepts a closed set of reportable types only. ELITEA_SECURITY_
+    # SIGNAL_CLIENTS is rendered (main.env may not set it) from the
+    # sub-application callback identity dns:elitea-subapp-callback (DeepWiki or
+    # Inventory enabled) and extraClients below. Empty leaves the service
+    # unregistered: every report is refused and the reporters count drops.
+    securitySignalService:
+      extraClients: []
+
     # Where the runtime keys, passwords and certificates come from, and where the
     # service reads them.
     #

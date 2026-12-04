@@ -406,7 +406,7 @@ expect "callback client mounted in both containers" "$(ed '((.spec.template.spec
 expect "only runtime-ca.crt leaves the worker Secret" "$(ed '.spec.template.spec.volumes[] | select(.name == "runtime-ca") | .secret.items[].key' | tr '\n' ' ')" "runtime-ca.crt "
 expect "the callback client comes from its own Secret" "$(ed '.spec.template.spec.volumes[] | select(.name == "callback-client") | .secret.secretName')" "elitea-deepwiki-callback-client"
 mc() { printf '%s' "$manifest" | yq eval-all "select(.kind == \"ConfigMap\" and .metadata.name == \"elitea-main-config\") | .data.$1" -; }
-for var in ELITEA_MODEL_SERVICE_CLIENTS ELITEA_ARTIFACT_SERVICE_CLIENTS; do
+for var in ELITEA_MODEL_SERVICE_CLIENTS ELITEA_ARTIFACT_SERVICE_CLIENTS ELITEA_SECURITY_SIGNAL_CLIENTS; do
   expect "elitea-main's $var admits the callback identity" "$(mc $var | tr ',' '\n' | grep -cx 'dns:elitea-subapp-callback')" "1"
 done
 expect "no HTTP callback origin is rendered" "$(mc ELITEA_DEEPWIKI_CALLBACK_BASE_URL)" "null"

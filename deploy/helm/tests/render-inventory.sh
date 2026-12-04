@@ -579,7 +579,7 @@ for c in 0 1; do
 done
 expect "only runtime-ca.crt leaves the worker Secret" "$(ie '.spec.template.spec.volumes[] | select(.name == "runtime-ca") | .secret.items[].key' | tr '\n' ' ')" "runtime-ca.crt "
 expect "the callback client comes from its own Secret" "$(ie '.spec.template.spec.volumes[] | select(.name == "callback-client") | .secret.secretName')" "elitea-inventory-callback-client"
-for var in ELITEA_MODEL_SERVICE_CLIENTS ELITEA_ARTIFACT_SERVICE_CLIENTS ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS; do
+for var in ELITEA_MODEL_SERVICE_CLIENTS ELITEA_ARTIFACT_SERVICE_CLIENTS ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS ELITEA_SECURITY_SIGNAL_CLIENTS; do
   expect "elitea-main's $var admits the callback identity" \
     "$(main_env "$manifest" $var | tr ',' '\n' | grep -cx 'dns:elitea-subapp-callback')" "1"
 done

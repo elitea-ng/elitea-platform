@@ -33,7 +33,12 @@
 #      name the worker, the callback identity exactly when a provider needs
 #      it, take extraClients, and refuse the same mistakes; the retired
 #      internal MCP origin (currentMainBaseUrl, ELITEA_RUNTIME_CURRENT_MAIN_
-#      BASE_URL) is refused with a migration message.
+#      BASE_URL) is refused with a migration message;
+#   7. the SecuritySignalService allowlist (ADR-0058 E2.4a, #2360:
+#      ELITEA_SECURITY_SIGNAL_CLIENTS) is empty without a sub-application
+#      provider (render-deepwiki.sh and render-inventory.sh assert the
+#      callback identity when one runs), takes extraClients, refuses the same
+#      mistakes, and the chart renders it to the same bytes twice.
 #
 # Usage: deploy/helm/tests/render-platform-listener.sh
 # Needs: helm, yq. No cluster, no network.
@@ -253,8 +258,8 @@ WORKER_ID="spiffe://elitea.standalone/ns/default/sa/agent-worker"
 # once. No provider runs here, so no callback identity.
 expect "ArtifactObjectService admits the worker" "$(cm ELITEA_ARTIFACT_SERVICE_CLIENTS)" "$WORKER_ID"
 expect "InternalToolService admits the worker" "$(cm ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS)" "$WORKER_ID"
-expect "the default render (runtime off) names no artifact or internal-tool client" \
-  "$(grep -c 'ELITEA_ARTIFACT_SERVICE_CLIENTS\|ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS' "$WORK/default.yaml" || true)" "0"
+expect "the default render (runtime off) names no artifact, internal-tool or security-signal client" \
+  "$(grep -c 'ELITEA_ARTIFACT_SERVICE_CLIENTS\|ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS\|ELITEA_SECURITY_SIGNAL_CLIENTS' "$WORK/default.yaml" || true)" "0"
 # The derivation alone (no extraClients): the worker from its runtime session,
 # nothing else, and an EMPTY list when nothing calls (the service is then
 # left unregistered, which elitea-main accepts).
@@ -267,12 +272,26 @@ helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}
   --set-json 'main.runtime.artifactService.extraClients=[]' --set-json 'main.runtime.internalToolService.extraClients=[]' >"$WORK/nobody.yaml"
 expect "nothing calls: ArtifactObjectService is left unregistered (empty)" "$(dcm "$WORK/nobody.yaml" ELITEA_ARTIFACT_SERVICE_CLIENTS)" ""
 expect "nothing calls: InternalToolService is left unregistered (empty)" "$(dcm "$WORK/nobody.yaml" ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS)" ""
+expect "no provider runs: SecuritySignalService is left unregistered (empty)" "$(dcm "$WORK/nobody.yaml" ELITEA_SECURITY_SIGNAL_CLIENTS)" ""
+expect "with the worker and no provider: SecuritySignalService names nobody (the worker reports through its own frame)" \
+  "$(dcm "$WORK/derived.yaml" ELITEA_SECURITY_SIGNAL_CLIENTS)" ""
 helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-json 'main.runtime.artifactService.extraClients=["dns:a.test","spiffe://x.test/ns/a/sa/b","dns:a.test"]' \
-  --set-json 'main.runtime.internalToolService.extraClients=["spiffe://x.test/ns/a/sa/b"]' >"$WORK/extra-u5.yaml"
+  --set-json 'main.runtime.internalToolService.extraClients=["spiffe://x.test/ns/a/sa/b"]' \
+  --set-json 'main.runtime.securitySignalService.extraClients=["spiffe://x.test/ns/a/sa/scheduler","spiffe://x.test/ns/a/sa/scheduler"]' >"$WORK/extra-u5.yaml"
 expect "artifact extraClients render as given, without repeats" "$(dcm "$WORK/extra-u5.yaml" ELITEA_ARTIFACT_SERVICE_CLIENTS)" "dns:a.test,spiffe://x.test/ns/a/sa/b"
 expect "internal-tool extraClients render as given" "$(dcm "$WORK/extra-u5.yaml" ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS)" "spiffe://x.test/ns/a/sa/b"
-for pair in ELITEA_ARTIFACT_SERVICE_CLIENTS:artifactService ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS:internalToolService; do
+expect "security-signal extraClients render as given, without repeats" "$(dcm "$WORK/extra-u5.yaml" ELITEA_SECURITY_SIGNAL_CLIENTS)" "spiffe://x.test/ns/a/sa/scheduler"
+helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+  --set-json 'main.runtime.securitySignalService.extraClients=["spiffe://x.test/ns/a/sa/scheduler"]' >"$WORK/signal-again.yaml"
+helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+  --set-json 'main.runtime.securitySignalService.extraClients=["spiffe://x.test/ns/a/sa/scheduler"]' >"$WORK/signal-again-2.yaml"
+if cmp -s "$WORK/signal-again.yaml" "$WORK/signal-again-2.yaml"; then
+  pass "the security-signal render is byte-identical twice"
+else
+  fail "the security-signal render differs between two runs"
+fi
+for pair in ELITEA_ARTIFACT_SERVICE_CLIENTS:artifactService ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS:internalToolService ELITEA_SECURITY_SIGNAL_CLIENTS:securitySignalService; do
   var="${pair%%:*}"; key="${pair#*:}"
   refuses "$var set by hand" "main.env.$var must not be set" --set-string "main.env.$var=dns:someone"
   refuses "a $key extra client that is not a workload identity" "main.runtime.$key.extraClients entry \"agent-worker\" is not a workload identity" \
