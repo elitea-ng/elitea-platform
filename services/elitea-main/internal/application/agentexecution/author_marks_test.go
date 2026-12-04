@@ -1,0 +1,107 @@
+package agentexecution
+
+// ADR-0058 E1.18a (#2566): Main marks each part the worker envelopes with
+// its source record and whether its author is the asking user, from its
+// own records, never from the request body.
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
+)
+
+func TestUntrustedSkillSnapshotCarriesItsAuthorMarks(t *testing.T) {
+	mine := projectSkill(4, "Triage", "Triage steps")
+	mine.Untrusted, mine.PublisherProjectID, mine.AuthorID = true, 1, 12
+	theirs := projectSkill(5, "Deploy", "Deploy steps")
+	theirs.Untrusted, theirs.PublisherProjectID, theirs.AuthorID = true, 1, 99
+	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: mine, 5: theirs}}
+	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
+
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []int64{4, 5})
+	if err != nil || len(snapshots) != 2 {
+		t.Fatalf("snapshots=%#v err=%v", snapshots, err)
+	}
+	if snapshots[0]["record"] != "1004" || snapshots[0]["author_is_actor"] != true {
+		t.Fatalf("a skill the asker wrote in another project: %#v", snapshots[0])
+	}
+	if snapshots[1]["record"] != "1005" || snapshots[1]["author_is_actor"] != false {
+		t.Fatalf("a skill another person wrote: %#v", snapshots[1])
+	}
+}
+
+// A trusted snapshot keeps the bytes (and so the digest) every earlier turn
+// froze: no author marks, whoever asks. The fixture is the frozen shape.
+func TestTrustedSkillSnapshotKeepsItsFrozenBytes(t *testing.T) {
+	skill := projectSkill(4, "Triage", "Triage steps")
+	skill.AuthorID = 12
+	stub := &projectSkillResolverStub{project: 7, skills: map[int64]CurrentProjectSkill{4: skill}}
+	service := (&CurrentApplicationStartService{}).WithProjectSkills(stub)
+
+	snapshots, err := service.resolveProjectSkillIDs(context.Background(), 7, 12, []int64{4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := json.Marshal(snapshots[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"description":"Triage d","icon_meta":null,"id":"skill:4:version:1004","instructions":"Triage steps",` +
+		`"name":"Triage","revision":"` + currentInstructionRevision("Triage steps") +
+		`","scope":"project:7","skill_id":4,"skill_version_id":1004,"version_name":"base"}`
+	if string(got) != want {
+		t.Fatalf("trusted snapshot changed:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestCurrentTurnAttachmentMarksComeFromTheAdmittedTurn(t *testing.T) {
+	const question = "11111111-1111-4111-8111-111111111111"
+	const person = "22222222-2222-4222-8222-222222222222"
+	cases := []struct {
+		name  string
+		floor *FloorTurn
+		want  attachmentAuthorMarks
+	}{
+		{"the asker's question", nil, attachmentAuthorMarks{Record: question, AuthorIsActor: true}},
+		{"an addressed agent answers the person's question", &FloorTurn{Cause: turntaking.CauseHumanMessage, ReplyToQuestionID: person}, attachmentAuthorMarks{Record: person, AuthorIsActor: true}},
+		{"an agent mention's question is the agent's", &FloorTurn{Cause: turntaking.CauseAgentMention, FromParticipantID: 3}, attachmentAuthorMarks{Record: question}},
+	}
+	for _, tc := range cases {
+		if got := currentTurnAttachmentMarks(question, tc.floor); got != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestInputAttachmentMarksRideOnlyTheMarkerAndNeverTheStoredContent(t *testing.T) {
+	const question = "11111111-1111-4111-8111-111111111111"
+	attachments, err := currentTurnAttachments(question, "33333333-3333-4333-8333-333333333333",
+		[]CurrentTurnAttachmentRef{{Bucket: "chat-attachments", Name: "33333333-3333-4333-8333-333333333333/plan.pdf"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := string(attachments[0].Content)
+	var chunks []map[string]any
+	if err := json.Unmarshal(currentTurnInputAttachments(attachments, attachmentAuthorMarks{Record: question, AuthorIsActor: true}), &chunks); err != nil {
+		t.Fatal(err)
+	}
+	marker, _ := chunks[0][attachmentExtractionMarkerKey].(map[string]any)
+	if marker["record"] != question || marker["author_is_actor"] != true || marker["item_id"] != attachments[0].ItemID {
+		t.Fatalf("marker = %#v", marker)
+	}
+	if string(attachments[0].Content) != stored {
+		t.Fatal("the stored content changed")
+	}
+	var storedChunks []map[string]any
+	_ = json.Unmarshal(attachments[0].Content, &storedChunks)
+	if storedMarker, _ := storedChunks[0][attachmentExtractionMarkerKey].(map[string]any); storedMarker["record"] != nil || storedMarker["author_is_actor"] != nil {
+		t.Fatalf("the stored marker carries author marks: %#v", storedMarker)
+	}
+	// A chunk without a marker is unchanged.
+	plain := json.RawMessage(`{"type":"text","text":"x"}`)
+	if got := (attachmentAuthorMarks{Record: question, AuthorIsActor: true}).mark(plain); string(got) != string(plain) {
+		t.Fatalf("plain chunk = %s", got)
+	}
+}

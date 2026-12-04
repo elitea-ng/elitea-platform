@@ -91,7 +91,13 @@ fn render_one(
     let reference = reference(REPORT_KEY);
     let mut reads = AttachmentReads::new();
     reads.insert(reference.clone(), AttachmentRead::Document(document));
-    let rendered = render_attachment_reads(std::slice::from_ref(&reference), reads, budget, tools);
+    let rendered = render_attachment_reads(
+        std::slice::from_ref(&reference),
+        reads,
+        &AttachmentMarks::new(),
+        budget,
+        tools,
+    );
     (
         rendered
             .texts
@@ -301,6 +307,7 @@ fn an_unreadable_file_gets_a_note_with_its_reason() {
         let rendered = render_attachment_reads(
             std::slice::from_ref(&reference),
             reads,
+            &AttachmentMarks::new(),
             &budget(262_144, 32_768, false, 0),
             true,
         );
@@ -327,7 +334,13 @@ fn several_documents_share_one_budget_in_order() {
         second.clone(),
         AttachmentRead::Document(paged_document(4, 6_000)),
     );
-    let rendered = render_attachment_reads(&[first.clone(), second.clone()], reads, &budget, true);
+    let rendered = render_attachment_reads(
+        &[first.clone(), second.clone()],
+        reads,
+        &AttachmentMarks::new(),
+        &budget,
+        true,
+    );
     assert!(rendered.texts[&first].contains("| complete]"));
     assert!(rendered.texts[&second].contains("| partial]"));
     assert!(
@@ -357,7 +370,13 @@ fn an_attachment_id_names_the_object_not_its_place_in_the_turn() {
             reference.clone(),
             AttachmentRead::Document(paged_document(40, 2_000)),
         );
-        render_attachment_reads(std::slice::from_ref(reference), reads, &budget, true)
+        render_attachment_reads(
+            std::slice::from_ref(reference),
+            reads,
+            &AttachmentMarks::new(),
+            &budget,
+            true,
+        )
     };
     // Each is the FIRST file of its own turn, and still gets its own id.
     let turn_one = render_alone(&a);
@@ -375,6 +394,7 @@ fn a_processing_file_gets_an_honest_note_that_promises_nothing() {
     let rendered = render_attachment_reads(
         std::slice::from_ref(&reference),
         reads,
+        &AttachmentMarks::new(),
         &budget(262_144, 32_768, false, 0),
         true,
     );

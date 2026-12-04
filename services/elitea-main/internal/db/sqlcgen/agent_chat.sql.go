@@ -1476,6 +1476,10 @@ LEFT JOIN LATERAL (
                -- one-agent conversation projects byte for byte as it did.
                -- A participant with no name gets an empty one: the worker's
                -- envelope, shared with the desktop seed, names it ` + "`" + `unknown` + "`" + `.
+               -- ADR-0058 E1.18a (#2566): ` + "`" + `record` + "`" + ` (the message group) and
+               -- ` + "`" + `author_is_actor` + "`" + ` (its sender is the ASKING user, from the
+               -- participant rows) ride every named author, so the worker can
+               -- copy them into the envelope header; never from the client.
                CASE
                    WHEN author.entity_name = 'user' THEN 'user'
                    WHEN author.id = target_participant.id THEN 'assistant'
@@ -1492,7 +1496,9 @@ LEFT JOIN LATERAL (
                                NULLIF(btrim(author.meta ->> 'user_name'), ''),
                                NULLIF(btrim(author.entity_meta ->> 'user_name'), ''),
                                ''
-                           )
+                           ),
+                           'record', message_group.uuid::text,
+                           'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
                        ),
                        'elitea_addressed', 'people'
                    )
@@ -1506,7 +1512,9 @@ LEFT JOIN LATERAL (
                            NULLIF(btrim(author.meta ->> 'user_name'), ''),
                            NULLIF(btrim(author.entity_meta ->> 'user_name'), ''),
                            ''
-                       )
+                       ),
+                       'record', message_group.uuid::text,
+                       'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
                    ))
                    ELSE jsonb_build_object('elitea_author', jsonb_build_object(
                        'kind', 'agent',
@@ -1514,7 +1522,9 @@ LEFT JOIN LATERAL (
                            NULLIF(btrim(author.meta ->> 'name'), ''),
                            NULLIF(btrim(author.entity_meta ->> 'name'), ''),
                            ''
-                       )
+                       ),
+                       'record', message_group.uuid::text,
+                       'author_is_actor', false
                    ))
                END AS additional_kwargs,
                jsonb_agg(
@@ -1646,7 +1656,22 @@ LEFT JOIN LATERAL (
             WHERE message_item.item_type = 'canvas_message'
               AND COALESCE(message_canvas.canvas_content, '') <> ''
             UNION ALL
-            SELECT attachment_chunk.value,
+            -- ADR-0058 E1.18a (#2566): an attachment's header marker gets
+            -- the attachment's source record (its message group) and
+            -- whether its sender is the ASKING user, computed here per run
+            -- from the participant rows, never stored: the same file read in
+            -- another user's run is not that user's own.
+            SELECT CASE
+                       WHEN jsonb_typeof(attachment_chunk.value -> 'elitea_attachment') = 'object'
+                       THEN jsonb_set(
+                           attachment_chunk.value, '{elitea_attachment}',
+                           (attachment_chunk.value -> 'elitea_attachment') || jsonb_build_object(
+                               'record', message_group.uuid::text,
+                               'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
+                           )
+                       )
+                       ELSE attachment_chunk.value
+                   END,
                    attachment_chunk.ordinality::integer
             FROM jsonb_array_elements(
                      CASE
@@ -2522,6 +2547,10 @@ LEFT JOIN LATERAL (
                -- one-agent conversation projects byte for byte as it did.
                -- A participant with no name gets an empty one: the worker's
                -- envelope, shared with the desktop seed, names it ` + "`" + `unknown` + "`" + `.
+               -- ADR-0058 E1.18a (#2566): ` + "`" + `record` + "`" + ` (the message group) and
+               -- ` + "`" + `author_is_actor` + "`" + ` (its sender is the ASKING user, from the
+               -- participant rows) ride every named author, so the worker can
+               -- copy them into the envelope header; never from the client.
                CASE
                    WHEN author.entity_name = 'user' THEN 'user'
                    WHEN author.id = target_participant.id THEN 'assistant'
@@ -2538,7 +2567,9 @@ LEFT JOIN LATERAL (
                                NULLIF(btrim(author.meta ->> 'user_name'), ''),
                                NULLIF(btrim(author.entity_meta ->> 'user_name'), ''),
                                ''
-                           )
+                           ),
+                           'record', message_group.uuid::text,
+                           'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
                        ),
                        'elitea_addressed', 'people'
                    )
@@ -2552,7 +2583,9 @@ LEFT JOIN LATERAL (
                            NULLIF(btrim(author.meta ->> 'user_name'), ''),
                            NULLIF(btrim(author.entity_meta ->> 'user_name'), ''),
                            ''
-                       )
+                       ),
+                       'record', message_group.uuid::text,
+                       'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
                    ))
                    ELSE jsonb_build_object('elitea_author', jsonb_build_object(
                        'kind', 'agent',
@@ -2560,7 +2593,9 @@ LEFT JOIN LATERAL (
                            NULLIF(btrim(author.meta ->> 'name'), ''),
                            NULLIF(btrim(author.entity_meta ->> 'name'), ''),
                            ''
-                       )
+                       ),
+                       'record', message_group.uuid::text,
+                       'author_is_actor', false
                    ))
                END AS additional_kwargs,
                jsonb_agg(
@@ -2692,7 +2727,22 @@ LEFT JOIN LATERAL (
             WHERE message_item.item_type = 'canvas_message'
               AND COALESCE(message_canvas.canvas_content, '') <> ''
             UNION ALL
-            SELECT attachment_chunk.value,
+            -- ADR-0058 E1.18a (#2566): an attachment's header marker gets
+            -- the attachment's source record (its message group) and
+            -- whether its sender is the ASKING user, computed here per run
+            -- from the participant rows, never stored: the same file read in
+            -- another user's run is not that user's own.
+            SELECT CASE
+                       WHEN jsonb_typeof(attachment_chunk.value -> 'elitea_attachment') = 'object'
+                       THEN jsonb_set(
+                           attachment_chunk.value, '{elitea_attachment}',
+                           (attachment_chunk.value -> 'elitea_attachment') || jsonb_build_object(
+                               'record', message_group.uuid::text,
+                               'author_is_actor', COALESCE(author.entity_name = 'user' AND (author.entity_meta ->> 'id') = (author_participant.entity_meta ->> 'id'), false)
+                           )
+                       )
+                       ELSE attachment_chunk.value
+                   END,
                    attachment_chunk.ordinality::integer
             FROM jsonb_array_elements(
                      CASE

@@ -71,9 +71,14 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 			continue
 		}
 		author, ok := group.AdditionalKwargs["elitea_author"].(map[string]any)
-		if !ok || len(group.AdditionalKwargs) != 1 || len(author) != 2 ||
+		if !ok || len(group.AdditionalKwargs) != 1 || len(author) != 4 ||
 			author["kind"] != expected.kind || author["name"] != expected.name {
 			t.Fatalf("history[%d] additional_kwargs=%+v", index, group.AdditionalKwargs)
+		}
+		// ADR-0058 E1.18a (#2566): the source record is the message group,
+		// and neither a peer agent nor another person is the asking user.
+		if author["record"] != postgresGroupUUID(t, tx, 1603001+index) || author["author_is_actor"] != false {
+			t.Fatalf("history[%d] author marks=%+v", index, author)
 		}
 	}
 }
@@ -90,6 +95,16 @@ func insertPostgresHistoryGroup(
 ) int {
 	t.Helper()
 	return insertPostgresHistoryGroupIn(t, tx, 1, id, author, replyTo, text, minutesAgo)
+}
+
+// postgresGroupUUID is the uuid of message group `id`.
+func postgresGroupUUID(t *testing.T, tx pgx.Tx, id int) string {
+	t.Helper()
+	var uuid string
+	if err := tx.QueryRow(t.Context(), `SELECT uuid::text FROM chat_message_group WHERE id = $1`, id).Scan(&uuid); err != nil {
+		t.Fatal(err)
+	}
+	return uuid
 }
 
 // insertPostgresHistoryGroupIn is insertPostgresHistoryGroup in conversation
@@ -163,7 +178,8 @@ func TestPostgresAdhocChatHistoryLabelsAnAgentParticipantsAnswer(t *testing.T) {
 		t.Fatalf("history=%s", target.ChatHistoryJson)
 	}
 	author, _ := history[1].AdditionalKwargs["elitea_author"].(map[string]any)
-	if author["kind"] != "agent" || author["name"] != "leaf-agent" {
+	if author["kind"] != "agent" || author["name"] != "leaf-agent" ||
+		author["record"] != postgresGroupUUID(t, tx, 1603012) || author["author_is_actor"] != false {
 		t.Fatalf("peer=%+v", history[1].AdditionalKwargs)
 	}
 }

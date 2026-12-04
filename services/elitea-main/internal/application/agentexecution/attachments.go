@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
 
 const (
@@ -663,7 +664,14 @@ func currentTurnAttachmentsWithImages(
 //
 // `[]` for no attachments: an empty list is what the worker's protocol has
 // always been handed here, and it is what "this turn attached nothing" means.
-func currentTurnInputAttachments(attachments []CurrentTurnAttachment) []byte {
+//
+// ADR-0058 E1.18a (#2566): each header chunk's marker also carries the
+// attachment's author marks (attachmentAuthorMarks) for the worker to copy
+// into the attachment block's header. They are added HERE, to the run input
+// only, and never to the stored content: whether the sender is the asking
+// user depends on who asks, and a later run of another user reads the same
+// stored row through the history projection, which computes its own marks.
+func currentTurnInputAttachments(attachments []CurrentTurnAttachment, marks attachmentAuthorMarks) []byte {
 	chunks := []json.RawMessage{}
 	for _, attachment := range attachments {
 		var attachmentChunks []json.RawMessage
@@ -673,7 +681,9 @@ func currentTurnInputAttachments(attachments []CurrentTurnAttachment) []byte {
 			// malformed payload from refusing a turn whose TEXT is fine.
 			continue
 		}
-		chunks = append(chunks, attachmentChunks...)
+		for _, chunk := range attachmentChunks {
+			chunks = append(chunks, marks.mark(chunk))
+		}
 	}
 	encoded, err := json.Marshal(chunks)
 	if err != nil {
@@ -681,6 +691,59 @@ func currentTurnInputAttachments(attachments []CurrentTurnAttachment) []byte {
 		return []byte(`[]`)
 	}
 	return encoded
+}
+
+// attachmentAuthorMarks are the author marks of the current turn's
+// attachments (ADR-0058 E1.18a, #2566): Record is the uuid of the message
+// group the items hang on, AuthorIsActor whether that group's sender is the
+// asking user. Both come from the admitted turn, never from the request
+// body. The zero value adds nothing.
+type attachmentAuthorMarks struct {
+	Record        string
+	AuthorIsActor bool
+}
+
+// currentTurnAttachmentMarks are the marks of a turn's attachments: they hang
+// on the question group, which the asking user writes, except that an
+// addressed agent's turn answers the person's existing question and an agent
+// mention's question is written by the handing agent.
+func currentTurnAttachmentMarks(questionID string, floor *FloorTurn) attachmentAuthorMarks {
+	switch {
+	case floor != nil && floor.Cause == turntaking.CauseAgentMention:
+		return attachmentAuthorMarks{Record: questionID}
+	case floor != nil && floor.ReplyToQuestionID != "":
+		return attachmentAuthorMarks{Record: floor.ReplyToQuestionID, AuthorIsActor: true}
+	}
+	return attachmentAuthorMarks{Record: questionID, AuthorIsActor: true}
+}
+
+// mark adds the marks to a chunk's extraction marker; any other chunk (an
+// embedded image, a chunk with no marker) is returned unchanged, so only a
+// part the worker envelopes carries them.
+func (marks attachmentAuthorMarks) mark(chunk json.RawMessage) json.RawMessage {
+	if marks.Record == "" {
+		return chunk
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(chunk, &object); err != nil {
+		return chunk
+	}
+	var marker map[string]any
+	if err := json.Unmarshal(object[attachmentExtractionMarkerKey], &marker); err != nil || marker == nil {
+		return chunk
+	}
+	marker["record"] = marks.Record
+	marker["author_is_actor"] = marks.AuthorIsActor
+	encoded, err := json.Marshal(marker)
+	if err != nil {
+		return chunk
+	}
+	object[attachmentExtractionMarkerKey] = encoded
+	out, err := json.Marshal(object)
+	if err != nil {
+		return chunk
+	}
+	return out
 }
 
 // validCurrentTurnAttachments is the Validate() half, re-checked on the struct

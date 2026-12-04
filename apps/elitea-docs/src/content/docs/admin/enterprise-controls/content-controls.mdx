@@ -658,6 +658,19 @@ The LLM gateway reads the envelopes too, but a caller could write an envelope or
 
 **Limit.** Until the worker neutralises envelope markers in the caller's own typed text, a user of a worker chat can type text that looks like an envelope, and the gateway reads it as one on that trusted request.
 
+#### Author marks
+
+Elitea marks each enveloped part that comes from a stored record with two header fields: `record`, the id of that record, and `author_is_actor`, present as `true` when the person who wrote it is the person the run acts for. Elitea computes both for each run from its own records: who wrote the message, uploaded the file or wrote the skill version, compared with the user who asked. A client cannot set them, and the same file read in another person's run is not marked as theirs.
+
+| Part | `record` | `author_is_actor` |
+| --- | --- | --- |
+| Another participant's message, or a people-only message | The message's id | `true` for the asking user's own message; never for an agent's |
+| Attached file | The id of the message the file was sent with | `true` when the asking user sent the file; not on a turn an agent's mention started |
+| Skill from another project, not yet trusted | The skill version's id | `true` when the asking user wrote that version |
+| Tool result, retrieved chunk, sub-agent brief | — | — |
+
+Today the marks are a record in the envelope and in the guardrail evidence. They are the input to typing a gateway finding by who wrote the text, which comes in a later release.
+
 **The "read untrusted, then act" rule.** After a turn reads a tool result, a call in the same turn of a tool in the category `delete`, `external_send` or `payment` asks for a human approval. This makes an injection that reads data and then sends it or deletes something stop at a person. The pause carries this `approval_rule`:
 
 ```json
