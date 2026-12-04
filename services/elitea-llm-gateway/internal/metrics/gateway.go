@@ -52,9 +52,14 @@ var refusalByCode = map[string]string{
 	gatewaycodes.CodeModelNotPermitted: "model_not_allowed",
 	gatewaycodes.CodeLoopBreaker:       "loop_breaker",
 	gatewaycodes.CodeCircularRouting:   "loop_breaker",
-	gatewaycodes.CodeUnauthenticated:   "identity_refused",
-	gatewaycodes.CodeForbidden:         "identity_refused",
+	RefusalCodeIdentitySignature:       "identity_refused",
 }
+
+// RefusalCodeIdentitySignature is the refusal code a handler names when the
+// identity signature of a request did not verify (llmproxy
+// writeIdentityRefusal). It is internal: the response body is unchanged,
+// and no other refusal maps to identity_refused.
+const RefusalCodeIdentitySignature = "identity_signature_invalid"
 
 // RequestDurationBuckets are the fixed upper bounds (seconds) of
 // gateway_request_duration_seconds: model calls and streams are long, so

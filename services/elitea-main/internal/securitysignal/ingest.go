@@ -794,7 +794,7 @@ func (i *Ingester) countErr(ctx context.Context, err error) {
 	var re *RejectError
 	if errors.As(err, &re) {
 		i.metrics.count(ctx, resultRejected, re.Reason)
-		i.signals.countRejected(re.Reason)
+		i.signals.countRejected(ctx, re.Reason)
 		if re.Reason == ReasonKeyMissing {
 			i.lost.record(i.now())
 		}
@@ -807,7 +807,7 @@ func (i *Ingester) countOutcome(ctx context.Context, p prepared, out Outcome) {
 	eventID := p.in.EventID
 	for _, d := range out.Dropped {
 		i.drops.count(ctx, d)
-		i.signals.countFieldDrop(d)
+		i.signals.countFieldDrop(ctx, d)
 		// The field and the reason only: a value that failed is never
 		// echoed.
 		i.logger.DebugContext(ctx, "security signal field dropped at ingest",
@@ -816,7 +816,7 @@ func (i *Ingester) countOutcome(ctx context.Context, p prepared, out Outcome) {
 	if !out.Duplicate {
 		// Every raw signal accepted: a new row, a folded one, a withheld
 		// one (metrics_export.go).
-		i.signals.countSignal(p)
+		i.signals.countSignal(ctx, p)
 	}
 	switch {
 	case out.Duplicate:

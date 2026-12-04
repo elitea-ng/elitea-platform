@@ -128,15 +128,19 @@ func (f *Family) Count(values ...string) uint64 {
 	return 0
 }
 
-// newFamily builds a family with every series of its closed sets at zero
-// (without "other"), so increase() sees the first event.
+// newFamily builds a family with every series of its closed sets at zero,
+// "other" included, so increase() sees the first event.
 func newFamily(f *Family) *Family {
 	f.counts, f.hists = map[string]uint64{}, map[string]*histogram{}
 	combos := [][]string{nil}
 	for _, l := range f.Labels {
 		var next [][]string
 		for _, c := range combos {
-			for _, v := range l.Values {
+			values := l.Values
+			if !slices.Contains(values, Other) {
+				values = append(slices.Clone(values), Other)
+			}
+			for _, v := range values {
 				next = append(next, append(slices.Clone(c), v))
 			}
 		}

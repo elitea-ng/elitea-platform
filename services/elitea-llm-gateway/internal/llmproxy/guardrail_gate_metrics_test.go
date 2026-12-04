@@ -6,10 +6,16 @@ package llmproxy
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
@@ -47,5 +53,40 @@ func TestGuardrailFailClosedCountsARefusal(t *testing.T) {
 	}
 	if got := metrics.Refusals.Value("guardrail_unavailable") - refused; got != 1 {
 		t.Fatalf(`gateway_refusals_total{reason="guardrail_unavailable"} moved by %d, want 1`, got)
+	}
+}
+
+// Every signal type the gateway publishes has its own value on
+// gateway_security_signal_publish_failed_total{type}: a new producer type
+// without a row would be counted as other.
+func TestPublishedSignalTypesHaveAMetricValue(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	literal := regexp.MustCompile(`"((?:content|resource|access|egress)\.[a-z][a-z0-9_]*)"`)
+	found := map[string]bool{
+		guardrailoutcome.SignalSecret: true, guardrailoutcome.SignalPII: true,
+		guardrailoutcome.SignalPolicyViolation: true, guardrailoutcome.SignalGuardrailUnavailable: true,
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range literal.FindAllStringSubmatch(string(src), -1) {
+			found[m[1]] = true
+		}
+	}
+	for _, typ := range []string{signalRateLimited, signalBudgetExceeded, signalProviderRefusal} {
+		found[typ] = true
+	}
+	for typ := range found {
+		if !slices.Contains(metrics.SignalTypes, typ) {
+			t.Errorf("the gateway publishes %q, which has no value in metrics.SignalTypes", typ)
+		}
 	}
 }

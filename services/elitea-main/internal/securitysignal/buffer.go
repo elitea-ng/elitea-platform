@@ -299,6 +299,13 @@ func (b *Buffer) countDropped(n int64, reason string) {
 // lag is the buffer's report for the lag gauge: the age of the oldest entry
 // accepted and not yet ingested (queued or in the batch being written).
 func (b *Buffer) lag(now time.Time) time.Duration {
+	for budget, q := range b.queues {
+		// An entry queued while a take reset its mark: mark it now, so the
+		// gauge counts from here instead of reading 0 until the next take.
+		if len(q) > 0 && b.pending[budget].Load() == 0 {
+			b.pending[budget].CompareAndSwap(0, now.UnixNano())
+		}
+	}
 	var oldest int64
 	for _, at := range []int64{b.pending[0].Load(), b.pending[1].Load(), b.inflight.Load()} {
 		if at != 0 && (oldest == 0 || at < oldest) {
@@ -454,12 +461,10 @@ func (b *Buffer) waitOffers() {
 func (b *Buffer) drain(ctx context.Context) {
 	batch := make([]Input, 0, b.batch)
 	for {
-		var oldest int64
-		batch, oldest = b.take(batch[:0])
+		batch = b.take(batch[:0])
 		if len(batch) == 0 {
 			return
 		}
-		b.inflight.Store(oldest)
 		b.flush(ctx, batch)
 		b.inflight.Store(0)
 	}
@@ -468,11 +473,11 @@ func (b *Buffer) drain(ctx context.Context) {
 // take fills batch from the authenticated queue, or, when that is empty,
 // from the pre-authentication queue: the two never share a batch.
 //
-// It also moves the lag marks: oldest is the earliest acceptance time of
-// the batch; a queue found empty is unmarked (and marked again with the
+// It also moves the lag marks: inflight is the earliest acceptance time of
+// the batch (cleared by drain after the write); a queue found empty is unmarked (and marked again with the
 // current time if an offer raced in), and a queue left non-empty is marked
 // with the last entry taken, an upper bound of its head's age.
-func (b *Buffer) take(batch []Input) ([]Input, int64) {
+func (b *Buffer) take(batch []Input) []Input {
 	var oldest, last int64
 	for _, budget := range []Budget{BudgetAuthenticated, BudgetPreAuth} {
 		q := b.queues[budget]
@@ -483,6 +488,9 @@ func (b *Buffer) take(batch []Input) ([]Input, int64) {
 				batch = append(batch, e.in)
 				if oldest == 0 || e.at < oldest {
 					oldest = e.at
+					// Published before the queue's mark is reset, so the
+					// gauge never reads an empty gap while entries wait.
+					b.inflight.Store(oldest)
 				}
 				last = e.at
 				continue
@@ -500,10 +508,10 @@ func (b *Buffer) take(batch []Input) ([]Input, int64) {
 			b.pending[budget].Store(last)
 		}
 		if len(batch) > 0 {
-			return batch, oldest
+			return batch
 		}
 	}
-	return batch, oldest
+	return batch
 }
 
 // flush writes one batch in one transaction. A failed transaction drops the
@@ -534,10 +542,18 @@ func (b *Buffer) flush(ctx context.Context, batch []Input) {
 	if len(batch) == 0 {
 		return
 	}
+	// The counts of a batch whose transaction fails are dropped: its
+	// entries are counted lost (ingest_error) instead.
+	ictx, counts := WithDeferredCounts(ctx, b.signals)
 	err := pgx.BeginFunc(ctx, b.db, func(tx pgx.Tx) error {
-		_, err := b.ingester.IngestBatch(ctx, tx, batch)
+		_, err := b.ingester.IngestBatch(ictx, tx, batch)
 		return err
 	})
+	if err != nil {
+		counts.Discard()
+	} else {
+		counts.Commit()
+	}
 	switch {
 	case err != nil && b.isAbandoned():
 		b.countDropped(int64(len(batch)), DropShutdownDeadline)

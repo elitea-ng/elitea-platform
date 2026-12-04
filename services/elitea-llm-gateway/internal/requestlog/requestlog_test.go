@@ -408,6 +408,34 @@ func TestNoRecorderKeepsNoEnrichmentButCounts(t *testing.T) {
 	}
 }
 
+// A handler that panics before it writes a status is counted as a 500,
+// never as the recorder's default 200, with and without a log.
+func TestAPanicIsCountedAsA5xx(t *testing.T) {
+	panicking := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("handler bug") })
+	for name, mw := range map[string]func(http.Handler) http.Handler{
+		"no log": Middleware(nil),
+		"log":    Middleware(New(&fakeSinkForPanic{}, nil)),
+	} {
+		before5xx := metrics.Requests.Value(metrics.Other, "5xx")
+		before2xx := metrics.Requests.Value(metrics.Other, "2xx")
+		func() {
+			defer func() { _ = recover() }()
+			mw(panicking).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+		}()
+		if got := metrics.Requests.Value(metrics.Other, "5xx") - before5xx; got != 1 {
+			t.Errorf("%s: a panic moved 5xx by %d, want 1", name, got)
+		}
+		if got := metrics.Requests.Value(metrics.Other, "2xx") - before2xx; got != 0 {
+			t.Errorf("%s: a panic moved 2xx by %d", name, got)
+		}
+	}
+}
+
+type fakeSinkForPanic struct{}
+
+func (fakeSinkForPanic) WriteBatch(context.Context, []Record) error      { return nil }
+func (fakeSinkForPanic) Prune(context.Context, time.Time) (int64, error) { return 0, nil }
+
 /* ── the event id (ADR-0058 E1.1, #2342) ───────────────────────────────── */
 
 // The id is minted at admission: the handler reads it while it decides, and

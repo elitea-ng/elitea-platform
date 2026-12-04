@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc/codes"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
 )
 
@@ -123,7 +124,7 @@ func setRefusalCode(w http.ResponseWriter, code string) {
 // verify: 403 permission_error, the body unchanged, and the refusal counted
 // as identity_refused.
 func writeIdentityRefusal(w http.ResponseWriter) {
-	setRefusalCode(w, gatewaycodes.CodeForbidden)
+	setRefusalCode(w, metrics.RefusalCodeIdentitySignature)
 	writeError(w, http.StatusForbidden, "permission_error", "invalid identity signature", "")
 }
 

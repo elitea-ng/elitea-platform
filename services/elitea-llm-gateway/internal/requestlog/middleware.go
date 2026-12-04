@@ -375,6 +375,16 @@ func (w *statusRecorder) SetRefusalCode(code string) {
 	}
 }
 
+// observedStatus is the status the metrics count: a handler that panicked
+// before it wrote a status is a 500 (the recovery middleware answers one),
+// not the recorder's default 200.
+func observedStatus(recording *statusRecorder, returned bool) int {
+	if !returned && !recording.written {
+		return http.StatusInternalServerError
+	}
+	return recording.status
+}
+
 // refusalCode is what the refusal reason is mapped from: the specific
 // refusal code when a handler named one, else the logged error code.
 func refusalCodeFor(enrichment *snapshot, recording *statusRecorder) string {
@@ -491,13 +501,15 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				started := time.Now()
 				recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+				returned := false
 				defer func() {
 					metrics.ObserveRequest(metrics.RequestFacts{
-						RouteClass: routeClass(r), Status: recording.status,
+						RouteClass: routeClass(r), Status: observedStatus(recording, returned),
 						ErrorCode: refusalCodeFor(&snapshot{}, recording), Duration: time.Since(started),
 					})
 				}()
 				next.ServeHTTP(recording, r)
+				returned = true
 			})
 		}
 	}
@@ -509,6 +521,7 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 			// request is decided (Enrichment.EventID).
 			enrichment := &Enrichment{eventID: uuid.New()}
 			recording := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+			returned := false
 
 			request := r.WithContext(context.WithValue(r.Context(), contextKey{}, enrichment))
 			// The record is emitted from a defer so a handler that panics is
@@ -546,7 +559,7 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 					Guardrails:      final.guardrails,
 				})
 				facts := metrics.RequestFacts{
-					RouteClass: routeClass(request), Status: recording.status,
+					RouteClass: routeClass(request), Status: observedStatus(recording, returned),
 					ErrorCode: refusalCodeFor(&final, recording), Duration: elapsed,
 				}
 				for _, v := range final.guardrails {
@@ -556,6 +569,7 @@ func MiddlewareWithClasses(recorder *Recorder, classify RouteClassifier) func(ht
 			}()
 
 			next.ServeHTTP(recording, request)
+			returned = true
 		})
 	}
 }

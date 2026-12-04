@@ -82,7 +82,8 @@ func TestUnknownRefusalIsOther(t *testing.T) {
 		"rate_limit_exceeded": "rate_limited", "budget_exceeded": "budget_exceeded",
 		"insufficient_quota": "budget_exceeded", "member_budget_exceeded": "budget_exceeded",
 		"model_not_permitted": "model_not_allowed", "loop_breaker_open": "loop_breaker",
-		"circular_routing_detected": "loop_breaker", "unauthenticated": "identity_refused", "forbidden": "identity_refused",
+		"circular_routing_detected": "loop_breaker", RefusalCodeIdentitySignature: "identity_refused",
+		"unauthenticated": Other, "forbidden": Other,
 		"some_provider_error_type": Other, "": Other, "rate_limit_error": Other,
 	} {
 		if got := RefusalReason(code); got != want {
@@ -98,6 +99,13 @@ func TestUnknownRefusalIsOther(t *testing.T) {
 	Refusals.Write(&b)
 	if strings.Contains(b.String(), "brand_new_error_type") {
 		t.Fatal("the raw error type became a label value")
+	}
+	for _, want := range []string{`gateway_requests_total{route_class="inference",status_class="other"}`, `gateway_security_signal_publish_failed_total{type="other"}`, `gateway_guardrail_outcomes_total{stage="other",outcome="other"}`} {
+		var all strings.Builder
+		Write(&all)
+		if !strings.Contains(all.String(), want) {
+			t.Errorf("%s is not served from the first scrape", want)
+		}
 	}
 	for _, r := range RefusalReasons {
 		if !strings.Contains(b.String(), `reason="`+r+`"`) {

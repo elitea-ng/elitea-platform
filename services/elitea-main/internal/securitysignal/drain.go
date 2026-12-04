@@ -179,9 +179,14 @@ type Drain struct {
 	now      func() time.Time
 	sleep    func(ctx context.Context, d time.Duration) bool
 	counter  metric.Int64Counter
+	// signals are the metrics the drain reports to (lag, deferred counts).
+	signals *SignalMetrics
 	// batchSince is the stream time (unix nanoseconds) of the oldest
 	// message of the batch being processed; 0 between batches (lag).
 	batchSince atomic.Int64
+	// pausedSince is when the current pause began (unix nanoseconds); 0
+	// while draining (lag).
+	pausedSince atomic.Int64
 
 	// overrides is when a pause for the severity overrides ends; only
 	// Run's goroutine touches it.
@@ -226,6 +231,7 @@ func NewDrain(cfg DrainConfig) (*Drain, error) {
 		}
 	}
 	// A drain bound again replaces the previous drain's report.
+	d.signals = cfg.Metrics
 	cfg.Metrics.SetLagSource(LagSourceGatewayStream, d.lag)
 	meter := cfg.Meter
 	if meter == nil {
@@ -320,6 +326,12 @@ func (d *Drain) setPaused(reason string) {
 	was := d.paused
 	d.paused = reason
 	d.mu.Unlock()
+	switch {
+	case reason == "":
+		d.pausedSince.Store(0)
+	case was == "":
+		d.pausedSince.Store(d.now().UnixNano())
+	}
 	if reason == was {
 		return
 	}
@@ -399,7 +411,13 @@ func oldestStreamTime(msgs []DrainMessage, now time.Time) int64 {
 
 // lag is the drain's report for the lag gauge: how long the oldest message
 // of the batch being ingested has been in the stream; 0 between batches.
+//
+// While the drain is paused (Main cannot ingest any gateway signal), it is
+// the time since the pause began: signals may be waiting in the stream.
 func (d *Drain) lag(now time.Time) time.Duration {
+	if since := d.pausedSince.Load(); since != 0 {
+		return now.Sub(time.Unix(0, since))
+	}
 	since := d.batchSince.Load()
 	if since == 0 {
 		return 0
@@ -545,14 +563,20 @@ func (d *Drain) ingestBatch(ctx context.Context, inputs []Input) ([]BatchResult,
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}
-	results, err := d.ingester.IngestBatch(ctx, tx, inputs)
+	// A batch that fails is delivered again (or stored one by one): its
+	// counts wait for the commit so a signal is counted once.
+	ictx, counts := WithDeferredCounts(ctx, d.signals)
+	results, err := d.ingester.IngestBatch(ictx, tx, inputs)
 	if err != nil {
+		counts.Discard()
 		_ = tx.Rollback(ctx)
 		return nil, err
 	}
 	if err := tx.Commit(ctx); err != nil {
+		counts.Discard()
 		return nil, fmt.Errorf("commit: %w", err)
 	}
+	counts.Commit()
 	return results, nil
 }
 

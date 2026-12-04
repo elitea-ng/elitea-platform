@@ -61,6 +61,10 @@ func auditExportAtBoot(
 	}
 	if signalMetrics != nil {
 		extra = append(extra, signalMetrics)
+	} else {
+		// installSecuritySignals runs in main() before the server starts,
+		// so this is a wiring fault: say so rather than serve no series.
+		logger.Error("security signal metrics are not served: the signal ingester was not installed before the metrics listener")
 	}
 	if !cfg.Enabled() {
 		if cfg.MetricsAddr != "" && len(extra) > 0 {
@@ -108,16 +112,21 @@ func (m mainMetrics) WriteTextContext(ctx context.Context, w io.Writer) error {
 	return nil
 }
 
-// serveSafetyMetrics serves GET /metrics with the runtime safety and
-// break-glass metrics alone, on an install with no audit exporter. closeFn
-// stops it.
-func serveSafetyMetrics(ctx context.Context, addr string, metrics mainMetrics, logger *slog.Logger) func(context.Context) error {
+// metricsMux answers GET /metrics with metrics.
+func metricsMux(metrics mainMetrics) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_ = metrics.WriteTextContext(r.Context(), w)
 	}))
-	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	return mux
+}
+
+// serveSafetyMetrics serves GET /metrics with the runtime safety and
+// break-glass metrics alone, on an install with no audit exporter. closeFn
+// stops it.
+func serveSafetyMetrics(ctx context.Context, addr string, metrics mainMetrics, logger *slog.Logger) func(context.Context) error {
+	server := &http.Server{Addr: addr, Handler: metricsMux(metrics), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Error("metrics listener stopped", "addr", addr, "err", err)

@@ -234,12 +234,21 @@ func metricComponent(in Input) string {
 	return "main"
 }
 
-// countSignal counts one accepted raw signal.
-func (m *SignalMetrics) countSignal(p prepared) {
+// countSignal counts one accepted raw signal, now or, under
+// WithDeferredCounts, when the caller's transaction committed.
+func (m *SignalMetrics) countSignal(ctx context.Context, p prepared) {
 	if m == nil || p.in.summaryOf != nil || p.in.Summary != nil {
 		return
 	}
 	s := m.seriesOf(p)
+	if d := deferredFrom(ctx, m); d != nil {
+		d.add(func() { m.addSignal(s) })
+		return
+	}
+	m.addSignal(s)
+}
+
+func (m *SignalMetrics) addSignal(s signalSeries) {
 	m.mu.Lock()
 	m.signals[s]++
 	m.mu.Unlock()
@@ -259,14 +268,89 @@ func (m *SignalMetrics) AddDropped(reason string, n int64) {
 	m.mu.Unlock()
 }
 
-// countRejected counts one rejection by its reason.
-func (m *SignalMetrics) countRejected(reason string) {
-	m.AddDropped("rejected_"+reason, 1)
+// countRejected counts one rejection by its reason (deferred like
+// countSignal).
+func (m *SignalMetrics) countRejected(ctx context.Context, reason string) {
+	m.addDroppedCtx(ctx, "rejected_"+reason)
 }
 
-// countFieldDrop counts one value removed from a stored signal.
-func (m *SignalMetrics) countFieldDrop(d FieldDrop) {
-	m.AddDropped("field_"+d.Reason, 1)
+// countFieldDrop counts one value removed from a stored signal (deferred
+// like countSignal).
+func (m *SignalMetrics) countFieldDrop(ctx context.Context, d FieldDrop) {
+	m.addDroppedCtx(ctx, "field_"+d.Reason)
+}
+
+func (m *SignalMetrics) addDroppedCtx(ctx context.Context, reason string) {
+	if m == nil {
+		return
+	}
+	if d := deferredFrom(ctx, m); d != nil {
+		d.add(func() { m.AddDropped(reason, 1) })
+		return
+	}
+	m.AddDropped(reason, 1)
+}
+
+// DeferredCounts holds the counts ingest takes inside a transaction the
+// caller owns and retries (the request-path buffer, the gateway stream
+// drain), so a batch whose transaction fails and is ingested again is
+// counted once: Commit applies them after the transaction committed,
+// Discard drops them.
+type DeferredCounts struct {
+	mu      sync.Mutex
+	metrics *SignalMetrics
+	pending []func()
+}
+
+type deferredKey struct{}
+
+// WithDeferredCounts returns a context under which ingest's counts into m
+// wait for Commit.
+func WithDeferredCounts(ctx context.Context, m *SignalMetrics) (context.Context, *DeferredCounts) {
+	d := &DeferredCounts{metrics: m}
+	return context.WithValue(ctx, deferredKey{}, d), d
+}
+
+func deferredFrom(ctx context.Context, m *SignalMetrics) *DeferredCounts {
+	if ctx == nil {
+		return nil
+	}
+	d, _ := ctx.Value(deferredKey{}).(*DeferredCounts)
+	if d == nil || d.metrics != m {
+		return nil
+	}
+	return d
+}
+
+func (d *DeferredCounts) add(f func()) {
+	d.mu.Lock()
+	d.pending = append(d.pending, f)
+	d.mu.Unlock()
+}
+
+// Commit applies the held counts once.
+func (d *DeferredCounts) Commit() {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	pending := d.pending
+	d.pending = nil
+	d.mu.Unlock()
+	for _, f := range pending {
+		f()
+	}
+}
+
+// Discard drops the held counts: the transaction did not commit and its
+// signals will be ingested (and counted) again, or were counted lost.
+func (d *DeferredCounts) Discard() {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	d.pending = nil
+	d.mu.Unlock()
 }
 
 // AddReconciled counts n signals the reconcile routine backfilled
@@ -350,7 +434,7 @@ func (m *SignalMetrics) WriteTextContext(_ context.Context, w io.Writer) error {
 		fmt.Fprintf(&b, "%s{reason=%q} %d\n", MetricSignalsDropped, r, m.dropped[r])
 	}
 	m.mu.Unlock()
-	b.WriteString("# HELP " + MetricIngestLag + " Seconds the oldest security signal accepted and not yet ingested has waited, by source (buffer, gateway_stream); 0 when none waits.\n")
+	b.WriteString("# HELP " + MetricIngestLag + " Seconds the oldest security signal accepted and not yet ingested has waited, by source (buffer, gateway_stream); 0 when none waits. While the gateway stream drain is paused, the time since the pause began.\n")
 	b.WriteString("# TYPE " + MetricIngestLag + " gauge\n")
 	for _, source := range LagSources {
 		fmt.Fprintf(&b, "%s{source=%q} %g\n", MetricIngestLag, source, lags[source].Seconds())

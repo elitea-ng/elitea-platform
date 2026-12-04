@@ -245,7 +245,7 @@ func TestSignalMetricsOutsideClosedSetIsOther(t *testing.T) {
 	// An unregistered type never passes ingest; the mapping still never
 	// writes it.
 	m := ing.Metrics()
-	m.countSignal(prepared{in: Input{Type: "evil.free_text_value", Disposition: "nope"}, severity: "huge", confidence: "sure"})
+	m.countSignal(context.Background(), prepared{in: Input{Type: "evil.free_text_value", Disposition: "nope"}, severity: "huge", confidence: "sure"})
 
 	text := writeText(t, m)
 	series := scrapeSeries(t, text)[MetricSignalsTotal]
@@ -467,7 +467,7 @@ func TestSignalMetricsGatewayStreamLag(t *testing.T) {
 	m := NewSignalMetrics(nil)
 	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	m.now = func() time.Time { return now }
-	d := &Drain{now: m.now}
+	d := &Drain{now: m.now, logger: slog.New(slog.DiscardHandler)}
 	m.SetLagSource(LagSourceGatewayStream, d.lag)
 	if got := m.Lag(LagSourceGatewayStream); got != 0 {
 		t.Fatalf("idle drain lag = %v", got)
@@ -475,6 +475,19 @@ func TestSignalMetricsGatewayStreamLag(t *testing.T) {
 	d.batchSince.Store(now.Add(-7 * time.Second).UnixNano())
 	if got := scrapeSeries(t, writeText(t, m))[MetricIngestLag][`source="gateway_stream"`]; got != 7 {
 		t.Fatalf("gateway_stream lag = %v, want 7", got)
+	}
+	// A paused drain reports the time since the pause began, whatever it
+	// held, and 0 again once it resumes.
+	d.batchSince.Store(0)
+	d.setPaused(ReasonKeyMissing)
+	now = now.Add(90 * time.Second)
+	d.setPaused(ReasonKeyMissing)
+	if got := m.Lag(LagSourceGatewayStream); got != 90*time.Second {
+		t.Fatalf("paused drain lag = %v, want 90s", got)
+	}
+	d.setPaused("")
+	if got := m.Lag(LagSourceGatewayStream); got != 0 {
+		t.Fatalf("resumed idle drain lag = %v, want 0", got)
 	}
 	// An unknown source is ignored: no new label value.
 	m.SetLagSource("somewhere", func(time.Time) time.Duration { return time.Hour })
@@ -500,8 +513,61 @@ func TestSignalMetricsReconciledStartsAtZero(t *testing.T) {
 	}
 	var nilMetrics *SignalMetrics
 	nilMetrics.AddDropped(DropClosed, 1)
-	nilMetrics.countSignal(prepared{})
+	nilMetrics.countSignal(context.Background(), prepared{})
 	if writeText(t, nilMetrics) != "" {
 		t.Fatal("a nil set wrote something")
+	}
+}
+
+// A transaction the caller retries is counted once: counts taken under
+// WithDeferredCounts wait for Commit and vanish on Discard.
+func TestSignalMetricsDeferredCountsWaitForTheCommit(t *testing.T) {
+	r := metricsRegistry(t)
+	ing := metricsIngester(t, r)
+	series := `category="test",type="test.metric",severity="low",confidence="high",disposition="flagged",component="main"`
+	value := func() float64 { return scrapeSeries(t, writeText(t, ing.Metrics()))[MetricSignalsTotal][series] }
+	in := metricInput("low", "")
+	p, err := ing.prepare(context.Background(), &recordingTx{}, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A failed attempt, then its retry that commits.
+	failed, counts := WithDeferredCounts(context.Background(), ing.Metrics())
+	ing.countOutcome(failed, p, Outcome{Dropped: []FieldDrop{{Field: FieldLabels, Reason: DropTooMany}}})
+	if value() != 0 {
+		t.Fatal("a deferred count was applied before the commit")
+	}
+	counts.Discard()
+	retry, counts := WithDeferredCounts(context.Background(), ing.Metrics())
+	ing.countOutcome(retry, p, Outcome{Dropped: []FieldDrop{{Field: FieldLabels, Reason: DropTooMany}}})
+	counts.Commit()
+	counts.Commit()
+	if got := value(); got != 1 {
+		t.Fatalf("signal counted %v times across a failed attempt and a committed retry, want 1", got)
+	}
+	if got := scrapeSeries(t, writeText(t, ing.Metrics()))[MetricSignalsDropped][`reason="field_too_many"`]; got != 1 {
+		t.Fatalf("field drop counted %v times, want 1", got)
+	}
+}
+
+// An entry queued while a take reset its queue's mark (the Offer/take race)
+// is counted from the first scrape that sees it, never left at 0.
+func TestSignalMetricsBufferLagHealsALostMark(t *testing.T) {
+	m := NewSignalMetrics(nil)
+	var clock atomic.Int64
+	clock.Store(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC).UnixNano())
+	now := func() time.Time { return time.Unix(0, clock.Load()) }
+	m.now = now
+	buf, err := NewBuffer(BufferConfig{Ingester: &fakeBatchIngester{}, DB: bufferDB{}, Metrics: m, Now: now,
+		Ticker: newManualTicker().seam, Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf.Offer(BudgetAuthenticated, validInput())
+	buf.pending[BudgetAuthenticated].Store(0) // the race: the mark was reset after the send
+	_ = m.Lag(LagSourceBuffer)
+	clock.Add(int64(3 * time.Second))
+	if got := m.Lag(LagSourceBuffer); got != 3*time.Second {
+		t.Fatalf("lag of an entry whose mark was lost = %v, want 3s", got)
 	}
 }
