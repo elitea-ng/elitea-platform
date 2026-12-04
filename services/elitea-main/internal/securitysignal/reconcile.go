@@ -265,6 +265,9 @@ func NewReconciler(cfg ReconcileConfig) (*Reconciler, error) {
 			cfg.Metrics = src.Metrics()
 		}
 	}
+	if cfg.Metrics == nil {
+		return nil, errors.New("security signal reconcile: no metrics to count reconciled signals on")
+	}
 	return &Reconciler{cfg: cfg, cursors: map[string]*reconcileCursor{
 		reconcileSourceVerdicts: {}, reconcileSourceRefusals: {},
 	}}, nil
@@ -315,6 +318,9 @@ func (r *Reconciler) RunOnce(ctx context.Context) (ReconcileRound, error) {
 		case errors.Is(err, errReconcileLocked):
 			return out, nil
 		case errors.Is(err, errReconcileMainFault):
+			// Every signal would be refused now (no digest key, unread
+			// severity overrides); the page is read again next round.
+			r.cfg.Logger.Info("security signal reconcile: round deferred; elitea-main cannot ingest gateway signals yet", "source", source)
 			out.Ran = true
 			return out, nil
 		case err != nil:
@@ -397,7 +403,12 @@ func (r *Reconciler) page(ctx context.Context, source string, c *reconcileCursor
 	out.Read = len(rows)
 	last := rows[len(rows)-1]
 	inputs, skipped := reconcileInputs(source, rows)
+	inputs, folded, err := r.dropFolded(ctx, tx, inputs)
+	if err != nil {
+		return out, reconcileRow{}, 0, err
+	}
 	out.Skipped = skipped
+	out.Duplicates = folded
 	if len(inputs) == 0 {
 		return out, last, len(rows), nil
 	}
@@ -427,7 +438,7 @@ func (r *Reconciler) page(ctx context.Context, source string, c *reconcileCursor
 	}
 	counts.Commit()
 	r.cfg.Metrics.AddReconciled(int64(tally.Backfilled))
-	out.Backfilled, out.Duplicates, out.Skipped = tally.Backfilled, tally.Duplicates, out.Skipped+tally.Skipped
+	out.Backfilled, out.Duplicates, out.Skipped = tally.Backfilled, out.Duplicates+tally.Duplicates, out.Skipped+tally.Skipped
 	return out, last, len(rows), nil
 }
 
@@ -510,6 +521,60 @@ func (r *Reconciler) single(ctx context.Context, in Input) (ReconcileRound, erro
 	counts.Commit()
 	r.cfg.Metrics.AddReconciled(int64(tally.Backfilled))
 	return tally, nil
+}
+
+// reconcileFoldedSQL picks the inputs a coalescing window already stands
+// for. A signal folded into a window has no ledger row under its own event
+// id, and a window keeps at most 20 folded ids, so an event id that is not in
+// the ledger may still have been ingested: ingesting it again would count it
+// twice in the window, or, once the window closed, store it as a standalone
+// row. Every gateway type coalesces (60 s windows), so an input is dropped
+// when a window of its type and project holds its event id or spans its
+// event time (first_seen and last_seen are event times, and a fold widens
+// them). The cost: a lost signal whose time falls inside a window of the
+// same type and project, from another key, is not rebuilt; reconcile errs
+// towards a missed backfill, never a double count.
+const reconcileFoldedSQL = `
+SELECT c.n
+  FROM unnest($1::uuid[], $2::text[], $3::bigint[], $4::timestamptz[]) WITH ORDINALITY AS c(event_id, signal_type, project_id, at, n)
+ WHERE EXISTS (SELECT 1 FROM elitea_runtime.security_signal_windows w
+                WHERE w.partition = c.project_id::text
+                  AND w.signal_type = c.signal_type
+                  AND (w.first_event_id = c.event_id OR c.event_id = ANY (w.folded_event_ids)
+                       OR c.at BETWEEN w.first_seen AND w.last_seen))`
+
+// dropFolded removes the inputs a coalescing window already stands for and
+// returns how many it removed.
+func (r *Reconciler) dropFolded(ctx context.Context, tx pgx.Tx, inputs []Input) ([]Input, int, error) {
+	if len(inputs) == 0 {
+		return inputs, 0, nil
+	}
+	ids, types, projects, times := make([]string, len(inputs)), make([]string, len(inputs)), make([]int64, len(inputs)), make([]time.Time, len(inputs))
+	for n, in := range inputs {
+		ids[n], types[n], projects[n], times[n] = in.EventID, in.Type, in.ProjectID, in.Time
+	}
+	rows, err := tx.Query(ctx, reconcileFoldedSQL, ids, types, projects, times)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read coalescing windows: %w", err)
+	}
+	folded, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, 0, fmt.Errorf("read coalescing windows: %w", err)
+	}
+	if len(folded) == 0 {
+		return inputs, 0, nil
+	}
+	drop := make(map[int64]bool, len(folded))
+	for _, n := range folded {
+		drop[n] = true
+	}
+	kept := inputs[:0:0]
+	for n, in := range inputs {
+		if !drop[int64(n+1)] {
+			kept = append(kept, in)
+		}
+	}
+	return kept, len(inputs) - len(kept), nil
 }
 
 // read returns a page of candidate rows of a source.

@@ -547,6 +547,9 @@ gateway-refused request-log rows (`error_code` `rate_limit_error` or
 `budget_exceeded`) of the window (the content stream's `max_age`) that are
 older than 2 minutes and have no ledger row with their event id, and ingests
 each as the gateway would have published it, with attribution `reconciled`.
+It skips a row a coalescing window already stands for (its event id
+folded, or its time spanned by a window of its type and project), and it
+runs only alongside the drains.
 
 ## NATS Server version
 

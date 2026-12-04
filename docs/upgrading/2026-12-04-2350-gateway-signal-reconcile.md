@@ -11,6 +11,14 @@
   `resource.budget_exceeded`). A rebuilt signal has the row's event id and
   the attribution `reconciled`, so it is stored once, whether the stream
   message arrives before it, after it or never.
+- It runs only where elitea-main drains the gateway's stream (the
+  live-update NATS connection, `ELITEA_EVENTS_NATS_URL`), so an install
+  without the stream never turns its gateway history into signals.
+- Signals that ingest folded into a coalescing window have no ledger row
+  of their own; a row whose event id a window holds, or whose time a
+  window of its type and project spans, is left alone, so a signal is
+  never counted twice. In a flood of one type and project a lost signal
+  may therefore not be rebuilt.
 - Once a minute, one elitea-main replica (an advisory lock) reads the rows
   older than 2 minutes and inside the reconcile window (the stream's
   `max_age`, `ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE`), from 15 minutes

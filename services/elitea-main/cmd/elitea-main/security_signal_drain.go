@@ -76,8 +76,13 @@ func startSecuritySignalDrain(ctx context.Context, s *securitySignals, db securi
 		logger.Info("security signal drain started", "stream", stream.Name,
 			"consumer", stream.Consumer, "max_age", maxAge.String())
 	}
+	// The reconcile routine is the drain's backstop: it runs only where the
+	// gateway's stream is drained, so on an install without the signal
+	// stream it never turns the gateway's history into reconciled signals.
+	stopReconcile := startGatewaySignalReconcile(ctx, s, db, lookup, logger)
 	return func() {
 		cancel()
+		stopReconcile()
 		wg.Wait()
 	}
 }

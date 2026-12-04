@@ -55,8 +55,9 @@ func runGatewayDropPoller(ctx context.Context, ingester *securitysignal.Ingester
 // backfilled with attribution "reconciled", once a minute, over the stream's
 // max_age (ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE, the drain's window). One
 // Main replica reconciles at a time (an advisory lock per page); no request
-// path waits for it. It returns the function that stops and joins it,
-// called before the pool closes.
+// path waits for it. startSecuritySignalDrain starts it with the drains, so
+// it runs only where the gateway's stream is drained (after the severity
+// overrides were primed). It returns the function that stops and joins it.
 func startGatewaySignalReconcile(ctx context.Context, s *securitySignals, db securitysignal.TxBeginner,
 	lookup func(string) (string, bool), logger *slog.Logger,
 ) (stop func()) {

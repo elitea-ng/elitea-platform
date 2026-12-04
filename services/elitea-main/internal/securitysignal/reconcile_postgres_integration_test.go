@@ -235,3 +235,78 @@ func TestReconcileTwoReplicasWriteOneRowPerEventID(t *testing.T) {
 		t.Fatalf("the replicas counted %d reconciled, want %d", got, rows)
 	}
 }
+
+// A signal the stream delivered and ingest folded into a coalescing window
+// has no ledger row under its own event id; reconcile must not ingest it
+// again (a second count in the window, or a standalone row once the window
+// closed). Neither may it rebuild a row whose event time a window of its
+// type and project spans.
+func TestReconcileLeavesFoldedSignalsAlone(t *testing.T) {
+	pool := newLedgerPool(t, 4)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	at := now.Add(-10 * time.Minute)
+	ing := NewIngester(IngesterConfig{Keys: testKeys()})
+	delivered := func(id string, when time.Time) Input {
+		in, ok := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: when, eventID: id, projectID: 130, userID: 7,
+			route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
+		if !ok {
+			t.Fatal("no input")
+		}
+		in.Attribution = ""
+		return in
+	}
+	// Three refusals of one key: the first opens the window, the other two
+	// fold into it. The third row's signal was lost on the way.
+	insertRefusal(t, pool, at, reconcileID(30), 130, 429, "rate_limit_error")
+	insertRefusal(t, pool, at.Add(time.Second), reconcileID(31), 130, 429, "rate_limit_error")
+	insertRefusal(t, pool, at.Add(500*time.Millisecond), reconcileID(32), 130, 429, "rate_limit_error")
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := ing.IngestBatch(ctx, tx, []Input{delivered(reconcileID(30), at), delivered(reconcileID(31), at.Add(time.Second))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !res[1].Outcome.Coalesced {
+		t.Fatalf("the second refusal was not folded: %+v", res[1].Outcome)
+	}
+	windowCount := func() int64 {
+		var n int64
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(sum(count), 0) FROM elitea_runtime.security_signal_windows WHERE signal_type = 'resource.rate_limited'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := windowCount()
+
+	r := newTestReconciler(t, pool, ing, &reconcileClock{now: now})
+	round, err := r.RunOnce(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if round.Backfilled != 0 || round.Duplicates != 2 {
+		t.Fatalf("round %+v, want the folded and the spanned rows left alone", round)
+	}
+	if after := windowCount(); after != before {
+		t.Fatalf("window count %d after reconcile, was %d", after, before)
+	}
+	if n := countSignals(t, pool, `signal_type = 'resource.rate_limited'`); n != 1 {
+		t.Fatalf("%d ledger rows, want only the window's first", n)
+	}
+	if got := ing.Metrics().reconciled.Load(); got != 0 {
+		t.Fatalf("reconciled counter %d, want 0", got)
+	}
+}
+
+type metricslessIngester struct{ DrainIngester }
+
+func TestNewReconcilerNeedsMetrics(t *testing.T) {
+	if _, err := NewReconciler(ReconcileConfig{DB: &pgxpool.Pool{}, Ingester: metricslessIngester{}}); err == nil {
+		t.Fatal("a reconciler with nowhere to count was built")
+	}
+}

@@ -34,7 +34,15 @@ streams); the default 10Gi volume holds it. The default volume `maxAge`
 guard only refuses a volume `maxAge` you raised.
 
 **What to do.** Upgrade the chart: the bootstrap Job creates the stream and
-the consumer. Roll out the gateway and elitea-main in either order. If you raise
-`natsBootstrap.securitySignalsVolume.maxAge`, keep it at most
+the consumer. Roll out elitea-main no later than the gateway. An older
+elitea-main does not drain the volume stream: a new gateway's `resource.*`
+signals wait there (up to 24h) until the new elitea-main drains them. A
+gateway that starts before the Job has created the stream (Helm runs the
+Job after the upgrade; Argo CD runs it first) has those publishes refused
+and counted on `gateway_security_signal_publish_failed_total{stream="volume"}`;
+the reconcile routine (#2350) rebuilds them from their request-log rows.
+Today only `resource.*` signals use the volume stream, and each has such a
+row; `access.authn_*` signals will use it once the gateway produces them.
+If you raise `natsBootstrap.securitySignalsVolume.maxAge`, keep it at most
 `natsBootstrap.securitySignals.retentionDays` (or 7) days, or the render
 fails with a message saying so.

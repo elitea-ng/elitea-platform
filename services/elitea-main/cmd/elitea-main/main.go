@@ -378,10 +378,6 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// backstop (ADR-0058 E1.10c): platform.signal_dropped from the per-replica
 	// counts the gateway writes. Joined before the pool closes.
 	defer startGatewayDropPoller(ctx, installedSecuritySignals.Load(), pool, logger)()
-	// The gateway's signals the stream did not deliver (ADR-0058 E1.9a):
-	// backfilled from its verdict and refused request-log rows. Joined
-	// before the pool closes.
-	defer startGatewaySignalReconcile(ctx, installedSecuritySignals.Load(), pool, os.LookupEnv, logger)()
 	// The severity overrides (ADR-0058 decision 8): read once before the
 	// server serves. A failure is logged; the first signal reads them again.
 	primeSecuritySignalOverrides(ctx, installedSecuritySignals.Load(), pool, logger)
