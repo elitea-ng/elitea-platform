@@ -520,13 +520,13 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	if tx == nil {
 		return prepared{}, ErrNoTransaction
 	}
-	// The key first: a signal refused for a missing key reads no override.
-	if _, err := currentDigestKey(i.keys); err != nil {
-		if in.fallback == "" {
-			return prepared{}, reject(ReasonKeyMissing, err)
-		}
-	} else {
-		i.lost.keyBack()
+	// The key before the severity: a signal refused for a missing key reads
+	// no override, so key_missing wins over the severity reason when both
+	// apply. The key counts as back only for a signal that passes every
+	// check (keyBack below).
+	_, keyErr := currentDigestKey(i.keys)
+	if keyErr != nil && in.fallback == "" {
+		return prepared{}, reject(ReasonKeyMissing, keyErr)
 	}
 	effective := def
 	if i.overrides != nil {
@@ -565,6 +565,9 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 	}
 	if in.Severity != "" && in.Severity != def && in.Severity != effective {
 		return prepared{}, reject("severity", fmt.Errorf("%w: %q", ErrUnknownSeverity, in.Severity))
+	}
+	if keyErr == nil {
+		i.lost.keyBack()
 	}
 	// The one form the database stores, so no statement can refuse a value
 	// that the checks above accepted (uuid.Parse also takes urn and brace

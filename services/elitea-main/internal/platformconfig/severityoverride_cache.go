@@ -22,13 +22,20 @@ type ProjectOverrideLoader func(ctx context.Context, query QueryFunc) ([]Project
 
 // SeverityOverrideCache is the per-replica copy of the platform's and every
 // project's severity overrides that ingest applies (securitysignal
-// .SeverityOverrides). No signal reads the database for its severity: the
-// set is read at most once per TTL, on the transaction of the signal that
-// finds it stale (or by Prime at start-up). A save of the section on this
-// replica drops it at once (Invalidate); other replicas see a save within
-// the TTL, as for the other live sections (CachedSection).
+// .SeverityOverrides). A signal reads its severity from memory.
 //
-// A failed refresh keeps the last good set, logs and counts it, and is not
+// Reads: Prime reads the set at start-up and keeps the pool. With the pool,
+// a set older than the TTL is read again in the background, never in a
+// signal's transaction, and the signals meanwhile use the held set. Without
+// a pool (an operator command), the first signal that finds the set stale
+// reads it on its own transaction, under a savepoint, at most once per TTL.
+//
+// Invalidate (a save on this replica) makes the held set outdated: the next
+// signal waits for a read that starts after the save, so the save applies
+// at once here. Other replicas see it within the TTL, as for the other live
+// sections (CachedSection).
+//
+// A failed read keeps the last good set, logs and counts it, and is not
 // tried again for overrideRefreshBackoff. Only when no set was ever read
 // does a signal get ErrSeverityOverridesUnavailable, which ingest refuses
 // with a counted reason rather than silently using registry severities.
@@ -40,11 +47,18 @@ type SeverityOverrideCache struct {
 	logger   *slog.Logger
 	failures metric.Int64Counter
 
-	mu         sync.Mutex
-	set        *SeverityOverrideSet
-	freshUntil time.Time
-	refreshing bool
-	generation uint64
+	mu  sync.Mutex
+	set *SeverityOverrideSet
+	// setGeneration is the generation the held set was read under; the set
+	// is current while it equals generation.
+	setGeneration uint64
+	generation    uint64
+	freshUntil    time.Time
+	retryAt       time.Time
+	refreshing    bool
+	// background reads the set off any signal's transaction: the pool
+	// Prime was given.
+	background runner
 }
 
 var (
@@ -125,22 +139,26 @@ func txRunner(tx pgx.Tx) runner {
 	}
 }
 
-// Prime reads the set once, before the server serves. Its error is the
-// first read's; a later signal tries again on its own transaction.
+// Prime reads the set once, before the server serves, and keeps pool for
+// the background refreshes. Its error is the first read's; a later signal
+// tries again.
 func (c *SeverityOverrideCache) Prime(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("severity overrides: no database pool")
 	}
-	_, err := c.get(ctx, poolRunner(pool))
+	c.mu.Lock()
+	c.background = poolRunner(pool)
+	generation, background := c.generation, c.background
+	c.mu.Unlock()
+	_, err := c.refresh(ctx, background, generation)
 	return err
 }
 
-// Invalidate makes the next signal read the set again: a save on this
-// replica.
+// Invalidate makes the held set outdated: a save on this replica.
 func (c *SeverityOverrideCache) Invalidate() {
 	c.mu.Lock()
-	c.freshUntil = time.Time{}
 	c.generation++
+	c.freshUntil, c.retryAt = time.Time{}, time.Time{}
 	c.mu.Unlock()
 }
 
@@ -160,12 +178,12 @@ func (c *SeverityOverrideCache) SeverityOverride(ctx context.Context, tx pgx.Tx,
 }
 
 // CachedSeverityOverride is securitysignal.CachedSeverityOverrides: the
-// answer from the held set while it is fresh (or another signal refreshes
-// it), with no statement; hit false sends the signal to SeverityOverride.
+// answer from the held set while it is current and fresh, while another
+// read refreshes it, or (with a pool) while a background read starts; hit
+// false sends the signal to SeverityOverride.
 func (c *SeverityOverrideCache) CachedSeverityOverride(projectID int64, signalType string, disposition securitysignal.Disposition, value string) (securitysignal.Severity, bool, bool) {
 	c.mu.Lock()
-	set := c.set
-	usable := set != nil && (c.now().Before(c.freshUntil) || c.refreshing)
+	set, usable := c.servableLocked()
 	c.mu.Unlock()
 	if !usable {
 		return "", false, false
@@ -186,52 +204,89 @@ func answer(set *SeverityOverrideSet, projectID int64, signalType string, dispos
 	return effective, effective != def, true
 }
 
-// get answers the cached set, reading it through run when it is stale. One
-// refresh runs at a time while a set is held; callers meanwhile get the held
-// set.
+// servableLocked answers the held set when a signal may use it without a
+// read of its own, starting a background refresh when one is due.
+func (c *SeverityOverrideCache) servableLocked() (*SeverityOverrideSet, bool) {
+	now := c.now()
+	switch {
+	case c.set == nil:
+		return nil, false
+	case c.setGeneration != c.generation:
+		// Outdated by a save: served only while a read after it fails.
+		return c.set, now.Before(c.retryAt)
+	case now.Before(c.freshUntil), c.refreshing, now.Before(c.retryAt):
+		return c.set, true
+	case c.background != nil:
+		c.refreshing = true
+		generation, background := c.generation, c.background
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), overrideRefreshTimeout)
+			defer cancel()
+			_, _ = c.refresh(ctx, background, generation)
+		}()
+		return c.set, true
+	}
+	return nil, false
+}
+
+// overrideRefreshTimeout bounds one background read.
+const overrideRefreshTimeout = 5 * time.Second
+
+// get answers the set for a signal: from memory when servableLocked allows,
+// else read now, through the pool when Prime gave one, otherwise through
+// run (the signal's transaction).
 func (c *SeverityOverrideCache) get(ctx context.Context, run runner) (*SeverityOverrideSet, error) {
 	c.mu.Lock()
-	held := c.set
-	switch {
-	case held != nil && c.now().Before(c.freshUntil):
+	if set, ok := c.servableLocked(); ok {
 		c.mu.Unlock()
-		return held, nil
-	case held != nil && (c.refreshing || run == nil):
+		return set, nil
+	}
+	if c.background != nil {
+		run = c.background
+	}
+	if run == nil {
+		set := c.set
 		c.mu.Unlock()
-		return held, nil
-	case run == nil:
-		c.mu.Unlock()
+		if set != nil {
+			return set, nil
+		}
 		return nil, fmt.Errorf("severity overrides: not read yet")
 	}
-	if held != nil {
+	if c.set != nil && c.setGeneration == c.generation {
+		// One stale read at a time; the others use the held set.
 		c.refreshing = true
 	}
 	generation := c.generation
 	c.mu.Unlock()
+	return c.refresh(ctx, run, generation)
+}
 
+// refresh reads the set under generation and records the outcome. A read
+// that started before a later one stored its set never replaces it.
+func (c *SeverityOverrideCache) refresh(ctx context.Context, run runner, generation uint64) (*SeverityOverrideSet, error) {
 	set, err := c.load(ctx, run)
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if held != nil {
-		c.refreshing = false
-	}
+	c.refreshing = false
+	now := c.now()
 	if err != nil {
 		kept := c.set != nil
 		c.countFailure(ctx, kept)
+		c.retryAt = now.Add(overrideRefreshBackoff)
 		if kept {
-			c.logger.Warn("security signal severity overrides: refresh failed; the last good set stays in force", "err", err)
-			c.freshUntil = c.now().Add(overrideRefreshBackoff)
+			c.logger.Warn("security signal severity overrides: read failed; the last good set stays in force", "err", err)
 			return c.set, nil
 		}
 		c.logger.Warn("security signal severity overrides: first read failed", "err", err)
 		return nil, err
 	}
-	c.set = set
-	if generation == c.generation {
-		c.freshUntil = c.now().Add(c.ttl)
+	if c.set == nil || generation >= c.setGeneration {
+		c.set, c.setGeneration = set, generation
 	}
-	return set, nil
+	if generation == c.generation {
+		c.freshUntil, c.retryAt = now.Add(c.ttl), time.Time{}
+	}
+	return c.set, nil
 }
 
 func (c *SeverityOverrideCache) countFailure(ctx context.Context, kept bool) {

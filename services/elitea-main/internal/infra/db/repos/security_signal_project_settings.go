@@ -58,7 +58,12 @@ var auditReasonPart = regexp.MustCompile(`^[a-z0-9][a-z0-9_.:-]{0,100}$`)
 // RecordSecuritySignalsConfigChangeTx appends the one config.changed event
 // of a security_signals save, in its transaction. prior is the section as
 // stored before the save, saved the keys of the save. The reasons name the
-// keys whose value changed ("key:<name>"), or "no_change".
+// keys whose value changed ("key:<name>"), or "no_change", then each
+// severity override the save set or changed ("override:<severity>:<type>"
+// or "override:<severity>:<type>:<row>") and removed
+// ("override_removed:<type>[:<row>]"). Type names, rows and severities are
+// registry values, never free text. Past maxOverrideReasons the rest is one
+// "override_changes_more:<n>".
 func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior platformconfig.Values, saved map[string]any, author string) error {
 	changed := make([]string, 0, len(saved))
 	for key, value := range saved {
@@ -72,6 +77,9 @@ func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior p
 	sort.Strings(changed)
 	if len(changed) == 0 {
 		changed = []string{"no_change"}
+	}
+	if _, ok := saved[platformconfig.KeySecuritySignalsSeverityOverrides]; ok {
+		changed = append(changed, overrideChangeReasons(prior, platformconfig.Values(saved))...)
 	}
 	appender, err := securitySignalsAppender()
 	if err != nil {
@@ -90,6 +98,54 @@ func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior p
 	}
 	return nil
 }
+
+// maxOverrideReasons keeps the event within the audit list bound (32) next
+// to the key reasons (at most 6).
+const maxOverrideReasons = 24
+
+// overrideChangeReasons lists the overrides a save set, changed or removed.
+func overrideChangeReasons(prior, saved platformconfig.Values) []string {
+	index := func(v platformconfig.Values) map[string]securitysignal.Severity {
+		out := map[string]securitysignal.Severity{}
+		for _, o := range platformconfig.SecuritySignalSettingsFromValues(v).SeverityOverrides {
+			target := o.Type
+			if o.RowKey != "" {
+				target += ":" + o.RowKey
+			}
+			out[target] = o.Severity
+		}
+		return out
+	}
+	before, after := index(prior), index(saved)
+	var reasons []string
+	for target, sev := range after {
+		if old, ok := before[target]; !ok || old != sev {
+			reasons = append(reasons, "override:"+string(sev)+":"+target)
+		}
+	}
+	for target := range before {
+		if _, ok := after[target]; !ok {
+			reasons = append(reasons, "override_removed:"+target)
+		}
+	}
+	sort.Strings(reasons)
+	kept := reasons[:0]
+	more := 0
+	for _, r := range reasons {
+		if len(kept) < maxOverrideReasons && auditReasonCode.MatchString(r) {
+			kept = append(kept, r)
+		} else {
+			more++
+		}
+	}
+	if more > 0 {
+		kept = append(kept, "override_changes_more:"+strconv.Itoa(more))
+	}
+	return kept
+}
+
+// auditReasonCode is the audit grammar of one reason.
+var auditReasonCode = regexp.MustCompile(`^[a-z0-9][a-z0-9_.:-]{0,127}$`)
 
 // decodedJSONEqual compares two decoded JSON values after one encoding round, so a
 // stored float64 and a saved float64 of the same number are equal.

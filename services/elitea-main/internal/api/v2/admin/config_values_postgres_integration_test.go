@@ -1244,7 +1244,7 @@ func securitySignalsEnvironment(t *testing.T, withOutbox bool) (*pgxpool.Pool, c
 func securitySignalsConfigEvents(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT (event->'data'->>'resource_id') || ' ' ||
+SELECT (event->'data'->>'resource_id') || ' ' || (event->'data'->>'principal_ref') || ' ' ||
        array_to_string(ARRAY(SELECT jsonb_array_elements_text(event->'data'->'reasons')), ',')
 FROM elitea_runtime.security_audit_outbox
 WHERE event_type = 'ai.elitea.security.v1.config.changed'
@@ -1290,18 +1290,21 @@ func TestSecuritySignalsSaveStoresValuesWithOneConfigChangedEvent(t *testing.T) 
 		t.Errorf("override cache invalidations = %d, want 1", spy.calls)
 	}
 	events := securitySignalsConfigEvents(t, pool)
-	want := "platform_config:security_signals key:content_level_ceiling,key:severity_overrides"
+	// The changed keys, then each override set (registry names and
+	// severities, never free text), by the author's user id.
+	want := "platform_config:security_signals 7 key:content_level_ceiling,key:severity_overrides," +
+		"override:critical:access.escalation_refused:rejected:role_self_escalation,override:high:access.authz_denied"
 	if len(events) != 1 || events[0] != want {
 		t.Fatalf("events = %q, want exactly [%q]", events, want)
 	}
-	// The event holds keys only, never a value.
+	// No other value is in the event.
 	var event string
 	if err := pool.QueryRow(context.Background(), `
 SELECT event::text FROM elitea_runtime.security_audit_outbox
 WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(event, "role_self_escalation") || strings.Contains(event, `"reference"`) {
+	if strings.Contains(event, "reference") {
 		t.Errorf("the event carries a value: %s", event)
 	}
 
@@ -1315,8 +1318,22 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 		t.Fatalf("second PUT status = %d", recorder.Code)
 	}
 	if events := securitySignalsConfigEvents(t, pool); len(events) != 2 ||
-		events[1] != "platform_config:security_signals key:content_level_ceiling" {
+		events[1] != "platform_config:security_signals 7 key:content_level_ceiling" {
 		t.Fatalf("events after the second save = %q", events)
+	}
+
+	// Lowering one override and removing the other names both.
+	recorder = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+		map[string]any{"values": map[string]any{
+			platformconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=info"},
+		}})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("third PUT status = %d", recorder.Code)
+	}
+	if events := securitySignalsConfigEvents(t, pool); len(events) != 3 || events[2] !=
+		"platform_config:security_signals 7 key:severity_overrides,override:info:access.authz_denied,"+
+			"override_removed:access.escalation_refused:rejected:role_self_escalation" {
+		t.Fatalf("events after the third save = %q", events)
 	}
 }
 

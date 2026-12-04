@@ -144,50 +144,114 @@ func TestSeverityOverrideCacheFirstReadFailure(t *testing.T) {
 }
 
 // The stored keys nothing applies yet are read by nothing outside this
-// package and the admin section: when a story applies one, it removes the
+// package and the admin section (and their subpackages): no file names
+// their key constant or key string, and no file that reads the typed
+// settings selects their field. When a story applies one, it removes the
 // key from SecuritySignalPendingKeys, and this test stops guarding it.
 func TestPendingSecuritySignalKeysAreReadByNothing(t *testing.T) {
-	constants := map[string]string{
-		KeySecuritySignalsEnabledCategories:   "KeySecuritySignalsEnabledCategories|EnabledCategories",
-		KeySecuritySignalsCoalescingWindow:    "KeySecuritySignalsCoalescingWindow|\\.CoalescingWindow\\b",
-		KeySecuritySignalsContentLevelCeiling: "KeySecuritySignalsContentLevelCeiling|ContentLevelCeiling",
-		KeySecuritySignalsDefaultIdentityMode: "KeySecuritySignalsDefaultIdentityMode|DefaultIdentityMode",
-		KeySecuritySignalsAddressTruncation:   "KeySecuritySignalsAddressTruncation|AddressTruncation\\b",
+	type guard struct{ constant, field string }
+	guards := map[string]guard{
+		KeySecuritySignalsEnabledCategories:   {"KeySecuritySignalsEnabledCategories", "EnabledCategories"},
+		KeySecuritySignalsCoalescingWindow:    {"KeySecuritySignalsCoalescingWindow", "CoalescingWindow"},
+		KeySecuritySignalsContentLevelCeiling: {"KeySecuritySignalsContentLevelCeiling", "ContentLevelCeiling"},
+		KeySecuritySignalsDefaultIdentityMode: {"KeySecuritySignalsDefaultIdentityMode", "DefaultIdentityMode"},
+		KeySecuritySignalsAddressTruncation:   {"KeySecuritySignalsAddressTruncation", "AddressTruncation"},
 	}
 	pending := SecuritySignalPendingKeys()
-	if len(pending) != len(constants) {
+	if len(pending) != len(guards) {
 		t.Fatalf("pending keys %v; update this test with the key a story applied", pending)
 	}
+	readsSettings := regexp.MustCompile(`platformconfig\.(SecuritySignalSettings\w*|DefaultSecuritySignalSettings)\b`)
 	root := filepath.Join("..", "..")
 	allowed := []string{filepath.Join("internal", "platformconfig"), filepath.Join("internal", "api", "v2", "admin")}
-	for key, pattern := range constants {
-		if _, ok := pending[key]; !ok {
-			t.Fatalf("%s is not pending; drop it from this test", key)
-		}
-		re := regexp.MustCompile(pattern + "|\"" + key + "\"")
-		for _, dir := range []string{"internal", "cmd"} {
-			err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
-				if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-					return err
+	for _, dir := range []string{"internal", "cmd"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			rel, _ := filepath.Rel(root, path)
+			for _, a := range allowed {
+				if strings.HasPrefix(rel, a+string(filepath.Separator)) {
+					return nil
 				}
-				rel, _ := filepath.Rel(root, path)
-				for _, a := range allowed {
-					if filepath.Dir(rel) == a {
-						return nil
-					}
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			settings := readsSettings.Match(body)
+			for key, g := range guards {
+				if _, ok := pending[key]; !ok {
+					t.Fatalf("%s is not pending; drop it from this test", key)
 				}
-				body, err := os.ReadFile(path)
-				if err != nil {
-					return err
-				}
-				if re.Match(body) {
+				names := regexp.MustCompile(`platformconfig\.` + g.constant + `\b|"` + key + `"`)
+				field := regexp.MustCompile(`\.` + g.field + `\b`)
+				if names.Match(body) || (settings && field.Match(body)) {
 					t.Errorf("%s reads %s, which SecuritySignalPendingKeys says nothing applies yet", rel, key)
 				}
-				return nil
-			})
-			if err != nil {
-				t.Fatal(err)
 			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
+	}
+}
+
+// A read that started before a save and finishes after it never serves the
+// next signal: the save applies at once on this replica.
+func TestSeverityOverrideCacheIgnoresAReadOlderThanTheSave(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_800_000_000, 0)}
+	cache := newTestCache(clock)
+	before := &fakeStore{overrides: []string{authzDenied + "=medium"}}
+	if _, err := effective(t, cache, before); err != nil {
+		t.Fatal(err)
+	}
+	cache.mu.Lock()
+	started := cache.generation // a refresh begins here...
+	cache.mu.Unlock()
+	cache.Invalidate()                                                         // ...the save commits and drops the cache...
+	if _, err := cache.refresh(t.Context(), before.run, started); err != nil { // ...and the old read lands.
+		t.Fatal(err)
+	}
+	if _, _, hit := cache.CachedSeverityOverride(0, authzDenied, securitysignal.DispositionRejected, ""); hit {
+		t.Fatal("a set read before the save is served from memory")
+	}
+	after := &fakeStore{overrides: []string{authzDenied + "=critical"}}
+	if got, _ := effective(t, cache, after); got != securitysignal.SeverityCritical {
+		t.Fatalf("after the save got %s, want critical", got)
+	}
+}
+
+// With a background reader (the pool Prime keeps), a stale set is read
+// again off the signal's path: the signal is served the held set at once
+// and never reads on its own transaction.
+func TestSeverityOverrideCacheRefreshesInTheBackground(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_800_000_000, 0)}
+	cache := newTestCache(clock)
+	background := &fakeStore{overrides: []string{authzDenied + "=high"}}
+	cache.background = background.run
+	if _, err := cache.get(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	background.overrides = []string{authzDenied + "=critical"}
+	clock.now = clock.now.Add(time.Minute)
+	signalTx := &fakeStore{}
+	sev, _, hit := cache.CachedSeverityOverride(0, authzDenied, securitysignal.DispositionRejected, "")
+	if !hit || sev != securitysignal.SeverityHigh {
+		t.Fatalf("stale set: %s hit %v, want the held high at once", sev, hit)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if got, _ := effective(t, cache, signalTx); got == securitysignal.SeverityCritical {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the background read never landed")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if signalTx.reads.Load() != 0 {
+		t.Fatalf("a signal read on its own transaction %d times", signalTx.reads.Load())
 	}
 }

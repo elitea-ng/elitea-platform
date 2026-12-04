@@ -19,11 +19,13 @@ package admin
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -154,6 +156,11 @@ func readSecuritySignalsPriorTx(ctx context.Context, tx pgx.Tx, section string) 
 	if section != platformconfig.SectionSecuritySignals {
 		return nil, nil
 	}
+	// Saves of the section run one at a time, so each event's changed keys
+	// are measured against the values the save actually replaces.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('centry.platform_config:security_signals'))`); err != nil {
+		return nil, err
+	}
 	return platformconfig.LoadVia(ctx, func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
 		return tx.Query(ctx, sql, args...)
 	}, section)
@@ -164,5 +171,19 @@ func recordSecuritySignalsTx(ctx context.Context, tx pgx.Tx, section string, pri
 	if section != platformconfig.SectionSecuritySignals {
 		return nil
 	}
-	return repos.RecordSecuritySignalsConfigChangeTx(ctx, tx, prior, values, strings.TrimSpace(author))
+	return repos.RecordSecuritySignalsConfigChangeTx(ctx, tx, prior, values, auditPrincipalRef(ctx, author))
+}
+
+// auditPrincipalRef is the author's user id, the form the project override
+// events carry, so one operator correlates across both; the author string
+// when the principal has none.
+func auditPrincipalRef(ctx context.Context, author string) string {
+	if principal, ok := auth.UserFromContext(ctx); ok {
+		for _, id := range []string{principal.UserID, principal.ID} {
+			if n, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64); err == nil && n > 0 {
+				return strconv.FormatInt(n, 10)
+			}
+		}
+	}
+	return strings.TrimSpace(author)
 }

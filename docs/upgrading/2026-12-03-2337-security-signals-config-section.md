@@ -19,13 +19,14 @@
   floor type. A save is refused under a break-glass elevation.
 - Each save writes one `ai.elitea.security.v1.config.changed` security audit
   event (action `config.security_signals.changed`). The event names the
-  changed keys, not their values, and is written in the save's transaction.
-  If it cannot be written, the save is rolled back.
+  changed keys and each severity override set, changed or removed (registry
+  type names and severities), and no other value. It is written in the
+  save's transaction; if it cannot be written, the save is rolled back.
 - Ingest applies the overrides: `signal.severity` is the value after the
   overrides, and `signal.default_severity` stays the registry value. Each
   replica caches the overrides in memory, reads them at start-up, and reads
-  them again at most every 15 seconds. A save applies at once on the replica
-  that saved it. A failed refresh keeps the last good overrides. A failed
+  them again in the background when the copy is older than 15 seconds. A
+  save applies at once on the replica that saved it. A failed refresh keeps the last good overrides. A failed
   first read refuses signals with the new ingest reason `severity_overrides`.
 - New metric
   `elitea_security_signal_severity_overrides_load_failures_total` by `held`.
