@@ -25,6 +25,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -115,7 +116,7 @@ WHERE id = $1`, schema+".chat_message_group", delegationnotice.MetaKey), groupID
 	// fails the frame. A replayed frame gives the same signal id.
 	if tx, ok := noticeTx(tx); ok {
 		delegationnotice.RunRefusalHook(ctx, tx, delegationnotice.Refusal{
-			Notice: notice, ProjectID: projectID, ExecutionID: frame.Fence.ExecutionID, At: frame.OccurredAt,
+			Notice: notice, ProjectID: projectID, ExecutionID: frame.Fence.ExecutionID, At: time.Now().UTC(),
 		})
 	}
 	return nil

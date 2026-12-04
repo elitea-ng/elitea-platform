@@ -153,6 +153,6 @@ type remoteAgentRefusalAdapter struct {
 func (a remoteAgentRefusalAdapter) RemoteAgentRefused(r v2mcp.RemoteAgentRefusal) {
 	a.signals.RemoteAgentRefused(securitysignal.RemoteAgentRefusal{
 		AuditEventID: r.AuditEventID, RefusalID: r.RefusalID, Time: r.Time, ProjectID: r.ProjectID,
-		UserID: r.UserID, Authenticated: r.Authenticated, Code: r.Code, Operation: r.Operation,
+		UserID: r.UserID, Code: r.Code, Operation: r.Operation, TraceID: r.TraceID,
 	})
 }

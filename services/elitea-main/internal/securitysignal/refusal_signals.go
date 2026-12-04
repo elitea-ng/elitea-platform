@@ -20,7 +20,10 @@ package securitysignal
 //   - a refused inbound remote agent assertion: each of the three refusals
 //     of the MCP endpoint gives one access.delegation_refused, through the
 //     request-path buffer (RemoteAgentRefusalSignals), because the refusal is
-//     answered on a request.
+//     answered on a request. They all take the pre-authentication budget: a
+//     refused assertion is unverified whoever presented it, so a signed-in
+//     caller sending refused assertions cannot crowd the authenticated
+//     budget that other detections about signed-in callers rely on.
 //
 // Idempotency: each signal's event id is derived from its source (the audit
 // event id, or the notice id and the execution id), so a retried
@@ -88,10 +91,17 @@ func isCredentialDenial(e securityaudit.SecurityEvent) bool {
 // DeriveCredentialDeniedSignal answers the access.credential_denied of one
 // appended decision or agent.session event with effect deny, and false for
 // any other event. The signal names the event (label audit_event, and the
-// decision id as label decision) and carries its reason codes as labels;
-// the 16-label bound of ingest keeps the first 14 reasons, and the named
-// event holds them all. The actor is the person only when the principal is
-// a user; the partition is the decision's project (0: the platform).
+// decision id as label decision when the event has one) and carries as many
+// reason codes as the 16-label bound of ingest leaves (14 with a decision
+// id, 15 without); the named event holds them all. The actor is the person
+// only when the principal is a user; the partition is the decision's
+// project (0: the platform).
+//
+// src_endpoint names the elitea-worker only for a credential.use decision:
+// the broker decides one only for a redemption that the content server
+// serves to a verified worker's claimed run. An agent.session event is
+// appended by the in-process agent identity broker and does not record who
+// asked, so it carries no src_endpoint (a Detection Finding in OCSF).
 func DeriveCredentialDeniedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	if !isCredentialDenial(e) {
 		return Input{}, false
@@ -106,7 +116,7 @@ func DeriveCredentialDeniedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		}
 		labels = append(labels, LabelReason+reason)
 	}
-	return Input{
+	in := Input{
 		EventID:     refusalEventID("audit_event:"+e.ID, TypeCredentialDenied),
 		Time:        e.Time,
 		ProjectID:   max(e.TenantProjectID, 0),
@@ -116,10 +126,12 @@ func DeriveCredentialDeniedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 		Type:        TypeCredentialDenied,
 		Disposition: DispositionRejected,
 		Labels:      labels,
-		// The worker asks the credential plane for a run's credential.
-		API:           e.Action,
-		SourceService: "elitea-worker",
-	}, true
+		API:         e.Action,
+	}
+	if e.Type == securityaudit.TypeDecision {
+		in.SourceService = "elitea-worker"
+	}
+	return in, true
 }
 
 // traceIDOf is the correlation id when it is a W3C trace id, else empty: a
@@ -213,8 +225,6 @@ type RemoteAgentRefusal struct {
 	ProjectID int64
 	// UserID is the authenticated person (0: none).
 	UserID int64
-	// Authenticated says which buffer budget the signal takes.
-	Authenticated bool
 	// Code is the refusal code (remoteagent.Code*).
 	Code string
 	// Operation is the operation the refused call named (mcp.endpoint,
@@ -247,7 +257,7 @@ func DeriveRemoteAgentRefusalSignal(r RemoteAgentRefusal) (Input, bool) {
 		Time:        at,
 		ProjectID:   max(r.ProjectID, 0),
 		Actor:       actor,
-		TraceID:     r.TraceID,
+		TraceID:     traceIDOf(r.TraceID),
 		Type:        TypeDelegationRefused,
 		Disposition: DispositionRejected,
 		Labels:      labels,
@@ -256,8 +266,8 @@ func DeriveRemoteAgentRefusalSignal(r RemoteAgentRefusal) (Input, bool) {
 }
 
 // RemoteAgentRefusalSignals offers the signal of each inbound refusal to
-// the request-path buffer: the authenticated budget for a request with a
-// person, the pre-authentication budget otherwise. It never blocks the
+// the request-path buffer's pre-authentication budget, whether or not the
+// request has a person (see the package comment). It never blocks the
 // request; a full budget drops and counts.
 type RemoteAgentRefusalSignals struct {
 	Buffer *Buffer
@@ -272,9 +282,5 @@ func (s RemoteAgentRefusalSignals) RemoteAgentRefused(r RemoteAgentRefusal) {
 	if !ok {
 		return
 	}
-	budget := BudgetPreAuth
-	if r.Authenticated {
-		budget = BudgetAuthenticated
-	}
-	s.Buffer.Offer(budget, in)
+	s.Buffer.Offer(BudgetPreAuth, in)
 }

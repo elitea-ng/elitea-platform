@@ -136,6 +136,13 @@ var TypeSources = map[TypeAttribute]string{
 // access.delegation_refused of a call from outside (a refused remote agent
 // assertion) has no src_endpoint until the exported form of a client
 // address is defined (#2365), so it stays a Detection Finding.
+//
+// The class's actor is a person: a signal whose actor is an agent (a
+// delegation the worker refused names the calling agent) or the system (an
+// agent.session deny) is a Detection Finding even with api and src_endpoint,
+// until an OCSF actor shape for an agent is defined. Today an
+// access.credential_denied of a credential.use decision with a person
+// principal is the one producer that fills API Activity.
 var Partial = map[TypeAttribute]int{
 	{"access.delegation_refused", "src_endpoint"}: 2365,
 }

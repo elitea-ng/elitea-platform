@@ -231,6 +231,13 @@ func missing(t *testing.T) []missingCase {
 	// 6003: a credential denied to an agent session names no person.
 	session := build("access.credential_denied", 8007)
 	session.Actor = auditexport.Actor{Type: "system", ID: "agent-identity-broker", Role: "subject"}
+	// An agent.session deny does not record who asked: no src_endpoint.
+	session.Signal.API, session.Signal.SrcEndpoint = "agent_session.open", nil
+	// 6003: a delegation the worker refused has the calling agent as its
+	// actor, not a person: a Detection Finding although api and
+	// src_endpoint are present.
+	agentCaller := build("access.delegation_refused", 8008)
+	agentCaller.Actor = auditexport.Actor{Type: "agent", ID: "2", Role: "subject"}
 	return []missingCase{
 		{"3002 without user", authn, []string{"user"}},
 		{"3005 without user", membership, []string{"user", "privileges"}},
@@ -239,6 +246,7 @@ func missing(t *testing.T) []missingCase {
 		{"4001 without dst_endpoint", token, []string{"dst_endpoint", "src_endpoint"}},
 		{"6003 from outside without src_endpoint", inbound, []string{"actor", "api", "src_endpoint"}},
 		{"6003 without a person actor", session, []string{"actor", "api", "src_endpoint"}},
+		{"6003 worker-refused delegation with an agent actor", agentCaller, []string{"actor", "api", "src_endpoint"}},
 	}
 }
 

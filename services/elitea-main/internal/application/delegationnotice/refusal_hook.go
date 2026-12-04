@@ -28,7 +28,9 @@ type Refusal struct {
 	Notice      Notice
 	ProjectID   int64
 	ExecutionID string
-	At          time.Time
+	// At is when Main accepted the frame, never the worker's own timestamp:
+	// a skewed or replayed frame does not move the signal in time.
+	At time.Time
 }
 
 // RefusalHook sees one refused notice in a savepoint of the projection's

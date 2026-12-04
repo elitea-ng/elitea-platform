@@ -31,7 +31,8 @@ package mcp
 //     credential, a call outside the asserted scope) is also a security
 //     signal, access.delegation_refused (ADR-0058 E2.7, #2366), handed to
 //     RefusalSignals after its audit event. The hand-off never blocks and
-//     never changes the answer.
+//     never changes the answer. An unavailable check (the assertion store is
+//     down) refused nothing, so it raises no signal.
 
 import (
 	"context"
@@ -44,6 +45,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -78,12 +80,11 @@ type RemoteAgentRefusal struct {
 	Time      time.Time
 	ProjectID int64
 	// UserID is the authenticated person, 0 when the request has none.
-	UserID int64
-	// Authenticated is true when the request carries an authenticated
-	// user: it picks the signal's buffer budget.
-	Authenticated bool
-	Code          string
-	Operation     string
+	UserID    int64
+	Code      string
+	Operation string
+	// TraceID is the request's W3C trace id, empty without a span.
+	TraceID string
 }
 
 // RefusalSignals receives each refusal. It must not block.
@@ -207,8 +208,10 @@ func (i *RemoteAgentInbound) refuse(ctx context.Context, event securityaudit.Sec
 		RefusalID: event.ID, Time: time.Now().UTC(), ProjectID: event.TenantProjectID,
 		Code: firstReason(event.Reasons), Operation: operation,
 	}
+	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
+		refusal.TraceID = span.TraceID().String()
+	}
 	if user, ok := auth.UserFromContext(ctx); ok {
-		refusal.Authenticated = true
 		if owner, ok := user.OwningUserID(); ok {
 			refusal.UserID = owner
 		}
@@ -218,7 +221,7 @@ func (i *RemoteAgentInbound) refuse(ctx context.Context, event securityaudit.Sec
 	} else {
 		refusal.AuditEventID = event.ID
 	}
-	if i.signals != nil {
+	if i.signals != nil && refusal.Code != remoteagent.CodeUnavailable {
 		i.signals.RemoteAgentRefused(refusal)
 	}
 }

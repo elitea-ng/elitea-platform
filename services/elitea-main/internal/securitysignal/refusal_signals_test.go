@@ -60,7 +60,9 @@ func TestCredentialDeniedSignalIsDerivedOnlyFromCredentialDenies(t *testing.T) {
 
 	session := deny
 	session.Type, session.Action, session.PrincipalRef = securityaudit.TypeAgentSession, "agent_session.open", "system:agent-identity-broker"
-	if s, ok := DeriveCredentialDeniedSignal(session); !ok || s.Actor.Type != "unknown" || !observes(session) {
+	// The agent.session event does not record who asked: no src_endpoint.
+	if s, ok := DeriveCredentialDeniedSignal(session); !ok || s.Actor.Type != "unknown" || !observes(session) ||
+		s.SourceService != "" || s.API != "agent_session.open" {
 		t.Fatalf("agent.session deny: %+v %v", s, ok)
 	}
 
@@ -82,7 +84,7 @@ func TestCredentialDeniedSignalIsDerivedOnlyFromCredentialDenies(t *testing.T) {
 }
 
 // The ingest keeps 16 labels: the audit event and the decision, then the
-// first 14 reasons. The named event holds them all.
+// first 14 reasons (15 without a decision id). The named event holds them all.
 func TestCredentialDeniedSignalBoundsItsReasons(t *testing.T) {
 	deny := deniedCredentialEvent()
 	deny.Reasons = nil
@@ -92,6 +94,13 @@ func TestCredentialDeniedSignalBoundsItsReasons(t *testing.T) {
 	in, _ := DeriveCredentialDeniedSignal(deny)
 	if len(in.Labels) != maxLabels || in.Labels[maxLabels-1] != LabelReason+"reason_13" {
 		t.Fatalf("labels %v", in.Labels)
+	}
+	requireIngestible(t, in)
+	// Without a decision id (an agent.session deny) 15 reasons fit.
+	deny.DecisionID = ""
+	in, _ = DeriveCredentialDeniedSignal(deny)
+	if len(in.Labels) != maxLabels || in.Labels[1] != LabelReason+"reason_00" || in.Labels[maxLabels-1] != LabelReason+"reason_14" {
+		t.Fatalf("labels without a decision %v", in.Labels)
 	}
 	requireIngestible(t, in)
 }
@@ -142,27 +151,29 @@ func TestDelegationRefusedSignal(t *testing.T) {
 	}
 }
 
-func TestRemoteAgentRefusalSignalTakesTheBudgetOfItsRequest(t *testing.T) {
+// Every refused assertion takes the pre-authentication budget, with or
+// without a signed-in person: the assertion is unverified, so refused ones
+// cannot crowd the authenticated budget.
+func TestRemoteAgentRefusalSignalTakesThePreAuthBudget(t *testing.T) {
 	b, _ := newTestBuffer(t, &fakeBatchIngester{}, BufferConfig{})
 	signals := RemoteAgentRefusalSignals{Buffer: b}
 	r := RemoteAgentRefusal{AuditEventID: "0190a8d2-0000-7000-8000-00000000a001", RefusalID: "0190a8d2-0000-7000-8000-00000000a001",
-		ProjectID: 9, UserID: 42, Authenticated: true, Code: "agent_assertion_replayed", Operation: "mcp.endpoint"}
+		ProjectID: 9, UserID: 42, Code: "agent_assertion_replayed", Operation: "mcp.endpoint",
+		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736"}
 	signals.RemoteAgentRefused(r)
-	if b.Len(BudgetAuthenticated) != 1 || b.Len(BudgetPreAuth) != 0 {
-		t.Fatalf("authenticated: %d/%d", b.Len(BudgetAuthenticated), b.Len(BudgetPreAuth))
-	}
 	pre := r
-	pre.UserID, pre.Authenticated, pre.AuditEventID = 0, false, ""
+	pre.UserID, pre.AuditEventID, pre.TraceID = 0, "", "not-a-trace"
 	signals.RemoteAgentRefused(pre)
-	if b.Len(BudgetPreAuth) != 1 {
-		t.Fatalf("pre-auth: %d", b.Len(BudgetPreAuth))
+	if b.Len(BudgetAuthenticated) != 0 || b.Len(BudgetPreAuth) != 2 {
+		t.Fatalf("authenticated %d, pre-auth %d", b.Len(BudgetAuthenticated), b.Len(BudgetPreAuth))
 	}
 	in, ok := DeriveRemoteAgentRefusalSignal(r)
-	if !ok || in.Actor.Type != "user" || in.Actor.UserID != 42 || in.API != "mcp.endpoint" || in.SourceService != "" {
+	if !ok || in.Actor.Type != "user" || in.Actor.UserID != 42 || in.API != "mcp.endpoint" || in.SourceService != "" ||
+		in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" {
 		t.Fatalf("input %+v", in)
 	}
 	requireIngestible(t, in)
-	if p, _ := DeriveRemoteAgentRefusalSignal(pre); p.Actor.Type != "unknown" || len(p.Labels) != 1 {
+	if p, _ := DeriveRemoteAgentRefusalSignal(pre); p.Actor.Type != "unknown" || len(p.Labels) != 1 || p.TraceID != "" {
 		t.Fatalf("pre-auth input %+v", p)
 	}
 	if _, ok := DeriveRemoteAgentRefusalSignal(RemoteAgentRefusal{Code: "x"}); ok {
