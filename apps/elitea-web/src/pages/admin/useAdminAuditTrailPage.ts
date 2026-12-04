@@ -18,8 +18,6 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import {
-  SYSTEM_EVENT_TYPES,
-  USER_EVENT_TYPES,
   useAuditHeatmap,
   useAuditSpans,
   useAuditTraces,
@@ -150,12 +148,12 @@ function toQueryFilters(
   traceFilter: string | null,
   cellFilter: AuditCellFilter | null,
 ): AuditQueryFilters {
-  const tabTypes = tab === 'user' ? USER_EVENT_TYPES : SYSTEM_EVENT_TYPES;
   return {
     search: search || undefined,
-    // No explicit type ⇒ the whole tab's set, so the "User" tab never shows a
-    // scheduled job and the "System" tab never shows a chat completion.
-    eventTypes: applied.eventType || tabTypes.join(','),
+    // The server resolves the tab (the user tab is every type that is not a
+    // system type), so a type the page does not list can never vanish.
+    tab,
+    eventTypes: applied.eventType || undefined,
     onlyErrors: applied.onlyErrors || undefined,
     userId: applied.userId || undefined,
     projectId: applied.projectId || undefined,

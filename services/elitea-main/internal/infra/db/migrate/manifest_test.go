@@ -1410,7 +1410,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// days, keep forever, no override) (issue 2331, ADR-0058 E0.7a1). No
 	// permission.
 	//
-	// 301 is held by the audit repair of PR 3230, which merges first.
+	// 301: shared/0301_audit_events_trace_identity.sql, a BEFORE INSERT
+	// trigger on centry.audit_events that fills trace_id and span_id of a row
+	// inserted with none, so every writer's row is a trace on the Audit
+	// Trail (issue 2473, ADR-0058 E10.1). No data, no permission.
 	//
 	// 302: shared/0302_security_signal_event_ids.sql, the nullable uuid
 	// event_id on gateway.guardrail_verdicts and gateway.llm_request_logs and

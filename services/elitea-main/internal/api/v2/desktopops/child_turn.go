@@ -648,7 +648,7 @@ func (h *childTurnHandler) record(ctx context.Context, call *childStart, status 
 		Timestamp:  h.now().UTC(),
 		UserID:     audit.ID(call.actor),
 		ProjectID:  audit.ID(call.project),
-		EventType:  "agent",
+		EventType:  audit.EventTypeAgent,
 		Action:     action,
 		HTTPMethod: http.MethodPost,
 		HTTPRoute:  ChildTurnStartPath,

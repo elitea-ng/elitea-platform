@@ -92,7 +92,7 @@ func killSwitchSelfTestRecorder(recorder audit.Recorder, logger *slog.Logger) sa
 		duration := float64(result.Duration.Milliseconds())
 		event := audit.Event{
 			Timestamp:  time.Now().UTC(),
-			EventType:  "schedule",
+			EventType:  audit.EventTypeSchedule,
 			Action:     "safety.kill_switch.selftest",
 			DurationMS: &duration,
 			IsError:    result.Err != nil,

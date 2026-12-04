@@ -204,8 +204,14 @@ type auditTrace struct {
 // `duration_ms` is the wall-clock span of the trace: the latest span END
 // (its timestamp plus its own duration) minus the earliest span START. A trace
 // whose spans are all instantaneous is 0ms, not NULL.
+//
+// The trace key is traceKeySQL: a row stored with no trace id (before shared
+// 0301 gave every row one) is a trace of its own, keyed 'row-<id>', rather
+// than left out (ADR-0058 E10.1). `row_id` is that row's id, NULL for a real
+// trace; the root-span lookup uses it.
 const traceAggregateSQL = `
-SELECT e.trace_id,
+SELECT ` + traceKeySQL + ` AS trace_id,
+       MIN(e.id) FILTER (WHERE e.trace_id IS NULL) AS row_id,
        MIN(e.timestamp) AS start_time,
        (MAX(EXTRACT(EPOCH FROM e.timestamp) + COALESCE(e.duration_ms, 0) / 1000)
         - MIN(EXTRACT(EPOCH FROM e.timestamp))) * 1000 AS duration_ms,
@@ -216,8 +222,13 @@ SELECT e.trace_id,
        MIN(e.project_id) AS project_id,
        ARRAY_AGG(DISTINCT e.event_type) AS event_types
 FROM %s AS e
-WHERE e.trace_id IS NOT NULL AND %s
-GROUP BY e.trace_id`
+WHERE %s
+GROUP BY 1`
+
+// traceKeySQL is the trace a row belongs to: its trace id, or for a row
+// stored without one, 'row-<id>' (untracedTraceKeyPrefix). Every trace read
+// groups by it and the trace_id filter accepts it.
+const traceKeySQL = `COALESCE(e.trace_id, '` + untracedTraceKeyPrefix + `' || e.id)`
 
 // AuditTraces serves `GET /elitea_core/audit_traces/{mode}` — spans grouped by
 // trace_id. Replaces a stub that returned `{"items":[],"total":0}` — note the
@@ -281,25 +292,33 @@ func (h *Handler) listAuditTraces(
 	// the earliest span. The legacy runtime ran that fallback as one extra query
 	// PER trace missing a root, and resolved ties between several parentless spans
 	// by dict overwrite — whichever row the driver happened to yield last.
+	//
+	// The page is cut BEFORE the lookup (every sort column and the duration
+	// filter are aggregates of `a`), so the lookup runs once per row of the
+	// page, not once per trace in the window. Both arms of its WHERE are index
+	// lookups: trace_id, and the primary key for an untraced row's trace.
+	order := orderBy(listing.sortBy, listing.sortOrder, sortableTraceColumns, "start_time", "a.trace_id")
 	listSQL := fmt.Sprintf(`
-WITH a AS (%s)
+WITH a AS (%s),
+page AS (
+    SELECT a.* FROM a
+    WHERE %s
+    ORDER BY %s
+    LIMIT %s OFFSET %s
+)
 SELECT a.trace_id, a.start_time, a.duration_ms, a.span_count, a.error_count, a.has_error,
        a.user_email, a.project_id, a.event_types,
        root.action, root.event_type, root.http_method, root.status_code
-FROM a
+FROM page AS a
 LEFT JOIN LATERAL (
     SELECT s.action, s.event_type, s.http_method, s.status_code
     FROM %s AS s
-    WHERE s.trace_id = a.trace_id
+    WHERE s.trace_id = a.trace_id OR s.id = a.row_id
     ORDER BY (s.parent_span_id IS NULL) DESC, s.timestamp ASC, s.id ASC
     LIMIT 1
 ) AS root ON TRUE
-WHERE %s
-ORDER BY %s
-LIMIT %s OFFSET %s`,
-		aggregate, auditTable, outerWhere,
-		orderBy(listing.sortBy, listing.sortOrder, sortableTraceColumns, "start_time", "a.trace_id"),
-		args.add(listing.limit), args.add(listing.offset))
+ORDER BY %s`,
+		aggregate, outerWhere, order, args.add(listing.limit), args.add(listing.offset), auditTable, order)
 
 	pgRows, err := h.pool.Query(ctx, listSQL, args.values...)
 	if err != nil {
@@ -366,13 +385,13 @@ GROUP BY 1, 2`
 // the trace's start time and total duration.
 const traceHeatmapSQL = `
 WITH a AS (
-    SELECT e.trace_id,
+    SELECT ` + traceKeySQL + ` AS trace_id,
            MIN(e.timestamp) AS start_time,
            (MAX(EXTRACT(EPOCH FROM e.timestamp) + COALESCE(e.duration_ms, 0) / 1000)
             - MIN(EXTRACT(EPOCH FROM e.timestamp))) * 1000 AS duration_ms
     FROM %[1]s AS e
-    WHERE e.trace_id IS NOT NULL AND %[2]s
-    GROUP BY e.trace_id
+    WHERE %[2]s
+    GROUP BY 1
 )
 SELECT %[3]s AS bucket, %[4]s AS band, COUNT(*)
 FROM a
