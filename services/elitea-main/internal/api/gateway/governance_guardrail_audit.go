@@ -33,7 +33,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 
@@ -54,10 +53,6 @@ const (
 
 // guardrailAuditResource is the resource type of the event.
 const guardrailAuditResource = "guardrail"
-
-// guardrailReasonCode is the reason grammar of the security audit event
-// (securityaudit reasonPattern); a value that fails it is not named.
-var guardrailReasonCode = regexp.MustCompile(`^[a-z0-9][a-z0-9_.:-]{0,127}$`)
 
 // maxGuardrailFieldReasons bounds the field names of one event, inside the
 // 32 reasons an event may carry with the at most eight other reasons.
@@ -203,7 +198,7 @@ func guardrailAuditEvent(before, after *GovernanceRow, principal string) (securi
 		}
 		kept := 0
 		for _, field := range fields {
-			if reason := "field:" + field; guardrailReasonCode.MatchString(reason) && kept < maxGuardrailFieldReasons {
+			if reason := "field:" + field; securityaudit.IsReasonCode(reason) && kept < maxGuardrailFieldReasons {
 				e.Reasons = append(e.Reasons, reason)
 				kept++
 			}
@@ -223,7 +218,7 @@ func guardrailAuditEvent(before, after *GovernanceRow, principal string) (securi
 }
 
 func reasonIfCode(reason string) []string {
-	if guardrailReasonCode.MatchString(reason) {
+	if securityaudit.IsReasonCode(reason) {
 		return []string{reason}
 	}
 	return nil
@@ -239,17 +234,25 @@ func (h *GovernanceHandler) auditGuardrailChange(ctx context.Context, tx pgx.Tx,
 	return h.audit.Append(ctx, tx, e)
 }
 
-// governancePrincipal is "user:<id>" of the caller, or empty when the caller
-// has no numeric user id.
+// governancePrincipal names the caller: "user:<id>" for a person (the
+// signal then names them as its actor), else "token:<id>" for a token with
+// no resolved owner, else "unknown". The event always says who, or that it
+// could not be told.
 func governancePrincipal(r *http.Request) string {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return ""
+		return principalUnknown
 	}
 	for _, id := range []string{user.UserID, user.ID} {
 		if n, err := strconv.ParseInt(id, 10, 64); err == nil && n > 0 {
 			return "user:" + strconv.FormatInt(n, 10)
 		}
 	}
-	return ""
+	if n, err := strconv.ParseInt(user.TokenID, 10, 64); err == nil && n > 0 {
+		return "token:" + strconv.FormatInt(n, 10)
+	}
+	return principalUnknown
 }
+
+// principalUnknown is the principal of a caller with no user or token id.
+const principalUnknown = "unknown"

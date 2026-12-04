@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"net/http"
 	"strings"
@@ -460,7 +462,11 @@ func (h *GovernanceHandler) change(ctx context.Context, w http.ResponseWriter, r
 	}
 	if h.audit != nil {
 		if err := h.auditGuardrailChange(ctx, tx, r, before, after); err != nil {
-			return false, errGovernanceNotAnnounced
+			// The cause is logged (ids only, never the row's data); the
+			// caller answers with the generic refusal.
+			slog.ErrorContext(ctx, "gateway: the guardrail change was refused: its security audit event could not be written",
+				"governance_id", id, "error", err)
+			return false, fmt.Errorf("%w: %v", errGovernanceNotAnnounced, err) // %v: a cause that wraps pgx.ErrNoRows must not read as a missing row
 		}
 	}
 	if err := securityaudit.RunTransactionHooks(ctx, tx); err != nil {

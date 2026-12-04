@@ -6,8 +6,9 @@ package repos
 // The guardrail verdict outcomes once lived in five lists that disagreed: the
 // SQL CHECK, the gateway writer, the notice reader, the scorecard and the
 // evaluation figures. They now live in libs/go/guardrailoutcome. This test
-// parses every non-test Go file of elitea-main (internal/, cmd/) and of the
-// LLM gateway (a separate module, read from disk) and refuses:
+// parses every non-test Go file of elitea-main (internal/, cmd/) and refuses
+// (the LLM gateway, a separate module with its own CI, runs the same guard
+// over its own sources: internal/guardrail/outcome_guard_test.go):
 //
 //   - a SQL string literal that names gateway.guardrail_verdicts and spells an
 //     outcome or an action as a quoted SQL value ('blocked'): the set must be
@@ -20,8 +21,7 @@ package repos
 //     own vocabularies; a guardrail file that needs one for another meaning
 //     names the constant in literalAllowlist with the reason.
 //
-// It refuses to pass vacuously: it must find the gateway's and Main's known
-// guardrail files.
+// It refuses to pass vacuously: it must find Main's known guardrail files.
 
 import (
 	"go/ast"
@@ -59,8 +59,6 @@ var literalAllowlist = map[string]string{
 // knownGuardrailFiles must be found and read as guardrail files, so the
 // guard cannot go blind.
 var knownGuardrailFiles = []string{
-	"elitea-llm-gateway/internal/guardrail/verdict.go",
-	"elitea-llm-gateway/internal/requestlog/verdicts.go",
 	"elitea-main/internal/infra/db/repos/guardrail_verdicts.go",
 	"elitea-main/internal/infra/db/repos/agent_workforce_scorecard.go",
 	"elitea-main/internal/api/v2/runevidence/notices.go",
@@ -77,10 +75,7 @@ func TestNoGuardrailOutcomeLiteralOutsideTheVocabulary(t *testing.T) {
 	quotedValues := slices.Concat(outcomes, guardrailoutcome.Actions())
 	var problems []string
 	seen := map[string]bool{}
-	for _, root := range []string{
-		"elitea-main/internal", "elitea-main/cmd",
-		"elitea-llm-gateway/internal", "elitea-llm-gateway/cmd",
-	} {
+	for _, root := range []string{"elitea-main/internal", "elitea-main/cmd"} {
 		err := filepath.WalkDir(filepath.Join(services, root), func(path string, entry os.DirEntry, err error) error {
 			if err != nil {
 				return err

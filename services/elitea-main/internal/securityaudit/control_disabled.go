@@ -35,6 +35,11 @@ func MarkControlDisabled(e *SecurityEvent, changes ...string) {
 	}
 }
 
+// IsReasonCode reports whether s is a reason code an event may carry (the
+// grammar Validate applies), so a writer can leave out a value that would
+// make its event invalid.
+func IsReasonCode(s string) bool { return reasonPattern.MatchString(s) }
+
 // ControlDisabledChanges answers the change kinds e is marked with, in
 // order: none for an event of another type than config.changed.
 func ControlDisabledChanges(e SecurityEvent) []string {

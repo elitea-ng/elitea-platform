@@ -40,19 +40,42 @@ export const PATHS = {
 const stripSQLComments = (text) => text.replace(/--[^\n]*/g, '');
 const stripGoComments = (text) => text.replace(/\/\/[^\n]*/g, '');
 
-// sqlValues reads the values of the newest `<column> IN (...)` among the
-// migration files ({name, text}) that name gateway.guardrail_verdicts, in
-// file name order.
+// tableBody answers the text between the parentheses of `CREATE TABLE ...
+// gateway.guardrail_verdicts (...)`, with its offset, or null.
+function tableBody(text) {
+  const m = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?gateway\.guardrail_verdicts\s*\(/i.exec(text);
+  if (m === null) return null;
+  let depth = 1;
+  const open = m.index + m[0].length;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return { offset: open, body: text.slice(open, i) };
+  }
+  return null;
+}
+
+// sqlValues reads the values of the newest CHECK on <column> of
+// gateway.guardrail_verdicts among the migration files ({name, text}), in
+// file name order. Only two places count, so a CHECK of another table in the
+// same file is never read: a column CHECK inside `CREATE TABLE
+// gateway.guardrail_verdicts (...)`, and a constraint named
+// guardrail_verdicts_<column>_check (the names 0247 uses).
 export function sqlValues(files, column) {
   let found = null;
-  const re = new RegExp(`\\b${column}\\s+IN\\s*\\(([^)]*)\\)`, 'g');
+  const values = (list) => [...list.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+  const named = new RegExp(`\\bguardrail_verdicts_${column}_check\\s+CHECK\\s*\\(\\s*${column}\\s+IN\\s*\\(([^)]*)\\)`, 'gi');
+  const inline = new RegExp(`\\b${column}\\s+[A-Z]+(?:\\(\\d+\\))?[^,]*?CHECK\\s*\\(\\s*${column}\\s+IN\\s*\\(([^)]*)\\)`, 'gi');
   for (const { name, text } of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
     const stripped = stripSQLComments(text);
-    if (!/guardrail_verdicts/.test(stripped)) continue;
-    const matches = [...stripped.matchAll(re)];
-    if (matches.length > 0) {
-      found = [...matches[matches.length - 1][1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+    let last = null;
+    const table = tableBody(stripped);
+    if (table !== null) {
+      for (const m of table.body.matchAll(inline)) last = { at: table.offset + m.index, list: m[1] };
     }
+    for (const m of stripped.matchAll(named)) {
+      if (last === null || m.index > last.at) last = { at: m.index, list: m[1] };
+    }
+    if (last !== null) found = values(last.list);
   }
   if (found === null) throw new Error(`no ${column} CHECK of gateway.guardrail_verdicts in ${PATHS.migrations}`);
   return found;

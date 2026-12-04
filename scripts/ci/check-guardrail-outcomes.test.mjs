@@ -69,11 +69,22 @@ test('reads the lists of the library', () => {
 test('reads the newest CHECK of the verdict table only', () => {
   const files = [
     { name: '0214_g.sql', text: "CREATE TABLE gateway.guardrail_verdicts (outcome text CHECK (outcome IN ('pass')))" },
-    { name: '0247_g.sql', text: "-- outcome IN ('ignored')\nALTER TABLE gateway.guardrail_verdicts ADD CHECK (outcome IN (\n 'pass', 'blocked'))" },
+    {
+      name: '0247_g.sql',
+      text: "-- outcome IN ('ignored')\nALTER TABLE gateway.guardrail_verdicts ADD CONSTRAINT guardrail_verdicts_outcome_check CHECK (outcome IN (\n 'pass', 'blocked'))",
+    },
     { name: '0300_other.sql', text: "CREATE TABLE x (outcome text CHECK (outcome IN ('rejected')))" },
+    // A later file that names the verdict table and checks another table's
+    // column of the same name is not read as the verdict CHECK.
+    {
+      name: '0301_both.sql',
+      text: "-- reads gateway.guardrail_verdicts\nSELECT 1 FROM gateway.guardrail_verdicts;\nCREATE TABLE y (outcome text CHECK (outcome IN ('nope')));",
+    },
   ];
   assert.deepEqual(sqlValues(files, 'outcome'), ['pass', 'blocked']);
   assert.throws(() => sqlValues(files, 'action'), /no action CHECK/);
+  // The table's own column CHECK counts when no named one follows.
+  assert.deepEqual(sqlValues(files.slice(0, 1), 'outcome'), ['pass']);
 });
 
 test('reads the contract enums of RunGuardrailVerdict', () => {

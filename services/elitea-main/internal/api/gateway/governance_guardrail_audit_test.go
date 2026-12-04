@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -133,5 +136,32 @@ func TestGuardrailAuditEventEdges(t *testing.T) {
 	moved, _ := guardrailAuditEvent(row, routing, "")
 	if !slices.Contains(moved.Reasons, "from_type:guardrail") || !slices.Contains(moved.Reasons, "type:routing_rule") {
 		t.Fatalf("type change reasons %v", moved.Reasons)
+	}
+}
+
+// The event always names who made the change, or says it could not be told.
+func TestGovernancePrincipal(t *testing.T) {
+	cases := []struct {
+		user *auth.User
+		want string
+	}{
+		{&auth.User{ID: "7", UserID: "7"}, "user:7"},
+		{&auth.User{ID: "x", UserID: "", TokenID: "41"}, "token:41"},
+		{&auth.User{ID: "svc"}, "unknown"},
+		{nil, "unknown"},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest(http.MethodPut, "/governance/x", nil)
+		if c.user != nil {
+			r = r.WithContext(auth.ContextWithUser(r.Context(), *c.user))
+		}
+		got := governancePrincipal(r)
+		if got != c.want {
+			t.Errorf("principal of %+v = %q, want %q", c.user, got, c.want)
+		}
+		e, _ := guardrailAuditEvent(nil, guardrailRow(true, "", "block"), got)
+		if err := appended(e).Validate(); err != nil {
+			t.Errorf("principal %q makes an invalid event: %v", got, err)
+		}
 	}
 }
