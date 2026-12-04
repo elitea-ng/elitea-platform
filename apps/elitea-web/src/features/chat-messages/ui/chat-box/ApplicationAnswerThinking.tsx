@@ -210,11 +210,20 @@ function ThinkBlocks({ blocks, decorated, isStreaming, tools, pendingInstanceKey
         continue;
       }
       let nextAnySub = index + 1;
-      while (nextAnySub < blocks.length && blocks[nextAnySub]?.kind === 'sub') {
+      while (nextAnySub < blocks.length) {
+        const candidate = blocks[nextAnySub]!;
+        if (candidate.kind !== 'sub') break;
+        let lookahead = nextAnySub + 1;
+        while (lookahead < blocks.length) {
+          const lookBlk = blocks[lookahead]!;
+          if (lookBlk.kind !== 'sub' || lookBlk.name !== candidate.name) break;
+          lookahead += 1;
+        }
+        if (lookahead - nextAnySub > MAX_UNGROUPED_INSTANCES) break;
         nextAnySub += 1;
       }
       const parallelRun = blocks.slice(index, nextAnySub) as SubBlock[];
-      if (parallelRun.length >= 2 && parallelRun.length <= MAX_UNGROUPED_INSTANCES) {
+      if (parallelRun.length >= 2) {
         const isMap = hasMapFanout(parallelRun);
         rendered.push(
           <Box

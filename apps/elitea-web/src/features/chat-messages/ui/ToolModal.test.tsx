@@ -25,7 +25,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { server } from '@/test/setup';
 
-import { extractToolArtifactRefs } from '../lib/toolArtifactRefs';
+import { extractToolArtifactRefs, isSafeArtifactFilepath } from '../lib/toolArtifactRefs';
 import { ToolModal } from './ToolModal';
 import { resolveToolModalLanguage } from './ToolModalPane';
 import { TraceStepDetailContext } from '../model/traceStepDetail';
@@ -269,12 +269,23 @@ describe('ToolModal clickable artifact chips', () => {
     vi.restoreAllMocks();
   });
 
-  it('rejects traversal and encoded-slash artifact paths in extractToolArtifactRefs', () => {
+  it('rejects traversal, encoded dot/slash/backslash, and control chars in isSafeArtifactFilepath and extractToolArtifactRefs', () => {
+    expect(isSafeArtifactFilepath('/bucket/../secret.html')).toBe(false);
+    expect(isSafeArtifactFilepath('/bucket/%2e%2e/secret.html')).toBe(false);
+    expect(isSafeArtifactFilepath('/bucket/%2E%2E/secret.html')).toBe(false);
+    expect(isSafeArtifactFilepath('/bucket/a%2Fb.html')).toBe(false);
+    expect(isSafeArtifactFilepath('/bucket\\secret.html')).toBe(false);
+    expect(isSafeArtifactFilepath('/bucket/file\0.html')).toBe(false);
+    expect(isSafeArtifactFilepath('/ui-mocks/mockup.html')).toBe(true);
+
     const refs = extractToolArtifactRefs(
       JSON.stringify({
         attachments: [
           { name: 'evil.html', filepath: '/bucket/../secret.html' },
+          { name: 'dot-encoded.html', filepath: '/bucket/%2e%2e/secret.html' },
           { name: 'encoded.html', filepath: '/bucket/a%2Fb.html' },
+          { name: 'backslash.html', filepath: '/bucket\\secret.html' },
+          { name: 'nul.html', filepath: '/bucket/file\0.html' },
           { name: 'mockup.html', filepath: '/ui-mocks/mockup.html' },
           { name: 'report.csv', filepath: '/exports/report.csv' },
         ],

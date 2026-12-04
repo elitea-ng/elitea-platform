@@ -74,7 +74,9 @@ describe('IsolatedHtmlPreview security boundary', () => {
     expect(readDataUrlHtml(oversizedBase64)).toEqual({ ok: false, reason: 'size_exceeded' });
   });
 
-  it('places the strict CSP meta tag ahead of any inline script or style even when <head> is omitted', () => {
+  it('places the strict CSP meta tag ahead of any inline script or style and neutralizes preamble tricks', () => {
+    expect(HTML_PREVIEW_CSP).toContain("base-uri 'none'");
+
     const withHead = buildSandboxedHtmlSrcDoc('<!doctype html><html><head><title>x</title></head><body><script>fetch("/")</script></body></html>');
     expect(withHead.ok).toBe(true);
     if (withHead.ok) {
@@ -84,14 +86,29 @@ describe('IsolatedHtmlPreview security boundary', () => {
       expect(metaPos).toBeLessThan(scriptPos);
     }
 
-    const withoutHead = buildSandboxedHtmlSrcDoc('<script>alert(1)</script><p>hi</p>');
-    expect(withoutHead.ok).toBe(true);
-    if (withoutHead.ok) {
-      const metaPos = withoutHead.srcDoc.indexOf('Content-Security-Policy');
-      const scriptPos = withoutHead.srcDoc.indexOf('<script>');
-      expect(metaPos).toBeGreaterThan(-1);
-      expect(metaPos).toBeLessThan(scriptPos);
+    const adversarialInputs = [
+      '<!-- <head> --><script>alert(1)</script>',
+      '<div title="<head>"><script>alert(1)</script></div>',
+      '<title><head></title><script>alert(1)</script>',
+      '<head data-x=">"><script>alert(1)</script></head>',
+    ];
+    for (const payload of adversarialInputs) {
+      const built = buildSandboxedHtmlSrcDoc(payload);
+      expect(built.ok).toBe(true);
+      if (built.ok) {
+        expect(built.srcDoc.startsWith('<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy"')).toBe(true);
+        const metaPos = built.srcDoc.indexOf('Content-Security-Policy');
+        const payloadPos = built.srcDoc.indexOf(payload);
+        expect(metaPos).toBeGreaterThan(-1);
+        expect(payloadPos).toBeGreaterThan(metaPos);
+      }
     }
+
+    expect(buildSandboxedHtmlSrcDoc('<html>\0<body>x</body></html>')).toEqual({
+      ok: false,
+      reason: 'invalid',
+      byteLength: 28,
+    });
   });
 });
 
@@ -163,5 +180,44 @@ describe('HtmlPreviewModal and NormalAttachment wiring', () => {
       expect(screen.getByTestId('html-preview-fallback')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('html-preview-iframe')).toBeNull();
+  });
+
+  it('does not refetch HtmlPreviewModal when parent re-renders with a new wrapper source object', async () => {
+    globals['elitea_ui_config'] = { vite_server_url: '/api/v2', vite_base_uri: '/', vite_public_project_id: '1' };
+    resetConfigForTests();
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+
+    let fetchCount = 0;
+    server.use(
+      http.get('/api/v2/artifacts/objects/p1/ui-mocks/stable.html', () => {
+        fetchCount += 1;
+        return new HttpResponse('<!doctype html><html><head></head><body>Stable</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        });
+      }),
+    );
+
+    const { rerender } = renderWithTheme(
+      <HtmlPreviewModal
+        open
+        onClose={vi.fn()}
+        fileName="stable.html"
+        source={{ kind: 'artifact', projectId: 'p1', bucket: 'ui-mocks', filePath: 'stable.html' }}
+      />,
+    );
+
+    await screen.findByTestId('html-preview-iframe');
+    expect(fetchCount).toBe(1);
+
+    rerender(
+      <HtmlPreviewModal
+        open
+        onClose={vi.fn()}
+        fileName="stable.html"
+        source={{ kind: 'artifact', projectId: 'p1', bucket: 'ui-mocks', filePath: 'stable.html' }}
+      />,
+    );
+    await waitFor(() => expect(fetchCount).toBe(1));
   });
 });

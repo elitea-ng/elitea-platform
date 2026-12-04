@@ -42,7 +42,7 @@ import { extractToolArtifactRefs, type ToolArtifactRef } from '../lib/toolArtifa
 import { fanoutMemberFallbackInput, fanoutMemberFallbackOutput } from '../lib/fanoutMemberDetails';
 import { useTraceStepDetail } from '../model/traceStepDetail';
 
-import { HtmlPreviewModal } from './attachments/HtmlPreviewModal';
+import { HtmlPreviewModal, type HtmlPreviewSource } from './attachments/HtmlPreviewModal';
 import { ToolModalPane } from './ToolModalPane';
 
 /** @public Props for `ToolModal`. */
@@ -175,6 +175,16 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
     [downloadArtifactRef, projectId],
   );
 
+  const previewBucket = previewRef?.bucket;
+  const previewFilePath = previewRef?.filePath;
+  const previewSource = useMemo<HtmlPreviewSource | undefined>(
+    () =>
+      projectId && previewBucket !== undefined && previewFilePath !== undefined
+        ? { kind: 'artifact', projectId, bucket: previewBucket, filePath: previewFilePath }
+        : undefined,
+    [projectId, previewBucket, previewFilePath],
+  );
+
   return (
     <>
       <Dialog
@@ -254,12 +264,12 @@ export function ToolModal({ open, onClose, toolAction }: ToolModalProps): ReactN
           )}
         </DialogContent>
       </Dialog>
-      {previewRef && projectId && (
+      {previewRef && previewSource && (
         <HtmlPreviewModal
           open
           onClose={() => setPreviewRef(undefined)}
           fileName={previewRef.label}
-          source={{ kind: 'artifact', projectId, bucket: previewRef.bucket, filePath: previewRef.filePath }}
+          source={previewSource}
           onDownload={() => downloadArtifactRef(previewRef)}
         />
       )}

@@ -50,7 +50,8 @@ const toolLineSx = (theme: Theme) => ({
 function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
   // Every cloud child is a temporary participant (decision 7e).
   const viewer = useTranscriptViewer();
-  const hasRun = Boolean(viewer?.getRun(lane.agentId));
+  const runId = `subagent:${lane.agentId}`;
+  const hasRun = Boolean(viewer?.getRun(runId));
   return (
     <SubAgentLaneCard lane={{ ...lane, temporary: true }} variant="answer" avatar={<AgentAvatar ephemeral avatarKey={lane.avatar} size="1rem" />}>
       {lane.items.map((item, index) => (
@@ -78,7 +79,7 @@ function Lane({ lane }: { readonly lane: CloudSubAgentLane }): ReactNode {
             type="button"
             variant="labelSmall"
             data-testid="cloud-subagent-open-transcript"
-            onClick={() => viewer.openRun(lane.agentId)}
+            onClick={() => viewer.openRun(runId)}
             sx={(theme: Theme) => ({
               ...calmLinkTextSx(theme),
               border: 'none',

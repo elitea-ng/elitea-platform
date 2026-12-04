@@ -12,7 +12,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
-import { MAX_HTML_PREVIEW_BYTES, readDataUrlHtml } from './htmlPreview.helpers';
+import { isSupportedHtmlBlob, MAX_HTML_PREVIEW_BYTES, readDataUrlHtml } from './htmlPreview.helpers';
 import { IsolatedHtmlPreview } from './IsolatedHtmlPreview';
 
 export type HtmlPreviewSource =
@@ -42,7 +42,13 @@ async function loadFromSource(source: HtmlPreviewSource, signal: AbortSignal): P
   }
   if (source.kind === 'file') {
     if (source.file.size > MAX_HTML_PREVIEW_BYTES) return { status: 'too_large' };
+    if (!isSupportedHtmlBlob(source.file)) {
+      return { status: 'error', message: t('features.chatMessages.htmlPreview.unsupportedType', 'Unsupported binary payload for HTML preview.') };
+    }
     const html = await source.file.text();
+    if (html.includes('\0')) {
+      return { status: 'error', message: t('features.chatMessages.htmlPreview.unsupportedType', 'Unsupported binary payload for HTML preview.') };
+    }
     return signal.aborted ? { status: 'idle' } : { status: 'ready', html };
   }
   if (source.kind === 'data-url') {
@@ -73,7 +79,13 @@ async function loadFromSource(source: HtmlPreviewSource, signal: AbortSignal): P
     }
     return { status: 'error', message: t('features.chatMessages.htmlPreview.loadFailed', 'Failed to load HTML preview.') };
   }
+  if (!isSupportedHtmlBlob(result.data)) {
+    return { status: 'error', message: t('features.chatMessages.htmlPreview.unsupportedType', 'Unsupported binary payload for HTML preview.') };
+  }
   const html = await result.data.text();
+  if (html.includes('\0')) {
+    return { status: 'error', message: t('features.chatMessages.htmlPreview.unsupportedType', 'Unsupported binary payload for HTML preview.') };
+  }
   return signal.aborted ? { status: 'idle' } : { status: 'ready', html };
 }
 
@@ -83,15 +95,32 @@ async function loadFromSource(source: HtmlPreviewSource, signal: AbortSignal): P
  */
 export function HtmlPreviewModal({ open, onClose, fileName, source, onDownload }: HtmlPreviewModalProps): ReactNode {
   const [state, setState] = useState<LoadState>({ status: 'idle' });
+  const sourceKind = source?.kind;
+  const inlineHtml = source?.kind === 'inline' ? source.html : undefined;
+  const sourceFile = source?.kind === 'file' ? source.file : undefined;
+  const dataUrl = source?.kind === 'data-url' ? source.url : undefined;
+  const projectId = source?.kind === 'artifact' ? source.projectId : undefined;
+  const bucket = source?.kind === 'artifact' ? source.bucket : undefined;
+  const filePath = source?.kind === 'artifact' ? source.filePath : undefined;
 
   useEffect(() => {
-    if (!open || !source) {
+    const stableSource: HtmlPreviewSource | undefined =
+      sourceKind === 'inline' && inlineHtml !== undefined
+        ? { kind: 'inline', html: inlineHtml }
+        : sourceKind === 'file' && sourceFile !== undefined
+          ? { kind: 'file', file: sourceFile }
+          : sourceKind === 'data-url' && dataUrl !== undefined
+            ? { kind: 'data-url', url: dataUrl }
+            : sourceKind === 'artifact' && projectId !== undefined && bucket !== undefined && filePath !== undefined
+              ? { kind: 'artifact', projectId, bucket, filePath }
+              : undefined;
+    if (!open || !stableSource) {
       setState({ status: 'idle' });
       return undefined;
     }
     const controller = new AbortController();
     setState({ status: 'loading' });
-    void loadFromSource(source, controller.signal)
+    void loadFromSource(stableSource, controller.signal)
       .then((next) => {
         if (!controller.signal.aborted) setState(next);
       })
@@ -101,7 +130,7 @@ export function HtmlPreviewModal({ open, onClose, fileName, source, onDownload }
         }
       });
     return () => controller.abort();
-  }, [open, source]);
+  }, [open, sourceKind, inlineHtml, sourceFile, dataUrl, projectId, bucket, filePath]);
 
   const headerActions = onDownload ? (
     <BaseBtn variant="secondary" size="small" onClick={onDownload} data-testid="html-preview-modal-download">

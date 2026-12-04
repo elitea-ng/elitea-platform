@@ -17,12 +17,13 @@ export const HTML_PREVIEW_SANDBOX = 'allow-scripts';
  * external scripts/styles/frames (`default-src 'none'`), and framing (`frame-ancestors 'none'`).
  */
 export const HTML_PREVIEW_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; frame-ancestors 'none';";
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none';";
 
 const HTML_FILE_EXT_RE = /\.html?$/i;
 const HTML_MIME_RE = /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i;
-const HEAD_TAG_RE = /<head(?:\s[^>]*)?>/i;
-const EARLY_ACTIVE_TAG_RE = /<(?:script|link|meta|base|style|iframe|object|embed)\b/i;
+const SAFE_HTML_BLOB_MIME_RE = /^(?:text\/html|application\/xhtml\+xml|text\/plain|application\/octet-stream)(?:\s*;|$)/i;
+const SAFE_HEAD_PREFIX_RE =
+  /^(?:\uFEFF)?\s*(?:<!doctype\s+html\s*>\s*)?(?:<html(?:\s+[^<>'"]*)?>\s*)?<head(?:\s+[^<>'"]*)?>/i;
 
 const textEncoder = new TextEncoder();
 
@@ -57,9 +58,14 @@ export function isHtmlAttachment(attachment: Attachment | undefined): boolean {
   );
 }
 
+export function isSupportedHtmlBlob(blob: Blob): boolean {
+  const mime = blob.type.trim();
+  return mime === '' || SAFE_HTML_BLOB_MIME_RE.test(mime);
+}
+
 export type BuildSandboxedHtmlResult =
   | { readonly ok: true; readonly srcDoc: string; readonly byteLength: number }
-  | { readonly ok: false; readonly reason: 'size_exceeded' | 'empty'; readonly byteLength: number };
+  | { readonly ok: false; readonly reason: 'size_exceeded' | 'empty' | 'invalid'; readonly byteLength: number };
 
 function escapeHtmlAttr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -72,14 +78,15 @@ function escapeHtmlAttr(value: string): string {
 export function buildSandboxedHtmlSrcDoc(rawHtml: string): BuildSandboxedHtmlResult {
   const byteLength = textEncoder.encode(rawHtml).byteLength;
   if (byteLength === 0) return { ok: false, reason: 'empty', byteLength: 0 };
+  if (rawHtml.includes('\0')) return { ok: false, reason: 'invalid', byteLength };
   if (byteLength > MAX_HTML_PREVIEW_BYTES) {
     return { ok: false, reason: 'size_exceeded', byteLength };
   }
 
   const cspMeta = `<meta http-equiv="Content-Security-Policy" content="${escapeHtmlAttr(HTML_PREVIEW_CSP)}">`;
-  const headMatch = HEAD_TAG_RE.exec(rawHtml);
-  if (headMatch && !EARLY_ACTIVE_TAG_RE.test(rawHtml.slice(0, headMatch.index))) {
-    const insertAt = headMatch.index + headMatch[0].length;
+  const headMatch = SAFE_HEAD_PREFIX_RE.exec(rawHtml);
+  if (headMatch) {
+    const insertAt = headMatch[0].length;
     return {
       ok: true,
       byteLength,
@@ -99,6 +106,7 @@ export type ReadDataUrlHtmlResult =
 
 /** Decodes a `data:text/html,...` or `data:text/html;base64,...` URL within the 2 MiB cap. */
 export function readDataUrlHtml(dataUrl: string): ReadDataUrlHtmlResult {
+  if (!dataUrl.slice(0, 5).toLowerCase().startsWith('data:')) return { ok: false, reason: 'invalid' };
   const commaIdx = dataUrl.indexOf(',');
   if (commaIdx === -1) return { ok: false, reason: 'invalid' };
   const header = dataUrl.slice(5, commaIdx);
@@ -114,13 +122,15 @@ export function readDataUrlHtml(dataUrl: string): ReadDataUrlHtmlResult {
       if (binary.length > MAX_HTML_PREVIEW_BYTES) return { ok: false, reason: 'size_exceeded' };
       const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      return { ok: true, html: new TextDecoder().decode(bytes) };
+      const decoded = new TextDecoder().decode(bytes);
+      return decoded.includes('\0') ? { ok: false, reason: 'invalid' } : { ok: true, html: decoded };
     } catch {
       return { ok: false, reason: 'invalid' };
     }
   }
   try {
     const decoded = decodeURIComponent(body);
+    if (decoded.includes('\0')) return { ok: false, reason: 'invalid' };
     if (textEncoder.encode(decoded).byteLength > MAX_HTML_PREVIEW_BYTES) {
       return { ok: false, reason: 'size_exceeded' };
     }

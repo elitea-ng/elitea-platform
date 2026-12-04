@@ -159,6 +159,10 @@ function resolveLlmStatus(step: ThinkingStepWire): { readonly status: string; re
   const isError = Boolean(step.is_error || step.status === ToolActionStatus.error);
   if (isError) return { status: ToolActionStatus.error, isError: true };
   if (step.status === ToolActionStatus.cancelled) return { status: ToolActionStatus.cancelled, isError: false };
+  if (step.status === ToolActionStatus.actionRequired) return { status: ToolActionStatus.actionRequired, isError: false };
+  if (step.status === ToolActionStatus.processing || step.status === 'running') {
+    return { status: ToolActionStatus.processing, isError: false };
+  }
   return { status: ToolActionStatus.complete, isError: false };
 }
 

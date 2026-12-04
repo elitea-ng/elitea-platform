@@ -38,6 +38,7 @@ export interface ExecutionRunNode {
   readonly parallelGroup?: string | undefined;
   readonly model?: string | undefined;
   readonly duration: string;
+  readonly startedAtMs?: number | undefined;
   readonly stepsCount: number;
   readonly tokensLabel?: string | undefined;
   readonly brief: string;
@@ -187,6 +188,17 @@ function classifyRunKind(actions: readonly ToolActionDraft[]): { readonly kindLa
   return { kindLabel: 'Subagent', isTemporary: false };
 }
 
+function extractStartedAtMs(drafts: readonly ToolActionDraft[]): number | undefined {
+  let minStart = Infinity;
+  for (const draft of drafts) {
+    const raw = draft.created_at ?? draft.timestamp;
+    if (typeof raw !== 'string' && typeof raw !== 'number') continue;
+    const ms = new Date(raw).getTime();
+    if (!Number.isNaN(ms)) minStart = Math.min(minStart, ms);
+  }
+  return minStart === Infinity ? undefined : minStart;
+}
+
 function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] {
   const steps: ExecutionRunStep[] = [];
   for (let i = 0; i < actions.length; i++) {
@@ -232,7 +244,7 @@ function buildRunSteps(actions: readonly ToolActionDraft[]): ExecutionRunStep[] 
   return steps;
 }
 
-function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[]): void {
+function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[], usedRunIds: Set<string>): void {
   const actions = message.toolActions ?? [];
   if (actions.length === 0) return;
 
@@ -251,7 +263,13 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[]): v
 
   const pendingMap = pendingInterruptKeysForMessage(message);
   const subBlocks = blocks.filter((b): b is Extract<typeof b, { kind: 'sub' }> => b.kind === 'sub');
-  const seenIds = new Set(subBlocks.map((b) => b.instanceKey));
+  const remappedIds = new Map<string, string>();
+  for (const b of subBlocks) {
+    const unique = usedRunIds.has(b.instanceKey) ? `${message.id}::${b.instanceKey}` : b.instanceKey;
+    usedRunIds.add(unique);
+    remappedIds.set(b.instanceKey, unique);
+  }
+  const seenIds = new Set(subBlocks.map((b) => remappedIds.get(b.instanceKey) ?? b.instanceKey));
   const msgStreaming = Boolean(message.isStreaming || message.isLoading);
 
   const builtNodes: ExecutionRunNode[] = subBlocks.map((block) => {
@@ -259,10 +277,12 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[]): v
     const ownerPath = getActionOwnerPath(drafts[0]);
     const tier = Math.max(1, ownerPath.length);
     const parentPath = ownerPath.slice(0, -1);
-    const parentCandidate = parentPath.length > 0
+    const parentCandidateRaw = parentPath.length > 0
       ? JSON.stringify(parentPath.map(({ name, call_id }) => [name, call_id]))
       : null;
+    const parentCandidate = parentCandidateRaw ? (remappedIds.get(parentCandidateRaw) ?? parentCandidateRaw) : null;
     const parentId = parentCandidate && seenIds.has(parentCandidate) ? parentCandidate : null;
+    const nodeId = remappedIds.get(block.instanceKey) ?? block.instanceKey;
 
     const guardrailsCount = pendingMap.get(block.instanceKey) ?? 0;
     const hasRunning = msgStreaming && drafts.some((d) => d.status === 'processing' || d.status === 'running');
@@ -299,7 +319,7 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[]): v
     const brief = firstInputs !== undefined ? convertJsonToString(firstInputs) : `${block.name} (Tier ${tier})`;
 
     return {
-      id: block.instanceKey,
+      id: nodeId,
       parentId,
       tier,
       name: block.name,
@@ -310,6 +330,7 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[]): v
       parallelGroup,
       model,
       duration: formatActionsDuration(drafts, msgStreaming && hasRunning),
+      startedAtMs: extractStartedAtMs(drafts),
       stepsCount: drafts.length,
       brief,
       messageId: message.id,
@@ -349,9 +370,10 @@ function collectToolActionRuns(message: ChatMessage, out: ExecutionRunNode[]): v
 /** Builds the unified flat+parent-linked run tree across all assistant turns in the transcript. */
 export function buildTranscriptRuns(chatHistory: readonly ChatMessage[]): readonly ExecutionRunNode[] {
   const runs: ExecutionRunNode[] = [];
+  const usedRunIds = new Set<string>();
   for (const message of chatHistory) {
     if (message.role === 'user') continue;
-    collectToolActionRuns(message, runs);
+    collectToolActionRuns(message, runs, usedRunIds);
     collectCloudLanes(message.subAgents, message.id, null, runs);
   }
   return runs;

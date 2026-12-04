@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -310,5 +311,41 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     fireEvent.submit(form);
 
     await waitFor(() => expect(steerSpy).toHaveBeenCalledWith(runs[0]!.id, 'Focus on tests'));
+  });
+
+  it('opens Transcript Viewer from CloudSubAgents using subagent:<agentId> run identity', async () => {
+    const user = userEvent.setup();
+    const at = '2026-12-04T10:00:00Z';
+    const cloudMsg: ChatMessage = {
+      id: 'msg-cloud',
+      role: 'assistant',
+      name: 'Coordinator',
+      content: 'Done.',
+      createdAt: at,
+      subAgents: [
+        {
+          agentId: 'cloud-1',
+          parentCallId: 'call-cloud-1',
+          ordinal: 1,
+          displayName: 'Hawk',
+          status: 'completed',
+          items: [{ type: 'tool', callId: 'c1', tool: 'grep', ok: true, summary: '4 matches' }],
+          result: 'Cloud summary',
+        },
+      ],
+    };
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[cloudMsg]} projectId="2" />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: /Hawk/ }));
+    const openBtn = screen.getByTestId('cloud-subagent-open-transcript');
+    await user.click(openBtn);
+    const viewer = screen.getByTestId('chat-transcript-viewer');
+    expect(viewer).toBeVisible();
+    expect(within(viewer).getByTestId('chat-transcript-breadcrumb')).toHaveTextContent('Hawk');
   });
 });

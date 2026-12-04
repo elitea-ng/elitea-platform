@@ -26,6 +26,7 @@ import { detectCanvasFileOpenKind } from '../../lib/canvasFileSource';
 import { HtmlPreviewModal, type HtmlPreviewSource } from './HtmlPreviewModal';
 import { isHtmlAttachment } from './htmlPreview.helpers';
 import { parseAttachmentFilepath, planAttachmentDownload } from './attachmentDownload.helpers';
+import { isSafeArtifactFilepath } from '../../lib/toolArtifactRefs';
 import type { NormalAttachmentArtifactData } from './types';
 
 const IconButtonAny = IconButton as React.ComponentType<
@@ -92,14 +93,14 @@ export function NormalAttachment({
     if (!isHtml || !attachment) return undefined;
     if (attachment instanceof File) return { kind: 'file', file: attachment };
     const plan = planAttachmentDownload(attachment);
-    if (plan.kind === 'artifact-storage' && projectId !== undefined) {
+    if (plan.kind === 'artifact-storage' && projectId !== undefined && isSafeArtifactFilepath(plan.filepath)) {
       const parsed = parseAttachmentFilepath(plan.filepath);
       if (parsed !== null) {
         return { kind: 'artifact', projectId, bucket: parsed.bucket, filePath: parsed.filename };
       }
     }
     const sourceUrl = getImageSource(attachment);
-    if (sourceUrl?.startsWith('data:text/html')) {
+    if (sourceUrl && /^data:text\/html(?:;|,|$)/i.test(sourceUrl)) {
       return { kind: 'data-url', url: sourceUrl };
     }
     const rawContent = (attachment as unknown as Record<string, unknown>)['content'];
@@ -119,7 +120,7 @@ export function NormalAttachment({
     }
 
     const config = getConfig();
-    if (config.status !== 'ok' || projectId === undefined) {
+    if (config.status !== 'ok' || projectId === undefined || !isSafeArtifactFilepath(plan.filepath)) {
       /* eslint-disable-next-line i18next/no-literal-string — passed to caller's onError, not rendered directly */
       reportError('Failed to download file from storage');
       return;

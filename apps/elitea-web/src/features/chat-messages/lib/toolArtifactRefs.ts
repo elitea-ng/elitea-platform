@@ -24,15 +24,27 @@ function asText(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 }
 
-function isSafePath(filepath: string): boolean {
-  if (/[\r\n\0]/.test(filepath)) return false;
+/** Validates an artifact storage path against control chars, backslashes, and encoded/raw traversal segments. */
+export function isSafeArtifactFilepath(filepath: string): boolean {
+  if (typeof filepath !== 'string' || filepath.trim() === '') return false;
+  if (/[\r\n\0\\]/.test(filepath)) return false;
+  if (/%(?:2f|2e|5c)/i.test(filepath)) return false;
   const segments = filepath.split('/');
-  return !segments.some((seg) => seg === '..' || /%2f/i.test(seg));
+  for (const seg of segments) {
+    if (seg === '.' || seg === '..') return false;
+    try {
+      const decoded = decodeURIComponent(seg);
+      if (decoded === '.' || decoded === '..' || /[/\\]/.test(decoded)) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 function buildRef(rawFilepath: string, explicitName?: string): ToolArtifactRef | undefined {
   const normalized = rawFilepath.startsWith('filepath:') ? rawFilepath.slice('filepath:'.length) : rawFilepath;
-  if (!isSafePath(normalized)) return undefined;
+  if (!isSafeArtifactFilepath(normalized)) return undefined;
   const parsed = parseAttachmentFilepath(normalized);
   if (!parsed || parsed.bucket === UNASSIGNED_BUCKET) return undefined;
   const baseName = parsed.filename.split('/').pop() ?? parsed.filename;

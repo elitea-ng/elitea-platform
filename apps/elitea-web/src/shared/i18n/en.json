@@ -8450,5 +8450,6 @@
   "features.chatMessages.viewDetails": "View details",
   "features.chatMessages.viewDetailsFor": "View details for {{name}}",
   "features.chatMessages.workedFor": "Worked for {{duration}}",
-  "features.chatMessages.closeTranscriptViewer": "Close"
+  "features.chatMessages.closeTranscriptViewer": "Close",
+  "features.chatMessages.htmlPreview.unsupportedType": "Unsupported binary payload for HTML preview."
 }

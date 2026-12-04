@@ -76,6 +76,11 @@ function formatCompactDuration(startMs: number, endMs: number): string {
   return `${seconds}s`;
 }
 
+function nonEmptyTime(value: unknown): string | number | undefined {
+  if (typeof value === 'string') return value.trim() !== '' ? value : undefined;
+  return typeof value === 'number' ? value : undefined;
+}
+
 function parseEpochMs(value: unknown): number {
   if (typeof value !== 'string' && typeof value !== 'number') return NaN;
   return new Date(value).getTime();
@@ -90,9 +95,11 @@ export function formatActionsDuration(
   let minStart = Infinity;
   let maxEnd = -Infinity;
   for (const action of actions) {
-    const start = parseEpochMs(action.created_at ?? action.timestamp);
+    const start = parseEpochMs(nonEmptyTime(action.created_at) ?? nonEmptyTime(action.timestamp));
     if (!Number.isNaN(start)) minStart = Math.min(minStart, start);
-    const end = parseEpochMs(action.timestamp ?? action.ended_at ?? action.created_at);
+    const end = parseEpochMs(
+      nonEmptyTime(action.timestamp) ?? nonEmptyTime(action.ended_at) ?? nonEmptyTime(action.created_at),
+    );
     if (!Number.isNaN(end)) maxEnd = Math.max(maxEnd, end);
   }
   if (minStart === Infinity) return '<1s';
