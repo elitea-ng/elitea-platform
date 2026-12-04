@@ -7909,6 +7909,8 @@
   "pipelines.dbAction.statements": "SQL statements",
   "pipelines.nodeSettings.httpTimeoutMsHelp": "1000 to 30000 ms",
   "pipelines.nodeSettings.dbTimeoutMsHelp": "1000 to 120000 ms",
+  "shared.ui.gridTable.empty": "No data",
+  "shared.ui.gridTable.loading": "Loading...",
   "pages.admin.accessHistory.change.elevation": "Break-glass elevation: {{state}}",
   "pages.admin.accessHistory.change.elevationAt": "Break-glass elevation to {{level}}: {{state}}",
   "pages.admin.accessHistory.change.granted": "Assigned the role {{role}}",

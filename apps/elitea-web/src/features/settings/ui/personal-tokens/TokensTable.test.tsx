@@ -9,7 +9,7 @@
  * the sunset date, one moved later by its delivery) show their own dates.
  */
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -82,5 +82,36 @@ describe('the end date of an inherit token', () => {
       'All your administration permissions, until Feb 9, 2027',
       'All your administration permissions, until Jan 31, 2027',
     ]);
+  });
+});
+
+describe('sorting', () => {
+  const token = { token: '...abc1234', project_id: null, admin_scopes: [], admin_access: 'none' };
+  const names = (): string[] =>
+    screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[0]?.textContent ?? '');
+
+  it('sorts by name both ways, and by expiry with ties A to Z', async () => {
+    server.use(
+      http.get(TOKEN_PATH, () =>
+        HttpResponse.json([
+          { ...token, uuid: 'u-1', name: 'zeta', expires: null },
+          { ...token, uuid: 'u-2', name: 'dated', expires: '2099-01-01T00:00:00Z' },
+          { ...token, uuid: 'u-3', name: 'alpha', expires: null },
+          { ...token, uuid: 'u-4', name: 'Mid', expires: null },
+        ]),
+      ),
+    );
+    mountTable();
+
+    expect(await screen.findByText('zeta')).toBeInTheDocument();
+    expect(names()).toEqual(['alpha', 'dated', 'Mid', 'zeta']);
+    fireEvent.click(screen.getByRole('button', { name: 'Token name' }));
+    expect(names()).toEqual(['zeta', 'Mid', 'dated', 'alpha']);
+    // A token that never expires sorts first when ascending; the three of them stay A to Z.
+    fireEvent.click(screen.getByRole('button', { name: 'Expiration' }));
+    expect(names()).toEqual(['alpha', 'Mid', 'zeta', 'dated']);
   });
 });
