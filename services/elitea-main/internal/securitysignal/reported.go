@@ -100,7 +100,7 @@ func (i *Ingester) IngestReported(ctx context.Context, tx pgx.Tx, inputs []Input
 		}
 	}
 	for k, n := range ready {
-		i.countOutcome(ctx, inputs[n].EventID, outs[k])
+		i.countOutcome(ctx, all[n], outs[k])
 	}
 	return nil
 }
