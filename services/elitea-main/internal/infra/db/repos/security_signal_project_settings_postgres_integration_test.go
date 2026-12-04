@@ -1,0 +1,174 @@
+package repos
+
+// The project severity override store (shared 0303, ADR-0058 decision 8,
+// issue 2337) against a real migrated database: a row round-trips, a value
+// below the platform's is refused at write time, each change is one
+// config.changed event in the write's transaction, and a project holds at
+// most MaxSeverityOverrides rows. CI-only: skipped without the integration
+// database.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
+)
+
+// newSecuritySignalSettingsPool is a migrated database with the platform
+// section table, which the bootstrap schema (not the ledgered corpus) owns.
+func newSecuritySignalSettingsPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := newMigratedPostgresIntegrationPool(t)
+	if _, err := pool.Exec(t.Context(), `
+CREATE SCHEMA IF NOT EXISTS centry;
+CREATE TABLE IF NOT EXISTS centry.platform_config (
+    section VARCHAR(64) NOT NULL,
+    key VARCHAR(128) NOT NULL,
+    value JSONB NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_by VARCHAR(255),
+    PRIMARY KEY (section, key)
+)`); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+func setProjectOverride(t *testing.T, pool *pgxpool.Pool, projectID int64, entry string) error {
+	t.Helper()
+	o, err := platformconfig.ParseSeverityOverride(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		return SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, projectID, o, 7)
+	})
+}
+
+func projectOverrideEvents(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(t.Context(), `
+SELECT (event->'data'->>'action') || ' ' ||
+       array_to_string(ARRAY(SELECT jsonb_array_elements_text(event->'data'->'reasons')), ',')
+FROM elitea_runtime.security_audit_outbox
+WHERE event_type = 'ai.elitea.security.v1.config.changed'
+  AND event->'data'->>'action' LIKE 'config.security_signals.%'
+ORDER BY seq`)
+	if err != nil {
+		t.Fatalf("read the audit events: %v", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestSecuritySignalProjectOverridesRoundTripAndOnlyRaise(t *testing.T) {
+	pool := newSecuritySignalSettingsPool(t)
+	ctx := t.Context()
+
+	if err := setProjectOverride(t, pool, 31, "access.authz_denied=high"); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if err := setProjectOverride(t, pool, 31, "access.escalation_refused:rejected:role_self_escalation=critical"); err != nil {
+		t.Fatalf("set one row: %v", err)
+	}
+	// The same row again updates it.
+	if err := setProjectOverride(t, pool, 31, "access.authz_denied=medium"); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	var got []string
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		rows, err := ListSecuritySignalProjectOverridesTx(ctx, tx, 31)
+		for _, r := range rows {
+			got = append(got, fmt.Sprintf("%d %s by %s", r.ProjectID, r.SeverityOverride, r.UpdatedBy))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"31 access.authz_denied=medium by 7",
+		"31 access.escalation_refused:rejected:role_self_escalation=critical by 7",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("rows = %q, want %q", got, want)
+	}
+	all, err := ListSecuritySignalProjectOverridesVia(ctx, func(ctx context.Context, sql string, args ...any) (platformconfig.Rows, error) {
+		return pool.Query(ctx, sql, args...)
+	})
+	if err != nil || len(all) != 2 {
+		t.Fatalf("every row = %v, %v", all, err)
+	}
+
+	// The platform raises access.authz_denied to high: a project value
+	// below it is refused at write time, equal and higher are accepted.
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
+VALUES ('security_signals', 'severity_overrides', '["access.authz_denied=high"]'::jsonb, (now() AT TIME ZONE 'UTC'), 'op')`); err != nil {
+		t.Fatal(err)
+	}
+	err = setProjectOverride(t, pool, 31, "access.authz_denied=medium")
+	if !errors.Is(err, ErrSecuritySignalProjectOverride) || !strings.Contains(err.Error(), "can only raise") {
+		t.Fatalf("below the platform: err = %v", err)
+	}
+	for _, entry := range []string{"access.authz_denied=high", "access.authz_denied:rejected=critical"} {
+		if err := setProjectOverride(t, pool, 31, entry); err != nil {
+			t.Fatalf("%s: %v", entry, err)
+		}
+	}
+	// An unknown type or row is refused, naming the rows.
+	if err := setProjectOverride(t, pool, 31, "access.authz_denied:blocked=critical"); err == nil ||
+		!strings.Contains(err.Error(), "its rows are rejected") {
+		t.Fatalf("unknown row: err = %v", err)
+	}
+
+	deleted, err := func() (bool, error) {
+		var ok bool
+		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			var err error
+			ok, err = DeleteSecuritySignalProjectOverrideTx(ctx, tx, 31, "access.authz_denied", "rejected", 7)
+			return err
+		})
+		return ok, err
+	}()
+	if err != nil || !deleted {
+		t.Fatalf("delete = %v, %v", deleted, err)
+	}
+
+	events := projectOverrideEvents(t, pool)
+	wantEvents := []string{
+		"config.security_signals.project_override.set type:access.authz_denied,row:all,severity:high",
+		"config.security_signals.project_override.set type:access.escalation_refused,row:rejected:role_self_escalation,severity:critical",
+		"config.security_signals.project_override.set type:access.authz_denied,row:all,severity:medium",
+		"config.security_signals.project_override.set type:access.authz_denied,row:all,severity:high",
+		"config.security_signals.project_override.set type:access.authz_denied,row:rejected,severity:critical",
+		"config.security_signals.project_override.deleted type:access.authz_denied,row:rejected",
+	}
+	if strings.Join(events, "\n") != strings.Join(wantEvents, "\n") {
+		t.Fatalf("events:\n%s\nwant:\n%s", strings.Join(events, "\n"), strings.Join(wantEvents, "\n"))
+	}
+}
+
+func TestSecuritySignalProjectOverridesAreCapped(t *testing.T) {
+	pool := newSecuritySignalSettingsPool(t)
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by)
+SELECT 32, 'access.fixture_' || n, '', 'high', 7 FROM generate_series(1, $1) AS n`, platformconfig.MaxSeverityOverrides); err != nil {
+		t.Fatal(err)
+	}
+	if err := setProjectOverride(t, pool, 32, "access.authz_denied=high"); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Fatalf("past the cap: err = %v", err)
+	}
+	// Another project is not affected.
+	if err := setProjectOverride(t, pool, 33, "access.authz_denied=high"); err != nil {
+		t.Fatal(err)
+	}
+}

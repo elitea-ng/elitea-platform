@@ -1409,7 +1409,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// and added again with eight classes, and its platform row seeded (min 30
 	// days, keep forever, no override) (issue 2331, ADR-0058 E0.7a1). No
 	// permission.
-	require.EqualValues(t, 300, Head(shared))
+	//
+	// 303: shared/0303_security_signal_project_settings.sql, the project
+	// severity override store elitea_runtime.security_signal_project_settings
+	// (one row per project, signal type and row key; a project can only
+	// raise) (issue 2337, ADR-0058 E0.10a). No permission.
+	require.EqualValues(t, 303, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
