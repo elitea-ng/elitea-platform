@@ -426,6 +426,12 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		return err
 	}
 	defer stopSignalWindowSweeper()
+	// The request-path buffer of the signals (ADR-0058 E0.6a): deferred
+	// after pool.Close, so its final drain runs after the HTTP servers
+	// stopped and before the pool closes. The request-path producers (E2.x)
+	// offer to it.
+	_, stopSignalBuffer := startSecuritySignalBuffer(ctx, installedSecuritySignals.Load(), pool, logger)
+	defer stopSignalBuffer()
 	// agentIdentity.Broker opens the run-scoped agent session at a governed
 	// run's first credential redemption (#1118).
 	securityInvalidations, err := securityInvalidationsAtBoot(credentialAdmission, logger)
