@@ -105,8 +105,9 @@ func startFailureFlusher(p *signalpub.Publisher, pool *pgxpool.Pool, logger *slo
 	return func() { cancel(); <-done }
 }
 
-// signalPublisherMetrics are the two plain counters of the publisher on
-// /metrics. The per-type export is E1.10a (#2351).
+// signalPublisherMetrics is the publisher's plain dropped counter on
+// /metrics. The publish-failure counter is labelled by type and served
+// with the labelled families (internal/metrics, E1.10a #2351).
 func signalPublisherMetrics() []gatewayMetric {
 	return []gatewayMetric{
 		{
@@ -114,12 +115,6 @@ func signalPublisherMetrics() []gatewayMetric {
 			kind: "counter",
 			help: "Security signals dropped before publishing: the buffer was full (the new signal is dropped), the signal failed its grammar, or the gateway was stopping. Model calls are never delayed by a signal.",
 			v:    expvar.Get(signalpub.MetricDropped),
-		},
-		{
-			name: signalpub.MetricPublishFailed,
-			kind: "counter",
-			help: "Security signals not published: the stream refused the publish (full, no permission), the publish failed (no NATS connection, a timeout), or signing is off. For content.provider_refusal, edge identity refusals and gateway egress refusals this is the only record.",
-			v:    expvar.Get(signalpub.MetricPublishFailed),
 		},
 	}
 }

@@ -144,10 +144,12 @@ func TestGatewayMetrics_EveryListedMetricIsPublished(t *testing.T) {
 		t.Fatalf("gatewayMetrics returned %d entries; the gauge and the counters are both required", len(metrics))
 	}
 	for _, m := range metrics {
-		if m.v == nil {
+		if m.v == nil && m.family == nil {
 			t.Errorf("metric %q is listed but not published", m.name)
 		}
-		if m.kind != "gauge" && m.kind != "counter" {
+		// A labelled family (internal/metrics, ADR-0058 E1.10a) may be a
+		// histogram; every other entry is a gauge or a counter.
+		if m.kind != "gauge" && m.kind != "counter" && (m.family == nil || m.kind != "histogram") {
 			t.Errorf("metric %q has kind %q, want gauge or counter", m.name, m.kind)
 		}
 		if m.help == "" {

@@ -407,7 +407,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// time, and this replica's activations.
 	breakGlassMetrics := newBreakGlassMetrics(pool)
 	auditExport, closeAuditExport, err := auditExportAtBoot(ctx, os.LookupEnv, credentialAdmission, pool,
-		safetyMetrics, breakGlassMetrics, logger)
+		safetyMetrics, breakGlassMetrics, securitySignalMetrics(installedSecuritySignals.Load()), logger)
 	if err != nil {
 		return err
 	}

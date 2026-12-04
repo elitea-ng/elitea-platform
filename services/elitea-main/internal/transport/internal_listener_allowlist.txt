@@ -139,14 +139,14 @@ grpc | content | /grpc.health.v1.Health/Watch | read | workload | any peer with 
 
 # --- internal HTTP routes --------------------------------------------------------
 # Plain-HTTP metrics listeners (ELITEA_AUDIT_EXPORT_METRICS_ADDR): read-only scrapes.
-http | cmd/elitea-main/audit_export.go:serveSafetyMetrics | GET /metrics | read | none | metrics scraper (no credential)
+http | cmd/elitea-main/audit_export.go:metricsMux | GET /metrics | read | none | metrics scraper (no credential)
 http | internal/auditexport/config.go:Service.Run | GET /metrics | read | none | metrics scraper (no credential)
 
 # --- listener and registration sites ---------------------------------------------
 # The public HTTP API (:8080): every route passes Main's authentication and
 # permission middleware. It is the one place administration data is written.
 site | cmd/elitea-main/http_server.go:newHTTPServer | http.Server | 1
-site | cmd/elitea-main/audit_export.go:serveSafetyMetrics | http.NewServeMux | 1
+site | cmd/elitea-main/audit_export.go:metricsMux | http.NewServeMux | 1
 site | cmd/elitea-main/audit_export.go:serveSafetyMetrics | http.Server | 1
 site | internal/auditexport/config.go:Service.Run | http.NewServeMux | 1
 site | internal/auditexport/config.go:Service.Run | http.Server | 1

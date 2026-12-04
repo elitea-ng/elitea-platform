@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/guardrail"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
 
 // captureSink records what it was asked to write.
@@ -384,20 +385,56 @@ func TestARecordIsWrittenEvenWhenTheHandlerPanics(t *testing.T) {
 	}
 }
 
-// TestNoRecorderMeansNoWrapper — a deployment without a log pays nothing, not
-// even the wrapper's allocation.
-func TestNoRecorderMeansNoWrapper(t *testing.T) {
-	var handed http.ResponseWriter
-	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { handed = w })
-	wrapped := Middleware(nil)(inner)
-
-	original := httptest.NewRecorder()
-	wrapped.ServeHTTP(original, httptest.NewRequest(http.MethodGet, "/", nil))
-
-	if handed != http.ResponseWriter(original) {
-		t.Error("a nil recorder still wrapped the ResponseWriter")
+// TestNoRecorderKeepsNoEnrichmentButCounts — a deployment without a log
+// writes no row and keeps no enrichment (handlers see no event id), but the
+// labelled request metrics still count (ADR-0058 E1.10a): the wrapper is
+// what sees the final status and error code.
+func TestNoRecorderKeepsNoEnrichmentButCounts(t *testing.T) {
+	var enrichment *Enrichment
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		enrichment = FromContext(r.Context())
+		if setter, ok := w.(RefusalCodeSetter); ok {
+			setter.SetRefusalCode("rate_limit_exceeded")
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	before := metrics.Refusals.Value("rate_limited")
+	Middleware(nil)(inner).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	if enrichment != nil {
+		t.Error("a nil recorder still attached an enrichment")
+	}
+	if got := metrics.Refusals.Value("rate_limited") - before; got != 1 {
+		t.Errorf("the refusal moved gateway_refusals_total{reason=rate_limited} by %d, want 1", got)
 	}
 }
+
+// A handler that panics before it writes a status is counted as a 500,
+// never as the recorder's default 200, with and without a log.
+func TestAPanicIsCountedAsA5xx(t *testing.T) {
+	panicking := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("handler bug") })
+	for name, mw := range map[string]func(http.Handler) http.Handler{
+		"no log": Middleware(nil),
+		"log":    Middleware(New(&fakeSinkForPanic{}, nil)),
+	} {
+		before5xx := metrics.Requests.Value(metrics.Other, "5xx")
+		before2xx := metrics.Requests.Value(metrics.Other, "2xx")
+		func() {
+			defer func() { _ = recover() }()
+			mw(panicking).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+		}()
+		if got := metrics.Requests.Value(metrics.Other, "5xx") - before5xx; got != 1 {
+			t.Errorf("%s: a panic moved 5xx by %d, want 1", name, got)
+		}
+		if got := metrics.Requests.Value(metrics.Other, "2xx") - before2xx; got != 0 {
+			t.Errorf("%s: a panic moved 2xx by %d", name, got)
+		}
+	}
+}
+
+type fakeSinkForPanic struct{}
+
+func (fakeSinkForPanic) WriteBatch(context.Context, []Record) error      { return nil }
+func (fakeSinkForPanic) Prune(context.Context, time.Time) (int64, error) { return 0, nil }
 
 /* ── the event id (ADR-0058 E1.1, #2342) ───────────────────────────────── */
 

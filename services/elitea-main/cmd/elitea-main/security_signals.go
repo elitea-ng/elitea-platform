@@ -95,6 +95,15 @@ type securitySignals struct {
 	uninstall func()
 }
 
+// securitySignalMetrics are the signal metrics the main metrics listener
+// serves (ADR-0058 E0.11a), or nil.
+func securitySignalMetrics(s *securitySignals) *securitysignal.SignalMetrics {
+	if s == nil {
+		return nil
+	}
+	return s.ingester.Metrics()
+}
+
 // securitySignalOverridesCache is the cache an admin save drops, or nil.
 func securitySignalOverridesCache(s *securitySignals) admin.SectionInvalidator {
 	if s == nil || s.overrides == nil {

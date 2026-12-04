@@ -442,6 +442,7 @@ func (i *Ingester) observeAppend(ctx context.Context, tx pgx.Tx, e securityaudit
 func (i *Ingester) countDerivedFailure(err error) {
 	if err != nil && !errors.Is(err, ErrRejected) {
 		i.dropped.add(1, DropIngestError)
+		i.signals.AddDropped(DropIngestError, 1)
 	}
 }
 
