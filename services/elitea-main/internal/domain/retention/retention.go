@@ -87,9 +87,10 @@ var rules = map[DataClass]classRules{
 	ClassGatewayRequestLog: {floorDays: 1, forever: false, overridable: false, enforced: true},
 	ClassAdminAudit:        {floorDays: 7, forever: true, overridable: false, enforced: true},
 	ClassSecurityAudit:     {floorDays: 1, forever: true, overridable: false, enforced: true},
-	// ADR-0058: bounds 30 days to keep forever, a platform class only.
-	// enforced turns true with the epoch sweeper (E0.7a2, #2631).
-	ClassSecuritySignal: {floorDays: 30, forever: true, overridable: false, enforced: false},
+	// ADR-0058: bounds 30 days to keep forever, a platform class only. The
+	// elitea-scheduler epoch sweeper (E0.7a2, #2631) deletes whole closed
+	// epochs whose newest row is older than the maximum.
+	ClassSecuritySignal: {floorDays: 30, forever: true, overridable: false, enforced: true},
 }
 
 // Validation errors. ErrInvalid wraps every refusal so a handler can map the
