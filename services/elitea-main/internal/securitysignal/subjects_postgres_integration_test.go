@@ -271,10 +271,13 @@ SELECT column_name FROM information_schema.columns
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The legal hold keys of shared 0308 hold subject surrogates (uuids the
+	// subjects table issued, never a user id) and agent (application) ids.
 	known := []string{
+		"actor_agent_id", "actor_surrogate", "agent_id", "author_surrogate",
 		"canonical", "category", "client_key", "conversation_id", "epoch", "event_id", "execution_id", "hash",
 		"id", "last_hash", "last_seq", "occurred_at", "partition", "partition_seq", "prev_hash", "project_id",
-		"recorded_at", "severity", "signal_type", "updated_at",
+		"recorded_at", "severity", "signal_type", "target_surrogate", "updated_at",
 	}
 	for _, c := range cols {
 		if forbiddenName.MatchString(c) {

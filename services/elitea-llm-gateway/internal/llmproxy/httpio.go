@@ -361,6 +361,10 @@ func (h *Handler) logProviderRefusalContext(ctx context.Context, bErr *schemas.B
 		model = ri.RequestedModel
 	}
 
+	// A prompt the provider's filter refused is a content.provider_refusal
+	// signal beside this log line (provider_refusal.go).
+	h.noteErrorRefusal(ctx, provider, model, bErr)
+
 	logErrType := orDefault(rawType, normType)
 	logErrCode := orDefault(rawCode, orDefault(normCode, logErrType))
 	logReason := orDefault(rawCode, orDefault(normCode, logErrType))

@@ -191,7 +191,7 @@ var detectorsV1 = []Detector{}
 var builtinSets = [][]Type{taxonomyV1, adminAccessTypesV1, breakGlassTypesV1, membershipSpreadTypesV1}
 
 // builtinDetectors is every set of declared detectors.
-var builtinDetectors = [][]Detector{detectorsV1, gatewayGuardrailDetectors()}
+var builtinDetectors = [][]Detector{detectorsV1, gatewayGuardrailDetectors(), gatewayRefusalDetectors()}
 
 var (
 	builtinOnce sync.Once
