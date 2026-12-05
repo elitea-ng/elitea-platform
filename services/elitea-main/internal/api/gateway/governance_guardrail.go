@@ -178,6 +178,10 @@ func validateGuardrailDetector(obj map[string]any) (string, error) {
 		return name, nil
 	case "personal_data":
 		return name, validateGuardrailPersonalData(obj)
+	case "injection_heuristic":
+		// The built-in prompt-attack heuristic (ADR-0058 E1.11): the pack is
+		// its whole configuration, so it takes no option.
+		return name, nil
 	case "http":
 		return name, validateGuardrailHTTP(obj)
 	case "llama_guard":
@@ -188,7 +192,7 @@ func validateGuardrailDetector(obj map[string]any) (string, error) {
 	if handled, err := validateGuardrailCloudDetector(typ, obj); handled {
 		return name, err
 	}
-	return "", errors.New(`type must be one of regex, secrets, personal_data, http, azure_content_safety, bedrock_guardrails, model_armor, llama_guard, presidio`)
+	return "", errors.New(`type must be one of regex, secrets, personal_data, injection_heuristic, http, azure_content_safety, bedrock_guardrails, model_armor, llama_guard, presidio`)
 }
 
 // guardrailPersonalDataRuleIDs are the rule ids of the gateway's personal_data
