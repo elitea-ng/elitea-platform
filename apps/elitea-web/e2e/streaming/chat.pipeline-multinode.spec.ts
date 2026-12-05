@@ -56,7 +56,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { BASE_URL } from '../../playwright.config';
 import { AUTOTEST_PREFIX, expectStoredAssistantAnswer, fillComposer } from '../fixtures/api';
 import { openMuiSelect } from '../fixtures/muiSelect';
-import { COMPILER_LEGAL_NODE_ID, ensureChatPanelExpanded, foldEditorPanes, parseStoredGraph, readStoredPipelineVersion } from '../fixtures/pipelines';
+import {
+  COMPILER_LEGAL_NODE_ID,
+  awaitPipelineEditorAfterCreate,
+  ensureChatPanelExpanded,
+  foldEditorPanes,
+  parseStoredGraph,
+  readStoredPipelineVersion,
+} from '../fixtures/pipelines';
 
 const APPLICATIONS_RE = /\/elitea_core\/applications\/prompt_lib\/(\d+)/;
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
@@ -317,7 +324,7 @@ test('a two-node graph connected on the canvas runs BOTH nodes, in the order the
   const versionId = String(body.version_details?.id ?? '');
   expect(versionId, 'the created pipeline must carry a version, or the stored read joins nothing').not.toBe('');
   expect(body.version_details?.agent_type, 'the pipelines create page must store a PIPELINE row').toBe('pipeline');
-  await page.waitForURL(/\/app\/pipelines\/latest\/\d+/, { timeout: 20_000 });
+  await awaitPipelineEditorAfterCreate(page);
 
   // ── 2. Author TWO nodes and the EDGE between them, on the canvas ───────
   await expect(page.getByTestId('rf__wrapper')).toBeVisible({ timeout: 30_000 });
