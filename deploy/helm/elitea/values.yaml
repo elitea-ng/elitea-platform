@@ -6232,8 +6232,8 @@ llmGateway:
       # public docs site.
       runbookUrl: ""
       # EliteaGuardrailBlockSpike: more than `above` guardrail blocks per
-      # `window` AND a block rate over `baselineMultiple` times the rate of
-      # the 24 hours before. A deployment with few blocks has a baseline near
+      # `window` AND a block rate over `baselineMultiple` times the average
+      # rate of the 24 hours before (of the hours there are, on a new install). A deployment with few blocks has a baseline near
       # 0, so the floor decides there; set baselineMultiple to 0 to use the
       # floor alone.
       blockSpike:
@@ -6253,9 +6253,12 @@ llmGateway:
       # more than `fraction` of its byte limit (natsBootstrap.securitySignals.
       # maxBytes and natsBootstrap.securitySignalsVolume.maxBytes, the values
       # the NATS bootstrap creates the streams with) for `for`. Reads the
-      # NATS exporter's nats_stream_total_bytes: rendered where the bundled
-      # exporter is on (nats.enabled and nats.promExporter.enabled), or with
-      # exporterScrapedExternally true when your own NATS exporter is scraped.
+      # NATS exporter's nats_stream_total_bytes, so it renders only where the
+      # exporter is SCRAPED: the bundled exporter with its PodMonitor
+      # (nats.promExporter.enabled and nats.promExporter.podMonitor.enabled;
+      # that PodMonitor is off by default, so by default this alert is not
+      # rendered), or exporterScrapedExternally true when your own scrape
+      # covers the exporter. An exporter nothing scrapes could never fire it.
       streamNearlyFull:
         enabled: true
         fraction: 0.8

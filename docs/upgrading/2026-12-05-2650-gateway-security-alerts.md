@@ -15,9 +15,11 @@
   `warning`, with a `runbook_url` into `deployment/security-signals-runbook`.
 - It renders only where the Prometheus Operator API is served and something
   scrapes the gateway (its PodMonitor, on by default, `scrapeAnnotations` or
-  `scrapedExternally`). The stream alert also needs the NATS exporter: the
-  bundled one (`nats.promExporter.enabled`, the default) or, with
-  `streamNearlyFull.exporterScrapedExternally: true`, your own.
+  `scrapedExternally`). The stream alert also needs the NATS exporter to be
+  scraped: the bundled exporter with its PodMonitor
+  (`nats.promExporter.podMonitor.enabled: true`; off by default, so by
+  default the stream alert is NOT rendered) or, with
+  `streamNearlyFull.exporterScrapedExternally: true`, your own scrape.
 - The stream alert divides each stream's bytes by
   `natsBootstrap.securitySignals.maxBytes` and
   `natsBootstrap.securitySignalsVolume.maxBytes`, the limits the bootstrap
@@ -37,6 +39,9 @@ no API change.
 
 **What to do.** Add the labels your Prometheus selects rules by to
 `llmGateway.metrics.prometheusRule.labels` and route the alerts to your
-on-call. The thresholds are conservative defaults; tune them as the runbook
+on-call. To get the stream alert, set
+`nats.promExporter.podMonitor.enabled: true` (or
+`llmGateway.metrics.prometheusRule.streamNearlyFull.exporterScrapedExternally: true`
+when your own scrape covers the NATS exporter). The thresholds are conservative defaults; tune them as the runbook
 page says. To not ship the rule, set
 `llmGateway.metrics.prometheusRule.enabled=false`.

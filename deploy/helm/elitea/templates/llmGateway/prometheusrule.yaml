@@ -15,7 +15,9 @@
        arm (as templates/main/security-signals-monitoring.yaml): a series that
        appears late, already above 0, fires; a series that only went stale (a
        scrape gap) is compared with its last sample of the hour before, so
-       its old total does not fire.
+       its old total does not fire. There is no rollout allowance: the
+       gateway's drop counters have no reason label, and a row or signal
+       dropped while a replica shuts down is lost evidence, so it fires.
 
        Label values are the gateway's closed vocabularies:
        guardrail_blocked is a reason of internal/metrics.RefusalReasons,
@@ -28,10 +30,12 @@
        divides each stream's bytes by the byte limit the NATS bootstrap gives
        it (natsBootstrap.securitySignals.maxBytes and
        natsBootstrap.securitySignalsVolume.maxBytes), one arm per stream. It
-       renders where the bundled exporter is on, or where
-       streamNearlyFull.exporterScrapedExternally says your own exporter is
-       scraped; a stream whose maxBytes is not above 0 has no limit and no
-       arm. */ -}}
+       renders only where the exporter is SCRAPED: the bundled exporter with
+       its PodMonitor (nats.promExporter.enabled and
+       nats.promExporter.podMonitor.enabled; the PodMonitor is off by
+       default), or streamNearlyFull.exporterScrapedExternally when your own
+       scrape covers it. An exporter nothing scrapes could never fire it. A
+       stream whose maxBytes is not above 0 has no limit and no arm. */ -}}
 {{- $metrics := .Values.llmGateway.metrics | default dict }}
 {{- $rule := $metrics.prometheusRule | default dict }}
 {{- if dig "enabled" true $rule }}
@@ -53,7 +57,8 @@
 {{- $dropped := $rule.evidenceDropped | default dict }}
 {{- $stream := $rule.streamNearlyFull | default dict }}
 {{- $streamArms := list }}
-{{- if and (dig "enabled" true $stream) (or (and .Values.nats.enabled (dig "promExporter" "enabled" false .Values.nats)) (dig "exporterScrapedExternally" false $stream)) }}
+{{- $bundledScraped := and .Values.nats.enabled (dig "promExporter" "enabled" false .Values.nats) (dig "promExporter" "podMonitor" "enabled" false .Values.nats) }}
+{{- if and (dig "enabled" true $stream) (or $bundledScraped (dig "exporterScrapedExternally" false $stream)) }}
 {{- $fraction := toString $stream.fraction }}
 {{- if or (not (regexMatch "^0?\\.[0-9]+$" $fraction)) (le (float64 $fraction) 0.0) }}
 {{- fail (printf "llmGateway.metrics.prometheusRule.streamNearlyFull.fraction must be a number above 0 and below 1, and it is %v" $fraction) }}
@@ -74,25 +79,27 @@ kind: PrometheusRule
 metadata:
   name: {{ include "elitea-llm-gateway.fullname" . }}-security
   labels:
-    {{- include "elitea-llm-gateway.labels" . | nindent 4 }}
-    {{- with $rule.labels }}
-    {{- toYaml . | nindent 4 }}
-    {{- end }}
+    {{- /* One map: a user label with a chart label's key replaces it instead
+           of rendering the key twice. */}}
+    {{- merge (dict) ($rule.labels | default dict) (include "elitea-llm-gateway.labels" . | fromYaml) | toYaml | nindent 4 }}
 spec:
   groups:
     - name: elitea-llm-gateway-security
       rules:
         # Guardrail blocks above a floor AND above a multiple of their 24
-        # hour baseline (ADR-0058 decision 9). The baseline is taken before
-        # the window (offset), so the spike does not raise its own baseline;
-        # no history reads as a baseline of 0. baselineMultiple 0 drops the
-        # baseline arm and the floor alone decides. Platform-wide: one series.
+        # hour baseline (ADR-0058 decision 9). The baseline is the average of
+        # the window's rate over the day before the window (a subquery, so a
+        # few hours of history average over those hours instead of being
+        # spread over a whole day); it is taken before the window (offset),
+        # so the spike does not raise its own baseline; no history reads as
+        # a baseline of 0. baselineMultiple 0 drops the baseline arm and the
+        # floor alone decides. Platform-wide: one series.
         - alert: EliteaGuardrailBlockSpike
           expr: |
             (sum (increase(gateway_refusals_total{reason="guardrail_blocked"}[{{ $block.window }}])) > {{ $blockAbove }})
             {{- if gt (float64 $blockMultiple) 0.0 }}
             and
-            (sum (rate(gateway_refusals_total{reason="guardrail_blocked"}[{{ $block.window }}])) > {{ $blockMultiple }} * (sum (rate(gateway_refusals_total{reason="guardrail_blocked"}[1d] offset {{ $block.window }})) or vector(0)))
+            (sum (rate(gateway_refusals_total{reason="guardrail_blocked"}[{{ $block.window }}])) > {{ $blockMultiple }} * (avg_over_time(sum (rate(gateway_refusals_total{reason="guardrail_blocked"}[{{ $block.window }}]))[1d:{{ $block.window }}] offset {{ $block.window }}) or vector(0)))
             {{- end }}
           labels:
             severity: warning

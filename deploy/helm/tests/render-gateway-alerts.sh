@@ -15,8 +15,11 @@
 #     gateway off, or with llmGateway.metrics.prometheusRule.enabled=false:
 #     nothing (an alert over a metric nothing scrapes could never fire);
 #   - the stream alert renders only where the NATS exporter is scraped (the
-#     bundled exporter on, or streamNearlyFull.exporterScrapedExternally);
-#     with the exporter off the rest of the rule still renders;
+#     bundled exporter with its PodMonitor, or
+#     streamNearlyFull.exporterScrapedExternally): not by default (the
+#     exporter's PodMonitor is off), not with the exporter off, and the rest
+#     of the rule renders either way;
+#   - a user label with a chart label's key renders once;
 #   - each stream arm's divisor equals the byte limit the NATS bootstrap Job
 #     creates that stream with (NATS_SIGNALS_MAX_BYTES,
 #     NATS_SIGNALS_VOLUME_MAX_BYTES), also when the two limits are changed
@@ -64,6 +67,8 @@ alerts() { { grep -E '^\s*- alert: ' || true; } | sed 's/.*- alert: //' | sort |
 fail() { echo "render-gateway-alerts: $*" >&2; exit 1; }
 
 OP=(--api-versions monitoring.coreos.com/v1)
+# The bundled NATS exporter SCRAPED (its PodMonitor is off by default).
+SCRAPED=(--set nats.promExporter.podMonitor.enabled=true)
 ALL="EliteaGatewaySecuritySignalsDropped EliteaGuardrailBlockSpike EliteaGuardrailFailOpen EliteaGuardrailVerdictsDropped EliteaSecuritySignalStreamNearlyFull "
 NOSTREAM="EliteaGatewaySecuritySignalsDropped EliteaGuardrailBlockSpike EliteaGuardrailFailOpen EliteaGuardrailVerdictsDropped "
 
@@ -74,27 +79,29 @@ grep -q 'GATEWAY_ALERTS_REQUIRE_PROMTOOL: "1"' "$REPO/.github/workflows/helm-lin
 
 # The vocabularies the label values come from, and the series the gateway serves.
 GW="$REPO/services/elitea-llm-gateway"
-grep -q 'ErrorOpen = "error_open"' "$REPO/libs/go/guardrailoutcome/guardrailoutcome.go" \
+grep -qE 'ErrorOpen[[:space:]]*=[[:space:]]*"error_open"' "$REPO/libs/go/guardrailoutcome/guardrailoutcome.go" \
   || fail "guardrailoutcome.ErrorOpen is not \"error_open\": EliteaGuardrailFailOpen filters on it"
 grep -q '"guardrail_blocked"' "$GW/internal/metrics/gateway.go" \
   || fail "guardrail_blocked is not a refusal reason of internal/metrics: EliteaGuardrailBlockSpike filters on it"
 for m in gateway_refusals_total gateway_guardrail_outcomes_total gateway_security_signal_publish_failed_total; do
   grep -q "Name: \"$m\"" "$GW/internal/metrics/gateway.go" || fail "the gateway serves no $m"
 done
-grep -q 'MetricGuardrailVerdictWriteFailures = "gateway_guardrail_verdict_write_failures_total"' "$GW/internal/requestlog/verdicts.go" \
+grep -qE 'MetricGuardrailVerdictWriteFailures[[:space:]]*=[[:space:]]*"gateway_guardrail_verdict_write_failures_total"' "$GW/internal/requestlog/verdicts.go" \
   || fail "the gateway serves no gateway_guardrail_verdict_write_failures_total"
-grep -q 'MetricRequestLogDropped = "gateway_request_log_dropped_total"' "$GW/internal/requestlog/requestlog.go" \
+grep -qE 'MetricRequestLogDropped[[:space:]]*=[[:space:]]*"gateway_request_log_dropped_total"' "$GW/internal/requestlog/requestlog.go" \
   || fail "the gateway serves no gateway_request_log_dropped_total"
-grep -q 'MetricDropped       = "gateway_security_signal_dropped_total"' "$GW/internal/signalpub/publisher.go" \
+grep -qE 'MetricDropped[[:space:]]*=[[:space:]]*"gateway_security_signal_dropped_total"' "$GW/internal/signalpub/publisher.go" \
   || fail "the gateway serves no gateway_security_signal_dropped_total"
-grep -q 'SecuritySignalStream   = "GATEWAY_SECURITY_SIGNALS"' "$REPO/libs/go/natsconn/natsconn.go" \
-  && grep -q 'SecuritySignalVolumeStream   = "GATEWAY_SECURITY_SIGNALS_VOLUME"' "$REPO/libs/go/natsconn/natsconn.go" \
+grep -qE 'SecuritySignalStream[[:space:]]*=[[:space:]]*"GATEWAY_SECURITY_SIGNALS"' "$REPO/libs/go/natsconn/natsconn.go" \
+  && grep -qE 'SecuritySignalVolumeStream[[:space:]]*=[[:space:]]*"GATEWAY_SECURITY_SIGNALS_VOLUME"' "$REPO/libs/go/natsconn/natsconn.go" \
   || fail "the signal stream names in libs/go/natsconn changed"
 
 got="$(render "${OP[@]}" | kinds)"
 [ "$got" = "kind: PrometheusRule " ] || fail "default render: want one PrometheusRule, got '$got'"
 got="$(render "${OP[@]}" | alerts)"
-[ "$got" = "$ALL" ] || fail "default render: want the alerts '$ALL', got '$got'"
+[ "$got" = "$NOSTREAM" ] || fail "default render (the exporter not scraped): want the alerts '$NOSTREAM', got '$got'"
+got="$(render "${OP[@]}" "${SCRAPED[@]}" | alerts)"
+[ "$got" = "$ALL" ] || fail "with the bundled exporter scraped: want the alerts '$ALL', got '$got'"
 
 got="$(render | kinds)"
 [ -z "$got" ] || fail "without the Operator API: want nothing, got '$got'"
@@ -110,14 +117,14 @@ got="$(render "${OP[@]}" --set llmGateway.metrics.podMonitor.enabled=false --set
 [ "$got" = "kind: PrometheusRule " ] || fail "scraped externally: want the rule, got '$got'"
 
 # The stream alert needs the NATS exporter.
-got="$(render "${OP[@]}" --set nats.promExporter.enabled=false --set nats.alerts.enabled=false | alerts)"
+got="$(render "${OP[@]}" "${SCRAPED[@]}" --set nats.promExporter.enabled=false --set nats.alerts.enabled=false | alerts)"
 [ "$got" = "$NOSTREAM" ] || fail "with the exporter off: want '$NOSTREAM', got '$got'"
 got="$(render "${OP[@]}" --set nats.promExporter.enabled=false --set nats.alerts.enabled=false \
   --set llmGateway.metrics.prometheusRule.streamNearlyFull.exporterScrapedExternally=true | alerts)"
 [ "$got" = "$ALL" ] || fail "with an external exporter: want '$ALL', got '$got'"
-got="$(render "${OP[@]}" --set llmGateway.metrics.prometheusRule.streamNearlyFull.enabled=false | alerts)"
+got="$(render "${OP[@]}" "${SCRAPED[@]}" --set llmGateway.metrics.prometheusRule.streamNearlyFull.enabled=false | alerts)"
 [ "$got" = "$NOSTREAM" ] || fail "with the stream alert off: want '$NOSTREAM', got '$got'"
-got="$(render "${OP[@]}" --set natsBootstrap.securitySignals.maxBytes=-1 --set natsBootstrap.securitySignalsVolume.maxBytes=0 | alerts)"
+got="$(render "${OP[@]}" "${SCRAPED[@]}" --set natsBootstrap.securitySignals.maxBytes=-1 --set natsBootstrap.securitySignalsVolume.maxBytes=0 | alerts)"
 [ "$got" = "$NOSTREAM" ] || fail "with neither stream limited: want '$NOSTREAM', got '$got'"
 
 # Meaningless thresholds are refused, naming the key: by the values schema
@@ -141,8 +148,8 @@ refused streamNearlyFull.fraction --set llmGateway.metrics.prometheusRule.stream
 refused streamNearlyFull.fraction --set llmGateway.metrics.prometheusRule.streamNearlyFull.fraction=1
 refused streamNearlyFull.fraction --set llmGateway.metrics.prometheusRule.streamNearlyFull.fraction=80
 
-render "${OP[@]}" > "$TMP/render.yaml"
-render "${OP[@]}" > "$TMP/render-again.yaml"
+render "${OP[@]}" "${SCRAPED[@]}" > "$TMP/render.yaml"
+render "${OP[@]}" "${SCRAPED[@]}" > "$TMP/render-again.yaml"
 [ -s "$TMP/render.yaml" ] || fail "the default render is empty"
 cmp -s "$TMP/render.yaml" "$TMP/render-again.yaml" || fail "two renders of the rule differ"
 
@@ -157,18 +164,20 @@ fi
 chart --show-only templates/natsBootstrap/job.yaml > "$TMP/job.yaml"
 chart --show-only templates/natsBootstrap/job.yaml \
   --set natsBootstrap.securitySignals.maxBytes=2147483648 --set natsBootstrap.securitySignalsVolume.maxBytes=104857600 > "$TMP/job-custom.yaml"
-render "${OP[@]}" --set natsBootstrap.securitySignals.maxBytes=2147483648 --set natsBootstrap.securitySignalsVolume.maxBytes=104857600 \
+render "${OP[@]}" "${SCRAPED[@]}" --set natsBootstrap.securitySignals.maxBytes=2147483648 --set natsBootstrap.securitySignalsVolume.maxBytes=104857600 \
   > "$TMP/stream-custom.yaml"
-render "${OP[@]}" --set natsBootstrap.securitySignalsVolume.maxBytes=-1 > "$TMP/stream-content-only.yaml"
+render "${OP[@]}" "${SCRAPED[@]}" --set natsBootstrap.securitySignalsVolume.maxBytes=-1 > "$TMP/stream-content-only.yaml"
 
 # Fractions from a values file (where they are numbers; --set makes them strings).
 printf 'llmGateway:\n  metrics:\n    prometheusRule:\n      blockSpike: {baselineMultiple: 2.5}\n      streamNearlyFull: {fraction: 0.9}\n' > "$TMP/fractions.yaml"
-chart "${OP[@]}" --show-only "$TEMPLATE" -f "$TMP/fractions.yaml" --set llmGateway.metrics.prometheusRule.labels.release=prom \
+chart "${OP[@]}" "${SCRAPED[@]}" --show-only "$TEMPLATE" -f "$TMP/fractions.yaml" --set llmGateway.metrics.prometheusRule.labels.release=prom \
+  --set 'llmGateway.metrics.prometheusRule.labels.app\.kubernetes\.io/name=custom' \
   --set-string llmGateway.metrics.prometheusRule.blockSpike.window=30m --set llmGateway.metrics.prometheusRule.blockSpike.above=100 \
   --set-string llmGateway.metrics.prometheusRule.failOpen.window=5m --set-string llmGateway.metrics.prometheusRule.evidenceDropped.window=15m \
   --set-string llmGateway.metrics.prometheusRule.streamNearlyFull.for=10m \
   --set-string global.publicUrl=https://elitea.example.invalid > "$TMP/custom.yaml"
-render "${OP[@]}" --set llmGateway.metrics.prometheusRule.blockSpike.baselineMultiple=0 > "$TMP/floor.yaml"
+render "${OP[@]}" "${SCRAPED[@]}" --set llmGateway.metrics.prometheusRule.blockSpike.baselineMultiple=0 > "$TMP/floor.yaml"
+[ "$(grep -c 'app.kubernetes.io/name:' "$TMP/custom.yaml")" = 1 ] || fail "a user label with a chart label's key renders twice"
 
 python3 - "$TMP" <<'PY'
 import sys, yaml
@@ -213,7 +222,7 @@ def stream(name, limit, frac="0.8"):
 want = {
     "EliteaGuardrailBlockSpike": (
         f'(sum (increase({BLOCKED}[10m])) > 20) and '
-        f'(sum (rate({BLOCKED}[10m])) > 3 * (sum (rate({BLOCKED}[1d] offset 10m)) or vector(0)))', None),
+        f'(sum (rate({BLOCKED}[10m])) > 3 * (avg_over_time(sum (rate({BLOCKED}[10m]))[1d:10m] offset 10m) or vector(0)))', None),
     "EliteaGuardrailFailOpen": (
         f'(sum by (stage) (increase({OPEN}[10m])) > 0) or '
         f'(sum by (stage) ({OPEN} unless last_over_time(gateway_guardrail_outcomes_total[1h] offset 10m)) > 0)', None),
@@ -266,12 +275,12 @@ if divisors(f"{tmp}/stream-content-only.yaml") != {"GATEWAY_SECURITY_SIGNALS": "
     fail("a stream without a byte limit still has an arm")
 
 custom = rule_of(f"{tmp}/custom.yaml")
-if custom["metadata"]["labels"].get("release") != "prom":
+if custom["metadata"]["labels"].get("release") != "prom" or custom["metadata"]["labels"].get("app.kubernetes.io/name") != "custom":
     fail("llmGateway.metrics.prometheusRule.labels is not on the PrometheusRule")
 c = alerts_of(custom)
 checks = [
     ("blockSpike", flat(c["EliteaGuardrailBlockSpike"]["expr"]) ==
-        f'(sum (increase({BLOCKED}[30m])) > 100) and (sum (rate({BLOCKED}[30m])) > 2.5 * (sum (rate({BLOCKED}[1d] offset 30m)) or vector(0)))'),
+        f'(sum (increase({BLOCKED}[30m])) > 100) and (sum (rate({BLOCKED}[30m])) > 2.5 * (avg_over_time(sum (rate({BLOCKED}[30m]))[1d:30m] offset 30m) or vector(0)))'),
     ("failOpen.window", "[5m]" in c["EliteaGuardrailFailOpen"]["expr"] and "offset 5m" in c["EliteaGuardrailFailOpen"]["expr"]),
     ("evidenceDropped.window", all("[15m]" in c[n]["expr"] and "offset 15m" in c[n]["expr"] and "10m" not in c[n]["expr"]
         for n in ("EliteaGuardrailVerdictsDropped", "EliteaGatewaySecuritySignalsDropped"))),
@@ -336,6 +345,9 @@ PY
   mutant_fails "$name" "$TMP/mutant.yaml"
 }
 mutant_fails "block spike without its baseline arm" "$TMP/rules-floor.yaml"
+mutate "block spike baseline spread over a whole day" \
+  'avg_over_time(sum (rate(gateway_refusals_total{reason="guardrail_blocked"}[10m]))[1d:10m] offset 10m)' \
+  'sum (rate(gateway_refusals_total{reason="guardrail_blocked"}[1d] offset 10m))'
 mutate "block spike floor lowered" '[10m])) > 20)' '[10m])) > 5)'
 mutate "fail-open on error_closed" 'outcome="error_open"' 'outcome="error_closed"'
 mutate "fail-open without its late-series arm" \

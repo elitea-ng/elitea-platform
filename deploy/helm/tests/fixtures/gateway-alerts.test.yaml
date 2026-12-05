@@ -41,6 +41,18 @@ tests:
       - eval_time: 1452m
         alertname: EliteaGuardrailBlockSpike
         exp_alerts: []
+  # WARM-UP: three hours of history at a steady 4 blocks a minute (a new
+  # install). 40 in the window is above the floor, but the baseline is the
+  # average over the hours there are, not 3 hours spread over a day: it
+  # does not fire.
+  - interval: 1m
+    input_series:
+      - series: 'gateway_refusals_total{reason="guardrail_blocked",pod="gw-a"}'
+        values: '0+4x200'
+    alert_rule_test:
+      - eval_time: 180m
+        alertname: EliteaGuardrailBlockSpike
+        exp_alerts: []
   # BASELINE ONLY: no block for a day, then about 10 in the window. Far
   # above a baseline of 0, but under the floor: it does not fire.
   - interval: 1m

@@ -22,13 +22,13 @@ The LLM gateway serves its own counters on its `/metrics` (port `http`, `:8083`)
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
-| `EliteaGuardrailBlockSpike` | More than 20 guardrail blocks in 10 minutes, and a block rate over 3 times the rate of the 24 hours before. | warning |
+| `EliteaGuardrailBlockSpike` | More than 20 guardrail blocks in 10 minutes, and a block rate over 3 times the average rate of the 24 hours before. | warning |
 | `EliteaGuardrailFailOpen` | A guardrail detector failed on a fail-open entry, so a request was served without its inspection. | warning |
 | `EliteaGuardrailVerdictsDropped` | Guardrail verdict rows or request-log rows were dropped unwritten. | warning |
 | `EliteaGatewaySecuritySignalsDropped` | The gateway dropped a security signal from its queue or could not publish one. | warning |
 | `EliteaSecuritySignalStreamNearlyFull` | A gateway signal stream holds more than 80% of its byte limit, for 5 minutes. | warning |
 
-The stream alert reads the NATS exporter's `nats_stream_total_bytes`, so it renders only where the bundled exporter is on (`nats.promExporter.enabled`, the default) or where you set `llmGateway.metrics.prometheusRule.streamNearlyFull.exporterScrapedExternally` because your own exporter is scraped.
+The stream alert reads the NATS exporter's `nats_stream_total_bytes`, so it renders only where that exporter is scraped: the bundled exporter with its PodMonitor (`nats.promExporter.enabled`, on by default, and `nats.promExporter.podMonitor.enabled`, OFF by default), or with `llmGateway.metrics.prometheusRule.streamNearlyFull.exporterScrapedExternally` set because your own scrape covers the exporter. **By default the stream alert is not rendered**: turn on the exporter's PodMonitor where the Prometheus Operator runs to get it.
 
 The Alertmanager `severity` label is separate from the signal's severity. Route the alerts to your on-call: Elitea does not page a person.
 
@@ -49,7 +49,7 @@ The thresholds are conservative defaults, not measured values: they are set to s
 | `llmGateway.metrics.prometheusRule.failOpen.window` and `.evidenceDropped.window` | `10m` | You want the alert to stay open longer. | You want it to resolve sooner. Both fire on the first event, whatever the window. |
 | `llmGateway.metrics.prometheusRule.streamNearlyFull.fraction` and `.for` | `0.8` for `5m` | A stream that is often near its limit during floods and drains on its own. | You want more time between the alert and a full stream. |
 
-`EliteaGuardrailBlockSpike` fires only when BOTH the floor and the baseline arm agree. A deployment with few blocks has a 24 hour baseline near 0, so the baseline arm agrees with almost anything and the floor decides. A deployment that blocks many requests every day can never fire on the baseline arm alone: a steady high rate is its own baseline. If your block rate grows steadily (a new policy, more users) and you want the floor alone to decide, set `baselineMultiple` to `0`. No history at all (a new install, a new Prometheus) reads as a baseline of 0.
+`EliteaGuardrailBlockSpike` fires only when BOTH the floor and the baseline arm agree. A deployment with few blocks has a 24 hour baseline near 0, so the baseline arm agrees with almost anything and the floor decides. A deployment that blocks many requests every day can never fire on the baseline arm alone: a steady high rate is its own baseline. If your block rate grows steadily (a new policy, more users) and you want the floor alone to decide, set `baselineMultiple` to `0`. The baseline is the average rate over the hours of the last day that have data, so a new install with a few hours of history compares with those hours; no history at all (a new install, a new Prometheus) reads as a baseline of 0, and the floor decides.
 
 The stream alert divides each stream's bytes by the byte limit the NATS bootstrap Job creates that stream with: `natsBootstrap.securitySignals.maxBytes` (1 GiB) for `GATEWAY_SECURITY_SIGNALS` and `natsBootstrap.securitySignalsVolume.maxBytes` (256 MiB) for `GATEWAY_SECURITY_SIGNALS_VOLUME`. Change those values and the alert follows; there is no second setting. A stream whose limit is `0` or `-1` (no limit) has no stream alert.
 
@@ -138,15 +138,15 @@ What happens to signals when one of the paths from a producer to the ledger fail
 
 ## EliteaAuthFailureBurst
 
-**What it means.** The detection rule `derived.authn_burst` fired in the last 10 minutes (`authFailureBurst.window`): ten failed sign-ins for one account within 5 minutes, or a client that the sign-in limiter kept refusing for 3 minutes in a row. The alert fires on the first derived signal and resolves one window after the last. It has no labels other than `severity`: the account and the client are in the signal, not in the alert. No data until E2.8 (issue 2367) ships the rule (see [Signals no producer raises yet](#signals-no-producer-raises-yet)).
+**What it means.** A `derived.authn_burst` signal was recorded in the last 10 minutes (`authFailureBurst.window`): the detection rule for repeated failed sign-ins fired. What counts as a burst (per account, per client, its thresholds and its severity) is the rule's definition, documented with the rule when it ships; this alert only reports that it fired. The alert fires on the first derived signal and resolves one window after the last. It has no labels other than `severity`: the account and the client are in the signal, not in the alert. No data until E2.8 (issue 2367) ships the rule (see [Signals no producer raises yet](#signals-no-producer-raises-yet)).
 
 It is not a detector of signed-out traffic. A request that carries no credential at all raises no signal, so a flood of anonymous requests never fires this alert. It counts failed attempts with a credential: a wrong password, a refused token, a limiter refusal.
 
 **What to check.**
 
 1. The derived signal in the ledger (see [Find a signal](#find-a-signal)): `signal_type = 'derived.authn_burst'`. It lists the failed attempts it stands for, and its subject is the account or the client key.
-2. Whether it is one account (a forgotten password, a stale token in a script) or many: several `derived.authn_burst` signals in a short time, or `derived.authn_spray`, point to an attempt against many accounts.
-3. `EliteaSecuritySignalHighSeverity` fires for the same signal (`derived.authn_burst` is `high`): handle the two as one event.
+2. Whether it is one account (a forgotten password, a stale token in a script) or many: several `derived.authn_burst` signals with different subjects in a short time point to an attempt against many accounts.
+3. If the derived signal is `high` or `critical` (see [Security signal types](/reference/security-signal-types)), `EliteaSecuritySignalHighSeverity` fires for it too: handle the two as one event.
 
 **What to do.** For one account, contact its owner and check its recent successful sign-ins. For an attempt against many accounts or from one client range, block the source at your edge and check the sign-in limiter's settings. Rotate any credential the attempts may have reached.
 
@@ -194,7 +194,7 @@ It is not a detector of signed-out traffic. A request that carries no credential
 
 1. The database: is it slow, full or refusing writes? The gateway log names the error.
 2. The request load: a burst can fill the request-log buffer.
-3. A rollout: rows left in the queue at shutdown are dropped. One drop per rollout is a slow shutdown, not a broken database.
+3. A rollout: rows still queued when a replica shuts down are dropped. That is a real loss of evidence, so the alert fires for it too (there is no rollout allowance: the counter has no reason label to tell a shutdown drop apart). A drop that coincides with a rollout means a replica stopped before its queue drained: check the pod's termination grace period and the database during the rollout.
 
 **What to do.** Fix the database or give the gateway more replicas. Rows that were dropped are not recovered.
 
