@@ -17,6 +17,11 @@ package guardrail
 //	row revision                      Row.Revision: SHA-256 of the stored row
 //	                                  and of each built-in pack it uses
 //	detector index                    the detector's place in the row
+//	part kind                         tool_result or envelope: a detector
+//	                                  may read the two differently
+//
+// A seam view of the injection heuristic (units.go) is kept under the
+// digests of the parts it reads, so a boundary is read once per run too.
 //
 // So the same text in two runs, two projects or two tenants never shares an
 // entry, a changed row or a changed built-in pack misses, and the cache
@@ -41,6 +46,11 @@ package guardrail
 // together (regex, the generic http adapter, the vendor adapters' units), a
 // cached part next to a part that is scanned is scanned again with it, so a
 // match across the two is still found.
+//
+// When a detector fails on the parts it scans, a row with fail mode open
+// still applies the detector's action to the findings the cache holds for
+// the request's other parts (with detector_error and partial_coverage), so
+// a known finding is never served unchecked because a new part failed.
 //
 // # Bounds
 //
@@ -93,6 +103,8 @@ type cacheKey struct {
 	digest   string
 	revision string
 	detector int
+	// kind is the part kind (or, for a seam, its view class).
+	kind PartKind
 }
 
 type cacheEntry struct {

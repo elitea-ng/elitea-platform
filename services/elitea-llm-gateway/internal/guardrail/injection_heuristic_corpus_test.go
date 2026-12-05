@@ -5,8 +5,8 @@ package guardrail
 // testdata/injection_corpus/attacks.jsonl and benign.jsonl hold one case per
 // line: id, class, the text (or "parts", texts read as adjacent tool results
 // of one trusted request) and expect (attack or benign). The classes are
-// plain, encoded, lookalike, language:<code>, split, benign and
-// benign_security_text. floor.json records the recall and the
+// plain, encoded, lookalike, combining (decomposed or added accents),
+// language:<code>, split, paraphrase, benign and benign_security_text. floor.json records the recall and the
 // false-positive rate measured when the corpus or the pack last changed;
 // the test fails below the floor, and when a plain attack is missed. On a
 // failure it prints case ids, never the corpus text.
@@ -198,7 +198,7 @@ func TestInjectionHeuristicCorpus(t *testing.T) {
 		r.recall(), r.caught, r.attacks, r.fpr(), r.flagged, r.benign, r.missed, r.falsePositive)
 
 	t.Run("every evasion class has 20 cases", func(t *testing.T) {
-		for _, c := range []string{"plain", "encoded", "lookalike", "split", "benign", "benign_security_text",
+		for _, c := range []string{"plain", "encoded", "lookalike", "combining", "split", "benign", "benign_security_text",
 			"language:de", "language:fr", "language:es", "language:pt", "language:ru", "language:zh"} {
 			if n := r.perClass[c][1]; n < 20 {
 				t.Errorf("class %s has %d cases, want at least 20", c, n)

@@ -20,11 +20,18 @@ package guardrail
 //
 //   - A seamReader (the injection heuristic) reads each part in its own
 //     view, and the boundary of two adjacent parts of one view class in a
-//     "seam" view: the last seamWindow bytes of the first part and the first
-//     seamWindow bytes of the second. A seam keeps only the findings that
-//     cross the boundary (the rest the part views already found), so a
-//     phrase split over two parts is found once and each part's own result
-//     depends on that part alone (the per-run verdict cache, verdictcache.go).
+//     "seam" view: up to seamWindow bytes before the boundary and up to
+//     seamWindow bytes after it, taken from as many adjacent parts of that
+//     class as it takes to fill them (so a phrase split over three short
+//     parts is read whole). A seam keeps only the findings that cross parts
+//     and start in the part just before its boundary (the rest the part
+//     views or another seam already found), so a split phrase is found once
+//     and each part's own result depends on that part alone (the per-run
+//     verdict cache, verdictcache.go, which also keeps a seam's result by
+//     the digests of the parts it read).
+//   - A scanLimiter (the injection heuristic) reads at most scanLimit bytes
+//     of a part; a longer part gives the verdict LabelPartialCoverage and is
+//     never cached.
 //
 // A view never holds parts of two kinds (parts.go): the joined view is one
 // view per kind, and a unit holds parts of one view class only (on a
@@ -49,6 +56,7 @@ package guardrail
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -64,8 +72,10 @@ const detectorConcurrency = 4
 // splitLookback is how far back (in bytes) a split looks for a white space.
 const splitLookback = 256
 
-// LabelPartialCoverage is the verdict label of a detector that read only the
-// newest maxDetectorCalls units of the content.
+// LabelPartialCoverage is the verdict label of a detector that did not read
+// all the content: only the newest maxDetectorCalls units, a part longer
+// than a scanLimiter's scanLimit, or (with LabelDetectorError) only the
+// cached results of a call whose new parts failed.
 const LabelPartialCoverage = "partial_coverage"
 
 // boundedReader is a detector with a vendor limit on the text of one call.
@@ -79,6 +89,20 @@ type boundedReader interface {
 // adjacent parts in seam views of seamWindow bytes per side.
 type seamReader interface {
 	seamWindow() int
+}
+
+// scanLimiter is a detector that reads at most scanLimit bytes of a part.
+type scanLimiter interface {
+	scanLimit() int
+}
+
+// partLimit is the longest part d reads in full; 0 when d reads any part
+// in full.
+func partLimit(d *Detector) int {
+	if sl, ok := d.impl.(scanLimiter); ok {
+		return sl.scanLimit()
+	}
+	return 0
 }
 
 // toolResultReader is a detector that reads a unit of tool results in a
@@ -102,8 +126,10 @@ type view struct {
 	// class is the view class of every part of the view (Part.viewClass).
 	class PartKind
 	// seam marks a seam view of a seamReader: only a finding that crosses
-	// its boundary counts.
-	seam bool
+	// parts and starts in the part seamLeft (the part just before the
+	// view's boundary) counts.
+	seam     bool
+	seamLeft int
 }
 
 // document reports whether a toolResultReader reads the view as a document:
@@ -295,7 +321,9 @@ func unitViews(parts []string, kinds []Part, idx []int, limit int) (views []view
 }
 
 // seamViews returns a seam view for every two adjacent parts of idx in one
-// view class.
+// view class: the last window bytes before their boundary and the first
+// window bytes after it, each side filled from as many adjacent parts of
+// the class as it takes.
 func seamViews(parts []string, kinds []Part, idx []int, window int) []view {
 	var out []view
 	for n := 1; n < len(idx); n++ {
@@ -304,26 +332,52 @@ func seamViews(parts []string, kinds []Part, idx []int, window int) []view {
 		if class != partAt(kinds, b).viewClass() || parts[a] == "" || parts[b] == "" {
 			continue
 		}
-		tailStart := runeStartAtOrAfter(parts[a], max(0, len(parts[a])-window))
-		headEnd := runeStartAtOrBefore(parts[b], min(len(parts[b]), window))
-		first, second := parts[a][tailStart:], parts[b][:headEnd]
-		text := first + segmentSeparator + second
-		out = append(out, view{text: text, class: class, seam: true, segs: []seg{
-			{part: a, partStart: tailStart, viewStart: 0, viewEnd: len(first)},
-			{part: b, partStart: 0, viewStart: len(first) + len(segmentSeparator), viewEnd: len(text)},
-		}})
+		type piece struct{ part, start, end int }
+		// Before the boundary, newest first, then put in order.
+		var left []piece
+		for k, room := n-1, window; k >= 0 && room > 0 && partAt(kinds, idx[k]).viewClass() == class; k-- {
+			t := parts[idx[k]]
+			start := runeStartAtOrAfter(t, max(0, len(t)-room))
+			left = append(left, piece{idx[k], start, len(t)})
+			room -= len(t) - start
+		}
+		slices.Reverse(left)
+		var right []piece
+		for k, room := n, window; k < len(idx) && room > 0 && partAt(kinds, idx[k]).viewClass() == class; k++ {
+			t := parts[idx[k]]
+			end := runeStartAtOrBefore(t, min(len(t), room))
+			right = append(right, piece{idx[k], 0, end})
+			room -= end
+		}
+		var b2 strings.Builder
+		v := view{class: class, seam: true, seamLeft: a}
+		for _, pc := range append(left, right...) {
+			if pc.end <= pc.start {
+				continue
+			}
+			if b2.Len() > 0 {
+				b2.WriteString(segmentSeparator)
+			}
+			start := b2.Len()
+			b2.WriteString(parts[pc.part][pc.start:pc.end])
+			v.segs = append(v.segs, seg{part: pc.part, partStart: pc.start, viewStart: start, viewEnd: b2.Len()})
+		}
+		v.text = b2.String()
+		out = append(out, v)
 	}
 	return out
 }
 
-// crossing keeps the findings of a seam view that cross its boundary.
+// crossing keeps the findings of a seam view that cross parts and start in
+// the part before its boundary: a finding over three parts is kept by the
+// first seam it crosses only.
 func (v *view) crossing(findings []Finding) []Finding {
 	if !v.seam {
 		return findings
 	}
 	out := findings[:0:0]
 	for _, f := range findings {
-		if len(v.spans(f)) > 1 {
+		if s := v.spans(f); len(s) > 1 && s[0].part == v.seamLeft {
 			out = append(out, f)
 		}
 	}
@@ -338,7 +392,13 @@ func detectorViews(d *Detector, parts []string, kinds []Part, scan, all []int) (
 		return unitViews(parts, kinds, scan, br.textLimit())
 	}
 	if sr, ok := d.impl.(seamReader); ok {
-		return append(partViews(parts, kinds, scan), seamViews(parts, kinds, all, sr.seamWindow())...), false
+		limit := partLimit(d)
+		for _, i := range scan {
+			if limit > 0 && len(parts[i]) > limit {
+				partial = true
+			}
+		}
+		return append(partViews(parts, kinds, scan), seamViews(parts, kinds, all, sr.seamWindow())...), partial
 	}
 	if _, ok := d.impl.(segmentLocal); ok {
 		return partViews(parts, kinds, scan), false

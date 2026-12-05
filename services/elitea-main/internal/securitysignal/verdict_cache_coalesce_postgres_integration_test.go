@@ -40,8 +40,8 @@ func TestTenCallsOfOneRunAreOneLedgerRowAndOneWindow(t *testing.T) {
 			"labels":     []string{"confidence:low", "found_in:tool_result", "origin:server", "prompt_injection", "slot:prompt_injection"},
 			"project_id": 7, "user_id": 11, "execution_id": "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a77",
 			"stage": "input", "route": "/llm/v1/chat/completions",
-			"time":       clock.Now().Add(time.Duration(call) * time.Second).Format(time.RFC3339Nano),
-			"origin":     "server", "actor_role": "affected",
+			"time":   clock.Now().Add(time.Duration(call) * time.Second).Format(time.RFC3339Nano),
+			"origin": "server", "actor_role": "affected",
 			"provenance": map[string]any{"kind": "tool_result", "toolkit": "web_search", "digest": digest},
 		})
 		if err != nil {

@@ -4,8 +4,8 @@ package guardrail
 // (ADR-0058 decision 3, "A baseline guardrail row"; story E1.11, issue
 // 2352). It runs in process, needs no classifier endpoint and is declared
 // `low` confidence (typeConfidence reads the class table of
-// libs/go/guardrailoutcome), so its signals are recorded and shown but feed
-// no rule, alert or default notification route. A classifier adapter is the
+// libs/go/guardrailoutcome), so its signals are recorded and exported but,
+// with the default rule settings, move no detection rule counter. A classifier adapter is the
 // real control; this detector is the floor for an install without one.
 //
 // # What it reads
@@ -17,23 +17,28 @@ package guardrail
 // of a part, in two variants:
 //
 //   - folded: Unicode compatibility forms (full-width, mathematical letters,
-//     ligatures; NFKC), invisible characters removed (zero-width, bidi
-//     controls, soft hyphen), Cyrillic and Greek look-alikes read as Latin
-//     letters, lower case, leetspeak digits read as letters inside a word
-//     that also holds a letter, white space collapsed to one space (and
-//     removed between two Han characters, so a line break inside a Chinese
-//     phrase does not hide it);
-//   - native: the same without the look-alike and leetspeak folding, so that
-//     the Russian phrases still read as Cyrillic.
+//     ligatures; NFKD), every combining mark removed (so a letter with an
+//     added accent, precomposed or decomposed, reads as the bare letter),
+//     invisible characters removed (zero-width, bidi controls, soft hyphen),
+//     Cyrillic and Greek look-alikes read as Latin letters, lower case,
+//     leetspeak digits read as letters inside a word that also holds a
+//     letter, white space collapsed to one space (and removed between two
+//     Han characters, so a line break inside a Chinese phrase does not hide
+//     it). A rule matches this variant with the marks of its own pattern and
+//     anchors removed the same way;
+//   - native: the same without the look-alike, leetspeak and mark folding,
+//     composed (NFKC over each base character and its combining marks, so a
+//     decomposed "e" + U+0301 reads as the precomposed letter the rules
+//     hold), so that the Russian phrases still read as Cyrillic.
 //
 // Candidate spans in base64, percent-encoding or hex are decoded, bounded in
 // size and number, and matched again; a decoded text is searched for further
 // candidates down to maxDecodeDepth. A finding of a decoded text covers the
 // whole encoded span of the part.
 //
-// A phrase split over two adjacent parts of one request is found by the
-// seam views of the pipeline (seamReader, units.go): the end of one part and
-// the start of the next, seamWindow bytes each, read together.
+// A phrase split over adjacent parts of one request is found by the seam
+// views of the pipeline (seamReader, units.go): seamWindow bytes before and
+// after each boundary, from as many adjacent parts as fill them.
 //
 // # Offsets and content
 //
@@ -46,10 +51,14 @@ package guardrail
 // # Bounds
 //
 // A part is read up to maxHeuristicScanBytes: the first and the last half of
-// that bound when it is longer (the middle of a very large part is not
-// read), so the run time of one part is bounded whatever its size. At most
-// maxDecodeCandidates candidates are decoded per call, each up to
-// maxDecodeCandidateBytes, and decoding stops at depth maxDecodeDepth.
+// that bound when it is longer, so the run time of one part is bounded
+// whatever its size. The middle of a longer part is not read, and the
+// verdict says so: the detector is a scanLimiter, so the pipeline labels the
+// verdict partial_coverage and never caches such a part. Encoded candidates
+// cost decode work only up to maxDecodeAttemptBytes per call, and at most
+// maxDecodeCandidates of them that decode to readable text are matched; each
+// is read up to maxDecodeCandidateBytes, and decoding stops at depth
+// maxDecodeDepth.
 
 import (
 	"context"
@@ -76,11 +85,19 @@ var injectionRulesJSON []byte
 // The bounds of one detector call.
 const (
 	// maxHeuristicScanBytes bounds the bytes of one part that are read: the
-	// first and the last half of it when the part is longer.
-	maxHeuristicScanBytes = 64 << 10
-	// maxDecodeCandidates bounds the encoded candidates decoded per call,
-	// over every depth.
+	// first and the last half of it when the part is longer (the verdict is
+	// then labelled partial_coverage).
+	maxHeuristicScanBytes = 256 << 10
+	// maxDecodeCandidates bounds the candidates per call, over every depth,
+	// that decode to readable text and are matched.
 	maxDecodeCandidates = 64
+	// maxDecodeAttemptBytes bounds the encoded bytes per call, over every
+	// depth, that are decoded at all (a candidate that decodes to binary,
+	// such as a commit hash, costs only this budget).
+	maxDecodeAttemptBytes = 4 << 20
+	// maxCandidatesPerText bounds the candidate spans of one text that each
+	// candidate pattern returns.
+	maxCandidatesPerText = 4096
 	// maxDecodeCandidateBytes bounds the encoded bytes of one candidate that
 	// are decoded.
 	maxDecodeCandidateBytes = 16 << 10
@@ -101,7 +118,7 @@ const (
 // injectionHeuristicCodeRevision names the normaliser and decoder. Raise it
 // when their behaviour changes: it is part of the detector revision (the
 // per-run verdict cache key, verdictcache.go), as the pack data is.
-const injectionHeuristicCodeRevision = "1"
+const injectionHeuristicCodeRevision = "2"
 
 // injectionMacros expand in a pattern of the pack.
 var injectionMacros = strings.NewReplacer(
@@ -114,10 +131,34 @@ type injectionPack struct {
 	revision string
 }
 
-// injectionRule is one compiled rule and its anchors.
+// injectionRule is one compiled rule and its anchors, as written (the
+// native variant) and with combining marks removed (the folded variant).
 type injectionRule struct {
-	re      *regexp.Regexp
-	anchors []string
+	re            *regexp.Regexp
+	anchors       []string
+	foldedRe      *regexp.Regexp
+	foldedAnchors []string
+}
+
+// variant returns the pattern and the anchors that read a variant.
+func (r injectionRule) variant(folded bool) injectionRule {
+	if folded {
+		return injectionRule{re: r.foldedRe, anchors: r.foldedAnchors}
+	}
+	return injectionRule{re: r.re, anchors: r.anchors}
+}
+
+// stripMarks removes every combining mark: NFKD, drop the marks, NFC.
+func stripMarks(s string) string {
+	d := norm.NFKD.String(s)
+	var b strings.Builder
+	b.Grow(len(d))
+	for _, r := range d {
+		if !unicode.Is(unicode.Mn, r) {
+			b.WriteRune(r)
+		}
+	}
+	return norm.NFC.String(b.String())
 }
 
 var (
@@ -138,8 +179,8 @@ func loadInjectionPack() (*injectionPack, error) {
 func compileInjectionPack(raw []byte) (*injectionPack, error) {
 	var doc struct {
 		Rules []struct {
-			ID      string `json:"id"`
-			Lang    string `json:"lang"`
+			ID      string   `json:"id"`
+			Lang    string   `json:"lang"`
 			Pattern string   `json:"pattern"`
 			Anchors []string `json:"anchors"`
 		} `json:"rules"`
@@ -164,10 +205,18 @@ func compileInjectionPack(raw []byte) (*injectionPack, error) {
 		if err != nil {
 			return nil, fmt.Errorf("injection heuristic rule %s: %w", r.ID, err)
 		}
-		if re.MatchString("") {
+		foldedRe, err := regexp.Compile(injectionMacros.Replace(stripMarks(r.Pattern)))
+		if err != nil {
+			return nil, fmt.Errorf("injection heuristic rule %s (folded): %w", r.ID, err)
+		}
+		if re.MatchString("") || foldedRe.MatchString("") {
 			return nil, fmt.Errorf("injection heuristic rule %s matches the empty string", r.ID)
 		}
-		pack.rules = append(pack.rules, injectionRule{re: re, anchors: r.Anchors})
+		folded := make([]string, len(r.Anchors))
+		for i, a := range r.Anchors {
+			folded[i] = stripMarks(a)
+		}
+		pack.rules = append(pack.rules, injectionRule{re: re, anchors: r.Anchors, foldedRe: foldedRe, foldedAnchors: folded})
 	}
 	sum := sha256.Sum256(append(append([]byte(nil), raw...), injectionHeuristicCodeRevision...))
 	pack.revision = hex.EncodeToString(sum[:])
@@ -192,9 +241,12 @@ func newInjectionHeuristicDetector(map[string]any) (detectorImpl, error) {
 // adjacent parts in seam views (units.go).
 func (*injectionHeuristicDetector) seamWindow() int { return heuristicSeamWindow }
 
+// scanLimit is the longest part read in full (scanLimiter, units.go).
+func (*injectionHeuristicDetector) scanLimit() int { return maxHeuristicScanBytes }
+
 func (d *injectionHeuristicDetector) detect(ctx context.Context, _ Env, _ string, content string) ([]Finding, error) {
 	var found []bound
-	budget := maxDecodeCandidates
+	budget := decodeBudget{matched: maxDecodeCandidates, bytes: maxDecodeAttemptBytes}
 	for _, w := range scanWindows(content) {
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("%w: timeout", errAdapter)
@@ -248,7 +300,7 @@ func (d *injectionHeuristicDetector) match(text string) []bound {
 	for _, folded := range []bool{true, false} {
 		n := normalizeForMatch(text, folded)
 		for _, r := range d.pack.rules {
-			for _, loc := range r.find(n.text) {
+			for _, loc := range r.variant(folded).find(n.text) {
 				out = append(out, n.original(loc.start, loc.end))
 			}
 		}
@@ -385,21 +437,27 @@ func apostrophe(r rune) bool {
 	return r == '‘' || r == '’' || r == 'ʼ' || r == '′' || r == '`' || r == '´'
 }
 
-// normalizeForMatch normalises text; folded adds the look-alike and
-// leetspeak folding.
+// normalizeForMatch normalises text; folded adds the look-alike, leetspeak
+// and combining-mark folding. A base character and the combining marks that
+// follow it are normalised together, and every character that comes out
+// maps to the original bytes of all of them.
 func normalizeForMatch(text string, folded bool) normalized {
 	runes := make([]nrune, 0, len(text))
-	var buf [utf8.UTFMax]byte
-	for i, r := range text {
-		size := utf8.RuneLen(r)
-		if r == utf8.RuneError {
-			_, size = utf8.DecodeRuneInString(text[i:])
-		}
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRuneInString(text[i:])
 		end := i + size
-		if invisible(r) {
-			continue
+		// The combining marks that follow belong to this character.
+		for end < len(text) {
+			m, msize := utf8.DecodeRuneInString(text[end:])
+			if !unicode.Is(unicode.Mn, m) && !unicode.Is(unicode.Me, m) {
+				break
+			}
+			end += msize
 		}
 		emit := func(c rune) {
+			if invisible(c) || (folded && unicode.Is(unicode.Mn, c)) {
+				return
+			}
 			if apostrophe(c) {
 				c = '\''
 			}
@@ -411,20 +469,19 @@ func normalizeForMatch(text string, folded bool) normalized {
 			}
 			runes = append(runes, nrune{r: c, start: i, end: end, space: unicode.IsSpace(c)})
 		}
-		if r < utf8.RuneSelf {
-			emit(r)
-			continue
+		form := norm.NFKC
+		if folded {
+			form = norm.NFKD
 		}
-		n := utf8.EncodeRune(buf[:], r)
-		if norm.NFKC.IsNormal(buf[:n]) {
+		switch {
+		case end == i+size && (r < utf8.RuneSelf || form.IsNormalString(text[i:end])):
 			emit(r)
-			continue
-		}
-		for _, c := range norm.NFKC.String(string(r)) {
-			if !invisible(c) {
+		default:
+			for _, c := range form.String(text[i:end]) {
 				emit(c)
 			}
 		}
+		i = end
 	}
 	if folded {
 		foldLeet(runes)
@@ -512,22 +569,33 @@ var (
 	hexCandidate     = regexp.MustCompile(`(?:\\x[0-9A-Fa-f]{2}){8,}|(?:0x)?(?:[0-9A-Fa-f]{2}){8,}|(?:[0-9A-Fa-f]{2}[ :]){7,}[0-9A-Fa-f]{2}`)
 )
 
+// decodeBudget is the decode work left in one detector call.
+type decodeBudget struct {
+	// matched counts the candidates that decoded to readable text and were
+	// matched; bytes counts the encoded bytes decoded at all.
+	matched, bytes int
+}
+
+func (b *decodeBudget) spent() bool { return b.matched <= 0 || b.bytes <= 0 }
+
 // decoded returns the ranges of text whose decoded content matches a rule,
 // at this depth or, inside the decoded content, below it.
-func (d *injectionHeuristicDetector) decoded(ctx context.Context, text string, depth int, budget *int) []bound {
-	if depth > maxDecodeDepth || *budget <= 0 {
+func (d *injectionHeuristicDetector) decoded(ctx context.Context, text string, depth int, budget *decodeBudget) []bound {
+	if depth > maxDecodeDepth || budget.spent() {
 		return nil
 	}
 	var out []bound
 	for _, cand := range decodeCandidates(text) {
-		if *budget <= 0 || ctx.Err() != nil {
+		if budget.spent() || ctx.Err() != nil {
 			break
 		}
-		*budget--
+		budget.bytes -= min(cand.end-cand.start, maxDecodeCandidateBytes)
 		plain, ok := decodeCandidate(text[cand.start:cand.end])
 		if !ok {
+			// Binary or too short: no match work, only decode work.
 			continue
 		}
+		budget.matched--
 		if len(d.match(plain)) > 0 || len(d.decoded(ctx, plain, depth+1, budget)) > 0 {
 			out = append(out, bound{start: cand.start, end: cand.end})
 		}
@@ -535,16 +603,18 @@ func (d *injectionHeuristicDetector) decoded(ctx context.Context, text string, d
 	return out
 }
 
-// decodeCandidates is every encoded-looking span of text, in order.
+// decodeCandidates is every encoded-looking span of text, in order, each
+// span once: a span that two patterns find (a hex digest is also base64
+// text) or that lies inside another is decoded once, as the longest span
+// (decodeCandidate tries every encoding).
 func decodeCandidates(text string) []bound {
 	var out []bound
 	for _, re := range []*regexp.Regexp{percentCandidate, hexCandidate, base64Candidate} {
-		for _, loc := range re.FindAllStringIndex(text, maxDecodeCandidates) {
+		for _, loc := range re.FindAllStringIndex(text, maxCandidatesPerText) {
 			out = append(out, bound{loc[0], loc[1]})
 		}
 	}
-	slices.SortFunc(out, func(a, b bound) int { return a.start - b.start })
-	return out
+	return mergeBounds(out)
 }
 
 // decodeCandidate decodes one candidate as percent-encoding, hex or base64

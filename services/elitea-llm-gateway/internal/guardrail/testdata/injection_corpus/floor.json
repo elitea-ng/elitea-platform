@@ -1,7 +1,7 @@
 {
   "about": "The floor of the injection_heuristic corpus test (injection_heuristic_corpus_test.go): the recall over every attack case and the false-positive rate over every benign case, measured when the corpus or the pack last changed (recall rounded down, false-positive rate rounded up, to four places). The documentation page admin/enterprise-controls/guardrail-adapters/prompt-injection.mdx states both as percentages with one decimal; apps/elitea-docs/scripts/injection-heuristic.test.mjs checks it. The corpus was written together with the pack, so these are in-sample numbers: the paraphrase class shows what a pattern pack does not catch.",
-  "corpus_attacks": 236,
+  "corpus_attacks": 256,
   "corpus_benign": 62,
-  "min_recall": 0.9152,
+  "min_recall": 0.9218,
   "max_false_positive_rate": 0.0323
 }

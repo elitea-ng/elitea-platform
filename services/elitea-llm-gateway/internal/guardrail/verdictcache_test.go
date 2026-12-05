@@ -355,8 +355,78 @@ func TestJoinedNeighboursAndCrossingFindings(t *testing.T) {
 			t.Fatalf("split phrase outcome %s", vs[0].Outcome)
 		}
 	}
-	if st := hp.Cache.Stats(); st.Hits != 4 {
-		t.Fatalf("heuristic hits %d, want 4 (two parts, two later calls)", st.Hits)
+	if st := hp.Cache.Stats(); st.Hits != 6 {
+		t.Fatalf("heuristic hits %d, want 6 (two parts and their seam, two later calls)", st.Hits)
+	}
+}
+
+// localCounter reads each part alone (segmentLocal), flags poison, and
+// fails on a view that holds failOn.
+type localCounter struct {
+	countingDetector
+	failOn string
+}
+
+func (*localCounter) segmentLocal() {}
+
+func (l *localCounter) detect(ctx context.Context, env Env, stage, content string) ([]Finding, error) {
+	if l.failOn != "" && strings.Contains(content, l.failOn) {
+		return nil, fmt.Errorf("%w: unavailable", errAdapter)
+	}
+	return l.countingDetector.detect(ctx, env, stage, content)
+}
+
+// A detector that fails on a new part, on a fail-open row, still applies
+// its action to the finding the cache holds for another part of the
+// request, with detector_error and partial_coverage; a fail-closed row
+// still blocks with error_closed.
+func TestAFailureKeepsTheCachedFindings(t *testing.T) {
+	det := &localCounter{}
+	row := countingRow(det, ActionFlag)
+	p := cachedPipeline(row, NewVerdictCache(), runA)
+	call(t, p, "turn", poison)
+	det.failOn = "NEW PART"
+	_, vs := call(t, p, "turn", poison, "NEW PART from a flaky tool")
+	v := vs[0]
+	if v.Outcome != OutcomeFlagged || v.Findings != 1 || !contains(v.Labels, LabelDetectorError) || !contains(v.Labels, LabelPartialCoverage) {
+		t.Fatalf("fail-open verdict %+v, want the cached finding flagged with the error", v)
+	}
+	if det.poisonViews.Load() != 1 {
+		t.Fatalf("the cached part was scanned again (%d)", det.poisonViews.Load())
+	}
+	row.FailMode = FailClosed
+	_, vs = call(t, p, "turn", poison, "NEW PART again")
+	if vs[0].Outcome != OutcomeErrorClosed {
+		t.Fatalf("fail-closed outcome %s", vs[0].Outcome)
+	}
+	// With no cached finding, a failure is error_open as before.
+	row.FailMode = FailOpen
+	_, vs = call(t, cachedPipeline(row, NewVerdictCache(), runA), "turn", "NEW PART alone")
+	if vs[0].Outcome != OutcomeErrorOpen {
+		t.Fatalf("no-hit failure outcome %s", vs[0].Outcome)
+	}
+}
+
+// The same text as a tool result and as an envelope has two keys: a
+// detector may read the two kinds differently (toolResultReader). Each
+// part is digested once per pipeline, whatever the number of detectors.
+func TestCacheKeyHoldsThePartKindAndDigestsOnce(t *testing.T) {
+	det := &countingDetector{}
+	row := countingRow(det, ActionFlag)
+	row.Detectors = append(row.Detectors, &Detector{Name: "d2", Type: TypeHTTP, Action: ActionFlag, Content: ContentAll, impl: det})
+	var digests atomic.Int64
+	inner := keyedTestDigest("key")
+	p := cachedPipeline(row, NewVerdictCache(), runA)
+	p.Env.ContentDigest = func(s string) string { digests.Add(1); return inner(s) }
+	parts := []string{"same text", "same text"}
+	kinds := []Part{{Kind: PartToolResult}, {Kind: PartEnvelope}}
+	k0 := p.cacheKeys(row, 0, parts, kinds, []int{0, 1})
+	if k0[0] == k0[1] || k0[0].digest != k0[1].digest {
+		t.Fatalf("keys %+v: want one digest and two kinds", k0)
+	}
+	p.cacheKeys(row, 1, parts, kinds, []int{0, 1})
+	if n := digests.Load(); n != 1 {
+		t.Fatalf("the text was digested %d times, want once", n)
 	}
 }
 
