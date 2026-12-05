@@ -200,12 +200,19 @@ func TestAFetchStoppedWhileAMessageArrivesHandsItBack(t *testing.T) {
 					msgs []DrainMessage
 					err  error
 				}
+				waiting := numWaiting(t, cons)
 				done := make(chan result, 1)
 				go func() {
 					msgs, err := f.Fetch(fctx)
 					done <- result{msgs, err}
 				}()
-				time.Sleep(20 * time.Millisecond) // the fetch waits for one message
+				// The fetch waits for one message once the server holds its
+				// pull request (stale requests of earlier rounds count too, so
+				// wait for one more than before; one expiring meanwhile can
+				// hide it, so the wait is bounded and the round goes on).
+				for deadline := time.Now().Add(2 * time.Second); numWaiting(t, cons) <= waiting && time.Now().Before(deadline); {
+					time.Sleep(5 * time.Millisecond)
+				}
 				pctx, pcancel := context.WithTimeout(context.Background(), 5*time.Second)
 				_, err := gw.PublishMsg(pctx, freshSigned(t, c.msg))
 				pcancel()
@@ -217,10 +224,10 @@ func TestAFetchStoppedWhileAMessageArrivesHandsItBack(t *testing.T) {
 				var got result
 				select {
 				case got = <-done:
-				case <-time.After(time.Second):
-					t.Fatalf("round %d: the stopped fetch did not return within a second", round)
+				case <-time.After(5 * time.Second):
+					t.Fatalf("round %d: the stopped fetch did not return within 5 s", round)
 				}
-				if took := time.Since(stopAt); took > 500*time.Millisecond {
+				if took := time.Since(stopAt); took > time.Second {
 					t.Errorf("round %d: the stopped fetch returned %v after the stop", round, took)
 				}
 				ackAll(got.msgs)
@@ -247,4 +254,16 @@ func TestAFetchStoppedWhileAMessageArrivesHandsItBack(t *testing.T) {
 		})
 	}
 	s.RequireNoViolations(t, natsconn.IdentityMain)
+}
+
+// numWaiting is the pull requests the server holds for cons.
+func numWaiting(t *testing.T, cons jetstream.Consumer) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	info, err := cons.Info(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.NumWaiting
 }

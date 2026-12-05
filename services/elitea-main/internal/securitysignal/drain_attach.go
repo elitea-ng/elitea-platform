@@ -106,7 +106,11 @@ type SignalConsumerBinder interface {
 }
 
 // jsDrainFetcher adapts a jetstream.Consumer to DrainFetcher.
-type jsDrainFetcher struct{ cons jetstream.Consumer }
+type jsDrainFetcher struct {
+	cons jetstream.Consumer
+	// logger reports a message handBack could not return (nil: discard).
+	logger *slog.Logger
+}
 
 // Fetch takes what is waiting, up to drainBatchSize, without waiting; when
 // nothing is, it waits for one message, up to drainFetchWait or until ctx
@@ -139,7 +143,9 @@ func (f jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 			}
 			out = append(out, m)
 		case <-ctx.Done():
-			go handBack(msgs)
+			// A message already in out is returned and settled by the
+			// caller (Drain.Run processes what a failed fetch delivered).
+			go handBack(msgs, f.logger)
 			return out, ctx.Err()
 		}
 	}
@@ -147,10 +153,15 @@ func (f jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 
 // handBack naks, for immediate redelivery, every message a pull request
 // still yields after its fetch stopped waiting, until the request ends
-// (within drainFetchWait and the client's one second of slack).
-func handBack(msgs <-chan jetstream.Msg) {
+// (within drainFetchWait and the client's one second of slack). A nak that
+// fails (the connection closed at shutdown) leaves the message to the ack
+// wait; that is logged.
+func handBack(msgs <-chan jetstream.Msg, logger *slog.Logger) {
 	for m := range msgs {
-		_ = m.Nak()
+		if err := m.Nak(); err != nil && logger != nil {
+			logger.Warn("security signal drain: a signal delivered as the drain stopped could not be handed back; it is redelivered after the consumer's ack wait",
+				"subject", m.Subject(), "err", err)
+		}
 	}
 }
 
@@ -195,7 +206,11 @@ func BindGatewaySignalDrain(ctx context.Context, js SignalConsumerBinder, cfg Dr
 	if err := cfg.Stream.verifyConsumer(info.Config); err != nil {
 		return nil, fmt.Errorf("consumer %s/%s: %w; it is configured by the nats-bootstrap Job — re-run it", stream, durable, err)
 	}
-	cfg.Fetch = jsDrainFetcher{cons: cons}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	cfg.Fetch = jsDrainFetcher{cons: cons, logger: logger.With("signal_stream", cfg.Stream.Label)}
 	return NewDrain(cfg)
 }
 
