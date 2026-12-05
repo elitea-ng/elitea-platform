@@ -56,7 +56,10 @@ const runtimeRefusalType = "access.authn_failed"
 
 // Labels of a runtime refusal (LabelReason is shared).
 const (
-	// LabelPlane is the runtime server that refused.
+	// LabelPlane is where an authentication refusal was decided: the runtime
+	// server that refused (control, output, workspace), a sign-in plane
+	// (form, oidc, saml), or the authentication middleware's credential
+	// source (session_cookie, bearer_token, ...).
 	LabelPlane = "plane:"
 	// LabelRPC is the refused gRPC method name.
 	LabelRPC = "rpc:"

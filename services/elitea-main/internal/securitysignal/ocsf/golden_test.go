@@ -561,3 +561,16 @@ func TestDerivedRefusalsFillAPIActivity(t *testing.T) {
 		}
 	}
 }
+
+// A failed sign-in that named a known account has an unknown actor and the
+// account as its target: the Authentication user is that account (#2357).
+func TestAFailedSignInForAKnownAccountNamesItAsTheUser(t *testing.T) {
+	typ, _ := securitysignal.Builtin().Lookup("access.authn_failed")
+	e := withClassFields(signalEnvelope(typ, typ.Severity[0], 1))
+	e.Actor = auditexport.Actor{Type: "unknown", ID: "unknown", Role: "subject"}
+	e.Target = &auditexport.Target{Type: "user", ID: "s_target"}
+	out, _ := mapped(t, e)
+	if out.ClassUID != ClassAuthentication || out.User == nil || out.User.UID != "s_target" || out.StatusID != statusFailure {
+		t.Fatalf("class %d user %+v status %d", out.ClassUID, out.User, out.StatusID)
+	}
+}

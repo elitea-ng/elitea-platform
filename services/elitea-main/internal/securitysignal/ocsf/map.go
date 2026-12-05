@@ -281,7 +281,14 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 	s := e.Signal
 	switch class {
 	case ClassAuthentication:
+		// The account the attempt was for: the actor when the person
+		// authenticated and was refused, else the affected account a failed
+		// sign-in named (target {type user}): OCSF's user is the account to
+		// authenticate, not necessarily who acted.
 		user := personActor(e.Actor)
+		if user == nil && e.Target != nil && e.Target.Type == "user" && e.Target.ID != "" {
+			user = &User{UID: e.Target.ID}
+		}
 		if user == nil {
 			return false
 		}

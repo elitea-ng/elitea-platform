@@ -74,8 +74,9 @@ func (a *signInAttempts) admit(w http.ResponseWriter, r *http.Request, stage bro
 	if !ok {
 		address = a.peerAddress(r, stage)
 	}
+	clientKey := browserapp.AttemptClientKey(address)
 	retryAfter, err := a.admitter.Admit(r.Context(), browserapp.BrowserAttempt{
-		ClientKey: browserapp.AttemptClientKey(address),
+		ClientKey: clientKey,
 		Stage:     stage,
 	})
 	if err == nil {
@@ -84,6 +85,9 @@ func (a *signInAttempts) admit(w http.ResponseWriter, r *http.Request, stage bro
 	if errors.Is(err, browserapp.ErrAttemptLimited) {
 		setSignInRetryAfter(w, retryAfter)
 		httperr.Write(w, r, slog.Default(), http.StatusTooManyRequests, faults.New(faults.AuthTooManyAttempts, err, slog.String("stage", string(stage))))
+		// One access.authn_throttled with the key the attempt was counted
+		// under, after the answer (ADR-0058 E2.1).
+		browserapp.RecordSignInThrottled(r, browserapp.PlaneOf(stage), stage, clientKey)
 		return false
 	}
 	httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err, slog.String("stage", string(stage))))
