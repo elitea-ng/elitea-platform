@@ -90,7 +90,7 @@ type AuditEventsConfig struct {
 // only after the sink settled it (accepted, or dead-lettered by the
 // pipeline), so a crash or an outage re-sends and never skips.
 //
-// admin_audit and run_steps have one position per sink (partition_key '').
+// admin_audit and run_steps have one position per sink (the empty partition_key).
 // A partitioned stream (streamSpec.partitioned; the signal stream of E0.8a,
 // issue 2335) has one position per partition: a pass serves its partitions
 // round robin, one batch each per round, and a partition whose batch fails
@@ -139,12 +139,12 @@ type AuditEventsRelay struct {
 type streamSpec struct {
 	stream string
 	// partitioned streams keep one position per chain partition; the others
-	// keep one position per sink, partition_key ''.
+	// keep one position per sink, the empty partition_key.
 	partitioned bool
 	// newestSQL selects the newest (export_txid, id) of the table, for a
 	// new sink's start position. A partitioned stream selects
 	// (partition_key, export_txid, id): the newest row of each partition,
-	// whose partition_key is never ''.
+	// whose partition_key is never empty.
 	newestSQL string
 	// legacySQL reads rows from before the table had export_txid ($1 id,
 	// $2 limit); empty when every row has one. Never set on a partitioned
@@ -157,7 +157,7 @@ type streamSpec struct {
 }
 
 // headsSQL selects (partition_key, export_txid, id): the newest row of each
-// partition, or for a stream of one position the newest row under ''.
+// partition, or for a stream of one position the newest row under the empty key.
 func (s streamSpec) headsSQL() string {
 	if s.partitioned {
 		return s.newestSQL
@@ -339,15 +339,15 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
 // ensureCursorsSQL gives a sink its start positions ($1 stream, $2 sink
 // names, $3 FromBeginning).
 //
-// Every stream has a '' row per sink. On a stream of one position it is the
+// Every stream has a row with the empty partition_key per sink. On a stream of one position it is the
 // position. On a partitioned stream it is the sink's start on the stream and
 // is never served or advanced: a partition that appears later starts there,
 // so its rows written after the sink started are delivered and older ones
 // stay history (E11.2b, issue 2711). A partitioned stream never names a
-// partition ''.
+// partition with the empty key.
 //
 // Without FromBeginning a new sink starts at the newest row this statement
-// can see (per partition, and the newest of all for the '' row), or at the
+// can see (per partition, and the newest of all for the empty-key row), or at the
 // snapshot's xmin when that is later. xmin alone is not enough: any
 // transaction open elsewhere in the cluster holds it below rows that are
 // already committed, and those rows would then be replayed as new. A row
@@ -545,7 +545,7 @@ func (r *AuditEventsRelay) drainSink(ctx context.Context, sink Sink) (int, error
 	}
 	active := listed[:0]
 	for _, partition := range listed {
-		// The '' row of a partitioned stream is the sink's start, not a
+		// The empty-key row of a partitioned stream is the sink's start, not a
 		// partition (ensureCursorsSQL).
 		if !r.spec.partitioned || partition != "" {
 			active = append(active, partition)
