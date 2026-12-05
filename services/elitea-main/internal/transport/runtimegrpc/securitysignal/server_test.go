@@ -169,7 +169,7 @@ func TestOutOfBoundsSignalsAreRefused(t *testing.T) {
 		{"a negative user id", ReasonActor, func(s *securityv1.ReportedSignalV1) { s.ActorUserId = -4 }},
 		{"a client key that is not an address", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "alice@example.com" }},
 		{"a full IPv6 address as client key", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "2001:db8::1" }},
-		{"an IPv6 prefix that is not a /64", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "2001:db8::/48" }},
+		{"an IPv6 prefix that is neither a /64 nor a /48", ReasonClientKey, func(s *securityv1.ReportedSignalV1) { s.ClientKey = "2001:db8::/56" }},
 		{"a client key on a type that is not access.*", ReasonClientKey, func(s *securityv1.ReportedSignalV1) {
 			s.Type, s.Disposition = "egress.host_refused", "blocked"
 		}},
