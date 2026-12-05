@@ -22,6 +22,13 @@ package signalpub
 //     nothing was published because signing is off (elitea-main refuses an
 //     unsigned message).
 //
+// Two queues, one per stream (ADR-0058 E1.20a, #2569; found by E1.21,
+// #2654): a signal for the volume stream (resource.*, access.authn_*) waits
+// in its own bounded queue, so a flood of rate-limit refusals fills that
+// queue and is dropped and counted there, and never takes the room of a
+// detection bound for the signal stream. The workers take the signal
+// stream's queue first. Each queue holds BufferSize signals.
+//
 // There is no retry (owner decision 2026-12-04): a full stream does not
 // drain within a retry window, and reconcile (E1.9a, #2350) backfills every
 // signal that has a table row. For the three types with none
@@ -43,16 +50,21 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/natsconn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/policy"
 )
 
 const (
-	// BufferSize bounds the queue (owner decision 2026-12-04). A signal is
-	// about 1 KB encoded, so a full buffer holds about 4 MB: large enough
+	// BufferSize bounds each of the two queues (owner decision 2026-12-04;
+	// one queue per stream since #2654). A signal is about 1 KB encoded, so
+	// a full queue holds about 4 MB, both about 8 MB: large enough
 	// for a burst of blocks (the request log's buffer has the same bound),
 	// small enough to stay memory-bounded when NATS is slow or away.
 	BufferSize = 4096
+	// volumeTurnAfter is the most signal-stream items a worker publishes in
+	// a row while volume signals wait; then one volume signal goes (#2654).
+	volumeTurnAfter = 16
 	// Workers is the number of publishing goroutines. A publish waits for
 	// the stream's acknowledgement (about a millisecond on a healthy
 	// server), so two workers carry several thousand signals a second, and
@@ -124,7 +136,9 @@ type Config struct {
 // Publisher is the non-blocking front of the signal stream. A nil
 // *Publisher is a working no-op (no NATS, or no key at start).
 type Publisher struct {
+	// queue is the signal stream's queue, volume the volume stream's.
 	queue    chan Signal
+	volume   chan Signal
 	signer   *Signer
 	trans    func() Transport
 	resolver AgentResolver
@@ -167,7 +181,7 @@ func NewPublisher(cfg Config) *Publisher {
 		cfg.Transport = func() Transport { return nil }
 	}
 	p := &Publisher{
-		queue: make(chan Signal, cfg.BufferSize), signer: cfg.Signer, trans: cfg.Transport,
+		queue: make(chan Signal, cfg.BufferSize), volume: make(chan Signal, cfg.BufferSize), signer: cfg.Signer, trans: cfg.Transport,
 		resolver: cfg.Resolver, logger: cfg.Logger, timeout: cfg.PublishTimeout,
 		done:    make(chan struct{}),
 		dropped: map[string]map[string]int64{}, failed: map[string]map[string]int64{},
@@ -191,8 +205,12 @@ func (p *Publisher) Publish(s Signal) {
 		p.drop(s.Type, ReasonStopped)
 		return
 	}
+	q := p.queue
+	if s.Type.Stream() == natsconn.SecuritySignalVolumeStreamLabel {
+		q = p.volume
+	}
 	select {
-	case p.queue <- s:
+	case q <- s:
 	default:
 		p.drop(s.Type, ReasonBufferFull)
 	}
@@ -224,14 +242,46 @@ func (p *Publisher) Stop(ctx context.Context) {
 
 func (p *Publisher) work() {
 	defer p.wg.Done()
+	// burst counts the signal-stream items taken in a row while the volume
+	// queue waited: after volumeTurnAfter of them, one volume item goes
+	// first, so a busy detection queue never starves the volume stream.
+	burst := 0
 	for {
+		// The signal stream's queue first: a detection never waits behind
+		// queued volume signals, except for one volume item after each
+		// burst of volumeTurnAfter.
+		if burst >= volumeTurnAfter {
+			burst = 0
+			select {
+			case s := <-p.volume:
+				p.handle(s)
+				continue
+			default:
+			}
+		}
 		select {
 		case s := <-p.queue:
+			if len(p.volume) > 0 {
+				burst++
+			} else {
+				burst = 0
+			}
+			p.handle(s)
+			continue
+		default:
+		}
+		burst = 0
+		select {
+		case s := <-p.queue:
+			p.handle(s)
+		case s := <-p.volume:
 			p.handle(s)
 		case <-p.done:
 			for {
 				select {
 				case s := <-p.queue:
+					p.handle(s)
+				case s := <-p.volume:
 					p.handle(s)
 				default:
 					return
