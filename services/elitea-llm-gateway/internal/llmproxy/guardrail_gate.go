@@ -154,7 +154,20 @@ func (h *Handler) guardrailPipeline(ctx *schemas.BifrostContext, provider, model
 	if len(rows) == 0 {
 		return nil, nil
 	}
-	return &guardrail.Pipeline{Stage: stage, Rows: rows, Env: h.guardrailEnv(), Collector: guardrailCollector(ctx)}, nil
+	return &guardrail.Pipeline{Stage: stage, Rows: rows, Env: h.guardrailEnv(), Collector: guardrailCollector(ctx),
+		Cache: h.verdictCache, Run: guardrailRun(ctx, sub)}, nil
+}
+
+// guardrailRun is the run whose cached detector results the request may
+// reuse (guardrail/verdictcache.go): the signed tenant, project and
+// execution id. A request without an execution id or a project caches
+// nothing.
+func guardrailRun(ctx *schemas.BifrostContext, sub policy.Subject) guardrail.RunScope {
+	run := guardrail.RunScope{Tenant: sub.TenantID, Execution: identityExecutionFromCtx(ctx)}
+	if sub.ProjectID > 0 {
+		run.Project = strconv.Itoa(sub.ProjectID)
+	}
+	return run
 }
 
 // unresolvedAgentRows records a verdict for each agent-scoped row that could

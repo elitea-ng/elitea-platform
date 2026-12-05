@@ -70,11 +70,14 @@ const (
 	// TypePersonalData is the built-in personal data rule pack (e-mail,
 	// phone number, payment card, IBAN); see personal_data.go.
 	TypePersonalData = "personal_data"
+	// TypeInjectionHeuristic is the built-in prompt-attack heuristic, a
+	// reviewed pattern pack with low confidence; see injection_heuristic.go.
+	TypeInjectionHeuristic = "injection_heuristic"
 )
 
 // DetectorTypes lists the detector types this gateway runs.
 func DetectorTypes() []string {
-	return []string{TypeRegex, TypeSecrets, TypePersonalData, TypeHTTP, TypeAzureContentSafety, TypeBedrockGuardrails, TypeModelArmor, TypeLlamaGuard, TypePresidio}
+	return []string{TypeRegex, TypeSecrets, TypePersonalData, TypeInjectionHeuristic, TypeHTTP, TypeAzureContentSafety, TypeBedrockGuardrails, TypeModelArmor, TypeLlamaGuard, TypePresidio}
 }
 
 // Bounds. elitea-main refuses a row outside them on write; the gateway refuses
@@ -119,6 +122,11 @@ type Row struct {
 	// Output rows never apply to embeddings.
 	ApplyToEmbeddings bool
 	StreamWindow      int
+	// Revision is the detector revision of the row (verdictcache.go): the
+	// SHA-256 of its name, its stored data and the built-in packs its
+	// detectors use. Part of the per-run verdict cache key; "" is never
+	// cached.
+	Revision string
 }
 
 // Detector is one configured detector of a row.
@@ -228,6 +236,7 @@ func ParseRow(name string, data map[string]any) (*Row, error) {
 		}
 		row.StreamWindow = int(n)
 	}
+	row.Revision = rowRevision(name, data, row.Detectors)
 	return row, nil
 }
 
@@ -271,6 +280,8 @@ func parseDetector(obj map[string]any) (*Detector, error) {
 		d.impl, err = newSecretsDetector(obj)
 	case TypePersonalData:
 		d.impl, err = newPersonalDataDetector(obj)
+	case TypeInjectionHeuristic:
+		d.impl, err = newInjectionHeuristicDetector(obj)
 	case TypeHTTP:
 		d.impl, err = newHTTPDetector(obj)
 	case TypeLlamaGuard:

@@ -57,6 +57,13 @@ const (
 	// DetectorFailure: a detector failed, or an agent-scoped entry could not
 	// be evaluated. The failure itself is a deterministic fact.
 	DetectorFailure = "detector-failure"
+	// DetectorInjectionHeuristic: the built-in prompt-attack heuristic (the
+	// gateway's injection_heuristic type, ADR-0058 decision 3 "A baseline
+	// guardrail row", E1.11 issue 2352), a reviewed pattern pack. Its
+	// confidence is low by the ADR (decision 1, signal.confidence): its
+	// signals are recorded and shown but feed no rule, alert or default
+	// notification route.
+	DetectorInjectionHeuristic = "injection-heuristic"
 )
 
 // DetectorClass is one declared detector class and its confidence.
@@ -76,6 +83,7 @@ func DetectorClasses() []DetectorClass {
 		{DetectorCustomPattern, ConfidenceLow},
 		{DetectorClassifier, ConfidenceMedium},
 		{DetectorFailure, ConfidenceHigh},
+		{DetectorInjectionHeuristic, ConfidenceLow},
 	}
 }
 
@@ -143,6 +151,7 @@ const (
 	DetectorTypeModelArmor         = "model_armor"
 	DetectorTypeLlamaGuard         = "llama_guard"
 	DetectorTypePresidio           = "presidio"
+	DetectorTypeInjectionHeuristic = "injection_heuristic"
 	DetectorTypeAgentScope         = "agent_scope"
 )
 
@@ -151,7 +160,7 @@ func DetectorTypes() []string {
 	return []string{
 		DetectorTypeRegex, DetectorTypeSecrets, DetectorTypePersonalData, DetectorTypeHTTP,
 		DetectorTypeAzureContentSafety, DetectorTypeBedrockGuardrails, DetectorTypeModelArmor,
-		DetectorTypeLlamaGuard, DetectorTypePresidio, DetectorTypeAgentScope,
+		DetectorTypeLlamaGuard, DetectorTypePresidio, DetectorTypeInjectionHeuristic, DetectorTypeAgentScope,
 	}
 }
 
@@ -274,6 +283,9 @@ func IsErrorOutcome(outcome string) bool { return outcome == ErrorOpen || outcom
 //     content.policy_violation;
 //   - the secrets and personal_data class is the validated one when the
 //     verdict's confidence label is high, else the pattern one;
+//   - injection_heuristic labels every finding prompt_injection, so its
+//     verdicts are prompt attacks; a row of it without that label (never
+//     written) is content.policy_violation from its own class;
 //   - a detector type the mapping does not know gives no signal (a test of
 //     the gateway fails first).
 func MapVerdict(detectorType string, labels []string, outcome string) (SignalMapping, bool) {
@@ -304,6 +316,8 @@ func MapVerdict(detectorType string, labels []string, outcome string) (SignalMap
 		m.Type, m.Detector = SignalPolicyViolation, DetectorCustomPattern
 	case DetectorTypePresidio:
 		m.Type, m.Detector = SignalPII, DetectorClassifier
+	case DetectorTypeInjectionHeuristic:
+		m.Type, m.Detector = SignalPolicyViolation, DetectorInjectionHeuristic
 	case DetectorTypeHTTP, DetectorTypeAzureContentSafety, DetectorTypeBedrockGuardrails,
 		DetectorTypeModelArmor, DetectorTypeLlamaGuard:
 		m.Type, m.Detector = SignalPolicyViolation, DetectorClassifier
@@ -402,8 +416,9 @@ func PromptAttack(labels []string) (signalType, origin, actorRole string, ok boo
 
 // promptAttackMapping is the mapping of a prompt-attack verdict: the type,
 // origin and actor role of PromptAttack, and the class of its detector type
-// (a regex an administrator wrote is a custom pattern, every other type
-// that can report an attack is a classifier).
+// (a regex an administrator wrote is a custom pattern, the built-in
+// heuristic is its own low-confidence class, every other type that can
+// report an attack is a classifier).
 func promptAttackMapping(detectorType string, labels []string, disposition string) (SignalMapping, bool) {
 	typ, origin, role, ok := PromptAttack(labels)
 	if !ok {
@@ -413,6 +428,8 @@ func promptAttackMapping(detectorType string, labels []string, disposition strin
 	switch detectorType {
 	case DetectorTypeRegex:
 		m.Detector = DetectorCustomPattern
+	case DetectorTypeInjectionHeuristic:
+		m.Detector = DetectorInjectionHeuristic
 	case DetectorTypeHTTP, DetectorTypeAzureContentSafety, DetectorTypeBedrockGuardrails,
 		DetectorTypeModelArmor, DetectorTypeLlamaGuard:
 		m.Detector = DetectorClassifier

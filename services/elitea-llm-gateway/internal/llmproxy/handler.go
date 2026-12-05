@@ -255,6 +255,10 @@ type Handler struct {
 	// contentDigestKeys is the content digest key of the keyed digest of
 	// untrusted content (WithContentDigestKeys); nil: no digest.
 	contentDigestKeys signalpub.ContentDigestKeys
+	// verdictCache is the per-run guardrail verdict cache (ADR-0058 E1.17,
+	// guardrail/verdictcache.go): one per handler, bounded; it caches
+	// nothing without a content digest key.
+	verdictCache *guardrail.VerdictCache
 	// noAgentResolverLog logs once that agent-scoped guardrails cannot be
 	// evaluated because no agent resolver is wired.
 	noAgentResolverLog sync.Once
@@ -458,6 +462,7 @@ func NewHandler(router LLMRouter, logger *slog.Logger, identitySecret []byte, op
 		realtimePingBound: realtimeWriteTimeout,
 		realtimeGateBound: realtimeGateTimeout,
 		sessionClosing:    make(chan struct{}),
+		verdictCache:      guardrail.NewVerdictCache(),
 		meteredHolds:      newMeteredHolds(),
 		meteredSettled:    newMeteredSettledSet(),
 	}

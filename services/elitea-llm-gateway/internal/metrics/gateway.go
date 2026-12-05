@@ -104,6 +104,24 @@ var (
 	})
 )
 
+// The per-run guardrail verdict cache (internal/guardrail/verdictcache.go,
+// ADR-0058 E1.17): label-free counters, so no user, project, agent or run
+// can become a series.
+var (
+	GuardrailVerdictCacheHits = newFamily(&Family{
+		Name: "gateway_guardrail_verdict_cache_hits_total", Kind: "counter",
+		Help: "Untrusted parts whose detector result the per-run verdict cache served: the detector did not run on them again in that run.",
+	})
+	GuardrailVerdictCacheMisses = newFamily(&Family{
+		Name: "gateway_guardrail_verdict_cache_misses_total", Kind: "counter",
+		Help: "Untrusted parts with a cache key that the per-run verdict cache did not hold, or that were scanned again beside a new part: the detector ran on them.",
+	})
+	GuardrailVerdictCacheEvictions = newFamily(&Family{
+		Name: "gateway_guardrail_verdict_cache_evictions_total", Kind: "counter",
+		Help: "Cached detector results dropped by a bound of the per-run verdict cache (runs, bytes, parts per run, idle time). An eviction only costs a scan.",
+	})
+)
+
 // IncSignalPublishFailed counts one security signal not published: its type
 // (closed set SignalTypes) and the stream the route table sends it to, which
 // is always one of SignalStreams.
@@ -118,7 +136,8 @@ func SignalPublishFailedValue(signalType string) uint64 {
 
 // Families lists every labelled family /metrics serves, in order.
 func Families() []*Family {
-	return []*Family{Requests, RequestDuration, Refusals, GuardrailOutcomes, SignalPublishFailed}
+	return []*Family{Requests, RequestDuration, Refusals, GuardrailOutcomes, SignalPublishFailed,
+		GuardrailVerdictCacheHits, GuardrailVerdictCacheMisses, GuardrailVerdictCacheEvictions}
 }
 
 // Write appends every family.
