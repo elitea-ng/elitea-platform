@@ -103,7 +103,7 @@ func TestMainStartsAndServesWithEachKeyAbsentInTurn(t *testing.T) {
 			if err := os.Remove(files[kind]); err != nil {
 				t.Fatal(err)
 			}
-			signals := installSecuritySignals(func(k string) (string, bool) { v, ok := env[k]; return v, ok }, false)
+			signals := mustInstallSecuritySignals(t, func(k string) (string, bool) { v, ok := env[k]; return v, ok }, false)
 			t.Cleanup(signals.uninstall)
 
 			if code := serveReadiness(t); code != http.StatusOK {
@@ -127,7 +127,7 @@ func TestMainStartsAndServesWithEachKeyAbsentInTurn(t *testing.T) {
 // A fresh install whose bootstrap Job has not run: no key, no variable.
 // Main still starts and serves, and every key is named.
 func TestMainStartsAndServesWithEveryKeyAbsent(t *testing.T) {
-	signals := installSecuritySignals(func(k string) (string, bool) {
+	signals := mustInstallSecuritySignals(t, func(k string) (string, bool) {
 		if k == keys.SinkNamesEnv {
 			return "siem", true
 		}
@@ -147,7 +147,7 @@ func TestMainStartsAndServesWithEveryKeyAbsent(t *testing.T) {
 // With every key present, the posture names none.
 func TestMainKeyPostureWithEveryKeyPresent(t *testing.T) {
 	env, _ := keyFiles(t)
-	signals := installSecuritySignals(func(k string) (string, bool) { v, ok := env[k]; return v, ok }, false)
+	signals := mustInstallSecuritySignals(t, func(k string) (string, bool) { v, ok := env[k]; return v, ok }, false)
 	t.Cleanup(signals.uninstall)
 	if got := notPresent(signals.keys.KeyPosture()); len(got) != 0 {
 		t.Fatalf("KeyPosture names %v with every key present", got)
@@ -177,7 +177,7 @@ func (f *fakeBeginner) Begin(context.Context) (pgx.Tx, error) {
 // more on shutdown, and is joined by stop: nothing touches the database
 // after stop returns (the pool closes right after it).
 func TestSecuritySignalKeyTimerRaisesAndIsJoined(t *testing.T) {
-	signals := installSecuritySignals(func(string) (string, bool) { return "", false }, true)
+	signals := mustInstallSecuritySignals(t, func(string) (string, bool) { return "", false }, true)
 	t.Cleanup(signals.uninstall)
 	// One drop: the deployment key is missing. A non-nil transaction is
 	// enough, as the key check refuses before any statement.

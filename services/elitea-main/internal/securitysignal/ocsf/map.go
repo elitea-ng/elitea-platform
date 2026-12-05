@@ -120,7 +120,10 @@ type API struct {
 // Endpoint is the OCSF network endpoint object; only the calling workload
 // of an internal call is carried.
 type Endpoint struct {
-	SvcName string `json:"svc_name"`
+	SvcName string `json:"svc_name,omitempty"`
+	// IP is the caller's address, truncated to /24 or /48 unless the
+	// platform administrator switched full addresses on (ADR-0058 E7.4).
+	IP string `json:"ip,omitempty"`
 }
 
 // Entity is the OCSF managed entity object.
@@ -331,17 +334,21 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		out.Entity = &Entity{Name: roles[0], Type: "role"}
 		out.StatusID = statusSuccess
 	case ClassAPIActivity:
-		// The principal, the operation and the calling workload. A refused
-		// call from outside has no src_endpoint yet (Partial, #2432): a
-		// Detection Finding.
+		// The principal, the operation and where the call came from: the
+		// calling workload of an internal call, and the caller's address of
+		// a call from outside (ClientAddress, in the form the address
+		// truncation setting gave it, ADR-0058 E7.4). Only an access.*
+		// signal carries an address. Without either it is a Detection
+		// Finding.
 		user := personActor(e.Actor)
-		if user == nil || s.API == "" || s.SrcEndpoint == nil || s.SrcEndpoint.SvcName == "" {
+		endpoint := apiSourceEndpoint(s)
+		if user == nil || s.API == "" || endpoint == nil {
 			return false
 		}
 		setClass(out, class, activityOther, "Refuse")
 		out.Actor = &Actor{User: user}
 		out.API = &API{Operation: s.API}
-		out.SrcEndpoint = &Endpoint{SvcName: s.SrcEndpoint.SvcName}
+		out.SrcEndpoint = endpoint
 		out.StatusID = statusFailure
 	default:
 		// Network Activity: the envelope carries no dst_endpoint yet
@@ -349,6 +356,23 @@ func fill(out *Event, class int, e auditexport.Event) bool {
 		return false
 	}
 	return true
+}
+
+// apiSourceEndpoint is the src_endpoint of an API Activity: the calling
+// workload's service name and, for an access.* signal only, the exported
+// client address; nil when it has neither.
+func apiSourceEndpoint(s *auditexport.Signal) *Endpoint {
+	var ep Endpoint
+	if s.SrcEndpoint != nil {
+		ep.SvcName = s.SrcEndpoint.SvcName
+	}
+	if strings.HasPrefix(s.Type, "access.") {
+		ep.IP = s.ClientAddress
+	}
+	if ep.SvcName == "" && ep.IP == "" {
+		return nil
+	}
+	return &ep
 }
 
 // personActor is the actor as an OCSF user when it names a person. In the
