@@ -389,8 +389,9 @@ ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 // no dead letter names is deleted, and its cursors with it (ON DELETE
 // CASCADE). A record that dead letters name is kept, disabled, with its
 // cursors deleted: the dead letters are operator evidence and keep naming a
-// sink record (E11.3 #2483 and E4.16 #2572 decide when such rows go). It
-// returns the rows deleted, disabled and the cursors released.
+// sink record. Once dead-letter retention or a deletion (E11.3, #2483)
+// removed the last dead letter that names it, the next prune deletes the
+// record. It returns the rows deleted, disabled and the cursors released.
 const pruneSinksSQL = `
 WITH gone AS (
     SELECT k.id,
