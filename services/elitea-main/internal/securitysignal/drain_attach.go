@@ -106,20 +106,63 @@ type SignalConsumerBinder interface {
 }
 
 // jsDrainFetcher adapts a jetstream.Consumer to DrainFetcher.
-type jsDrainFetcher struct{ cons jetstream.Consumer }
+type jsDrainFetcher struct {
+	cons jetstream.Consumer
+	// logger reports a message handBack could not return (nil: discard).
+	logger *slog.Logger
+}
 
 // Fetch takes what is waiting, up to drainBatchSize, without waiting; when
 // nothing is, it waits for one message, up to drainFetchWait or until ctx
 // ends, so a lone signal is not held for the rest of a batch and a stop
 // does not wait out the fetch.
+//
+// The wait is the server's (FetchMaxWait), never ctx's: a pull request the
+// client stops reading while the server can still deliver into it parks
+// what the server delivers until the consumer's ack wait (30 s) ends. When
+// ctx ends first, Fetch returns at once and hands back what still arrives
+// for the request (handBack).
 func (f jsDrainFetcher) Fetch(ctx context.Context) ([]DrainMessage, error) {
 	out, err := collect(f.cons.FetchNoWait(drainBatchSize))
 	if len(out) > 0 || err != nil {
 		return out, err
 	}
-	wctx, cancel := context.WithTimeout(ctx, drainFetchWait)
-	defer cancel()
-	return collect(f.cons.Fetch(1, jetstream.FetchContext(wctx)))
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	mb, err := f.cons.Fetch(1, jetstream.FetchMaxWait(drainFetchWait))
+	if err != nil {
+		return nil, err
+	}
+	msgs := mb.Messages()
+	for {
+		select {
+		case m, ok := <-msgs:
+			if !ok {
+				return out, batchErr(mb)
+			}
+			out = append(out, m)
+		case <-ctx.Done():
+			// A message already in out is returned and settled by the
+			// caller (Drain.Run processes what a failed fetch delivered).
+			go handBack(msgs, f.logger)
+			return out, ctx.Err()
+		}
+	}
+}
+
+// handBack naks, for immediate redelivery, every message a pull request
+// still yields after its fetch stopped waiting, until the request ends
+// (within drainFetchWait and the client's one second of slack). A nak that
+// fails (the connection closed at shutdown) leaves the message to the ack
+// wait; that is logged.
+func handBack(msgs <-chan jetstream.Msg, logger *slog.Logger) {
+	for m := range msgs {
+		if err := m.Nak(); err != nil && logger != nil {
+			logger.Warn("security signal drain: a signal delivered as the drain stopped could not be handed back; it is redelivered after the consumer's ack wait",
+				"subject", m.Subject(), "err", err)
+		}
+	}
 }
 
 func collect(mb jetstream.MessageBatch, err error) ([]DrainMessage, error) {
@@ -130,10 +173,16 @@ func collect(mb jetstream.MessageBatch, err error) ([]DrainMessage, error) {
 	for m := range mb.Messages() {
 		out = append(out, m)
 	}
+	return out, batchErr(mb)
+}
+
+// batchErr is the error that ended mb; an expiry or an empty consumer is
+// none.
+func batchErr(mb jetstream.MessageBatch) error {
 	if berr := mb.Error(); berr != nil && !errors.Is(berr, context.DeadlineExceeded) && !errors.Is(berr, jetstream.ErrNoMessages) {
-		return out, berr
+		return berr
 	}
-	return out, nil
+	return nil
 }
 
 // BindGatewaySignalDrain binds the consumer of cfg.Stream (the content
@@ -157,7 +206,11 @@ func BindGatewaySignalDrain(ctx context.Context, js SignalConsumerBinder, cfg Dr
 	if err := cfg.Stream.verifyConsumer(info.Config); err != nil {
 		return nil, fmt.Errorf("consumer %s/%s: %w; it is configured by the nats-bootstrap Job — re-run it", stream, durable, err)
 	}
-	cfg.Fetch = jsDrainFetcher{cons: cons}
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	cfg.Fetch = jsDrainFetcher{cons: cons, logger: logger.With("signal_stream", cfg.Stream.Label)}
 	return NewDrain(cfg)
 }
 
